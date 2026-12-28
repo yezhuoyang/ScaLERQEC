@@ -1,16 +1,16 @@
 import LogicalQ.Block
 import LogicalQ.Text
-import LogicalQ.ErrorRate
+import LogicalQ.NoiseResults
 /-!
 # The circuit of an experiment is the program that is proved
 
-A proof of `Program.Meets` is about a circuit of LogicalQ, and `Model.ErrorRate` is about the operations of a circuit with noise.  `sameCircuit` compares
-them.  This page has to be read.
+A program is a circuit of LogicalQ, and noise is about the operations of a circuit.  Here the first becomes a list of the second, and two such lists are
+compared.  This page has to be read.
 
 * The program becomes a list of operations: `Circuit.ops`.  The bits that go in are known, so every decision about them is made.
 * Both lists have the same operations on every qubit, in the same order, and the same measurements in the same order (`sameOps`).  So one list becomes the
   other if operations without a common qubit change their places.
-* A line of the specification `1 ↦ (−1)^m` is a detector, and a line `(−1)^x ↦ (−1)^m` is an observable: both circuits take the same results for them.
+* A sum of results becomes the numbers of the measurements in it: `numbersOf`.
 -/
 namespace LogicalQ
 open ScalerCore.Clifford (Op Factor)
@@ -125,45 +125,5 @@ def numbersOf (m : ℕ) : List Result → Option (List ℕ × Bool)
       | .number i => some (x.1 ++ [i], x.2)
       | .hidden => none
     else some x
-
-/-- Is something on the left side of a line? -/
-def Term.goesIn : Term → Bool
-  | .one => false
-  | _ => true
-
-/-- The lines of a specification without operators: does a bit go in, and which results make the sign at the end? -/
-def Program.sums (p : Program n) (s : List Result) (spec : List (Term × Term)) : Option (List (Bool × List ℕ × Bool)) := spec.mapM fun line =>
-  if p.before line = .one then match p.after line with
-    | .is q m => if q = .one then (numbersOf m s).map fun x => (line.1.goesIn, x) else none
-    | _ => none
-  else none
-
-/-- Measurements, one after the other, in which each of them stands an odd number of times -/
-def gathered (l : List ℕ) (k : ℕ) : List ℕ := (List.range k).filter fun i => (l.count i) % 2 = 1
-
-/-- The results that the detectors and the observables of a circuit take, by the numbers of the measurements.  `none`: there is something else in it. -/
-def taken : List Op → ℕ → Option (List (List ℕ) × List (ℕ × List ℕ))
-  | [], _ => some ([], [])
-  | .detector ks :: c, k => if ks.all fun i => decide (0 < i ∧ i ≤ k) then (taken c k).map fun x => (gathered (ks.map (k - ·)) k :: x.1, x.2) else none
-  | .observable j ks [] :: c, k => if ks.all fun i => decide (0 < i ∧ i ≤ k) then (taken c k).map fun x => (x.1, (j, ks.map (k - ·)) :: x.2) else none
-  | .measure .. :: c, k => taken c (k + 1)
-  | .pad _ :: _, _ | .feedback .. :: _, _ | .observable .. :: _, _ | .error _ :: _, _ | .flip :: _, _ => none
-  | _ :: c, k => taken c k
-
-def isOutput : Op → Bool
-  | .detector _ | .observable .. => true
-  | _ => false
-
-/-- **The circuit `c` is this program**, if the bits `x` go in.  Its detectors are the lines `1 ↦ (−1)^m` of the specification, and its observables are the
-lines `(−1)^x ↦ (−1)^m`, in their order.  Without noise, all of them are 0, except for the bits that go in. -/
-def sameCircuit (p : Program n) (spec : List (Term × Term)) (x : List Bool) (c : List Noise.Step) : Bool :=
-  let all := Noise.allOps c
-  match p.circuit.ops (x.reverse.map .value) 0 with
-  | none => false
-  | some (l, s, k) => decide (x.length = p.known) && sameOps n l (all.filter fun o => !isOutput o) && match p.sums s spec, taken all 0 with
-    | some lines, some (dets, obs) =>
-      decide (dets = (lines.filter (!·.1)).map (·.2.1)) && ((lines.filter (·.1)).zipIdx.all fun y =>
-        gathered ((obs.filter (·.1 = y.2)).flatMap (·.2)) k = y.1.2.1) && obs.all (·.1 < (lines.filter (·.1)).length)
-    | _, _ => false
 
 end LogicalQ

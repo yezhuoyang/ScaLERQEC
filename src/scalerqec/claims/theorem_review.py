@@ -36,6 +36,10 @@ def review(of: Theorem) -> Text:
         f"• The run: {tree.program} returns {listed(tree.results)}, and {tree.decoder} returns {c}. The noise is {tree.noise}: its rule 'at round' acts once, on the "
         f"qubits of {qubits}, before the program.",
         f"• The event is about the end, when {c} is known: {tree.whole}. Its operators are measured there without noise.",
+        *(
+            f"• {tree.decoder.head} reads weights: {of.weighs}, whatever {e.parameter} is."
+            for _ in range(bool(of.weighs))
+        ),
         f"• If the decoder returns nothing, {c} is ⊥, and then each ≠ with {c} holds.",
         f"• For {numbers}, the probability of the event is {ends}. This is the probability of quantum mechanics (Born's rule), without samples.",
         "",

@@ -403,7 +403,9 @@ class MonteLERcalc:
         warnings = (
             []
             if errors
-            else ["no logical error was seen: only the upper bound of the interval means something"]
+            else [
+                "no logical error was seen: the rate is probably below `high`, and more is not known"
+            ]
         )
         table, decoder = experiment.table, experiment.decoder
         which = f"of the {decoder.counts['shots']:,} shots that it had to decode"

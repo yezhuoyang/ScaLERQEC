@@ -186,7 +186,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 - **Line 2 uses what the decoder promises**, not how it works. Every decoder with this promise has the same theorem.
 - **Line 6 holds for every decoder.** T and T·A look the same to the checks, so both get the same answer, and it fits only one of them.
 
-No line comes from a run of the decoder. Counting is a check beside the proof:
+No line comes from a run of the decoder. A measurement is a cross-check beside the proof:
 
 ```python
 from scalerqec import logical_error_rate
@@ -196,8 +196,8 @@ print(logical_error_rate(Rep3Memory, p=0.1))
 
 ```text
 ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] for p = 0.1 and x = 0
-  measured  0.028, 95 % interval 0.026 to 0.031, 16,384 shots
-  proved    0.028 = 3·p² − 2·p³
+  proved: 0.028 = 3·p² − 2·p³
+  cross-check by measurement: 0.028, 95 % interval 0.026 to 0.031, 16,384 shots
 ```
 
 ## Five qubits: two ends

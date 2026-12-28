@@ -289,7 +289,7 @@ def test_warnings_are_about_the_sum(postselect):
     (_, said) = add(0.5, 0.0, 2e5, 0.0).warnings
     assert (
         said
-        == "the failures that matter at noise scale 1 were hardly met: only the upper limit means something"
+        == "the failures that matter at noise scale 1 were hardly met: the rate is probably below `high`, and more is not known"
     )
 
 

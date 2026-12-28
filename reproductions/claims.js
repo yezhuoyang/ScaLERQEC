@@ -20,7 +20,7 @@ VIEWS.claims = (DATA, root) => {
       h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts", text: `${by(DATA.authors)}, ${DATA.journal}` }),
       h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${capital(whole).slice(0, -1)} that agree` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` })),
         h("div", {}, h("div", { class: "headline" }, bad ? `${bad} of ${DATA.averages.length} ${bad === 1 ? "does" : "do"} not agree: REFUTED` : far < 5e-5 ? "Equal to the paper" : `On average within ${number(100 * far, 2)} % of the paper`),
-          h("div", { class: "soft" }, `${plural(rows.length, "number")}, each alone: ${WORDS.filter(count).map((w) => `${count(w)} ${w}`).join(", ")}`, why("The words", MEANING)))),
+          h("div", { class: "soft" }, `${plural(rows.length, "number")}, each measured alone: ${WORDS.filter(count).map((w) => `${count(w)} ${w}`).join(", ")}`, why("The words", MEANING)))),
       DATA.alerts.length ? h("ul", { class: "alerts" }, DATA.alerts.map((text) => h("li", { text }))) : null];
   }
 
@@ -92,7 +92,7 @@ VIEWS.claims = (DATA, root) => {
     const bars = [{ name: "in the paper", ...r.published, y: r.published.value, colour: "var(--soft)" }, ...r.cases.map((c) => ({ name: each ? `ours, ${c.numbers}` : "ScaLERQEC", ...c, y: c.value, colour: INK[r.word] })), ...measured.flatMap((x) => x.cases.map((c) => ({ name: `choice ${x.choice + 1}`, ...c, y: c.value, colour: INK[x.word] })))].filter((x) => x.y > 0);
     const button = h("button", { class: "plain", style: "margin-top:14px", "aria-expanded": String(seen), text: seen ? "Hide the source" : "Show the source", onclick: () => { seen ? state.source.delete(r.i) : state.source.add(r.i); draw("numbers"); } });
     return h("div", { style: "border-left:2px solid var(--one);margin:4px 0 14px;padding:10px 0 6px 16px" }, h("div", { class: "row where" },
-      h("div", {}, list([["The claim", r.claim], ["Its word", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see the details`] : null,
+      h("div", {}, list([["The claim", r.claim], ["The measurement says", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see the details`] : null,
         ...measured.map((x) => [`Choice ${x.choice + 1}`, [icon(x.word), `${x.word}: ${x.cases.map((c) => c.text).join("; ")}`]]),
         ...r.cases.flatMap((c) => [[each ? `Program, ${c.numbers}` : "The program", h("span", { class: "quote", style: "color:var(--ink)", text: c.program })], ["Measured", run(c)]]), ...r.group.facts.slice(1), alike ? ["", h("span", { class: "soft", text: `The last ${r.group.facts.length - 1} lines are those for ${about.for}. For the other numbers of this test they are alike.` })] : null]), r.group.source ? button : null),
       h("div", { class: "stack" }, bars.length > 1 ? h("div", {}, h("h3", { text: measured.length ? "This number, also with the other choices" : "This number" }), dots(bars, 1.02)) : null, [...new Set(r.cases.map((c) => c.picture))].filter((x) => x !== null).map((x) => picture(DATA.pictures[x])))),

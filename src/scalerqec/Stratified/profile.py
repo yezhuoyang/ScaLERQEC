@@ -99,15 +99,15 @@ class LERProfile:
         more: What one more failure would have added to every f(n). By default 1 / shots.
         df: Degrees of freedom behind the covariance.
         groups: If f(n) is a mean over independent groups, such as the islands of the ladder, what
-            each group (a row) adds to f(0), f(1), ... The upper limits then allow for a group
-            beyond the largest one.
+            each group (a row) adds to f(0), f(1), ... The intervals then allow for a group beyond
+            the largest one.
         joint: What one more observation would have added to all f(n) at once, if they follow from
             the same ones.
         hidden: The same for a failure with fewer faults than all that were met, if nothing excludes
             it.
         tops: If f(n) is a mean over tries that differ much, such as those of ``min_weight``, the
             largest things that single ones have added to it, with a column for f(0), f(1), ... The
-            upper limits then allow for a larger one.
+            intervals then allow for a larger one.
         tries: How many tries have added anything.
     """
 
@@ -468,7 +468,7 @@ class LERProfile:
             (
                 (shape > HEAVY) & (larger > UNSURE * result.ler),
                 "a few tries carry the logical error rate, and larger ones may have been missed, "
-                "for which only the upper limits allow: see the intervals",
+                "for which only the intervals allow",
             ),
         ):
             doubtful = doubtful & (result.high > 0)

@@ -120,7 +120,7 @@ class LERPolynomial:
     or if nothing is known about it: for files of version 1.1.0 and for terms given by hand.
 
     This object contains the estimated function, not its sampling uncertainty. Use the originating
-    profile for standard errors and bounds. Increasing export precision does not remove the
+    profile for standard errors and intervals. Increasing export precision does not remove the
     uncertainty of the coefficients.
     """
 

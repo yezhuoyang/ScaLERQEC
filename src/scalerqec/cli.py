@@ -10,9 +10,9 @@
 Every command is one function of `scalerqec.tasks`. With ``--json`` it prints the result of this
 function, and errors as {"error": "..."}.
 
-Exit codes: 0 done. 1 the answer is no: `check` found a problem, or the logical error rate is not
-shown to be below the limit. 2 the input is wrong. 3 there was too little time for a result, or for
-all points of a threshold.
+Exit codes: 0 done. 1 the answer is no: `check` found a problem, or the measured 95 % interval is
+not below the number after `--below`. 2 the input is wrong. 3 there was too little time for a
+result, or for all points of a threshold.
 """
 
 from __future__ import annotations
@@ -358,7 +358,7 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument(
         "--below",
         type=_number,
-        help="a limit for tests: exit code 0 only if the 95 %% interval is below it",
+        help="a number for tests: exit code 0 only if the measured 95 %% interval is below it",
     )
 
     to = command(

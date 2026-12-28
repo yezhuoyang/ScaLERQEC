@@ -51,7 +51,7 @@ them beforehand on other qubits has less idle noise than these circuits.
 
 A flag, the verification of a cat state, or that of a block has an outcome that is certain without noise, so it is a detector, and the decoder
 uses it. No outcome changes what is done later: nothing is prepared again if a verification fails. If you post-select on it, the whole shot is discarded. So the share of kept shots
-is a lower limit for a machine that only repeats the preparation.
+is smaller than for a machine that only repeats the preparation.
 
 These detectors have a tag, which Stim shows as `DETECTOR[flag]` or `DETECTOR[verify]`. `postselection.detectors_with(circuit, "flag")` gives their numbers. Those of flags also have
 four coordinates (row of the check, round, 0 for X or 1 for Z, number of the flag), while the detector of a check has the first three.

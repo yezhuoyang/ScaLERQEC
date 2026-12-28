@@ -359,8 +359,8 @@ class Curves(Shown):
             )
         if none := [x for x in self.points if x.ler == 0]:
             said.append(
-                f"{len(none)} of the {len(self.points)} points saw no failure: they are only upper "
-                "limits."
+                f"{len(none)} of the {len(self.points)} points saw no failure: there, the rate is "
+                "only known to be probably below `high`."
             )
         return (*said, *self.warnings)
 

@@ -314,6 +314,12 @@ class Theorem(Shown):
         return review(self)
 
     @property
+    def weighs(self) -> str:
+        """For which value of the parameter the weights of the graph are, or "" if the decoder does not read them."""
+        read = re.search(r"\w+\.weight\b", re.sub(r"--.*", "", self.decoder.program))
+        return f"{read[0]} is for {self.experiment.parameter} = {GRAPH}" if read else ""
+
+    @property
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
         promise = self.decoder.certain
@@ -321,6 +327,8 @@ class Theorem(Shown):
         what = f"used: {self.decoder.said(promise)}" if promise else ""
         if rest:
             what += f"; not used: {', '.join(map(self.decoder.said, rest))}"
+        if self.weighs:
+            what += f"; {self.weighs}"
         parts = (
             (self.circuit.title, self.circuit.proof, "used: its lines, not its specification"),
             (self.noise.title, self.noise.proof, "used: its places and rates"),

@@ -192,7 +192,7 @@ def guarantees():
         (
             "logical error rate",
             "a number and its interval",
-            "statistics, and a second method that works in another way",
+            "measured, and checked by a second method that works in another way",
             Z,
         ),
     )
