@@ -287,13 +287,13 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     script.tables([page])
     start, head, line, *rows, end, more = page.read_text(encoding="utf8").splitlines()
     assert (start, end, more) == ("<!-- rates: all SD6-d -->", "<!-- end -->", "more")
-    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {10}
+    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {9}
     assert "`q : Surface(3)`, qubit 0 of 1 | Z̄(q) |" in rows[0]
     page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
     script.tables([page])
     _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
-    assert head == "| d | L | *sampled* | U | U / L |"
-    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){4}\|", row) for row in rows) and len(rows) >= 3
+    assert head == "| d | L | U | U / L |"
+    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and len(rows) >= 3
 
 
 def test_the_guide_shows_what_is_printed(capsys):

@@ -32,18 +32,18 @@ You need no Lean for this: the package has a record of each theorem in the table
 | event E | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
 
 <!-- rates: SD6 -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.029e-3 | 6.659e-4 | *1.18e-3* | 1.306e-3 | 1.27 | 5 s |
-| 5 | 1.430e-4 |  | *1.89e-4* | 2.396e-4 | 1.68 | 15 s |
-| 7 | 1.556e-5 |  | *2.46e-5* | 3.599e-5 | 2.31 | 37 s |
+| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.029e-3 | 6.659e-4 | 1.306e-3 | 1.27 | 5 s |
+| 5 | 1.430e-4 |  | 2.396e-4 | 1.68 | 15 s |
+| 7 | 1.556e-5 |  | 3.599e-5 | 2.31 | 37 s |
 <!-- end -->
 
 - **L, any decoder that reads one basis**: ℙ[ c = ⊥ ∨ E ] ≥ L if c is a function of the checks that see Z̄. `"matching on one basis"` is such a decoder.
 - **L, any decoder**: ℙ[ c = ⊥ ∨ E ] ≥ L if c is any function of all checks.
 - **U**: ℙ[ c ≠ ⊥ ∧ E ] ≤ U for `"matching"`, for `"matching on one basis"`, and for each decoder that always finds a lightest correction.
 - **Assumed** in all three: errors move through H, S, CX, CZ, reset and measurement as Pauli frames.
-- *Sampled* is no part of a proof. It shows how close the ends are.
+- No number in this table comes from samples. Measured rates are only [a cross-check](certify_reference.md#cross-check-by-measurement).
 
 The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
@@ -51,12 +51,12 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 |---|---|---|
 | `"matching"`, `"matching on one basis"` | yes | yes |
 | any that always finds a lightest correction | yes, and here c = ⊥ never happens | yes |
-| PyMatching | tested only: its corrections are the lightest ones | yes |
+| PyMatching | no: that its corrections are the lightest ones is only tested | yes |
 | union-find, BP+OSD, correlated matching | no: they do not promise a lightest correction | yes, the one for every decoder |
 
-`matching` runs a proved program that checks each correction, and c = ⊥ if the check does not hold. That ℙ[c = ⊥] = 0 is not proved. It did not happen in 1.1 million shots.
+`matching` runs a proved program that checks each correction, and c = ⊥ if the check does not hold. That ℙ[c = ⊥] = 0 is not proved, so U is about c ≠ ⊥ only.
 
-`"matching on one basis"` is the same program, which gets only the checks that see the observable. So the closer lower end holds for it. In these shots, both gave the same answers.
+`"matching on one basis"` is the same program, which gets only the checks that see the observable. So the closer lower end holds for it.
 
 ## What you have to trust
 
