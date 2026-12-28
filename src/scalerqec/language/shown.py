@@ -37,7 +37,7 @@ PAPER = ("#ffffff", "#16181d")
 INK = ("#1b1f24", "#e6e9ee")
 
 _KEYWORDS = (
-    *("def", "code", "noise", "decoder", "test", "return", "if", "else", "for", "while"),
+    *("def", "code", "noise", "decoder", "theorem", "test", "return", "if", "else", "for", "while"),
     *("match", "abort", "skip", "with", "assume", "by", "let"),
 )
 _OPERATOR = r"(?P<pauli>(?<!\w)(?:[XYZ]\u0304|Ȳ|[IXYZ]+)(?!\w))"

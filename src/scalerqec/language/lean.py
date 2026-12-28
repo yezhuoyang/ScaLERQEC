@@ -58,6 +58,8 @@ _TOO_MUCH = re.compile(
     "|`decide` failed for"  # if a statement is wrong, it says "`decide` proved that the proposition ... is false"
 )
 _SEVERAL = Path(__file__).with_name("Several.lean")
+_DECODERS = "src/scalerqec/written/lean"
+"""The logic of the decoders in the repository. In a package, a project has all files that it needs."""
 _AT_ONCE = 100
 """So many texts go through one run of Lean."""
 PATIENCE = 3.0
@@ -333,7 +335,12 @@ class Installation:
         """The text of a file of this repository."""
         if module not in self._sources:
             name = module.replace(".", "/") + ".lean"
-            files = [f / name for f in (self.project, self.project.parent / "core")]
+            places = (
+                self.project,
+                self.project.parent / "core",
+                self.project.parents[1] / _DECODERS,
+            )
+            files = [f / name for f in places]
             found = next((f for f in files if f.exists()), None)
             self._sources[module] = found.read_text(encoding="utf-8") if found else None
         return self._sources[module]
@@ -417,8 +424,10 @@ class Installation:
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
         if code == 0 and len(used) == theorems and axioms <= AXIOMS:
             return self._answer(True, rules=rules)
-        text = _PATH.sub("", said.strip())[:2000]
-        errors = re.findall(rf"^{re.escape(file.name)}:\d+:\d+: error.*", said, re.MULTILINE)
+        error = rf"^{re.escape(file.name)}:\d+:\d+: error.*"
+        errors = re.findall(error, said, re.MULTILINE)
+        first = re.search(error, said, re.MULTILINE)
+        text = _PATH.sub("", said[first.start() if first else 0 :].strip())[:2000]
         ran = code == 0 or any(not _TOO_MUCH.search(e) for e in errors)
         text = text or f"it ended with the code {code}"
         return self._answer(False, text, rules=rules, ran=ran)

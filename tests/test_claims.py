@@ -353,6 +353,15 @@ def test_the_remarks_are_at_the_end(memory):
     assert "PyMatching 2" in rows(test)["The decoder"] and " of the 1" in rows(test)["The decoder"]
 
 
+def test_the_event_is_written_out(memory):
+    event = "L ≠ c: an observable L at the end is not what the decoder answers, c"
+    test = Test("Memory", memory, SD6NoiseModel(0.01), claims="P[fail] <= 1/10 by measure")
+    assert f"-- fail ≔ {event}\n" in test.brief and f"-- fail ≔ {event}" in str(test)
+    assert "fail ≔" not in Test("Memory", memory, SD6NoiseModel(0.01)).brief
+    test = Test("Loop", "M(0.1) 0\nIF rec[-1] {\n    FAIL\n}", claims="P[fail] <= 1/2 by measure")
+    assert f"-- fail ≔ the program itself says so, or {event}\n" in test.brief
+
+
 def test_a_decoder_that_was_made_before(memory):
     noisy = SD6NoiseModel(0.01).apply(memory)
     test = Test("Memory", noisy, decoder=Decoder(str(noisy))._matching)

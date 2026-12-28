@@ -20,8 +20,8 @@ from ..auto import NAMES, Answer, logical_error_rate
 from ..curves import own_seed
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
-from ..inputs import _trial, experiment
-from ..language.expressions import Name, Range
+from ..inputs import DECIDES, _trial, experiment
+from ..language.expressions import Apply, Name, Range
 from ..language.shown import Shown, Text, listed
 from ..logicalq import Trial
 from ..logicalq._built import used
@@ -50,6 +50,7 @@ from .syntax import (
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome, judged, number
 
 UNKNOWN = "nobody has measured it yet"
+EVENT = "fail ≔ {}L ≠ c: an observable L at the end is not what the decoder answers, c"
 PROOF = "only a proof can say it for all these numbers"
 SHORT = 10  # claims in a `repr`
 SEARCH = 12  # steps to a crossing, each at most by a factor of 4.5
@@ -613,9 +614,26 @@ class Test(Shown):
             "unproved=True"
         ]
         more *= bool(self.options.get("unproved"))
-        return more + (
-            [f"{FAIL} {number(self.found[FAIL])}"] if FAIL in self.found and not claimed else []
-        )
+        if FAIL in self.found and not claimed:
+            more.append(f"{FAIL} {number(self.found[FAIL])}")
+        asked = claimed or FAIL in self.found or any(FAIL in str(x) for x in self.claims)
+        return more + self._event * asked
+
+    @property
+    def _event(self) -> list[str]:
+        """What ``fail`` is, as a formula. Nothing if only the finished program tells it."""
+        built, program = self._whole._built, self.tree.program
+        name = str(program.head if isinstance(program, Apply) else program)
+        given = self.names.get(GIVEN if isinstance(program, Block) else name)
+        if built is not None:
+            decides = isinstance(built.experiment, ProgramExperiment)
+        elif isinstance(program, Block) and not isinstance(given, Dynamic):
+            decides = bool(DECIDES.search(program.text))
+        elif inspect.isroutine(given):
+            return []
+        else:
+            decides = isinstance(given, Dynamic)
+        return [EVENT.format("the program itself says so, or " * decides)]
 
     @property
     def review(self) -> Text:

@@ -1,6 +1,191 @@
 # Claims about a number, and when they hold
 
-A logical error rate is an answer. A paper, a design review or a test suite needs more: what was claimed, what exactly was tested, and whether the numbers
+A logical error rate can be **proved**, without a single sample, or **measured** and compared with a claim. A small code first, where you can follow every step by
+hand.
+
+## A theorem about the final state
+
+```python
+from scalerqec import theorem
+
+three = theorem("""
+code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
+     ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
+  for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
+  return q, d
+
+noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
+  at round ↦ {X : p} ; joint ↦ nothing
+
+-- For a repetition code: detector d compares the qubits d and d + 1, and the logical operator is read on
+-- qubit 0. T[i] is 1 if qubit i has flipped.
+decoder Majority (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges = g.detectors + 1               -- G(g) says which code this is
+               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
+               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
+  x ← 0 ; w ← 0 ;
+  for d < g.detectors
+      invariant x = T[0] ⊕ T[d]                          -- whether qubit d differs from qubit 0
+      invariant w = Σ 1 ≤ i < d + 1, (T[0] ⊕ T[i]) {     -- how many of the qubits up to d do
+    x ← x ⊕ s[d] ; w ← w + x
+  } ;
+  return w > g.detectors − w                             -- most of them do: then qubit 0 has flipped
+}
+
+theorem Rep3Memory (p : ℝ) (x : 𝔹)
+  ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
+  ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
+""")
+print(three.proof)
+```
+```text
+theorem Rep3Memory (p : ℝ) (x : 𝔹)
+  ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
+  ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
+  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  E ≔ Z̄(q) ≠ (−1)^(x ⊕ c)
+  T ≔ the errors that happen, out of X(q[0]), X(q[1]), X(q[2]), each with probability p, independent
+  |T| ≔ the number of errors in T
+  ∂T ≔ the bits of d that T flips
+  L(T) ≔ 1 if T changes the sign of Z̄(q), otherwise 0
+  g ≔ the graph of these errors: a vertex for each bit of d, an edge for each error that flips something
+
+  1  { q : Rep3, Z̄(q) = (−1)^x }
+       q, d ← Wait(q) with errors T
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                           by H-flow, computed by the kernel
+  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }               by H-decoder, the proof of Majority
+  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
+  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                      by H-promise, lines 1, 2 and 3
+  5  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
+     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|     by H-opposite, computed by the kernel
+  6  for every decoder: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³   by H-twins, lines 1, 3 and 5: the smaller one of ℙ[T] and ℙ[T·A]
+  7  ℙ[E] = 3·p² − 2·p³                                           by H-both, lines 4 and 6
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                   by Born's rule, line 7
+
+  Wait       ○ proved   used: its lines, not its specification
+  Flip       ○ proved   used: its places and rates
+  Majority   ○ proved   used: ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }; not used: total
+```
+
+The last line is the theorem: for every state with Z̄(q) = (−1)^x at the beginning and every p up to 1/2, this is the probability of the event at the end. The
+decoder is used only in line 2, through its specification. So any other decoder with this specification has the same theorem, and line 6 is true for every decoder.
+
+Two checks beside it, which are no proofs: `three.table` shows all 8 cases, and `logical_error_rate` measures the event. Each shot runs the program with the noise,
+gives d to the decoder, and compares at the end.
+
+```python
+from scalerqec import logical_error_rate
+
+print(logical_error_rate(three, p=0.1, x=1, rel_err=0.005))
+```
+```text
+ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] for p = 0.1 and x = 1
+  measured  0.0281, 95 % interval 0.0278 to 0.0283, 2,080,768 shots
+  proved    0.028 = 3·p² − 2·p³
+```
+
+## The same for five qubits
+
+Now the input is any state: q is entangled with a qubit r that has no noise. The event says both bases, and the rate lies between two ends.
+
+```python
+five = theorem("""
+code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩
+
+def Wait (q : Five) : (q : Five, d : 𝔹^4)
+     ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..3} ≔
+  for i ∈ {0..3} { d[i] ← M(S[i](q)) } ;
+  return q, d
+
+noise Depolarize (p : ℝ) ⊨ p ≤ 3/4, independent, local, Pauli, at round = p ≔
+  at round ↦ depolarize(p) ; joint ↦ nothing
+
+-- For a code that corrects one error, with up to 32 checks. Each edge of the graph is an error, such as
+-- X on qubit 2, and g.ends has the checks that see it.
+decoder Lookup (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, |T| ≤ 1 ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.detectors ≤ 32 ∧ ∀ e < g.edges, g.ends[e] ≠ ∅ ∧ ∀ f < e, g.ends[e] ≠ g.ends[f] ≔ {
+  out ← 0 ; seen ← 0 ;
+  for d < g.detectors
+      invariant seen = Σ i < d, (s[i] << i) { seen ← seen + (s[d] << d) } ;
+  for e < g.edges
+      invariant out = ⊕ f < e, T[f]·g.flips[f] {
+    own ← 0 ;
+    for d ∈ g.ends[e]
+        invariant own + (Σ i ∈ rest, (1 << i)) = Σ i ∈ g.ends[e], (1 << i) { own ← own + (1 << d) } ;
+    if own = seen { out ← g.flips[e] }
+  } ;
+  return out
+}
+
+theorem FiveMemory (p : ℝ)
+  ⊨ 0 ≤ p ≤ 1/3, { q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }
+    ↦ { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }
+  ≔ q, d ← Wait(q) ∥ Depolarize(p) ∥ c ← Lookup(d)
+""")
+print(five.proof)
+```
+```text
+theorem FiveMemory (p : ℝ)
+  ⊨ 0 ≤ p ≤ 1/3, { q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }
+    ↦ { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }
+  ≔ q, d ← Wait(q) ∥ Depolarize(p) ∥ c ← Lookup(d)
+  ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  E ≔ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r)
+  T ≔ the errors that happen, at most one of X, Y, Z on each of q[0], …, q[4], each with probability p/3, independent on different qubits
+  |T| ≔ the number of errors in T
+  ∂T ≔ the bits of d that T flips
+  L(T)[0] ≔ 1 if T changes the sign of X̄(q)·X(r), otherwise 0
+  L(T)[1] ≔ 1 if T changes the sign of Z̄(q)·Z(r), otherwise 0
+  g ≔ the graph of these errors: a vertex for each bit of d, an edge for each error that flips something
+
+  1  { q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }
+       q, d ← Wait(q) with errors T
+     { d = ∂T, X̄(q) = (−1)^L(T)[0]·X(r), Z̄(q) = (−1)^L(T)[1]·Z(r) }                    by H-flow, computed by the kernel
+  2  ∀ T, |T| ≤ 1: { s = ∂T } Lookup { c = L(T) }                                      by H-decoder, the proof of Lookup
+  3  ℙ[ |T| > 1 ] = 10·p²·(1 − p)³ + 10·p³·(1 − p)² + 5·p⁴·(1 − p) + p⁵                by H-sum
+  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 10·p²·(1 − p)³ + 10·p³·(1 − p)² + 5·p⁴·(1 − p) + p⁵         by H-promise, lines 1, 2 and 3
+  5  ℙ[E] ≤ 10·p²                                                                      by H-weaken, line 4
+  6  ∀ T, |T| = 2: ∃ T', |T'| = 1, ∂T' = ∂T, L(T') ≠ L(T);
+     at most 6 such T have the same ∂T                                                 by H-groups, computed by the kernel
+  7  ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                                                     by H-sum
+  8  for every decoder: ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                           by H-twins, lines 1, 6 and 7: for each ∂T, together at most ℙ[T']
+  ∴  { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }   by Born's rule, lines 5 and 8
+
+  Wait         ○ proved   used: its lines, not its specification
+  Depolarize   ○ proved   used: its places and rates
+  Lookup       ○ proved   used: ∀ T, |T| ≤ 1 ∧ G(g): { s = ∂T } ↦ { c = L(T) }; not used: total
+```
+
+:::{dropdown} Details: other claims, and what you have to trust
+**How to find such a proof.** Run the decoder, look at the table, search for errors with the same ∂T: everything is allowed while you look for the specification
+and for the two ends. The proof is the derivation, and nothing in it comes from a run or from a search.
+
+**What else a text can say.** `ℙ[ … ] ≤ …`, `≥ …`, or both. An event compares operators or bits with `=` and `≠`, and joins such comparisons with ∧, ∨ and ¬. `let E ≔ …`
+gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place, and
+the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
+
+**The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
+`✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
+
+**What you have to trust.** The kernel of Lean 4.29.1, and the definitions in `verified/prob/LogicalQ/Experiment.lean`: what the final state is, and what ℙ of an event is
+(Born's rule). Lean prints the theorem and the lines 1, 2, … from these definitions, and compares them with the text above. The three lines about the parts, and the
+reasons on the right, are written by Python. That a machine has this noise is an assumption.
+
+**Complete.** For every finite list of independent errors, every value of p and every decoder that always answers, each true statement ℙ[E] ≤ q, ≥ q or = q has a
+derivation with these rules (`Derives.complete`).
+:::
+
+## A claim that is measured
+
+A paper, a design review or a test suite needs more: what was claimed, what exactly was tested, and whether the numbers
 decide it. `Test` puts these together: a program with its noise and its decoder, and what is claimed about them.
 
 ```python
@@ -13,6 +198,7 @@ print(test.brief)
 ```
 ```text
 test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+-- fail ≔ L ≠ c: an observable L at the end is not what the decoder answers, c
 -- .review says what was tested, print(…) shows the program
 ```
 
@@ -31,8 +217,8 @@ Memory
 3. The noise        SD6NoiseModel, p = 0.0003. Faults do not depend on each other. No specification yet
 4. The decoder      PyMatching 2.4.0. It uses 72 of the 120 detectors. It knows the noise of the test. No
                     specification yet
-5. A failure is     a wrong value of the observable after the correction. Nobody has proved that this is what the
-                    program is for
+5. A failure is     L ≠ c: the observable L at the end is not what the decoder answers, c. Nobody has proved that
+                    this is what the program is for
 6. ℙ[accept]        = 1: nothing is discarded
 7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27
                     04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
@@ -48,7 +234,7 @@ Compared            every answer of the decoder with the true values: it needs n
 Assumed             a machine has this noise
 ```
 
-If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is no opinion: a failure is a line of the specification that is not true at the end.
+If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is about this specification: L ≠ c says that one of its lines does not hold at the end.
 
 Codes, programs, noise models and decoders can be [Python functions](decoders.md). Lean checks the text that `print` shows. The step from the function to this
 text is compared there and back and tested, and is not proved, because Python has no formal definition.
