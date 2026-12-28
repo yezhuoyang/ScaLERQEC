@@ -58,9 +58,9 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 <!-- rates: SD6-X -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
-| 3 |  |  | *1.23e-3* | 1.401e-3 |  | 6 s |
-| 5 |  |  | *1.91e-4* | 2.393e-4 |  | 17 s |
-| 7 |  |  | *2.44e-5* | 3.629e-5 |  | 51 s |
+| 3 | 1.049e-3 | 6.816e-4 | *1.23e-3* | 1.401e-3 | 1.33 | 5 s |
+| 5 |  |  | *1.91e-4* | 2.393e-4 |  | 11 s |
+| 7 |  |  | *2.44e-5* | 3.629e-5 |  | 36 s |
 <!-- end -->
 
 ### Lattice surgery
@@ -77,15 +77,15 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 <!-- rates: surgery -->
 | question | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|---|
-| outcome of the surgery | 3 | 1.772e-3 |  | *2.80e-3* | 3.201e-3 | 1.81 | 10 s |
-| outcome of the surgery | 5 |  |  | *2.63e-4* | 3.419e-4 |  | 49 s |
+| outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | *2.80e-3* | 3.201e-3 | 1.81 | 7 s |
+| outcome of the surgery | 5 |  |  | *2.63e-4* | 3.419e-4 |  | 33 s |
 | outcome of the surgery | 7 |  |  | *2.31e-5* | 3.455e-5 |  | 2 min |
-| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | *1.85e-3* | 2.058e-3 | 1.60 | 10 s |
-| Z̄ of a | 5 |  |  | *1.79e-4* | 2.305e-4 |  | 35 s |
-| Z̄ of a | 7 |  |  | *1.65e-5* | 2.436e-5 |  | 2 min |
-| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | *1.87e-3* | 2.021e-3 | 1.59 | 11 s |
-| Z̄ of b | 5 |  |  | *1.76e-4* | 2.268e-4 |  | 38 s |
-| Z̄ of b | 7 |  |  | *1.60e-5* | 2.365e-5 |  | 2 min |
+| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | *1.85e-3* | 2.058e-3 | 1.60 | 9 s |
+| Z̄ of a | 5 |  |  | *1.79e-4* | 2.305e-4 |  | 40 s |
+| Z̄ of a | 7 |  |  | *1.65e-5* | 2.436e-5 |  | 98 s |
+| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | *1.87e-3* | 2.021e-3 | 1.59 | 8 s |
+| Z̄ of b | 5 |  |  | *1.76e-4* | 2.268e-4 |  | 37 s |
+| Z̄ of b | 7 |  |  | *1.60e-5* | 2.365e-5 |  | 97 s |
 <!-- end -->
 
 The probability that at least one of the three events happens is at most the sum of the three U.
@@ -113,9 +113,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: SD6-1e-4 -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
-| 3 |  |  | *1.22e-5* | 1.267e-5 |  | 6 s |
-| 5 |  |  | *1.94e-7* | 2.092e-7 |  | 26 s |
-| 7 |  |  | *2.42e-9* | 2.643e-9 |  | 57 s |
+| 3 | 1.128e-5 | 7.316e-6 | *1.22e-5* | 1.267e-5 | 1.12 | 4 s |
+| 5 |  |  | *1.94e-7* | 2.092e-7 |  | 14 s |
+| 7 |  |  | *2.42e-9* | 2.643e-9 |  | 46 s |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
@@ -123,9 +123,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: SI1000 -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
-| 3 |  |  | *2.31e-3* | 2.607e-3 |  | 5 s |
-| 5 |  |  | *4.89e-4* | 6.817e-4 |  | 16 s |
-| 7 |  |  | *8.45e-5* | 1.531e-4 |  | 54 s |
+| 3 | 1.863e-3 | 1.315e-3 | *2.31e-3* | 2.607e-3 | 1.40 | 4 s |
+| 5 |  |  | *4.89e-4* | 6.817e-4 |  | 11 s |
+| 7 |  |  | *8.45e-5* | 1.531e-4 |  | 39 s |
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
@@ -133,9 +133,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: stim -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
-| 3 |  |  | *7.70e-4* | 8.421e-4 |  | 6 s |
-| 5 |  |  | *1.35e-4* | 1.662e-4 |  | 17 s |
-| 7 |  |  | *1.85e-5* | 2.577e-5 |  | 54 s |
+| 3 | 6.707e-4 | 4.396e-4 | *7.70e-4* | 8.421e-4 | 1.26 | 5 s |
+| 5 |  |  | *1.35e-4* | 1.662e-4 |  | 12 s |
+| 7 |  |  | *1.85e-5* | 2.577e-5 |  | 48 s |
 <!-- end -->
 
 ## The theorems

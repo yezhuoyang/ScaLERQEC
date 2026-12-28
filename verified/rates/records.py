@@ -180,7 +180,7 @@ def jobs() -> list[tuple[int, str, str]]:
         out.append((d, name, "upper"))
         if d <= (5 if name.startswith("surgery") else 7):
             out.append((2 * d + 1, name, "strip"))
-        if d <= 3:
+        if d <= 3 or name == "SD6-d5":  # the others with d = 5 need about 30 minutes each, too
             out.append((2 * d + 2, name, "every"))
     return sorted(out, key=lambda x: x[0])
 

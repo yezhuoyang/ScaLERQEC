@@ -37,7 +37,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 |---|---|---|---|---|---|---|
 | 3 | 1.029e-3 | 6.659e-4 | *1.18e-3* | 1.306e-3 | 1.27 | 5 s |
 | 5 | 1.430e-4 |  | *1.89e-4* | 2.396e-4 | 1.68 | 15 s |
-| 7 | 1.556e-5 |  | *2.46e-5* | 3.599e-5 | 2.31 | 46 s |
+| 7 | 1.556e-5 |  | *2.46e-5* | 3.599e-5 | 2.31 | 37 s |
 <!-- end -->
 
 *Sampled* is no part of a proof. It shows how close the ends are.

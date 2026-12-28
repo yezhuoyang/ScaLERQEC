@@ -53,7 +53,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
@@ -70,7 +70,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
@@ -87,7 +87,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "392e94a90d080f32e83f9398e38b01cac48ce7d3f7bc0c9af01bb9716f880dab",
@@ -132,7 +132,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
@@ -149,7 +149,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
@@ -166,7 +166,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "3907911efef6272df77f89e37cee534f0a0bc5869e06efdecc1c341ab9f1c634",
@@ -179,57 +179,6 @@
   "633c9685b003f31abb9c37f95ce41c619ab8200e743e14842350f2095d271721": {
    "name": "SD6-d7",
    "ends": [
-    {
-     "sign": "≤",
-     "value": "17993/500000000",
-     "decoders": "lightest",
-     "theorem": "matching_bound",
-     "seconds": 46,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "17993/500000000",
-     "decoders": "matching",
-     "theorem": "program_bound",
-     "seconds": 46,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "17993/500000000",
-     "decoders": "matching on one basis",
-     "theorem": "one_basis_bound",
-     "seconds": 46,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
     {
      "sign": "≥",
      "value": "77834031/5000000000000",
@@ -246,6 +195,57 @@
       "LerProof.Task"
      ],
      "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
+    },
+    {
+     "sign": "≤",
+     "value": "17993/500000000",
+     "decoders": "lightest",
+     "theorem": "matching_bound",
+     "seconds": 37,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "17993/500000000",
+     "decoders": "matching",
+     "theorem": "program_bound",
+     "seconds": 37,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "17993/500000000",
+     "decoders": "matching on one basis",
+     "theorem": "one_basis_bound",
+     "seconds": 37,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "525fceddaeeda9c5682a5dff6eaef3249d9e96f631810a46e3a0fd1cd9989b1d",
@@ -263,7 +263,7 @@
      "value": "1583/125000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 6,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -273,14 +273,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "1583/125000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 6,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -290,14 +290,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "1583/125000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 6,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -307,7 +307,41 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≥",
+     "value": "22573753/2000000000000",
+     "decoders": "one basis",
+     "theorem": "walks_strip_bound",
+     "seconds": 46,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task"
+     ],
+     "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
+    },
+    {
+     "sign": "≥",
+     "value": "365824189/50000000000000",
+     "decoders": "every",
+     "theorem": "walks_every_bound",
+     "seconds": 69,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task",
+      "LerProof.ToldCircuit"
+     ],
+     "rules": "c72e7ef221e8cbe49c450493a0a2be7161293100710cc403bc1c42e91701d686"
     }
    ],
    "graph": "874d4f162fe65f5accc79b312cba54e6f6dcdbb1cf39239b75c452d1412e804e",
@@ -325,7 +359,7 @@
      "value": "5229/25000000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 26,
+     "seconds": 14,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -335,14 +369,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "5229/25000000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 26,
+     "seconds": 14,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -352,14 +386,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "5229/25000000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 26,
+     "seconds": 14,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -369,7 +403,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "e084460646e926deb5fd8a1815297e17bfe3a5f8580cca0d7a43a05d1e43d668",
@@ -387,7 +421,7 @@
      "value": "2643/1000000000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 57,
+     "seconds": 46,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -397,14 +431,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "2643/1000000000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 57,
+     "seconds": 46,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -414,14 +448,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "2643/1000000000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 57,
+     "seconds": 46,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -431,7 +465,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "e6d7797713faa8b05913492a313d9182fa0b25aa21262f7f77dda843d4415f4d",
@@ -449,7 +483,7 @@
      "value": "7001/5000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -459,14 +493,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "7001/5000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -476,14 +510,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "7001/5000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -493,7 +527,41 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≥",
+     "value": "262359157/250000000000",
+     "decoders": "one basis",
+     "theorem": "walks_strip_bound",
+     "seconds": 39,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task"
+     ],
+     "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
+    },
+    {
+     "sign": "≥",
+     "value": "681695877/1000000000000",
+     "decoders": "every",
+     "theorem": "walks_every_bound",
+     "seconds": 59,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task",
+      "LerProof.ToldCircuit"
+     ],
+     "rules": "c72e7ef221e8cbe49c450493a0a2be7161293100710cc403bc1c42e91701d686"
     }
    ],
    "graph": "95d026e97ba5c15831d090d1e00a18d041e6f3b08360697d2b0e909977025cfa",
@@ -511,7 +579,7 @@
      "value": "5981/25000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 17,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -521,14 +589,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "5981/25000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 17,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -538,14 +606,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "5981/25000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 17,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -555,7 +623,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "ebd2a3d8911b6a0af566702ba1b4fc8b58805278e6af093fc7d0c02e2446fc9b",
@@ -573,7 +641,7 @@
      "value": "18141/500000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 51,
+     "seconds": 36,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -583,14 +651,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "18141/500000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 51,
+     "seconds": 36,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -600,14 +668,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "18141/500000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 51,
+     "seconds": 36,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -617,7 +685,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "c180e16e76b30f3f3d5f9a37f1b49b8bdcee8ef5161c86ab7a043e3aaa96421e",
@@ -635,7 +703,7 @@
      "value": "13033/5000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 5,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -645,14 +713,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "13033/5000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 5,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -662,14 +730,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "13033/5000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 5,
+     "seconds": 4,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -679,7 +747,41 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≥",
+     "value": "931520131/500000000000",
+     "decoders": "one basis",
+     "theorem": "walks_strip_bound",
+     "seconds": 41,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task"
+     ],
+     "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
+    },
+    {
+     "sign": "≥",
+     "value": "328970229/250000000000",
+     "decoders": "every",
+     "theorem": "walks_every_bound",
+     "seconds": 80,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task",
+      "LerProof.ToldCircuit"
+     ],
+     "rules": "c72e7ef221e8cbe49c450493a0a2be7161293100710cc403bc1c42e91701d686"
     }
    ],
    "graph": "329fc48ecd36a2fc767c38e4b6e1932e17ceb4af0d86c300c94555f3857d6e3c",
@@ -697,7 +799,7 @@
      "value": "34083/50000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 16,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -707,14 +809,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "34083/50000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 16,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -724,14 +826,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "34083/50000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 16,
+     "seconds": 11,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -741,7 +843,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "887448c3b756197743c68ed00630de99dc57da148b6e352fd697ce52e6ac267a",
@@ -759,7 +861,7 @@
      "value": "3827/25000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 54,
+     "seconds": 39,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -769,14 +871,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3827/25000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 54,
+     "seconds": 39,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -786,14 +888,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3827/25000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 54,
+     "seconds": 39,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -803,7 +905,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "f94671fcc55f3354e579eb7e00e52e53901939bc01057367c510459fd2e06193",
@@ -821,7 +923,7 @@
      "value": "84201/100000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -831,14 +933,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "84201/100000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -848,14 +950,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "84201/100000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 6,
+     "seconds": 5,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -865,7 +967,41 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≥",
+     "value": "670718727/1000000000000",
+     "decoders": "one basis",
+     "theorem": "walks_strip_bound",
+     "seconds": 54,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task"
+     ],
+     "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
+    },
+    {
+     "sign": "≥",
+     "value": "109917637/250000000000",
+     "decoders": "every",
+     "theorem": "walks_every_bound",
+     "seconds": 75,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task",
+      "LerProof.ToldCircuit"
+     ],
+     "rules": "c72e7ef221e8cbe49c450493a0a2be7161293100710cc403bc1c42e91701d686"
     }
    ],
    "graph": "a93929528b3c4a5597f150999b427ab82f86b07ecb73c253fc3fec4265edd28c",
@@ -883,7 +1019,7 @@
      "value": "16617/100000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 17,
+     "seconds": 12,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -893,14 +1029,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "16617/100000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 17,
+     "seconds": 12,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -910,14 +1046,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "16617/100000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 17,
+     "seconds": 12,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -927,7 +1063,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "455d2357fd237a4433b3bf43d76bdf48d1d89b7a79a4acbe3ab49a58acf1ffa0",
@@ -945,7 +1081,7 @@
      "value": "3221/125000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 54,
+     "seconds": 48,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -955,14 +1091,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3221/125000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 54,
+     "seconds": 48,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -972,14 +1108,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3221/125000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 54,
+     "seconds": 48,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -989,7 +1125,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "b2db2af85fc4b454fe8aeaa35708f5b127da466442b7f2e7941e67dbd2da8152",
@@ -1002,57 +1138,6 @@
   "927d69386a1a6f2c311b048d8f51ab655401255e1a4e7dc91d10fd571dedbb80": {
    "name": "surgery-ZZ-d3",
    "ends": [
-    {
-     "sign": "≤",
-     "value": "32009/10000000",
-     "decoders": "lightest",
-     "theorem": "matching_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "32009/10000000",
-     "decoders": "matching",
-     "theorem": "program_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "32009/10000000",
-     "decoders": "matching on one basis",
-     "theorem": "one_basis_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
     {
      "sign": "≥",
      "value": "1772191841/1000000000000",
@@ -1070,6 +1155,75 @@
       "LerProof.Task"
      ],
      "rules": "c8d4def8c76e9df99adfe49ed8bb0c760d014f901d0473f9c9ce311df1ae2a7e"
+    },
+    {
+     "sign": "≤",
+     "value": "32009/10000000",
+     "decoders": "lightest",
+     "theorem": "matching_bound",
+     "seconds": 7,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "32009/10000000",
+     "decoders": "matching",
+     "theorem": "program_bound",
+     "seconds": 7,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "32009/10000000",
+     "decoders": "matching on one basis",
+     "theorem": "one_basis_bound",
+     "seconds": 7,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≥",
+     "value": "563412861/500000000000",
+     "decoders": "every",
+     "theorem": "walks_every_bound",
+     "seconds": 102,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Shift",
+      "LerProof.Show",
+      "LerProof.Task",
+      "LerProof.ToldCircuit"
+     ],
+     "rules": "1bd40e1246f5ba732f7f7f67f0ae8f0e3d52faa55f72e74cb99510da3204bfde"
     }
    ],
    "graph": "d9ecd50b63130c89d737f74b389794ee5c2e2c5915fc119ca82434c131555dbd",
@@ -1087,7 +1241,7 @@
      "value": "3419/10000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 49,
+     "seconds": 33,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1097,14 +1251,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3419/10000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 49,
+     "seconds": 33,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1114,14 +1268,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "3419/10000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 49,
+     "seconds": 33,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1131,7 +1285,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "c3d6589a0ae5320d7b1aec94af5037d5df07fba405beb02695dcceff9dc99d6d",
@@ -1149,7 +1303,7 @@
      "value": "691/20000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 144,
+     "seconds": 109,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1159,14 +1313,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "691/20000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 144,
+     "seconds": 109,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1176,14 +1330,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "691/20000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 144,
+     "seconds": 109,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1193,7 +1347,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "79ff9d9e8f8787cab75d14fc4569082b411bc920a28e0b716ade474d6f1f0f6e",
@@ -1206,57 +1360,6 @@
   "5816ab080b2c723f71ffc94c740b56e1a3840e925b2102d8cee45f985af771aa": {
    "name": "surgery-a-d3",
    "ends": [
-    {
-     "sign": "≤",
-     "value": "10287/5000000",
-     "decoders": "lightest",
-     "theorem": "matching_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "10287/5000000",
-     "decoders": "matching",
-     "theorem": "program_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "10287/5000000",
-     "decoders": "matching on one basis",
-     "theorem": "one_basis_bound",
-     "seconds": 10,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
     {
      "sign": "≥",
      "value": "1283201971/1000000000000",
@@ -1290,6 +1393,57 @@
       "LerProof.ToldCircuit"
      ],
      "rules": "c72e7ef221e8cbe49c450493a0a2be7161293100710cc403bc1c42e91701d686"
+    },
+    {
+     "sign": "≤",
+     "value": "10287/5000000",
+     "decoders": "lightest",
+     "theorem": "matching_bound",
+     "seconds": 9,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "10287/5000000",
+     "decoders": "matching",
+     "theorem": "program_bound",
+     "seconds": 9,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "10287/5000000",
+     "decoders": "matching on one basis",
+     "theorem": "one_basis_bound",
+     "seconds": 9,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "69048b8aaa9599d063f6c609571adc86b8b3431f56f3c374adfc4869829bf926",
@@ -1307,7 +1461,7 @@
      "value": "4609/20000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 35,
+     "seconds": 40,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1317,14 +1471,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "4609/20000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 35,
+     "seconds": 40,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1334,14 +1488,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "4609/20000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 35,
+     "seconds": 40,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1351,7 +1505,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "7d7c5fb8bb2b456360a50a5f7365eeecab300f7e9c427dfee91ee9e35fb6b8f0",
@@ -1369,7 +1523,7 @@
      "value": "24353/1000000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 132,
+     "seconds": 98,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1379,14 +1533,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "24353/1000000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 132,
+     "seconds": 98,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1396,14 +1550,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "24353/1000000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 132,
+     "seconds": 98,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1413,7 +1567,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "840fc56475d6ec3b6ee90bcb1f055b31f4fc3b6981a9f81e28964c503115024b",
@@ -1426,57 +1580,6 @@
   "fabb39353375b31c2cd1e254a76724857bc95ba49b093ada0307eb80c6cd48ad": {
    "name": "surgery-b-d3",
    "ends": [
-    {
-     "sign": "≤",
-     "value": "20201/10000000",
-     "decoders": "lightest",
-     "theorem": "matching_bound",
-     "seconds": 11,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "20201/10000000",
-     "decoders": "matching",
-     "theorem": "program_bound",
-     "seconds": 11,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
-    {
-     "sign": "≤",
-     "value": "20201/10000000",
-     "decoders": "matching on one basis",
-     "theorem": "one_basis_bound",
-     "seconds": 11,
-     "day": "2026-12-27",
-     "imports": [
-      "DecoderProof.Certified",
-      "DecoderProof.Cuts",
-      "LerProof.Answers",
-      "LerProof.LoadFewest",
-      "LerProof.OneBasis",
-      "LerProof.Show"
-     ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
-    },
     {
      "sign": "≥",
      "value": "634476717/500000000000",
@@ -1512,6 +1615,57 @@
       "LerProof.ToldCircuit"
      ],
      "rules": "1bd40e1246f5ba732f7f7f67f0ae8f0e3d52faa55f72e74cb99510da3204bfde"
+    },
+    {
+     "sign": "≤",
+     "value": "20201/10000000",
+     "decoders": "lightest",
+     "theorem": "matching_bound",
+     "seconds": 8,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "20201/10000000",
+     "decoders": "matching",
+     "theorem": "program_bound",
+     "seconds": 8,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
+    },
+    {
+     "sign": "≤",
+     "value": "20201/10000000",
+     "decoders": "matching on one basis",
+     "theorem": "one_basis_bound",
+     "seconds": 8,
+     "day": "2026-12-27",
+     "imports": [
+      "DecoderProof.Certified",
+      "DecoderProof.Cuts",
+      "LerProof.Answers",
+      "LerProof.LoadFewest",
+      "LerProof.OneBasis",
+      "LerProof.Show"
+     ],
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "e4a43a5bc666c631ed1056aa63bdf7beeb408ff8cb08fc3222b7aec3922e1c29",
@@ -1529,7 +1683,7 @@
      "value": "22671/100000000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 38,
+     "seconds": 37,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1539,14 +1693,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "22671/100000000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 38,
+     "seconds": 37,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1556,14 +1710,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "22671/100000000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 38,
+     "seconds": 37,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1573,7 +1727,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "0b41393868e50023abab8cdd36a8ea00f535e9a4466ad2415440d4c263b5d044",
@@ -1591,7 +1745,7 @@
      "value": "739/31250000",
      "decoders": "lightest",
      "theorem": "matching_bound",
-     "seconds": 131,
+     "seconds": 97,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1601,14 +1755,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "739/31250000",
      "decoders": "matching",
      "theorem": "program_bound",
-     "seconds": 131,
+     "seconds": 97,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1618,14 +1772,14 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     },
     {
      "sign": "≤",
      "value": "739/31250000",
      "decoders": "matching on one basis",
      "theorem": "one_basis_bound",
-     "seconds": 131,
+     "seconds": 97,
      "day": "2026-12-27",
      "imports": [
       "DecoderProof.Certified",
@@ -1635,7 +1789,7 @@
       "LerProof.OneBasis",
       "LerProof.Show"
      ],
-     "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+     "rules": "95df8d9841767328d51b7dc163a6914f02812ce1aa477df3df28665c84975090"
     }
    ],
    "graph": "24e9e0093e33e0078d514a2b34224b104487dc1c357facce43a0fd95699b85a9",
