@@ -38,7 +38,6 @@ import DecoderProof.Derived
 import DecoderProof.Placed
 import DecoderProof.Simulated
 import DecoderProof.Laid
-import DecoderProof.LaidQuick
 import DecoderProof.Promised
 import DecoderProof.Sized
 import DecoderProof.Meant

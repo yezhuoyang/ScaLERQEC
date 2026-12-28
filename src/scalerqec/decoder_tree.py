@@ -404,8 +404,13 @@ class Repeat(Node):
     body: Steps
     invariants: tuple[Value, ...] = ()
 
+    @property
+    def head(self) -> str:
+        """The loop without its body."""
+        return f"while {self.condition} max {self.most}"
+
     def __str__(self) -> str:
-        return _loop(f"while {self.condition} max {self.most}", self)
+        return _loop(self)
 
 
 @dataclass(frozen=True)
@@ -417,17 +422,22 @@ class Count(Node):
     most: Value | None = None
     invariants: tuple[Value, ...] = ()
 
+    @property
+    def head(self) -> str:
+        """The loop without its body."""
+        return f"for {self.over}" + ("" if self.most is None else f" max {self.most}")
+
     def __str__(self) -> str:
-        return _loop(f"for {self.over}" + ("" if self.most is None else f" max {self.most}"), self)
+        return _loop(self)
 
 
 Step: TypeAlias = "Array | Assign | Require | Choice | Repeat | Count | Call"
 Steps: TypeAlias = "tuple[Step, ...]"
 
 
-def _loop(head: str, loop: Repeat | Count) -> str:
+def _loop(loop: Repeat | Count) -> str:
     """A loop with its invariants, in one line if it is short."""
-    body, facts = _braces(loop.body), [f"invariant {f}" for f in loop.invariants]
+    head, body, facts = loop.head, _braces(loop.body), [f"invariant {f}" for f in loop.invariants]
     line = " ".join([head, *facts, body])
     if not facts or ("\n" not in line and len(line) <= 90):
         return line

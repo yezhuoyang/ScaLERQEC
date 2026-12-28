@@ -41,7 +41,11 @@ SIZE = 1 << 32
 ANSWER = 15
 """The variable with the answer at the end. The compiler puts it into the register ``x24``."""
 VARIABLES = 23
-_FUEL, _BOUND = 21, 22  # variables of `sandbox`
+_HIGH, _LOW, _BOUND = (
+    20,
+    21,
+    22,
+)  # variables of `sandbox`: the turns that are left in two words, and the size of the memory
 
 # operations by their names in Lean: the symbol, `funct3` and `funct7`
 OPERATIONS = {
@@ -377,6 +381,14 @@ def _inside(low: int, addresses: Iterator[Exp]) -> Block:
     )
 
 
+def _less(v: int) -> Set:
+    return Set(v, Op("sub", Var(v), Num(1)))
+
+
+_PAY = If(Var(_LOW), (), (Check(Var(_HIGH)), _less(_HIGH))), _less(_LOW)
+"""Take one from the turns that are left, or refuse if there are none: ``pay`` in ``Safe.lean``."""
+
+
 def _safe(p: Block, low: int) -> Block:
     out: list[Stmt] = []
     for s in p:
@@ -390,8 +402,7 @@ def _safe(p: Block, low: int) -> Block:
             out.append(If(s.condition, _safe(s.then, low), _safe(s.other, low)))
         elif isinstance(s, Loop):
             again = _inside(low, _reads(s.condition))
-            count = (Check(Var(_FUEL)), Set(_FUEL, Op("sub", Var(_FUEL), Num(1))))
-            out += [*again, Loop(s.condition, (*count, *_safe(s.body, low), *again))]
+            out += [*again, Loop(s.condition, (*_PAY, *_safe(s.body, low), *again))]
         else:
             out += [*_inside(low, _reads(s.condition)), s]
     return tuple(out)
@@ -403,12 +414,14 @@ def sandbox(p: Block, low: int, turns: int, total: int) -> Block:
     ``Safe.lean``.
 
     Args:
-        p: The program. It must not use the variables 21 and 22.
+        p: The program. It must not use the variables 20, 21 and 22.
         low: The memory has at least so many words, so constant addresses below need no check.
-        turns: The address of the number of turns that all loops may take together.
+        turns: The address of the number of turns that all loops may take together: its low word is there, and its high word
+            comes next. So it is less than ``2^64``.
         total: The address of the number of words in the memory.
     """
-    return Set(_FUEL, At(Num(turns))), Set(_BOUND, At(Num(total))), *_safe(p, low)
+    numbers = {_LOW: turns, _HIGH: turns + 1, _BOUND: total}
+    return *(Set(v, At(Num(a))) for v, a in numbers.items()), *_safe(p, low)
 
 
 # ---------------------------------------------------------------- the compiler
@@ -622,14 +635,14 @@ class Pace:
     """How long a program of :func:`sandbox` takes at most: ``turn`` instructions for each turn of a
     loop, and ``first`` others.
 
-    ``list`` has for each instruction how many follow at most up to the end or to the next turn, and
-    whether it is known there that turns are left. Lean checks this list: ``Paces.paced`` in
-    ``Paced.lean``. The theorem is ``sandbox_in_time``.
+    ``list`` has for each instruction how many follow at most up to the end or to the next turn, and what is known there
+    about the turns that are left: ``Paces.mark`` in ``Paced.lean``. Lean checks this list with ``Paces.paced``. The theorem
+    is ``sandbox_in_time``.
     """
 
     turn: int
     first: int
-    list: list[tuple[int, bool]] = field(repr=False)
+    list: list[tuple[int, int]] = field(repr=False)
 
     def steps(self, turns: int) -> int:
         """The largest number of instructions if all loops may take so many turns together."""
@@ -639,8 +652,8 @@ class Pace:
 def pace(p: Block) -> Pace:
     """The pace of a program that comes from :func:`sandbox`."""
     code = instructions(p)
-    meter = 9 + _FUEL
-    takes = [i[0] == "addi" and i[1] == meter for i in code]
+    high, low = 9 + _HIGH, 9 + _LOW
+    takes = [i[0] == "addi" and i[1] == low for i in code]
     after: list[list[int]] = []
     for h, (name, *x) in enumerate(code):
         follow = [] if name == "ebreak" else [h + x[0]] if name == "jump" else [h + 1]
@@ -659,20 +672,33 @@ def pace(p: Block) -> Pace:
                 return w
         return None
 
-    low, high = 1, len(code) + 1
-    while low < high:
-        middle = (low + high) // 2
+    turn, most = 1, len(code) + 1
+    while turn < most:
+        middle = (turn + most) // 2
         if weights(middle) is None:
-            low = middle + 1
+            turn = middle + 1
         else:
-            high = middle
-    w = weights(low)
+            most = middle
+    w = weights(turn)
     assert w is not None
-    left = {
-        h - k
-        for h, t in enumerate(takes)
-        if t
-        for k in (0, 2)
-        if k == 0 or code[h - k] == ("jump", 2)
-    }
-    return Pace(low, w[1] + 1, [(x, h in left) for h, x in enumerate(w)])
+
+    # what is known at each instruction, if all ways to it say the same: 1 where the low word is not 0, or one has been taken
+    # from the high word for it, 2 where the low word is 0, 3 where the high one is not 0 then, and 0 for nothing
+    marks: dict[int, int] = {2: 0}
+    open_ = [2]
+    while open_:
+        h = open_.pop()
+        name, *x = code[h]
+        known = [marks[h]] * len(after[h])
+        if name == "beq" and x[:2] == [low, 0]:
+            known = [1, 2]
+        elif name == "beq" and x[:2] == [high, 0] and marks[h] == 2:
+            known = [3, 2]
+        elif name == "addi" and x[0] in (low, high):
+            known = [0 if x[0] == low else 1]
+        for t, m in zip(after[h], known, strict=True):
+            m = m if marks.get(t, m) == m else 0
+            if marks.get(t) != m:
+                marks[t] = m
+                open_.append(t)
+    return Pace(turn, w[2] + 2, [(x, marks.get(h, 0)) for h, x in enumerate(w)])

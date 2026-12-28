@@ -20,6 +20,7 @@
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
   syndrome, for every matching graph. If at most 64 detectors fired and the errors weigh less than 2²³, there is an answer, and below half of the distance it is `L(T)`.
   [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
+- The loops of a decoder can take up to 2⁶⁴ turns together, instead of 2³². A graph that could need more is refused, and the message names the loop with the largest limit.
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)

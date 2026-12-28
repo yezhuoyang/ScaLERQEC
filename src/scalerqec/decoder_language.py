@@ -130,7 +130,7 @@ from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
 from .corrects import Corrects
-from .decoder_lines import counted, lines
+from .decoder_lines import lines
 from .decoder_names import (
     ANSWER,
     BOUNDS,
@@ -198,7 +198,7 @@ if TYPE_CHECKING:
     from .decoder_lean import CircuitProof
 
 T = TypeVar("T")
-_TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
+_TURNS, _TOTAL = 0, 2  # cells for `ir.sandbox`; the number of turns has two of them
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
 _BLOSSOM = Path(__file__).with_name("written") / "blossom.decoder"
 
@@ -242,6 +242,7 @@ class _Translator:
         self.definitions: dict[str, t.Part] = {}
         self.scopes: list[dict[str, _Name]] = [{}]
         self.turns = [ZERO]  # of the loops in each block that is open
+        self.loops: list[tuple[Size, str]] = []  # the limit of each loop, and its first line
         self.top = True  # not inside of a loop, a branch or a definition
         self.variables = itertools.count(ANSWER + 1)
         real = [s for s in program.body if isinstance(s, t.Array) and not s.ghost]
@@ -494,8 +495,9 @@ class _Translator:
         self.scopes, self.top, self.definitions = scopes, top, definitions
         return out + body, answer
 
-    def loop(self, most: Size, turns: Size) -> None:
+    def loop(self, s: t.Repeat | t.Count, most: Size, turns: Size) -> None:
         """Count the turns of a loop, and of the loops in its body."""
+        self.loops.append((most, s.head))
         self.turns[-1] = self.turns[-1].then("+", most.then("·", turns.then("+", ONE)))
 
     def limit(self, most: Size) -> tuple[Set, list[Stmt]]:
@@ -514,7 +516,7 @@ class _Translator:
         self.whiles = False
         body, turns = self.block(s.body)
         del self.sure[known:]
-        self.loop(most, turns)
+        self.loop(s, most, turns)
         first, each = self.limit(most)
         counted = tuple(f.put(_LEFT, Fact("var", (first.variable,))) for f in facts)
         left = None if counted == facts else first.variable
@@ -595,7 +597,7 @@ class _Translator:
         body, turns = self.block(s.body)
         del self.sure[known:]
         self.close()
-        self.loop(most, turns)
+        self.loop(s, most, turns)
         return body, facts
 
     # -------- expressions
@@ -1062,24 +1064,6 @@ def _shipped(path: Path) -> t.Program:
     return t.tree(path.read_text(encoding="utf-8"))
 
 
-def matching_turns(g: Graph, k: int) -> int:
-    """How many turns the loops of the matching decoder take together at most, if at most ``k`` detectors fired and ``k`` is even. This is
-    proved in Lean: ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
-    """
-    lap = k * (k + 1) + 5 * k + 1
-    beat = 2 * k * (k + 1) + k + 1 + lap
-    reach = k * beat + k * (k + 1) + 1
-    sweep = g.detectors + 1 + (g.detectors + 2) * (len(g.edges) + 1) + k
-    return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k // 2 * k * reach + 2 * k
-
-
-def most_fired(g: Graph, turns: int) -> int | None:
-    """For how many fired detectors the matching decoder has an answer, if its loops may take so many turns: at most 64.
-    None if these turns can be too few even for 0.
-    """
-    return max((k for k in range(0, 65, 2) if matching_turns(g, k) <= turns), default=None)
-
-
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -1101,6 +1085,7 @@ class WrittenDecoder(Specified):
         pace: How long it takes at most.
         corrects: The sets ``T`` of edges for which it promises ``c = L(T)``.
         turning: How many turns the limits of its loops allow together, for a graph.
+        loops: For each loop how many turns it may take each time, for a graph, and its first line.
         promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
         source: The function that it was read from, or "".
@@ -1125,7 +1110,7 @@ class WrittenDecoder(Specified):
         self.code = ir.compile_program(self.sandbox)
         self.pace = ir.pace(self.sandbox)
         self.corrects, self.addresses = made.corrects, len(self.plan.keys)
-        self.promised, self.turning = made.steps, made.turns[0]
+        self.promised, self.turning, self.loops = made.steps, made.turns[0], tuple(made.loops)
         self.speaks, self.noise, self.weighs = made.speaks, made.noise, made.weighs
         self._text = written_out(text, read, map(self.said, self.promises), self.where)
 
@@ -1279,12 +1264,10 @@ class WrittenDecoder(Specified):
         """Whether the loops may take as many turns as they need, for the promises with a derivation. Only a promise about
         the steps can forbid this.
         """
-        if self.by_hand is not None:
+        if self.by_hand is not None or self.matched:
             return self.turning(g) <= self.turns(g)
-        if self.matched:
-            return matching_turns(g, 64) <= self.turns(g)
         needed = None if self.right is None else turns(self.named)
-        return needed is None or number(needed, g) <= self.turns(g)
+        return needed is None or number(needed, g) <= min(self.turns(g), ir.SIZE - 1)
 
     @property
     def derived(self) -> Text:
@@ -1327,8 +1310,7 @@ class WrittenDecoder(Specified):
         notes = (
             "A line has what its own commands need. What they do not write stays as it is (H-frame).",
             f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
-            "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`. All loops take at most so many turns:",
-            *(f"  {line}" for line in counted(self.tree, "Blossom")),
+            "so c ≠ ⊥.",
             f"If also 2·weight(T) < {g}.distance, then c = L(T): C ⊕ T flips no detector and weighs at most 2·weight(T), so it",
             "flips no observable.",
         )
@@ -1450,8 +1432,7 @@ class WrittenDecoder(Specified):
             )
         if self.matched:
             yield (
-                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together. For a large "
-                "graph it is less than 64: decoder(model).most_fired"
+                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together"
             )
         if "steps" in names:
             yield (
@@ -1469,7 +1450,8 @@ class WrittenDecoder(Specified):
         text allow, or less if this could take more steps than promised.
 
         Raises:
-            ValueError: if the promised number of steps is too small even without any turn.
+            ValueError: if the promised number of steps is too small even without any turn, or if the limits allow ``2^64`` turns
+                or more.
         """
         turns = self.turning(g)
         if self.promised is not None:
@@ -1480,7 +1462,13 @@ class WrittenDecoder(Specified):
                     f"loops it already needs {self.pace.first}"
                 )
             turns = min(turns, (most - self.pace.first) // self.pace.turn)
-        return min(turns, ir.SIZE - 1)
+        if turns >= ir.SIZE**2:
+            most, loop = max(((most(g), loop) for most, loop in self.loops), key=lambda x: x[0])
+            raise ValueError(
+                f"the loops of {self.name} may take T = {turns} turns together for this graph, but T has to be less than 2^64. "
+                f"The largest limit is {most}, for the loop '{loop}'"
+            )
+        return turns
 
     def steps(self, g: Graph) -> int:
         """How many instructions the program takes at most for a graph, whatever the syndrome is."""
@@ -1517,7 +1505,8 @@ class WrittenDecoder(Specified):
         syndrome = len(cells) + len(rest)
         if ("syndrome",) in self.plan.keys:
             cells[self.plan.keys.index(("syndrome",))] = syndrome
-        cells[_TURNS], cells[_TOTAL] = self.turns(g), syndrome + (g.detectors + 31) // 32
+        cells[_TURNS + 1], cells[_TURNS] = divmod(self.turns(g), ir.SIZE)
+        cells[_TOTAL] = syndrome + (g.detectors + 31) // 32
         memory = cells + rest
         if max(memory) >= ir.SIZE:
             raise ValueError(f"{self.name} needs numbers with more than 32 bits for this graph")
@@ -1611,15 +1600,6 @@ class WrittenProgram(CompiledDecoder):
     def specified(self) -> WrittenDecoder:
         """What it promises: `written`."""
         return self.written
-
-    @property
-    def most_fired(self) -> int | None:
-        """For :func:`blossom`: how many detectors may fire, so that there is an answer whenever the errors weigh less than 2²³
-        together. This is proved. None for other decoders, and if a promise about the steps leaves too few turns.
-        """
-        return (
-            most_fired(self.graph, self.written.turns(self.graph)) if self.written.matched else None
-        )
 
     @cached_property
     def proof(self) -> CircuitProof:
@@ -1789,8 +1769,7 @@ def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
 def blossom() -> WrittenDecoder:
     """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
     lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
-    together, and it is ``L(T)`` if they also weigh less than half of the distance. For a large graph it is less than 64, see
-    `WrittenProgram.most_fired`.
+    together, and it is ``L(T)`` if they also weigh less than half of the distance.
 
     PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
     algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.

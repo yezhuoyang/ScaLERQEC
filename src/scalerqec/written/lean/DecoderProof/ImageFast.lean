@@ -122,7 +122,7 @@ def layout (G : Graph) (n κ : Nat) : Nat → List Nat → List Nat :=
   let weights := G.map (·.w)
   let T := placesOf n G.length κ ends.flatten.length near.flatten.length
   let lists := T.flips + T.m
-  let first := [T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal, size - 1]
+  let first := [T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal, size - 1, 0]
   let tables := heads lists ends ++ (heads (lists + ends.flatten.length) near ++ (weights ++ (G.map (·.obs) ++ (ends.flatten ++
     (near.flatten ++ (weights ++ weights))))))
   let stack := List.replicate (3 * G.length) 0

@@ -28,7 +28,7 @@ SYNDROME = 0
 """The number of the syndrome among the arrays."""
 ANSWER = 0
 """The number of the variable with the answer."""
-_REGISTERS = [x for x in range(21) if x != ir.ANSWER]
+_REGISTERS = [x for x in range(20) if x != ir.ANSWER]
 
 
 # ---------------------------------------------------------------- graphs
@@ -410,8 +410,8 @@ class Plan:
     """Where the data of a program is.
 
     Attributes:
-        keys: What each cell at the start of the memory is for: ``("turns",)`` and ``("total",)`` for the
-            limits of the program, ``("size", size)``, ``("variable", number)`` for a variable without a
+        keys: What each cell at the start of the memory is for: ``("turns",)`` and ``("high",)`` for the number of turns in
+            two words, ``("total",)`` for the size of the memory, ``("size", size)``, ``("variable", number)`` for a variable without a
             register, and the address of ``("syndrome",)``, ``("array", number)`` or ``("table", name)``.
         arrays: For each array whether it has bits, and how many. The first one is the syndrome.
         places: For each variable its register or its cell.
@@ -512,7 +512,7 @@ def allocate(p: Block, arrays: tuple[tuple[bool, Size], ...]) -> tuple[ir.Block,
     Two variables can share a register if one is not needed any more when the other begins. If the
     registers do not suffice, the variables that are used the least go to the memory.
     """
-    keys: list[tuple] = [("turns",), ("total",)]
+    keys: list[tuple] = [("turns",), ("high",), ("total",)]
 
     def cell(key: tuple) -> int:
         """A constant that stands for the address, before it is known which cells are used."""
@@ -593,7 +593,7 @@ def _addresses(p: ir.Block, keys: list[tuple]) -> tuple[ir.Block, list[tuple]]:
     """The program with addresses instead of the constants for the cells, and the keys of the cells that
     it uses, in the order of their addresses.
     """
-    used = keys[:2]
+    used = keys[:3]
 
     def exp(e: ir.Exp) -> ir.Exp:
         if isinstance(e, ir.Num) and e.value >= ir.SIZE:

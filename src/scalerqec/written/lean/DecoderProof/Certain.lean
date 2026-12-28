@@ -9,7 +9,8 @@ part each time.  Here it is proved once, for all programs:
 * `does B sure p Q σ` is `wlp B sure p Q σ` without the turns: `Q` holds if `p` ends with an answer, and with `sure` no check fails;
 * `Cmd.turning` is a number of turns that is enough for the program: each `for i < n` and each `while c max n` takes `n` of them, times what is in
   its body;
-* `does_wlp` and `turns_enough`: from `does` follows `wlp`, with `sure` if this number is there.
+* `does_wlp` and `turns_enough`: from `does` follows `wlp`, with `sure` if this number is there;
+* `wlp_does`: a proof that counts turns, with a number of its own, is also one of `does`, which counts none.
 
 A derivation (`Proof` in `Derived.lean`) then needs only what is about its invariants, `Proof.duties`, and `Proof.does` is the same theorem as
 `Proof.right`.  With `sure` it may also leave out a part by H-frame, if this part has no checks (`Cmd.certain`).
@@ -420,6 +421,58 @@ private theorem turns_known [B.Good] {p : Cmd} : ∀ {k : AtMost} {n : Size} {Q 
 theorem turns_enough [B.Good] {p : Cmd} {n : Size} {Q : State → Prop} {σ : State} {left : Nat} (turning : p.turning = some n) (fits : p.fits B)
     (h : does B true p Q σ.still) (l : left + n.val B ≤ σ.turns) : wlp B true p (fun τ => Q τ.still ∧ left ≤ τ.turns) σ :=
   turns_known turning fits (fun _ h => nomatch h) h l
+
+private theorem Val.turned {v : Val} {σ : State} {t : Nat} : v.val B { σ with turns := t } = v.val B σ := by
+  rw [← Val.still (σ := { σ with turns := t }), ← Val.still (σ := σ)]; rfl
+
+/-- **The turns can be forgotten.**  If `wlp` holds with some number of turns, no check fails, whatever the number is that the loops may take. -/
+theorem wlp_does {p : Cmd} : ∀ {Q : State → Prop} {σ : State} {t : Nat}, wlp B sure p Q { σ with turns := t } →
+    does B sure p (fun τ => ∃ t, Q { τ with turns := t }) σ := by
+  induction p with
+  | skip => exact fun {_ _ t} h => ⟨t, h⟩
+  | set x v => intro Q σ t h; unfold wlp at h; rw [Val.turned] at h; exact ⟨t, h⟩
+  | word a i v => intro Q σ t h; unfold wlp at h; rw [Val.turned (v := i), Val.turned (v := v)] at h; exact ⟨t, h⟩
+  | bit y z a i v => intro Q σ t h; unfold wlp at h; rw [Val.turned (v := i), Val.turned (v := v)] at h; exact ⟨t, h⟩
+  | seq p q hp hq => exact fun h => does_mono (p := p) (fun _ ⟨_, h⟩ => hq h) (hp h)
+  | ite c p q hp hq => intro Q σ t h; unfold wlp at h; rw [Val.turned] at h; exact ⟨fun n => hp (h.1 n), fun z => hq (h.2 z)⟩
+  | loop c p hp =>
+    intro Q σ t ⟨I, first, turn⟩
+    refine ⟨fun τ => ∃ t, I { τ with turns := t }, ⟨t, first⟩, fun τ ⟨t, i⟩ => ?_⟩
+    have := turn _ i
+    rw [Val.turned] at this
+    exact ⟨fun n => hp (t := t - 1) (this.1 n).2, fun z => ⟨t, this.2 z⟩⟩
+  | each y z x near i p hp =>
+    intro Q σ t ⟨I, first, turn, last⟩
+    rw [Val.turned] at first
+    exact ⟨fun l τ => ∃ t, I l { τ with turns := t }, ⟨t, first⟩, fun d l τ ⟨t, i⟩ => hp (t := t - 1) (turn d l _ i).2, fun τ ⟨t, i⟩ => ⟨t, last _ i⟩⟩
+  | check c => intro Q σ t h; unfold wlp at h; rw [Val.turned] at h; exact ⟨h.1, fun n => ⟨t, h.2 n⟩⟩
+  | known c => intro Q σ t h; unfold wlp at h; rw [Val.turned] at h; exact fun n => ⟨t, h n⟩
+  | ghost p hp => exact fun h => hp h
+
+/-- **More turns do no harm.**  If `wlp` holds with `t` turns, it holds with every larger number. -/
+theorem wlp_more {p : Cmd} : ∀ {Q : State → Prop} {σ : State} {t : Nat}, wlp B sure p Q { σ with turns := t } → t ≤ σ.turns →
+    wlp B sure p (fun τ => ∃ t ≤ τ.turns, Q { τ with turns := t }) σ := by
+  induction p with
+  | skip => exact fun {_ _ t} h l => ⟨t, l, h⟩
+  | set x v => intro Q σ t h l; unfold wlp at h; rw [Val.turned] at h; exact ⟨t, l, h⟩
+  | word a i v => intro Q σ t h l; unfold wlp at h; rw [Val.turned (v := i), Val.turned (v := v)] at h; exact ⟨t, l, h⟩
+  | bit y z a i v => intro Q σ t h l; unfold wlp at h; rw [Val.turned (v := i), Val.turned (v := v)] at h; exact ⟨t, l, h⟩
+  | seq p q hp hq => exact fun h l => wlp_mono (p := p) (fun _ ⟨_, l, h⟩ => hq h l) (hp h l)
+  | ite c p q hp hq => intro Q σ t h l; unfold wlp at h; rw [Val.turned] at h; exact ⟨fun n => hp (h.1 n) l, fun z => hq (h.2 z) l⟩
+  | loop c p hp =>
+    intro Q σ t ⟨I, first, turn⟩ l
+    refine ⟨fun τ => ∃ t ≤ τ.turns, I { τ with turns := t }, ⟨t, l, first⟩, fun τ ⟨t, l, i⟩ => ?_⟩
+    have := turn _ i
+    rw [Val.turned] at this
+    exact ⟨fun n => ⟨fun s => Nat.lt_of_lt_of_le ((this.1 n).1 s) l, hp (σ := τ.tick) (t := t - 1) (this.1 n).2 (Nat.sub_le_sub_right l 1)⟩, fun z => ⟨t, l, this.2 z⟩⟩
+  | each y z x near i p hp =>
+    intro Q σ t ⟨I, first, turn, last⟩ l
+    rw [Val.turned] at first
+    exact ⟨fun r τ => ∃ t ≤ τ.turns, I r { τ with turns := t }, ⟨t, l, first⟩, fun d r τ ⟨t, l, i⟩ => ⟨fun s => Nat.lt_of_lt_of_le ((turn d r _ i).1 s) l,
+      hp (σ := τ.tick.set x d) (t := t - 1) (turn d r _ i).2 (Nat.sub_le_sub_right l 1)⟩, fun τ ⟨t, l, i⟩ => ⟨t, l, last _ i⟩⟩
+  | check c => intro Q σ t h l; unfold wlp at h; rw [Val.turned] at h; exact ⟨h.1, fun n => ⟨t, l, h.2 n⟩⟩
+  | known c => intro Q σ t h l; unfold wlp at h; rw [Val.turned] at h; exact fun n => ⟨t, l, h n⟩
+  | ghost p hp => exact fun h l => hp h l
 
 /-! ## Derivations -/
 

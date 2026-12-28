@@ -4,7 +4,6 @@ import random
 import re
 from functools import cache
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pymatching
@@ -12,14 +11,12 @@ import pytest
 import stim
 
 import scalerqec.decoder_language as language
-from scalerqec import Decoder, decoders
+from scalerqec import decoders
 from scalerqec.decoder_language import (
     Graph,
     WrittenDecoder,
     WrittenProgram,
     decoder,
-    matching_turns,
-    most_fired,
 )
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.decoder_lines import _LINE, PARTS, _split, _walk
@@ -165,52 +162,54 @@ def test_one_circuit_has_enough_turns():
     )
     claims = CircuitProof(built).claims
     assert {"program_lightest", "program_answers", "program_corrects_half"} <= {*claims}
-    turns = matching().turns(built.graph)
-    assert built.most_fired == most_fired(built.graph, turns) == 64
     assert "at most 64 detectors fired" in claims["program_answers"]
     # the arrays are not written out
     assert len(str(CircuitProof(built).lean)) < 150_000
 
 
-def test_in_a_large_graph_fewer_detectors_may_fire():
-    n = 9000
-    g = Graph(n, 1, [((d, d + 1), 0, 1) for d in range(n - 1)])
-    k = most_fired(g, matching().turns(g))
-    assert 40 <= k < 64
-    claims = CircuitProof(WrittenProgram(matching(), g)).claims
-    assert f"at most {k} detectors fired" in claims["program_answers"]
-    assert not matching().enough(g)
+def chain(n: int) -> Graph:
+    """Detectors in a row, with an edge between each two neighbours."""
+    return Graph(n, 1, [((d, d + 1), 0, 1) for d in range(n - 1)])
 
 
-def test_the_promise_with_64_detectors_is_not_known_for_a_large_graph():
-    circuit = stim.Circuit.generated(
-        "repetition_code:memory", distance=3, rounds=4500, before_round_data_depolarization=0.001
+@pytest.mark.parametrize("n", [3, 9000])
+def test_the_number_of_turns_has_two_words(n):
+    """The limits of the loops allow more than 2^32 turns together, and still 64 detectors may fire."""
+    d, g = matching(), chain(n)
+    assert 2**32 < d.turns(g) == d.turning(g) < 2**64 and d.enough(g)
+    low, high, *_ = WrittenProgram(d, g)._tables.tolist()
+    assert high * 2**32 + low == d.turns(g) and high > 0
+    assert (
+        "at most 64 detectors fired" in CircuitProof(WrittenProgram(d, g)).claims["program_answers"]
     )
-    built = Decoder(circuit, decoders.blossom())
-    fired = built._decoder.most_fired
-    assert 0 < fired < 64
-    assert built.review.count(f"It is proved with {fired} in place of 64.") == 2  # both promises
-    assert str(built.review).count("NOT KNOWN for this circuit") == 1
+
+
+def test_limits_that_allow_too_many_turns_are_refused():
+    """Three loops of 2^30 turns inside of each other. The message has their number, and the loop with the largest limit."""
+    loops = "for i < g.edges { c ← i ; while a max 1073741824 { while b max 1073741823 { while c max 1073741822 { a ← s[0] } } } }"
+    d = decoder(
+        f"decoder T (g : Graph, s : Syndrome) ⊨ total ≔ {{ a ← 1 ; b ← 1 ; c ← 1 ; {loops} ; return a }}"
+    )
+    turns = 3 * (((1073741822 + 1) * 1073741823 + 1) * 1073741824 + 1)
+    assert d.turning(chain(4)) == turns >= 2**64
+    with pytest.raises(
+        ValueError,
+        match=rf"T = {turns} turns .* The largest limit is 1073741824, for the loop 'while a max 0x40000000'",
+    ):
+        d.compile(unproved=True)(
+            stim.DetectorErrorModel("error(0.1) D0 D1\nerror(0.1) D1 D2\nerror(0.1) D2 D3")
+        )
 
 
 def test_a_promise_about_the_steps_can_leave_too_few_turns():
     g = Graph(3, 1, [((0, 1), 0, 1), ((1, 2), 1, 1), ((2,), 0, 1)])
     text = TEXT.read_text(encoding="utf-8")
-    for steps, few in ((10_000_000, True), (2000, False)):
+    for steps in (10_000_000, 2000):
         d = decoder(text.replace("⊨ total,", f"⊨ total, steps ≤ {steps},")).compile(unproved=True)
         built = WrittenProgram(d, g)
         assert d.matched and not d.enough(g)
-        assert (built.most_fired is not None) == few
-        assert ("program_answers" in CircuitProof(built).claims) == few
+        assert "program_answers" not in CircuitProof(built).claims
         assert "program_lightest" in CircuitProof(built).claims
-
-
-@pytest.mark.parametrize("d", [3, 17])
-def test_one_basis_of_a_surface_code_fits(d):
-    # the numbers of detectors and edges for d rounds with circuit-level noise
-    detectors, edges = {3: (16, 55), 17: (2592, 13873)}[d]
-    g = Graph(detectors, 1, [((0, 1), 0, 1)] * edges)
-    assert most_fired(g, matching().turns(g)) == 64
 
 
 def test_the_derivation_has_all_commands_and_all_lines():
@@ -227,22 +226,6 @@ def test_the_derivation_has_all_commands_and_all_lines():
         "Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u < v;" in legend
     )
     assert max(map(len, text.splitlines())) < 150
-
-
-@pytest.mark.parametrize("k", [0, 2, 8, 64])
-def test_the_turns_of_the_lines(k):
-    """What the derivation says about the turns of each line is together the number that is proved for the whole program."""
-    g = Graph(24, 1, [((0, 1), 0, 1)] * 90)
-    text = str.__str__(decoders.blossom().derived)
-    names = {"g": SimpleNamespace(edges=90, detectors=24), "k": k}
-    for name, says in re.findall(r"^    (\w+) = ([^,]*), ", text, re.MULTILINE):
-        names[name] = says.replace("·", "*").replace("/", "//")
-    for name in ("sweep", "lap", "beat", "reach"):  # each one needs only those before it
-        names[name] = eval(names[name], names)
-    each = re.findall(r"^    line (\d): (.*)$", text, re.MULTILINE)
-    assert [n for n, _ in each] == ["1", "2", "3", "4", "5"]
-    turns = [eval(x.replace("·", "*").replace("/", "//"), names) for _, x in each]
-    assert sum(turns) == matching_turns(g, k)
 
 
 def test_the_lines_are_the_whole_program():

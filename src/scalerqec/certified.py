@@ -330,7 +330,11 @@ class BpOsdModel:
         place = list(itertools.accumulate(lengths, initial=_CELLS))
         header = [d, n, starts, best, self.further, int(self.parallel), sum(map(bool, near)), words]
         header += [*place[:9], place[34], *place[10:15], entries + 3 * n + 2 * d, *place[15:34]]
-        header += [2**32 - 1, place[34] + words]  # turns of all loops, words of the memory
+        header += [
+            2**32 - 1,
+            0,
+            place[34] + words,
+        ]  # turns of all loops in two words, words of the memory
         checks, flips, prior, weight, limit = zip(*self.columns) if n else ((),) * 5
         # the place of a bit, by the first five bits of its product with a constant
         places = sorted(range(32), key=lambda k: (0x077CB531 << k & 0xFFFFFFFF) >> 27)

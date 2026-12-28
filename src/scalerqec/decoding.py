@@ -497,11 +497,8 @@ class Decoder:
             known = self.specified if isinstance(self.specified, WrittenDecoder) else None
             derived = known and known.way(p) == EVERY_GRAPH and p != known.half
             if known and derived and not known.enough(g):
-                fired = getattr(self._decoder, "most_fired", None)
                 left[p] = (
                     "It is not known for this circuit: with the promised number of steps, the loops cannot take all their turns."
-                    if fired is None
-                    else f"It is not known for this circuit: 64 detectors need more turns than the loops can take. It is proved with {fired} in place of 64."
                 )
                 continue
             if not tried:

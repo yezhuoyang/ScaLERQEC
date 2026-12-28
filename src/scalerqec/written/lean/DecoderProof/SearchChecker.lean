@@ -44,7 +44,7 @@ abbrev room : Exp := .at 8
 abbrev fired : Exp := .at 9
 abbrev stack : Exp := .at 10
 abbrev proposal : Exp := .at 11
-/-! The word 12 is the number of turns that all loops may take together, and the word 13 the size of the memory. -/
+/-! The words 12 and 13 are the number of turns that all loops may take together, the low one first, and the word 14 is the size of the memory. -/
 end At
 
 namespace Var
@@ -132,7 +132,7 @@ def steps : Stmt :=
   q ::= At.proposal ;; b ::= .at q ;; q ::= q + 1 ;; total ::= b + At.tolerance ;; .check ((total <' b) ^^^ 1) ;; search ;; correct
 
 /-- **The program.**  The answer is in the variable `obs`. -/
-def program : Stmt := steps.sandbox 14 12 13
+def program : Stmt := steps.sandbox 15 12 14
 
 
 /-! ## Searches -/
@@ -265,7 +265,7 @@ structure Places where
 
 /-- The program writes to the last four of its tables only: limits, rooms, the syndrome and the stack. -/
 structure Places.Ok (T : Places) : Prop where
-  head : 14 ≤ T.limit
+  head : 15 ≤ T.limit
   weight : T.weight + T.m ≤ T.limit
   flips : T.flips + T.m ≤ T.limit
   ends : T.ends + T.m < T.limit

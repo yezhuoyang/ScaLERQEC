@@ -24,9 +24,9 @@ def edgesAt (G : Graph) (d : Nat) : List Nat := (G.zipIdx.filter fun g => g.1.de
 
 /-- Where the tables are, for `ends` detectors in the lists of all edges and `near` edges in the lists of all detectors. -/
 def placesOf (n m κ ends near : Nat) : Places :=
-  let lists := 16 + n + 3 * m
+  let lists := 17 + n + 3 * m
   let limit := lists + ends + near
-  ⟨n, m, κ, 14, 15 + m, 16 + m + n, 16 + m + n + m, limit, limit + m, limit + m + m, limit + m + m + n, limit + m + m + n + 3 * m⟩
+  ⟨n, m, κ, 15, 16 + m, 17 + m + n, 17 + m + n + m, limit, limit + m, limit + m + m, limit + m + m + n, limit + m + m + n + 3 * m⟩
 
 /-- The parts of the memory, one after the other. -/
 def parts (G : Graph) (n κ s : Nat) (words : List Nat) : List (List Nat) :=
@@ -35,7 +35,7 @@ def parts (G : Graph) (n κ s : Nat) (words : List Nat) : List (List Nat) :=
   let weights := G.map (·.w)
   let T := placesOf n G.length κ ends.flatten.length near.flatten.length
   let lists := T.flips + T.m
-  [[T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal, size - 1, T.proposal + words.length],
+  [[T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal, size - 1, 0, T.proposal + words.length],
     heads lists ends, heads (lists + ends.flatten.length) near, weights, G.map (·.obs), ends.flatten, near.flatten, weights, weights,
     (List.range n).map fun d => (s.testBit d).toNat, List.replicate (3 * G.length) 0, words.map (· % size)]
 
@@ -89,7 +89,7 @@ private theorem heads_lists {M : Nat → Nat} {ls : List (List Nat)} {table star
 /-- The graph has detectors below `n`, and it has room in the memory, next to `long` words for a proposal. -/
 def ready (G : Graph) (n κ long : Nat) : Bool :=
   G.all (fun g => g.w.blt big && g.obs.blt size && g.D.all (·.blt n)) && κ.blt size &&
-    (16 + 2 * n + 8 * G.length + (G.map (·.D.length)).sum + n * G.length + long).ble 1073741823
+    (17 + 2 * n + 8 * G.length + (G.map (·.D.length)).sum + n * G.length + long).ble 1073741823
 
 private theorem edgesAt_le (G : Graph) (d : Nat) : (edgesAt G d).length ≤ G.length := by
   rw [edgesAt, List.length_map]
@@ -113,8 +113,7 @@ private theorem mem_edgesAt {G : Graph} {d i : Nat} : i ∈ edgesAt G d ↔ ∃ 
 /-- Everything about the memory at the start. -/
 theorem image_facts {G : Graph} {n κ long s : Nat} {words : List Nat} (h : ready G n κ long = true) (few : words.length ≤ long)
     (hs : s < 2 ^ n) : ∃ T, T.κ = κ ∧ Loaded G s T (fun a => (image G n κ s words).getD a 0) ∧ (∀ w ∈ image G n κ s words, w < size) ∧
-      14 ≤ (image G n κ s words).length ∧ (image G n κ s words).length ≤ 1073741824 ∧ (image G n κ s words).getD 12 0 = size - 1 ∧
-      (image G n κ s words).getD 13 0 = (image G n κ s words).length := by
+      Suited 15 12 14 (image G n κ s words) ∧ (image G n κ s words).length ≤ 1073741824 := by
   simp only [ready, Bool.and_eq_true, List.all_eq_true, Nat.blt_eq, Nat.ble_eq] at h
   obtain ⟨⟨each, hκ⟩, room⟩ := h
   obtain ⟨ends, hends⟩ : ∃ l, G.map (·.D) = l := ⟨_, rfl⟩
@@ -124,18 +123,18 @@ theorem image_facts {G : Graph} {n κ long s : Nat} {words : List Nat} (h : read
   rw [hnear] at le_near
   rw [← le_ends] at room
   obtain ⟨T, hT⟩ : ∃ T, placesOf n G.length κ ends.flatten.length near.flatten.length = T := ⟨_, rfl⟩
-  have starts : T.n = n ∧ T.m = G.length ∧ T.κ = κ ∧ T.ends = 14 ∧ T.near = 15 + G.length ∧ T.weight = 16 + G.length + n ∧
+  have starts : T.n = n ∧ T.m = G.length ∧ T.κ = κ ∧ T.ends = 15 ∧ T.near = 16 + G.length ∧ T.weight = 17 + G.length + n ∧
       T.flips = T.weight + G.length ∧ T.limit = T.flips + G.length + ends.flatten.length + near.flatten.length ∧
       T.room = T.limit + G.length ∧ T.fired = T.room + G.length ∧ T.stack = T.fired + n ∧ T.proposal = T.stack + 3 * G.length := by
     subst hT
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl⟩
-    show 16 + n + 3 * G.length + _ + _ = 16 + G.length + n + G.length + G.length + _ + _
+    show 17 + n + 3 * G.length + _ + _ = 17 + G.length + n + G.length + G.length + _ + _
     omega
   have all : parts G n κ s words = [[T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal,
-      size - 1, T.proposal + words.length], heads (T.flips + T.m) ends, heads (T.flips + T.m + ends.flatten.length) near,
+      size - 1, 0, T.proposal + words.length], heads (T.flips + T.m) ends, heads (T.flips + T.m + ends.flatten.length) near,
       G.map (·.w), G.map (·.obs), ends.flatten, near.flatten, G.map (·.w), G.map (·.w), (List.range n).map fun d => (s.testBit d).toNat,
       List.replicate (3 * G.length) 0, words.map (· % size)] := by subst hT hends hnear; rfl
-  have lens : (parts G n κ s words).map List.length = [14, G.length + 1, n + 1, G.length, G.length, ends.flatten.length,
+  have lens : (parts G n κ s words).map List.length = [15, G.length + 1, n + 1, G.length, G.length, ends.flatten.length,
       near.flatten.length, G.length, G.length, n, 3 * G.length, words.length] := by
     rw [all]
     simp only [List.map_cons, List.map_nil, heads_length, List.length_map, List.length_range, List.length_replicate]
@@ -143,20 +142,20 @@ theorem image_facts {G : Graph} {n κ long s : Nat} {words : List Nat} (h : read
   have total : (image G n κ s words).length = T.proposal + words.length := by
     rw [image, List.length_flatten, lens]; simp [-List.length_flatten]; omega
   have get (k : Nat) {i v start : Nat} {part : List Nat} (hp : (parts G n κ s words)[k]? = some part)
-      (hs : ([14, G.length + 1, n + 1, G.length, G.length, ends.flatten.length, near.flatten.length, G.length, G.length, n,
+      (hs : ([15, G.length + 1, n + 1, G.length, G.length, ends.flatten.length, near.flatten.length, G.length, G.length, n,
         3 * G.length, words.length].take k).sum = start) (hv : part[i]? = some v) : (image G n κ s words).getD (start + i) 0 = v :=
     Checker.part_get hp (by rw [List.map_take, lens, hs]) hv
   obtain ⟨tn, tm, tκ, t1, t2, t3, t4, t5, t6, t7, t8, t9⟩ := starts
   have head (i v : Nat) (hv : [T.n, T.m, T.κ, T.ends, T.near, T.weight, T.flips, T.limit, T.room, T.fired, T.stack, T.proposal,
-      size - 1, T.proposal + words.length][i]? = some v) : (image G n κ s words).getD i 0 = v := by
+      size - 1, 0, T.proposal + words.length][i]? = some v) : (image G n κ s words).getD i 0 = v := by
     have := get 0 (start := 0) (by rw [all]; rfl) rfl hv
     rwa [Nat.zero_add] at this
   have row {i : Nat} {g : Edge} (hg : G[i]? = some g) (f : Edge → Nat) : (G.map f)[i]? = some (f g) := by rw [List.getElem?_map, hg]; rfl
   refine ⟨T, tκ, ⟨⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩,
     ⟨head 0 _ rfl, head 1 _ rfl, head 2 _ rfl, head 3 _ rfl, head 4 _ rfl, head 5 _ rfl, head 6 _ rfl, head 7 _ rfl, head 8 _ rfl,
       head 9 _ rfl, head 10 _ rfl, head 11 _ rfl⟩, tm.symm, fun g hg => ⟨(each g hg).1.1, by rw [tn]; exact (each g hg).2⟩,
-    fun i g hg => ⟨?_, ?_, ?_, ?_⟩, fun i g hg => ?_, fun d hd => ?_, fun d hd => ?_, by rw [tn]; exact hs⟩, fun w hw => ?_, by omega, by omega,
-    head 12 _ rfl, (head 13 _ rfl).trans total.symm⟩
+    fun i g hg => ⟨?_, ?_, ?_, ?_⟩, fun i g hg => ?_, fun d hd => ?_, fun d hd => ?_, by rw [tn]; exact hs⟩, fun w hw => ?_,
+    ⟨(head 14 _ rfl).trans total.symm, by rw [head 13 _ rfl]; decide, by rw [head 12 _ rfl]; decide, by omega, by omega, by omega⟩, by omega⟩
   · exact get 3 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) (row hg _)
   · exact get 4 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) (row hg _)
   · exact get 7 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) (row hg _)
@@ -227,7 +226,7 @@ private theorem take_few (l : List Nat) (long : Nat) : (l.take long).length ≤ 
 /-- Every answer of the program belongs to a correction of minimum weight, up to the tolerance. -/
 theorem answer_best {G : Graph} {n κ long s l : Nat} {words : List Nat} (h : ready G n κ long = true) (few : words.length ≤ long)
     (hs : s < 2 ^ n) (e : program.answer 12 (image G n κ s words) = some l) : ∃ y, G.Best s y κ ∧ G.observables y = l := by
-  obtain ⟨T, rfl, loaded, small, _, big, _⟩ := image_facts (s := s) h few hs
+  obtain ⟨T, rfl, loaded, small, _, big⟩ := image_facts (s := s) h few hs
   obtain ⟨t, ⟨y, best, obs⟩, rfl⟩ := sandbox_answer (p := steps) (by decide +kernel) (by decide +kernel) small
     (fun _ ws => steps_wlp loaded ws big fun _ => rfl) e
   exact ⟨y, best, obs⟩
@@ -266,9 +265,8 @@ theorem searched_runs {G : Graph} {n κ long : Nat} (h : ready G n κ long = tru
     (hs : s < 2 ^ n) : ∃ k c, Machine.run program.words (image G n κ s ((propose s).take long)).length k
         (Machine.boot (image G n κ s ((propose s).take long))) = some c ∧
       (c.reg 1 = 1 ∧ searched G n κ long propose D₀ s = c.reg 24 ∨ c.reg 1 = 0 ∧ searched G n κ long propose D₀ s = D₀ s) := by
-  obtain ⟨T, _, _, _, low, big, turns, total⟩ := image_facts (s := s) h (take_few (propose s) long) hs
-  obtain ⟨k, c, run, result⟩ := sandbox_runs (p := steps) (by decide +kernel) program_fits total (by rw [turns]; decide) big low (by omega)
-    (by omega)
+  obtain ⟨T, _, _, _, suited, big⟩ := image_facts (s := s) h (take_few (propose s) long) hs
+  obtain ⟨k, c, run, result⟩ := sandbox_runs (p := steps) (by decide +kernel) program_fits suited big
   refine ⟨k, c, run, ?_⟩
   unfold searched
   rcases result with ⟨one, e⟩ | ⟨zero, e⟩

@@ -176,47 +176,175 @@ theorem Board.near_is (ok : B.nearOk N = true) (d : Nat) : B.near d = N.getD d [
 /-- All lists of one kind. -/
 def Board.lists (B : Board) (N : List (List Nat)) (near : Bool) : List (List Nat) := bif near then N else B.graph.map Edge.D
 
+theorem Board.ends_eq (B : Board) : (List.range (B.rows false)).map (B.list false) = B.graph.map Edge.D := by
+  refine List.ext_getElem (by simp [Board.rows]) fun i h _ => ?_
+  have h : i < B.graph.length := by simpa [Board.rows] using h
+  rw [List.getElem_map, List.getElem_map, List.getElem_range]
+  show B.ends i = _
+  rw [Board.ends, List.getElem?_eq_getElem h]; rfl
+
 theorem Board.lists_eq (ok : B.nearOk N = true) (size : N.length = B.detectors) (near : Bool) : (List.range (B.rows near)).map (B.list near) = B.lists N near := by
   cases near
-  · show (List.range B.graph.length).map B.ends = B.graph.map Edge.D
-    refine List.ext_getElem (by simp) fun i h _ => ?_
-    have h : i < B.graph.length := by simpa using h
-    rw [List.getElem_map, List.getElem_map, List.getElem_range, Board.ends, List.getElem?_eq_getElem h]; rfl
+  · exact B.ends_eq
   · show (List.range B.detectors).map B.near = N
     refine List.ext_getElem (by simp [size]) fun i h h' => ?_
     rw [List.getElem_map, List.getElem_range, Board.near_is ok, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h']; rfl
 
-/-- `content`, with these lists. -/
-def contentQuick (M : Plan) (B : Board) (N : List (List Nat)) (s : Nat) : Key → List Nat
+/-- What a key brings to the memory, if this begins at the address `s`: numbers, and how many zeros come after them. -/
+def piece (M : Plan) (B : Board) (N : List (List Nat)) (s : Nat) : Key → List Nat × Nat
+  | .array a => ([], match M.arrays[a + 1]? with | some (b, e) => words B b e | none => 0)
+  | .weight => (B.graph.map Edge.w, 0)
+  | .flips => (B.graph.map Edge.obs, 0)
   | .list near => let ls := B.lists N near
-    heads (s + ls.length + 1) ls ++ ls.flatten
-  | k => content M B s k
+    (heads (s + ls.length + 1) ls ++ ls.flatten, 0)
+  | _ => ([], 0)
 
-/-- `lay`, with these lists. -/
-def layQuick (M : Plan) (B : Board) (N : List (List Nat)) : Nat → List Key → List (Nat × List Nat)
+/-- How many words this is. -/
+def pieceSize (M : Plan) (B : Board) (N : List (List Nat)) : Key → Nat
+  | .array a => match M.arrays[a + 1]? with | some (b, e) => words B b e | none => 0
+  | .weight | .flips => B.graph.length
+  | .list near => let ls := B.lists N near
+    ls.length + 1 + (ls.map List.length).sum
+  | _ => 0
+
+/-- The numbers, and the zeros after them. -/
+def full (p : List Nat × Nat) : List Nat := p.1 ++ List.replicate p.2 0
+
+/-- For each key where its part begins, and this part. -/
+def layPieces (M : Plan) (B : Board) (N : List (List Nat)) : Nat → List Key → List (Nat × List Nat × Nat)
   | _, [] => []
-  | s, k :: ks => let c := contentQuick M B N s k
-    (s, c) :: layQuick M B N (s + c.length) ks
+  | s, k :: ks => (s, piece M B N s k) :: layPieces M B N (s + pieceSize M B N k) ks
 
-/-- `tables`, with these lists. -/
-def tablesQuick (M : Plan) (B : Board) (N : List (List Nat)) (turns : Nat) : List Nat :=
-  let l := layQuick M B N M.keys.length M.keys
-  let r := (l.map (·.2)).flatten
-  List.zipWith (fun k (p : Nat × List Nat) => cellOf B turns (M.keys.length + r.length) k p.1) M.keys l ++ r
+/-- The cells at the start. -/
+def cells (M : Plan) (B : Board) (N : List (List Nat)) (turns : Nat) : List Nat :=
+  let last := M.keys.length + (M.keys.map (pieceSize M B N)).sum
+  List.zipWith (fun k (p : Nat × List Nat × Nat) => cellOf B turns last k p.1) M.keys (layPieces M B N M.keys.length M.keys)
 
-theorem content_quick {M : Plan} (ok : B.nearOk N = true) (size : N.length = B.detectors) {s : Nat} : ∀ k, content M B s k = contentQuick M B N s k
+variable {M : Plan}
+
+theorem piece_full (ok : B.nearOk N = true) (size : N.length = B.detectors) {s : Nat} : ∀ {k : Key}, full (piece M B N s k) = content M B s k
+  | .array a => by
+    show [] ++ List.replicate (match M.arrays[a + 1]? with | some (b, e) => words B b e | none => 0) 0 =
+      match M.arrays[a + 1]? with | some (b, e) => List.replicate (words B b e) 0 | none => []
+    cases M.arrays[a + 1]? <;> rfl
   | .list near => by
-    show heads (s + ((List.range (B.rows near)).map (B.list near)).length + 1) _ ++ _ = heads (s + (B.lists N near).length + 1) _ ++ _
-    rw [Board.lists_eq ok size]
-  | .array _ | .weight | .flips | .turns | .total | .syndrome | .size _ | .variable _ => rfl
+    show (heads (s + (B.lists N near).length + 1) _ ++ _) ++ [] = heads (s + ((List.range (B.rows near)).map (B.list near)).length + 1) _ ++ _
+    rw [Board.lists_eq ok size, List.append_nil]
+  | .weight | .flips => List.append_nil _
+  | .turns | .high | .total | .syndrome | .size _ | .variable _ => rfl
 
-theorem lay_quick {M : Plan} (ok : B.nearOk N = true) (size : N.length = B.detectors) : ∀ {ks : List Key} {s : Nat}, lay M B s ks = layQuick M B N s ks
+private theorem heads_length : ∀ {ls : List (List Nat)} {s : Nat}, (heads s ls).length = ls.length + 1
   | [], _ => rfl
-  | k :: ks, s => by rw [lay, layQuick, content_quick ok size, lay_quick ok size]
+  | _ :: _, _ => congrArg (· + 1) heads_length
 
-/-- **The same memory.** -/
-theorem tables_quick (ok : B.nearOk N = true) (size : N.length = B.detectors) (M : Plan) (turns : Nat) : tables M B turns = tablesQuick M B N turns := by
-  rw [tables, rest, lay_quick ok size, tablesQuick]
+theorem piece_size (ok : B.nearOk N = true) (size : N.length = B.detectors) {s : Nat} : ∀ {k : Key}, (content M B s k).length = pieceSize M B N k
+  | .array a => by
+    show (match M.arrays[a + 1]? with | some (b, e) => List.replicate (words B b e) 0 | none => []).length =
+      match M.arrays[a + 1]? with | some (b, e) => words B b e | none => 0
+    cases M.arrays[a + 1]? <;> simp
+  | .list near => by
+    show (heads (s + ((List.range (B.rows near)).map (B.list near)).length + 1) _ ++ _).length = (B.lists N near).length + 1 + ((B.lists N near).map List.length).sum
+    rw [Board.lists_eq ok size, List.length_append, heads_length, List.length_flatten]
+  | .weight | .flips => List.length_map _
+  | .turns | .high | .total | .syndrome | .size _ | .variable _ => rfl
+
+private theorem lay_pieces (ok : B.nearOk N = true) (size : N.length = B.detectors) :
+    ∀ {ks : List Key} {s : Nat}, lay M B s ks = (layPieces M B N s ks).map fun p => (p.1, full p.2)
+  | [], _ => rfl
+  | k :: ks, s => by rw [lay, layPieces, List.map_cons, lay_pieces ok size, piece_full ok size, piece_size ok size]
+
+private theorem lay_size (ok : B.nearOk N = true) (size : N.length = B.detectors) :
+    ∀ {ks : List Key} {s : Nat}, ((lay M B s ks).map (·.2)).flatten.length = (ks.map (pieceSize M B N)).sum
+  | [], _ => rfl
+  | k :: ks, s => by
+    rw [lay, List.map_cons, List.flatten_cons, List.length_append, List.map_cons, List.sum_cons, lay_size ok size, piece_size ok size]
+
+/-! Two memories are compared from the front.  The functions are written with the recursors, so that the kernel keeps no part of the lists that it has
+compared, and each part is compared on its own. -/
+
+/-- Takes the numbers `a` from the front of `l ++ replicate z 0`, and returns what is left. -/
+noncomputable def takeAll (a : List Nat) : List Nat → Nat → Option (List Nat × Nat) :=
+  List.rec (fun l z => some (l, z)) (fun x _ next l z =>
+    List.rec (cond (Nat.beq x 0) (cond (Nat.beq z 0) none (next [] (z - 1))) none) (fun y l _ => cond (Nat.beq x y) (next l z) none) l) a
+
+/-- Takes `n` zeros. -/
+noncomputable def takeZeros (z : Nat) (l : List Nat) : Nat → Option (List Nat × Nat) :=
+  List.rec (fun n => cond (Nat.ble n z) (some ([], z - n)) none) (fun y l next n =>
+    cond (Nat.beq n 0) (some (y :: l, z)) (cond (Nat.beq y 0) (next (n - 1)) none)) l
+
+/-- Whether `l ++ replicate z 0` consists of these parts. -/
+noncomputable def fits (ps : List (List Nat × Nat)) : List Nat → Nat → Bool :=
+  List.rec (fun l z => l.isEmpty && Nat.beq z 0) (fun p _ next l z =>
+    Option.rec false (fun q => Option.rec false (fun q => next q.1 q.2) (takeZeros q.2 q.1 p.2)) (takeAll p.1 l z)) ps
+
+private theorem zeros_next {z : Nat} (h : z ≠ 0) : List.replicate z 0 = 0 :: List.replicate (z - 1) 0 := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero h; rfl
+
+private theorem takeAll_right : ∀ {a l l' : List Nat} {z z' : Nat}, takeAll a l z = some (l', z') → l ++ List.replicate z 0 = a ++ (l' ++ List.replicate z' 0)
+  | [], _, _, _, _, h => by cases (h : some _ = some _); rfl
+  | x :: a, [], l', z, z', h => by
+    have h : cond (Nat.beq x 0) (cond (Nat.beq z 0) none (takeAll a [] (z - 1))) none = some (l', z') := h
+    cases e : Nat.beq x 0 with
+    | false => rw [e] at h; exact nomatch h
+    | true =>
+      cases e' : Nat.beq z 0 with
+      | true => rw [e, e'] at h; exact nomatch h
+      | false =>
+        rw [e, e'] at h
+        have ih := takeAll_right (a := a) (l := []) h
+        have : z ≠ 0 := fun s => by rw [s] at e'; exact nomatch e'
+        rw [Nat.eq_of_beq_eq_true e, List.nil_append, zeros_next this, List.cons_append, ← ih]; rfl
+  | x :: a, y :: l, l', z, z', h => by
+    have h : cond (Nat.beq x y) (takeAll a l z) none = some (l', z') := h
+    cases e : Nat.beq x y with
+    | false => rw [e] at h; exact nomatch h
+    | true => rw [e] at h; rw [Nat.eq_of_beq_eq_true e, List.cons_append, List.cons_append, takeAll_right (a := a) (l := l) h]
+
+private theorem takeZeros_right : ∀ {l l' : List Nat} {n z z' : Nat}, takeZeros z l n = some (l', z') →
+    l ++ List.replicate z 0 = List.replicate n 0 ++ (l' ++ List.replicate z' 0)
+  | [], l', n, z, z', h => by
+    have h : cond (Nat.ble n z) (some ([], z - n)) none = some (l', z') := h
+    cases e : Nat.ble n z with
+    | false => rw [e] at h; exact nomatch h
+    | true =>
+      rw [e] at h; cases (h : some _ = some _)
+      have := Nat.le_of_ble_eq_true e
+      rw [List.nil_append, List.nil_append, List.replicate_append_replicate]; congr 1; omega
+  | y :: l, l', n, z, z', h => by
+    have h : cond (Nat.beq n 0) (some (y :: l, z)) (cond (Nat.beq y 0) (takeZeros z l (n - 1)) none) = some (l', z') := h
+    cases e : Nat.beq n 0 with
+    | true => rw [e] at h; cases (h : some _ = some _); rw [Nat.eq_of_beq_eq_true e]; rfl
+    | false =>
+      cases e' : Nat.beq y 0 with
+      | false => rw [e, e'] at h; exact nomatch h
+      | true =>
+        rw [e, e'] at h
+        have : n ≠ 0 := fun s => by rw [s] at e; exact nomatch e
+        rw [Nat.eq_of_beq_eq_true e', zeros_next this, List.cons_append, List.cons_append, takeZeros_right (l := l) h]
+
+theorem fits_right : ∀ {ps : List (List Nat × Nat)} {l : List Nat} {z : Nat}, fits ps l z = true → l ++ List.replicate z 0 = (ps.map full).flatten
+  | [], l, z, h => by
+    have h : (l.isEmpty && Nat.beq z 0) = true := h
+    rw [Bool.and_eq_true] at h
+    rw [List.isEmpty_iff.1 h.1, Nat.eq_of_beq_eq_true h.2]; rfl
+  | p :: ps, l, z, h => by
+    have h : Option.rec false (fun q => Option.rec false (fun q => fits ps q.1 q.2) (takeZeros q.2 q.1 p.2)) (takeAll p.1 l z) = true := h
+    cases e : takeAll p.1 l z with
+    | none => rw [e] at h; exact nomatch h
+    | some q =>
+      rw [e] at h
+      have h : Option.rec false (fun q => fits ps q.1 q.2) (takeZeros q.2 q.1 p.2) = true := h
+      cases e' : takeZeros q.2 q.1 p.2 with
+      | none => rw [e'] at h; exact nomatch h
+      | some r =>
+        rw [e'] at h
+        rw [takeAll_right e, takeZeros_right e', fits_right (ps := ps) h, List.map_cons, List.flatten_cons, full, List.append_assoc]
+
+/-- **These are the numbers in the memory**: `l`, and then `z` zeros. -/
+theorem tables_quick (ok : B.nearOk N = true) (size : N.length = B.detectors) {turns z : Nat} {l : List Nat}
+    (h : fits ((cells M B N turns, 0) :: (layPieces M B N M.keys.length M.keys).map (·.2)) l z = true) : tables M B turns = l ++ List.replicate z 0 := by
+  rw [fits_right h, tables, rest, lay_size ok size, lay_pieces ok size, List.zipWith_map_right, List.map_cons, List.flatten_cons, List.map_map, List.map_map]
+  exact congrArg (· ++ _) (List.append_nil _).symm
 
 /-- `Size.val`, with these lists. -/
 def Size.quick (B : Board) (N : List (List Nat)) : Size → Nat

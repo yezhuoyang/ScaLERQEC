@@ -76,7 +76,7 @@ abbrev gainLow : Exp := .at 39
 abbrev gainHigh : Exp := .at 40
 abbrev best : Exp := .at 41
 abbrev pairs : Exp := .at 42
-/-! The word 43 is the number of turns that all loops may take together, and the word 44 the size of the memory. -/
+/-! The words 43 and 44 are the number of turns that all loops may take together, the low one first, and the word 45 is the size of the memory. -/
 /-! Variables for which there is no register. -/
 abbrev size : Exp := .at 48
 abbrev left : Exp := .at 49
@@ -120,7 +120,7 @@ abbrev sign : Exp := .var 16
 abbrev least : Exp := .var 17
 abbrev other : Exp := .var 18
 abbrev u : Exp := .var 19
-abbrev o : Exp := .var 20
+abbrev o : Exp := .var 15
 /-! In ordered statistics decoding. -/
 abbrev rows : Exp := .var 10
 abbrev fresh : Exp := .var 11
@@ -132,7 +132,7 @@ abbrev lo : Exp := .var 16
 abbrev hi : Exp := .var 17
 abbrev p : Exp := .var 18
 abbrev q : Exp := .var 19
-abbrev open_ : Exp := .var 20
+abbrev open_ : Exp := .var 16
 /-- Not in use while `obs` is. -/
 abbrev go : Exp := .var 15
 end Var
@@ -371,7 +371,7 @@ def steps : Stmt :=
   obs ::= At.answer
 
 /-- **The decoder.** -/
-def program : Stmt := steps.sandbox 64 43 44
+def program : Stmt := steps.sandbox 64 43 45
 
 /-! ## The memory at the start -/
 
@@ -431,7 +431,7 @@ def Model.tables (M : Model) : List Nat :=
   let entries := (M.columns.map (·.checks.length)).sum
   let header := [D, N, S, max M.order 1, M.further, M.parallel.toNat, (near.filter (· ≠ [])).length, (D + 31) / 32,
     place 0, place 1, place 2, place 3, place 4, place 5, place 6, place 7, place 8, place 34, place 10, place 11, place 12, place 13,
-    place 14, entries + 3 * N + 2 * D] ++ ((List.range 19).map fun k => place (15 + k)) ++ [IR.size - 1, place 34 + (D + 31) / 32]
+    place 14, entries + 3 * N + 2 * D] ++ ((List.range 19).map fun k => place (15 + k)) ++ [IR.size - 1, 0, place 34 + (D + 31) / 32]
   header ++ List.replicate (62 - header.length) 0 ++ [M.kind, M.order] ++ heads 0 (near.map (·.length)) ++ near.flatten ++
     heads 0 (M.columns.map (·.checks.length)) ++ M.columns.flatMap (·.checks) ++ M.columns.map (·.prior) ++ M.columns.map (·.limit) ++
     M.columns.map (·.weight) ++ M.columns.map (·.flips) ++
@@ -440,12 +440,12 @@ def Model.tables (M : Model) : List Nat :=
 
 /-- **The decoder BP+OSD**: `M.loaded.decoder s` is its answer for the syndrome `s`.  It has none for a syndrome that no errors explain, or
 after `2^32 - 1` turns, and belief propagation alone has none if it finds no solution. -/
-def Model.loaded (M : Model) : Tabled := ⟨steps, 64, 43, 44, M.tables, M.checks⟩
+def Model.loaded (M : Model) : Tabled := ⟨steps, 64, 43, 45, M.tables, M.checks⟩
 
 /-- The code does not depend on the errors.  So `Tabled.runs` holds for every circuit: the machine code is the decoder. -/
 theorem Model.sound (M : Model) : M.loaded.sound = true := by
-  have h : (steps.spares 21 && steps.spares 22 && (steps.sandbox 64 43 44).fits && decide (43 < 64) && decide (44 < 64) &&
-    decide (43 < 512)) = true := by decide +kernel
+  have h : (steps.free && (steps.sandbox 64 43 45).fits && decide (43 + 1 < 64) && decide (45 < 64) &&
+    decide (43 + 1 < 512)) = true := by decide +kernel
   exact h
 
 /- The program as `Tabled.answers` needs it. -/

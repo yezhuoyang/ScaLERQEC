@@ -42,17 +42,20 @@ def Stmt.avoids (x : Nat) : Stmt → Bool
   | .loop c p => c.avoids x && p.avoids x
   | .check c => c.avoids x
 
-/-- The states differ at most in the variable `x`. -/
-private def Same (x : Nat) (s t : State) : Prop := (∀ y, y ≠ x → s.var y = t.var y) ∧ s.mem = t.mem ∧ s.room = t.room
+/-- The variables with the number of turns do not occur. -/
+def Stmt.apart (p : Stmt) : Bool := p.avoids 20 && p.avoids 21
 
-private theorem Same.val {x : Nat} {s t : State} (h : Same x s t) {e : Exp} (free : e.avoids x = true) : e.val s = e.val t := by
+/-- The states differ at most in the number of turns that are left. -/
+private def Same (s t : State) : Prop := (∀ y, y ≠ 20 → y ≠ 21 → s.var y = t.var y) ∧ s.mem = t.mem ∧ s.room = t.room
+
+private theorem Same.val {s t : State} (h : Same s t) {e : Exp} (free : e.avoids 20 = true ∧ e.avoids 21 = true) : e.val s = e.val t := by
   induction e with
   | num => rfl
-  | var y => exact h.1 y (by simpa [Exp.avoids] using free)
+  | var y => exact h.1 y (by simpa [Exp.avoids] using free.1) (by simpa [Exp.avoids] using free.2)
   | «at» a ih => rw [Exp.val, Exp.val, ih free, h.2.1]
   | op o a b ha hb =>
-    rw [Exp.avoids, Bool.and_eq_true] at free
-    rw [Exp.val, Exp.val, ha free.1, hb free.2]
+    simp only [Exp.avoids, Bool.and_eq_true] at free
+    rw [Exp.val, Exp.val, ha ⟨free.1.1, free.2.1⟩, hb ⟨free.1.2, free.2.2⟩]
 
 private theorem eval_lt (o : Op) {a b : Nat} (ha : a < size) (hb : b < size) : o.eval a b < size := by
   have two : size = 2 ^ 32 := by decide
@@ -125,57 +128,84 @@ private theorem inside_done {low bound f : Nat} {p : Stmt} {s t : State} :
         · cases eq
       · rename_i no; exact absurd h (no t)
 
+private theorem pay_done {f : Nat} {s t : State} (h : run f pay s = .done t) : Same t s := by
+  have less {x : Nat} (hx : x = 20 ∨ x = 21) {u v : State} (same : Same u s) (h : run f (.set x (.op .sub (.var x) (.num 1))) u = .done v) :
+      Same v s := by
+    rw [run] at h
+    split at h <;> cases h
+    exact ⟨fun y a b => (if_neg (by omega)).trans (same.1 y a b), same.2⟩
+  rw [pay, run] at h
+  split at h
+  · rename_i u e
+    refine less (.inr rfl) ?_ h
+    rw [run] at e
+    split at e
+    · split at e
+      · rw [run] at e
+        split at e
+        · rename_i v e'
+          rw [run] at e'
+          split at e'
+          · split at e' <;> cases e'
+            exact less (.inl rfl) ⟨fun _ _ _ => rfl, rfl, rfl⟩ e
+          · cases e'
+        · rename_i no; exact absurd e (no _)
+      · rw [run] at e; cases e; exact ⟨fun _ _ _ => rfl, rfl, rfl⟩
+    · cases e
+  · rename_i no; exact absurd h (no t)
+
 /-- **If a program with checks ends, then `wlp` was right about it.** -/
-theorem safe_wlp {low bound fuel : Nat} {p : Stmt} (small : p.small = true) (free : p.avoids fuel = true) :
-    ∀ {f : Nat} {s s' t : State} {Q : State → Prop}, s'.Words → Same fuel s s' → wlp p Q s' →
-      run f (p.safe low bound fuel) s = .done t → ∃ t', t'.Words ∧ t'.room = s'.room ∧ Same fuel t t' ∧ Q t' := by
+theorem safe_wlp {low : Nat} {p : Stmt} (small : p.small = true) (h20 : p.avoids 20 = true) (h21 : p.avoids 21 = true) :
+    ∀ {f : Nat} {s s' t : State} {Q : State → Prop}, s'.Words → Same s s' → wlp p Q s' →
+      run f (p.safe low) s = .done t → ∃ t', t'.Words ∧ t'.room = s'.room ∧ Same t t' ∧ Q t' := by
   induction p with
   | skip => intro f s s' t Q ws same h e; rw [Stmt.safe, run] at e; cases e; exact ⟨s', ws, rfl, same, h⟩
   | set x v =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small free
-    have e := inside_done (show run f (inside low bound v.reads (.set x v)) s = .done t from e)
+    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small h20 h21
+    have e := inside_done (show run f (inside low 22 v.reads (.set x v)) s = .done t from e)
     rw [run] at e
     split at e <;> cases e
-    refine ⟨{ s' with var := write s'.var x (v.val s') }, ⟨write_lt ws.1 (val_lt ws small.2), ws.2⟩, rfl, ⟨fun y hy => ?_, same.2⟩, h⟩
-    simp only [write, same.val free.2]
+    refine ⟨{ s' with var := write s'.var x (v.val s') }, ⟨write_lt ws.1 (val_lt ws small.2), ws.2⟩, rfl, ⟨fun y hy hy' => ?_, same.2⟩, h⟩
+    simp only [write, same.val ⟨h20.2, h21.2⟩]
     split
     · rfl
-    · exact same.1 y hy
+    · exact same.1 y hy hy'
   | store a v =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small free
-    have e := inside_done (show run f (inside low bound (a.reads ++ (v.reads ++ [a])) (.store a v)) s = .done t from e)
+    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small h20 h21
+    have e := inside_done (show run f (inside low 22 (a.reads ++ (v.reads ++ [a])) (.store a v)) s = .done t from e)
     rw [run] at e
     split at e <;> cases e
     rename_i ok
-    rw [same.val free.1, same.2.2] at ok
+    rw [same.val ⟨h20.1, h21.1⟩, same.2.2] at ok
     refine ⟨{ s' with mem := write s'.mem (a.val s') (v.val s') }, ⟨ws.1, write_lt ws.2 (val_lt ws small.2)⟩, rfl,
       ⟨same.1, ?_, same.2.2⟩, h ok.2.2⟩
-    simp only [same.val free.1, same.val free.2, same.2.1]
+    simp only [same.val ⟨h20.1, h21.1⟩, same.val ⟨h20.2, h21.2⟩, same.2.1]
   | seq p q hp hq =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small free
+    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small h20 h21
     rw [Stmt.safe, run] at e
     split at e
     · rename_i u eq
-      obtain ⟨u', wu, ru, su, hu⟩ := hp small.1 free.1 ws same h eq
-      obtain ⟨t', wt, rt, rest⟩ := hq small.2 free.2 wu su hu e
+      obtain ⟨u', wu, ru, su, hu⟩ := hp small.1 h20.1 h21.1 ws same h eq
+      obtain ⟨t', wt, rt, rest⟩ := hq small.2 h20.2 h21.2 wu su hu e
       exact ⟨t', wt, rt.trans ru, rest⟩
     · rename_i no; exact absurd e (no t)
   | ite c p q hp hq =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small free
-    have e := inside_done (show run f (inside low bound c.reads (.ite c (p.safe low bound fuel) (q.safe low bound fuel))) s = .done t from e)
-    rw [run, same.val free.1.1] at e
+    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small h20 h21
+    have e := inside_done (show run f (inside low 22 c.reads (.ite c (p.safe low) (q.safe low))) s = .done t from e)
+    rw [run, same.val ⟨h20.1.1, h21.1.1⟩] at e
     split at e
     · split at e
-      · exact hq small.2 free.2 ws same (h.2 ‹_›) e
-      · exact hp small.1.2 free.1.2 ws same (h.1 ‹_›) e
+      · exact hq small.2 h20.2 h21.2 ws same (h.2 ‹_›) e
+      · exact hp small.1.2 h20.1.2 h21.1.2 ws same (h.1 ‹_›) e
     · cases e
   | loop c p hp =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small free
+    simp only [Stmt.small, Stmt.avoids, Bool.and_eq_true] at small h20 h21
+    have free : c.avoids 20 = true ∧ c.avoids 21 = true := ⟨h20.1, h21.1⟩
     obtain ⟨I, first, each⟩ := h
     rw [Stmt.safe, run] at e
     split at e
@@ -190,14 +220,14 @@ theorem safe_wlp {low bound fuel : Nat} {p : Stmt} (small : p.small = true) (fre
       induction f generalizing s s' with
       | zero =>
         rw [run.eq_def] at e
-        simp only [same.val free.1] at e
+        simp only [same.val free] at e
         split at e
         · split at e <;> cases e
           exact ⟨s', ws, hr, same, (each s' ws hr first).2 ‹_›⟩
         · cases e
       | succ f ih =>
         rw [run.eq_def] at e
-        simp only [same.val free.1] at e
+        simp only [same.val free] at e
         split at e
         · split at e
           · cases e; exact ⟨s', ws, hr, same, (each s' ws hr first).2 ‹_›⟩
@@ -205,71 +235,66 @@ theorem safe_wlp {low bound fuel : Nat} {p : Stmt} (small : p.small = true) (fre
             · rename_i nz _ u eq
               rw [run] at eq
               split at eq
-              · rename_i u₁ eq₁
-                rw [run] at eq₁
-                split at eq₁
-                · split at eq₁ <;> cases eq₁
+              · rename_i u₁ paid
+                rw [run] at eq
+                split at eq
+                · rename_i u₃ eq₃
+                  have eq := inside_done eq
                   rw [run] at eq
-                  split at eq
-                  · rename_i u₂ eq₂
-                    rw [run] at eq₂
-                    split at eq₂ <;> cases eq₂
-                    rw [run] at eq
-                    split at eq
-                    · rename_i u₃ eq₃
-                      have eq := inside_done eq
-                      rw [run] at eq
-                      injection eq with eq
-                      subst eq
-                      have less (v : Nat) : Same fuel { s with var := write s.var fuel v } s' :=
-                        ⟨fun y hy => (if_neg hy).trans (same.1 y hy), same.2⟩
-                      obtain ⟨v, wv, rv, sv, hv⟩ := hp small.2 free.2 ws (less _) ((each s' ws hr first).1 nz) eq₃
-                      exact ih wv sv hv e (rv.trans hr)
-                    · rename_i no; exact absurd eq (no _)
-                  · rename_i no; exact absurd eq (no _)
-                · cases eq₁
+                  injection eq with eq
+                  subst eq
+                  have less := pay_done paid
+                  obtain ⟨v, wv, rv, sv, hv⟩ := hp small.2 h20.2 h21.2 ws ⟨fun y a b => (less.1 y a b).trans (same.1 y a b), less.2.1.trans same.2.1,
+                    less.2.2.trans same.2.2⟩ ((each s' ws hr first).1 nz) eq₃
+                  exact ih wv sv hv e (rv.trans hr)
+                · rename_i no; exact absurd eq (no _)
               · rename_i no; exact absurd eq (no _)
             · rename_i no; exact absurd e (no t)
         · cases e
     · rename_i no; exact absurd e (no t)
   | check c =>
     intro f s s' t Q ws same h e
-    simp only [Stmt.small, Stmt.avoids] at small free
-    have e := inside_done (show run f (inside low bound c.reads (.check c)) s = .done t from e)
-    rw [run, same.val free] at e
+    simp only [Stmt.small, Stmt.avoids] at small h20 h21
+    have e := inside_done (show run f (inside low 22 c.reads (.check c)) s = .done t from e)
+    rw [run, same.val ⟨h20, h21⟩] at e
     split at e
     · split at e <;> cases e
       exact ⟨s', ws, rfl, same, h ‹_›⟩
     · cases e
 
-/-- **Every answer of a program with checks has been checked.** -/
-theorem sandbox_answer {p : Stmt} {low turns total : Nat} (small : p.small = true) (free : p.avoids 21 = true) {memory : List Nat}
-    (words : ∀ w ∈ memory, w < size) {Q : State → Prop}
-    (h : ∀ v, (State.Words ⟨v, fun a => memory.getD a 0, memory.length⟩) → wlp p Q ⟨v, fun a => memory.getD a 0, memory.length⟩)
-    {l : Nat} (e : (p.sandbox low turns total).answer turns memory = some l) : ∃ t, Q t ∧ t.var 15 = l := by
+private theorem sandbox_done {p : Stmt} {low turns total f : Nat} {memory : List Nat} {t : State}
+    (h : run f (p.sandbox low turns total) (begin memory) = .done t) : run f (p.safe low) (ready memory turns total) = .done t := by
+  have set {x : Nat} {e : Exp} {q : Stmt} {s : State} (h : run f (.seq (.set x e) q) s = .done t) :
+      run f q { s with var := write s.var x (e.val s) } = .done t := by
+    rw [run, run] at h
+    split at h
+    · rename_i e'
+      split at e' <;> cases e'
+      exact h
+    · rename_i no; exact absurd h (no t)
+  exact set (set (set h))
+
+theorem ready_words {memory : List Nat} (words : ∀ w ∈ memory, w < size) (turns total : Nat) : (ready memory turns total).Words := by
   have word (a : Nat) : memory.getD a 0 < size := by
     rw [List.getD_eq_getElem?_getD]
     cases eq : memory[a]? with
     | none => decide
     | some w => exact words w (List.mem_of_getElem? eq)
+  exact ⟨write_lt (write_lt (write_lt (fun _ => by decide) (word _)) (word _)) (word _), word⟩
+
+/-- **Every answer of a program with checks has been checked.** -/
+theorem sandbox_answer {p : Stmt} {low turns total : Nat} (small : p.small = true) (free : p.apart = true) {memory : List Nat}
+    (words : ∀ w ∈ memory, w < size) {Q : State → Prop}
+    (h : ∀ v, (State.Words ⟨v, fun a => memory.getD a 0, memory.length⟩) → wlp p Q ⟨v, fun a => memory.getD a 0, memory.length⟩)
+    {l : Nat} (e : (p.sandbox low turns total).answer turns memory = some l) : ∃ t, Q t ∧ t.var 15 = l := by
+  simp only [Stmt.apart, Bool.and_eq_true] at free
   unfold Stmt.answer at e
   split at e
   · rename_i t eq
     injection e with e
-    rw [Stmt.sandbox, run, run] at eq
-    split at eq
-    · rename_i u eq₁
-      split at eq₁ <;> cases eq₁
-      rw [run, run] at eq
-      split at eq
-      · rename_i u eq₂
-        split at eq₂ <;> cases eq₂
-        have ws : State.Words ⟨write (write (fun _ => 0) 21 (memory.getD turns 0)) 22 (memory.getD total 0), fun a => memory.getD a 0,
-            memory.length⟩ := ⟨write_lt (write_lt (fun _ => by decide) (word _)) (word _), word⟩
-        obtain ⟨t', _, _, same, hQ⟩ := safe_wlp small free ws ⟨fun _ _ => rfl, rfl, rfl⟩ (h _ ws) eq
-        exact ⟨t', hQ, (same.1 15 (by decide)).symm.trans e⟩
-      · rename_i no; exact absurd eq (no t)
-    · rename_i no; exact absurd eq (no t)
+    have ws := ready_words words turns total
+    obtain ⟨t', _, _, same, hQ⟩ := safe_wlp small free.1 free.2 ws ⟨fun _ _ _ => rfl, rfl, rfl⟩ (h _ ws) (sandbox_done eq)
+    exact ⟨t', hQ, (same.1 15 (by decide) (by decide)).symm.trans e⟩
   · cases e
 
 /-! ## Going through a program -/
