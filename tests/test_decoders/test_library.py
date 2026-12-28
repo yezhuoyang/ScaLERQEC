@@ -12,7 +12,7 @@ from scalerqec import Decoder, decoder_library, decoders
 from scalerqec.decoder_language import Graph, WrittenProgram, decoder
 from scalerqec.decoder_library import LIBRARY, WRITTEN
 from scalerqec.language.checked import Unproved
-from scalerqec.specified import EACH_SHOT, EVERY_GRAPH, LOGIC
+from scalerqec.specified import EACH_SHOT, EVERY_GRAPH, LOGIC, RULES
 from tests.test_decoders.small import steane, tried
 
 OURS = {
@@ -21,6 +21,15 @@ OURS = {
     "Elimination": decoders.elimination(),
     "OneTurn": decoders.one_turn(),
 }
+
+
+def test_the_library_has_every_file():
+    """What it does not import is not compiled by ``scalerqec lean --build decoders``."""
+    lean = WRITTEN / "lean"
+    root = (lean / "DecoderProof.lean").read_text(encoding="utf-8")
+    files = {f.stem for f in (lean / "DecoderProof").glob("*.lean")}
+    assert files == {*re.findall(r"^import DecoderProof\.(\w+)$", root, re.MULTILINE)}
+    assert {x.lean for x in LIBRARY} <= {*RULES.files}
 
 
 def graphs(count: int, seed: int, most: int) -> Iterator[Graph]:

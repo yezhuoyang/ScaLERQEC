@@ -69,6 +69,9 @@ import DecoderProof.BitRows
 import DecoderProof.Eliminate
 import DecoderProof.EliminationText
 import DecoderProof.Elimination
+-- one turn of belief propagation, which gives another order
+import DecoderProof.OneTurnText
+import DecoderProof.OneTurn
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

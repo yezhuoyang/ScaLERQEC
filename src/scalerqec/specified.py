@@ -43,7 +43,10 @@ FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
 RULES = Library(
     "DecoderProof",
-    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
+    files=(
+        *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
+        *("Table", "Likeliest", "Elimination", "OneTurn"),
+    ),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
     sources=FOLDER / "lean",
