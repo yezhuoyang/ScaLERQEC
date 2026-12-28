@@ -118,6 +118,18 @@ def boundary(errors: Any) -> Any:
 
 
 @word
+def comes_before(one: Any, other: Any) -> bool:
+    """``C ≼ T``: of two sets of edges with the same syndrome, ``C`` comes before ``T`` in the order of a search, or is the same set.
+
+    Take the first detector that is lit, and in each of the two sets the edge there with the smallest number. The set with the smaller
+    one comes first. If it is the same edge, take it out of both sets, and compare what is left in the same way.
+
+    Example: ``size(C) < size(T) or size(C) == size(T) and comes_before(C, T)``
+    """
+    outside("comes_before(C, T)")
+
+
+@word
 def L(errors: Any) -> int:
     """The observables that a set of edges flips, as bits."""
     outside("L(T)")
@@ -144,6 +156,7 @@ __all__ = [
     "array",
     "bits",
     "boundary",
+    "comes_before",
     "dB",
     "ghost",
     "invariant",

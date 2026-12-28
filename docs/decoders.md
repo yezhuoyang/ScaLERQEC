@@ -178,14 +178,14 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 | `matching()` | minimum-weight matching, the same as `decoder="matching"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
-| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
-| `blossom()` | minimum-weight matching, all of it in [one program](decoders_reference.md#matching-as-one-program) | `total`, `lightest`, there is an answer if at most 64 detectors fired, and `c = L(T)` for errors below half of the distance | 1,984 |
-| `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 763 |
-| `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
-| `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |
-| `fewest(errors=4, near=8)` | a search for the fewest errors, up to as many as you say, for errors that flip any number of detectors | `total`, no set with this syndrome has fewer errors than `C`, and there is an answer for up to `errors` errors, if no detector sees more than `near` | 519 |
-| `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 288 |
-| `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 323 |
+| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,792 |
+| `blossom()` | minimum-weight matching, all of it in [one program](decoders_reference.md#matching-as-one-program) | `total`, `lightest`, there is an answer if at most 64 detectors fired, and `c = L(T)` for errors below half of the distance | 2,075 |
+| `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 800 |
+| `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 646 |
+| `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 713 |
+| `fewest(errors=4, near=8)` | a search for the fewest errors, up to as many as you say, for errors that flip any number of detectors | `total`, `C` is the first of the sets with this syndrome and the fewest errors, and there is an answer for up to `errors` errors, if no detector sees more than `near` | 525 |
+| `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 310 |
+| `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 345 |
 
 In `matching()`, `two_passes()` and `search()` a fast search proposes a set of errors, and the proved program checks it. It returns what the set flips, or
 nothing: [how this works, and how fast it is](decoders_reference.md#a-program-that-checks-each-answer). A decoder that was written elsewhere can have promises, too, and these are

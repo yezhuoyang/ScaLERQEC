@@ -272,6 +272,10 @@ class Derivation:
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
         self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")
         wanted = dict(e.tree.ends)
+        self.high: int | None = self._exactly(wanted["="]) if "=" in wanted else None
+        self.low: int | None = None
+        if self.high:
+            return
         high = wanted.get("≤", wanted.get("="))
         low = wanted.get("≥", wanted.get("="))
         self.high = self._above(high, "=" in wanted) if high is not None else None
@@ -293,6 +297,10 @@ class Derivation:
                 f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
             self.low = None
+
+    def _exactly(self, wanted: Expression) -> int | None:
+        """The line with ``ℙ[E] = …``, if there is a rule for it that is not `H_both`."""
+        return None
 
     _both: tuple[int, int] = (0, 0)
     _never = False
@@ -696,6 +704,7 @@ _RULES = {
     "flow_fewest": "flow",
     "for": "flow",
     "decoder_fewest": "decoder",
+    "decoder_first": "decoder",
     "decoder_answers": "decoder",
     "decoder_least": "decoder",
     "decoder_some": "decoder",
@@ -734,11 +743,18 @@ _RULES = {
     "groups_most": "groups",
     "sum_many": "sum",
     "union_many": "union",
+    "weaken_odd": "weaken",
+    "sum_odd": "sum",
+    "promise_odd": "promise",
+    "promise_known": "promise",
+    "same": "weaken",
+    "exact_above": "weaken",
+    "exact_below": "weaken",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds", "table", "effects"),
+    *("one", "groups_search", "rounds", "table", "effects", "known"),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
@@ -769,6 +785,12 @@ _WHY = {
         ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
     ),
     "union_many": "few errors, or more",
+    "weaken_odd": "the kernel compares each T with the first smallest set for ∂T",
+    "sum_odd": "each qubit has the same number of places",
+    "promise_odd": "with the answer of the decoder, E is this statement about T",
+    "promise_known": "the sets that are counted",
+    "known": "with the first smallest set for each ∂T, which stands in the text",
+    "same": "the same number",
 }
 
 
@@ -982,7 +1004,7 @@ def says(d: Derivation) -> list[str]:
         head,
         ", ".join(map(str, tree.range)),
         f"{{ {', '.join([*inputs, *known])} }}",
-        f"{{ {tree.says(d.event)} }}",
+        f"{{ {tree.says(d.event, whole=True)} }}",
         *programs,
         f"{tree.answer} ← {tree.decoder}",
     ]

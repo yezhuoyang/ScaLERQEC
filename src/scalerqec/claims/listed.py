@@ -18,6 +18,7 @@ from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, SIGNS, Derivation, _power, _times
 from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, finds, has
+from .first import FirstDerivation, finds_first
 from .rates import Experiment
 from .runs import NoRule
 
@@ -273,6 +274,8 @@ def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
             )
         return Derivation(of, decoder)
     try:
+        if finds_first(decoder) and 1 << of.errors.count <= MANY:
+            return FirstDerivation(of, decoder)
         return ListedDerivation(of, decoder)
     except NoRule as small:
         try:

@@ -228,6 +228,7 @@ def Promise.text (g s : String) (p : Promise) : String :=
     | "lightest", _, _ => some' s!"{least} }"
     | "within", some n, _ => some' s!"{least} + {n.text} }"
     | "fewest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → |C| ≤ |T| }"
+    | "first", _, _ => some' s!"∧ ∀ T, ∂T = {s} → |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) }"
     | "lowest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → ∀ e ∈ C, ∃ i ∈ T, {g}.weight[e] ≤ {g}.weight[i] }"
     | "likeliest", some n, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∀ o, ℙ[∂T = {s} ∧ L(T) = o] ≤ ℙ[∂T = {s} ∧ L(T) = c] + {n.text}/2³⁰ }"
     | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++

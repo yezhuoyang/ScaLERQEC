@@ -129,7 +129,7 @@ def Rate.term (names : Terms) : Rate → Option (ℕ × ℕ × ℕ)
       if y.1 ≠ 0 ∧ y.2.2 = 0 then some (x.1 * y.2.1, x.2.1 * y.1, x.2.2) else none
   | _ => none
 
-theorem mem_of_lookup {A : Type*} {l : List (String × A)} {x : String} {a : A} (h : l.lookup x = some a) : (x, a) ∈ l := by
+theorem mem_of_lookup {B A : Type*} [BEq B] [LawfulBEq B] {l : List (B × A)} {x : B} {a : A} (h : l.lookup x = some a) : (x, a) ∈ l := by
   induction l with
   | nil => simp at h
   | cons y l ih =>

@@ -202,6 +202,7 @@ L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }` | `lightest`, and `within k` with `≤ weight(T) + k` | No other set with this syndrome weighs less, or it is lighter by at most `k`. `within k dB` is the same in dB. |
 | `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | `answers T \| φ` | If just the errors `T` have happened, and `φ` is true for them, the program returns something. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → \|C\| ≤ \|T\| }` | `fewest` | No other set with this syndrome has fewer errors. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → \|C\| < \|T\| ∨ (\|C\| = \|T\| ∧ C ≼ T) }` | `first` | `C` is the first one of the smallest sets. `C ≼ T`: at the first detector that fired, `C` has the edge with the smaller number, or both have the same edge and `C ≼ T` without it. Here the edges have the order of the errors in Stim's model. For all other decoders they are sorted by their detectors. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }` | `lowest` | Every other set with this syndrome has an edge that weighs at least as much as the heaviest one of `C`. |
 | `{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }` | `likeliest(k)` | No other answer is more likely for this syndrome, by more than `k/2³⁰`. |
 | `total` | | For every syndrome the program ends, and it never leaves its memory. |
@@ -222,7 +223,7 @@ than 2^64 turns. Otherwise the decoder refuses the graph, and the message names 
 
 `{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, or a
 condition with `T[2] = 0`, and for `blossom()`, `union_find()`, `lightest()` and `one_turn()`. Otherwise it is checked once for each graph. So is `c ≠ ⊥`, which is proved for `blossom()`, `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`.
-Another program with `fewest`, `lowest` or `likeliest(k)` is `NOT PROVED`.
+Another program with `fewest`, `first`, `lowest` or `likeliest(k)` is `NOT PROVED`.
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
 than `L(T)`, the error `PromiseBroken` names `T`. `decoder(model).proof` lets the kernel of Lean do the same, about 40,000 instructions in a second. This is no proof about the program, and it says so.
@@ -462,16 +463,16 @@ print(ours.derived)       # { before } command { after } by H-rule, for each lin
 - **`one_turn()`** does so, too, with one turn: an edge comes earlier if more of its checks have fired. If just the error `e` has happened, an
   edge that does not come later than `e` has all the checks of `e` and no others. So if no two errors flip the same detectors, it is `e`. This is
   the whole reason, for the five-qubit code as for a bicycle code. `bp_osd()` has more turns.
-- **`fewest(8)`** searches for up to eight errors that explain the syndrome. It allows no error first, and then one more each time. At a check that is still lit it tries the
-  errors there, one after the other, and goes back if none fits. If more errors are needed, it has no answer, and says so. One proof holds for every number of errors.
+- **`fewest(8)`** searches for up to eight errors that explain the syndrome. It allows no error first, and then one more each time. At the first check that is still lit it tries the
+  errors there, one after the other, and goes back if none fits. So if several smallest sets fit, it is known which one it returns: `first`. If more errors are needed, it has no answer, and says so. One proof holds for every number of errors.
 
 Measured for ⟦72, 12, 6⟧ with bit flips and perfect checks, the same 200,000 shots for each decoder: how often there was no answer, or one of the 12
 logical qubits had the other sign. In brackets: no answer.
 
 | bit flips | `fewest()` | `fewest(8)` | `one_turn()` | `bp_osd()` |
 | --- | --- | --- | --- | --- |
-| 2 % | 3,931 (3,017) | 1,814 (0) | 3,294 | 1,834 |
-| 1 % | 335 (175) | 208 (0) | 406 | 194 |
+| 2 % | 3,948 (3,017) | 1,851 (0) | 3,294 | 1,834 |
+| 1 % | 324 (175) | 194 (0) | 406 | 194 |
 
 The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
 `Likeliest.lean`, `Elimination.lean`, `OneTurn.lean` and `Fewest.lean`.
