@@ -16,7 +16,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
-- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
+- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders_reference.md#errors-below-half-of-the-distance)
 - **Decoders of your own are Python functions** with `@decoder`, or texts. A function is read, not called, and gives the same decoder as its text: `print` shows the text that Lean checks, `.python` the function.
   Nothing in it stands in quotes, and an error names the line in your file. [docs/decoders.md](docs/decoders.md)
 - What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as

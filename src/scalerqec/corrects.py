@@ -3,14 +3,14 @@
 ``T`` is any set of edges: the errors that have happened. If it satisfies the condition ``φ``, the decoder returns
 what ``T`` flips. The condition has parts with ``∧`` between them:
 
-============================================  =========================================================
-``k·weight(T) < g.distance``                  what the edges in ``T`` weigh, against the `distance`
-``|T| ≤ n``, ``2·|T| < g.edges``              how many they are
-``g.edges + g.detectors < n``                 about the graph, with ``<``, ``≤``, ``=``, ``+`` and ``·``
-``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``        about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
-``∀ d < g.detectors, g.near[d] = {d, d + 1}`` which edges are at a detector. Lists are compared as sets, with ``=``
-                                              and ``≠``, and ``∅`` is the empty one
-============================================  =========================================================
+=============================================  =========================================================
+``k·weight(T) < g.distance``                   what the edges in ``T`` weigh, against the `distance`
+``|T| ≤ n``, ``2·|T| < g.edges``               how many they are
+``g.edges + g.detectors < n``                  about the graph, with ``<``, ``≤``, ``=``, ``+`` and ``·``
+``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``         about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
+``∀ d < g.detectors, g.near[d] = {d, d + 1}``  which edges are at a detector. Lists are compared as sets, with ``=``
+                                               and ``≠``, and ``∅`` is the empty one
+=============================================  =========================================================
 
 The weights are the whole numbers ``g.weight``, which the decoder gets, and not the exact logarithms: see
 :func:`scalerqec.decoder_names.weight_of`. So the distance is one of weights, too, and no number of errors.
