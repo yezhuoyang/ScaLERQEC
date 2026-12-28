@@ -5,7 +5,9 @@ import LerProof.Track
 
 A memory consists of layers: a gate, a preparation, a measurement or noise at each of many different places.  `Follows` says
 what is known about the operations from some point to the end: what one more `X` at each place flips, that one more `Z` flips
-nothing, and how likely the errors of each edge are at most.  Each kind of layer has one rule (`gates`, `each`, `noise`).
+nothing, and how likely the errors of each edge are at most.
+
+The rules for layers of gates (`gates`, `each`) hold for every statement that goes through one gate (`Through`).
 -/
 namespace LerProof.Memory
 open DecoderProof Track
@@ -25,6 +27,105 @@ theorem seat_num {d : Nat} {q : Cell} (h : q.1 ≤ 2 * d) : seat d (num d q) = q
 
 theorem seat_eq {d n : Nat} {q : Cell} (h : q.1 ≤ 2 * d) : n = num d q ↔ seat d n = q :=
   ⟨fun e => e ▸ seat_num h, fun e => e ▸ (num_seat d n).symm⟩
+
+/-! ## Through the gates -/
+
+/-- The statement `P ops F` goes through every gate, where `F q` is what one more `X` on the qubit at `q` flips before the
+operations `ops`, which are the last ones, and one more `Z` flips nothing. -/
+structure Through (d : Nat) (R : Nat → Nat) (P : List Op → (Cell → Nat) → Prop) : Prop where
+  gate : ∀ {ops : List Op} {F F' : Cell → Nat} {op : Op}, P ops F → (∀ l, op ≠ .noise l) →
+    (∀ n, bitsBefore (fun n => F (seat d n)) (fun _ => 0) R op n = F' (seat d n)) →
+    (∀ n, phasesBefore (fun n => F (seat d n)) (fun _ => 0) op n = 0) → P (op :: ops) F'
+
+namespace Through
+variable {d : Nat} {R : Nat → Nat} {P : List Op → (Cell → Nat) → Prop} (T : Through d R P) {ops : List Op} {F F' : Cell → Nat}
+include T
+
+theorem cx {c t : Cell} (hc : c.1 ≤ 2 * d) (ht : t.1 ≤ 2 * d) (on : F' c = F c ^^^ F t) (off : ∀ q, q ≠ c → F' q = F q)
+    (h : P ops F) : P (.CX (num d c) (num d t) :: ops) F' := by
+  refine T.gate h nofun (fun n => ?_) fun n => ?_
+  · simp only [bitsBefore, seat_num hc, seat_num ht]
+    split
+    · next e => rw [(seat_eq hc).1 e, on]
+    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
+  · simp only [phasesBefore, Nat.xor_self, ite_self]
+
+/-- A basis change on a qubit where `X` flips nothing. -/
+theorem basis {c : Cell} (hc : c.1 ≤ 2 * d) (zero : F c = 0) (h : P ops F) :
+    P (.H (num d c) :: ops) F := by
+  refine T.gate h nofun (fun n => ?_) fun n => ?_
+  · simp only [bitsBefore]
+    split
+    · next e => rw [(seat_eq hc).1 e, zero]
+    · rfl
+  · simp only [phasesBefore, seat_num hc, zero, ite_self]
+
+/-- A preparation. -/
+theorem r {c : Cell} (hc : c.1 ≤ 2 * d) (on : F' c = 0) (off : ∀ q, q ≠ c → F' q = F q) (h : P ops F) :
+    P (.R (num d c) :: ops) F' := by
+  refine T.gate h nofun (fun n => ?_) fun n => ?_
+  · simp only [bitsBefore]
+    split
+    · next e => rw [(seat_eq hc).1 e, on]
+    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
+  · simp only [phasesBefore, ite_self]
+
+/-- A measurement. -/
+theorem m {c : Cell} (i : Nat) (hc : c.1 ≤ 2 * d) (on : F' c = F c ^^^ R i) (off : ∀ q, q ≠ c → F' q = F q)
+    (h : P ops F) : P (.M (num d c) i :: ops) F' := by
+  refine T.gate h nofun (fun n => ?_) fun n => ?_
+  · simp only [bitsBefore, seat_num hc]
+    split
+    · next e => rw [(seat_eq hc).1 e, on]
+    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
+  · simp only [phasesBefore]
+
+/-- **A layer of gates.**  No qubit has two gates. -/
+theorem gates {l : List (Cell × Cell)} (nodup : l.Nodup) (here : ∀ g ∈ l, g.1.1 ≤ 2 * d ∧ g.2.1 ≤ 2 * d)
+    (once : ∀ g ∈ l, ∀ g' ∈ l, g.1 = g'.1 → g = g') (apart : ∀ g ∈ l, ∀ g' ∈ l, g.2 ≠ g'.1)
+    (on : ∀ g ∈ l, F' g.1 = F g.1 ^^^ F g.2) (off : ∀ q, (∀ g ∈ l, q ≠ g.1) → F' q = F q)
+    (h : P ops F) :
+    P (l.map (fun g => .CX (num d g.1) (num d g.2)) ++ ops) F' := by
+  induction l generalizing F' with
+  | nil => exact funext (fun q => off q nofun) ▸ h
+  | cons g l ih =>
+    obtain ⟨new, nodup⟩ := List.nodup_cons.1 nodup
+    have fresh : ∀ g' ∈ l, g'.1 ≠ g.1 := fun g' hg' e => new (once g' (.tail _ hg') g (.head _) e ▸ hg')
+    have rest := ih (F' := fun q => if q = g.1 then F g.1 else F' q) nodup (fun g' hg' => here g' (.tail _ hg'))
+      (fun g' hg' g'' hg'' => once g' (.tail _ hg') g'' (.tail _ hg'')) (fun g' hg' g'' hg'' => apart g' (.tail _ hg') g'' (.tail _ hg''))
+      (fun g' hg' => by simp only [if_neg (fresh g' hg')]; exact on g' (.tail _ hg'))
+      (fun q hq => by
+        split
+        · next e => rw [e]
+        · next e => exact off q (List.forall_mem_cons.2 ⟨e, hq⟩))
+    refine T.cx (here g (.head _)).1 (here g (.head _)).2 ?_ (fun q hq => ?_) rest
+    rotate_left
+    · simp only [if_neg hq]
+    have other : g.2 ≠ g.1 := apart g (.head _) g (.head _)
+    simp only [if_neg other, if_true]
+    rw [on g (.head _), off g.2 fun g' hg' => apart g (.head _) g' hg']
+
+omit T in
+/-- **The same operations at each of many places.** -/
+theorem each {l : List Cell} (nodup : l.Nodup) {B : Cell → List Op}
+    (one : ∀ q ∈ l, ∀ {ops : List Op} {G G' : Cell → Nat}, G q = F q → G' q = F' q → (∀ q', q' ≠ q → G' q' = G q') →
+      P ops G → P (B q ++ ops) G')
+    (off : ∀ q, q ∉ l → F' q = F q) (h : P ops F) :
+    P (l.flatMap B ++ ops) F' := by
+  induction l generalizing F' with
+  | nil => exact funext (fun q => off q nofun) ▸ h
+  | cons q l ih =>
+    obtain ⟨new, nodup⟩ := List.nodup_cons.1 nodup
+    have rest := ih (F' := fun q' => if q' = q then F q else F' q') nodup
+      (fun q' hq' {_ _ _} e e' => one q' (.tail _ hq') e (e'.trans (if_neg fun same => by subst same; exact new hq')))
+      (fun q' hq' => by
+        split
+        · next e => rw [e]
+        · next e => exact off q' fun h => (List.mem_cons.1 h).elim e hq')
+    rw [List.flatMap_cons, List.append_assoc]
+    exact one q (.head _) (if_pos rfl) rfl (fun q' hq' => by simp only [if_neg hq']) rest
+
+end Through
 
 /-! ## The rules -/
 
@@ -55,95 +156,9 @@ theorem mono (h : Follows d den view names R ops F L) (le : ∀ i, L i ≤ L' i)
 theorem congr (h : Follows d den view names R ops F L) (same : ∀ q, F' q = F q) : Follows d den view names R ops F' L :=
   funext same ▸ h
 
-/-- One gate. -/
-private theorem gate (h : Follows d den view names R ops F L) {op : Op} (hop : ∀ l, op ≠ .noise l)
-    (x : ∀ n, bitsBefore (fun n => F (seat d n)) (fun _ => 0) R op n = F' (seat d n))
-    (z : ∀ n, phasesBefore (fun n => F (seat d n)) (fun _ => 0) op n = 0) : Follows d den view names R (op :: ops) F' L := by
-  obtain ⟨cs, t, l⟩ := h
-  have := t.gate hop
-  rw [funext x, funext z] at this
-  exact ⟨cs, this, l⟩
-
-theorem cx {c t : Cell} (hc : c.1 ≤ 2 * d) (ht : t.1 ≤ 2 * d) (on : F' c = F c ^^^ F t) (off : ∀ q, q ≠ c → F' q = F q)
-    (h : Follows d den view names R ops F L) : Follows d den view names R (.CX (num d c) (num d t) :: ops) F' L := by
-  refine h.gate nofun (fun n => ?_) fun n => ?_
-  · simp only [bitsBefore, seat_num hc, seat_num ht]
-    split
-    · next e => rw [(seat_eq hc).1 e, on]
-    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
-  · simp only [phasesBefore, Nat.xor_self, ite_self]
-
-/-- A basis change on a qubit where `X` flips nothing. -/
-theorem h {c : Cell} (hc : c.1 ≤ 2 * d) (zero : F c = 0) (h : Follows d den view names R ops F L) :
-    Follows d den view names R (.H (num d c) :: ops) F L := by
-  refine h.gate nofun (fun n => ?_) fun n => ?_
-  · simp only [bitsBefore]
-    split
-    · next e => rw [(seat_eq hc).1 e, zero]
-    · rfl
-  · simp only [phasesBefore, seat_num hc, zero, ite_self]
-
-/-- A preparation. -/
-theorem r {c : Cell} (hc : c.1 ≤ 2 * d) (on : F' c = 0) (off : ∀ q, q ≠ c → F' q = F q) (h : Follows d den view names R ops F L) :
-    Follows d den view names R (.R (num d c) :: ops) F' L := by
-  refine h.gate nofun (fun n => ?_) fun n => ?_
-  · simp only [bitsBefore]
-    split
-    · next e => rw [(seat_eq hc).1 e, on]
-    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
-  · simp only [phasesBefore, ite_self]
-
-/-- A measurement. -/
-theorem m {c : Cell} (i : Nat) (hc : c.1 ≤ 2 * d) (on : F' c = F c ^^^ R i) (off : ∀ q, q ≠ c → F' q = F q)
-    (h : Follows d den view names R ops F L) : Follows d den view names R (.M (num d c) i :: ops) F' L := by
-  refine h.gate nofun (fun n => ?_) fun n => ?_
-  · simp only [bitsBefore, seat_num hc]
-    split
-    · next e => rw [(seat_eq hc).1 e, on]
-    · next e => exact (off _ fun e' => e ((seat_eq hc).2 e')).symm
-  · simp only [phasesBefore]
-
-/-- **A layer of gates.**  No qubit has two gates. -/
-theorem gates {l : List (Cell × Cell)} (nodup : l.Nodup) (here : ∀ g ∈ l, g.1.1 ≤ 2 * d ∧ g.2.1 ≤ 2 * d)
-    (once : ∀ g ∈ l, ∀ g' ∈ l, g.1 = g'.1 → g = g') (apart : ∀ g ∈ l, ∀ g' ∈ l, g.2 ≠ g'.1)
-    (on : ∀ g ∈ l, F' g.1 = F g.1 ^^^ F g.2) (off : ∀ q, (∀ g ∈ l, q ≠ g.1) → F' q = F q)
-    (h : Follows d den view names R ops F L) :
-    Follows d den view names R (l.map (fun g => .CX (num d g.1) (num d g.2)) ++ ops) F' L := by
-  induction l generalizing F' with
-  | nil => exact h.congr fun q => off q nofun
-  | cons g l ih =>
-    obtain ⟨new, nodup⟩ := List.nodup_cons.1 nodup
-    have fresh : ∀ g' ∈ l, g'.1 ≠ g.1 := fun g' hg' e => new (once g' (.tail _ hg') g (.head _) e ▸ hg')
-    have rest := ih (F' := fun q => if q = g.1 then F g.1 else F' q) nodup (fun g' hg' => here g' (.tail _ hg'))
-      (fun g' hg' g'' hg'' => once g' (.tail _ hg') g'' (.tail _ hg'')) (fun g' hg' g'' hg'' => apart g' (.tail _ hg') g'' (.tail _ hg''))
-      (fun g' hg' => by simp only [if_neg (fresh g' hg')]; exact on g' (.tail _ hg'))
-      (fun q hq => by
-        split
-        · next e => rw [e]
-        · next e => exact off q (List.forall_mem_cons.2 ⟨e, hq⟩))
-    refine rest.cx (here g (.head _)).1 (here g (.head _)).2 ?_ fun q hq => by simp only [if_neg hq]
-    have other : g.2 ≠ g.1 := apart g (.head _) g (.head _)
-    simp only [if_neg other, if_true]
-    rw [on g (.head _), off g.2 fun g' hg' => apart g (.head _) g' hg']
-
-/-- **The same operations at each of many places.** -/
-theorem each {l : List Cell} (nodup : l.Nodup) {B : Cell → List Op}
-    (one : ∀ q ∈ l, ∀ {ops : List Op} {G G' : Cell → Nat}, G q = F q → G' q = F' q → (∀ q', q' ≠ q → G' q' = G q') →
-      Follows d den view names R ops G L → Follows d den view names R (B q ++ ops) G' L)
-    (off : ∀ q, q ∉ l → F' q = F q) (h : Follows d den view names R ops F L) :
-    Follows d den view names R (l.flatMap B ++ ops) F' L := by
-  induction l generalizing F' with
-  | nil => exact h.congr fun q => off q nofun
-  | cons q l ih =>
-    obtain ⟨new, nodup⟩ := List.nodup_cons.1 nodup
-    have rest := ih (F' := fun q' => if q' = q then F q else F' q') nodup
-      (fun q' hq' {_ _ _} e e' => one q' (.tail _ hq') e (e'.trans (if_neg fun same => by subst same; exact new hq')))
-      (fun q' hq' => by
-        split
-        · next e => rw [e]
-        · next e => exact off q' fun h => (List.mem_cons.1 h).elim e hq')
-    rw [List.flatMap_cons, List.append_assoc]
-    exact one q (.head _) (if_pos rfl) rfl (fun q' hq' => by simp only [if_neg hq']) rest
+/-- What is known goes through every gate. -/
+theorem through (L : Nat → Nat) : Through d R fun ops F => Follows d den view names R ops F L where
+  gate := fun ⟨cs, t, l⟩ hop x z => ⟨cs, by have := t.gate hop; rwa [funext x, funext z] at this, l⟩
 
 /-- **A layer of noise.**  Each of the noisy operations adds its errors to the accounts of the edges. -/
 theorem noise {α : Type} {l : List α} {faults : α → List Fault} {w : α → Nat → Nat} (h : Follows d den view names R ops F L)

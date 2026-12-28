@@ -1,4 +1,4 @@
-import LerProof.EveryResults
+import LerProof.EveryLayers
 /-!
 # The errors of a memory, layer by layer
 
@@ -125,7 +125,7 @@ theorem told_step (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) (hs : s < 4) (sm
       (w := fun g i => hit (4 * a) (mark d r t (s + 1) g.1) i + hit (4 * a) (mark d r t (s + 1) g.2) i + hit (4 * a) (mark d r t s g.1) i)
       fun g hg => two_acts (gates_here g hg).1 (gates_here g hg).2 (marks g.1) (marks g.2)
         (by rw [← flip_on hs g hg]; exact does odd hd ht g.1) (by omega)
-  have all := layer.gates gates_nodup gates_here gates_once gates_apart (flip_on hs) (flip_off (by omega) hs)
+  have all := (Follows.through _).step (by omega) hs layer
   refine (show Told d r a b (step d a s ++ ops) (flip d r t s) _ by
     rw [step, List.append_assoc, List.append_assoc]; exact all).mono fun i => ?_
   have inside : ∀ g ∈ gates d s, g.1 ∈ cells d ∧ g.2 ∈ cells d := fun g hg => by
@@ -178,8 +178,6 @@ theorem told_step (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) (hs : s < 4) (sm
 
 /-! ## Between the rounds, at the start and at the end -/
 
-private theorem right {q : Cell} (h : Data d q ∨ CheckZ d q ∨ CheckX d q) : q.1 ≤ 2 * d := (mem_board.1 (mem_board_of h)).1
-
 /-- A layer of errors `Z` changes nothing. -/
 theorem told_flipZ (small : a ≤ b) {l : List Cell} (h : Told d r a b ops F L) :
     Told d r a b (l.map (fun q => .flipZ (15 * a) (num d q)) ++ ops) F L :=
@@ -194,44 +192,15 @@ theorem told_flipX (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) (small : a ≤ 
   h.noise (l := l) (faults := fun q => _) (w := fun q => hit (15 * a) (mark d r t s q)) fun q hq =>
     flipX_acts (here q hq).1 ((here q hq).2 ▸ does odd hd ht q) (by omega)
 
-/-- What an `X` flips after the last step of a round is what it flips before the first step of the next round, apart from the
-checks `Z`, which are measured in between. -/
-theorem flip_next {q : Cell} (h : ¬ CheckZ d q) : flip d r t 4 q = flip d r (t + 1) 0 q := by
-  by_cases h₁ : Data d q
-  · rcases data_or h₁ with m | m
-    · rw [flip_A h₁ m, flip_A h₁ m]; rfl
-    · rw [flip_B h₁ m, flip_B h₁ m]; rfl
-  by_cases h₂ : CheckX d q
-  · rw [(flip_X h₂).1, (flip_X h₂).2.2.2.2]
-  · rw [flip_none h₁ h h₂, flip_none h₁ h h₂]
-
 theorem told_between (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t + 1 < r) (small : a ≤ b) (h : Told d r a b ops (flip d r (t + 1) 0) L) :
     Told d r a b (between d a t ++ ops) (flip d r t 4)
       fun i => bill d r t 4 (last d r a t) i + bill d r (t + 1) 0 (fresh d a (t + 1)) i + L i := by
-  have onZ {q : Cell} (hq : q ∈ checksZ d) : q.1 ≤ 2 * d := right (.inr (.inl (mem_checksZ.1 hq)))
-  have onX {q : Cell} (hq : q ∈ checksX d) : q.1 ≤ 2 * d := right (.inr (.inr (mem_checksX.1 hq)))
   have data := h.noise (l := datas d) (faults := fun q => _) (w := fun q => hit (2 * (5 * a)) (mark d r (t + 1) 0 q)) fun q hq =>
-    one_acts (p := 5 * a) (right (.inl (mem_datas.1 hq))) (does odd hd ht q) (by omega)
-  have new := told_flipX (s := 0) odd hd ht small (l := checksZ d) (fun q hq => ⟨onZ hq, rfl⟩) data
-  have results : Told d r a b ((checksZ d).flatMap (fun q => [.M (num d q) (result d t q), .R (num d q)]) ++ _) (flip d r t 4) _ :=
-    new.each checksZ_nodup (fun q hq {ops G G'} e e' off now => by
-      refine Follows.m (F := fun q' => if q' = q then 0 else G q') _ (onZ hq) ?_ (fun q' h => by rw [if_neg h, off q' h])
-        (now.r (onZ hq) (if_pos rfl) fun q' h => if_neg h)
-      rw [if_pos rfl, Nat.zero_xor, e', turns_Z odd (by omega) (mem_checksZ.1 hq), flip_Z (mem_checksZ.1 hq)])
-      fun q hq => flip_next fun h => hq (mem_checksZ.2 h)
-  have old := told_flipX (s := 4) odd hd (t := t) (by omega) small (l := checksZ d) (fun q hq => ⟨onZ hq, rfl⟩) results
-  have turned : Told d r a b ((checksX d).flatMap (fun q => [.H (num d q), .M (num d q) (result d t q), .R (num d q), .H (num d q)]) ++ _) (flip d r t 4) _ :=
-    (told_flipZ small (l := checksX d) old).each checksX_nodup (fun q hq {ops G G'} e e' off now => by
-      have zero : flip d r t 4 q = 0 := (flip_X (mem_checksX.1 hq)).2.2.2.2
-      have g := e.trans zero
-      have g' := e'.trans zero
-      have same (q' : Cell) : G' q' = G q' := by
-        by_cases h : q' = q
-        · rw [h, g, g']
-        · exact off q' h
-      refine Follows.congr (F := G) ?_ same
-      refine .h (onX hq) g (.m _ (onX hq) ?_ (fun _ _ => rfl) (.r (onX hq) g (fun _ _ => rfl) (.h (onX hq) g now)))
-      rw [turns_X odd (mem_checksX.1 hq), Nat.xor_zero]) fun _ _ => rfl
+    one_acts (p := 5 * a) (right_data hq) (does odd hd ht q) (by omega)
+  have new := told_flipX (s := 0) odd hd ht small (l := checksZ d) (fun q hq => ⟨right_Z hq, rfl⟩) data
+  have results := (Follows.through _).betweenZ odd (show t < r by omega) new
+  have old := told_flipX (s := 4) odd hd (t := t) (by omega) small (l := checksZ d) (fun q hq => ⟨right_Z hq, rfl⟩) results
+  have turned := (Follows.through _).betweenX (t := t) odd (told_flipZ small (l := checksX d) old)
   refine (show Told d r a b (between d a t ++ ops) (flip d r t 4) _ by
     simp only [between, List.append_assoc]; exact told_flipZ small (l := checksX d) turned).mono fun i => ?_
   have before := le_bill (d := d) (r := r) (t := t) (s := 4) checksZ_nodup (w := last d r a t) (w' := fun _ => 15 * a) (fun q hq =>
@@ -253,45 +222,16 @@ theorem told_between (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t + 1 < r) (small : 
 
 theorem told_finish (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t + 1 = r) (small : a ≤ b) :
     Told d r a b (finish d a t) (flip d r t 4) (bill d r t 4 (last d r a t)) := by
-  have onX {q : Cell} (hq : q ∈ checksX d) : q.1 ≤ 2 * d := right (.inr (.inr (mem_checksX.1 hq)))
   have cases {q : Cell} (hq : q ∈ checksZ d ++ datas d) : CheckZ d q ∨ Data d q :=
     (List.mem_append.1 hq).imp mem_checksZ.1 mem_datas.1
-  have on {q : Cell} (hq : q ∈ checksZ d ++ datas d) : q.1 ≤ 2 * d := right ((cases hq).elim (fun h => .inr (.inl h)) .inl)
-  have all : (checksZ d ++ datas d).Nodup := List.nodup_append.2 ⟨checksZ_nodup, datas_nodup, fun q h q' h' e => by
-    subst e; exact not_data_Z (mem_checksZ.1 h) (mem_datas.1 h')⟩
   have nothing : Told d r a b [] (fun _ => 0) fun _ => 0 := .nil (memory d r a b).seen_views
-  have results : Told d r a b ((checksZ d ++ datas d).flatMap (fun q => [.M (num d q) (result d t q)]) ++ []) (flip d r t 4) _ :=
-    nothing.each all (fun q hq {ops G G'} e e' off now => by
-      refine Follows.m _ (on hq) ?_ off now
-      rw [e, e', Nat.zero_xor]
-      rcases cases hq with h | h
-      · rw [turns_Z odd (by omega) h, flip_Z h]
-      · obtain rfl : t = r - 1 := by omega
-        rw [turns_data odd (by omega) h])
-      fun q hq => by
-        have h₁ : ¬ Data d q := fun h => hq (List.mem_append.2 (.inr (mem_datas.2 h)))
-        have h₂ : ¬ CheckZ d q := fun h => hq (List.mem_append.2 (.inl (mem_checksZ.2 h)))
-        by_cases h₃ : CheckX d q
-        · exact (flip_X h₃).2.2.2.2
-        · exact flip_none h₁ h₂ h₃
-  have old := told_flipX (s := 4) odd hd (t := t) (by omega) small (l := checksZ d ++ datas d) (fun q hq => ⟨on hq, rfl⟩) results
-  have turned : Told d r a b ((checksX d).flatMap (fun q => [.H (num d q), .M (num d q) (result d t q), .H (num d q)]) ++ _) (flip d r t 4) _ :=
-    old.each checksX_nodup (fun q hq {ops G G'} e e' off now => by
-      have zero : flip d r t 4 q = 0 := (flip_X (mem_checksX.1 hq)).2.2.2.2
-      have g := e.trans zero
-      have g' := e'.trans zero
-      have same (q' : Cell) : G' q' = G q' := by
-        by_cases h : q' = q
-        · rw [h, g, g']
-        · exact off q' h
-      refine Follows.congr (F := G) ?_ same
-      refine .h (onX hq) g (.m _ (onX hq) ?_ (fun _ _ => rfl) (.h (onX hq) g now))
-      rw [turns_X odd (mem_checksX.1 hq), Nat.xor_zero]) fun _ _ => rfl
+  have results := (Follows.through _).finishZ odd ht nothing
+  have old := told_flipX (s := 4) odd hd (t := t) (by omega) small (l := checksZ d ++ datas d)
+    (fun q hq => ⟨right ((cases hq).elim (fun h => .inr (.inl h)) .inl), rfl⟩) results
+  have turned := (Follows.through _).finishX (t := t) odd old
   refine (show Told d r a b (finish d a t) (flip d r t 4) _ by
-    have := told_flipZ small (l := checksX d) turned
-    rw [← List.map_eq_flatMap, List.append_nil] at this
-    exact this).mono fun i => ?_
-  exact le_bill (d := d) (r := r) (t := t) (s := 4) all (w := last d r a t) (w' := fun _ => 15 * a) (fun q hq =>
+    exact told_flipZ small (l := checksX d) turned).mono fun i => ?_
+  exact le_bill (d := d) (r := r) (t := t) (s := 4) checks_datas_nodup (w := last d r a t) (w' := fun _ => 15 * a) (fun q hq =>
     ⟨mem_cells.2 ((cases hq).elim (fun h => .inr (.inr h)) .inl), by
       rw [last, if_pos ((cases hq).imp id fun h => ⟨h, ht⟩)]; exact Nat.le_refl _⟩) i
 
@@ -376,30 +316,12 @@ theorem told_rounds (odd : d % 2 = 1) (hd : 2 ≤ d) (small : a ≤ b) (n : Nat)
 theorem memory_follows (odd : d % 2 = 1) (hd : 2 ≤ d) (hr : 1 ≤ r) (small : a ≤ b) :
     ∃ F, Told d r a b (memory d r a b).ops F (total d r a 0 r) := by
   obtain ⟨L, told, le⟩ := told_rounds (r := r) odd hd small (r - 1) 0 (by omega)
-  have onZ {q : Cell} (hq : q ∈ checksZ d) : q.1 ≤ 2 * d := right (.inr (.inl (mem_checksZ.1 hq)))
-  have onX {q : Cell} (hq : q ∈ checksX d) : q.1 ≤ 2 * d := right (.inr (.inr (mem_checksX.1 hq)))
-  have onD {q : Cell} (hq : q ∈ datas d) : q.1 ≤ 2 * d := right (.inl (mem_datas.1 hq))
-  let F₁ : Cell → Nat := fun q => if CheckZ d q then 0 else flip d r 0 0 q
-  let F₂ : Cell → Nat := fun q => if Data d q then 0 else F₁ q
-  have z := told_flipX (s := 0) odd hd hr small (l := checksZ d) (fun q hq => ⟨onZ hq, rfl⟩) told
-  have z' : Told d r a b ((checksZ d).flatMap (fun q => [.R (num d q)]) ++ _) F₁ _ :=
-    z.each checksZ_nodup (fun q hq {ops G G'} e e' off now => now.r (onZ hq) (e'.trans (if_pos (mem_checksZ.1 hq))) off)
-      fun q hq => if_neg fun h => hq (mem_checksZ.2 h)
-  have x : Told d r a b ((checksX d).flatMap (fun q => [.R (num d q), .H (num d q)]) ++ _) F₁ _ :=
-    (told_flipZ small (l := checksX d) z').each checksX_nodup (fun q hq {ops G G'} e e' off now => by
-      have zero : F₁ q = 0 := by
-        have := mem_checksX.1 hq
-        show (if CheckZ d q then 0 else flip d r 0 0 q) = 0
-        rw [if_neg (not_Z_X this)]; exact (flip_X this).1
-      exact .r (onX hq) (e'.trans zero) off (.h (onX hq) (e.trans zero) now)) fun _ _ => rfl
-  have y := told_flipX (s := 0) odd hd hr small (l := datas d) (fun q hq => ⟨onD hq, if_neg fun h => not_data_Z h (mem_datas.1 hq)⟩) x
-  have y' : Told d r a b ((datas d).flatMap (fun q => [.R (num d q)]) ++ _) F₂ _ :=
-    y.each datas_nodup (fun q hq {ops G G'} e e' off now => now.r (onD hq) (e'.trans (if_pos (mem_datas.1 hq))) off)
-      fun q hq => if_neg fun h => hq (mem_datas.2 h)
-  refine ⟨F₂, (show Told d r a b (memory d r a b).ops F₂ _ by
-    rw [← List.map_eq_flatMap, ← List.map_eq_flatMap] at y'
+  have z := told_flipX (s := 0) odd hd hr small (l := checksZ d) (fun q hq => ⟨right_Z hq, rfl⟩) told
+  have x := (Follows.through _).startX (told_flipZ small (l := checksX d) ((Follows.through _).startZ z))
+  have y := told_flipX (s := 0) odd hd hr small (l := datas d) (fun q hq => ⟨right_data hq, if_neg fun h => not_data_Z h (mem_datas.1 hq)⟩) x
+  refine ⟨_, (show Told d r a b (memory d r a b).ops _ _ by
     simp only [memory, start, List.append_assoc]
-    exact y').mono fun i => ?_⟩
+    exact (Follows.through _).startData y).mono fun i => ?_⟩
   have all : (datas d ++ checksZ d).Nodup := List.nodup_append.2 ⟨datas_nodup, checksZ_nodup, fun q h q' h' e => by
     subst e; exact not_data_Z (mem_checksZ.1 h') (mem_datas.1 h)⟩
   have first := le_bill (d := d) (r := r) (t := 0) (s := 0) all (w := fresh d a 0) (w' := fresh d a 0) (fun q hq =>

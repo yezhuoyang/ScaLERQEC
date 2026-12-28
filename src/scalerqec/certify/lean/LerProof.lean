@@ -166,6 +166,7 @@ import LerProof.EveryMemory
 import LerProof.EveryPass
 import LerProof.EveryFlips
 import LerProof.EveryResults
+import LerProof.EveryLayers
 import LerProof.EveryLoads
 import LerProof.EveryWeights
 import LerProof.EveryCircuit
