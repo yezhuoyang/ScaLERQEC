@@ -10,6 +10,7 @@ import stim
 
 from scalerqec.certify import _lean as lean
 from scalerqec.certify._model import (
+    Edge,
     Program,
     Unsupported,
     circuit_text,
@@ -19,6 +20,7 @@ from scalerqec.certify._model import (
     plain_model,
     read_circuit,
 )
+from scalerqec.certify._strip import edge_prices, find_strip
 
 UNITARY = {name: data for name, data in stim.gate_data().items() if data.is_unitary}
 ONE = [name for name, data in UNITARY.items() if data.is_single_qubit_gate]
@@ -219,6 +221,7 @@ def test_probabilities_are_exact_decimals():
         ("MPP X0*Z0*Y1", "same qubit"),
         ("HERALDED_ERASE(0.1) 0", "HERALDED_ERASE"),
         ("E(0.1) X0\nELSE_CORRELATED_ERROR(0.1) X1", "ELSE_CORRELATED_ERROR"),
+        ("M 0\nOBSERVABLE_INCLUDE(0) Z0", "observables that contain Pauli targets"),
     ],
 )
 def test_unknown_instructions_are_refused(text, reason):
@@ -479,3 +482,39 @@ def test_lean_reads_the_same(tmp_path):
     assert said[-1] == '"read"'
     for message, reason in zip(said[-1 - len(REFUSED) : -1], REFUSED.values()):
         assert reason in message
+
+
+def edge(detectors, *observables):
+    return Edge(1, tuple(detectors), observables)
+
+
+@pytest.mark.parametrize(
+    ("graph", "reason"),
+    [
+        ([edge([0]), edge([0, 1])], "no edge of the matching graph flips an observable"),
+        ([edge([0], 0), edge([0], 1)], "more than one observable"),
+        ([edge([0], 0), edge([1], 0), edge([0]), edge([1])], "more than one component"),
+        ([edge([0]), edge([0], 0), edge([1, 2])], "no boundary can be reached from detector 1"),
+        ([edge([0]), edge([0, 1], 0), edge([0, 1]), edge([1])], "not a cut between two boundaries"),
+        ([edge([0], 0), edge([0, 1])], "it is a function of the syndrome"),
+    ],
+)
+def test_graphs_without_two_sides(graph, reason):
+    """The theorems are about an observable that divides the graph into two sides."""
+    with pytest.raises(Unsupported, match=reason):
+        find_strip(graph)
+
+
+def test_a_graph_with_two_sides():
+    strip = find_strip([edge([0], 0), edge([0, 1]), edge([1]), edge([2])])
+    assert strip.detectors == [0, 1] and len(strip.edges) == 3
+    assert [e.detectors for e in strip.rest] == [(2,)]
+
+
+def test_a_flip_without_a_detector():
+    """No decoder can see it, and the prices of the edges do not count it."""
+    text = "R 0 1\nX_ERROR(0.1) 0\nM(0.01) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    circuit = stim.Circuit(text)
+    strip = find_strip([edge([0], 0), edge([0])])
+    with pytest.raises(Unsupported, match="flips the observable without any detector"):
+        edge_prices(strip, read_circuit(circuit))

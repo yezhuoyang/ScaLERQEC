@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+import sys
 from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
@@ -14,7 +15,7 @@ import pytest
 import stim
 
 import scalerqec
-from scalerqec import decoders
+from scalerqec import certify, decoders
 from scalerqec.certified import CertifiedMatching
 from scalerqec.certify import Contradiction, Unsupported
 from scalerqec.certify import _lean as lean
@@ -558,3 +559,29 @@ def test_the_command_line(records, tmp_path, capsys):
     assert "The claim is refuted" in capsys.readouterr().out
     assert main([str(tmp_path / "missing.stim")]) == 1
     assert "missing.stim" in capsys.readouterr().err
+
+
+def test_without_the_records_of_the_package(monkeypatch, tmp_path):
+    monkeypatch.setattr(rates, "RECORDS", tmp_path / "records.json")
+    rates._records.cache_clear()
+    r = rates.error_rate(surface(), at_most="1/100")
+    assert (r.claim, r.ends, r.measured) == ("open", (), None)
+    rates._records.cache_clear()
+
+
+def test_a_record_needs_a_class_and_a_sign(tmp_path):
+    for sign, decoders_ in (("<", "every"), ("≥", "all")):
+        with pytest.raises(ValueError, match="a class of decoders and one of the signs"):
+            rates.record(surface(), "d3", sign, decoders_, found("≥", "1/9"), file=tmp_path, **MORE)
+
+
+def test_a_new_upper_end_needs_the_extra(monkeypatch, tmp_path):
+    """The message says what to install."""
+    for name in ("_upper", "_fewest"):
+        monkeypatch.delitem(sys.modules, f"scalerqec.certify.{name}", raising=False)
+        monkeypatch.delattr(certify, name, raising=False)
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.setattr(lean, "require", lambda: None)
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (2.9e-3, 2.8e-3, 3.0e-3))
+    with pytest.raises(ImportError, match=r'pip install "scalerqec\[proofs\]"'):
+        rates.error_rate(surface(p=2e-3), at_most="1/9", check=True, directory=tmp_path)

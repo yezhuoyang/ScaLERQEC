@@ -6,7 +6,6 @@ readings of a circuit.
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -15,7 +14,7 @@ from typing import NamedTuple
 
 import stim
 
-from ..matching import TOP_WEIGHT, Edge, Unsupported, matching_graph, nearest  # noqa: F401
+from ..matching import Edge, Unsupported, matching_graph  # noqa: F401
 
 
 class TooStrong(Unsupported):
@@ -152,25 +151,6 @@ def denominator(circuit: stim.Circuit) -> int:
         if found and found.group(1).upper() not in _PLACES:
             k = max([k, *(_places(a) for a in found.group(2).split(","))])
     return 15 * 10**k
-
-
-def scaled(circuit: stim.Circuit, factor: Fraction) -> stim.Circuit:
-    """The same circuit, where the probability of each fault is multiplied by ``factor``."""
-    out = stim.Circuit()
-    for ins in circuit:
-        if isinstance(ins, stim.CircuitRepeatBlock):
-            out.append(stim.CircuitRepeatBlock(ins.repeat_count, scaled(ins.body_copy(), factor)))
-        elif (
-            ins.name in _NOISE
-            or ins.name in _MEASUREMENTS
-            or ins.name in _RESETTING
-            or ins.name in ("MPP", "MPAD")
-        ):
-            args = [float(a * factor) for a in _arguments(ins)]
-            out.append(stim.CircuitInstruction(ins.name, ins.targets_copy(), args))
-        else:
-            out.append(ins)
-    return out
 
 
 def _arguments(instruction: stim.CircuitInstruction) -> list[Fraction]:
@@ -416,24 +396,3 @@ def error_model(circuit: stim.Circuit) -> tuple[stim.DetectorErrorModel, str]:
             "Stim's decomposition changes the observables of some errors, and the decoder got this model as usual",
         )
     return split, ""
-
-
-def error_graph(model: stim.DetectorErrorModel) -> list[Edge]:
-    """All symptoms of a model with integer weights, for decoders that look for a most likely error.
-
-    There is one edge for each set of detectors and observables that some fault flips, and it may
-    have more than two detectors. Its weight is ``log((1 - p) / p)`` for the total probability ``p``
-    of these faults, in units that make the largest weight ``TOP_WEIGHT``. Weights are rounded to
-    whole units. So a decoder that finds a most likely error with more accurate weights can miss the
-    minimum by up to half a unit for each edge of the two corrections that it compares.
-    """
-    symptoms = {k: p for k, p in _symptoms(model).items() if p > 0 and (k[0] or k[1])}
-    if not symptoms or max(symptoms.values()) >= 0.5:
-        raise Unsupported("errors with probability one half or more, or no errors at all")
-    weights = {k: math.log((1 - p) / p) for k, p in symptoms.items()}
-    scale = TOP_WEIGHT / max(weights.values())
-    edges = [
-        Edge(nearest(w * scale), tuple(sorted(d)), tuple(sorted(o)))
-        for (d, o), w in weights.items()
-    ]
-    return sorted(edges, key=lambda e: (e.detectors, e.observables))
