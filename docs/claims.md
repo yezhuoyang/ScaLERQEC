@@ -49,7 +49,7 @@ print(test.brief)
 
 ```text
 test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
--- fail ≔ L ≠ c: an observable L at the end is not what the decoder answers, c
+-- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
 -- .review says what was tested, print(…) shows the program
 ```
 

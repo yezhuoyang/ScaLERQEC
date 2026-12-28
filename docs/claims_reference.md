@@ -68,8 +68,8 @@ Memory
 3. The noise        SD6NoiseModel, p = 0.0003. Faults do not depend on each other. No specification yet
 4. The decoder      PyMatching 2.4.0. It uses 72 of the 120 detectors. It knows the noise of the test. No
                     specification yet
-5. A failure is     L ≠ c: the observable L at the end is not what the decoder answers, c. Nobody has proved that
-                    this is what the program is for
+5. A failure is     L ≠ c: the observable L0 is not what the decoder answers, c. Nobody has proved that this is what
+                    the program is for
 6. ℙ[accept]        = 1: nothing is discarded
 7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27
                     04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
@@ -85,7 +85,7 @@ Compared            every answer of the decoder with the true values: it needs n
 Assumed             a machine has this noise
 ```
 
-If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is about this specification: L ≠ c says that one of its lines does not hold at the end.
+If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 names the lines of this specification that L ≠ c is about.
 
 Codes, programs, noise models and decoders can be [Python functions](language.md#write-it-in-python). Lean checks the text that `print` shows. The step from the function to this
 text is compared there and back and tested, and is not proved, because Python has no formal definition.
