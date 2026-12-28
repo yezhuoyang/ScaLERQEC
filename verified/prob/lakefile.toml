@@ -24,7 +24,7 @@ name = "LogicalQ"
 [[lean_lib]]
 name = "Bicycle72"
 
-# All sets of errors and flipped results of six rounds of this code that no check sees: also some minutes.
+# Both ends for six rounds of this code, with flipped results: also some minutes.
 [[lean_lib]]
 name = "BicycleSix"
 

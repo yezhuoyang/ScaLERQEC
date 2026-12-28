@@ -1231,10 +1231,7 @@ def assertion : Experiment 72 where
   input := [((.zbar (some 0) 0), .one), ((.zbar (some 1) 0), .one), ((.zbar (some 2) 0), .one), ((.zbar (some 3) 0), .one), ((.zbar (some 4) 0), .one), ((.zbar (some 5) 0), .one), ((.zbar (some 6) 0), .one), ((.zbar (some 7) 0), .one), ((.zbar (some 8) 0), .one), ((.zbar (some 9) 0), .one), ((.zbar (some 10) 0), .one), ((.zbar (some 11) 0), .one)]
   event := (.or (.or (.or (.or (.or (.or (.or (.or (.or (.or (.or (.differ (.zbar (some 0) 0) (.sign (.is (.part 2 0)))) (.differ (.zbar (some 1) 0) (.sign (.is (.part 2 1))))) (.differ (.zbar (some 2) 0) (.sign (.is (.part 2 2))))) (.differ (.zbar (some 3) 0) (.sign (.is (.part 2 3))))) (.differ (.zbar (some 4) 0) (.sign (.is (.part 2 4))))) (.differ (.zbar (some 5) 0) (.sign (.is (.part 2 5))))) (.differ (.zbar (some 6) 0) (.sign (.is (.part 2 6))))) (.differ (.zbar (some 7) 0) (.sign (.is (.part 2 7))))) (.differ (.zbar (some 8) 0) (.sign (.is (.part 2 8))))) (.differ (.zbar (some 9) 0) (.sign (.is (.part 2 9))))) (.differ (.zbar (some 10) 0) (.sign (.is (.part 2 10))))) (.differ (.zbar (some 11) 0) (.sign (.is (.part 2 11)))))
   ends := [(.ge, (.mul (.mul (.num 744 0) (.pow (.name "p") (.num 3 0))) (.pow (.sub (.num 1 0) (.name "p")) (.num 69 0)))), (.le, (.add (.add (.mul (.mul (.num 744 0) (.pow (.name "p") (.num 3 0))) (.pow (.sub (.num 1 0) (.name "p")) (.num 69 0))) (.mul (.num 91350 0) (.pow (.name "p") (.num 4 0)))) (.mul (.num 13991544 0) (.pow (.name "p") (.num 5 0)))))]
-  returns := ["q", "d"]
-  calls := "Wait"
-  takes := ["q"]
-  program := LogicalQ.Checked.program
+  runs := [{ calls := [{ returns := [⟨"q", none⟩, ⟨"d", none⟩], calls := "Wait", takes := ["q"], program := LogicalQ.Checked.program }] }]
   noise := Noise.Checked.model
   data := Noise.Checked.data
   resting := Noise.Checked.resting

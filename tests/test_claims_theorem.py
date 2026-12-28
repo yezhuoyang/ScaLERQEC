@@ -430,7 +430,7 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
             "graph := Majority.board.graph",
             "graph := Majority.board.graph.drop 1",
         ),
-        "a name for two things": ('returns := ["q", "d"]', 'returns := ["q", "q"]'),
+        "a name for two things": ('⟨"d", none⟩', '⟨"q", none⟩'),
         "other places": ("errors := 1", "errors := 2"),
     }
     weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]

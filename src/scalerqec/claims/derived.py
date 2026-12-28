@@ -6,21 +6,23 @@ Python only searches here. The text for Lean has the assertion as a tree, which 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import reduce
-from itertools import count, islice
+from itertools import chain, count, islice, product
 from math import comb
 
 from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
-from ..language.expressions import Binary, Expression, Name, Number, Unary
+from ..language.expressions import Binary, Expression, Index, Name, Number, Unary
+from ..language.shown import listed
 from ..logicalq._algebra import Word
+from ..logicalq._meaning import Qubits, Value
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
-from .assertion import COMPARED, comparisons
+from .assertion import COMPARED, NOTHING, Loop, Run, Runs, comparisons, used
 from .ends import Polynomial, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, short
 from .runs import NoRule
@@ -120,6 +122,41 @@ def below(e: Experiment, most: Fraction, a: Polynomial, unfold: str) -> str | No
     )
 
 
+# The programs, one after the other
+
+
+def _many(loop: Loop) -> int:
+    """How many times a loop runs.
+
+    Raises:
+        NoRule: If it is no loop over one number from 0 on, with programs in it.
+    """
+    over, last = loop.over[0], loop.over[0].last
+    if (
+        len(loop.over) > 1
+        or over.where
+        or over.first != Number(0)
+        or not isinstance(last, Number)
+        or not all(isinstance(run, Run) for run in loop.body)
+    ):
+        raise NoRule(
+            "the derivation is for a loop such as for t ∈ {0..5} { … }, without another one in it"
+        )
+    return int(last.value) + 1
+
+
+def _printed(run: Runs, how: Callable[[Run], str]) -> str:
+    """A program or a loop in one line, as Lean prints it."""
+    if isinstance(run, Run):
+        return how(run)
+    return f"for {run.over[0]} {{ {' ; '.join(_printed(x, how) for x in run.body)} }}"
+
+
+def calls(e: Experiment) -> str:
+    """The programs without their noise: ``for t ∈ {0..5} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a)``."""
+    return " ; ".join(_printed(run, lambda x: x.call) for run in e.tree.runs)
+
+
 # The search
 
 
@@ -206,7 +243,7 @@ class Derivation:
             raise NoRule(
                 "the event also happens if the answer is just what the errors flip, and there is no rule for that"
             )
-        given = f"{{ {e.tree.input} }} {e.tree.one.call} with errors T"
+        given = f"{{ {e.tree.input} }} {calls(e)} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
         self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")
         wanted = dict(e.tree.ends)
@@ -232,6 +269,38 @@ class Derivation:
     def before(self) -> list[str]:
         """What stands before the lines in the text for Lean."""
         return []
+
+    @property
+    def data(self) -> list[str]:
+        """What stands before `found` in the text for Lean."""
+        return []
+
+    @property
+    def computed(self) -> list[str]:
+        """What stands between `found` and `checked` in the text for Lean."""
+        return []
+
+    @property
+    def places(self) -> str:
+        """For Lean: what the errors at each place flip."""
+        return row([_numbers(x) for x in self.of.errors.flips])
+
+    @property
+    def measures(self) -> list[str]:
+        """For Lean: what each line of the circuit measures. That is nothing for ``at round``, and noise does not count."""
+        measured = iter([f".measure false {_product(w)}" for w in self.of.measured])
+        # disjoint operators can stand in one line of the circuit
+        return [
+            row([*islice(measured, len(line.groups))]) if line.name == "MPP" else "[]"
+            for part in self.of.noisy.lines
+            for line in part.lines
+            if line.name in ("MPP", "at round")
+        ]
+
+    @property
+    def given(self) -> str:
+        """For Lean: `measures`, as a list."""
+        return f"[{(',' + chr(10) + '    ').join(self.measures)}]"
 
     shown = "found.text assertion"
     meanings: tuple[str, ...] = ()
@@ -502,9 +571,24 @@ _RULES = {
     "twins_groups": "twins",
     "above": "weaken",
     "below": "weaken",
+    "decoder_least": "decoder",
+    "decoder_some": "decoder",
+    "one": "search",
+    "groups_search": "search",
+    "alone": "search",
+    "tie": "ties",
+    "first": "union",
+    "two": "union",
+    "either": "fewest",
+    "many_places": "sum",
+    "upper": "promise",
+    "lower": "groups",
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
-_COMPUTED = ("flow", "opposite", "groups", "search", "halves")
+_COMPUTED = (
+    *("flow", "opposite", "groups", "search", "halves"),
+    *("for", "one", "groups_search", "alone"),
+)
 _WHY = {
     "ties": "of T and T ⊕ z, only one gets this answer",
     "ties_outside": "4 errors, half of z or more",
@@ -512,6 +596,16 @@ _WHY = {
     "groups_alike": "the answer is L(T) for one T ∈ Y",
     "twins": "the smaller one of ℙ[T] and ℙ[T·A]",
     "twins_groups": "for each ∂T, together at most ℙ[T']",
+    "for": "back through one round, for every number of rounds",
+    "one": "a tree of cases: the search has found it, the kernel checks it",
+    "rounds": "a set of all rounds is one of these in one round, and flipped results",
+    "groups_search": "a list of groups: the search has found it, the kernel checks it",
+    "tie": "of T and T ⊕ z, only one gets this answer",
+    "first": "the sum over all z, but one answer for all sets of Y",
+    "two": "errors at different places are independent",
+    "either": "C has at most as many errors as T",
+    "alone": "the kernel counts what the other groups take away",
+    "lower": "the answer is L(T) for one set of Y",
 }
 
 
@@ -612,7 +706,9 @@ def about(d: Derivation) -> list[str]:
     """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
     e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
-    if d.of.kinds is None:
+    if d.of.kinds is None and d.of.sorts:
+        what = f"out of {d.of.sorts}, {rate}, independent"
+    elif d.of.kinds is None:
         what = f"at each of {e.count} places at most one of {e.errors}, {rate}, independent at different places"
     else:
         kinds, qubits = d.of.kinds
@@ -645,20 +741,95 @@ def says(d: Derivation) -> list[str]:
         ]
     )
     types = {n: typed.type for typed in tree.inputs for n in typed.names}
-    inputs = [f"{n} : {types[n]}" for n in [*map(str, tree.one.program.arguments), *e.apart]]
+    first = map(str, tree.every[0].program.arguments)
+    inputs = [f"{n} : {types[n]}" for n in [*first, *e.apart]]
     known = [str(written(x, e.before)) for x in tree.known]
+    if tree.only:
+        programs = [tree.one.call, str(tree.one.noise)]
+    else:
+        programs = [
+            _printed(run, lambda x: f"({x.call}) ∥ {x.noise or NOTHING}") for run in tree.runs
+        ]
     return [
         head,
         ", ".join(map(str, tree.range)),
         f"{{ {', '.join([*inputs, *known])} }}",
         f"{{ {tree.says(d.event)} }}",
-        tree.one.call,
-        str(tree.noise),
+        *programs,
         f"{tree.answer} ← {tree.decoder}",
     ]
 
 
+def _outputs(e: Experiment) -> dict[str, Value]:
+    """What the names at the end are, in the order that Lean has: ``a[0]`` and ``a[1]`` are two names.
+
+    Raises:
+        NoRule: If the event or the decoder uses all of ``a``.
+    """
+    looped = {x.of.text for run in e.tree.every for x in run.results if isinstance(x, Index)}
+    if both := looped.intersection(map(str, chain(used(e.tree.whole), e.tree.decoder.arguments))):
+        raise NoRule(
+            f"the event and the decoder use only what the last program returns, not {listed(sorted(both))}"
+        )
+    names = dict.fromkeys(e.course.inputs)
+    for run in e.tree.runs:
+        body, times = ((run,), 1) if isinstance(run, Run) else (run.body, _many(run))
+        for t, one in product(range(times), body):
+            assert isinstance(one, Run)
+            back = [f"{x.of}[{t}]" if isinstance(x, Index) else x.text for x in one.results]
+            for name in map(str, one.program.arguments):
+                if (
+                    name not in back
+                    and name in names
+                    and isinstance(e.course.inputs.get(name), Qubits)
+                ):
+                    del names[name]
+            names |= dict.fromkeys(back)
+    found = dict[str, Value]()
+    for name in names:
+        of, _, number = name.rstrip("]").partition("[")
+        value = e.course.read(Index(Name(of), Number(int(number)))) if number else e.outputs[of]
+        assert value is not None
+        found[name] = value
+    return found
+
+
 _NAMES = re.compile(r"^set_option .*\n|^import .*\n", re.MULTILINE)
+
+
+def _space(e: Experiment, head: str) -> str:
+    """Where the program of this name and its proof are in the text for Lean."""
+    return "LogicalQ.Checked" if e.tree.only else f"LogicalQ.Checked.{head}"
+
+
+def _turns(e: Experiment) -> list[str]:
+    """The programs of the theorem for Lean, each with its noise."""
+
+    def result(of: Name | Index) -> str:
+        if isinstance(of, Index):
+            return f"⟨{quoted(of.of.text)}, some {quoted(str(of.at))}⟩"
+        return f"⟨{quoted(of.text)}, none⟩"
+
+    def call(run: Run) -> str:
+        head = str(run.program.head)
+        fields = [
+            f"returns := {row([*map(result, run.results)])}",
+            f"calls := {quoted(head)}",
+            f"takes := {row([quoted(str(a)) for a in run.program.arguments])}",
+            f"program := {_space(e, head)}.program",
+            *["noise := .nothing"] * (run.noise is None),
+        ]
+        return f"{{ {', '.join(fields)} }}"
+
+    found = []
+    for run in e.tree.runs:
+        if isinstance(run, Run):
+            found.append(f"{{ calls := [{call(run)}] }}")
+        else:
+            inside = ",\n      ".join(call(x) for x in run.body if isinstance(x, Run))
+            loop = f"some ({quoted(run.over[0].name)}, {_many(run)})"
+            found.append(f"{{ loop := {loop}, calls := [{inside}] }}")
+    return found
 
 
 def _last(d: Derivation, line: int) -> str:
@@ -669,13 +840,19 @@ def _last(d: Derivation, line: int) -> str:
 def lean(d: Derivation) -> str:
     """The whole text: the program, the decoder and the noise with their proofs, and then the theorem."""
     e, tree, name = d.of, d.of.tree, d.name
-    texts = [x.lean.text for x in (e.program.proof, d.decoder.proof, e.noisy.proof)]
+    programs = [
+        x.proof.lean.text.replace("LogicalQ.Checked", _space(e, head))
+        for head, x in e.programs.items()
+    ]
+    texts = [*programs, d.decoder.proof.lean.text, e.noisy.proof.lean.text]
     imports = dict.fromkeys(
         line for t in texts for line in re.findall(r"^import .*$", t, re.MULTILINE)
     )
-    parts = [_NAMES.sub("", t).strip() for t in texts]
+    *shown, decoder, noise = (_NAMES.sub("", t).strip() for t in texts)
     write = Writer(dict.fromkeys(tree.named("ℝ"), "ℝ"))
-    before, after = (_Terms(_registers(x)) for x in (e.before, e.after))
+    outputs = _outputs(e)
+    at_end = outputs | {n: v for n, v in e.after.items() if n not in e.outputs}
+    before, after = (_Terms(_registers(x)) for x in (e.before, at_end))
     known = [written(x, e.before) for x in tree.known]
     pairs = [
         f"({before.term(x.parts[0])}, {before.term(x.parts[1])})"
@@ -689,14 +866,6 @@ def lean(d: Derivation) -> str:
     asked = [
         f"⟨{_numbers(p.operators)}, {_numbers(p.results)}, {_numbers(p.answer)}⟩" for p in e.parts
     ]
-    measured = iter([f".measure false {_product(w)}" for w in e.measured])
-    # disjoint operators can stand in one line of the circuit
-    given = ["[]"] + [
-        row([*islice(measured, len(line.groups))])
-        for part in e.noisy.lines
-        for line in part.lines
-        if line.name == "MPP"
-    ]
     space = "LogicalQ.Stated"
     p = f"V.number {quoted(e.parameter)}"
     lines = [
@@ -706,13 +875,12 @@ def lean(d: Derivation) -> str:
         "set_option Elab.async false",
         "set_option maxRecDepth 1000000",
         "",
-        parts[0],
-        "",
+        *(line for text in shown for line in (text, "")),
         f"namespace {name}",
-        parts[1],
+        decoder,
         f"end {name}",
         "",
-        parts[2],
+        noise,
         "",
         f"namespace {space}",
         "open Noise",
@@ -728,31 +896,30 @@ def lean(d: Derivation) -> str:
         f"  input := {row(pairs)}",
         f"  event := {after.event(d.event)}",
         f"  ends := {row(ends)}",
-        f"  returns := {row([*map(quoted, tree.results)])}",
-        f"  calls := {quoted(str(tree.one.program.head))}",
-        f"  takes := {row([quoted(str(a)) for a in tree.one.program.arguments])}",
-        "  program := LogicalQ.Checked.program",
+        f"  runs := [{(',' + chr(10) + '    ').join(_turns(e))}]",
         "  noise := Noise.Checked.model",
         "  data := Noise.Checked.data",
         "  resting := Noise.Checked.resting",
         "  circuit := Noise.Checked.circuit",
         f"  decoded := {quoted(name)}",
         f"  decoder := {name}.program",
-        f"  reads := {[*_registers(e.outputs)].index(e.reads[0])}",
+        f"  reads := {[*_registers(outputs)].index(e.reads[0])}",
         f"  answer := ({quoted(tree.answer)}, {len(e.parts)})",
         "",
+        *d.data,
         "/-- What the proof uses. Lean computes it again (`checked`). -/",
         "def found : Found where",
-        f"  given := [{(',' + chr(10) + '    ').join(given)}]",
+        f"  given := {d.given}",
         f"  asked := {{ bits := {row([_numbers(x) for x in e.asked])}, parts := {row(asked)}, event := {_event(d.event)} }}",
         f"  operators := {row([_product(w) for w in e.operators])}",
-        f"  places := {row([_numbers(x) for x in e.errors.flips])}",
+        f"  places := {d.places}",
         f"  errors := {e.errors.errors}",
         f"  parts := {e.errors.parts}",
         f"  parameter := {quoted(e.parameter)}",
         f"  most := ({d.most.numerator}, {d.most.denominator})",
         f"  graph := {name}.board.graph",
         "",
+        *d.computed,
         "/-- The circuit is the program, the errors flip what `found` says, and without errors nothing is flipped. -/",
         f"theorem checked : found.checked assertion = true := {d.checked}",
         "",

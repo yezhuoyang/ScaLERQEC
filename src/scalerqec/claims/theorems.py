@@ -129,8 +129,6 @@ class TheoremProof(Proved):
     def _found(self) -> Derivation | str:
         """The derivation, or why there is none."""
         try:
-            if self.of.tree.only is None:
-                raise NoRule("a theorem with several programs has no proof rules yet")
             found = derivation(self.of.experiment, self.of.built)
             self._text = lean(found)
             return found

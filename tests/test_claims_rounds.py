@@ -8,11 +8,18 @@ import pytest
 
 from scalerqec.claims import ends
 from scalerqec.claims.assertion import Loop, Run, finished, read
+from scalerqec.claims.derived import _outputs
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.theorems import sum_of
 from scalerqec.decoders import fewest
+from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
+from scalerqec.logicalq._lean import RULES
+
+from .theorems import FIVE
+
+LEAN = RULES.find()
 
 TEXT = (
     """\
@@ -183,11 +190,6 @@ def test_the_same_event_measured(joint):
     assert abs(found.ler - exact) < 5 * found.std_err and found.shots > 10_000
 
 
-def test_the_number_in_the_documentation():
-    of = theorem(changed((RATE, EVENT + " ≤ 6·p²")))
-    assert not of.proof.refuted and "6 * p**2" in of.python
-
-
 def test_a_decoder_can_get_the_results_themselves():
     """a[1] is one row, and a has all of them."""
     for part, bits_ in ("a[1]", 2), ("a", 4), ("d[2]", 2):
@@ -203,14 +205,91 @@ def test_the_review_says_where_the_noise_is():
     assert "about the end, after all runs (2 with noise, 1 without), when c is known" in text
 
 
-def test_there_is_no_proof_yet_and_the_status_says_so():
-    assert "✗ NOT PROVED: a theorem with several programs has no proof rules yet" in str(TWO)
+def test_the_status_says_why_there_is_no_proof():
+    """The number is right, but the decoder promises only that no set of errors is smaller."""
+    why = "what Fewest promises gives an upper end, and no exact rate"
+    assert f"✗ NOT PROVED: {why}" in str(TWO)
     assert not TWO.proof.lean and [line.split()[0] for line in TWO.used] == [
         "Wait",
         "Checks",
         "Flip",
         "Fewest",
     ]
+
+
+# The derivation
+
+LOOKUP = FIVE[FIVE.index("-- For a code") : FIVE.index("theorem ")]
+
+
+def with_a_table(many, *front):
+    """Two rounds with a decoder that finds one error, and an upper end."""
+    text = changed((RATE, f"{EVENT} ≤ {many}·p²"), ("Fewest(d)", "Lookup(d)"), front=front)
+    start, end = text.index("decoder Fewest"), text.index("theorem TwoRounds")
+    return theorem(text[:start] + LOOKUP + text[end:])
+
+
+@pytest.mark.parametrize(
+    ("front", "places", "many"),
+    [
+        ((), "6 times X on a qubit", 15),
+        (
+            (("joint ↦ nothing", "joint ↦ wrong(p)"),),
+            "6 times X on a qubit and 4 times a flipped result",
+            45,
+        ),
+    ],
+)
+def test_a_derivation_goes_through_the_loop(front, places, many):
+    of = with_a_table(many, *front)
+    proof = of.proof
+    assert proof.gap == "" and f"<= {many} * p**2" in of.python  # as in docs/claims_reference.md
+    assert f"T ≔ the errors that happen, out of {places}, each with probability p," in proof.derived
+    text = " ".join(str.__str__(proof.derived).split())
+    assert (
+        "1 { q : Rep3, Z̄(q) = (−1)^x } for t ∈ {0..1} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a) with errors T { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) } by H-flow"
+        in text
+    )
+    assert f"5 ℙ[E] ≤ {many}·p²" in text
+    lean = proof.lean.text
+    assert 'loop := some ("t", 2)' in lean and "noise := .nothing" in lean
+    assert lean.count("LogicalQ.Checked.Wait.program") == 1
+    for head in ("Wait", "Checks"):
+        assert lean.count(f"\nnamespace LogicalQ.Checked.{head}\n") == 1
+    assert '#guard assertion.text = [\n  "theorem TwoRounds (p : ℝ) (x : 𝔹)",' in lean
+    said = "for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) }"
+    assert f'  "{said}",\n  "(q, d ← Checks(q, a)) ∥ nothing",\n  "c ← Lookup(d)"]' in lean
+
+
+def test_the_names_are_in_the_order_of_lean():
+    """`a[0]` and `a[1]` are two names there."""
+    assert [*_outputs(TWO.experiment)] == ["q", "a[0]", "a[1]", "d"]
+    assert "  reads := 3\n" in with_a_table(15).proof.lean.text
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_accepts_the_loop_and_refuses_changes(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = with_a_table(45, ("joint ↦ nothing", "joint ↦ wrong(p)")).proof
+    text = proof.lean.text
+    changes = {
+        "three rounds": ('some ("t", 2)', 'some ("t", 3)'),
+        "the last program has noise, too": (", noise := .nothing", ""),
+        "a result is not noisy": (
+            '.reads (some (.name "p")) .MPP [[0, 1]] []',
+            ".line (.op .MPP [[0, 1]] true)",
+        ),
+        "another name": ('⟨"a", some "t"⟩', '⟨"a", some "s"⟩'),
+    }
+    texts = [text]
+    for old, new in changes.values():
+        assert old in text, old
+        texts.append(text.replace(old, new, 1))
+    first, *answers = RULES.ask_all([(t, proof.theorems) for t in texts], again=True)
+    assert first.good, first.text
+    for name, answer in zip(changes, answers, strict=True):
+        assert answer.ran and not answer.good, name
 
 
 # What is refused

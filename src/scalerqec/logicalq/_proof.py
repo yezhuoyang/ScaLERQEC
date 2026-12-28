@@ -55,6 +55,8 @@ MOST_CASES = 32
 """A proof with more cases is given up."""
 MOST_WORK = 2000
 """So many derivations are tried to find the cases."""
+READABLE = 20_000
+"""The lines of a derivation are written down if they have at most so many characters."""
 
 
 @dataclass(frozen=True)
@@ -817,11 +819,12 @@ def lean(
         out, whole, free = [*out, *_whole(made)], "whole", f" {made.free}" * bool(made.free)
 
     def by(d: Derivation, name: str, short: bool) -> str:
-        """The proof of one case. If it needs its lines, they are written down before."""
+        """The proof of one case. If it needs its lines, or if people can read them, they are written down before."""
         start = f"(A' := {word(d.start(made), n)}) 0b{d.used:b} {own} {own}"
-        if short and not d.chosen:
+        body = lines(made, d.steps, made.free) if d.chosen or not short else ""
+        if not d.chosen and (short or len(body) > READABLE):
             return f"H_short {start}"
-        out.extend(["", f"def {name} : Derivation {n} :=\n{lines(made, d.steps, made.free)}"])
+        out.extend(["", f"def {name} : Derivation {n} :=\n{body}"])
         return f"H_lines {name} {start}"
 
     def proof(tree: Tree, name: str, short: bool, deep: str = "  ") -> str:

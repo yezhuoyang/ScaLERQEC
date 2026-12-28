@@ -14,6 +14,7 @@ and that the answer is what is flipped by the errors with this part of `z` repla
 | rule | says |
 |---|---|
 | H-for | the flow of one round, for each round |
+| H-decoder | what the decoder promises, proved on its program |
 | H-search | one round: all sets of errors that no check sees, counted by the kernel, and the groups `Y` |
 | H-rounds | so all rounds with flipped results have at most so many `z` |
 | H-ties | `ℙ[A(z)] ≤ (2h − 1 choose h)·p^h` for `|z| = 2h` or `|z| = 2h − 1` |
@@ -192,6 +193,16 @@ theorem Layered.least_rules (h0 : 0 ≤ f.rate V) (h1 : f.rate V ≤ 1) {X : Typ
 theorem Layered.Fits.run (h : S.Fits f) {r : Noise.Run} (can : Possible (same (f.rate V) (single S.list)) r.errors) :
     f.asked.run r ↔ read S.values r.out ≠ some (S.changed (ofSet (placesIn S.places r.errors))) :=
   run_iff S.list_length S.list_is h.each h.bits h.values h.asks can
+
+/-- **H-for**: the flow of one round, for each round. -/
+theorem H_for (h : f.checked e = true) : (LayeredFact.fact .flow).Holds e f S V := H_flow (V := V) h
+
+/-- **H-decoder**: no set with this syndrome has fewer errors than the one of the answer. -/
+theorem H_decoder_least (promised : e.decoder.promising.Fewest f.graph S.bits) : LayeredFact.fewest.Holds e f S V := promised
+
+/-- **H-decoder**: an answer for few errors. -/
+theorem H_decoder_some {P : DecoderProof.Choice → Prop} (answered : e.decoder.promising.Answered f.graph P) (enough : ∀ x, f.graph.count x ≤ S.most → P x) :
+    LayeredFact.answers.Holds e f S V := fun x few => answered x (enough x few)
 
 /-- **H-search**, in one round. -/
 theorem H_one {b : ℕ} {rel : ℕ → ℕ} (relations : related S.errors S.values S.checks b S.col rel = true)
@@ -441,8 +452,8 @@ def LayeredFact.text (e : Experiment n) (f : Found) (S : Layered) : LayeredFact 
   | fact a => a.text e f
   | fewest => s!"\{ any s } {e.decoded} \{ c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }"
   | answers => s!"∀ T, |T| ≤ {S.most}: \{ s = ∂T } {e.decoded} \{ c ≠ ⊥ }"
-  | one => s!"one round: errors on qubits flip no check, or at least 3. Sets that flip no check, and have no part like this: at most {Experiment.comma S.ofOne}"
-  | all => s!"all {S.rounds} rounds, with flipped results: at most {Experiment.comma (S.counted.map fun x => s!"{x.2} z with |z| ≤ {x.1}")}"
+  | one => s!"one round: errors on qubits flip no check, or at least 3. Sets that flip no check, and have no part like this: at most {comma S.ofOne}"
+  | all => s!"all {S.rounds} rounds, with flipped results: at most {comma (S.counted.map fun x => s!"{x.2} z with |z| ≤ {x.1}")}"
   | groups => s!"{S.rounds * S.groups.length} groups Y; Σ (|Y| − 1) = {S.lost}, and |Y| = 3 for {S.threes} of them"
   | tie => s!"for every decoder, for each z: ℙ[ A(z) ] ≤ C(2h − 1, h)·{f.parameter}ʰ with h = ⌈|z|/2⌉"
   | first q => s!"for every decoder: ℙ[ ∃ z, A(z) ] ≤ {S.ties f} + {S.sizes.getD 6 0}·15·{FewestFact.power f 4} − {S.threes}·({FewestFact.power f 3} − 18·{FewestFact.power f 4}) = {q.text}"

@@ -110,6 +110,7 @@ class Experiment:
 
     def __init__(self, tree: Assertion, programs: Mapping[str, Specified], noise: Noise) -> None:
         self.tree, self.noise = tree, noise
+        self.programs = {(head := str(run.program.head)): programs[head] for run in tree.every}
         self.program = programs[str(tree.every[0].program.head)]
         self.title = self.program.title if tree.only else "one of the programs"
         self.course: Course = course(tree, programs)
@@ -482,13 +483,29 @@ class Experiment:
 
     @cached_property
     def kinds(self) -> tuple[tuple[str, ...], tuple[int, ...]] | None:
-        """If at every place one of the same errors on one qubit can happen: these errors, and the qubits."""
+        """If at every place one of the same errors on one qubit can happen, and each qubit is there once: these errors, and the qubits."""
         assert self.errors.count == len(self._faults)
-        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
         words = {row.words for row in self._faults}
-        if len(words) > 1 or () in words or any(len(p) > 1 for p in places):
+        if len(words) > 1 or () in words:
+            return None
+        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
+        if any(len(p) > 1 for p in places) or len({*places}) < len(places):
             return None
         return words.pop(), tuple(q for (q,) in places)
+
+    @cached_property
+    def sorts(self) -> str | None:
+        """If only one thing can happen at each place: ``6 times X on a qubit and 4 times a flipped result``."""
+        assert self.errors.count == len(self._faults)
+        found = []
+        for row in self._faults:
+            if row.place.startswith("result of "):
+                found.append("a flipped result")
+            elif len(row.words) == 1 and len(row.place.split()) == 2:
+                found.append(f"{row.words[0]} on a qubit")
+            else:
+                return None
+        return " and ".join(f"{found.count(x)} times {x}" for x in dict.fromkeys(found))
 
     @cached_property
     def together(self) -> str:

@@ -23,8 +23,8 @@ def TwoRounds(p: ℝ, x: 𝔹, q: Rep3):
             q, a[t] = Wait(q)
     with nothing:                 # the checks once more, without noise
         q, d = Checks(q, a)       # d: what has changed from round to round
-    c = Fewest(d)
-    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 6 * p**2)
+    c = Lookup(d)                 # a table that knows each single error
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 15 * p**2)
 ```
 
 The same as a text:
@@ -32,11 +32,13 @@ The same as a text:
 ```
   ≔ for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
     (q, d ← Checks(q, a)) ∥ nothing ;
-    c ← Fewest(d)
+    c ← Lookup(d)
 ```
 
-The event is about `q` at the end, after all runs. `.table`, `.review` and `logical_error_rate` work, and a number that is not true is refuted. **There is no proof yet:**
-the status is `✗ NOT PROVED`, because the rules for a loop are still to come.
+The event is about `q` at the end, after all runs. The derivation is the same as for one program, and by hand it is short: there are 6 places for an error, [`Lookup`](one_example.md) knows each
+single one, and two errors have the probability 15·p² at most. With results that are flipped, `joint ↦ wrong(p)`, there are 10 places, and 45·p².
+
+For many rounds, the kernel goes back through one round and then uses the loop: [verified/prob/BicycleSix.lean](../verified/prob/BicycleSix.lean) has six rounds of [[72,12,6]] with flipped results.
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.

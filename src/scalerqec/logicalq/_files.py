@@ -23,6 +23,7 @@ FILES = (
     *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
     *("Risk", "Places", "FinalState", "Experiment", "Steps"),
     *("Ties", "Closed", "Counts", "Fewest", "Leading", "StepsFast", "StepsFewest"),
+    "StepsRounds",
 )
 """What a text can import, in the folder ``LogicalQ``."""
 DECODERS = tuple(

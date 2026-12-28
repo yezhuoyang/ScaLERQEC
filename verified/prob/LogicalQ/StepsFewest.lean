@@ -226,7 +226,7 @@ theorem H_groups_alike {q : Rate} (h : S.fits f = true) (each : f.asked.each = t
   obtain ⟨sets, halves, fits, -⟩ := alike
   obtain ⟨-, perm, d1, d2⟩ := Unseen.fits_iff h
   have small : Small S.graph (2 * S.most) S.half₁ S.half₂ S.many₁ S.many₂ (S.given.map bitsOf) S.sets₂ := sets ▸ unseen
-  show Derives _ _ _ _ _ _ _
+  show Derives (f.sources V) f.bits e.decoder.promising () (fun r => f.asked.run r ∧ S.InGroup f r) .le (q.at V)
   rw [Unseen.fits_sources h, ← value]
   have apart (r : Noise.Run) (a : f.asked.run r) : r.out ≠ some (r.errors.logical f.bits) := by
     obtain ⟨T, o⟩ := r

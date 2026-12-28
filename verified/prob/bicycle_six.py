@@ -1,7 +1,8 @@
-"""Writes the certificates in BicycleSix/ for six rounds of the bicycle code [[72,12,6]], also with flipped results: all unseen sets for
-the upper end, and for the lower end the groups of three errors with the same checks and different logical operators.
+"""Writes BicycleSix.lean, the derivation of both ends for six rounds of the bicycle code [[72,12,6]] with flipped results, and its
+certificates in BicycleSix/: all unseen sets for the upper end, and for the lower end the groups of three errors with the same checks and
+different logical operators.
 
-    python verified/prob/bicycle_six.py        then `lake build BicycleSix` in verified/prob: about six minutes, 2.3 GB
+    python verified/prob/bicycle_six.py        then `lake build BicycleSix` in verified/prob: about nine minutes, 2.3 GB
 
 The kernel of Lean searches the graph of ONE round, 72 errors and 36 checks, as a tree. `sum_rounds` (LogicalQ/RoundSets.lean) goes from
 one round to six. Python says only where the tree stops, and which numbers come out: this is a proposal, and the kernel counts again.
@@ -19,9 +20,11 @@ from operator import or_
 from pathlib import Path
 
 import bicycle72
+from rounds import RoundsDerivation, Search, half
 
 from scalerqec import decoders
-from scalerqec.claims.theorems import theorem
+from scalerqec.claims.derived import lean
+from scalerqec.claims.theorems import Theorem, theorem
 
 FOLDER = Path(__file__).with_name("BicycleSix")
 QUBITS, CHECKS, LOGICAL, ROUNDS, DEGREE = 72, 36, 12, 6, 6
@@ -57,7 +60,7 @@ Node = tuple[int, int, int, int, int]
 
 
 BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 4464·p³ + 225828·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
-"""Both ends, as in BicycleSix/Numbers.lean. The derivation of the theorem in `text` is not written yet."""
+"""Both ends, as in BicycleSix/Numbers.lean. `derivation` has the lines that prove them."""
 
 
 def text(ends: str = BOTH) -> str:
@@ -92,12 +95,6 @@ theorem BicycleSix (p : ℝ)
     (q, d ← Checks(q, a)) ∥ nothing ;
     c ← Fewest(d)
 """
-
-
-def half(size: int) -> int:
-    """(2h − 1 choose h) for a set with 2h − 1 or 2h errors."""
-    h = (size + 1) // 2
-    return comb(2 * h - 1, h)
 
 
 @lru_cache(None)
@@ -270,6 +267,71 @@ def groups(flips: list[int]) -> tuple[list[list[int]], list[int], list[tuple[int
     return found, [kinds.index(x) for x in numbers], kinds
 
 
+class Counted:
+    """What the search finds in one round, and what follows for all rounds."""
+
+    def __init__(self) -> None:
+        experiment = theorem(bicycle72.text()).experiment
+        assert experiment is not None and experiment.errors is not None
+        errors = experiment.errors
+        assert (len(errors.flips), errors.detectors) == (QUBITS, CHECKS)
+        self.flips = [v >> CHECKS | (v % (1 << CHECKS)) << LOGICAL for (v,) in errors.flips]
+        self.tree = tree = Tree(self.flips)
+        self.starts: list[Node] = []
+        self.values: list[int] = []
+        self.sizes: list[int] = []
+        self.before: list[int] = []
+        numbers = 0
+        for q in range(QUBITS):
+            self.before.append(numbers)
+            numbers += tree.numbers[q]
+            self.starts.append((1, self.flips[q], 3, numbers, (2 << q) - 1))
+            now = tree.nodes
+            self.values.append(tree.below(self.starts[q]))
+            self.sizes.append(tree.nodes - now)
+        self.found = [sum(self.values) // BASE**i % BASE for i in range(len(CLASSES))]
+        self.a, self.e = [0] * (MOST + 1), [0] * (MOST + 1)
+        for (w, flag), x in zip(CLASSES, self.found, strict=True):
+            if flag or w != SHORTEST:
+                self.a[w] = x
+            if not flag:
+                self.e[w] = x
+        self.all = all_rounds(self.a, self.e)
+
+    def show(self) -> None:
+        """The numbers, for people."""
+        tree = self.tree
+        print(
+            f"{tree.nodes:,} nodes; a node with 1, 2, … errors stops from so many lit checks on: {tree.stops}, and always with {tree.last} errors"
+        )
+        print("one round:", {c: x for c, x in zip(CLASSES, self.found, strict=True) if x})
+        print("six rounds:", {w: x for w, x in enumerate(self.all) if x})
+
+
+def derivation(of: Theorem, counted: Counted) -> RoundsDerivation:
+    """The derivation of the theorem in `text`, from what the search has found."""
+    assert of.experiment is not None
+    sets, _, _ = groups(counted.flips)
+    search = Search(
+        space="Layers.Bicycle",
+        imports=("BicycleSix.Numbers",),
+        errors=QUBITS,
+        checks=CHECKS,
+        logical=LOGICAL,
+        rounds=ROUNDS,
+        degree=DEGREE,
+        most=MOST // 2,
+        shortest=SHORTEST,
+        classes=tuple(CLASSES),
+        found=tuple(counted.found),
+        sizes=tuple(counted.all),
+        groups=len(sets),
+        threes=sum(len(x) == 3 for x in sets),
+        lost=sum(len(x) - 1 for x in sets),
+    )
+    return RoundsDerivation(of.experiment, of.built, search)
+
+
 def head(imports: str) -> str:
     return f"""{imports}
 set_option maxRecDepth 1000000
@@ -283,36 +345,10 @@ open Finset
 END = "end LogicalQ.Layers.Bicycle\n"
 
 
-def modules(show: bool = False) -> dict[str, str]:
-    """The text of each file."""
-    experiment = theorem(bicycle72.text()).experiment
-    assert experiment is not None and experiment.errors is not None
-    errors = experiment.errors
-    assert (len(errors.flips), errors.detectors) == (QUBITS, CHECKS)
-    flips = [v >> CHECKS | (v % (1 << CHECKS)) << LOGICAL for (v,) in errors.flips]
-    tree = Tree(flips)
-    starts, values, sizes, before, numbers = [], [], [], [], 0
-    for q in range(QUBITS):
-        before.append(numbers)
-        numbers += tree.numbers[q]
-        starts.append((1, flips[q], 3, numbers, (2 << q) - 1))
-        now = tree.nodes
-        values.append(tree.below(starts[q]))
-        sizes.append(tree.nodes - now)
-    found = [sum(values) // BASE**i % BASE for i in range(len(CLASSES))]
-    a, e = [0] * (MOST + 1), [0] * (MOST + 1)
-    for (w, flag), x in zip(CLASSES, found, strict=True):
-        if flag or w != SHORTEST:
-            a[w] = x
-        if not flag:
-            e[w] = x
-    all_ = all_rounds(a, e)
-    if show:
-        print(
-            f"{tree.nodes:,} nodes; a node with 1, 2, … errors stops from so many lit checks on: {tree.stops}, and always with {tree.last} errors"
-        )
-        print("one round:", {c: x for c, x in zip(CLASSES, found, strict=True) if x})
-        print("six rounds:", {w: x for w, x in enumerate(all_) if x})
+def modules(counted: Counted) -> dict[str, str]:
+    """The text of each file with a certificate."""
+    flips, tree, starts, values = counted.flips, counted.tree, counted.starts, counted.values
+    sizes, before, found, a, e = counted.sizes, counted.before, counted.found, counted.a, counted.e
 
     def numbers_(l: list[int]) -> str:
         return "[" + ", ".join(map(str, l)) + "]"
@@ -459,7 +495,7 @@ open Classical in
 theorem counts : ∀ p ∈ classes.zip found, (univ.filter fun z : Bits {QUBITS} => Piece d z ∧ InClass {LOGICAL} col p.1 z).card ≤ p.2 :=
   all.counts (by decide +kernel) rfl (by decide +kernel) small
 /-- How many smallest unseen sets with 0, …, {MOST} errors and flipped results six rounds have at most. -/
-def sizes : List ℕ := {numbers_(all_)}
+def sizes : List ℕ := {numbers_(counted.all)}
 theorem sizes_right : ∀ N < {MOST + 1}, allRounds {QUBITS} {ROUNDS} {LEAST} a e N = sizes.getD N 0 := by decide +kernel
 {END}"""
     sets, kind, kinds = groups(flips)
@@ -508,5 +544,9 @@ theorem how_many : flat.length = {sum(map(len, sets))} ∧ {" ∧ ".join(f"kinds
 if __name__ == "__main__":
     sys.setrecursionlimit(10_000)
     FOLDER.mkdir(exist_ok=True)
-    for name, content in modules(show=True).items():
+    COUNTED = Counted()
+    COUNTED.show()
+    for name, content in modules(COUNTED).items():
         (FOLDER / f"{name}.lean").write_text(content, encoding="utf-8", newline="\n")
+    content = lean(derivation(theorem(text()), COUNTED))
+    FOLDER.with_suffix(".lean").write_text(content, encoding="utf-8", newline="\n")

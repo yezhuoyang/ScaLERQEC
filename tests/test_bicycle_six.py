@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from scalerqec import theorem
+from scalerqec.claims.derived import lean
 
 FOLDER = Path(__file__).parents[1] / "verified/prob"
 
@@ -24,8 +25,11 @@ def six():
 
 
 def test_the_files_for_lean_are_what_the_program_writes(six):
-    for name, text in six.modules().items():
+    counted = six.Counted()
+    for name, text in six.modules(counted).items():
         assert (six.FOLDER / f"{name}.lean").read_text(encoding="utf-8") == text, name
+    text = lean(six.derivation(theorem(six.text()), counted))
+    assert six.FOLDER.with_suffix(".lean").read_text(encoding="utf-8") == text
 
 
 def test_the_places_are_those_of_the_circuit(six):
