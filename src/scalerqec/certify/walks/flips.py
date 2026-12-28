@@ -18,9 +18,15 @@ from math import gcd
 
 import stim
 
-from .. import chain
-from ..floor import denominator
-from ..model import TooStrong, Unsupported, circuit_text, effects, read_circuit
+from ..model import (
+    TooStrong,
+    Unsupported,
+    circuit_text,
+    denominator,
+    effects,
+    read_circuit,
+)
+from ..strip import Strip, edge_prices
 from .marks import edge_masks
 
 DIGITS = 12
@@ -106,12 +112,12 @@ def _word(code: int, a: int, b: int) -> str:
 
 def independent(
     circuit: stim.Circuit,
-    strip: chain.Strip,
+    strip: Strip,
     *,
     every: bool = False,
     shared: bool = False,
     most: float | None = None,
-    within: chain.Strip | None = None,
+    within: Strip | None = None,
 ) -> Independent:
     """Replace each operation with several faults by some independent flips.
 
@@ -174,7 +180,7 @@ def independent(
             noisy = [next(kept)[0] for _ in groups]
             out += [line] if all(noisy) else _without(ins, line, groups, noisy)
     text = "\n".join(out) + "\n"
-    sums = chain.edge_prices(within or strip, read_circuit(stim.Circuit(text)))
+    sums = edge_prices(within or strip, read_circuit(stim.Circuit(text)))
     if 2 * max(sums) >= 1:
         raise TooStrong(
             f"the probabilities of the faults on one edge add up to {float(max(sums)):.6g}; the walks "
@@ -205,10 +211,10 @@ def _without(
 
 def _kept(
     circuit: stim.Circuit,
-    strip: chain.Strip,
+    strip: Strip,
     every: bool,
     shared: bool,
-    within: chain.Strip | None = None,
+    within: Strip | None = None,
 ) -> list[list[bool]]:
     """For each noisy operation and each of its faults, whether the new circuit keeps the flip."""
     program = read_circuit(circuit)

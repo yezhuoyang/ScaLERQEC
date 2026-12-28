@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import sys
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from functools import wraps
 from typing import Any, TypeVar
 
@@ -41,3 +43,16 @@ def remembered(method: _F) -> _F:
         return known[key]
 
     return look  # type: ignore[return-value]
+
+
+@contextmanager
+def long_numbers() -> Iterator[None]:
+    """Python refuses to print numbers with more than 4300 digits unless it is told to; the masses
+    of slabs are longer.
+    """
+    limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)
+    try:
+        yield
+    finally:
+        sys.set_int_max_str_digits(limit)

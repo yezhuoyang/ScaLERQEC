@@ -15,8 +15,8 @@ from typing import NamedTuple
 
 import stim
 
-from ..chain import Strip
 from ..model import Unsupported, effects, read_circuit
+from ..strip import Strip
 
 NONE = -1  # no edge of the strip
 

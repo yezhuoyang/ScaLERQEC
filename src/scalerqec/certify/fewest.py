@@ -1,14 +1,17 @@
-"""Sharper bounds for minimum-weight matching.
+"""The table of chains behind the upper end for ``matching``.
 
-:mod:`scalerqec.certify.chain` adds up the prices of all chains that cross the graph. When a decoder
-fails, the faults contain many such chains, and it is enough to count one of them. This module
-counts the chain with the fewest faults, and among those the one with the shortest gaps. No part of
-this chain can be improved: without one of its faults, or with one of them turned round, it would be
+If a matching decoder answers something else than the errors did, the errors contain the pieces of a chain that crosses the
+graph from one boundary to the other, and the gaps between the pieces cost no more than the pieces save. Often they contain
+many such chains, and it is enough to count one of them: this module counts the chain with the fewest
+faults, and among those the one with the shortest gaps. No part of this chain can be improved: without one of its faults, or with one of them turned round, it would be
 longer. So the search may pass over all chains of which a part can be improved, and few are left.
 
 To notice this the search needs a little memory. After a run it is in one of a few *classes*, and a
 class says to which nodes no gap leads. Before a run it is in one of a few *groups*, which say where
 the gap came from, and which single faults may follow. Runs of more than one fault carry no memory.
+
+The search is local: a node sees only the nodes within a radius of a few edges, and a gap that leads further is cut at a node
+on the *rim* of this neighbourhood. So the work grows with the number of nodes and not with the number of pairs.
 
 This module chooses the classes and the groups and computes the potentials. Lean checks the result,
 so an error in this file cannot lead to a wrong theorem, only to a rejected one.
@@ -25,8 +28,8 @@ from numba import njit, prange
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import dijkstra
 
-from .chain import RADIUS, Pairs, Strip, _digits, _neighbourhoods
-from .model import TooStrong
+from .model import TooStrong, Unsupported
+from .strip import Strip
 
 _DIGITS = 16  # bits of a potential in the file; the rest is rounded up
 # rounding the prices, and rounding the potentials, may each add 2^-_ROOM times the bound
@@ -34,6 +37,98 @@ _ROOM = 11
 _SPARE = 12  # bits of a potential before the point: more would mean that the search diverges
 _PLAIN = 40  # steps for the heaviest edge in the search without memory, which finds the classes
 _FAR = 1 << 40  # stands for a distance that is not in the tables
+
+
+RADIUS = 3.0  # a node sees the nodes within so many times the weight of the heaviest edge
+
+
+@dataclass
+class Pairs:
+    """For each node ``h`` the nodes of its neighbourhood that a gap or a run from ``h`` can lead
+    to.
+
+    They are the entries ``start[h]`` to ``start[h + 1] - 1`` of the other lists.
+    """
+
+    start: np.ndarray
+    other: np.ndarray
+    dist: np.ndarray  # distance from h
+    rim: np.ndarray  # whether a way that goes on from here may leave the neighbourhood
+
+    def of(self, h: int) -> slice:
+        """The entries of the node ``h``."""
+        return slice(self.start[h], self.start[h + 1])
+
+    @property
+    def owner(self) -> np.ndarray:
+        """The node ``h`` of each entry."""
+        return np.repeat(np.arange(len(self.start) - 1), np.diff(self.start))
+
+
+@dataclass
+class _Near:
+    """What the nodes see within a radius."""
+
+    radius: int  # neighbours are closer than this
+    heaviest: int  # weight of the heaviest edge
+    height: np.ndarray  # distance to the closest boundary
+    to_far: np.ndarray  # distance to the far side
+    gaps: Pairs
+
+
+def _neighbourhoods(strip: Strip, radius: float) -> _Near:
+    n, far, near = strip.n, strip.far, strip.near
+    heaviest = max(w for _, _, w in strip.links)
+    reach = int(radius * heaviest) + 1
+    u, v, w = (np.array(x) for x in zip(*strip.links))
+    inner = v < n
+    ends = np.r_[u[inner], v[inner]], np.r_[v[inner], u[inner]]
+    within = csr_array((np.r_[w[inner], w[inner]].astype(float), ends), (n, n))
+
+    def from_side(side: int) -> tuple[np.ndarray, np.ndarray]:
+        """The lightest edge from one side of the boundary to each node, and the distances from
+        there.
+        """
+        first = np.full(n, np.inf)
+        np.minimum.at(first, u[v == side], w[v == side])
+        at = np.isfinite(first).nonzero()[0]
+        rows = np.r_[np.repeat(np.arange(n), np.diff(within.indptr)), np.full(len(at), n)]
+        graph = csr_array(
+            (np.r_[within.data, first[at]], (rows, np.r_[within.indices, at])), (n + 1, n + 1)
+        )
+        return first, dijkstra(graph, indices=n)[:n]
+
+    last, to_far = from_side(far)
+    _, to_near = from_side(near)
+    if not (np.isfinite(to_far).all() and np.isfinite(to_near).all()):
+        raise Unsupported("the observable does not separate two boundaries")
+    across = int((to_near + last).min())
+    height, all_the_way = np.zeros(n + 2, np.int64), np.zeros(n + 2, np.int64)
+    height[:n] = np.minimum(to_far, to_near)
+    all_the_way[:n], all_the_way[near] = to_far, across
+
+    found = []
+    for lo in range(0, n, 512):
+        block = np.arange(lo, min(n, lo + 512))
+        D = dijkstra(within, indices=block, limit=reach - 1)
+        h, a = np.isfinite(D).nonzero()
+        other = block[h] != a
+        found.append((block[h][other], a[other], D[h[other], a[other]]))
+    seen = (to_near < reach).nonzero()[0]
+    found.append((np.full(len(seen), near), seen, to_near[seen]))
+
+    def pairs(h: np.ndarray, a: np.ndarray, d: np.ndarray) -> Pairs:
+        """The entries that were found and some more."""
+        h, a, d = (np.concatenate(x) for x in zip(*found, (h, a, d)))
+        order = np.lexsort((a, h))
+        h, a, d = h[order], a[order], d[order].astype(np.int64)
+        return Pairs(
+            np.searchsorted(h, np.arange(n + 3)), a, d, (a != far) & (reach - d <= heaviest)
+        )
+
+    # the first run can begin at the near side
+    gaps = pairs(np.array([near]), np.array([near]), np.array([0.0]))
+    return _Near(reach, heaviest, height, all_the_way, gaps)
 
 
 @dataclass
@@ -214,8 +309,8 @@ def _cuts(f: Fewest) -> np.ndarray:
 def _graph(
     strip: Strip, price: list[Fraction], radius: float, tolerance: int, faults: int
 ) -> Fewest:
-    small = _neighbourhoods(strip, price, radius, tolerance)
-    large = _neighbourhoods(strip, price, max(radius + 1, faults) + 0.01, tolerance)
+    small = _neighbourhoods(strip, radius)
+    large = _neighbourhoods(strip, max(radius + 1, faults) + 0.01)
     links = _links(strip, price)
     walks = _walks(links, strip.n, faults)
     f = Fewest(
@@ -832,6 +927,17 @@ def _lanes(f: Fewest) -> np.ndarray:
     ):
         np.maximum.at(out, end, f.top[begin] + save + 1)
     return out
+
+
+def _digits(x: np.ndarray) -> str:
+    """A row of numbers with a few digits each, as one hexadecimal number. A number takes 24 bits:
+    16 digits and a power of two.
+    """
+    part, power = np.frexp(x)
+    small = x < 2**_DIGITS
+    part = np.where(small, x, np.ldexp(part, _DIGITS)).astype(np.int64)
+    power = np.where(small, 0, power - _DIGITS).astype(np.int64)
+    return "".join(f"{v:06x}" for v in ((power << _DIGITS) | part)[::-1].tolist()) or "0"
 
 
 def tables_megabytes(f: Fewest) -> float:

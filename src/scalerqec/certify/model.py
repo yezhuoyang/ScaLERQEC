@@ -7,6 +7,7 @@ readings of a circuit.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -52,6 +53,12 @@ class Program:
 
 
 _SILENT = {"TICK", "QUBIT_COORDS", "SHIFT_COORDS", "I", "II", "I_ERROR", "II_ERROR", "X", "Y", "Z"}
+_PLACES = {
+    "DETECTOR",
+    "OBSERVABLE_INCLUDE",
+    "QUBIT_COORDS",
+    "SHIFT_COORDS",
+}  # arguments that are no probabilities
 _TURNS = {"X": "H", "Y": "HSH", "Z": ""}  # exchanges the Pauli operator with Z
 # Gates and resets, up to Pauli gates and signs, which do not matter for the spreading of faults.
 _GATES = {
@@ -128,6 +135,23 @@ def circuit_text(circuit: stim.Circuit) -> str:
 
     write(circuit, "")
     return "".join(line + "\n" for line in lines)
+
+
+def _places(number: str) -> int:
+    body, _, exponent = number.strip().lower().partition("e")
+    return max(0, len(body.partition(".")[2]) - int(exponent or 0))
+
+
+def denominator(circuit: stim.Circuit) -> int:
+    """The common denominator ``15 * 10**k`` that Lean's reader gives to all probabilities of the
+    circuit.
+    """
+    k = 0
+    for line in circuit_text(circuit).splitlines():
+        found = re.match(r"\s*(\w+)\(([^)]*)\)", line)
+        if found and found.group(1).upper() not in _PLACES:
+            k = max([k, *(_places(a) for a in found.group(2).split(","))])
+    return 15 * 10**k
 
 
 def scaled(circuit: stim.Circuit, factor: Fraction) -> stim.Circuit:

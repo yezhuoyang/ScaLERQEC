@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -15,9 +16,9 @@ from typing import Any
 
 import stim
 
-from .. import chain, lean
-from ..floor import long_numbers
+from .. import lean
 from ..model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
+from ..strip import Strip, edge_prices, find_strip
 from . import data
 from .classes import join_gaps
 from .doors import Doors, Route, Stop
@@ -26,7 +27,7 @@ from .forms import FIRST, Forms
 from .grid import Grid, places_of, spots
 from .limits import Limits
 from .marks import Marks
-from .numbers import pack
+from .numbers import long_numbers, pack
 from .parts import parts_of, shifted
 from .ruler import Ruler
 from .shares import Shares
@@ -48,8 +49,8 @@ class Walks:
     circuit: stim.Circuit
     every: bool
     """Whether the lower end holds for every decoder, or only for those that read only the strip."""
-    strip: chain.Strip
-    part: chain.Strip
+    strip: Strip
+    part: Strip
     """The part of the strip whose faults count, see :mod:`.parts`. Usually it is all."""
     shift: list[int]
     """The detectors that the observable is taken together with, see :func:`.parts.shifted`."""
@@ -71,11 +72,6 @@ class Walks:
         if self.every:
             return "every decoder"
         return "each decoder that reads only the detectors of the strip, as matching does"
-
-    @property
-    def theorem(self) -> str:
-        """The name of the theorem."""
-        return "walks_every_bound" if self.every else "walks_strip_bound"
 
     @property
     def exact(self) -> Fraction:
@@ -149,16 +145,16 @@ def find_walks(
         Unsupported: if the circuit or its matching graph does not have the form that is needed.
     """
     model, _ = error_model(circuit)
-    strip = chain.find_strip(matching_graph(model))
+    strip = find_strip(matching_graph(model))
     if shared and not every:
         raise ValueError("flips that other detectors see are of use only for every decoder")
     asked, shift = circuit, [d for d, s in zip(strip.detectors, strip.side, strict=True) if s]
     if shift:
         asked = shifted(circuit, shift)
-        strip = chain.find_strip(matching_graph(error_model(asked)[0]))
+        strip = find_strip(matching_graph(error_model(asked)[0]))
     part, places = strip, places_of(strip, spots(circuit))
     if places is None:
-        part, places = parts_of(strip, asked, chain.edge_prices(strip, read_circuit(asked)))
+        part, places = parts_of(strip, asked, edge_prices(strip, read_circuit(asked)))
     if every:
         flips = independent(asked, part, every=True, shared=shared, most=most)
     else:
@@ -282,19 +278,24 @@ theorem forms : B.forms.ok B.sheet.book B.ruler.fine B.sheet.top = true :=
 theorem covers : B.sheet.book.Covers B.sheet.grid B.sheet.π :=
   Blocks.Facts.covers (T := B.blocks) ⟨grid, blocks, starts, masks, outs, rooms, places, bars⟩
 {facts}
-/-- {title} -/
-theorem {theorem} (D : Nat → Nat){reads} :
-    (({x} : Nat) : Rat) / (({y} : Nat) : Rat) ≤ run.circuit.ler D :=
-  {shift}{floor}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
+theorem proper : run.circuit.Proper := Circuit.proper_of_all (by decide +kernel)
+
+/-- {program} -/
+noncomputable abbrev noisy : Experiment := {noisy}
+
+/-- The lower end for every decoder that gets this `s`: `D` is any function of it. -/
+theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :=
+  {end} proper D ({shift}{gives}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
     flips.pass.accounts, flips.pass.stretches⟩ (scatter_sound dens.1 dens.2 kinds_ok less_noise) detectors
-    observables (by decide) value D{use}{done}
-#print axioms {theorem}
-show_statement run "walksstatement.txt"
+    observables (by decide) value){done}
+#print axioms lower
+show_derivation lower "lower.txt"
+show_statement run "statement.txt"
 """
 
 _SHIFT = {
-    True: "Circuit.floor_together_every one shift (fun D => ",
-    False: "Circuit.floor_together one (by_ := shift) (by decide +kernel) (fun D reads => ",
+    True: "Circuit.gives_together one shift (fun _ => rfl) (",
+    False: "Circuit.gives_together one shift (within_mask (by decide +kernel)) (",
 }
 """The step from the observable together with some detectors to the observable, for every decoder and
 for the readers of the strip."""
@@ -546,27 +547,28 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
     checks += _SHARED if shared else _ALONE
     out["WalksChecks"] = f"import WalksData\n{_HEADER}{checks}"
     imports = "".join(f"import {module}\n" for module in parts)
-    who = (
-        "of circuit.stim"
-        if walks.every
-        else "of circuit.stim that reads only the detectors of the mask"
-    )
+    if walks.every:
+        noisy, program, end = "", "`T ← noise ; s := ∂T`: the circuit with its noise.", "_every"
+    else:
+        noisy, end = f".only {mask}", ""
+        program = f"`T ← noise ; s := ∂T & {mask}`: the detectors in the mask."
+    if shared:
+        gives = "shares.gives_every facts rfl free ⟨⟨_, _, splits⟩"
+    else:
+        gives = f"facts.gives_{'every' if walks.every else 'strip'} ⟨named, prices"
     end = _END.format(
-        title=f"Every decoder {who} fails at least this often.",
-        theorem=walks.theorem,
-        reads="" if walks.every else f" (reads : ∀ s, D s = D (s &&& {mask}))",
         facts=_POOLED if shared else _CHECKED,
-        floor="shares.floor_every facts rfl free ⟨⟨_, _, splits⟩"
-        if shared
-        else f"facts.{'floor_every' if walks.every else 'floor'} ⟨named, prices",
-        use="" if walks.every else " reads",
+        program=program,
+        noisy=f"(run.circuit.withNoise proper){noisy}",
+        end=f"lower_end{end}",
+        gives=gives.replace(" ", f" (x := {x}) (y := {y}) ", 1),
         shift=_SHIFT[walks.every] if walks.shift else "",
-        done=f") D{'' if walks.every else ' reads'}" if walks.shift else "",
+        done=")" if walks.shift else "",
         x=x,
         y=y,
     )
     out["WalksProof"] = f"""import WalksChecks
-import LerProof.Show
+import LerProof.ShowDerivation
 {imports}{_HEADER}
 theorem value : {x} * 2 ^ B.balance.unit ≤ {y} * B.balance.floorN := by decide +kernel
 {chr(10).join(ends)}
@@ -651,13 +653,12 @@ def prove_walks(
     *,
     memory: int = 6000,
     workers: int = 1,
-) -> Fraction:
-    """Have Lean check the lower end from walks. Returns the bound of the theorem in
+) -> lean.Proved:
+    """Have Lean check the lower end from walks. The theorem is ``lower`` in
     ``folder/WalksProof.lean``.
 
-    :attr:`Walks.readers` says for which decoders the bound holds. The theorem
-    ``walks_strip_bound`` is about decoders that read only the detectors of the strip, and says
-    nothing about others. The theorem ``walks_every_bound`` is about every decoder.
+    :attr:`Walks.readers` says for which decoders the bound holds. With ``every=False`` these are the
+    decoders that read only the detectors of the strip, and the theorem says nothing about others.
 
     The checks are in many files, and each one that Lean has accepted is kept. If the work is
     interrupted, a second call with the same folder goes on with the next file.
@@ -676,7 +677,7 @@ def prove_walks(
     """
     walks = walks or best_walks(circuit)
     rows, first, parts, (last,) = write_walks(folder, walks)
-    bound, theorem = walks.bound, walks.theorem
+    start, bound = time.time(), walks.bound
     del walks  # at distance 9 these are 2 GB, which Lean can use
     marks = _marks(folder, rows, [*rows, *first, *parts])
 
@@ -695,10 +696,8 @@ def prove_walks(
     finally:
         pool.shutdown(cancel_futures=True)
     said = lean.compile_file(folder, last, memory=memory)
-    used = lean.axioms_of(said.messages, theorem)
-    if not used <= lean.AXIOMS:
-        raise lean.LeanError(f"the proof uses other axioms: {sorted(used - lean.AXIOMS)}")
-    wrong = lean.differences(folder / "walksstatement.txt", read_circuit(circuit), None)
-    if wrong:
-        raise lean.LeanError("the theorem is about another circuit: " + "; ".join(wrong[:3]))
-    return bound
+    found = lean.proved(folder, "lower", said, time.time() - start)
+    if found.value != bound:
+        raise lean.LeanError(f"the theorem has the bound {found.value} instead of {bound}")
+    lean.compare(folder / "statement.txt", read_circuit(circuit))
+    return found

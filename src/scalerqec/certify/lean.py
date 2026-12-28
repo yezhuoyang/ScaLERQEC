@@ -1,5 +1,8 @@
 """Running Lean: compile a proof, read off what it says, and compare that with the circuit and the
 decoder's graph.
+
+A bound is the last line of a derivation. :func:`proved` reads it, with the steps before it, from
+what Lean found in the proof that its kernel has checked.
 """
 
 from __future__ import annotations
@@ -8,7 +11,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -41,12 +43,11 @@ def _files() -> dict[str, bytes]:
     """The Lean project in the package: the files of this folder, and the library for decoders,
     which is another folder of the package.
     """
-    names = ["lean-toolchain", "lakefile.toml", "lake-manifest.json", "RunJudge.lean"]
+    names = ["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
     found = {n: SOURCES / n for n in names}
     for folder, library in ((SOURCES, "LerProof"), (DECODERS, "DecoderProof")):
         for p in (folder / f"{library}.lean", *(folder / library).glob("*.lean")):
             found[p.relative_to(folder).as_posix()] = p
-    found["Judge.lean"] = SOURCES / "Judge.lean"
     texts = {n: p.read_bytes().replace(b"\r\n", b"\n") for n, p in sorted(found.items())}
     # here both libraries are in one folder
     lines = texts["lakefile.toml"].splitlines(keepends=True)
@@ -56,17 +57,7 @@ def _files() -> dict[str, bytes]:
 
 RULES = Library(
     "LerProof",
-    files=(
-        "LoadLocal",
-        "LoadFewest",
-        "OneBasis",
-        "Answers",
-        "LoadExact",
-        "LoadDrawnCluster",
-        "ToldCircuit",
-        "Task",
-        "Show",
-    ),
+    files=("LoadFewest", "Blocks", "Shift", "Task", "LoadTerms", "ShowDerivation"),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",
     sources=_files,
@@ -154,11 +145,6 @@ def _environment(folder: Path) -> dict[str, str]:
     return {"LEAN_NAT_MAX_SIZE": str(10**12), **os.environ, "LEAN_PATH": path}
 
 
-def _toolchain() -> Path:
-    command = [_tool("lean"), f"+{_version()}", "--print-prefix"]
-    return Path(subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip())
-
-
 def compile_file(
     folder: Path, module: str, *, memory: int = 6000, timeout: float | None = None
 ) -> Output:
@@ -221,77 +207,62 @@ def axioms_of(messages: list[str], theorem: str) -> set[str]:
     raise LeanError(f"no report about the axioms of {theorem}")
 
 
-def _run_judge(folder: Path, arguments: list[str], memory: int, timeout: float | None) -> str:
-    """Run ``Judge.lean`` of the library in ``folder``. Returns what it prints."""
-    script = library() / "RunJudge.lean"
-    command = [_tool("lean"), f"+{_version()}", "-M", str(memory), "--run", str(script), *arguments]
-    env = _environment(folder)
-    try:
-        r = subprocess.run(
-            command,
-            cwd=folder,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf8",
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired as e:
-        raise LeanError(f"the judge has no result within {timeout} seconds") from e
-    if r.returncode:
-        message = (r.stdout + r.stderr).strip().removeprefix("uncaught exception: ")
-        raise LeanError(message[-2000:] or f"the judge stopped with the code {r.returncode}")
-    return r.stdout
+@dataclass(frozen=True)
+class Step:
+    """One line of a derivation, as Lean writes it.
 
-
-def write_proof(
-    folder: Path,
-    modules: list[str],
-    theorem: str,
-    text: Path,
-    *,
-    memory: int = 6000,
-    timeout: float | None = None,
-) -> None:
-    """Write ``theorem``, and everything it needs from the compiled ``modules`` in ``folder``, to a
-    text file.
+    Attributes:
+        rule: The rule of the logic, such as ``"H-twins"``. The first line has ``"program"``.
+        formula: What is derived. ``T`` are the errors, ``s`` is what the decoder sees of them,
+            ``L(T)`` what they flip of the logical value, and ``c`` is the answer, or ``⊥``.
+        because: What the step rests on, besides the lines before it, or "".
     """
-    _run_judge(folder, ["write", str(text.resolve()), theorem, *modules], memory, timeout)
+
+    rule: str
+    formula: str
+    because: str = ""
 
 
-def judge(
-    folder: Path,
-    text: Path,
-    theorem: str,
-    stated: str,
-    claim: str,
-    *,
-    memory: int = 6000,
-    timeout: float | None = None,
-) -> list[str]:
-    """Check a proof that :func:`write_proof` has written. Nothing of its author is loaded or run.
+@dataclass(frozen=True)
+class Proved:
+    """A bound whose derivation Lean has checked."""
 
-    The kernel checks every declaration in the text. ``theorem`` has to state the proposition
-    ``claim`` from the compiled module ``stated`` in ``folder``. The checked declarations are stored
-    in the module ``Judged``, for a second kernel. Returns the axioms. Raises :class:`LeanError` if
-    the proof is rejected.
+    value: Fraction
+    steps: tuple[Step, ...]
+    seconds: float
+
+
+def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
+    """The bound of ``theorem`` and its derivation, from the file that ``show_derivation`` has written
+    in ``folder``.
+
+    Raises :class:`LeanError` if the proof uses other axioms than those of Lean's logic.
     """
-    said = _run_judge(
-        folder,
-        ["check", str(text.resolve()), theorem, stated, claim, "Judged.olean"],
-        memory,
-        timeout,
-    )
-    found = re.fullmatch(r"accepted: \d+ lines, axioms([^\n]*)\n", said)
-    if not found:
-        raise LeanError(f"the judge says {said[-500:]!r}")
-    return sorted(found.group(1).split())
+    used = axioms_of(said.messages, theorem)
+    if not used <= AXIOMS:
+        raise LeanError(f"the proof uses other axioms: {sorted(used - AXIOMS)}")
+    lines = (folder / f"{theorem}.txt").read_text(encoding="utf8").splitlines()
+    steps = tuple(Step(*line.split("\t")) for line in lines)
+    end = re.search(r" [≤≥] (\d+)/(\d+)$", steps[-1].formula)
+    if end is None:
+        raise LeanError(f"the last line of the derivation has no bound: {steps[-1].formula}")
+    return Proved(Fraction(int(end[1]), int(end[2])), steps, round(seconds, 1))
 
 
-def differences(
-    statement: Path, program: Program, graph: list[Edge] | None, look: list[int] | None = None
-) -> list[str]:
-    """Compare the circuit, the graph and the list of detectors in a theorem, as printed by
+def compare(statement: Path, program: Program, graph: list[Edge] | None = None) -> None:
+    """Raise :class:`LeanError` if the theorems in a file are about another circuit, or about another
+    matching graph. ``statement`` is what ``show_statement`` has written there.
+    """
+    wrong = differences(statement, program, graph)
+    if wrong:
+        raise LeanError("the theorem is about another circuit: " + "; ".join(wrong[:3]))
+    own, stated = fingerprints(program, graph), stated_fingerprints(statement)
+    if any(stated.get(k) != mark for k, mark in own.items()):
+        raise LeanError(f"the fingerprints in the theorem are {stated} instead of {own}")
+
+
+def differences(statement: Path, program: Program, graph: list[Edge] | None) -> list[str]:
+    """Compare the circuit and the graph in a theorem, as printed by
     ``show_statement``, with Stim's and PyMatching's. What is ``None`` is not compared. Faults of
     probability zero are ignored.
     """
@@ -343,8 +314,6 @@ def differences(
         )
         if edges != want:
             out.append(f"the matching graph differs in {len(set(edges) ^ set(want))} edges")
-    if look is not None and f"look {join(look)}" not in tidy[n:]:
-        out.append("the decoder sees other detectors")
     return out
 
 
@@ -382,141 +351,3 @@ def stated_fingerprints(statement: Path) -> dict[str, str]:
     """Those that Lean has computed, from the file that ``show_statement`` has written."""
     lines = (x.split() for x in statement.read_text().splitlines() if x.startswith("fingerprint "))
     return {what: mark for _, what, mark in lines}
-
-
-Marks = list[tuple[tuple[int, ...], tuple[int, ...]]]
-Operations = list[list[tuple[Fraction, int]]]
-
-
-def read_operations(text: Path) -> tuple[Marks, Operations]:
-    """The list of operations in the law of the draws, as printed by ``show_symptom_operations`` or
-    ``show_part_operations``: the detectors and the observables of each mark, and for each noisy
-    operation its faults, with the probability and the mark, or -1 if the fault flips none. Faults
-    of probability zero are left out.
-    """
-    first, *lines = text.read_text(encoding="utf8").splitlines()
-    unit = int(first.removeprefix("unit "))
-    marks: Marks = []
-    ops: Operations = []
-    for line in lines:
-        kind, _, rest = line.partition(" ")
-        if kind == "mark" and not ops:
-            detectors, observables = rest.split("|")
-            marks.append((tuple(map(int, detectors.split())), tuple(map(int, observables.split()))))
-        elif kind == "operation":
-            pairs = [x.split() for x in rest.split(" ; ")] if rest.strip() else []
-            op = [(Fraction(int(p), unit), -1 if i == "none" else int(i)) for p, i in pairs]
-            if op := [(p, i) for p, i in op if p]:
-                ops.append(op)
-        else:
-            raise LeanError(f"not a line of a list of operations: {line[:200]!r}")
-    return marks, ops
-
-
-def operation_differences(text: Path, marks: Marks, ops: Operations) -> list[str]:
-    """Compare the list of operations in the law of the draws, as Lean has printed it, with the list
-    that a program has drawn from: the same marks with the same numbers, and the same operations in
-    the same order, each with the same faults in the same order, with equal probabilities and marks.
-    Lean evaluates the list as a program; the kernel does not check it.
-    """
-    own_marks, own = read_operations(text)
-    out = [
-        f"mark {i}: {b} instead of {a}" for i, (a, b) in enumerate(zip(own_marks, marks)) if a != b
-    ]
-    if len(own_marks) != len(marks):
-        out.append(f"{len(marks)} marks instead of {len(own_marks)}")
-
-    def show(op: list[tuple[Fraction, int]]) -> str:
-        return " ; ".join(f"{p} {'none' if i < 0 else i}" for p, i in op)
-
-    out += [
-        f"operation {k}: {show(b)!r} instead of {show(a)!r}"
-        for k, (a, b) in enumerate(zip(own, ops))
-        if a != b
-    ]
-    if len(own) != len(ops):
-        out.append(f"{len(ops)} operations instead of {len(own)}")
-    return out
-
-
-def same_operations(ops: Operations, name: str) -> str:
-    """The note about this comparison for a certificate."""
-    return (
-        f"the program drew from the operations in the theorems: its {len(ops)} operations with {sum(map(len, ops))} faults are "
-        f"those of `{name}`, in the same order, with the same marks and with equal fractions as probabilities; for this "
-        "comparison Lean evaluated the list as a program and printed it, so it was not checked by the kernel"
-    )
-
-
-def second_kernel_tools() -> tuple[str, str]:
-    """The programs ``lean4export`` and ``nanoda``. Raises :class:`LeanError` if they are
-    missing.
-    """
-    out = []
-    for variable, name in (
-        ("SCALERQEC_LEAN4EXPORT", "lean4export"),
-        ("SCALERQEC_NANODA", "nanoda_bin"),
-    ):
-        found = shutil.which(os.environ.get(variable) or name)
-        if not found:
-            raise LeanError(
-                f"a second kernel needs lean4export and nanoda: set {variable} to the program {name}"
-            )
-        out.append(found)
-    return out[0], out[1]
-
-
-def second_kernel(folder: Path, module: str, *theorems: str, timeout: float = 3600) -> str:
-    """Check theorems and all they depend on with another implementation of Lean's logic, and return
-    its report.
-
-    Needs the programs ``lean4export`` and ``nanoda``: they must be on the path, or
-    ``SCALERQEC_LEAN4EXPORT`` and ``SCALERQEC_NANODA`` must name them.
-    """
-    export, nanoda = second_kernel_tools()
-    env = _environment(folder)
-    env["PATH"] = str(_toolchain() / "bin") + os.pathsep + env.get("PATH", "")
-    dump = folder / f"{module}.export"
-    config = folder / f"{module}.nanoda.json"
-    try:
-        with dump.open("wb") as f:
-            r = subprocess.run(
-                [export, module, "--", *theorems],
-                cwd=folder,
-                env=env,
-                stdout=f,
-                stderr=subprocess.PIPE,
-            )
-        if r.returncode:
-            raise LeanError(f"lean4export failed: {r.stderr.decode(errors='replace')[-1000:]}")
-        settings = {
-            "export_file_path": str(dump.resolve()),
-            "use_stdin": False,
-            "num_threads": 2,
-            "stack_size_bytes": 1 << 30,
-            "permitted_axioms": sorted(AXIOMS),
-            "unpermitted_axiom_hard_error": True,
-            "nat_extension": True,
-            "string_extension": True,
-            "pp_declars": list(theorems),
-            "pp_to_stdout": True,
-            "print_success_message": True,
-        }
-        config.write_text(json.dumps(settings))
-        q = subprocess.run(
-            [nanoda, str(config.resolve())],
-            capture_output=True,
-            text=True,
-            encoding="utf8",
-            timeout=timeout,
-        )
-        if q.returncode or "with no errors" not in q.stdout:
-            raise LeanError(
-                f"the second kernel rejected the proof: {(q.stdout + q.stderr)[-1000:]}"
-            )
-        return q.stdout.strip().splitlines()[-1]
-    except subprocess.TimeoutExpired as e:
-        raise LeanError(f"the second kernel has no result within {timeout} seconds") from e
-    finally:
-        dump.unlink(missing_ok=True)
-        config.unlink(missing_ok=True)

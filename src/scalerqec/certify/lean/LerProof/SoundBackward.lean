@@ -78,7 +78,7 @@ private theorem masks_sound (hK : Keeps P F) {S O s o : Nat} (hS : S < 2 ^ P.cou
 
 /-- What the checks say about the graph.  The edges of the part are the links, with the right names, and the prices
 cover all accounts. -/
-private structure Drawn (P : Backward) (C : Tables) (F : Frame) (den : Nat) (G₁ G₂ : Graph) : Prop where
+private structure Built (P : Backward) (C : Tables) (F : Frame) (den : Nat) (G₁ G₂ : Graph) : Prop where
   layout : P.Layout C F
   count : C.shape.m = 0 + G₁.length
   joined : ∀ k (hk : k < G₁.length), Joined C F den k (lane 33 P.edges k) (lane P.w P.total k) G₁[k]
@@ -86,7 +86,7 @@ private structure Drawn (P : Backward) (C : Tables) (F : Frame) (den : Nat) (G�
   spreads : ∃ forest, spread (G₁ ++ G₂) forest 0 = some F.reach
 
 /-- All checks of the graph together. -/
-private theorem Checked.drawn (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : Drawn P C F Ci.den G₁ G₂ := by
+private theorem Checked.built (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : Built P C F Ci.den G₁ G₂ := by
   obtain ⟨layout, keep, lines, others, -, -, -⟩ := h
   have layout := layout_sound hs layout
   obtain ⟨count, joined, ⟨a, first⟩⟩ := lines.sound layout.gauge (keep_sound keep).size layout.room
@@ -98,7 +98,7 @@ private theorem Checked.drawn (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : 
 
 /-- The checks of a circuit include those of the links. -/
 theorem Checked.links (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : C.linksOk = true := by
-  have hG := h.drawn hs
+  have hG := h.built hs
   refine Tree.all_of_get hs.links fun i _ hi => ?_
   have facts := (hG.joined i (by have := hG.count; omega)).link
   have ne : Nat.beq (C.link i).u (C.link i).v = false :=
@@ -111,14 +111,14 @@ theorem Checked.links (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : C.linksO
 
 /-- The checks of a circuit include those of the graph. -/
 theorem Checked.framed (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : ∃ forest, C.frameOk F G₁ G₂ forest = true := by
-  have hG := h.drawn hs
+  have hG := h.built hs
   obtain ⟨forest, spreads⟩ := hG.spreads
   refine ⟨forest, ?_⟩
   simp only [frameOk, spreads, Bool.and_eq_true, List.all_eq_true, Nat.blt_eq, Nat.beq_eq, mask_eq]
   exact ⟨⟨⟨hG.layout.pos, hG.layout.rising⟩, hG.outside⟩, trivial⟩
 
 /-- There are no names beyond those of the edges. -/
-private theorem Drawn.named {den : Nat} (hG : Drawn P C F den G₁ G₂) : Named (G₁.map code) P.edges 0 := fun r hr => by
+private theorem Built.named {den : Nat} (hG : Built P C F den G₁ G₂) : Named (G₁.map code) P.edges 0 := fun r hr => by
   have e : edge P.edges r = ends (lane 33 P.edges r) := congrArg ends (land_mask (n := 33) rfl)
   rw [e] at hr ⊢
   have lt : r < G₁.length := Nat.lt_of_not_le fun out => hr (by
@@ -128,14 +128,14 @@ private theorem Drawn.named {den : Nat} (hG : Drawn P C F den G₁ G₂) : Named
 /-! ## What the decoder is told -/
 
 /-- The edges of the part stay inside of it. -/
-private theorem Drawn.inside {den : Nat} (hG : Drawn P C F den G₁ G₂) :
+private theorem Built.inside {den : Nat} (hG : Built P C F den G₁ G₂) :
     ∀ g ∈ G₁, g.dets &&& F.part = g.dets := fun g hg => by
   obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hg
   exact (hG.joined k hk).fits.inside
 
 /-- If the edges `y` are seen, they flip the detectors of the part and the observable that are flipped in the run.  The graph
 reaches all flipped detectors. -/
-private theorem Drawn.seen {den : Nat} (hG : Drawn P C F den G₁ G₂) (hK : Keeps P F) (hd : Ci.detectors.length = P.count)
+private theorem Built.seen {den : Nat} (hG : Built P C F den G₁ G₂) (hK : Keeps P F) (hd : Ci.detectors.length = P.count)
     (ho : Ci.observables.length = 1) {m : Nat → Bool} {y : Choice} (seen : view P Ci m = pick (G₁.map code) y) :
     parities m Ci.detectors &&& F.part = G₁.syndrome y ∧ parities m Ci.observables = G₁.observables y ∧
       parities m Ci.detectors &&& F.reach = parities m Ci.detectors := by
@@ -151,7 +151,7 @@ private theorem Drawn.seen {den : Nat} (hG : Drawn P C F den G₁ G₂) (hK : Ke
     (by rw [← pick_code, ← seen]; rfl)
 
 /-- If the edges `y` are seen, a decoder within the contract answers with a best correction of what they flip. -/
-private theorem Drawn.answers {den : Nat} (hG : Drawn P C F den G₁ G₂) (hK : Keeps P F)
+private theorem Built.answers {den : Nat} (hG : Built P C F den G₁ G₂) (hK : Keeps P F)
     (hd : Ci.detectors.length = P.count) (ho : Ci.observables.length = 1) {D : Nat → Nat} {κ : Nat}
     (hD : MinWeight (G₁ ++ G₂) D κ) {m : Nat → Bool} {y : Choice} (seen : view P Ci m = pick (G₁.map code) y) :
     ∃ x, G₁.Best (G₁.syndrome y) x κ ∧ G₁.observables x = D (parities m Ci.detectors) := by
@@ -162,14 +162,14 @@ private theorem Drawn.answers {den : Nat} (hG : Drawn P C F den G₁ G₂) (hK :
   exact ⟨x, part ▸ best, by rw [← same, answer]⟩
 
 /-- The nodes and links describe the graph. -/
-private theorem Drawn.names (hs : C.Sizes) {den : Nat} (hG : Drawn P C F den G₁ G₂) :
+private theorem Built.names (hs : C.Sizes) {den : Nat} (hG : Built P C F den G₁ G₂) :
     Names G₁ C.net (fun a => (C.row a).det) F.gauge.testBit :=
   Tables.names hs hG.layout.rising hG.count fun k hk => (Nat.zero_add k).symm ▸ (hG.joined k hk).fits
 
 /-! ## Prices -/
 
 /-- If the accounts are the loads of some channels, then the prices cover these loads. -/
-private theorem Drawn.covered {den n : Nat} (hG : Drawn P C F den G₁ G₂) {accs : List Nat}
+private theorem Built.covered {den n : Nat} (hG : Built P C F den G₁ G₂) {accs : List Nat}
     (paid : P.paidOk den n accs = true) {cs : List Channel} (masses : ∀ c ∈ cs, mass c ≤ den) (len : cs.length ≤ n)
     (sum : accs.sum = owed P.w G₁.length cs) (outside : ∀ i, G₁.length ≤ i → load i cs = 0) :
     0 < den ∧ ∀ i, (load i cs : Rat) / den ≤ C.price i := by
@@ -194,7 +194,7 @@ def Shown (P : Backward) (G₁ : Graph) (Ci : Circuit) (s l : Nat) (y : Choice) 
 /-- The noise of the circuit acts like some channels on the edges, and the prices of the links cover them. -/
 private theorem Checked.tail (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) : 0 < Ci.den ∧ ∃ R X Z cs,
     Tail Ci.den (view P Ci) (G₁.map code) R Ci.ops X Z cs ∧ ∀ i, (load i cs : Rat) / Ci.den ≤ C.price i := by
-  have hG := h.drawn hs
+  have hG := h.built hs
   obtain ⟨-, keep, -, -, read, passes, paid⟩ := h
   have clean (m : Nat → Bool) : Clean (view P Ci m) := by
     rw [Clean, view, Nat.testBit_and, (keep_sound keep).clear, Bool.and_false]
@@ -221,18 +221,18 @@ theorem Checked.coupled (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {r : Rat
 /-- The nodes and links describe the graph, and its edges stay inside the part. -/
 theorem Checked.names (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) :
     Names G₁ C.net (fun a => (C.row a).det) F.gauge.testBit ∧ ∀ g ∈ G₁, g.dets &&& F.part = g.dets :=
-  ⟨(h.drawn hs).names hs, (h.drawn hs).inside⟩
+  ⟨(h.built hs).names hs, (h.built hs).inside⟩
 
 /-- A lightest correction on the whole graph is a lightest one on the part, and flips the same there. -/
 theorem Checked.corrects (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {κ s : Nat} {x : Choice} (best : (G₁ ++ G₂).Best s x κ) :
     G₁.Best (s &&& F.part) x κ ∧ (G₁ ++ G₂).observables x = G₁.observables x :=
-  Best.part ⟨(h.drawn hs).inside, (h.drawn hs).outside⟩ best
+  Best.part ⟨(h.built hs).inside, (h.built hs).outside⟩ best
 
 /-- What the edges flip is what is flipped in the run, on the part and on the observable. -/
 theorem Checked.seen (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {m : Nat → Bool} {y : Choice}
     (seen : view P Ci m = pick (G₁.map code) y) :
     parities m Ci.detectors &&& F.part = G₁.syndrome y ∧ parities m Ci.observables = G₁.observables y := by
-  have hG := h.drawn hs
+  have hG := h.built hs
   obtain ⟨-, keep, -, -, read, -, -⟩ := h
   obtain ⟨hd, ho, -⟩ := results_sound read
   have ⟨part, obs, _⟩ := hG.seen (keep_sound keep) hd ho seen
@@ -244,7 +244,7 @@ theorem Checked.answers (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {D : Nat
     {s l : Nat} {y : Choice} (shown : Shown P G₁ Ci s l y) :
     l = G₁.observables y ∧ ∃ x, G₁.Best (G₁.syndrome y) x κ ∧ G₁.observables x = D s := by
   obtain ⟨m, seen, rfl, rfl⟩ := shown
-  have hG := h.drawn hs
+  have hG := h.built hs
   have obs := (h.seen hs seen).2
   obtain ⟨-, keep, -, -, read, -, -⟩ := h
   obtain ⟨hd, ho, -⟩ := results_sound read
