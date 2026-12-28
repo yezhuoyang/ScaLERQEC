@@ -24,6 +24,10 @@ name = "LogicalQ"
 [[lean_lib]]
 name = "Bicycle72"
 
+# All sets of errors and flipped results of six rounds of this code that no check sees: also some minutes.
+[[lean_lib]]
+name = "BicycleSix"
+
 # The decoders. This package has Lean 4.33.1 of its own, but it compiles with this Lean, too.
 [[lean_lib]]
 name = "DecoderProof"
