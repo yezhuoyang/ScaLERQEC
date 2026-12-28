@@ -112,8 +112,9 @@ def Decoder.text (d : Decoder) : String :=
   let box := match d.sandbox with
     | some (low, turns, room) => [s!"sandbox low = {low}, turns = {turns}, room = {room} ;"]
     | none => []
-  let promises := if d.promises.isEmpty then "" else " ⊨ " ++ ", ".intercalate (d.promises.map (·.text))
-  let whole := s!"decoder {d.name} (g : Graph{if d.pairs then "₂" else ""}, s : Syndrome, mem : Memory){promises} ≔ {block (d.body.texts ++ [s!"return {d.answer.text}"])}"
+  let spec := Named.Meant.specified s!"decoder {d.name} (g : Graph{if d.pairs then "₂" else ""}, s : Syndrome, mem : Memory)"
+    (d.promises.map (·.text "s"))
+  let whole := s!"{spec} ≔ {block (d.body.texts ++ [s!"return {d.answer.text}"])}"
   "\n\n".intercalate ("\n".intercalate (names ++ box) :: d.parts.map (·.text) ++ [whole])
 
 /-! ## What it means -/

@@ -109,9 +109,14 @@ class Token(NamedTuple):
     place: Place
 
 
+def cleaned(text: str) -> str:
+    """The text in which the places are counted: without the colors of a terminal, and each letter as one sign."""
+    return unicodedata.normalize("NFC", _COLORS.sub("", text))
+
+
 def tokens(text: str, signs: Signs = COMMON) -> list[Token]:
     """The tokens of a text, each sign in its first spelling. Colors of a terminal are no part of it."""
-    text = unicodedata.normalize("NFC", _COLORS.sub("", text))
+    text = cleaned(text)
     starts, found = [0, *(m.end() for m in re.finditer("\n", text))], []
 
     def place(at: int) -> Place:

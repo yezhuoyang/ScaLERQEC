@@ -20,7 +20,7 @@ from scalerqec.decoder_tree import tree
 from scalerqec.language.lean import Answer
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import tried
+from tests.test_decoders.small import SOME, tried
 from tests.test_decoders.test_language import PARTS, Writer, program
 
 GREEDY = """decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
@@ -354,7 +354,7 @@ def test_the_printed_derivation():
     assert after["3"] == "for d < g.detectors by H-for, lines 3.1 to 3.2"
     assert after["4.1"] == "require ¬ s[d] by H-require and H-weaken"
     assert shown.endswith(
-        "∴  { x = 0 ∧ s = old(s) } UnionFind { explains }   by H-seq, lines 1 to 4, and H-weaken"
+        "∴  { x = 0 ∧ s = old(s) } UnionFind { ∂x = old(s) ∧ c = L(x) }   by H-seq, lines 1 to 4, and H-weaken"
     )
     assert shown in decoders.union_find().proof.text
 
@@ -408,7 +408,7 @@ def test_the_tables_of_a_circuit_are_its_graph(asked):
 def test_what_is_wrong_is_not_proved(asked, old, new):
     assert old in GREEDY
     status = decoder(GREEDY.replace(old, new)).proof.status
-    assert status.startswith("✗ NOT PROVED: the invariants do not prove 'explains' for every graph")
+    assert status.startswith(f"✗ NOT PROVED: the invariants do not prove `{SOME}` for every graph")
 
 
 @pytest.mark.parametrize(
@@ -422,11 +422,11 @@ def test_not_every_error_is_about_the_invariants(name, about):
     assert (
         ".proof.answer.text has the step" if about else "error: this is not true"
     ) in proof.status
-    assert ("the invariants do not prove 'explains'" in proof.status) == about
+    assert (f"the invariants do not prove `{SOME}`" in proof.status) == about
     circuit = stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
     here = tried(GREEDY)(circuit.detector_error_model()).proof
     here._answer = proof._answer
-    assert ("the invariants do not prove 'explains'" in here.status) == about
+    assert (f"the invariants do not prove `{SOME}`" in here.status) == about
 
 
 SIGNS = """def half(x, a) ≔ { a[0] ← x >> 1 ; return a[0] & 0x7fffffff }

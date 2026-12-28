@@ -47,7 +47,7 @@ from scalerqec.rare.monte_carlo import monte_carlo
 from scalerqec.specified import EVERY_GRAPH
 from scalerqec.Symbolic.symbolicLER import SymbolicLERcalc
 from scalerqec.windows import Windows
-from tests.test_decoders.small import surface, tried
+from tests.test_decoders.small import LIGHTEST, SOME, about, surface, tried
 
 # Of the code that the theorems are about. A change here needs new proofs.
 FINGERPRINTS = {
@@ -107,9 +107,14 @@ def test_all_have_the_same_attributes(ours):
     graph = "Graph" if ours.name in ("Search", "BpOsd") else "Graph₂"
     assert head.startswith(f"decoder {ours.name} (g : {graph}, s : Syndrome")
     assert head in ours.program and "≔" in ours.program
-    assert str(ours.spec) in ours.brief and ours.program.rstrip() in ours.text
+    assert (
+        ours._first in ours.spec
+        and ours._first in ours.brief
+        and ours.program.rstrip() in ours.text
+    )
+    assert all(sign in x for sign in ours.signs for x in (ours.spec, ours.brief, ours.text))
     assert len(ours.promises) >= 1
-    for part in "What is left open:", *map(str, ours.promises):
+    for part in "What is left open:", *map(ours.said, ours.promises):
         assert part in ours.review
     assert all(
         r.name and r.says and ":" in r.statement and r.file.endswith(".lean") for r in ours.rules
@@ -142,8 +147,8 @@ def test_what_is_printed_gives_the_decoder_again(monkeypatch):
 
 def test_the_name_alone_shows_the_specification_and_not_the_program():
     for ours in decoders.ours():
-        assert repr(ours).startswith(f"{ours.spec}\n{ours.proof.status}\n-- print(")
-        assert "return" not in repr(ours) and "return" in str(ours)
+        assert repr(ours).startswith(f"{ours._first}\n{ours.proof.status}\n-- ")
+        assert "return " not in repr(ours) and "return " in str(ours)
 
 
 def test_options_are_in_a_comment_and_count():
@@ -155,7 +160,7 @@ def test_options_are_in_a_comment_and_count():
 def test_a_text_that_is_not_all_of_a_decoder():
     text = decoders.matching().program
     with pytest.raises(ValueError, match="this text of Matching is not one of scalerqec.decoders"):
-        decoders.decoder(text.replace("lightest", "within 3"))
+        decoders.decoder(text.replace("≤ weight(T) } ≔", "≤ weight(T) + 3 } ≔"))
     theirs = outside("explains")
     with pytest.raises(ValueError, match="the program Theirs is not in this text"):
         decoders.decoder(str(theirs))
@@ -275,7 +280,7 @@ def test_a_decoder_that_nobody_has_checked_is_refused(monkeypatch):
             use(ours)
         for part in (
             f"{ours.name}: NOT PROVED. Lean has not checked that the machine code is this program",
-            ", nor that it keeps its promises (total): ",
+            ", nor any of its promises: ",
             f"write decoder={ours.name}.compile(unproved=True): then every result says so",
         ):
             assert part in str(error.value)
@@ -347,10 +352,11 @@ def test_lean_checks_the_texts(library, monkeypatch):
 def test_a_decoder_from_outside():
     circuit = surface(3, 2, 0.005)
     theirs = outside("explains, lightest, corrects(0)")
-    assert str(theirs.spec).endswith("⊨ explains, lightest, corrects(0)")
+    no_errors = about("|T| ≤ 0")
+    assert f"⊨ {SOME},\n      {LIGHTEST},\n      {no_errors}\n" in theirs.spec
     status = theirs.proof.status
-    assert "PROVED" not in status and "checked in every shot: explains and lightest" in status
-    assert "checked once for each graph: corrects(0)" in status
+    assert "PROVED" not in status and f"checked in every shot: {SOME} and {LIGHTEST}" in status
+    assert f"checked once for each graph: {no_errors}" in status
     assert theirs.compile() is theirs and not theirs.lean and not theirs.rules
     with pytest.raises(ValueError, match="there is no code to show"):
         _ = theirs.compiled
@@ -379,7 +385,7 @@ def test_a_decoder_from_outside():
         ),
         ("⊨ steps ≤ 5 ≔ outside", "write 'assume steps ≤ 5'"),
         ("⊨ two_passes ≔ outside", "the promises are"),
-        ("⊨ explains, explains ≔ outside", "explains is promised twice"),
+        ("⊨ explains, explains ≔ outside", "∃ C, .* is promised twice"),
         ("⊨ explains ≔ { return 0 }", "outside"),
         ("⊨ explains outside", "≔"),
     ],
@@ -425,7 +431,7 @@ def test_only_the_search_needs_numba():
         for what in (
             "the search for errors that flip more than two detectors",
             "the search for the lightest errors",
-            "checking the promise `lightest` in every shot",
+            f"checking the promise `{LIGHTEST}` in every shot",
         )
     ]
 
@@ -433,9 +439,10 @@ def test_only_the_search_needs_numba():
 @searches
 def test_what_is_assumed_is_said():
     theirs = outside("lightest, assume total, assume corrects(1)")
-    assert "⚠ ASSUMED: total and corrects(1)" in theirs.proof.status
+    one = about("|T| ≤ 1")
+    assert f"⚠ ASSUMED: total and {one}" in theirs.proof.status
     (warning,) = Decoder(surface(3, 1, 0.01), theirs).warnings
-    assert warning == "it is ASSUMED, and not proved, that Theirs keeps total and corrects(1)"
+    assert warning == f"it is ASSUMED, and not proved, that Theirs keeps total and {one}"
 
 
 def truth(edges, detectors, syndrome, flips) -> tuple[int | None, int | None]:
@@ -512,7 +519,9 @@ def test_a_broken_promise_is_counted_and_reported(capsys):
         assert said[0] == said[1] and bool(said[0]) == some
         rates[promise] = both[0].ler
         if some:
-            assert said[0][0].startswith(f"Theirs BROKE A PROMISE ({promise}) for ")
+            assert said[0][0].startswith(
+                f"Theirs BROKE A PROMISE ({outside(promise, Liar).promises[-1]}) for "
+            )
             n = int(re.search(r"for ([\d,]+) of", said[0][0])[1].replace(",", ""))
             # it is wrong for them, except if both answers have the same weight
             most = (det.sum(axis=1) > 3).sum()
@@ -535,7 +544,7 @@ def test_sinter_does_not_look(tmp_path):
     runs = MonteLERcalc(MIN_NUM_LE_EVENT=100, decoder=outside("lightest"), workers=1, seed=1)
     runs.calculate_LER_from_file_sinter(2000, path)
     assert any(
-        "nobody has looked whether Theirs keeps its promises (lightest)" in w
+        f"nobody has looked whether Theirs keeps its promises ({LIGHTEST})" in w
         for w in runs.estimate.warnings
     )
 
@@ -544,7 +553,7 @@ def test_when_the_check_of_explains_says_nothing():
     memory = surface(3, 1, 0.01)
     built = Decoder(memory, outside("explains"))
     (warning,) = built.warnings
-    assert warning.startswith("The check of `explains` says NOTHING for this circuit")
+    assert warning.startswith(f"The check of `{SOME}` says NOTHING for this circuit")
     assert warning in built.review and "○" not in built.review
     # the first observable is the parity of two detectors, so a wrong answer for it is seen
     pair = """X_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-2]\nDETECTOR rec[-1]
@@ -559,7 +568,7 @@ def test_when_the_check_of_explains_says_nothing():
 
     built = Decoder(stim.Circuit(pair), outside("explains", Never))
     assert not built.warnings
-    assert "an answer that is wrong only about L0 is seen" in built.review
+    assert "a c that differs only in L0 is seen" in built.review
     result = exact(Experiment(stim.Circuit(pair), outside("explains", Never)))
     assert result.ler == pytest.approx(0.18)
     assert any("for 2 of the 4 syndromes" in w for w in result.warnings)
@@ -568,14 +577,16 @@ def test_when_the_check_of_explains_says_nothing():
 def test_few_errors_are_tried_once():
     circuit = surface(3, 1, 0.01)
     built = Decoder(circuit, outside("corrects(0), corrects(1)"))
-    assert "corrects(1): true for all sets of at most 1 edge" in built.review
+    assert f"{about('|T| ≤ 1')}: true for all " in built.review
     assert not built.warnings
-    with pytest.raises(PromiseBroken, match=r"Theirs promises corrects\(2\), but it answers"):
+    with pytest.raises(PromiseBroken, match=r"Theirs promises ∀ T, \|T\| ≤ 2: .*, but for "):
         Decoder(circuit, outside("corrects(2)"))
     many = Decoder(circuit, outside("corrects(9)"))
     (warning,) = many.warnings
-    assert warning.startswith("Theirs promises corrects(9). Nobody has tried it here: there are ")
-    assert "corrects(9): true" not in many.review
+    assert warning.startswith(
+        f"Theirs promises {about('|T| ≤ 9')}. Nobody has tried it here: there are "
+    )
+    assert f"{about('|T| ≤ 9')}: true" not in many.review
 
     class Restless:  # it corrects although nothing has fired
         def __init__(self, model):
@@ -584,11 +595,11 @@ def test_few_errors_are_tried_once():
         def decode_batch(self, shots):
             return ~np.asarray(shots, bool).any(axis=1)
 
-    with pytest.raises(PromiseBroken, match=r"corrects\(0\), but it answers 1 for no error at all"):
+    with pytest.raises(PromiseBroken, match="but for T = ∅ it returns c = 1, and"):
         Decoder(circuit, outside("corrects(0)", Restless))
     # the same for a decoder from a text
     text = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ corrects({}) ≔ {{ return s[0] & 0 }}"
-    assert "corrects(0): true" in Decoder(circuit, tried(text.format(0))).review
+    assert f"{about('|T| ≤ 0')}: true for 1 set T" in Decoder(circuit, tried(text.format(0))).review
     with pytest.raises(PromiseBroken, match="Zero promises"):
         Decoder(circuit, tried(text.format(1)))
 
@@ -598,8 +609,8 @@ def test_a_decoder_from_a_text_is_checked_too():
     circuit = surface(3, 2, 0.01)
     text = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ total, lightest ≔ { return s[0] & 0 }"
     result = monte_carlo(Experiment(circuit, tried(text)), shots=5000, seed=1)
-    assert any("Zero BROKE A PROMISE (lightest)" in w for w in result.warnings)
-    assert "checked in every shot: lightest" in decoder(text).proof.status
+    assert any(f"Zero BROKE A PROMISE ({LIGHTEST})" in w for w in result.warnings)
+    assert f"checked in every shot: {LIGHTEST}" in decoder(text).proof.status
 
 
 @searches
@@ -612,14 +623,14 @@ def test_x_and_z_apart():
     theirs = monte_carlo(
         Experiment(circuit, partial(SeparateXZ, decoder=outside("lightest", Liar))), shots=shots
     )
-    assert any("BROKE A PROMISE (lightest)" in w for w in theirs.warnings)
+    assert any(f"BROKE A PROMISE ({LIGHTEST})" in w for w in theirs.warnings)
     fine = monte_carlo(
         Experiment(circuit, partial(SeparateXZ, decoder=outside("lightest"))), shots=shots
     )
     assert not any("PROMISE" in w for w in fine.warnings)
     # all of it as one decoder
     whole = Decoder(circuit, outside("explains, corrects(0)", SeparateXZ))
-    assert whole.promised == "explains"
+    assert whole.promised == SOME
     few = tried("""decoder Few (g : Graph₂, s : Syndrome) ≔ {
         n ← 0 ; for d < g.detectors { n ← n + s[d] } ; require n < 3 ; return 0 }""")
     built = Decoder(circuit, partial(SeparateXZ, decoder=few))

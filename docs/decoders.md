@@ -14,9 +14,10 @@ majority = decoder("""
 -- qubit 0. T[i] is 1 if qubit i has flipped.
 decoder Majority (g : Graph, s : Syndrome)
     ⊨ total,
-      corrects T | 2·|T| < g.edges                                                        -- the errors
-                 ∧ g.edges = g.detectors + 1 ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})    -- the code
-                 ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
+      ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges = g.detectors + 1               -- G(g) says which code this is
+               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
+               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
   x ← 0 ; w ← 0 ;
   for d < g.detectors
       invariant x = T[0] ⊕ T[d]                          -- whether qubit d differs from qubit 0
@@ -37,58 +38,55 @@ OBSERVABLE_INCLUDE(0) rec[-1]
 print(logical_error_rate(three, decoder=majority))      # 0.028, which is 3p² − 2p³
 ```
 
-It corrects every set `T` of errors on less than half of the qubits, for every number of qubits. `print(majority.proof)` shows why, line by line.
-In front of a command stands what is known before it, `I1[d := 0]` is `I1` with 0 in the place of `d`, and `noise` is what the errors do to the
-syndrome:
+`c` is what the program returns, `∂T` is the syndrome of a set `T` of errors, and `L(T)` says whether `T` flips the logical operator. So the
+promise reads: for every number of qubits, whenever errors on less than half of them have happened, `Majority` returns what they flip.
+`print(majority.proof)` shows why, line by line. In front of a command stands what is known before it, so the invariants stand there with 0,
+`d + 1` and `g.detectors` in the place of `d`:
 
 ```text
-noise     ∀ v < g.detectors, s[v] = ⊕ e ∈ g.near[v], T[e]
-few       2·|T| < g.edges
-G1        g.edges = g.detectors + 1
-G2        ∀ d < g.detectors, g.near[d] = {d, d + 1}
-G3        ∀ e < g.edges, g.flips[e] = (e = 0)
-I1        x = T[0] ⊕ T[d]
-I2        w = Σ 1 ≤ i < d + 1, T[0] ⊕ T[i]
-corrects  (w > g.detectors − w) = ⊕ e < g.edges, T[e]·g.flips[e]
+s = ∂T  ∀ v < g.detectors, s[v] = ⊕ e ∈ g.near[v], T[e]
+|T|     Σ e < g.edges, T[e]
+L(T)    ⊕ e < g.edges, T[e]·g.flips[e]
+c       w > g.detectors − w
 
-1    { noise }
+1    { s = ∂T }
          x ← 0 ; w ← 0                by H-assign and H-weaken
-2    { noise ∧ I1[d := 0] ∧ I2[d := 0] }
+2    { s = ∂T ∧ x = T[0] ⊕ T[0] ∧ w = 0 }
          for d < g.detectors          by H-for, line 2.1
-2.1    { noise ∧ I1 ∧ I2 ∧ d < g.detectors }
+2.1    { s = ∂T ∧ d < g.detectors ∧ x = T[0] ⊕ T[d] ∧ w = Σ 1 ≤ i < d + 1, T[0] ⊕ T[i] }
            x ← x ⊕ s[d] ; w ← w + x   by H-assign and H-weaken
-       { noise ∧ I1[d := d + 1] ∧ I2[d := d + 1] }
-     { noise ∧ I1[d := g.detectors] ∧ I2[d := g.detectors] }
-∴  { noise ∧ few ∧ G1 ∧ G2 ∧ G3 } Majority { corrects }   by H-seq, lines 1 to 2, and H-weaken
-few, G1, G2 and G3 hold at every line: they say nothing about a variable of the program.
-Each loop has one more invariant: enough turns are left for the rest of the program. So there is an answer.
+       { s = ∂T ∧ x = T[0] ⊕ T[d + 1] ∧ w = Σ 1 ≤ i < d + 2, T[0] ⊕ T[i] }
+     { s = ∂T ∧ x = T[0] ⊕ T[g.detectors] ∧ w = Σ 1 ≤ i < g.detectors + 1, T[0] ⊕ T[i] }
+∴  { s = ∂T ∧ 2·|T| < g.edges ∧ G(g) } Majority { c = L(T) }   by H-seq, lines 1 to 2, and H-weaken
+2·|T| < g.edges and G(g) hold at every line: they say nothing about a variable of the program.
+Each loop has one more invariant: enough turns are left for the rest of the program. So c ≠ ⊥.
 ```
 
-At the end, `w` is the number of qubits that differ from qubit 0. If qubit 0 is right, these are the `|T|` qubits with an error, less than half
-of all. If not, they are the others, more than half.
+At the end, `w` is the number of qubits that differ from qubit 0. If qubit 0 has not flipped, these are the `|T|` qubits that have, less than half
+of all. If it has, they are the others, more than half.
 
-**One wrong line, and Lean refuses the proof.** `w ← w + s[d]` counts the detectors that fired. Without a proof no function takes this decoder,
-and [if you insist](#without-a-proof), it is wrong for the syndrome `{D0}`:
+**One changed line, and Lean refuses the proof.** `w ← w + s[d]` counts the detectors that fired. Without a proof no function takes this decoder,
+and [if you insist](#without-a-proof), the first circuit shows a set `T` for which the promise is false:
 
 ```text
-PromiseBroken: Majority promises corrects T | 2·|T| < g.edges ∧ …, but it answers 0 for the edges with the detectors {D0},
-which flip the observables 1 (as bits). The syndrome is {D0}
+PromiseBroken: Majority promises ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }, but for the set T of the edges with the
+detectors {D0}, with s = {D0}, it returns c = 0, and L(T) = 1 (as bits)
 ```
 
 Lean also refuses `2·w > g.detectors`, which looks the same: numbers have 32 bits, and `2·w` is too large for them from more than 2³¹ qubits on.
 
 ## A table for the five-qubit code
 
-If a code corrects one error, each error has a syndrome of its own. This decoder looks for the edge that has the syndrome:
+In the five-qubit code each error on one qubit has a syndrome of its own. This decoder looks for the edge that has the syndrome:
 
 ```python
 lookup = decoder("""
--- For a code that corrects one error, with up to 32 checks. Each edge of the graph is an error, such as
--- X on qubit 2, and g.ends has the checks that see it.
+-- For a code in which each error on one qubit has a syndrome of its own, with up to 32 checks. Each edge of
+-- the graph is an error, such as X on qubit 2, and g.ends has the checks that see it.
 decoder Lookup (g : Graph, s : Syndrome)
     ⊨ total,
-      corrects T | |T| ≤ 1                                                                -- the errors
-                 ∧ g.detectors ≤ 32 ∧ ∀ e < g.edges, g.ends[e] ≠ ∅ ∧ ∀ f < e, g.ends[e] ≠ g.ends[f] ≔ {
+      ∀ T, |T| ≤ 1 ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.detectors ≤ 32 ∧ ∀ e < g.edges, g.ends[e] ≠ ∅ ∧ ∀ f < e, g.ends[e] ≠ g.ends[f] ≔ {
   out ← 0 ; seen ← 0 ;
   for d < g.detectors
       invariant seen = Σ i < d, (s[i] << i) { seen ← seen + (s[d] << d) } ;
@@ -139,7 +137,7 @@ from scalerqec import SD6NoiseModel, decoders
 circuit = SD6NoiseModel(0.003).apply(stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=3))
 ours = decoders.matching()
 print(ours)               # the whole text: what it promises, the program, and how the promises are known
-print(ours.spec)          # decoder Matching (g : Graph₂, s : Syndrome, mem : Memory) ⊨ total, explains, lightest
+print(ours.spec)          # what it promises
 print(ours.review)        # the promises in words, how each one is known, and what is left open
 print(ours.proof)         # the same as a list, with the names of the theorems
 print(ours.compiled)      # the machine code
@@ -152,26 +150,32 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 
 | Function | What it does | What it promises | Instructions |
 | --- | --- | --- | --- |
-| `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total, explains, lightest` | 208 |
-| `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total, explains, two_passes` | 482 |
-| `search()` | the fewest errors, for errors that flip any number of detectors | `total, explains, lightest` | 476 |
+| `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
+| `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
+| `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
-| `union_find()` | clusters that grow, with weights | `total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²`, and it [corrects all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
+| `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
 
 ## What a promise means
 
-A promise is a proposition in Lean about the runs of the program (`Promises.lean`):
+A promise is a proposition in Lean about the runs of the program (`Promises.lean`). `{ before } ↦ { after }` says what is true after the program
+if something is true before it. `c` is what the program returns, and `c = ⊥` says that it returns nothing. `T` and `C` are sets of edges:
 
-| Promise | Meaning |
-| --- | --- |
-| `total` | For every syndrome the program stops, with an answer or without one, and it never leaves its memory. |
-| `steps ≤ n` | It stops after at most `n` instructions. |
-| `explains` | Every answer belongs to a correction that flips the detectors that fired. |
-| `lightest` | No other such correction weighs less. |
-| `within k` | No other such correction is lighter by more than `k`. `within k dB` is the same in dB. |
-| `two_passes` | The correction is a lightest one for weights that another lightest correction has lowered. |
-| `corrects T \| …` | `T` is any set of edges. If it satisfies the condition behind the bar, and just these edges have happened, there is an answer, and it is right. |
-| `corrects(t)` | Short for `corrects T \| \|T\| ≤ t`: this is so for at most `t` edges. `corrects(0)`: it corrects nothing if nothing has fired. |
+```text
+(∂T)[v] = ⊕ e ∈ g.near[v], T[e]            the syndrome of T
+L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
+|T| = Σ e < g.edges, T[e]                  weight(T) = Σ e < g.edges, T[e]·g.weight[e]
+```
+
+| Promise | Short word | In words |
+| --- | --- | --- |
+| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | `corrects T \| φ`, and `corrects(t)` if `φ` is `\|T\| ≤ t` | If just the errors `T` have happened, and `φ` is true for them, the program returns what they flip. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }` | `explains` | What the program returns is what some set `C` with this syndrome flips. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }` | `lightest`, and `within k` with `≤ weight(T) + k` | No other set with this syndrome weighs less, or it is lighter by at most `k`. `within k dB` is the same in dB. |
+| `total` | | For every syndrome the program ends, and it never leaves its memory. |
+| `steps ≤ n` | | It ends after at most `n` instructions. |
+
+A text can have the formula or the short word, and `print` shows the formula. A formula of another kind has no proof rules yet, and is refused.
 
 Each promise says how it is known: *proved for every graph*, *checked once for each graph*, *checked in every shot*, or `ASSUMED`,
 if the word `assume` stands before it. "Proved" means derived with the rules of Hoare logic on the program, or, for `total` and `steps`, a
@@ -179,14 +183,15 @@ theorem about every program. A program that was only run on all errors of a circ
 with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
-nothing about how often the decoder fails for a circuit: that is measured, as for every other decoder.
+nothing about the logical error rate of a circuit: that is measured, as for every other decoder.
 
 ## Errors below half of the distance
 
 `union_find()` has a promise about what it achieves. It is proved for every graph, and about the instructions that run:
 
 ```text
-corrects T | 2·weight(T) < g.distance ∧ g.edges + g.detectors < 65526 ∧ ∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹
+  ∀ T, 2·weight(T) < g.distance ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+where G(g) ≔ g.edges + g.detectors < 65526 ∧ ∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹
 ```
 
 - **`g.distance`** is the weight of the lightest set of edges that flips an observable and no detector. If there is no such set, every number
@@ -195,7 +200,7 @@ corrects T | 2·weight(T) < g.distance ∧ g.edges + g.detectors < 65526 ∧ ∀
   least 1. Both sides of `<` are sums of these numbers. So nothing is said about exact logarithms, and `g.distance` is no number of errors.
 - **The edges** are those of the graph. An error with several parts is several edges. An error that flips an observable and no detector is not
   in the graph, because no decoder can do anything about it.
-- **The other conditions**: an edge has at most two detectors, twice a weight fits into a word, and the graph is not so large that the
+- **`G(g)`**: an edge has at most two detectors, twice a weight fits into a word, and the graph is not so large that the
   number of turns is none.
 
 ```python
@@ -209,12 +214,12 @@ print(distance(Graph.of(circuit.detector_error_model(decompose_errors=True))))
 
 What this means in numbers: in a surface code with d = 5, 5 rounds and p = 0.001 for every operation, `g.distance` is 1,816, and the edges
 weigh up to 527. So the promise covers every single edge, and sets of up to three likely ones. With equal weights it covers every two edges.
-Many heavier errors are corrected, too, but the promise does not say which ones. It is not a logical error rate.
+For many heavier errors `c = L(T)` is true, too, but the promise does not say for which ones. It is not a logical error rate.
 
 Should you choose equal weights, to be certain of every (d − 1)/2 edges? If you want a low logical error rate, no: for the circuit above they
 double it.
 
-| Weights | Certainly corrected | Logical error rate, with its 95 % interval |
+| Weights | `c = L(T)` for | Logical error rate, with its 95 % interval |
 | --- | --- | --- |
 | from the probabilities | every single edge, and up to three likely ones | 1.39 · 10⁻⁴ [1.33, 1.48] |
 | all equal | every two edges | 2.83 · 10⁻⁴ [2.75, 2.95] |
@@ -237,11 +242,11 @@ Why it is true: think of each edge as shorter by what the clusters have filled o
 shorter by the same length. An odd number of errors goes out of such a cluster, so for each odd cluster the errors together become shorter by
 at least this length. A set of edges that flips an observable and no detector can be chosen so that it goes into each cluster and out of it at
 most once, so it becomes shorter by at most twice as much. At the start it is more than twice as long as the errors, and so it is before every
-turn and at the end. The correction lies in edges that are full, so it has no length left. If it were wrong, it would be such a set together
-with the errors, but not longer than what is left of them.
+turn and at the end. The set `C` lies in edges that are full, so it has no length left. If `L(C) ≠ L(T)`, both together would be such a set,
+but not longer than what is left of the errors.
 
-A decoder that promises `lightest` is right for these errors, too, if it gives an answer (`Decoder.Lightest.right` in `Below.lean`). `corrects`
-says also that there is one. `matching()` and `search()` do not promise this, because their programs refuse a proposal that is wrong.
+If no set with the syndrome weighs less than `C`, and there is an answer, then `c = L(T)` for these errors, too (`Decoder.Lightest.right` in
+`Below.lean`). `matching()` and `search()` do not promise that there is one, because their programs can refuse a proposal.
 
 The proof also counts the turns of all loops, and says that the limits in the text are high enough. For the circuit above, 137,347 turns are
 proved to be enough. In 2,000 shots at most about 13,400 were used, and about 3,100 in half of them.
@@ -260,11 +265,11 @@ and the instructions that run. We know of no earlier proof of this kind.
    the *hills*. A hill gives some detectors a height, up to its top. A detector that fired has the height zero or the full
    height, and the full height belongs to an odd number of them. So every correction crosses each level of the hill. If
    the hills together rise along no edge by more than its weight, then every correction weighs at least the sum of their tops.
-2. A program *checks* the proposal: that the edges explain the syndrome, that no edge is too steep, and that the edges weigh as much
-   as the sum. If one of these is wrong, the program refuses the proposal, and the decoder raises the error `Refused` instead of giving
+2. A program *checks* the proposal: that the edges have the syndrome, that no edge is too steep, and that the edges weigh as much
+   as the sum. If one of these is not so, the program refuses the proposal, and the decoder raises the error `Refused` instead of giving
    an answer. This has never happened.
 
-Only the program matters for the promises. Whatever is proposed, what it accepts is a correction of minimum weight. `two_passes()` and `search()`
+Only the program matters for the promises. Whatever is proposed, it returns `L(C)` for a lightest set `C`, or nothing. `two_passes()` and `search()`
 work in the same way. For `search()` the proposal is a search tree: each question divides the corrections into those that contain some
 edge and those that do not, and at the end of each branch the detectors *pay* for what is left, never more for an edge than its weight.
 
@@ -329,8 +334,10 @@ matching graph:
 
 ```python
 greedy = decoder("""
-decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, explains ≔ {
-  out ← 0 ; ghost bits x[g.edges] ;                          -- x is the correction
+decoder Greedy (g : Graph₂, s : Syndrome)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) } ≔ {
+  out ← 0 ; ghost bits x[g.edges] ;                          -- x is the set C
   for d < g.detectors
       invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
       invariant ∀ v < g.detectors, s[v] ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
@@ -361,7 +368,7 @@ print(logical_error_rate(circuit, decoder=greedy))
 This text is a program in a small language with a meaning in Lean. It is compiled to machine code. Lean checks that this code is the program
 and that it keeps the promises, and then all functions of ScaLERQEC take it.
 
-It is a short example, not the best decoder. For this circuit it is wrong in 2.2 % of the shots, and `matching()` in 1.9 %. It goes through
+It is a short example, not the best decoder. For this circuit its logical error rate is 2.2 %, and that of `matching()` 1.9 %. It goes through
 the detectors only once. For distance 3 it always has an answer, because each detector has an edge to the boundary. **For distance 5 it has no
 answer in about 16 % of the shots**, because a detector is left over. Each result has a warning that says how often there was no answer.
 
@@ -382,17 +389,15 @@ An error in the text has a message with its line and column.
 
 | Promise | What is proved | For which graphs and syndromes |
 | --- | --- | --- |
-| `total` | The machine code stops, with the answer of the program or without one. | all, for every program |
-| `steps ≤ n` | It stops after at most `K · T + a` instructions, where `T` is a number in its memory. | all. `T` is chosen so that this is at most `n`, and a program that would need more has no answer. |
-| `explains` | Every answer belongs to a correction that flips the detectors that fired. | all, if the text has [invariants](#invariants) for it. Otherwise it is checked in every shot. |
-| `corrects T \| …` | The answer is right whenever a set of edges with this condition has happened. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `union_find()`. Otherwise nothing is proved: it is checked once for each graph. |
-| `corrects(t)` | The same for at most `t` edges. | nothing is proved: it is checked once for each graph. |
+| `total` | The machine code ends, with the answer of the program or without one. | all, for every program |
+| `steps ≤ n` | It ends after at most `K · T + a` instructions, where `T` is a number in its memory. | all. `T` is chosen so that this is at most `n`, and a program that would need more has no answer. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, … }` | There is a set `C` behind each answer. | all, if the text has [invariants](#invariants) for it. Otherwise it is checked in every shot. |
+| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | The answer is `L(T)` for all these sets. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `union_find()`. Otherwise nothing is proved: it is checked once for each graph. |
 
-*Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets of edges with this condition. If an answer is wrong,
-the error `PromiseBroken` names the edges. `decoder(model).proof` lets the kernel of Lean do the same for `corrects(t)`, about 40,000
-instructions in a second. This is no proof about the program, and it says so.
+*Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
+than `L(T)`, the error `PromiseBroken` names `T`. `decoder(model).proof` lets the kernel of Lean do the same, about 40,000 instructions in a second. This is no proof about the program, and it says so.
 
-The condition behind the bar has parts with `∧` between them, for example:
+The condition `φ` has parts with `∧` between them, for example:
 
 | Part | What it is about |
 | --- | --- |
@@ -401,7 +406,8 @@ The condition behind the bar has parts with `∧` between them, for example:
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
 | `∀ d < g.detectors, g.near[d] = {d, d + 1}`, `g.ends[e] ≠ ∅` | lists of the graph, as sets |
 
-For a graph for which a part is false, nothing is promised, and a warning says so.
+The parts about the graph can stand behind the promises, as `where G(g) ≔ …`. For a graph for which one is false, nothing is promised, and
+a warning says so.
 
 ```python
 model = circuit.detector_error_model(decompose_errors=True)
@@ -410,8 +416,8 @@ here.check()
 print(here)
 ```
 
-- *No answer.* `require` with a false condition, a loop that reaches its limit and a wrong place in an array end the program without
-  an answer. Such a shot counts as wrong, and every method warns if there are any: `no answer for 3,360 of the 10,869 shots that
+- *No answer.* `require` with a false condition, a loop that reaches its limit and a place that an array does not have end the program without
+  an answer. Such a shot counts as a logical error, and every method warns if there are any: `no answer for 3,360 of the 10,869 shots that
   it had to decode`. The tables of `sweep` and `threshold` say it for every point. Then the logical error rate may say more about a limit than about the decoder.
 - *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit, Lean checks that the
   tables are those of the graph that is written in the proof.
@@ -419,8 +425,8 @@ print(here)
 The union-find decoder is in the package as an example, in `written/union_find.decoder`. In a turn all odd clusters grow by the same length,
 until the next edge is full. Only then do full edges join clusters, as in Algorithm 2 of
 [Delfosse and Nickerson](https://arxiv.org/abs/1709.06218). This order matters: if a full edge joined clusters at once, a single error in
-a repetition code of distance 7 could be corrected wrongly. Now [every error below half of the distance](#errors-below-half-of-the-distance)
-is corrected.
+a repetition code of distance 7 could give `c ≠ L(T)`. Now `c = L(T)` for [every error below half of the
+distance](#errors-below-half-of-the-distance).
 
 ### Without a proof
 
@@ -429,10 +435,9 @@ is no record. Then Lean is asked when the decoder is used for the first time, an
 does not accept it, `logical_error_rate` and all other functions raise `Unproved`:
 
 ```text
-Greedy: NOT PROVED. Lean has not checked that the machine code is this program, nor that it keeps its promises (total and
-explains): the proof is written down, but there is no Lean here to check it ('scalerqec lean' says how to get it), and
-there is no record that it was checked. To use it in spite of this, write decoder=Greedy.compile(unproved=True): then every
-result says so
+Greedy: NOT PROVED. Lean has not checked that the machine code is this program, nor any of its promises: the proof is written
+down, but there is no Lean here to check it ('scalerqec lean' says how to get it), and there is no record that it was checked.
+To use it in spite of this, write decoder=Greedy.compile(unproved=True): then every result says so
 ```
 
 There are two ways from here. One is [Lean](#checking-the-proofs-yourself). For `total` and `steps` you need no proof of your own. The other
@@ -447,47 +452,46 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 
 ### Invariants
 
-A decoder can carry the reason why its answers are right. Then Lean proves `explains` or `corrects T | …` for every graph and every syndrome, and
-nothing has to be checked in a shot. `Greedy` has a proof of `explains`: its `invariant` lines, and the ghost `x`.
+A decoder can carry the reason why a promise about `c` is true. Then Lean proves it for every graph and every syndrome, and
+nothing has to be checked in a shot. In `Greedy` these are its `invariant` lines, and the ghost `x`.
 
 - An **invariant** is true before the loop and after each turn. A loop needs one only if it changes what the claim speaks of, and if what
   is known before it does not say enough. Looking for the best edge changes neither `s` nor `out`, so nothing has to be said about it.
 - A **ghost** is only for the proof: no code is made for it, and no other line may read it. The ghost with one bit for each edge is
-  the correction.
-- `T[e]`, with the `T` of `corrects T | …`, is 1 if the edge `e` is one of the errors that have happened. The program cannot read it. If an
-  invariant speaks of `T`, Lean derives `corrects T | …` from what the errors do to the syndrome: `s[v] = ⊕ e ∈ g.near[v], T[e]`. It also
-  proves that there is an answer. For this the program has only loops such as `for d < g.detectors` and `for d ∈ g.ends[e]`, no `while`.
+  the set `C`.
+- `T[e]`, with the `T` of `∀ T, φ: …`, is 1 if the edge `e` is one of the errors that have happened. The program cannot read it. If an
+  invariant speaks of `T`, Lean derives `{ s = ∂T } ↦ { c = L(T) }`, and so also that there is an answer. For this the program has only loops such as `for d < g.detectors` and `for d ∈ g.ends[e]`, no `while`.
 - `old(x)` is the value at the start of the decoder. In the invariant of `for a ∈ g.ends[pick]`, `rest` is what is left of the list.
 - Formulas are about natural numbers. They have `¬ ∧ ∨ →`, `∀ v < n, …`, `∃ v < n, …`, and the sums `Σ e < n, …` and `⊕ e < n, …`, also with
   `e ∈ g.near[v]`. `a << b` is `a·2ᵇ`. A quantifier goes on as far as it can. A sum needs parentheses unless it ends a comparison. There is no `−`.
 
 `print(greedy.derived)` shows the derivation line by line: which rule of Hoare logic each part of the text takes, and from
-which invariants the claim follows. `by H-frame` says that a part changes nothing that matters.
+which invariants the claim follows. Long invariants have names there: `I1[d := 0]` is `I1` with 0 in the place of `d`. `by H-frame` says that
+a part changes nothing that matters.
 
 ## Decoders from outside
 
 A decoder that was written elsewhere gets a specification, too. Nobody proves it, and it needs no flag, because it is checked while the decoder
-runs. The check of `lightest` needs `pip install "scalerqec[search]"`:
+runs. The check of the weight needs `pip install "scalerqec[search]"`:
 
 ```python
 blossom = decoders.outside(
-    "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ explains, lightest, corrects(0) ≔ outside", "pymatching"
+    "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ lightest, corrects(0) ≔ outside", "pymatching"
 )
 print(logical_error_rate(circuit, decoder=blossom))
 print(blossom(circuit.detector_error_model(decompose_errors=True)).review)   # and what the checks can see for this circuit
 ```
 
 The second argument is everything that `decoder=` takes. An answer that breaks a promise is still the answer of this decoder, so the
-logical error rate does not change. It is counted, and the result has a warning such as `BROKE A PROMISE (lightest) for 12 of the 4,096
+logical error rate does not change. It is counted, and the result has a warning with this number: `BROKE A PROMISE (…) for 12 of the 4,096
 shots that it had to decode`.
 
-- `lightest` and `within k dB` are compared with the answer of `matching()`, whose proof does not depend on the other decoder. If the
+- With `weight(C) ≤ weight(T)`, or `lightest`, and with `within k dB`, the answers are compared with the answer of `matching()`, whose proof does not depend on the other decoder. If the
   answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well.
-- `corrects(t)` and `corrects T | …` are tried once for each circuit. If there are more than 50,000 sets of edges, they are not tried, and a
+- `c = L(T)` is tried once for each circuit, for all sets `T` with the condition. If there are more than 50,000, they are not tried, and a
   warning says so.
-- `explains`: an answer has only the observables, not the correction. If an undetected error can flip each observable, as in most
-  codes, then every answer "explains" every possible syndrome. So for decoders from outside this check is cheap but weak, and
-  `lightest` or `within k dB` is the one that says something. If the check says nothing for a circuit, a warning says this.
+- `∃ C, ∂C = s ∧ c = L(C)` alone, or `explains`: one sees only `c`, not `C`. If an undetected error can flip each observable, as in most
+  codes, this is true for every `c`. So for decoders from outside this check is cheap but weak, and one with the weight says something. If the check says nothing for a circuit, a warning says this.
 - `total` and `steps ≤ n` cannot be checked. They need the word `assume`.
 
 `MonteLERcalc` with the processes of sinter does not check promises, and says so.
@@ -514,8 +518,8 @@ takes 90 MB. Lean itself comes from [its own installer](https://lean-lang.org/in
 | `machine` | The proved compiler makes this machine code. |
 | `text_named` | For all others: the text means this program, which has a number for each name. `Meant.lean` says what such a text means. |
 | `source_named` | With its places in memory, this program is the DecoderIR program. Ghosts and invariants change nothing in it, and each check that is left out can never fail. |
-| `explains` | For every graph and every syndrome, an answer of the program is the one of the edges in the ghost, and these flip the detectors that fired. |
-| `corrects_errors` | For every graph with this condition: if just the edges in `T` have happened, there is an answer, and it is what they flip. |
+| `explains` | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }`, for every graph. `C` is the ghost. |
+| `corrects_errors` | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }`, for every graph. |
 
 Lean also prints each text from its tree and compares it, without the comments. So what a person has to read is what a text means (`IR.lean`,
 and `Memory.lean` or `Named.lean` and `Meant.lean`), and what a promise means (`Promises.lean`). The reader of texts and the compiler in

@@ -108,7 +108,7 @@ structure Part where
   body : Steps
   answer : Value
 
-/-- A promise, such as `total` or `assume corrects(2)`.  For `corrects T | …` it has the name `T` and the condition. -/
+/-- A promise, such as `total` or `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`.  This one has the name `corrects`, the name `T` and the condition. -/
 structure Promise where
   assumed : Bool
   name : String
@@ -211,21 +211,33 @@ where of (ghost : Bool) : String := if ghost then "ghost " else ""
 
 def whole (body : Steps) (answer : Value) : String := block (body.texts ++ [s!"return {answer.text}"])
 
-def Promise.text (p : Promise) : String :=
+/-- A promise, where `s` is the name of the syndrome. -/
+def Promise.text (s : String) (p : Promise) : String :=
   (if p.assumed then "assume " else "") ++ match p.name, p.number, p.set with
     | "steps", some n, _ => s!"steps ≤ {n.text}"
-    | "within", some n, _ => s!"within {n.text}"
-    | "corrects", some n, none => s!"corrects({n.text})"
-    | "corrects", some n, some t => s!"corrects {t} | {n.text}"
-    | s, _, _ => s
+    | "corrects", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c = L({t}) }"
+    | "explains", _, _ => some' "}"
+    | "lightest", _, _ => some' s!"{least} }"
+    | "within", some n, _ => some' s!"{least} + {n.text} }"
+    | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++
+        s!"∀ T, ∂T = {s} → weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) }"
+    | name, _, _ => name
+where
+  some' (rest : String) : String := s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C, ∂C = {s} ∧ c = L(C) {rest}"
+  least : String := s!"∧ ∀ T, ∂T = {s} → weight(C) ≤ weight(T)"
+
+/-- The first line of a decoder with its promises.  Each has a line of its own if they do not fit. -/
+def specified (head : String) (promises : List String) : String :=
+  let line := ", ".intercalate promises
+  if promises.isEmpty then head else if (head ++ line).length < 95 then s!"{head} ⊨ {line}"
+  else s!"{head}\n    ⊨ " ++ ",\n      ".intercalate promises
 
 def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.parameters}) ≔ {whole p.body p.answer}"
 
 /-- The whole text. -/
 def Decoder.text (d : Decoder) : String :=
   let head := s!"decoder {d.name} ({d.graph} : Graph{if d.pairs then "₂" else ""}, {d.detected} : Syndrome)"
-  let promises := ", ".intercalate (d.promises.map (·.text))
-  let spec := if promises.isEmpty then head else if (head ++ promises).length < 95 then s!"{head} ⊨ {promises}" else s!"{head}\n    ⊨ {promises}"
+  let spec := specified head (d.promises.map (·.text d.detected))
   "\n\n".intercalate (d.parts.map (·.text) ++ [s!"{spec} ≔ {whole d.body d.answer}"])
 
 /-! ## What it means -/
@@ -338,7 +350,7 @@ def property (what : String) : Option Size := match what with
   | "edges" => some .edges | "detectors" => some .detectors | "observables" => some .observables
   | _ => none
 
-/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof and for `corrects`. -/
+/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof and for the promises. -/
 def Value.got (names : Names) : Value → M Got
   | .number n => return { exp := .num n, truth := n < 2, size := some (.num n) }
   | .name x => do
@@ -509,7 +521,7 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
   let answer ← p.answer.got all
   return (first ++ body, answer)
 
-/-! ## The condition after `corrects T |` -/
+/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` -/
 
 /-- The same numbers are in both lists.  A condition compares lists as sets. -/
 def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
@@ -560,8 +572,8 @@ def Value.holds (names : List (String × Nat)) : Value → Prop
 
 end
 
-/-- The sets of edges that a decoder corrects if it keeps its promise number `k`, counted from 0, which is `corrects T | …`.  For any other
-promise these are all sets. -/
+/-- The sets `T` of edges for which a decoder returns `L(T)` if it keeps its promise number `k`, counted from 0: those with its condition.  For
+any other promise these are all sets. -/
 def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop := match d.promises[k]? with
   | some ⟨false, "corrects", some c, some t⟩ => c.holds B d.graph t x []
   | _ => True

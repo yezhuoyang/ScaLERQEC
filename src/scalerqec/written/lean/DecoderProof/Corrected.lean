@@ -1,13 +1,13 @@
 import DecoderProof.Settled
 import DecoderProof.Meant
 /-!
-# `corrects`, derived on the program
+# `{ s = ∂T } ↦ { c = L(T) }`, derived on the program
 
 The set `T` of the errors that have happened is no part of the state: no program can read it.  A formula can, as `T[i]`, and so an invariant can
 say what a variable has to do with the errors.  A derivation starts from what is known about the syndrome, that detector `v` fires if an odd
 number of the errors at it have happened, and ends with the answer: it is what the errors flip.
 
-`corrected` makes `corrects T | …` for the program that runs out of such a derivation, once for all graphs, and `derived` proves what is left of one.
+`corrected` makes `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` for the program that runs out of such a derivation, once for all graphs, and `derived` proves what is left of one.
 -/
 namespace DecoderProof.IR.Named
 
@@ -17,7 +17,7 @@ abbrev happened : Nat := 4294967296
 /-- `T[i]`: 1 if the edge `i` is one of the errors that have happened. -/
 def Term.did (i : Term) : Term := .xorTo happened i (.add i (.num 1)) (.old (.bit happened (.var happened)))
 
-/-- What `old` speaks of in a derivation of `corrects`: the start of the program, and the errors. -/
+/-- What `old` speaks of in a derivation of `c = L(T)`: the start of the program, and the errors. -/
 def given (s : Nat) (x : Choice) (turns : Nat) : State :=
   { start s turns with bit := fun a i => if a = happened then x i else (start s turns).bit a i }
 
@@ -321,7 +321,7 @@ theorem found {B : Board} [good : B.Good] {T : Choice} {s : Nat → Bool} (few :
 
 /-! ## From a derivation to the promise -/
 
-/-- **A derivation for the text of a decoder, once for all graphs, proves `corrects` for the program that runs.** -/
+/-- **A derivation for the text of a decoder, once for all graphs, proves `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` for the program that runs.** -/
 theorem corrected {M : Plan} {P : Proof} {p : Stmt} (c : Compiles M P.cmd 0 p) (framed : P.framed (some [.var 0]) = true)
     (whole : P.whole = true) {A : Board → Choice → Prop} {needed : Board → Nat}
     (h : ∀ (B : Board) [B.Good] (x : Choice) (turns : Nat), A B x → needed B ≤ turns → turns < size →
@@ -398,7 +398,7 @@ namespace Under
 attribute [scoped congr] xorAll_in
 end Under
 
-/-- **What is left of a derivation of `corrects`**: `turns` makes one goal for each formula, sums get their next term, words do not overflow, and
+/-- **What is left of a derivation of `c = L(T)`**: `turns` makes one goal for each formula, sums get their next term, words do not overflow, and
 `grind` does the rest.  `few` says something of the errors, `fits` of the graph, and `left` that enough turns are left. -/
 macro "derived " P:ident B:ident T:ident few:ident fits:ident left:ident : tactic => `(tactic| (
   have syndrome := Board.Good.syndrome (B := $B) inferInstance $T

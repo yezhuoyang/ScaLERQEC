@@ -258,7 +258,7 @@ theorem enough {x : Choice} (few : Few B x) {turn first : Nat} (one : 0 < turn) 
     have : n * turn ≤ n * 300 := Nat.mul_le_mul_left _ short
     omega
 
-/-- **`union_find ⊨ corrects T | 2·weight(T) < g.distance`**, for every graph for matching, and for the instructions that run: they have an
+/-- **`UnionFind ⊨ ∀ T, 2·weight(T) < g.distance: { s = ∂T } ↦ { c = L(T) }`**, for every graph for matching, and for the instructions that run: they have an
 answer, and it is what the errors `T` flip. -/
 theorem corrects {M : Plan} {p : Stmt} (c : Compiles M cmd 0 p) {turn first : Nat} (one : 0 < turn) (short : turn ≤ 300) (start : first ≤ 29700)
     (sound : (tabled M B (limit loops (some steps) turn first B) p).sound = true)
