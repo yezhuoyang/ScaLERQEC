@@ -12,7 +12,7 @@ and `c` is.  The rules have the names of `LogicalQ/Risk.lean`; here all numbers 
 | H-sum | the probability of a set of errors is its expected value, a number that the kernel can bound |
 | H-promise | `{s = ∂T} D {not B}` for all `T` in `A`, triples about the program of the decoder: then `B` is at most as likely as `T` not in `A` |
 | H-differ | `{s = ∂T} D {B}` for all `T` in `A`: then `B` is at least as likely as `T` in `A` |
-| H-twins | two sets of errors with the same syndrome, and `B` holds for one of them whatever the answer is: a lower end for every decoder |
+| H-twins | sets of errors with the same syndrome, and whatever the answer is, `B` holds for all of them but one: a lower end for every decoder |
 | H-union | the probability of `A ∨ B` is at most the sum |
 | H-minus | what `A` has without `B` is missing in `A ∧ B` |
 | H-weaken | larger events, larger numbers |
@@ -66,8 +66,16 @@ def Twin (B : X.Event) (T S : X.Error) : Prop := X.seen T = X.seen S ∧ ∀ c, 
 theorem twin_of {T S : X.Error} (same : X.seen T = X.seen S) (other : X.flips T ≠ X.flips S) : X.Twin X.noneOrOther T S :=
   ⟨same, fun c => Classical.byCases (fun e : c = some (X.flips T) => .inr fun e' => other (Option.some.inj (e.symm.trans e'))) .inl⟩
 
-/-- **Shares.**  Every pair of errors gets a share, and `sum Φ` is the sum over all pairs of `share(T, S) · Φ(T, S)`: it is additive, it is monotone,
-and it sees no other pairs than those with `Twin`.  No error gives away more than its own probability, for the expected value of any `f`. -/
+/-- **Groups of twins with weights.**  A group is a list of errors of which each two are twins.  Every group has a weight, and `sum Φ` is the sum over all
+groups of `weight(Y) · Φ(Y)`: it is additive, it is monotone, and it sees no other lists than groups.  No error gives away more than its own
+probability, for the expected value of any `f`. -/
+structure Groups (Twin : X.Error → X.Error → Prop) where
+  sum : (List X.Error → Rat) → Rat
+  add : ∀ Φ Ψ : List X.Error → Rat, sum (fun Y => Φ Y + Ψ Y) = sum Φ + sum Ψ
+  mono : ∀ {Φ Ψ : List X.Error → Rat}, (∀ Y, Y.Pairwise Twin → Φ Y ≤ Ψ Y) → sum Φ ≤ sum Ψ
+  own : ∀ f : X.Error → Rat, (∀ T, 0 ≤ f T) → sum (fun Y => rsum Y f) ≤ X.E f
+
+/-- **Shares**: all groups are pairs, and `sum Φ` is the sum over all pairs of `share(T, S) · Φ(T, S)`. -/
 structure Shares (Twin : X.Error → X.Error → Prop) where
   sum : (X.Error → X.Error → Rat) → Rat
   add : ∀ Φ Ψ : X.Error → X.Error → Rat, sum (fun T S => Φ T S + Ψ T S) = sum Φ + sum Ψ
@@ -75,6 +83,22 @@ structure Shares (Twin : X.Error → X.Error → Prop) where
   own : ∀ f : X.Error → Rat, (∀ T, 0 ≤ f T) → sum (fun T S => f T + f S) ≤ X.E f
 
 variable {X}
+
+/-- Pairs are groups. -/
+def Shares.groups {Twin : X.Error → X.Error → Prop} (share : X.Shares Twin) : X.Groups Twin where
+  sum Φ := share.sum fun T S => Φ [T, S]
+  add _ _ := share.add _ _
+  mono le := share.mono fun T S twin => le _ (List.pairwise_pair.2 twin)
+  own f pos := Rat.le_trans (share.mono fun T S _ => by simp only [rsum_cons, rsum_nil]; grind) (share.own f pos)
+
+/-- Groups as a list: group number `i` is `Y i` and has the weight `w i`. -/
+def Groups.ofList {ι : Type} {Twin : X.Error → X.Error → Prop} (l : List ι) (w : ι → Rat) (Y : ι → List X.Error) (pos : ∀ i ∈ l, 0 ≤ w i)
+    (twin : ∀ i ∈ l, (Y i).Pairwise Twin) (own : ∀ f : X.Error → Rat, (∀ T, 0 ≤ f T) → rsum l (fun i => w i * rsum (Y i) f) ≤ X.E f) :
+    X.Groups Twin where
+  sum Φ := rsum l fun i => w i * Φ (Y i)
+  add Φ Ψ := by rw [← rsum_add]; exact rsum_congr fun i _ => Rat.mul_add _ _ _
+  mono le := rsum_le fun i hi => Rat.mul_le_mul_of_nonneg_left (le _ (twin i hi)) (pos i hi)
+  own := own
 
 /-- Shares as a list: pair number `i` is `(T i, S i)` and has the share `w i`. -/
 def Shares.ofList {ι : Type} {Twin : X.Error → X.Error → Prop} (l : List ι) (w : ι → Rat) (T S : ι → X.Error) (pos : ∀ i ∈ l, 0 ≤ w i)
@@ -98,6 +122,27 @@ theorem prob_or (A B : X.Error → Prop) : X.ℙ (fun T => A T ∨ B T) ≤ X.�
   · by_cases b : B T
     · rw [ind_true b, ind_true (Or.inr b)]; grind
     · rw [ind_false (fun h => h.elim a b)]; grind
+
+/-- Whatever the decoder is, `B` holds for all errors of a group but one. -/
+theorem group_le {B : X.Event} (D : Nat → Option Nat) {Y : List X.Error} (twins : Y.Pairwise (X.Twin B)) :
+    (Y.length : Rat) - 1 ≤ rsum Y fun T => ind (B T (D (X.seen T))) := by
+  induction Y with
+  | nil => show ((0 : Nat) : Rat) - 1 ≤ 0; grind
+  | cons T Y ih =>
+    obtain ⟨here, rest⟩ := List.pairwise_cons.1 twins
+    have ih := ih rest
+    rw [List.length_cons, rsum_cons, Rat.natCast_add]
+    by_cases b : B T (D (X.seen T))
+    · rw [ind_true b]; grind
+    · -- then it holds for all others
+      have all : ∀ Z : List X.Error, (∀ S ∈ Z, X.Twin B T S) → (rsum Z fun S => ind (B S (D (X.seen S)))) = Z.length := by
+        intro Z here
+        induction Z with
+        | nil => rfl
+        | cons S Z more =>
+          obtain ⟨⟨same, one⟩, here⟩ := List.forall_mem_cons.1 here
+          rw [rsum_cons, more here, ind_true (same ▸ (one _).resolve_left b), List.length_cons, Rat.natCast_add]; grind
+      rw [all Y here, ind_false b]; grind
 
 /-- `A` with and without `B`. -/
 theorem prob_split (A B : X.Error → Prop) : X.ℙ A = X.ℙ (fun T => A T ∧ B T) + X.ℙ fun T => A T ∧ ¬ B T := by
@@ -153,8 +198,8 @@ inductive Derives (D : Nat → Option Nat) : (X : Experiment) → X.Event → Si
   /-- H-differ -/
   | differ {X : Experiment} {W : Type} {C : IR.Decoder W} {words : Nat → W} (is : Computes C words D) {A : X.Error → Prop} {B : X.Event} {q : Rat} :
       (∀ T, A T → Answer C (words (X.seen T)) (X.seen T) fun c => B T c) → Derives D X (fun T _ => A T) .ge q → Derives D X B .ge q
-  /-- H-twins: pairs of errors with a share of the probability.  No error gives away more than its own. -/
-  | twins {X : Experiment} {B : X.Event} (share : X.Shares (X.Twin B)) : Derives D X B .ge (share.sum fun _ _ => 1)
+  /-- H-twins: groups of errors with weights.  No error gives away more than its own probability.  For pairs see `Derives.pairs`. -/
+  | twins {X : Experiment} {B : X.Event} (groups : X.Groups (X.Twin B)) : Derives D X B .ge (groups.sum fun Y => Y.length - 1)
   /-- H-union -/
   | union {X : Experiment} {A B : X.Event} {a b : Rat} : Derives D X A .le a → Derives D X B .le b → Derives D X (fun T c => A T c ∨ B T c) .le (a + b)
   /-- H-minus -/
@@ -193,16 +238,7 @@ theorem Derives.sound {D : Nat → Option Nat} {X : Experiment} {B : X.Event} {s
   | sum A => exact rfl
   | promise is triple _ ih => exact Rat.le_trans (Experiment.prob_mono fun T b a => (triple T a).is is b) ih
   | differ is triple _ ih => exact Rat.le_trans ih (Experiment.prob_mono fun T a => (triple T a).is is)
-  | @twins X B share =>
-    refine Rat.le_trans (share.mono (Ψ := fun T S => ind (B T (D (X.seen T))) + ind (B S (D (X.seen S)))) fun T S twin => ?_)
-      (share.own (fun T => ind (B T (D (X.seen T)))) fun _ => ind_nonneg _)
-    -- the event holds for one of two twins
-    obtain ⟨same, one⟩ := twin
-    have t₀ := ind_nonneg (B T (D (X.seen T)))
-    have s₀ := ind_nonneg (B S (D (X.seen S)))
-    rcases one (D (X.seen T)) with b | b
-    · rw [ind_true b]; grind
-    · rw [same] at b; rw [ind_true b]; grind
+  | twins groups => exact Rat.le_trans (groups.mono fun Y twins => Experiment.group_le D twins) (groups.own _ fun _ => ind_nonneg _)
   | union _ _ iha ihb => exact Rat.le_trans (Experiment.prob_or _ _) (Rat.le_trans (Rat.add_le_add_right.2 iha) (Rat.add_le_add_left.2 ihb))
   | @minus X A B a q _ _ iha ihb =>
     have split := Experiment.prob_split (fun T => A T (D (X.seen T))) fun T => B T (D (X.seen T))
@@ -225,5 +261,13 @@ theorem Derives.sound {D : Nat → Option Nat} {X : Experiment} {B : X.Event} {s
     have : X.risk D (fun T c => B (X.seen T) (X.flips T) c) = Y.risk D fun T c => B (Y.seen T) (Y.flips T) c :=
       same fun s l => ind (B s l (D s))
     exact this ▸ ih
+
+/-- H-twins for pairs. -/
+theorem Derives.pairs {D : Nat → Option Nat} {X : Experiment} {B : X.Event} (share : X.Shares (X.Twin B)) :
+    Derives D X B .ge (share.sum fun _ _ => 1) := by
+  refine .lower (by simp) (fun _ _ => id) (.twins share.groups) (share.mono fun T S _ => ?_)
+  show (1 : Rat) ≤ ((2 : Nat) : Rat) - 1
+  have : ((2 : Nat) : Rat) = 2 := rfl
+  grind
 
 end LerProof
