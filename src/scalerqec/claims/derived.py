@@ -19,12 +19,13 @@ from ..logicalq._algebra import Word
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
-from .assertion import COMPARED
+from .assertion import COMPARED, comparisons
 from .ends import Polynomial, nonnegative, plus, polynomial, power, times
-from .rates import Experiment, NoRule, letters
+from .rates import Experiment, NoRule, letters, short
 from .syntax import filled
 
 ONE = Number(1)
+TWIN = "T'"
 SIGNS = {"=": "eq", "≤": "le", "≥": "ge"}
 MANY = 4096
 """So many cases are too many for the search for twins in Lean."""
@@ -203,7 +204,7 @@ class Derivation:
         low = wanted.get("≥", wanted.get("="))
         self.high = self._above(high, "=" in wanted) if high is not None else None
         self.low = self._under(low, "=" in wanted) if low is not None else None
-        if (value := wanted.get("=")) is not None:
+        if (value := wanted.get("=")) is not None and self.high and self.low:
             a, b = (self.rates[i] for i in self._both)
             proof = "H_both " + " ".join(
                 f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)" for x in (a, b)
@@ -211,7 +212,7 @@ class Derivation:
             self.high = self.add(
                 f"(.bound false .eq {self.rate(value)})",
                 f"ℙ[E] = {value}",
-                f"{proof} line{self.high} line{self.low}",
+                f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
             self.low = None
 
@@ -243,12 +244,29 @@ class Derivation:
         """The event without short names, as Lean prints it."""
         return written(self.of.tree.whole, self.of.after)
 
-    @property
-    def apart(self) -> str:
-        """What twins differ in."""
+    def apart(self, twin: str) -> str:
+        """What T and its twin differ in."""
         e, every = self.of, range(1 << len(self.of.parts))
         full = all(e.happens(a, c) == (a != c) for a in every for c in every)
-        return "L(T') ≠ L(T)" if full else "for each c, E with T or with T'"
+        return f"L({twin}) ≠ L(T)" if full else f"for each c, E with T or with {twin}"
+
+    def _over(
+        self, every: bool, sign: str, line: int, many: str, found: Expression, proof: str
+    ) -> int:
+        """``ℙ[E] ≤ ℙ[ |T| > 1 ] = …``, where `line` says the last part."""
+        which = (
+            self.lines[line - 1].fact.removeprefix("(.sum ").removesuffix(f" {self.rate(found)})")
+        )
+        front = "for every decoder: " if every else ""
+        return self.add(
+            f"(.over {str(every).lower()} .{SIGNS[sign]} {which} {self.rate(found)})",
+            f"{front}ℙ[E] {sign} ℙ[ |T| {many} ] = {found}",
+            proof,
+        )
+
+    def used(self, line: int) -> str:
+        """How a rule uses a line about ``ℙ[E]``."""
+        return f"line{line}.1" if self.lines[line - 1].fact.startswith("(.over") else f"line{line}"
 
     def _sum(self, many: str, k: int) -> int:
         """``ℙ[ |T| > k ] = …`` or ``ℙ[ |T| = k ] = …``"""
@@ -282,11 +300,8 @@ class Derivation:
         )
         found = more(e, t)
         line = self._sum(">", t)
-        got = self.add(
-            f"(.bound false .le {self.rate(found)})",
-            f"ℙ[E] ≤ {found}",
-            f"H_promise (by decide) line1 line{promised} line{line}",
-        )
+        proof = f"H_promise (by decide) line1 line{promised} line{line}"
+        got = self._over(False, "≤", line, f"> {t}", found, proof)
         return self._weaker(found, wanted, got, both, 1)
 
     def _weaker(
@@ -318,13 +333,15 @@ class Derivation:
         return self.add(
             f"(.bound {every} .{SIGNS[how]} {self.rate(wanted)})",
             f"{front}ℙ[E] {how} {wanted}",
-            f"{rule} ({proof}) line{line}",
+            f"{rule} ({proof}) {self.used(line)}",
         )
 
     def _under(self, wanted: Expression, both: bool) -> int:
         """``ℙ[E] ≥ …``, for every decoder."""
+        e = self.of
         why = NoRule(
-            "no two errors have the same syndrome and another effect, so there is no lower end"
+            f"H-twins found no lower end for {e.parameter} ≤ {self.most}: it needs errors with the same ∂T and another L(T), of which those with "
+            "fewer places are more likely"
         )
         for search in (self._halves, self._groups):
             before = len(self.lines)
@@ -349,21 +366,15 @@ class Derivation:
         n = e.errors.count
         same = self.add(
             f"(.opposite {of})",
-            f"A ≔ errors at all {n} places, T' ≔ T ⊕ A: ∂T' = ∂T, {self.apart}",
+            f"A ≔ {e.together}; for every T: ∂(T·A) = ∂T, {self.apart('T·A')}, |T·A| = {n} − |T|",
             f"H_opposite (l := {[x for (x,) in e.errors.flips]}) rfl (by decide) (by decide)",
         )
         t = n // 2
         line, found = self._sum(">", t), more(e, t)
         p = f"V.number {quoted(e.parameter)}"
         small = f"(by simpa [found] using h0) (by simp only [found]; norm_num; linarith [h0, h1, (rfl : {p} = {p})])"
-        yield (
-            self.add(
-                f"(.bound true .ge {self.rate(found)})",
-                f"for every decoder: ℙ[E] ≥ {found}",
-                f"H_twins {small} rfl line1 line{same} line{line}",
-            ),
-            found,
-        )
+        proof = f"H_twins {small} rfl line1 line{same} line{line}"
+        yield self._over(True, "≥", line, f"> {t}", found, proof), found
 
     def _pairs(self) -> Groups | None:
         """The lightest cases that no decoder can tell from lighter ones."""
@@ -404,19 +415,15 @@ class Derivation:
             return
         same = self.add(
             f"(.groups {of.few} {of.more} {of.most})",
-            f"∀ T, |T| = {of.more}: ∃ T', |T'| = {of.few}, ∂T' = ∂T, {self.apart}; at most {of.most} such T have the same ∂T",
+            f"∀ T, |T| = {of.more}: ∃ T', |T'| = {of.few}, ∂T' = ∂T, {self.apart(TWIN)}; at most {of.most} such T have the same ∂T",
             "H_groups (by decide +kernel) (by decide)",
         )
         line, found = self._sum("=", of.more), exactly(e, of.more)
         small = "(by simp only [found]; positivity) (by simp only [found]; push_cast; linarith)"
-        yield (
-            self.add(
-                f"(.bound true .ge {self.rate(found)})",
-                f"for every decoder: ℙ[E] ≥ {found}",
-                f"H_twins_groups (by decide) (by decide) {small} ({less}) line1 line{same} line{line}",
-            ),
-            found,
+        proof = (
+            f"H_twins_groups (by decide) (by decide) {small} ({less}) line1 line{same} line{line}"
         )
+        yield self._over(True, "≥", line, f"= {of.more}", found, proof), found
 
 
 # The text that Lean has accepted, read back
@@ -431,12 +438,14 @@ class Step:
         rule: The rule that proves it.
         uses: The numbers of the lines that the rule uses.
         computed: Whether the kernel has computed it, with the circuit and the table of errors.
+        why: A few words about the rule, or "".
     """
 
     text: str
     rule: str
     uses: tuple[int, ...]
     computed: bool
+    why: str = ""
 
 
 @dataclass(frozen=True)
@@ -458,6 +467,10 @@ _RULES = {
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
 _COMPUTED = ("flow", "opposite", "groups")
+_WHY = {
+    "twins": "the smaller one of ℙ[T] and ℙ[T·A]",
+    "twins_groups": "for each ∂T, together at most ℙ[T']",
+}
 
 
 def read_back(text: str) -> Read:
@@ -475,7 +488,8 @@ def read_back(text: str) -> Read:
         rule = re.match(r"\s*H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V h0 h1\)", proof)))
-        lines.append(Step(x, f"H-{_RULES.get(rule[1], rule[1])}", uses, rule[1] in _COMPUTED))
+        name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
+        lines.append(Step(x, f"H-{name}", uses, rule[1] in _COMPUTED, why))
     last = text[text.rindex("  assertion.holds found") :]
     ends = tuple(map(int, re.findall(r"line(\d+) V b", last)))
     return Read(tuple(assertion), tuple(about), tuple(lines), ends)
@@ -530,16 +544,51 @@ def _event(e: Expression, first: int = 0) -> str:
     return of(e)
 
 
+def _bare(e: Expression) -> Expression | None:
+    """An operator without its signs. None if it is only a sign."""
+    if isinstance(e, Unary):
+        return _bare(e.of)
+    if isinstance(e, Binary) and e.sign == "·":
+        parts = [x for x in map(_bare, e.parts) if x is not None]
+        flat = [y for x in parts for y in (x.parts if isinstance(x, Binary) else (x,))]
+        return Binary("·", tuple(flat)) if len(flat) > 1 else flat[0] if flat else None
+    return None if isinstance(e, (Number, Binary)) else e
+
+
+def _changes(d: Derivation) -> list[str]:
+    """What T has to change, so that a bit of L(T) is 1."""
+    found = []
+    for e in comparisons(d.event):
+        if any(map(d.of._operator, e.parts)):
+            found.append(f"the sign of {_bare(Binary('·', e.parts)) or 1}")
+        else:
+            found.append(f"whether {Binary('=', e.parts)}")
+    return found
+
+
 def about(d: Derivation) -> list[str]:
-    """What E, T and g are."""
-    e = d.of.errors
-    over = "" if e.parts == 1 else f"/{e.parts}"
-    rate = f"probability {d.of.parameter}{over}"
-    what = f"one with {rate}" if e.errors == 1 else f"at most one of {e.errors}, each with {rate}"
+    """What E, T, |T|, ∂T, L(T) and g are."""
+    e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
+    rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
+    if d.of.kinds is None:
+        what = f"at each of {e.count} places at most one of {e.errors}, {rate}, independent at different places"
+    else:
+        kinds, qubits = d.of.kinds
+        names = [*map(d.of.qubit, qubits)]
+        if len(kinds) == 1:
+            what = f"out of {short(', ', [f'{kinds[0]}({q})' for q in names])}, {rate}, independent"
+        else:
+            what = f"at most one of {', '.join(kinds)} on each of {short(', ', names)}, {rate}, independent on different qubits"
     return [
         f"E ≔ {d.event}",
-        f"T ≔ the errors: at each of {e.count} places {what}",
-        f"g ≔ the graph of these errors: a vertex for each bit of {d.of.reads[0]}, an edge for each error that flips something",
+        f"T ≔ the errors that happen, {what}",
+        "|T| ≔ the number of errors in T",
+        f"∂T ≔ the bits of {bits} that T flips",
+        *(
+            f"L(T){f'[{i}]' * (len(changes) > 1)} ≔ 1 if T changes {x}, otherwise 0"
+            for i, x in enumerate(changes)
+        ),
+        f"g ≔ the graph of these errors: a vertex for each bit of {bits}, an edge for each error that flips something",
     ]
 
 
@@ -568,6 +617,11 @@ def says(d: Derivation) -> list[str]:
 
 
 _NAMES = re.compile(r"^set_option .*\n|^import .*\n", re.MULTILINE)
+
+
+def _last(d: Derivation, line: int) -> str:
+    """A line for the values of the parameters in the range."""
+    return f"({d.used(line).replace(f'line{line}', f'(line{line} V b.1 b.2)')})"
 
 
 def lean(d: Derivation) -> str:
@@ -682,13 +736,8 @@ def lean(d: Derivation) -> str:
             f"theorem line{i} (V : Values) {small} : fact{i}.Holds assertion found V :=\n    {proof}",
             "",
         ]
-    if d.low is None:
-        last = [f"line{d.high} V b.1 b.2"]
-    else:
-        last = [
-            f"H_every (line{d.low} V b.1 b.2)",
-            *([f"line{d.high} V b.1 b.2"] if d.high else []),
-        ]
+    last = [f"H_every {_last(d, d.low)}"] if d.low else []
+    last += [_last(d, d.high)] if d.high else []
     members = (
         "".join(f"List.forall_mem_cons.2 ⟨{x}, " for x in last)
         + "List.forall_mem_nil _"

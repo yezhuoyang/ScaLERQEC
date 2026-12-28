@@ -15,7 +15,8 @@ from itertools import product
 import numpy as np
 import stim
 
-from ..language.expressions import Apply, Binary, Expression, Unary
+from ..language.expressions import Apply, Binary, Expression, Index, Name, Number, Unary
+from ..language.shown import listed, many
 from ..language.source import LanguageError
 from ..logicalq import Noise
 from ..logicalq import Program as Specified
@@ -34,7 +35,7 @@ from ..logicalq._meaning import (
     placed,
 )
 from ..logicalq._noise_on import Line, NoisyCircuit
-from ..logicalq._noise_outcomes import Outcomes
+from ..logicalq._noise_outcomes import Fault, Outcomes
 from .assertion import Assertion, comparisons
 from .ends import Places, places
 
@@ -73,6 +74,19 @@ class _Flips(Outcomes):
     def _lines(lines: list[Line]) -> Iterator[tuple[Line, list[str]]]:
         for line in lines:
             yield line, []
+
+
+def parts_of(e: object) -> Iterator[object]:
+    """An expression and all expressions in it, but not the name in ``c[0]``."""
+    yield e
+    inside = e.parts if isinstance(e, Binary) else (e.of,) if isinstance(e, Unary) else ()
+    for part in e.arguments if isinstance(e, Apply) else inside:
+        yield from parts_of(part)
+
+
+def short(comma: str, names: list[str]) -> str:
+    """``a, b, c``, and ``a, …, e`` if there are more than three."""
+    return comma.join(names if len(names) <= 3 else [names[0], "…", names[-1]])
 
 
 def letters(word: Word) -> list[tuple[int, str]]:
@@ -125,7 +139,7 @@ class Experiment:
         ):
             if len(has) != len(names):
                 raise LanguageError(
-                    f"{head} {what} {len(has)} things, {', '.join(has)}, and here are {len(names)} names",
+                    f"{head} {what} {listed(has)}, and here {'is' if len(names) == 1 else 'are'} {many(len(names), 'name')}",
                     tree.program.place,
                 )
         goes_in = dict(zip(named, goes_in.values()))
@@ -161,6 +175,7 @@ class Experiment:
             )
         self.detectors = got
         self.answers = len([*comparisons(tree.whole)])
+        self._bits()
 
         def known(first: int) -> dict[str, Value]:
             return {name: Bits((Sum(1 << first + i),)) for i, name in enumerate(self.bits)}
@@ -174,6 +189,27 @@ class Experiment:
             **known(self.size),
             tree.answer: answer,
         }
+
+    def _bits(self) -> None:
+        """Whether the event uses each bit of the answer once, in their order.
+
+        Raises:
+            NoRule: If not.
+        """
+        c, found = self.tree.answer, []
+        for e in comparisons(self.tree.whole):
+            of = [
+                x for x in parts_of(e) if x == Name(c) or isinstance(x, Index) and x.of == Name(c)
+            ]
+            found.append([str(x) for x in of])
+        want = [f"{c}[{i}]" for i in range(self.answers)]
+        if found != [[x] for x in want] and found != [[c]]:
+            how = (
+                f"{c}, because there is one comparison"
+                if len(want) == 1
+                else f"{listed(want)}, one after the other"
+            )
+            raise NoRule(f"{c} has one bit for each comparison in the event: write {how}")
 
     def _circuit(self) -> None:
         made = self.made
@@ -274,7 +310,7 @@ class Experiment:
                 raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
             if of.word.qubits and (of.word.x, of.word.z) not in starts:
                 raise NoRule(
-                    f"nothing says at the beginning what the value of {self._shown(of.word)} is, and the event asks for it at the end"
+                    f"the event has {e}, and nothing says what the value of this operator is at the beginning"
                 )
             inputs = [i for i in range(len(self.bits)) if of.sum >> self.size + i & 1]
             if missing := next((self.bits[i] for i in inputs if i not in self.values), None):
@@ -284,10 +320,7 @@ class Experiment:
                 self.operators.append(of.word)
             results = (*(first + i for i in bits(of.sum & own)), *(self.values[i] for i in inputs))
             self.parts.append(Part(at, results, tuple(bits(of.sum >> self.size + len(self.bits)))))
-        if [p.answer for p in self.parts] != [(i,) for i in range(len(self.parts))]:
-            c = self.tree.answer
-            want = f"{c}" if len(self.parts) == 1 else f"{c}[0], {c}[1], …"
-            raise NoRule(f"the comparisons in an event have to use {want}, one after the other")
+        assert [p.answer for p in self.parts] == [(i,) for i in range(len(self.parts))]
 
     # The errors
 
@@ -380,12 +413,57 @@ class Experiment:
 
     def names(self, choice: tuple[int, ...]) -> str:
         """The errors of a case, such as ``X(q[0])·X(q[2])``."""
-        found = []
-        for i, row in zip(choice, self._faults, strict=True):
-            if i:
-                qubits = [self.made.qubits[int(q)] for q in row.place.split()[1:]]
-                found.append(f"{row.words[i - 1]}({', '.join(qubits)})")
-        return "·".join(found)
+        rows = zip(choice, self._faults, strict=True)
+        return "·".join(self._error(row, i - 1) for i, row in rows if i)
+
+    def _error(self, row: Fault, i: int) -> str:
+        qubits = [self.qubit(int(q)) for q in row.place.split()[1:]]
+        return f"{row.words[i]}({', '.join(qubits)})" if row.words else f"error {i} of {row.place}"
+
+    def qubit(self, q: int) -> str:
+        """The name of a qubit, such as ``q[0]``."""
+        for name, value in self.before.items():
+            if isinstance(value, Qubits) and q in value:
+                return name if len(value) == 1 else f"{name}[{value.index(q)}]"
+        raise LookupError(q)
+
+    @cached_property
+    def kinds(self) -> tuple[tuple[str, ...], tuple[int, ...]] | None:
+        """If at every place one of the same errors on one qubit can happen: these errors, and the qubits."""
+        assert self.errors.count == len(self._faults)
+        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
+        words = {row.words for row in self._faults}
+        if len(words) > 1 or () in words or any(len(p) > 1 for p in places):
+            return None
+        return words.pop(), tuple(q for (q,) in places)
+
+    @cached_property
+    def together(self) -> str:
+        """The errors at all places together, and the logical operator that this is: ``X(q[0])·X(q[1])·X(q[2]) = X̄(q)``."""
+        if self.kinds is None or len(self.kinds[0]) > 1:
+            return "the errors at all places"
+        (letter,), qubits = self.kinds
+        every = reduce(
+            Word.__mul__,
+            (
+                Word(int(letter == "Y"), (letter in "XY") << q, (letter in "YZ") << q)
+                for q in qubits
+            ),
+        )
+        same = ""
+        for name, value in self.before.items():
+            if isinstance(value, Block):
+                numbers = range(len(value.code.X))
+                heads = [
+                    Name(bar) if len(numbers) == 1 else Index(Name(bar), Number(i))
+                    for i in numbers
+                    for bar in ("X̄", "Ȳ", "Z̄")
+                ]
+                for operator in (Apply(head, (Name(name),)) for head in heads):
+                    word = every * pauli(operator, self.before)[0]
+                    if not same and not word.qubits and not minus(word):
+                        same = f" = {operator}"
+        return short("·", [f"{letter}({self.qubit(q)})" for q in qubits]) + same
 
     def answered(self, decoder: object) -> list[int | None]:
         """The answers of a decoder for all syndromes."""

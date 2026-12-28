@@ -14,18 +14,21 @@ decoder: it is no proof, and nothing in the proof uses it.
 from __future__ import annotations
 
 import re
+import textwrap
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
 from typing import Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
+from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.shown import Shown, Text, listed
-from ..language.source import LanguageError
+from ..language.source import LanguageError, Place, PythonPlace
 from ..logicalq import Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -45,7 +48,7 @@ SYNDROMES = 16
 """So many bits a decoder can get, so that it is run for all their values."""
 WIDTH = 78
 """The rule of a line stands beside it, if the line is not longer."""
-_BLOCK = re.compile(r"^[ \t]*(?=(?:code|def|noise|decoder|theorem)\b)", re.MULTILINE)
+_BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
 _MARKS = {Fraction(1, 1000), Fraction(1, 100), Fraction(1, 10)}
 
 
@@ -113,9 +116,13 @@ class TheoremProof(Proved):
     def _found(self) -> Derivation | str:
         """The derivation, or why there is none."""
         try:
-            return Derivation(self.of.experiment, self.of.built)
-        except NoRule as error:
+            found = Derivation(self.of.experiment, self.of.built)
+            self._text = lean(found)
+            return found
+        except (NoRule, Unproved) as error:
             return str(error)
+
+    _text = ""
 
     @cached_property
     def refuted(self) -> str:
@@ -130,9 +137,7 @@ class TheoremProof(Proved):
     @cached_property
     def lean(self) -> Text:
         """What Lean checks: these lines, and nothing else."""
-        if not isinstance(self._found, Derivation):
-            return Text("")
-        return Text(lean(self._found))
+        return Text(self._text if isinstance(self._found, Derivation) else "")
 
     @property
     def theorems(self) -> int:
@@ -166,6 +171,7 @@ class TheoremProof(Proved):
             reason = f"by {line.rule}{_from(line.uses)}{', computed by the kernel' * line.computed}"
             if line.rule == "H-decoder":
                 reason += f", the proof of {self.of.decoder.name}"
+            reason += f": {line.why}" if line.why else ""
             *first, last = parts
             for k, part in enumerate(first):
                 lines.append(f"  {i if not k else ' '}  {part}")
@@ -277,8 +283,8 @@ class Theorem(Shown):
     @cached_property
     def cases(self) -> Cases | str:
         """All cases, or why they are not looked at."""
-        e = self.experiment
         try:
+            e = self.experiment
             places = e.errors
         except NoRule as error:
             return str(error)
@@ -307,9 +313,10 @@ class Theorem(Shown):
     @cached_property
     def against(self) -> str:
         """A value of the parameter at which the assertion is not true, by the exact sum over all cases. Otherwise ""."""
-        cases, name = self.cases, self.experiment.parameter
+        cases = self.cases
         if isinstance(cases, str):
             return ""
+        name = self.experiment.parameter
         (part, *_), most = self.tree.range or (None,), Fraction(1)
         if isinstance(part, Binary):
             last = polynomial(part.parts[-1], name)
@@ -328,9 +335,10 @@ class Theorem(Shown):
     @property
     def table(self) -> Text:
         """All cases, by running the decoder on each. This is the ground truth for a small example, and no proof."""
-        cases, e = self.cases, self.experiment
+        cases = self.cases
         if isinstance(cases, str):
             return Text(f"There is no table: {cases}.", prose=True)
+        e = self.experiment
         many, wide, p = len(e.asked), len(e.parts), e.parameter
         head = [
             f"All {len(cases.rows)} cases, by running {self.decoder.name} on each. This is no proof.",
@@ -381,22 +389,42 @@ def theorem(text: str, **names: Any) -> Theorem:
     Raises:
         LanguageError: If the text is wrong. The message begins with the place.
     """
-    starts = [m.end() for m in _BLOCK.finditer(text)] or [0]
-    parts = [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)])]
+    indent = min((len(x) - len(x.lstrip()) for x in text.splitlines() if x.strip()), default=0)
+    starts = [m.start() for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE)] or [0]
     found: dict[str, Any] = dict(names)
-    logical = ""
-    for part in parts[:-1]:
-        kind, name = part.split(None, 2)[:2]
-        name = re.split(r"\W", name)[0]
-        if kind == "decoder":
-            found[name] = decoder(part)
-        elif kind == "noise":
-            found[name] = noise(part)
-        else:
-            logical += part + "\n"
-            if kind == "def":
-                found[name] = program(logical, **names)
-    return of_tree(read(parts[-1]), found)
+    logical, tree = "", None
+    for a, b in zip(starts, [*starts[1:], len(text)]):
+        part, lines = textwrap.dedent(text[a:b]), text.count("\n", 0, a)
+        with _further(lines, indent):
+            kind, name = [*re.findall(r"\w+", part)[:2], "", ""][:2]
+            if tree:
+                raise LanguageError("the theorem is the last part of the text", Place(1, 1))
+            if kind == "decoder":
+                found[name] = decoder(part)
+            elif kind == "noise":
+                found[name] = noise(part)
+            elif kind in ("code", "def"):
+                logical += part + "\n"
+                if kind == "def":
+                    found[name] = program(logical, **names)
+            else:
+                tree = read(part)
+    if tree is None:
+        raise LanguageError("there is no theorem in this text")
+    with _further(text.count("\n", 0, starts[-1]), indent):
+        return of_tree(tree, found)
+
+
+@contextmanager
+def _further(lines: int, indent: int) -> Iterator[None]:
+    """An error in a part of a text gets its place in the whole text."""
+    try:
+        yield
+    except LanguageError as error:
+        at = error.place
+        if not at.line or isinstance(at, PythonPlace):
+            raise
+        raise LanguageError(error.reason, Place(at.line + lines, at.column + indent)) from None
 
 
 def of_tree(tree: Assertion, names: Mapping[str, Any]) -> Theorem:

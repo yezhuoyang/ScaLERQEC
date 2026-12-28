@@ -12,6 +12,7 @@ what, and which bit of the answer belongs to it. Nothing about it is implicit.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
@@ -29,7 +30,7 @@ from ..language.expressions import (
     Unary,
 )
 from ..language.reader import _COLORS
-from ..language.source import LanguageError, Node
+from ..language.source import LanguageError, Node, Place
 from .syntax import SIGNS, WIDTH, filled, joined
 
 LATER = "this kind of assertion has no proof rules yet"
@@ -127,6 +128,9 @@ class Reader(Expressions):
     signs, points = SIGNS, True
 
     def __init__(self, text: str) -> None:
+        for i, line in enumerate(text.splitlines(), 1):
+            if found := re.search(r"[∃∀Σ]|\\?\b(?:exists|forall|sum)\b", line.partition("--")[0]):
+                raise LanguageError(f"{found[0]} …: {LATER}", Place(i, found.start() + 1))
         super().__init__(joined(unicodedata.normalize("NFC", _COLORS.sub("", text))))
 
     def later(self, what: str) -> LanguageError:

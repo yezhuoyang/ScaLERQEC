@@ -104,15 +104,22 @@ inductive Fact
   | answers (t : ℕ)
   /-- `ℙ[ |T| > t ] = q` -/
   | sum (A : Many) (q : Rate)
-  /-- Errors `A` at all places flip nothing that the decoder gets, and the logical operators `o`. -/
+  /-- `A` are the errors at all places together.  They flip nothing that the decoder gets, and the logical operators `o`.  So `T·A` has the syndrome of `T`. -/
   | opposite (o : ℕ)
   /-- For each `T` with `|T| = more` there is a `T'` with `|T'| = few`, the same syndrome, and another logical effect; at most `m` such `T` have the same syndrome. -/
   | groups (few more m : ℕ)
   /-- `ℙ[E] ⋈ q`, for this decoder or for every decoder -/
   | bound (every : Bool) (s : Sign) (q : Rate)
+  /-- `ℙ[E] ⋈ ℙ[ |T| > t ] = q` -/
+  | over (every : Bool) (s : Sign) (A : Many) (q : Rate)
 
 section
 variable (e : Experiment n) (f : Found)
+
+/-- `ℙ[E] ⋈ q`: this is derived for every decoder, or for the one of the assertion. -/
+def Bound (V : Values) (s : Sign) (q : Rate) : (every : Bool) → Prop
+  | true => ∀ {X : Type} (C : DecoderProof.IR.Decoder X) (words : X), Derives (f.sources V) f.bits C words f.asked.run s (q.at V)
+  | false => Derives (f.sources V) f.bits e.decoder.promising () f.asked.run s (q.at V)
 
 open Classical in
 def Fact.Holds (V : Values) : Fact → Prop
@@ -122,11 +129,12 @@ def Fact.Holds (V : Values) : Fact → Prop
           if { f.asked with event := φ }.of decoder (f.asked.flips (n + e.apart.length) start c f.operators E) = true then 1 else 0
   | answers t => ∀ T, Possible (f.sources V) T → T.count ≤ t → Answer f.bits e.decoder.promising () T (· = T.logical f.bits)
   | sum A q => ℙ (f.sources V) (A.Holds ·) = q.at V
-  | opposite o => (∃ l, f.places = single l ∧ all l = 2 ^ f.bits * o) ∧
+  | opposite o => (∃ l, f.places = single l ∧ all l = 2 ^ f.bits * o ∧ ∀ T, Possible (f.sources V) T → Possible (f.sources V) (other l T) ∧
+        (other l T).syndrome f.bits = T.syndrome f.bits ∧ (other l T).logical f.bits = T.logical f.bits ^^^ o ∧ T.count + (other l T).count = f.places.length) ∧
       ∀ T S : Happened, S.logical f.bits = T.logical f.bits ^^^ o → ∀ c, f.asked.run ⟨T, c⟩ ∨ f.asked.run ⟨S, c⟩
   | groups few more m => inGroups f.one f.bits few more m (everyCase f.places) = true ∧ f.asked.within f.asked.parts.length = true
-  | bound true s q => ∀ {X : Type} (C : DecoderProof.IR.Decoder X) (words : X), Derives (f.sources V) f.bits C words f.asked.run s (q.at V)
-  | bound false s q => Derives (f.sources V) f.bits e.decoder.promising () f.asked.run s (q.at V)
+  | bound every s q => Bound e f V s q every
+  | over every s A q => Bound e f V s q every ∧ ℙ (f.sources V) (A.Holds ·) = q.at V
 
 /-! ## The rules -/
 variable {e f} {V : Values}
@@ -163,18 +171,28 @@ theorem H_just {k : ℕ} {q : Rate} (size : ∀ l ∈ f.places, l.length = f.err
 
 /-- **H-promise**: with at most `t` errors the answer is `L(T)`, and then the event does not happen. -/
 theorem H_promise {t : ℕ} {q : Rate} (never : f.asked.never = true) (_ : Fact.flow.Holds e f V) (promise : (Fact.answers t).Holds e f V)
-    (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.bound false .le q).Holds e f V :=
-  .promise (A := fun T => T.count ≤ t) (fun T h few => (promise T h few).weaken fun _ c => Asked.never_right never c)
-    (.upper (by simp) (fun _ h => not_le.1 h) (.sum fun T => t < T.count) (le_of_eq sum))
+    (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over false .le (.more t) q).Holds e f V :=
+  ⟨.promise (A := fun T => T.count ≤ t) (fun T h few => (promise T h few).weaken fun _ c => Asked.never_right never c)
+    (.upper (by simp) (fun _ h => not_le.1 h) (.sum fun T => t < T.count) (le_of_eq sum)), sum⟩
 
 /-- The table of errors: all of them together. -/
 theorem H_opposite {o : ℕ} {l : List ℕ} (h : f.places = single l) (all : all l = 2 ^ f.bits * o) (one : f.asked.oneOf f.asked.parts.length o = true) :
-    (Fact.opposite o).Holds e f V := ⟨⟨l, h, all⟩, Asked.oneOf_right one⟩
+    (Fact.opposite o).Holds e f V := by
+  refine ⟨⟨l, h, all, fun T hT => ?_⟩, Asked.oneOf_right one⟩
+  unfold Found.sources at hT ⊢
+  rw [h] at hT ⊢
+  obtain ⟨h1, -, h2⟩ := others_right 0 T hT
+  refine ⟨h1, ?_, ?_, by rw [single_length]; exact h2⟩
+  · show (T.flips ^^^ Noise.all l) % 2 ^ f.bits = T.flips % 2 ^ f.bits
+    rw [all, Nat.xor_mod_two_pow, Nat.mul_mod_right, Nat.xor_zero]
+  · show (T.flips ^^^ Noise.all l) / 2 ^ f.bits = T.flips / 2 ^ f.bits ^^^ o
+    rw [all, Nat.xor_div_two_pow, Nat.mul_div_cancel_left _ (by positivity)]
 
 /-- **H-twins**: `T` and `T ⊕ A` have the same syndrome, so no decoder can tell them apart, and the one with fewer errors is more likely. -/
 theorem H_twins {o t : ℕ} {q : Rate} (h0 : 0 ≤ V.number f.parameter / f.parts) (h1 : V.number f.parameter / f.parts ≤ 1 / 2) (ht : f.places.length / 2 = t)
-    (_ : Fact.flow.Holds e f V) (opposite : (Fact.opposite o).Holds e f V) (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.bound true .ge q).Holds e f V := by
-  obtain ⟨⟨l, h, logical⟩, one⟩ := opposite
+    (_ : Fact.flow.Holds e f V) (opposite : (Fact.opposite o).Holds e f V) (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over true .ge (.more t) q).Holds e f V := by
+  obtain ⟨⟨l, h, logical, -⟩, one⟩ := opposite
+  refine ⟨?_, sum⟩
   intro X C words
   have half : Derives (f.sources V) f.bits C words f.asked.run .ge (ℙ (f.sources V) fun T => f.places.length / 2 < T.count) := by
     unfold Found.sources
@@ -193,8 +211,8 @@ theorem H_twins_groups {few more m : ℕ} {q : Rate} (size : ∀ l ∈ f.places,
     (less : m * chance (V.number f.parameter / f.parts) (1 - f.errors * (V.number f.parameter / f.parts)) f.places.length more ≤
       chance (V.number f.parameter / f.parts) (1 - f.errors * (V.number f.parameter / f.parts)) f.places.length few)
     (_ : Fact.flow.Holds e f V) (groups : (Fact.groups few more m).Holds e f V) (sum : (Fact.sum (.just more) q).Holds e f V) :
-    (Fact.bound true .ge q).Holds e f V := fun {X} C words =>
-  .lower (by simp) (fun _ h => h) (Derives.groups size groups.1 (fun _ _ h => Asked.one_right groups.2 h) ne h0 h1 less) (le_of_eq (Eq.symm sum))
+    (Fact.over true .ge (.just more) q).Holds e f V := ⟨fun {X} C words =>
+  .lower (by simp) (fun _ h => h) (Derives.groups size groups.1 (fun _ _ h => Asked.one_right groups.2 h) ne h0 h1 less) (le_of_eq (Eq.symm sum)), sum⟩
 
 /-- **H-weaken** -/
 theorem H_above {q r : Rate} (h : q.at V ≤ r.at V) (bound : (Fact.bound false .le q).Holds e f V) : (Fact.bound false .le r).Holds e f V :=
@@ -208,8 +226,8 @@ theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : 
 /-- **H-both** -/
 theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound true .ge b).Holds e f V) :
     (Fact.bound false .eq q).Holds e f V := by
-  simp only [Fact.Holds, ha] at above
-  simp only [Fact.Holds, hb] at below
+  simp only [Fact.Holds, Bound, ha] at above
+  simp only [Fact.Holds, Bound, hb] at below
   exact .both above (below _ _)
 
 /-- **From the last lines to the assertion**, by Born's rule. -/
@@ -235,6 +253,78 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
   · simp at h
 end
 
+/-! ## The names of the errors -/
+
+/-- The errors of a source and their qubits, in the order in which `rowsOf` has what they flip.  `none`: a result is flipped, or there are reports. -/
+def Noise.Source.errors : Source → Option (List (List Noise.Letter) × List ℕ)
+  | .fault _ qs _ outcomes => some (outcomes.map (·.1), qs)
+  | _ => none
+def Noise.Letter.name : Noise.Letter → String × LogicalQ.Letter
+  | .I => ("I", .I)
+  | .X => ("X", .X)
+  | .Y => ("Y", .Y)
+  | .Z => ("Z", .Z)
+
+/-- `a, b, c`, and `a, …, e` if there are more than three. -/
+def short (comma : String) (l : List String) : String := if l.length ≤ 3 then comma.intercalate l else s!"{l.headD ""}{comma}…{comma}{l.getLastD ""}"
+
+namespace Experiment
+variable (e : Experiment n)
+
+/-- `q[0]`, for a qubit that goes in -/
+def site (q : ℕ) : Option Place := e.inputs.zipIdx.findSome? fun x => match x.1.qubits.findIdx? (·.val = q) with
+  | some i => some (if x.1.qubits.length = 1 then .all x.2 else .part x.2 i)
+  | none => none
+/-- `X(q[0])` -/
+def errorAt (l : Noise.Letter) (q : ℕ) : Option Term := (e.site q).map fun p => .on [l.name.2] [p]
+
+/-- If at every place one of the same errors on one qubit can happen: these errors, and the qubits. -/
+def errors : Option (List Noise.Letter × List ℕ) := do
+  let S ← (sources (unroll e.circuit)).mapM Source.errors
+  let w ← (← S.head?).1.mapM fun | [l] => some l | _ => none
+  if S.all fun s => decide (s.1 = w.map ([·])) && decide (s.2.length = 1) then some (w, S.flatMap (·.2)) else none
+
+/-- `T ≔ …` -/
+def happening (f : Found) : String :=
+  let rate := s!"each with probability {f.parameter}{if f.parts = 1 then "" else s!"/{f.parts}"}"
+  match e.errors with
+  | some ([l], qs) => s!"out of {short ", " (qs.map fun q => ((e.errorAt l q).map fun t => (t.text e.before).text).getD "?")}, {rate}, independent"
+  | some (ls, qs) => s!"at most one of {comma (ls.map (·.name.1))} on each of {short ", " (qs.map fun q => ((e.site q).map (·.text e.before)).getD "?")}, " ++
+      s!"{rate}, independent on different qubits"
+  | none => s!"at each of {f.places.length} places at most one of {f.errors}, {rate}, independent at different places"
+
+/-- The errors at all places together, and the logical operator that this is: `X(q[0])·X(q[1])·X(q[2]) = X̄(q)` -/
+def together : String := match e.errors with
+  | some ([l], qs) => match qs.mapM (e.errorAt l) with
+    | some (t :: ts) =>
+      let A := ts.foldl .mul t
+      let names := e.inputs.zipIdx.flatMap fun x => match x.1.code with
+        | some c => (if (Rows.X c).length = 1 then [none] else (List.range (Rows.X c).length).map some).flatMap fun i => [Term.xbar i x.2, .ybar i x.2, .zbar i x.2]
+        | none => []
+      let same := names.find? fun L => match compared e.before A L with
+        | some c => c.operator = [] && c.sum = 0 && !c.sign
+        | none => false
+      short "·" ((t :: ts).map fun t => (t.text e.before).text) ++ ((same.map fun L => s!" = {(L.text e.before).text}").getD "")
+    | _ => "?"
+  | _ => "the errors at all places"
+end Experiment
+
+/-- An operator without its signs.  `none`: it is only a sign. -/
+def Term.bare : Term → Option Term
+  | .one | .sign _ => none
+  | .neg t => t.bare
+  | .mul s t => match s.bare, t.bare with
+    | some a, some b => some (.mul a b)
+    | some a, none | none, some a => some a
+    | none, none => none
+  | t => some t
+/-- What `T` has to change, so that the bit of `L(T)` for this comparison is 1. -/
+def Event.changes (ports : List (Port n)) : Event → List String
+  | .same A B | .differ A B => [s!"the sign of {((Term.mul A B).bare.map fun t => (t.text ports).text).getD "1"}"]
+  | .equal a b | .unequal a b => [s!"whether {((Bit.eq a b).text ports).text}"]
+  | .not φ => φ.changes ports
+  | .and φ χ | .or φ χ => φ.changes ports ++ χ.changes ports
+
 /-! ## The text of the lines -/
 
 namespace Fact
@@ -248,7 +338,12 @@ def equations (ports : List (Port (n + e.apart.length))) : Event → List String
   | .equal a b | .unequal a b => [((Bit.eq a b).text ports).text]
   | .not φ => equations ports φ
   | .and φ χ | .or φ χ => equations ports φ ++ equations ports χ
-def apart : String := if f.full then "L(T') ≠ L(T)" else "for each c, E with T or with T'"
+def apart (T : String) : String := if f.full then s!"L({T}) ≠ L(T)" else s!"for each c, E with T or with {T}"
+def sign : Sign → String
+  | .eq => "="
+  | .le => "≤"
+  | .ge => "≥"
+def front (every : Bool) : String := if every then "for every decoder: " else ""
 def text : Fact → String
   | flow => let input := (e.text.drop 2).headD "?"
     if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
@@ -256,16 +351,20 @@ def text : Fact → String
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | sum A q => s!"ℙ[ {A.text} ] = {q.text}"
-  | opposite _ => s!"A ≔ errors at all {f.places.length} places, T' ≔ T ⊕ A: ∂T' = ∂T, {apart f}"
-  | groups few more m => s!"∀ T, |T| = {more}: ∃ T', |T'| = {few}, ∂T' = ∂T, {apart f}; at most {m} such T have the same ∂T"
-  | bound every s q => s!"{if every then "for every decoder: " else ""}ℙ[E] {match s with | .eq => "=" | .le => "≤" | .ge => "≥"} {q.text}"
+  | opposite _ => s!"A ≔ {e.together}; for every T: ∂(T·A) = ∂T, {apart f "T·A"}, |T·A| = {f.places.length} − |T|"
+  | groups few more m => s!"∀ T, |T| = {more}: ∃ T', |T'| = {few}, ∂T' = ∂T, {apart f "T'"}; at most {m} such T have the same ∂T"
+  | bound every s q => s!"{front every}ℙ[E] {sign s} {q.text}"
+  | over every s A q => s!"{front every}ℙ[E] {sign s} ℙ[ {A.text} ] = {q.text}"
 end Fact
 
-/-- The lines above a derivation: what `E`, `T` and `g` are. -/
+/-- The lines above a derivation: what `E`, `T`, `|T|`, `∂T`, `L(T)` and `g` are. -/
 def Found.text (e : Experiment n) (f : Found) : List String :=
+  let d := (port e.outputs e.reads).name
+  let L := e.event.changes e.after
   [s!"E ≔ {(e.event.text e.after).text}",
-    s!"T ≔ the errors: at each of {f.places.length} places " ++ if f.errors = 1 then s!"one with probability {f.parameter}{over}" else
-      s!"at most one of {f.errors}, each with probability {f.parameter}{over}",
-    if f.drawn then s!"g ≔ the graph of these errors: a vertex for each bit of {(port e.outputs e.reads).name}, an edge for each error that flips something" else "?"]
-where over := if f.parts = 1 then "" else s!"/{f.parts}"
+    s!"T ≔ the errors that happen, {e.happening f}",
+    "|T| ≔ the number of errors in T",
+    s!"∂T ≔ the bits of {d} that T flips"] ++
+  L.zipIdx.map (fun x => s!"L(T){if L.length = 1 then "" else s!"[{x.2}]"} ≔ 1 if T changes {x.1}, otherwise 0") ++
+  [if f.drawn then s!"g ≔ the graph of these errors: a vertex for each bit of {d}, an edge for each error that flips something" else "?"]
 end LogicalQ
