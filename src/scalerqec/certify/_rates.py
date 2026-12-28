@@ -194,13 +194,13 @@ class RateBounds:
             for s in end.steps[1:]:
                 n = PREMISES[s.rule]
                 uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
-                kernel = f", {KERNEL}" * ("the kernel has checked" in s.because)
+                kernel = f", computed {KERNEL}" * ("the kernel has checked" in s.because)
                 text = (
                     s.formula.replace(bound, near)
                     if s.formula == end.steps[-1].formula
                     else s.formula
                 )
-                row = Row(text, f"by {s.rule}{LINES}{kernel}", s.because)
+                row = Row(text, f"by {SAME.get(s.rule, s.rule)}{LINES}{kernel}", s.because)
                 lines.append(Line(str(len(lines) + 1), (row,), tuple(uses)))
                 open_.append(lines[-1].number)
         both = len({*hows}) == 1 < len(hows)
@@ -379,6 +379,8 @@ PREMISES = {
 }
 """How many lines before it a rule uses, in ``Derives.lean``. Lean writes these lines first, so they are the last ones that no other
 line has used."""
+SAME = {"H-differ": "H-promise", "H-born": "Born's rule"}
+"""Names in Lean that have another one for people, in `scalerqec.language.hoare`."""
 
 
 @cache

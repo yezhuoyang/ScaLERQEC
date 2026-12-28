@@ -557,9 +557,9 @@ class Step:
 
     Attributes:
         text: What Lean prints for it.
-        rule: The rule that proves it.
+        rule: The rule that proves it, or "" for a fact about the errors that the kernel computes.
         uses: The numbers of the lines that the rule uses.
-        computed: Whether the kernel has computed it, with the circuit and the table of errors.
+        computed: Whether the kernel uses the rule, with the circuit and the table of errors.
         why: A few words about the rule, or "".
     """
 
@@ -591,9 +591,12 @@ _RULES = {
     "given": "decoder",
     "promise_on": "promise",
     "promise_always": "promise",
+    "differ": "promise",
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
-_COMPUTED = ("flow", "opposite", "groups", "places", "others")
+_FACTS = ("opposite", "groups", "others", "places")
+"""Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
+_COMPUTED = ("flow",)
 _WHY = {
     "twins": "the smaller one of ℙ[T] and ℙ[T·A]",
     "twins_groups": "for each ∂T, together at most ℙ[T']",
@@ -618,7 +621,8 @@ def read_back(text: str) -> Read:
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V h0 h1\)", proof)))
         name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
-        lines.append(Step(x, f"H-{name}", uses, rule[1] in _COMPUTED, why))
+        name = "" if rule[1] in _FACTS else f"H-{name}"
+        lines.append(Step(x, name, uses, rule[1] in _COMPUTED, why))
     last = text[text.rindex("  assertion.holds found") :]
     ends = tuple(map(int, re.findall(r"line(\d+) V b", last)))
     return Read(tuple(assertion), tuple(about), tuple(lines), ends)

@@ -25,8 +25,8 @@ PAGE = 118
 """So many signs a row has, if it can be broken."""
 LINES = "@"
 """The place in a reason for the lines that the rule uses."""
-KERNEL = "computed by the kernel"
-"""What stands behind the rule of a fact that the kernel of Lean has computed."""
+KERNEL = "by the kernel"
+"""What stands behind a fact that the kernel of Lean has computed. After a rule it is "computed by the kernel"."""
 
 
 def wide(text: str) -> int:

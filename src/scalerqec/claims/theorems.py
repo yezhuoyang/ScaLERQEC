@@ -182,7 +182,8 @@ class TheoremProof(Proved):
             return Tree(head, (), known=status, about=about)
         found, lines = read_back(self.lean), list[Line]()
         for i, line in enumerate(found.lines, 1):
-            by = f"by {line.rule}{LINES}{f', {KERNEL}' * line.computed}"
+            by = f"by {line.rule}{LINES}{f', computed {KERNEL}' * line.computed}"
+            by = by if line.rule else KERNEL
             by += f", the proof of {self.of.decoder.name}" * (line.rule == "H-decoder")
             *first, last = _folded(line.text)
             rows = (*map(Row, first), Row(last, by, line.why))

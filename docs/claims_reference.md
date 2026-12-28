@@ -30,6 +30,8 @@ With noise on `q[2]`, too, there is no proof.
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
 
+**The rules.** [One page](rules.md) has every name that can stand behind `by`: what the line says, why, and what it rests on.
+
 **What you have to trust.** The kernel of Lean 4.29.1, and the definitions in `verified/prob/LogicalQ/Experiment.lean`: what the final state is, and what ℙ of an event is
 (Born's rule). Lean prints the theorem and the lines 1, 2, … from these definitions, and they are compared with what Python prints. The three lines about the parts, and the
 reasons on the right, are written by Python. That a machine has this noise is an assumption.

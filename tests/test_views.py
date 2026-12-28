@@ -249,7 +249,9 @@ def chain(event):
         "theorem T",
         (
             Line("1", (Row(f"ℙ[{event}] = 1/8", "by H-sum"),)),
-            Line("2", (Row(f"ℙ[{event}] ≤ 1/7", f"by H-weaken{LINES}, {KERNEL}"),), ("1",)),
+            Line(
+                "2", (Row(f"ℙ[{event}] ≤ 1/7", f"by H-weaken{LINES}, computed {KERNEL}"),), ("1",)
+            ),
             Line("3", (Row(f"ℙ[{event}] ≤ 1/7", f"by H-noise{LINES}"),), ("2",)),
         ),
     )
@@ -259,7 +261,7 @@ def test_a_chain_is_one_line():
     view = View(chain("x = 1"))
     assert view.open_ == ["3"]
     assert view.text.split("\n\n")[1] == (
-        f"  3  ℙ[x = 1] = 1/8   by H-sum\n       ≤ 1/7          by H-weaken, {KERNEL}, and H-noise"
+        f"  3  ℙ[x = 1] = 1/8   by H-sum\n       ≤ 1/7          by H-weaken, computed {KERNEL}, and H-noise"
     )
 
 
@@ -300,7 +302,7 @@ def test_numbers_that_are_not_one_after_the_other_stay(text):
 def facts(sets):
     row = Row("∂A ≠ 0 or L(A) = 0 for all A", f"by H-sum{LINES}")
     lines = [
-        Line(str(i), (Row(f"∂{{{', '.join(map(str, x))}}} ≠ 0", f"by H-flow, {KERNEL}"),))
+        Line(str(i), (Row(f"∂{{{', '.join(map(str, x))}}} ≠ 0", f"by H-flow, computed {KERNEL}"),))
         for i, x in enumerate(sets, 1)
     ]
     return Tree("theorem T", (*lines, Line("∴", (row,), tuple(x.number for x in lines))))
@@ -438,7 +440,7 @@ def test_the_last_line_by_borns_rule():
     both = replace(proof, upper=born(proof.upper), lower=born(proof.lower))
     view = both.view()
     assert said not in view.text and said in replace(proof, upper=born(proof.upper)).view().text
-    ends = [x for x in view.tree.lines if x.rows[0].by.startswith("by H-born")]
+    ends = [x for x in view.tree.lines if x.rows[0].by.startswith("by Born's rule")]
     assert [len(x.uses) for x in ends] == [1, 1] and ends[-1] is view.tree.lines[-1]
     x = "is compared with a run without noise, because the circuit has S. So x ⊕ c ≠ 0 means m[1] ⊕ c ≠ 1"
     head = replace(both, about={**both.about, "x": x}).view().text.partition("\n\n")[0]

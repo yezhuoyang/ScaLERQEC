@@ -173,7 +173,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
   3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
   4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                      by H-promise, lines 1, 2 and 3
   5  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
-     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|     by H-opposite, computed by the kernel
+     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|     by the kernel
   6  for every decoder: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³   by H-twins, lines 1, 3 and 5: the smaller one of ℙ[T] and ℙ[T·A]
   7  ℙ[E] = 3·p² − 2·p³                                           by H-both, lines 4 and 6
   ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                   by Born's rule, line 7
@@ -300,7 +300,7 @@ theorem FiveMemory (p : ℝ)
   4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 10·p²·(1 − p)³ + 10·p³·(1 − p)² + 5·p⁴·(1 − p) + p⁵         by H-promise, lines 1, 2 and 3
   5  ℙ[E] ≤ 10·p²                                                                      by H-weaken, line 4
   6  ∀ T, |T| = 2: ∃ T', |T'| = 1, ∂T' = ∂T, L(T') ≠ L(T);
-     at most 6 such T have the same ∂T                                                 by H-groups, computed by the kernel
+     at most 6 such T have the same ∂T                                                 by the kernel
   7  ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                                                     by H-sum
   8  for every decoder: ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                           by H-twins, lines 1, 6 and 7: for each ∂T, together at most ℙ[T']
   ∴  { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }   by Born's rule, lines 5 and 8

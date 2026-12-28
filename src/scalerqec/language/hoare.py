@@ -1,33 +1,42 @@
-"""The rules of Hoare logic: one family of names for programs and for decoders.
+"""The rules of Hoare logic: one family of names for programs, for decoders, and for how likely an event is.
 
 For a decoder, ``{ P } c { Q }`` says: from every state with P the program c ends, and then Q holds, or c has given up
 (`abort`, `require`). For a program with qubits, A and B are operators, and ``{ A } c { B }`` says: in every course of
 events, measuring B afterwards is the same as measuring A before. Shots that `abort` discards are not counted.
 
+For a program with noise and a decoder, ``ℙ[E] ≤ v`` says how likely the event E is at the end. T are the errors that happen.
+
 A rule derives its conclusion from its premises. The proofs in Lean use these rules, and the printed proofs name
 them. ``print(hoare.TABLE["H-while"])`` shows one.
 
 ==============  ===================================================================================
-both            H-skip, H-seq, H-if, H-weaken
+all             H-weaken
+both programs   H-skip, H-seq, H-if
 programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
                 H-repeat
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
+how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
+                H-union, H-both, H-noise
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
 for the courses with e = 1, and H-weaken is used for the checks of the input: they are 1, so A can be multiplied by them.
 `derived` rules follow from the others: a printed proof shows them as one step, and Lean gets this step from the
 others.
+
+H-sum, H-minus and H-groups are enough for all statements about ℙ[E]. `Rule.on` says which of them another rule follows from. A line with
+"by the kernel" has no rule: it is a fact about the errors and what each of them flips, and the kernel of Lean computes it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .shown import Shown
+from .shown import Shown, listed
 
 BOTH = ("LogicalQ", "DecoderIR")
 QUBITS = ("LogicalQ",)
+RATES = ("ℙ",)
 
 
 @dataclass(frozen=True)
@@ -39,8 +48,9 @@ class Rule(Shown):
         premises: What has to be known.
         conclusion: What follows.
         says: The same in words.
-        kinds: The languages that have this rule.
+        kinds: The languages that have this rule, and "ℙ" for a rule about how likely an event is.
         derived: Whether it follows from the other rules.
+        on: For a rule about ℙ, those of the three basic ones that it follows from.
     """
 
     name: str
@@ -49,6 +59,7 @@ class Rule(Shown):
     says: str
     kinds: tuple[str, ...] = ("DecoderIR",)
     derived: bool = False
+    on: tuple[str, ...] = ()
 
     @property
     def text(self) -> str:
@@ -56,6 +67,7 @@ class Rule(Shown):
         over = "      ".join(self.premises)
         line = "─" * max(len(over), len(self.conclusion))
         more = " It follows from the other rules." if self.derived else ""
+        more = f" It follows from {listed(self.on)}." if self.on else more
         return "\n".join(
             [*([over] * bool(over)), f"{line} {self.name}", self.conclusion, "", self.says + more]
         )
@@ -81,8 +93,9 @@ RULES = (
         "H-weaken",
         ("P → P'", "{ P' } c { Q' }", "Q' → Q"),
         "{ P } c { Q }",
-        "One can know more before the program, and forget something after it.",
-        BOTH,
+        "One can know more before the program, and forget something after it. In the same way ℙ[E] ≤ v holds for a larger v, and for an event that "
+        "says more than E.",
+        BOTH + RATES,
     ),
     Rule(
         "H-init",
@@ -185,6 +198,82 @@ RULES = (
         "{ P ∧ R } c { Q ∧ R }",
         "What a part of a program does not touch stays as it is.",
         derived=True,
+    ),
+    Rule(
+        "H-flow",
+        ("an error flips the results and the signs of the operators that anticommute with it",),
+        "{ Z̄(q) = (−1)^x } q, d ← c(q) with errors T { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }",
+        "What the program does, and what the errors change of it: ∂T are the results that T flips, and L(T) says whether T changes the sign.",
+        RATES,
+    ),
+    Rule(
+        "H-decoder",
+        ("the specification of D, proved on its program",),
+        "∀ T, φ: { s = ∂T } D { c = L(T) }",
+        "What the decoder promises for the errors T with φ, such as |T| ≤ 1.",
+        RATES,
+    ),
+    Rule(
+        "H-sum",
+        (),
+        "ℙ[φ] = the sum of ℙ[T] over all T with φ",
+        "φ is about the errors only, such as |T| > 1.",
+        RATES,
+    ),
+    Rule(
+        "H-promise",
+        ("∀ T, φ: { s = ∂T } D { E does not happen }", "ℙ[¬φ] ≤ v"),
+        "ℙ[E] ≤ v",
+        "After errors with φ the promise of the decoder says whether E happens. If it does not, E needs other errors. If it does, then ℙ[E] ≥ ℙ[φ].",
+        RATES,
+        on=("H-sum", "H-minus", "H-groups"),
+    ),
+    Rule(
+        "H-twins",
+        ("∂T = ∂T'", "for each answer c, E happens after T or after T'"),
+        "ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs",
+        "The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder.",
+        RATES,
+        on=("H-groups",),
+    ),
+    Rule(
+        "H-union",
+        ("ℙ[A] ≤ a", "ℙ[B] ≤ b"),
+        "ℙ[A ∨ B] ≤ a + b",
+        "Two events together are at most as likely as the sum.",
+        RATES,
+        on=("H-sum", "H-minus"),
+    ),
+    Rule(
+        "H-minus",
+        ("ℙ[A] ≤ a", "ℙ[A ∧ ¬ B] ≥ b"),
+        "ℙ[A ∧ B] ≤ a − b",
+        "What A has without B is missing in A ∧ B.",
+        RATES,
+    ),
+    Rule(
+        "H-groups",
+        (
+            "all T ∈ Y have the same ∂T",
+            "for each answer that is possible, E happens after k of them, or more",
+        ),
+        "ℙ[E] ≥ k·w, if each T ∈ Y has ℙ[T] ≥ w, and the sum of these over many groups",
+        "The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones.",
+        RATES,
+    ),
+    Rule(
+        "H-both",
+        ("ℙ[E] ≤ v", "ℙ[E] ≥ v"),
+        "ℙ[E] = v",
+        "The upper and the lower end are the same number.",
+        RATES,
+    ),
+    Rule(
+        "H-noise",
+        ("(∂T, L(T)) has the same law in both descriptions of the noise",),
+        "ℙ[E] is the same number for both",
+        "For E it does not matter which error it was, only what it flips.",
+        RATES,
     ),
 )
 TABLE = {r.name: r for r in RULES}
