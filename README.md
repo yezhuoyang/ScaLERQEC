@@ -137,12 +137,12 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 </p>
 </details>
 
-**What does not keep its promise does not run**, and you see where the proof stops. Here one correction is missing:
+**A claim that does not hold is refuted**, with exact numbers. 3p² is close, but it is not the rate:
 
 <p align="center">
-  <img src="docs/images/logicalq.gif" alt="A notebook: the teleportation of a qubit is typed as a program with its specification, X(a) to X(b) and Z(a) to Z(b). One correction is missing, and the answer is NOT PROVED, for x = 0, z = 1: Z(a) becomes minus Z(b). With the correction, the proof appears line by line, with the rule of each step" width="860"/>
+  <img src="docs/images/rep3.gif" alt="A notebook: the code, the circuit, the noise and the decoder are typed as Python functions. A theorem claims the logical error rate 3p². The answer is REFUTED: for p = 1/100 it is 0.000298, and not 0.0003. With 3p² − 2p³ the proof appears, line by line, with the rule of each step" width="860"/>
 </p>
-<p align="center"><sub>LogicalQ, the language of ScaLERQEC. Lean has checked this proof. The derivation is read from it, and Python checks every line again.</sub></p>
+<p align="center"><sub>Recorded in JupyterLab. Only the waiting is cut short: the first cell took 2 s, the others 1 s each. Lean has checked this proof, and the package has the record. If you have Lean, it is checked again on your computer.</sub></p>
 
 **The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
 
