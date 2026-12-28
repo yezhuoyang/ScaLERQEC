@@ -29,6 +29,7 @@ only for the condition ``φ`` in ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, fields, replace
 from functools import reduce
@@ -416,6 +417,22 @@ def braces(texts: list[str]) -> str:
     return "{\n" + "\n".join(f"  {line}" for line in " ;\n".join(texts).split("\n")) + "\n}"
 
 
+_ASSIGNED = re.compile(r"( *)((?:ghost )?\w[\w.]*(?:\[.*?\])* ← (?!\w+\()[^{}]*)")
+
+
+def together(text: str) -> str:
+    """The text with short assignments in one line, as people write them: ``x ← 0 ; w ← 0 ;``."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        now = _ASSIGNED.fullmatch(line)
+        before = _ASSIGNED.fullmatch(out[-1]) if out and out[-1].endswith(" ;") else None
+        if now and before and now[1] == before[1] and len(before[2]) + len(now[2]) <= 60:
+            out[-1] += f" {now[2]}"
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 @dataclass(frozen=True)
 class Part(Node):
     """``def f(x, y) ≔ { … return z }``. It gets a copy at each place where it is called."""
@@ -454,8 +471,11 @@ class Program(Node):
         return specified(head, map(str, self.promises))
 
     def __str__(self) -> str:
-        program = f"{self.spec} ≔ {_braces((*self.body,), self.answer)}"
-        return "\n\n".join([*map(str, self.parts), program])
+        return self.under(self.spec)
+
+    def under(self, spec: str) -> str:
+        """The whole text with this first line."""
+        return "\n\n".join([*map(str, self.parts), f"{spec} ≔ {_braces(self.body, self.answer)}"])
 
 
 # ---------------------------------------------------------------- from the text to the tree
