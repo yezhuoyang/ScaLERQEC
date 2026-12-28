@@ -1,5 +1,6 @@
-"""Logical error rates to a requested accuracy, with intervals that are valid when the sampling
-stops.
+"""Logical error rates measured to a requested accuracy, with intervals that are valid when the
+sampling stops. They are confidence intervals: each run can miss with probability 1 - confidence. No
+number here is a proved bound.
 
 1. All histories with few faults are judged, without sampling (`few_faults`). A pilot of random
    histories, which are not used for anything else, says how far this pays.
@@ -7,7 +8,7 @@ stops.
    several p (`conditional`). A failure counts P_p(h) / (its probability in the mixture), for all
    requested p at the same time. The pilot also says at which p it is best to draw, and how often at
    each of them.
-3. These weights are bounded, and the bound is computed. After 32, 40, 50, ... shots an interval is
+3. The largest possible weight is computed. After 32, 40, 50, ... shots an interval is
    made for every p; all looks up to `max_shots` and all p share the error probability 1 -
    confidence equally. The sampling ends when all intervals are as narrow as requested.
 
@@ -104,8 +105,9 @@ def _inside(model, ps):
 class CertifiedProfile:
     """Rates with intervals for the requested p, and an estimate for every other p.
 
-    With probability `confidence` all intervals in `estimates` hold at the same time. Nothing else
-    is certified: neither `curve` and the polynomial at other p, nor the numbers per Pauli weight.
+    The rates are measured. With probability `confidence` all intervals in `estimates` hold at the
+    same time. This is not so for anything else: neither for `curve` and the polynomial at other p,
+    nor for the numbers per Pauli weight.
     """
 
     status: str  # accuracy_met, budget_exhausted, numerical_limit or inconsistent_bounds
@@ -143,7 +145,7 @@ class CertifiedProfile:
     def curve(self, probabilities: Iterable[float]) -> list[GeneralNoiseEstimate]:
         """Estimates with standard errors at any p, from the same histories.
 
-        They are not certified.
+        `confidence` does not hold for them.
         """
         keys, _, failures = self._records
         return estimates_at(
@@ -215,7 +217,7 @@ class CertifiedProfile:
             "shots": self.shots,
             "exact_histories": self.exact_histories,
             "exact_up_to_faults": self.exact_faults,
-            "meaning": "The accuracy is certified for the listed p only, not for other p.",
+            "meaning": "Measured. The confidence holds for the listed p only, not for other p.",
         }
         ranges = None if self._few.complete else covered(self._model, self.curve)
         # and where the requested accuracy was met, even if that was a modest one
@@ -242,8 +244,8 @@ class CertifiedProfile:
         return self._polynomial
 
     def weight_polynomial(self, weight: int, *, allow_unconverged: bool = False) -> LERPolynomial:
-        """Only the failures of one Pauli weight: an estimate of P(failure and W = weight), not
-        certified.
+        """Only the failures of one Pauli weight: an estimate of P(failure and W = weight), for
+        which `confidence` does not hold.
         """
         whole, (keys, logs) = self.to_polynomial(allow_unconverged=allow_unconverged), self._terms
         chosen, metadata = keys[:, 0] == integer(weight, "weight"), whole.metadata

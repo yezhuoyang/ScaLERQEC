@@ -345,10 +345,10 @@ def test_a_page_names_no_winner_without_a_proof(tmp_path):
         found = compare({"one": coin(0.02), "two": coin(other)}, seconds=0.5, seed=3)
         assert found.clear is clear
         page = seen(found, 1280, tmp_path, SEND % words)
-        assert ("No difference proved" in page) is not clear
+        assert ("Not told apart" in page) is not clear
         assert ("The lowest logical error rate" in page) is clear
         assert ("is the best, with" in page) is clear
-        assert ("has the lowest estimate, but no difference is proved" in page) is not clear
+        assert ("has the lowest estimate, but the difference can be chance" in page) is not clear
     assert "one and two have the same logical error rate." in str(
         compare({"one": coin(0.02), "two": coin(0.02)}, seconds=0.5)
     )

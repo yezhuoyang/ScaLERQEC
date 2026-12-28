@@ -1,7 +1,7 @@
 """All histories with few faults, judged without sampling.
 
 A code of distance d corrects most sets of fewer than d / 2 faults, and at low p nearly all shots
-are such sets. To sample them wastes the shots, and a bound on "no failure in n shots" says less
+are such sets. To sample them wastes the shots, and "no failure in n shots" says less
 than a proof that there is none.
 
 Many faults have the same effect: of the 7,049 faults of a distance-5 surface code memory only 1,677

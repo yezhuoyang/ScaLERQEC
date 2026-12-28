@@ -9,7 +9,7 @@ limit. It also shows how to analyse a qLDPC code of your own.
   a tenth of the noise, such as 4e-34, comes from the same run.
 * **Bicycle codes.** [[72,12,6]] takes half a minute on one thread. For [[144,12,12]] four minutes with four processes mostly give an error of 11 to 25 %,
   also where it fails twice in 10^8 shots. For [[288,12,18]] this time is enough at p = 0.005 (8.5e-4 ± 13 %). At p = 0.004 it takes 20 minutes
-  (1.7e-5 ± 34 %), and at p = 0.003 four minutes give an upper limit only.
+  (1.7e-5 ± 34 %), and at p = 0.003 four minutes only tell what the rate is probably below.
 * **Color codes** up to d = 11, **toric codes**, and **hypergraph product codes** with up to 450 data qubits and 32 logical qubits.
 * **All kinds of noise**: uniform, SD6, SI1000, EM3, phenomenological, code capacity, biased, a rate of its own for every place, crosstalk,
   erasure and leakage. Phenomenological noise and all that follow it were tried with a surface, a toric, a color, a bicycle and a product
@@ -137,16 +137,16 @@ For [[90,8,10]] (SD6, p = 0.001) Monte Carlo with Stim's sampler gave 2.57e-6 ±
 | phenomenological | 0.01 | 1.77e-7 ± 5 % | `min_weight`, 14 s | `ladder` 1.6e-7 ± 11 % |
 | code capacity, 2 rounds | 0.05 | 8.11e-5 ± 4.6 % | `min_weight`, 6 s | `ladder` 8.20e-5 ± 1.6 %; `min_weight` 8.35e-5 ± 0.24 % |
 | uniform, and errors on four qubits | 0.001 | 5.2e-10 ± 51 % | `ladder`, 59 s | `ladder` 5.54e-10 ± 4.6 %; `splitting` 6.1e-10 ± 31 % |
-| erasure, with heralds, and uniform noise of p / 10 | 0.02 | below 7.2e-05 | Monte Carlo, 60 s | `ladder` 2.2e-07, but the upper limit is 1e-05 |
-| uniform, and leakage with p / 10 | 0.001 | 2.7e-05, but the upper limit is 8e-05 | Monte Carlo, 60 s | Monte Carlo 2.85e-5 ± 7.8 % |
+| erasure, with heralds, and uniform noise of p / 10 | 0.02 | no failure, probably below 7.2e-05 | Monte Carlo, 60 s | `ladder` 2.2e-07, with an interval up to 1e-05 |
+| uniform, and leakage with p / 10 | 0.001 | 2.7e-05, with an interval up to 8e-05 | Monte Carlo, 60 s | Monte Carlo 2.85e-5 ± 7.8 % |
 
 * `min_weight` needs a decoder that does pure minimum-weight matching. Errors on four qubits, heralds of erasures and leakage take this away.
   Then only the `ladder` and Monte Carlo are left for a code of this size.
 * With errors on four qubits there are so many kinds of failure that a minute of the `ladder` tells only the order of magnitude. The two
   other values come from 18 minutes with four processes each. All three answers warn that nothing excludes failures with fewer than the 8
   or 9 faults that they met.
-* With erasures a shot has 160 faults, and the `ladder` wants 15 minutes. The value of 2.2e-7 took 29 minutes with four processes. Its upper limit
-  is so high because it allows for kinds of failure that this run did not meet; without them the standard error would be 8 %.
+* With erasures a shot has 160 faults, and the `ladder` wants 15 minutes. The value of 2.2e-7 took 29 minutes with four processes. Its interval
+  goes up so far because it allows for kinds of failure that this run did not meet; without them the standard error would be 8 %.
 * With leakage nothing is faster than Monte Carlo at this size. The second value took 12 minutes with four processes.
 
 ## Your own qLDPC code

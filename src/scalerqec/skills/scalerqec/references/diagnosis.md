@@ -56,7 +56,7 @@ Which noise of the memory `bicycle_code('[[72,12,6]]')` should become better fir
 1. `diagnose`: the rate is 0.0084. CX has 47 % of the budget and readout 31 %, so better CX gates seem to be the answer. But there is also a warning: qubits have gates while others are read out, which
    costs them extra noise, and `common_readout=True` avoids it.
 2. One `compare` with all ideas: 0.0086 as it is, 0.0049 with half the noise of the CX gates, 0.0045 with half the readout errors, and 0.0028 with `common_readout=True`. The change that costs
-   nothing is the best one, and this is proved.
+   nothing is the best one, and this difference is more than chance.
 3. `diagnose` again, now with the new circuit: the budget is another one. Readout has 49 % and CX 34 %. The what-if says 0.36 times the rate for half the readout errors, and 0.46 for half the CX errors.
 4. `compare` with the changed noise confirms it: 0.36 and 0.49. So the readout comes first.
 

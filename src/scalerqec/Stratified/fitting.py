@@ -53,7 +53,7 @@ ENOUGH = 10
 # the "distance" of a circuit without a logical error that consists of graph-like faults
 NO_GRAPH = 1 << 30
 BLOCK = 512  # places where a search begins at the same time
-# f(n0) divided by its upper limit from `count_chains`. In 109 circuits with surface and repetition
+# f(n0) divided by the sum over chains in `count_chains`. In 109 circuits with surface and repetition
 # codes that matching decodes, n0 = 2 to 13, it was MISSED (5 / n0)^(1/2), within a factor of 0.8 to
 # 2.2. Other decoders use that Y errors are seen by both kinds of checks. The more faults, the more
 # this helps: by a factor of up to exp(2 HELP (n0 - 1)) in surface codes, and not at all in
@@ -301,8 +301,8 @@ def extrapolate(
         plural = "s" if unseen[-1] > 1 else ""
         missing = "were not looked for" if early else "are not in it"
         warning += (
-            f". Failures of {some} fault{plural} {missing}: they count as 0, and only the upper "
-            "limit allows for them"
+            f". Failures of {some} fault{plural} {missing}: they count as 0, and only `high` "
+            "allows for them"
         )
     result = Estimate(
         float(value),
@@ -445,7 +445,7 @@ def sample_strata(
 def not_measured(run: Estimate) -> float:
     """What the strata without a single shot can add to a logical error rate.
 
-    This is in the upper limit, not in the value.
+    This is in `high`, not in the value.
     """
     if run.spectrum is None:
         return 0.0
@@ -456,8 +456,8 @@ def not_measured(run: Estimate) -> float:
 def mean_of(runs: Sequence[Result]) -> Result:
     """The mean of independent results, and the interval that follows from theirs.
 
-    The distances to the limits add up like independent errors. For the lower limits they are taken
-    on a logarithmic scale: with few failures in every run, the lower limit of the mean would
+    The distances to `low` and `high` add up like independent errors. Those to `low` are taken on a
+    logarithmic scale: with few failures in every run, the `low` of the mean would
     otherwise exceed the truth in up to 8 % of the cases instead of 2.5 %. What none of the runs has
     measured does not get smaller in the mean. But failures that need fewer faults than all that
     were met would have shown up in one of the runs: their chances add up, so less is `possible`
@@ -466,7 +466,7 @@ def mean_of(runs: Sequence[Result]) -> Result:
     ler, r = float(np.mean([run.ler for run in runs])), len(runs)
     # so that the errors can be squared, however small they are
     unit = max(run.high for run in runs) or 1.0
-    # the upper limits contain this
+    # `high` contains this
     allowed = [run.possible if run.possible <= UNMEASURED * run.ler else 0.0 for run in runs]
     value, low, high, error, unknown = (
         np.array(
@@ -478,7 +478,7 @@ def mean_of(runs: Sequence[Result]) -> Result:
         / unit
     )
     seen = value > 0
-    with np.errstate(divide="ignore"):  # a lower limit can be 0
+    with np.errstate(divide="ignore"):  # `low` can be 0
         down = np.linalg.norm(value[seen] * np.log(value[seen] / low[seen])) / (value.sum() or 1.0)
     up = np.linalg.norm(high - value - unknown) / r + unknown.mean()
     checks = (
@@ -584,7 +584,7 @@ def count_chains(
     and the standard deviation of its logarithm.
 
     If matching fails, the shot contains the faults of a chain (rare/chains.py). So n0! times the
-    sum over all chains of n0 faults of the products of their shares is an upper limit of f(n0). It
+    sum over all chains of n0 faults of the products of their shares is at least f(n0). It
     counts a set of faults twice if two chains lead through it, and also those for which the decoder
     decides right between two corrections of the same weight.
 

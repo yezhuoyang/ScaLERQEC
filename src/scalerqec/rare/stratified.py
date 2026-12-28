@@ -2,7 +2,7 @@
 
 LER = sum over n of Pois(n; total_rate) f(n), and f(n) = P(failure | n events) is measured directly,
 with most shots where they reduce the error of the sum most. Nothing is extrapolated: a stratum in
-which no failure was seen contributes to the upper limit.
+which no failure was seen makes the interval wider.
 """
 
 from __future__ import annotations

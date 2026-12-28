@@ -1732,7 +1732,7 @@ def test_chains_that_the_walks_do_not_find(monkeypatch):
     """That none is found is no proof that there are none.
 
     Ordinary shots must look for such failures: the results are right on average, and if there are
-    too few of these shots to find any, the upper limit says so.
+    too few of these shots to find any, `high` says so.
     """
     blind(monkeypatch, 4)
     pilots, plan = [], module._Pilots.plan
@@ -1758,7 +1758,7 @@ def test_chains_that_the_walks_do_not_find(monkeypatch):
 def test_the_upper_limit_for_chains_that_the_walks_do_not_find(monkeypatch):
     """At low noise the ordinary shots never contain such chains.
 
-    Then all of them may lead to failures, and the upper limit says so. The more ordinary shots
+    Then all of them may lead to failures, and `high` says so. The more ordinary shots
     there are the fewer of the chains can do that.
     """
     experiment, all_found = Experiment(surface(7, 7, 2e-4)), Experiment(surface(7, 7, 2e-4))
@@ -1947,7 +1947,7 @@ def test_what_long_chains_are_worth(circuit, exact):
 
 
 def test_how_many_chains_a_shot_contains():
-    """No kind of failure is more frequent than its chains: this is the upper limit where nothing
+    """No kind of failure is more frequent than its chains: this is `high` where nothing
     was found. The tables count walks, and `valid` tells which part of them are chains.
     """
     experiment = Experiment(toric(3, 5, 2e-2))

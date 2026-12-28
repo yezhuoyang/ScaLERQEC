@@ -386,7 +386,7 @@ class Test(Shown):
         wanted, where = claim.crosses, claim.at
 
         def ratio(x: float, part: float, **more: Any) -> tuple[float, float]:
-            """The logarithm of the ratio, and its standard error. Without a failure, it is an upper limit, and the error is
+            """The logarithm of the ratio, and its standard error. Without a failure, it is that of `high`, and the error is
             infinite.
             """
             here = {where: numeral(float(np.exp(x)))}

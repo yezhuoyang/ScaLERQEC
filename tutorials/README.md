@@ -33,7 +33,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 | 7. [Curves and thresholds](basics/07_curves_and_thresholds.ipynb) | a whole curve from one run, thresholds with errors, and the size that a target needs | `LERProfile`, `threshold`, `sweep`, `needed` | 3 min |
 | 8. [Is it the right experiment?](basics/08_right_experiment.ipynb) | test a circuit, compare it with a published one, find what makes it fail | `protects`, `same_experiment`, `HotspotAnalyzer` | 1 min |
 | 9. [Leakage, T gates and post-selection](basics/09_leakage_and_t_gates.ipynb) | what Stim cannot simulate, and shots that are thrown away | `leakage`, `postselect=` | 1 min |
-| 10. [Exact and certified results](basics/10_exact_and_certified.ipynb) | no statistical error, or an interval with a guarantee, and polynomials to keep in a file | `SymbolicLERcalc`, `LERPolynomial`, `LinearNoiseModel` | 1 min |
+| 10. [Exact rates and a planned accuracy](basics/10_exact_and_certified.ipynb) | no statistical error, or an accuracy that you name before, and polynomials to keep in a file | `SymbolicLERcalc`, `LERPolynomial`, `LinearNoiseModel` | 1 min |
 | 11. [Logical operations](basics/11_logical_operations.ipynb) | gates, lattice surgery and a factory in a few lines, and what is proved about them | `Program`, `distill` | 1 min |
 | 12. [Measuring checks, and discarding shots](basics/12_measuring_checks.ipynb) | flags, cat states, gadgets of your own, post-selection, a cultivated T state | `scheme=`, `postselect=`, `cultivate` | 1 min |
 | 13. [Why does it fail?](basics/13_why_does_it_fail.ipynb) | the noise, the qubits and the patterns behind the failures, and honest comparisons | `diagnose`, `compare` | 1 min |

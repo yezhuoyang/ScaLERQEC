@@ -14,7 +14,7 @@ Go through this list before you report a result.
    `decoder_reason`. After you have changed the circuit, the automatic choice can change, too: if you want to compare circuits only, name the same decoder for both.
 7. **A warning is not noise.** A sentence in `warnings` or `notes` is about your circuit and says what to do. One of them often is the best idea for the next step. "check failed" in `trust` means that two methods
    disagree: do not use this number, run it with another seed and with `--method monte_carlo`.
-8. **An upper limit is not a rate.** If no failure was seen, `ler` is 0 and only `high` means something. Give more seconds.
+8. **No failure is not the rate 0.** If no failure was seen, `ler` is 0, and the rate is probably below `high`. Give more seconds.
 9. **The names of the kinds of noise.** They come from what a qubit does in a time step. With SI1000 and gates during the readout, "CX" also contains the noise that
    the readout of others causes on the qubits of the gate, so `p_2q=p/2` does not halve it. `check` shows how often each kind happens: run it before and after a change of the noise model.
    `--common-readout` and your own tags avoid this.
@@ -22,7 +22,8 @@ Go through this list before you report a result.
     choice by a real run with the changed noise.
 11. **One basis.** The default tests logical Z. A schedule or a biased noise can be good for Z and bad for X: also run `--basis X`.
 12. **A changed circuit without a check.** A wrong detector, observable or schedule often only makes the rate somewhat higher. Run `check`, with `--code` if there is a code.
-13. **Results without their conditions.** Report the rate with the interval, the noise model and p, the rounds, the decoder, per shot or per round, and the part of the shots that is kept.
+13. **"Proved" for what was measured.** Numbers from shots are measured, however small the interval is. Only a theorem with the status ✓ or ○ proves a rate or a bound.
+14. **Results without their conditions.** Report the rate with the interval, the noise model and p, the rounds, the decoder, per shot or per round, and the part of the shots that is kept.
 
 ```bash
 scalerqec check "bicycle_code('[[72,12,6]]')" --rounds 3 --noise SI1000 --p 0.002 --no-distance

@@ -1,8 +1,11 @@
 # Logical error rates to a requested accuracy
 
 `LinearNoiseModel.sample_until_accuracy` takes shots until the logical error rate is known to the accuracy that you
-ask for, at every value of p that you name. This page says what the resulting intervals mean, and proves it. How to
+ask for, at every value of p that you name. This page says what the resulting intervals mean, and why. How to
 use the method in a study is explained in the [guide to general noise](general_noise_usage.md).
+
+**The rate is measured, not proved.** These are confidence intervals: with probability 1 - `confidence`, one of them misses the
+truth. A bound that no chance can break needs [a derivation](claims.md#a-theorem).
 
 ```python
 import stim
@@ -43,7 +46,7 @@ distribution, or about failures that no shot has hit.
 |---|---|
 | `accuracy_met` | statement 2 applies |
 | `budget_exhausted` | `max_shots` or `max_seconds` was reached. The intervals hold, but are wider than you asked for |
-| `numerical_limit` | L may be below 1e-290, or the accuracy is below the resolution of floating-point numbers |
+| `numerical_limit` | L is perhaps below 1e-290, or the accuracy is below the resolution of floating-point numbers |
 | `inconsistent_bounds` | two intervals for the same rate do not overlap. The usual reason is a decoder that changes during the run. The interval that is returned has both of them in it, but do not use the numbers |
 
 `result.reason` says the same in a sentence. `to_polynomial()` refuses a run without `accuracy_met`, unless you pass
@@ -52,7 +55,7 @@ distribution, or about failures that no shot has hit.
 ## What it does not say
 
 * **Nothing about other p.** `result.curve(ps)` and the polynomial give estimates everywhere, with standard errors
-  and with a mark where they are of no use, but without a guarantee. Ask for the p that you want to publish.
+  and with a mark where they are of no use, but `confidence` does not hold for them. Ask for the p that you want to publish.
 * **Nothing about parts of L**, such as the counts per number of faults or `weight_polynomial`.
 * **Nothing if you choose after looking.** The circuit, the decoder, the p and the accuracy must be fixed before the run.
   A run that is repeated with other seeds until the answer looks right proves nothing. For m runs that shall all be
@@ -239,10 +242,10 @@ n\ \approx\ \frac{2\ln(4/\delta)}{r^2}\cdot\frac{B(p)\,R(p)}{L(p)^2}
 ```
 
 shots. With the default options and one requested p, 2 ln(4/δ) is 20 and B = S. So an error of 10 % needs 2,000 S(p) R(p) / L(p)² shots. Real runs take up to about 1.5 times as many, because the error is compared with 10 % of the
-lower end, and because a run can only end at a look. There are two cases:
+`lower`, and because a run can only end at a look. There are two cases:
 
 * At high p every shot has many faults, and the exact part contributes nothing: S = 1 and R = L. This makes 2,000 / L(p) shots; real runs took 3,000 / L(p) on average at L = 0.01, and fewer at larger L. Plain Monte Carlo needs 664 / L(p) shots for a normal 99 % interval of ± 10 %, if you
-  know the right number beforehand. So the guarantee costs a factor of four to five with the default options, of about six with `relative_error=0.3`, and of about eight with `confidence=0.9`.
+  know the right number beforehand. So these intervals, which hold without any assumption, cost a factor of four to five with the default options, of about six with `relative_error=0.3`, and of about eight with `confidence=0.9`.
 * At low p the exact part helps. Let t be the smallest number of faults that can cause a failure. Then L(p) goes like p^t and S(p) like p^(k₀+1). If the exact part reaches
   k₀ = t - 1, the number of shots stops growing when p goes down. If it reaches t, the number falls. If it does not get so far, the number of shots grows like p^(k₀+1-t), which is still slower than the p^(-t) of plain Monte Carlo.
 
@@ -250,5 +253,5 @@ If you ask for several p, neighbours share an anchor and its shots. In 14 tests 
 the more values, the greater the saving.
 
 Measured numbers are in [the validation](general_noise_validation.md#cost). In short: where failures are frequent, plain Monte Carlo is cheaper, for several p, too. This method pays for low rates that the exact
-part reaches, above all for many p at once, and where you want a guarantee. For codes of large distance at low p it takes too many shots: t is large, and k₀ stays small, because a large circuit has many possible faults. Then use one of the
+part reaches, above all for many p at once, and where the interval must hold without any assumption about failures that were not seen. For codes of large distance at low p it takes too many shots: t is large, and k₀ stays small, because a large circuit has many possible faults. Then use one of the
 methods for [rare events](rare_events.md), whose error bars are statistical.

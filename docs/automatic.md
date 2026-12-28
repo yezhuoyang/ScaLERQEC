@@ -63,7 +63,7 @@ circuit at hand, and what happens there decides.
 6. **The check** compares the result with everything that did not go into it. If this is too rough to check anything, `splitting` gets up
    to 15 % of the time before the main run, unless that is hopeless. After the main run, the time that is left goes to `ladder` or plain
    Monte Carlo, if there is still no check.
-7. **If nothing works in the time**, the answer is the lowest upper limit, and it says how much time would be needed if a pilot can tell.
+7. **If nothing works in the time**, the answer is the result with the smallest `high`: the rate is probably below it. It says how much time would be needed if a pilot can tell.
 
 If you ask for a precision, the pilots stop at twice this error, and they are not longer than with a limit of 20 s. So a generous limit
 costs nothing. They are repeated with four times the time if none of them promises a value, or if the best method would be busy for more
@@ -77,7 +77,7 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
 ## How to read the answer
 
 * **`LER = ..., 95 % interval [...]`**: `answer.ler`, `answer.low`, `answer.high`; `answer.rel_err` is the relative standard error.
-  If no failure was found, `ler` is 0 and only `high` means something. Draw error bars with `low` and `high`: the errors of rough results
+  All of them are measured, and none is a proved bound. If no failure was found, `ler` is 0, and the rate is probably below `high`. Draw error bars with `low` and `high`: the errors of rough results
   are skewed, and with `rel_err` above 0.1 to 0.3, ± 1.96 standard errors contain the right value in only 80 to 90 % of the cases.
 * **`method: ...`** and **`check: ...`**: `answer.method`, `answer.reason`, and a line for every independent result, where z is the
   distance in standard errors.
@@ -89,8 +89,8 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
   how much this could add. It is not in the interval, and what the answer says about its precision holds only if there are no such failures.
 * **`warning: kinds of failure that were not met may decide`**: here they must be expected, for example because some faults are much
   rarer than the others. `high` allows for them, `ler` does not.
-* **Other warnings**: the precision was not reached (and how long it takes, if the result is good enough to tell), only an upper limit
-  is known, no check was possible, or the decoder has a weakness for this circuit.
+* **Other warnings**: the precision was not reached (and how long it takes, if the result is good enough to tell), all that is
+  known is what the rate is probably below, no check was possible, or the decoder has a weakness for this circuit.
 
 `answer.at(0.1)` is the answer for all fault rates times 0.1, from the same run: most precise if you ask for it from the beginning, with
 `scales=(1, 0.1)`. If plain Monte Carlo was chosen, only the scales that you asked for are there, and all others raise a `ValueError`; so
@@ -223,7 +223,7 @@ post-selection; PyMatching, also with correlations, BP+OSD, a perfect and a rand
 time; one or two noise scales. In a third of the problems, every place in the circuit has an error rate of its own. The exact method is
 switched off in the front door, and is the referee. z is (answer − exact value) / standard error.
 
-1200 answers (3 of them only upper limits), 0 exceptions, exact values from 1.1e-13 to 1
+1200 answers (3 of them say only what the rate is probably below), 0 exceptions, exact values from 1.1e-13 to 1
 time over the limit: at most 0.18 s, and more than 0.2 s in 0.0% of the runs
 
 | chosen method | answers | interval contains the exact value | mean of z | standard deviation of z | false alarms |
@@ -323,7 +323,7 @@ Codes up to distance 31, and what a minute gives for them, are in [scale.md](sca
 | the same for the syndrome of two faults | 3.72e-8 | 1.000 | `ladder` refuses |
 | the same for three faults, but with any other fault next to them the decoder is right | 2.50e-9 | 0.982, 0.982, 0.982 | `ladder` can miss it |
 | repetition code 5, matching that gives up in 2 % of the cases, at random, and predicts no flip | 8.83e-5 | 1.007, 1.014, 0.994 | all but Monte Carlo refuse |
-| 45 rows of nine bits: five flipped bits of a row are a failure, and so are two special bits, which flip 20 times more rarely | 2.51e-9 | 1.000, 0.994, 0.998, with upper limits of 400 to 800, because another such pair could have been missed | all but `stratified` refuse or see nothing |
+| 45 rows of nine bits: five flipped bits of a row are a failure, and so are two special bits, which flip 20 times more rarely | 2.51e-9 | 1.000, 0.994, 0.998, with a `high` of 400 to 800, because another such pair could have been missed | all but `stratified` refuse or see nothing |
 | surface code 3, all detectors post-selected | 3.03e-6 | 1.005, 0.999, 1.001 | `importance` refuses |
 | surface code 7, a decoder that fails for one pair of faults among 15 million | 2.74e-9 | 0.63, 0.61, 0.71, with a warning | none finds it |
 

@@ -149,9 +149,9 @@ def min_weight(
 
     This needs minimum-weight matching. For other decoders all sets of faults are tried, smallest
     first, and ordinary shots do the rest; a ValueError is raised if there are too many sets before
-    the first one fails. For these decoders no theory limits what the shots may have missed. So a
-    number of faults without a failure counts with its upper limit, as in `stratified`, and the
-    interval can be very wide. Large codes need large tables: a ValueError says so if these take
+    the first one fails. For these decoders no theory says what the shots may have missed. So a
+    number of faults without a failure makes the interval wider, as in `stratified`, and it can be
+    very wide. Large codes need large tables: a ValueError says so if these take
     more than 60 % of `seconds`, or too much memory.
     """
     sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err, seed=seed)

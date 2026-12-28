@@ -74,8 +74,8 @@ class Papers(Shown):
         wholes = Counter(x.word for _, _, all_ in self._measured for x in all_)
         words = Counter(row.outcome.word for _, rows, _ in self._measured for row in rows)
         return (
-            f"{len(self.papers)} papers. {wholes.total()} curves and tables, each as a whole: {counted(wholes)}. "
-            f"{words.total()} published numbers, each alone: {counted(words)}."
+            f"{len(self.papers)} papers. {wholes.total()} curves and tables, each measured as a whole: {counted(wholes)}. "
+            f"{words.total()} published numbers, each measured alone: {counted(words)}."
         )
 
     @property

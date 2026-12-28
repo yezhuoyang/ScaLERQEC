@@ -354,10 +354,7 @@ def test_strata_without_failures_raise_the_errors():
         assert 3.4971e-11 - result.ler < 4 * result.std_err
         if result.ler == 0:
             empty += 1
-            assert (
-                result.high > 3.5e-11
-                and "only the upper limit means something" in result.warnings[0]
-            )
+            assert result.high > 3.5e-11 and "probably below `high`" in result.warnings[0]
     assert empty > 1 and covered >= 37
 
 
@@ -679,7 +676,7 @@ def test_the_interval_knows_whether_failures_need_rare_faults(method, monkeypatc
     """Data errors are 100 times rarer than wrong results of the checks: the lists that the ladder
     follows hardly change between kinds of failure, and long runs were 0.3 % too low with claimed
     errors of 0.1 %. So the interval allows for much more. Crosstalk is as rare, but it only helps,
-    and most failures do without it. With the same caution the upper limit was 0.3 for the surface
+    and most failures do without it. With the same caution `high` was 0.3 for the surface
     code with distance 17, whose LER is 6e-10.
     """
     answers, module = [], sys.modules[method.__module__]
@@ -1007,14 +1004,14 @@ def test_the_warning_about_kinds_that_were_not_met_tells_the_statistical_error()
     )
     assert (
         said
-        == "kinds of failure that were not met may decide at noise scale 0.25 and 0.1: only the upper limit allows for them. If there are none, the relative error is 0.01 and 0.01"
+        == "kinds of failure that were not met may decide at noise scale 0.25 and 0.1: only `high` allows for them. If there are none, the relative error is 0.01 and 0.01"
     )
     assert nothing == ()
 
 
 def test_strata_without_a_shot_are_mentioned(monkeypatch):
     """If the time is over before all numbers of faults were measured, the value lacks the others,
-    and only the upper limit allows for them.
+    and only `high` allows for them.
     """
     experiment = Experiment(repetition(5, 2, 1e-2))
     spectrum = stratified(experiment, shots=20_000).spectrum
@@ -1302,7 +1299,7 @@ def test_odd_numbers_of_faults_can_do_more_harm_than_even_ones(rare):
         result = ladder(experiment, shots=60_000 if rare else 30_000, rough=(loud,), seed=seed)
         for scale in (1.0, loud):
             here, p = result.at(scale), (1 - 0.98**scale) / 2
-            # the burst adds 0.6 % to it, and much to the upper limit
+            # the burst adds 0.6 % to it, and much to `high`
             truth = sum(comb(25, k) * p**k * (1 - p) ** (25 - k) for k in range(13, 26))
             assert here.low / 1.1 < truth < 1.1 * here.high
             ratios.append(here.ler / truth)

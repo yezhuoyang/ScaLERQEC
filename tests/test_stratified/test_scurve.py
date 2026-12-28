@@ -720,7 +720,7 @@ def test_an_extrapolation_says_what_it_is():
     for zeros, some in ((1, "1 to 2"), (2, "2")):
         assert T == 2 and extrapolate(curve, 2.0, zeros, T + 1).warnings == (
             f"this comes from a curve that was fitted to 3 faults and more. Failures of {some} faults "
-            "are not in it: they count as 0, and only the upper limit allows for them",
+            "are not in it: they count as 0, and only `high` allows for them",
         )
     # Special sets that were seen among T faults may need fewer, and nobody looked: then f(1) may be
     # as large as a single fault that always fails makes it.
@@ -847,7 +847,7 @@ def test_which_codes_are_like_a_graph():
 
 def test_special_sets_that_were_seen_may_need_fewer_faults():
     """A few sets were seen to fail among 4 faults. If two of these are enough, f(2) and f(3) are
-    smaller by the number of pairs, and only the upper limit can allow for that.
+    smaller by the number of pairs, and only `high` can allow for that.
     """
     f, shots, rate = ScurveModel(4), 100_000, 0.1
     f.set_params(A=1e-6, drift=0.1)

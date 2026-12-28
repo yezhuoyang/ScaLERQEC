@@ -2,7 +2,7 @@
 
     >>> memory = Test("Memory", circuit, SI1000NoiseModel(0.001), claims="P[fail] <= 1/100 by measure")
     >>> memory.measure(seconds=10)
-    test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: = 7.89·10⁻³
+    test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: computed = 7.89·10⁻³
     -- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
     -- .review says what was tested, print(…) shows the program
 
@@ -30,8 +30,9 @@ It says ``≤``, ``≥``, ``lo ≤ … ≤ hi`` or ``= value ± error``. ``by me
 ``by paper [2208.05601, Table I]`` that a paper has published this number, with an error of 95 %. On a normal keyboard:
 ``P[fail] = 4e-5 +- 5% by measure``.
 
-After a measurement, a claim is CONFIRMED if a 99.9 % interval is inside of its limits, REFUTED if it is outside, and else
-OPEN. So all claims about one number can be decided at once, also those that somebody makes after a look at it. The more
+After a measurement, a claim is CONFIRMED if it is true for all of the measured 99.9 % interval, REFUTED if it is for none of
+it, and else OPEN. None of these words is a proof: `theorem` is for that. All claims about one number can be decided at
+once, also those that somebody makes after a look at it. The more
 numbers a test has, and the more often it was measured, the wider this interval is: so all words that a `Test` ever says
 are right together with a probability of 0.999.
 """

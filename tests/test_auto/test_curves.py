@@ -260,7 +260,7 @@ def test_what_cannot_be_said_is_refused():
     assert [t.p for t in found.trends] == [0.02, 0.03]
     assert found.findings == (
         "Larger codes are worse at all these strengths of the noise.",
-        "1 of the 6 points saw no failure: they are only upper limits.",
+        "1 of the 6 points saw no failure: there, the rate is only known to be probably below `high`.",
     )
     assert Curves(()).findings == ()
 
