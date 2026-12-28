@@ -215,6 +215,9 @@ import LerProof.Task
 import LerProof.Window
 import LerProof.WindowCircuit
 import LerProof.WindowGeneral
+-- the judgement in which every bound ends
+import LerProof.Derives
+import LerProof.DerivesCircuit
 import LerProof.WindowLines
 import LerProof.WindowTrellis
 import LerProof.WindowClass
