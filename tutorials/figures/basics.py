@@ -34,8 +34,9 @@ def course():
     """The way through the chapters."""
     fig, ax = canvas(10, 6.1, (0, 20), (0, 12.2))
     first = [
-        ("1", "The surface code\nfrom scratch"),
-        ("2", "One call for the\nlogical error rate"),
+        ("0", "One example,\ntop to bottom"),
+        ("1", "Three qubits\nfrom scratch"),
+        ("2", "One call for\nthe LER"),
         ("3", "Codes and\ntheir circuits"),
         ("4", "Noise"),
         ("5", "Decoders"),
@@ -57,15 +58,15 @@ def course():
     ]
     for names, y, color in ((first, 10.4, Z), (second, 7.4, GREEN), (third, 4.4, X)):
         for i, (number, name) in enumerate(names):
-            x = 2.1 + 3.95 * i
-            box(ax, x, y, 3.3, 1.6, name, color, size=10)
-            ax.text(x - 1.5, y + 1.05, number, color=color, fontsize=12, weight="bold")
+            x = 1.8 + 3.28 * i
+            box(ax, x, y, 2.8, 1.6, name, color, size=9)
+            ax.text(x - 1.3, y + 1.05, number, color=color, fontsize=12, weight="bold")
             if i:
-                arrow(ax, (x - 2.3, y), (x - 1.65, y))
+                arrow(ax, (x - 1.88, y), (x - 1.4, y))
         if y > 5:
-            arrow(ax, (17.9, y - 0.85), (17.9, y - 1.4), style="-")
-            arrow(ax, (17.9, y - 1.4), (2.1, y - 1.4), style="-")
-            arrow(ax, (2.1, y - 1.4), (2.1, y - 2.15))
+            arrow(ax, (x, y - 0.85), (x, y - 1.4), style="-")
+            arrow(ax, (x, y - 1.4), (1.8, y - 1.4), style="-")
+            arrow(ax, (1.8, y - 1.4), (1.8, y - 2.15))
     arrow(ax, (10, 3.55), (10, 2.5))
     box(
         ax,
@@ -541,6 +542,26 @@ def matching():
     save(fig, "matching")
 
 
+def bounds():
+    """The five-qubit code: the exact rate between the two ends of the theorem."""
+    fig, ax = plt.subplots(figsize=(6.4, 3.2))
+    fig.subplots_adjust(0.09, 0.16, 0.8, 0.97)
+    p = np.linspace(0, 0.2, 101)
+    lower, upper = 10 * p**2 * (1 - p) ** 3, 10 * p**2
+    exact = 10 * p**2 - 200 / 9 * p**3 + 160 / 9 * p**4 - 128 / 27 * p**5
+    ax.fill_between(p, lower, upper, color=SOFT[Z], lw=0)
+    ax.plot(p, exact, color=Z, lw=2)
+    ax.plot(p, upper, color=GREY, lw=1)
+    ax.plot(p, lower, color=GREY, lw=1)
+    for curve, text in ((upper, "10·p²"), (exact, "exact rate"), (lower, "10·p²·(1 − p)³")):
+        ax.text(0.203, curve[-1], text, va="center", fontsize=11)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set(xlim=(0, 0.2), ylim=(0, 0.42), xlabel="p", ylabel="probability that X̄ or Z̄ differs")
+    ax.set(xticks=[0, 0.05, 0.1, 0.15, 0.2], yticks=[0, 0.1, 0.2, 0.3, 0.4])
+    ax.tick_params(colors=GREY, labelsize=10)
+    save(fig, "bounds")
+
+
 def strata():
     """The logical error rate as a sum over the number of faults."""
     from math import lgamma
@@ -904,6 +925,7 @@ if __name__ == "__main__":
         hooks,
         noise,
         matching,
+        bounds,
         strata,
         rare,
         curves,

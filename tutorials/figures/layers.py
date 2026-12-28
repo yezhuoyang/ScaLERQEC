@@ -134,7 +134,9 @@ def main(*names):
             root = ' data-theme="dark"' if mode == "dark" else ""
             for name in names or CARDS:
                 make = CARDS[name]
-                body = make().replace("⊕", "<i class='cell'><b>⊕</b></i>")  # its font is wider than the others
+                body = make().replace(
+                    "⊕", "<i class='cell'><b>⊕</b></i>"
+                )  # its font is wider than the others
                 view.set_content(
                     f"<!doctype html><html{root}><body><style>{style}</style>{page(body)}</body></html>"
                 )

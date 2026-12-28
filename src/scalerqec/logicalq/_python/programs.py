@@ -17,10 +17,11 @@ from ...language.expressions import (
     Range,
     Type,
     Typed,
+    Within,
 )
 from ...language.python import Function
 from ...language.shown import listed, many
-from ...language.source import Node
+from ...language.source import LanguageError, Node
 from ...language.words import (
     Thing,
     bits,
@@ -60,6 +61,7 @@ class ProgramReader(Expressions):
         numbers: The names of numbers: the parameters of the type ℕ, and those after ``for``.
         declared: The names that ``bits(n)`` and ``qubits(n)`` give, with their types. The size can be missing.
         said: The names of results whose type or size the function says.
+        blocks: The names of blocks of a code, with this code. A name that is a block of two codes is not there.
     """
 
     def __init__(self, of: Function):
@@ -68,6 +70,7 @@ class ProgramReader(Expressions):
         self.numbers: frozenset[str] = frozenset()
         self.declared: dict[str, tuple[Type, ast.expr]] = {}
         self.said: set[str] = set()
+        self.blocks: dict[str, Type] = {}
 
     def definition(self) -> Def:
         """The whole program."""
@@ -89,7 +92,13 @@ class ProgramReader(Expressions):
             else:
                 flows.append(self.flow(promise.of))
         names = self.returned()
-        known = kinds(parameters.values(), body, self.library, of.name)
+        known, several = kinds(parameters.values(), body, self.library, of.name)
+        self.blocks = {
+            name: replace(t, signs="")
+            for name, t in known.items()
+            if t and t.name not in ("ℕ", "𝔹", "𝒬") and name not in several
+        }
+        flows, body = [self.short(f) for f in flows], self.short(body)
         results = tuple(
             Typed((n.text,), self.result(n, types, known, node), place=n.place) for n, node in names
         )
@@ -109,6 +118,24 @@ class ProgramReader(Expressions):
             tuple(flows),
             (*body, *last),
             place=of.place(of.tree),
+        )
+
+    def short(self, tree: Any) -> Any:
+        """The same steps with ``S[0](q)`` for ``Rep3.S[0](q)``, if q is a block of Rep3."""
+        if isinstance(tree, (tuple, list)):
+            return type(tree)(map(self.short, tree))
+        if not isinstance(tree, Node):
+            return tree
+        if isinstance(tree, Within) and isinstance(of := tree.of.arguments[0], Name):
+            if (code := self.blocks.get(of.text)) == tree.code:
+                return tree.of
+            if code:
+                raise LanguageError(f"{of} is a block of {code}: write {tree.of}", tree.place)
+        return replace(
+            tree,
+            **{
+                f.name: self.short(getattr(tree, f.name)) for f in fields(tree) if f.name != "place"
+            },
         )
 
     def returned(self) -> list[tuple[Name, ast.expr]]:
@@ -402,9 +429,12 @@ def _plain(t: Type) -> str:
 
 def kinds(
     parameters: Iterable[Typed], body: Iterable[Step], library: Mapping[str, Any], own: str
-) -> dict[str, Type | None]:
-    """The types of the names after these steps, as far as they follow. The length of ``[measure(P) for i in range(n)]`` is n."""
+) -> tuple[dict[str, Type | None], set[str]]:
+    """The types of the names after these steps, as far as they follow, and the names that can have had another type before.
+    The length of ``[measure(P) for i in range(n)]`` is n.
+    """
     found: dict[str, Type | None] = {n: t.type for t in parameters for n in t.names}
+    several = set[str]()
 
     def look(steps: Iterable[Step]) -> None:
         for step in steps:
@@ -417,10 +447,13 @@ def kinds(
             elif isinstance(step, Bind):
                 for i, name in enumerate(step.names):
                     if isinstance(name, Name):
-                        found[name.text] = _kind(step, i, library, own) or found.get(name.text)
+                        before, now = found.get(name.text), _kind(step, i, library, own)
+                        if before and (now is None or replace(now, signs=before.signs) != before):
+                            several.add(name.text)
+                        found[name.text] = now or before
 
     look(body)
-    return found
+    return found, several
 
 
 def _kind(step: Bind, i: int, library: Mapping[str, Any], own: str) -> Type | None:

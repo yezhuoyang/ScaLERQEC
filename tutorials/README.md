@@ -4,7 +4,7 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** fifteen short chapters, each about one part of the package, with drawings and small examples.
+* **[The basics](#the-basics):** seventeen short chapters, each about one part of the package, with drawings and small examples.
 * **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
@@ -23,6 +23,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 
 | Chapter | What it is about | Main names | Time |
 |---|---|---|---|
+| 0. [One example, from paper to proof](basics/00_one_example.ipynb) | three qubits by hand and as programs with proofs, then five qubits, and the steps for your own case | `code`, `program`, `noise`, `decoder`, `theorem` | 1 min |
 | 1. [From stabilizers to a logical error rate](basics/01_surface_code.ipynb) | the three-qubit code: its circuit, its detectors, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
 | 2. [One call for the logical error rate](basics/02_one_call.ipynb) | any circuit in, one number with its error out | `logical_error_rate`, `CompiledDetectorSampler` | 1 min |
 | 3. [Codes and their circuits](basics/03_codes_and_circuits.ipynb) | families of codes, codes of your own, memory and stability experiments, Floquet codes | `codes`, `CheckMatrices`, `MeasurementCode` | 1 min |

@@ -36,21 +36,12 @@ from ..language.expressions import (
 from ..language.python import Function
 from ..language.python import Reader as Expressions
 from ..language.python_back import Normal, compare
-from ..language.words import outside, spelled, word
-from ..logicalq import Code, Letters, Noise
+from ..language.words import spelled
+from ..logicalq import Code, Letters, Noise, P
 from ..logicalq import Program as Specified
 from .assertion import LATER, Assertion, finished
 
 NUMBERS = {"ℝ": ("float", "R"), "𝔹": ("bool", "B"), "𝒬": ("Q",)}
-
-
-@word
-def P(event: Any) -> Any:
-    """``ℙ(E)`` in ``ensures``: the probability of an event about the final state. Python reads ``ℙ`` and ``P`` as the same name.
-
-    Example: ``ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 3 * p**2)``
-    """
-    outside("ℙ(...)")
 
 
 class Reader(Expressions[Expression]):

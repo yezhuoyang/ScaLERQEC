@@ -487,8 +487,6 @@ class Noise(Numbered):
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("a noise model is for a stim.Circuit")
         rules, unproved = self.rules, unproved or self._anyway
-        if not unproved and (why := self.unproved):
-            raise Unproved(self.name, why)
         marks = self.marks
         if data is not None:
             if "round" not in marks:
@@ -497,6 +495,12 @@ class Noise(Numbered):
                 )
             circuit = marked(circuit, data)
         rules.marks.clear()
+        if not unproved and (why := self.unproved):
+            if (
+                not self.outside and not self.proof.gap
+            ):  # perhaps it has no record because a rule is missing
+                walk(circuit, rules, idle_qubits, waiting)
+            raise Unproved(self.name, why)
         found = walk(circuit, rules, idle_qubits, waiting)
         if self.outside and not unproved:  # an entry of a function
             raise Unproved(self.name, self.outside)
