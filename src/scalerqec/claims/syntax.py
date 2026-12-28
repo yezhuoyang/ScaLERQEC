@@ -20,14 +20,7 @@
     error    ::= number ["%"]
     range    ::= name "=" number | name "∈" "{" number, … "}" | name "∈" "{" number ".." number "}" | inequality
 
-A theorem has the same form, and every claim in it needs a proof::
-
-    theorem Memory (p : ℝ) ⊨ p ≤ 1/2, ℙ[L ≠ x] = 3·p² − 2·p³ ≔ Repetition ∥ Flip(p) ∥ Majority
-
-    theorem  ::= "theorem" name params "⊨" [inequality, …] claim, … "≔" program "∥" noise "∥" decoder
-
-``∥`` and ``|`` are the same sign. A number is an expression, in which the parameters can stand. ``print`` gives a text, and
-the text gives the same tree.
+A number is an expression, in which the parameters can stand. ``print`` gives a text, and the text gives the same tree.
 """
 
 from __future__ import annotations
@@ -313,16 +306,9 @@ class Written(Node):
     noise: Expression | None = None
     decoder: Expression | None = None
     discard: tuple[Expression, ...] = ()
-    kind: str = "test"
-    given: tuple[Expression, ...] = ()
-    """For which parameters a theorem is: ``p ≤ 1/2``."""
 
     def __str__(self) -> str:
-        head = self.head(end=" ≔")
-        short = f"{head} {self.body.strip()}"
-        if self.kind == "theorem" and "\n" not in short and len(short) <= WIDTH:
-            return short
-        return f"{head}\n{self.body}"
+        return f"{self.head(end=' ≔')}\n{self.body}"
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -331,14 +317,13 @@ class Written(Node):
 
     def head(self, notes: Sequence[str] = (), end: str = "") -> str:
         """The name and the claims, and behind each claim a comment."""
-        text = " ".join([f"{self.kind} {self.name}", *(f"({typed})" for typed in self.parameters)])
-        every = [*map(str, (*self.given, *self.claims))]
-        if not every:
+        text = " ".join([f"test {self.name}", *(f"({typed})" for typed in self.parameters)])
+        if not self.claims:
             return text + end
-        behind = [f"   -- {note}" for note in notes] or [""] * len(every)
-        claims = [f"{claim}," for claim in every[:-1]] + [f"{every[-1]}{end}"]
-        line = f"{text} ⊨ {' '.join(claims)}{behind[0]}"
-        if (len(claims) == 1 or self.kind == "theorem") and len(line) <= WIDTH:
+        behind = [f"   -- {note}" for note in notes] or [""] * len(self.claims)
+        claims = [f"{claim}," for claim in self.claims[:-1]] + [f"{self.claims[-1]}{end}"]
+        line = f"{text} ⊨ {claims[0]}{behind[0]}"
+        if len(claims) == 1 and len(line) <= WIDTH:
             return line
         widest = max(map(len, claims))
         if widest + max(map(len, behind)) + 2 <= WIDTH:
@@ -362,8 +347,6 @@ class Written(Node):
             parts.append("no decoder" if self.decoder == Name(NONE) else str(self.decoder))
         if self.discard:
             parts.append(f"discard if {' ∨ '.join(map(str, self.discard))}")
-        if self.kind == "theorem":
-            return textwrap.indent(" ∥ ".join([f"{self.program}", *parts]), "  ")
         rest = "".join(f"  |  {part}" for part in parts)
         apart = "\n" if isinstance(self.program, Block) else ""
         if not apart and len(f"{self.program}{rest}") + 2 > WIDTH:
@@ -399,6 +382,11 @@ def _block(text: str) -> tuple[str, str | None]:
     )
 
 
+def joined(text: str) -> str:
+    """``∥`` is the same sign as ``|``."""
+    return text.replace("∥", "|").replace("||", "| ")
+
+
 def block(text: str) -> str:
     """The text of a circuit as it stands in a `Block`: without empty lines around it and spaces before it."""
     lines = "\n".join(line.rstrip() for line in text.split("\n"))
@@ -412,34 +400,14 @@ class Reader(Expressions):
 
     def __init__(self, text: str) -> None:
         text, self.inside = _block(unicodedata.normalize("NFC", _COLORS.sub("", text)))
-        super().__init__(text.replace("∥", "|").replace("||", "| "))
-        self.kind_of = "test"
-
-    def theorem(self) -> Written:
-        """The whole text of a theorem."""
-        if self.now.text == "test":
-            raise LanguageError("this is a test: read it with test(...)", self.now.place)
-        self.need("theorem", "and a name")
-        self.kind_of = "theorem"
-        return self._whole()
+        super().__init__(joined(text))
 
     def test(self) -> Written:
-        """The whole text of a test."""
-        if self.now.text == "theorem":
-            raise LanguageError("this is a theorem: read it with theorem(...)", self.now.place)
-        self.need("test", "and a name")
-        return self._whole()
-
-    def _whole(self) -> Written:
+        """The whole text."""
         place = self.now.place
+        self.need("test", "and a name")
         name, parameters = self.head()
-        given: list[Expression] = []
-        claims: tuple[Claim, ...] = ()
-        if self.take("⊨"):
-            while self.kind_of == "theorem" and not self._claims(0):
-                given.append(self._condition())
-                self.need(",", "and what is claimed, such as ℙ[L ≠ x] ≤ 1/1000")
-            claims = self.many(self.claim)
+        claims = self.many(self.claim) if self.take("⊨") else ()
         check(claims, parameters)
         self.need("≔", "and the program")
         program: Block | Expression
@@ -459,16 +427,8 @@ class Reader(Expressions):
                 raise self.expected("'discard if' and a condition")
             else:
                 decoder = Name(NONE) if self.both("no", "decoder") else self.expression(5)
-        self.end(f"the {self.kind_of}")
-        rest = (program, noise, decoder, discard, self.kind_of, tuple(given))
-        return Written(name, parameters, claims, *rest, place=place)
-
-    def _condition(self) -> Expression:
-        """``p ≤ 1/2``: for which parameters a theorem is."""
-        found = self.some()
-        if isinstance(found, (Values, Range)):
-            raise LanguageError(f"{found} is no inequality, such as p ≤ 1/2", found.place)
-        return found
+        self.end("the test")
+        return Written(name, parameters, claims, program, noise, decoder, discard, place=place)
 
     def both(self, first: str, second: str) -> bool:
         """Goes on if these two words are there."""
@@ -507,13 +467,7 @@ class Reader(Expressions):
             what["high"] = self.expression(5)
         if self.take("for"):
             what["over"] = self.over()
-        if self.kind_of == "theorem":
-            if self.now.text in ("by", "for") or self.now.kind == "source":
-                why = "'by' belongs to a test, a theorem has a proof"
-                if self.now.text == "for":
-                    why = "write p ≤ 1/2 before what is claimed, to say for which p a theorem is"
-                raise LanguageError(why, self.now.place)
-        elif self.now.kind == "source":
+        if self.now.kind == "source":
             source = self.kind("source", "").partition("[")[2][:-1].strip()
             within = self.error() if self.take("within") else None
             what |= dict(by="paper", source=source, within=within)
@@ -529,7 +483,7 @@ class Reader(Expressions):
         found = Claim(of, **what, place=place)
         if isinstance(found.error, Interval) and found.by != "paper":
             raise LanguageError("only a published number has an interval: write ± instead", place)
-        if found.value and not (found.error or found.within or self.kind_of == "theorem"):
+        if found.value and not (found.error or found.within):
             how = " or, if the paper gives no error, 'within 1 %'" if found.by == "paper" else ""
             raise self.expected(f"'±' and how far from it the truth may be, such as ± 5 %{how}")
         if found.within and not found.value:
@@ -539,8 +493,6 @@ class Reader(Expressions):
     def _equal(self) -> dict[str, Any]:
         """``4·10⁻⁵ ± 5 %``, or ``2/3·p at p = 4·10⁻⁴ ± 5 %``."""
         what: dict[str, Any] = {"value": self.expression(5)}
-        if self.kind_of == "theorem":
-            return what
         if self.take("at"):
             what = {"crosses": what["value"], "at": self.kind("word", "the name of a parameter")}
             self.need("=", "and its value")
@@ -571,11 +523,10 @@ class Reader(Expressions):
             found.append(self.some())
         return tuple(found)
 
-    def _claims(self, more: int = 1) -> bool:
-        """Whether a claim stands between this comma and the next one. With 0, whether one begins here."""
-        first = self.at + more
-        ends = (i for i, t in enumerate(self.all) if i >= first and t.text in (",", "≔", ""))
-        return any(map(self._quantity, range(first, next(ends))))
+    def _claims(self) -> bool:
+        """Whether a claim stands between this comma and the next one."""
+        ends = (i for i, t in enumerate(self.all) if i > self.at and t.text in (",", "≔", ""))
+        return any(map(self._quantity, range(self.at + 1, next(ends))))
 
     def some(self) -> Values | Range | Expression:
         """``d = 3``, ``p ∈ {1/1000, 1/2000}``, ``d ∈ {3..9}`` or ``3 ≤ d ≤ 9``."""

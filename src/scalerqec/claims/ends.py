@@ -239,7 +239,10 @@ class Places:
 
 
 def places(
-    rows: Sequence[Sequence[tuple[int, Expression, int]]], name: str, detectors: int, observables: int
+    rows: Sequence[Sequence[tuple[int, Expression, int]]],
+    name: str,
+    detectors: int,
+    observables: int,
 ) -> Places | str:
     """The noise of a table, or why it is not the same at every place.
 

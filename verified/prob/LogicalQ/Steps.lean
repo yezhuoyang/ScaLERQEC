@@ -15,6 +15,24 @@ variable {n : ℕ}
 
 deriving instance DecidableEq for Asked
 
+/-! ## Numbers as they are written -/
+
+section
+variable (V : Values) (a b : Rate) (k : ℕ)
+theorem Noise.Rate.at_num : (Rate.num k 0).at V = k := by simp [Rate.at]
+theorem Noise.Rate.at_name (x : String) : (Rate.name x).at V = V.number x := rfl
+theorem Noise.Rate.at_neg : (Rate.neg a).at V = -a.at V := rfl
+theorem Noise.Rate.at_add : (Rate.add a b).at V = a.at V + b.at V := rfl
+theorem Noise.Rate.at_sub : (Rate.sub a b).at V = a.at V - b.at V := rfl
+theorem Noise.Rate.at_mul : (Rate.mul a b).at V = a.at V * b.at V := rfl
+theorem Noise.Rate.at_div : (Rate.div a b).at V = a.at V / b.at V := rfl
+theorem Noise.Rate.at_same : (Rate.same a).at V = a.at V := rfl
+theorem Noise.Rate.at_pow : (Rate.pow a (.num k 0)).at V = a.at V ^ k := by simp [Rate.at]
+end
+/-- Writes the value of a polynomial with + − · / and powers. -/
+macro "values" : tactic => `(tactic| simp only [Rate.at_num, Rate.at_name, Rate.at_neg, Rate.at_add, Rate.at_sub, Rate.at_mul, Rate.at_div, Rate.at_same,
+  Rate.at_pow, Nat.cast_ofNat, Nat.cast_one, Nat.cast_zero])
+
 /-- What Lean computes once, before the derivation. -/
 structure Found where
   /-- the operators that the lines `MPP` measure -/
