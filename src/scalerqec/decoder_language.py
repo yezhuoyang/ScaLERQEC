@@ -1010,9 +1010,11 @@ def matching_turns(g: Graph, k: int) -> int:
     return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k // 2 * k * reach + 2 * k
 
 
-def most_fired(g: Graph, turns: int) -> int:
-    """For how many fired detectors the matching decoder has an answer, if its loops may take so many turns: at most 64."""
-    return max((k for k in range(0, 65, 2) if matching_turns(g, k) <= turns), default=0)
+def most_fired(g: Graph, turns: int) -> int | None:
+    """For how many fired detectors the matching decoder has an answer, if its loops may take so many turns: at most 64.
+    None if these turns can be too few even for 0.
+    """
+    return max((k for k in range(0, 65, 2) if matching_turns(g, k) <= turns), default=None)
 
 
 class WrittenDecoder(Specified):
@@ -1459,7 +1461,7 @@ class WrittenProgram(CompiledDecoder):
     @property
     def most_fired(self) -> int | None:
         """For :func:`blossom`: how many detectors may fire, so that there is an answer whenever the errors weigh less than 2²³
-        together. This is proved. None for other decoders.
+        together. This is proved. None for other decoders, and if a promise about the steps leaves too few turns.
         """
         return (
             most_fired(self.graph, self.written.turns(self.graph)) if self.written.matched else None

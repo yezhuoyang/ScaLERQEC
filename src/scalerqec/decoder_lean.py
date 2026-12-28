@@ -537,8 +537,7 @@ theorem program_lightest : (program : Tabled).promising.Lightest board.graph boa
   rw [program_tables] at sized ⊢
   exact gives_lightest program_pairs sized
 """
-    if program.written.matched:
-        K = most_fired(g, turns)
+    if program.written.matched and (K := most_fired(g, turns)) is not None:
         said = f"{name} has an answer for this circuit if at most {K} detectors fired and the errors weigh less than 2²³ together"
         below = "in this case its answer is right if the errors in this circuit weigh less than half of the distance"
         claims |= {"program_answers": said, "program_corrects_half": below}

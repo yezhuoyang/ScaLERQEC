@@ -193,6 +193,18 @@ def test_the_promise_with_64_detectors_is_not_known_for_a_large_graph():
     assert str(built.review).count("NOT KNOWN for this circuit") == 1
 
 
+def test_a_promise_about_the_steps_can_leave_too_few_turns():
+    g = Graph(3, 1, [((0, 1), 0, 1), ((1, 2), 1, 1), ((2,), 0, 1)])
+    text = TEXT.read_text(encoding="utf-8")
+    for steps, few in ((10_000_000, True), (2000, False)):
+        d = decoder(text.replace("⊨ total,", f"⊨ total, steps ≤ {steps},")).compile(unproved=True)
+        built = WrittenProgram(d, g)
+        assert d.matched and not d.enough(g)
+        assert (built.most_fired is not None) == few
+        assert ("program_answers" in CircuitProof(built).claims) == few
+        assert "program_lightest" in CircuitProof(built).claims
+
+
 @pytest.mark.parametrize("d", [3, 17])
 def test_one_basis_of_a_surface_code_fits(d):
     # the numbers of detectors and edges for d rounds with circuit-level noise
