@@ -3,6 +3,7 @@
 import itertools
 import re
 from collections import defaultdict
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -26,7 +27,7 @@ from scalerqec.certify._walks.flips import independent
 from scalerqec.certify._walks.grid import Grid, levels, places_of, spots
 from scalerqec.certify._walks.marks import NONE, Marks
 from scalerqec.certify._walks.numbers import lane
-from scalerqec.certify._walks.parts import shifted
+from scalerqec.certify._walks.parts import drawn, shifted
 from scalerqec.certify._walks.reach import MISSING, SIDEWAYS, SPARE, UP
 from scalerqec.logical import Program
 
@@ -326,6 +327,39 @@ def test_several_parts_and_a_shifted_observable():
     assert sum(rate > 0 for rate in rates) == 3 and 0.7 * best < walks.bound <= best
 
 
+@pytest.mark.parametrize("d, rounds", [(3, 3), (5, 2)])
+def test_places_from_the_graph_alone(d, rounds):
+    """Without coordinates the places come from the graph, and the lower end is the same."""
+    circuit = surface(d, rounds)
+    bare = stim.Circuit(re.sub(r"(QUBIT_COORDS|DETECTOR)\(.*?\)", r"\1", str(circuit)))
+    bare = stim.Circuit("\n".join(x for x in str(bare).splitlines() if "QUBIT_COORDS" not in x))
+    assert not bare.get_final_qubit_coordinates()
+    strip = strip_of(bare)
+    drawing = drawn(strip, edge_prices(strip, read_circuit(bare)))
+    assert drawing is not None
+    part, places = drawing
+    assert part is strip
+    assert len(set(places)) == strip.n
+    if d == 3:
+        assert find_walks(bare).bound == pytest.approx(find_walks(circuit).bound, rel=1e-3)
+
+
+def test_places_for_most_of_a_graph():
+    """An edge that has no place in the drawing is left out, and all others stay."""
+    circuit = surface(3, 4)
+    strip = strip_of(circuit)
+    price = edge_prices(strip, read_circuit(circuit))
+    level = levels(strip)
+    low, high = ([x for x in range(strip.n) if level[x] == up] for up in (1, 2))
+    joined = {frozenset(link[:2]) for link in strip.links}
+    a, b = next((a, b) for a in low for b in reversed(high) if {a, b} not in joined)
+    more = replace(strip, links=[*strip.links, (a, b, 1)], edges=[*strip.edges, strip.edges[0]])
+    drawing = drawn(more, [*price, min(price)])
+    assert drawing is not None
+    assert drawing[0].n == strip.n
+    assert drawing[0].links == strip.links
+
+
 def test_a_memory_counts_as_a_whole():
     walks = find_walks(surface(3, 2))
     assert walks.part is walks.strip and not walks.shift
@@ -483,7 +517,6 @@ def test_prices_are_below_the_marks():
         ),
         stim.Circuit(str(surface(3, 2)) + "\nPAULI_CHANNEL_1(0.001, 0, 0.001) 1"),
         surface(3, 2, 0.12),
-        stim.Circuit(re.sub("QUBIT_COORDS.*", "", str(surface(3, 2)))),
     ],
 )
 def test_unsupported(circuit):

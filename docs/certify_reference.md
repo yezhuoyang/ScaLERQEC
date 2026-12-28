@@ -109,7 +109,7 @@ A theorem is about the errors of a circuit. If yours differs from a recorded one
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
 | The first time | the theorems are compiled. This took 6 minutes on a busy desktop computer, and 203 MB. A message says so, and `scalerqec lean --build rates` does it at once |
 | Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
-| Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
+| Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | H-born | the results have the names m[i] or r[k] if the circuit has only R, RX, M, MX, MR, MRX, H and CX, and no inverted target. Otherwise the last line is about x, the logical value compared with a run without noise, and one row says which instruction is the reason |
 | Time and memory | see the tables; a proof that was interrupted goes on |
 
