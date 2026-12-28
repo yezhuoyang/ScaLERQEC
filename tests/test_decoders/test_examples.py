@@ -249,7 +249,7 @@ def test_what_is_wrong_is_not_proved(asked, ours, old, new):
 def test_other_texts_with_such_a_proof(asked):
     """Also with a limit for the steps, with another condition, and with loops that say nothing about the errors."""
     text = str(MAJORITY.program).replace("total,", "total, steps ≤ 100·(g.edges + 9),")
-    text = text.replace("x ← 0 ;", "for e < g.edges { x ← 1 } ; x ← 0 ;")
+    text = text.replace("x ← 0 ;", "_y ← 0 ; for e < g.edges { _y ← _y + e } ; x ← 0 ;")
     assert decoder(text).check().startswith("✓ proved for every graph, checked by Lean")
 
 
