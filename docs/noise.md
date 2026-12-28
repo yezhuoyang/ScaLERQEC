@@ -41,12 +41,18 @@ from scalerqec import logical_error_rate
 from scalerqec.logicalq import code, program
 
 rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
+```
+
+```python
 wait = program("""
     def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
       ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
       for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
       return q, d
 """, Rep3=rep3)
+```
+
+```python
 answer = logical_error_rate(wait, noise=flip(p=0.1))
 print(f"{answer.ler:.3f}, {answer.method}")
 ```
@@ -61,17 +67,26 @@ A qubit can have phase errors, too. For them, take the five-qubit code. `depolar
 
 ```python
 five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+```
+
+```python
 wait = program("""
     def Wait (q : Five) : (q : Five, d : 𝔹^4)
       ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..3} ≔
       for i ∈ {0..3} { d[i] ← M(S[i](q)) } ;
       return q, d
 """, Five=five)
+```
+
+```python
 depolarize = noise("""
     noise Depolarize (p : ℝ) ⊨ p ≤ 3/4, independent, local, Pauli, at round = p ≔
       at round ↦ depolarize(p) ;
       joint    ↦ nothing
 """)
+```
+
+```python
 for p in (0.1, 0.01, 0.001):
     print(p, f"{logical_error_rate(wait, noise=depolarize(p=p)).ler:.3g}")
 ```
@@ -84,7 +99,7 @@ for p in (0.1, 0.01, 0.001):
 
 This is the probability that X̄(q) or Z̄(q), multiplied by the decoder's answer, differs from what it was before. No error on one qubit does this, and every error on two qubits does. There are 10 pairs of qubits, so for small p it is 10·p².
 
-○ is the status, in the same words as for programs: [With and without Lean](language.md#with-and-without-lean).
+○ is the [status, as for programs](language.md#with-and-without-lean).
 
 ## Read a specification
 
