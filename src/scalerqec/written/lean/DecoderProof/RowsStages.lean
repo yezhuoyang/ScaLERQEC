@@ -32,6 +32,9 @@ structure Head (D W : Nat) (d c h : Table k) (P : Fin k → Map k) (M : Map k) (
 
 variable {D W : Nat} {d c h : Table k} {P P' : Fin k → Map k} {M : Map k} {r : Fin k} {U : Fin k → Prop} {Y : Fin k → Int} {m : Fin k → Nat} {t : Nat}
 
+theorem Rest.more {W' : Nat} (R : Rest D W d c h P M Y) (le : W ≤ W') : Rest D W' d c h P M Y :=
+  { R with high := fun u v => Nat.le_trans (R.high u v) (by omega), slack := fun u v => Nat.le_trans (R.slack u v) (by omega) }
+
 /-- One more search. -/
 theorem Rest.head (R : Rest D W d c h P M Y) (own : M r = r) : Head D W d c h P M r (fun _ => False) Y := by
   have z := R.still r own
@@ -91,6 +94,11 @@ theorem Head.least (H : Head D W d c h P M r U Y) (dle : ∀ u v, d u v ≤ D) {
   have z := H.base.still e free ne
   have : h r e = 0 := Nat.eq_zero_of_not_pos fun p => ne (H.base.alone e free ne r (H.base.heights.comm p)).symm
   have := dle r e
+  omega
+
+theorem Head.top (H : Head D W d c h P M r U Y) (even : k % 2 = 0) (dle : ∀ u v, d u v ≤ D) : Y r ≤ 2 * D := by
+  obtain ⟨x, ne, free⟩ := another even H.base.row.twice H.base.own
+  have := H.least dle ne free
   omega
 
 /-- **The end of a search**: `r` and `b` have a partner now, and no other node has lost its partner. -/

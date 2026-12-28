@@ -56,6 +56,19 @@ macro "run_if " d:ident : tactic => `(tactic| simp only [$d:ident, step_skip, st
   step_one, State.set, State.setWord, State.setBit, State.tick, Val.val, Size.val, op_add, op_sub, op_mul, op_and, op_or, op_xor, op_srl, op_ltu, put, write,
   is_same, is_other, both, either, isnt, isnt', yes, no, forall_const, reduceCtorEq, Nat.reduceEqDiff, if_true, if_false, false_and, and_false, true_and, and_true])
 
+/-- A list of commands in two parts. -/
+theorem wlp_seqs {sure : Bool} : ∀ {p q : List Cmd} {Q : State → Prop} {σ : State}, wlp B sure (seqs (p ++ q)) Q σ ↔ wlp B sure (seqs p) (wlp B sure (seqs q) Q) σ
+  | [], q, Q, σ => .rfl
+  | [a], [], Q, σ => .rfl
+  | [a], b :: q, Q, σ => .rfl
+  | a :: b :: p, q, Q, σ => by
+    show wlp B sure a (wlp B sure (seqs ((b :: p) ++ q)) Q) σ ↔ wlp B sure a (wlp B sure (seqs (b :: p)) (wlp B sure (seqs q) Q)) σ
+    rw [show wlp B sure (seqs ((b :: p) ++ q)) Q = wlp B sure (seqs (b :: p)) (wlp B sure (seqs q) Q) from funext fun _ => propext wlp_seqs]
+
+/-- While a part runs, the names that it does not write keep their values. -/
+theorem wlp_part {sure : Bool} {p : Cmd} (h : wlp B sure p (fun τ => But p.writes σ τ → Q τ) σ) : wlp B sure p Q σ :=
+  wlp_mono (fun _ h => h.1 h.2) (wlp_frame h)
+
 theorem wlp_last {sure : Bool} {p : Cmd} : ∀ {l : List Cmd} {Q : State → Prop} {σ : State},
     wlp B sure (seqs l) (wlp B sure p Q) σ → wlp B sure (seqs (l ++ [p])) Q σ
   | [], _, _, h => h

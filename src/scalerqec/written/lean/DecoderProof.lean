@@ -69,6 +69,7 @@ import DecoderProof.BlossomSearch
 import DecoderProof.BlossomStages
 import DecoderProof.BlossomPaths
 import DecoderProof.BlossomAnswer
+import DecoderProof.BlossomDerived
 import DecoderProof.Blossom
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory

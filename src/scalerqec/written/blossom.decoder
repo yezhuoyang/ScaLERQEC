@@ -28,7 +28,7 @@ def shortest(g, one, two, far, way, from) ≔ {
   return 0
 }
 
-decoder Blossom (g : Graph₂, s : Syndrome) ⊨ total, explains, lightest ≔ {
+decoder Blossom (g : Graph₂, s : Syndrome) ⊨ total, lightest ≔ {
   array one[g.edges] ; array two[g.edges] ;     -- the ends of an edge; the last node is the boundary
   array node[64] ;                              -- the nodes that are to be paired
   array far[g.detectors + 1] ;                  -- the length of the shortest path to a node,

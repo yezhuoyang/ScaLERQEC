@@ -1,4 +1,4 @@
-import DecoderProof.BlossomAnswer
+import DecoderProof.BlossomDerived
 import DecoderProof.Promised
 import DecoderProof.Answered
 /-!
@@ -55,7 +55,7 @@ theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B 
 theorem lightest [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Lightest B.graph B.detectors :=
   every P.compiles good.inside sound sized (good := fun s o => ∃ x, B.graph.Best s x ∧ B.graph.observables x = o) fun _ low =>
-    right (K := 0) (Nat.zero_le _) rfl (suits P pairs sized) low (fun h => nomatch h) fun h => nomatch h
+    right _ (K := 0) (Nat.zero_le _) rfl (suits P pairs sized) low (fun h => nomatch h) fun h => nomatch h
 
 /-- What is asked of the edges `T` that happened, and of nothing else: at most `K` detectors fired, and together the edges weigh less than 2²³. -/
 def Few (B : Board) (K : Nat) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ K ∧ B.graph.weight T < 8388608
@@ -85,7 +85,7 @@ theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.d
 theorem answered [good : B.Good] {K : Nat} (P : Planned M p) (pairs : B.Pairs) (enough : Enough B turns K) (sound : (tabled M B turns p).sound = true)
     (sized : (tabled M B turns p).sized = true) : (tabled M B turns p).promising.Answered B.graph (Few B K) := fun T few _ => by
   obtain ⟨o, a, _⟩ := answers P.compiles good.inside sound sized (good := fun o => ∃ x, B.graph.Best (B.graph.syndrome T) x ∧ B.graph.observables x = o)
-    (right enough.most enough.pair (suits P pairs sized) (syndrome_low T) (fun _ => ⟨few.1, T, rfl, few.2⟩) fun _ => enough.turns)
+    (right _ enough.most enough.pair (suits P pairs sized) (syndrome_low T) (fun _ => ⟨few.1, T, rfl, few.2⟩) fun _ => enough.turns)
   exact ⟨o, a⟩
 
 /-- **Below half of the distance the answer is right.** -/

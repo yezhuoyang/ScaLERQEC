@@ -89,7 +89,7 @@ theorem toggle {ρ : Fin k → Fin k → Nat} (own : ∀ a, ρ a a = 0) (sym : �
             by_cases h4 : f b = b
             · have hc : ¬ b = a := fun e => ab e.symm
               have hb : ¬ b = f a := fun e => p e.symm
-              simp only [h4, hb, hc, if_true, if_false, if_neg (fun e : f a = b => p e)] at t1 t2 t3 t4 s1 s2 ⊢; omega
+              simp only [h4, hb, hc, if_true, if_false] at t1 t2 t3 t4 s1 s2 ⊢; omega
             · simp only [if_true, h1, h4, q, fb, if_false]; omega
           · by_cases h3 : v = a
             · subst h3; simp only [h1, h2, ab, if_true, if_false, true_or]; omega
@@ -256,6 +256,34 @@ theorem join {k : Nat} {M : Map k} (MM : ∀ v, M (M v) = v) {node : Nat → Nat
           · split <;> omega
     rw [total_add, total_add, total_at, total_at] at more
     omega
+
+/-- **While shortest paths are searched, no number is below the distance.** -/
+theorem Near.above {D p : Nat} {f w φ : Nat → Nat} (N : B.Near D p f w) (hp : p ≤ B.detectors) (d : B.Far D p φ) (v : Nat) (hv : v ≤ B.detectors) : φ v ≤ f v := by
+  by_cases lt : f v < D
+  · by_cases e : v = p
+    · rw [e, d.zero]; exact Nat.zero_le _
+    obtain ⟨x, sees, weighs, _⟩ := N.real v hv lt
+    obtain ⟨ρ, own, sym, tri, edge, far⟩ := gauge B D
+    obtain ⟨g, gg, gm, le⟩ := pairs_of own sym tri edge x
+    -- `x` is odd at `p` and `v` only, so these two are a pair
+    have only (u : Fin (B.detectors + 1)) (h : g u ≠ u) : u.val = p ∨ u.val = v := by
+      have := (gm u).1 h
+      rw [sees u (by omega)] at this
+      by_cases a : p = u.val
+      · exact .inl a.symm
+      · by_cases b : v = u.val
+        · exact .inr b.symm
+        · simp [a, b] at this
+    let v' : Fin (B.detectors + 1) := ⟨v, by omega⟩
+    have moved : g v' ≠ v' := (gm v').2 (by rw [show (v'.val) = v from rfl, sees v hv]; simp [Ne.symm e])
+    have to : (g v').val = p := (only (g v') (by rw [gg]; exact fun h => moved h.symm)).resolve_right fun h => moved (Fin.ext h)
+    have two := Rows.two_le_total (φ := fun v => (ρ v (g v) : Int)) (fun _ => Int.natCast_nonneg _) moved.symm
+    simp only [gg, to, sym p v'] at two
+    have := far p v φ hp hv d
+    have : ρ v p = ρ p v := sym v p
+    have two : (ρ v p : Int) + ρ v p ≤ _ := two
+    omega
+  · have := d.low v hv; omega
 
 end IR.Named.Board
 end DecoderProof

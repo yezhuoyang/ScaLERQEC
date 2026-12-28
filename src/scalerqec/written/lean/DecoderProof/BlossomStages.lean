@@ -90,8 +90,134 @@ structure Lifted (k : Nat) (σ : State) (t : Nat) (τ : State) : Prop where
   high : tab k (τ.word 9) = raised (tab k (σ.word 9)) (col k (σ.word 12)) t
   slack : tab k (τ.word 8) = eased (tab k (σ.word 8)) (tab k (σ.word 9)) (col k (σ.word 12)) t
 
+theorem scan_words {n : Nat} : Name.word n ∉ (seqs (search.body.take 9)).writes := fun h =>
+  nomatch List.all_eq_true.1 (show ((seqs (search.body.take 9)).writes.all fun | .word _ => false | _ => true) = true by decide) _ h
+
 theorem around_words {n : Nat} : Name.word n ∉ around.writes := fun h =>
   nomatch List.all_eq_true.1 (show (around.writes.all fun | .word _ => false | _ => true) = true by decide) _ h
+
+/-- The pair `a`, `b` is tight: `a` is outer, and `b` is in another outer blossom or not reached. -/
+structure Tight (k a b : Nat) (σ : State) : Prop where
+  first : a < k
+  second : b < k
+  outer : 1 < σ.word 12 a
+  far : σ.word 12 b ≠ 1
+  apart : σ.word 12 b ≠ σ.word 12 a
+  slack : σ.word 8 (64 * a + b) = 0
+
+/-- **All numbers change by `least`**: then a pair is tight, or a blossom opens. -/
+theorem raised_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
+    (Ds : D ≤ 8388608) (Ws : W ≤ 63 * (2 * D)) (vk : σ.var 5 = k) (I : Seek D W d M r U Y σ)
+    (n1 : Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun _ _ => True) (fun _ _ => True) (σ.var 43) (σ.var 44) (σ.var 45) (σ.var 42))
+    (enough : k * (k + 1) ≤ σ.turns)
+    (one : ∀ τ, σ.var 42 = 0 → Tight k (σ.var 44) (σ.var 45) τ → (∃ Y, Seek D W d M r U Y τ ∧ Y r ≤ 2 * D) →
+      rank (tab k (τ.word 9)) (fun x => U x ∨ 2 ≤ col k (τ.word 12) x) ≤ rank (tab k (σ.word 9)) (fun x => U x ∨ 2 ≤ col k (σ.word 12) x) →
+      σ.turns ≤ τ.turns + k * (k + 1) → Q τ)
+    (two : ∀ τ, σ.var 42 = 1 → Opened D W d M r (rank (tab k (σ.word 9)) fun x => U x ∨ 2 ≤ col k (σ.word 12) x) τ →
+      σ.turns ≤ τ.turns + k * (k + 1) → Q τ) :
+    wlp B true (seqs ((search.body.drop 9).take 2)) Q σ := by
+  obtain ⟨S, called, H⟩ := I.3 |> fun h => (⟨I.2, h, I.4⟩ : _ ∧ _ ∧ _)
+  have own : M r = r := H.base.own
+  have C := n1.change
+  -- there is another node without a partner, so `t` is not large
+  obtain ⟨e, er, free⟩ := another even H.base.row.twice own
+  have most : (σ.var 43 : Int) + Y r ≤ 2 * D := by
+    have := H.least dle er free
+    have := C.reach r e S.root (S.free e free er)
+    omega
+  have pos := H.pos
+  have lt : σ.var 43 < 4294967295 := by omega
+  -- the same for all changes
+  have rest (τ : State) (s2 : But (.var 59 :: raise.writes) σ τ) (L : Lifted k σ (σ.var 43) τ) (l2 : σ.turns ≤ τ.turns + k * (k + 1)) : Q τ := by
+    have y10 : τ.word 10 = σ.word 10 := s2.word 10 (by decide)
+    have y12 : τ.word 12 = σ.word 12 := s2.word 12 (by decide)
+    rcases n1.flag with o | o
+    · -- the pair is tight
+      obtain ⟨la, lb, ma, mb, ne, eq⟩ := n1.tight o lt
+      have H' : Head D W d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10)) M r U fun v => Y v + risen (col k (σ.word 12)) (σ.var 43) v := by
+        rw [L.slack, L.high, y10]; exact H.rise S C
+      have S' : Stage (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10)) (col k (τ.word 12)) M r := by
+        rw [L.slack, L.high, y10, y12]
+        exact S.rise C fun u v ne one p => (n1.inner u v u.isLt v.isLt trivial (fun e => ne (Fin.ext e)) one p).2 o
+      have tight : tab k (τ.word 8) ⟨_, la⟩ ⟨_, lb⟩ = 0 := by rw [L.slack]; exact H.tight S dsym ma mb ne eq
+      refine one τ o ⟨la, lb, y12 ▸ ma, y12 ▸ mb, y12 ▸ ne, tight⟩ ⟨_, ⟨y10 ▸ I.low, S', y12 ▸ called, H'⟩, ?_⟩ ?_ l2
+      · have root : 2 ≤ col k (σ.word 12) r := S.root
+        rw [show risen (col k (σ.word 12)) (σ.var 43) r = σ.var 43 from if_pos root]; omega
+      · rw [L.high, y12]; exact rank_grow (fun _ => id) fun v w q o => (raised_pos q).resolve_right fun q => o q.1
+    · -- a blossom has opened
+      obtain ⟨u, v, hu, hv, ne, one, p, eq⟩ := n1.opens o
+      refine two τ o ⟨y10 ▸ I.low, ?_⟩ l2
+      have op := H.opened S C (u := ⟨u, hu⟩) (v := ⟨v, hv⟩) (fun e => ne (Fin.mk.inj e)) one p eq
+      rw [← L.slack, ← L.high, ← y10] at op; exact ⟨_, _, op⟩
+  simp only [search.body, List.drop, List.take]
+  refine step_seqs.2 (step_check.2 ⟨yes.2 lt, step_one.2 (step_ite.2 ⟨fun _ => ?_, fun z => step_skip.2 (rest σ .rfl ?_ (by omega))⟩)⟩)
+  · have first : But (.var 59 :: raise.writes) σ { σ with var := write (write (write σ.var 59 (σ.var 5)) 58 0) 60 64 } :=
+      ⟨fun y o => (if_neg fun e : y = 60 => o (by subst e; decide)).trans ((if_neg fun e : y = 58 => o (by subst e; decide)).trans
+          (if_neg fun e : y = 59 => o (by subst e; decide))),
+        fun _ _ => rfl, fun _ _ => rfl, rfl, fun _ => rfl⟩
+    refine raise_right (σ := { σ with var := write (write (write σ.var 59 (σ.var 5)) 58 0) 60 64 }) hk rfl vk rfl vk (fun u hu => ?_)
+      enough fun τ2 s2 h9 h8 l2 => rest τ2 (first.trans s2 (fun _ m => m) fun _ m => .tail _ m) ⟨?_, ?_⟩ l2
+    · show Calm (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) k u
+      exact calm Ds Ws H C most hu
+    · exact raised_word h9
+    · exact eased_word h8
+  · have z : σ.var 43 = 0 := z
+    rw [z]; exact ⟨by rw [raised_none], by rw [eased_none]⟩
+
+/-- What is done with a tight pair. -/
+def used : List Cmd := [.check (.op .ltu (.var 45) (.num 64)), .set 68 (.word 12 (.var 45)), .set 70 (.var 5), .set 69 (.num 0), .set 71 (.num 64), around,
+  .set 77 (.num 1), .set 121 (.num 64), walk]
+
+/-- **Along the pair, and around the cycle**: `r` gets a partner, or more nodes are outer. -/
+theorem walked_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (vk : σ.var 5 = k)
+    (T : Tight k (σ.var 44) (σ.var 45) σ) (I : Seek D W d M r U Y σ) (most : Y r ≤ 2 * D) (old : σ.var 68 = σ.word 12 (σ.var 45))
+    (side : ∀ x < k, σ.bit 13 x = decide (0 < σ.word 9 (64 * σ.var 45 + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68)))
+    (enough : missing (col k (σ.word 12)) * lap k ≤ σ.turns)
+    (found : ∀ τ, Found D W d M r τ → σ.turns ≤ τ.turns + lap k → Q τ)
+    (next : ∀ τ, τ.word 11 = σ.word 11 → Seek D W d M r U Y τ → tab k (τ.word 9) = tab k (σ.word 9) →
+      (∀ x, 2 ≤ col k (σ.word 12) x → 2 ≤ col k (τ.word 12) x) → missing (col k (τ.word 12)) < missing (col k (σ.word 12)) →
+      σ.turns + missing (col k (τ.word 12)) * lap k ≤ τ.turns + missing (col k (σ.word 12)) * lap k → Q τ) :
+    wlp B true (seqs (used.drop 6)) Q σ := by
+  obtain ⟨la, lb, ma, mb, ne, tight⟩ := T
+  obtain ⟨a, ea⟩ : ∃ a : Fin k, σ.var 44 = a := ⟨⟨_, la⟩, rfl⟩
+  obtain ⟨b, eb⟩ : ∃ b : Fin k, σ.var 45 = b := ⟨⟨_, lb⟩, rfl⟩
+  rw [ea] at ma ne tight; rw [eb] at mb ne tight old side
+  refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_one.2 (walk_right (M := M) (r := r) hk vk ea eb rfl rfl old I.low I.stage I.called ma mb ne tight side enough
+    (fun υ s4 P l4 => ?_) fun υ s4 F l4 => ?_)))))
+  · have v8 : υ.word 8 = σ.word 8 := s4.word 8 (by decide)
+    have v9 : υ.word 9 = σ.word 9 := s4.word 9 (by decide)
+    have v10 : υ.word 10 = σ.word 10 := P.same
+    obtain ⟨R, now, more⟩ := I.head.done I.stage.within most P.row
+    exact found υ ⟨v10 ▸ I.low, P.low, ⟨Y, by rw [v8, v9, v10]; exact R⟩, now, more⟩ l4
+  · have v8 : υ.word 8 = σ.word 8 := s4.word 8 (by decide)
+    have v9 : υ.word 9 = σ.word 9 := s4.word 9 (by decide)
+    refine next υ F.same ⟨F.low, by rw [v8, v9]; exact F.stage, F.called, ?_⟩ (by rw [v9]) F.more F.fewer l4
+    rw [v8, v9]; exact I.head.rows F.stage.within
+
+/-- **A tight pair is used**: `r` gets a partner, or more nodes are outer. -/
+theorem paired_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (vk : σ.var 5 = k) (vo : σ.var 42 = 0)
+    (T : Tight k (σ.var 44) (σ.var 45) σ) (I : Seek D W d M r U Y σ) (most : Y r ≤ 2 * D) (enough : k + missing (col k (σ.word 12)) * lap k ≤ σ.turns)
+    (found : ∀ τ, Found D W d M r τ → σ.turns ≤ τ.turns + (k + lap k) → Q τ)
+    (next : ∀ τ, τ.word 11 = σ.word 11 → Seek D W d M r U Y τ → tab k (τ.word 9) = tab k (σ.word 9) →
+      (∀ x, 2 ≤ col k (σ.word 12) x → 2 ≤ col k (τ.word 12) x) → missing (col k (τ.word 12)) < missing (col k (σ.word 12)) →
+      σ.turns + missing (col k (τ.word 12)) * lap k ≤ τ.turns + (k + missing (col k (σ.word 12)) * lap k) → Q τ) :
+    wlp B true (seqs ((search.body.drop 11).take 1)) Q σ := by
+  have hb := T.second
+  refine step_one.2 (step_ite.2 ⟨fun _ => ?_, fun z => absurd (yes.2 (show σ.var 42 < 1 by omega)) (fun n => n z)⟩)
+  show wlp B true (seqs (used.take 6 ++ used.drop 6)) Q σ
+  refine wlp_seqs.2 (wlp_part ?_)
+  simp only [used, List.take]
+  run around
+  refine ⟨by omega, around_right hk hb rfl vk rfl rfl (by show _ ≤ σ.turns; omega) fun τ s0 n l s => ?_⟩
+  have w : τ.word = σ.word := funext fun n => s0.word n around_words
+  have x45 : τ.var 45 = σ.var 45 := s0.var 45 (by decide)
+  have x68 : τ.var 68 = σ.word 12 (σ.var 45) := s0.var 68 (by decide)
+  have l : σ.turns ≤ τ.turns + k := l
+  refine walked_right (U := U) (Y := Y) (M := M) (r := r) hk ((s0.var 5 (by decide)).trans vk) (by rw [s0.var 44 (by decide), x45]; exact ⟨T.first, T.second, w ▸ T.outer, w ▸ T.far, w ▸ T.apart, w ▸ T.slack⟩)
+    ⟨w ▸ I.low, w ▸ I.stage, w ▸ I.called, w ▸ I.head⟩ most (by rw [x68, w, x45]) (fun x hx => by rw [x68, w, x45]; exact n x hx) (by rw [w]; omega)
+    (fun υ F l' => found υ F (by omega)) fun υ m J high more fewer l' => ?_
+  rw [w] at m high more fewer l'
+  exact next υ m J high more fewer (by omega)
 
 theorem turn_search {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
     (Ds : D ≤ 8388608) (Ws : W ≤ 63 * (2 * D)) (vk : σ.var 5 = k) (vr : σ.var 30 = r) (low : ∀ x < k, σ.word 11 x < k) (mate : dest k (σ.word 11) = M)
@@ -108,154 +234,68 @@ theorem turn_search {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (ev
   obtain ⟨S, called, H⟩ := I.3 |> fun h => (⟨I.2, h, I.4⟩ : _ ∧ _ ∧ _)
   have cv : (σ.var 122 + (size - 1)) % size = σ.var 122 - 1 := by
     rw [show size = 4294967296 from rfl] at small ⊢; omega
-  have hr := r.isLt
   have own : M r = r := H.base.own
   have wr : σ.word 11 r = r := by rw [← dest_low low r, mate, own]
-  run search.body
-  rw [cv]
-  refine ⟨by omega, scan_right hk rfl vk rfl vk rfl vo (by unfold beat at enough; show _ ≤ σ.turns; omega) fun τ1 s1 n1 l1 => ?_⟩
-  have x5 : τ1.var 5 = k := (s1.var 5 (by decide)).trans vk
-  have x30 : τ1.var 30 = r := (s1.var 30 (by decide)).trans vr
-  have x122 : τ1.var 122 = σ.var 122 - 1 := s1.var 122 (by decide)
-  have y8 : τ1.word 8 = σ.word 8 := s1.word 8 (by decide)
-  have y9 : τ1.word 9 = σ.word 9 := s1.word 9 (by decide)
-  have y10 : τ1.word 10 = σ.word 10 := s1.word 10 (by decide)
-  have y11 : τ1.word 11 = σ.word 11 := s1.word 11 (by decide)
-  have y12 : τ1.word 12 = σ.word 12 := s1.word 12 (by decide)
-  have n1 : Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun _ _ => True) (fun _ _ => True) (τ1.var 43) (τ1.var 44) (τ1.var 45) (τ1.var 42) := n1
-  have l1 : σ.turns ≤ τ1.turns + k * (k + 1) := l1
-  have C := n1.change
-  -- there is another node without a partner, so `t` is not large
   obtain ⟨e, er, free⟩ := another even H.base.row.twice own
-  have most : (τ1.var 43 : Int) + Y r ≤ 2 * D := by
-    have := H.least dle er free
-    have := C.reach r e S.root (S.free e free er)
-    omega
-  have pos := H.pos
-  have lt : τ1.var 43 < 4294967295 := by omega
   have some : 0 < missing (col k (σ.word 12)) := Nat.lt_of_le_of_lt (Nat.zero_le _)
     (tally_lt (p := fun _ => False) (fun _ h => h.elim) (a := e) (by have := S.free e free er; omega) id)
-  -- the same for all changes
-  have rest (τ : State) (s2 : But (.var 59 :: raise.writes) τ1 τ) (L : Lifted k σ (τ1.var 43) τ) (l2 : τ1.turns ≤ τ.turns + k * (k + 1)) :
-      wlp B true (seqs (search.body.drop 11)) Q τ := by
-    have x5 : τ.var 5 = k := (s2.var 5 (by decide)).trans x5
-    have x30 : τ.var 30 = r := (s2.var 30 (by decide)).trans x30
-    have x122 : τ.var 122 = σ.var 122 - 1 := (s2.var 122 (by decide)).trans x122
-    have x42 : τ.var 42 = τ1.var 42 := s2.var 42 (by decide)
-    have x44 : τ.var 44 = τ1.var 44 := s2.var 44 (by decide)
-    have x45 : τ.var 45 = τ1.var 45 := s2.var 45 (by decide)
-    have y10 : τ.word 10 = σ.word 10 := (s2.word 10 (by decide)).trans y10
-    have y11 : τ.word 11 = σ.word 11 := (s2.word 11 (by decide)).trans y11
-    have y12 : τ.word 12 = σ.word 12 := (s2.word 12 (by decide)).trans y12
-    simp only [search.body, List.drop]
-    rcases n1.flag with o | o
-    · -- the pair is tight
-      obtain ⟨la, lb, ma, mb, ne, eq⟩ := n1.tight o lt
-      obtain ⟨a, ea⟩ : ∃ a : Fin k, τ1.var 44 = a := ⟨⟨_, la⟩, rfl⟩
-      obtain ⟨b, eb⟩ : ∃ b : Fin k, τ1.var 45 = b := ⟨⟨_, lb⟩, rfl⟩
-      rw [ea] at ma ne eq; rw [eb] at mb ne eq
-      have H' : Head D W d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10)) M r U fun v => Y v + risen (col k (σ.word 12)) (τ1.var 43) v := by
-        rw [L.slack, L.high, y10]; exact H.rise S C
-      have S' : Stage (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10)) (col k (τ.word 12)) M r := by
-        rw [L.slack, L.high, y10, y12]
-        exact S.rise C fun u v ne one p => (n1.inner u v u.isLt v.isLt trivial (fun e => ne (Fin.ext e)) one p).2 o
-      have tight : tab k (τ.word 8) a b = 0 := by rw [L.slack]; exact H.tight S dsym ma mb ne eq
-      have grow : rank (tab k (τ.word 9)) (fun x => U x ∨ 2 ≤ col k (σ.word 12) x) ≤ rank (tab k (σ.word 9)) fun x => U x ∨ 2 ≤ col k (σ.word 12) x := by
-        rw [L.high]; exact rank_grow (fun _ => id) fun v w q o => (raised_pos q).resolve_right fun q => o q.1
+  have once : lap k ≤ missing (col k (σ.word 12)) * lap k := Nat.le_mul_of_pos_left _ some
+  rw [show search.body = search.body.take 9 ++ ((search.body.drop 9).take 2 ++ ((search.body.drop 11).take 1 ++ search.body.drop 12)) from rfl]
+  refine wlp_seqs.2 (wlp_part ?_)
+  simp only [search.body, List.take]
+  run search.body
+  rw [cv]
+  refine ⟨by omega, scan_right hk rfl vk rfl vk rfl vo (by unfold beat at enough; show _ ≤ σ.turns; omega) fun τ1 s0 n1 l1 s1 => ?_⟩
+  have x122 : τ1.var 122 = σ.var 122 - 1 := s0.var 122 (by decide)
+  have w1 : τ1.word = σ.word := funext fun n => s1.word n scan_words
+  have l1 : σ.turns ≤ τ1.turns + k * (k + 1) := l1
+  have n1 : Scanned (τ1.word 9) (τ1.word 8) (τ1.word 12) k (fun _ _ => True) (fun _ _ => True) (τ1.var 43) (τ1.var 44) (τ1.var 45) (τ1.var 42) := by
+    rw [w1]; exact n1
+  -- all numbers change by `least`
+  refine wlp_seqs.2 (wlp_part (raised_right (U := U) (Y := Y) hk even dsym dle Ds Ws ((s1.var 5 (by decide)).trans vk) ⟨w1 ▸ I.low, w1 ▸ I.stage, w1 ▸ I.called, w1 ▸ I.head⟩ n1
+    (by unfold beat at enough; omega) (fun τ2 o T ⟨Z, J, most⟩ ranks l2 s2 => ?_) fun τ2 o F l2 s2 => ?_))
+  · -- a blossom has opened
+    have y11 : τ2.word 11 = σ.word 11 := (s2.word 11 (by decide)).trans (by rw [w1])
+    have x42 : τ2.var 42 = 1 := (s2.var 42 (by decide)).trans o
+    rw [w1] at F
+    simp only [List.drop, List.take, List.cons_append, List.nil_append]
+    run search.body
+    rw [x42]
+    refine ⟨fun q => absurd q (by omega), fun _ _ => opened _ ?_ y11 ⟨F.low, F.head⟩ ?_⟩
+    · show (if _ ∧ _ then 1 else 0) = 0
+      rw [if_neg (by omega)]
+    · show _ ≤ τ2.turns + _
+      unfold beat; omega
+  · have y11 : τ2.word 11 = σ.word 11 := (s2.word 11 (by decide)).trans (by rw [w1])
+    have y12 : τ2.word 12 = σ.word 12 := (s2.word 12 (by decide)).trans (by rw [w1])
+    rw [w1] at ranks
+    -- the tight pair is used
+    refine wlp_seqs.2 (wlp_part (paired_right hk ((s2.var 5 (by decide)).trans ((s1.var 5 (by decide)).trans vk)) ((s2.var 42 (by decide)).trans o)
+      (by rw [s2.var 44 (by decide), s2.var 45 (by decide)]; exact T) J most (by rw [y12]; unfold beat at enough; omega) (fun υ F l3 s3 => ?_)
+      fun υ m J' high more fewer l3 s3 => ?_))
+    · have v30 : υ.var 30 = r := (s3.var 30 (by decide)).trans ((s2.var 30 (by decide)).trans ((s1.var 30 (by decide)).trans vr))
+      simp only [List.drop]
       run search.body
-      rw [x42, o, x45, eb]
-      have hb := b.isLt
-      refine ⟨fun _ => ⟨by omega, ?_⟩, fun q => absurd (by decide) q⟩
-      refine around_right hk hb rfl x5 rfl (x45.trans eb) (by unfold beat at enough; show _ ≤ τ.turns; omega) fun τ3 s3 n3 l3 => ?_
-      have x5 : τ3.var 5 = k := (s3.var 5 (by decide)).trans x5
-      have x30 : τ3.var 30 = r := (s3.var 30 (by decide)).trans x30
-      have x42 : τ3.var 42 = 0 := (s3.var 42 (by decide)).trans (x42.trans o)
-      have x44 : τ3.var 44 = a := (s3.var 44 (by decide)).trans (x44.trans ea)
-      have x45 : τ3.var 45 = b := (s3.var 45 (by decide)).trans (x45.trans eb)
-      have x68 : τ3.var 68 = σ.word 12 b := (s3.var 68 (by decide)).trans (by show τ.word 12 b = _; rw [y12])
-      have x122 : τ3.var 122 = σ.var 122 - 1 := (s3.var 122 (by decide)).trans x122
-      have w : τ3.word = τ.word := funext fun n => s3.word n around_words
-      have l3 : τ.turns ≤ τ3.turns + k := l3
-      run search.body
-      refine (?_ : ∀ ω : State, ω.var 5 = k → ω.var 30 = r → ω.var 42 = 0 → ω.var 44 = a → ω.var 45 = b → ω.var 68 = col k (ω.word 12) b → ω.var 77 = 1 →
-        ω.var 121 = 64 → ω.var 122 = σ.var 122 - 1 → ω.word = τ.word →
-        (∀ x < k, ω.bit 13 x = decide (0 < ω.word 9 (64 * b + x) ∨ (0 < ω.var 68 ∧ ω.word 12 x = ω.var 68))) → τ1.turns ≤ ω.turns + (k * (k + 1) + k) →
-        wlp B true walk _ ω) _ x5 x30 x42 x44 x45 (x68.trans ?_) rfl rfl x122 w (fun x hx => ?_) (by show _ ≤ τ3.turns + _; omega)
-      · intro ω x5 x30 x42 x44 x45 x68 x77 x121 x122 w side l3
-        rw [← w] at H' S' tight grow
-        have y10 : ω.word 10 = σ.word 10 := by rw [w, y10]
-        have y11 : ω.word 11 = σ.word 11 := by rw [w, y11]
-        have y12 : ω.word 12 = σ.word 12 := by rw [w, y12]
-        refine walk_right hk x5 x44 x45 x77 x121 x68 (y10 ▸ I.low) S' (y12 ▸ called) (y12 ▸ ma) (y12 ▸ mb) (y12 ▸ ne) tight side
-          (by rw [y12]; unfold beat at enough; omega) (fun υ s4 P l4 => ?_) (fun υ s4 F l4 => ?_)
-        · have v30 : υ.var 30 = r := (s4.var 30 (by decide)).trans x30
-          have v8 : υ.word 8 = ω.word 8 := s4.word 8 (by decide)
-          have v9 : υ.word 9 = ω.word 9 := s4.word 9 (by decide)
-          have root : 2 ≤ col k (σ.word 12) r := S.root
-          obtain ⟨R, now, more⟩ := H'.done S'.within (by rw [show risen (col k (σ.word 12)) (τ1.var 43) r = τ1.var 43 from if_pos root]; omega) P.row
-          run search.body
-          refine fun _ => found _ ?_ ⟨?_, P.low, ⟨fun v => Y v + risen (col k (σ.word 12)) (τ1.var 43) v, ?_⟩, now, more⟩ ?_
-          · show (if υ.word 11 (υ.var 30) = υ.var 30 ∧ _ then 1 else 0) = 0
-            rw [v30, if_neg fun q => now (dest_eq q.1)]
-          · show Low k (υ.word 10); rw [P.same, y10]; exact I.low
-          · show Rest D _ d (tab k (υ.word 8)) (tab k (υ.word 9)) (lines k (υ.word 10)) (dest k (υ.word 11)) _
-            rw [v8, v9, P.same]; exact R
-          · show _ ≤ υ.turns + _
-            unfold beat; omega
-        · have v30 : υ.var 30 = r := (s4.var 30 (by decide)).trans x30
-          have v42 : υ.var 42 = 0 := (s4.var 42 (by decide)).trans x42
-          have v122 : υ.var 122 = σ.var 122 - 1 := (s4.var 122 (by decide)).trans x122
-          have v8 : υ.word 8 = ω.word 8 := s4.word 8 (by decide)
-          have v9 : υ.word 9 = ω.word 9 := s4.word 9 (by decide)
-          have v11 : υ.word 11 = σ.word 11 := F.same.trans y11
-          have fewer := F.fewer
-          rw [y12] at fewer l4
-          run search.body
-          refine fun _ => next _ ?_ v11 v42 (by show υ.var 122 + 1 = _; omega) ⟨fun v => Y v + risen (col k (σ.word 12)) (τ1.var 43) v, F.low, ?_, F.called, ?_⟩ ?_ fewer ?_
-          · show (if υ.word 11 (υ.var 30) = υ.var 30 ∧ υ.var 42 < 1 then 1 else 0) = 1
-            rw [v30, v42, v11, wr, if_pos ⟨rfl, by decide⟩]
-          · show Stage (tab k (υ.word 8)) (tab k (υ.word 9)) (lines k (υ.word 10)) (col k (υ.word 12)) M r
-            rw [v8, v9]; exact F.stage
-          · show Head D W d (tab k (υ.word 8)) (tab k (υ.word 9)) (lines k (υ.word 10)) M r U _
-            rw [v8, v9]; exact H'.rows F.stage.within
-          · show rank (tab k (υ.word 9)) _ ≤ _
-            rw [v9]
-            refine Nat.le_trans (rank_le (fun v => Or.imp_right fun q => F.more v (by rw [y12]; exact q)) fun v w p _ _ => p) grow
-          · show σ.turns + 1 + missing (col k (υ.word 12)) * lap k + lap k ≤ υ.turns + beat k + _
-            unfold beat; omega
-      · show σ.word 12 b = τ3.word 12 b
-        rw [w, y12]
-      · have : τ3.bit 13 x = decide (0 < τ.word 9 (64 * b + x) ∨ (0 < τ.word 12 b ∧ τ.word 12 x = τ.word 12 b)) := n3 x hx
-        show τ3.bit 13 x = decide (0 < τ3.word 9 (64 * b + x) ∨ (0 < τ3.var 68 ∧ τ3.word 12 x = τ3.var 68))
-        rw [this, x68, w, y12]
-    · -- a blossom has opened
-      obtain ⟨u, v, hu, hv, ne, one, p, eq⟩ := n1.opens o
-      run search.body
-      rw [x42, o]
-      refine ⟨fun q => absurd q (by omega), fun _ _ => opened _ ?_ y11 ⟨?_, ?_⟩ ?_⟩
-      · show (if _ ∧ _ then 1 else 0) = 0
-        rw [if_neg (by omega)]
-      · show Low k (τ.word 10); rw [y10]; exact I.low
-      · have op := H.opened S C (u := ⟨u, hu⟩) (v := ⟨v, hv⟩) (fun e => ne (Fin.mk.inj e)) one p eq
-        rw [← L.slack, ← L.high, ← y10] at op; exact ⟨_, _, op⟩
-      · show _ ≤ τ.turns + _
+      refine fun _ => found _ ?_ ⟨F.low, F.mate, F.rest, F.now, F.more⟩ ?_
+      · show (if υ.word 11 (υ.var 30) = υ.var 30 ∧ _ then 1 else 0) = 0
+        rw [v30, if_neg fun q => F.now (dest_eq q.1)]
+      · show _ ≤ υ.turns + _
         unfold beat; omega
-  refine step_seqs.2 (step_check.2 ⟨yes.2 lt, step_seqs.2 (step_ite.2 ⟨fun _ => ?_, fun z => step_skip.2 (rest τ1 .rfl ?_ (by omega))⟩)⟩)
-  · have first : But (.var 59 :: raise.writes) τ1 { τ1 with var := write (write (write τ1.var 59 (τ1.var 5)) 58 0) 60 64 } :=
-      ⟨fun y o => (if_neg fun e : y = 60 => o (by subst e; decide)).trans ((if_neg fun e : y = 58 => o (by subst e; decide)).trans
-          (if_neg fun e : y = 59 => o (by subst e; decide))),
-        fun _ _ => rfl, fun _ _ => rfl, rfl, fun _ => rfl⟩
-    refine raise_right (σ := { τ1 with var := write (write (write τ1.var 59 (τ1.var 5)) 58 0) 60 64 }) hk rfl x5 rfl x5 (fun u hu => ?_)
-      (by unfold beat at enough; show _ ≤ τ1.turns; omega) fun τ2 s2 h9 h8 l2 =>
-      rest τ2 (first.trans s2 (fun _ m => m) fun _ m => .tail _ m) ⟨?_, ?_⟩ l2
-    · show Calm (τ1.word 8) (τ1.word 9) (τ1.word 12) (τ1.var 43) k u
-      rw [y8, y9, y12]; exact calm Ds Ws H C most hu
-    · have := raised_word h9
-      rwa [show ({ τ1 with var := _ } : State).word = τ1.word from rfl, y9, y12] at this
-    · have := eased_word h8
-      rwa [show ({ τ1 with var := _ } : State).word = τ1.word from rfl, y8, y9, y12] at this
-  · have z : τ1.var 43 = 0 := z
-    rw [z]; exact ⟨by rw [y9, raised_none], by rw [y8, eased_none]⟩
+    · have v30 : υ.var 30 = r := (s3.var 30 (by decide)).trans ((s2.var 30 (by decide)).trans ((s1.var 30 (by decide)).trans vr))
+      have v42 : υ.var 42 = 0 := (s3.var 42 (by decide)).trans ((s2.var 42 (by decide)).trans o)
+      have v122 : υ.var 122 = σ.var 122 - 1 := (s3.var 122 (by decide)).trans ((s2.var 122 (by decide)).trans x122)
+      have v11 : υ.word 11 = σ.word 11 := m.trans y11
+      rw [y12] at more fewer l3
+      simp only [List.drop]
+      run search.body
+      refine fun _ => next _ ?_ v11 v42 (by show υ.var 122 + 1 = _; omega) ⟨Z, J'.low, J'.stage, J'.called, J'.head⟩ ?_ fewer ?_
+      · show (if υ.word 11 (υ.var 30) = υ.var 30 ∧ υ.var 42 < 1 then 1 else 0) = 1
+        rw [v30, v42, v11, wr, if_pos ⟨rfl, by decide⟩]
+      · show rank (tab k (υ.word 9)) _ ≤ _
+        rw [high]; rw [y12] at ranks
+        exact Nat.le_trans (rank_le (fun v => Or.imp_right (more v)) fun v w p _ _ => p) ranks
+      · show σ.turns + 1 + missing (col k (υ.word 12)) * lap k + lap k ≤ υ.turns + beat k + _
+        unfold beat; omega
 
 /-- **The search**: `r` gets a partner, or a blossom opens. -/
 theorem search_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
@@ -309,6 +349,32 @@ theorem search_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (e
 /-- What a search costs at most, from one opened blossom to the next. -/
 def reach (k : Nat) : Nat := k * beat k + k * (k + 1) + 1
 
+/-- **A search starts**: only the blossom of `r` is reached, and each of its nodes gets a row. -/
+theorem restarted_right {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (vk : σ.var 5 = k) (vr : σ.var 30 = r) (low : ∀ x < k, σ.word 11 x < k)
+    (mate : dest k (σ.word 11) = M) (rows : Low k (σ.word 10)) (H : Head D W d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) M r U Y)
+    (enough : k * (k + 1) ≤ σ.turns) (h : ∀ τ, Seek D W d M r U Y τ → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) :
+    wlp B true (seqs ((phases.body.drop 2).take 4)) Q σ := by
+  simp only [phases.body, List.drop, List.take]
+  run restart
+  refine restart_right hk r.isLt rfl vk rfl vr vk enough fun τ1 s1 n1 c1 l1 => ?_
+  have y8 : τ1.word 8 = σ.word 8 := s1.word 8 (by decide)
+  have y9 : τ1.word 9 = σ.word 9 := s1.word 9 (by decide)
+  have marks : col k (τ1.word 12) = fresh (tab k (σ.word 9)) r := funext fun x => n1 x x.isLt
+  obtain ⟨low1, rows1⟩ := spread_word (R := σ.word 10) (R' := τ1.word 10) (N := σ.word 11) (H := σ.word 9) (c := r) hk rows low c1
+  rw [mate] at rows1
+  have S : Stage (tab k (τ1.word 8)) (tab k (τ1.word 9)) (lines k (τ1.word 10)) (col k (τ1.word 12)) M r := by
+    rw [marks, y8, y9, rows1]; exact H.base.start
+  refine h _ ⟨low1, S, fun x hx => ?_, ?_⟩ l1
+  · rw [marks] at hx ⊢
+    have one : fresh (tab k (σ.word 9)) r r = r + 2 := if_pos (H.base.heights.own r)
+    have : fresh (tab k (σ.word 9)) r x = r + 2 := by
+      by_cases p : 0 < tab k (σ.word 9) r x
+      · exact if_pos p
+      · unfold fresh at hx; rw [if_neg p] at hx; omega
+    exact ⟨r, this, by rw [one, this]⟩
+  · have := S.within
+    rw [y8, y9] at this ⊢; exact H.rows this
+
 theorem turn_phases {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
     (Ds : D ≤ 8388608) (Ws : W ≤ 63 * (2 * D)) (vk : σ.var 5 = k) (vr : σ.var 30 = r) (low : ∀ x < k, σ.word 11 x < k) (mate : dest k (σ.word 11) = M)
     (cnt : 0 < σ.var 124) (small : σ.var 124 < size) (rows : Low k (σ.word 10)) (H : Head D W d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) M r U Y)
@@ -322,37 +388,25 @@ theorem turn_phases {U : Fin k → Prop} {Y : Fin k → Int} (hk : k ≤ 64) (ev
   have hr := r.isLt
   have own : M r = r := H.base.own
   have wr : σ.word 11 r = r := by rw [← dest_low low r, mate, own]
+  rw [show phases.body = phases.body.take 2 ++ ((phases.body.drop 2).take 4 ++ phases.body.drop 6) from rfl]
+  refine wlp_seqs.2 ?_
+  simp only [phases.body, List.take]
   run phases.body
   rw [cv]
-  refine ⟨by omega, restart_right hk hr rfl vk rfl vr vk (by unfold reach at enough; show _ ≤ σ.turns; omega) fun τ1 s1 n1 c1 l1 => ?_⟩
+  refine ⟨by omega, wlp_seqs.2 (wlp_part (restarted_right (U := U) (Y := Y) hk vk vr low mate rows H (by unfold reach at enough; show _ ≤ σ.turns; omega)
+    fun τ1 ⟨low1, S, called, H1⟩ l1 s1 => ?_))⟩
   have x5 : τ1.var 5 = k := (s1.var 5 (by decide)).trans vk
   have x30 : τ1.var 30 = r := (s1.var 30 (by decide)).trans vr
   have x124 : τ1.var 124 = σ.var 124 - 1 := s1.var 124 (by decide)
-  have y8 : τ1.word 8 = σ.word 8 := s1.word 8 (by decide)
   have y9 : τ1.word 9 = σ.word 9 := s1.word 9 (by decide)
   have y11 : τ1.word 11 = σ.word 11 := s1.word 11 (by decide)
   have l1 : σ.turns ≤ τ1.turns + k * (k + 1) := l1
-  have marks : col k (τ1.word 12) = fresh (tab k (σ.word 9)) r := funext fun x => n1 x x.isLt
-  obtain ⟨low1, rows1⟩ := spread_word (R := σ.word 10) (R' := τ1.word 10) (N := σ.word 11) (H := σ.word 9) (c := r) hk rows low c1
-  rw [mate] at rows1
-  have S : Stage (tab k (τ1.word 8)) (tab k (τ1.word 9)) (lines k (τ1.word 10)) (col k (τ1.word 12)) M r := by
-    rw [marks, y8, y9, rows1]; exact H.base.start
-  have H1 : Head D W d (tab k (τ1.word 8)) (tab k (τ1.word 9)) (lines k (τ1.word 10)) M r U Y := by
-    have := S.within
-    rw [y8, y9] at this ⊢; exact H.rows this
-  have called : Called (col k (τ1.word 12)) := fun x hx => by
-    rw [marks] at hx ⊢
-    have one : fresh (tab k (σ.word 9)) r r = r + 2 := if_pos (H.base.heights.own r)
-    have : fresh (tab k (σ.word 9)) r x = r + 2 := by
-      by_cases p : 0 < tab k (σ.word 9) r x
-      · exact if_pos p
-      · unfold fresh at hx; rw [if_neg p] at hx; omega
-    exact ⟨r, this, by rw [one, this]⟩
   have few : missing (col k (τ1.word 12)) < k :=
     Nat.lt_of_lt_of_le (tally_lt (q := fun _ => True) (fun _ _ => trivial) (a := r) trivial fun n => n S.root) (tally_all _)
   have cost := Nat.mul_le_mul_right (beat k) (show missing (col k (τ1.word 12)) + 1 ≤ k from few)
   have rest (τ : State) (s : But search.writes { τ1 with var := write (write (write τ1.var 42 0) 122 64) 123 1 } τ) : τ.var 30 = r ∧ τ.var 124 = σ.var 124 - 1 :=
     ⟨(s.var 30 (by decide)).trans x30, (s.var 124 (by decide)).trans x124⟩
+  simp only [List.drop]
   run phases.body
   rw [x30, y11, wr, if_pos ⟨rfl, by decide⟩]
   refine fun _ => search_right (U := U) (Y := Y) hk even dsym dle Ds Ws x5 x30 (by show ∀ x < k, τ1.word 11 x < k; rw [y11]; exact low)
@@ -417,14 +471,14 @@ theorem phases_right {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsy
 theorem stages_right (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
     (Ds : D ≤ 8388608) (zero : σ.var 30 = 0) (to : σ.var 31 = k) (has : σ.var 32 = 64) (vk : σ.var 5 = k) (low : ∀ x < k, σ.word 11 x < k) (rows : Low k (σ.word 10))
     (R : ∃ Y, Rest D 0 d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) (enough : k / 2 * (k * reach k) + k ≤ σ.turns)
-    (h : ∀ τ, But stages.writes σ τ → (∀ x < k, τ.word 11 x < k) →
-      (∃ W c h P Y, Rest D W d c h P (dest k (τ.word 11)) Y) → (∀ v, dest k (τ.word 11) v ≠ v) → σ.turns ≤ τ.turns + (k / 2 * (k * reach k) + k) → Q τ) :
+    (h : ∀ τ, But stages.writes σ τ → (∀ x < k, τ.word 11 x < k) → Low k (τ.word 10) →
+      (∃ Y, Rest D (k * (2 * D)) d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10)) (dest k (τ.word 11)) Y) → (∀ v, dest k (τ.word 11) v ≠ v) → σ.turns ≤ τ.turns + (k / 2 * (k * reach k) + k) → Q τ) :
     wlp B true stages Q σ := by
   refine fors_pay (fun j n τ => (∀ x < k, τ.word 11 x < k) ∧ Low k (τ.word 10) ∧ (∃ Y, Rest D (j * (2 * D)) d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10))
       (dest k (τ.word 11)) Y) ∧ (∀ v : Fin k, v < j → dest k (τ.word 11) v ≠ v) ∧ ∃ c, n = c * (k * reach k) ∧ loose (dest k (τ.word 11)) ≤ 2 * c) (k / 2 * (k * reach k))
     zero to has hk (by decide) enough ⟨low, rows, by rw [Nat.zero_mul]; exact R, fun v l => absurd l (Nat.not_lt_zero _), _, rfl, Nat.le_trans (tally_all _) (by omega)⟩
     (fun j n τ hj same eq ⟨i1, i2, ⟨Y, i3⟩, i4, c, i5, i6⟩ more => ?_)
-    fun n τ same ⟨i1, i2, ⟨Y, i3⟩, i4, _⟩ left => h τ same i1 ⟨_, _, _, _, Y, i3⟩ (fun v => i4 v v.isLt) (by omega)
+    fun n τ same ⟨i1, i2, ⟨Y, i3⟩, i4, _⟩ left => h τ same i1 i2 ⟨Y, i3⟩ (fun v => i4 v v.isLt) (by omega)
   have e1 := (same.var 5 (by decide)).trans vk
   obtain ⟨r, er⟩ : ∃ r : Fin k, j = r := ⟨⟨j, hj⟩, rfl⟩
   have val := dest_low i1 r
@@ -457,8 +511,7 @@ theorem stages_right (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v =
     refine whiles (fun υ => υ = _) rfl (fun υ s e go => absurd (by subst e; rfl) go) fun υ s e _ => ?_
     subst e
     refine ⟨n, ⟨i1, i2, ⟨Y, ?_⟩, fun v l e => ?_, c, i5, i6⟩, Nat.le_refl _⟩
-    · rw [← er, Nat.add_mul, Nat.one_mul]
-      exact { i3 with high := fun u v => Nat.le_trans (i3.high u v) (by omega), slack := fun u v => Nat.le_trans (i3.slack u v) (by omega) }
+    · exact i3.more (Nat.mul_le_mul_right _ (by omega))
     · by_cases q : v < j
       · exact i4 v q e
       · have : v = r := Fin.ext (by omega)

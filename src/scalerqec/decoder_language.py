@@ -129,6 +129,7 @@ from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
 from .corrects import Corrects
+from .decoder_lines import lines
 from .decoder_names import (
     ANSWER,
     BOUNDS,
@@ -1017,7 +1018,27 @@ class WrittenDecoder(Specified):
             found.append(
                 certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
             )
+        if self.matched:
+            found.append(self._matching)
         return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+
+    @property
+    def _matching(self) -> Text:
+        """The derivation of :func:`blossom`, from the file with its proof."""
+        g, s = self.tree.graph, self.tree.syndrome
+        signs = {
+            "∂T": f"(∂T)[v] = ⊕ e ∈ {g}.near[v], T[e]",
+            "L(T)": f"⊕ e < {g}.edges, T[e]·{g}.flips[e]",
+            "weight(T)": f"Σ e < {g}.edges, T[e]·{g}.weight[e]",
+            "path": "a set of edges, with an odd number of them just at its two ends",
+            "c": str(self.tree.answer),
+        }
+        notes = (
+            "A line has what its own commands need. What they do not write stays as it is (H-frame).",
+            f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
+            "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`.",
+        )
+        return lines(self.tree, "BlossomDerived", signs, notes)
 
     @property
     def logic(self) -> str:
@@ -1084,7 +1105,7 @@ class WrittenDecoder(Specified):
             ]
         if self.matched:
             found += [
-                rule("BlossomAnswer", "right"),
+                rule("BlossomDerived", "derivation"),
                 rule("Blossom", "lightest"),
                 rule("Blossom", "answered"),
             ]
@@ -1107,6 +1128,11 @@ class WrittenDecoder(Specified):
             "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
             "have. These shots count as logical errors, and every method says how many there are"
         )
+        if self.matched:
+            yield (
+                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together. Otherwise there is an "
+                "answer: this is proved. For a large graph it is less than 64: decoder(model).most_fired"
+            )
         if "steps" in names:
             yield (
                 f"the limit in Lean is {self.pace.turn} instructions for each turn that the loops may "
@@ -1259,6 +1285,15 @@ class WrittenProgram(CompiledDecoder):
     def specified(self) -> WrittenDecoder:
         """What it promises: `written`."""
         return self.written
+
+    @property
+    def most_fired(self) -> int | None:
+        """For :func:`blossom`: how many detectors may fire, so that there is an answer whenever the errors weigh less than 2²³
+        together. This is proved. None for other decoders.
+        """
+        return (
+            most_fired(self.graph, self.written.turns(self.graph)) if self.written.matched else None
+        )
 
     @cached_property
     def proof(self) -> CircuitProof:
@@ -1414,6 +1449,17 @@ def decoder(text: str) -> WrittenDecoder:
         ValueError: if there is an error in the text. The message has the line and the column.
     """
     return WrittenDecoder(text)
+
+
+def blossom() -> WrittenDecoder:
+    """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
+    lighter than the one behind its answer, and when there is an answer: at most 64 detectors fired, and the errors weigh less than 2²³
+    together. For a large graph it is less than 64, see `WrittenProgram.most_fired`.
+
+    PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
+    algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.
+    """
+    return WrittenDecoder(_BLOSSOM.read_text(encoding="utf-8"))
 
 
 def union_find() -> WrittenDecoder:

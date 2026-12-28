@@ -154,6 +154,7 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
+| `blossom()` | minimum-weight matching, all of it in [one program](#matching-as-one-program) | the same as `matching()` | 1,984 |
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
 
 ## What a promise means
@@ -256,6 +257,105 @@ Delfosse and Nickerson [proved the theorem](https://arxiv.org/abs/1709.06218) fo
 [FTQCLean](https://github.com/LionSR/FTQCLean) has a machine-checked proof of their theorem for every graph, where the growth of the clusters is a
 mathematical function. What is new here is any weights, and that the theorem is about a program: with words of 32 bits, limits for its loops,
 and the instructions that run. We know of no earlier proof of this kind.
+
+## Matching as one program
+
+`blossom()` pairs the detectors that fired along shortest paths, so that all paths together weigh as little as possible. The boundary is one
+more partner if their number is odd. It finds the same weight as PyMatching.
+
+```python
+blossom = decoders.blossom()
+flips = stim.Circuit(str(five).replace("DEPOLARIZE1", "X_ERROR"))        # the five-qubit code with X errors only
+print(logical_error_rate(three, decoder=blossom))                        # 0.028, which is 3p² − 2p³
+print(logical_error_rate(flips, decoder=blossom))                        # 0.00856, which is 10p³(1 − p)² + 5p⁴(1 − p) + p⁵
+print(blossom.derived)                                                   # the whole derivation
+```
+
+**Three qubits.** The graph is a line: boundary – `X₀` – detector 0 – `X₁` – detector 1 – `X₂` – boundary.
+
+| Fired | Pair | `C` | The only other set with this syndrome |
+| --- | --- | --- | --- |
+| 0 | 0 – boundary | `X₀` | `X₁X₂` |
+| 1 | 1 – boundary | `X₂` | `X₀X₁` |
+| 0 and 1 | 0 – 1 | `X₁` | `X₀X₂` |
+
+**Five qubits.** Each `X` is seen by one or two of the four checks. This is a line, too: boundary – `X₂` – 1 – `X₃` – 2 – `X₄` – 3 – `X₅` – 4 –
+`X₁` – boundary. So each syndrome belongs to just one set of at most two errors, and this is `C`:
+
+| | ··00 | ··01 | ··10 | ··11 |
+|---|---|---|---|---|
+| **00··** | none | X₁ | X₁X₅ | X₅ |
+| **01··** | X₂X₃ | X₄X₅ | X₄ | X₁X₄ |
+| **10··** | X₂ | X₁X₂ | X₃X₄ | X₂X₅ |
+| **11··** | X₃ | X₁X₃ | X₂X₄ | X₃X₅ |
+
+**A blossom.** Three detectors 1, 2, 3 fired, each 1 away from the other two. The boundary B is 3 away from 3, and 4 from 1 and 2. A pair can be
+used if its `slack` is 0. In a search, `row[v, ·]` pairs all nodes reached so far but `v`:
+
+| What happens | `mate` | `row` |
+| --- | --- | --- |
+| 1 looks for a partner: 1–2 can be used | 1–2 | |
+| 3 looks for one: 3–1 can be used, so 2 could be left out in place of 3 | 1–2 | 3: 1–2, 2: 1–3 |
+| 2–3 can be used, too: now 1, 2, 3 are one blossom, and each of them can be left out | 1–2 | 3: 1–2, 2: 1–3, 1: 2–3 |
+| 3–B can be used: take the row of 3, and this pair | 1–2, 3–B | |
+
+This weighs 1 + 3 = 4. Why is nothing lighter? At the end `high` is 5 for two nodes of the blossom, `Y` is 6, 6, 6 and 0, and for every pair
+`2·cost + 2·high = slack + Y + Y`. In any pairing of the four nodes the `Y` add up to 18, and just one pair is inside of the blossom. So twice
+its cost is at least 18 − 2·5 = 8.
+
+**The proof** says just this for every graph: `Dual` is this equation. Here is what holds around the search. `blossom.derived` has all lines, and
+what the other names mean:
+
+```text
+Pairs(f)      f[f[v]] = v and slack[v, f[v]] = 0;
+              and high[v, w] ≤ max(h[v], h[w]) for v ≠ w, where h[v] = high[v, f[v]], or 0 if f[v] = v
+Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u ≠ v
+Matched(r)    Blossoms ∧ Rows ∧ Pairs(mate) ∧ ∃ Y: Dual(Y), and for each v with mate[v] = v:
+              Y[v] = 0 and the blossom of v is only v; and mate[v] ≠ v for v < r
+Free(r)       mate[r] = r, and all else as in Matched(r), but the blossom of r can have more nodes, and Y[r] ≥ 0
+Searching(r)  Free(r) ∧ mark[r] > 1, all nodes of a blossom have the same mark, and for each u with mark[u] > 1:
+              Pairs(row[u, ·]), and row[u, v] = v just for v = u and for v ≠ r with mate[v] = v
+
+4          { Listing ∧ Costs(k) ∧ Matched(0) }
+               for r < k max 64                                                    by H-for, line 4.1
+4.1          { Listing ∧ Costs(k) ∧ Matched(r) ∧ r < k }
+                 while mate[r] = r max 64                                          by H-while, lines 4.1.1 to 4.1.2
+4.1.1          { Listing ∧ Free(r) }
+                   for x < k max 64                                                by H-for
+4.1.2          { Listing ∧ Costs(k) ∧ Searching(r) }
+                   opened ← 0 ; while mate[r] = r ∧ ¬ opened max 64                by H-assign and H-while, lines 4.1.2.1 to 4.1.2.3
+4.1.2.1          { Listing ∧ ¬ opened }
+                     least ← 0xffffffff ; a ← 0 ; b ← 0 ; for u < k max 64         by H-assign and H-for
+4.1.2.2          { Listing ∧ Costs(k) ∧ Searching(r) ∧ Least }
+                     require least < 0xffffffff ; if least                         by H-require and H-if
+                 { (¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧ Free(r)) }
+4.1.2.3          { Listing ∧ Costs(k) ∧ ¬ opened ∧ Searching(r) ∧ Joined }
+                     if ¬ opened                                                   by H-if, lines 4.1.2.3.1 to 4.1.2.3.2
+4.1.2.3.1          { Listing ∧ Joined }
+                       old ← mark[b] ; for x < k max 64                            by H-assign and H-for
+4.1.2.3.2          { Listing ∧ Costs(k) ∧ Searching(r) ∧ Joined ∧ Side }
+                       go ← 1 ; while go max 64                                    by H-assign and H-while
+                   { Matched(r + 1) ∨ Searching(r) }
+                 { Matched(r + 1) ∨ Searching(r) }
+               { Matched(r + 1) ∨ Free(r) }
+             { Matched(r + 1) }
+5          { Listing ∧ Costs(k) ∧ Matched(k) }
+               out ← 0 ; for i < k max 64                                          by H-assign and H-for
+           { Lightest }
+```
+
+**When is there an answer?** This is proved, too: if at most 64 detectors fired, and the errors weigh less than 2²³ together. Otherwise `c = ⊥` is possible, and
+such a shot counts as an error.
+
+- **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
+  d = 9 it was none of a million shots. For a very large graph it is fewer than 64: `blossom.compile()(model).most_fired` says how many.
+- **2²³**: all edges of this graph together weigh less, for p from 10⁻⁴ on.
+
+`matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,
+and a proposal can be refused. Here the whole search is in the program.
+
+Jack Edmonds found the algorithm in 1965 (*Paths, trees, and flowers*). PyMatching has a fast form of it, the
+[sparse blossom](https://arxiv.org/abs/2303.15933) of Higgott and Gidney. The form here keeps no trees and no nested blossoms.
 
 ## A program that checks each answer
 

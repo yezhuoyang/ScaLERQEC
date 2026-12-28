@@ -13,6 +13,7 @@
 ``two_passes()``  `CertifiedCorrelated`           matching in two passes
 ``search()``      `CertifiedHypergraph`           the fewest errors, for errors of any size
 ``bp_osd()``      `CompiledBpOsd`                 belief propagation with ordered statistics
+``blossom()``     a decoder from a text           minimum-weight matching, without search from outside
 ``union_find()``  a decoder from a text           clusters that grow, without search from outside
 ================  ==============================  ================================================
 
@@ -35,7 +36,7 @@ import stim
 
 from . import certified, specified
 from .decoder_ir import Reader
-from .decoder_language import HeraldedProgram, WrittenDecoder, union_find
+from .decoder_language import HeraldedProgram, WrittenDecoder, blossom, union_find
 from .decoder_text import MemoryProgram, written
 from .decoder_tree import Trees
 from .language.shown import Text
@@ -427,13 +428,14 @@ def decoder(text: str) -> Specified:
 
 def ours() -> tuple[Specified, ...]:
     """All of them."""
-    return matching(), two_passes(), search(), bp_osd(), union_find()
+    return matching(), two_passes(), search(), bp_osd(), blossom(), union_find()
 
 
 __all__ = [
     "OurDecoder",
     "OutsideDecoder",
     "WrittenDecoder",
+    "blossom",
     "bp_osd",
     "decoder",
     "matching",

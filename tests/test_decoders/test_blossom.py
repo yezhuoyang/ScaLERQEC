@@ -1,6 +1,7 @@
 """Minimum-weight matching as one program (``written/blossom.decoder``) against all sets of edges and PyMatching."""
 
 import random
+import re
 from functools import cache
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 import stim
 
 import scalerqec.decoder_language as language
+from scalerqec import decoders
 from scalerqec.decoder_language import (
     Graph,
     WrittenDecoder,
@@ -18,6 +20,8 @@ from scalerqec.decoder_language import (
     most_fired,
 )
 from scalerqec.decoder_lean import CircuitProof
+from scalerqec.decoder_lines import PARTS, _walk
+from scalerqec.decoder_names import Num, Set
 from scalerqec.specified import EVERY_GRAPH
 
 TEXT = Path(language.__file__).with_name("written") / "blossom.decoder"
@@ -30,7 +34,7 @@ def matching(weight: bool = False) -> WrittenDecoder:
     text = TEXT.read_text(encoding="utf-8")
     if weight:
         assert SUM[0] in text
-        text = text.replace(*SUM).replace("⊨ total, explains, lightest", "⊨ total")
+        text = text.replace(*SUM).replace("⊨ total, lightest", "⊨ total")
     return decoder(text).compile(unproved=True)
 
 
@@ -136,15 +140,23 @@ def test_it_is_the_program_with_the_proof():
     assert "gives_lightest" not in str(other.lean)
 
 
+def test_what_is_open():
+    d = decoders.blossom()
+    assert d.program == matching().program
+    assert "more than 64 detectors" in str(d.review)
+
+
 def test_one_circuit_has_enough_turns():
     circuit = stim.Circuit.generated(
         "repetition_code:memory", distance=3, rounds=1, before_round_data_depolarization=0.01
     )
-    built = matching()(circuit.detector_error_model(decompose_errors=True))
+    built = decoders.blossom().compile(unproved=True)(
+        circuit.detector_error_model(decompose_errors=True)
+    )
     claims = CircuitProof(built).claims
     assert {"program_lightest", "program_answers", "program_corrects_half"} <= {*claims}
     turns = matching().turns(built.graph)
-    assert most_fired(built.graph, turns) == 64
+    assert built.most_fired == most_fired(built.graph, turns) == 64
     assert "at most 64 detectors fired" in claims["program_answers"]
     # the arrays are not written out
     assert len(str(CircuitProof(built).lean)) < 150_000
@@ -165,3 +177,63 @@ def test_one_basis_of_a_surface_code_fits(d):
     detectors, edges = {3: (16, 55), 17: (2592, 13873)}[d]
     g = Graph(detectors, 1, [((0, 1), 0, 1)] * edges)
     assert most_fired(g, matching().turns(g)) == 64
+
+
+def test_the_derivation_has_all_commands_and_all_lines():
+    d = decoders.blossom()
+    text = str.__str__(d.derived)
+    proof = TEXT.with_name("lean") / "DecoderProof" / "BlossomDerived.lean"
+    proved = re.findall(r"^theorem line_(\w+)", proof.read_text(encoding="utf-8"), re.MULTILINE)
+    shown = re.findall(r"^  (\d[\d.]*)  ", text, re.MULTILINE)
+    assert {x.replace("_", ".") for x in proved} == {*shown} == {*PARTS["BlossomDerived"]}
+    assert "while mate[r] = r ∧ ¬ opened max 64" in text
+    assert "{ Listing ∧ Costs(i) ∧ Alone(i) ∧ Reached ∧ Settled ∧ from = node[i] ∧ i < k }" in text
+    assert "∴  { Given } Blossom { Lightest }   by H-seq, lines 1 to 5" in text
+    legend = text.partition("\n\n")[0]
+    assert (
+        "Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u ≠ v" in legend
+    )
+    assert max(map(len, text.splitlines())) < 135
+
+
+def test_the_lines_are_the_whole_program():
+    d = decoders.blossom()
+    without = {k: v for k, v in PARTS["BlossomDerived"].items() if k != "3.3"}
+    with pytest.raises(ValueError, match="have 5 of 9 commands"):
+        [*_walk(d.tree, d.tree.body, without)]
+
+
+def test_the_variables_of_the_assertions():
+    """In Lean, variables have numbers. `SAYS` has their names."""
+    text = TEXT.read_text(encoding="utf-8").splitlines()
+    found = set()
+
+    def look(steps):
+        for s in steps:
+            if isinstance(s, Set) and isinstance(s.value, Num):
+                line = text[s.where.line - 1]
+                found.update((n, s.variable) for n in ("again", "opened") if f"{n} ← " in line)
+            for part in ("body", "then", "other"):
+                look(getattr(s, part, ()))
+
+    look(decoders.blossom().named)
+    assert {("again", 12), ("opened", 42)} <= found
+
+
+def test_the_table_for_the_five_qubit_code():
+    """Each entry of the table in docs/decoders.md has its syndrome, and is the only set of at most two errors with it."""
+    page = (Path(__file__).parents[2] / "docs/decoders.md").read_text(encoding="utf-8")
+    table = page.partition("**Five qubits.**")[2].partition("**A blossom.**")[0]
+    rows = re.findall(r"^\| \*\*(\d\d)··\*\* \|(.*)\|$", table, re.MULTILINE)
+    seen = {1: {4}, 2: {1}, 3: {1, 2}, 4: {2, 3}, 5: {3, 4}}  # the checks that see X on a qubit
+    found = {}
+    for first, entries in rows:
+        for last, entry in zip(("00", "01", "10", "11"), entries.split("|"), strict=True):
+            qubits = {"₁₂₃₄₅".index(c) + 1 for c in entry if c in "₁₂₃₄₅"}
+            fired = set()
+            for q in qubits:
+                fired ^= seen[q]
+            assert "".join(str(int(d in fired)) for d in range(1, 5)) == first + last
+            assert len(qubits) <= 2
+            found[first + last] = qubits
+    assert len(found) == len({*map(frozenset, found.values())}) == 16
