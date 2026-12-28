@@ -68,7 +68,7 @@ def test_a_large_graph_has_no_list_of_its_tables(without):
         proof = WrittenProgram(decoders.blossom().compile(unproved=True), g).proof
         large = edges > 5000
         assert ("program_tables" in proof.claims) != large
-        assert ("Named.sized_of" in proof.lean) == ("def words_0" not in proof.lean) == large
+        assert "Named.sized_of" in proof.lean and ("def words_0" not in proof.lean) == large
         assert ("the tables which run are those of this graph" in proof.text) == large
         assert proof.lean.count("#print axioms") == len(proof.claims)
         assert proof.lean.count("instance : board.Good") == proof.lean.count("def board") == 1
@@ -93,7 +93,7 @@ def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
     for old, new in [
         ("(0, 0)", "(0, 1)"),
         ("def edges : List (Nat × Nat) := [(", "def edges : List (Nat × Nat) := [(1"),
-        (" * tables.getD 0 0 + ", " * tables.getD 0 0 + 0 * "),
+        (" * two tables 0 + ", " * two tables 0 + 0 * "),
     ]:
         assert old in proof.lean
         with pytest.raises(NotAccepted):

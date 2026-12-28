@@ -268,7 +268,7 @@ def matched(rate, front=(), bits="d"):
 
 @pytest.mark.parametrize(("rate", "front"), [(RATE, ()), (ENDS, NOISY)], ids=["exact", "two ends"])
 def test_matching_has_the_same_rates(rate, front):
-    """If all errors have the same probability, the lightest set of errors is the one with the fewest."""
+    """If all errors weigh the same, the lightest set of errors is the one with the fewest."""
     of, other = matched(rate, front), theorem(changed((RATE, rate), front=front))
     assert of.proof.gap == ""
     lines, others = ([x.text for x in read_back(y.proof.lean).lines] for y in (of, other))

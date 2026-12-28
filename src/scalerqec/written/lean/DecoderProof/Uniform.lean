@@ -5,7 +5,7 @@ import DecoderProof.Fewer
 
 If every edge weighs the same, a lightest set of edges is one with the fewest edges (`Lightest.fewest`).  And if a matching graph has such weights, a set with
 few edges is light and flips few detectors, so `blossom()` has an answer (`few_of_count`).  This is the case for a program where each error has the
-same probability.
+same probability, and no two of them flip the same detectors.
 -/
 namespace DecoderProof
 variable {G : Graph} {x : Choice} {w : Nat}
