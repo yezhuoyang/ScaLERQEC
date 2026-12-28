@@ -363,14 +363,17 @@ def finished(of: Assertion) -> Assertion:
     for _ in comparisons(of.whole):
         pass
 
-    def spelled(part: Expression) -> Expression:
+    def spelled(part: Expression) -> Binary:
         assert isinstance(part, Binary)
         parts = part.parts if part.sign == "≤" else tuple(reversed(part.parts))
         if isinstance(parts[0], Name):
             parts = (Number(0), *parts)
         return Binary("≤", parts, place=part.place)
 
-    return replace(of, range=tuple(map(spelled, of.range)))
+    ranges = [*map(spelled, of.range)]
+    # 0 ≤ p and p ≤ 1/3 are one range
+    longer = [r.parts[:2] for r in ranges if len(r.parts) > 2]
+    return replace(of, range=tuple(r for r in ranges if r.parts not in longer))
 
 
 def read(text: str) -> Assertion:

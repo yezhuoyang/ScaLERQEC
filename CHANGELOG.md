@@ -28,7 +28,8 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   [Errors that report themselves](docs/noise.md#errors-that-report-themselves)
 - **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
   is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
-  Small codes with one parameter for now. [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
+  It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
+  [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
 - **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. Each one is CONFIRMED, REFUTED or OPEN, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say

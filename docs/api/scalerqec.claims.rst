@@ -76,6 +76,14 @@ scalerqec.claims.syntax
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.theorem_python
+-------------------------------
+
+.. automodule:: scalerqec.claims.theorem_python
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.theorem_review
 -------------------------------
 

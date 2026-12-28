@@ -286,6 +286,19 @@ def test_the_page_can_be_read_without_lean(text, no_lean):
     assert found.text + "\n" in PAGE.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("text", [THREE, FIVE])
+def test_sentences_have_no_keywords(text, no_lean):
+    proof = theorem(text).proof
+    assert "each with probability" in proof.text and "for every decoder" in proof.text
+    for of, first in ((proof, ["theorem"]), (proof.derived, [])):
+        parts = [*of._pieces(of.text)]
+        assert "".join(t for _, t in parts) == of.text
+        # the program runs with errors, and then there is one "by" for each line
+        found = [t for kind, t in parts if kind == "keyword"]
+        assert found == [*first, "with"] + ["by"] * (len(found) - len(first) - 1)
+        assert found.count("by") == of.text.count("   by ")
+
+
 # Lean
 
 
