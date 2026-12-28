@@ -3,12 +3,14 @@ and in the description of `scalerqec.decoder_language`, and writes the answers i
 have Lean.
 
     python verified/decoders/records.py    a few minutes, after `scalerqec lean --build decoders`
+    python verified/decoders/records.py --output trial.json    a trial: the package stays as it is
 
 A test tells when this has to run again.
 """
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import stim
@@ -78,7 +80,8 @@ def proofs() -> list[AboutDecoders]:
 
 
 def main() -> None:
-    """Writes ``proofs.json``."""
+    """Writes ``proofs.json``, or the file after ``--output``."""
+    records = Path(sys.argv[2]) if sys.argv[1:2] == ["--output"] else RULES.records
     found, proved, ours = [], {}, proofs()
     check_all(ours, again=True)
     for x in ours:
@@ -90,7 +93,7 @@ def main() -> None:
         print(x.text, flush=True)
     whole = {"lean": found[0].lean, "day": max(a.day for a in found)}
     text = json.dumps({**whole, "proved": dict(sorted(proved.items()))}, indent=1)
-    RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
+    records.write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

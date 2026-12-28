@@ -4,6 +4,7 @@ into the pages of the documentation.
 
     python verified/prob/records.py        after `lake build LogicalQ`; a few minutes if a file has changed that all of
                                            the texts import
+    python verified/prob/records.py --output trial.json    a trial: the package and the pages stay as they are
 
 A test tells when this has to run again.
 """
@@ -130,7 +131,11 @@ def show() -> None:
 
 
 def main() -> None:
-    RULES.write(RULES.records, answers(), {name: named(name).proof.lean for name in NAMES})
+    trial = Path(sys.argv[2]) if sys.argv[1:2] == ["--output"] else None
+    records = trial or RULES.records
+    RULES.write(records, answers(), {name: named(name).proof.lean for name in NAMES})
+    if trial:
+        return
     # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)

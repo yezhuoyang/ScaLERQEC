@@ -436,6 +436,27 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
             assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
 
 
+def test_a_trial_leaves_the_package_as_it_is(script, monkeypatch, tmp_path):
+    """The script with ``--output`` writes into this file alone."""
+    package, trial = rates.RECORDS, tmp_path / "trial.json"
+    before, end = package.read_bytes(), found("≤", "1/700")
+    monkeypatch.setattr(rates, "RECORDS", package)  # so that it is put back
+    monkeypatch.setattr(lean, "library", lambda: None)
+    monkeypatch.setattr(lean, "imports_of", lambda folder: ["LerProof.Spec"])
+    monkeypatch.setattr(script, "upper", lambda name, circuit: {"matching": end})
+    monkeypatch.setattr(script, "tables", lambda pages: pytest.fail("a page was written"))
+    monkeypatch.setattr(sys, "argv", ["records.py", "--output", str(trial), "SD6-d3/upper"])
+    script.main()
+    assert trial.read_bytes() == before  # these ends are there already
+    trial.write_text("{}", encoding="utf8")
+    monkeypatch.setattr(sys, "argv", ["records.py", "--output", str(trial), "SD6-d3/upper"])
+    monkeypatch.setattr(script, "measure", lambda name, circuit: None)
+    script.main()
+    (entry,) = json.loads(trial.read_text(encoding="utf8"))["circuits"].values()
+    assert entry["name"] == "SD6-d3" and [e["value"] for e in entry["ends"]] == ["1/700"]
+    assert package.read_bytes() == before
+
+
 def test_the_tables_come_from_the_records(script, tmp_path):
     """If this fails, run verified/rates/records.py --tables."""
     pages = [

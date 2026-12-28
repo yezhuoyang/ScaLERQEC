@@ -692,12 +692,13 @@ def record(
     about: Mapping[str, str],
     imports: list[str],
     day: str,
-    file: Path = RECORDS,
+    file: Path | None = None,
 ) -> None:
     """Add a theorem that Lean has just checked to the records of the package. ``about`` has the names
     of the circuit, its input, its noise, the logical operator and the basis, as in ``GENERAL``.
-    ``imports`` are the modules of the library that its files use.
+    ``imports`` are the modules of the library that its files use. ``file`` is another file for a trial.
     """
+    file = file or RECORDS
     if decoders not in CLASSES or sign not in ("≤", "≥"):
         raise ValueError("a record needs a class of decoders and one of the signs ≤ and ≥")
     data = json.loads(file.read_text(encoding="utf8")) if file.exists() else {}
