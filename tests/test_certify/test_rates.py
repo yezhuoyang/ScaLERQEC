@@ -255,7 +255,8 @@ def test_the_records_of_the_package():
         assert (e["sign"] == "≤") == (e["decoders"] in ("matching", "matching on one basis"))
         # an end is the last line of a derivation, and there is no end without one
         rule, formula, _ = e["steps"][-1]
-        assert (rule, formula) == (last[e["sign"]][0], last[e["sign"]][1] + e["value"])
+        start, _, value = formula.rpartition(" ")
+        assert (rule, f"{start} ") == last[e["sign"]] and Fraction(value) == Fraction(e["value"])
 
 
 def test_the_cross_check_lies_between_the_ends():
@@ -307,13 +308,13 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     script.tables([page])
     start, head, line, *rows, end, more = page.read_text(encoding="utf8").splitlines()
     assert (start, end, more) == ("<!-- rates: all SD6-d -->", "<!-- end -->", "more")
-    assert len(rows) >= 2 and {row.count(" | ") for row in (head, line, *rows)} == {9}
+    assert rows and {row.count(" | ") for row in (head, line, *rows)} == {9}
     assert "`q : Surface(3)`, qubit 0 of 1 | Z̄(q) |" in rows[0]
     page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
     script.tables([page])
     _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
     assert head == "| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |"
-    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and len(rows) >= 2
+    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and rows
 
 
 @pytest.mark.parametrize("name", ["certify.md", "certify_reference.md"])

@@ -70,7 +70,9 @@ class End:
     Attributes:
         value: The bound, as an exact fraction.
         status: ``"proved"`` if Lean has checked it, or ``"search only"``.
-        decoders: The class of decoders for which it holds, a key of :data:`CLASSES`.
+        decoders: The class of decoders for which it holds: ``"matching"``, ``"matching on one basis"``
+            (the same program, which gets only the detectors that are connected with the logical
+            value), ``"one basis"`` (every decoder that gets only these) or ``"every"``.
         event: What the value is the probability of, such as ``"m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0"``, with ``c = ⊥
             ∨`` before it for a lower end, and ``c ≠ ⊥ ∧`` for an upper end.
         statement: The theorem as a formula: ``{input} ↦ {ℙ[event] ⋈ value} ≔ program ∥ noise ∥ decoder``.
@@ -487,7 +489,7 @@ def error_rate(
     Args:
         circuit: A noisy Stim circuit with detectors and observables, or its file or text.
         decoder: ``"matching"``, or ``"matching on one basis"``, which has the closest ends: see
-            :data:`CLASSES`. Another decoder that :func:`scalerqec.logical_error_rate` takes has only
+            :attr:`End.decoders`. Another decoder that :func:`scalerqec.logical_error_rate` takes has only
             a lower end, because no derivation starts from a proof about its program.
         at_most: A claim, as an exact fraction: the rate is at most this. For ``matching`` this is
             the probability that it has an answer, and another one than the errors ask for: see
