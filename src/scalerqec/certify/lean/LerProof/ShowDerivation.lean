@@ -151,7 +151,8 @@ partial def stepsOf (e stated : Expr) (out : Array String) : MetaM (Array String
     if t.isAppOf ``Derives then out ← stepsOf a t out
     else if t.isAppOf ``Promises then
       let #[_, C, S, spec] := t.getAppArgs | throwError "not a triple: {t}"
-      out := out.push s!"H-decoder\t{← promiseOf C S spec}\tproved about the program of the decoder, for every s"
+      let loops := if (a.find? fun e => e.isConstOf ``matching_spec || e.isConstOf ``matching_promises).isSome then ", with invariants for its loops" else ""
+      out := out.push s!"H-decoder\t{← promiseOf C S spec}\tproved about the program of the decoder{loops}, for every s"
     else if t.isAppOf ``Experiment.Shares || (← isProof a) then reason := reason <|> (← reasonOf a)
   let #[_, _, B, s, q] := stated.getAppArgs | throwError "not a judgement: {stated}"
   return out.push s!"{rule}\tℙ[{← eventOf B}] {← boundOf s q}{reason.elim "" ("\t" ++ ·)}"

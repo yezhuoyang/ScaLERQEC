@@ -45,6 +45,7 @@ def test_the_steps_are_those_of_the_proof(ends):
         assert found.steps[-1].formula.startswith("ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ ")
         reasons = " ".join(s.because for s in found.steps)
         assert all(x in reasons for x in ("union bound", "the table", "contains a chain"))
+        assert "with invariants for its loops" in found.steps[1].because
     assert [s.rule for s in lower.steps] == ["program", "H-twins", "H-weaken", "H-noise"]
     assert "for every function D" in lower.steps[0].formula
     assert "no E gives away more than ℙ[E]" in lower.steps[1].because
@@ -70,6 +71,8 @@ def test_nothing_else_is_behind_an_end(ends, which):
     assert not [n for n in names if re.search(r"sorryAx|ofReduce|trustCompiler|native", n)]
     used = {n.split()[1] for n in names}
     assert ("LerProof.matching_spec" in used) == (which == "upper")
+    # the triple of the decoder rests on invariants for its loops
+    assert any(u.endswith(".wp_loop") for u in used) == (which == "upper")
     assert ("LerProof.Product.gives_swaps" in used) == (which == "lower")
 
 
