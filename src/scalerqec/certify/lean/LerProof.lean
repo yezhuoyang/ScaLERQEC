@@ -169,3 +169,23 @@ import LerProof.SourceRead
 import LerProof.Values
 import LerProof.DerivesQuantum
 import LerProof.ShowBorn
+-- every distance: one bound for a graph, and for the circuits of the surface code
+import LerProof.EveryDistance
+import LerProof.EveryErrors
+import LerProof.EveryMatching
+import LerProof.EveryTwins
+import LerProof.EveryLower
+import LerProof.EveryPieces
+import LerProof.EveryGap
+import LerProof.EverySteps
+import LerProof.EveryMemory
+import LerProof.EveryPass
+import LerProof.EveryFlips
+import LerProof.EveryResults
+import LerProof.EveryLayers
+import LerProof.EveryLoads
+import LerProof.EveryWeights
+import LerProof.EveryCircuit
+import LerProof.EveryShakes
+import LerProof.EveryDecoder
+import LerProof.EveryStrip

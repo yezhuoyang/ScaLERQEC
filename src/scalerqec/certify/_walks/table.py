@@ -150,20 +150,32 @@ class Table:
         for _ in range(3):
             copies = weigh()
             own = self._own_rows(i, stop, lots, copies)
-            others = [self._copies(False, fan.lots) for fan in fans]
-            gap = self._gap_rows(i, stop, others)
+            gap = self._gap_rows(i, stop, [self._copies(False, fan.lots) for fan in fans])
             excess = self._bits([*own, *gap]) - route.bits
             if excess <= 0:
                 break
             stop.exponent -= excess
         else:
             raise TooStrong(_TOO_LARGE)
+        self._append(stop, lots, copies, own, gap)
+
+    def _append(
+        self,
+        stop: Stop,
+        lots: list[tuple[Fan, Lot]],
+        copies: list[Copies],
+        own: list[int],
+        gap: list[int],
+    ) -> None:
+        """Keep the rows of a door, and what its walks weigh."""
+        base = self.route.base
         self.own.append(own)
         self.gap.append(gap)
         rest = sum(_spread(c, self.gap_weight[f.next]) for (f, _), c in zip(lots, copies))
-        self.own_weight.append(self._down(self._moved(True, rest), route.base))
-        rest = sum(_spread(c, self.own_weight[f.next]) for f, c in zip(fans, others))
-        self.gap_weight.append(self._down(self._moved(False, rest), route.base))
+        self.own_weight.append(self._down(self._moved(True, rest), base))
+        others = ((f, self._copies(False, f.lots)) for f in stop.fans)
+        rest = sum(_spread(c, self.own_weight[f.next]) for f, c in others)
+        self.gap_weight.append(self._down(self._moved(False, rest), base))
 
     def _own_rows(
         self, i: int, stop: Stop, lots: list[tuple[Fan, Lot]], copies: list[Copies]
