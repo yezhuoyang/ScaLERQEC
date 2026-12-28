@@ -14,6 +14,7 @@ syndrome, and the decoder `D`, a program in DecoderIR, answers `c`.  The judgeme
 | H-differ | `{s = ∂T} D {B}` for all `T` in `A`: then `B` is at least as likely as `T` in `A` |
 | H-twins | two sets of errors with the same syndrome, and `B` holds for one of them whatever the answer is: a lower end for every decoder |
 | H-union | the probability of `A ∨ B` is at most the sum |
+| H-minus | `A` without the part of `A` where `B` does not hold |
 | H-weaken | larger events, larger numbers |
 | H-both | an upper and a lower end that are equal |
 
@@ -164,6 +165,13 @@ theorem prob_or (fair : Fair W) (A B : Happened → Prop) : ℙ W (fun T => A T 
   have pos := everyError_pos fair 0 c hc
   by_cases a : A c.1 <;> by_cases b : B c.1 <;> simp [a, b, pos]
 
+/-- An event is split into the part where `B` holds and the one where it does not. -/
+theorem prob_split (A B : Happened → Prop) : ℙ W (fun T => A T ∧ B T) + ℙ W (fun T => A T ∧ ¬ B T) = ℙ W A := by
+  unfold ℙ; rw [← List.sum_map_add]
+  congr 1
+  refine List.map_congr_left fun c _ => ?_
+  by_cases a : A c.1 <;> by_cases b : B c.1 <;> simp [a, b]
+
 open Classical in
 /-- The errors that can happen, each of them once. -/
 noncomputable def possible (W : Sources) : Finset Happened := ((everyError 0 W).map (·.1)).toFinset
@@ -221,6 +229,9 @@ inductive Derives (W : Sources) (D : ℕ) {X : Type} (C : DecoderProof.IR.Decode
   /-- H-union -/
   | union {A B : Run → Prop} {a b : ℝ} : Derives W D C words A .le a → Derives W D C words B .le b →
       Derives W D C words (fun r => A r ∨ B r) .le (a + b)
+  /-- H-minus -/
+  | minus {A B : Run → Prop} {a q : ℝ} : Derives W D C words A .le a → Derives W D C words (fun r => A r ∧ ¬ B r) .ge q →
+      Derives W D C words (fun r => A r ∧ B r) .le (a - q)
   /-- H-weaken, for an upper end -/
   | upper {A B : Run → Prop} {s : Sign} {a b : ℝ} : s ≠ .ge → (∀ r, B r → A r) → Derives W D C words A s a → a ≤ b → Derives W D C words B .le b
   /-- H-weaken, for a lower end -/
@@ -295,6 +306,9 @@ theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run �
   | union _ _ iha ihb =>
     simp only [Sign.Holds, risk_sum] at iha ihb ⊢
     exact (prob_or fair _ _).trans (add_le_add iha ihb)
+  | @minus A B a q _ _ iha ihb =>
+    simp only [Sign.Holds, risk_sum] at iha ihb ⊢
+    linarith [prob_split (W := W) (fun T => A ⟨T, decoder (T.syndrome D)⟩) fun T => B ⟨T, decoder (T.syndrome D)⟩]
   | @upper A B s a b hs imp _ le ih =>
     rw [risk_sum] at ih ⊢
     refine (prob_mono fair fun T _ => imp _).trans (le_trans ?_ le)
