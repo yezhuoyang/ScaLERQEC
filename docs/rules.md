@@ -21,7 +21,7 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | H-sum | `ℙ[φ] = the sum of ℙ[T] over all T with φ` | φ is about the errors only, such as \|T\| > 1. | **basic** |
 | H-promise | `ℙ[E] ≤ v` | After errors with φ the promise of the decoder says whether E happens. If it does not, E needs other errors. If it does, then ℙ[E] ≥ ℙ[φ]. | H-sum, H-minus, H-groups |
 | H-twins | `ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs` | The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder. | H-groups, with two errors in a family |
-| H-weaken | `ℙ[E] ≤ v`, from `ℙ[F] ≤ u` | F happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
+| H-weaken | `ℙ[E] ≤ v`, from `ℙ[A] ≤ u` | A happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
 | H-both | `ℙ[E] = v` | The upper and the lower end are the same number. | what `=` means |
 | H-union | `ℙ[A ∨ B] ≤ a + b` | Two events together are at most as likely as the sum. | H-sum, H-minus |
 | H-minus | `ℙ[A ∧ B] ≤ a − b` | What A has without B is missing in A ∧ B. | **basic** |
