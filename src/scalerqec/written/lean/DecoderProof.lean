@@ -27,6 +27,7 @@ import DecoderProof.BpOsd
 import DecoderProof.Promises
 import DecoderProof.Written
 import DecoderProof.Settled
+import DecoderProof.Corrected
 -- decoders from a text: names, formulas, ghosts and the logic for them
 import DecoderProof.Text
 import DecoderProof.Notation

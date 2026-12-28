@@ -35,6 +35,9 @@ Run = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
 """Packed syndromes in, packed predictions out, and which of them have no answer."""
 
 
+_SHORT = 60  # of a longer promise only the first part is said
+
+
 class PromiseBroken(RuntimeError):
     """A decoder does not correct some errors that it promises to correct. The message names them."""
 
@@ -103,7 +106,7 @@ def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) 
     wrong = silent | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
     if wrong.any():
         k = int(np.flatnonzero(wrong)[0])
-        _, right, chosen = sets[k]
+        fired, right, chosen = sets[k]
         given = int.from_bytes(predicted[k].tobytes(), "little")
         some = [
             f"{{{', '.join(f'D{d}' for d in ends)}}}"
@@ -111,10 +114,17 @@ def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) 
             if chosen >> e & 1
         ]
         said = "has no answer" if silent[k] else f"answers {given}"
+        if len(promise) > _SHORT:
+            promise = f"{promise.partition(' ∧ ')[0]} ∧ …"
+        at = ", ".join(f"D{d}" for d in range(g.detectors) if fired >> d & 1)
         raise PromiseBroken(
             f"{name} promises {promise}, but it {said} for "
             + (f"the edges with the detectors {', '.join(some)}" if some else "no error at all")
-            + (f", which flip the observables {right} (as bits)" if some else "")
+            + (
+                f", which flip the observables {right} (as bits). The syndrome is {{{at}}}"
+                if some
+                else ""
+            )
         )
 
 

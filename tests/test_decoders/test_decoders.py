@@ -229,8 +229,8 @@ def test_people_without_lean_have_a_record():
     spec = importlib.util.spec_from_file_location("records", script)
     spec.loader.exec_module(records := importlib.util.module_from_spec(spec))
     examples = records.documented()
-    assert [x.name for x in examples] == ["Majority", "Greedy"]
-    everything = [*decoders.ours(), *examples]
+    assert [x.name for x in examples] == ["Majority", "Lookup", "Greedy"]
+    everything = [*decoders.ours(), *examples, records.described()]
     needed = {fingerprint(x.lean): here.rules(x.lean) for x in records.proofs()}
     record = json.loads(specified.RULES.records.read_text(encoding="utf-8"))
     assert (record["lean"], record["proved"]) == (here.version, needed), (
@@ -239,7 +239,9 @@ def test_people_without_lean_have_a_record():
     for ours in everything:
         assert ours.proof.status.startswith("○ proof for every graph recorded (Lean ")
         assert ours.compile() is ours.compile(unproved=True) is ours
-    assert records.shown().status.startswith("○ proof for this circuit recorded (Lean ")
+    for here in records.shown():
+        assert here.status.startswith("○ proof for this circuit recorded (Lean ")
+        assert here.most == 1
 
 
 UNKNOWN = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"

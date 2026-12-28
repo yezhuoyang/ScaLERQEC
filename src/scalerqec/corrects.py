@@ -5,9 +5,11 @@ decoder has an answer, and the answer is what ``T`` flips. The condition has par
 
 ============================================  =========================================================
 ``k·weight(T) < g.distance``                  what the edges in ``T`` weigh, against the `distance`
-``|T| ≤ n``                                   how many they are
+``|T| ≤ n``, ``2·|T| < g.edges``              how many they are
 ``g.edges + g.detectors < n``                 about the graph, with ``<``, ``≤``, ``=``, ``+`` and ``·``
-``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``        about each edge: its detectors, and ``g.weight[e]``
+``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``        about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
+``∀ d < g.detectors, g.near[d] = {d, d + 1}`` which edges are at a detector. Lists are compared as sets, with ``=``
+                                              and ``≠``, and ``∅`` is the empty one
 ============================================  =========================================================
 
 The weights are the whole numbers ``g.weight``, which the decoder gets, and not the exact logarithms: see
@@ -28,10 +30,13 @@ import numpy as np
 
 from .decoder_names import Graph
 from .decoder_tree import (
+    LISTS,
     SIZES,
+    TABLES,
     Below,
     Big,
     Binary,
+    Braces,
     Field,
     Length,
     Name,
@@ -49,7 +54,7 @@ _FORMS = (
     "a condition of corrects has parts such as 2·weight(T) < g.distance, |T| ≤ 3, g.edges < 100 or "
     "∀ e < g.edges, |g.ends[e]| ≤ 2, with ∧ between them"
 )
-_COMPARED = {"<": int.__lt__, "≤": int.__le__, "=": int.__eq__}
+_COMPARED = {"<": int.__lt__, "≤": int.__le__, "=": int.__eq__, "≠": int.__ne__}
 
 
 # ---------------------------------------------------------------- the distance
@@ -142,11 +147,11 @@ def far(promises: Sequence[Corrects], g: Graph) -> str:
 # ---------------------------------------------------------------- the condition
 
 
-def _parts(e: Value) -> Iterator[Value]:
+def parts(e: Value) -> Iterator[Value]:
     """The parts with ``∧`` between them."""
     if isinstance(e, Binary) and e.sign == "∧":
-        yield from _parts(e.left)
-        yield from _parts(e.right)
+        yield from parts(e.left)
+        yield from parts(e.right)
     else:
         yield e
 
@@ -161,13 +166,14 @@ def _number(e: Value, g: Graph, names: dict[str, int]) -> int:
         return _number(e.of, g, names) ** e.to
     if isinstance(e, Binary):
         a, b = _number(e.left, g, names), _number(e.right, g, names)
-        return a + b if e.sign == "+" else a * b
+        return a + b if e.sign == "+" else a * b if e.sign == "·" else int(a == b)
     if isinstance(e, Length):
         assert isinstance(e.of, Field) and e.of.at is not None
         return len(g.edges[_number(e.of.at, g, names)][0])
     assert isinstance(e, Field)
     if e.at is not None:
-        return g.edges[_number(e.at, g, names)][2]
+        _, flips, weight = g.edges[_number(e.at, g, names)]
+        return flips if e.what == "flips" else weight
     return len(g.edges) if e.what == "edges" else int(getattr(g, e.what))
 
 
@@ -176,9 +182,26 @@ def _true(e: Value, g: Graph, names: dict[str, int]) -> bool:
     if isinstance(e, Big):
         assert isinstance(e.over, Below)
         numbers = range(_number(e.over.first, g, names), _number(e.over.end, g, names))
-        return all(_true(p, g, {**names, e.over.name: i}) for i in numbers for p in _parts(e.of))
+        return all(_true(p, g, {**names, e.over.name: i}) for i in numbers for p in parts(e.of))
     assert isinstance(e, Binary)
+    if is_list(e.left):
+        same = _set(e.left, g, names) == _set(e.right, g, names)
+        return same == (e.sign == "=")
     return _COMPARED[e.sign](_number(e.left, g, names), _number(e.right, g, names))
+
+
+def is_list(e: Value) -> bool:
+    """Whether this is a list of the graph, or numbers in braces."""
+    return isinstance(e, Braces) or (isinstance(e, Field) and e.what in LISTS)
+
+
+def _set(e: Value, g: Graph, names: dict[str, int]) -> set[int]:
+    """The numbers in a list."""
+    if isinstance(e, Braces):
+        return {_number(x, g, names) for x in e.of}
+    assert isinstance(e, Field) and e.at is not None
+    at = _number(e.at, g, names)
+    return {*(g.near[at] if e.what == "near" else g.edges[at][0])}
 
 
 @dataclass(frozen=True)
@@ -202,20 +225,25 @@ class Corrects:
         self._sorted  # noqa: B018
 
     @cached_property
-    def _sorted(self) -> tuple[list[int], list[int], list[Value]]:
-        """The numbers ``n`` in ``|T| ≤ n``, the numbers ``k`` in ``k·weight(T) < g.distance``, and the parts
+    def _sorted(self) -> tuple[list[tuple[int, str, Value]], list[int], list[Value]]:
+        """The numbers and signs in ``k·|T| < n``, the numbers ``k`` in ``k·weight(T) < g.distance``, and the parts
         about the graph.
         """
         p = self.promise
         if not p.errors:
-            return [int(p.number)], [], []
-        few, times, about = [], [], []
+            return [(1, "≤", Number(int(p.number)))], [], []
+        few: list[tuple[int, str, Value]] = []
+        times: list[int] = []
+        about: list[Value] = []
         size, weight = Length(Name(p.errors)), Weight(Name(p.errors))
         distance = Field(self.graph, "distance", None)
-        for e in _parts(p.number):
+        for e in parts(p.number):
             left, sign, right = (e.left, e.sign, e.right) if isinstance(e, Binary) else (e, "", e)
-            if (left, sign) == (size, "≤") and isinstance(right, Number):
-                few.append(right.value)
+            many, of = 1, left
+            if isinstance(left, Binary) and left.sign == "·" and isinstance(left.left, Number):
+                many, of = left.left.value, left.right
+            if of == size and many and sign in ("<", "≤") and self._counts(right, {}):
+                few.append((many, sign, right))
             elif (left, sign, right) == (weight, "<", distance):
                 times.append(1)
             elif isinstance(left, Binary) and (sign, right) == ("<", distance):
@@ -224,38 +252,79 @@ class Corrects:
                 ):
                     raise LanguageError(f"'{e}' has no meaning here: {_FORMS}", e.place)
                 times.append(left.left.value)
-            elif self._says(e, ()):
+            elif self._says(e, {}):
                 about.append(e)
             else:
                 raise LanguageError(f"'{e}' has no meaning here: {_FORMS}", e.place)
         return few, times, about
 
-    def _says(self, e: Value, names: tuple[str, ...]) -> bool:
-        """Whether this is a statement about the graph. The names are those of edges."""
+    def _says(self, e: Value, names: dict[str, str]) -> bool:
+        """Whether this is a statement about the graph. The names are those of ``edges`` and ``detectors``."""
         if isinstance(e, Big) and isinstance(e.over, Below) and e.sign == "∀":
-            every = e.over.end == Field(self.graph, "edges", None) and self._counts(
-                e.over.first, names
-            )
-            return every and all(self._says(part, (*names, e.over.name)) for part in _parts(e.of))
+            first, end = e.over.first, e.over.end
+            of = names.get(end.text, "") if isinstance(end, Name) else ""
+            if isinstance(end, Field) and end.graph == self.graph and end.at is None:
+                of = end.what
+            if of not in ("edges", "detectors") or not self._counts(first, names):
+                return False
+            return all(self._says(part, {**names, e.over.name: of}) for part in parts(e.of))
         if not isinstance(e, Binary) or e.sign not in _COMPARED:
             return False
+        if e.sign in "=≠" and (is_list(e.left) or is_list(e.right)):
+            return self._lists(e.left, names) and self._lists(e.right, names)
         return self._counts(e.left, names) and self._counts(e.right, names)
 
-    def _counts(self, e: Value, names: tuple[str, ...]) -> bool:
+    def _lists(self, e: Value, names: dict[str, str]) -> bool:
+        """Whether this is a list of the graph, or numbers in braces."""
+        if isinstance(e, Braces):
+            return all(self._counts(x, names) for x in e.of)
+        return self._entry(e, names, LISTS)
+
+    def _entry(self, e: Value, names: dict[str, str], tables: dict[str, str]) -> bool:
+        """Whether this is an entry of one of these tables, for a number that has one."""
+        if not isinstance(e, Field) or e.graph != self.graph or e.what not in tables:
+            return False
+        return isinstance(e.at, Name) and names.get(e.at.text) == tables[e.what]
+
+    def _counts(self, e: Value, names: dict[str, str]) -> bool:
         """Whether this is a number about the graph."""
         if isinstance(e, Binary):
-            return e.sign in "+·" and self._counts(e.left, names) and self._counts(e.right, names)
+            return e.sign in "+·=" and self._counts(e.left, names) and self._counts(e.right, names)
         if isinstance(e, Power):
             return self._counts(e.of, names)
         if isinstance(e, Name):
             return e.text in names
-        field, tables = (e.of, ("ends",)) if isinstance(e, Length) else (e, ("weight",))
-        if not isinstance(field, Field):
-            return isinstance(e, Number)
-        if field.at is None:
-            return field is e and field.graph == self.graph and field.what in SIZES
-        mine = field.graph == self.graph and field.what in tables
-        return mine and isinstance(field.at, Name) and field.at.text in names
+        if isinstance(e, Length):
+            return self._entry(e.of, names, {"ends": "edges"})
+        if isinstance(e, Field) and e.at is None:
+            return e.graph == self.graph and e.what in SIZES
+        return isinstance(e, Number) or self._entry(e, names, TABLES)
+
+    @property
+    def about(self) -> list[Value]:
+        """The parts about the graph."""
+        return self._sorted[2]
+
+    @property
+    def few(self) -> str:
+        """The parts about the errors, as text."""
+        if not self.promise.errors:
+            return f"|T| ≤ {self.promise.number}"
+        return " ∧ ".join(str(e) for e in parts(self.promise.number) if e not in self.about)
+
+    def most(self, g: Graph) -> int | None:
+        """The largest number of edges that always satisfy the condition, for this graph: -1 if there is none, and None
+        if the condition speaks of the `distance`.
+        """
+        few, times, _ = self._sorted
+        if times:
+            return None
+        if self.false(g):
+            return -1
+        return max(
+            min([*((_number(n, g, {}) - (sign == "<")) // k for k, sign, n in few), len(g.edges)]),
+            -1,
+        )
 
     def false(self, g: Graph) -> str:
         """The first part about the graph that is not true for this one, or "". Then nothing is promised."""
@@ -288,7 +357,10 @@ class Corrects:
             ValueError: if the `distance` is needed and cannot be found.
         """
         few, times, _ = self._sorted
-        size = min([*few, len(g.edges)])
+        most_of = [(_number(n, g, {}) - (sign == "<")) // k for k, sign, n in few]
+        size = min([*most_of, len(g.edges)])
+        if size < 0:
+            return []
         below = distance(g) if times else math.inf
         if below <= 0:
             return []
@@ -317,4 +389,4 @@ class Corrects:
         return found
 
 
-__all__ = ["Corrects", "distance"]
+__all__ = ["Corrects", "distance", "is_list", "parts"]

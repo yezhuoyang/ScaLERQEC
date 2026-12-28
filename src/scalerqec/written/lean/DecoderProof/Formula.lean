@@ -28,6 +28,8 @@ inductive Term where
   | mul (a b : Term)
   | xor (a b : Term)
   | and (a b : Term)
+  /-- `a << b`, which is `a·2^b` -/
+  | shl (a b : Term)
   /-- 1 if both are equal, and otherwise 0. -/
   | same (a b : Term)
   /-- 1 if the first one is smaller, and otherwise 0. -/
@@ -63,6 +65,7 @@ def Term.val (B : Board) (σ₀ σ : State) : Term → Nat
   | .mul a b => a.val B σ₀ σ * b.val B σ₀ σ
   | .xor a b => a.val B σ₀ σ ^^^ b.val B σ₀ σ
   | .and a b => a.val B σ₀ σ &&& b.val B σ₀ σ
+  | .shl a b => a.val B σ₀ σ <<< b.val B σ₀ σ
   | .same a b => if a.val B σ₀ σ = b.val B σ₀ σ then 1 else 0
   | .less a b => if a.val B σ₀ σ < b.val B σ₀ σ then 1 else 0
   | .old t => t.val B σ₀ σ₀
@@ -122,7 +125,7 @@ def Term.names : Term → List Name
   | .weight i | .flips i => i.names
   | .word a i => .word a :: i.names
   | .bit a i => .bit a :: i.names
-  | .add a b | .mul a b | .xor a b | .and a b | .same a b | .less a b => a.names ++ b.names
+  | .add a b | .mul a b | .xor a b | .and a b | .shl a b | .same a b | .less a b => a.names ++ b.names
   | .sum _ a b t | .xorTo _ a b t => a.names ++ (b.names ++ t.names)
   | .sumIn _ _ i t | .xorIn _ _ i t => i.names ++ t.names
 
@@ -200,7 +203,7 @@ theorem Term.kept {t : Term} : ∀ {σ₀ σ τ : State}, Same t.names σ τ →
     intro σ₀ σ τ h
     show (τ.bit a _).toNat = (σ.bit a _).toNat
     rw [h.bit a (.head _), ih h.tail]
-  | add a b ha hb | mul a b ha hb | xor a b ha hb | and a b ha hb | same a b ha hb | less a b ha hb =>
+  | add a b ha hb | mul a b ha hb | xor a b ha hb | and a b ha hb | shl a b ha hb | same a b ha hb | less a b ha hb =>
     intro σ₀ σ τ h
     simp only [Term.val, ha h.left, hb h.right]
   | sum x a b t ha hb ht | xorTo x a b t ha hb ht =>

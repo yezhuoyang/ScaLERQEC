@@ -23,8 +23,8 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|`` and ``weight(T)`` are only for
-the condition of ``corrects T | …``.
+after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
+only for the condition of ``corrects T | …``.
 """
 
 from __future__ import annotations
@@ -201,9 +201,19 @@ class Weight(Node):
         return f"weight({self.of})"
 
 
+@dataclass(frozen=True)
+class Braces(Node):
+    """``{a, b}``, or ``∅``: the numbers of a list, in the condition of ``corrects T | …``."""
+
+    of: tuple[Value, ...] = ()
+
+    def __str__(self) -> str:
+        return f"{{{', '.join(map(str, self.of))}}}" if self.of else "∅"
+
+
 Range: TypeAlias = "Below | Among"
 Value: TypeAlias = (
-    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight"
+    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | Braces"
 )
 
 
@@ -675,6 +685,12 @@ class Trees(Heading):
             inner = self.named("a set of edges, or a list")
             self.need("|", "after it")
             return Length(inner, place=place)
+        if self.errors and self.take("∅"):
+            return Braces(place=place)
+        if self.errors and self.take("{"):
+            inside = () if self.now.text == "}" else self.many(self.value)
+            self.need("}", "after the numbers")
+            return Braces(inside, place=place)
         if self.errors and self.is_call() and self.take("weight"):
             self.need("(", "and a set of edges")
             inner = self.named("a set of edges")
@@ -758,6 +774,8 @@ def lean(p: Program) -> str:
             return f"(.{'no' if isinstance(e, Not) else 'old'} {value(e.of)})"
         if isinstance(e, Binary):
             return f"(.binary {word(e.sign)} {value(e.left)} {value(e.right)})"
+        if isinstance(e, Braces):
+            return "".join(f"(.with {value(x)} " for x in e.of) + ".nothing" + ")" * len(e.of)
         if isinstance(e, (Length, Weight)):
             return f"(.{'size' if isinstance(e, Length) else 'weight'} {value(e.of)})"
         names = f"{word(e.sign)} {word(e.over.name)}"
@@ -817,6 +835,7 @@ __all__ = [
     "Below",
     "Big",
     "Binary",
+    "Braces",
     "Call",
     "Choice",
     "Count",

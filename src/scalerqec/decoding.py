@@ -485,12 +485,17 @@ class Decoder:
             return {p: why for d in self._decoder._decoders for p, why in d._untried.items()}
         left = {}
         for p in self.specified.promises:
-            tried = self.specified.way(p) == EACH_GRAPH
+            tried = self.specified.way(p) == EACH_GRAPH or bool(self.specified.doubt)
             if p.name != "corrects" or not (tried or self.specified.way(p) == EVERY_GRAPH):
                 continue
             which, g = Corrects(p, self.specified.graph_name), self._graph
             if no := which.false(g):
                 left[p] = f"It says nothing for this circuit, because '{no}' is not true."
+                continue
+            if p == getattr(self.specified, "certain", None) and not self.specified.enough(g):  # type: ignore[attr-defined]
+                left[p] = (
+                    "It is not known for this circuit: with the promised number of steps, the loops cannot take all their turns."
+                )
                 continue
             if not tried:
                 continue

@@ -6,9 +6,9 @@ theorems are in ``Tabled.lean`` and ``Settled.lean``:
 * the machine code stops for every syndrome with the answer of the program, and for decoders from a text it is known after how
   many instructions;
 * the text of a decoder means this program, and Lean prints the text again;
-* ``explains`` holds for every graph, if the text has the invariants for it;
-* Lean's kernel can run the program, about 40,000 instructions in a second. So the answers for some syndromes are theorems. With
-  those for all sets of few errors, the decoder is proved to correct them.
+* ``explains`` and ``corrects T | …`` hold for every graph, if the text has the invariants for them;
+* Lean's kernel can run the program, about 40,000 instructions in a second. So the answers for some syndromes are theorems, also those
+  for all sets of few errors of one circuit. This is how ``corrects(t)`` is checked. It is no proof about the program.
 """
 
 from __future__ import annotations
@@ -22,9 +22,11 @@ import numpy as np
 from . import decoder_ir as ir
 from . import decoder_names as names
 from . import decoder_proof, decoder_tree
+from . import decoder_tree as tree
 from .certified import CompiledBpOsd, CompiledDecoder, digest
-from .corrects import Corrects
+from .corrects import Corrects, is_list, parts
 from .decoder_language import WrittenDecoder, WrittenProgram
+from .decoder_tree import Value
 from .language.shown import Text
 from .promised import count, packed, try_few
 from .specified import AboutDecoders
@@ -41,6 +43,8 @@ set_option Elab.async false
 set_option maxRecDepth 100000
 open DecoderProof DecoderProof.IR DecoderProof.Load
 """
+RAN = "Checked by running the program for each of them, in Lean's kernel: this is no proof about the program"
+"""What is said about ``corrects(t)`` for one circuit."""
 Claims = dict[str, str]
 """What theorems say, in words, by their names."""
 
@@ -75,6 +79,7 @@ def source(written: WrittenDecoder) -> str:
 def _whole(text: str, claims: Claims) -> str:
     """The text for Lean. At its end stand the axioms of each theorem."""
     more = "import DecoderProof.UnionFind\n" if "corrects_half" in claims else ""
+    more += "import DecoderProof.Corrected\n" if "corrects_errors" in claims else ""
     return "\n".join([f"{more}{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
 
 
@@ -90,6 +95,7 @@ def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
     )
     explained, more = _explained(written)
     corrected, right = _corrected(written)
+    derived, certain = _derived(written)
     named = f"def text : Named.Cmd :=\n{names.lean(written.named)}"
     if written.derivation is not None:
         named = f"def text : Named.Proof :=\n{decoder_proof.lean(written.derivation)}"
@@ -142,7 +148,7 @@ theorem promises (tables : List Nat) (detectors : Nat) (h : (with_tables tables 
 
 /-- This is its machine code. The compiler is proved. -/
 theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.code.tolist()))}] := by decide +kernel
-{explained}{corrected}"""
+{explained}{corrected}{derived}"""
     return text, {
         "text_named": f"the text of {written.name} means the program that is proved here",
         "source_named": f"the names in {written.name} have registers and addresses, and the program does the same with them",
@@ -151,6 +157,7 @@ theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.
         "machine": f"the machine code of {written.name} is what the proved compiler makes",
         **more,
         **right,
+        **certain,
     }
 
 
@@ -207,6 +214,123 @@ theorem corrects_half {{B : Named.Board}} [B.Good] (h : {tables}.sized = true) :
     return text, {"corrects_half": said}
 
 
+def _condition(which: Corrects) -> tuple[str, str]:
+    """The condition behind ``corrects T |`` for Lean: what it says of the errors ``T``, and what of the graph ``B``."""
+    numbers = {
+        "edges": "B.graph.length",
+        "detectors": "B.detectors",
+        "observables": "B.observables",
+    }
+
+    def number(e: Value, names: dict[str, str]) -> str:
+        if isinstance(e, tree.Number):
+            return str(e.value)
+        if isinstance(e, tree.Name):
+            return names[e.text]
+        if isinstance(e, tree.Power):
+            return f"{number(e.of, names)} ^ {e.to}"
+        if isinstance(e, tree.Binary):
+            a, b = number(e.left, names), number(e.right, names)
+            return (
+                f"(if {a} = {b} then 1 else 0)"
+                if e.sign == "="
+                else f"({a} {'+' if e.sign == '+' else '*'} {b})"
+            )
+        if isinstance(e, tree.Weight):
+            return "B.graph.weight T"
+        if isinstance(e, tree.Length):
+            return (
+                "B.graph.count T"
+                if isinstance(e.of, tree.Name)
+                else f"{numbered(e.of, names)}.length"
+            )
+        assert isinstance(e, tree.Field)
+        return numbers[e.what] if e.at is None else numbered(e, names)
+
+    def numbered(e: Value, names: dict[str, str]) -> str:
+        """An entry of a table, or a list."""
+        if isinstance(e, tree.Braces):
+            return f"[{', '.join(number(x, names) for x in e.of)}]"
+        assert isinstance(e, tree.Field) and e.at is not None
+        return f"(B.{e.what} {number(e.at, names)})"
+
+    def says(e: Value, names: dict[str, str]) -> str:
+        if isinstance(e, tree.Big):
+            assert isinstance(e.over, tree.Below)
+            x = f"x{len(names)}"
+            first, end = number(e.over.first, names), number(e.over.end, names)
+            within = {**names, e.over.name: x}
+            start = "" if first == "0" else f"{first} ≤ {x} → "
+            return f"(∀ {x} < {end}, {start}{' ∧ '.join(says(p, within) for p in parts(e.of))})"
+        assert isinstance(e, tree.Binary)
+        if is_list(e.left):
+            same = f"{numbered(e.left, names)} ≐ {numbered(e.right, names)}"
+            return same if e.sign == "=" else f"¬ {same}"
+        if e.right == tree.Field(which.graph, "distance"):
+            return f"B.graph.BelowDistance ({number(e.left, names)})"
+        return f"{number(e.left, names)} {e.sign} {number(e.right, names)}"
+
+    about = which.about
+    errors = [says(p, {}) for p in parts(which.promise.number) if p not in about]
+    return " ∧ ".join(errors) or "True", " ∧ ".join(says(p, {}) for p in about) or "True"
+
+
+def _derived(written: WrittenDecoder) -> tuple[str, Claims]:
+    """The proof of ``corrects T | …`` for every graph, if the invariants speak of the errors ``T``."""
+    if written.right is None:
+        return "", {}
+    which = next(w for w in written.corrects if w.promise == written.certain)
+    said = f"{written.name} ⊨ {which.promise}, for every graph"
+    place = written.promises.index(which.promise)
+    errors, fits = _condition(which)
+    needed = decoder_proof.turns(written.named)
+    takes = (
+        "0"
+        if needed is None
+        else f"({names.lean_fact(needed)} : Named.Term).val B (Named.start 0) (Named.start 0)"
+    )
+    tables = "(with_tables (Named.tables plan B turns) B.detectors)"
+    text = f"""
+/-- The program {written.name} with the invariants for {which.promise.errors}, the errors that have happened. -/
+def errors_text : Named.Proof :=
+{decoder_proof.lean(written.right)}
+
+/-- It is the same program: `source` is what becomes of it. -/
+theorem errors_source : Named.Compiles plan errors_text.cmd 0 source := by constructor <;> decide +kernel
+
+/-- What the promise says about the errors, and what about the graph. -/
+def Errors (B : Named.Board) (T : Choice) : Prop := {errors}
+def Fits (B : Named.Board) : Prop := {fits}
+instance {{B : Named.Board}} : Decidable (Fits B) := by unfold Fits; infer_instance
+
+/-- This is the condition in the text, node by node: see `Value.holds` in `Meant.lean`. -/
+theorem condition {{B : Named.Board}} {{T : Choice}} : written.corrected {place} B T ↔ Errors B T ∧ Fits B := by
+  conditions written Errors Fits
+
+/-- How many turns the loops take. -/
+def needed (B : Named.Board) : Nat := {takes}
+
+set_option maxHeartbeats 4000000 in
+/-- **The derivation**: each invariant is true at the start of its loop, stays true in every turn, and is enough at the end. -/
+theorem errors_right (B : Named.Board) [B.Good] (T : Choice) (turns : Nat) (few : Errors B T) (fits : Fits B) (left : needed B ≤ turns)
+    (word : turns < IR.size) :
+    errors_text.needs B true (Named.given (B.graph.syndrome T) T turns) (fun σ => σ.var 0 = B.graph.observables T) ∧
+    errors_text.pre B true (Named.given (B.graph.syndrome T) T turns) (fun σ => σ.var 0 = B.graph.observables T) (Named.start (B.graph.syndrome T) turns) := by
+  unfold Errors at few
+  unfold Fits at fits
+  unfold needed at left
+  derived errors_text B T few fits left
+
+/-- {said}, if its loops may take as many turns as they need. -/
+theorem corrects_errors {{B : Named.Board}} [B.Good] {{turns : Nat}} (left : needed B ≤ turns) (word : turns < IR.size)
+    (h : {tables}.sized = true) :
+    {tables}.promising.Right B.graph (written.corrected {place} B) :=
+  Named.corrected errors_source (by decide +kernel) (by decide +kernel)
+    (fun B _ T turns few left word => errors_right B T turns (condition.1 few).1 (condition.1 few).2 left word) left word (source_sound _ _) h
+"""
+    return text, {"corrects_errors": said}
+
+
 def _about(program: WrittenProgram) -> tuple[str, Claims]:
     """The tables of a decoder from a text are those of its graph, and so what is proved for every graph
     is true for this one.
@@ -224,12 +348,14 @@ theorem program_tables : (program : Tabled) = with_tables (Named.tables plan boa
   have same : Named.tables plan board {turns} = (program : Tabled).tables := by decide +kernel
   rw [same]; rfl
 """
+    if program.written.derivation is not None or program.written.right is not None:
+        text += """
+instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
+"""
     if program.written.derivation is not None:
         said = f"every answer of {name} for this circuit belongs to a set of these edges that flips the detectors that fired"
         claims["program_explains"] = said
         text += f"""
-instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
-
 /-- {said}. -/
 theorem program_explains : (program : Tabled).promising.Explains board.graph board.detectors := by
   have sized := program_sized
@@ -246,6 +372,27 @@ theorem program_corrects_half : (program : Tabled).promising.Right board.graph f
   have sized := program_sized
   rw [program_tables, show {turns} = limit board by decide +kernel] at sized ⊢
   exact fun T far => corrects_half sized T (corrected.2 (Named.UnionFind.few_of far (by decide +kernel) (by decide +kernel)))
+"""
+    certain = program.written.certain
+    if program.written.right is None or certain is None:
+        return text, claims
+    which = Corrects(certain, program.written.graph_name)
+    if not which.false(g) and program.written.enough(g):
+        T, few, about = certain.errors, which.few, "; ".join(map(str, which.about))
+        fits = (
+            f"this graph is as {name} asks for: {about}" if about else f"{name} takes every graph"
+        )
+        said = f"{name} ⊨ corrects {T} | {few}, for the {len(g.edges)} edges of this circuit"
+        claims |= {"program_fits": fits, "program_corrects": said}
+        text += f"""
+/-- A fact about the graph, not about the program: {fits}. -/
+theorem program_fits : Fits board := by decide +kernel
+
+/-- {said}. -/
+theorem program_corrects : (program : Tabled).promising.Right board.graph (Errors board) := by
+  have sized := program_sized
+  rw [program_tables] at sized ⊢
+  exact fun T few => corrects_errors (by decide +kernel) (by decide +kernel) sized T (condition.2 ⟨few, program_fits⟩)
 """
     return text, claims
 
@@ -346,8 +493,10 @@ class CircuitProof(AboutDecoders):
     """What is proved about a decoder for one circuit: ``decoder(model).proof``.
 
     * All that is proved for every graph is in it, and that the tables in the memory are those of the graph with these edges.
-    * ``corrects(t)`` is proved if the kernel can run the decoder for all sets of at most ``t`` edges with ``kernel_steps``
-      instructions. Otherwise the C++ engine runs it, and a note says that this is no proof.
+    * ``corrects T | …`` holds for this graph, if its invariants prove it for every graph: the kernel decides whether this graph is
+      as the condition asks. This is a fact about a table, not about the program.
+    * ``corrects(t)`` is only checked by running the program: the kernel does it for all sets of at most ``t`` edges, if
+      ``kernel_steps`` instructions are enough. Otherwise the C++ engine does it, and a note says so.
 
     That these edges are the errors of the circuit is computed by Stim, not proved: they are listed in the text for Lean.
 
@@ -375,6 +524,17 @@ class CircuitProof(AboutDecoders):
         if isinstance(self.of, WrittenProgram) and (few := self._few(self.of)):
             text, claims = text + few[0], {**claims, **few[1]}
         return text, claims
+
+    @property
+    def most(self) -> int | None:
+        """How many errors may happen in this circuit, whichever they are, so that the promise ``corrects T | …`` with a proof
+        says that the answer is right. None if there is no such number.
+        """
+        if not isinstance(self.of, WrittenProgram) or "program_corrects" not in self.claims:
+            return None
+        promise = self.of.written.certain
+        assert promise is not None
+        return Corrects(promise, self.of.written.graph_name).most(self.of.graph)
 
     @property
     def claims(self) -> Claims:
@@ -415,21 +575,24 @@ class CircuitProof(AboutDecoders):
         steps = answers(built, packed((d for d, _ in rows), built.graph.detectors))[1]
         if (total := int(steps.sum())) > self.kernel_steps:
             self.notes.append(
-                f"corrects({most}) is computed, not proved: the C++ engine ran the program for all {sets} sets of edges. For a proof "
-                f"the kernel has to run {total} instructions: CircuitProof(decoder, kernel_steps={total})"
+                f"corrects({most}) is tested, not proved: the C++ engine ran the program for all {sets} sets of edges. Lean's kernel "
+                f"can do the same with {total} instructions: CircuitProof(decoder, kernel_steps={total})"
             )
             return None
-        said = f"{built.name} corrects every set of at most {most} of the {len(edges)} edges of its graph for this circuit"
+        said = (
+            f"the answer of {built.name} is right for all {sets} sets of at most {most} of the {len(edges)} edges of this circuit. "
+            f"{RAN}"
+        )
         errors = ", ".join(f"({sum(1 << d for d in ends)}, {flips})" for ends, flips, _ in edges)
         text = f"""{_answers(built, rows, steps)}
 /-- The edges: which detectors and which observables each one flips, as bits. -/
 def edges : List (Nat × Nat) := [{errors}]
 
 /-- {said}. -/
-theorem program_corrects : program.corrects edges {most} :=
+theorem program_tried : program.corrects edges {most} :=
   Tabled.corrects_of answers_right (by decide +kernel) (by decide +kernel)
 """
-        return text, {"program_corrects": said}
+        return text, {"program_tried": said}
 
     @property
     def text(self) -> str:
