@@ -7,6 +7,7 @@ import LogicalQ.Hoare
 import LogicalQ.Loop
 import LogicalQ.Many
 import LogicalQ.Matrices
+import LogicalQ.ErrorRate
 import LogicalQ.NoiseEquations
 import LogicalQ.NoiseExample
 import LogicalQ.NoiseFast
@@ -63,5 +64,6 @@ namespace LogicalQ
 #audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread Noise.Model.IsNoiseOf.sees Noise.isTable_right
 #audit Noise.unreported_iff Noise.Does.loud_right
 #audit Noise.Model.equal_right Noise.Model.unequal_right Noise.Model.loose_right
+#audit Noise.Model.Sees.errorRate Noise.Model.Sees.rate Noise.weight_cases
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

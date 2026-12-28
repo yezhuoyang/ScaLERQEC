@@ -43,6 +43,7 @@ import LogicalQ.Text
 | `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
 | `NoiseFast` | a check for the same that is fast in the kernel |
+| `ErrorRate` | the logical error rate of a program with noise and a decoder: what it is, by Born's rule, and how it is computed for every value of a parameter. **To be read** up to `Model.ErrorRate` |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |
