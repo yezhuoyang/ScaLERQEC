@@ -11,7 +11,7 @@ import pytest
 
 from scalerqec.certify import lean
 
-WITHOUT = {"test_model.py", "test_sampled.py", "test_without_numba.py"}
+WITHOUT = {"test_derives.py", "test_model.py", "test_sampled.py", "test_without_numba.py"}
 """These run without the extra "proofs". The others search for new proofs."""
 if find_spec("numba") is None:
     collect_ignore = [
