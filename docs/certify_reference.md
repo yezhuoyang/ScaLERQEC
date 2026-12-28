@@ -19,7 +19,7 @@ The letters (written by ScaLERQEC, and not part of what Lean has checked):
   input     |0̄⟩
   noise     SD6(1/1000)
   T         the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip
-  L(T)      1 if the errors flip Z̄(q), and 0 if not. So c ≠ L(T) means m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0
+  L(T)      1 if the errors flip Z̄(q), and 0 if not
   s         what the decoder gets of ∂T. On one basis it gets 16 of the 24 detectors, the detectors of the Z
             checks: 0-3, 8-11, 16-23 (the mask 16715535)
   e         an edge of the matching graph for SD6(1/1000): one or two detectors that some faults flip, and
@@ -39,6 +39,9 @@ The lower end, as Lean has checked it:
                        checked its inequalities
   H-noise   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
               because: only the law of (s, L(T)) matters
+  H-born    ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 51464283/50000000000
+              because: Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable
+                       are 0 without noise
 
 The upper end, as Lean has checked it:
   program   T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)
@@ -53,6 +56,9 @@ The upper end, as Lean has checked it:
   H-weaken  ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 13051/10000000
               because: if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain
   H-promise ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 13051/10000000
+  H-born    ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 13051/10000000
+              because: Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable
+                       are 0 without noise
 ```
 
 Lean writes these lines from the proof that it has checked, and the last one is the bound. The numbers after "because" are read from the proof, and the words belong to the theorem that is used at this step.
@@ -65,6 +71,7 @@ Lean writes these lines from the proof that it has checked, and the last one is 
 | H-promise | if the errors do not have the property A, then the triple says that c is not such an answer. So the event is at most as likely as A |
 | H-twins | T and T' give the same s, and L(T) ≠ L(T'), so each function c differs from one of them. Each T gives away shares of its probability, at most all of it |
 | H-noise | two descriptions of the noise with the same law of (s, L(T)) give each event the same probability |
+| H-born | from the errors T to the results m[i] of the circuit, by Born's rule: a state vector, the matrix of each gate, and all signs. The kernel checks that the errors move through this circuit as the lines before say, and that all detectors and the logical value are 0 without noise |
 
 A search finds the table of chains and the table of walks. Nothing is taken from it on trust: the kernel checks both tables.
 
@@ -95,7 +102,7 @@ rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 
 `python -m scalerqec.certify my_circuit.stim --at-most 1/500 --check --derivation` does the same in a shell.
 
-A theorem is about the errors of a circuit. If yours differs from a recorded one only in Pauli gates or inverted results, such as an X̄ that prepares \|1̄⟩, it has the same numbers, with the event for your circuit and without the names of the record.
+A theorem is about the errors of a circuit. If yours differs from a recorded one only in Pauli gates or inverted results, such as an X̄ that prepares \|1̄⟩, it has the same numbers, with the event for your circuit, and without H-born and the names of the record. `assumed` then says that errors move as Pauli frames.
 
 | | |
 |---|---|
@@ -103,6 +110,7 @@ A theorem is about the errors of a circuit. If yours differs from a recorded one
 | The first time | the theorems are compiled. This took 6 minutes on a busy desktop computer, and 203 MB. A message says so, and `scalerqec lean --build rates` does it at once |
 | Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
 | Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
+| H-born | the results have the names m[i] or r[k] if the circuit has only R, RX, M, MX, MR, MRX, H and CX, and no inverted target. Otherwise the last line is about x, the logical value compared with a run without noise, and one row says which instruction is the reason |
 | Time and memory | see the tables; a proof that was interrupted goes on |
 
 ## More proved cases
@@ -201,23 +209,25 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 For `SD6(1/1000)` and d = 3, without the proofs:
 
 ```lean
-abbrev noisy : Experiment := (run.circuit.withNoise run.proper).only 16715535
-
 theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    Derives (matching G 24 16777216 propose) noisy noisy.otherAnswer .le (13051 / 10000000)
+    run.source.Rate run.qubits (fun d => matching G 24 16777216 propose (d &&& 16715535))
+      (fun r c => ∃ a, c = some a ∧ run.source.m r 0 ^^^ run.source.m r 3 ^^^ run.source.m r 6 ^^^ a ≠ 0) .le (13051 / 10000000)
 
-theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge (51464283 / 50000000000)
+theorem lower (D : Nat → Option Nat) :
+    run.source.Rate run.qubits (fun d => D (d &&& 16715535))
+      (fun r c => ∀ a, c = some a → run.source.m r 0 ^^^ run.source.m r 3 ^^^ run.source.m r 6 ^^^ a ≠ 0) .ge (51464283 / 50000000000)
 ```
 
-16715535 is the set of the 16 detectors in one basis, as a bit mask; without `.only` the decoder gets all of them. `propose` is the fast search that suggests corrections to the program `matching`: the theorem holds for any search. `none` is c = ⊥; then ScaLERQEC stops with an error. `run.circuit` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+`r` are the results, `run.source.m r 3` is the last one of qubit 3, and `c` is the answer to the detectors `d`. 16715535 is the set of the 16 detectors in one basis, as a bit mask; without `&&&` the decoder gets all of them. `propose` is the fast search that suggests corrections to the program `matching`: the theorem holds for any search. `none` is c = ⊥; then ScaLERQEC stops with an error. `run.source` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
 | To judge them, read | |
 |---|---|
-| the rules: `Derives` | `LerProof/Derives.lean` |
-| the circuit, its noise and the two events: `Circuit.withNoise`, `Experiment.only`, `otherAnswer`, `noneOrOther` | `LerProof/Circuit.lean`, `LerProof/DerivesCircuit.lean` |
+| the statement: `Source.Rate` | `LerProof/DerivesQuantum.lean` |
+| the circuit with its noise, and Born's rule: `Source`, `Source.probability` | `LerProof/Source.lean` |
+| the state vector and the matrices of the gates | `ScalerCore/CircuitQuantum.lean`, `ScalerCore/Gates.lean` |
 | the graph and its lightest corrections: `Graph`, `Best` | `DecoderProof/Graph.lean` |
 
-`Derives.sound` in the same library says what a derivation means: the probability of the event, as a sum over all errors, is at most or at least the number. These theorems are for the number of rounds in the circuit, and not for all numbers of rounds.
+The number is an end for the probability of this event. The rules before H-born are in `LerProof/Derives.lean`, and `Derives.sound` proves them. These theorems are for the number of rounds in the circuit, and not for all numbers of rounds.
 
 ## The records
 

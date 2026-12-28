@@ -413,12 +413,11 @@ def test_the_records_of_the_package():
         assert e["rules"] == rules[tuple(e["imports"])]
         assert (e["sign"] == "≤") == (e["decoders"] in ("matching", "matching on one basis"))
         # an end is the last line of a derivation, and there is no end without one
-        rule, formula, _ = e["steps"][-1]
-        start, _, value = formula.rpartition(" ")
+        *_, (rule, formula, _), (born, results, _) = e["steps"]
+        assert born == rates.BORN, "the pages say that each end is about the results"
+        value = results.rpartition(" ")[2]
+        assert (rule, formula) == (last[e["sign"]][0], last[e["sign"]][1] + value)
         assert Fraction(value) == Fraction(e["value"])
-        if rule == rates.BORN:  # its results are compared with the circuit in the next but one test
-            rule, start = e["steps"][-2][0], e["steps"][-2][1].rpartition(" ")[0]
-        assert (rule, f"{start} ") == last[e["sign"]]
 
 
 def test_the_cross_check_lies_between_the_ends():
