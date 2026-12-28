@@ -178,3 +178,5 @@ import LerProof.EveryCircuit
 import LerProof.EveryShakes
 import LerProof.EveryDecoder
 import LerProof.EveryStrip
+import LerProof.EveryCount
+import LerProof.EveryNumbers
