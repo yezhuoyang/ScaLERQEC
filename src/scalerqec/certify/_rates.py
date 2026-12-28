@@ -217,7 +217,7 @@ class RateBounds:
                 open_.append(lines[-1].number)
         both = len({*hows}) == 1 < len(hows)
         known = [hows[0].replace("proof ", "both proofs ")] if both else hows
-        if any(end.steps[-1].rule != "H-born" for end in (self.lower, self.upper) if end):
+        if any(end.steps[-1].rule != BORN for end in (self.lower, self.upper) if end):
             known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
         if "x" in self.about:  # the results are compared with a run without noise
             known += [f"  x {self.about['x']}"]
@@ -382,7 +382,7 @@ PREMISES = {
     "H-twins": 0,
     "H-weaken": 1,
     "H-noise": 1,
-    "H-born": 1,
+    BORN: 1,
     "H-promise": 2,
     "H-differ": 2,
     "H-union": 2,
@@ -391,7 +391,7 @@ PREMISES = {
 }
 """How many lines before it a rule uses, in ``Derives.lean``. Lean writes these lines first, so they are the last ones that no other
 line has used."""
-SAME = {"H-differ": "H-promise", "H-born": "Born's rule"}
+SAME = {"H-differ": "H-promise", BORN: "Born's rule"}
 """Names in Lean that have another one for people, in `scalerqec.language.hoare`."""
 
 

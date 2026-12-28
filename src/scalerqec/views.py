@@ -227,8 +227,9 @@ class Written(View):
         elif lines == tree.lines:
             self._lost(name, f"no line has {text} as a whole part", value)
         else:
+            ours = {k: v for k, v in tree.letters.items() if k in self._short}
             self.marks[name], self._short[name] = _digest(text), text
-            return replace(tree, lines=lines, letters={name: text, **tree.letters})
+            return replace(tree, lines=lines, letters={**ours, name: text, **tree.letters})
         return tree
 
     @property

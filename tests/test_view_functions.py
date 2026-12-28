@@ -60,6 +60,18 @@ def test_a_view_is_a_function():
     assert "“The decoder sees the same d" in short._repr_html_()
 
 
+@view(Three)
+def two_names(p):
+    u = 3 * p**2 * (1 - p) + p**3
+    v = 3 * p**2 - 2 * p**3
+
+
+def test_names_stand_in_the_order_of_the_function():
+    rows = two_names.text.split("\n\n")[1]
+    assert rows.startswith("  u ≔ 3·p²·(1 − p) + p³\n  v ≔ 3·p² − 2·p³\n  E ≔ ")
+    assert "view two_names: u and v are not from the proof" in two_names.text
+
+
 def put_back(text):
     return text.replace(" = u", " = 3·p²·(1 − p) + p³")
 
