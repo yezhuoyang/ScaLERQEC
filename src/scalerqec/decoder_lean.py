@@ -50,7 +50,7 @@ open DecoderProof DecoderProof.IR DecoderProof.Load
 """
 LARGE = 300
 """With more edges than this, the lists ``g.near[d]`` stand in the text if a condition speaks of them, and Lean checks them
-(``TablesQuick.lean``) and does not search for them."""
+(``TablesQuick.lean``) and does not search for them. They also stand there if there are more words than `_MANY` in the memory."""
 RAN = "Checked by running the program for each of them, in Lean's kernel: this is no proof about the program"
 """What is said about a promise that has no derivation, for one circuit."""
 Claims = dict[str, str]
@@ -97,7 +97,7 @@ def _whole(text: str, claims: Claims) -> str:
         else ""
     )
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
-    more += "import DecoderProof.LaidQuick\n" if "Named.tables_of" in text else ""
+    more += "import DecoderProof.LaidQuick\n" if "Named.same_right" in text else ""
     more += "import DecoderProof.Sized\n" if "Named.sized_of" in text else ""
     more += "import DecoderProof.TablesQuick\n" if "theorem nears_right" in text else ""
     more += "".join(
@@ -490,14 +490,16 @@ def _about(program: WrittenProgram) -> tuple[str, Claims]:
     turns = program.written.turns(g)
     claims, text = {}, ""
     shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
+    long = len(g.edges) <= _LARGE and len(program._tables) > _MANY
+    listed = long or (len(g.edges) > LARGE and any(p.errors for p in shipped))
     proved = program.written.derivation is not None or program.written.right is not None
     if len(g.edges) <= _LARGE:
         said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
         claims["program_tables"] = said
         same = "by decide +kernel"
-        if len(program._tables) > _MANY:
-            same = f"Named.tables_of ({same})"
-        text = f"""{_board(g)}
+        if long:
+            same = f"(Named.tables_quick nears_right nears_size plan {turns}).trans (Named.same_right ({same}))"
+        text = f"""{_board(g)}{_nears(g) if listed else ""}
 /-- {said}. -/
 theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
   have same : Named.tables plan board {turns} = (program : Tabled).tables := {same}
@@ -505,22 +507,11 @@ theorem program_tables : (program : Tabled) = with_tables (Named.tables plan boa
 """
         if proved or shipped or program.written.matched:
             text += _GOOD
-    lists = need = fits = ""
-    if len(g.edges) > LARGE and any(p.errors for p in shipped):
-        near: list[list[int]] = [[] for _ in range(g.detectors)]
-        for e, (ends, _, _) in enumerate(g.edges):
-            for d in ends:
-                near[d].append(e)
-        lists = f"""
-/-- The edges at each detector. -/
-def nears : List (List Nat) := [{", ".join(map(str, near))}]
-
-theorem nears_right : board.nearOk nears = true := by decide +kernel
-theorem nears_size : nears.length = board.detectors := by decide +kernel
-"""
+    need = fits = ""
+    if listed and any(p.errors for p in shipped):
         need = "rw [Named.Size.val_quick nears_right nears_size]; "
         fits = "try simp only [Named.Board.near_is nears_right]; "
-    text += lists
+        text += _nears(g) if len(g.edges) > _LARGE else ""
     if program.written.derivation is not None:
         said = f"every answer of {name} for this circuit belongs to a set of these edges that flips the detectors that fired"
         claims["program_explains"] = said
@@ -646,6 +637,21 @@ def _board(g: names.Graph) -> str:
     return f"""{parts}
 /-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
 def board : Named.Board := ⟨{all_}, {g.detectors}, {g.observables}⟩
+"""
+
+
+def _nears(g: names.Graph) -> str:
+    """``nears``: the lists of the edges at each detector. Lean checks them, which is faster than a search for them."""
+    near: list[list[int]] = [[] for _ in range(g.detectors)]
+    for e, (ends, _, _) in enumerate(g.edges):
+        for d in ends:
+            near[d].append(e)
+    return f"""
+/-- The edges at each detector. -/
+def nears : List (List Nat) := [{", ".join(map(str, near))}]
+
+theorem nears_right : board.nearOk nears = true := by decide +kernel
+theorem nears_size : nears.length = board.detectors := by decide +kernel
 """
 
 
