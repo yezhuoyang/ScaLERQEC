@@ -23,7 +23,6 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, Derivation, _power, _times
-from .rates import Experiment
 from .runs import NoRule
 
 NODES = 2500
@@ -342,7 +341,8 @@ class FewestDerivation(Derivation):
 
     imports = ("import LogicalQ.StepsFewest",)
     facts, about = "FewestFact", "assertion found unseen"
-    flow, of_flow = "(.fact .flow)", "H_flow_fewest"
+    flow, of_flow, whole = "(.fact .flow)", "H_flow_fewest", "(.fact {})"
+    own = ("fewest", "answers")
     checked = "Found.checked_of (by decide +kernel) (by decide +kernel) (by decide +kernel)"
 
     shown = "unseen.text assertion found"
@@ -375,7 +375,7 @@ class FewestDerivation(Derivation):
         if not _unequal(e.event):
             raise NoRule("the event is not that one or another logical qubit has the other sign")
         flips = tuple(x for (x,) in e.errors.flips)
-        found = Unseen(flips, e.errors.detectors, min(self._answers(), e.errors.count - 1))
+        found = Unseen(flips, e.errors.detectors, min(answered(self.decoder), e.errors.count - 1))
         return found.smaller
 
     @cached_property
@@ -592,18 +592,6 @@ class FewestDerivation(Derivation):
             f"      show ((Nat.choose {n} {k} : ℕ) : ℝ) * found.rate V ^ {k} = {rate}.at V\n      rw [c, rate_is]; unfold {rate}; values"
         )
 
-    def _answers(self) -> int:
-        """For how many errors the decoder promises an answer, whatever they are."""
-        written = self.decoder.written
-        for promise in written.promises:
-            if promise.name == "answers":
-                found = Corrects(promise, written.graph_name).most(self.decoder.graph)
-                if found is not None:
-                    return found
-        raise NoRule(
-            f"{self.name} promises no answer for all sets of errors up to a size, for this graph"
-        )
-
     @property
     def before(self) -> list[str]:
         """What stands before the lines: the search, and that its errors are those of the circuit."""
@@ -618,10 +606,20 @@ class FewestDerivation(Derivation):
         ]
 
 
-def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
-    """A derivation of the theorem, with the rules for what this decoder promises."""
-    names = {p.name for p in decoder.written.promises}
-    return (FewestDerivation if {"fewest", "answers"} <= names else Derivation)(of, decoder)
+def answered(decoder: WrittenProgram) -> int:
+    """For how many errors the decoder promises an answer, whatever they are.
+
+    Raises:
+        NoRule: If there is no such number for its graph.
+    """
+    for promise in decoder.written.promises:
+        if promise.name == "answers":
+            found = Corrects(promise, decoder.written.graph_name).most(decoder.graph)
+            if found is not None:
+                return found
+    raise NoRule(
+        f"{decoder.name} promises no answer for all sets of errors up to a size, for this graph"
+    )
 
 
-__all__ = ["FewestDerivation", "Unseen", "derivation"]
+__all__ = ["FewestDerivation", "Unseen", "answered"]

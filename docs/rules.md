@@ -30,7 +30,7 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | Born's rule | `{ input } ↦ { ℙ[φ] ≤ v }` | The probability of φ in the final state is that of the event E about the errors and the answer. | what a state and a measurement are |
 | by the kernel | such as `∀ T, \|T\| = 2: ∃ T', …` | No rule, but a fact about the errors and what each of them flips. No decoder runs there. | the table of the errors, computed by Lean |
 
-The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v` about a finite list of errors, a number p, and a decoder that always answers. The others make a proof short.
+The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v` about a finite list of errors, a number p, and a decoder that always ends, with an answer or with ⊥. The others make a proof short.
 
 ## Programs and decoders
 

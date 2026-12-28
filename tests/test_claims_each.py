@@ -8,6 +8,8 @@ import pytest
 from scalerqec import logicalq, theorem
 from scalerqec.claims.assertion import LATER, read
 from scalerqec.claims.derived import Derivation, about, says
+from scalerqec.claims.listed import ListedDerivation, derivation
+from scalerqec.decoders import fewest
 from scalerqec.language.python import run
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq._lean import RULES, Proved
@@ -43,6 +45,18 @@ def two(known=KNOWN, event=EVENT, front=""):
 def found(of):
     """The derivation. Without Lean and without a record, the code has no proof."""
     return Derivation(of.experiment, of.built)
+
+
+def test_a_decoder_that_finds_the_fewest_errors(no_lean):
+    """Its derivation counts sets of errors, and compares the same event."""
+    text = two()
+    first, last = text.index("decoder Lookup"), text.index("theorem Own")
+    of = theorem(f"{text[:first]}{fewest()}\n\n{text[last:].replace('Lookup(', 'Fewest(')}")
+    made = derivation(of.experiment, of.built)
+    assert (
+        isinstance(made, ListedDerivation) and "E holds for no T with |T| ≤ 1" in made.lines[3].text
+    )
+    assert f"{{ d = ∂T, {KNOWN.replace(' = 1', ' = (−1)^L(T)[i]')} }}" in made.lines[0].text
 
 
 SAME = {

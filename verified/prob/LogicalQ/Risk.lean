@@ -13,7 +13,7 @@ Three rules are the logic (`Rules`), and the other ones are theorems about them:
 | --- | --- |
 | **H-sum** | the probability of a set of errors is the sum over its members |
 | **H-minus** | `ℙ[A ∧ B] = ℙ[A] − ℙ[A ∧ ¬B]`, for an upper end or for a lower one |
-| **H-groups** | errors with the same syndrome have the same answer: if `B` holds for `k` errors of a group with every answer, or with each answer that the decoder promises, then the group has `k` times its weight |
+| **H-groups** | errors with the same syndrome have the same answer, and ⊥ is one: if `B` holds for `k` errors of a group with every answer, or with each answer that the decoder promises, then the group has `k` times its weight |
 | H-promise | `{s = ∂T} D {not B}` for all `T` in `A`, triples about the program of the decoder: then `B` is at most as likely as `T` not in `A` |
 | H-differ | `{s = ∂T} D {B}` for all `T` in `A`: then `B` is at least as likely as `T` in `A` |
 | H-twins | groups of two errors, and `B` holds for one of them |
@@ -25,11 +25,11 @@ H-sum is the only rule that knows how likely all errors are together, so without
 there is no upper end for an event about the answer.  H-groups is the only one that looks at the decoder.
 
 What is derived is true (`Derives.sound`), and by Born's rule it is true for the final state of the circuit (`FinalState.lean`).  For each decoder that always
-answers, everything true about the probability of an event can be derived (`Derives.complete`).
+ends, with an answer or with ⊥, everything true about the probability of an event can be derived (`Derives.complete`).
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
-open DecoderProof.IR (Triple State Stmt Ends)
+open DecoderProof.IR (Triple State Stmt Ends Refuses)
 
 /-! ## Programs with noise -/
 
@@ -224,6 +224,11 @@ def Sign.Holds : Sign → ℝ → ℝ → Prop
 def Answer {X : Type} (D : ℕ) (C : DecoderProof.IR.Decoder X) (words : X) (T : Happened) (post : ℕ → Prop) : Prop :=
   Triple (· = C.start (T.syndrome D) words) C.program.sure fun e => post (e.var 15)
 
+/-- `{s = ∂T} C {post c}`, and `c` can be ⊥: the program ends, `post` holds for its answer, and it has one or `post` holds for ⊥, too. -/
+def Gives {X : Type} (D : ℕ) (C : DecoderProof.IR.Decoder X) (words : X) (T : Happened) (post : Option ℕ → Prop) : Prop :=
+  Triple (· = C.start (T.syndrome D) words) C.program (fun e => post (some (e.var 15))) ∧
+    (post none ∨ Triple (· = C.start (T.syndrome D) words) C.program.sure fun _ => True)
+
 open Classical in
 /-- For so many of these errors the event happens, if the answer is `c`. -/
 noncomputable def howMany (B : Run → Prop) (Y : List Happened) (c : Option ℕ) : ℕ := Y.countP fun T => B ⟨T, c⟩
@@ -247,7 +252,7 @@ the decoder can give, `B` holds for at least `k` of them.  No error gives away m
 structure Groups (W : Sources) (D : ℕ) {X : Type} (C : DecoderProof.IR.Decoder X) (words : X) (B : Run → Prop) (l : List (ℝ × ℕ × List Happened)) : Prop where
   pos : ∀ y ∈ l, 0 ≤ y.1
   alike : ∀ y ∈ l, (∀ T ∈ y.2.2, ∀ S ∈ y.2.2, S.syndrome D = T.syndrome D) ∧
-    ((∀ c, y.2.1 ≤ howMany B y.2.2 c) ∨ ∃ T ∈ y.2.2, Answer D C words T fun c => y.2.1 ≤ howMany B y.2.2 (some c))
+    ((∀ c, y.2.1 ≤ howMany B y.2.2 c) ∨ ∃ T ∈ y.2.2, Gives D C words T fun c => y.2.1 ≤ howMany B y.2.2 c)
   own : ∀ E, (l.map fun y => y.1 * (y.2.2.count E : ℝ)).sum ≤ ℙ W (· = E)
 
 /-- **The rules**: `ℙ[B] ≤ q` or `ℙ[B] ≥ q`.  All other rules are theorems about these three. -/
@@ -286,6 +291,44 @@ theorem Answer.of (is : Computes C words decoder) {T : Happened} {post : ℕ →
 
 theorem Answer.weaken {T : Happened} {post post' : ℕ → Prop} (h : Answer D C words T post) (le : ∀ c, post c → post' c) : Answer D C words T post' :=
   DecoderProof.IR.ends_iff.1 fun s e => (DecoderProof.IR.ends_iff.2 h s e).imp fun _ x => ⟨x.1, le _ x.2⟩
+
+theorem Gives.weaken {T : Happened} {post post' : Option ℕ → Prop} (h : Gives D C words T post) (le : ∀ c, post c → post' c) : Gives D C words T post' :=
+  ⟨.weaken (fun _ => id) h.1 fun _ => le _, h.2.imp_left (le none)⟩
+
+theorem Gives.is (is : Computes C words decoder) {T : Happened} {post : Option ℕ → Prop} (h : Gives D C words T post) : post (decoder (T.syndrome D)) := by
+  obtain ⟨here, some_or⟩ := h
+  rcases DecoderProof.IR.wp_ends (here.wp _ rfl) with ⟨-, no⟩ | ⟨t, e, p, -⟩
+  · rcases some_or with none_ | answer
+    · match e : decoder (T.syndrome D) with
+      | none => exact none_
+      | some o => obtain ⟨t, h, -⟩ := (is _ _).2 e; exact absurd h (no t)
+    · obtain ⟨t, h, -⟩ := DecoderProof.IR.ends_iff.2 answer _ rfl; exact absurd h (no t)
+  · rw [(is _ _).1 ⟨t, e, rfl⟩]; exact p
+
+/-- What the decoder answers can be derived, if it ends: also that there is no answer. -/
+theorem Gives.of (is : Computes C words decoder) {T : Happened} {post : Option ℕ → Prop}
+    (ends : (∃ o, C.Answers (T.syndrome D) words o) ∨ Refuses C.program (C.start (T.syndrome D) words)) (h : post (decoder (T.syndrome D))) : Gives D C words T post := by
+  rcases ends with ⟨o, t, e, v⟩ | r
+  · have here : decoder (T.syndrome D) = some o := (is _ _).1 ⟨t, e, v⟩
+    rw [here, ← v] at h
+    refine ⟨.complete fun s hs => ?_, .inr (DecoderProof.IR.ends_iff.1 fun s hs => ?_)⟩
+    · obtain ⟨f, run⟩ := e; exact ⟨f, by rw [hs, run]; exact h⟩
+    · exact ⟨t, by rw [hs]; exact e, trivial⟩
+  · refine ⟨.complete fun s hs => ?_, .inl ?_⟩
+    · obtain ⟨f, run⟩ := r; exact ⟨f, by rw [hs, run]; trivial⟩
+    · match e : decoder (T.syndrome D) with
+      | none => rwa [e] at h
+      | some o =>
+        obtain ⟨t, ⟨f, h1⟩, -⟩ := (is _ _).2 e
+        obtain ⟨g, h2⟩ := r
+        have := DecoderProof.IR.run_same (f := f) (g := g) (by rw [h1]; simp) (by rw [h2]; simp)
+        rw [h1, h2] at this; cases this
+
+theorem Answer.gives {T : Happened} {post : Option ℕ → Prop} (h : Answer D C words T fun c => post (some c)) : Gives D C words T post := by
+  refine ⟨.complete fun s hs => ?_, .inr (.weaken (fun _ => id) h ?_)⟩
+  · obtain ⟨t, ⟨f, run⟩, p⟩ := DecoderProof.IR.ends_iff.2 h s hs
+    exact ⟨f, by rw [run]; exact p⟩
+  · exact fun _ _ => trivial
 
 theorem sum_swap {α β : Type*} (l : List α) (F : Finset β) (f : α → β → ℝ) : (l.map fun y => ∑ E ∈ F, f y E).sum = ∑ E ∈ F, (l.map fun y => f y E).sum := by
   induction l with
@@ -342,8 +385,7 @@ theorem Rules.sound (is : Computes C words decoder) (fair : Fair W) {B : Run →
       · match h : y.2.2 with
         | [] => have := all none; rwa [h] at this
         | T :: Y => rw [← h, ← here T (by simp [h])]; exact all _
-      · obtain ⟨o, h, enough⟩ := answer.is is
-        rw [← here T hT, h]; exact enough
+      · rw [← here T hT]; exact answer.is is
     -- and no error gives away too much
     set F := possible W ∪ (l.flatMap (·.2.2)).toFinset with hF
     refine le_trans le ?_
@@ -403,7 +445,7 @@ theorem either {A B : Run → Prop} {a b : ℝ} (h : Rules W D C words A .most a
   (Rules.not (Rules.minus (B := fun r => ¬ B r) h.not (g.larger (fun r x => not_not.1 x.2) le_rfl))).same (fun r => by tauto) (by ring)
 
 /-- If the decoder promises `B` for the errors `A`, then `A` without `B` does not happen. -/
-theorem sure {A : Happened → Prop} {B : Run → Prop} (triple : ∀ T, Possible W T → A T → Answer D C words T fun c => B ⟨T, some c⟩) :
+theorem gives {A : Happened → Prop} {B : Run → Prop} (triple : ∀ T, Possible W T → A T → Gives D C words T fun c => B ⟨T, c⟩) :
     Rules W D C words (fun r => A r.errors ∧ ¬ B r) .most 0 := by
   classical
   have each : Rules W D C words (fun r => A r.errors ∧ B r) .least (ℙ W A) := by
@@ -424,6 +466,10 @@ theorem sure {A : Happened → Prop} {B : Run → Prop} (triple : ∀ T, Possibl
     · rw [List.map_map, Finset.sum_map_toList, prob_finset A, Finset.sum_filter]
       exact Finset.sum_congr rfl fun T _ => by simp
   exact (Rules.minus (B := fun r => ¬ B r) (.sum A .most) (each.same (fun r => by simp) rfl)).same (fun _ => Iff.rfl) (sub_self _)
+
+/-- The same for a decoder that has an answer. -/
+theorem sure {A : Happened → Prop} {B : Run → Prop} (triple : ∀ T, Possible W T → A T → Answer D C words T fun c => B ⟨T, some c⟩) :
+    Rules W D C words (fun r => A r.errors ∧ ¬ B r) .most 0 := gives fun T can a => (triple T can a).gives
 end Rules
 
 /-- H-sum -/
@@ -469,7 +515,7 @@ theorem Derives.differ {A : Happened → Prop} {B : Run → Prop} {q : ℝ} (tri
 /-- **H-groups** -/
 theorem Derives.group {B : Run → Prop} (l : List (ℝ × ℕ × List Happened)) (pos : ∀ y ∈ l, 0 ≤ y.1)
     (alike : ∀ y ∈ l, (∀ T ∈ y.2.2, ∀ S ∈ y.2.2, S.syndrome D = T.syndrome D) ∧
-      ((∀ c, y.2.1 ≤ howMany B y.2.2 c) ∨ ∃ T ∈ y.2.2, Answer D C words T fun c => y.2.1 ≤ howMany B y.2.2 (some c)))
+      ((∀ c, y.2.1 ≤ howMany B y.2.2 c) ∨ ∃ T ∈ y.2.2, Gives D C words T fun c => y.2.1 ≤ howMany B y.2.2 c))
     (own : ∀ E, (l.map fun y => y.1 * (letI := Classical.decEq Happened; (y.2.2.count E : ℝ))).sum ≤ ℙ W (· = E)) :
     Derives W D C words B .ge (l.map fun y => y.1 * (y.2.1 : ℝ)).sum :=
   Rules.group l (fun _ => ⟨pos, alike, own⟩) le_rfl
@@ -538,25 +584,20 @@ theorem howMany_twins {B : Run → Prop} {c : Option ℕ} : ∀ {Y : List Happen
     · have : Y.countP (fun T => decide (B ⟨T, c⟩)) = Y.length := List.countP_eq_length.2 fun S hS => by simpa using (h1 S hS).resolve_left b
       omega
 
-/-- **What is true can be derived**, for every decoder that always answers: the probability of each event, and each bound for it. -/
-theorem Derives.complete (is : Computes C words decoder) (answers : ∀ s, ∃ o, decoder s = some o) {B : Run → Prop} {s : Sign} {q : ℝ}
-    (h : s.Holds (risk W D decoder B) q) : Derives W D C words B s q := by
+/-- **What is true can be derived**, for every decoder that always ends, with an answer or with ⊥: the probability of each event, and each bound for it.  `total` is the promise
+that most decoders have. -/
+theorem Derives.complete (is : Computes C words decoder) (total : C.Total D) {B : Run → Prop} {s : Sign} {q : ℝ} (h : s.Holds (risk W D decoder B) q) : Derives W D C words B s q := by
   rw [risk_sum] at h
   set event : Happened → Prop := fun T => B ⟨T, decoder (T.syndrome D)⟩
-  have most : Derives W D C words B .le (ℙ W event) :=
-    .promise (A := fun T => ¬ event T) (fun T _ no => by
-      obtain ⟨o, ho⟩ := answers (T.syndrome D)
-      exact .of is ho fun b => no (by show B _; rw [ho]; exact b))
-      (.upper (by simp) (fun _ => not_not.1) (.sum event) le_rfl)
-  have least : Derives W D C words B .ge (ℙ W event) :=
-    .differ (A := event) (fun T _ yes => by
-      obtain ⟨o, ho⟩ := answers (T.syndrome D)
-      have yes : B _ := yes
-      rw [ho] at yes
-      exact .of is ho yes) (.lower (by simp) (fun _ => id) (.sum event) le_rfl)
+  have ends (T : Happened) := total (T.syndrome D) (Nat.mod_lt _ (by positivity)) words
+  have most : Rules W D C words B .most (ℙ W event) :=
+    Rules.larger (fun r b => (Classical.em (event r.errors)).elim .inl fun no => .inr ⟨no, not_not.2 b⟩)
+      (Rules.either (.sum event .most) (.gives (A := fun T => ¬ event T) (B := fun r => ¬ B r) fun T _ no => .of is (ends T) no)) (add_zero _).le
+  have least : Rules W D C words B .least (ℙ W event) :=
+    Rules.smaller (fun _ => And.right) (Rules.minus (s := .least) (.sum event .least) (.gives fun T _ yes => .of is (ends T) yes)) (sub_zero _).ge
   cases s
-  · exact .upper (by simp) (fun _ => id) most h
-  · exact .lower (by simp) (fun _ => id) least h
-  · exact (show _ = q from h) ▸ .both most least
+  · exact Rules.larger (fun _ => id) most h
+  · exact Rules.smaller (fun _ => id) least h
+  · exact (show _ = q from h) ▸ ⟨most, least⟩
 end
 end LogicalQ.Noise

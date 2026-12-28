@@ -196,6 +196,10 @@ class Derivation:
     imports: tuple[str, ...] = ("import LogicalQ.Steps",)
     facts, about = "Fact", "assertion found"
     flow, of_flow, checked = ".flow", "H_flow", "by decide +kernel"
+    own: tuple[str, ...] = ()
+    """The promises of the decoder that it uses, besides the one about ``c = L(T)``."""
+    whole = "{}"
+    """How a line about ``ℙ[E]`` is written as one of these `facts`."""
 
     def __init__(self, of: Experiment, decoder: WrittenProgram) -> None:
         self.of, self.decoder = of, decoder
@@ -274,7 +278,7 @@ class Derivation:
                 for x in (a, b)
             )
             self.high = self.add(
-                f"(.bound false .eq {self.rate(value)})",
+                self.whole.format(f"(.bound false .eq {self.rate(value)})"),
                 f"ℙ[E] = {value}",
                 f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
@@ -520,7 +524,7 @@ class Derivation:
         own = "" if every else "_own"
         rule = "H_above" if sign == 1 else f"H_below{own} (e := assertion) (f := found)"
         return self.add(
-            f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})",
+            self.whole.format(f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})"),
             f"{'for every decoder: ' * every}ℙ[E] {how} {wanted}",
             f"{rule} ({proof}) {self.used(line)}",
         )
@@ -709,11 +713,17 @@ _RULES = {
     "union_first": "union",
     "first": "union",
     "two": "union",
+    "conseq_smallest": "weaken",
+    "groups_least": "groups",
+    "groups_few": "groups",
+    "groups_most": "groups",
+    "sum_many": "sum",
+    "union_many": "union",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds"),
+    *("one", "groups_search", "rounds", "table"),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
@@ -737,6 +747,12 @@ _WHY = {
     "lower": "the answer is L(T) for one set of Y",
     "first": "the sum over all z, but one answer for all sets of Y",
     "two": "errors at different places are independent",
+    "table": "the sets stand in the text in rows, one for each ∂T",
+    "conseq_smallest": "a smallest C has few enough errors for an answer",
+    **dict.fromkeys(
+        ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
+    ),
+    "union_many": "few errors, or more",
 }
 
 
