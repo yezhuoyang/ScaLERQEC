@@ -153,9 +153,6 @@ jobs:
         run: |
           lake exe cache get
           lake build 2>&1 | tee build.log
-      - name: Prove both ends of the logical error rate for the code [[72,12,6]], with one round and with six
-        working-directory: verified/prob
-        run: lake build Bicycle72 BicycleSix 2>&1 | tee -a build.log
       - name: Prove what the decoders promise
         working-directory: src/scalerqec/written/lean
         run: lake build 2>&1 | tee build.log
@@ -175,6 +172,27 @@ jobs:
         env:
           SCALERQEC_LEAN: ${{ github.workspace }}/verified/prob
         run: python -m pytest tests/test_claims_theorem.py tests/test_claims_rounds.py -rs
+  bicycle:
+    name: Lean proofs for [[72,12,6]]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash  # with pipefail
+        working-directory: verified/prob
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        working-directory: .
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Prove both ends of the logical error rate, with one round and with six
+        run: |
+          lake exe cache get
+          lake build Bicycle72 BicycleSix 2>&1 | tee build.log
+      - name: Refuse gaps and extra axioms
+        run: "! grep -E 'sorry|ofReduceBool|trustCompiler' build.log"
   package:
     name: Lean proofs from the package
     runs-on: ubuntu-latest
