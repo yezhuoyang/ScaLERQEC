@@ -30,6 +30,17 @@ if SPEED != 1:
     time.sleep = lambda seconds: nap(seconds / SPEED)
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_pyfunc_call(pyfuncitem):
+    """Some papers decode with the package ldpc, and so do their scripts. Without it their tests are skipped."""
+    try:
+        return (yield)
+    except ModuleNotFoundError as error:
+        if error.name == "ldpc" and pyfuncitem.path.name.startswith("test_reproduction"):
+            pytest.skip("the script of this paper needs the package ldpc")
+        raise
+
+
 @pytest.fixture
 def five_qubit_stabilizers():
     """The checks of the [[5,1,3]] code."""
