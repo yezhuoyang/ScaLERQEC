@@ -1451,7 +1451,7 @@ class HeraldedProgram(WrittenProgram):
             )
             for h, known in both.items()
         }
-        self._place = self._start[written.plan.keys.index(("table", "weight"))]
+        self._place = int(self._start[written.plan.keys.index(("table", "weight"))])
 
     @property
     def proof(self) -> CircuitProof:
