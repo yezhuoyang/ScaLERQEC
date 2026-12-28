@@ -154,6 +154,7 @@ import LerProof.Twins
 import LerProof.Chains
 import LerProof.Ends
 import LerProof.ShowDerivation
--- one bound for every distance
+-- every distance: one bound, and which errors change a check
+import LerProof.EveryCheck
 import LerProof.EveryDistance
 import LerProof.EveryStrip

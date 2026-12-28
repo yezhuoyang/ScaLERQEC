@@ -8,6 +8,16 @@ two checks beside it (or one check and a side), a flipped result joins the same 
 
 * `repetition`: `d` qubits, one step forward, two on the level, one back.
 * `surface`: the checks `Z` of the rotated surface code with odd `d`, two steps forward, two on the level, two back.
+
+**Not proved here.**  The theorems of this file are about these two graphs, not about a circuit and not about a program.
+Nothing in Lean says yet
+
+* that a program which prepares the code, waits `r` rounds with these flips and measures the checks has the changes
+  `Net.changes` and flips `Z̄` as `Net.odd e near` says.  A test compares both graphs with circuits of Stim, for
+  `(d, r) = (3, 2)` and `(5, 3)`;
+* that a program of a decoder, such as `matching`, keeps the promise `Net.Fewest` on these graphs.  It is a premise.
+
+The noise of a circuit, with errors of the gates, gives another graph with more edges.
 -/
 namespace LerProof
 open DecoderProof
