@@ -10,16 +10,17 @@ namespace DecoderProof.IR.Named
 variable {B : Board} {σ : State} {Q : State → Prop}
 
 -- `wlp`, one step after the other, and the operations; not by `rfl` alone, so the kernel does not try to compute with words
-theorem step_skip : wlp B true .skip Q σ ↔ Q σ := ⟨id, id⟩
-theorem step_set {x : Nat} {v : Val} : wlp B true (.set x v) Q σ ↔ Q (σ.set x (v.val B σ)) := ⟨id, id⟩
-theorem step_word {a : Nat} {i v : Val} : wlp B true (.word a i v) Q σ ↔ Q (σ.setWord a (i.val B σ) (v.val B σ)) := ⟨id, id⟩
-theorem step_bit {a y z : Nat} {i v : Val} : wlp B true (.bit y z a i v) Q σ ↔ Q (σ.setBit a (i.val B σ) (v.val B σ % 2 == 1)) := ⟨id, id⟩
-theorem step_seq {p q : Cmd} : wlp B true (.seq p q) Q σ ↔ wlp B true p (wlp B true q Q) σ := ⟨id, id⟩
-theorem step_ite {v : Val} {p q : Cmd} : wlp B true (.ite v p q) Q σ ↔ (v.val B σ ≠ 0 → wlp B true p Q σ) ∧ (v.val B σ = 0 → wlp B true q Q σ) := ⟨id, id⟩
+theorem step_skip {sure : Bool} : wlp B sure .skip Q σ ↔ Q σ := ⟨id, id⟩
+theorem step_set {sure : Bool} {x : Nat} {v : Val} : wlp B sure (.set x v) Q σ ↔ Q (σ.set x (v.val B σ)) := ⟨id, id⟩
+theorem step_word {sure : Bool} {a : Nat} {i v : Val} : wlp B sure (.word a i v) Q σ ↔ Q (σ.setWord a (i.val B σ) (v.val B σ)) := ⟨id, id⟩
+theorem step_bit {sure : Bool} {a y z : Nat} {i v : Val} : wlp B sure (.bit y z a i v) Q σ ↔ Q (σ.setBit a (i.val B σ) (v.val B σ % 2 == 1)) := ⟨id, id⟩
+theorem step_seq {sure : Bool} {p q : Cmd} : wlp B sure (.seq p q) Q σ ↔ wlp B sure p (wlp B sure q Q) σ := ⟨id, id⟩
+theorem step_ite {sure : Bool} {v : Val} {p q : Cmd} : wlp B sure (.ite v p q) Q σ ↔ (v.val B σ ≠ 0 → wlp B sure p Q σ) ∧ (v.val B σ = 0 → wlp B sure q Q σ) := ⟨id, id⟩
 theorem step_check {v : Val} : wlp B true (.check v) Q σ ↔ v.val B σ ≠ 0 ∧ Q σ := ⟨fun h => ⟨h.1 rfl, h.2 (h.1 rfl)⟩, fun h => ⟨fun _ => h.1, fun _ => h.2⟩⟩
-theorem step_known {v : Val} : wlp B true (.known v) Q σ ↔ (v.val B σ ≠ 0 → Q σ) := ⟨id, id⟩
-theorem step_seqs {p q : Cmd} {l : List Cmd} : wlp B true (seqs (p :: q :: l)) Q σ ↔ wlp B true p (wlp B true (seqs (q :: l)) Q) σ := ⟨id, id⟩
-theorem step_one {p : Cmd} : wlp B true (seqs [p]) Q σ ↔ wlp B true p Q σ := ⟨id, id⟩
+theorem step_check_if {sure : Bool} {v : Val} : wlp B sure (.check v) Q σ ↔ (sure = true → v.val B σ ≠ 0) ∧ (v.val B σ ≠ 0 → Q σ) := ⟨id, id⟩
+theorem step_known {sure : Bool} {v : Val} : wlp B sure (.known v) Q σ ↔ (v.val B σ ≠ 0 → Q σ) := ⟨id, id⟩
+theorem step_seqs {sure : Bool} {p q : Cmd} {l : List Cmd} : wlp B sure (seqs (p :: q :: l)) Q σ ↔ wlp B sure p (wlp B sure (seqs (q :: l)) Q) σ := ⟨id, id⟩
+theorem step_one {sure : Bool} {p : Cmd} : wlp B sure (seqs [p]) Q σ ↔ wlp B sure p Q σ := ⟨id, id⟩
 
 theorem op_add {a b : Nat} : Op.eval .add a b = (a + b) % size := by cases a <;> rfl
 theorem op_sub {a b : Nat} : Op.eval .sub a b = (a + (size - b)) % size := by cases a <;> rfl
@@ -50,8 +51,13 @@ macro "run " d:ident : tactic => `(tactic| simp only [$d:ident, step_skip, step_
   State.set, State.setWord, State.setBit, State.tick, Val.val, Size.val, op_add, op_sub, op_mul, op_and, op_or, op_xor, op_srl, op_ltu, put, write,
   is_same, is_other, both, either, isnt, isnt', yes, no, forall_const, reduceCtorEq, Nat.reduceEqDiff, if_true, if_false, false_and, and_false, true_and, and_true])
 
-theorem wlp_last {p : Cmd} : ∀ {l : List Cmd} {Q : State → Prop} {σ : State},
-    wlp B true (seqs l) (wlp B true p Q) σ → wlp B true (seqs (l ++ [p])) Q σ
+/-- The same without `sure`, where a check may fail. -/
+macro "run_if " d:ident : tactic => `(tactic| simp only [$d:ident, step_skip, step_set, step_word, step_bit, step_seq, step_ite, step_check_if, step_known, step_seqs,
+  step_one, State.set, State.setWord, State.setBit, State.tick, Val.val, Size.val, op_add, op_sub, op_mul, op_and, op_or, op_xor, op_srl, op_ltu, put, write,
+  is_same, is_other, both, either, isnt, isnt', yes, no, forall_const, reduceCtorEq, Nat.reduceEqDiff, if_true, if_false, false_and, and_false, true_and, and_true])
+
+theorem wlp_last {sure : Bool} {p : Cmd} : ∀ {l : List Cmd} {Q : State → Prop} {σ : State},
+    wlp B sure (seqs l) (wlp B sure p Q) σ → wlp B sure (seqs (l ++ [p])) Q σ
   | [], _, _, h => h
   | [_], _, _, h => h
   | b :: a :: l, _, _, h => wlp_mono (p := b) (fun _ => wlp_last (l := a :: l)) h
@@ -64,33 +70,43 @@ theorem writes_last {p : Cmd} : ∀ {l : List Cmd}, ∀ n ∈ (seqs l).writes, n
     · exact List.mem_append_left _ h
     · exact List.mem_append_right _ (writes_last (l := a :: l) n h)
 
+/-- `whiles` also without `sure`. -/
+theorem whiles_if {sure : Bool} {c : Val} {p : Cmd} (I : State → Prop) (first : I σ)
+    (turn : ∀ τ, But (.turns :: p.writes) σ τ → I τ → c.val B τ ≠ 0 → (sure = true → 0 < τ.turns) ∧ wlp B sure p I τ.tick)
+    (last : ∀ τ, But (.turns :: p.writes) σ τ → I τ → c.val B τ = 0 → Q τ) : wlp B sure (.loop c p) Q σ := by
+  refine ⟨fun τ => But (.turns :: p.writes) σ τ ∧ I τ, ⟨.rfl, first⟩, fun τ ⟨same, inv⟩ => ⟨fun go => ?_, last τ same inv⟩⟩
+  have body := turn τ same inv go
+  refine ⟨body.1, wlp_mono (fun υ h => ⟨?_, h.1⟩) (wlp_frame body.2)⟩
+  have t : But (.turns :: p.writes) τ τ.tick := But.rfl.ticked
+  exact same.trans (t.trans h.2 (fun _ m => m) fun _ m => .tail _ m) (fun _ m => m) fun _ m => m
+
 /-- **`for x < k max K`**, with an invariant for each number, which speaks neither of this number nor of the turns.  Each turn needs at most `a` turns
-of other loops. -/
-theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop) (a : Nat) (zero : σ.var x = 0) (to : σ.var lim = k) (has : σ.var cnt = K)
-    (le : k ≤ K) (small : K < size) (enough : k * (a + 1) ≤ σ.turns) (first : I 0 σ)
-    (turn : ∀ j τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j τ → a ≤ τ.turns →
-      wlp B true (seqs body) (fun υ => I (j + 1) υ ∧ τ.turns ≤ υ.turns + a) τ)
-    (last : ∀ τ, But (upTo x lim cnt body).writes σ τ → I k τ → σ.turns ≤ τ.turns + k * (a + 1) → Q τ)
+of other loops.  Without `sure` the turns do not matter, and a check may fail. -/
+theorem fors_if {sure : Bool} {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop) (a : Nat) (zero : σ.var x = 0) (to : σ.var lim = k) (has : σ.var cnt = K)
+    (le : k ≤ K) (small : K < size) (enough : sure = true → k * (a + 1) ≤ σ.turns) (first : I 0 σ)
+    (turn : ∀ j τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j τ → (sure = true → a ≤ τ.turns) →
+      wlp B sure (seqs body) (fun υ => I (j + 1) υ ∧ (sure = true → τ.turns ≤ υ.turns + a)) τ)
+    (last : ∀ τ, But (upTo x lim cnt body).writes σ τ → I k τ → (sure = true → σ.turns ≤ τ.turns + k * (a + 1)) → Q τ)
     (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
     (keep : ∀ j τ t v, I j τ → I j ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ h => h)
     (keep' : ∀ j τ v, I j τ → I j (τ.set x v) := by exact fun _ _ _ h => h) :
-    wlp B true (upTo x lim cnt body) Q σ := by
+    wlp B sure (upTo x lim cnt body) Q σ := by
   have cond (τ : State) : (Val.op .ltu (.var x) (.var lim)).val B τ = if τ.var x < τ.var lim then 1 else 0 := rfl
-  refine whiles (fun τ => τ.var lim = k ∧ ∃ j ≤ k, τ.var x = j ∧ I j τ ∧ τ.var cnt + j = K ∧ σ.turns ≤ τ.turns + j * (a + 1) ∧ k * (a + 1) ≤ τ.turns + j * (a + 1))
-    ⟨to, 0, Nat.zero_le _, zero, first, by omega, by omega, by omega⟩ (fun τ same ⟨lims, j, le', eq, inv, cnts, left, left'⟩ go => ?_)
-    fun τ same ⟨lims, j, le', eq, inv, cnts, left, left'⟩ stop => ?_
+  refine whiles_if (fun τ => τ.var lim = k ∧ ∃ j ≤ k, τ.var x = j ∧ I j τ ∧ τ.var cnt + j = K ∧ (sure = true → σ.turns ≤ τ.turns + j * (a + 1) ∧ k * (a + 1) ≤ τ.turns + j * (a + 1)))
+    ⟨to, 0, Nat.zero_le _, zero, first, by omega, fun s => ⟨by omega, by have := enough s; omega⟩⟩ (fun τ same ⟨lims, j, le', eq, inv, cnts, left⟩ go => ?_)
+    fun τ same ⟨lims, j, le', eq, inv, cnts, left⟩ stop => ?_
   · rw [cond, yes, eq, lims] at go
     have more : k * (a + 1) ≥ j * (a + 1) + (a + 1) := by
       have := Nat.mul_le_mul_right (a + 1) (show j + 1 ≤ k from go); rw [Nat.add_mul, Nat.one_mul] at this; exact this
-    refine ⟨by omega, ?_⟩
+    refine ⟨fun s => by have := left s; omega, ?_⟩
     let υ : State := { τ with turns := τ.turns - 1 }.set cnt (τ.var cnt - 1)
-    have step : wlp B true (seqs (body ++ [.set x (.op .add (.var x) (.num 1))]))
-        (fun τ => τ.var lim = k ∧ ∃ j ≤ k, τ.var x = j ∧ I j τ ∧ τ.var cnt + j = K ∧ σ.turns ≤ τ.turns + j * (a + 1) ∧ k * (a + 1) ≤ τ.turns + j * (a + 1)) υ := by
+    have step : wlp B sure (seqs (body ++ [.set x (.op .add (.var x) (.num 1))]))
+        (fun τ => τ.var lim = k ∧ ∃ j ≤ k, τ.var x = j ∧ I j τ ∧ τ.var cnt + j = K ∧ (sure = true → σ.turns ≤ τ.turns + j * (a + 1) ∧ k * (a + 1) ≤ τ.turns + j * (a + 1))) υ := by
       have xυ : υ.var x = j := (if_neg apart.1).trans eq
       have lυ : υ.var lim = k := (if_neg (Ne.symm apart.2.2)).trans lims
       have cυ : υ.var cnt = τ.var cnt - 1 := if_pos rfl
       have tυ : υ.turns = τ.turns - 1 := rfl
-      refine wlp_last (wlp_mono (fun ω h => ?_) (wlp_frame (turn j υ go ?_ xυ (keep _ _ _ _ inv) (by omega))))
+      refine wlp_last (wlp_mono (fun ω h => ?_) (wlp_frame (turn j υ go ?_ xυ (keep _ _ _ _ inv) fun s => by have := left s; omega)))
       · have x' := h.2.var x (fix x (.head _))
         have l' := h.2.var lim (fix lim (.tail _ (.head _)))
         have c' := h.2.var cnt (fix cnt (.tail _ (.tail _ (.head _))))
@@ -98,19 +114,19 @@ theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop
           show Op.eval .add (ω.var x) 1 = _
           rw [op_add, x', xυ]; exact Nat.mod_eq_of_lt (by omega)
         have t := h.1.2
-        refine step_set.2 ⟨(if_neg (Ne.symm apart.2.1)).trans (l'.trans lυ), j + 1, go, ?_, keep' _ _ _ h.1.1, ?_, ?_, ?_⟩
+        refine (show ∀ {v : Val} {R : State → Prop}, R (ω.set x (v.val B ω)) → wlp B sure (.set x v) R ω from fun h => h) ⟨(if_neg (Ne.symm apart.2.1)).trans (l'.trans lυ), j + 1, go, ?_, keep' _ _ _ h.1.1, ?_, fun s => ?_⟩
         · exact (if_pos rfl).trans val
         · show write _ _ _ _ + _ = _
           rw [show write ω.var x _ cnt = ω.var cnt from if_neg (Ne.symm apart.1), c', cυ]; omega
-        · show _ ≤ ω.turns + _
-          rw [Nat.add_mul, Nat.one_mul]; omega
-        · show _ ≤ ω.turns + _
+        · have := t s; have := left s
+          show _ ≤ ω.turns + _ ∧ _ ≤ ω.turns + _
           rw [Nat.add_mul, Nat.one_mul]; omega
       · refine same.trans (l' := (upTo x lim cnt body).writes) ⟨fun y o => ?_, fun _ _ => rfl, fun _ _ => rfl, rfl, fun o => absurd (.head _) o⟩ (fun _ m => m)
           fun _ m => m
         refine if_neg fun e => o ?_
         subst e; exact .tail _ (.head _)
-    refine step_seq.2 (step_check.2 ⟨show τ.var cnt ≠ 0 by omega, step_seq.2 (step_set.2 ?_)⟩)
+    refine ⟨fun _ => show τ.var cnt ≠ 0 by omega, fun _ => ?_⟩
+    show wlp B sure (seqs (body ++ [.set x (.op .add (.var x) (.num 1))])) _ (τ.tick.set cnt ((Val.op .sub (.var cnt) (.num 1)).val B τ.tick))
     have : (Val.op .sub (.var cnt) (.num 1)).val B τ.tick = τ.var cnt - 1 := by
       show Op.eval .sub (τ.var cnt) 1 = _
       rw [op_sub, show τ.var cnt + (size - 1) = (τ.var cnt - 1) + size by have : 0 < size := by decide
@@ -122,7 +138,19 @@ theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop
       have : ¬ τ.var x < τ.var lim := fun lt => by rw [if_pos lt] at stop; cases stop
       omega
     subst this
-    exact last τ same inv left
+    exact last τ same inv fun s => (left s).1
+
+theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop) (a : Nat) (zero : σ.var x = 0) (to : σ.var lim = k) (has : σ.var cnt = K)
+    (le : k ≤ K) (small : K < size) (enough : k * (a + 1) ≤ σ.turns) (first : I 0 σ)
+    (turn : ∀ j τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j τ → a ≤ τ.turns →
+      wlp B true (seqs body) (fun υ => I (j + 1) υ ∧ τ.turns ≤ υ.turns + a) τ)
+    (last : ∀ τ, But (upTo x lim cnt body).writes σ τ → I k τ → σ.turns ≤ τ.turns + k * (a + 1) → Q τ)
+    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
+    (keep : ∀ j τ t v, I j τ → I j ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ h => h)
+    (keep' : ∀ j τ v, I j τ → I j (τ.set x v) := by exact fun _ _ _ h => h) :
+    wlp B true (upTo x lim cnt body) Q σ :=
+  fors_if I a zero to has le small (fun _ => enough) first (fun j τ hj same eq inv left => wlp_mono (fun _ h => ⟨h.1, fun _ => h.2⟩) (turn j τ hj same eq inv (left rfl)))
+    (fun τ same inv left => last τ same inv (left rfl)) fix apart keep keep'
 
 /-- Words that are small enough are numbers. -/
 macro "small" : tactic => `(tactic| simp (disch := first | omega | assumption) only [show size = 4294967296 from rfl, Nat.mod_eq_of_lt])

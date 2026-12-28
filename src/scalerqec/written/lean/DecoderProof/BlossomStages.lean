@@ -414,7 +414,7 @@ theorem phases_right {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsy
     · exact h τ same F left
 
 /-- **Each node gets a partner.** -/
-theorem stages_right {P : Fin k → Map k} (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
+theorem stages_right (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
     (Ds : D ≤ 8388608) (zero : σ.var 30 = 0) (to : σ.var 31 = k) (has : σ.var 32 = 64) (vk : σ.var 5 = k) (low : ∀ x < k, σ.word 11 x < k) (rows : Low k (σ.word 10))
     (R : ∃ Y, Rest D 0 d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) (enough : k * (k * reach k + 1) ≤ σ.turns)
     (h : ∀ τ, But stages.writes σ τ → (∀ x < k, τ.word 11 x < k) →

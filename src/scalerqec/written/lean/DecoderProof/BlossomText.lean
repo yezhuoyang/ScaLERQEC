@@ -6,7 +6,7 @@ import DecoderProof.Loops
 the same.
 
 Words: 1 `one`, 2 `two`, 3 `node`, 4 `far`, 5 `way`, 6 `cost`, 7 `flips`, 8 `slack`, 9 `high`, 10 `row`, 11 `mate`, 12 `mark`, 14 `new`.
-Bits: 0 `s`, 13 `side`.  Variables: 5 `k`, 7 `i`, 30 `r`, 42 `opened`, 43 `least`, 44 `a`, 45 `b`, 68 `old`, 77 `go`, 78 `c`, 104 `d`, 128 `out`.
+Bits: 0 `s`, 13 `side`.  Variables: 5 `k`, 7 `i`, 30 `r`, 42 `opened`, 43 `least`, 44 `a`, 45 `b`, 68 `old`, 77 `go`, 78 `c`, 103 `d`, 126 `out`.
 -/
 namespace DecoderProof.IR.Named
 
@@ -295,7 +295,8 @@ def answer.body : List Cmd := [
   (.ite (.op .ltu (.var 127) (.var 130)) (seqs [(.set 131 (.op .add (.op .mul (.num 64) (.var 127)) (.var 130))), (.check (.op .ltu (.var 131) (.num 4096))), (.check (.op .ltu (.word 6 (.var 131)) (.num 8388608))), (.set 132 (.op .add (.op .mul (.num 64) (.var 127)) (.var 130))), (.check (.op .ltu (.var 132) (.num 4096))), (.set 126 (.op .«xor» (.var 126) (.word 7 (.var 132))))]) .skip)]
 def answer : Cmd := upTo 127 128 129 answer.body
 
-def cmd : Cmd := seqs [
+/-- The whole program. -/
+def cmd.body : List Cmd := [
   (.set 1 (.num 0)),
   ends,
   (.set 5 (.num 0)),
@@ -316,6 +317,7 @@ def cmd : Cmd := seqs [
   (.set 129 (.num 64)),
   answer,
   (.set 0 (.var 126))]
+def cmd : Cmd := seqs cmd.body
 
 end Blossom
 end DecoderProof.IR.Named
