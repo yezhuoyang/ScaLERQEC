@@ -25,6 +25,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
+- Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
 - Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
 - **Decoders of your own** with `@decoder`: their loops have invariants, which prove what the decoder promises. [docs/decoders.md](docs/decoders.md)
 - What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as

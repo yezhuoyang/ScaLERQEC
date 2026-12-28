@@ -45,6 +45,8 @@ set_option Elab.async false
 set_option maxRecDepth 100000
 open DecoderProof DecoderProof.IR DecoderProof.Load
 """
+LARGE = 300
+"""With more edges than this, the lists ``g.near[d]`` stand in the text, and Lean checks them (``TablesQuick.lean``) and does not search for them."""
 RAN = "Checked by running the program for each of them, in Lean's kernel: this is no proof about the program"
 """What is said about a promise that has no derivation, for one circuit."""
 Claims = dict[str, str]
@@ -82,6 +84,7 @@ def _whole(text: str, claims: Claims) -> str:
     """The text for Lean. At its end stand the axioms of each theorem."""
     more = "import DecoderProof.UnionFind\n" if "corrects_half" in claims else ""
     more += "import DecoderProof.Corrected\n" if "corrects_errors" in claims else ""
+    more += "import DecoderProof.TablesQuick\n" if "theorem nears_right" in text else ""
     more += "".join(
         f"import DecoderProof.{x.lean}\n" for x in LIBRARY if f"Named.{x.lean}.text" in text
     )
@@ -396,13 +399,30 @@ def _about(program: WrittenProgram) -> tuple[str, Claims]:
     turns = program.written.turns(g)
     said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
     claims = {"program_tables": said}
+    quick = need = fits = ""
+    lists = ""
+    if len(g.edges) > LARGE:
+        near: list[list[int]] = [[] for _ in range(g.detectors)]
+        for e, (ends, _, _) in enumerate(g.edges):
+            for d in ends:
+                near[d].append(e)
+        lists = f"""
+/-- The edges at each detector. -/
+def nears : List (List Nat) := [{", ".join(map(str, near))}]
+
+theorem nears_right : board.nearOk nears = true := by decide +kernel
+theorem nears_size : nears.length = board.detectors := by decide +kernel
+"""
+        quick = "rw [Named.tables_quick nears_right nears_size]; "
+        need = "rw [Named.Size.val_quick nears_right nears_size]; "
+        fits = "try simp only [Named.Board.near_is nears_right]; "
     text = f"""
 /-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
 def board : Named.Board := {names.lean_board(g)}
-
+{lists}
 /-- {said}. -/
 theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
-  have same : Named.tables plan board {turns} = (program : Tabled).tables := by decide +kernel
+  have same : Named.tables plan board {turns} = (program : Tabled).tables := by {quick}decide +kernel
   rw [same]; rfl
 """
     shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
@@ -445,7 +465,8 @@ theorem program_corrects_half : (program : Tabled).promising.Right board.graph f
             continue
         else:
             says = f"{x.says} board.graph (Errors_{p.name} board)"
-            proof = f"fun T few => proved_{p.name} (by decide +kernel) sized T (condition_{p.name}.2 ⟨few, by decide +kernel⟩)"
+            about = f"unfold Fits_{p.name}; {fits}" if fits else ""
+            proof = f"fun T few => proved_{p.name} (by {need}decide +kernel) sized T (condition_{p.name}.2 ⟨few, by {about}decide +kernel⟩)"
         claims[name] = said
         text += f"""
 /-- {said}. -/

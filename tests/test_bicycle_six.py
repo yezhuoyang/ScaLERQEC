@@ -1,6 +1,7 @@
 """Six rounds of the bicycle code [[72,12,6]] with flipped results: the numbers that Lean proves belong to the circuit of the theorem."""
 
 import sys
+from math import prod
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,40 @@ def test_the_groups_of_the_lower_end(six):
         (96, 3, 18, 117, 1110),
     ]
     assert six.BOTH.startswith(f"{six.ROUNDS * 744}·p³")
+
+
+def test_both_ends_are_the_numbers_of_the_theorems(six):
+    """`lower` and `upper` in Lean, and the text of the theorem, are the same two polynomials."""
+
+    def terms(text):
+        plain = text.replace("−", "-").replace(" ", "").replace("10¹⁹", str(10**19))
+        plain = plain.replace("·p", "*p").replace("·", "*").replace("p^", "p")
+        plain = plain.translate(str.maketrans("³⁴⁵⁹", "3459")).replace("-", "+-")
+        found = {}
+        for term in plain.split("+"):
+            number, power = term.rsplit("*p", 1)
+            found[int(power)] = prod(map(int, number.split("*")))
+        return found
+
+    low, high = six.BOTH.split(" ≤ ℙ[ E ] ≤ ")
+    for name, end, text in (("Lower", "lower", low), ("Upper", "upper", high)):
+        lean = (FOLDER / f"BicycleSix/{name}.lean").read_text(encoding="utf-8")
+        line = next(x for x in lean.splitlines() if x.startswith(f"noncomputable def {end} "))
+        assert terms(line.split(":= ")[1]) == terms(text)
+    assert terms(low)[3] == terms(high)[3] == 4464
+
+
+def test_a_large_graph_has_its_lists_in_the_text(six):
+    """Lean checks the lists of edges and does not search for them. The texts for small graphs stay as they are."""
+    lean = str(theorem(six.text()).built.proof.lean)
+    assert "import DecoderProof.TablesQuick\n" in lean
+    line = next(x for x in lean.splitlines() if x.startswith("def nears "))
+    lists = [
+        [int(e) for e in x.split(", ")] for x in line.split(":= [[")[1].rstrip("]").split("], [")
+    ]
+    assert (len(lists), sum(map(len, lists)), max(map(len, lists))) == (
+        252,
+        6 * (72 * 3 + 36 * 2),
+        8,
+    )
+    assert "TablesQuick" not in str(theorem(six.bicycle72.text()).built.proof.lean)

@@ -78,6 +78,8 @@ import DecoderProof.Levels
 import DecoderProof.Steps
 import DecoderProof.FewestText
 import DecoderProof.Fewest
+-- the tables of a large graph, with the lists of its edges in the file
+import DecoderProof.TablesQuick
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors
