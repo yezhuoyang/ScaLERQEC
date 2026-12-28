@@ -4,8 +4,8 @@ import Mathlib.Tactic.Abel
 # Errors and flipped results of all rounds
 
 `x t` are the errors before the checks of round `t`, and `r t` the results that are flipped there.  The checks are compared from round to round, and after the last round once
-more without noise.  A set that lights nothing is known by its `x` alone (`results_of`), so `sum_errors` turns a sum over all smallest unseen sets of errors **and** flipped
-results into one over the `x` of `RoundSets.lean`.
+more without noise.  A set that lights nothing is known by its `x` alone (`results_of`), so a smallest unseen set of errors **and** flipped
+results is one of the `x` of `RoundSets.lean`, with the results that belong to it (`SmallestAll.smallest`).
 -/
 namespace LogicalQ.Layers
 open Finset
@@ -118,20 +118,12 @@ theorem SmallestAll.smallest {z : Errors n m R} (h : SmallestAll d l z) : Smalle
   have := h.least (x', hide d x') part.errors (fun t => by rw [e]; exact part.results t) ⟨hide_closed hx'.closed, hx'.logical⟩
   exact congrArg Prod.fst this
 
-open Classical in
-/-- **A sum over all smallest unseen sets of errors and flipped results.** -/
-theorem sum_errors {W : ℕ} {g : ℕ → ℝ} (pos : ∀ N, 0 ≤ g N) : ∑ z ∈ univ.filter (fun z : Errors n m R => SmallestAll d l z ∧ many z ≤ W), g (many z) ≤
-    ∑ x ∈ univ.filter (fun x : Fin R → Bits n => Smallest d l x ∧ cost d x ≤ W), g (cost d x) := by
-  have eq : ∑ z ∈ univ.filter (fun z : Errors n m R => SmallestAll d l z ∧ many z ≤ W), g (many z) =
-      ∑ x ∈ (univ.filter fun z : Errors n m R => SmallestAll d l z ∧ many z ≤ W).image Prod.fst, g (cost d x) := by
-    rw [sum_image]
-    · exact sum_congr rfl fun z hz => by rw [(mem_filter.1 hz).2.1.smallest.2.2]
-    · intro z hz z' hz' e
-      rw [(mem_filter.1 hz).2.1.smallest.2.1, (mem_filter.1 hz').2.1.smallest.2.1, e]
-  rw [eq]
-  refine sum_le_sum_of_subset_of_nonneg (fun x hx => ?_) fun x _ _ => pos _
-  obtain ⟨z, hz, rfl⟩ := mem_image.1 hx
-  obtain ⟨-, h1, h2⟩ := mem_filter.1 hz
-  obtain ⟨s1, -, s3⟩ := h1.smallest
-  exact mem_filter.2 ⟨mem_univ _, s1, s3 ▸ h2⟩
+/-- **At least `μ` flipped results for each step**, and none without a step. -/
+theorem SmallestAll.results {μ : ℕ} (hμ : ∀ y, d y = 0 ∨ μ ≤ wt (d y)) {z : Errors n m R} (h : SmallestAll d l z) :
+    μ * span z.1 ≤ ∑ t, wt (z.2 t) ∧ (span z.1 = 0 → ∑ t, wt (z.2 t) = 0) := by
+  obtain ⟨s, e, -⟩ := h.smallest
+  have e2 : ∑ t, wt (z.2 t) = ∑ t : Fin R, wt (d (upto z.1 t)) := by rw [congrArg Prod.snd e]; rfl
+  rw [e2]
+  obtain ⟨a, b, -, ha, hb, -, e3⟩ := ends (x := z.1) fun h0 => s.unseen.logical (by rw [h0, map_zero])
+  exact ⟨by rw [e3]; exact s.steps hμ ha hb, s.still⟩
 end LogicalQ.Layers

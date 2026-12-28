@@ -1,10 +1,10 @@
 """Writes BicycleSix.lean, the derivation of both ends for six rounds of the bicycle code [[72,12,6]] with flipped results, and its
-certificates in BicycleSix/: all unseen sets for the upper end, and for the lower end the groups of three errors with the same checks and
-different logical operators.
+certificates in BicycleSix/: all unseen sets for the upper end, and for the lower end the families of sets of three errors with the same
+checks and different logical operators.
 
     python verified/prob/bicycle_six.py        then `lake build BicycleSix` in verified/prob: about nine minutes, 2.3 GB
 
-The kernel of Lean searches the graph of ONE round, 72 errors and 36 checks, as a tree. `sum_rounds` (LogicalQ/RoundSets.lean) goes from
+The kernel of Lean searches the graph of ONE round, 72 errors and 36 checks, as a tree. `H_rounds` (LogicalQ/StepsRounds.lean) goes from
 one round to six. Python says only where the tree stops, and which numbers come out: this is a proposal, and the kernel counts again.
 
 A node of the tree may stop anywhere. Then the sets below it are not searched, and a bound for their number counts instead (`close` in
@@ -13,6 +13,7 @@ better upper end.
 """
 
 import sys
+from collections.abc import Sequence
 from functools import lru_cache, reduce
 from itertools import combinations, pairwise
 from math import comb
@@ -53,14 +54,14 @@ CLASSES = [
 """How many errors, and whether a logical operator has to change."""
 FILES = 3
 PART = 108
-"""So many groups of the lower end in one theorem."""
+"""So many families of the lower end in one theorem."""
 
 Node = tuple[int, int, int, int, int]
 """Errors so far, what is flipped, lit checks, the numbers for `pick`, and the errors that are gone."""
 
 
 BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 4464·p³ + 225828·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
-"""Both ends, as in BicycleSix/Numbers.lean. `derivation` has the lines that prove them."""
+"""Both ends. `derivation` has the lines that prove them."""
 
 
 def text(ends: str = BOTH) -> str:
@@ -208,8 +209,10 @@ def relations(row: list[list[int]]) -> list[int]:
     return [sum((z >> v & 1) << j for j, z in enumerate(found)) for v in range(len(row))]
 
 
-def all_rounds(a: list[int], e: list[int]) -> list[int]:
-    """`allRounds` in LogicalQ/RoundSets.lean: how many smallest unseen sets with 0, …, `MOST` errors and flipped results there are at most."""
+def all_rounds(a: list[int], e: list[int]) -> tuple[tuple[int, ...], ...]:
+    """`allRounds` in LogicalQ/RoundSets.lean: how many smallest unseen sets there are at most, with ``s = 0, 1, …`` steps from the first round
+    with an error to the last one, and with ``0, 1, …`` errors on qubits. Each step has at least three flipped results.
+    """
 
     def times(x: list[int], y: list[int]) -> list[int]:
         z = [0] * (MOST + 1)
@@ -225,21 +228,21 @@ def all_rounds(a: list[int], e: list[int]) -> list[int]:
         return z
 
     made = [a[k] + sum(a[i] * e[k - i] for i in range(k + 1)) for k in range(MOST + 1)]
-    result = [ROUNDS * x for x in a]
-    for steps in range(1, ROUNDS):
-        for k, x in enumerate(made):
-            if x:
-                z = spread(steps + 1, k)
-                for size in range(LEAST * steps, MOST + 1):
-                    result[size] += (ROUNDS - steps) * x * z[size - LEAST * steps]
-    return result
+    result = [tuple(ROUNDS * x for x in a)]
+    for steps in range(1, MOST // LEAST + 1):
+        rounds = max(ROUNDS - steps, 0)
+        ways = [(x, spread(steps + 1, k)) for k, x in enumerate(made) if x and rounds]
+        size = MOST - LEAST * steps + 1
+        result.append(tuple(rounds * sum(x * z[n] for x, z in ways) for n in range(size)))
+    return tuple(result)
 
 
 def groups(flips: list[int]) -> tuple[list[list[int]], list[int], list[tuple[int, ...]]]:
-    """The sets of three errors with the same checks and different logical operators, the kind of each group, and the numbers of the kinds.
+    """The families of sets of three errors with the same checks and different logical operators, the kind of each family, and the numbers of
+    the kinds.
 
-    A set of another group can only come in with errors far away if its places near a group are all in one set of the group. A kind says
-    how many sets a group has, and how many such sets of other groups have one, two and three errors outside of its places.
+    A set of another family can only come in with errors far away if its places near a family are all in one set of the family. A kind says
+    how many sets a family has, and how many such sets of other families have one, two and three errors outside of its places.
     """
     by_checks: dict[int, dict[int, list[int]]] = {}
     for a, b, c in combinations(range(len(flips)), 3):
@@ -305,16 +308,29 @@ class Counted:
             f"{tree.nodes:,} nodes; a node with 1, 2, … errors stops from so many lit checks on: {tree.stops}, and always with {tree.last} errors"
         )
         print("one round:", {c: x for c, x in zip(CLASSES, self.found, strict=True) if x})
-        print("six rounds:", {w: x for w, x in enumerate(self.all) if x})
+        for s, row in enumerate(self.all):
+            print(f"six rounds, {s} steps:", {n: x for n, x in enumerate(row) if x})
 
 
-def derivation(of: Theorem, counted: Counted) -> RoundsDerivation:
-    """The derivation of the theorem in `text`, from what the search has found."""
-    assert of.experiment is not None
-    sets, _, _ = groups(counted.flips)
+def derivation(
+    of: Theorem,
+    counted: Counted,
+    shares: tuple[int, int] = (1, 1),
+    parts: int = 1,
+    scale: int = 4,
+    flips: list[int] | None = None,
+) -> RoundsDerivation:
+    """The derivation of the theorem in `text`, from what the search has found.
+
+    `shares`, `parts` and `scale` are those of `Search`. With `flips`, the graph is the one of the X checks in `bicycle_noise.py`.
+    """
+    x = "X" if flips else ""
+    _, kind, kinds = groups(flips or counted.flips)
     search = Search(
-        space="Layers.Bicycle",
-        imports=("BicycleSix.Numbers",),
+        space=f"Layers.Bicycle{x}",
+        imports=("BicycleSix.GraphX", "BicycleSix.GroupsX")
+        if x
+        else ("BicycleSix.Rounds", "BicycleSix.Groups"),
         errors=QUBITS,
         checks=CHECKS,
         logical=LOGICAL,
@@ -324,34 +340,75 @@ def derivation(of: Theorem, counted: Counted) -> RoundsDerivation:
         shortest=SHORTEST,
         classes=tuple(CLASSES),
         found=tuple(counted.found),
-        sizes=tuple(counted.all),
-        groups=len(sets),
-        threes=sum(len(x) == 3 for x in sets),
-        lost=sum(len(x) - 1 for x in sets),
+        kinds=counted.all,
+        families=tuple((kind.count(i), k) for i, k in enumerate(kinds)),
+        shares=shares,
+        parts=parts,
+        scale=scale,
     )
     return RoundsDerivation(of.experiment, of.built, search)
 
 
-def head(imports: str) -> str:
-    return f"""{imports}
-set_option maxRecDepth 1000000
+HEAD = """set_option maxRecDepth 1000000
 set_option linter.dupNamespace false
 set_option Elab.async false
 namespace LogicalQ.Layers.Bicycle
 open Finset
 """
-
-
 END = "end LogicalQ.Layers.Bicycle\n"
+
+
+def numbers_(l: Sequence[int]) -> str:
+    return "[" + ", ".join(map(str, l)) + "]"
+
+
+def families_file(flips: list[int], graph: str, by: str) -> str:
+    """The text of the file with the families of one graph, which is in the file `graph`. The script `by` writes it."""
+    sets, kind, kinds = groups(flips)
+    parts = range((len(sets) + PART - 1) // PART)
+    lists = "".join(
+        f"""def g{i} : List (List ℕ) := [{", ".join("[" + ", ".join(map(hex, x)) + "]" for x in sets[i * PART : (i + 1) * PART])}]
+def k{i} : List ℕ := {numbers_(kind[i * PART : (i + 1) * PART])}
+"""
+        for i in parts
+    )
+    scans = "".join(
+        f"theorem scan{i} : scans kind flat g{i} k{i} = true := by decide +kernel\n" for i in parts
+    )
+    together = f"scan{parts[-1]}"
+    for i in reversed(parts[:-1]):
+        together = f"(scans_append (by decide +kernel) scan{i} {together})"
+    which = "".join(f"  | {i} => ({', '.join(map(str, x))})\n" for i, x in enumerate(kinds[:-1]))
+    return f"""import {graph}
+import LogicalQ.FarGroups
+/-!
+# The families for the lower end: [[72,12,6]]
+
+Written by `verified/prob/{by}`.  Each number is a set of three errors of one round: bit `q` says that error `q` is in it.  The sets of a family have the same checks and
+different logical operators (`round`), so whatever a decoder answers, all of them but one end in the event.  `look` counts, for each family, the sets of other families that can come
+in with errors far away.
+-/
+{HEAD}open Far
+{lists}/-- The families of one round. -/
+def groups : List (List ℕ) := {" ++ (".join(f"g{i}" for i in parts)}{")" * (len(parts) - 1)}
+/-- The kind of each family. -/
+def kinds : List ℕ := {" ++ (".join(f"k{i}" for i in parts)}{")" * (len(parts) - 1)}
+/-- How many sets a family of this kind has, and how many sets of other families have one, two and three errors outside of its places. -/
+def kind : ℕ → ℕ × ℕ × ℕ × ℕ
+{which}  | _ => ({", ".join(map(str, kinds[-1]))})
+/-- All sets. -/
+def flat : List ℕ := [{", ".join(hex(h) for x in sets for h in x)}]
+theorem flat_right : groups.flatten = flat := by decide +kernel
+theorem round : Round {QUBITS} {CHECKS} {LOGICAL} col groups := .of (by decide +kernel) (by decide +kernel) (by decide +kernel)
+{scans}theorem lengths : groups.length = kinds.length := by decide +kernel
+theorem look : scans kind groups.flatten groups kinds = true := by rw [flat_right]; exact {together}
+{END}"""
 
 
 def modules(counted: Counted) -> dict[str, str]:
     """The text of each file with a certificate."""
     flips, tree, starts, values = counted.flips, counted.tree, counted.starts, counted.values
     sizes, before, found, a, e = counted.sizes, counted.before, counted.found, counted.a, counted.e
-
-    def numbers_(l: list[int]) -> str:
-        return "[" + ", ".join(map(str, l)) + "]"
 
     def level(errors: int) -> str:
         return "levels" if errors == 1 else f"levels{errors}"
@@ -384,7 +441,7 @@ def modules(counted: Counted) -> dict[str, str]:
 Written by `verified/prob/bicycle_six.py`.  The numbers are proposals, and each theorem here is a check of them by the kernel of Lean.  `relations` says that a set of errors
 lights no check, or at least three.
 -/
-{head("").lstrip()}/-- What each of the {QUBITS} errors of one round flips: {LOGICAL} logical operators, and then {CHECKS} checks. -/
+{HEAD}/-- What each of the {QUBITS} errors of one round flips: {LOGICAL} logical operators, and then {CHECKS} checks. -/
 def cols : List ℕ := [{", ".join(map(hex, flips))}]
 def col (q : ℕ) : ℕ := cols.getD q 0
 /-- Numbers for the choice of the next check.  Nothing has to be proved about them. -/
@@ -453,7 +510,7 @@ theorem small : ∀ c ∈ classes, c.1 ≤ {MOST} := by decide
 Written by `verified/prob/bicycle_six.py`.  The kernel of Lean goes through the tree, and `Portion … lo hi v` says that the digits of `v` bound the numbers of the sets whose first
 error is one of `lo`, …, `hi - 1`.
 -/
-{head("").lstrip()}{"".join(lines)}{END}"""
+{HEAD}{"".join(lines)}{END}"""
         lines.clear()
 
     file, past = 1, 0
@@ -478,14 +535,12 @@ error is one of `lo`, …, `hi - 1`.
         joined = f"(.join {joined} part{low} (by decide))"
     files[
         "Rounds"
-    ] = f"""{"".join(f"import BicycleSix.Tree{k + 1}{chr(10)}" for k in range(FILES))}import LogicalQ.RoundErrors
-/-!
-# Six rounds of the bicycle code [[72,12,6]]: all sets that no check sees
+    ] = f"""{"".join(f"import BicycleSix.Tree{k + 1}{chr(10)}" for k in range(FILES))}/-!
+# One round of the bicycle code [[72,12,6]]: all sets that no check sees
 
-Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `sizes` is what follows from it for
-six rounds with flipped results.
+Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together.
 -/
-{head("").lstrip()}theorem all : {portion} 0 {QUBITS} (pack (2 ^ 96) found) :=
+{HEAD}theorem all : {portion} 0 {QUBITS} (pack (2 ^ 96) found) :=
   .is {joined} (by decide +kernel)
 /-- What the checks see, and which logical operators change. -/
 abbrev d := act (lights {LOGICAL} {CHECKS} col : Fin {QUBITS} → Bits {CHECKS})
@@ -494,50 +549,8 @@ open Classical in
 /-- **One round**: so many sets of each class at most are not made of two. -/
 theorem counts : ∀ p ∈ classes.zip found, (univ.filter fun z : Bits {QUBITS} => Piece d z ∧ InClass {LOGICAL} col p.1 z).card ≤ p.2 :=
   all.counts (by decide +kernel) rfl (by decide +kernel) small
-/-- How many smallest unseen sets with 0, …, {MOST} errors and flipped results six rounds have at most. -/
-def sizes : List ℕ := {numbers_(counted.all)}
-theorem sizes_right : ∀ N < {MOST + 1}, allRounds {QUBITS} {ROUNDS} {LEAST} a e N = sizes.getD N 0 := by decide +kernel
 {END}"""
-    sets, kind, kinds = groups(flips)
-    parts = range((len(sets) + PART - 1) // PART)
-    lists = "".join(
-        f"""def g{i} : List (List ℕ) := [{", ".join("[" + ", ".join(map(hex, x)) + "]" for x in sets[i * PART : (i + 1) * PART])}]
-def k{i} : List ℕ := {numbers_(kind[i * PART : (i + 1) * PART])}
-"""
-        for i in parts
-    )
-    scans = "".join(
-        f"theorem scan{i} : scans kind flat g{i} k{i} = true := by decide +kernel\n" for i in parts
-    )
-    together = f"scan{parts[-1]}"
-    for i in reversed(parts[:-1]):
-        together = f"(scans_append (by decide +kernel) scan{i} {together})"
-    which = "".join(f"  | {i} => ({', '.join(map(str, x))})\n" for i, x in enumerate(kinds[:-1]))
-    files["Groups"] = f"""import BicycleSix.Graph
-import LogicalQ.FarGroups
-/-!
-# The groups for the lower end: [[72,12,6]]
-
-Written by `verified/prob/bicycle_six.py`.  Each number is a set of three errors of one round: bit `q` says that error `q` is in it.  The sets of a group have the same checks and
-different logical operators (`round`), so whatever a decoder answers, all of them but one end in the event.  `look` counts, for each group, the sets of other groups that can come
-in with errors far away.
--/
-{head("").lstrip()}open Far
-{lists}/-- The groups of one round. -/
-def groups : List (List ℕ) := {" ++ (".join(f"g{i}" for i in parts)}{")" * (len(parts) - 1)}
-/-- The kind of each group. -/
-def kinds : List ℕ := {" ++ (".join(f"k{i}" for i in parts)}{")" * (len(parts) - 1)}
-/-- How many sets a group of this kind has, and how many sets of other groups have one, two and three errors outside of its places. -/
-def kind : ℕ → ℕ × ℕ × ℕ × ℕ
-{which}  | _ => ({", ".join(map(str, kinds[-1]))})
-/-- All sets. -/
-def flat : List ℕ := [{", ".join(hex(h) for x in sets for h in x)}]
-theorem flat_right : groups.flatten = flat := by decide +kernel
-theorem round : Round {QUBITS} {CHECKS} {LOGICAL} col groups := .of (by decide +kernel) (by decide +kernel) (by decide +kernel)
-{scans}theorem lengths : groups.length = kinds.length := by decide +kernel
-theorem look : scans kind groups.flatten groups kinds = true := by rw [flat_right]; exact {together}
-theorem how_many : flat.length = {sum(map(len, sets))} ∧ {" ∧ ".join(f"kinds.count {i} = {kind.count(i)}" for i in range(len(kinds)))} ∧ ∀ k ∈ kinds, k < {len(kinds)} := by decide +kernel
-{END}"""
+    files["Groups"] = families_file(flips, "BicycleSix.Graph", "bicycle_six.py")
     return files
 
 

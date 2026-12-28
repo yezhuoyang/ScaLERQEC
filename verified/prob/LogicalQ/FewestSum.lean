@@ -38,7 +38,7 @@ theorem ofSet_symmDiff (T : Finset (Fin N)) (z : Bits N) : ofSet (symmDiff T (su
 theorem support_ofSet (s : Finset (Fin N)) : support (ofSet s) = s := by ext q; by_cases h : q ∈ s <;> simp [support, ofSet, h]
 
 section
-variable {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ} {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ → Prop}
+variable {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ} {r : Fin N → ℝ} {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ → Prop}
 
 /-- `T` and `S` change the same checks. -/
 abbrev Alike (d : Bits N →+ Bits m) (T S : Finset (Fin N)) : Prop := d (ofSet T) = d (ofSet S)
@@ -69,24 +69,39 @@ def Two (d : Bits N →+ Bits m) (l : Bits N →+ Bits K) (t : ℕ) (T : Finset 
     #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2)
 
 /-- **H-ties**, for one set `z`. -/
-theorem Upper.one (U : Upper p (Alike d) most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {z : Bits N} (h : Unseen d l z) :
-    most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (half p (wt z)) := U.tie h0 h1 (unseen_alike h) (other_half h)
+theorem Upper.one (U : Upper r (Alike d) most) (h0 : ∀ i, 0 ≤ r i) (h1 : ∀ i, r i ≤ 1) {z : Bits N} (rate : ∀ i ∈ support z, r i = p) (h : Unseen d l z) :
+    most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (half p (wt z)) := U.tie h0 h1 rate (unseen_alike h) (other_half h)
+
+/-- If the places of `z` have different probabilities, all halves count. -/
+theorem Upper.mixed (U : Upper r (Alike d) most) (h0 : ∀ i, 0 ≤ r i) (h1 : ∀ i, r i ≤ 1) {z : Bits N} :
+    most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (hits r (support z) ((wt z + 1) / 2)) := by
+  classical
+  refine U.larger (fun T _ h => ?_) (U.sum (fun T => (wt z + 1) / 2 ≤ #(T ∩ support z)) (univ.filter fun T => (wt z + 1) / 2 ≤ #(T ∩ support z)) fun T => by simp) (hit h0 h1)
+  have := h.1
+  have e : wt z = #(support z) := rfl
+  omega
 
 open Classical in
-/-- Half of two sets. -/
-theorem Upper.two (U : Upper p (Alike d) most) (h0 : 0 ≤ p) (h1 : p ≤ 1) :
-    most (fun T _ => Two d l t T) ((2 * ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z)) ^ 2) := by
+/-- Half of two sets.  `g z` is the price of `z`. -/
+theorem Upper.two (U : Upper r (Alike d) most) (h0 : ∀ i, 0 ≤ r i) (h1 : ∀ i, r i ≤ 1) {g : Bits N → ℝ} (pos : ∀ z, 0 ≤ g z)
+    (price : ∀ z, Smallest₁ d l z → wt z ≤ 2 * t → hits r (support z) ((wt z + 1) / 2) ≤ 2 * g z) :
+    most (fun T _ => Two d l t T) ((2 * ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), g z) ^ 2) := by
   set S := univ.filter fun z : Bits N => Smallest₁ d l z ∧ wt z ≤ 2 * t with hS
+  have a : ∀ {x : Bits N × Bits N}, x ∈ (S ×ˢ S).filter (fun x : Bits N × Bits N => Disjoint (support x.1) (support x.2)) →
+      (Smallest₁ d l x.1 ∧ wt x.1 ≤ 2 * t) ∧ Smallest₁ d l x.2 ∧ wt x.2 ≤ 2 * t := fun hx =>
+    have h := mem_product.1 (mem_filter.1 hx).1
+    ⟨(mem_filter.1 h.1).2, (mem_filter.1 h.2).2⟩
   refine U.larger (fun T c h => ?_) (U.any ((S ×ˢ S).filter fun x : Bits N × Bits N => Disjoint (support x.1) (support x.2))
     (B := fun (x : Bits N × Bits N) T _ => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2))
-    (f := fun x : Bits N × Bits N => 2 * half p (wt x.1) * (2 * half p (wt x.2))) fun x hx => ?_) ?_
+    (f := fun x : Bits N × Bits N => 2 * g x.1 * (2 * g x.2)) fun x hx => ?_) ?_
   · obtain ⟨x, ⟨a, b, c⟩, h⟩ := h
     exact ⟨x, mem_filter.2 ⟨mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, a⟩, mem_filter.2 ⟨mem_univ _, b⟩⟩, c⟩, h⟩
   · refine U.larger (fun _ _ => id) (U.sum (fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2))
-      (univ.filter fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2)) fun T => ?_) (half_two h0 h1 (mem_filter.1 hx).2)
+      (univ.filter fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2)) fun T => ?_)
+      ((half_two h0 h1 (mem_filter.1 hx).2).trans (mul_le_mul (price _ (a hx).1.1 (a hx).1.2) (price _ (a hx).2.1 (a hx).2.2) (hits_nonneg h0) (mul_nonneg (by norm_num) (pos _))))
     exact ⟨fun h => (mem_filter.1 h).2, fun h => mem_filter.2 ⟨mem_univ _, h⟩⟩
-  · calc _ ≤ ∑ x ∈ S ×ˢ S, 2 * half p (wt x.1) * (2 * half p (wt x.2)) := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun x _ _ =>
-        mul_nonneg (mul_nonneg (by norm_num) (half_pos h0 _)) (mul_nonneg (by norm_num) (half_pos h0 _))
+  · calc _ ≤ ∑ x ∈ S ×ˢ S, 2 * g x.1 * (2 * g x.2) := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun x _ _ =>
+        mul_nonneg (mul_nonneg (by norm_num) (pos _)) (mul_nonneg (by norm_num) (pos _))
       _ = _ := by rw [sum_product, sq, mul_sum, sum_mul_sum]
 
 /-- **After few errors**, an answer with the fewest errors is what they change, or it is that of the other half of one `z`, or half of two sets happens. -/

@@ -356,14 +356,13 @@ def covers (C : List (ℕ × Bool)) (A a e : List ℕ) (W δ : ℕ) : Bool := de
   i % 2 == 1 || (i == 0 || ((C.zip A).any (fun p => p.1.1 == i && Nat.ble p.2 (a.getD i 0)) && (C.zip A).any fun p => p.1 == (i, false) && Nat.ble p.2 (e.getD i 0))))
 
 open Classical in
-/-- **The sum over all smallest unseen sets of `R` rounds**, for a graph whose pieces are counted. -/
-theorem sum_all {R r μ W δ : ℕ} {col : ℕ → ℕ} {C : List (ℕ × Bool)} {A a e : List ℕ} {g : ℕ → ℝ} (pos : ∀ N, 0 ≤ g N) (down : Antitone g) (G : Sparse r (lights K m col : Fin n → Bits m))
-    (hμ : ∀ y : Bits n, act (lights K m col) y = 0 ∨ μ ≤ wt (act (lights K m col) y))
-    (counts : ∀ p ∈ C.zip A, (univ.filter fun z : Bits n => Piece (act (lights K m col)) z ∧ InClass K col p.1 z).card ≤ p.2) (h : covers C A a e W δ = true) (three : W < 3 * δ + μ) :
-    ∑ x ∈ univ.filter (fun x : Fin R → Bits n => Smallest (act (lights K m col)) (act (changes K col)) x ∧ cost (act (lights K m col)) x ≤ W), g (cost (act (lights K m col)) x) ≤
-      ∑ N ∈ range (W + 1), allRounds n R μ a e N * g N := by
+/-- **All smallest unseen sets of `R` rounds** with `N` errors on qubits and `s` steps, for a graph whose pieces are counted. -/
+theorem count_all {R r W δ N s : ℕ} {col : ℕ → ℕ} {C : List (ℕ × Bool)} {A a e : List ℕ} (G : Sparse r (lights K m col : Fin n → Bits m))
+    (counts : ∀ p ∈ C.zip A, (univ.filter fun z : Bits n => Piece (act (lights K m col)) z ∧ InClass K col p.1 z).card ≤ p.2) (h : covers C A a e W δ = true) (le : N ≤ W)
+    (three : 1 ≤ s → N < 3 * δ) :
+    (univ.filter fun x : Fin R → Bits n => Smallest (act (lights K m col)) (act (changes K col)) x ∧ ∑ t, wt (x t) = N ∧ span x = s).card ≤ allRounds n R a e s N := by
   simp only [covers, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range, Bool.or_eq_true, beq_iff_eq, List.any_eq_true, Nat.ble_eq] at h
-  obtain ⟨le, zeros, h⟩ := h
+  obtain ⟨most, zeros, h⟩ := h
   have never : ∀ i, i % 2 = 1 ∨ i = 0 → (univ.filter fun w : Bits n => Piece (act (lights K m col)) w ∧ wt w = i).card = 0 := fun i hi => by
     rw [card_eq_zero, filter_eq_empty_iff]
     rintro w - ⟨h1, h2⟩
@@ -377,7 +376,7 @@ theorem sum_all {R r μ W δ : ℕ} {col : ℕ → ℕ} {C : List (ℕ × Bool)}
     · refine (card_le_card fun w hw => ?_).trans ((counts p hp).trans e2)
       obtain ⟨-, h1, h2⟩ := mem_filter.1 hw
       exact mem_filter.2 ⟨mem_univ w, h1, by rw [e1]; exact ⟨h2, fun h => by cases h⟩⟩
-  refine sum_rounds (δ := δ) pos down hμ (fun w hw => ?_) three (fun i hi => ?_) fun j hj => few' j (by omega)
+  refine counted (δ := δ) (fun w hw => ?_) three (fun i hi => ?_) fun j hj => few' j (by omega)
   · by_contra lt
     have := few' (wt w) (by omega)
     rw [zeros _ (by omega), Nat.le_zero, card_eq_zero, filter_eq_empty_iff] at this

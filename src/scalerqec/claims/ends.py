@@ -1,4 +1,4 @@
-"""Rates as polynomials with fractions, and noise that is the same at every place.
+"""Rates as polynomials with fractions, and noise that is the same at every place, or that has one error at each place.
 
 At each of ``n`` places one of ``m`` errors happens, each with the probability ``p/L``, or nothing. `places` finds this in the table of a
 circuit. Everything here is exact.
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
-from math import comb
+from math import comb, lcm
 from operator import xor
 from typing import TypeAlias
 
@@ -113,19 +113,21 @@ def nonnegative(a: Polynomial, most: Fraction) -> list[Fraction] | None:
 
 @dataclass(frozen=True)
 class Places:
-    """Noise that is the same at every place.
+    """Noise that is the same at every place, or that has one error at each place with a probability of its own.
 
     Attributes:
         flips: For every place, what each of its errors flips: the bits 0, 1, … are the detectors, and those behind them
             the observables.
         parts: The probability of each error is ``p/parts``.
         detectors, observables: How many there are.
+        shares: For noise that is not the same everywhere: the probability of the error at place ``i`` is ``shares[i]·p/parts``.
     """
 
     flips: tuple[tuple[int, ...], ...]
     parts: int
     detectors: int
     observables: int
+    shares: tuple[int, ...] = ()
 
     @property
     def count(self) -> int:
@@ -183,10 +185,44 @@ def places(
     return Places(tuple(tuple(v for v, _, _ in row) for row in rows), parts, detectors, observables)
 
 
+def merged(
+    rows: Sequence[Sequence[tuple[int, Expression, int]]],
+    name: str,
+    detectors: int,
+    observables: int,
+) -> Places | str:
+    """The same, if each place has a probability of its own: outcomes with the same effect are one error, with the sum of their
+    probabilities. A place whose outcomes flip nothing is left out.
+    """
+    table: list[list[tuple[int, Fraction]]] = []
+    for row in rows:
+        table.append([])
+        for v, of, n in row:
+            constant, *rest = polynomial(of, name)
+            if constant or len(rest) != 1:
+                return f"the rate at each place is no part of {name}"
+            table[-1].append((v, rest[0] / n))
+    parts, flips, shares = lcm(*(x.denominator for row in table for _, x in row)), [], []
+    for every in table:
+        found: dict[int, Fraction] = {}
+        for v, x in every:
+            if v:
+                found[v] = found.get(v, Fraction(0)) + x
+        if len(found) > 1:
+            return "the noise is not the same at every place"
+        for v, x in found.items():
+            flips.append((v,))
+            shares.append(int(x * parts))
+    if not flips:
+        return "the noise does nothing"
+    return Places(tuple(flips), parts, detectors, observables, tuple(shares))
+
+
 __all__ = [
     "Places",
     "Polynomial",
     "at",
+    "merged",
     "nonnegative",
     "places",
     "plus",

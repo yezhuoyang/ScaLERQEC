@@ -34,7 +34,7 @@ def test_a_question_about_a_line(person, agent):
     )
     rules, first, second, page = agent.got()["results"]
     assert "Words only in `say`" in rules
-    assert "6  for every decoder: ℙ[E] ≥ ℙ[ |T| > 1 ]" in first
+    assert "6  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ]" in first
     assert "○ proof for every x and every p" in first
     # it gets the function with the marks, and writes it into its cell
     assert re.match(r'@view\(Rep3Memory, of="6:[0-9a-f]{6}"\)\n', marked) and marked in second

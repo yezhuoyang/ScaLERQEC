@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import cached_property
 from math import comb
 
 from scalerqec.claims.derived import Derivation
-from scalerqec.claims.ends import Polynomial, plus, power, times
+from scalerqec.claims.ends import Places, Polynomial, plus, power, times
 from scalerqec.claims.rates import Experiment
 from scalerqec.claims.theorems import sum_of
 from scalerqec.decoder_language import WrittenProgram
 from scalerqec.language.expressions import Binary, Expression, Name, Number
-from scalerqec.logicalq._noise_lean import row
+from scalerqec.language.reader import RAISED
+from scalerqec.logicalq._noise_lean import Writer, row
 from scalerqec.logicalq._noise_lean import text as quoted
+from scalerqec.logicalq._noise_outcomes import Share
 
 CUBIC = 3
 """The groups for the lower end have sets of three errors."""
@@ -28,6 +31,40 @@ def half(size: int) -> int:
     """(2h − 1 choose h) for a set with 2h − 1 or 2h errors."""
     h = (size + 1) // 2
     return comb(2 * h - 1, h)
+
+
+def lowest(a: Sequence[int], low: int, high: int, whole: int) -> int:
+    """A lower end for ``a₀ + a₁·u + a₂·u² + …`` times a power of `whole`, if ``low ≤ whole·u ≤ high``: `lowest` in LogicalQ/Polys.lean."""
+    found, power_ = 0, 1
+    for x in reversed(a):
+        power_ *= whole
+        found = x * power_ + (low if found >= 0 else high) * found
+    return found
+
+
+def cuts(a: Sequence[int], low: int, high: int, whole: int) -> list[int]:
+    """Where to cut the range from `low` to `high`, so that `lowest` shows for each part that the polynomial is not negative."""
+    if lowest(a, low, high, whole) >= 0:
+        return [low, high]
+    if high - low < 2:
+        raise ValueError(f"the polynomial is negative at {low}/{whole}, or almost")
+    middle = (low + high) // 2
+    return cuts(a, low, middle, whole)[:-1] + cuts(a, middle, high, whole)
+
+
+def both(a: Sequence[int], b: Sequence[int], most: Fraction) -> tuple[int, list[int], list[int]]:
+    """``D, cuts, more``: up to some point `a` is not negative, and from there on to `most` it is `b`."""
+    whole = most.denominator << 24
+    high = int(most * whole)
+    first, last = 0, high
+    while last - first > 1:  # from where on is `b` not negative?
+        middle = (first + last) // 2
+        if lowest(b, middle, middle, whole) >= 0:
+            last = middle
+        else:
+            first = middle
+    rest = cuts(b, last, high, whole) if last < high else [high]
+    return whole, cuts(a, 0, last, whole), rest
 
 
 @dataclass(frozen=True)
@@ -43,10 +80,13 @@ class Search:
         shortest: No set of errors of one round that no check sees, and that changes a logical operator, has fewer errors.
         classes: The kinds of sets that were counted, and `found` is how many there are of each kind.
         found: The numbers of the search.
-        sizes: How many smallest sets with 0, 1, 2, … errors and flipped results all rounds have, at most.
-        groups: How many groups of sets with three errors one round has, `threes` how many of them have three sets, and `lost` how many
-            sets there are, without one for each group.
-        threes, lost: See `groups`.
+        kinds: How many smallest sets all rounds have, at most: ``kinds[s][a]`` of them have `a` errors on qubits, with `s` steps from the
+            first round with an error to the last one.
+        families: For each kind of families of sets with three errors, how many there are in one round, and the numbers of `share` in
+            LogicalQ/FarGroups.lean: first the number of sets.
+        shares: An error on a qubit has the probability ``shares[0]·u``, and a flipped result ``shares[1]·u``, for ``u = p/parts``.
+        parts: See `shares`.
+        scale: All this is for ``u ≤ 1/scale``.
     """
 
     space: str
@@ -60,33 +100,115 @@ class Search:
     shortest: int
     classes: tuple[tuple[int, bool], ...]
     found: tuple[int, ...]
-    sizes: tuple[int, ...]
-    groups: int
-    threes: int
-    lost: int
+    kinds: tuple[tuple[int, ...], ...]
+    families: tuple[tuple[int, tuple[int, ...]], ...]
+    shares: tuple[int, int] = (1, 1)
+    parts: int = 1
+    scale: int = 4
 
     @property
     def places(self) -> int:
         """At so many places an error or a flipped result can happen."""
         return self.rounds * (self.errors + self.checks)
 
-    @cached_property
-    def one(self) -> Polynomial:
-        """The sum of ``(2h − 1 choose h)·p^h`` over all these smallest sets."""
-        found: Polynomial = ()
-        for size, many in enumerate(self.sizes):
-            if many:
-                found = plus(found, times((many * half(size),), power((0, 1), (size + 1) // 2)))
+    @property
+    def groups(self) -> int:
+        """How many families one round has."""
+        return sum(many for many, _ in self.families)
+
+    @property
+    def threes(self) -> int:
+        """How many families of all rounds have three sets."""
+        return self.rounds * sum(many for many, (size, *_) in self.families if size == 3)
+
+    @property
+    def lost(self) -> int:
+        """How many sets the families of all rounds have, without one for each family."""
+        return self.rounds * sum(many * (size - 1) for many, (size, *_) in self.families)
+
+    @property
+    def alike(self) -> bool:
+        """Whether an error on a qubit and a flipped result have the same probability."""
+        return self.shares[0] == self.shares[1]
+
+    # The same numbers as in LogicalQ/RoundPrices.lean
+
+    def mixed(self, a: int, b: int, k: int) -> int:
+        """So often ``u^k`` is in the sum over all choices of `k` out of `a` errors and `b` flipped results."""
+        x, y = self.shares
+        return sum(comb(a, i) * comb(b, k - i) * x**i * y ** (k - i) for i in range(k + 1))
+
+    def cost(self, a: int, b: int) -> int:
+        """The number before ``u^h`` in the bound for ``A(z)``, if `z` has `a` errors and `b` flipped results."""
+        h = (a + b + 1) // 2
+        same = b == 0 or self.alike
+        return half(a + b) * self.shares[0] ** h if same else self.mixed(a, b, h)
+
+    def top(self, a: int, s: int) -> int:
+        """The largest cost for `a` errors over `s` steps, for all numbers of flipped results that are possible."""
+        if not s:
+            return self.cost(a, 0)
+        least, found = 3 * s, 0
+        for b in range(least, 2 * self.most - a + 1):
+            by = self.scale ** ((a + b + 1) // 2 - (a + least + 1) // 2)
+            found = max(found, -(-self.cost(a, b) // by))
         return found
 
     @cached_property
-    def first(self) -> Polynomial:
-        """The same with one answer for each group."""
-        smallest = next(x for x in self.sizes if x)
-        less = (self.rounds * self.threes,)
-        more = plus((15 * smallest,), times((18,), less))
-        cubic, quartic = power((0, 1), CUBIC), power((0, 1), CUBIC + 1)
-        return plus(plus(self.one, times(more, quartic)), times(less, cubic), -1)
+    def costs(self) -> tuple[int, ...]:
+        """The sum of the costs of all sets with ``h = ⌈|z|/2⌉``."""
+        found = [0] * (self.most + 1)
+        for s, row_ in enumerate(self.kinds):
+            for a, many in enumerate(row_):
+                if many:
+                    found[(a + 3 * s + 1) // 2] += many * self.top(a, s)
+        return tuple(found)
+
+    @property
+    def tail(self) -> int:
+        """So often ``u^(t + 1)`` is in the sum over all choices of ``t + 1`` places."""
+        k = self.most + 1
+        if self.alike:
+            return comb(self.places, k) * self.shares[0] ** k
+        return self.mixed(self.rounds * self.errors, self.rounds * self.checks, k)
+
+    @cached_property
+    def first(self) -> tuple[int, ...]:
+        """The sum of the costs, with one answer for each family."""
+        x, found = self.shares[0], [*self.costs]
+        found[CUBIC] -= self.threes * x**CUBIC
+        found[CUBIC + 1] += (15 * self.kinds[0][6] + 18 * self.threes) * x ** (CUBIC + 1)
+        return tuple(found)
+
+    @cached_property
+    def alone(self) -> Polynomial:
+        """The sum over all families for the lower end."""
+        x, every = self.shares[0], (self.rounds - 1) * sum(m * k[0] for m, k in self.families)
+        found: Polynomial = (Fraction(0),)
+        for many, (size, a, b, c) in self.families:
+            part = times(power((0, x), CUBIC), power((1, -x), 3 * size - 3))
+            part = times(part, (1, -a * x, -b * x**2, -(c + every) * x**3))
+            found = plus(found, part, self.rounds * many * (size - 1))
+        return found
+
+    @cached_property
+    def sizes(self) -> tuple[int, ...]:
+        """How many smallest sets with 0, 1, 2, … errors and flipped results there are, at most, if each step has just three of these results."""
+        return tuple(
+            sum(self.kinds[s][n - 3 * s] for s in range(n // 3 + 1))
+            for n in range(2 * self.most + 1)
+        )
+
+    def of(self, a: Sequence[int]) -> Polynomial:
+        """A polynomial in ``u = p/parts`` as one in `p`."""
+        return tuple(Fraction(x, self.parts**k) for k, x in enumerate(a))
+
+    def whole(self, a: Polynomial) -> list[int]:
+        """The other way: it has to have whole numbers then."""
+        found = [x * self.parts**k for k, x in enumerate(map(Fraction, a))]
+        if any(x.denominator > 1 for x in found):
+            raise ValueError(f"as a polynomial in p/{self.parts} this needs whole numbers")
+        return [int(x) for x in found]
 
 
 class RoundsDerivation(Derivation):
@@ -95,13 +217,19 @@ class RoundsDerivation(Derivation):
     imports = ("import LogicalQ.StepsRounds",)
     facts, about = "LayeredFact", "assertion found layered"
     flow, of_flow = "(.fact .flow)", "H_for"
-    checked = "found.checked_rounds is_the_text rfl quiet rounds rfl begins goes_back gives_places"
+    checked = "found.checked_rounds is_the_text quiet rounds rfl begins goes_back gives_places"
     shown = "layered.text assertion found"
 
     def __init__(self, of: Experiment, decoder: WrittenProgram, search: Search) -> None:
         self.search = search
+        self.equal: list[str] = []
         self.imports = (*type(self).imports, *(f"import {x}" for x in search.imports))
         super().__init__(of, decoder)
+
+    @property
+    def errors(self) -> Places:
+        """What each error flips. An error on a qubit and a flipped result can have different probabilities."""
+        return self.of.places
 
     # The lines
 
@@ -113,20 +241,57 @@ class RoundsDerivation(Derivation):
             f"z ranges over all sets with ∂z = 0, L(z) ≠ 0, |z| ≤ {2 * self.search.most}, and no smaller part like this",
             "A(z) ≔ |T ∩ z| ≥ |z|/2 ∧ c = L(T ⊕ z)",
             "B ≔ ∃ z, z' without a common place: |T ∩ z| ≥ |z|/2 ∧ |T ∩ z'| ≥ |z'|/2",
-            "Y ranges over groups of sets of 3 errors in one round, with one ∂ and another L for each set of Y",
-            "alone(Y) ≔ T is one set of Y (always the same one) and errors at other places, and with each set of Y in its stead, T has no set of another group",
+            "F ranges over families of sets of 3 errors in one round, with one ∂ and another L for each set of F",
+            "alone(F) ≔ T is one set of F (always the same one) and errors at other places, and with each set of F in its stead, T has no set of another family",
         )
 
-    def p(self, h: int) -> Expression:
-        """``p³``"""
-        return Binary("^", (Name(self.of.parameter), Number(h)))
+    def base(self, share: int) -> str:
+        """The probability of an error, as the base of a power: ``p`` or ``(2·p/3)``."""
+        part = self.of.part(share)
+        return str(part) if isinstance(part, Name) else f"({part})"
 
-    def _above(self, wanted: Expression, both: bool) -> int:
+    def power(self, share: int, h: int) -> Expression:
+        """``p³`` or ``(2·p/3)³``"""
+        return Binary("^", (self.of.part(share), Number(h)))
+
+    def is_poly(self, name: str, term: str, a: Sequence[int], rate: str) -> str:
+        """A theorem: this polynomial in ``u = p/parts`` is this number."""
+        of = f"Layers.poly {list(a)} (found.rate V)"
+        self.equal += (
+            [
+                f"theorem {name} (V : Values) : Layers.poly {term} (found.rate V) = {rate}.at V := by",
+                f"  rw [show {term} = {list(a)} by decide +kernel, rate_is]; unfold {rate}; simp only [Layers.poly]; values <;> (push_cast; try ring)",
+            ]
+            if term
+            else [
+                f"theorem {name} (V : Values) : {of} = {rate}.at V := by",
+                f"  rw [rate_is]; unfold {rate}; simp only [Layers.poly]; values <;> (push_cast; try ring)",
+            ]
+        )
+        return f"({name} V)"
+
+    def range_of(self, whole: int, last: int) -> str:
+        """``D·u`` is at most the last cut."""
+        return f"(by rw [rate_is]; show (({whole} : ℕ) : ℝ) * _ ≤ (({last} : ℕ) : ℝ); push_cast; linarith)"
+
+    small = "(small h0 h1)"
+
+    @property
+    def flow_and(self) -> None:
+        """The second line, if places have their own probabilities: which outcomes are one error."""
+        if self.errors.shares:
+            self.add(
+                ".effects",
+                self.of.effects,
+                "H_effects checked (List.cons_ne_nil _ _) rfl h0 (h1.trans (le_of_eq (by simp [found])))",
+            )
+
+    def _above(self, wanted: Expression, both_: bool) -> int:
         """``ℙ[E] ≤ …``"""
-        assert not both
+        assert not both_
         s, name, space = self.search, self.name, self.search.space
-        small, quarter = self.small
-        t = s.most
+        t, x = s.most, s.shares[0]
+        self.flow_and
         fewest = self.add(
             ".fewest",
             f"{{ any s }} {name} {{ c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }}",
@@ -150,82 +315,108 @@ class RoundsDerivation(Derivation):
         every = self.add(
             ".all",
             f"all {s.rounds} rounds, with flipped results: at most {', '.join(counted)}",
-            f"H_rounds (r := {s.degree}) (δ := {s.shortest}) (a := {space}.a) (c := {space}.e) {space}.graph (by decide +kernel) (by decide) {space}.sizes_right line{one}",
+            f"H_rounds (r := {s.degree}) (δ := {s.shortest}) (a := {space}.a) (c := {space}.e) {space}.graph (by decide +kernel) (by decide) (by decide +kernel) line{one}",
         )
         groups = self._groups_of_round()
+        high, low = map(self.base, s.shares)
         tie = self.add(
             ".tie",
-            f"for every decoder, for each z: ℙ[ A(z) ] ≤ C(2h − 1, h)·{self.of.parameter}ʰ with h = ⌈|z|/2⌉",
-            f"H_tie (e := assertion) {small}",
+            f"{self.every_one}, for each z: ℙ[ A(z) ] ≤ C(2h − 1, h)·{high}ʰ with h = ⌈|z|/2⌉"
+            if s.alike
+            else f"{self.every_one}, for each z with a errors on qubits and b flipped results: ℙ[ A(z) ] ≤ C(2h − 1, h)·{high}ʰ if b = 0, and ≤ Σ C(a, i)·C(b, h − i)·{high}ⁱ·{low}ʰ⁻ⁱ if not, with h = ⌈|z|/2⌉",
+            f"H_tie (e := assertion) {self.small}",
         )
-        first, many_ = sum_of(s.first, self.of.parameter), sum_of(s.one, self.of.parameter)
+        first, many_ = (sum_of(s.of(a), self.of.parameter) for a in (s.first, s.costs))
         rate = self.rate(first)
         ties = []
         for h in range(1, t + 1):
             of = s.sizes[2 * h - 1] + s.sizes[2 * h]
-            if of:
-                ties.append(f"{of}·C({2 * h - 1}, {h})·{self.p(h)}")
-        smallest = next(x for x in s.sizes if x)
+            if of * half(2 * h) * x**h == s.costs[h]:
+                if of:
+                    ties.append(f"{of}·C({2 * h - 1}, {h})·{self.power(x, h)}")
+            else:
+                ties.append(f"{s.costs[h]}·{self.power(1, h)}")
+        is_first = self.is_poly("is_first", "(layered.firstOf costs)", s.first, rate)
         union = self.add(
             f"(.first {rate})",
-            f"for every decoder: ℙ[ ∃ z, A(z) ] ≤ {' + '.join(ties)} + {smallest}·15·{self.p(4)} − {s.rounds * s.threes}·({self.p(3)} − 18·{self.p(4)}) = {first}",
-            f"H_first {quarter} (by decide) (by decide) line{every} line{groups} line{tie} ({self._equal(rate, 'first_right', 'first', 'one')})",
+            f"{self.every_one}: ℙ[ ∃ z, A(z) ] ≤ {' + '.join(ties)} + {s.kinds[0][6]}·15·{self.power(x, 4)} − {s.threes}·({self.power(x, 3)} − 18·{self.power(x, 4)}) = {first}",
+            f"H_first (c := costs) {self.small} (by decide) (by decide +kernel) costs_right line{every} line{groups} line{tie} {is_first}",
         )
-        rate = self.rate(many_)
+        rate_two = self.rate(many_)
+        is_two = self.is_poly("is_two", "(Layers.whole costs)", s.costs, rate_two)
+        inside = f"C(2h − 1, h)·{high}ʰ" if s.alike else "of these ends for A(z)"
         two = self.add(
-            f"(.two {rate})",
-            f"ℙ[B] ≤ (2·Σ C(2h − 1, h)·{self.of.parameter}ʰ)² ≤ {Binary('^', (Binary('·', (Number(2), many_)), Number(2)))}",
-            f"H_two {quarter} line{every} ({self._equal(rate, 'one_right', 'one')})",
+            f"(.two {rate_two})",
+            f"ℙ[B] ≤ (2·Σ {inside})² ≤ {Binary('^', (Binary('·', (Number(2), many_)), Number(2)))}",
+            f"H_two (c := costs) {self.small} costs_right line{every} {is_two}",
         )
         either = self.add(
             ".either",
             f"∀ T, |T| ≤ {t}: {{ s = ∂T }} {name} {{ ¬E ∨ (∃ z, A(z)) ∨ B }}",
             f"H_either fitting low order line1 line{fewest} line{answers}",
         )
-        many = comb(s.places, t + 1)
-        most = Binary("·", (Number(many), self.p(t + 1)))
-        rate = self.rate(most)
-        rest = self.add(
-            f"(.many {rate})",
-            f"ℙ[ |T| > {t} ] ≤ C({s.places}, {t + 1})·{self.p(t + 1)} = {most}",
-            f"H_many_places {small} (by\n      show ((Nat.choose {s.places} {t + 1} : ℕ) : ℝ) * found.rate V ^ {t + 1} = {rate}.at V\n      rw [{space}.choose9, rate_is]; unfold {rate}; values)",
+        k = t + 1
+        most = sum_of(s.of([0] * k + [s.tail]), self.of.parameter)
+        rate_many = self.rate(most)
+        self.equal += [
+            f"theorem is_many (V : Values) : (layered.tail : ℝ) * found.rate V ^ (layered.most + 1) = {rate_many}.at V := by",
+            f"  rw [show layered.tail = {s.tail} by decide +kernel, rate_is]; show _ * _ ^ {k} = _; unfold {rate_many}; values <;> (push_cast; try ring)",
+        ]
+        many = (
+            f"C({s.places}, {k})·{self.power(x, k)}"
+            if s.alike
+            else f"Σ C({s.rounds * s.errors}, i)·C({s.rounds * s.checks}, {k} − i)·{high}ⁱ·{low}{str(k).translate(RAISED)}⁻ⁱ"
         )
-        end = self.rate(wanted)
-        names = " ".join(self.rate(x) for x in (first, many_, most, wanted))
+        rest = self.add(
+            f"(.many {rate_many})",
+            f"ℙ[ |T| > {t} ] ≤ {many} = {most}",
+            f"H_many_places {self.small} (is_many V)",
+        )
+        end, upper = self.rate(wanted), s.whole(self.poly(wanted))
+        is_upper = self.is_poly("is_upper", "", upper, end)
+        two_ = times(s.costs, s.costs)
+        less = plus(plus(upper, s.first, -1), plus(two_, two_, 3), -1)
+        less = plus(less, [0] * k + [s.tail], -1)
+        whole, small, large = both(
+            [*map(int, less)], [upper[0] - 1, *upper[1:]], self.most / s.parts
+        )
         return self.add(
             f"(.fact (.bound false .le {end}))",
             f"ℙ[E] ≤ {wanted}",
-            f"H_upper fitting {small} line{union} line{two} line{either} line{rest} (by\n"
-            f"      have h := {space}.upper_right h0 h1\n      rw [{space}.choose9] at h\n"
-            f"      unfold {names}; values\n      unfold {space}.upper {space}.first {space}.one at h\n"
-            "      exact h.imp (fun h => h.trans (le_of_eq (by ring))) fun h => (le_of_eq (by push_cast; ring)).trans (h.trans (le_of_eq (by ring))))",
+            f"H_upper fitting {self.small} line{union} line{two} line{either} line{rest}\n"
+            f"      (layered.upper_right (D := {whole}) (cuts := {small}) (more := {large})\n"
+            f"        (by decide +kernel) {self.small} {self.range_of(whole, large[-1])} {is_first} {is_two} (is_many V) {is_upper})",
         )
 
-    def _under(self, wanted: Expression, both: bool) -> int:
+    def _under(self, wanted: Expression, both_: bool) -> int:
         """``ℙ[E] ≥ …``, for every decoder."""
-        assert not both
-        space, (small, _) = self.search.space, self.small
+        assert not both_
+        s, space = self.search, self.search.space
+        self.flow_and
         groups, rate = self._groups_of_round(), self.rate(wanted)
+        lower = s.whole(self.poly(wanted))
+        is_lower = self.is_poly("is_lower", "", lower, rate)
+        less = [int(x) for x in plus(s.alone, lower, -1)]
+        whole, small, large = both(less, [-x for x in lower], self.most / s.parts)
         alone = self.add(
             f"(.alone {rate})",
-            f"Σ (|Y| − 1)·ℙ[ alone(Y) ] ≥ {wanted}",
-            f"H_alone {small} {space}.round {space}.lengths {space}.look (by\n"
-            f"      have h := {space}.shares h0\n      rw [rate_is]\n"
-            f"      have e : {rate}.at V = {space}.lower (V.number {quoted(self.of.parameter)}) := by unfold {rate} {space}.lower; values\n"
-            "      rw [e]; exact h)",
+            f"Σ (|F| − 1)·ℙ[ alone(F) ] ≥ {wanted}",
+            f"H_alone {self.small} {space}.round {space}.lengths {space}.look\n"
+            f"      (layered.lower_right (m := {len(s.families)}) (D := {whole}) (cuts := {small}) (more := {large})\n"
+            f"        (by decide +kernel) (by decide +kernel) {self.small} {self.range_of(whole, large[-1])} {is_lower})",
         )
         return self.add(
             f"(.fact (.bound true .ge {rate}))",
-            f"for every decoder: ℙ[E] ≥ {wanted}",
-            f"H_lower fitting {small} line1 line{groups} line{alone}",
+            f"{self.every_one}: ℙ[E] ≥ {wanted}",
+            f"H_lower fitting {self.small} line1 line{groups} line{alone}",
         )
 
     def _groups_of_round(self) -> int:
         s = self.search
         return self.add(
             ".groups",
-            f"{s.rounds * s.groups} groups Y; Σ (|Y| − 1) = {s.rounds * s.lost}, and |Y| = 3 for {s.rounds * s.threes} of them",
-            f"H_groups_search {s.space}.graph {s.space}.round {s.space}.threes {s.space}.lost",
+            f"{s.rounds * s.groups} families F; Σ (|F| − 1) = {s.lost}, and |F| = 3 for {s.threes} of them",
+            f"H_groups_search {s.space}.graph {s.space}.round (by decide +kernel) (by decide +kernel)",
         )
 
     def _of_one(self) -> Iterator[str]:
@@ -237,28 +428,16 @@ class RoundsDerivation(Derivation):
                 changed = "" if some is None else f" ({some} of them with L ≠ 0)"
                 yield f"{every[size, False] or 'none'} with {size} errors{changed}"
 
-    @property
-    def small(self) -> tuple[str, str]:
-        """The probability of an error is between 0 and 1, and between 0 and 1/4."""
-        zero = "(by rw [rate_is]; exact h0)"
-        return f"{zero} (by rw [rate_is]; linarith)", f"{zero} (by rw [rate_is]; exact h1)"
-
-    def _equal(self, rate: str, theorem: str, *names: str) -> str:
-        """A sum of BicycleSix/Numbers.lean is this number."""
-        space = self.search.space
-        inside = " ".join(f"{space}.{x}" for x in names)
-        ring = "; ring" if len(names) > 1 else ""
-        return f"by\n      rw [rate_is]\n      refine ({space}.{theorem} _).trans ?_\n      unfold {rate} {inside}; values{ring}"
-
     # The text for Lean
 
     @cached_property
     def turn(self) -> str:
         """What errors before and after one round flip, and the table of one round."""
         s, e = self.search, self.of
-        n, m, detectors = s.errors, s.checks, e.errors.detectors
+        n, m, detectors = s.errors, s.checks, self.errors.detectors
         width, first = detectors + s.logical, len(e.lines)
-        flips = [x for (x,) in e.errors.flips]
+        write = Writer(dict.fromkeys(e.tree.named("ℝ"), "ℝ"))
+        flips = [x for (x,) in self.errors.flips]
         once = n + m
 
         def later(v: int) -> int:
@@ -271,8 +450,22 @@ class RoundsDerivation(Derivation):
         def pack(of: Sequence[int], first: int = 0) -> str:
             return hex(sum(v << (first + i) * width for i, v in enumerate(of)))
 
-        before, results = flips[:n], flips[n:once]
-        table = [f"⟨[({hex(v)}, .name {quoted(e.parameter)})], (1, 1)⟩" for v in flips[:once]]
+        def rate(p: Share) -> str:
+            of = write.rate(p.of)
+            return of if p.parts == 1 else f".div {of} (.num {p.parts} 0)"
+
+        sources = e.sources[: len(e.sources) // s.rounds]
+        table = [
+            f"⟨{row([f'({hex(v)}, {rate(p)})' for v, p in x.sets])}, {x.most}⟩" for x in sources
+        ]
+        results = [x.sets[0][0] for x in sources if x.place.startswith("result of ")]
+        # what the errors X and Z flip on each qubit: 0 if the noise does not have them, and then the kernel would see that this is wrong
+        words = [
+            {w: v for w, (v, _) in zip(x.words, x.sets, strict=True)} for x in sources if x.words
+        ]
+        assert len(words) == n and len(results) >= m
+        errors = [[of.get(w, 0) for of in words] for w in "XZ"]
+        moved = [pack([*map(later, of)]) for of in errors]
         return "\n".join(
             [
                 "/-- One round for the kernel: what errors before it and after it flip, and the table of its errors.  The kernel checks it (`checked`). -/",
@@ -282,11 +475,11 @@ class RoundsDerivation(Derivation):
                 f"  qubits := {e.qubits}",
                 f"  first := ⟨{first}, 0⟩",
                 f"  window := {first}",
-                f"  results := {m}",
+                f"  results := {len(results)}",
                 f"  shift := {m}",
                 "  marks := 0",
-                f"  start := ⟨{pack(before)}, 0x0, 0x0⟩",
-                f"  next := ⟨{pack([*map(later, before)])}, 0x0, {pack(results, first)}⟩",
+                f"  start := ⟨{pack(errors[0])}, {pack(errors[1])}, 0x0⟩",
+                f"  next := ⟨{moved[0]}, {moved[1]}, {pack(results, first)}⟩",
                 f"  table := {row(table)}",
             ]
         )
@@ -313,10 +506,12 @@ class RoundsDerivation(Derivation):
             f"  most := {s.most}",
             f"  classes := {space}.classes",
             f"  pieces := {space}.found",
-            f"  sizes := {space}.sizes",
+            f"  kinds := {row([row([*map(str, x)]) for x in s.kinds])}",
             f"  groups := {space}.groups",
-            f"  threes := {s.rounds * s.threes}",
-            f"  lost := {s.rounds * s.lost}",
+            f"  threes := {s.threes}",
+            f"  lost := {s.lost}",
+            f"  shares := {s.shares}",
+            f"  scale := {s.scale}",
             "",
             "/-- What the lines of one round measure, and those behind the loop. -/",
             f"def given_once : List (List ScalerCore.Clifford.Op) := [{comma.join(first)}]",
@@ -334,6 +529,11 @@ class RoundsDerivation(Derivation):
     def places(self) -> str:
         """Those of all rounds."""
         return "single layered.list"
+
+    @property
+    def shares(self) -> str:
+        """The parts of the probability at each of them."""
+        return "layered.partsOf"
 
     @property
     def given(self) -> str:
@@ -356,14 +556,13 @@ class RoundsDerivation(Derivation):
             f"theorem goes_back : (turn.flow {of} ({qubits} + assertion.apart.length) start {rounds} given_once round_lines given_last last_lines found.operators).isSome = true := by",
             "  decide +kernel",
             "/-- The table of one round gives the places of all rounds. -/",
-            f"theorem gives_places : placesOf (turn.tables {rounds}) ({of}.bits.length + {of}.parts.length) [(found.parameter, 1, 1, 1)] found.parts found.errors",
-            "    found.most.1 found.most.2 found.places = true := by decide +kernel",
+            f"theorem gives_places : found.placed (turn.tables {rounds}) = true := by decide +kernel",
         ]
 
     @property
     def before(self) -> list[str]:
         """What stands before the lines."""
-        p = quoted(self.of.parameter)
+        p, s = f"V.number {quoted(self.of.parameter)}", self.search
         return [
             "",
             "/-- The places of the theorem are those of `layered`. -/",
@@ -371,8 +570,16 @@ class RoundsDerivation(Derivation):
             "/-- The graph of the decoder has these errors and flipped results as its edges, in another order. -/",
             "theorem low : ∀ g ∈ found.graph, g.dets < 2 ^ layered.bits := by decide +kernel",
             "theorem order : (outputs found.graph layered.bits).Perm layered.list := by decide +kernel",
-            f"theorem rate_is (V : Values) : found.rate V = V.number {p} := by",
-            f"  show V.number {p} / ((1 : ℕ) : ℝ) = _; rw [Nat.cast_one, div_one]",
+            f"theorem rate_is (V : Values) : found.rate V = {p}{f' / {s.parts}' * (s.parts > 1)} := by",
+            f"  show {p} / (({s.parts} : ℕ) : ℝ) = _; push_cast; ring",
+            f"theorem small {{V : Values}} (h0 : 0 ≤ {p}) (h1 : {p} ≤ {self.most}) : layered.Small found V where",
+            "  zero := by rw [rate_is]; linarith",
+            f"  most := by rw [rate_is]; show (({s.scale} : ℕ) : ℝ) * _ ≤ 1; push_cast; linarith",
+            "  room := by decide",
+            "/-- For each number `h` of errors: the sum of the numbers before `u^h` in the ends for `A(z)`, with `u` for the parameter in `rate_is`. -/",
+            f"def costs : List ℕ := {list(s.costs)}",
+            "theorem costs_right : (List.range (layered.most + 1)).map layered.price = costs := by decide +kernel",
+            *self.equal,
             "",
         ]
 

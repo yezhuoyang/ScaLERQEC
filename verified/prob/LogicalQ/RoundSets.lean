@@ -18,7 +18,7 @@ round `t` light together.  So such a set is `x` alone.
 * `Smallest.cost_ge`: so it has at least `μ` flipped results for each step from round to round, if errors light no check or at least `μ`.
 * `count_rounds`: it lies in one round, or it goes over `s` steps.  `count_over`: how many of the second kind there are, from the unseen sets of one round.
 * `count_parts`: these, from the sets that are not made of two.
-* `sum_rounds`: **the sum over all smallest unseen sets of `R` rounds, from two lists of numbers about one round.**
+* `counted`: **how many smallest unseen sets `R` rounds have, from two lists of numbers about one round.**
 -/
 namespace LogicalQ.Layers
 open Finset
@@ -181,13 +181,19 @@ theorem ends (h : ∑ t, x t ≠ 0) : ∃ a b : Fin R, a ≤ b ∧ x a ≠ 0 ∧
     omega
   · exact le_sup (f := fun p : Fin R × Fin R => p.2.val - p.1.val) (mem_filter.2 ⟨mem_univ (_, _), ha, hb⟩)
 
-/-- The errors on qubits, and `μ` flipped results for each step. -/
-def atLeast (μ : ℕ) (x : Fin R → Bits n) : ℕ := ∑ t, wt (x t) + μ * span x
-
-/-- A smallest unseen set has at least so many errors. -/
-theorem Smallest.cost_ge {μ : ℕ} (hμ : ∀ y, d y = 0 ∨ μ ≤ wt (d y)) (h : Smallest d l x) : atLeast μ x ≤ cost d x := by
-  obtain ⟨a, b, -, ha, hb, -, e⟩ := ends (x := x) fun z => h.unseen.logical (by rw [z, map_zero])
-  rw [atLeast, cost, e]; exact Nat.add_le_add_left (h.steps hμ ha hb) _
+/-- Without a step, all errors are in one round, and no result is flipped. -/
+theorem Smallest.still (h : Smallest d l x) (one : span x = 0) : ∑ t : Fin R, wt (d (upto x t)) = 0 := by
+  obtain ⟨a, b, le, -, -, out, e⟩ := ends (x := x) fun z => h.unseen.logical (by rw [z, map_zero])
+  have same : a = b := le_antisymm le (by show b.val ≤ a.val; omega)
+  refine sum_eq_zero fun t _ => ?_
+  have reads : upto x t = if a.val ≤ t.val then ∑ s, x s else 0 := by
+    rw [upto, sum_eq_single a (fun s _ ne => ?_) fun no => absurd (mem_univ a) no, sum_eq_single a (fun s _ ne => ?_) fun no => absurd (mem_univ a) no]
+    · exact out s fun ⟨h1, h2⟩ => ne (le_antisymm (same ▸ h2) h1)
+    · rw [out s fun ⟨h1, h2⟩ => ne (le_antisymm (same ▸ h2) h1), ite_self]
+  rw [reads]
+  split
+  · rw [h.unseen.closed, wt_zero]
+  · rw [map_zero, wt_zero]
 
 /-- The rounds `t₀, …, t₀ + s` of `R`. -/
 def placed (R t₀ s : ℕ) (w : Fin (s + 1) → Bits n) : Fin R → Bits n := fun t => if h : t₀ ≤ t.val ∧ t.val ≤ t₀ + s then w ⟨t.val - t₀, by omega⟩ else 0
@@ -203,19 +209,18 @@ theorem sum_window {M : Type*} [AddCommMonoid M] (f : Fin R → M) (t₀ s : ℕ
   exact ht ⟨⟨t.val - t₀, by omega⟩, Fin.ext (by show t₀ + (t.val - t₀) = t.val; omega)⟩
 
 open Classical in
-/-- **The smallest sets of `R` rounds**: `a` for each round, and `c s` for each place of `s` steps. -/
-theorem count_rounds {μ N a : ℕ} {c : ℕ → ℕ} (one : (univ.filter fun y => Smallest₁ d l y ∧ wt y = N).card ≤ a)
-    (more : ∀ s, 1 ≤ s → μ * s ≤ N → (over d l s (N - μ * s)).card ≤ c s) :
-    (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ atLeast μ x = N).card ≤ R * a + ∑ s ∈ Ico 1 R, if μ * s ≤ N then (R - s) * c s else 0 := by
-  have cover : (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ atLeast μ x = N) ⊆
-      ((univ : Finset (Fin R)) ×ˢ univ.filter fun y => Smallest₁ d l y ∧ wt y = N).image (fun p => Pi.single p.1 p.2) ∪
-        ((Ico 1 R).filter fun s => μ * s ≤ N).biUnion fun s => (range (R - s)).biUnion fun t₀ => (over d l s (N - μ * s)).image (placed R t₀ s) := by
-    intro x hx
-    obtain ⟨-, h, hs⟩ := mem_filter.1 hx
-    obtain ⟨a, b, le, ha, hb, out, e⟩ := ends (x := x) fun z => h.unseen.logical (by rw [z, map_zero])
-    rw [atLeast, e] at hs
-    rcases le.eq_or_lt with same | less
-    · -- one round
+/-- **The smallest sets of `R` rounds** with `N` errors on qubits, over `s` steps: `a` for each round, or `c` for each place of `s` steps. -/
+theorem count_steps {N s a c : ℕ} (one : (univ.filter fun y => Smallest₁ d l y ∧ wt y = N).card ≤ a) (more : 1 ≤ s → (over d l s N).card ≤ c) :
+    (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ ∑ t, wt (x t) = N ∧ span x = s).card ≤ if s = 0 then R * a else (R - s) * c := by
+  split
+  · rename_i s0
+    -- one round
+    have cover : (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ ∑ t, wt (x t) = N ∧ span x = s) ⊆
+        ((univ : Finset (Fin R)) ×ˢ univ.filter fun y => Smallest₁ d l y ∧ wt y = N).image fun p => Pi.single p.1 p.2 := by
+      intro x hx
+      obtain ⟨-, h, hN, hs⟩ := mem_filter.1 hx
+      obtain ⟨a, b, le, ha, hb, out, e⟩ := ends (x := x) fun z => h.unseen.logical (by rw [z, map_zero])
+      have same : a = b := le_antisymm le (by show b.val ≤ a.val; omega)
       have only : x = Pi.single a (x a) := by
         funext t
         by_cases ht : t = a
@@ -226,7 +231,7 @@ theorem count_rounds {μ N a : ℕ} {c : ℕ → ℕ} (one : (univ.filter fun y 
       rw [sums] at unseen
       have reads : ∀ (y : Bits n) (t : ℕ), upto (Pi.single a y : Fin R → Bits n) t = if a.val ≤ t then y else 0 := fun y t => by
         rw [upto, sum_eq_single a (fun s _ hs => by rw [Pi.single_eq_of_ne hs, ite_self]) fun no => absurd (mem_univ a) no, Pi.single_eq_same]
-      refine mem_union_left _ (mem_image.2 ⟨(a, x a), mem_product.2 ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, ⟨unseen, fun y' part hy' => ?_⟩, ?_⟩⟩, only.symm⟩)
+      refine mem_image.2 ⟨(a, x a), mem_product.2 ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, ⟨unseen, fun y' part hy' => ?_⟩, ?_⟩⟩, only.symm⟩
       · have := h.least (Pi.single a y') ⟨fun t => ?_, fun t => ?_⟩ (by simpa using hy')
         · have := congrFun this a
           rwa [Pi.single_eq_same] at this
@@ -237,31 +242,29 @@ theorem count_rounds {μ N a : ℕ} {c : ℕ → ℕ} (one : (univ.filter fun y 
           split
           · rw [hy'.closed]; exact .none
           · rw [map_zero]; exact .none
-      · rw [← hs, same, Nat.sub_self, Nat.mul_zero, Nat.add_zero, ← same,
-          sum_eq_single a (fun t _ ht => by rw [only, Pi.single_eq_of_ne ht, wt_zero]) fun no => absurd (mem_univ a) no]
-    · -- over `b - a` steps
-      have lt : a.val < b.val := less
+      · rw [← hN, sum_eq_single a (fun t _ ht => by rw [only, Pi.single_eq_of_ne ht, wt_zero]) fun no => absurd (mem_univ a) no]
+    refine (card_le_card cover).trans (card_image_le.trans ?_)
+    rw [card_product, card_univ, Fintype.card_fin]; exact Nat.mul_le_mul_left _ one
+  · rename_i s0
+    have cover : (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ ∑ t, wt (x t) = N ∧ span x = s) ⊆ (range (R - s)).biUnion fun t₀ => (over d l s N).image (placed R t₀ s) := by
+      intro x hx
+      obtain ⟨-, h, hN, hs⟩ := mem_filter.1 hx
+      obtain ⟨a, b, le, ha, hb, out, e⟩ := ends (x := x) fun z => h.unseen.logical (by rw [z, map_zero])
+      obtain rfl : s = b.val - a.val := by omega
       have hR := b.isLt
       have out' : ∀ t : Fin R, ¬ (a.val ≤ t.val ∧ t.val ≤ a.val + (b.val - a.val)) → x t = 0 := fun t no => out t fun ⟨h1, h2⟩ =>
         no ⟨h1, by have : t.val ≤ b.val := h2; omega⟩
-      refine mem_union_right _ (mem_biUnion.2 ⟨b.val - a.val, mem_filter.2 ⟨mem_Ico.2 ⟨by omega, by omega⟩, by omega⟩, mem_biUnion.2 ⟨a.val, mem_range.2 (by omega),
-        mem_image.2 ⟨fun i => x ⟨a.val + i.val, by omega⟩, ?_, ?_⟩⟩⟩)
+      refine mem_biUnion.2 ⟨a.val, mem_range.2 (by omega), mem_image.2 ⟨fun i => x ⟨a.val + i.val, by omega⟩, ?_, ?_⟩⟩
       · rw [over, mem_filter]
         refine ⟨mem_univ _, ?_, ?_⟩
         · rw [sum_window x a.val (b.val - a.val) (by omega) out']; exact h.unseen
-        · rw [sum_window (fun t => wt (x t)) a.val (b.val - a.val) (by omega) fun t no => by simp only [out' t no, wt_zero]]; omega
+        · rw [sum_window (fun t => wt (x t)) a.val (b.val - a.val) (by omega) fun t no => by simp only [out' t no, wt_zero]]; exact hN
       · funext t
         rw [placed]
         split
         · rename_i i; congr 1; exact Fin.ext (by show a.val + (t.val - a.val) = t.val; omega)
         · rename_i i; exact (out' t i).symm
-  refine (card_le_card cover).trans ((card_union_le _ _).trans (Nat.add_le_add ?_ ?_))
-  · refine card_image_le.trans ?_
-    rw [card_product, card_univ, Fintype.card_fin]; exact Nat.mul_le_mul_left _ one
-  · rw [← sum_filter]
-    refine card_biUnion_le.trans (sum_le_sum fun s hs => ?_)
-    obtain ⟨hs, h3⟩ := mem_filter.1 hs
-    refine (card_biUnion_le_card_mul _ _ (c s) fun t₀ _ => card_image_le.trans (more s (mem_Ico.1 hs).1 h3)).trans ?_
+    refine (card_le_card cover).trans ((card_biUnion_le_card_mul _ _ c fun t₀ _ => card_image_le.trans (more (by omega))).trans ?_)
     rw [card_range]
 
 /-! ## How many go over `s` steps -/
@@ -378,42 +381,21 @@ theorem count_parts {δ k : ℕ} {a e : ℕ → ℕ} (big : ∀ w, Piece d w →
 /-- All unseen sets of `k` errors of one round.  `a` counts those that are smallest, and `e` all pieces, by their sizes. -/
 def made (a e : List ℕ) (k : ℕ) : ℕ := a.getD k 0 + ((List.range (k + 1)).map fun i => a.getD i 0 * e.getD (k - i) 0).sum
 
-/-- So many smallest unseen sets of `R` rounds count as `N` errors. -/
-def allRounds (n R μ : ℕ) (a e : List ℕ) (N : ℕ) : ℕ := R * a.getD N 0 + ((List.range (R - 1)).map fun i =>
-  if μ * (i + 1) ≤ N then (R - (i + 1)) * ((List.range (N - μ * (i + 1) + 1)).map fun k => made a e k * ways n (i + 2) k (N - μ * (i + 1))).sum else 0).sum
+/-- So many smallest unseen sets of `R` rounds have `N` errors on qubits, with `s` steps from the first round with an error to the last one. -/
+def allRounds (n R : ℕ) (a e : List ℕ) (s N : ℕ) : ℕ :=
+  if s = 0 then R * a.getD N 0 else (R - s) * ((List.range (N + 1)).map fun k => made a e k * ways n (s + 1) k N).sum
 
 theorem sum_list (f : ℕ → ℕ) (k : ℕ) : ((List.range k).map f).sum = ∑ i ∈ range k, f i := by
   rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
 
 open Classical in
-theorem counted {μ N δ : ℕ} {a e : List ℕ} (big : ∀ w, Piece d w → δ ≤ wt w) (three : N < 3 * δ + μ) (few : ∀ i ≤ N, (univ.filter fun y => Smallest₁ d l y ∧ wt y = i).card ≤ a.getD i 0)
-    (few' : ∀ j ≤ N - μ, (univ.filter fun w => Piece d w ∧ wt w = j).card ≤ e.getD j 0) :
-    (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ atLeast μ x = N).card ≤ allRounds n R μ a e N := by
-  refine (count_rounds (c := fun s => ((List.range (N - μ * s + 1)).map fun k => made a e k * ways n (s + 1) k (N - μ * s)).sum) (few N le_rfl) fun s s1 sN => ?_).trans
-    (Nat.add_le_add_left (le_of_eq ?_) _)
-  · have le : μ ≤ μ * s := Nat.le_mul_of_pos_right _ s1
-    dsimp only; rw [sum_list]
-    refine count_over fun k hk => (count_parts (d := d) (l := l) big (by omega) (fun i hi => few i (by omega)) fun j hj => few' j (by omega)).trans (le_of_eq ?_)
+/-- **The smallest unseen sets of `R` rounds**, from what is known about one round. -/
+theorem counted {N s δ : ℕ} {a e : List ℕ} (big : ∀ w, Piece d w → δ ≤ wt w) (three : 1 ≤ s → N < 3 * δ) (few : ∀ i ≤ N, (univ.filter fun y => Smallest₁ d l y ∧ wt y = i).card ≤ a.getD i 0)
+    (few' : ∀ j ≤ N, (univ.filter fun w => Piece d w ∧ wt w = j).card ≤ e.getD j 0) :
+    (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ ∑ t, wt (x t) = N ∧ span x = s).card ≤ allRounds n R a e s N :=
+  count_steps (few N le_rfl) fun s1 => by
+    rw [sum_list]
+    refine count_over fun k hk => (count_parts (d := d) (l := l) big (by have := three s1; omega) (fun i hi => few i (by omega)) fun j hj => few' j (by omega)).trans (le_of_eq ?_)
     rw [made, sum_list, Nat.sum_antidiagonal_eq_sum_range_succ fun i j => a.getD i 0 * e.getD j 0]
-  · rw [sum_Ico_eq_sum_range, sum_list]
-    exact sum_congr rfl fun s _ => by rw [Nat.add_comm 1 s]
-
-open Classical in
-/-- **The sum over all smallest unseen sets of `R` rounds with at most `W` errors**, from what is known about one round.  `g` is how much a set of this size counts, and
-it does not grow. -/
-theorem sum_rounds {μ W δ : ℕ} {a e : List ℕ} {g : ℕ → ℝ} (pos : ∀ N, 0 ≤ g N) (down : Antitone g) (hμ : ∀ y, d y = 0 ∨ μ ≤ wt (d y)) (big : ∀ w, Piece d w → δ ≤ wt w)
-    (three : W < 3 * δ + μ) (few : ∀ i ≤ W, (univ.filter fun y => Smallest₁ d l y ∧ wt y = i).card ≤ a.getD i 0)
-    (few' : ∀ j ≤ W - μ, (univ.filter fun w => Piece d w ∧ wt w = j).card ≤ e.getD j 0) :
-    ∑ x ∈ univ.filter (fun x : Fin R → Bits n => Smallest d l x ∧ cost d x ≤ W), g (cost d x) ≤ ∑ N ∈ range (W + 1), allRounds n R μ a e N * g N := by
-  have low : ∀ x ∈ univ.filter (fun x : Fin R → Bits n => Smallest d l x ∧ cost d x ≤ W), atLeast μ x ≤ cost d x := fun x hx => (mem_filter.1 hx).2.1.cost_ge hμ
-  calc _ ≤ ∑ x ∈ univ.filter (fun x : Fin R → Bits n => Smallest d l x ∧ cost d x ≤ W), g (atLeast μ x) := sum_le_sum fun x hx => down (low x hx)
-    _ = ∑ N ∈ range (W + 1), ∑ x ∈ (univ.filter fun x : Fin R → Bits n => Smallest d l x ∧ cost d x ≤ W).filter (atLeast μ · = N), g (atLeast μ x) :=
-      (sum_fiberwise_of_maps_to (fun x hx => mem_range.2 (Nat.lt_succ_of_le ((low x hx).trans (mem_filter.1 hx).2.2))) _).symm
-    _ ≤ _ := sum_le_sum fun N hN => by
-      have hN := Nat.lt_succ_iff.1 (mem_range.1 hN)
-      rw [sum_congr rfl fun x hx => by rw [(mem_filter.1 hx).2], sum_const, nsmul_eq_mul]
-      refine mul_le_mul_of_nonneg_right (Nat.cast_le.2 ((card_le_card fun x hx => ?_).trans (counted big (by omega) (fun i hi => few i (by omega)) fun j hj => few' j (by omega)))) (pos N)
-      obtain ⟨h1, h2⟩ := mem_filter.1 hx
-      exact mem_filter.2 ⟨mem_univ x, (mem_filter.1 h1).2.1, h2⟩
 end
 end LogicalQ.Layers

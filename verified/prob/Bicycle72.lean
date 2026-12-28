@@ -1547,22 +1547,22 @@ def fact14 : FewestFact := (.low rate1)
   "c = ⊥ if the decoder has no answer, and then E happens",
   "z ranges over all sets of errors with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8",
   "A(z) ≔ |T ∩ z| ≥ |z|/2 ∧ c = L(T ⊕ z)",
-  "Y ranges over groups of errors T with |T| = 3, one ∂T, and another L(T) for each T ∈ Y"]
+  "F ranges over families of errors T with |T| = 3, one ∂T, and another L(T) for each T ∈ F"]
 #guard [fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9, fact10, fact11, fact12, fact13, fact14].map (·.text assertion found unseen) = [
   "{ q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, Z̄[0](q) = (−1)^L(T)[0], Z̄[1](q) = (−1)^L(T)[1], Z̄[2](q) = (−1)^L(T)[2], Z̄[3](q) = (−1)^L(T)[3], Z̄[4](q) = (−1)^L(T)[4], Z̄[5](q) = (−1)^L(T)[5], Z̄[6](q) = (−1)^L(T)[6], Z̄[7](q) = (−1)^L(T)[7], Z̄[8](q) = (−1)^L(T)[8], Z̄[9](q) = (−1)^L(T)[9], Z̄[10](q) = (−1)^L(T)[10], Z̄[11](q) = (−1)^L(T)[11] }",
   "{ any s } Fewest { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }",
   "∀ T, |T| ≤ 4: { s = ∂T } Fewest { c ≠ ⊥ }",
   "each z with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8 is one of 84 sets of 6 errors or of 990 sets of 8 errors",
-  "each half of a z with |z| = 6 is in one of 648 groups Y; Σ |Y| = 1392, Σ (|Y| − 1) = 744",
-  "ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
-  "for every decoder, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
-  "for every decoder, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
-  "for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
+  "each half of a z with |z| = 6 is in one of 648 families F; Σ |F| = 1392, Σ (|F| − 1) = 744",
+  "ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
+  "for every decoder that reads d, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
+  "for every decoder that reads d, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
+  "for every decoder that reads d: ℙ[ (∃ z, A(z)) ∧ ¬∃ F, T ∈ F ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
   "∀ T, |T| ≤ 4: { s = ∂T } Fewest { ¬E ∨ ∃ z, A(z) }",
   "ℙ[ |T| > 4 ] ≤ C(72, 5)·p⁵ = 13991544·p⁵",
   "ℙ[ E ∧ ¬∃ z, A(z) ] ≤ ℙ[ |T| > 4 ] ≤ 13991544·p⁵",
   "ℙ[E] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵",
-  "for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"]
+  "for every decoder that reads d: ℙ[E] ≥ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"]
 
 /-- 1  { q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, Z̄[0](q) = (−1)^L(T)[0], Z̄[1](q) = (−1)^L(T)[1], Z̄[2](q) = (−1)^L(T)[2], Z̄[3](q) = (−1)^L(T)[3], Z̄[4](q) = (−1)^L(T)[4], Z̄[5](q) = (−1)^L(T)[5], Z̄[6](q) = (−1)^L(T)[6], Z̄[7](q) = (−1)^L(T)[7], Z̄[8](q) = (−1)^L(T)[8], Z̄[9](q) = (−1)^L(T)[9], Z̄[10](q) = (−1)^L(T)[10], Z̄[11](q) = (−1)^L(T)[11] } -/
 theorem line1 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact1.Holds assertion found unseen V :=
@@ -1580,32 +1580,32 @@ theorem line3 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 
 theorem line4 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact4.Holds assertion found unseen V :=
     H_search small
 
-/-- 5  each half of a z with |z| = 6 is in one of 648 groups Y; Σ |Y| = 1392, Σ (|Y| − 1) = 744 -/
+/-- 5  each half of a z with |z| = 6 is in one of 648 families F; Σ |F| = 1392, Σ (|F| − 1) = 744 -/
 theorem line5 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact5.Holds assertion found unseen V :=
     H_halves (F := flips) rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-/-- 6  ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹ -/
+/-- 6  ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹ -/
 theorem line6 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact6.Holds assertion found unseen V :=
     H_groups_alike fitting (by decide +kernel) (by decide) (by rw [rate_is]; exact h0) (by rw [rate_is]; linarith) (line1 V h0 h1) (line2 V h0 h1) (line3 V h0 h1) (line4 V h0 h1) (line5 V h0 h1) (by
       have c : unseen.lost = 744 := by decide +kernel
       show ((unseen.lost : ℕ) : ℝ) * (found.rate V ^ 3 * (1 - found.rate V) ^ 69) = rate1.at V
       rw [c, rate_is, ← mul_assoc]; unfold rate1; values)
 
-/-- 7  for every decoder, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴ -/
+/-- 7  for every decoder that reads d, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴ -/
 theorem line7 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact7.Holds assertion found unseen V :=
     H_ties_outside fitting (by rw [rate_is]; exact h0) (by rw [rate_is]; linarith) (line4 V h0 h1) (line5 V h0 h1) (by
       have c : (675 : ℝ) = (Nat.choose 5 3 : ℕ) * ((72 - 6 : ℕ) : ℝ) + (Nat.choose 6 4 : ℕ) := by norm_num [Nat.choose]
       show ((Nat.choose 5 3 : ℕ) * ((72 - 6 : ℕ) : ℝ) + (Nat.choose 6 4 : ℕ)) * found.rate V ^ 4 = rate2.at V
       rw [← c, rate_is]; unfold rate2; values)
 
-/-- 8  for every decoder, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴ -/
+/-- 8  for every decoder that reads d, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴ -/
 theorem line8 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact8.Holds assertion found unseen V :=
     H_ties fitting (by rw [rate_is]; exact h0) (by rw [rate_is]; linarith) (line4 V h0 h1) (by
       have c : Nat.choose 7 4 = 35 := by decide +kernel
       show ((Nat.choose 7 4 : ℕ) : ℝ) * found.rate V ^ 4 = rate3.at V
       rw [c, rate_is]; unfold rate3; values)
 
-/-- 9  for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴ -/
+/-- 9  for every decoder that reads d: ℙ[ (∃ z, A(z)) ∧ ¬∃ F, T ∈ F ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴ -/
 theorem line9 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact9.Holds assertion found unseen V :=
     H_union_others (line4 V h0 h1) (line7 V h0 h1) (line8 V h0 h1) (by
       show ((84 : ℕ) : ℝ) * rate2.at V + ((990 : ℕ) : ℝ) * rate3.at V = rate4.at V
@@ -1630,7 +1630,7 @@ theorem line12 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 /
 theorem line13 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact13.Holds assertion found unseen V :=
     H_union_first (line6 V h0 h1) (line9 V h0 h1) (line12 V h0 h1) (by unfold rate1 rate4 rate5 rate6; values; rw [add_assoc])
 
-/-- 14  for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹ -/
+/-- 14  for every decoder that reads d: ℙ[E] ≥ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹ -/
 theorem line14 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact14.Holds assertion found unseen V :=
     H_twins_alike fitting (by decide +kernel) (by rw [rate_is]; exact h0) (by rw [rate_is]; linarith) (line1 V h0 h1) (line5 V h0 h1) (by
       have c : unseen.lost = 744 := by decide +kernel

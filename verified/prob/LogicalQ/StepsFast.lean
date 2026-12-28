@@ -149,8 +149,142 @@ theorem Asked.each_other (h : A.each = true) {T S : Happened} (e : T.logical A.b
     · exact .inr ⟨k, hk, by show (_ ^^ c.testBit k) = true; rw [← t]; simpa using ne.symm⟩
     · exact .inl ⟨k, hk, by simpa using t⟩
 end
+/-! ## Inputs with signs: `Z̄[i](q) = (−1)^x[i]`
+
+Each sign that is known, each result without errors, and each comparison of the event is an XOR of bits of `x` and a constant.  So the kernel computes with these sums, one time for
+all `x`, and not with the `2^k` values of `x`.  What the errors flip does not depend on `x`. -/
+
+/-- `s ⊕ x[i] ⊕ x[j] ⊕ …`, where the numbers `i`, `j`, … are the ones of `mask` -/
+structure SignSum where
+  mask : ℕ
+  s : Bool
+deriving DecidableEq
+def SignSum.at (k : ℕ) (x : List Bool) (a : SignSum) : Bool := (onesOf a.mask k).foldr (fun i b => x.getD i false ^^ b) a.s
+def SignSum.xor (a b : SignSum) : SignSum := ⟨a.mask ^^^ b.mask, a.s ^^ b.s⟩
+
+theorem foldr_ones (f : ℕ → Bool) (p : ℕ → Bool) (s : Bool) : ∀ l : List ℕ, (l.filter p).foldr (fun i b => f i ^^ b) s = (s ^^ l.foldr (fun i b => (p i && f i) ^^ b) false)
+  | [] => by simp
+  | i :: l => by
+    rw [List.filter_cons]
+    cases h : p i
+    · simp [foldr_ones f p s l, h]
+    · simp only [if_true, List.foldr_cons, foldr_ones f p s l, h, Bool.true_and]
+      cases f i <;> simp
+
+theorem SignSum.at_eq (k : ℕ) (x : List Bool) (a : SignSum) : a.at k x = (a.s ^^ (List.range k).foldr (fun i b => (a.mask.testBit i && x.getD i false) ^^ b) false) := by
+  rw [SignSum.at, onesOf_eq, foldr_ones]
+
+theorem SignSum.at_xor {k : ℕ} {x : List Bool} (a b : SignSum) : (a.xor b).at k x = (a.at k x ^^ b.at k x) := by
+  have four : ∀ a b c u v : Bool, (((a ^^ b) && c) ^^ (u ^^ v)) = (((a && c) ^^ u) ^^ ((b && c) ^^ v)) := by decide
+  have all : ∀ l : List ℕ, l.foldr (fun i c => ((a.mask ^^^ b.mask).testBit i && x.getD i false) ^^ c) false =
+      (l.foldr (fun i c => (a.mask.testBit i && x.getD i false) ^^ c) false ^^ l.foldr (fun i c => (b.mask.testBit i && x.getD i false) ^^ c) false) := fun l => by
+    induction l with
+    | nil => rfl
+    | cons i l ih =>
+      rw [List.foldr_cons, List.foldr_cons, List.foldr_cons, ih, Nat.testBit_xor]
+      exact four _ _ _ _ _
+  simp only [SignSum.at_eq, SignSum.xor, all]
+  cases a.s <;> cases b.s <;> simp
+
+@[simp] theorem SignSum.at_const {k : ℕ} {x : List Bool} (s : Bool) : (⟨0, s⟩ : SignSum).at k x = s := by
+  rw [SignSum.at_eq]
+  have : ∀ l : List ℕ, l.foldr (fun i c => ((0 : ℕ).testBit i && x.getD i false) ^^ c) false = false := fun l => by induction l <;> simp_all
+  rw [this]; simp
+
+/-- What is known at the beginning, for all `x` -/
+abbrev SignSums := List (Product × SignSum)
+def SignSums.at (k : ℕ) (x : List Bool) (start : SignSums) : Start := start.map fun l => (l.1, l.2.at k x)
+
+theorem SignSums.look {k : ℕ} {x : List Bool} {P : Product} : ∀ start : SignSums, (start.at k x).lookup P = (start.lookup P).map (·.at k x)
+  | [] => rfl
+  | (Q, a) :: l => by
+    have ih := SignSums.look (k := k) (x := x) (P := P) l
+    simp only [SignSums.at, List.map_cons, List.lookup_cons] at ih ⊢
+    split <;> simp_all
+
+/-- `keeps`, for all `x` -/
+def keepsAll (start : SignSums) : List Op → Option (List SignSum)
+  | [] => some []
+  | .measure neg P :: c => (start.lookup P).bind fun v => (keepsAll start c).map (⟨v.mask, v.s ^^ neg⟩ :: ·)
+  | _ => none
+
+theorem keeps_at {k : ℕ} {x : List Bool} {start : SignSums} : ∀ {c : List Op} {v : List SignSum}, keepsAll start c = some v → keeps (start.at k x) c = some (v.map (·.at k x)) := by
+  intro c
+  induction c with
+  | nil => intro v h; simp only [keepsAll, Option.some.injEq] at h; subst h; rfl
+  | cons op c ih =>
+    intro v h
+    cases op with
+    | measure neg P =>
+      simp only [keepsAll, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨a, ha, w, hw, rfl⟩ := h
+      have one : (⟨a.mask, a.s ^^ neg⟩ : SignSum).at k x = (a.at k x ^^ neg) := by
+        have := SignSum.at_xor (k := k) (x := x) a ⟨0, neg⟩
+        rwa [SignSum.at_const, SignSum.xor, Nat.xor_zero] at this
+      simp only [keeps, SignSums.look, ha, Option.map_some, Option.bind_some, ih hw, List.map_cons, one]
+    | _ => simp [keepsAll] at h
+
+def xorAll (l : List ℕ) (r : ℕ → SignSum) : SignSum := l.foldr (fun i a => (r i).xor a) ⟨0, false⟩
+theorem xorAll_at {k : ℕ} {x : List Bool} (l : List ℕ) (r : ℕ → SignSum) : (xorAll l r).at k x = xorOf l fun i => (r i).at k x := by
+  induction l with
+  | nil => exact SignSum.at_const _
+  | cons i l ih => rw [xorAll, List.foldr_cons, SignSum.at_xor]; exact congrArg _ ih
+
+/-- The check `Asked.settled`, for all `x` at the same time: the two sides of a comparison are the same sum. -/
+def Asked.settledAll (A : Asked) (start : SignSums) (c : List Step) (Ps : List Product) : Bool :=
+  match keepsAll start (allOps c ++ Ps.map (Op.measure false)) with
+  | none => false
+  | some v =>
+    let base := (after ((start.map fun _ => (.pad false : Op)) ++ allOps c)).recs
+    let r := fun i => (start.map (·.2) ++ v).getD i ⟨0, false⟩
+    A.fits base Ps.length && A.bits.all (fun l => decide (xorAll l r = ⟨0, false⟩)) && A.parts.all fun u => decide (xorAll u.operators (fun i => r (base + i)) = xorAll u.results r)
+
+theorem after_signs (start : SignSums) (x : List Bool) (k : ℕ) (p : Pos) : after ((start.at k x).map fun l => (.pad l.2 : Op)) p = after (start.map fun _ => (.pad false : Op)) p := by
+  rw [(pads_branches 0 (start.at k x) p {recs := fun _ => false, out := fun _ => false, state := fun _ => 0}).2]
+  have := (pads_branches 0 (start.map fun l => (l.1, false)) p {recs := fun _ => false, out := fun _ => false, state := fun _ => 0}).2
+  rw [List.map_map] at this
+  exact (by simp [SignSums.at] : _ = _).trans this.symm
+
+theorem Asked.settledAll_right {A : Asked} {start : SignSums} {c : List Step} {Ps : List Product} (h : A.settledAll start c Ps = true) (k : ℕ) (x : List Bool) :
+    A.settled (start.at k x) c Ps = true := by
+  unfold Asked.settledAll at h
+  split at h
+  · cases h
+  rename_i v hv
+  have at' : ∀ i, (((start.at k x).map (·.2)) ++ v.map (·.at k x)).getD i false = ((start.map (·.2) ++ v).getD i ⟨0, false⟩).at k x := fun i => by
+    rw [show ((start.at k x).map (·.2)) ++ v.map (·.at k x) = (start.map (·.2) ++ v).map (·.at k x) by simp [SignSums.at]]
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases (start.map (·.2) ++ v)[i]? <;> simp
+  have base : (after (((start.at k x).map fun l => (.pad l.2 : Op)) ++ allOps c)).recs = (after ((start.map fun _ => (.pad false : Op)) ++ allOps c)).recs := by
+    rw [after_append, after_append, after_signs]
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨h0, h1⟩, h2⟩ := h
+  simp only [Asked.settled, keeps_at hv, base, at', Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true']
+  refine ⟨⟨h0, fun l hl => ?_⟩, fun u hu => ?_⟩
+  · rw [← xorAll_at, h1 l hl, SignSum.at_const]
+  · rw [← xorAll_at, ← xorAll_at, h2 u hu, Bool.xor_self]
+
+/-- What the errors flip does not depend on the signs at the beginning. -/
+theorem Asked.table_signs (A : Asked) (n : ℕ) (start : SignSums) (k : ℕ) (x y : List Bool) (given : List (List Op)) (circuit : List Noisy) (Ps : List Product) :
+    A.table n (start.at k x) given circuit Ps = A.table n (start.at k y) given circuit Ps := by
+  have size : ∀ x, (start.at k x).length = start.length := fun x => by simp [SignSums.at]
+  simp only [Asked.table, after_append, after_signs, size]
 end Noise
 open Noise
+
+/-- What is known at the beginning, for all `x` -/
+def Experiment.signs {n : ℕ} (e : Experiment n) : Option SignSums := (e.lines.mapM id).map fun l => l.map fun c => (c.operator, ⟨c.sum, c.sign⟩)
+theorem Experiment.start_signs {n : ℕ} (e : Experiment n) (x : List Bool) : e.start x = e.signs.map (·.at e.bits.length x) := by
+  rw [Experiment.start, Experiment.signs, Option.map_map]
+  congr 1
+  funext l
+  simp [SignSums.at, SignSum.at, Experiment.ones]
+
+/-- `x = 0` is one of them. -/
+theorem Experiment.start_zeros {n : ℕ} (e : Experiment n) (k : ℕ) : e.start (List.replicate k false) = e.start [] := by
+  have zero : ∀ i, (List.replicate k false).getD i false = ([] : List Bool).getD i false := fun i => by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_replicate]; split <;> rfl
+  simp only [Experiment.start, zero]
 
 /-! ## `Found.checked`, on numbers, in three parts
 
@@ -161,29 +295,35 @@ variable {n : ℕ} (f : Found) (e : Experiment n)
 
 /-- The circuit is the program, and the event is about these operators. -/
 def same : Bool := e.same f.given && decide (e.asked = some (f.asked, f.operators))
-/-- Without errors nothing is flipped. -/
-def quiet : Bool := (vectors e.bits.length).all fun x => match e.start x, steps f.given (clean (unroll e.circuit)) with
-  | some start, some c => f.asked.settled start c f.operators
+/-- Without errors nothing is flipped, whatever `x` is. -/
+def quiet : Bool := match e.signs, steps f.given (clean (unroll e.circuit)) with
+  | some start, some c => f.asked.settledAll start c f.operators
   | _, _ => false
-/-- The errors flip what the table says. -/
-def table : Bool := (vectors e.bits.length).all fun x => 
-  match (e.start x).bind fun start => f.asked.quick (n + e.apart.length) start f.given (unroll e.circuit) f.operators with
-  | some T => placesOf T (f.asked.bits.length + f.asked.parts.length) [(f.parameter, 1, 1, 1)] f.parts f.errors f.most.1 f.most.2 f.places
+/-- The errors flip what the table says.  This is the same for all `x`. -/
+def table : Bool := match (e.start []).bind fun start => f.asked.quick (n + e.apart.length) start f.given (unroll e.circuit) f.operators with
+  | some T => f.placed T
   | none => false
 
 variable {f e}
-theorem checked_of (same : f.same e = true) (quiet : f.quiet e = true) (table : f.table e = true) : f.checked e = true := by
-  simp only [Found.same, Found.quiet, Found.table, checked, Bool.and_eq_true, List.all_eq_true] at same quiet table ⊢
+theorem checked_of_table {T : List Fault} {s : Start} (same : f.same e = true) (quiet : f.quiet e = true) (start : e.start [] = some s)
+    (table : f.asked.table (n + e.apart.length) s f.given (unroll e.circuit) f.operators = some T) (placed : f.placed T = true) : f.checked e = true := by
+  simp only [Found.same, checked, Bool.and_eq_true, List.all_eq_true] at same ⊢
   refine ⟨same, fun x hx => ?_⟩
-  have h := quiet x hx
-  have g := table x hx
-  split at h
-  · rename_i start c h1 h2
-    simp only [h1, h2, Bool.and_eq_true, Option.bind_some] at g ⊢
-    refine ⟨h, ?_⟩
-    split at g
-    · rename_i T h3; rw [Asked.quick_right h3]; exact g
-    · cases g
-  · cases h
+  unfold Found.quiet at quiet
+  split at quiet
+  · rename_i signs c h1 h2
+    rw [e.start_signs, h1, Option.map_some, Option.some.injEq] at start
+    subst start
+    simp only [e.start_signs, h1, h2, Option.map_some, Asked.table_signs _ _ _ _ x [], table, Bool.and_eq_true]
+    exact ⟨Asked.settledAll_right quiet _ _, placed⟩
+  · cases quiet
+
+theorem checked_of (same : f.same e = true) (quiet : f.quiet e = true) (table : f.table e = true) : f.checked e = true := by
+  unfold Found.table at table
+  split at table
+  · rename_i T h
+    obtain ⟨s, h1, h2⟩ := Option.bind_eq_some_iff.1 h
+    exact checked_of_table same quiet h1 (Asked.quick_right h2) table
+  · cases table
 end Found
 end LogicalQ
