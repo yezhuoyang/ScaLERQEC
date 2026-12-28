@@ -160,4 +160,11 @@ import LerProof.EveryDistance
 import LerProof.EveryMatching
 import LerProof.EveryGap
 import LerProof.EverySteps
+import LerProof.EveryMemory
+import LerProof.EveryPass
+import LerProof.EveryFlips
+import LerProof.EveryResults
+import LerProof.EveryLoads
+import LerProof.EveryWeights
+import LerProof.EveryCircuit
 import LerProof.EveryStrip
