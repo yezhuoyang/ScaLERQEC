@@ -8,10 +8,11 @@ repos:
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml
+      # the records of proofs hold a fingerprint of every Lean file: no tool may change one
       - id: end-of-file-fixer
-        exclude: ^stimprograms/|\.(svg|json|ipynb)$
+        exclude: ^stimprograms/|^src/scalerqec/certify/lean/|\.(svg|json|ipynb)$
       - id: trailing-whitespace
-        exclude: ^stimprograms/|\.(svg|json|ipynb)$
+        exclude: ^stimprograms/|^src/scalerqec/certify/lean/|\.(svg|json|ipynb)$
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.8
     hooks:

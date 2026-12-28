@@ -1,0 +1,480 @@
+"""What a theorem is about, as numbers: the values at the beginning, what the decoder gets, what the event compares, and what each
+error flips. From this, a derivation is searched, and the exact probability is found by a look at every case.
+
+Nobody has to trust this file. Lean computes the same numbers again, and refuses a proof if one of them differs.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from fractions import Fraction
+from functools import cached_property, reduce
+from itertools import product
+
+import numpy as np
+import stim
+
+from ..language.expressions import Apply, Binary, Expression, Index, Name, Number, Unary
+from ..language.shown import listed, many
+from ..language.source import LanguageError
+from ..logicalq import Noise
+from ..logicalq import Program as Specified
+from ..logicalq._algebra import Sum, Word, bits
+from ..logicalq._meaning import (
+    Bits,
+    Block,
+    Meaning,
+    Measure,
+    Qubits,
+    Tick,
+    Value,
+    bit,
+    commands,
+    pauli,
+    placed,
+)
+from ..logicalq._noise_on import Line, NoisyCircuit
+from ..logicalq._noise_outcomes import Fault, Outcomes
+from .assertion import Assertion, comparisons
+from .ends import Places, places
+
+CASES = 200_000
+"""So many cases are looked at one by one."""
+
+
+class NoRule(ValueError):
+    """Something that the text can say, but for which there is no rule yet."""
+
+
+@dataclass(frozen=True)
+class Compared:
+    """``A = B``, as the value of one operator: ``word = (−1)^sum``, or ``−(−1)^sum`` with a `sign`. `sum` has the numbers of the
+    bits as a number.
+    """
+
+    word: Word
+    sum: int
+    sign: bool
+
+
+@dataclass(frozen=True)
+class Part:
+    """A comparison in the event, by the numbers of its operator, of the results and of the bits of the answer."""
+
+    operators: tuple[int, ...]
+    results: tuple[int, ...]
+    answer: tuple[int, ...]
+
+
+class _Flips(Outcomes):
+    """What each error flips. Whether a circuit without noise has these outputs is no question here."""
+
+    @staticmethod
+    def _lines(lines: list[Line]) -> Iterator[tuple[Line, list[str]]]:
+        for line in lines:
+            yield line, []
+
+
+def parts_of(e: object) -> Iterator[object]:
+    """An expression and all expressions in it, but not the name in ``c[0]``."""
+    yield e
+    inside = e.parts if isinstance(e, Binary) else (e.of,) if isinstance(e, Unary) else ()
+    for part in e.arguments if isinstance(e, Apply) else inside:
+        yield from parts_of(part)
+
+
+def short(comma: str, names: list[str]) -> str:
+    """``a, b, c``, and ``a, …, e`` if there are more than three."""
+    return comma.join(names if len(names) <= 3 else [names[0], "…", names[-1]])
+
+
+def letters(word: Word) -> list[tuple[int, str]]:
+    """The qubits of an operator, each with its letter."""
+    return [(q, word.letter(q)) for q in bits(word.qubits)]
+
+
+def minus(word: Word) -> bool:
+    """Whether it is -1 times its letters.
+
+    Raises:
+        NoRule: If it is i times them. Then two operators do not commute.
+    """
+    turns = (word.a - (word.x & word.z).bit_count()) % 4
+    if turns % 2:
+        raise NoRule(
+            "it compares two operators that do not commute, so they have no values together"
+        )
+    return turns == 2
+
+
+class Experiment:
+    """A program with noise and a decoder, and an assertion about them.
+
+    Raises:
+        LanguageError: If a name in the text is not there, or is something else.
+        NoRule: If there is no rule for something in it.
+    """
+
+    def __init__(self, tree: Assertion, program: Specified, noise: Noise) -> None:
+        self.tree, self.program, self.noise = tree, program, noise
+        self.made: Meaning = program.cases[0]
+        self.qubits = len(self.made.qubits)
+        self._names()
+        self._circuit()
+        self.known = [self.compared(e, self.before) for e in tree.known]
+        self._start()
+        self._parts()
+
+    # Names
+
+    def _names(self) -> None:
+        tree, made = self.tree, self.made
+        goes_in = {n: v for n, v in made.inputs.items() if isinstance(v, (Qubits, Bits))}
+        head = str(tree.program.head)
+        named = [str(a) for a in tree.program.arguments]
+        for what, has, names in (
+            ("takes", [*goes_in], named),
+            ("returns", [*made.outputs], tree.results),
+        ):
+            if len(has) != len(names):
+                raise LanguageError(
+                    f"{head} {what} {listed(has)}, and here {'is' if len(names) == 1 else 'are'} {many(len(names), 'name')}",
+                    tree.program.place,
+                )
+        goes_in = dict(zip(named, goes_in.values()))
+        self.outputs: dict[str, Value] = dict(zip(tree.results, made.outputs.values()))
+        types = {n: typed for typed in tree.inputs for n in typed.names}
+        for name, value in goes_in.items():
+            if name not in types:
+                raise LanguageError(f"{{ … }} has to say what {name} is", tree.place)
+            if isinstance(value, Bits) or isinstance(value, Block) and value.signs:
+                raise NoRule(f"{name} brings bits into the program")
+            kind = value.code.name if isinstance(value, Block) else "𝒬"
+            if types[name].type.name != kind:
+                raise LanguageError(
+                    f"{name} is {kind} in the program, not {types[name].type}", types[name].place
+                )
+        self.apart = [n for typed in tree.inputs for n in typed.names if n not in goes_in]
+        for name in self.apart:
+            if str(types[name].type) != "𝒬":
+                raise LanguageError(
+                    f"{name} does not go into the program. A reference is one qubit, {name} : 𝒬",
+                    types[name].place,
+                )
+        rest = {name: Qubits((self.qubits + i,)) for i, name in enumerate(self.apart)}
+        self.size = sum(c.size for c in commands(made.own))
+        self.bits = tree.named("𝔹")
+        self.reads = [str(a) for a in tree.decoder.arguments]
+        got = self.outputs.get(self.reads[0]) if len(self.reads) == 1 else None
+        if not isinstance(got, Bits):
+            has = [n for n, v in self.outputs.items() if isinstance(v, Bits)]
+            why = f"the bits of {head} are {', '.join(has)}" if has else f"{head} returns no bits"
+            raise LanguageError(
+                f"{tree.decoder.head} gets the bits of one result: {why}", tree.decoder.place
+            )
+        self.detectors = got
+        self.answers = len([*comparisons(tree.whole)])
+        self._bits()
+
+        def known(first: int) -> dict[str, Value]:
+            return {name: Bits((Sum(1 << first + i),)) for i, name in enumerate(self.bits)}
+
+        first = self.size + len(self.bits)
+        answer = Bits(Sum(1 << first + i) for i in range(self.answers))
+        self.before: dict[str, Value] = {**goes_in, **rest, **known(0)}
+        self.after: dict[str, Value] = {
+            **self.outputs,
+            **rest,
+            **known(self.size),
+            tree.answer: answer,
+        }
+
+    def _bits(self) -> None:
+        """Whether the event uses each bit of the answer once, in their order.
+
+        Raises:
+            NoRule: If not.
+        """
+        c, found = self.tree.answer, []
+        for e in comparisons(self.tree.whole):
+            of = [
+                x for x in parts_of(e) if x == Name(c) or isinstance(x, Index) and x.of == Name(c)
+            ]
+            found.append([str(x) for x in of])
+        want = [f"{c}[{i}]" for i in range(self.answers)]
+        if found != [[x] for x in want] and found != [[c]]:
+            how = (
+                f"{c}, because there is one comparison"
+                if len(want) == 1
+                else f"{listed(want)}, one after the other"
+            )
+            raise NoRule(f"{c} has one bit for each comparison in the event: write {how}")
+
+    def _circuit(self) -> None:
+        made = self.made
+        steps = [c for c in commands(made.own) if not isinstance(c, Tick)]
+        if made.known or not all(isinstance(c, Measure) for c in steps):
+            raise NoRule(f"{self.program.title} does more than to measure operators")
+        self.measured = [c.word for c in steps if isinstance(c, Measure)]
+        data = [q for v in made.inputs.values() if isinstance(v, Qubits) for q in v]
+        rows = ["I_ERROR[round] " + " ".join(map(str, data))]
+        rows += ["MPP " + "*".join(f"{p}{q}" for q, p in letters(w)) for w in self.measured]
+        self.circuit = stim.Circuit("\n".join(rows))
+        names = [n for typed in self.noise.parameters for n in typed.names]
+        noise = self.tree.noise
+        given = [str(a) for a in noise.arguments] if isinstance(noise, Apply) else []
+        if given != names:
+            raise LanguageError(
+                f"write {self.noise.title}({', '.join(names)}): the parameters of a theorem have the names of those of the noise",
+                noise.place,
+            )
+        if len(names) != 1:
+            raise NoRule(f"{self.noise.title} has {len(names)} parameters")
+        self.parameter = names[0]
+
+    # What is known, and what is compared
+
+    def compared(self, e: Expression, names: Mapping[str, Value]) -> Compared:
+        """``A = B``, for operators or for bits."""
+        assert isinstance(e, Binary)
+        left, right = e.parts
+        if any(self._operator(p) for p in e.parts):
+            (a, s), (b, t) = pauli(left, names), pauli(right, names)
+            word = a * b
+            sign = minus(word)
+        else:
+            s, t = bit(left, names), bit(right, names)
+            word, sign = Word(), False
+        ones = [self.sum_in(c, e) for c in (s, t)]
+        return Compared(word, ones[0][0] ^ ones[1][0], sign ^ ones[0][1] ^ ones[1][1])
+
+    def _operator(self, e: Expression) -> bool:
+        """Whether it is an operator, and not a bit."""
+        if isinstance(e, Apply):
+            return True
+        if isinstance(e, Binary):
+            return e.sign in ("^", "·") or any(map(self._operator, e.parts))
+        return isinstance(e, Unary) and e.sign == "−"
+
+    @staticmethod
+    def sum_in(c: object, e: Expression) -> tuple[int, bool]:
+        """The bits in an XOR, and whether a 1 is added."""
+        from ..logicalq._algebra import Not
+
+        added = False
+        while isinstance(c, Not):
+            c, added = c.of, not added
+        if not isinstance(c, Sum):
+            raise NoRule(f"{e} uses ∧ or ∨ inside of a comparison: only ⊕ has a rule there")
+        return c.of, added
+
+    def _start(self) -> None:
+        """The values at the beginning: the checks of all blocks, and what the text says."""
+        blocks = [v for v in self.made.inputs.values() if isinstance(v, Block)]
+        checks = [Compared(placed(w, b), 0, False) for b in blocks for w in b.code.checks]
+        self.lines = [*(replace_sign(c) for c in checks), *self.known]
+        self.values: dict[int, int] = {}
+        for i in range(len(self.bits)):
+            found = next(
+                (k for k, c in enumerate(self.lines) if c.sum == 1 << i and not c.sign), None
+            )
+            if found is not None:
+                self.values[i] = found
+        starts = {(c.word.x, c.word.z) for c in self.lines}
+        for word in self.measured:
+            if (word.x, word.z) not in starts:
+                raise NoRule(
+                    f"{self.program.title} measures {self._shown(word)}, and nothing says what its value is at the beginning"
+                )
+
+    def _shown(self, word: Word) -> str:
+        return (
+            "".join(p for _, p in letters(word))
+            + f"({', '.join((*self.made.qubits, *self.apart)[q] for q, _ in letters(word))})"
+        )
+
+    def _parts(self) -> None:
+        """What the event compares."""
+        self.parts: list[Part] = []
+        self.operators: list[Word] = []
+        first, own = len(self.lines), (1 << self.size) - 1
+        self.asked = [
+            tuple(first + i for i in bits(self.sum_in(c, self.tree.decoder)[0]))
+            for c in self.detectors
+        ]
+        starts = {(c.word.x, c.word.z) for c in self.lines}
+        for e in comparisons(self.tree.whole):
+            of = self.compared(e, self.after)
+            if of.sign:
+                raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
+            if of.word.qubits and (of.word.x, of.word.z) not in starts:
+                raise NoRule(
+                    f"the event has {e}, and nothing says what the value of this operator is at the beginning"
+                )
+            inputs = [i for i in range(len(self.bits)) if of.sum >> self.size + i & 1]
+            if missing := next((self.bits[i] for i in inputs if i not in self.values), None):
+                raise NoRule(f"{missing} is the value of no operator at the beginning")
+            at = (len(self.operators),) if of.word.qubits else ()
+            if of.word.qubits:
+                self.operators.append(of.word)
+            results = (*(first + i for i in bits(of.sum & own)), *(self.values[i] for i in inputs))
+            self.parts.append(Part(at, results, tuple(bits(of.sum >> self.size + len(self.bits)))))
+        assert [p.answer for p in self.parts] == [(i,) for i in range(len(self.parts))]
+
+    # The errors
+
+    @cached_property
+    def noisy(self) -> NoisyCircuit:
+        """The circuit with the noise."""
+        return self.noise.on(self.circuit)
+
+    @cached_property
+    def errors(self) -> Places:
+        """What each error flips.
+
+        Raises:
+            NoRule: If the noise is not the same at every place.
+        """
+        rows = [*map(str, str(self.circuit).splitlines())]
+        first = len(self.lines)
+        count = len(self.measured)
+        rows += [
+            "DETECTOR " + " ".join(f"rec[{i - first - count}]" for i in ones) for ones in self.asked
+        ]
+        for k, part in enumerate(self.parts):
+            targets = [f"{p}{q}" for i in part.operators for q, p in letters(self.operators[i])]
+            targets += [f"rec[{i - first - count}]" for i in part.results if i >= first]
+            rows.append(f"OBSERVABLE_INCLUDE({k}) {' '.join(targets)}")
+        if self.noisy.why:
+            raise NoRule(self.noisy.why)
+        found = _Flips(self.noise.on(stim.Circuit("\n".join(rows))))
+        self._faults = found.rows
+        table = [[(v, rate.of, rate.parts) for v, rate in row.sets] for row in found.rows]
+        made = places(table, self.parameter, len(self.asked), len(self.parts))
+        if isinstance(made, str):
+            raise NoRule(made)
+        return made
+
+    def model(self, p: Fraction) -> stim.DetectorErrorModel:
+        """The errors for a decoder: each one flips detectors, and the comparisons of the event."""
+        chances: dict[int, float] = {}
+        for row in self.errors.flips:
+            for v in row:
+                one, old = float(p / self.errors.parts), chances.get(v, 0.0)
+                chances[v] = old * (1 - one) + one * (1 - old)
+        made, many = stim.DetectorErrorModel(), len(self.asked)
+        for v, chance in chances.items():
+            if v:
+                ends = [
+                    stim.target_relative_detector_id(i)
+                    if i < many
+                    else stim.target_logical_observable_id(i - many)
+                    for i in bits(v)
+                ]
+                made.append("error", chance, ends)
+        for i in range(many):
+            made.append("detector", [], [stim.target_relative_detector_id(i)])
+        return made
+
+    def happens(self, value: int, answer: int | None) -> bool:
+        """Whether the event happens, if the errors flip the comparisons `value`, and this is the answer."""
+        every = iter(
+            [answer is None or bool((value ^ answer) >> k & 1) for k in range(len(self.parts))]
+        )
+
+        def of(e: Expression) -> bool:
+            if isinstance(e, Unary):
+                return not of(e.of)
+            assert isinstance(e, Binary)
+            if e.sign in ("∧", "∨"):
+                parts = [*map(of, e.parts)]
+                return all(parts) if e.sign == "∧" else any(parts)
+            unequal = next(every)
+            return unequal if e.sign == "≠" else not unequal
+
+        return of(self.tree.whole)
+
+    def one(self, a: int, b: int) -> bool:
+        """Whether, for each answer, the event happens with the errors that flip `a`, or with those that flip `b`."""
+        answers = [None, *range(1 << len(self.parts))]
+        return all(self.happens(a, c) or self.happens(b, c) for c in answers)
+
+    @cached_property
+    def never(self) -> bool:
+        """Whether the event does not happen if the answer is what the errors flip."""
+        return not any(self.happens(a, a) for a in range(1 << len(self.parts)))
+
+    def cases(self) -> Iterator[tuple[tuple[int, ...], int]]:
+        """Each case: which error happens at each place, 0 for none, and what they flip together."""
+        rows = [(0, *row) for row in self.errors.flips]
+        for choice in product(*(range(len(row)) for row in rows)):
+            yield choice, reduce(lambda v, x: v ^ x[0][x[1]], zip(rows, choice), 0)
+
+    def names(self, choice: tuple[int, ...]) -> str:
+        """The errors of a case, such as ``X(q[0])·X(q[2])``."""
+        rows = zip(choice, self._faults, strict=True)
+        return "·".join(self._error(row, i - 1) for i, row in rows if i)
+
+    def _error(self, row: Fault, i: int) -> str:
+        qubits = [self.qubit(int(q)) for q in row.place.split()[1:]]
+        return f"{row.words[i]}({', '.join(qubits)})" if row.words else f"error {i} of {row.place}"
+
+    def qubit(self, q: int) -> str:
+        """The name of a qubit, such as ``q[0]``."""
+        for name, value in self.before.items():
+            if isinstance(value, Qubits) and q in value:
+                return name if len(value) == 1 else f"{name}[{value.index(q)}]"
+        raise LookupError(q)
+
+    @cached_property
+    def kinds(self) -> tuple[tuple[str, ...], tuple[int, ...]] | None:
+        """If at every place one of the same errors on one qubit can happen: these errors, and the qubits."""
+        assert self.errors.count == len(self._faults)
+        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
+        words = {row.words for row in self._faults}
+        if len(words) > 1 or () in words or any(len(p) > 1 for p in places):
+            return None
+        return words.pop(), tuple(q for (q,) in places)
+
+    @cached_property
+    def together(self) -> str:
+        """The errors at all places together, and the logical operator that this is: ``X(q[0])·X(q[1])·X(q[2]) = X̄(q)``."""
+        if self.kinds is None or len(self.kinds[0]) > 1:
+            return "the errors at all places"
+        (letter,), qubits = self.kinds
+        every = reduce(
+            Word.__mul__,
+            (
+                Word(int(letter == "Y"), (letter in "XY") << q, (letter in "YZ") << q)
+                for q in qubits
+            ),
+        )
+        same = ""
+        for name, value in self.before.items():
+            if isinstance(value, Block):
+                numbers = range(len(value.code.X))
+                heads = [
+                    Name(bar) if len(numbers) == 1 else Index(Name(bar), Number(i))
+                    for i in numbers
+                    for bar in ("X̄", "Ȳ", "Z̄")
+                ]
+                for operator in (Apply(head, (Name(name),)) for head in heads):
+                    word = every * pauli(operator, self.before)[0]
+                    if not same and not word.qubits and not minus(word):
+                        same = f" = {operator}"
+        return short("·", [f"{letter}({self.qubit(q)})" for q in qubits]) + same
+
+    def answered(self, decoder: object) -> list[int | None]:
+        """The answers of a decoder for all syndromes."""
+        many = len(self.asked)
+        rows = np.arange(1 << many, dtype="<u8")
+        packed = rows.view(np.uint8).reshape(-1, 8)[:, : (many + 7) // 8]
+        found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
+        numbers = [int.from_bytes(bytes(row), "little") for row in found]
+        return [None if no else x for x, no in zip(numbers, none, strict=True)]
+
+
+def replace_sign(c: Compared) -> Compared:
+    """A check of a code with its sign."""
+    return Compared(c.word, c.sum, minus(c.word))

@@ -588,6 +588,7 @@ theorem flip_wp (ok : T.Ok) (hr : t.room = T.size) (hf : t.var 17 = T.fired) (ce
     · exact cells.bit b hb
   · have := tot_one (m := T.n + 1) (i := a) (by omega) (f := fun a => t.mem (T.fired + a))
       (g := fun b => write t.mem (T.fired + a) (1 - t.mem (T.fired + a)) (T.fired + b)) fun j hj => (put j).trans (if_neg hj)
+    try dsimp only at this
     rw [put a, if_pos rfl, ← cells.count] at this
     simp only [write, if_true, Nat.reduceEqDiff, if_false]
     rw [Nat.mod_eq_of_lt (by omega), minus_eq (by omega) (by omega)]

@@ -373,7 +373,8 @@ theorem explained (h : N.Grown w O E c odd g F) (none : ∀ k ≤ N.n, odd k = 0
           have (v : Nat) (hv : v ≤ N.n) : decide (c v = x) = false := decide_eq_false fun q => r (q ▸ (h.root v hv).2)
           rw [this _ (N.one_le e he), this _ (N.two_le e he)]; simp
       rw [this, Bool.xor_false]
-    · rw [(ways_ok v (by omega)).2 x, Bool.and_xor_distrib_left, Bool.and_comm (decide (c v = x))]
+    · show _ = ((N.sees E v && decide (x = v)) ^^ (decide (c v = x) && N.sees E v))
+      rw [(ways_ok v (by omega)).2 x, Bool.and_xor_distrib_left, Bool.and_comm (decide (c v = x))]
       congr 3; exact propext eq_comm
 
 /-- **A correction inside of the forest is right**, if a set of edges without syndrome that flips an observable weighs more than twice as

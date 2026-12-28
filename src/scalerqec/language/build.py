@@ -66,12 +66,14 @@ class State:
 
 def kinds() -> dict[str, Kind]:
     """The libraries that this package can compile, by the names of the command."""
+    from ..certify.lean import RULES as rates
     from ..logicalq._lean import RULES as programs
     from ..specified import RULES as decoders
 
     return {
         "decoders": Kind(decoders, disk=90, minutes=8),
         "logicalq": Kind(programs, 2600, 20, "a part of mathlib (about 180 MB)"),
+        "rates": Kind(rates, disk=340, minutes=10),
     }
 
 

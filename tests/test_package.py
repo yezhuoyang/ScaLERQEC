@@ -23,6 +23,7 @@ ROOT = Path(__file__).parent.parent
 DOCUMENTS = [
     "README.md",
     "docs/automatic.md",
+    "docs/one_example.md",
     "docs/claims.md",
     "docs/rare_events.md",
     "docs/scurve.md",
@@ -48,6 +49,8 @@ DOCUMENTS = [
     "docs/toolbox.md",
     "docs/decoders.md",
     "docs/decoders_reference.md",
+    "docs/certify.md",
+    "docs/certify_reference.md",
 ]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 

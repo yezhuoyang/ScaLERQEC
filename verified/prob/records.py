@@ -26,8 +26,14 @@ from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
-NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
+PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/noise.md"]
+CLAIMS = ROOT / "docs/claims.md"
+THEOREM = "theorem("
+"""Of this page, only the blocks with a theorem: the others measure something."""
+NOTEBOOKS = [
+    ROOT / "tutorials/basics/00_one_example.ipynb",
+    ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),
@@ -52,13 +58,15 @@ NAMES = [
     ),
 ]
 """What people can use without Lean, as they write it in Python."""
-BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
+BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n?```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
-def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
-    """The Python blocks of a page, run one after the other, and what each of them prints."""
+def page(text: str, only: str = "") -> Iterator[tuple[re.Match[str], str]]:
+    """The Python blocks of a page that have these letters, run one after the other, and what each of them prints."""
     names: dict[str, Any] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
+        if only not in block[1]:
+            continue
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             run(block[1], "page", names)
         yield block, printed.getvalue()
@@ -68,7 +76,9 @@ def answers() -> dict[str, Answer | None]:
     """What Lean says about every text that the documentation and the library need."""
     ask, texts = Library.ask, {}
 
-    def later(self: Library, text: str, theorems: int, **_: Any) -> Answer:
+    def later(self: Library, text: str, theorems: int, **options: Any) -> Answer | None:
+        if self.name != RULES.name:  # a decoder of a theorem has a record of its own
+            return ask(self, text, theorems, **options)
         texts[text] = theorems
         return Answer(True)  # so that nothing else is tried in its place
 
@@ -102,6 +112,8 @@ def visit() -> None:
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
+    for _ in page(CLAIMS.read_text(encoding="utf-8"), THEOREM):
+        pass
 
 
 def code(path: Path) -> str:
@@ -115,9 +127,9 @@ def code(path: Path) -> str:
 
 def show() -> None:
     """Write into the pages what their programs print."""
-    for file in PAGES:
+    for file in [*PAGES, CLAIMS]:
         old, new, at = file.read_text(encoding="utf-8"), "", 0
-        for block, printed in page(old):
+        for block, printed in page(old, THEOREM if file == CLAIMS else ""):
             if block[2] is not None:
                 new += old[at : block.start(2)] + printed
                 at = block.end(2)

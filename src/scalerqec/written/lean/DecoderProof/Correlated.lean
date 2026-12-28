@@ -701,7 +701,7 @@ theorem both_wp {G : Graph} {n long s : Nat} {R : List Rule} {words₁ words₂ 
     wp twice (fun t => ∃ x₁ x₂, G.Best s x₁ ∧ (G.reweighted R x₁).Best s x₂ ∧ G.observables x₂ = t.var 15)
         (begin (both G n R long s words₁ words₂)) ∧ (both G n R long s words₁ words₂).length ≤ 1073741824 := by
   obtain ⟨b₁, b₂, T₁, T₂, ⟨st₁, st₂, ruled, m0, m1⟩, low₁, low₂, apart, size_eq, n_eq, hn, len, _⟩ := both_facts (s := s) h few₁ few₂
-  have w := twice_wp st₁ st₂ ruled m0 m1 low₁ low₂ apart size_eq n_eq (hn ▸ hs) (var := fun _ => 0) fun _ => by decide
+  have w := twice_wp st₁ st₂ ruled m0 m1 low₁ low₂ apart size_eq n_eq (hn ▸ hs) (var := fun _ => 0) fun _ => by show 0 < size; decide
   rw [← len] at w
   exact ⟨w, by rw [len]; exact Nat.le_of_lt st₂.loaded.ok.small⟩
 

@@ -145,9 +145,10 @@ from .library import (
 )
 
 if TYPE_CHECKING:
+    from ..claims import theorem
     from ..decoder_language import decoder, part
 
-_LATER = {"decoder": "decoder_language", "part": "decoder_language"}
+_LATER = {"decoder": "decoder_language", "part": "decoder_language", "theorem": "claims"}
 """Names of other layers, and the module of each: it is imported when somebody asks for the name."""
 
 
@@ -208,6 +209,7 @@ __all__ = [
     "program",
     "recorded",
     "rounds",
+    "theorem",
     "uniform",
 ]
 __all__ += _words.__all__
