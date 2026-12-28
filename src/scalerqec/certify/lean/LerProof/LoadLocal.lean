@@ -113,7 +113,10 @@ partial def Lines.next (L : Lines) : IO String := do
 
 abbrev Pull := ReaderT Lines IO
 
-def Pull.next : Pull String := do (← read).next
+/-- The next line that is no remark. -/
+partial def Pull.next : Pull String := do
+  let l ← (← read).next
+  if l.startsWith "#" then Pull.next else return l
 
 def Pull.line : Pull (List Nat) := return nums (← Pull.next)
 

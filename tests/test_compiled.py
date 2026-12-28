@@ -73,6 +73,6 @@ def test_the_table_for_an_upper_end(name, monkeypatch):
 
     def run():
         found = fewest.search(strip, prices, resolution=20, classes=3, groups=3)
-        return [found.bound, *fewest.levels(found), fewest.certificate_text(found)]
+        return [found.bound, *fewest.levels(found), fewest.certificate_text(found, listed=True)]
 
     same(run(), in_python(fewest, run, monkeypatch))

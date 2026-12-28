@@ -70,21 +70,6 @@ class Limits:
                     row[:size] = map(max, row, here)
         return out
 
-    def row(self, near: bool, far: bool, k: int, rise: int) -> int:
-        """The sums of a form in one number."""
-        return pack(self.reach.width, self.rows.get((near, far, k, rise), []))
-
-    def bar(self, level: int, k: int) -> int:
-        """The limits for all windows that stop on a level, as one number of :class:`Reach`."""
-        grid, reach = self.grid, self.reach
-        total = 0
-        for x in reach.starts:
-            if grid.level[x] <= level:
-                row = self.row(x == grid.near, level == grid.top, k, level - grid.level[x])
-                part = row & (1 << reach.width * reach.size[x]) - 1
-                total |= part << reach.width * reach.first[x]
-        return total
-
     def _level_entry(self, k: int, side: int, i: int) -> int:
         """The limit divided by the power of :attr:`ratio` for the levels, for all levels."""
         levels = range(self.grid.top + 1)

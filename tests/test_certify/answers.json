@@ -103,12 +103,12 @@
 "/-- The upper end for `matching`. `propose` can be any program that suggests corrections, and the",
 "order of the edges does not matter. -/",
 "theorem upper {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl",
 "",
 "/-- The upper end for `matching`, if it gets only the detectors in the mask. -/",
 "theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl",
 "",
 "#print axioms upper",
@@ -120,8 +120,8 @@
 "said": [
 "{\"caption\":\"\",\"data\":\"'upper' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":26},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":26},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper_one_basis' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":27},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":27},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\",\"endPos\":{\"column\":33,\"line\":28},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":28},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\",\"endPos\":{\"column\":53,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\",\"endPos\":{\"column\":33,\"line\":28},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":28},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\",\"endPos\":{\"column\":53,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {
@@ -130,18 +130,18 @@
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
 ],
 "upper_one_basis.txt": [
 "program\tT ← noise ; s := ∂T &&& 255 ; c ← matching(s)",
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
 ]
 }
 },
@@ -156,7 +156,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"logical error rate at most 31542/100000000; at least 2 faults in a failure; milliseconds: files 137, tables 223, circuit 164, pass 44, neighbourhoods 160, nodes 158, count 23, claim 231; megabytes: 1 defined, 41 read, 48 needed; steps began at links 41, graph 245, stretches 401, tables 523, search 702, nodes 729, count 902, end 938\",\"endPos\":{\"column\":56,\"line\":5},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"logical error rate at most 31540/100000000; at least 2 faults in a failure; milliseconds: files 86, tables 139, circuit 145, pass 26, neighbourhoods 33, potentials 82, nodes 143, count 17, claim 187; megabytes: 1 defined, 41 read, 47 needed; steps began at links 22, graph 140, stretches 246, tables 372, search 506, nodes 532, count 684, end 709\",\"endPos\":{\"column\":56,\"line\":5},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"the theorems about `run` are about the circuit with the SHA-256 f8c8ddab9735cbee4fb4392c8bdcb0d2c5d56f2b1fb8df275da36cfc6ed0bcef\",\"endPos\":{\"column\":34,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"the theorems about `run` are about the graph with the SHA-256 74a8cd724eb2cc435de9567c422e2bea3912463b81b921fe3a128927628cf8fe\",\"endPos\":{\"column\":34,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
@@ -379,12 +379,12 @@
 "/-- The upper end for `matching`. `propose` can be any program that suggests corrections, and the",
 "order of the edges does not matter. -/",
 "theorem upper {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl",
 "",
 "/-- The upper end for `matching`, if it gets only the detectors in the mask. -/",
 "theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl",
 "",
 "#print axioms upper",
@@ -396,8 +396,8 @@
 "said": [
 "{\"caption\":\"\",\"data\":\"'upper' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":26},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":26},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper_one_basis' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":27},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":27},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\",\"endPos\":{\"column\":33,\"line\":28},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":28},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\",\"endPos\":{\"column\":53,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\",\"endPos\":{\"column\":33,\"line\":28},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":28},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\",\"endPos\":{\"column\":53,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {
@@ -406,24 +406,24 @@
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
 ],
 "upper_one_basis.txt": [
 "program\tT ← noise ; s := ∂T &&& 255 ; c ← matching(s)",
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
 ]
 }
 },
 "Proof": {
 "text": [
-"import ProofPart4",
+"import ProofPart3",
 "import LerProof.LoadFewest",
 "import LerProof.Show",
 "set_option Elab.async false",
@@ -432,7 +432,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"logical error rate at most 31542/100000000; at least 2 faults in a failure; milliseconds: files 27, claim 269; megabytes: 0 defined, 0 read, 0 needed; steps began at links 32, graph 33, tables 34, search 36, nodes 38, count 39, end 41\",\"endPos\":{\"column\":56,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"logical error rate at most 31540/100000000; at least 2 faults in a failure; milliseconds: files 23, claim 197; megabytes: 0 defined, 0 read, 0 needed; steps began at links 28, graph 30, tables 32, search 33, nodes 35, count 36, end 37\",\"endPos\":{\"column\":56,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -447,7 +447,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 117, tables 164, circuit 166, pass 44; megabytes: 0 defined, 0 read, 1 needed; steps began at links 35, graph 204, stretches 352, tables 487\",\"endPos\":{\"column\":62,\"line\":5},\"fileName\":\"ProofPart1.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 117, tables 160, circuit 121, pass 32, neighbourhoods 28, potentials 77; megabytes: 1 defined, 0 read, 5 needed; steps began at links 27, graph 192, stretches 292, tables 396\",\"endPos\":{\"column\":62,\"line\":5},\"fileName\":\"ProofPart1.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -463,7 +463,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 29, neighbourhoods 180, tables 4; megabytes: 1 defined, 0 read, 5 needed; steps began at links 34, graph 37, tables 39\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart2.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 14, neighbourhoods 21, potentials 55, tables 32, nodes 122, count 4; megabytes: 0 defined, 1 read, 2 needed; steps began at links 15, graph 17, tables 18, search 115, nodes 146, count 279\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart2.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -479,23 +479,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 20, neighbourhoods 49, tables 45, nodes 140, count 5; megabytes: 0 defined, 1 read, 2 needed; steps began at links 23, graph 25, tables 26, search 101, nodes 146, count 300\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart3.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
-],
-"error": "",
-"wrote": {}
-},
-"ProofPart4": {
-"text": [
-"import ProofPart3",
-"import LerProof.LoadFewest",
-"import LerProof.Show",
-"set_option Elab.async false",
-"set_option maxRecDepth 100000",
-"circuit_certificate run \"circuit.stim\" \"certificate.txt\" 6 300"
-],
-"exit": 0,
-"said": [
-"{\"caption\":\"\",\"data\":\"certificate part: complete; milliseconds: files 30, count 28; megabytes: 0 defined, 40 read, 40 needed; steps began at links 35, graph 38, tables 40, search 42, nodes 44, count 45, end 93\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart4.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: complete; milliseconds: files 19, count 26; megabytes: 0 defined, 40 read, 40 needed; steps began at links 23, graph 26, tables 27, search 29, nodes 30, count 31, end 75\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart3.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}

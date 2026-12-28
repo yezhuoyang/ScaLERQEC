@@ -53,7 +53,7 @@ def test_an_upper_end(tmp_path, stand_in):
     assert stand_in.asked() == ["Proof", "Claim"]
     assert set(found) == {"matching", "matching on one basis"}
     for name, end in found.items():
-        assert end.value == Fraction(31542, 10**8) and end.steps[-1].rule == "H-promise"
+        assert end.value == Fraction(31540, 10**8) and end.steps[-1].rule == "H-promise"
         assert ("&&&" in end.steps[0].formula) == (name == "matching on one basis")
     assert matching_rate(CIRCUIT) < end.value
     (message,) = told
@@ -76,7 +76,7 @@ def test_an_upper_end_in_parts(tmp_path, stand_in, monkeypatch):
     for before, after in zip(parts, [*parts[1:], "Proof"], strict=True):
         text = (tmp_path / f"{after}.lean").read_text(encoding="utf8")
         assert text.startswith(f"import {before}\n")
-    assert found["matching"].value == Fraction(31542, 10**8)
+    assert found["matching"].value == Fraction(31540, 10**8)
 
 
 def change(answer: dict, old: str, new: str) -> None:
@@ -165,7 +165,11 @@ def test_a_lower_end(tmp_path, stand_in, every):
     assert found.value == walks.bound
     assert [s.rule for s in found.steps] == ["program", "H-twins", "H-weaken", "H-noise"]
     asked = stand_in.asked()
-    assert asked[0] == "WalksRows0" and asked[-1] == "WalksProof" and len(asked) == len(set(asked))
+    assert (
+        asked[:2] == ["WalksTables", "WalksRows0"]
+        and asked[-1] == "WalksProof"
+        and len(asked) == len(set(asked))
+    )
     kinds = {re.sub(r"\d+$", "", name) for name in asked}
     assert ({"WalksCrews", "WalksGates"} if every else {"WalksTeams"}) < kinds
     # what Lean has accepted is not asked again, but what has changed is
@@ -214,7 +218,7 @@ def test_the_checks_in_parts_are_all_the_checks(tmp_path, monkeypatch, every):
         proof, "_costs", lambda w: {k: [(t, size) for t, _ in c] for k, c in costs(w).items()}
     )
     walks = walks_of(every)
-    _, _, parts, (last,) = write_walks(tmp_path, walks)
+    *_, parts, (last,) = write_walks(tmp_path, walks)
     end = (tmp_path / f"{last}.lean").read_text(encoding="utf8")
     imported = re.findall(r"^import (Walks\w+)$", end, re.MULTILINE)
     assert sorted(imported) == sorted(parts) and len(parts) > 10

@@ -149,6 +149,10 @@ import LerProof.Shift
 import LerProof.Mixture
 import LerProof.Bulk
 import LerProof.LoadTerms
+import LerProof.Stored
+import LerProof.StripTables
+import LerProof.WayTables
+import LerProof.LoadWays
 -- shares of twins, tables of chains, and the two ends
 import LerProof.Twins
 import LerProof.Chains

@@ -58,7 +58,7 @@ def _files() -> dict[str, bytes]:
 
 RULES = Library(
     "LerProof",
-    files=("LoadFewest", "Blocks", "Shift", "Task", "LoadTerms", "ShowDerivation"),
+    files=("LoadFewest", "Blocks", "Shift", "Task", "LoadWays", "ShowDerivation"),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",
     sources=_files,

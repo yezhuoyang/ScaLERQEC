@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from fractions import Fraction
@@ -20,7 +19,6 @@ import stim
 from .. import _lean as lean
 from .._model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
 from .._strip import Strip, edge_prices, find_strip
-from . import data
 from .classes import join_gaps
 from .doors import Doors, Route, Stop
 from .flips import Independent, independent
@@ -33,13 +31,14 @@ from .parts import parts_of, shifted
 from .ruler import Ruler
 from .shares import Shares
 from .table import Table
+from .ways import ways
 
 _BITS = 40  # the prices and the rates of the marks are multiples of 2^-40
 _DIGITS = 12  # the bound in the theorem is a multiple of 10^-12, or finer if it is small
 _THEOREM = 10_000  # the milliseconds for one theorem, see _costs
 _SPACE = 1500  # the megabytes for one theorem: Lean keeps all numbers that it has computed for one
 _MODULE = 120_000  # the milliseconds for one Lean process
-_FILE = 300_000_000  # the digits of large numbers for one Lean process
+_ROWS = 150_000_000  # the bytes of the rows that one Lean process computes
 _STEP, _STEPS = 0.7, 12  # the limits for the noise that best_walks tries
 
 
@@ -472,25 +471,40 @@ def _checked(
     )
 
 
-def _rows(count: int, shared: bool) -> dict[str, str]:
-    """The Lean files that read the large numbers."""
-    library = "ToldCircuit" if shared else "AnyDecoder"
-    return {
-        f"WalksRows{i}": f"import LerProof.{library}\nimport LerProof.LoadTerms\n"
-        f'{_HEADER}\nvalues B "rows{i}.txt"\n'
-        for i in range(count)
+def _tables(table: Table) -> dict[str, str]:
+    """The Lean files that compute all numbers of the certificate. Each one goes on where the one
+    before it ends.
+    """
+    library = "ToldCircuit" if isinstance(table.route, Shares) else "AnyDecoder"
+    files = {
+        "WalksTables": f"""import LerProof.{library}
+import LerProof.LoadWays
+{_HEADER}
+strip_tables B "ways.txt"
+door_tables B "ways.txt"
+"""
     }
+    last = "WalksTables"
+    sizes = [
+        (2 * max(map(len, rows)) * table.block // 8, 0)
+        for rows in zip(table.own, table.gap, strict=True)
+    ]
+    for i, (low, after) in enumerate(_parts(sizes, _ROWS)):
+        files[f"WalksRows{i}"] = f"import {last}\n{_HEADER}\ndoor_rows B {low} {after}\n"
+        last = f"WalksRows{i}"
+    return files
 
 
-def _modules(walks: Walks, rows: Iterable[str]) -> dict[str, str]:
-    """The other Lean files in the order in which they are compiled: the data, the checks of the
-    doors, of their teams and of the forms in parts, and the rest with the theorem.
+def _modules(walks: Walks, last: str) -> dict[str, str]:
+    """The other Lean files in the order in which they are compiled: the circuit, the checks of the
+    doors, of their teams and of the forms in parts, and the rest with the theorem. All of them need
+    the last one of the files with the tables.
     """
     grid = walks.table.route.grid
     mask = sum(1 << d for d in walks.keep)
     kinds = ", ".join(f"⟨{k.rates}, {k.flips}, {k.left}, {k.scale}⟩" for k in walks.flips.kinds)
     x, y = walks.bound.numerator, walks.bound.denominator
-    first = "".join(f"import {module}\n" for module in rows)
+    first = f"import {last}\n"
     shift = ""
     if walks.shift:
         first += "import LerProof.Shift\n"
@@ -504,7 +518,7 @@ import LerProof.Task
 stim_circuit run "circuit.stim"
 matching_graph flips "edges.txt"
 circuit_symptoms flips "flips.stim" "edges.txt"
-values B "walks.txt"
+door_account B
 def spots : Nat := {pack(20, grid.detectors)}
 def mask : Nat := {mask}
 {shift}def kinds : List AsFlips := [{kinds}]
@@ -577,26 +591,6 @@ theorem value : {x} * 2 ^ B.balance.unit ≤ {y} * B.balance.floorN := by decide
     return out
 
 
-def _write(folder: Path, stem: str, lines: Iterable[str], most: int) -> int:
-    """Write lines to the files ``stem0.txt``, ``stem1.txt`` and so on, with about ``most``
-    characters each. Returns the number of files.
-    """
-    count, size, out = 0, most, None
-    try:
-        for line in lines:
-            if size >= most:
-                if out:
-                    out.close()
-                out = (folder / f"{stem}{count}.txt").open("w", encoding="utf8", newline="\n")
-                count, size = count + 1, 0
-            assert out
-            size += out.write(line + "\n")
-    finally:
-        if out:
-            out.close()
-    return count
-
-
 def write_walks(folder: Path, walks: Walks) -> list[list[str]]:
     """Write the circuit, the certificate and the Lean files. Returns the names of the Lean modules
     in groups. The modules of a group need those of the groups before it. The last one,
@@ -623,24 +617,28 @@ def write_walks(folder: Path, walks: Walks) -> list[list[str]]:
         "".join(f"1 | {' '.join(map(str, a))} | {' '.join(map(str, b))}\n" for a, b in shown),
     )
     with long_numbers():
-        put("walks.txt", "\n".join(data.lines(walks.table, walks.limits, walks.ruler)) + "\n")
-        count = _write(folder, "rows", data.large(walks.table, walks.limits), _FILE)
-        rows = _rows(count, isinstance(route, Shares))
-        modules = _modules(walks, rows)
-        for name, text in (rows | modules).items():
+        put("ways.txt", "\n".join(ways(walks.table)) + "\n")
+        tables = _tables(walks.table)
+        modules = _modules(walks, [*tables][-1])
+        for name, text in (tables | modules).items():
             put(f"{name}.lean", text)
     first, *parts, last = modules
-    return [list(rows), [first], parts, [last]]
+    return [*([module] for module in (*tables, first)), parts, [last]]
 
 
-def _marks(folder: Path, rows: list[str], modules: list[str]) -> dict[str, str]:
-    """For each module a number that changes with all that its proofs depend on."""
+def _marks(folder: Path, first: list[str], modules: list[str]) -> dict[str, str]:
+    """For each module a number that changes with all that its proofs depend on. All others need the
+    first ones.
+    """
     common = sha256(lean.fingerprint().encode())
-    texts = [f"rows{i}.txt" for i in range(len(rows))]
-    for name in ("circuit.stim", "flips.stim", "edges.txt", "walks.txt", *texts, "WalksData.lean"):
-        with (folder / name).open("rb") as file:
-            for block in iter(lambda: file.read(1 << 20), b""):
-                common.update(block)
+    for name in (
+        "circuit.stim",
+        "flips.stim",
+        "edges.txt",
+        "ways.txt",
+        *(f"{m}.lean" for m in first),
+    ):
+        common.update((folder / name).read_bytes())
     return {
         module: sha256(common.digest() + (folder / f"{module}.lean").read_bytes()).hexdigest()
         for module in modules
@@ -677,10 +675,11 @@ def prove_walks(
             Lean's logic, or if the theorem is about another circuit.
     """
     walks = walks or best_walks(circuit)
-    rows, first, parts, (last,) = write_walks(folder, walks)
+    *first, parts, (last,) = write_walks(folder, walks)
     start, bound = time.time(), walks.bound
     del walks  # at distance 9 these are 2 GB, which Lean can use
-    marks = _marks(folder, rows, [*rows, *first, *parts])
+    tables = [module for modules in first for module in modules]
+    marks = _marks(folder, tables, [*tables, *parts])
 
     def check(module: str) -> None:
         done, mark = folder / f"{module}.done", marks[module]
@@ -691,7 +690,7 @@ def prove_walks(
 
     pool, stop = ThreadPoolExecutor(max_workers=workers), Event()
     try:
-        for modules in (rows, first, parts):
+        for modules in (*first, parts):
             for work in [pool.submit(check, module) for module in modules]:
                 while not work.done():  # on Windows, Ctrl-C does not end a wait for a thread
                     time.sleep(0.01)
