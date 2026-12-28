@@ -2,7 +2,7 @@
   <img src="Figures/logo.png" alt="ScaLERQEC" width="480"/>
 </p>
 <h2 align="center">Scalable, faster, and reliable testing of quantum error correction circuits</h2>
-<h3 align="center"><a href="#what-is-verified"><img src="Figures/verified.svg" alt="✅" width="44" align="middle"/></a>&nbsp; Verifiably correct: from Born's rule to the C code, the sampler is proved in Lean 4</h3>
+<h3 align="center"><a href="#what-is-verified"><img src="Figures/verified.svg" alt="✅" width="44" align="middle"/></a>&nbsp; Verifiably correct: programs with proofs, from the code to the logical error rate</h3>
 <p align="center">
   <a href="https://pypi.org/project/scalerqec/"><img src="https://img.shields.io/pypi/v/scalerqec" alt="PyPI"></a>
   <a href="https://pypi.org/project/scalerqec/"><img src="https://img.shields.io/pypi/pyversions/scalerqec" alt="Python versions"></a>
@@ -13,6 +13,7 @@
 </p>
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#programs-with-proofs">Programs with proofs</a> ·
   <a href="#start-in-30-seconds">Start</a> ·
   <a href="#what-is-verified">What is verified</a> ·
   <a href="#ai-native-ask-your-own-agent">For AI agents</a> ·
@@ -24,8 +25,149 @@
 
 ---
 
-How often does your circuit fail, and why? A good code fails so rarely that nobody can wait for a failure. ScaLERQEC finds the logical error rate anyway, also when it is
-10<sup>-17</sup>: it looks for the failures instead of waiting for them, and a second method checks the result.
+How often does your circuit fail? Write the code, the circuit, the noise and the decoder as Python functions that say what they promise. Lean proves the promises, and from them the logical error rate.
+Where no proof reaches yet, ScaLERQEC measures, down to 10<sup>-17</sup>.
+
+```bash
+pip install scalerqec
+```
+
+## Programs with proofs
+
+An example that you can check on paper: three qubits store one bit as 000 or 111, each qubit flips with probability p, and a majority vote decides. The vote gives the other bit if two or three qubits have flipped, so with probability 3p²(1 − p) + p³ = 3p² − 2p³. Here is the same as a theorem:
+
+```python
+from scalerqec.logicalq import *
+
+
+@code
+def Rep3():
+    ensures(parameters(3, 1, 1), X̄ == X[0] * X[1] * X[2], Z̄ == Z[0])
+    return Z[0] * Z[1], Z[1] * Z[2]
+
+
+@program
+def Wait(q: Rep3):
+    d = bits(2)
+    for i in range(2):
+        d[i] = measure(S[i](q))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), all(1 >> (-1) ** d[i] for i in range(2)))
+    return q, d
+
+
+@noise
+def Flip(p: ℝ):
+    requires(p <= 1 / 2)
+    ensures(independent, local, Pauli, at.round == p)
+    return {at.round: {X: p}, joint: nothing}
+
+
+def G(g):  # a chain: check d compares the qubits d and d + 1
+    return (
+        g.edges == g.detectors + 1
+        and all(g.near[d] == {d, d + 1} for d in range(g.detectors))
+        and all(g.flips[e] == (e == 0) for e in range(g.edges))
+    )
+
+
+@decoder
+def Majority(g: Graph, s: Syndrome, T: Errors):
+    requires(s == boundary(T), 2 * size(T) < g.edges, G(g))
+    ensures(total, answer == L(T))
+    x = 0
+    w = 0
+    for d in range(g.detectors):
+        invariant(x == T[0] ^ T[d])
+        invariant(w == sum(T[0] ^ T[i] for i in range(1, d + 1)))
+        x ^= s[d]
+        w += x
+    return w > g.detectors - w
+
+
+@theorem
+def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+```
+
+`requires` is what holds before, the function is the program, and `ensures` is what holds after it. This is a Hoare triple, on every layer. `print(Rep3Memory.proof)` shows the derivation:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_theorem-dark.png">
+    <img src="docs/images/layer_theorem-light.png" alt="The theorem Rep3Memory in mathematical notation: if p is at most 1/2 and Z̄ has the sign (−1)^x before, then after Wait, Flip and Majority the probability that Z̄ is not (−1)^(x ⊕ c) is 3p² − 2p³. Below it the derivation in seven lines, each with its rule: H-flow, H-decoder, H-sum, H-promise, H-opposite, H-twins, H-both, and Born's rule" width="860">
+  </picture>
+</p>
+
+* **The proof uses what the decoder promises, not how it works** (line 2). With another decoder that promises the same, it stays as it is.
+* **Line 6 holds for every decoder.** Two sets of errors with the same syndrome get the same answer, and it fits only one of them. So no decoder has a lower rate.
+* **Counting agrees.** `logical_error_rate(Rep3Memory, p=0.1)` samples the event in ℙ: 0.028, with a 95 % interval from 0.026 to 0.031. The theorem says 0.028.
+
+**The decoder has a proof of its own**, about its program, for every number of qubits:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_decoder-dark.png">
+    <img src="docs/images/layer_decoder-light.png" alt="The decoder Majority as mathematical text, and its derivation: a triple before and after each command, with the rules H-assign, H-for and H-weaken, and the invariants of the loop" width="860">
+  </picture>
+</p>
+
+<details><summary>The proofs of the code, the circuit and the noise</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_code-dark.png">
+    <img src="docs/images/layer_code-light.png" alt="The code Rep3 with its parameters 3, 1, 1 and its proof" width="860">
+  </picture>
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_program-dark.png">
+    <img src="docs/images/layer_program-light.png" alt="The circuit Wait, which measures both checks, and its proof" width="860">
+  </picture>
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_noise-dark.png">
+    <img src="docs/images/layer_noise-light.png" alt="The noise Flip, which flips each qubit with probability p, and its proof" width="860">
+  </picture>
+</p>
+</details>
+
+**What does not keep its promise does not run**, and you see where the proof stops. Here one correction is missing:
+
+<p align="center">
+  <img src="docs/images/logicalq.gif" alt="A notebook: the teleportation of a qubit is typed as a program with its specification, X(a) to X(b) and Z(a) to Z(b). One correction is missing, and the answer is NOT PROVED, for x = 0, z = 1: Z(a) becomes minus Z(b). With the correction, the proof appears line by line, with the rule of each step" width="860"/>
+</p>
+<p align="center"><sub>LogicalQ, the language of ScaLERQEC. Lean has checked this proof. The derivation is read from it, and Python checks every line again.</sub></p>
+
+**The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
+
+<!-- rates: SD6 short -->
+| d | L | *sampled* | U | U / L |
+| --- | --- | --- | --- | --- |
+| 3 | 1.029e-3 | *1.18e-3* | 1.306e-3 | 1.27 |
+| 5 | 1.430e-4 | *1.89e-4* | 2.396e-4 | 1.68 |
+| 7 | 1.556e-5 | *2.46e-5* | 3.599e-5 | 2.31 |
+<!-- end -->
+
+One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
+
+| You write | It can promise | In the library |
+|---|---|---|
+| [a code](docs/language.md#codes) | ⟦n, k, d⟧, its logical operators, the weight of its checks | surface, XZZX, toric and planar codes, for every size |
+| [a program](docs/language.md) | what happens to every Pauli operator | rounds of checks and whole memories |
+| [a noise model](docs/noise.md) | how large every probability is, and what is independent | SD6, SI1000 and the others |
+| [a decoder](docs/decoders.md) | it always stops; its correction explains the syndrome; no other one weighs less | BP+OSD: the first; union-find: two; matching: all three |
+
+[From paper to proof, and how to do it for your own case](docs/one_example.md)
+
+## Rates that are measured
+
+Most circuits are too large for a proof today. For them there is the fast part of ScaLERQEC: it looks for the failures instead of waiting for them, and a second method checks the result.
 
 <p align="center">
   <picture>
@@ -37,8 +179,8 @@ How often does your circuit fail, and why? A good code fails so rarely that nobo
 
 ## Why ScaLERQEC
 
-* **Verifiably correct.** Every result rests on random faults and shots. The way from quantum mechanics to the C code that draws them is proved in Lean. [What is verified, and what is not](#what-is-verified)
-* **Programs with proofs.** Say what a code, a logical operation, a noise model or a decoder promises, and Lean proves it. Without a proof it does not run, unless you ask for it. [See it](#programs-with-proofs)
+* **Programs with proofs.** Codes, circuits, noise, decoders, and theorems about all of them together. Without a proof a program does not run, unless you ask for it. [See it](#programs-with-proofs)
+* **Verifiably correct.** The way from quantum mechanics to the C code that draws the shots is proved, too. [What is verified, and what is not](#what-is-verified)
 * **One call.** `logical_error_rate(circuit)` takes any [Stim](https://github.com/quantumlib/Stim) circuit with any noise, chooses the decoder and the method, gives an error bar, and checks itself.
 * **Very small rates.** Six methods that work differently, from plain counting to following failures from strong to weak noise, and exact sums for small circuits. `cross_check` tests them against each other.
 * **Not only surface codes.** Bicycle, product, color and Floquet codes, codes of your own, a fast BP+OSD decoder, or the decoder that you bring. SD6, SI1000, EM3 or noise from your own rules, leakage and T gates.
@@ -50,13 +192,13 @@ How often does your circuit fail, and why? A good code fails so rarely that nobo
 
 ## What is verified
 
-A logical error rate of 10<sup>-12</sup> cannot be checked by looking at it. So the part on which every result rests is proved in [Lean 4](https://lean-lang.org), a program that accepts a
-proof only if every step follows from the axioms of mathematics.
+A logical error rate of 10<sup>-12</sup> cannot be checked by looking at it. So the part on which every result rests is proved in [Lean 4](https://lean-lang.org), which checks that every step
+of a proof follows from the axioms of mathematics.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/verified-dark.svg">
-    <img src="docs/images/verified-light.svg" alt="Proved in Lean 4: the way from the noisy circuit to the faults, their rates, the shots and the C code of the inner loops. Also proved: what codes, logical operations, noise models and our own decoders promise. Tested, not proved: decoders from outside, logical error rates, the C++ and Python around the loops, and the random numbers." width="860">
+    <img src="docs/images/verified-light.svg" alt="Proved in Lean 4: what a code, a circuit, a noise model and a decoder promise, and from these promises the logical error rate, for small codes and for the surface codes in the table. Also proved: the way from Born's rule to the C code of the sampler. Tested, not proved: decoders from outside, the error rates of large circuits, the C++ and Python around the inner loops, and the random numbers." width="860">
   </picture>
 </p>
 
@@ -71,10 +213,11 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ The C code of the inner loops | Lean prints it. It stays inside its arrays, comes to an end, and computes what the theorems need. |
 | ✅ The formulas for rare events | Stratified sampling, importance sampling and the ladder are unbiased, for every noise model and every decoder. |
 | ✅ The sums for post-selection | They give the share of the kept shots and their logical error rate as quantum mechanics predicts them. |
+| ✅ Logical error rates | For [these cases](docs/certify.md): a theorem about the code, the circuit, the noise and the decoder together. |
 | ✅ Codes, logical operations, noise models | What you write after `⊨` holds for the program that runs. The status says whether Lean has checked it, and for which sizes. |
 | ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. `decoders.matching()` always finds a lightest correction. |
 
-**Tested, not proved:** PyMatching and all other decoders from outside; how often a decoder fails, and so the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
+**Tested, not proved:** PyMatching and all other decoders from outside; the logical error rates of all other circuits; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
 T gates. For these there are more than 5,000 tests and 1,825 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
@@ -113,24 +256,6 @@ If plain counting is good enough in the time that you give, it is used, because 
 [How the choice works, and how it was tested](docs/automatic.md)
 
 ## What you can do
-
-### Programs with proofs
-
-Write after `⊨` what the program has to do. If it does something else, you see where, and for which results. If it is right, you can read its proof.
-
-<p align="center">
-  <img src="docs/images/logicalq.gif" alt="A notebook: the teleportation of a qubit is typed as a program with its specification, X(a) to X(b) and Z(a) to Z(b). One correction is missing, and the answer is NOT PROVED, for x = 0, z = 1: Z(a) becomes minus Z(b). With the correction, the proof appears line by line, with the rule of each step" width="860"/>
-</p>
-<p align="center"><sub>LogicalQ, the language of ScaLERQEC. Lean has checked this proof. The derivation is read from it, and Python checks every line again.</sub></p>
-
-| You write | It can promise | In the library |
-|---|---|---|
-| [a code](docs/language.md#codes) | ⟦n, k, d⟧, its logical operators, the weight of its checks | surface, XZZX, toric and planar codes, for every size |
-| [a program](docs/language.md) | what happens to every Pauli operator | rounds of checks and whole memories |
-| [a noise model](docs/noise.md) | how large every probability is, and what is independent | SD6, SI1000 and the others |
-| [a decoder](docs/decoders.md) | it always stops; its correction explains the syndrome; no other one weighs less | BP+OSD: the first; union-find: two; matching: all three |
-
-You can also build all of them step by step in Python, as in Stim.
 
 ### See why a circuit fails
 
@@ -315,9 +440,10 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): fifteen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): seventeen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
+| prove a logical error rate, line by line | [one example](docs/one_example.md), [theorems and claims](docs/claims.md), [proved rates of surface codes](docs/certify.md) |
 | claim a number, and have it confirmed or refuted | [claims](docs/claims.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
 | use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
