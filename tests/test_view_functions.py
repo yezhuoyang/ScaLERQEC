@@ -89,6 +89,36 @@ def test_words_open_a_line_and_nobody_closes_what_is_proved():
     assert one.text.count("▸") == Three.proof.view(1).text.count("▸")
 
 
+@view(Three)
+def idea():
+    say("Two flips look like one: g is not needed for this.")
+
+
+def test_words_about_the_whole_proof():
+    """They stand below the theorem and its status, and only for this very proof."""
+    head = idea.text.split("\n\n")[0].split("\n")
+    assert head[-2:] == [
+        "  view idea: “ ” are not from the proof",
+        "  “Two flips look like one: g is not needed for this.”",
+    ]
+    assert "  g ≔ " in idea.text  # a letter in the words is explained, as in a line
+    assert ("note", "“Two flips look like one: g is not needed for this.”") in [
+        *idea._pieces(idea.text)
+    ]
+    assert idea.open(6).idea == idea.idea and [*idea.marks] == ["⊨"]
+    assert idea.text.split("\n\n")[2] == Three.proof.view().text.split("\n\n")[2]
+    of = f"⊨:{idea.marks['⊨']}"
+
+    @view(theorem(THREE.replace("{X : p}", "{Y : p}")), of=of)
+    def other():
+        say("Two flips look like one.")
+
+    assert not other.idea and "left out is what the view says about the whole proof" in other.text
+    # the same, seen from the old view
+    assert "# write again: say(" in idea.changes(other).python
+    assert idea.changes(Three).python == idea.python
+
+
 # The marks
 
 

@@ -106,7 +106,7 @@ async def guide(
     """The manual of ScaLERQEC.
 
     You have "notebook" already. "design" is for schedules, codes and noise of your own, "diagnosis" for reading a
-    diagnosis, "proofs" for programs and decoders that say what they promise, "views" to explain, shorten or update a proof,
+    diagnosis, "proofs" for programs and decoders that say what they promise, "views" for every question about a proof,
     "statistics" for honest comparisons, "mistakes" for a check before the answer.
     """
     return await _ask("guide", topic=topic)

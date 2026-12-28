@@ -14,17 +14,19 @@ In a notebook, `first` as the last line of a cell is a page, and a click on ▸ 
 
 ## What you may write
 
-* **Words only in `say`.** They stand in “ ” below a line, and nobody checks them. Do not say in them that something is proved, and do not add a claim that is not in the line.
+* **Words only in `say`.** They stand in “ ” below a line, and nobody checks them. They explain the formula and never replace it. Do not say in them that something is proved, and do not add a claim that is not in the line.
 * **Formulas only as `u = …`.** ScaLERQEC finds the expression in the proof and writes `u` there. If it is not there, you get an error. Never write a formula from your own head.
 * **Always with `of=`.** ScaLERQEC writes it: `print(why.python)` is your function with a mark for each line that you speak about. Put this text into your cell. If the proof changes later, the view then leaves out your words
   about lines that say something else now, and names them.
-* **More than 12 lines:** first `view()`, then open only the line that the user asks about.
+* **More than 12 lines:** first read `view()`, and speak only about the lines that are open there. Open another one only if the question needs it.
 * `example` runs one case. That is no proof, and the page says so. Do not call it one.
 * The theorem with all its conditions, the status, and whatever is not proved or only measured always stay visible. Quote the status, and do not try to hide it.
 
 ## Explain
 
-"Why does line 6 hold for every decoder?" Read the line and the lines it names, then write one or two sentences.
+Your words belong into the proof, below the line that they explain. So the answer to a question about a proof is a cell with `@view`. A text cell is only for what belongs to no line.
+
+**One line.** "Why does line 6 hold for every decoder?" Read the line and those that it names, then write one or two sentences.
 
 ```python
 @view(Rep3Memory)
@@ -33,6 +35,50 @@ def why(p):
     example(6, T={X[0]})
 
 print(why.python)
+```
+
+**The whole proof.** "Explain this proof." Write one short sentence for each open line, at most about 15 words: what the line says for the code, and only then why it holds. `say` without a number is for the idea of the proof, in one or two
+sentences below the theorem. Add one `example` where a number helps most.
+
+```python
+@view(Rep3Memory)
+def explained(p):
+    say("One flip is found. Two flips look like one flip of the third qubit, to every decoder.")
+    say(1, "The checks compare neighbors, and only a flip of qubit 0 changes Z̄.")
+    say(2, "After at most one flip, the majority vote says whether qubit 0 has flipped.")
+    say(3, "Two flips, in three ways, or all three.")
+    say(4, "So only two or more flips can make the answer differ from the sign.")
+    say(5, "Flipping exactly the other qubits gives the same checks and the opposite sign.")
+    say(6, "Every decoder sees the same d for both. It fits only one, at most the likelier.")
+    example(6, T={X[0]})
+    say(7, "From above and from below it is the same number.")
+    say("∴", "So often, the sign of the stored Z̄ is not what the decoder says.")
+```
+
+**A long proof.** The automatic view has put equal lines into one, such as `for each i ∈ {0..7}`. Explain only what is open, and call each line by the number that stands there. This proof has 106 lines:
+
+```python
+@program
+def Checks(q: Surface(3)):
+    d = bits(8)
+    for i in range(8):
+        d[i] = measure(S[i](q))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), all(1 >> (-1) ** d[i] for i in range(8)))
+    return q, d
+
+@view(Checks)
+def explained():
+    say("The eight checks commute with each other and with X̄ and Z̄. So measuring them changes nothing that is stored.")
+    say(1, "X̄ has the same sign before and after all eight measurements.")
+    say("1.1–8", "A check of Z shares 0 or 2 qubits with X̄, so measuring it keeps X̄.")
+    say(2, "The same for Z̄.")
+    say("2.1–8", "A check of X shares 0 or 2 qubits with Z̄.")
+    say("3–10", "Without noise, each of the eight results is 0.")
+    say("3a", "In a state of the code each check has the value 1.")
+    say("3b", "The checks that are measured before check i keep this value.")
+    say("3c", "So the result of check i is 0.")
+    say("3d", "What is measured later does not change this result.")
+    say("11–18", "At the end q is in the code again.")
 ```
 
 ## Simplify what is shown

@@ -9,7 +9,7 @@
 
 * ``u = …`` is a short name for an expression in the lines;
 * ``fold(3, 5)`` closes lines;
-* ``say(6, "…")`` puts words below a line, in “ ”. Nobody checks them;
+* ``say(6, "…")`` puts words below a line, in “ ”, and ``say("…")`` below the theorem. Nobody checks them;
 * ``example(6, T={X[0]})`` runs the case with these errors, for a line of a theorem.
 
 A view changes how a proof looks, and never what is proved. The theorem and its status always stand above it, and a line that is not proved
@@ -39,6 +39,8 @@ from .language.words import word
 
 _BEFORE, _AFTER = r"(^|[=≤≥≠∧∨,;:(\[{]\s?)", r"(?=$|\s?[=≤≥≠∧∨,;:)\]}])"
 """What stands beside an expression that is a whole part of a line."""
+WHOLE = "⊨"
+"""The name of the whole proof, for its mark."""
 
 
 def _only(what: str) -> NoReturn:
@@ -55,8 +57,11 @@ def fold(*lines: int | float | str) -> None:
 
 
 @word
-def say(line: int | float | str, words: str) -> None:
-    """Puts words below a line, in “ ”. They are an explanation, and nobody checks them."""
+def say(line: int | float | str, words: str = "") -> None:
+    """Puts words below a line, in “ ”. They are an explanation, and nobody checks them.
+
+    Without a line, as in ``say("Two flips look like one.")``, they stand below the theorem, for the idea of the proof.
+    """
     _only("say(...)")
 
 
@@ -74,14 +79,14 @@ class Written(View):
 
     Attributes:
         name: Its name.
-        marks: A mark for each line that it speaks about, by its number.
+        marks: A mark for each line that it speaks about, by its number. For the whole proof this is ⊨.
         gone: The lines that say something else than when it was written, and names for what is no longer there.
     """
 
     def __init__(self, function: Callable[..., Any], proof: Any, of: str, lines: int) -> None:
         self.source, self.proof, self.known = Function(function), proof, dict(_marks(of))
         self.name, self.marks, self.gone = self.source.name, dict[str, str](), list[str]()
-        self._short = dict[str, str]()
+        self._short, idea = dict[str, str](), list[str]()
         self._whole = tree = proof.tree
         self._plain = View(tree, lines)
         self._there = self._plain.line | {x.number: x for x in tree.every}
@@ -103,21 +108,31 @@ class Written(View):
                 if call.keywords:
                     self.source.fail("write the numbers of the lines, as in fold(3, 5)", call)
                 shut += [self._first(line) for x in call.args if (line := self._folded(x))]
-            elif called is say or called is example:
+            elif called is say:
                 assert isinstance(call, ast.Call)
-                said += (self._said if called is say else self._run)(call)
+                words = self._words(call)
+                if len(call.args) == 1:
+                    idea += self._of_all(words)
+                else:
+                    said += self._told(call.args[0], words)
+            elif called is example:
+                assert isinstance(call, ast.Call)
+                said += self._run(call)
             elif not isinstance(node, ast.Pass):
                 self.source.refuse(node)
-        ours = [n for n in tree.letters if n not in proof.tree.letters] + ["“ ”"] * bool(said)
+        ours = [n for n in tree.letters if n not in proof.tree.letters] + ["“ ”"] * bool(
+            said or idea
+        )
         head = tree.known
         if ours:
-            are = "are" if said or len(ours) > 1 else "is"
+            are = "are" if said or idea or len(ours) > 1 else "is"
             head += f"\n  view {self.name}: {listed(ours)} {are} not from the proof"
         if self.gone:
             left = listed(self.gone)
             head += f"\n  ⚠ the proof has changed: left out is what the view says about {left}"
         tree = replace(tree, known=head)
-        super().__init__(tree, lines, getattr(proof, "results", ()), shut=tuple(shut), said=said)
+        results = getattr(proof, "results", ())
+        super().__init__(tree, lines, results, shut=tuple(shut), said=said, idea=idea)
 
     # The parts of the function
 
@@ -156,23 +171,33 @@ class Written(View):
         there = {x.number for x in self._whole.every}
         return next(n for n in line.numbers if n in there)
 
+    def _of_all(self, words: list[str]) -> list[str]:
+        """These rows about the whole proof. None if it is another one than when they were written."""
+        mark = _whole(self._whole)
+        if self.known.get(WHOLE, mark) != mark:
+            self.gone.append("the whole proof")
+            return []
+        self.marks[WHOLE] = mark
+        return words
+
     def _told(
-        self, node: ast.expr, rows: Callable[[Line], Sequence[str]]
+        self, node: ast.expr, rows: Sequence[str] | Callable[[Line], Sequence[str]]
     ) -> list[tuple[str, str, Sequence[str]]]:
         """These rows for the line with this number."""
         found = self._line(node)
         try:
-            return [(self._first(found), found.number, rows(found))] if found else []
+            told = found and (rows(found) if callable(rows) else rows)
+            return [(self._first(found), found.number, told)] if found and told else []
         except ValueError as error:
             self.source.fail(str(error), node)
 
-    def _said(self, node: ast.Call) -> list[tuple[str, str, Sequence[str]]]:
-        """``say(6, "…")``"""
-        words = node.args[-1] if len(node.args) == 2 and not node.keywords else None
+    def _words(self, node: ast.Call) -> list[str]:
+        """The rows for the words of ``say(6, "…")`` or ``say("…")``."""
+        words = node.args[-1] if len(node.args) in (1, 2) and not node.keywords else None
         if not isinstance(words, ast.Constant) or not isinstance(words.value, str):
             self.source.fail('write the line and the words, as in say(6, "…")', node)
         text = " ".join(words.value.translate(str.maketrans("“”▸▾", "‘’››")).split())
-        return self._told(node.args[0], lambda _: [*wrapped("“", f"{text}”", PAGE - 20)])
+        return [*wrapped("“", f"{text}”", PAGE - 20)]
 
     def _run(self, node: ast.Call) -> list[tuple[str, str, Sequence[str]]]:
         """``example(6, T={X[0]})``"""
@@ -257,6 +282,9 @@ class Written(View):
                 kept, gone = [x for x in each.values() if x], [k for k, x in each.items() if not x]
                 again = [f"{room}fold({', '.join(kept)})"] * bool(kept)
                 again += [f"{room}# write again: fold({', '.join(gone)})"] * bool(gone)
+            elif len(node.value.args) == 1 and self.source.called(node.value) is say:  # type: ignore[attr-defined]
+                if _whole(found.new) == _whole(found.old):
+                    here[WHOLE], again = _whole(found.new), own
             elif number := moved(x := node.value.args[0]):  # type: ignore[attr-defined]
                 own[0] = f"{own[0][: x.col_offset]}{number}{own[0][x.end_col_offset :]}"
                 again = own
@@ -294,6 +322,12 @@ def _mark(tree: Tree, line: Line) -> str:
     says = [part for row in line.rows for part in (row.text, row.by, row.why)]
     about = tree.speaks(line)
     return _digest(*says, *about, *about.values())
+
+
+def _whole(tree: Tree) -> str:
+    """A short mark of a whole proof: what it proves, about what, and all lines."""
+    says = (part for x in tree.every for row in x.rows for part in (row.text, row.by, row.why))
+    return _digest(tree.head, *tree.about.values(), *says)
 
 
 def _digest(*texts: str) -> str:

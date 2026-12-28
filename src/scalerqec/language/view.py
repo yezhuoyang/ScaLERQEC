@@ -104,6 +104,7 @@ class View(Shown):
         shut: The numbers of lines of the tree that are closed by hand, if nothing keeps them open.
         said: What people say about a line: its number in the tree, the number that they gave, and rows. The line is open, and the rows stand
             below it.
+        idea: Rows that people say about the whole proof. They stand below the theorem.
 
     Attributes:
         proved: The numbers of the lines that no other line uses. They are always open.
@@ -119,9 +120,10 @@ class View(Shown):
         opened: tuple[str, ...] = (),
         shut: tuple[str, ...] = (),
         said: Sequence[tuple[str, str, Sequence[str]]] = (),
+        idea: Sequence[str] = (),
     ) -> None:
         self.tree, self.lines, self._results = tree, lines, results
-        self.opened, self.shut, self.said = opened, shut, said
+        self.opened, self.shut, self.said, self.idea = opened, shut, said, idea
         self.whole = lines == math.inf
         top = tree.lines if self.whole else folded(tree.lines, tree.names, lines)
         self.line = {x.number: x for one in top for x in one.every}
@@ -210,7 +212,8 @@ class View(Shown):
 
     def _with(self, **more: Any) -> View:
         given: dict[str, Any] = {
-            k: getattr(self, k) for k in ("tree", "lines", "results", "opened", "shut", "said")
+            k: getattr(self, k)
+            for k in ("tree", "lines", "results", "opened", "shut", "said", "idea")
         }
         return View(**(given | more))
 
@@ -233,7 +236,7 @@ class View(Shown):
         """The letters in the theorem and in the open lines, with what they mean."""
         if self.whole:
             return {**self.tree.letters}
-        told = (row for _, _, rows in self.said for row in rows)
+        told = (row for rows in (self.idea, *(x[2] for x in self.said)) for row in rows)
         return self.tree.meanings([self.tree.head, *(self.line[n].text for n in self.open_), *told])
 
     @cached_property
@@ -246,8 +249,9 @@ class View(Shown):
         rest = {k: v for k, v in self.tree.letters.items() if k not in self.letters}
         closed = {"other letters": (", ".join(rest), _meant(rest))} if rest else {}
         notes = [("", f"  {note}", "") for note in self.tree.notes if shown]
+        head = "\n".join(filter(None, (self.tree.head, self.tree.known))) + "".join(gaps)
         parts = [
-            [("", "\n".join(filter(None, (self.tree.head, self.tree.known))) + "".join(gaps), "")],
+            [("", "\n".join([head, *(f"  {row}" for row in self.idea)]), "")],
             [("", _meant(self.letters), "")] if self.letters else [],
             [*(self._laid(shown) if shown else ()), *notes],
             [

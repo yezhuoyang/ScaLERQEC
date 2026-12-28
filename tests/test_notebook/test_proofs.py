@@ -5,7 +5,8 @@ import re
 from scalerqec.cli import guide
 from scalerqec.language.python import run
 
-THEOREM = re.search(r"^```python\n(.*?)^```", guide("proofs"), re.MULTILINE | re.DOTALL)[1]
+BLOCKS = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
+THEOREM = BLOCKS.search(guide("proofs"))[1]
 IMPORT = "from scalerqec.views import example, say, view"
 WHY = f"""\
 {IMPORT}
@@ -45,6 +46,32 @@ def test_a_question_about_a_line(person, agent):
     assert "which is no proof" in page
     # and the person can run the cell again without the agent
     assert person.run(f"{marked}\n\nwhy").result.gone == []
+
+
+def test_the_whole_proof(person, agent):
+    """The model of the guide: words for each line, and the idea below the theorem."""
+    model = next(x for x in BLOCKS.findall(guide("views")) if "def explained(p)" in x)
+    person.run(THEOREM).raise_error()
+    person.ask(
+        ["question", "Explain this proof."],
+        ["add_cell", {"code": "Rep3Memory.proof.view()"}],
+        ["add_cell", {"code": f"{IMPORT}\n\n{model}\nexplained"}],
+        ["answer", "The words stand below the lines."],
+    )
+    # IPython without a kernel prints a result, too, so it is there twice
+    first, page = (x[x.rindex("theorem ") :] for x in agent.got()["results"])
+    head, _, lines, _ = page.split("\n\n", 3)
+    # the theorem, its status, whose words these are, and the idea
+    assert re.search(
+        r"⊨.*○ proof.*“ ” are not from the proof\n  “One flip is found", head, re.DOTALL
+    )
+    numbers = re.findall(r"^  (\d|∴)  ", first, re.MULTILINE)
+    assert numbers == [*"1234567∴"] == re.findall(r"^  (\d|∴)  ", lines, re.MULTILINE)
+    told = re.split(r"^  [\d∴]  ", lines, flags=re.MULTILINE)[1:]
+    for one in told:
+        words = re.findall("“(.*?)”", one, re.DOTALL)
+        assert len(words) == 1 and len(words[0].split()) <= 16, one
+    assert lines.count("example:") == 1
 
 
 def test_the_noise_has_changed(person, agent):

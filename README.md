@@ -441,7 +441,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): seventeen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): eighteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | prove a logical error rate, line by line | [one example](docs/one_example.md), [theorems and claims](docs/claims.md), [proved rates of surface codes](docs/certify.md) |
