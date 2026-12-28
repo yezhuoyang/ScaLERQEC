@@ -50,6 +50,9 @@ Assumed             a machine has this noise
 
 If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is no opinion: a failure is a line of the specification that is not true at the end.
 
+Codes, programs, noise models and decoders can be [Python functions](decoders.md). Lean checks the text that `print` shows. The step from the function to this
+text is compared there and back and tested, and is not proved, because Python has no formal definition.
+
 The last lines depend on the method and on the kind of program: they say which part of [what is verified](how_it_works.md#what-is-proved-and-what-is-only-tested)
 this number rests on. If shots are discarded, line 6 says how many are kept with the noise and without it: a test that discards everything can claim anything.
 

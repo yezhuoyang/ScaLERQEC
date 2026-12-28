@@ -53,6 +53,7 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.decoders
 
    scalerqec.decoder_language
+   scalerqec.decoder_python
 ```
 
 ## All modules

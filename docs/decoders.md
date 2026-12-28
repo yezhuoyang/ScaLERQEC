@@ -1,32 +1,34 @@
 # Decoders that say what they promise
 
-A decoder of ScaLERQEC is one text: what it promises, the whole program, and the invariants that prove the promises with the rules of
-Hoare logic. [Lean 4](https://lean-lang.org) checks this proof for every graph and every syndrome, and a proved compiler turns the program into
-the machine code that runs. This is a whole one:
+A decoder of ScaLERQEC says what it promises, and its program carries the invariants that prove the promises with the rules of Hoare logic.
+[Lean 4](https://lean-lang.org) checks this proof for every graph and every syndrome, and a proved compiler turns the program into the machine code
+that runs. You write all of it as one Python function:
 
 ```python
 import stim
 from scalerqec import logical_error_rate
-from scalerqec.decoder_language import decoder
+from scalerqec.decoder_language import *
 
-majority = decoder("""
--- For a repetition code: detector d compares the qubits d and d + 1, and the logical operator is read on
--- qubit 0. T[i] is 1 if qubit i has flipped.
-decoder Majority (g : Graph, s : Syndrome)
-    ⊨ total,
-      ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
-    where G(g) ≔ g.edges = g.detectors + 1               -- G(g) says which code this is
-               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
-               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
-  x ← 0 ; w ← 0 ;
-  for d < g.detectors
-      invariant x = T[0] ⊕ T[d]                          -- whether qubit d differs from qubit 0
-      invariant w = Σ 1 ≤ i < d + 1, (T[0] ⊕ T[i]) {     -- how many of the qubits up to d do
-    x ← x ⊕ s[d] ; w ← w + x
-  } ;
-  return w > g.detectors − w                             -- most of them do: then qubit 0 has flipped
-}
-""")
+def G(g):                                                    # which code this is:
+    return (
+        g.edges == g.detectors + 1
+        and all(g.near[d] == {d, d + 1} for d in range(g.detectors))  # detector d compares the qubits d and d + 1
+        and all(g.flips[e] == (e == 0) for e in range(g.edges))       # the logical operator is read on qubit 0
+    )
+
+@decoder
+def Majority(g: Graph, s: Syndrome, T: Errors):              # T[i] is 1 if qubit i has flipped
+    requires(s == boundary(T), 2 * size(T) < g.edges, G(g))
+    ensures(total, answer == L(T))
+    x = 0
+    w = 0
+    for d in range(g.detectors):
+        invariant(x == T[0] ^ T[d])                          # whether qubit d differs from qubit 0
+        invariant(w == sum(T[0] ^ T[i] for i in range(1, d + 1)))     # how many of the qubits up to d do
+        x ^= s[d]
+        w += x
+    return w > g.detectors - w                               # most of them do: then qubit 0 has flipped
+
 three = stim.Circuit("""
 X_ERROR(0.1) 0 1 2
 MZZ 0 1 1 2
@@ -35,12 +37,31 @@ DETECTOR rec[-1]
 M 0
 OBSERVABLE_INCLUDE(0) rec[-1]
 """)
-print(logical_error_rate(three, decoder=majority))      # 0.028, which is 3p² − 2p³
+print(logical_error_rate(three, decoder=Majority))           # 0.028, which is 3p² − 2p³
+```
+
+The function is read, not called. `print(Majority)` shows the text that Lean checks:
+
+```text
+decoder Majority (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges = g.detectors + 1
+               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
+               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
+  x ← 0 ; w ← 0 ;
+  for d < g.detectors
+      invariant x = T[0] ⊕ T[d]
+      invariant w = Σ 1 ≤ i < d + 1, T[0] ⊕ T[i] {
+    x ← x ⊕ s[d] ; w ← w + x
+  } ;
+  return w > g.detectors − w
+}
 ```
 
 `c` is what the program returns, `∂T` is the syndrome of a set `T` of errors, and `L(T)` says whether `T` flips the logical operator. So the
 promise reads: for every number of qubits, whenever errors on less than half of them have happened, `Majority` returns what they flip.
-`print(majority.proof)` shows why, line by line. In front of a command stands what is known before it, so the invariants stand there with 0,
+`print(Majority.proof)` shows why, line by line. In front of a command stands what is known before it, so the invariants stand there with 0,
 `d + 1` and `g.detectors` in the place of `d`:
 
 ```text
@@ -65,7 +86,7 @@ Each loop has one more invariant: enough turns are left for the rest of the prog
 At the end, `w` is the number of qubits that differ from qubit 0. If qubit 0 has not flipped, these are the `|T|` qubits that have, less than half
 of all. If it has, they are the others, more than half.
 
-**One changed line, and Lean refuses the proof.** `w ← w + s[d]` counts the detectors that fired. Without a proof no function takes this decoder,
+**One changed line, and Lean refuses the proof.** `w += s[d]` counts the detectors that fired. Without a proof no function takes this decoder,
 and [if you insist](#without-a-proof), the first circuit shows a set `T` for which the promise is false:
 
 ```text
@@ -73,33 +94,39 @@ PromiseBroken: Majority promises ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } 
 detectors {D0}, with s = {D0}, it returns c = 0, and L(T) = 1 (as bits)
 ```
 
-Lean also refuses `2·w > g.detectors`, which looks the same: numbers have 32 bits, and `2·w` is too large for them from more than 2³¹ qubits on.
+Lean also refuses `2 * w > g.detectors`, which looks the same: numbers have 32 bits, and `2 * w` is too large for them from more than 2³¹ qubits on.
 
 ## A table for the five-qubit code
 
 In the five-qubit code each error on one qubit has a syndrome of its own. This decoder looks for the edge that has the syndrome:
 
 ```python
-lookup = decoder("""
--- For a code in which each error on one qubit has a syndrome of its own, with up to 32 checks. Each edge of
--- the graph is an error, such as X on qubit 2, and g.ends has the checks that see it.
-decoder Lookup (g : Graph, s : Syndrome)
-    ⊨ total,
-      ∀ T, |T| ≤ 1 ∧ G(g): { s = ∂T } ↦ { c = L(T) }
-    where G(g) ≔ g.detectors ≤ 32 ∧ ∀ e < g.edges, g.ends[e] ≠ ∅ ∧ ∀ f < e, g.ends[e] ≠ g.ends[f] ≔ {
-  out ← 0 ; seen ← 0 ;
-  for d < g.detectors
-      invariant seen = Σ i < d, (s[i] << i) { seen ← seen + (s[d] << d) } ;
-  for e < g.edges
-      invariant out = ⊕ f < e, T[f]·g.flips[f] {
-    own ← 0 ;
-    for d ∈ g.ends[e]
-        invariant own + (Σ i ∈ rest, (1 << i)) = Σ i ∈ g.ends[e], (1 << i) { own ← own + (1 << d) } ;
-    if own = seen { out ← g.flips[e] }
-  } ;
-  return out
-}
-""")
+def G(g):
+    return g.detectors <= 32 and all(
+        g.ends[e] != set() and all(g.ends[e] != g.ends[f] for f in range(e)) for e in range(g.edges)
+    )
+
+@decoder
+def Lookup(g: Graph, s: Syndrome, T: Errors):
+    """For a code in which each error on one qubit has a syndrome of its own, with up to 32 checks. Each edge of
+    the graph is an error, such as X on qubit 2, and g.ends has the checks that see it."""
+    requires(s == boundary(T), size(T) <= 1, G(g))
+    ensures(total, answer == L(T))
+    out = 0
+    seen = 0
+    for d in range(g.detectors):
+        invariant(seen == sum(s[i] << i for i in range(d)))
+        seen += s[d] << d
+    for e in range(g.edges):
+        invariant(out == xor(T[f] * g.flips[f] for f in range(e)))
+        own = 0
+        for d in g.ends[e]:
+            invariant(own + sum(1 << i for i in rest) == sum(1 << i for i in g.ends[e]))
+            own += 1 << d
+        if own == seen:
+            out = g.flips[e]
+    return out
+
 look = "X0*Z1*Z2*X3 X1*Z2*Z3*X4 X0*X2*Z3*Z4 Z0*X1*X3*Z4 X0*X1*X2*X3*X4*X5 Z0*Z1*Z2*Z3*Z4*Z5"     # qubit 5 has no errors
 five = stim.Circuit(f"""
 MPP {look}
@@ -112,8 +139,8 @@ DETECTOR rec[-3] rec[-9]
 OBSERVABLE_INCLUDE(0) rec[-2] rec[-8]
 OBSERVABLE_INCLUDE(1) rec[-1] rec[-7]
 """)
-print(logical_error_rate(five, decoder=lookup))         # 0.0795
-here = lookup(five.detector_error_model()).proof
+print(logical_error_rate(five, decoder=Lookup))         # 0.0795
+here = Lookup(five.detector_error_model()).proof
 print(here)                                             # what is proved for these 15 errors
 ```
 
@@ -329,43 +356,53 @@ those around a cluster. And its instructions are executed one after the other, a
 
 ## A decoder of your own
 
-`Majority` and `Lookup` are such texts. After the name there are the promises, which are what other people should read. This one takes every
+`Majority` and `Lookup` are such decoders. In the first lines are the promises, which are what other people should read. This one takes every
 matching graph:
 
 ```python
-greedy = decoder("""
-decoder Greedy (g : Graph₂, s : Syndrome)
-    ⊨ total,
-      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) } ≔ {
-  out ← 0 ; ghost bits x[g.edges] ;                          -- x is the set C
-  for d < g.detectors
-      invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
-      invariant ∀ v < g.detectors, s[v] ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
-    if s[d] {
-      best ← 0 ; least ← 0 ; pick ← 0 ;                      -- the best edge at d:
-      for e ∈ g.near[d] {
-        good ← 2 ;                                           -- as many of its detectors fired as possible,
-        for v ∈ g.ends[e] { if s[v] { good ← good + 1 } else { good ← good - 1 } } ;
-        if good > best ∨ (good = best ∧ g.weight[e] < least) {      -- and then the lightest one
-          best ← good ; least ← g.weight[e] ; pick ← e
-        }
-      } ;
-      out ← out ⊕ g.flips[pick] ; ghost x[pick] ← x[pick] ⊕ 1 ;
-      for a ∈ g.ends[pick]
-          invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
-          invariant ∀ v < g.detectors, s[v] ⊕ (⊕ b ∈ rest, (b = v)) ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
-        s[a] ← s[a] ⊕ 1
-      }
-    }
-  } ;
-  for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;   -- nothing is left
-  return out
-}
-""")
-print(logical_error_rate(circuit, decoder=greedy))
+@decoder
+def Greedy(g: Graph2, s: Syndrome):
+    ensures(total, answer is None or any(boundary(C) == s and answer == L(C) for C in Errors))
+    out = 0
+    x = ghost(bits(g.edges))                                 # the set C
+    for d in range(g.detectors):
+        invariant(out == xor(x[e] * g.flips[e] for e in range(g.edges)))
+        invariant(all(s[v] ^ xor(x[e] for e in g.near[v]) == old(s[v]) for v in range(g.detectors)))
+        if s[d]:
+            best = 0                                         # the best edge at d:
+            least = 0
+            pick = 0
+            for e in g.near[d]:
+                good = 2                                     # as many of its detectors fired as possible,
+                for v in g.ends[e]:
+                    if s[v]:
+                        good += 1
+                    else:
+                        good -= 1
+                if good > best or (good == best and g.weight[e] < least):     # and then the lightest one
+                    best = good
+                    least = g.weight[e]
+                    pick = e
+            out ^= g.flips[pick]
+            x[pick] ^= 1
+            for a in g.ends[pick]:
+                invariant(out == xor(x[e] * g.flips[e] for e in range(g.edges)))
+                invariant(
+                    all(
+                        s[v] ^ xor(b == v for b in rest) ^ xor(x[e] for e in g.near[v]) == old(s[v])
+                        for v in range(g.detectors)
+                    )
+                )
+                s[a] ^= 1
+    for d in range(g.detectors):
+        invariant(all(s[v] == 0 for v in range(d)))
+        require(not s[d])                                    # nothing is left
+    return out
+
+print(logical_error_rate(circuit, decoder=Greedy))
 ```
 
-This text is a program in a small language with a meaning in Lean. It is compiled to machine code. Lean checks that this code is the program
+This is a program in a small language with a meaning in Lean. It is compiled to machine code. Lean checks that this code is the program
 and that it keeps the promises, and then all functions of ScaLERQEC take it.
 
 It is a short example, not the best decoder. For this circuit its logical error rate is 2.2 %, and that of `matching()` 1.9 %. It goes through
@@ -378,14 +415,49 @@ answer in about 16 % of the shots**, because a detector is left over. Each resul
 - The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
   flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
   each detector.
-- All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `a <± b` compares them as numbers with a sign.
-- `array parent[g.detectors + 1]` has a word for each entry and `bits seen[g.edges]` a bit, all 0 at the start.
-- `for d < g.detectors` goes through 0, 1, …, and the end is not one of the numbers. `for a ≤ i < b` begins with `a`, and `for d ∈ g.ends[e]`
-  goes through a list. After `max n` turns of a `while` there is no answer. A `for` needs `max` only if its ends do not follow from the graph.
-- `def least(a, b) ≔ { … return c }` before the decoder is a part of its own. `x ← least(y, z)` calls it.
+- All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `signed(a) < signed(b)` compares them as numbers with a sign.
+- `array(g.detectors + 1)` has a word for each entry and `bits(g.edges)` a bit, all 0 at the start.
+- A loop goes through `range(n)`, `range(a, b)` or a list such as `g.ends[e]`. The first line of a `while` is `at_most(n)`: after `n` turns there
+  is no answer. A `for` needs it only if its ends do not follow from the graph.
+- A function with `@part` is a part of its own. `x = least(y, z)` calls it, in a line of its own.
+- Numbers and parts from outside can be used by their names. One statement does one thing: `a = b = 0`, `x, y = 1, 2` and `x if c else y` are
+  refused. Every error names the line in your file and says what to write.
 
-Every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The [reference](api/scalerqec.rst) has the whole language.
-An error in the text has a message with its line and column.
+`Greedy.run_in_python(g, s)` runs the function itself, with your `print` lines and with a debugger. The machine code has the same answers. This is
+tested, and not proved.
+
+### The same as a text
+
+A decoder can also be a text, for example if another program writes it. Both give the same decoder, and `Greedy.python` writes a text as a
+function:
+
+```python
+first = decoder("""
+decoder First (g : Graph, s : Syndrome) ⊨ total ≔ {
+  out ← 0 ;
+  for d < g.detectors { if s[d] { out ← 1 } } ;
+  return out
+}
+""")
+print(first.python)
+```
+
+| In Python | In the text |
+| --- | --- |
+| `x = y`, `x += y`, `x == y`, `x ^ y`, `x * y` | `x ← y`, `x ← x + y`, `x = y`, `x ⊕ y`, `x·y` |
+| `and`, `or`, `not`, `signed(a) < signed(b)` | `∧`, `∨`, `¬`, `a <± b` |
+| `for d in range(n)`, `range(a, b)`, `g.ends[e]` | `for d < n`, `a ≤ d < b`, `d ∈ g.ends[e]` |
+| `while c:` with `at_most(n)` | `while c max n { … }` |
+| `a = array(n)`, `b = bits(n)`, `x = ghost(bits(n))` | `array a[n]`, `bits b[n]`, `ghost bits x[n]` |
+| `all(p for i in r)`, `any`, `sum`, `xor`, `implies(p, q)` | `∀ i ∈ r, p`, `∃`, `Σ`, `⊕`, `p → q` |
+| `requires(s == boundary(T), φ)` and `ensures(answer == L(T))` | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` |
+| `ensures(answer == L(T), when=s == boundary(T) and φ)` | the same, if there are several promises |
+| `answer is None`, `size(T)`, `set()` | `c = ⊥`, `\|T\|`, `∅` |
+
+In the text every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The [reference](api/scalerqec.rst) has the whole
+language.
+
+### What can be promised
 
 | Promise | What is proved | For which graphs and syndromes |
 | --- | --- | --- |
@@ -444,7 +516,7 @@ There are two ways from here. One is [Lean](#checking-the-proofs-yourself). For 
 is for the time while you still work on the decoder:
 
 ```py
-print(logical_error_rate(circuit, decoder=greedy.compile(unproved=True)))
+print(logical_error_rate(circuit, decoder=Greedy.compile(unproved=True)))
 ```
 
 This is the same decoder, and Lean is not asked. Each result says that nobody has checked it, in `warnings` and when you print it. With
@@ -459,13 +531,14 @@ nothing has to be checked in a shot. In `Greedy` these are its `invariant` lines
   is known before it does not say enough. Looking for the best edge changes neither `s` nor `out`, so nothing has to be said about it.
 - A **ghost** is only for the proof: no code is made for it, and no other line may read it. The ghost with one bit for each edge is
   the set `C`.
-- `T[e]`, with the `T` of `∀ T, φ: …`, is 1 if the edge `e` is one of the errors that have happened. The program cannot read it. If an
-  invariant speaks of `T`, Lean derives `{ s = ∂T } ↦ { c = L(T) }`, and so also that there is an answer. For this the program has only loops such as `for d < g.detectors` and `for d ∈ g.ends[e]`, no `while`.
-- `old(x)` is the value at the start of the decoder. In the invariant of `for a ∈ g.ends[pick]`, `rest` is what is left of the list.
-- Formulas are about natural numbers. They have `¬ ∧ ∨ →`, `∀ v < n, …`, `∃ v < n, …`, and the sums `Σ e < n, …` and `⊕ e < n, …`, also with
-  `e ∈ g.near[v]`. `a << b` is `a·2ᵇ`. A quantifier goes on as far as it can. A sum needs parentheses unless it ends a comparison. There is no `−`.
+- `T[e]`, with a parameter `T: Errors`, is 1 if the edge `e` is one of the errors that have happened. The program cannot read it. If an
+  invariant speaks of `T`, Lean derives `{ s = ∂T } ↦ { c = L(T) }`, and so also that there is an answer. For this the program has only loops over `range(…)` with ends from the
+  graph and over lists such as `g.ends[e]`, no `while`.
+- `old(x)` is the value at the start of the decoder. In the invariant of `for a in g.ends[pick]`, `rest` is what is left of the list.
+- Formulas are about natural numbers. They have `and`, `or`, `not`, `implies(p, q)`, `all(… for v in range(n))`, and `any`, `sum` and `xor` in the
+  same way, also over `g.near[v]`. `a << b` is `a·2ᵇ`. There is no `-`. A function that is only a `return`, such as `G`, can stand in them.
 
-`print(greedy.derived)` shows the derivation line by line: which rule of Hoare logic each part of the text takes, and from
+`print(Greedy.derived)` shows the derivation line by line: which rule of Hoare logic each part of the text takes, and from
 which invariants the claim follows. Long invariants have names there: `I1[d := 0]` is `I1` with 0 in the place of `d`. `by H-frame` says that
 a part changes nothing that matters.
 

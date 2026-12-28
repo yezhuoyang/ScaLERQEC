@@ -7,6 +7,7 @@ A test tells when this has to run again.
 """
 
 import json
+import linecache
 import re
 from pathlib import Path
 
@@ -24,10 +25,21 @@ PAGE = Path(__file__).parents[2] / "docs/decoders.md"
 def documented() -> list[WrittenDecoder]:
     """The decoders that docs/decoders.md writes. With a record, everybody can run them."""
     text = PAGE.read_text(encoding="utf-8")
-    return [
-        decoder(x)
-        for x in re.findall(r'^\w+ = decoder\("""\n(.*?)"""\)', text, re.MULTILINE | re.DOTALL)
-    ]
+    found, names = [], {name: getattr(decoder_language, name) for name in decoder_language.__all__}
+    for name in re.findall(r"^@decoder\ndef (\w+)", text, re.MULTILINE):
+        helper = r"(?:^def G\(g\):[^\n]*\n(?: [^\n]*\n)+\n)?"
+        source = re.search(
+            rf"{helper}^@decoder\ndef {name}\(.*?\n    return [^\n]*\n",
+            text,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert source is not None
+        # inspect reads the source of a function from here, as in a notebook
+        file = f"<{PAGE.name}: {name}>"
+        linecache.cache[file] = len(source[0]), None, source[0].splitlines(keepends=True), file
+        exec(compile(source[0], file, "exec"), here := dict(names))
+        found.append(here[name])
+    return found
 
 
 def described() -> WrittenDecoder:
