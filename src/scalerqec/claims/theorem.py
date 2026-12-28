@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
-from typing import Any
+from typing import Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.expressions import Apply, Binary, Expression, Name, Number
@@ -34,6 +34,8 @@ from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .rates import CASES, Experiment, NoRule
+
+Part = TypeVar("Part", Specified, Noise, WrittenDecoder)
 
 GRAPH = Fraction(1, 100)
 """The graph of the decoder has the weights that belong to this value of the parameter."""
@@ -406,23 +408,25 @@ def of_tree(tree: Assertion, names: Mapping[str, Any]) -> Theorem:
     from .parts import known
 
     every = {**known(), **names}
-    wanted = (
-        (tree.program.head, Specified, "a program"),
-        (tree.noise.head if isinstance(tree.noise, Apply) else tree.noise, Noise, "a noise model"),
-        (tree.decoder.head, WrittenDecoder, "a decoder with a text"),
+    model = tree.noise.head if isinstance(tree.noise, Apply) else tree.noise
+    return Theorem(
+        tree,
+        _part(every, tree.program.head, Specified, "a program"),
+        _part(every, model, Noise, "a noise model"),
+        _part(every, tree.decoder.head, WrittenDecoder, "a decoder with a text"),
     )
-    parts = []
-    for name, kind, what in wanted:
-        if (found := every.get(str(name))) is None:
-            raise LanguageError(
-                f"{name} is not known here: write it before the theorem, or give it, as in theorem(text, {name}=...)",
-                name.place,
-            )
-        if not isinstance(found, kind):
-            raise LanguageError(f"{name} is not {what} with a specification", name.place)
-        parts.append(found)
-    circuit, model, decodes = parts
-    return Theorem(tree, circuit, model, decodes)
+
+
+def _part(every: Mapping[str, Any], name: Expression, kind: type[Part], what: str) -> Part:
+    """What a name means, if it is of this kind."""
+    if (found := every.get(str(name))) is None:
+        raise LanguageError(
+            f"{name} is not known here: write it before the theorem, or give it, as in theorem(text, {name}=...)",
+            name.place,
+        )
+    if not isinstance(found, kind):
+        raise LanguageError(f"{name} is not {what} with a specification", name.place)
+    return found
 
 
 __all__ = ["Cases", "Theorem", "TheoremProof", "of_tree", "theorem"]
