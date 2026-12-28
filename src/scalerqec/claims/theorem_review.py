@@ -98,7 +98,7 @@ def _beginning(e: Experiment) -> Iterator[str]:
 
 def _unnamed(e: Experiment) -> list[str]:
     """The logical operators of the blocks at the end that are not in the event."""
-    named = {str(x) for x in parts_of(e.tree.whole) if isinstance(x, Apply)}
+    named = {str(x) for x in parts_of(e.event) if isinstance(x, Apply)}
     out = []
     for name in e.tree.results:
         if isinstance(value := e.after.get(name), Block):

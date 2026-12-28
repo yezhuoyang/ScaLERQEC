@@ -36,7 +36,6 @@ from ..language.view import Tree
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
-from ..logicalq._statement import written
 from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
@@ -517,7 +516,7 @@ class Theorem(Shown):
         here = f" for {listed(f'{b} = 0' for b in e.bits)}" * e.depends
         head = [
             f"All {len(cases.rows)} cases{here}, by running {self.decoder.name} on each. This is no proof.",
-            f"E ≔ {written(self.tree.whole, e.after)}",
+            f"E ≔ {e.says}",
             "",
         ]
 

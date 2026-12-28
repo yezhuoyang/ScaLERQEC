@@ -111,7 +111,7 @@ def shots_of(of: Theorem, p: Fraction, values: int) -> tuple[stim.Circuit, list[
     program = of.noise(float(p)).apply(e.circuit, unproved=True)
     if program.num_measurements != e.size:
         raise ValueError(f"{of.noise.title} adds results to the program")
-    compared = [e.compared(x, e.after) for x in comparisons(of.tree.whole)]
+    compared = [e.compared(x, e.after) for x in comparisons(e.event)]
     operators = [x.word for x in compared if x.word.qubits]
     last = stim.Circuit("\n".join("MPP " + _product(w) for w in operators))
     return state.to_circuit("elimination") + program + last, compared
@@ -135,7 +135,7 @@ def happens(e: Experiment, unequal: list[np.ndarray]) -> np.ndarray:
         differ = next(left)
         return differ if x.sign == "≠" else ~differ
 
-    return of(e.tree.whole)
+    return of(e.event)
 
 
 def counted(

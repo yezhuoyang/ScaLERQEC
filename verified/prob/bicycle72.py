@@ -38,9 +38,8 @@ SIMPLE = "ℙ[ E ] ≤ 840·p³ + 34650·p⁴ + 13991544·p⁵"
 
 def text(ends: str = BOTH, code: str = CODE, k: int = 12, checks: int = 36) -> str:
     """The theorem with all of its parts. ``E`` stands for the event: one of the `k` logical qubits has another sign than the decoder says."""
-    known = ", ".join(f"Z̄[{j}](q) = 1" for j in range(k))
-    event = " ∨ ".join(f"Z̄[{j}](q) ≠ (−1)^c[{j}]" for j in range(k))
-    ends = ends.replace("ℙ[ E ]", f"ℙ[ {event} ]")
+    each = f"i ∈ {{0..{k - 1}}}"
+    ends = ends.replace("ℙ[ E ]", f"ℙ[ ∃ {each}, Z̄[i](q) ≠ (−1)^c[i] ]")
     return f"""\
 {code}
 def Wait (q : Bicycle) : (q : Bicycle, d : 𝔹^{checks})
@@ -54,7 +53,7 @@ noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
 {decoders.fewest()}
 
 theorem BicycleMemory (p : ℝ)
-  ⊨ 0 ≤ p ≤ 1/2, {{ q : Bicycle, {known} }} ↦ {{ {ends} }}
+  ⊨ 0 ≤ p ≤ 1/2, {{ q : Bicycle, ∀ {each}, Z̄[i](q) = 1 }} ↦ {{ {ends} }}
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Fewest(d)
 """
 

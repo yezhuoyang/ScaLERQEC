@@ -1216,8 +1216,8 @@ namespace LogicalQ.Stated
 open Noise
 /-!
 theorem BicycleMemory (p : ℝ)
-  ⊨ 0 ≤ p ≤ 1/2, { q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 }
-    ↦ { 744·p³·(1 − p)⁶⁹ ≤ ℙ[ Z̄[0](q) ≠ (−1)^c[0] ∨ Z̄[1](q) ≠ (−1)^c[1] ∨ Z̄[2](q) ≠ (−1)^c[2] ∨ Z̄[3](q) ≠ (−1)^c[3] ∨ Z̄[4](q) ≠ (−1)^c[4] ∨ Z̄[5](q) ≠ (−1)^c[5] ∨ Z̄[6](q) ≠ (−1)^c[6] ∨ Z̄[7](q) ≠ (−1)^c[7] ∨ Z̄[8](q) ≠ (−1)^c[8] ∨ Z̄[9](q) ≠ (−1)^c[9] ∨ Z̄[10](q) ≠ (−1)^c[10] ∨ Z̄[11](q) ≠ (−1)^c[11] ] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵ }
+  ⊨ 0 ≤ p ≤ 1/2, { q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }
+    ↦ { 744·p³·(1 − p)⁶⁹ ≤ ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵ }
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Fewest(d)
 -/
 
@@ -1228,8 +1228,8 @@ def assertion : Experiment 72 where
   bits := []
   range := [[(.num 0 0), (.name "p"), (.div (.num 1 0) (.num 2 0))]]
   apart := []
-  input := [((.zbar (some 0) 0), .one), ((.zbar (some 1) 0), .one), ((.zbar (some 2) 0), .one), ((.zbar (some 3) 0), .one), ((.zbar (some 4) 0), .one), ((.zbar (some 5) 0), .one), ((.zbar (some 6) 0), .one), ((.zbar (some 7) 0), .one), ((.zbar (some 8) 0), .one), ((.zbar (some 9) 0), .one), ((.zbar (some 10) 0), .one), ((.zbar (some 11) 0), .one)]
-  event := (.or (.or (.or (.or (.or (.or (.or (.or (.or (.or (.or (.differ (.zbar (some 0) 0) (.sign (.is (.part 2 0)))) (.differ (.zbar (some 1) 0) (.sign (.is (.part 2 1))))) (.differ (.zbar (some 2) 0) (.sign (.is (.part 2 2))))) (.differ (.zbar (some 3) 0) (.sign (.is (.part 2 3))))) (.differ (.zbar (some 4) 0) (.sign (.is (.part 2 4))))) (.differ (.zbar (some 5) 0) (.sign (.is (.part 2 5))))) (.differ (.zbar (some 6) 0) (.sign (.is (.part 2 6))))) (.differ (.zbar (some 7) 0) (.sign (.is (.part 2 7))))) (.differ (.zbar (some 8) 0) (.sign (.is (.part 2 8))))) (.differ (.zbar (some 9) 0) (.sign (.is (.part 2 9))))) (.differ (.zbar (some 10) 0) (.sign (.is (.part 2 10))))) (.differ (.zbar (some 11) 0) (.sign (.is (.part 2 11)))))
+  input := [.all "i" 0 11 fun i => ((.zbar (some i) 0), .one)]
+  event := (.any "i" 0 11 fun i => (.differ (.zbar (some i) 0) (.sign (.is (.part 2 i)))))
   ends := [(.ge, (.mul (.mul (.num 744 0) (.pow (.name "p") (.num 3 0))) (.pow (.sub (.num 1 0) (.name "p")) (.num 69 0)))), (.le, (.add (.add (.mul (.mul (.num 744 0) (.pow (.name "p") (.num 3 0))) (.pow (.sub (.num 1 0) (.name "p")) (.num 69 0))) (.mul (.num 91350 0) (.pow (.name "p") (.num 4 0)))) (.mul (.num 13991544 0) (.pow (.name "p") (.num 5 0)))))]
   runs := [{ calls := [{ returns := [⟨"q", none⟩, ⟨"d", none⟩], calls := "Wait", takes := ["q"], program := LogicalQ.Checked.program }] }]
   noise := Noise.Checked.model
@@ -1521,35 +1521,24 @@ def fact14 : FewestFact := (.low rate1)
 #guard assertion.text = [
   "theorem BicycleMemory (p : ℝ)",
   "0 ≤ p ≤ 1/2",
-  "{ q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 }",
-  "{ 744·p³·(1 − p)⁶⁹ ≤ ℙ[ Z̄[0](q) ≠ (−1)^c[0] ∨ Z̄[1](q) ≠ (−1)^c[1] ∨ Z̄[2](q) ≠ (−1)^c[2] ∨ Z̄[3](q) ≠ (−1)^c[3] ∨ Z̄[4](q) ≠ (−1)^c[4] ∨ Z̄[5](q) ≠ (−1)^c[5] ∨ Z̄[6](q) ≠ (−1)^c[6] ∨ Z̄[7](q) ≠ (−1)^c[7] ∨ Z̄[8](q) ≠ (−1)^c[8] ∨ Z̄[9](q) ≠ (−1)^c[9] ∨ Z̄[10](q) ≠ (−1)^c[10] ∨ Z̄[11](q) ≠ (−1)^c[11] ] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵ }",
+  "{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }",
+  "{ 744·p³·(1 − p)⁶⁹ ≤ ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵ }",
   "q, d ← Wait(q)",
   "Flip(p)",
   "c ← Fewest(d)"]
 #guard unseen.text assertion found = [
-  "E ≔ Z̄[0](q) ≠ (−1)^c[0] ∨ Z̄[1](q) ≠ (−1)^c[1] ∨ Z̄[2](q) ≠ (−1)^c[2] ∨ Z̄[3](q) ≠ (−1)^c[3] ∨ Z̄[4](q) ≠ (−1)^c[4] ∨ Z̄[5](q) ≠ (−1)^c[5] ∨ Z̄[6](q) ≠ (−1)^c[6] ∨ Z̄[7](q) ≠ (−1)^c[7] ∨ Z̄[8](q) ≠ (−1)^c[8] ∨ Z̄[9](q) ≠ (−1)^c[9] ∨ Z̄[10](q) ≠ (−1)^c[10] ∨ Z̄[11](q) ≠ (−1)^c[11]",
+  "E ≔ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]",
   "T ≔ the errors that happen, out of X(q[0]), …, X(q[71]), each with probability p, independent",
   "|T| ≔ the number of errors in T",
   "∂T ≔ the bits of d that T flips",
-  "L(T)[0] ≔ 1 if T changes the sign of Z̄[0](q), otherwise 0",
-  "L(T)[1] ≔ 1 if T changes the sign of Z̄[1](q), otherwise 0",
-  "L(T)[2] ≔ 1 if T changes the sign of Z̄[2](q), otherwise 0",
-  "L(T)[3] ≔ 1 if T changes the sign of Z̄[3](q), otherwise 0",
-  "L(T)[4] ≔ 1 if T changes the sign of Z̄[4](q), otherwise 0",
-  "L(T)[5] ≔ 1 if T changes the sign of Z̄[5](q), otherwise 0",
-  "L(T)[6] ≔ 1 if T changes the sign of Z̄[6](q), otherwise 0",
-  "L(T)[7] ≔ 1 if T changes the sign of Z̄[7](q), otherwise 0",
-  "L(T)[8] ≔ 1 if T changes the sign of Z̄[8](q), otherwise 0",
-  "L(T)[9] ≔ 1 if T changes the sign of Z̄[9](q), otherwise 0",
-  "L(T)[10] ≔ 1 if T changes the sign of Z̄[10](q), otherwise 0",
-  "L(T)[11] ≔ 1 if T changes the sign of Z̄[11](q), otherwise 0",
+  "L(T)[i] ≔ 1 if T changes the sign of Z̄[i](q), otherwise 0, for each i ∈ {0..11}",
   "g ≔ the graph of these errors: a vertex for each bit of d, an edge for each error that flips something",
   "c = ⊥ if the decoder has no answer, and then E happens",
   "z ranges over all sets of errors with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8",
   "A(z) ≔ |T ∩ z| ≥ |z|/2 ∧ c = L(T ⊕ z)",
   "Y ranges over groups of errors T with |T| = 3, one ∂T, and another L(T) for each T ∈ Y"]
 #guard [fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9, fact10, fact11, fact12, fact13, fact14].map (·.text assertion found unseen) = [
-  "{ q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, Z̄[0](q) = (−1)^L(T)[0], Z̄[1](q) = (−1)^L(T)[1], Z̄[2](q) = (−1)^L(T)[2], Z̄[3](q) = (−1)^L(T)[3], Z̄[4](q) = (−1)^L(T)[4], Z̄[5](q) = (−1)^L(T)[5], Z̄[6](q) = (−1)^L(T)[6], Z̄[7](q) = (−1)^L(T)[7], Z̄[8](q) = (−1)^L(T)[8], Z̄[9](q) = (−1)^L(T)[9], Z̄[10](q) = (−1)^L(T)[10], Z̄[11](q) = (−1)^L(T)[11] }",
+  "{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, ∀ i ∈ {0..11}, Z̄[i](q) = (−1)^L(T)[i] }",
   "{ any s } Fewest { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }",
   "∀ T, |T| ≤ 4: { s = ∂T } Fewest { c ≠ ⊥ }",
   "each z with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8 is one of 84 sets of 6 errors or of 990 sets of 8 errors",
@@ -1564,7 +1553,7 @@ def fact14 : FewestFact := (.low rate1)
   "ℙ[E] ≤ 744·p³·(1 − p)⁶⁹ + 91350·p⁴ + 13991544·p⁵",
   "for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"]
 
-/-- 1  { q : Bicycle, Z̄[0](q) = 1, Z̄[1](q) = 1, Z̄[2](q) = 1, Z̄[3](q) = 1, Z̄[4](q) = 1, Z̄[5](q) = 1, Z̄[6](q) = 1, Z̄[7](q) = 1, Z̄[8](q) = 1, Z̄[9](q) = 1, Z̄[10](q) = 1, Z̄[11](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, Z̄[0](q) = (−1)^L(T)[0], Z̄[1](q) = (−1)^L(T)[1], Z̄[2](q) = (−1)^L(T)[2], Z̄[3](q) = (−1)^L(T)[3], Z̄[4](q) = (−1)^L(T)[4], Z̄[5](q) = (−1)^L(T)[5], Z̄[6](q) = (−1)^L(T)[6], Z̄[7](q) = (−1)^L(T)[7], Z̄[8](q) = (−1)^L(T)[8], Z̄[9](q) = (−1)^L(T)[9], Z̄[10](q) = (−1)^L(T)[10], Z̄[11](q) = (−1)^L(T)[11] } -/
+/-- 1  { q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 } q, d ← Wait(q) with errors T { d = ∂T, ∀ i ∈ {0..11}, Z̄[i](q) = (−1)^L(T)[i] } -/
 theorem line1 (V : Values) (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) : fact1.Holds assertion found unseen V :=
     H_flow_fewest checked
 

@@ -22,6 +22,8 @@ many results it keeps::
         with nothing:
             q, d = Checks(q, a)
         c = Fewest(d)
+
+``all(Z̄[i](q) == 1 for i in range(12))`` is ``∀ i ∈ {0..11}, Z̄[i](q) = 1``, and ``any(...)`` is ``∃ i ∈ {0..11}, …``.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from ..language.expressions import (
     Index,
     Name,
     Number,
+    Quantified,
     Range,
     Type,
     Typed,
@@ -53,6 +56,7 @@ from ..logicalq import Code, Letters, Noise, P, bits, nothing
 from ..logicalq import Program as Specified
 from .assertion import LATER, NOTHING, Assertion, Loop, Run, Runs, finished
 
+EACH = {"∀": "all", "∃": "any"}
 NUMBERS = {"ℝ": ("float", "R"), "𝔹": ("bool", "B"), "𝒬": ("Q",)}
 
 
@@ -105,6 +109,8 @@ class Reader(Expressions[Expression]):
         """``Z̄(q)``, ``X̄[0](q)`` and ``X(q[1])``."""
         if called is P:
             self.of.fail("ℙ(...) stands in ensures(...), alone on its side of the comparison", node)
+        if called is all or called is any:
+            return self._each("∀" if called is all else "∃", node)
         sub = node.func if isinstance(node.func, ast.Subscript) else None
         head = sub.value if sub else node.func
         name = letter(self.of.meaning(head))
@@ -119,6 +125,21 @@ class Reader(Expressions[Expression]):
             tuple(map(self.read, node.args)),
             place=place,
         )
+
+    def _each(self, sign: str, node: ast.Call) -> Expression:
+        """``any(Z̄[i](q) != (-1) ** c[i] for i in range(12))``"""
+        of = node.args[0] if len(node.args) == 1 else None
+        if not isinstance(of, ast.GeneratorExp):
+            self.of.fail(f"write {EACH[sign]}(... for i in range(12))", node)
+        first, *more = of.generators
+        if more or first.ifs or not isinstance(first.target, ast.Name):
+            self.of.fail("write one for with one name, and no if", node)
+        over, kept = self._range(first.target.id, first.iter), self.bound
+        self.bound = (*kept, over.name)
+        try:
+            return Quantified(sign, over, self.read(of.elt), place=self.of.place(node))
+        finally:
+            self.bound = kept
 
     def other(self, node: ast.expr) -> Expression:
         """``c[0]``"""
@@ -226,8 +247,8 @@ class Reader(Expressions[Expression]):
             self.of.fail("the size of a code is a whole number", node)
         return found.value
 
-    def _condition(self, node: ast.expr) -> Binary:
-        """``p <= 1 / 2`` and ``0 <= p <= 1 / 2``, or ``Z̄(q) == (-1) ** x``."""
+    def _condition(self, node: ast.expr) -> Binary | Quantified:
+        """``p <= 1 / 2`` and ``0 <= p <= 1 / 2``, or ``Z̄(q) == (-1) ** x``, also in ``all(...)``."""
         if (
             isinstance(node, ast.Compare)
             and len({*map(type, node.ops)}) == 1
@@ -238,7 +259,7 @@ class Reader(Expressions[Expression]):
                 sides = tuple(map(self.read, (node.left, *node.comparators)))
                 return Binary(sign, sides, place=self.of.place(node))
         found = self.read(node)
-        if not (isinstance(found, Binary) and found.sign in ("=", "≤", "≥")):
+        if not (isinstance(found, (Binary, Quantified)) and found.sign in ("=", "≤", "≥", "∀")):
             self.of.fail(
                 "write p <= 1/2, or what holds at the beginning, as in Z̄(q) == (-1) ** x", node
             )
@@ -449,6 +470,9 @@ def _node(e: Expression) -> ast.expr:
         return ast.Call(_node(e.head), [*map(_node, e.arguments)], [])
     if isinstance(e, Unary):
         return ast.UnaryOp(ast.Not() if e.sign == "¬" else ast.USub(), _node(e.of))
+    if isinstance(e, Quantified):
+        over = ast.comprehension(text.raw(e.over.name), _over(e.over), [], 0)
+        return text.call(EACH[e.sign], ast.GeneratorExp(_node(e.of), [over]))
     assert isinstance(e, Binary)
     first, *others = map(_node, e.parts)
     if e.sign in ("∧", "∨"):
@@ -459,6 +483,13 @@ def _node(e: Expression) -> ast.expr:
     for other in others:
         first = ast.BinOp(first, operation(), other)
     return first
+
+
+def _over(r: Range) -> ast.expr:
+    """``range(12)``"""
+    assert isinstance(r.last, Number)
+    ends = [r.first] * (r.first != Number(0)) + [Number(r.last.value + 1)]
+    return text.call("range", *map(_node, ends))
 
 
 def _assign(names: Iterator[str] | tuple[str, ...], value: ast.expr) -> ast.stmt:
@@ -473,10 +504,7 @@ def _runs(runs: Sequence[Runs]) -> list[ast.stmt]:
         if isinstance(one, Loop):
             inside = _runs(one.body)
             for r in reversed(one.over):
-                assert isinstance(r.last, Number)
-                ends = [r.first] * (r.first != Number(0)) + [Number(r.last.value + 1)]
-                over = text.call("range", *map(_node, ends))
-                inside = [ast.For(text.raw(r.name), over, inside, [])]
+                inside = [ast.For(text.raw(r.name), _over(r), inside, [])]
             made += inside
         else:
             noise = _node(one.noise) if one.noise else text.raw(NOTHING)

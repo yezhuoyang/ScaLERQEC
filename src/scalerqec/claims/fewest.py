@@ -372,7 +372,7 @@ class FewestDerivation(Derivation):
             raise NoRule(f"noise on some of the qubits has no rule for what {self.name} promises")
         if e.errors.errors != 1 or e.errors.parts != 1:
             raise NoRule("the rule is for one error at each place")
-        if not _unequal(self.event):
+        if not _unequal(e.event):
             raise NoRule("the event is not that one or another logical qubit has the other sign")
         flips = tuple(x for (x,) in e.errors.flips)
         found = Unseen(flips, e.errors.detectors, min(self._answers(), e.errors.count - 1))

@@ -38,6 +38,14 @@ def test_the_file_for_lean_is_the_text_of_the_theorem(large):
     assert bicycle.FILE.read_text(encoding="utf-8") == str.__str__(large.proof.lean)
 
 
+def test_what_lean_gets(large):
+    """The statement has ∀ and ∃ itself, so what Lean prints is not made shorter by Python."""
+    text = str.__str__(large.proof.lean)
+    assert '  input := [.all "i" 0 11 fun i => ((.zbar (some i) 0), .one)]\n' in text
+    event = '(.any "i" 0 11 fun i => (.differ (.zbar (some i) 0) (.sign (.is (.part 2 i)))))'
+    assert f"  event := {event}\n" in text
+
+
 def test_the_lines_of_the_derivation(large):
     lines = read_back(large.proof.lean).lines
     assert [x.text for x in lines[3:9]] == [
@@ -125,7 +133,7 @@ def test_all_small_sets_are_found():
         ("ℙ[ E ] ≤ 80·p²", [], "4920·p³ + 3060·p⁴, and this does not prove ≤ 80·p²"),
         ("91·p²·(1 − p)¹⁶ ≤ ℙ[ E ]", [], "the rules give ℙ[E] ≥ 90·p²·(1 − p)¹⁶"),
         ("ℙ[ E ] = 90·p²", [], "gives an upper end, and no exact rate"),
-        ("ℙ[ E ] ≤ p", [("∨ Z̄", "∧ Z̄")], "the event is not that one or another logical"),
+        ("ℙ[ E ] ≤ p", [("∃ i", "∀ i")], "the event is not that one or another logical"),
         (
             "ℙ[ E ] ≤ p",
             [("{X : p} ;", "depolarize(p) ;"), ("p ≤ 1/2, ind", "p ≤ 3/4, ind")],
@@ -151,6 +159,9 @@ def test_lean_accepts_the_theorem_and_refuses_changes(small, monkeypatch, tmp_pa
     assert counted
     changes = {
         "another first term": ("(.num 90 0)", "(.num 91 0)"),
+        "∀ in the place of ∃": ('event := (.any "i"', 'event := (.all "i"'),
+        "a logical qubit that is not there": ('event := (.any "i" 0 3', 'event := (.any "i" 0 4'),
+        "less at the beginning": ('[.all "i" 0 3', '[.all "i" 0 2'),
         "one set less": (
             f" {counted[1]} {counted[2]} :=",
             f" {int(counted[1]) - 1} {counted[2]} :=",

@@ -53,6 +53,7 @@ import LogicalQ.StepsRounds
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
+| `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
 | `SameNoise` | circuits with less noise than the text says, or with noise somewhere else: Lean refuses them |
 | `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers. **To be read** up to `Derives` |
 | `Weights`, `Places` | the sums, and the rules for noise that is the same at every place |

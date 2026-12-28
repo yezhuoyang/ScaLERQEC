@@ -65,9 +65,8 @@ BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 4464·p³ 
 
 def text(ends: str = BOTH) -> str:
     """The theorem with six rounds. ``E`` stands for the event: one of the 12 logical qubits has another sign than the decoder says."""
-    known = ", ".join(f"Z̄[{j}](q) = 1" for j in range(LOGICAL))
-    event = " ∨ ".join(f"Z̄[{j}](q) ≠ (−1)^c[{j}]" for j in range(LOGICAL))
-    ends = ends.replace("ℙ[ E ]", f"ℙ[ {event} ]")
+    qubits = f"i ∈ {{0..{LOGICAL - 1}}}"
+    ends = ends.replace("ℙ[ E ]", f"ℙ[ ∃ {qubits}, Z̄[i](q) ≠ (−1)^c[i] ]")
     each, last = f"i ∈ {{0..{CHECKS - 1}}}", ROUNDS - 1
     keeps = f"Z̄[j](q) ↦ Z̄[j](q) | j ∈ {{0..{LOGICAL - 1}}}"
     return f"""\
@@ -90,7 +89,7 @@ noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
 {decoders.fewest(MOST // 2, 8)}
 
 theorem BicycleSix (p : ℝ)
-  ⊨ 0 ≤ p ≤ 1/4, {{ q : Bicycle, {known} }} ↦ {{ {ends} }}
+  ⊨ 0 ≤ p ≤ 1/4, {{ q : Bicycle, ∀ {qubits}, Z̄[i](q) = 1 }} ↦ {{ {ends} }}
   ≔ for t ∈ {{0..{last}}} {{ (q, a[t] ← Wait(q)) ∥ Flip(p) }} ;
     (q, d ← Checks(q, a)) ∥ nothing ;
     c ← Fewest(d)

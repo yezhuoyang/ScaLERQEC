@@ -26,7 +26,9 @@ from ..logicalq._algebra import Sum, Word, bits
 from ..logicalq._meaning import Bits, Block, Measure, Qubits, Tick, Value, bit, pauli, placed
 from ..logicalq._noise_on import Line, NoisyCircuit
 from ..logicalq._noise_outcomes import Fault, Outcomes
+from ..logicalq._statement import written
 from .assertion import Assertion, comparisons
+from .each import folded
 from .ends import Places, places
 from .runs import Course, NoRule, Once, course
 
@@ -118,7 +120,7 @@ class Experiment:
         self.qubits = len(self.course.qubits)
         self._names()
         self._circuit()
-        self.known = [self.compared(e, self.before) for e in tree.known]
+        self.known = [self.compared(e, self.before) for e in tree.facts]
         self._start()
         self._parts()
 
@@ -149,7 +151,9 @@ class Experiment:
                 f"{tree.decoder.head} gets the bits of one result: {why}", tree.decoder.place
             )
         self.detectors = got
-        self.answers = len([*comparisons(tree.whole)])
+        self.event = tree.plain
+        """The event without short names, with all ranges written out."""
+        self.answers = len([*comparisons(self.event)])
         self._bits()
 
         def known(first: int) -> dict[str, Value]:
@@ -172,7 +176,7 @@ class Experiment:
             NoRule: If not.
         """
         c, found = self.tree.answer, []
-        for e in comparisons(self.tree.whole):
+        for e in comparisons(self.event):
             of = [
                 x for x in parts_of(e) if x == Name(c) or isinstance(x, Index) and x.of == Name(c)
             ]
@@ -335,7 +339,7 @@ class Experiment:
         for i, c in enumerate(self.gets):
             if c.sum or c.sign:
                 return f"{tree.decoder.head} gets {tree.decoder.arguments[0]}[{i}], and without errors this is {'not always' if c.sum else 'never'} 0"
-        for e, c in zip(comparisons(tree.whole), self.begins, strict=True):
+        for e, c in zip(comparisons(self.event), self.begins, strict=True):
             if c.sum or c.sign:
                 known = (
                     f", but at the beginning {listed(map(str, tree.known))}" if tree.known else ""
@@ -358,7 +362,7 @@ class Experiment:
         gets = [Compared(Word(), *self.sum_in(c, self.tree.decoder)) for c in self.detectors]
         self.asked = [tuple(first + i for i in bits(c.sum)) for c in gets]
         self.gets = [*map(self._without_errors, gets)]
-        for e in comparisons(self.tree.whole):
+        for e in comparisons(self.event):
             of = self.compared(e, self.after)
             if of.sign:
                 raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
@@ -378,6 +382,11 @@ class Experiment:
         assert [p.answer for p in self.parts] == [(i,) for i in range(len(self.parts))]
 
     # The errors
+
+    @property
+    def says(self) -> Expression:
+        """The event as Lean prints it: without short names, and with ∀ and ∃ for ranges."""
+        return folded(written(self.event, self.after), self.tree.letter)
 
     @cached_property
     def noisy(self) -> NoisyCircuit:
@@ -485,7 +494,7 @@ class Experiment:
             unequal = next(every)
             return unequal if e.sign == "≠" else not unequal
 
-        return of(self.tree.whole)
+        return of(self.event)
 
     def one(self, a: int, b: int) -> bool:
         """Whether, for each answer, the event happens with the errors that flip `a`, or with those that flip `b`."""

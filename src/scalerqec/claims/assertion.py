@@ -15,6 +15,9 @@ There can be several programs, one after the other, each with its noise or with 
         (q, d ← Checks(q, a)) ∥ nothing ;
         c ← Fewest(d)
 
+A block can have many logical qubits. ``{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }`` says something about each of them, and
+``ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`` that it is so for one or more. The same written out, with ∨ between the numbers, is the same theorem.
+
 `Reader` makes the tree of a text. Whatever else makes such a tree gives it to `finished`, which has the checks.
 """
 
@@ -24,7 +27,7 @@ import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from itertools import chain
+from itertools import chain, count
 from typing import Any, TypeAlias
 
 from ..language.expressions import (
@@ -35,17 +38,20 @@ from ..language.expressions import (
     Index,
     Name,
     Number,
+    Quantified,
     Range,
     Typed,
     Unary,
 )
 from ..language.reader import _COLORS
 from ..language.source import LanguageError, Node, Place
+from .each import LETTERS, all_folded, all_plain, folded, plain, ranges
 from .syntax import SIGNS, WIDTH, filled, joined
 
 LATER = "this kind of assertion has no proof rules yet"
 COMPARED = ("=", "≠")
 NOTHING = "nothing"
+EACH = ("∀", "∃")
 
 
 @dataclass(frozen=True)
@@ -212,11 +218,34 @@ class Assertion(Node):
 
     @property
     def whole(self) -> Expression:
-        """The event without short names."""
+        """The event without short names, with ∀ and ∃ for all ranges."""
+        return folded(self.plain, self.letter)
+
+    @property
+    def plain(self) -> Expression:
+        """The event without short names, with all ranges written out."""
         names: dict[str, Expression] = {}
         for name, of in self.lets:
             names[name] = filled(of, names)
-        return filled(self.event, names)
+        return plain(filled(self.event, names))
+
+    @property
+    def facts(self) -> tuple[Expression, ...]:
+        """What is known at the beginning, with all ranges written out."""
+        return tuple(all_plain(self.known))
+
+    @property
+    def names(self) -> list[str]:
+        """All names that the text gives to something, each as often as it does."""
+        typed = chain(*(t.names for t in (*self.parameters, *self.inputs)))
+        loops = (r.name for r in ranges_of(self.runs))
+        return [*typed, *(name for name, _ in self.lets), *loops, *self.results, self.answer]
+
+    @property
+    def letter(self) -> str:
+        """The name for the number in ``∀ i ∈ {0..11}, …``. Nothing else has it."""
+        every = chain(LETTERS, (f"i{k}" for k in count()))
+        return next(name for name in every if name not in self.names)
 
     def named(self, kind: str) -> tuple[str, ...]:
         """The parameters of this type."""
@@ -236,7 +265,7 @@ class Reader(Expressions):
 
     def __init__(self, text: str) -> None:
         for i, line in enumerate(text.splitlines(), 1):
-            if found := re.search(r"[∃∀Σ]|\\?\b(?:exists|forall|sum)\b", line.partition("--")[0]):
+            if found := re.search(r"Σ|\\?\bsum\b", line.partition("--")[0]):
                 raise LanguageError(f"{found[0]} …: {LATER}", Place(i, found.start() + 1))
         super().__init__(joined(unicodedata.normalize("NFC", _COLORS.sub("", text))))
 
@@ -382,7 +411,7 @@ class Reader(Expressions):
             if typed:
                 inputs.append(self.typed())
                 return
-            known.append(self.expression(4))
+            known.append(self.each(4) if self.now.text in EACH else self.expression(4))
 
         self.many(one)
         self.need("}", "after what is at the beginning")
@@ -427,8 +456,31 @@ class Reader(Expressions):
         return now in ("ℙ", "P") and then == "["
 
     def event(self) -> Expression:
-        """``Z̄(q) ≠ (−1)^(x ⊕ c)``, and such comparisons with ∧, ∨ and ¬."""
+        """``Z̄(q) ≠ (−1)^(x ⊕ c)``, and such comparisons with ∧, ∨, ¬, ∀ and ∃."""
         return self.expression()
+
+    def _expression(self, level: int) -> Expression:
+        """Also ``∃ i ∈ {0..11}, …``, where the event for the numbers goes on as far as it can."""
+        if self.now.text not in EACH:
+            return super()._expression(level)
+        if level:
+            raise LanguageError(
+                f"write ({self.now.text} …), in parentheses, if something stands before it",
+                self.now.place,
+            )
+        return self.each(0)
+
+    def each(self, level: int) -> Quantified:
+        """``∀ i ∈ {0..11}, Z̄[i](q) = 1``"""
+        place, sign = self.now.place, self.now.text
+        self.at += 1
+        if self.all[self.at + 1].text != "∈":
+            raise LanguageError(f"write a range, as in {sign} i ∈ {{0..11}}, …", place)
+        over = self.range()
+        if over.where:
+            raise LanguageError(f"a range with a condition: {LATER}", over.where.place)
+        self.need(",", f"and what holds for {over.name}, such as Z̄[{over.name}](q) = 1")
+        return Quantified(sign, over, self.expression(level), place=place)
 
     def call(self, what: str) -> Apply:
         """``Wait(q)``"""
@@ -498,7 +550,8 @@ def _check_set(run: Run) -> None:
 
 
 def finished(of: Assertion) -> Assertion:
-    """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it.
+    """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it. And with
+    ``∀ i ∈ {0..11}, …`` or ``∃ i ∈ {0..11}, …`` where the same is said about each number of a range.
 
     Raises:
         LanguageError: If there is a mistake that the grammar does not see.
@@ -508,8 +561,14 @@ def finished(of: Assertion) -> Assertion:
             raise LanguageError(
                 f"{part} says not for which numbers the theorem is, as 0 ≤ p ≤ 1/2 does", part.place
             )
+    every = (*of.known, of.event, *(event for _, event in of.lets))
+    if again := next((r for r in chain(*map(ranges, every)) if r.name in of.names), None):
+        raise LanguageError(f"two things have the name {again.name}", again.place)
     for part in of.known:
-        if not (isinstance(part, Binary) and part.sign == "=" and len(part.parts) == 2):
+        if any(
+            not (isinstance(x, Binary) and x.sign == "=" and len(x.parts) == 2)
+            for x in all_plain([part])
+        ):
             raise LanguageError(
                 f"{part} says not what is at the beginning, as Z̄(q) = (−1)^x does", part.place
             )
@@ -549,7 +608,7 @@ def finished(of: Assertion) -> Assertion:
             f"{other} is no parameter: write ({other} : ℝ) after the name of the theorem",
             other.place,
         )
-    for _ in comparisons(of.whole):
+    for _ in comparisons(of.plain):
         pass
     for run in of.every:
         _check_set(run)
@@ -561,10 +620,16 @@ def finished(of: Assertion) -> Assertion:
             parts = (Number(0), *parts)
         return Binary("≤", parts, place=part.place)
 
-    ranges = [*map(spelled, of.range)]
+    given = [*map(spelled, of.range)]
     # 0 ≤ p and p ≤ 1/3 are one range
-    longer = [r.parts[:2] for r in ranges if len(r.parts) > 2]
-    return replace(of, range=tuple(r for r in ranges if r.parts not in longer))
+    longer = [r.parts[:2] for r in given if len(r.parts) > 2]
+    return replace(
+        of,
+        range=tuple(r for r in given if r.parts not in longer),
+        known=tuple(all_folded(of.facts, of.letter)),
+        event=folded(plain(of.event), of.letter),
+        lets=tuple((name, folded(plain(event), of.letter)) for name, event in of.lets),
+    )
 
 
 def read(text: str) -> Assertion:

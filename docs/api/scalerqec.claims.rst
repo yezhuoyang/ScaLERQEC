@@ -20,6 +20,14 @@ scalerqec.claims.derived
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.each
+---------------------
+
+.. automodule:: scalerqec.claims.each
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.ends
 ---------------------
 

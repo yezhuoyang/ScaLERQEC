@@ -129,7 +129,6 @@ def test_a_rate_is_not_negative_and_the_text_says_it():
 @pytest.mark.parametrize(
     ("swaps", "says"),
     [
-        ([("Z̄(q) ≠ (−1)^(x ⊕ c)", "∃ i < 3, Z̄(q) ≠ 1")], f"∃ …: {LATER}"),
         ([("Z̄(q) ≠ (−1)^(x ⊕ c)", "Σ i < 2, d[i] = 1")], f"Σ …: {LATER}"),
         ([("(x ⊕ c) ]", "(x ⊕ c) | d[0] = 0 ]")], f"a probability under a condition: {LATER}"),
         ([("ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]", "𝔼[ c ]")], f"a mean: {LATER}"),

@@ -512,12 +512,24 @@ def Term.unsigned : Term → Option Term
     | some a, none | none, some a => some a
     | none, none => none
   | t => some t
-/-- What `T` has to change, so that the bit of `L(T)` for this comparison is 1. -/
+/-- What `T` has to change, so that the bit of `L(T)` for a comparison is 1. -/
 def Event.changes (ports : List (Port n)) : Event → List String
   | .same A B | .differ A B => [s!"the sign of {((Term.mul A B).unsigned.map fun t => (t.text ports).text).getD "1"}"]
   | .equal a b | .unequal a b => [s!"whether {((Bit.eq a b).text ports).text}"]
   | .not φ => φ.changes ports
   | .and φ χ | .or φ χ => φ.changes ports ++ χ.changes ports
+  | .any _ a more φ | .all _ a more φ => (List.range (more + 1)).flatMap fun j => (φ (a + j)).changes ports
+/-- `L(T)[k] ≔ …`, where the first comparison has the number `k`.  For a range of numbers with one comparison each, where bit `i` is for the number `i`, it is one row.  `one`: there is
+only this comparison. -/
+def Event.rows (ports : List (Port n)) (one : Bool) : Event → ℕ → List String
+  | .not φ, k => φ.rows ports one k
+  | .and φ χ, k | .or φ χ, k => φ.rows ports one k ++ χ.rows ports one (k + φ.count)
+  | .any i a more φ, k | .all i a more φ, k =>
+    if k = a && (List.range (more + 1)).all fun j => (φ (a + j)).count = 1 then
+      [ranged ports i a more (fun k => row k ((φ k).changes ports)) ++ s!", for each {over i a more}"]
+    else (List.range (more + 1)).flatMap fun j => (φ (a + j)).rows ports one (k + before φ a j)
+  | φ, k => [row k (φ.changes ports)]
+where row (k : ℕ) (l : List String) : String := s!"L(T){if one then "" else s!"[{k}]"} ≔ 1 if T changes {comma l}, otherwise 0"
 
 /-! ## The text of the lines -/
 
@@ -532,6 +544,8 @@ def equations (ports : List (Port (n + e.apart.length))) : Event → List String
   | .equal a b | .unequal a b => [((Bit.eq a b).text ports).text]
   | .not φ => equations ports φ
   | .and φ χ | .or φ χ => equations ports φ ++ equations ports χ
+  | .any i a more φ | .all i a more φ => (List.range (equations ports (φ a)).length).map fun l =>
+    s!"∀ {Event.over i a more}, {Event.ranged ports i a more fun k => (equations ports (φ k)).getD l "?"}"
 def apart (T : String) : String := if f.full then s!"L({T}) ≠ L(T)" else s!"for each c, E with T or with {T}"
 def sign : Sign → String
   | .eq => "="
@@ -557,12 +571,11 @@ end Fact
 /-- The lines above a derivation: what `E`, `T`, `|T|`, `∂T`, `L(T)` and `g` are. -/
 def Found.text (e : Experiment n) (f : Found) : List String :=
   let d := (port e.outputs e.reads).name
-  let L := e.event.changes e.after
   [s!"E ≔ {(e.event.text e.after).text}",
     s!"T ≔ the errors that happen, {e.happening f}",
     "|T| ≔ the number of errors in T",
     s!"∂T ≔ the bits of {d} that T flips"] ++
-  L.zipIdx.map (fun x => s!"L(T){if L.length = 1 then "" else s!"[{x.2}]"} ≔ 1 if T changes {x.1}, otherwise 0") ++
+  e.event.rows e.after (e.event.count = 1) 0 ++
   let edges := s!"a vertex for each bit of {d}, an edge for each error that flips something"
   [if !e.partly then (if f.drawn then s!"g ≔ the graph of these errors: {edges}" else "?") else match e.on, e.everywhere f with
     | some l, true => s!"g ≔ the graph of {e.noiseText} on all qubits of {comma (e.inputs.map (·.name))}: {edges}; the errors happen only on {
