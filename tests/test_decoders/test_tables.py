@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import stim
 
 from scalerqec import decoder_language, decoder_proof
 from scalerqec.decoder_language import WrittenProgram, decoder
@@ -12,6 +13,7 @@ from scalerqec.decoder_names import Fact, Graph, Size
 from scalerqec.language.source import LanguageError
 
 LIGHTEST = Path(decoder_language.__file__).with_name("written") / "lightest.decoder"
+LIKELIEST = LIGHTEST.with_name("likeliest.decoder")
 
 
 def some(body: str) -> str:
@@ -108,15 +110,58 @@ def test_the_table_has_a_lightest_correction(seed):
         assert silent or answer in flips
 
 
-def test_the_proof_in_the_library_is_about_this_text():
-    one = decoder(LIGHTEST.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("seed", range(30))
+def test_the_table_has_the_most_likely_answer(seed):
+    r, unit = np.random.default_rng(seed), 1 << 32
+    detectors, observables = int(r.integers(1, 6)), int(r.integers(1, 4))
+    low, high = [(1, unit), (1, 1 << 24), (unit - (1 << 20), unit)][seed % 3]
+    rows = [
+        (
+            tuple(sorted(r.permutation(detectors)[: r.integers(0, detectors + 1)].tolist())),
+            int(r.integers(0, 1 << observables)),
+            int(r.integers(low, high)),
+        )
+        for _ in range(r.integers(1, 9))
+    ]
+    likely = {
+        (0, 0): 1
+    }  # how likely each pair of a syndrome and an answer is, in units of 2^(-32·|E|)
+    for ends, flips, q in rows:
+        fired, before = sum(1 << d for d in ends), [*likely.items()]
+        likely = dict.fromkeys(likely, 0)
+        for (s, o), x in before:
+            likely[s, o] += x * (unit - q)
+            likely[s ^ fired, o ^ flips] = likely.get((s ^ fired, o ^ flips), 0) + x * q
+    answers, none = run(LIKELIEST.read_text(encoding="utf-8"), Graph(detectors, observables, rows))
+    assert not any(none)
+    for s, answer in enumerate(answers):
+        best = max(likely.get((s, o), 0) for o in range(1 << observables))
+        assert (best - likely.get((s, answer), 0)) << 30 <= len(rows) * unit ** len(rows)
+
+
+def test_a_probability_for_each_edge():
+    model = stim.DetectorErrorModel("error(0.25) D0\nerror(0.001) D0 L0\nerror(1) D0 L1")
+    one = decoder(some("return s[0] + g.chance[0]"))
+    assert [q for _, _, q in one.graph(model).edges] == [1 << 30, 4294967, (1 << 32) - 1]
+    with pytest.raises(LanguageError, match="either weight"):
+        decoder(some("return s[0] + g.chance[0] + g.weight[0]"))
+    pairs = decoder("decoder D (g : Graph₂, s : Syndrome) ⊨ total ≔ { return s[0] + g.chance[0] }")
+    with pytest.raises(ValueError, match="only possible for a Graph"):
+        pairs.graph(model)
+
+
+@pytest.mark.parametrize(("text", "proof"), [(LIGHTEST, "TableText"), (LIKELIEST, "LikeliestText")])
+def test_the_proof_in_the_library_is_about_this_text(text, proof):
+    one = decoder(text.read_text(encoding="utf-8"))
     v = Fact("bit", (0, Fact("var", (1 << 32,))))
     same = Fact("eq", (v, Fact("old", (v,))))
     always = Fact(
         "all", (1 << 32, Fact("num", (0,)), Fact("size", (Size(name="detectors"),)), same)
     )
     p = decoder_proof.derive(
-        one.named, frozenset([("var", 0), ("bit", one.correction)]), always=(always,)
+        one.named,
+        frozenset([("var", 0), *([("bit", one.correction)] if one.correction else [])]),
+        always=(always,),
     )
-    file = LIGHTEST.with_name("lean") / "DecoderProof" / "TableText.lean"
+    file = text.with_name("lean") / "DecoderProof" / f"{proof}.lean"
     assert decoder_proof.lean(p) in file.read_text(encoding="utf-8")

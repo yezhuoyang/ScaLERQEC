@@ -300,7 +300,7 @@ def test_a_definition_gets_a_ghost_and_has_no_ghosts_of_its_own_in_the_code():
         ("d <± 3", "numbers in a formula have no sign"),
         ("s = 0", "'s' is an array"),
         ("g.flips[d] = 0", "the formula has to say that d is less than g.edges"),
-        ("(d >> 1) = 0", "cannot be a number in a formula"),
+        ("(d | 1) = 0", "cannot be a number in a formula"),
     ],
 )
 def test_mistakes_in_invariants(formula, message):

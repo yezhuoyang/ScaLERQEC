@@ -382,7 +382,7 @@ def Value.got (names : Names) : Value → M Got
     let some .graph := names.lookup g | failure
     let i ← place .edges (← i.got names)
     match what with
-    | "weight" => return { exp := .weight i.exp, before := i.before }
+    | "weight" | "chance" => return { exp := .weight i.exp, before := i.before }
     | "flips" => return { exp := .flips i.exp, before := i.before }
     | _ => failure
   | .power a n => do
@@ -563,7 +563,7 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .name i => names.lookup i
   | .field g' what => if g' = g then (property what).map (·.val B) else none
   | .entry g' what i =>
-    if g' = g ∧ what = "weight" then (i.number? names).map B.weight
+    if g' = g ∧ (what = "weight" ∨ what = "chance") then (i.number? names).map B.weight
     else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
   | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none

@@ -59,6 +59,10 @@ import DecoderProof.Certain
 import DecoderProof.AllSets
 import DecoderProof.TableText
 import DecoderProof.Table
+-- how likely each answer is, and the most likely one from a table
+import DecoderProof.Chances
+import DecoderProof.LikeliestText
+import DecoderProof.Likeliest
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

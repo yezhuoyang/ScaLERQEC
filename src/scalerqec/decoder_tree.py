@@ -44,7 +44,7 @@ CHAINS = ("+", "·", "&", "|", "⊕")
 """Between equal ones of these there are no parentheses."""
 LISTS = {"ends": "edges", "near": "detectors"}
 """The lists of a graph, and how many there are."""
-TABLES = {"weight": "edges", "flips": "edges"}
+TABLES = {"weight": "edges", "chance": "edges", "flips": "edges"}
 """What a graph has for each edge."""
 SIZES = ("edges", "detectors", "observables")
 

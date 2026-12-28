@@ -54,6 +54,11 @@ def weight_of(p: float) -> int:
     return max(1, round(64 * math.log((1 - p) / p))) if p < 1 else 1
 
 
+def chance_of(p: float) -> int:
+    """This probability in units of 2^-32, rounded, and below 2^32."""
+    return min(round(p * 2**32), 2**32 - 1)
+
+
 @dataclass(frozen=True)
 class Graph:
     """What a decoder knows about the errors of a circuit.
@@ -62,7 +67,7 @@ class Graph:
         detectors: The number of detectors.
         observables: The number of observables.
         edges: For each edge the detectors that it flips, its observables as bits, and its weight
-            (`weight_of`).
+            (`weight_of`), or its chance (`chance_of`) if the text of the decoder has ``g.chance``.
     """
 
     detectors: int
@@ -90,10 +95,14 @@ class Graph:
         return cls(model.num_detectors, model.num_observables, edges)
 
     @classmethod
-    def whole(cls, model: stim.DetectorErrorModel) -> Graph:
-        """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it."""
+    def whole(
+        cls, model: stim.DetectorErrorModel, weigh: Callable[[float], int] = weight_of
+    ) -> Graph:
+        """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it.
+        ``weigh`` makes a number of the probability of an edge.
+        """
         edges = [
-            (ends, sum(1 << k for k in flips), weight_of(p))
+            (ends, sum(1 << k for k in flips), weigh(p))
             for ends, patterns in by_detectors(model).items()
             for flips, p in patterns.items()
             if p > 0 and ends

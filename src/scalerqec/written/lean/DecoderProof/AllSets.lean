@@ -42,6 +42,26 @@ theorem size_word [B.Good] (first : M.arrays[0]? = some (true, .detectors)) (siz
     · exact of_decide_eq_true (all w i)
     · obtain ⟨k, _, rfl⟩ := List.mem_map.1 i; exact Nat.mod_lt _ (by decide)
 
+/-- The weights of the edges are words, if they are in the memory. -/
+theorem weight_word [B.Good] (first : M.arrays[0]? = some (true, .detectors)) (sized : (tabled M B turns p).sized = true) (h : .weight ∈ M.keys) (i : Nat) :
+    B.weight i < IR.size := by
+  by_cases l : i < B.graph.length
+  · have cell := ((laid (turns := turns) (s := 0) (Fine.of first sized)).weight h i l).2.2
+    simp only [Tabled.sized, Bool.and_eq_true, decide_eq_true_eq] at sized
+    have all := List.all_eq_true.1 sized.1.2
+    rw [← cell]
+    generalize ((memory M B turns 0).getD (M.cell .weight) 0) + i = at_
+    show (tables M B turns ++ _).getD _ 0 < _
+    rw [List.getD_eq_getElem?_getD]
+    cases eq : (tables M B turns ++ Tabled.split B.detectors 0)[at_]? with
+    | none => decide
+    | some w =>
+      rcases List.mem_append.1 (List.mem_of_getElem? eq) with i | i
+      · exact of_decide_eq_true (all w i)
+      · obtain ⟨k, _, rfl⟩ := List.mem_map.1 i; exact Nat.mod_lt _ (by decide)
+  · show ((B.graph[i]?).map Edge.w).getD 0 < _
+    rw [List.getElem?_eq_none (Nat.not_lt.1 l)]; decide
+
 /-- An array fits into the memory. -/
 theorem array_fits [B.Good] (first : M.arrays[0]? = some (true, .detectors)) (sized : (tabled M B turns p).sized = true) {a : Nat} {b : Bool} {e : Size}
     (eq : M.arrays[a]? = some (b, e)) (h : .of a ∈ M.keys) : words B b e < 1073741824 := by

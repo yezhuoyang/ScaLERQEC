@@ -154,6 +154,7 @@ from .decoder_names import (
     Size,
     Stmt,
     Var,
+    chance_of,
     parts_of,
     weight_of,
 )
@@ -215,6 +216,7 @@ class _Translator:
         real = [s for s in program.body if isinstance(s, t.Array) and not s.ghost]
         self.ghosts = itertools.count(len(self.arrays) + len(real))  # the numbers of their arrays
         self.ghost = False  # whether a ghost or a formula is read
+        self.weighs = ""  # "weight" or "chance", if the text has one of them
         self.correction: int | None = None  # the last ghost with one bit for each edge
         # in a formula: what is below which number, the table of the loop, and whether this is in old(…)
         self.sure: list[tuple[Fact, Size]] = []
@@ -663,14 +665,28 @@ class _Translator:
             size = Size(name=e.what)
             return _Value(self.exp_of(size), size=size)
         if e.what in t.TABLES and e.at is not None:
-            return self.entry(self.table(e.what), e.at)
+            return self.entry(self.table(self.column(e)), e.at)
         if e.what in t.LISTS and e.at is not None:
             raise LanguageError(f"write 'for x ∈ {e}' to go through this list", e.place)
         raise LanguageError(
-            "a graph has edges, detectors, observables, ends[e], near[d], weight[e] and flips[e], "
+            "a graph has edges, detectors, observables, ends[e], near[d], weight[e], chance[e] and flips[e], "
             f"but no {str(e).partition('.')[2]!r}",
             e.place,
         )
+
+    def column(self, e: t.Field) -> str:
+        """The table of the graph that is meant. A decoder gets one number for how likely each edge is: its weight, or
+        its chance.
+        """
+        if e.what not in ("weight", "chance"):
+            return e.what
+        if self.weighs not in ("", e.what):
+            raise LanguageError(
+                f"a decoder has either weight[e] or chance[e], and this one has {self.weighs}[e] already",
+                e.place,
+            )
+        self.weighs = e.what
+        return "weight"
 
     def array(self, e: t.Item) -> _Name:
         """The array of an entry."""
@@ -876,7 +892,7 @@ class _Translator:
         if isinstance(e, t.Field):
             if e.what in t.TABLES and e.at is not None:
                 self.graph(e)
-                return Fact(e.what, (self.at(e.at, Size(name="edges")),))
+                return Fact(self.column(e), (self.at(e.at, Size(name="edges")),))
             size = self.field(e).size
             assert size is not None
             return Fact("size", (size,))
@@ -908,6 +924,7 @@ _JOINED = {"∧": "and", "∨": "or", "→": "imp"}
 _TERMS = {"+": ("add", False), "·": ("mul", False), "⊕": ("xor", False), "&": ("and", False)}
 _TERMS |= {
     "min": ("min", False),
+    ">>": ("shr", False),
     "<<": ("shl", False),
     "=": ("same", False),
     "<": ("less", False),
@@ -986,7 +1003,7 @@ class WrittenDecoder(Specified):
         self.pace = ir.pace(self.sandbox)
         self.corrects, self.addresses = made.corrects, len(self.plan.keys)
         self.promised, self.turning = made.steps, made.turns[0]
-        self.speaks, self.noise = made.speaks, made.noise
+        self.speaks, self.noise, self.weighs = made.speaks, made.noise, made.weighs
         self._text = written_out(text, read, map(self.said, self.promises), self.where)
 
     def __reduce__(self) -> tuple:
@@ -1215,7 +1232,11 @@ class WrittenDecoder(Specified):
             ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
         """
         if not self.pairs:
-            return Graph.whole(model)
+            return Graph.whole(model, chance_of if self.weighs == "chance" else weight_of)
+        if self.weighs == "chance":
+            raise ValueError(
+                f"{self.name} has g.chance[e], and this is only possible for a Graph, not a Graph₂"
+            )
         g = Graph.of(model)
         if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
             raise ValueError(
