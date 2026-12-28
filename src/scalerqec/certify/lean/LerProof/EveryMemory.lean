@@ -100,7 +100,7 @@ def rounds : Nat → Nat → List Op
   | t, n + 1 => step d a 0 ++ (step d a 1 ++ (step d a 2 ++ (step d a 3 ++ (between d a t ++ rounds (t + 1) n))))
 
 /-- The qubit of the check at a place `(l, a, b)`. -/
-def cell (P : Spot) : Cell := (2 * P.1, 4 * P.2.1 - 2 * P.1)
+def cell (P : Point) : Cell := (2 * P.1, 4 * P.2.1 - 2 * P.1)
 
 /-- The data qubits of the check `Z` at `q`. -/
 def corners (q : Cell) : List Cell :=
@@ -108,7 +108,7 @@ def corners (q : Cell) : List Cell :=
 
 /-- **The change of the check at `P`** in layer `t` of `0, …, r`: its result in round `t` and in round `t - 1`, where the round
 before the first one does not count, and after the last round the results of its data qubits stand for its result. -/
-def change (P : Spot) : List Nat :=
+def change (P : Point) : List Nat :=
   (if P.2.2 < P.2.1 + r then [result d (P.2.2 - P.2.1) (cell P)] else (corners d (cell P)).map (result d (r - 1))) ++
     if P.2.1 < P.2.2 then [result d (P.2.2 - P.2.1 - 1) (cell P)] else []
 

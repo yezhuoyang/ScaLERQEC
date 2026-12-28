@@ -147,7 +147,7 @@ end
 /-! ## The places of each kind of step -/
 
 /-- The weights that an edge collects are those of the listed places, if no other place makes this step. -/
-theorem total_le {e : Spot × Spot} (he : e ∈ steps d r) (l : List (Nat × Nat × Cell))
+theorem total_le {e : Point × Point} (he : e ∈ steps d r) (l : List (Nat × Nat × Cell))
     (only : ∀ t s q, t < r → s < 5 → ends d t s q = some e → (t, s, q) ∈ l) :
     total d r a 0 r (index d r e) ≤ (l.map fun x => weight d r a x.1 x.2.1 x.2.2).sum := by
   refine Nat.le_trans (sum_le_of_mem (l' := l) (spots_nodup 0 r) fun x hx h => ?_) (sum_map_le fun x _ => by unfold hit; split <;> omega)
@@ -158,7 +158,7 @@ theorem total_le {e : Spot × Spot} (he : e ∈ steps d r) (l : List (Nat × Nat
   · exact absurd (if_neg e) h
 
 /-- All ways to make a step from `P` to `Q`. -/
-theorem ends_inv {x y : Nat} {P Q : Spot} (hs : s < 5) (h : ends d t s (x, y) = some (P, Q)) :
+theorem ends_inv {x y : Nat} {P Q : Point} (hs : s < 5) (h : ends d t s (x, y) = some (P, Q)) :
     (Data d (x, y) ∧ (x + y) % 4 = 2 ∧ (s = 0 ∧ P = seen (x - 1) (y - 1) t ∧ Q = seen (x + 1) (y + 1) t ∨
       (s = 1 ∨ s = 2 ∨ s = 3) ∧ P = seen (x - 1) (y - 1) (t + 1) ∧ Q = seen (x + 1) (y + 1) t ∨
       s = 4 ∧ P = seen (x - 1) (y - 1) (t + 1) ∧ Q = seen (x + 1) (y + 1) (t + 1))) ∨
@@ -350,7 +350,7 @@ end
 
 
 /-- **The errors of each step are as likely as its price says**: at most `fifteenths d e / 15` times `a / b` together. -/
-theorem total_le_price (odd : d % 2 = 1) (hd : 2 ≤ d) {e : Spot × Spot} (he : e ∈ steps d r) :
+theorem total_le_price (odd : d % 2 = 1) (hd : 2 ≤ d) {e : Point × Point} (he : e ∈ steps d r) :
     total d r a 0 r (index d r e) ≤ fifteenths d e * a := by
   obtain ⟨⟨l, p, b⟩, Q⟩ := e
   obtain ⟨δ, hδ, h, here, here', low, side⟩ := (mem_steps odd).1 he

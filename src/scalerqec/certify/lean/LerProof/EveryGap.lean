@@ -5,7 +5,7 @@ import LerProof.EveryDistance
 Here the places of a matching graph have three numbers, a level and two more, and an edge changes them by one of twelve
 steps.  A chain from side to side is cut into errors and *gaps*, the pieces between them whose edges belong to the smallest
 set.  A gap is counted by its two ends only: however it goes, it has at least as many edges as its ends are apart
-(`Spot.apart`).  This leaves fewer things to count than `every_distance`, where each edge of a gap is counted, too, and
+(`Point.apart`).  This leaves fewer things to count than `every_distance`, where each edge of a gap is counted, too, and
 `every_gap` closes for the noise of a circuit at `p = 1 / 1000`.
 
 An error with probability `p q` costs `c q`, an edge of a gap costs `1 / x`.  Since a chain has at least as many errors as
@@ -172,25 +172,25 @@ end
 /-! ## Places in space -/
 
 /-- A level, and two numbers for the place on it. -/
-abbrev Spot := Nat × Nat × Nat
+abbrev Point := Nat × Nat × Nat
 
 /-- How many steps two places are apart, at least. -/
-def Spot.apart (P Q : Spot) : Nat :=
+def Point.apart (P Q : Point) : Nat :=
   ((Q.1 : Int) - P.1).natAbs + beyond (Q.1 - P.1) (Q.2.1 - P.2.1) + beyond (Q.1 - P.1) (Q.2.2 - P.2.2)
 
-theorem Spot.apart_self (P : Spot) : P.apart P = 0 := by simp [Spot.apart, beyond]
+theorem Point.apart_self (P : Point) : P.apart P = 0 := by simp [Point.apart, beyond]
 
-theorem Spot.level_le (P Q : Spot) : ((Q.1 : Int) - P.1).natAbs ≤ P.apart Q := by unfold Spot.apart; omega
+theorem Point.level_le (P Q : Point) : ((Q.1 : Int) - P.1).natAbs ≤ P.apart Q := by unfold Point.apart; omega
 
 /-- With twice the distance the two numbers do not depend on each other. -/
-theorem Spot.two_apart (P Q : Spot) : 2 * P.apart Q =
+theorem Point.two_apart (P Q : Point) : 2 * P.apart Q =
     (((Q.2.1 : Int) - P.2.1).natAbs + ((Q.2.1 - P.2.1 : Int) - (Q.1 - P.1)).natAbs) +
       (((Q.2.2 : Int) - P.2.2).natAbs + ((Q.2.2 - P.2.2 : Int) - (Q.1 - P.1)).natAbs) := by
   have := beyond_two (Q.1 - P.1) (Q.2.1 - P.2.1)
   have := beyond_two (Q.1 - P.1) (Q.2.2 - P.2.2)
-  unfold Spot.apart; omega
+  unfold Point.apart; omega
 
-theorem Spot.apart_le (P Q R : Spot) : P.apart R ≤ P.apart Q + Q.apart R := by
+theorem Point.apart_le (P Q R : Point) : P.apart R ≤ P.apart Q + Q.apart R := by
   have a : ((R.2.1 : Int) - P.2.1).natAbs ≤ ((Q.2.1 : Int) - P.2.1).natAbs + ((R.2.1 : Int) - Q.2.1).natAbs := by omega
   have b : ((R.2.2 : Int) - P.2.2).natAbs ≤ ((Q.2.2 : Int) - P.2.2).natAbs + ((R.2.2 : Int) - Q.2.2).natAbs := by omega
   have c : ((R.2.1 - P.2.1 : Int) - (R.1 - P.1)).natAbs ≤
@@ -198,15 +198,15 @@ theorem Spot.apart_le (P Q R : Spot) : P.apart R ≤ P.apart Q + Q.apart R := by
   have e : ((R.2.2 - P.2.2 : Int) - (R.1 - P.1)).natAbs ≤
       ((Q.2.2 - P.2.2 : Int) - (Q.1 - P.1)).natAbs + ((R.2.2 - Q.2.2 : Int) - (R.1 - Q.1)).natAbs := by omega
   refine Nat.le_of_mul_le_mul_left (c := 2) ?_ (by decide)
-  rw [Nat.mul_add, Spot.two_apart P Q, Spot.two_apart Q R, Spot.two_apart P R]
+  rw [Nat.mul_add, Point.two_apart P Q, Point.two_apart Q R, Point.two_apart P R]
   refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add a c) (Nat.add_le_add b e)) (Nat.le_of_eq ?_)
   ac_rfl
 
 /-- All places on the levels below `d` with numbers below `A` and `B`. -/
-def box (d A B : Nat) : List Spot :=
+def box (d A B : Nat) : List Point :=
   (List.range d).flatMap fun l => (List.range A).flatMap fun a => (List.range B).map fun b => (l, a, b)
 
-theorem mem_box {d A B : Nat} {P : Spot} : P ∈ box d A B ↔ P.1 < d ∧ P.2.1 < A ∧ P.2.2 < B := by
+theorem mem_box {d A B : Nat} {P : Point} : P ∈ box d A B ↔ P.1 < d ∧ P.2.1 < A ∧ P.2.2 < B := by
   obtain ⟨l, a, b⟩ := P
   simp only [box, List.mem_flatMap, List.mem_map, List.mem_range, Prod.mk.injEq]
   constructor
@@ -216,7 +216,7 @@ theorem mem_box {d A B : Nat} {P : Spot} : P ∈ box d A B ↔ P.1 < d ∧ P.2.1
 /-- **All gaps from one place.**  A gap costs `y` for each step that its ends are apart, and what follows on level `l` is
 worth `μ ^ l`. -/
 theorem box_sum {μ y s : Rat} (μ₀ : 0 ≤ μ) (y₀ : 0 ≤ y) (y₁ : y ≤ 1) (s₀ : 0 ≤ s) (hs : s = y * (s + 1)) (d A B : Nat)
-    (P : Spot) : rsum (box d A B) (fun Q => y ^ P.apart Q * μ ^ Q.1) ≤ rsum (List.range d) (layer μ y (1 + 2 * s) P.1) := by
+    (P : Point) : rsum (box d A B) (fun Q => y ^ P.apart Q * μ ^ Q.1) ≤ rsum (List.range d) (layer μ y (1 + 2 * s) P.1) := by
   have pow₀ : ∀ n, 0 ≤ y ^ n := fun n => Rat.pow_nonneg y₀
   rw [box, rsum_flatMap]
   refine rsum_le fun l _ => ?_
@@ -224,7 +224,7 @@ theorem box_sum {μ y s : Rat} (μ₀ : 0 ≤ μ) (y₀ : 0 ≤ y) (y₁ : y ≤
   have b := beyond_sum y₀ y₁ s₀ hs (l - P.1) P.2.2 B
   have k₀ : 0 ≤ μ ^ l * y ^ ((l : Int) - P.1).natAbs := Rat.mul_nonneg (Rat.pow_nonneg μ₀) (pow₀ _)
   have b₀ : 0 ≤ rsum (List.range B) (fun b => y ^ beyond (l - P.1) (b - P.2.2)) := rsum_nonneg fun _ _ => pow₀ _
-  have split : rsum ((List.range A).flatMap fun a => (List.range B).map fun b => ((l, a, b) : Spot))
+  have split : rsum ((List.range A).flatMap fun a => (List.range B).map fun b => ((l, a, b) : Point))
       (fun Q => y ^ P.apart Q * μ ^ Q.1) = μ ^ l * y ^ ((l : Int) - P.1).natAbs *
         (rsum (List.range A) (fun a => y ^ beyond (l - P.1) (a - P.2.1)) *
           rsum (List.range B) (fun b => y ^ beyond (l - P.1) (b - P.2.2))) := by
@@ -245,10 +245,10 @@ theorem box_sum {μ y s : Rat} (μ₀ : 0 ≤ μ) (y₀ : 0 ≤ y) (y₁ : y ≤
 other end (`none` is the far side); `first` lists the edges at the near side, and `row l` the places on level `l`.  The
 prices of the edges at one place, each with `μ ^ level` of its other end, are at most `error` together. -/
 structure Spaced (N : Net) (d A B W : Nat) (μ : Rat) (price : Nat → Rat) (side error : Rat) where
-  spot : Nat → Spot
-  steps : Spot → List (Nat × Option Spot)
-  first : List (Nat × Spot)
-  row : Nat → List Spot
+  spot : Nat → Point
+  steps : Point → List (Nat × Option Point)
+  first : List (Nat × Point)
+  row : Nat → List Point
   inside : ∀ a < N.n, 1 ≤ (spot a).1 ∧ spot a ∈ box d A B
   one : ∀ a < N.n, ∀ c < N.n, ∀ i, N.joins i a c = true → (spot a).apart (spot c) ≤ 1
   first_all : ∀ i c, N.joins i N.near c = true → c < N.n ∧ (i, spot c) ∈ first
@@ -268,7 +268,7 @@ variable {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → Rat} {side error 
 
 /-- What may follow after an error that ends at a place: the other errors up to the far side, at most `n`, and how many steps
 the gaps between them have, at least. -/
-def legs : Nat → Option Spot → List (List Nat × Nat)
+def legs : Nat → Option Point → List (List Nat × Nat)
   | _, none => [([], 0)]
   | 0, some _ => []
   | n + 1, some P => ([], d - P.1) :: (box d A B).flatMap fun Q =>
@@ -295,8 +295,8 @@ variable {S} {ν y s c : Rat} (inv : μ * ν = 1) (μ₀ : 0 ≤ μ) (ν₀ : 0 
 
 include y₀ c₀ in
 /-- One error at the place `Q` and what follows. -/
-private theorem error_le {n g : Nat} {Q : Spot}
-    (ih : ∀ o : Option Spot, (∀ P, o = some P → P.1 < d) → rsum (S.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1))) :
+private theorem error_le {n g : Nat} {Q : Point}
+    (ih : ∀ o : Option Point, (∀ P, o = some P → P.1 < d) → rsum (S.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1))) :
     rsum ((S.steps Q).flatMap fun s => (S.legs n s.2).map fun w => (s.1 :: w.1, g + w.2)) (worth price c y) * μ ^ d ≤
       y ^ g * (c * error * μ ^ Q.1) := by
   have k₀ : 0 ≤ y ^ g * c := Rat.mul_nonneg (Rat.pow_nonneg y₀) c₀
@@ -313,7 +313,7 @@ private theorem error_le {n g : Nat} {Q : Spot}
 
 include inv μ₀ ν₀ y₀ y₁ s₀ hs c₀ e₀ z₁ z₂ close far in
 /-- **The invariant**: what may follow after an error that ends on level `i` costs at most `μ ^ i / μ ^ d`. -/
-theorem legs_le (n : Nat) : ∀ o : Option Spot, (∀ P, o = some P → P.1 < d) →
+theorem legs_le (n : Nat) : ∀ o : Option Point, (∀ P, o = some P → P.1 < d) →
     rsum (S.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1)) := by
   induction n with
   | zero =>
@@ -444,7 +444,7 @@ theorem ends (hN : N.Ok) {t : Dart} (use : N.Uses t) : t.b = N.far ∨ t.b < N.n
   simp only [Net.far, Net.near] at *; omega
 
 /-- A chain from a place `a` that is reached by `j` steps of a gap from `P`. -/
-theorem walk_legs (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a : Nat) (P : Spot) (j : Nat), N.Walk a T N.far → T.length < n →
+theorem walk_legs (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a : Nat) (P : Point) (j : Nat), N.Walk a T N.far → T.length < n →
     (a = N.far ∧ d ≤ P.1 + j ∨ a < N.n ∧ P.apart (S.spot a) ≤ j) →
     ∃ w ∈ S.legs n (some P), w.1 = (edges T).filter e ∧ w.2 ≤ j + rest e T := by
   induction T with
@@ -468,10 +468,10 @@ theorem walk_legs (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a : Nat) (P 
       have next : t.b = N.far ∧ d ≤ P.1 + (j + 1) ∨ t.b < N.n ∧ P.apart (S.spot t.b) ≤ j + 1 := by
         rcases ends hN use with far | near
         · have := (S.far_last t.i t.a ha (far ▸ join)).1
-          have := Spot.level_le P (S.spot t.a)
+          have := Point.level_le P (S.spot t.a)
           exact .inl ⟨far, by omega⟩
         · have := S.one t.a ha t.b near t.i join
-          have := Spot.apart_le P (S.spot t.a) (S.spot t.b)
+          have := Point.apart_le P (S.spot t.a) (S.spot t.b)
           exact .inr ⟨near, by omega⟩
       obtain ⟨w, hw, h₁, h₂⟩ := ih (n + 1) t.b P (j + 1) more (by omega) next
       refine ⟨w, hw, ?_, ?_⟩
@@ -485,7 +485,7 @@ theorem walk_legs (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a : Nat) (P 
           cases T with
           | nil => rfl
           | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
-        · obtain ⟨w, hw, h₁, h₂⟩ := ih n t.b (S.spot t.b) 0 more (by omega) (.inr ⟨near, by rw [Spot.apart_self]; exact Nat.le_refl 0⟩)
+        · obtain ⟨w, hw, h₁, h₂⟩ := ih n t.b (S.spot t.b) 0 more (by omega) (.inr ⟨near, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
           exact ⟨_, S.all t.i t.a ha t.b near join, rfl, w, hw, h₁, by omega⟩
       obtain ⟨s, hs, e₁, w, hw, h₁, h₂⟩ := after
       refine ⟨(s.1 :: w.1, P.apart (S.spot t.a) + w.2), List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨_, (S.inside t.a ha).2,
@@ -511,7 +511,7 @@ theorem walk_gap (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a j : Nat), N
         | nil => simp [c]
         | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
       · have := S.one t.a ha t.b near t.i join
-        have := Spot.level_le (S.spot t.a) (S.spot t.b)
+        have := Point.level_le (S.spot t.a) (S.spot t.b)
         rcases ih n t.b (j + 1) more (by omega) near (by omega) with none | ⟨w, hw, h₁, h₂⟩
         · exact .inl (by simp only [edges, List.map_cons, List.filter_cons, c]; exact none)
         · refine .inr ⟨w, hw, ?_, ?_⟩
@@ -525,7 +525,7 @@ theorem walk_gap (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a j : Nat), N
           | nil => rfl
           | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
         · obtain ⟨w, hw, h₁, h₂⟩ := walk_legs S hN e T n t.b (S.spot t.b) 0 more (by omega)
-            (.inr ⟨near, by rw [Spot.apart_self]; exact Nat.le_refl 0⟩)
+            (.inr ⟨near, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
           exact ⟨_, S.all t.i t.a ha t.b near join, rfl, w, hw, h₁, by omega⟩
       obtain ⟨s, hs, e₁, w, hw, h₁, h₂⟩ := after
       obtain ⟨pos, inside⟩ := S.inside t.a ha
@@ -556,7 +556,7 @@ theorem walk_starts (hN : N.Ok) (e : Choice) {T : List Dart} {n : Nat} (hT : N.W
         · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_false, if_true, List.length_cons] at h₂ ⊢; omega
     | true =>
       obtain ⟨w, hw, h₁, h₂⟩ := walk_legs S hN e T n t.b (S.spot t.b) 0 more (by omega)
-        (.inr ⟨hb, by rw [Spot.apart_self]; exact Nat.le_refl 0⟩)
+        (.inr ⟨hb, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
       refine .inr ⟨(t.i :: w.1, w.2), List.mem_append_left _ (List.mem_flatMap.2 ⟨_, first, List.mem_map.2 ⟨w, hw, rfl⟩⟩), ?_, ?_⟩
       · simp [h₁, c]
       · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_true, Bool.false_eq_true, if_false] at h₂ ⊢; omega
@@ -572,7 +572,7 @@ theorem length_ge (hN : N.Ok) (T : List Dart) : ∀ a < N.n, N.Walk a T N.far �
     rcases ends hN use with far | near
     · have := (S.far_last t.i t.a ha (far ▸ use.joins)).1; omega
     · have := S.one t.a ha t.b near t.i use.joins
-      have := Spot.level_le (S.spot t.a) (S.spot t.b)
+      have := Point.level_le (S.spot t.a) (S.spot t.b)
       have := ih t.b near more
       omega
 

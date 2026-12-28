@@ -48,6 +48,12 @@ def test_every_lower(library, tmp_path):
         assert bound <= best(places, edges, p) <= 1.02 * bound
 
 
+def test_all_files_fit_together(library, tmp_path):
+    # no name is declared in two files: `lake build` compiles this file last
+    text = (lean.SOURCES / "LerProof.lean").read_text(encoding="utf-8")
+    assert compiled(tmp_path, text) == []
+
+
 @pytest.mark.parametrize(
     "old, new",
     [

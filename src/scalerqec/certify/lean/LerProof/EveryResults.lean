@@ -71,9 +71,9 @@ theorem result_inj {t t' : Nat} {q q' : Cell} (h : q ∈ board d) (h' : q' ∈ b
 /-! ## Places and what is seen of them -/
 
 /-- A side, or a check in one of the layers. -/
-def Real (d r : Nat) (P : Spot) : Prop := P.1 = 0 ∨ d ≤ P.1 ∨ P ∈ places d r
+def Real (d r : Nat) (P : Point) : Prop := P.1 = 0 ∨ d ≤ P.1 ∨ P ∈ places d r
 
-theorem code_low (odd : d % 2 = 1) {P : Spot} {k : Nat} (hk : k < (places d r).length) :
+theorem code_low (odd : d % 2 = 1) {P : Point} {k : Nat} (hk : k < (places d r).length) :
     (code d r P).testBit k = decide ((places d r)[k] = P) := by
   have inside := (mem_places odd).1 (List.getElem_mem hk)
   unfold code
@@ -86,7 +86,7 @@ theorem code_low (odd : d % 2 = 1) {P : Spot} {k : Nat} (hk : k < (places d r).l
     · subst e; exact List.getElem_idxOf hk
     · rw [← e]; exact places_nodup.idxOf_getElem k hk
 
-theorem code_top {P : Spot} (h : Real d r P) : (code d r P).testBit (places d r).length = decide (P.1 = 0) := by
+theorem code_top {P : Point} (h : Real d r P) : (code d r P).testBit (places d r).length = decide (P.1 = 0) := by
   unfold code
   by_cases near : P.1 = 0
   · rw [if_pos near, Nat.testBit_two_pow]; simp [near]
@@ -96,7 +96,7 @@ theorem code_top {P : Spot} (h : Real d r P) : (code d r P).testBit (places d r)
     have := List.idxOf_lt_length_iff.2 ((h.resolve_left near).resolve_left far)
     exact decide_eq_false (by omega)
 
-theorem code_high {P : Spot} (h : Real d r P) {k : Nat} (hk : (places d r).length < k) : (code d r P).testBit k = false := by
+theorem code_high {P : Point} (h : Real d r P) {k : Nat} (hk : (places d r).length < k) : (code d r P).testBit k = false := by
   unfold code
   by_cases near : P.1 = 0
   · rw [if_pos near, Nat.testBit_two_pow]; exact decide_eq_false (by omega)
@@ -107,11 +107,11 @@ theorem code_high {P : Spot} (h : Real d r P) {k : Nat} (hk : (places d r).lengt
     exact decide_eq_false (by omega)
 
 /-- The check at a place. -/
-theorem cell_check (odd : d % 2 = 1) {S : Spot} (h : S ∈ places d r) : CheckZ d (cell S) ∧ S.2.1 ≤ S.2.2 ∧ S.2.2 ≤ S.2.1 + r := by
+theorem cell_check (odd : d % 2 = 1) {S : Point} (h : S ∈ places d r) : CheckZ d (cell S) ∧ S.2.1 ≤ S.2.2 ∧ S.2.2 ≤ S.2.1 + r := by
   have := (mem_places odd).1 h
   unfold Here at this; unfold CheckZ cell; simp only; omega
 
-theorem place_eq (odd : d % 2 = 1) {S : Spot} (h : S ∈ places d r) {q : Cell} (hq : CheckZ d q) (t : Nat) :
+theorem place_eq (odd : d % 2 = 1) {S : Point} (h : S ∈ places d r) {q : Cell} (hq : CheckZ d q) (t : Nat) :
     S = seen q.1 q.2 t ↔ S.2.2 - S.2.1 = t ∧ cell S = q := by
   have := (mem_places odd).1 h
   obtain ⟨l, a, b⟩ := S; obtain ⟨x, y⟩ := q
@@ -131,7 +131,7 @@ theorem corners_nodup {c : Cell} (hc : CheckZ d c) : (corners d c).Nodup := by
   omega
 
 /-- Which changes a result is part of. -/
-theorem among_change (odd : d % 2 = 1) {S : Spot} (h : S ∈ places d r) {q : Cell} (hq : q ∈ board d) (t : Nat) :
+theorem among_change (odd : d % 2 = 1) {S : Point} (h : S ∈ places d r) {q : Cell} (hq : q ∈ board d) (t : Nat) :
     among (result d t q) (change d r S) =
       ((if S.2.2 < S.2.1 + r then decide (S.2.2 - S.2.1 = t ∧ cell S = q) else decide (r - 1 = t ∧ q ∈ corners d (cell S))) ^^
         decide (S.2.1 < S.2.2 ∧ S.2.2 - S.2.1 - 1 = t ∧ cell S = q)) := by
@@ -167,7 +167,7 @@ section
 variable {a b : Nat}
 
 /-- A result that is part of the changes `P` and `Q`. -/
-theorem turns_eq (odd : d % 2 = 1) {P Q : Spot} (hP : Real d r P) (hQ : Real d r Q) {i : Nat}
+theorem turns_eq (odd : d % 2 = 1) {P Q : Point} (hP : Real d r P) (hQ : Real d r Q) {i : Nat}
     (low : ∀ S ∈ places d r, among i (change d r S) = (decide (S = P) ^^ decide (S = Q)))
     (top : among i (logical d r) = (decide (P.1 = 0) ^^ decide (Q.1 = 0))) : (memory d r a b).turns i = code d r P ^^^ code d r Q := by
   refine Nat.eq_of_testBit_eq fun k => ?_
@@ -220,7 +220,7 @@ theorem turns_data (odd : d % 2 = 1) (hr : 1 ≤ r) {q : Cell} (hq : Data d q) :
     (memory d r a b).turns (result d (r - 1) q) = flip d r (r - 1) 4 q := by
   have hq' := hq
   unfold Data at hq'
-  have key {P Q : Spot} (hP : Real d r P) (hQ : Real d r Q) (last : P.2.2 = P.2.1 + r ∧ Q.2.2 = Q.2.1 + r) (ne : P ≠ Q)
+  have key {P Q : Point} (hP : Real d r P) (hQ : Real d r Q) (last : P.2.2 = P.2.1 + r ∧ Q.2.2 = Q.2.1 + r) (ne : P ≠ Q)
       (two : ∀ S ∈ places d r, S.2.2 = S.2.1 + r → (q ∈ corners d (cell S) ↔ S = P ∨ S = Q))
       (top : q.1 = 1 ↔ P.1 = 0) (top' : Q.1 ≠ 0) : (memory d r a b).turns (result d (r - 1) q) = code d r P ^^^ code d r Q := by
     refine turns_eq odd hP hQ (fun S hS => ?_) ?_
@@ -244,7 +244,7 @@ theorem turns_data (odd : d % 2 = 1) (hr : 1 ≤ r) {q : Cell} (hq : Data d q) :
     by_cases far : 2 * d ≤ x
     · exact .inr (.inl (by simp only [seen]; omega))
     · refine .inr (.inr ((mem_places odd).2 ?_)); simp only [Here, seen]; omega
-  have two {P Q : Spot} (h : ∀ S : Spot, (1 ≤ S.1 ∧ S.1 < d ∧ S.1 ≤ 2 * S.2.1 ∧ S.2.2 = S.2.1 + r) → ((q.1 = 2 * S.1 - 1 ∨ q.1 = 2 * S.1 + 1) ∧
+  have two {P Q : Point} (h : ∀ S : Point, (1 ≤ S.1 ∧ S.1 < d ∧ S.1 ≤ 2 * S.2.1 ∧ S.2.2 = S.2.1 + r) → ((q.1 = 2 * S.1 - 1 ∨ q.1 = 2 * S.1 + 1) ∧
       (q.2 + 1 = 4 * S.2.1 - 2 * S.1 ∨ q.2 = 4 * S.2.1 - 2 * S.1 + 1) ↔ S = P ∨ S = Q)) :
       ∀ S ∈ places d r, S.2.2 = S.2.1 + r → (q ∈ corners d (cell S) ↔ S = P ∨ S = Q) := fun S hS e => by
     have := (mem_places odd).1 hS

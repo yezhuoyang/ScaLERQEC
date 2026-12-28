@@ -21,7 +21,7 @@ variable {d r a b : Nat}
 /-! ## The graph sees what the decoder sees -/
 
 /-- The bits of an end of a step are those of its number in the graph, and one more for the near side. -/
-private theorem code_number (odd : d % 2 = 1) {P : Spot} (h : P.1 = 0 ∨ P.1 = d ∨ 1 ≤ P.1 ∧ P.1 < d ∧ P ∈ places d r) (hd : 2 ≤ d) :
+private theorem code_number (odd : d % 2 = 1) {P : Point} (h : P.1 = 0 ∨ P.1 = d ∨ 1 ≤ P.1 ∧ P.1 < d ∧ P ∈ places d r) (hd : 2 ≤ d) :
     (∀ k < (net d r).n, (code d r P).testBit k = (LerProof.spot (net d r) id (number d r P)).testBit k) ∧
       ((code d r P).testBit (net d r).n = (number d r P == (net d r).near)) ∧ ∀ k, (net d r).n < k → (code d r P).testBit k = false := by
   have real : Real d r P := h.imp id fun h => h.imp (fun h => by omega) (·.2.2)
@@ -79,7 +79,7 @@ theorem pick_signs (odd : d % 2 = 1) (hd : 2 ≤ d) (y : Choice) :
         rw [hj]
         split <;> simp [Nat.testBit_succ]
   have length : (net d r).graph.length = (steps d r).length := Net.graph_length
-  have left := testBit_pick (f := fun e : Spot × Spot => code d r e.1 ^^^ code d r e.2) (l := steps d r) (x := y) (k := k)
+  have left := testBit_pick (f := fun e : Point × Point => code d r e.1 ^^^ code d r e.2) (l := steps d r) (x := y) (k := k)
     (c := fun i => y i && if h : i < (net d r).graph.length then
       (if k < (net d r).n then (net d r).graph[i].dets.testBit k else (net d r).graph[i].obs.testBit (k - (net d r).n)) else false)
     fun i hi => by simp only [each i hi (length ▸ hi), length, hi, dif_pos]
@@ -153,7 +153,7 @@ theorem steps_length (odd : d % 2 = 1) : (steps d r).length ≤ 3 * (r + 1) * (d
   obtain ⟨h, rfl⟩ : ∃ h, d = 2 * h + 1 := ⟨d / 2, by omega⟩
   have six : (steps (2 * h + 1) r).length ≤ 6 * (grid (2 * h + 1) r 0 (2 * h + 1)).length := by
     simp only [steps, kinds, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append, List.length_map]
-    have le (p : Spot → Bool) := List.length_filter_le p (grid (2 * h + 1) r 0 (2 * h + 1))
+    have le (p : Point → Bool) := List.length_filter_le p (grid (2 * h + 1) r 0 (2 * h + 1))
     refine Nat.le_trans (Nat.add_le_add (le _) (Nat.add_le_add (le _) (Nat.add_le_add (le _) (Nat.add_le_add (le _) (Nat.add_le_add (le _) (le _)))))) ?_
     omega
   have len : (grid (2 * h + 1) r 0 (2 * h + 1)).length = (r + 1) * ((2 * h + 1) * (h + 1)) := by

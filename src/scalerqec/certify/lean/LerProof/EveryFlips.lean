@@ -112,12 +112,12 @@ theorem gates_here : ∀ g ∈ gates d s, g.1.1 ≤ 2 * d ∧ g.2.1 ≤ 2 * d :=
 /-! ## Two ends for each `X` -/
 
 /-- The check `Z` at `(x, y)` in layer `t`. -/
-def seen (x y t : Nat) : Spot := (x / 2, (x + y) / 4, (x + y) / 4 + t)
+def seen (x y t : Nat) : Point := (x / 2, (x + y) / 4, (x + y) / 4 + t)
 
 /-- **What one more `X` on the qubit at `q` changes**, before step `s` of round `t`, where `s = 4` is after the last step.  An
 `X` on a data qubit changes its two checks `Z`: in this layer if they have not met it yet, otherwise in the next one.  An `X` on a
 check `Z` changes its result.  An `X` on a check `X` spreads to the data qubits which it has not met yet. -/
-def ends (d t s : Nat) (q : Cell) : Option (Spot × Spot) :=
+def ends (d t s : Nat) (q : Cell) : Option (Point × Point) :=
   if Data d q then
     if (q.1 + q.2) % 4 = 2 then
       some (seen (q.1 - 1) (q.2 - 1) (if s = 0 then t else t + 1), seen (q.1 + 1) (q.2 + 1) (if s ≤ 3 then t else t + 1))
@@ -132,7 +132,7 @@ def ends (d t s : Nat) (q : Cell) : Option (Spot × Spot) :=
 
 variable (d r) in
 /-- What is seen of a change at `P`: its own bit for a check, the bit above all checks at the near side, nothing at the far side. -/
-def code (P : Spot) : Nat :=
+def code (P : Point) : Nat :=
   if P.1 = 0 then 2 ^ (places d r).length else if d ≤ P.1 then 0 else 2 ^ (places d r).idxOf P
 
 variable (d r) in
@@ -280,9 +280,9 @@ variable (d r) in
 def mark (t s : Nat) (q : Cell) : Option Nat := (ends d t s q).bind fun e => if e ∈ steps d r then some (index d r e) else none
 
 /-- The two ends are a step, or nothing is seen of them. -/
-theorem ends_step (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) {q : Cell} {e : Spot × Spot} (h : ends d t s q = some e) :
+theorem ends_step (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) {q : Cell} {e : Point × Point} (h : ends d t s q = some e) :
     e ∈ steps d r ∨ code d r e.1 ^^^ code d r e.2 = 0 := by
-  have step (δ : Spot) (hδ : δ ∈ kinds) {P Q : Spot} (h : Q = shift P δ ∧ Here d r P ∧ Here d r Q ∧ P.1 < d ∧ (δ.1 = 1 ∨ 1 ≤ P.1)) :
+  have step (δ : Point) (hδ : δ ∈ kinds) {P Q : Point} (h : Q = shift P δ ∧ Here d r P ∧ Here d r Q ∧ P.1 < d ∧ (δ.1 = 1 ∨ 1 ≤ P.1)) :
       (P, Q) ∈ steps d r := (mem_steps odd).2 ⟨δ, hδ, h⟩
   obtain ⟨x, y⟩ := q
   unfold ends at h
@@ -350,7 +350,7 @@ theorem does (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) (q : Cell) : Does (si
     · next no =>
       rw [(ends_step odd hd ht h).resolve_left no]; exact .nothing _
 
-theorem mark_index {q : Cell} {e : Spot × Spot} (he : e ∈ steps d r) (h : mark d r t s q = some (index d r e)) : ends d t s q = some e := by
+theorem mark_index {q : Cell} {e : Point × Point} (he : e ∈ steps d r) (h : mark d r t s q = some (index d r e)) : ends d t s q = some e := by
   unfold mark at h
   cases h' : ends d t s q with
   | none => rw [h'] at h; cases h
