@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import textwrap
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -38,7 +39,8 @@ import stim
 
 from ..inputs import _read
 from ..language.lean import builds
-from ..language.view import LINES, Line, Row, Tree, View
+from ..language.lines import KERNEL, LINES, Line, Row
+from ..language.view import Tree, View
 from . import _lean as lean
 from ._lean import Step
 from ._model import (
@@ -186,7 +188,7 @@ class RateBounds:
             for s in end.steps[1:]:
                 n = PREMISES[s.rule]
                 uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
-                kernel = ", computed by the kernel" * ("the kernel has checked" in s.because)
+                kernel = f", {KERNEL}" * ("the kernel has checked" in s.because)
                 row = Row(s.formula, f"by {s.rule}{LINES}{kernel}", s.because)
                 lines.append(Line(str(len(lines) + 1), (row,), tuple(uses)))
                 open_.append(lines[-1].number)
@@ -195,32 +197,58 @@ class RateBounds:
         heads += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
         heads += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
         heads += ["  lines: printed by Lean when the proof was checked. Letters: written by Python"]
-        flips = self.about["L(T)"].partition(". So c ≠ L(T)")[0]
-        return Tree("\n".join(heads), tuple(lines), {**self.about, "L(T)": flips})
+        words = "\n".join(self._letters())
+        closed = {"all letters": ("with the numbers of the circuit", words)}
+        return Tree("\n".join(heads), tuple(lines), self._short_letters(), closed=closed)
+
+    def _short_letters(self) -> dict[str, str]:
+        """The letters in one row each."""
+        circuit = self.about["circuit"].split(". ")[0]
+        circuit = re.sub(r" with distance (\d+): ", r", d = \1: ", circuit)
+        circuit = circuit.replace(", and all data qubits measured in ", ", basis ")
+        ends = {"lower": self.lower, "upper": self.upper}
+        gets = {k: end.statement.rpartition("(")[2].rstrip(")") for k, end in ends.items() if end}
+        got = " and ".join({*gets.values()})
+        if len({*gets.values()}) > 1:
+            got = " and ".join(f"{x} for the {k} end" for k, x in gets.items())
+        flips = (
+            self.about["L(T)"].partition(", and 0 if not")[0].replace("the errors flip", "T flips")
+        )
+        return {
+            "circuit": circuit,
+            "T": "the errors: which fault of each noisy operation happens",
+            "∂T, ∂C, ∂E": "the detectors that T flips, and so for sets of edges",
+            "L(T), L(C), L(E)": f"{flips}, and 0 if not, and so for sets of edges",
+            "s": f"what the decoder gets: {got}",
+            "C, E, F": "sets of edges e of the matching graph. An edge is one or two detectors that some faults flip",
+            "lightest": "no set of edges with the same ∂C weighs less. An edge weighs ln((1 − p)/p) in whole units, p its rate",
+            "p(e)": "a number that is at least the probability of the faults that flip e",
+        }
 
     def view(self, lines: int = 12) -> View:
         """Both derivations in at most so many lines: those nearest to the ends."""
         return View(self.tree, lines)
 
+    def _letters(self) -> list[str]:
+        """All that Python says about the letters."""
+        return [row for k, v in self.about.items() for row in _put(f"  {k:9} ", v)]
+
     def derivation(self) -> str:
         """The derivations of both ends as text. What Python says about the letters stands above them."""
-
-        def put(label: str, text: str) -> list[str]:
-            return textwrap.wrap(
-                text, 110, initial_indent=label, subsequent_indent=" " * len(label)
-            )
-
         lines = ["The letters (written by ScaLERQEC, and not part of what Lean has checked):"]
-        for letter, says in self.about.items():
-            lines += put(f"  {letter:9} ", says)
+        lines += self._letters()
         for title, end in (("The lower end", self.lower), ("The upper end", self.upper)):
             if end:
                 lines += ["", f"{title}, as Lean has checked it:"]
                 for s in end.steps:
                     lines.append(f"  {s.rule:9} {s.formula}")
                     if s.because:
-                        lines += put(f"  {'':9}   because: ", s.because)
+                        lines += _put(f"  {'':9}   because: ", s.because)
         return "\n".join(lines)
+
+
+def _put(label: str, text: str) -> list[str]:
+    return textwrap.wrap(text, 110, initial_indent=label, subsequent_indent=" " * len(label))
 
 
 def digits(value: Fraction, sign: str) -> str:

@@ -137,6 +137,14 @@ scalerqec.language.latex
    :members:
    :show-inheritance:
 
+scalerqec.language.lines
+------------------------
+
+.. automodule:: scalerqec.language.lines
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 scalerqec.language.view
 -----------------------
 

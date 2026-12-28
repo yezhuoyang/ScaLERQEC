@@ -333,7 +333,7 @@ class Checked(Shown, ABC):
 
     def view(self, lines: int = 12) -> View:
         """The proof in at most so many lines: those nearest to the theorem. The others are counted behind a ``▸``."""
-        return View(self.tree, lines)
+        return View(self.tree, lines, self._pieces)
 
     _by_hand = "proof.check()"
     """What people write behind what this proof is about, so that their own Lean checks it."""

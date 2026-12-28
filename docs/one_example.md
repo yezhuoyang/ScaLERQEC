@@ -284,7 +284,8 @@ theorem FiveMemory (p : ℝ)
   ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
   E ≔ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r)
-  T ≔ the errors that happen, at most one of X, Y, Z on each of q[0], …, q[4], each with probability p/3, independent on different qubits
+  T ≔ the errors that happen, at most one of X, Y, Z on each of q[0], …, q[4], each with probability p/3, independent
+      on different qubits
   |T| ≔ the number of errors in T
   ∂T ≔ the bits of d that T flips
   L(T)[0] ≔ 1 if T changes the sign of X̄(q)·X(r), otherwise 0

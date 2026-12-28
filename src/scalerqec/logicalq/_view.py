@@ -11,8 +11,9 @@ import textwrap
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from ..language import view as views
+from ..language import lines as views
 from ..language.latex import tex
+from ..language.view import Tree
 from . import _algebra as algebra
 from . import _check as rules
 from . import _compiled
@@ -541,7 +542,7 @@ def last(
     )
 
 
-def tree(sections: Iterable[Section], checks: Mapping[str, str]) -> views.Tree:
+def tree(sections: Iterable[Section], checks: Mapping[str, str]) -> Tree:
     """All lines of the proof of a program. `checks` has the checks of the input: the operator, and the name of each."""
     lines, names, notes = list[views.Line](), {**checks}, list[str]()
     for s in sections:
@@ -564,7 +565,7 @@ def tree(sections: Iterable[Section], checks: Mapping[str, str]) -> views.Tree:
                 says, *by = re.split(r"[,:] (?=by H-)", part, maxsplit=1)
                 row = views.Row(says, *by)
                 under.append(views.Line(f"{number}.{len(under) + 1}", (row,)))
-    return views.Tree("", tuple(lines), {}, names, tuple(notes))
+    return Tree("", tuple(lines), {}, names, tuple(notes))
 
 
 def cells(part: Part, color: Callable[[str], str]) -> str:

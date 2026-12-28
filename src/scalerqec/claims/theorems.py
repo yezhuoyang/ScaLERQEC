@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 import textwrap
-import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -28,10 +27,11 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
+from ..language.lines import KERNEL, LINES, WIDE, Line, Row, wide
 from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace, moved
-from ..language.view import LINES, Line, Row, Tree
+from ..language.view import Tree
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -54,26 +54,18 @@ ROWS = 32
 """So many cases have a line each in the table."""
 SYNDROMES = 16
 """So many bits a decoder can get, so that it is run for all their values."""
-WIDTH = 78
-"""The rule of a line stands beside it, if the line is not longer."""
 _BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
 _MARKS = (Fraction(1, 100), Fraction(1, 10), Fraction(1, 1000))
-
-
-def _wide(text: str) -> int:
-    """How many places a text takes: the line above X̄ takes none."""
-    return sum(not unicodedata.combining(c) for c in text)
-
-
-def _fill(text: str, wide: int) -> str:
-    return text + " " * (wide - _wide(text))
 
 
 def rows(table: Iterable[Iterable[object]], front: str = "  ") -> list[str]:
     """The lines of a table."""
     texts = [[f"{x}" for x in line] for line in table]  # str(x) can have colors
-    wide = [max(map(_wide, column)) for column in zip(*texts, strict=True)]
-    return [front + "   ".join(map(_fill, line, wide)).rstrip() for line in texts]
+    size = [max(map(wide, column)) for column in zip(*texts, strict=True)]
+    return [
+        front + "   ".join(x + " " * (n - wide(x)) for x, n in zip(line, size)).rstrip()
+        for line in texts
+    ]
 
 
 def sum_of(a: Polynomial, name: str) -> Expression:
@@ -168,25 +160,8 @@ class TheoremProof(Proved):
         """The derivation, as Lean has printed it: its lines, and for each one the rule and the lines that the rule uses."""
         if self.gap:
             return Text("")
-        found = read_back(self.lean)
-        lines = [f"  {line}" for line in found.about]
-        lines.append("")
-        table = [*enumerate(found.lines, 1)]
-        texts = [_folded(line.text) for _, line in table]
-        texts.append([found.assertion[3]])
-        wide = max(_wide(part[-1]) for part in texts)
-        for (i, line), parts in zip(table, texts):
-            reason = f"by {line.rule}{_from(line.uses)}{', computed by the kernel' * line.computed}"
-            if line.rule == "H-decoder":
-                reason += f", the proof of {self.of.decoder.name}"
-            reason += f": {line.why}" if line.why else ""
-            *first, last = parts
-            for k, part in enumerate(first):
-                lines.append(f"  {i if not k else ' '}  {part}")
-            lines.append(f"  {' ' if first else i}  {_fill(last, wide)}   {reason}")
-        last = f"by Born's rule{_from(found.ends)}"
-        lines.append(f"  ∴  {_fill(texts[-1][0], wide)}   {last}")
-        return _Derived("\n".join(lines))
+        _, letters, lines, _ = self.view().all.parts
+        return _Derived("\n\n".join("\n".join(text for _, text, _ in x) for x in (letters, lines)))
 
     @cached_property
     def tree(self) -> Tree:
@@ -196,18 +171,17 @@ class TheoremProof(Proved):
             return Tree(head, ())
         found, lines = read_back(self.lean), list[Line]()
         for i, line in enumerate(found.lines, 1):
-            by = f"by {line.rule}{LINES}{', computed by the kernel' * line.computed}"
+            by = f"by {line.rule}{LINES}{f', {KERNEL}' * line.computed}"
             by += f", the proof of {self.of.decoder.name}" * (line.rule == "H-decoder")
             *first, last = _folded(line.text)
             rows = (*map(Row, first), Row(last, by, line.why))
             lines.append(Line(str(i), rows, tuple(map(str, sorted({*line.uses})))))
         end = Row(found.assertion[3], f"by Born's rule{LINES}")
-        lines.append(Line("∴", (end,), tuple(map(str, found.ends))))
+        lines.append(Line("∴", (end,), tuple(map(str, sorted({*found.ends})))))
         letters = dict(line.split(" ≔ ", 1) for line in found.about)
         parts = ", ".join(line.split()[0] for line in self.of.used)
-        return Tree(
-            f"{head}\n  lines: compared by Lean", tuple(lines), letters, closed={"used": parts}
-        )
+        closed = {"used": (parts, "\n".join(self.of.used))}
+        return Tree(f"{head}\n  lines: compared by Lean", tuple(lines), letters, closed=closed)
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
         return _colors(text)
@@ -256,14 +230,9 @@ class _Derived(Text):
         return _colors(text)
 
 
-def _from(uses: Iterable[int]) -> str:
-    uses = sorted({*uses})
-    return f", line{'s' * (len(uses) > 1)} {listed(uses)}" if uses else ""
-
-
 def _folded(text: str) -> list[str]:
     """A triple that is too long for one line, as three lines: before, the program, and after."""
-    if _wide(text) <= WIDTH:
+    if wide(text) <= WIDE:
         return [text]
     if text.startswith("{") and (found := re.fullmatch(r"(\{ .*? \}) ([^{]*) (\{ .* \})", text)):
         return [found[1], f"  {found[2]}", found[3]]
