@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
-from ..language.shown import Shown, Text, listed
+from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace
 from ..logicalq import Noise, noise, program
 from ..logicalq import Program as Specified
@@ -182,7 +182,10 @@ class TheoremProof(Proved):
             lines.append(f"  {' ' if first else i}  {_fill(last, wide)}   {reason}")
         last = f"by Born's rule{_from(found.ends)}"
         lines.append(f"  ∴  {_fill(texts[-1][0], wide)}   {last}")
-        return Text("\n".join(lines))
+        return _Derived("\n".join(lines))
+
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return _colors(text)
 
     @property
     def text(self) -> str:
@@ -191,6 +194,41 @@ class TheoremProof(Proved):
         if self.gap:
             return "\n".join(parts)
         return "\n".join([*parts, "", self.derived.text, "", *self.of.used])
+
+
+def _colors(text: str) -> Iterator[tuple[str, str]]:
+    """The parts of a derivation with their colors. Only a line with ``←`` has a command, and only ``by`` before a rule is a keyword:
+    the meanings above the lines, the reason behind a rule, and what is used of each part are sentences.
+    """
+    for line in text.splitlines(keepends=True):
+        says, by, why = line.rpartition("   by ")
+        part, used, what = line.partition("   used: ")
+        if by:
+            yield from pieces(says, program="←" in says)
+            rule = re.match(r"[A-Z]-\w+|", why)
+            assert rule is not None
+            yield from (
+                ("", "   "),
+                ("keyword", "by"),
+                ("", " "),
+                ("rule" * bool(rule[0]), rule[0]),
+            )
+            yield from pieces(why[rule.end() :], prose=True)
+        elif used:
+            yield from pieces(part)
+            yield from pieces(used + what, prose=True)
+        elif re.match(r"\S|  [⊨≔]", line):
+            yield from pieces(line)
+        else:
+            meaning = re.match(r"  [^\d\s∴]", line)
+            yield from pieces(line, prose=bool(meaning), program="←" in line)
+
+
+class _Derived(Text):
+    """The lines of a derivation."""
+
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return _colors(text)
 
 
 def _from(uses: Iterable[int]) -> str:
