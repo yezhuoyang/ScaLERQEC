@@ -218,10 +218,10 @@ def test_probabilities_are_exact_decimals():
     "text, reason",
     [
         ("M 0\nCX rec[-1] 1", "targets of CX"),
-        ("MPP X0*Z0*Y1", "same qubit"),
+        ("MPP X0*Z0*Y1", "^MPP with two factors on the same qubit$"),
         ("HERALDED_ERASE(0.1) 0", "HERALDED_ERASE"),
         ("E(0.1) X0\nELSE_CORRELATED_ERROR(0.1) X1", "ELSE_CORRELATED_ERROR"),
-        ("M 0\nOBSERVABLE_INCLUDE(0) Z0", "observables that contain Pauli targets"),
+        ("M 0\nOBSERVABLE_INCLUDE(0) Z0", "^OBSERVABLE_INCLUDE with Pauli targets$"),
     ],
 )
 def test_unknown_instructions_are_refused(text, reason):

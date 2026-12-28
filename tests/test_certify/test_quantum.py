@@ -93,10 +93,10 @@ OBSERVABLE_INCLUDE(0) rec[-1] rec[-2]"""
         ),
         # qubit 0 is measured again, so the result number 2 is not its last one
         (CHECKS + "\nM 0", "(r 2).toNat", ""),
-        (THREE, "x", "the instruction MZZ"),
+        (THREE, "x", "MZZ"),
         (CHECKS.replace("M 0", "M !0 !0 0"), "x", "M with an inverted target"),
-        (CHECKS + "\nX 0", "x", "the instruction X"),
-        (CHECKS + "\nMY 0", "x", "the instruction MY"),
+        (CHECKS + "\nX 0", "x", "X"),
+        (CHECKS + "\nMY 0", "x", "MY"),
         (YY, "x", "H on qubit 1, where a detector or observable contains Y"),
     ],
 )

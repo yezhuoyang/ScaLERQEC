@@ -65,7 +65,7 @@ def test_an_end_for_a_circuit_with_other_gates(library, tmp_path):
     circuit = surface(1)
     last = max(i for i, ins in enumerate(circuit) if ins.name == "M")
     circuit.insert(last, stim.Circuit("X 1\nS 1"))
-    assert quantum.last_step(circuit).compared == "the instruction S"
+    assert quantum.last_step(circuit).compared == "S"
     assert circuit.reference_sample()[-9:-6].sum() % 2 == 1  # the observable without noise
     found = prove_upper(tmp_path, circuit, tell=lambda m: None)["matching"]
     assert found.value == Fraction(31542, 10**8)

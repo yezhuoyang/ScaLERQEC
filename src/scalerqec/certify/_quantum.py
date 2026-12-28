@@ -118,7 +118,7 @@ _CLEARS = {"R": "Z", "MR": "Z", "RX": "X", "MRX": "X"}
 
 
 def _not_zero(circuit: stim.Circuit) -> str:
-    """Why the pass of ``LerProof/Values.lean`` does not accept a circuit, or "". It goes from the end to the start and keeps, for each
+    """What the circuit has that the pass of ``LerProof/Values.lean`` does not accept, such as ``S``, or "". It goes from the end to the start and keeps, for each
     qubit, the detectors and observables whose operator contains X or Z there.
     """
     flat = circuit.flattened()
@@ -152,7 +152,7 @@ def _not_zero(circuit: stim.Circuit) -> str:
                     own = z if _PLAIN[name] == "Z" else x
                     own[q] = own.get(q, 0) ^ sets.get(count, 0)
             else:
-                return f"the instruction {name}"
+                return name
     return ""
 
 
@@ -177,7 +177,7 @@ class LastStep:
     Attributes:
         head: Lean text that must come before :meth:`theorem`. It reads ``circuit.stim``.
         flips: The observable as Lean text, with the results ``r``.
-        compared: Why the observable is compared with a run without noise and is not written with results, or "".
+        compared: What the circuit has, if the observable is compared with a run without noise and is not written with results, or "".
     """
 
     head: str

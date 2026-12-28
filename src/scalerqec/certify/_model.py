@@ -170,13 +170,15 @@ def _two_qubit_faults(ps: list[Fraction], a: int, b: int) -> list[Fault]:
     return out
 
 
-def _on_product(out: Program, factors: list[tuple[str, int]], act: Callable[[int], None]) -> None:
+def _on_product(
+    out: Program, name: str, factors: list[tuple[str, int]], act: Callable[[int], None]
+) -> None:
     """Bring a product of Pauli operators to the operator Z of its last qubit, act there, and go
     back.
     """
     qubits = [q for _, q in factors]
     if len(set(qubits)) < len(qubits):
-        raise Unsupported("a product with two factors on the same qubit")
+        raise Unsupported(f"{name} with two factors on the same qubit")
     turns = [op for pauli, q in factors for op in _turn(pauli, q)]
     parity = [("CX", q, qubits[-1]) for q in qubits[:-1]]
     out.ops += turns + parity
@@ -218,7 +220,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
         k = int(p[0])
         out.observables += [[] for _ in range(k + 1 - len(out.observables))]
         if not all(t.is_measurement_record_target for t in targets):
-            raise Unsupported("observables that contain Pauli targets")
+            raise Unsupported(f"{name} with Pauli targets")
         out.observables[k] += [out.results + t.value for t in targets]
         return
     if name not in _KNOWN:
@@ -237,6 +239,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
             factors = [(t.pauli_type, t.value) for t in group]
             _on_product(
                 out,
+                name,
                 factors,
                 lambda q: _measure(out, p, q) if name == "MPP" else out.ops.append(("S", q)),
             )
@@ -257,7 +260,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
     elif name in _MEASUREMENTS:
         paulis = _MEASUREMENTS[name]
         for i in range(0, len(q), len(paulis)):
-            _on_product(out, list(zip(paulis, q[i:])), lambda last: _measure(out, p, last))
+            _on_product(out, name, list(zip(paulis, q[i:])), lambda last: _measure(out, p, last))
     elif name in _RESETTING:
         for i in q:
             turn = _turn(_RESETTING[name], i)
