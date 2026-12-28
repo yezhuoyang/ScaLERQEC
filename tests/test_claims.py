@@ -357,6 +357,10 @@ def test_the_event_is_written_out(memory):
     event = "L ≠ c: an observable L at the end is not what the decoder answers, c"
     test = Test("Memory", memory, SD6NoiseModel(0.01), claims="P[fail] <= 1/10 by measure")
     assert f"-- fail ≔ {event}\n" in test.brief and f"-- fail ≔ {event}" in str(test)
+    test.measure(seconds=1)  # now it is known how many observables there are
+    now = "L ≠ c: the observable L0 is not what the decoder answers, c"
+    assert f"-- fail ≔ {now}\n" in test.brief and rows(test)["A failure is"].startswith(now)
+    assert test.answer.event == now
     assert "fail ≔" not in Test("Memory", memory, SD6NoiseModel(0.01)).brief
     test = Test("Loop", "M(0.1) 0\nIF rec[-1] {\n    FAIL\n}", claims="P[fail] <= 1/2 by measure")
     assert f"-- fail ≔ the program itself says so, or {event}\n" in test.brief
@@ -384,7 +388,7 @@ def test_logical_operations():
     assert test.program == str(program.circuit())
     assert (
         "2 observables" in rows(test)["The program"]
-        and "any of the 2" in rows(test)["A failure is"]
+        and "at least one of the 2 observables L0, L1" in rows(test)["A failure is"]
     )
 
 

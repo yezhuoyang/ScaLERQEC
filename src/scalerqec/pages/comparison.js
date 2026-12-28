@@ -54,7 +54,7 @@ VIEWS.comparison = (DATA, root) => {
     return node;
   }
 
-  const numbers = () => more(h("div", { class: "columns" }, words(DATA.findings.filter((x) => !DATA.warnings.includes(x)))), h("div", { class: "card" }, h("h3", { text: "All numbers" }),
+  const numbers = () => more(h("div", { class: "columns" }, words([...DATA.findings.filter((x) => !DATA.warnings.includes(x)), ...(DATA.event ? [`event: ${DATA.event}`] : [])])), h("div", { class: "card" }, h("h3", { text: "All numbers" }),
     table("Designs", ["Design", `Rate per ${per}`, "95 % interval", "Power", "Kept", "Qubits", "Rounds", "Detectors", "Decoder"], D.map((d) => { const e = d.diagnosis.experiment; return [d.name, number(d.ler[0]), `${number(d.ler[1], 3)} to ${number(d.ler[2], 3)}`, d.diagnosis.power.value.toFixed(2), d.diagnosis.ler.kept === null ? "–" : percent(d.diagnosis.ler.kept), e.qubits, e.rounds, e.detectors, e.decoder]; }), true),
     table("Error budgets", ["Noise", ...D.map((d) => d.name)], KINDS.map((k) => [k, ...D.map((d) => `${power(d, k).power.toFixed(3)} ± ${number(power(d, k).error, 1)}`)])),
     DATA.changes.length ? table("Changes that would make another design the best", ["Noise", "Strength", "Then the best"], DATA.changes.map((c) => [c.noise === "noise" ? "all noise" : c.noise, `× ${number(c.factor, 2)}`, c.best])) : null));

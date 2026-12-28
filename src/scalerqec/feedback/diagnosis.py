@@ -241,6 +241,7 @@ class ProgramDiagnosis(Report):
             "format": FORMAT,
             **self._shared(),
             "experiment": {
+                "event": a.event,
                 "noise": a.noise,
                 "decoder": a.decoder,
                 "decoding": a.decoder_reason,

@@ -87,7 +87,7 @@ ScaLERQEC that wrote it.
 | Key | Content |
 |---|---|
 | `ler` | `value`, `low`, `high` (95 % interval), `method`, `kept` (share of the shots after post-selection, or null), `checks` and `warnings` in words |
-| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits` (0 for an error model), `qubits_at_once` (in use at the same time, or null), `rounds`, `detectors`, `observables`, `faults_per_shot` |
+| `experiment` | `event`, what the logical error rate is the probability of, `noise`, `decoder`, `postselect`, and the numbers of `qubits` (0 for an error model), `qubits_at_once` (in use at the same time, or null), `rounds`, `detectors`, `observables`, `faults_per_shot` |
 | `sample` | `failures` in the sample, how many independent ones they are worth (`effective`), `method`, `cores` that were found, `seconds` |
 | `text`, `findings` | the summary as `print` shows it, and the most important results in sentences |
 | `power` | `value` and `error`: the logical error rate follows the strength of all noise with this power |
@@ -106,12 +106,12 @@ ScaLERQEC that wrote it.
 
 ### `"format": "scalerqec comparison 1"`
 
-`text`, the summary; `clear`, whether the best design is better than the next one by more than chance; `findings`; `warnings`, the last ones of them; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
+`text`, the summary; `event`, what the logical error rates are the probabilities of; `clear`, whether the best design is better than the next one by more than chance; `findings`; `warnings`, the last ones of them; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
 unit of the comparison) and its whole `diagnosis`.
 
 ### `"format": "scalerqec curves 1"`
 
-`unit` ("shot" or "round"); `target`, if there was one; `findings`; `warnings`, the last ones of them: what nobody may overlook; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures`, `kept`, `origin` (what was simulated: a checksum of the
+`unit` ("shot" or "round"); `target`, if there was one; `event`, what the logical error rates are the probabilities of; `findings`; `warnings`, the last ones of them: what nobody may overlook; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures`, `kept`, `event`, `origin` (what was simulated: a checksum of the
 circuit, the decoder and more) and `doubts` (for how many shots the decoder had no answer or broke a promise, in words); `trends` for each p with the `factor` by which the logical error rate falls if the size grows by 2 and its `error`, the line `start` + `slope` × size with its covariance
 `spread`, the factor `scatter` in it for points that are no line, and the same `without_smallest` size; and `threshold`, null for a sweep, else with `p`, `error`, `nu`, `curve`, `chi2`, `freedom`,
 `without_smallest` and, if there is none, the `reason`.

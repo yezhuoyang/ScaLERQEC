@@ -25,6 +25,7 @@ DOCUMENTS = [
     "docs/automatic.md",
     "docs/one_example.md",
     "docs/claims.md",
+    "docs/claims_reference.md",
     "docs/rare_events.md",
     "docs/scurve.md",
     "docs/noise_models.md",

@@ -279,6 +279,7 @@ class Answer(Estimate):
     others: tuple[Estimate, ...] = ()
     # factors on the two ends of the interval because a check failed
     doubt: tuple[float, float] = (1.0, 1.0)
+    event: str = ""  # what it is the probability of
 
     @property
     def kept(self) -> Share | None:
@@ -374,6 +375,7 @@ class Answer(Estimate):
         """
         data = restored(opened(path, "saved answer of logical_error_rate", FORMAT))
         try:
+            data = {"event": "", **data}  # files of older versions do not have it
             values: dict[str, Any] = {f.name: data[f.name] for f in fields(cls)}
             values |= _pieces(data)
             values["checks"] = tuple(Check(**x) for x in data["checks"])
@@ -396,6 +398,7 @@ class Answer(Estimate):
         head = head if self.scale == 1 else f"at {self.scale:g} times the noise: {head}"
         lines = [
             head,
+            *([f"event: {self.event}"] if self.event else []),
             *warnings,
             f"method: {self.method}. {self.reason}",
             *(f"check: {check}" for check in self.checks),
@@ -1796,6 +1799,7 @@ class _Decision:
             plan=tuple(self.plan.values()),
             others=others,
             doubt=doubt,
+            event=e.event,
         )
 
     def remarks(self, result: Estimate, others: tuple[Estimate, ...], alarm: bool) -> list[str]:

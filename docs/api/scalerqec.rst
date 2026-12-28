@@ -226,6 +226,14 @@ scalerqec.equivalence
    :show-inheritance:
    :undoc-members:
 
+scalerqec.event
+---------------
+
+.. automodule:: scalerqec.event
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.expressions
 ---------------------
 

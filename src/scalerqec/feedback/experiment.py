@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 
 from .. import _engine
+from ..event import event
 from ..postselection import Discard
 from ..rare.estimate import Estimate, Share, binomial_interval, doubts, student
 from ..rare.experiment import Draws, Experiment
@@ -91,6 +92,11 @@ class Control:
         return ". ".join(sorted({decoder.doubt for decoder in self.all} - {""}))
 
     @property
+    def can_fail(self) -> bool:
+        """Whether one of them can be without an answer for a shot."""
+        return any(decoder.can_fail for decoder in self.all)
+
+    @property
     def why_silent(self) -> str:
         """Why decoders may have no answer for a shot."""
         return ", or ".join(sorted({decoder.why_silent for decoder in self.all}))
@@ -131,6 +137,17 @@ class ProgramExperiment(Experiment):
         self.used = 0  # the shots of the last `means`
         self._measure()
         self._draws = Draws(self.rates)
+
+    @property
+    def event(self) -> str:
+        """What the logical error rate is the probability of, of the shots that are not discarded."""
+        c = self.counting
+        return event(
+            None if c.right is None else sorted(c.right),
+            decides=True,
+            decoder=c.decodes or c.inside is not None,
+            silent=self.decoder.can_fail,
+        )
 
     # The places
 
