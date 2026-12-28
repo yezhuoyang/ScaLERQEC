@@ -147,14 +147,12 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 **The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
 
 <!-- rates: SD6 short -->
-| d | L | *sampled* | U | U / L |
-| --- | --- | --- | --- | --- |
-| 3 | 1.029e-3 | *1.18e-3* | 1.306e-3 | 1.27 |
-| 5 | 1.430e-4 | *1.89e-4* | 2.396e-4 | 1.68 |
-| 7 | 1.556e-5 | *2.46e-5* | 3.599e-5 | 2.31 |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
+| --- | --- | --- | --- |
+| 3 | 1.029e-3 | 1.306e-3 | 1.27 |
 <!-- end -->
 
-One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
+One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
 
 | You write | It can promise | In the library |
 |---|---|---|

@@ -5,7 +5,7 @@ import LerProof.Reading
 A *split* is a way across the strip whose arcs are divided into two sequences `F` and `A`.  The marks `F` with some marks
 elsewhere, and the marks `A` with the same marks elsewhere, have the same syndrome and different observables.  Both patterns
 give a share to the split if `F` and `A` are their readings.  A pattern has only one reading (`Rule.Best.unique`), so its shares
-add up to at most 1 if the shares of all splits with the same reading do (`Rule.floor_splits`).
+add up to at most 1 if the shares of all splits with the same reading do (`Rule.gives_splits`).
 
 `Rule.calm_split` is the lower limit of the probability that both are readings: some edges `N` stay without a mark, and no set of
 the list `𝓡` is marked, where `N` and `𝓡` have something in each window of `F` and of `A`.
@@ -30,12 +30,12 @@ variable {R : Rule}
 def Both (R : Rule) (w : SplitWay) (y : Choice) : Prop :=
   R.Best w.F (Swap.fill (edgesOf w.F) (edgesOf w.A) y) ∧ R.Best w.A (Swap.fill (edgesOf w.A) (edgesOf w.F) y)
 
-/-- What a split has to satisfy, if `wrong` is the set of patterns for which a decoder errs. -/
-structure SplitOk (R : Rule) (π : Nat → Rat) (wrong : Choice → Prop) (w : SplitWay) (mass : Rat) : Prop where
+/-- What a split has to satisfy, if `Twin` says which patterns are twins. -/
+structure SplitOk (R : Rule) (π : Nat → Rat) (Twin : Choice → Choice → Prop) (w : SplitWay) (mass : Rat) : Prop where
   seqF : R.Seq w.F
   seqA : R.Seq w.A
   nodup : (edgesOf w.F ++ edgesOf w.A).Nodup
-  errs : ∀ y, wrong (Swap.fill (edgesOf w.F) (edgesOf w.A) y) ∨ wrong (Swap.fill (edgesOf w.A) (edgesOf w.F) y)
+  twins : ∀ y, Twin (Swap.fill (edgesOf w.F) (edgesOf w.A) y) (Swap.fill (edgesOf w.A) (edgesOf w.F) y)
   first_nonneg : 0 ≤ w.first
   second_nonneg : 0 ≤ w.second
   mass_nonneg : 0 ≤ mass
@@ -60,20 +60,19 @@ private theorem shares_le {ws : List (SplitWay × Rat)} {y : Choice} {part : Spl
 
 variable {E : (Choice → Rat) → Rat} {π : Nat → Rat}
 
-/-- **The lower end for every decoder.**  If the shares of the splits with the same first part add up to at most 1, and those with
-the same second part too, then twice the probability to be wrong is at least the sum of the masses times the probability that
-both parts are readings. -/
-theorem floor_splits (law : Product E π) {wrong : Choice → Prop} {ws : List (SplitWay × Rat)}
-    (ok : ∀ w ∈ ws, R.SplitOk π wrong w.1 w.2)
+/-- **The shares of the splits.**  If the shares of the splits with the same first part add up to at most 1, and those with
+the same second part too, then the twins get half of the sum of the masses times the probability that both parts are readings. -/
+theorem gives_splits (law : Product E π) {Twin : Choice → Choice → Prop} {ws : List (SplitWay × Rat)}
+    (ok : ∀ w ∈ ws, R.SplitOk π Twin w.1 w.2)
     (once : ∀ es, rsum ws (fun w => w.1.first * ind (edgesOf w.1.F = es)) ≤ 1)
     (twice : ∀ es, rsum ws (fun w => w.1.second * ind (edgesOf w.1.A = es)) ≤ 1) :
-    rsum ws (fun w => w.2 * E fun y => ind (R.Both w.1 y)) ≤ 2 * E fun y => ind (wrong y) := by
+    Gives E Twin (1 / 2 * rsum ws fun w => w.2 * E fun y => ind (R.Both w.1 y)) := by
   let swap (w : SplitWay) : Swap := ⟨edgesOf w.F, edgesOf w.A, w.first, w.second, R.Both w⟩
-  have key := law.floor_swaps (wrong := wrong) (ws := ws.map fun w => (swap w.1, w.2)) (by
+  have key := law.gives_swaps (Twin := Twin) (ws := ws.map fun w => (swap w.1, w.2)) (by
       intro v hv
       obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
       have o := ok w hw
-      refine ⟨o.nodup, fun i hi y b => ?_, o.errs, o.mass_nonneg, o.below_first, o.below_second⟩
+      refine ⟨o.nodup, fun i hi y b => ?_, o.twins, o.mass_nonneg, o.below_first, o.below_second⟩
       show Both R w.1 (put y i b) = Both R w.1 y
       rw [Both, Both, Swap.fill_put _ _ hi, Swap.fill_put _ _ (List.mem_append.2 (List.mem_append.1 hi).symm)])
     (by

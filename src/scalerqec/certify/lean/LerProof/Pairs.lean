@@ -1,19 +1,18 @@
-import LerProof.Product
+import LerProof.Twins
 /-!
 # Pairs of patterns: a lower end for every decoder
 
 Take a pattern of marks and flip the marks of a chain that no detector sees and that changes the observables.  The new
-pattern has the same syndrome and other observables, so each decoder is wrong for one of the two.  A *swap* is such a chain
+pattern has the same syndrome and other observables, so the two are twins (`Gives`).  A *swap* is such a chain
 together with the marks that the first pattern has on it (`F`) and those that the second one has (`A`).  It takes a share of
 each of the two patterns, and it asks for something elsewhere (`calm`).
 
-If no pattern gives away more than itself (`once`, `twice`), then for each decoder
+If no pattern gives away more than itself (`once`, `twice`), then the pairs get shares with the total
 
-    2 * (probability to be wrong) ≥ sum over the swaps of  mass * (probability of `calm`),
+    1/2 * sum over the swaps of  mass * (probability of `calm`),
 
 where `mass` is at most the smaller one of the two products "share times probability of the marks on the chain"
-(`Product.floor_swaps`).  Nothing here depends on where the swaps come from, and a decoder is only a set of patterns
-(`wrong`) that meets each pair.
+(`Product.gives_swaps`).  Nothing here depends on where the swaps come from.
 -/
 namespace LerProof
 open DecoderProof
@@ -45,11 +44,11 @@ def fill (T S : List Nat) (y : Choice) : Choice := fun i => if i ∈ T then true
 /-- The mass of a swap: marks of `T` occur, those of `S` do not. -/
 def chance (π : Nat → Rat) (T S : List Nat) : Rat := wgt π T * wgt (fun i => 1 - π i) S
 
-/-- What a swap has to satisfy, if `wrong` is the set of patterns for which a decoder errs. -/
-structure Ok (π : Nat → Rat) (wrong : Choice → Prop) (w : Swap) (mass : Rat) : Prop where
+/-- What a swap has to satisfy, if `Twin` says which patterns are twins. -/
+structure Ok (π : Nat → Rat) (Twin : Choice → Choice → Prop) (w : Swap) (mass : Rat) : Prop where
   nodup : (w.F ++ w.A).Nodup
   apart : ∀ i ∈ w.F ++ w.A, ∀ y b, w.calm (put y i b) = w.calm y
-  errs : ∀ y, wrong (fill w.F w.A y) ∨ wrong (fill w.A w.F y)
+  twins : ∀ y, Twin (fill w.F w.A y) (fill w.A w.F y)
   mass_nonneg : 0 ≤ mass
   below_first : mass ≤ w.first * chance π w.F w.A
   below_second : mass ≤ w.second * chance π w.A w.F
@@ -113,68 +112,65 @@ theorem occurs {T S : List Nat} (nodup : (T ++ S).Nodup) {G : Choice → Rat}
       have ht : i ∉ T := fun ht => disjoint i ht i hi rfl
       simp [ht]
 
-/-- One swap: the two patterns together lose at least the mass. -/
-theorem swap_loses {wrong : Choice → Prop} {w : Swap} {mass : Rat} (ok : w.Ok π wrong mass) :
-    mass * E (fun y => ind (w.calm y)) ≤
-      E (fun y => w.first * ind (w.One y) * ind (wrong y)) + E (fun y => w.second * ind (w.Two y) * ind (wrong y)) := by
+/-- One swap: what a quantity `f` has on the two patterns together, times the mass, is at most what they lose of it. -/
+theorem swap_loses {Twin : Choice → Choice → Prop} {w : Swap} {mass : Rat} (ok : w.Ok π Twin mass) {f : Choice → Rat} (hf : ∀ y, 0 ≤ f y) :
+    mass * E (fun y => ind (w.calm y) * (f (Swap.fill w.F w.A y) + f (Swap.fill w.A w.F y))) ≤
+      E (fun y => w.first * ind (w.One y) * f y) + E (fun y => w.second * ind (w.Two y) * f y) := by
   -- the pattern on the chain, times what does not look at the chain
   have part {T S : List Nat} (nodup : (T ++ S).Nodup) (sub : ∀ i ∈ T ++ S, i ∈ w.F ++ w.A) (share : Rat) :
-      E (fun y => share * ind ((∀ i ∈ T, y i = true) ∧ (∀ i ∈ S, y i = false) ∧ w.calm y) * ind (wrong y))
-        = share * (Swap.chance π T S * E fun y => ind (w.calm y ∧ wrong (Swap.fill T S y))) := by
+      E (fun y => share * ind ((∀ i ∈ T, y i = true) ∧ (∀ i ∈ S, y i = false) ∧ w.calm y) * f y)
+        = share * (Swap.chance π T S * E fun y => ind (w.calm y) * f (Swap.fill T S y)) := by
     rw [← h.occurs nodup fun i hi y b => by rw [ok.apart i (sub i hi), Swap.fill_put T S hi], ← h.mul]
     congr 1; funext y
     rw [Rat.mul_assoc]; congr 1
     by_cases on : (∀ i ∈ T, y i = true) ∧ ∀ i ∈ S, y i = false
     · rw [ind_true on, Rat.one_mul, Swap.fill_self on.1 on.2]
       by_cases c : w.calm y
-      · rw [ind_true ⟨on.1, on.2, c⟩, Rat.one_mul]; congr 1; exact propext ⟨fun e => ⟨c, e⟩, And.right⟩
-      · rw [ind_false fun a => c a.2.2, ind_false (A := w.calm y ∧ _) fun a => c a.1, Rat.zero_mul]
+      · rw [ind_true ⟨on.1, on.2, c⟩, ind_true c]
+      · rw [ind_false fun a => c a.2.2, ind_false c]
     · rw [ind_false on, ind_false fun a => on ⟨a.1, a.2.1⟩, Rat.zero_mul, Rat.zero_mul]
   have swapped : (w.A ++ w.F).Nodup := (List.perm_append_comm.nodup_iff).1 ok.nodup
   have one := part ok.nodup (fun _ hi => hi) w.first
   have two := part swapped (fun i hi => by simpa [or_comm] using hi) w.second
-  have g1 := h.nonneg fun y => ind_nonneg (w.calm y ∧ wrong (Swap.fill w.F w.A y))
-  have g2 := h.nonneg fun y => ind_nonneg (w.calm y ∧ wrong (Swap.fill w.A w.F y))
-  have both : E (fun y => ind (w.calm y)) ≤ E (fun y => ind (w.calm y ∧ wrong (Swap.fill w.F w.A y)))
-      + E (fun y => ind (w.calm y ∧ wrong (Swap.fill w.A w.F y))) := by
-    rw [← h.add]
-    refine h.mono fun y => ?_
-    have n1 := ind_nonneg (w.calm y ∧ wrong (Swap.fill w.F w.A y))
-    have n2 := ind_nonneg (w.calm y ∧ wrong (Swap.fill w.A w.F y))
-    by_cases c : w.calm y
-    · rw [ind_true c]
-      rcases ok.errs y with e | e
-      · rw [ind_true ⟨c, e⟩]; grind
-      · rw [ind_true (A := w.calm y ∧ wrong (Swap.fill w.A w.F y)) ⟨c, e⟩]; grind
-    · rw [ind_false c]; grind
-  show _ ≤ E (fun y => w.first * ind ((∀ i ∈ w.F, y i = true) ∧ (∀ i ∈ w.A, y i = false) ∧ w.calm y) * ind (wrong y))
-    + E (fun y => w.second * ind ((∀ i ∈ w.A, y i = true) ∧ (∀ i ∈ w.F, y i = false) ∧ w.calm y) * ind (wrong y))
-  rw [one, two, ← Rat.mul_assoc, ← Rat.mul_assoc]
+  have g1 := h.nonneg fun y => Rat.mul_nonneg (ind_nonneg (w.calm y)) (hf (Swap.fill w.F w.A y))
+  have g2 := h.nonneg fun y => Rat.mul_nonneg (ind_nonneg (w.calm y)) (hf (Swap.fill w.A w.F y))
+  have both : E (fun y => ind (w.calm y) * (f (Swap.fill w.F w.A y) + f (Swap.fill w.A w.F y)))
+      = E (fun y => ind (w.calm y) * f (Swap.fill w.F w.A y)) + E (fun y => ind (w.calm y) * f (Swap.fill w.A w.F y)) := by
+    rw [← h.add]; congr 1; funext y; exact Rat.mul_add _ _ _
+  show _ ≤ E (fun y => w.first * ind ((∀ i ∈ w.F, y i = true) ∧ (∀ i ∈ w.A, y i = false) ∧ w.calm y) * f y)
+    + E (fun y => w.second * ind ((∀ i ∈ w.A, y i = true) ∧ (∀ i ∈ w.F, y i = false) ∧ w.calm y) * f y)
+  rw [one, two, both, ← Rat.mul_assoc, ← Rat.mul_assoc]
   have m1 := Rat.mul_le_mul_of_nonneg_right ok.below_first g1
   have m2 := Rat.mul_le_mul_of_nonneg_right ok.below_second g2
-  have m := Rat.mul_le_mul_of_nonneg_left both ok.mass_nonneg
   grind
 
-/-- **The floor for every decoder.**  If no pattern gives away more than itself, neither as a first nor as a second pattern, then
-twice the probability to be wrong is at least the sum over the swaps. -/
-theorem floor_swaps {wrong : Choice → Prop} {ws : List (Swap × Rat)} (ok : ∀ w ∈ ws, w.1.Ok π wrong w.2)
+/-- **The shares of the swaps.**  The pair of a swap gets half of the mass, times the probability of `calm`.  If no pattern gives away more
+than itself, neither as a first nor as a second pattern, these are shares of twins. -/
+theorem gives_swaps {Twin : Choice → Choice → Prop} {ws : List (Swap × Rat)} (ok : ∀ w ∈ ws, w.1.Ok π Twin w.2)
     (once : ∀ y, rsum ws (fun w => w.1.first * ind (w.1.One y)) ≤ 1)
     (twice : ∀ y, rsum ws (fun w => w.1.second * ind (w.1.Two y)) ≤ 1) :
-    rsum ws (fun w => w.2 * E fun y => ind (w.1.calm y)) ≤ 2 * E fun y => ind (wrong y) := by
-  have below (g : Swap × Rat → Choice → Rat) (le : ∀ y, rsum ws (fun w => g w y) ≤ 1) :
-      rsum ws (fun w => E fun y => g w y * ind (wrong y)) ≤ E fun y => ind (wrong y) := by
-    rw [← h.sum]
-    refine h.mono fun y => ?_
-    have : rsum ws (fun w => g w y * ind (wrong y)) = rsum ws (fun w => g w y) * ind (wrong y) := by
-      rw [Rat.mul_comm, ← rsum_mul]; congr 1; funext w; exact Rat.mul_comm _ _
-    rw [this]
-    have := Rat.mul_le_mul_of_nonneg_right (le y) (ind_nonneg (wrong y))
-    rwa [Rat.one_mul] at this
-  have one := below (fun w y => w.1.first * ind (w.1.One y)) once
-  have two := below (fun w y => w.1.second * ind (w.1.Two y)) twice
-  have all := rsum_le fun w hw => h.swap_loses (ok w hw)
-  rw [rsum_add] at all
-  grind
+    Gives E Twin (1 / 2 * rsum ws fun w => w.2 * E fun y => ind (w.1.calm y)) := by
+  refine ⟨fun Φ => 1 / 2 * rsum ws fun w => w.2 * E fun y => ind (w.1.calm y) * Φ (Swap.fill w.1.F w.1.A y) (Swap.fill w.1.A w.1.F y),
+    fun Φ Ψ => ?_, fun Φ Ψ le => ?_, fun f hf => ?_, ?_⟩
+  · simp only [Rat.mul_add, h.add, rsum_add]
+  · refine Rat.mul_le_mul_of_nonneg_left (rsum_le fun w hw => Rat.mul_le_mul_of_nonneg_left (h.mono fun y => ?_) (ok w hw).mass_nonneg)
+      (by grind)
+    exact Rat.mul_le_mul_of_nonneg_left (le _ _ ((ok w hw).twins y)) (ind_nonneg _)
+  · have below (g : Swap × Rat → Choice → Rat) (le : ∀ y, rsum ws (fun w => g w y) ≤ 1) :
+        rsum ws (fun w => E fun y => g w y * f y) ≤ E f := by
+      rw [← h.sum]
+      refine h.mono fun y => ?_
+      have : rsum ws (fun w => g w y * f y) = rsum ws (fun w => g w y) * f y := by
+        rw [Rat.mul_comm, ← rsum_mul]; congr 1; funext w; exact Rat.mul_comm _ _
+      rw [this]
+      have := Rat.mul_le_mul_of_nonneg_right (le y) (hf y)
+      rwa [Rat.one_mul] at this
+    have one := below (fun w y => w.1.first * ind (w.1.One y)) once
+    have two := below (fun w y => w.1.second * ind (w.1.Two y)) twice
+    have all := rsum_le fun w hw => h.swap_loses (ok w hw) hf
+    rw [rsum_add] at all
+    grind
+  · simp only [Rat.mul_one]; exact Rat.le_refl
 
 /-- **The probability of quiet surroundings.**  No mark of `N` occurs, and no set of the list `𝓡` occurs as a whole.  The marks
 of `N` are independent of the others, so only the sets of the list need a sum. -/

@@ -2,6 +2,72 @@
 
 The short page is [Proved error rates](certify.md).
 
+## The derivations
+
+```python
+from scalerqec import SD6NoiseModel, codes
+from scalerqec.certify import error_rate
+
+circuit = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3, common_readout=True))
+print(error_rate(circuit, "matching on one basis").derivation())
+```
+
+```text
+The letters (written by ScaLERQEC, and not part of what Lean has checked):
+  circuit   one block q of the rotated surface code with distance 3: 3 rounds, and all data qubits measured in
+            Z. 382 operations, 216 of them noisy, 24 detectors
+  input     |0̄⟩
+  noise     SD6(1/1000)
+  T         the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip
+  L(T)      1 if the errors flip Z̄(q), and 0 if not. So c ≠ L(T) means m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0
+  s         what the decoder gets of ∂T. On one basis it gets 16 of the 24 detectors, the detectors of the Z
+            checks: 0-3, 8-11, 16-23 (the mask 16715535)
+  e         an edge of the matching graph for SD6(1/1000): one or two detectors that some faults flip, and
+            whether these faults flip the logical value
+  C, E, F   sets of edges. ∂C are the detectors that C flips, and L(C) is 1 if C flips the logical value
+  W         a walk: a set of edges with ∂W = 0 and L(W) = 1. E ⊕ W are the edges that are in one of E and W
+  lightest  no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units,
+            where p is the probability for SD6(1/1000) that its faults flip it
+
+The lower end, as Lean has checked it:
+  program   T ← noise ; s := ∂T &&& 16715535 ; c ← D(s)   for every function D : s ↦ c, so for every program
+  H-twins   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares
+              because: the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E)
+                       ≠ L(E ⊕ W); no E gives away more than ℙ[E]
+  H-weaken  ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
+              because: the table: its walks lead through 107 doors at 16 places, 55 edges; the kernel has
+                       checked its inequalities
+  H-noise   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
+              because: only the law of (s, L(T)) matters
+
+The upper end, as Lean has checked it:
+  program   T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)
+  H-decoder {s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}
+              because: proved about the program of the decoder, with invariants for its loops, for every s
+  H-sum     ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T
+  H-weaken  ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table
+              because: the union bound; p(e) is at least the probability of the faults that flip e
+  H-weaken  ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 13051/10000000
+              because: the table: one row of numbers for each of 18 places, 55 edges; the kernel has checked
+                       its inequalities
+  H-weaken  ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 13051/10000000
+              because: if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain
+  H-promise ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 13051/10000000
+```
+
+Lean writes these lines from the proof that it has checked, and the last one is the bound. The numbers after "because" are read from the proof, and the words belong to the theorem that is used at this step.
+
+| Rule | |
+|---|---|
+| H-decoder | the triple about the program of the decoder: one for all s, from invariants for its loops. The program is not run |
+| H-sum | the probability of an event is the sum over the errors |
+| H-weaken | a larger event, or a larger number, for an upper end; the other way round for a lower end. The kernel compares the numbers |
+| H-promise | if the errors do not have the property A, then the triple says that c is not such an answer. So the event is at most as likely as A |
+| H-twins | T and T' give the same s, and L(T) ≠ L(T'), so each function c differs from one of them. Each T gives away shares of its probability, at most all of it |
+| H-noise | two descriptions of the noise with the same law of (s, L(T)) give each event the same probability |
+
+A search finds the table of chains and the table of walks. Nothing is taken from it on trust: the kernel checks both tables.
+
 ## The answer
 
 `error_rate(circuit, decoder, at_most=…, at_least=…, observable=…, check=False)` returns
@@ -10,24 +76,14 @@ The short page is [Proved error rates](certify.md).
 |---|---|
 | `differs`, `names` | the event, with nothing implicit: which results make the logical value, on which qubits and in which basis, and its value without errors |
 | `claim` | `"proved"`, `"refuted"` (by a theorem) or `"open"`; `why` says why it is open |
-| `upper`, `lower` | the best end that holds for this decoder: an exact fraction, its class of decoders, how long Lean needed |
+| `upper`, `lower` | the best end that holds for this decoder: an exact fraction, its class of decoders, the theorem as one formula (`statement`), its derivation (`steps`), how long Lean needed |
 | `ends` | all known ends for this circuit, also those for other decoders |
-| `steps` | the derivation: noise, promise of the decoder, twins, sum |
+| `about` | what the letters in the derivations stand for |
 | `assumed`, `tested` | what the theorems do not prove |
-| `sampled` | the rate of PyMatching from samples, with its 95 % interval: no part of a proof |
+| `measured` | the rate of PyMatching by another method: a cross-check, not a bound |
 | `rows` | the noise in the theorem: for each noisy operation its errors, of which at most one occurs, with exact probabilities |
 
-A bound is rounded outwards when it is printed, so the printed line is true. If a lower end is above an upper end, or if an end excludes the sampled rate, the program stops with `Contradiction`.
-
-## Why it is true
-
-The rules have the names that `steps` shows. *H-noise* reads the noise from the circuit: it is `rows`.
-
-**Upper end.** *H-promise*: `matching ⊨ lightest`, each answer belongs to a lightest correction. So if c is not what the errors did to Z̄, the errors contain at least half of a chain from one side of the code to the other. The rate is at most the sum over these chains. *H-sum*: nobody can list them, but a function on the graph is above the sum if one inequality holds at each detector, and the kernel checks these. If several chains are there, only the one with the fewest errors has to count.
-
-**Lower end.** *H-twins*: two sets of errors look the same to the decoder, but do different things to Z̄, so the answer c of any decoder does not fit to one of them. Each set of errors gives away shares of its probability, at most all of it, and the rate is at least the sum of the shares. A decoder that reads all checks sees more than one that reads a single basis, so there are fewer twins, and the lower end is smaller. A value that is a product of many results, such as the outcome of a surgery, is asked for together with checks that the decoder reads. It knows these, so this changes nothing.
-
-The library has a Hoare logic for programs with noise (`LerProof/Logic.lean`), with a proof that its rules are sound and complete. The certificate of an upper end fills the obligations of this logic (`Circuit.Obligations`): which errors must be there if the event happens, and how likely these are. Its conclusion is the triple `matching_triple`: {no error} the circuit with noise, then the decoder {c = what the errors did to Z̄}, except with this probability. The lower ends are Lean theorems about the same circuit, and not yet derivations of this logic.
+A bound is rounded outwards when it is printed, so the printed line is true. If a lower end is above an upper end, or if the measured interval lies outside of the ends, the program stops with `Contradiction`.
 
 ## Other circuits
 
@@ -37,15 +93,15 @@ The library has a Hoare logic for programs with noise (`LerProof/Logic.lean`), w
 rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 ```
 
+`python -m scalerqec.certify my_circuit.stim --at-most 1/500 --check --derivation` does the same in a shell.
+
 | | |
 |---|---|
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
-| The first time | the theorems are compiled. This took 8 minutes on a busy desktop computer, and 340 MB. A message says so, and `scalerqec lean --build rates` does it at once |
+| The first time | the theorems are compiled. This took @@M minutes on a busy desktop computer, and @@S MB. A message says so, and `scalerqec lean --build rates` does it at once |
 | Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
 | Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | Time and memory | see the tables; a proof that was interrupted goes on |
-
-`certify(circuit, decoder)` gives the whole certificate as files for Lean. It has more routes: the exact rate for a decoder of a small circuit, bounds for quantum LDPC codes, and limits from samples. Its docstring explains them, and so does `python -m scalerqec.certify --help`.
 
 ## More proved cases
 
@@ -56,11 +112,9 @@ A case has its own theorem. No row is "the same by symmetry".
 As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but with the input |+̄⟩, prepared by a reset to |+⟩, and every data qubit is measured in X. The event is (⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0.
 
 <!-- rates: SD6-X -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.049e-3 | 6.816e-4 | *1.23e-3* | 1.401e-3 | 1.33 | 5 s |
-| 5 |  |  | *1.91e-4* | 2.393e-4 |  | 11 s |
-| 7 |  |  | *2.44e-5* | 3.629e-5 |  | 36 s |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.049e-3 | 6.816e-4 | 1.401e-3 | 1.33 | 6 s |
 <!-- end -->
 
 ### Lattice surgery
@@ -75,17 +129,11 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 | Z̄ of a, Z̄ of b | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, over the last results of this block |
 
 <!-- rates: surgery -->
-| question | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|---|
-| outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | *2.80e-3* | 3.201e-3 | 1.81 | 7 s |
-| outcome of the surgery | 5 |  |  | *2.63e-4* | 3.419e-4 |  | 33 s |
-| outcome of the surgery | 7 |  |  | *2.31e-5* | 3.455e-5 |  | 2 min |
-| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | *1.85e-3* | 2.058e-3 | 1.60 | 9 s |
-| Z̄ of a | 5 |  |  | *1.79e-4* | 2.305e-4 |  | 40 s |
-| Z̄ of a | 7 |  |  | *1.65e-5* | 2.436e-5 |  | 98 s |
-| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | *1.87e-3* | 2.021e-3 | 1.59 | 8 s |
-| Z̄ of b | 5 |  |  | *1.76e-4* | 2.268e-4 |  | 37 s |
-| Z̄ of b | 7 |  |  | *1.60e-5* | 2.365e-5 |  | 97 s |
+| question | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|---|
+| outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | 3.201e-3 | 1.81 | 7 s |
+| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | 2.058e-3 | 1.60 | 9 s |
+| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | 2.021e-3 | 1.59 | 14 s |
 <!-- end -->
 
 The probability that at least one of the three events happens is at most the sum of the three U.
@@ -111,31 +159,25 @@ print(error_rate(circuit, "matching on one basis", observable=0))
 Memory of Z̄, as in the short page. `SD6(1/10000)`:
 
 <!-- rates: SD6-1e-4 -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.128e-5 | 7.316e-6 | *1.22e-5* | 1.267e-5 | 1.12 | 4 s |
-| 5 |  |  | *1.94e-7* | 2.092e-7 |  | 14 s |
-| 7 |  |  | *2.42e-9* | 2.643e-9 |  | 46 s |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.128e-5 | 7.316e-6 | 1.267e-5 | 1.12 | 6 s |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
 
 <!-- rates: SI1000 -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.863e-3 | 1.315e-3 | *2.31e-3* | 2.607e-3 | 1.40 | 4 s |
-| 5 |  |  | *4.89e-4* | 6.817e-4 |  | 11 s |
-| 7 |  |  | *8.45e-5* | 1.531e-4 |  | 39 s |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.863e-3 | 1.315e-3 | 2.607e-3 | 1.40 | 5 s |
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
 
 <!-- rates: stim -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 6.707e-4 | 4.396e-4 | *7.70e-4* | 8.421e-4 | 1.26 | 5 s |
-| 5 |  |  | *1.35e-4* | 1.662e-4 |  | 12 s |
-| 7 |  |  | *1.85e-5* | 2.577e-5 |  | 48 s |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 6.707e-4 | 4.396e-4 | 8.421e-4 | 1.26 | 5 s |
 <!-- end -->
 
 ## The theorems
@@ -143,24 +185,43 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 For `SD6(1/1000)` and d = 3, without the proofs:
 
 ```lean
-theorem matching_bound {D : Nat → Nat} (h : MinWeight run.graph D) : run.circuit.ler D ≤ (13051 : Rat) / 10000000
+abbrev noisy : Experiment := (run.circuit.withNoise run.proper).only 16715535
 
-theorem program_bound {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    run.circuit.otherAnswer (matching G 24 16777216 propose) ≤ (13051 : Rat) / 10000000
+theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :
+    Derives (matching G 24 16777216 propose) noisy noisy.otherAnswer .le (13051 / 10000000)
 
-theorem one_basis_bound {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    run.circuit.otherAnswer (fun s => matching G 24 16777216 propose (s &&& 16715535)) ≤ (13051 : Rat) / 10000000
-
-theorem walks_strip_bound (D : Nat → Nat) (reads : ∀ s, D s = D (s &&& 16715535)) :
-    ((51464283 : Nat) : Rat) / ((50000000000 : Nat) : Rat) ≤ run.circuit.ler D
+theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge (51464283 / 50000000000)
 ```
 
-16715535 is the set of the 16 checks in one basis, as a bit mask. `matching` is the program that checks each correction, and `propose` is the fast search that suggests them: the theorem holds for any search. `otherAnswer` is the probability of the event with c ≠ ⊥. If c = ⊥, ScaLERQEC stops with an error. `run.circuit` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+16715535 is the set of the 16 detectors in one basis, as a bit mask; without `.only` the decoder gets all of them. `propose` is the fast search that suggests corrections to the program `matching`: the theorem holds for any search. `none` is c = ⊥; then ScaLERQEC stops with an error. `run.circuit` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
-To judge them, read these definitions: `Circuit.ler` with the operations before it (`LerProof/Circuit.lean`), `Circuit.otherAnswer` (`LerProof/Answers.lean`), and `Graph`, `MinWeight` (`DecoderProof/Graph.lean`).
+| To judge them, read | |
+|---|---|
+| the rules: `Derives` | `LerProof/Derives.lean` |
+| the circuit, its noise and the two events: `Circuit.withNoise`, `Experiment.only`, `otherAnswer`, `noneOrOther` | `LerProof/Circuit.lean`, `LerProof/DerivesCircuit.lean` |
+| the graph and its lightest corrections: `Graph`, `Best` | `DecoderProof/Graph.lean` |
+
+`Derives.sound` in the same library says what a derivation means: the probability of the event, as a sum over all errors, is at most or at least the number. These theorems are for the number of rounds in the circuit, and not for all numbers of rounds.
 
 ## The records
 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
 
 The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record.
+
+## Cross-check by measurement
+
+Another method for the same rates, with PyMatching. It is no premise of a theorem, and samples give no bound, whatever their number. For d = 3 and one block, every pattern of the 16 detectors was decoded, so nothing is left to chance there. The column c = ⊥ counts how often the program of `matching` had no answer. Each rate should lie between the proved ends, and it does:
+
+<!-- rates: measured -->
+| block, logical qubit | operator | rounds | noise | *measured* | *95 % interval, or all decoded* | *c = ⊥* | proved ends |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/1000)` | *1.18e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.029e-3 to 1.306e-3 |
+| `q : Surface(3)`, qubit 0 of 1 | X̄(q) | 3 | `SD6(1/1000)` | *1.23e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.049e-3 to 1.401e-3 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/10000)` | *1.22e-5* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.128e-5 to 1.267e-5 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SI1000(1/1000)` | *2.31e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.863e-3 to 2.607e-3 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `stim.Circuit.generated`, 1/1000 | *7.70e-4* | *every one of the 65,536 patterns* | *0 of 65,536* | 6.707e-4 to 8.421e-4 |
+| `a, b : Surface(3)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *2.80e-3* | *2.69e-3 to 2.92e-3* | *0 of 1,000,000* | 1.772e-3 to 3.201e-3 |
+| `a, b : Surface(3)`, qubit 0 of 1 in a | Z̄(a) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.85e-3* | *1.77e-3 to 1.93e-3* | *0 of 1,000,000* | 1.283e-3 to 2.058e-3 |
+| `a, b : Surface(3)`, qubit 0 of 1 in b | Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.87e-3* | *1.79e-3 to 1.95e-3* | *0 of 1,000,000* | 1.268e-3 to 2.021e-3 |
+<!-- end -->

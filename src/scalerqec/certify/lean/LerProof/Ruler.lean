@@ -1,6 +1,8 @@
 import LerProof.Sheet
 import LerProof.Packed
-import LerProof.Halves
+import LerProof.Product
+import LerProof.Bare
+import LerProof.Sums
 /-!
 # Prices of single rivals, all arcs at once
 
@@ -11,6 +13,12 @@ operations on rows, `Ruler.wins` adds up the prices of all arcs that win beside 
 -/
 namespace LerProof
 open DecoderProof
+
+/-- A sum of whole numbers. -/
+theorem rsum_natCast {α : Type} (l : List α) (f : α → Nat) : rsum l (fun a => (f a : Rat)) = ((l.map f).sum : Nat) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => rw [rsum_cons, ih, List.map_cons, List.sum_cons, Rat.natCast_add]
 
 /-- The difference in each lane, or zero where it is negative. -/
 def lanesOver (w n H x y : Nat) : Nat :=
@@ -755,7 +763,7 @@ theorem Facts.quiet_le (F : Q.Facts) (f : Q.sheet.Facts) {g : Gap} (hg : Q.Fine 
     let price (i : Nat) : Nat := if ρ i = 1 then Q.sheet.price i else 0
     have sum := rsum_le_range (f := fun i => (price i : Rat)) nodup (fun i hi => (mem i hi).1) fun _ _ => Rat.natCast_nonneg
     rw [rsum_congr (g := fun i => (Q.sheet.price i : Rat)) fun i hi => by rw [show price i = _ from if_pos (mem i hi).2],
-      Halves.rsum_natCast, rsum_tot, List.map_append, List.sum_append] at sum
+      rsum_natCast, rsum_tot, List.map_append, List.sum_append] at sum
     have sum : (q.map Q.sheet.price).sum + ((edgesOf l).map Q.sheet.price).sum ≤ tot Q.sheet.m price := by exact_mod_cast sum
     refine Nat.le_trans sum ?_
     rw [quiet, F.cost_sum row fun i _ => ones i]

@@ -8,9 +8,12 @@ people who do not have Lean.
 
 A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
 all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
-has only both ends and the sampled rate.
+has only both ends. `<!-- rates: measured -->` compares the ends with rates that another method has found, with samples or, for small
+codes, with every pattern of the detectors: they are no bounds, so they have a table of their own. `--measure` finds what of
+this is missing.
 
-It needs `scalerqec lean --build rates`, and up to 5 GB of memory. If it is stopped, it goes on where it was; the proofs are
+Each end is the last line of a derivation, and its steps are recorded, too. This needs `scalerqec lean --build rates`, and up to 5 GB
+of memory. If it is stopped, it goes on where it was; the proofs are
 kept in the folder SCALERQEC_RATES. A test tells when this has to run again.
 """
 
@@ -21,16 +24,23 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Context
 from fractions import Fraction
 from pathlib import Path
 
+import numpy as np
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, logical_error_rate
-from scalerqec.certify import Unsupported, certify, floor, lean, rates
-from scalerqec.certify.walks import best_walks, find_walks, prove_walks
+from scalerqec.certified import CertifiedMatching
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _rates as rates
+from scalerqec.certify._model import error_model
+from scalerqec.certify._strip import strip_detectors
+from scalerqec.certify._upper import prove_upper
+from scalerqec.certify._walks import best_walks, find_walks, prove_walks
 from scalerqec.language.lean import builds
 from scalerqec.logical import Program
 
@@ -65,11 +75,12 @@ def surgery(p: float, d: int) -> stim.Circuit:
     return SD6NoiseModel(p).apply(circuit)
 
 
-THEOREMS = {
-    "upper": ("program_bound",),
-    "strip": ("walks_strip_bound", "floor_strip_bound"),
-    "every": ("walks_every_bound", "floor_bound"),
+DECODERS = {
+    "upper": (rates.PROGRAM, rates.GIVEN),
+    "strip": (rates.BASIS,),
+    "every": (rates.EVERY,),
 }
+"""What each proof is about."""
 QUESTIONS = ("ZZ", "a", "b")  # the observables of the surgery
 
 ONE, TWO = "`q : Surface({d})`, qubit 0 of 1", "`a, b : Surface({d})`"
@@ -93,6 +104,28 @@ CASES = {
 """For each kind of circuits: the blocks and the logical qubit, the operator, the input, the rounds, the noise, and the event
 for the answer c of the decoder. m[i] is the last result of the data qubit i, measured in the basis of the operator; r[k] is
 the result of the check k, and J are the checks of the first joined round whose product is the operator."""
+
+
+def about(name: str) -> dict[str, str]:
+    """The names for a circuit of :func:`circuits`: they stand above its derivations."""
+    kind, d = name.rsplit("-d", 1)
+    _, operator, state, _, noise, _ = CASES[kind]
+    code = f"rotated surface code with distance {d}"
+    if kind.startswith("surgery"):
+        circuit = (
+            f"two blocks a and b of the {code}: 1 round, then {d} rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, "
+            "then 1 round, and all data qubits measured in Z"
+        )
+    else:
+        basis = operator[0]
+        circuit = f"one block q of the {code}: {d} rounds, and all data qubits measured in {basis}"
+    return {
+        "circuit": circuit,
+        "input": state.replace("\\|", "|"),
+        "noise": noise.replace("`", ""),
+        "operator": operator,
+        "basis": f"{operator[0]} checks",
+    }
 
 
 def generated(p: float, d: int) -> stim.Circuit:
@@ -124,14 +157,8 @@ def circuits() -> dict[str, stim.Circuit]:
     return out
 
 
-def upper(name: str, circuit: stim.Circuit) -> list[tuple[str, Fraction, str, str, float]]:
-    found = certify(circuit, "matching", route="fewest", shots=0, directory=FOLDER / name / "upper")
-    spent = sum(found.seconds.get(k, 0) for k in ("proof", "claim"))
-    return [
-        ("≤", c.upper, rates.THEOREMS[c.theorem], c.theorem, spent)
-        for c in found.claims
-        if c.theorem in rates.THEOREMS and c.upper is not None
-    ]
+def upper(name: str, circuit: stim.Circuit) -> dict[str, lean.Proved]:
+    return prove_upper(FOLDER / name / "upper", circuit)
 
 
 @contextmanager
@@ -149,28 +176,16 @@ def clock(folder: Path) -> Iterator[list[float]]:
     file.unlink(missing_ok=True)
 
 
-def lower(
-    name: str, circuit: stim.Circuit, every: bool, d: int
-) -> list[tuple[str, Fraction, str, str, float]]:
+def lower(name: str, circuit: stim.Circuit, every: bool, d: int) -> dict[str, lean.Proved]:
     loss = 1e-6 if d < 7 else 1e-7
     folder = FOLDER / name / ("every" if every else "strip")
-    walks = None
-    try:
-        if every:
-            walks = find_walks(circuit, every=True, shared=True, loss=loss)
-        else:
-            walks = best_walks(circuit, loss=loss)
-    except Unsupported:  # no part of the graph has the form of a surface code
-        pass
+    if every:
+        walks = find_walks(circuit, every=True, shared=True, loss=loss)
+    else:
+        walks = best_walks(circuit, loss=loss)
     with clock(folder) as spent:
-        if walks:
-            theorem, value = walks.theorem, prove_walks(folder, circuit, walks, memory=MEMORY)
-        else:
-            theorem, keep = "floor_bound", None
-            if not every:
-                theorem, keep = "floor_strip_bound", floor.strip_detectors(circuit)
-            value = floor.prove(folder, circuit, keep=keep)
-    return [("≥", value, rates.THEOREMS[theorem], theorem, spent[0])]
+        found = prove_walks(folder, circuit, walks, memory=MEMORY)
+    return {rates.EVERY if every else rates.BASIS: replace(found, seconds=spent[0])}
 
 
 def jobs() -> list[tuple[int, str, str]]:
@@ -186,39 +201,59 @@ def jobs() -> list[tuple[int, str, str]]:
     return sorted(out, key=lambda x: x[0])
 
 
-def sample(name: str, circuit: stim.Circuit) -> None:
+def no_answer(circuit: stim.Circuit) -> tuple[int, int]:
+    """How often the program of `matching` has no answer, and of how many: all patterns of the detectors of one basis, if there
+    are at most 16 of them, and otherwise a million shots."""
+    model = error_model(circuit)[0]
+    keep = strip_detectors(circuit)
+    if len(keep) <= 16:
+        shots = np.zeros((2 ** len(keep), circuit.num_detectors), dtype=np.uint8)
+        shots[:, keep] = np.arange(len(shots))[:, None] >> np.arange(len(keep)) & 1
+    else:
+        shots = circuit.compile_detector_sampler(seed=3).sample(1_000_000)
+    _, verdicts, _ = CertifiedMatching(model)._run(np.packbits(shots, axis=1, bitorder="little"), 4)
+    return int(np.count_nonzero(verdicts)), len(shots)
+
+
+def measure(name: str, circuit: stim.Circuit) -> None:
     """Another method for the same number. It is no part of a proof, and only for the tables."""
     data = json.loads(rates.RECORDS.read_text(encoding="utf8"))
     for entry in data["circuits"].values():
-        if entry["name"] == name and "sampled" not in entry:
+        if entry["name"] != name:
+            continue
+        if "measured" not in entry:
             found = logical_error_rate(
                 circuit, decoder="pymatching", seconds=240, rel_err=0.02, workers=4, seed=11
             )
             value, low, high = (float(f"{x:.4g}") for x in (found.ler, found.low, found.high))
-            entry["sampled"] = {"value": value, "low": low, "high": high}
+            entry["measured"] = {"value": value, "low": low, "high": high}
+        if "none" not in entry["measured"]:
+            entry["measured"]["none"], entry["measured"]["of"] = no_answer(circuit)
     text = json.dumps(data, indent=1, ensure_ascii=False)
     rates.RECORDS.write_text(text + "\n", encoding="utf8", newline="\n")
 
 
+LOWER, UPPER = "L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U"
+"""The two ends name two events: each table says it."""
+
+
 def table(kind: str) -> str:
     """The records of one kind of circuits, as a table."""
-    head = "| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |"
+    head = f"| d | {LOWER}, any decoder that reads one basis | L, any decoder | {UPPER}, `matching` | U / L | Lean, for U |"
     asked = {"ZZ": "outcome of the surgery", "a": "Z̄ of a", "b": "Z̄ of b"}
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
         found = re.fullmatch(rf"{re.escape(kind)}(-ZZ|-a|-b)?-d(\d+)", c["name"])
-        ends = {e["theorem"]: e for e in c["ends"]}
-        if not found or "program_bound" not in ends:
+        ends = {e["decoders"]: e for e in c["ends"]}
+        if not found or rates.GIVEN not in ends:
             continue
         question, d = (found[1] or "")[1:], int(found[2])
-        strip = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
-        every = ends.get("walks_every_bound") or ends.get("floor_bound")
+        strip, every = ends.get(rates.BASIS), ends.get(rates.EVERY)
         lower = [rates.digits(Fraction(e["value"]), "≥") if e else "" for e in (strip, every)]
-        sampled = f"*{c['sampled']['value']:.2e}*".replace("e-0", "e-") if "sampled" in c else ""
-        upper, spent = ends["program_bound"]["value"], ends["program_bound"]["seconds"]
+        upper, spent = ends[rates.GIVEN]["value"], ends[rates.GIVEN]["seconds"]
         ratio = f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else ""
         time_ = f"{spent} s" if spent < 100 else f"{round(spent / 60)} min"
-        cells = [str(d), *lower, sampled, rates.digits(Fraction(upper), "≤"), ratio, time_]
+        cells = [str(d), *lower, rates.digits(Fraction(upper), "≤"), ratio, time_]
         if question:
             cells = [asked[question], *cells]
         rows[[*asked, ""].index(question), d] = f"| {' | '.join(cells)} |"
@@ -229,42 +264,62 @@ def table(kind: str) -> str:
 
 
 def short(text: str) -> str:
-    """Only the distance, both ends with the sampled rate between them, and how far they are apart."""
+    """Only the distance, both ends, and how far they are apart."""
     rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
-    lines = [["d", "L", "*sampled*", "U", "U / L"], ["---"] * 5]
-    lines += [[row[k].strip() for k in (0, 1, 3, 4, 5)] for row in rows if row[1].strip()]
+    lines = [["d", LOWER, UPPER, "U / L"], ["---"] * 4]
+    lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1].strip()]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
 
 def full_table(names: list[str]) -> str:
     """A table in which each row says all of its case, for the cases with both ends whose names begin so."""
     heads = ("block, logical qubit", "operator", "input", "rounds", "noise", "E, the event for c")
-    ends_ = ("L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U", "U / L", "L for any decoder")
+    ends_ = (LOWER, UPPER, "U / L", "L for any decoder")
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
         kind, d = c["name"].rsplit("-d", 1)
-        ends = {e["theorem"]: Fraction(e["value"]) for e in c["ends"]}
-        lower = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
-        upper, every = (
-            ends.get("program_bound"),
-            ends.get("walks_every_bound") or ends.get("floor_bound"),
-        )
+        ends = {e["decoders"]: Fraction(e["value"]) for e in c["ends"]}
+        lower, upper, every = (ends.get(x) for x in (rates.BASIS, rates.GIVEN, rates.EVERY))
         if not (lower and upper) or names and not c["name"].startswith(tuple(names)):
             continue
-        turns = {"value": ROUND_HALF_EVEN, "low": ROUND_FLOOR, "high": ROUND_CEILING}
-        s = {
-            k: f"{Context(3, turns[k]).create_decimal(repr(v)):.2e}"
-            for k, v in c.get("sampled", {}).items()
-        }
         rows[list(CASES).index(kind), int(d)] = [
             *(cell.format(d=d) for cell in CASES[kind]),
             rates.digits(lower, "≥"),
             rates.digits(upper, "≤"),
             f"{float(upper / lower):.2f}",
             rates.digits(every, "≥") if every else "",
-            f"*{s['value']}* [{s['low']}, {s['high']}]" if s else "",
         ]
-    lines = [[*heads, *ends_, "*sampled*, 95 %"], ["---"] * 11, *(rows[k] for k in sorted(rows))]
+    lines = [[*heads, *ends_], ["---"] * 10, *(rows[k] for k in sorted(rows))]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
+def measured_table() -> str:
+    """The rates of PyMatching by another method, next to the proved ends for the same circuits, and how often the program of
+    `matching` had no answer."""
+    turns = {"value": ROUND_HALF_EVEN, "low": ROUND_FLOOR, "high": ROUND_CEILING}
+    rows = {}
+    for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
+        kind, d = c["name"].rsplit("-d", 1)
+        ends = {e["decoders"]: Fraction(e["value"]) for e in c["ends"]}
+        lower, upper = ends.get(rates.BASIS), ends.get(rates.GIVEN)
+        if "measured" not in c or not upper:
+            continue
+        m = c["measured"]
+        s = {k: f"{Context(3, v).create_decimal(repr(m[k])):.2e}" for k, v in turns.items()}
+        # with few detectors, all patterns were decoded, and nothing is left to chance
+        exact = m["low"] == m["high"]
+        how = f"every one of the {m['of']:,} patterns" if exact else f"{s['low']} to {s['high']}"
+        case = CASES[kind]
+        rows[list(CASES).index(kind), int(d)] = [
+            *(case[k].format(d=d) for k in (0, 1, 3, 4)),
+            f"*{s['value']}*",
+            f"*{how}*",
+            f"*{m['none']:,} of {m['of']:,}*",
+            f"{rates.digits(lower, '≥') + ' to' if lower else 'at most'} {rates.digits(upper, '≤')}",
+        ]
+    heads = ["block, logical qubit", "operator", "rounds", "noise"]
+    heads += ["*measured*", "*95 % interval, or all decoded*", "*c = ⊥*", "proved ends"]
+    lines = [heads, ["---"] * 8, *(rows[k] for k in sorted(rows))]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
 
@@ -274,7 +329,10 @@ def tables(pages: list[Path]) -> None:
         text = page.read_text(encoding="utf-8")
         for kind in re.findall(r"<!-- rates: (.+?) -->", text):
             start, (first, *names) = f"<!-- rates: {kind} -->", kind.split()
-            found = full_table(names) if first == "all" else table(first)
+            if first == "measured":
+                found = measured_table()
+            else:
+                found = full_table(names) if first == "all" else table(first)
             if first != "all" and names == ["short"]:
                 found = short(found)
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
@@ -285,17 +343,21 @@ def tables(pages: list[Path]) -> None:
 def main() -> None:
     if sys.argv[1:2] == ["--tables"]:
         return tables([Path(page) for page in sys.argv[2:]] or PAGES)
+    all_ = circuits()
+    if sys.argv[1:] == ["--measure"]:
+        for entry in rates._records.__wrapped__().values():
+            measure(entry["name"], all_[entry["name"]])
+        return tables(PAGES)
     lean.library()  # with a message, if it has to be built
     known, wanted = rates._records.__wrapped__(), tuple(sys.argv[1:])
-    all_ = circuits()
     done = {
-        (c["name"], e["theorem"])
+        (c["name"], e["decoders"])
         for c in known.values()
         for e in c["ends"]
         if e["rules"] == lean.rules_of(e["imports"])
     }
     for _, name, what in jobs():
-        if any((name, x) in done for x in THEOREMS[what]) or (
+        if any((name, x) in done for x in DECODERS[what]) or (
             wanted and not f"{name}/{what}".startswith(wanted)
         ):
             continue
@@ -303,27 +365,21 @@ def main() -> None:
         circuit = all_[name]
         ends = upper(name, circuit) if what == "upper" else lower(name, circuit, what == "every", d)
         imports = lean.imports_of(FOLDER / name / what)
-        for sign, value, decoders, proved, seconds in ends:
+        sign = "≤" if what == "upper" else "≥"
+        for decoders, found in ends.items():
             rates.record(
                 circuit,
                 name,
                 sign,
-                value,
                 decoders,
-                theorem=proved,
+                found,
+                about=about(name),
                 imports=imports,
-                seconds=seconds,
                 day=str(date.today()),
             )
-        print(
-            time.strftime("%H:%M"),
-            name,
-            what,
-            *(f"{e[3]} {float(e[1]):.6g}" for e in ends),
-            f"{ends[0][4]:.0f} s",
-            flush=True,
-        )
-        sample(name, circuit)
+        said = (f"{k} {sign} {float(v.value):.6g} in {v.seconds:.0f} s" for k, v in ends.items())
+        print(time.strftime("%H:%M"), name, *said, sep="; ", flush=True)
+        measure(name, circuit)
     tables(PAGES)
 
 

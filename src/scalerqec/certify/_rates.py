@@ -1,0 +1,665 @@
+"""Both ends of a logical error rate, and the derivations that lead to them.
+
+:func:`error_rate` answers for a noisy circuit, a decoder and perhaps a claim. The package has records
+of theorems that Lean has checked, so for these circuits the answer is there at once, without Lean.
+
+Each end is the last line of a derivation (:attr:`End.steps`). A decoder has an upper end only if its
+program is proved: the rule H-promise takes the triple about this program. A lower end is about every
+decoder, with the rule H-twins. No number comes from samples, and no decoder is run.
+
+An end holds for a class of decoders, and the classes are never mixed:
+
+* ``"matching"``: the program :func:`scalerqec.decoders.matching`;
+* ``"matching on one basis"``: the same program, which gets only the detectors that are connected with
+  the logical value, such as those of the Z checks;
+* ``"one basis"``: every decoder that gets only these detectors;
+* ``"every"``: every decoder.
+
+The program of ``matching`` checks a proposal, and it has no answer, ``c = ⊥``, if the check does not
+hold. So its upper end is one for ``ℙ[c ≠ ⊥ ∧ …]``, and a lower end is one for ``ℙ[c = ⊥ ∨ …]``. The
+rest of the event comes from the circuit, such as ``m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0``: see
+:attr:`RateBounds.differs`.
+"""
+
+from __future__ import annotations
+
+import json
+import textwrap
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
+from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
+from fractions import Fraction
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import stim
+
+from ..inputs import _read
+from ..language.lean import builds
+from . import _lean as lean
+from ._lean import Step
+from ._model import Program, Unsupported, effects, error_model, matching_graph, read_circuit
+from ._strip import find_strip
+
+RECORDS = Path(__file__).with_name("records.json")
+"""The theorems that Lean has checked before, by the fingerprints of their circuits."""
+
+PROGRAM, GIVEN, BASIS, EVERY = "matching", "matching on one basis", "one basis", "every"
+CLASSES = {
+    PROGRAM: "matching",
+    GIVEN: "matching on one basis",
+    BASIS: "every decoder that gets the detectors of one basis",
+    EVERY: "every decoder",
+}
+"""The classes of decoders in words."""
+
+FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
+Faults = tuple[tuple[tuple[int, ...], tuple[int, ...], Fraction], ...]
+Measured = tuple[float, float, float]
+
+
+class Contradiction(RuntimeError):
+    """Two theorems about one circuit, or a theorem and a measured rate, exclude each other."""
+
+
+@dataclass(frozen=True)
+class End:
+    """One end of the rate.
+
+    Attributes:
+        value: The bound, as an exact fraction.
+        status: ``"proved"`` if Lean has checked it, or ``"search only"``.
+        decoders: The class of decoders for which it holds: ``"matching"``, ``"matching on one basis"``
+            (the same program, which gets only the detectors that are connected with the logical
+            value), ``"one basis"`` (every decoder that gets only these) or ``"every"``.
+        event: What the value is the probability of, such as ``"m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0"``, with ``c = ⊥
+            ∨`` before it for a lower end, and ``c ≠ ⊥ ∧`` for an upper end.
+        statement: The theorem as a formula: ``{input} ↦ {ℙ[event] ⋈ value} ≔ program ∥ noise ∥ decoder``.
+        steps: The derivation, as Lean found it in the proof that it has checked. The last line is the
+            bound. :attr:`RateBounds.about` says what its letters stand for.
+        source: ``"record"`` if it comes with the package, or ``"checked now"``.
+        seconds: How long Lean needed, if this is known.
+    """
+
+    value: Fraction
+    status: str
+    decoders: str
+    event: str
+    statement: str
+    steps: tuple[Step, ...]
+    source: str
+    seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class RateBounds:
+    """What is known about the logical error rate of a decoder for a circuit.
+
+    Attributes:
+        differs: The event that the answer ``c`` of the decoder is not what the errors did to the
+            logical value: which results of the circuit make this value, and what it is without
+            errors.
+        names: What the letters in it mean, with the basis of the results.
+        upper: The smallest upper end that holds for this decoder, or None.
+        lower: The largest lower end that holds for this decoder, or None.
+        claim: ``"proved"``, ``"refuted"`` or ``"open"``. It is refuted only by a theorem.
+        why: Why it is open, or "".
+        ends: All ends that are known for this circuit, also those for other classes of decoders.
+        about: What the letters in the derivations stand for, by letter: the circuit, its noise,
+            ``L(T)``, ``s``, and what a lightest correction is. This is written by Python. Lean knows
+            the circuit and the graph, and not these words.
+        assumed: What the theorems do not prove.
+        tested: What was compared, and is not proved.
+        measured: The rate of PyMatching by another method, as value, lower and upper end of the 95 %
+            interval, or None. For few detectors every pattern of them is decoded, and then the three
+            are equal. It is a cross-check and no premise of a theorem. If an end contradicts it,
+            there is an error.
+        rows: The noise of the circuit in the theorems: for each noisy operation its faults, of which
+            at most one occurs, with their detectors, observables and probabilities. Faults that flip
+            nothing are left out.
+    """
+
+    differs: str
+    names: str
+    upper: End | None
+    lower: End | None
+    claim: str
+    why: str
+    ends: tuple[End, ...]
+    about: dict[str, str]
+    assumed: tuple[str, ...]
+    tested: tuple[str, ...]
+    measured: Measured | None
+    rows: tuple[Faults, ...]
+
+    def summary(self) -> dict[str, Any]:
+        """The same as plain data, without the rows. Fractions are texts."""
+
+        def plain(x: Any) -> Any:
+            if isinstance(x, dict):
+                return {k: plain(v) for k, v in x.items() if k != "rows"}
+            if isinstance(x, (list, tuple)):
+                return [plain(v) for v in x]
+            return str(x) if isinstance(x, Fraction) else x
+
+        return plain(asdict(self))
+
+    def __str__(self) -> str:
+        lines = []
+        for sign, end in (("≥", self.lower), ("≤", self.upper)):
+            if end:
+                lines.append(
+                    f"ℙ[{end.event}] {sign} {digits(end.value, sign)}   {end.status}, for {CLASSES[end.decoders]}"
+                )
+        lines.append(self.names if lines else "no end is known: check=True looks for one")
+        return "\n".join(lines)
+
+    def derivation(self) -> str:
+        """The derivations of both ends as text. What Python says about the letters stands above them."""
+
+        def put(label: str, text: str) -> list[str]:
+            return textwrap.wrap(
+                text, 110, initial_indent=label, subsequent_indent=" " * len(label)
+            )
+
+        lines = ["The letters (written by ScaLERQEC, and not part of what Lean has checked):"]
+        for letter, says in self.about.items():
+            lines += put(f"  {letter:9} ", says)
+        for title, end in (("The lower end", self.lower), ("The upper end", self.upper)):
+            if end:
+                lines += ["", f"{title}, as Lean has checked it:"]
+                for s in end.steps:
+                    lines.append(f"  {s.rule:9} {s.formula}")
+                    if s.because:
+                        lines += put(f"  {'':9}   because: ", s.because)
+        return "\n".join(lines)
+
+
+def digits(value: Fraction, sign: str) -> str:
+    """A bound with four digits. It is rounded away from the rate, so that it stays true."""
+    context = Context(4, ROUND_FLOOR if sign == "≥" else ROUND_CEILING)
+    return f"{context.divide(Decimal(value.numerator), Decimal(value.denominator)):.3e}"
+
+
+_BASES = {"M": "Z", "MZ": "Z", "MR": "Z", "MRZ": "Z", "MX": "X", "MRX": "X", "MY": "Y", "MRY": "Y"}
+
+
+def _differs(circuit: stim.Circuit) -> tuple[str, str]:
+    """The event ``differs`` of :class:`RateBounds`, and what its letters mean."""
+    results: list[tuple[int, str] | None] = []  # the qubit and the basis, or None for a product
+    sums: dict[int, list[int]] = {}
+    for ins in circuit.flattened():
+        if ins.name in _BASES:
+            results += [(t.value, _BASES[ins.name]) for t in ins.targets_copy()]
+        elif ins.name == "OBSERVABLE_INCLUDE":
+            chosen = sums.setdefault(int(ins.gate_args_copy()[0]), [])
+            for t in ins.targets_copy():
+                chosen.append(len(results) + t.value)
+        else:
+            results += [None] * stim.Circuit(str(ins)).num_measurements
+    sample = circuit.reference_sample()
+    last = {r[0]: i for i, r in enumerate(results) if r}
+    parts, bases, numbered = [], set(), False
+    for k, chosen in sorted(sums.items()):
+        found = [results[i] for i in chosen]
+        if all(r and last[r[0]] == i for r, i in zip(found, chosen, strict=True)):
+            names = [f"m[{i}]" for i in sorted(r[0] for r in found if r)]
+            bases |= {r[1] for r in found if r}
+        else:
+            names, numbered = [f"r[{i}]" for i in chosen], True
+        answer = "c" if len(sums) == 1 else f"c[{k}]"
+        value = int(sum(bool(sample[i]) for i in chosen) % 2)
+        parts.append(" ⊕ ".join([*names, answer]) + f" ≠ {value}")
+    says = "c is the answer of the decoder, and ⊥ if it has none"
+    if numbered:
+        says = "r[k] is result number k of the circuit, from 0 on; " + says
+    if bases:
+        says = (
+            f"m[i] is the last result of qubit i, measured in {' or '.join(sorted(bases))}; {says}"
+        )
+    return " ∨ ".join(parts), says
+
+
+def one_observable(circuit: stim.Circuit, observable: int) -> stim.Circuit:
+    """The circuit with one logical question: this observable alone, with the number 0."""
+    if not 0 <= observable < circuit.num_observables:
+        raise ValueError(
+            f"the circuit has {circuit.num_observables} observables, so none has the number {observable}"
+        )
+    out = stim.Circuit()
+    for ins in circuit.flattened():
+        if ins.name != "OBSERVABLE_INCLUDE":
+            out.append(ins)
+        elif int(ins.gate_args_copy()[0]) == observable:
+            out.append("OBSERVABLE_INCLUDE", ins.targets_copy(), 0)
+    return out
+
+
+def fault_rows(circuit: stim.Circuit) -> tuple[Faults, ...]:
+    """The noise of a circuit as the theorems see it, see :class:`RateBounds`."""
+    program = read_circuit(circuit)
+    return _rows(program)
+
+
+def _rows(program: Program) -> tuple[Faults, ...]:
+    detectors, count = len(program.detectors), len(program.detectors) + len(program.observables)
+    flat = list(effects(program, [1 << i for i in range(count)]))[::-1]
+    out, at = [], 0
+    for op in program.ops:
+        if op[0] != "noise":
+            continue
+        # backwards, the faults of an operation come in their own order
+        size = len(op[1])
+        faults = flat[at : at + size][::-1]
+        at += size
+        row = []
+        for p, flipped in faults:
+            if p and flipped:
+                bits = [i for i in range(flipped.bit_length()) if flipped >> i & 1]
+                ds = tuple(i for i in bits if i < detectors)
+                row.append((ds, tuple(i - detectors for i in bits if i >= detectors), p))
+        out.append(tuple(row))
+    return tuple(out)
+
+
+# ------------------------------------------------------------------------------------- records
+
+
+@cache
+def _records() -> dict[str, Any]:
+    if not RECORDS.exists():
+        return {}
+    return json.loads(RECORDS.read_text(encoding="utf8")).get("circuits", {})
+
+
+def _event(differs: str, sign: str) -> str:
+    if sign == "≥":
+        return f"c = ⊥ ∨ {differs}"
+    return f"c ≠ ⊥ ∧ ({differs})" if "∨" in differs else f"c ≠ ⊥ ∧ {differs}"
+
+
+def _end(
+    differs: str, names: Mapping[str, str], sign: str, decoders: str, **more: Any
+) -> tuple[str, End]:
+    """An end with its sign. ``more`` are the value, the steps, the source and the seconds."""
+    event = _event(differs, sign)
+    program = {
+        PROGRAM: "c ← matching(∂T)",
+        GIVEN: f"c ← matching(∂T on {names['basis']})",
+        BASIS: f"c ← D(∂T on {names['basis']})",
+        EVERY: "c ← D(∂T)",
+    }[decoders]
+    who = "" if decoders in (PROGRAM, GIVEN) else "∀ D: "
+    said = f"{who}{{{names['input']}}} ↦ {{ℙ[{event}] {sign} {more['value']}}} ≔ circuit ∥ {names['noise']} ∥ {program}"
+    return sign, End(status="proved", decoders=decoders, event=event, statement=said, **more)
+
+
+def _named(circuit: Mapping[str, str]) -> dict[str, str]:
+    """The names that a record has for a circuit, or general ones."""
+    general = {
+        "circuit": "the given circuit",
+        "input": "⊤",
+        "noise": "its noise",
+        "operator": "the logical value",
+        "basis": "one basis",
+    }
+    return general | dict(circuit)
+
+
+def _about(
+    circuit: stim.Circuit, program: Program, differs: str, names: Mapping[str, str]
+) -> dict[str, str]:
+    """What the letters in the derivations stand for."""
+    noisy, n = sum(op[0] == "noise" for op in program.ops), len(program.detectors)
+    out = {
+        "circuit": f"{names['circuit']}. {len(program.ops)} operations, {noisy} of them noisy, {n} detectors",
+        "input": names["input"],
+        "noise": names["noise"],
+        "T": "the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip",
+        "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not. So c ≠ L(T) means {differs}",
+        "s": "what the decoder gets of ∂T",
+    }
+    try:
+        keep = find_strip(matching_graph(error_model(circuit)[0])).detectors
+    except Unsupported:
+        return out
+    who = (
+        "those that the matching graph connects with the logical value"
+        if names["basis"] == "one basis"
+        else f"the detectors of the {names['basis']}"
+    )
+    mask = sum(1 << d for d in keep)
+    out["s"] += (
+        f". On one basis it gets {len(keep)} of the {n} detectors, {who}: {_listed(keep)} (the mask {mask})"
+    )
+    return out | {
+        "e": f"an edge of the matching graph for {names['noise']}: one or two detectors that some faults flip, and whether "
+        "these faults flip the logical value",
+        "C, E, F": "sets of edges. ∂C are the detectors that C flips, and L(C) is 1 if C flips the logical value",
+        "W": "a walk: a set of edges with ∂W = 0 and L(W) = 1. E ⊕ W are the edges that are in one of E and W",
+        "lightest": "no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units, "
+        f"where p is the probability for {names['noise']} that its faults flip it",
+    }
+
+
+def _listed(numbers: Iterable[int]) -> str:
+    """``0-3, 7, 9`` for 0, 1, 2, 3, 7, 9."""
+    parts: list[list[int]] = []
+    for x in sorted(numbers):
+        if parts and x == parts[-1][-1] + 1:
+            parts[-1][1:] = [x]
+        else:
+            parts.append([x])
+    return ", ".join("-".join(map(str, p)) for p in parts)
+
+
+def _recorded(
+    program: Program, differs: str
+) -> tuple[list[tuple[str, End]], Measured | None, dict[str, str]]:
+    """The recorded ends for a circuit, each with its sign, the measured rate, and the names for the
+    circuit, its input and its noise.
+    """
+    found = _records().get(lean.fingerprints(program)["circuit"], {})
+    names = _named(found.get("about", {}))
+    ends = [
+        _end(
+            differs,
+            names,
+            r["sign"],
+            r["decoders"],
+            value=Fraction(r["value"]),
+            steps=tuple(Step(*s) for s in r["steps"]),
+            source="record",
+            seconds=r.get("seconds"),
+        )
+        for r in found.get("ends", ())
+    ]
+    s = found.get("measured")
+    return ends, (s["value"], s["low"], s["high"]) if s else None, names
+
+
+def _compare(ends: Iterable[tuple[str, Fraction]], measured: Measured | None) -> None:
+    """Stop if two ends of one circuit, or an end and the measured rate, exclude each other. The
+    classes may differ: matching on one basis is in all of them.
+    """
+    ends = list(ends)
+    lower = max((v for sign, v in ends if sign == "≥"), default=None)
+    upper = min((v for sign, v in ends if sign == "≤"), default=None)
+    said = []
+    if lower is not None and upper is not None and lower > upper:
+        said.append(
+            f"the lower end {digits(lower, '≥')} is above the upper end {digits(upper, '≤')}"
+        )
+    if measured:
+        rate, low, high = measured
+        how = f"with the 95 % interval [{low:.3e}, {high:.3e}]"
+        interval = f"the measured rate {rate:.3e} {how if low < high else 'over all patterns'}"
+        if lower is not None and lower > high:
+            said.append(f"the lower end {digits(lower, '≥')} is above {interval}")
+        if upper is not None and upper < low:
+            said.append(f"the upper end {digits(upper, '≤')} is below {interval}")
+    if said:
+        raise Contradiction(
+            "; ".join(said) + ". Both cannot hold for this circuit. Use none of these numbers, and "
+            "please report the circuit at https://github.com/yezhuoyang/ScaLERQEC/issues"
+        )
+
+
+# --------------------------------------------------------------------------------- the decoder
+
+
+@dataclass(frozen=True)
+class _Known:
+    """What is known about a decoder: its name, the classes that it is in, and why it has no upper end."""
+
+    name: str
+    classes: tuple[str, ...] = (EVERY,)
+    why: str = ""
+
+
+def _known(decoder: Any) -> _Known:
+    name = decoder if isinstance(decoder, str) else getattr(decoder, "name", "")
+    name = str(name or type(decoder).__name__).lower().replace(" ", "_")
+    if name in ("matching", "certified_matching"):
+        return _Known("matching", (PROGRAM, EVERY))
+    if name == "matching_on_one_basis":
+        return _Known(name.replace("_", " "), (GIVEN, BASIS, EVERY))
+    return _Known(
+        name,
+        why=f"no derivation starts from a proof about the program of {name}, so it has no upper end: `matching` has one",
+    )
+
+
+# ------------------------------------------------------------------------------------ the call
+
+
+def _best(ends: list[tuple[str, End]], sign: str, classes: Iterable[str]) -> End | None:
+    found = [e for s, e in ends if s == sign and e.decoders in classes and e.status == "proved"]
+    if not found:
+        return None
+    # of equal ends, the one for more decoders
+    order = (EVERY, BASIS, PROGRAM, GIVEN)
+    best = min if sign == "≤" else max
+    value = best(e.value for e in found)
+    return min((e for e in found if e.value == value), key=lambda e: order.index(e.decoders))
+
+
+def _verdict(
+    known: _Known,
+    upper: End | None,
+    lower: End | None,
+    at_most: Fraction | None,
+    at_least: Fraction | None,
+) -> tuple[str, str]:
+    """The claim, and why it is open."""
+    if at_most is None and at_least is None:
+        return "open", "there is no claim"
+    if at_most is not None and lower and lower.value > at_most:
+        return "refuted", ""
+    if at_least is not None and upper and upper.value < at_least:
+        return "refuted", ""
+    why = []
+    if at_most is not None and (upper is None or upper.value > at_most):
+        if upper is None:
+            why.append(known.why or "there is no proved upper end for this circuit")
+        else:
+            why.append(f"the best proved upper end is {digits(upper.value, '≤')}")
+    if at_least is not None and (lower is None or lower.value < at_least):
+        if lower is None:
+            why.append("there is no proved lower end for this circuit and decoder")
+        else:
+            why.append(f"the best proved lower end is {digits(lower.value, '≥')}")
+    return ("open", "; ".join(why)) if why else ("proved", "")
+
+
+def error_rate(
+    circuit: Any,
+    decoder: Any = "matching",
+    *,
+    at_most: Fraction | str | None = None,
+    at_least: Fraction | str | None = None,
+    observable: int | None = None,
+    check: bool = False,
+    directory: str | Path | None = None,
+    tell: Callable[[str], None] = lean.say,
+) -> RateBounds:
+    """Both ends of the logical error rate of a decoder, as far as they are proved.
+
+    Args:
+        circuit: A noisy Stim circuit with detectors and observables, or its file or text.
+        decoder: ``"matching"``, or ``"matching on one basis"``, which has the closest ends: see
+            :attr:`End.decoders`. Another decoder that :func:`scalerqec.logical_error_rate` takes has only
+            a lower end, because no derivation starts from a proof about its program.
+        at_most: A claim, as an exact fraction: the rate is at most this. For ``matching`` this is
+            the probability that it has an answer, and another one than the errors ask for: see
+            :attr:`End.event`.
+        at_least: A claim: the rate is at least this.
+        observable: Which observable the question is about, if the circuit has several, such as the
+            values of two blocks and the outcome of a lattice surgery. Each one has its own ends.
+        check: Look for what the records do not have, and let Lean check it. This takes from a minute
+            to hours. The first time, the library has to be compiled, which takes about ten
+            minutes; a message says so before it starts.
+        directory: Where the files for Lean are kept, by default in the home directory. A second call
+            goes on with them.
+        tell: Gets messages about the progress.
+
+    Raises:
+        Unsupported: if the circuit has instructions that the theorems do not cover.
+        LeanError: with ``check``, if Lean is missing or refuses a proof.
+        Contradiction: if a lower end is above an upper end of the same circuit, or if an end
+            excludes the measured rate. With ``check`` the rate is measured for some seconds, and a
+            lower end is compared before Lean starts.
+    """
+    circuit = circuit if isinstance(circuit, stim.Circuit) else _read(circuit)
+    if observable is not None:
+        circuit = one_observable(circuit, observable)
+    many = circuit.num_observables
+    most, least = (None if x is None else Fraction(x) for x in (at_most, at_least))
+    program, known = read_circuit(circuit), _known(decoder)
+    differs, letters = _differs(circuit)
+    ends, measured, names = _recorded(program, differs)
+    _compare(((s, e.value) for s, e in ends), measured)
+    missing: list[str] = []
+
+    def answer() -> tuple[End | None, End | None, str, str]:
+        upper, lower = _best(ends, "≤", known.classes), _best(ends, "≥", known.classes)
+        claim, why = _verdict(known, upper, lower, most, least)
+        if many > 1 and claim == "open":
+            why = (
+                f"the theorems are about one observable: choose it with observable=0 to {many - 1}"
+            )
+        return upper, lower, claim, "; ".join([why, *missing] if claim == "open" else [])
+
+    upper, lower, claim, why = answer()
+    if check and claim == "open" and many == 1:
+        lean.require()  # before the searches
+        folder = (
+            Path(directory)
+            if directory
+            else builds().parent / "rates" / lean.fingerprints(program)["circuit"][:12]
+        )
+        folder.mkdir(parents=True, exist_ok=True)
+        measured = measured or _measure(circuit)
+        both = most is None and least is None
+
+        def compare(found: Fraction) -> None:
+            _compare([*((s, e.value) for s, e in ends), ("≥", found)], measured)
+
+        def add(sign: str, find: Callable[[], dict[str, lean.Proved]]) -> None:
+            try:
+                found = find()
+            except Unsupported as e:
+                missing.append(f"no {'lower' if sign == '≥' else 'upper'} end was found: {e}")
+                return
+            for kind, p in found.items():
+                more = dict(value=p.value, steps=p.steps, source="checked now", seconds=p.seconds)
+                ends.append(_end(differs, names, sign, kind, **more))
+            _compare(((s, e.value) for s, e in ends), measured)
+
+        proved = PROGRAM in known.classes or GIVEN in known.classes
+        if proved and (both or most is not None and (upper is None or upper.value > most)):
+            add("≤", lambda: _search().prove_upper(folder / "upper", circuit, tell=tell))
+        if both or (least is not None and (lower is None or lower.value < least)):
+            basis = BASIS in known.classes
+            add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
+        upper, lower, claim, why = answer()
+    return RateBounds(
+        differs,
+        letters,
+        upper,
+        lower,
+        claim,
+        why,
+        tuple(e for _, e in ends),
+        _about(circuit, program, differs, names),
+        (FRAMES,),
+        ("the circuit in the theorem is the one that Stim reads",),
+        measured,
+        _rows(program),
+    )
+
+
+def _search() -> Any:
+    """The module that looks for upper ends. It needs numba."""
+    try:
+        from . import _upper as upper
+    except ModuleNotFoundError as error:
+        if (error.name or "").partition(".")[0] != "numba":
+            raise
+        raise ImportError(
+            'new proofs need the package numba: pip install "scalerqec[proofs]"'
+        ) from error
+    return upper
+
+
+def _measure(circuit: stim.Circuit) -> Measured:
+    """The rate of PyMatching, by another method than the proofs."""
+    from ..auto import logical_error_rate
+
+    found = logical_error_rate(circuit, decoder="pymatching", seconds=10, rel_err=0.03)
+    return found.ler, found.low, found.high
+
+
+def _check_lower(
+    circuit: stim.Circuit,
+    basis: bool,
+    folder: Path,
+    tell: Callable[[str], None],
+    compare: Callable[[Fraction], None],
+) -> dict[str, lean.Proved]:
+    from ._walks import best_walks, find_walks, prove_walks
+
+    kind = BASIS if basis else EVERY
+    tell(f"looking for a lower end for {CLASSES[kind]}")
+    # pairs that look the same to all detectors make the certificate of a larger code too large
+    small = circuit.num_detectors < 100
+    walks = best_walks(circuit) if basis else find_walks(circuit, every=True, shared=small)
+    compare(walks.bound)
+    return {kind: prove_walks(folder / ("one basis" if basis else "every"), circuit, walks)}
+
+
+def record(
+    circuit: stim.Circuit,
+    name: str,
+    sign: str,
+    decoders: str,
+    found: lean.Proved,
+    *,
+    about: Mapping[str, str],
+    imports: list[str],
+    day: str,
+    file: Path = RECORDS,
+) -> None:
+    """Add a theorem that Lean has just checked to the records of the package. ``about`` has the names
+    of the circuit, its input, its noise, the logical operator and the basis, for :func:`_named`. ``imports`` are the modules of the library that its files
+    use.
+    """
+    if decoders not in CLASSES or sign not in ("≤", "≥"):
+        raise ValueError("a record needs a class of decoders and one of the signs ≤ and ≥")
+    data = json.loads(file.read_text(encoding="utf8")) if file.exists() else {}
+    data.setdefault("lean", lean._version().split(":")[-1])
+    entry = data.setdefault("circuits", {}).setdefault(
+        lean.fingerprints(read_circuit(circuit))["circuit"], {"name": name, "ends": []}
+    )
+    entry["about"] = dict(about)
+    entry["ends"] = [e for e in entry["ends"] if (e["sign"], e["decoders"]) != (sign, decoders)]
+    entry["ends"].append(
+        dict(
+            sign=sign,
+            value=str(found.value),
+            decoders=decoders,
+            seconds=round(found.seconds),
+            day=day,
+            imports=imports,
+            rules=lean.rules_of(imports),
+            steps=[[s.rule, s.formula, s.because] for s in found.steps],
+        )
+    )
+    if sign == "≤":
+        graph = matching_graph(error_model(circuit)[0])
+        entry["graph"] = lean.fingerprints(read_circuit(circuit), graph)["graph"]
+    file.write_text(
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf8", newline="\n"
+    )
+    _records.cache_clear()

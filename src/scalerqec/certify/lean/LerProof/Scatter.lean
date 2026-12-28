@@ -1,13 +1,14 @@
 import LerProof.Mixture
 import LerProof.Rules
 import LerProof.Eval
+import LerProof.Twins
 /-!
 # Noise that is made of independent flips and something more
 
 The faults of one noisy operation exclude each other.  A circuit with other noise, where the operation is replaced by
 several operations with one fault each, is easier to analyse.  If the noise of the operation is the noise of its replacement
 followed by some more noise, then each floor for the new circuit is a floor for the old one: a decoder could make the
-additional noise itself (`Circuit.floor_more`).
+additional noise itself.
 
 `More den ops den' ops'` says that the operations `ops` have the noise of `ops'` and something more.  For the errors on two
 qubits the kernel checks it with a table of 16 numbers, one for each product of Pauli matrices (`AsFlips.ok`).  Uniform
@@ -215,50 +216,37 @@ theorem More.drop {den den' : Nat} {a : Fault} (pos : 0 < den) (le : a.p ≤ den
     simp only [outcome, oneOf, PauliFrame.hit_eq, PauliFrame.plus_none]
     grind
 
-/-- **A floor for the circuit with less noise is a floor for the circuit.** -/
-theorem Circuit.floor_more {C C' : Circuit} (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = C.detectors)
-    (observables : C'.observables = C.observables) {L : Rat} (low : ∀ D, L ≤ C'.ler D) (D : Nat → Nat) : L ≤ C.ler D := by
+/-- What two differences flip together. -/
+theorem parities_plus (u t : PauliFrame) (sets : List (List Nat)) : parities (u.plus t).m sets = parities u.m sets ^^^ parities t.m sets := by
+  have fold (l : List Nat) : l.foldr (fun i b => (u.plus t).m i ^^ b) false =
+      (l.foldr (fun i b => u.m i ^^ b) false ^^ l.foldr (fun i b => t.m i ^^ b) false) := by
+    induction l with
+    | nil => rfl
+    | cons i l ih => rw [List.foldr_cons, List.foldr_cons, List.foldr_cons, ih]; exact trade ..
+  induction sets with
+  | nil => simp [parities]
+  | cons l ls ih =>
+    rw [parities, parities, parities, ih, fold]
+    generalize l.foldr (fun i b => u.m i ^^ b) false = a
+    generalize l.foldr (fun i b => t.m i ^^ b) false = b
+    apply Nat.eq_of_testBit_eq
+    intro k
+    cases k with
+    | zero => cases a <;> cases b <;> simp [Nat.testBit_zero, Nat.add_mod]
+    | succ k =>
+      rw [Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
+      have half (c : Bool) (x : Nat) : ((if c = true then 1 else 0) + 2 * x) / 2 = x := by cases c <;> simp <;> omega
+      rw [half, half, half, Nat.testBit_xor]
+
+/-- **Shares for the circuit with less noise are shares for the circuit.** -/
+theorem Circuit.gives_more {C C' : Circuit} (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = C.detectors)
+    (observables : C'.observables = C.observables) {q : Rat} (gives : Gives (C'.sees id) Twinned q) : Gives (C.sees id) Twinned q := by
   obtain ⟨μ, pos, one, eq⟩ := more
-  have rate (t : PauliFrame) : ∃ D' : Nat → Nat, C'.ler D' = outcome C'.den (fun u =>
-      if D (parities (u.plus t).m C.detectors) = parities (u.plus t).m C.observables then 0 else 1) C'.ops .none := by
-    have add (u : PauliFrame) (sets : List (List Nat)) : parities (u.plus t).m sets = parities u.m sets ^^^ parities t.m sets := by
-      have fold (l : List Nat) : l.foldr (fun i b => (u.plus t).m i ^^ b) false =
-          (l.foldr (fun i b => u.m i ^^ b) false ^^ l.foldr (fun i b => t.m i ^^ b) false) := by
-        induction l with
-        | nil => rfl
-        | cons i l ih => rw [List.foldr_cons, List.foldr_cons, List.foldr_cons, ih]; exact trade ..
-      induction sets with
-      | nil => simp [parities]
-      | cons l ls ih =>
-        rw [parities, parities, parities, ih, fold]
-        generalize l.foldr (fun i b => u.m i ^^ b) false = a
-        generalize l.foldr (fun i b => t.m i ^^ b) false = b
-        apply Nat.eq_of_testBit_eq
-        intro k
-        cases k with
-        | zero => cases a <;> cases b <;> simp [Nat.testBit_zero, Nat.add_mod]
-        | succ k =>
-          rw [Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
-          have half (c : Bool) (x : Nat) : ((if c = true then 1 else 0) + 2 * x) / 2 = x := by cases c <;> simp <;> omega
-          rw [half, half, half, Nat.testBit_xor]
-    refine ⟨fun s => D (s ^^^ parities t.m C.detectors) ^^^ parities t.m C.observables, ?_⟩
-    rw [Circuit.ler, detectors, observables]
-    congr 1; funext u
-    rw [add, add]
-    generalize parities t.m C.observables = b
-    generalize D (parities u.m C.detectors ^^^ parities t.m C.detectors) = c
-    generalize parities u.m C.observables = e
-    have same : c ^^^ b = e ↔ c = e ^^^ b :=
-      ⟨fun h => by rw [← h, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero], fun h => by rw [h, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]⟩
-    by_cases h : c = e ^^^ b
-    · rw [if_pos h, if_pos (same.2 h)]
-    · rw [if_neg h, if_neg fun x => h (same.1 x)]
-  rw [Circuit.ler, eq]
-  have := rsum_le (l := μ) (f := fun a => a.1 * L) (g := fun a => a.1 * outcome C'.den (fun u =>
-      if D (parities (u.plus a.2).m C.detectors) = parities (u.plus a.2).m C.observables then 0 else 1) C'.ops .none) fun a ha => by
-    obtain ⟨D', e⟩ := rate a.2
-    rw [← e]; exact Rat.mul_le_mul_of_nonneg_left (low D') (pos a ha)
-  refine Rat.le_trans (le_of_same ?_) this
-  rw [rsum_congr (f := fun a : Rat × PauliFrame => a.1 * L) (g := fun a => L * a.1) fun a _ => Rat.mul_comm _ _, rsum_mul, one, Rat.mul_one]
+  refine gives.mix μ (fun t y => (parities t.m C.detectors ^^^ y.1, parities t.m C.observables ^^^ y.2)) pos one (fun f => ?_)
+    fun t y z tw => tw.xor _ _
+  rw [Circuit.sees, Circuit.expect, eq]
+  refine rsum_congr fun a _ => ?_
+  rw [Circuit.sees, Circuit.expect, detectors, observables]
+  simp only [parities_plus, Nat.xor_comm, id]
 
 end LerProof

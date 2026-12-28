@@ -3,9 +3,9 @@ import LerProof.Fares
 /-!
 # A lower end from the walks through the doors
 
-Each walk gives two patterns of marks, and a decoder errs on one of them.  The walk counts with the smaller one of its two shares, times
-the probability that the quiet edges have no mark, times one minus the price of the rivals.  `Grid.floor_walks` is the sum: it is at most
-the probability that the decoder errs.
+Each walk gives two patterns of marks that are twins.  The walk counts with the smaller one of its two shares, times
+the probability that the quiet edges have no mark, times one minus the price of the rivals.  `Grid.Weights.gives_walks` is the sum of these
+shares.
 
 The smaller one of two products is no product.  A *lane* is the exponent of the ratio of the two products up to now, rounded:
 `Plan.lane` is a sum of products that stays below both of them.
@@ -355,21 +355,20 @@ theorem Weights.walk (𝓦 : 𝓖.Weights D π o Λ) (law : Product E π) (ok : 
     have := Rat.mul_nonneg lane0 (show 0 ≤ t - 1 by grind)
     grind
 
-/-- **The lower end from the walks.**  `wrong` is the set of patterns of marks for which a decoder errs, and it errs on one of the
-two patterns of each walk. -/
-theorem Weights.floor_walks (𝓦 : 𝓖.Weights D π o Λ) (law : Product E π) (ok : 𝓟.Ok 𝓖 π) (doors : ∀ s, 𝓖.DoorOk D (D s))
+/-- **The shares of the walks.**  The two patterns of each walk are twins. -/
+theorem Weights.gives_walks (𝓦 : 𝓖.Weights D π o Λ) (law : Product E π) (ok : 𝓟.Ok 𝓖 π) (doors : ∀ s, 𝓖.DoorOk D (D s))
     {N : Nat → Nat → Nat → Nat → Rat} {sib : Nat → List Nat} (𝓝 : 𝓖.Normed D o N sib) {s : Nat} (near : (D s).place = 𝓖.near)
-    (self : s ∈ sib s) {wrong : Choice → Prop}
-    (errs : ∀ w, D.Goes 𝓖.far s w → ∀ y, wrong (Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y) ∨
-      wrong (Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y)) (n : Nat) :
-    rsum (D.walks 𝓖.far (n + 1) s) (fun w => Plan.lane Λ w 0 * (1 - 𝓖.toll D (𝓟.meter 𝓖 π) s w)) ≤ E fun y => ind (wrong y) := by
+    (self : s ∈ sib s) {Twin : Choice → Choice → Prop} (sym : ∀ y z, Twin y z → Twin z y)
+    (twins : ∀ w, D.Goes 𝓖.far s w → ∀ y, Twin (Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y)
+      (Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y)) (n : Nat) :
+    Gives E Twin (rsum (D.walks 𝓖.far (n + 1) s) fun w => Plan.lane Λ w 0 * (1 - 𝓖.toll D (𝓟.meter 𝓖 π) s w)) := by
   let m (w : List Leg) := min (Plan.shareOwn o w * Swap.chance π (edgesOf (Plan.own w)) (edgesOf (Plan.other w)))
     (Plan.shareOther o w * Swap.chance π (edgesOf (Plan.other w)) (edgesOf (Plan.own w)))
   let one (w : List Leg) : SplitWay × Rat := (⟨Plan.own w, Plan.other w, Plan.shareOwn o w, Plan.shareOther o w⟩, m w)
   let two (w : List Leg) : SplitWay × Rat := (⟨Plan.other w, Plan.own w, Plan.shareOther o w, Plan.shareOwn o w⟩, m w)
   let W := D.walks 𝓖.far (n + 1) s
   have go {w : List Leg} (h : w ∈ W) : D.Goes 𝓖.far s w := Plan.walks_go h
-  have facts {w : List Leg} (h : w ∈ W) : 𝓖.rule.SplitOk π wrong (one w).1 (m w) ∧ 𝓖.rule.SplitOk π wrong (two w).1 (m w) := by
+  have facts {w : List Leg} (h : w ∈ W) : 𝓖.rule.SplitOk π Twin (one w).1 (m w) ∧ 𝓖.rule.SplitOk π Twin (two w).1 (m w) := by
     have g := go h
     obtain ⟨seqO, seqA, nodup⟩ := ok.grid.parts_seq doors g
     obtain ⟨s1, s2⟩ := Plan.shares_nonneg (fun i => (𝓦.odds i).1) fun r hr => by
@@ -382,10 +381,10 @@ theorem Weights.floor_walks (𝓦 : 𝓖.Weights D π o Λ) (law : Product E π)
       rw [show min a b = if a ≤ b then a else b from rfl]
       split <;> refine ⟨?_, ?_, ?_⟩ <;> grind
     obtain ⟨l0, l1, l2⟩ := least a b
-    exact ⟨⟨seqO, seqA, nodup, errs w g, s1, s2, l0, l1, l2⟩,
-      ⟨seqA, seqO, List.perm_append_comm.nodup_iff.1 nodup, fun y => (errs w g y).symm, s2, s1, l0, l2, l1⟩⟩
+    exact ⟨⟨seqO, seqA, nodup, twins w g, s1, s2, l0, l1, l2⟩,
+      ⟨seqA, seqO, List.perm_append_comm.nodup_iff.1 nodup, fun y => sym _ _ (twins w g y), s2, s1, l0, l2, l1⟩⟩
   have sums (es : List Nat) := once ok.grid doors 𝓝 near self n es
-  have key := Rule.floor_splits (R := 𝓖.rule) law (wrong := wrong) (ws := W.map one ++ W.map two) (fun x hx => by
+  have key := Rule.gives_splits (R := 𝓖.rule) law (Twin := Twin) (ws := W.map one ++ W.map two) (fun x hx => by
     rcases List.mem_append.1 hx with h | h <;> obtain ⟨w, hw, rfl⟩ := List.mem_map.1 h
     · exact (facts hw).1
     · exact (facts hw).2) (fun es => by
@@ -400,7 +399,7 @@ theorem Weights.floor_walks (𝓦 : 𝓖.Weights D π o Λ) (law : Product E π)
     have e : (fun y => ind (𝓖.rule.Both (two w).1 y)) = fun y => ind (𝓖.rule.Both ⟨Plan.own w, Plan.other w, 0, 0⟩ y) :=
       funext fun y => congrArg ind (propext And.comm)
     rw [e]; exact each hw
-  grind
+  exact key.less (by grind)
 
 end Grid
 end LerProof

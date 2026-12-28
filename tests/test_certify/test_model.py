@@ -8,8 +8,8 @@ import pymatching
 import pytest
 import stim
 
-from scalerqec.certify import lean
-from scalerqec.certify.model import (
+from scalerqec.certify import _lean as lean
+from scalerqec.certify._model import (
     Program,
     Unsupported,
     circuit_text,
@@ -449,7 +449,7 @@ def test_lean_reads_the_same(tmp_path):
     circuit = stim.Circuit(text)
     (tmp_path / "raw.stim").write_text(text, encoding="utf8")
     (tmp_path / "tidy.stim").write_text(circuit_text(circuit), encoding="utf8")
-    lines = ["import LerProof.Task", "open LerProof"]
+    lines = ["import LerProof.Task", "open DecoderProof LerProof"]
     for name in ("raw", "tidy"):
         lines += [f'stim_circuit {name} "{name}.stim"', f'show_statement {name} "{name}.txt"']
     lines.append(

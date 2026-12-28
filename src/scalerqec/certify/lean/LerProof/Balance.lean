@@ -4,7 +4,7 @@ import LerProof.Rivals
 
 `Balance` adds a lower limit for the weights of the walks to the table of their prices.  The lower end is what is left of
 the weight of all walks from the near side when their prices are paid (`Balance.Facts.table_le`), and the shares of the walks make it
-a lower end for a decoder (`Balance.Checked.floor_le`).
+a lower end for a decoder (`Balance.Checked.gives`).
 -/
 namespace LerProof
 open DecoderProof
@@ -282,24 +282,35 @@ theorem Facts.table_le {e : Rat} (nonneg : 0 ≤ e)
   rw [unit, Route.unit_mul]
   exact settle (Rat.le_of_lt (unitOf_pos _)) (unitOf_mul _) price nonneg floor
 
+/-- The same for shares. -/
+theorem Facts.table_gives {E : (Choice → Rat) → Rat} (nonneg : ∀ f : Choice → Rat, (∀ y, 0 ≤ f y) → 0 ≤ E f)
+    {Twin : Choice → Choice → Prop} (gives : Gives E Twin (rsum (B.account.plan.walks B.route.sheet.n (B.start + 1) B.start) fun w =>
+      Plan.lane B.route.lanes w 0 * (1 - B.account.grid.toll B.account.plan
+        ((B.route.sheet.book.fares B.account.grid).meter B.account.grid B.route.sheet.π) B.start w))) :
+    Gives E Twin ((B.floorN : Rat) * unitOf B.unit) := by
+  rcases Rat.le_total (a := 0) (b := rsum (B.account.plan.walks B.route.sheet.n (B.start + 1) B.start) fun w =>
+      Plan.lane B.route.lanes w 0 * (1 - B.account.grid.toll B.account.plan
+        ((B.route.sheet.book.fares B.account.grid).meter B.account.grid B.route.sheet.π) B.start w)) with h | h
+  · exact gives.less (F.table_le h Rat.le_refl)
+  · exact (Gives.nothing nonneg).less (F.table_le Rat.le_refl h)
+
 end
 
 /-- What the checks say about the prices and about the shares. -/
 structure Checked (B : Balance) : Prop extends B.Facts where
   norms : B.route.Norms B.route.calm
 
-/-- **The lower end.**  `errs` says that the decoder is wrong for one of the two choices of a walk. -/
-theorem Checked.floor_le (F : B.Checked) {E : (Choice → Rat) → Rat} (law : Product E B.route.sheet.π) {wrong : Choice → Prop}
-    (errs : ∀ w, B.account.plan.Goes B.route.sheet.n B.start w → ∀ y,
-      wrong (Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y) ∨ wrong (Swap.fill (edgesOf (Plan.other w))
-          (edgesOf (Plan.own w)) y)) :
-    (B.floorN : Rat) * unitOf B.unit ≤ E fun y => ind (wrong y) := by
+/-- **The shares of the table.**  The two choices of a walk are twins. -/
+theorem Checked.gives (F : B.Checked) {E : (Choice → Rat) → Rat} (law : Product E B.route.sheet.π) {Twin : Choice → Choice → Prop}
+    (sym : ∀ y z, Twin y z → Twin z y) (twins : ∀ w, B.account.plan.Goes B.route.sheet.n B.start w → ∀ y,
+      Twin (Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y) (Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y)) :
+    Gives E Twin ((B.floorN : Rat) * unitOf B.unit) := by
   have A := F.account
   have M := F.norms
   have ok := F.start
   simp only [startOk, Bool.and_eq_true, Nat.blt_eq, Nat.beq_eq] at ok
-  exact F.table_le (law.nonneg fun y => ind_nonneg _) (Weights.floor_walks (M.weights A.route A.sheet (A.route.still A.sheet A.ruler)) law
-    A.fares_ok (A.route.door A.sheet) (M.normed A.route A.sheet) ok.1.1.1.1.2 (M.member B.start ok.1.1.1.1.1.2) errs B.start)
+  exact F.table_gives (fun f hf => law.nonneg hf) (Weights.gives_walks (M.weights A.route A.sheet (A.route.still A.sheet A.ruler)) law
+    A.fares_ok (A.route.door A.sheet) (M.normed A.route A.sheet) ok.1.1.1.1.2 (M.member B.start ok.1.1.1.1.1.2) sym twins B.start)
 
 end Balance
 end Grid

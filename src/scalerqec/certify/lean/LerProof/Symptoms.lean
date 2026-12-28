@@ -51,16 +51,4 @@ theorem ler_eq (D : Nat → Nat) : C.ler D = h.Pr fun y => D (pick dets y) ≠ p
 
 end Symptoms
 
-/-- **Completeness.**  A true interval for one decoder can always be proved by filling the obligations. -/
-def Circuit.Obligations.complete {C : Circuit} {dets obs : List Nat} {price : Nat → Rat} {lo hi : Rat}
-    (noise : Symptoms C dets obs price) (D : Nat → Nat) (h₁ : lo ≤ C.ler D) (h₂ : C.ler D ≤ hi) :
-    C.Obligations (fun D' => D' = D) lo hi where
-  Shows := fun s l y => s = pick dets y ∧ l = pick obs y
-  price := price
-  noise := noise
-  Bad := fun y => D (pick dets y) ≠ pick obs y
-  safe := fun _ h _ _ _ shows wrong => h ▸ shows.1 ▸ shows.2 ▸ wrong
-  risk := Symptoms.ler_eq noise D ▸ h₂
-  floor := fun _ h => h ▸ h₁
-
 end LerProof

@@ -56,7 +56,7 @@ def test_every_module_can_be_imported_and_prints_nothing():
         if name.startswith(start) and any(f"No module named '{extra}" in text for extra in extras)
     }
     assert {name: text for name, text in report.items() if text and name not in late} == {}
-    assert not {"scalerqec.certify", "scalerqec.certify.rates"} & late
+    assert not {"scalerqec.certify", "scalerqec.certify._rates"} & late
     # Native code writes past sys.stdout.
     assert printed == ""
     assert {"scalerqec.QEC.magic", "scalerqec.QEC.qiskitIRcompiler"} <= set(report)

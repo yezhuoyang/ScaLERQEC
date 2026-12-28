@@ -389,4 +389,14 @@ theorem channels_le (h : C.Sites near far) {den : Nat} {cs : List Channel} (hc :
   rw [bound_eq h]
   exact (costs h).channels (net_ok h) (joined h) (rules_fit h) (start_ok h) (Nat.le_refl _) hc hq
 
+/-! ## The chains -/
+
+/-- The sets of faults that the search finds from the near side, after so many moves that each bad pattern contains one of them. -/
+theorem exists_chains (h : C.Sites near far) : ∃ chains : List (List Nat), (∀ E, C.net.Bad C.κ E → ∃ F ∈ chains, F.Nodup ∧ ∀ i ∈ F, E i = true) ∧
+    rsum chains (wgt C.base.price) ≤ C.bound near := by
+  have ⟨n, find⟩ := Fewest.cover (net_ok h) (joined h) (rules_fit h) (start_ok h) (Nat.le_refl _)
+  refine ⟨_, fun E bad => ?_, bound_eq h ▸ (costs h).start_le (net_ok h) (rules_fit h) (start_ok h) (Nat.le_refl _) n⟩
+  have ⟨F, found, once, all⟩ := find E bad
+  exact ⟨F, found, once, fun i hi => (all i hi).2⟩
+
 end LerProof.FewestTables
