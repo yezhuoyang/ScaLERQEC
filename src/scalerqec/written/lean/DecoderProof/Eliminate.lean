@@ -21,6 +21,13 @@ theorem below_one {a : Bool} : (a.toNat < 1) = (a = false) := by cases a <;> sim
 theorem no_zero {a : Bool} : (¬a = false) = (a = true) := by cases a <;> simp
 theorem same_bit {a b : Bool} : (a.toNat = b.toNat) = (a = b) := by cases a <;> cases b <;> simp
 
+/-- The numbers of the places are words. -/
+theorem places {D E : Nat} (fits : (D + 1) * (D + E) < 1073741824) :
+    D * (D + E) < 1073741824 ∧ E * D < 1073741824 ∧ D + E < 1073741824 ∧ D < 1073741824 ∧ E < 1073741824 := by
+  rw [Nat.add_mul, Nat.one_mul] at fits
+  have : E * D ≤ D * (D + E) := by rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ (Nat.le_add_left ..)
+  omega
+
 /-- A place in a row, in registers. -/
 theorem place {d r D W : Nat} (small : D * W < 1073741824) (hd : d < D) (hr : r < W) :
     (d * W % 4294967296 + r) % 4294967296 = d * W + r ∧ d * W + r < D * W := by
@@ -123,7 +130,7 @@ theorem least_new {m : Nat} (before : Least w done i e m) (yes : ¬((if done i =
     · exact Nat.le_trans (Nat.not_lt.1 l) (best j lt free)
   · exact Nat.le_refl _
 
-theorem least_old {m : Nat} (light : ∀ i, w i < 4294967296) (before : Least w done i e m)
+theorem least_old {m : Nat} (light : w i < 4294967296) (before : Least w done i e m)
     (no : ((if done i = false then 1 else 0) &&& ((if m < w i then 1 else 0) ^^^ 1)) = 0) : Least w done (i + 1) e m := by
   have either : done i = true ∨ m < w i := by
     by_cases h : done i = false <;> by_cases l : m < w i <;> simp [h, l] at no ⊢
@@ -133,7 +140,7 @@ theorem least_old {m : Nat} (light : ∀ i, w i < 4294967296) (before : Least w 
     · exact all j l
     · rcases either with h | h
       · exact h
-      · have := light j; omega
+      · omega
   · refine .inr ⟨⟨⟨Nat.lt_succ_of_lt lt, free⟩, is⟩, fun j hj free => ?_⟩
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with l | rfl
     · exact best j l free

@@ -290,12 +290,12 @@ theorem likeliest [B.Good] (c : Compiles M text.cmd 0 p) (fits : Fits M) (sound 
   exact all fun _ => false
 
 /-- **`Likeliest ⊨ { s = ∂T } ↦ { c ≠ ⊥ }`**: there is always an answer, if each edge flips only the observables that the graph has. -/
-theorem answered [good : B.Good] (c : Compiles M text.cmd 0 p) (fits : Fits M) (few : ∀ i, i < B.graph.length → B.flips i < 2 ^ B.observables)
+theorem answered [good : B.Good] (c : Compiles M text.cmd 0 p) (fits : Fits M)
     {n : Size} (turning : text.cmd.turning = some n) (enough : n.val B ≤ turns)
     (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
-    (tabled M B turns p).promising.Answered B.graph fun _ => True := by
+    (tabled M B turns p).promising.Answered B.graph fun _ => ∀ i, i < B.graph.length → B.flips i < 2 ^ B.observables := by
   have small := array_fits c.first sized fits.table fits.used
-  intro T _ words
+  intro T few words
   obtain ⟨o, a, _⟩ := sure_set (P := text) (Q := Good B) (l := [.var 0]) c (by decide +kernel) (by decide +kernel) turning enough (about _ T)
     (right small (syndrome_low (B := B) T) (weight_word c.first sized fits.chances) fun _ => few) sound sized
   exact ⟨o, a⟩

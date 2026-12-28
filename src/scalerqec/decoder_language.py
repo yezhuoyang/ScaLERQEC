@@ -124,6 +124,7 @@ import numpy as np
 import stim
 
 from . import decoder_ir as ir
+from . import decoder_library
 from . import decoder_names as names
 from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
@@ -159,7 +160,7 @@ from .decoder_names import (
     weight_of,
 )
 from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
-from .decoder_shown import certainty, derivation
+from .decoder_shown import certainty, derivation, proved
 from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
 from .promises import Promise, written_out
@@ -233,9 +234,7 @@ class _Translator:
         self.promises = tuple(map(self.promise, program.promises))
         self.steps: Size | None = next((p.number for p in self.promises if p.name == "steps"), None)
         self.corrects = tuple(
-            Corrects(p, program.graph)
-            for p in self.promises
-            if p.name == "corrects" and not p.assumed
+            Corrects(p, program.graph) for p in self.promises if p.errors and not p.assumed
         )
         self.noise = {T: self.fired(T, program) for T in self.happened}
         body, answer = self.whole(program)
@@ -260,7 +259,7 @@ class _Translator:
 
     def promise(self, p: Promise) -> Promise:
         """A promise whose number can be computed for a graph."""
-        if p.name != "steps":
+        if p.name not in ("steps", "likeliest"):
             return p
         number = self.size(p.number, "the number in a promise")
         return replace(p, of=replace(p.of, number=number))  # type: ignore[arg-type]
@@ -534,7 +533,9 @@ class _Translator:
                 "the turns of this loop do not follow from the graph: add 'max n'", s.place
             )
         else:
-            most = high.size.then("over", low.size)
+            most = high.size  # `Cmd.turning` in Lean counts so, too: a loop from 1 may take as many turns as one from 0
+            if low.size.name:
+                most = most.then("over", low.size)
         body, facts = self.turned(s, variable.number, high.size, most)
         step = Set(variable.number, Op("add", variable, Num(1)))
         return [*first, Loop(Op("ltu", variable, end), (*each, *body, step), facts, s.place)]
@@ -1083,20 +1084,31 @@ class WrittenDecoder(Specified):
         Raises:
             LanguageError: if it is not known how many turns a loop takes.
         """
-        if self.certain is None:
+        if self.certain is None or self.by_hand is not None:
             return None
         return surely(self.named, (self.noise[self.speaks][1],))
+
+    @cached_property
+    def by_hand(self) -> decoder_library.ByHand | None:
+        """The program of :mod:`scalerqec.decoder_library` that this one is: for its promises people wrote a derivation in Lean."""
+        return decoder_library.of(self.tree)
+
+    def theorem(self, promise: Promise) -> decoder_library.Theorem | None:
+        """What `by_hand` proves about a promise, or None."""
+        return None if self.by_hand is None else self.by_hand.theorem(promise)
 
     @property
     def certain(self) -> Promise | None:
         """The promise about ``T`` that `right` is about: the first one with this name."""
-        found = (p for p in self.promises if p.errors and p.errors == self.speaks)
+        found = (p for p in self.promises if p.name == "corrects" and p.errors == self.speaks)
         return next((p for p in found if not p.assumed), None)
 
     def enough(self, g: Graph) -> bool:
-        """Whether the loops may take as many turns as they need, for the promise that is `certain`. Only a promise about
+        """Whether the loops may take as many turns as they need, for the promises with a derivation. Only a promise about
         the steps can forbid this.
         """
+        if self.by_hand is not None:
+            return self.turning(g) <= self.turns(g)
         needed = None if self.right is None else turns(self.named)
         return needed is None or number(needed, g) <= self.turns(g)
 
@@ -1107,12 +1119,11 @@ class WrittenDecoder(Specified):
         Empty if there is none.
         """
         found: list[Text] = []
+        if self.by_hand is not None:
+            lines = decoder_library.outline(self.named, self.correction)
+            found.append(proved(self.tree, lines, self.by_hand.goal, self._edges))
         if self.derivation is not None:
-            ghosts = [
-                s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
-            ]
-            edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
-            found.append(derivation(self.tree, self.derivation, edges[-1]))
+            found.append(derivation(self.tree, self.derivation, self._edges))
         if self.right is not None:
             which = next(w for w in self.corrects if w.promise == self.certain)
             found.append(
@@ -1121,8 +1132,19 @@ class WrittenDecoder(Specified):
         return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
 
     @property
+    def _edges(self) -> str:
+        """The name of the ghost with one bit for each edge, or ""."""
+        ghosts = [
+            s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
+        ]
+        edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
+        return edges[-1] if edges else ""
+
+    @property
     def logic(self) -> str:
         """Whether something was proved about the answers."""
+        if any(self.theorem(p) for p in self.promises):
+            return LOGIC
         if self.right is not None or self.half is not None:
             return LOGIC
         if self.derivation is not None:
@@ -1133,12 +1155,14 @@ class WrittenDecoder(Specified):
 
     def way(self, promise: Promise) -> str:
         """``total`` and ``steps`` hold for every program, because its loops have limits. ``∃ C, …`` has
-        a proof if there is a `derivation`, and ``∀ T, …`` if there is one that is `right`, or `half`.
+        a proof if there is a `derivation`, and ``∀ T, …`` if there is one that is `right`, or `half`. Others have one if `by_hand`
+        has it.
         """
         proved = (
             promise.name in ("total", "steps")
             or (promise.name == "explains" and self.derivation is not None)
             or promise == self.half
+            or self.theorem(promise) is not None
             or (promise == self.certain and self.right is not None)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
@@ -1165,6 +1189,10 @@ class WrittenDecoder(Specified):
             found += [rule("Corrected", "corrected")]
         if self.derivation is not None or self.right is not None:
             found += [rule("Derived", "Proof.right")]
+        by_hand = [x for x in map(self.theorem, self.promises) if x is not None]
+        if self.by_hand is not None and by_hand:
+            found += [rule("AllSets", "every_set"), rule("AllSets", "sure_set")]
+            found += [rule(self.by_hand.lean, x.name.removeprefix("Named.")) for x in by_hand]
         if self.half is not None:
             found += [
                 rule("Grown", "right"),
@@ -1184,12 +1212,13 @@ class WrittenDecoder(Specified):
     def opens(self) -> Iterable[str]:
         """What the specification leaves open."""
         names = {p.name for p in self.promises}
-        if not names & {"explains", "lightest", "within"}:
+        if not names & {"explains", "lightest", "within", "lowest", "likeliest"}:
             yield "whether c = L(C) for some set C of errors with ∂C = s, and how likely C is"
-        yield (
-            "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
-            "have. These shots count as logical errors, and every method says how many there are"
-        )
+        if "answers" not in names:
+            yield (
+                "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
+                "have. These shots count as logical errors, and every method says how many there are"
+            )
         if "steps" in names:
             yield (
                 f"the limit in Lean is {self.pace.turn} instructions for each turn that the loops may "
@@ -1509,3 +1538,36 @@ def union_find() -> WrittenDecoder:
     :class:`scalerqec.certified.CertifiedMatching`.
     """
     return WrittenDecoder(_UNION_FIND.read_text(encoding="utf-8"))
+
+
+def lightest() -> WrittenDecoder:
+    """The decoder with a table for all syndromes: ``written/lightest.decoder``. It is proved that no set of errors with the
+    syndrome is lighter than its correction, and that it returns ``L(T)`` for all errors ``T`` that weigh less than half of the
+    distance, also if errors flip more than two detectors. The table has ``(g.edges + 1)·2^g.detectors`` numbers, so it is for
+    small codes.
+    """
+    return WrittenDecoder(decoder_library.text("lightest"))
+
+
+def likeliest() -> WrittenDecoder:
+    """The decoder that adds up the probabilities of all sets of errors: ``written/likeliest.decoder``. It is proved that no
+    answer is more likely for a syndrome than its answer by more than ``g.edges/2^30``. So its logical error rate says how good
+    any decoder can be. The table has ``(g.edges + 1)·2^(g.detectors + g.observables)`` numbers, so it is for small codes.
+    """
+    return WrittenDecoder(decoder_library.text("likeliest"))
+
+
+def elimination() -> WrittenDecoder:
+    """Ordered statistics decoding of order 0, as BP+OSD ends, with the weights of the graph as the order:
+    ``written/elimination.decoder``. It is proved that every other set of errors with the syndrome has an edge that weighs at
+    least as much as the heaviest one of its correction.
+    """
+    return WrittenDecoder(decoder_library.text("elimination"))
+
+
+def one_turn() -> WrittenDecoder:
+    """BP+OSD with one turn of belief propagation: ``written/one_turn.decoder``. It takes all errors as equally likely. It is
+    proved that it returns what the error flips if at most one has happened, for each graph where no two errors flip the same
+    detectors. With more turns belief propagation fails less often, but this is not proved: ``bp_osd()`` has them.
+    """
+    return WrittenDecoder(decoder_library.text("one_turn"))

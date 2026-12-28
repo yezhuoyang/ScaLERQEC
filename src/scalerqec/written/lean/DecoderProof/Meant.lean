@@ -215,14 +215,17 @@ where of (ghost : Bool) : String := if ghost then "ghost " else ""
 
 def whole (body : Steps) (answer : Value) : String := block (body.texts ++ [s!"return {answer.text}"])
 
-/-- A promise, where `s` is the name of the syndrome. -/
-def Promise.text (s : String) (p : Promise) : String :=
+/-- A promise, where `g` is the name of the graph and `s` the one of the syndrome. -/
+def Promise.text (g s : String) (p : Promise) : String :=
   (if p.assumed then "assume " else "") ++ match p.name, p.number, p.set with
     | "steps", some n, _ => s!"steps ≤ {n.text}"
     | "corrects", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c = L({t}) }"
+    | "answers", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c ≠ ⊥ }"
     | "explains", _, _ => some' "}"
     | "lightest", _, _ => some' s!"{least} }"
     | "within", some n, _ => some' s!"{least} + {n.text} }"
+    | "lowest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → ∀ e ∈ C, ∃ i ∈ T, {g}.weight[e] ≤ {g}.weight[i] }"
+    | "likeliest", some n, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∀ o, ℙ[∂T = {s} ∧ L(T) = o] ≤ ℙ[∂T = {s} ∧ L(T) = c] + {n.text}/2³⁰ }"
     | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++
         s!"∀ T, ∂T = {s} → weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) }"
     | name, _, _ => name
@@ -241,7 +244,7 @@ def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.paramet
 /-- The whole text. -/
 def Decoder.text (d : Decoder) : String :=
   let head := s!"decoder {d.name} ({d.graph} : Graph{if d.pairs then "₂" else ""}, {d.detected} : Syndrome)"
-  let spec := specified head (d.promises.map (·.text d.detected))
+  let spec := specified head (d.promises.map (·.text d.graph d.detected))
   "\n\n".intercalate (d.parts.map (·.text) ++ [s!"{spec} ≔ {whole d.body d.answer}"])
 
 /-! ## What it means -/
@@ -548,7 +551,7 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
   let answer ← p.answer.got all
   return (first ++ body, answer)
 
-/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` -/
+/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }`, or with `{ c ≠ ⊥ }` -/
 
 /-- The same numbers are in both lists.  A condition compares lists as sets. -/
 def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
@@ -569,6 +572,7 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)
+  | .binary "^" a b => return (← a.number? names) ^ (← b.number? names)
   | .binary "+" a b => return (← a.number? names) + (← b.number? names)
   | .binary "·" a b => return (← a.number? names) * (← b.number? names)
   | .binary "=" a b => return if (← a.number? names) = (← b.number? names) then 1 else 0
@@ -599,10 +603,10 @@ def Value.holds (names : List (String × Nat)) : Value → Prop
 
 end
 
-/-- The sets `T` of edges for which a decoder returns `L(T)` if it keeps its promise number `k`, counted from 0: those with its condition.  For
-any other promise these are all sets. -/
+/-- The sets `T` of edges for which a decoder returns `L(T)`, or anything, if it keeps its promise number `k`, counted from 0: those with its
+condition.  For any other promise these are all sets. -/
 def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop := match d.promises[k]? with
-  | some ⟨false, "corrects", some c, some t⟩ => c.holds B d.graph t x []
+  | some ⟨false, _, some c, some t⟩ => c.holds B d.graph t x []
   | _ => True
 
 /-- The program that the text means, and its arrays.  The first one is the syndrome, and the answer is the variable 0. -/

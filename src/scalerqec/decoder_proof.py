@@ -138,11 +138,11 @@ def _needed(p: Block, wanted: frozenset[Name]) -> frozenset[Name]:
 
 
 def _about(facts: Iterable[Fact], wanted: frozenset[Name]) -> tuple[Fact, ...]:
-    """The facts that say something about these names, also through other ones of the facts."""
+    """The facts that say something about these names, also through other ones of the facts, or about the graph alone."""
     facts = list(facts)
     while more := [f for f in facts if reads(f) & wanted and not reads(f) <= wanted]:
         wanted = wanted.union(*map(reads, more))
-    return tuple(f for f in facts if reads(f) & wanted)
+    return tuple(f for f in facts if reads(f) & wanted or not reads(f))
 
 
 def _rest(f: Fact) -> bool:
@@ -216,8 +216,9 @@ def derive(
             other = derive(s.other, wanted, (*facts, Fact("not", (given,))), always)
             out.append(Branch(s.condition, then, other, s.where))
         else:
-            matters = reads(s.condition) if isinstance(s, n.Check) and not s.known else changed
-            kind = Step if matters & wanted else Keep
+            check = s.condition if isinstance(s, n.Check) and not s.known else None
+            matters = changed if check is None else reads(check)
+            kind = Step if matters & wanted or (check is not None and not matters) else Keep
             if out and type(out[-1]) is kind:
                 out[-1] = kind(out[-1].of + (s,))
             else:

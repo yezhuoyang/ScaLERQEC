@@ -1,47 +1,48 @@
+-- The most likely answer. The number p[e, v] is the probability that just the first e edges flip the detectors and the
+-- observables in v, in units of 2⁻³¹, and one more edge has happened or not. At the end the program compares the answers for the syndrome.
+-- The table has (g.edges + 1) × 2^(g.detectors + g.observables) entries, so this is a decoder for small codes.
 def high(a, b) ≔ {
-  l ← (a & 0xffff)·(b & 0xffff) ;
-  m ← ((a >> 16)·(b & 0xffff)) + (l >> 16) ;
-  k ← ((a & 0xffff)·(b >> 16)) + (m & 0xffff) ;
+  l ← (a & 65535)·(b & 65535) ;
+  m ← ((a >> 16)·(b & 65535)) + (l >> 16) ;
+  k ← ((a & 65535)·(b >> 16)) + (m & 65535) ;
   return ((a >> 16)·(b >> 16)) + (m >> 16) + (k >> 16)
 }
-decoder Likeliest (g : Graph, s : Syndrome) ⊨ total ≔ {
+
+decoder Likeliest (g : Graph, s : Syndrome)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + g.edges/2³⁰ },
+      ∀ T, ∀ e < g.edges, g.flips[e] < 2^g.observables: { s = ∂T } ↦ { c ≠ ⊥ } ≔ {
   array column[g.edges] ;
   array p[(g.edges + 1) × 2^(g.detectors + g.observables)] ;
   fired ← 0 ;
   for d < g.detectors
-      invariant fired = Σ v < d, old(s[v]) << v {
-    fired ← fired + (s[d] << d)
-  } ;
+      invariant fired = Σ v < d, old(s[v]) << v { fired ← fired + (s[d] << d) } ;
   for e < g.edges
       invariant ∀ i < e, g.flips[i] < 2^g.observables ∧ column[i] = (Σ d ∈ g.ends[i], 1 << d) + (g.flips[i] << g.detectors) {
     require g.flips[e] < 2^g.observables ;
     c ← g.flips[e] << g.detectors ;
     for d ∈ g.ends[e]
-        invariant c + (Σ v ∈ rest, 1 << v) = (Σ v ∈ g.ends[e], 1 << v) + (g.flips[e] << g.detectors) {
-      c ← c + (1 << d)
-    } ;
+        invariant c + (Σ v ∈ rest, 1 << v) = (Σ v ∈ g.ends[e], 1 << v) + (g.flips[e] << g.detectors) { c ← c + (1 << d) } ;
     column[e] ← c
   } ;
   p[0, 0] ← 0x80000000 ;
   for 1 ≤ v < 2^(g.detectors + g.observables)
       invariant 1 ≤ v ∧ p[0, 0] = 0x80000000
-      invariant ∀ 1 ≤ u < v, p[0, u] = 0 {
-    p[0, v] ← 0
-  } ;
+      invariant ∀ 1 ≤ u < v, p[0, u] = 0 { p[0, v] ← 0 } ;
   for e < g.edges
-      invariant p[0, 0] = 0x80000000 ∧ (∀ 1 ≤ v < 2^(g.detectors + g.observables), p[0, v] = 0)
-      invariant ∀ i < e, column[i] < 2^(g.detectors + g.observables) ∧ (∀ v < 2^(g.detectors + g.observables), p[i + 1, v] + ((p[i, v]·g.chance[i]) >> 32) = p[i, v] + ((p[i, v ⊕ column[i]]·g.chance[i]) >> 32))
+      invariant p[0, 0] = 0x80000000 ∧ ∀ 1 ≤ v < 2^(g.detectors + g.observables), p[0, v] = 0
+      invariant ∀ i < e, column[i] < 2^(g.detectors + g.observables) ∧ ∀ v < 2^(g.detectors + g.observables), p[i + 1, v] + ((p[i, v]·g.chance[i]) >> 32) = p[i, v] + ((p[i, v ⊕ column[i]]·g.chance[i]) >> 32)
       invariant ∀ v < 2^(g.detectors + g.observables), p[e, v] ≤ 0x80000000 {
     for v < 2^(g.detectors + g.observables)
-        invariant p[0, 0] = 0x80000000 ∧ (∀ 1 ≤ u < 2^(g.detectors + g.observables), p[0, u] = 0)
-        invariant ∀ i < e, column[i] < 2^(g.detectors + g.observables) ∧ (∀ u < 2^(g.detectors + g.observables), p[i + 1, u] + ((p[i, u]·g.chance[i]) >> 32) = p[i, u] + ((p[i, u ⊕ column[i]]·g.chance[i]) >> 32))
+        invariant p[0, 0] = 0x80000000 ∧ ∀ 1 ≤ u < 2^(g.detectors + g.observables), p[0, u] = 0
+        invariant ∀ i < e, column[i] < 2^(g.detectors + g.observables) ∧ ∀ u < 2^(g.detectors + g.observables), p[i + 1, u] + ((p[i, u]·g.chance[i]) >> 32) = p[i, u] + ((p[i, u ⊕ column[i]]·g.chance[i]) >> 32)
         invariant ∀ u < 2^(g.detectors + g.observables), p[e, u] ≤ 0x80000000
-        invariant column[e] < 2^(g.detectors + g.observables) ∧ (∀ u < v, p[e + 1, u] + ((p[e, u]·g.chance[e]) >> 32) = p[e, u] + ((p[e, u ⊕ column[e]]·g.chance[e]) >> 32)) {
+        invariant column[e] < 2^(g.detectors + g.observables) ∧ ∀ u < v, p[e + 1, u] + ((p[e, u]·g.chance[e]) >> 32) = p[e, u] + ((p[e, u ⊕ column[e]]·g.chance[e]) >> 32) {
       a ← p[e, v] ;
       b ← p[e, v ⊕ column[e]] ;
       x ← high(a, g.chance[e]) ;
       y ← high(b, g.chance[e]) ;
-      p[e + 1, v] ← (a - x) + y
+      p[e + 1, v] ← (a − x) + y
     }
   } ;
   out ← 0 ;
@@ -51,7 +52,10 @@ decoder Likeliest (g : Graph, s : Syndrome) ⊨ total ≔ {
       invariant fired + (out << g.detectors) < 2^(g.detectors + g.observables) ∧ best = p[g.edges, fired + (out << g.detectors)]
       invariant ∀ u < o, fired + (u << g.detectors) < 2^(g.detectors + g.observables) → p[g.edges, fired + (u << g.detectors)] ≤ best {
     x ← p[g.edges, fired + (o << g.detectors)] ;
-    if best < x { out ← o ; best ← x }
+    if best < x {
+      out ← o ;
+      best ← x
+    }
   } ;
   return out
 }

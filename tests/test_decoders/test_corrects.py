@@ -96,7 +96,8 @@ def test_the_text():
         "2·weight(T) ≤ g.distance",
         "g.distance < 2·weight(T)",
         "g.edges·weight(T) < g.distance",
-        "weight(T) < 7",
+        "7 < weight(T)",
+        "weight(T) + 1 < 7",
         "|T| < 2·|T|",
         "g.edges < |T|",
         "0·|T| < 3",
@@ -137,6 +138,10 @@ CHAIN = Graph(2, 1, [((0,), 1, 5), ((0, 1), 0, 6), ((1,), 0, 5)])
         ("∀ e < g.edges, g.flips[e] = (e = 1)", False),
         ("∀ 1 ≤ e < g.edges, g.flips[e] = 0", True),
         ("g.edges = g.detectors + 1", True),
+        ("(g.detectors + 1)·(g.detectors + g.edges) < 2⁴", True),
+        ("(g.detectors + 1)·(g.detectors + g.edges) < 2³", False),
+        ("∀ e < g.edges, g.flips[e] < 2^g.observables", True),
+        ("∀ e < g.edges, g.flips[e] + 1 < 2^g.observables", False),
     ],
 )  # fmt: skip
 def test_conditions_about_the_graph(condition, true):
@@ -202,6 +207,8 @@ def test_the_sets():
         ("2·weight(T) < g.distance", 2, 9),
         ("weight(T) < g.distance ∧ |T| ≤ 2", 1, 2),
         ("|T| ≤ 1", 0, 1),
+        ("weight(T) < 5", 0, 9),
+        ("2·weight(T) < g.distance ∧ weight(T) < 5", 2, 9),
     ):
         for _ in range(100):
             g = Graph(
@@ -211,7 +218,9 @@ def test_the_sets():
             right = [
                 (int(detectors[s]), int(flips[s]), s)
                 for s in range(64)
-                if s.bit_count() <= most and (not k or k * weight[s] < by_hand(g))
+                if s.bit_count() <= most
+                and (not k or k * weight[s] < by_hand(g))
+                and ("< 5" not in condition or weight[s] < 5)
             ]
             found = corrects(condition).sets(g, 64)
             assert found is not None and sorted(found) == sorted(right)

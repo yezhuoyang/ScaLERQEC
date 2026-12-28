@@ -23,13 +23,9 @@ def Good (B : Board) (s : Nat) (T : Choice) (σ : State) : Prop :=
 
 set_option linter.all false
 set_option maxHeartbeats 4000000
-theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (small : B.detectors * (B.detectors + B.graph.length) < 1073741824)
-    (small' : B.graph.length * B.detectors < 1073741824) (edges : B.detectors + B.graph.length < 1073741824) (known : s < 2 ^ B.detectors)
-    (light : ∀ i, B.weight i < 4294967296)
-    (happens : sure = true → B.graph.syndrome T = s) :
+theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (known : s < 2 ^ B.detectors) (light : ∀ i, B.weight i < 4294967296)
+    (happens : sure = true → B.graph.syndrome T = s ∧ (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824) :
     text.duties B sure (given s T 0) (Good B s T) ∧ text.before B sure (given s T 0) (Good B s T) (start s) := by
-  have edgesD : B.detectors < 1073741824 := by omega
-  have edgesE : B.graph.length < 1073741824 := by omega
   simp (maxSteps := 100000000) only [text, Proof.duties, Proof.before, does, Formula.holds, Term.val, Val.val, Size.val, State.set, State.setBit, State.setWord, start,
     Board.among, Board.list, write, Named.put, ↓ltu_ne, ↓ltu_eq, eval_ltu, eval_add, eval_sub, eval_mul, eval_and, eval_xor,
     xorAll_nil, xorAll_cons, did_val, given_did, given_bit, size_eq, put_xor, put_bit, put_not, put_if, is_one, is_zero, below_one, no_zero, same_bit, equal_words,
@@ -38,6 +34,9 @@ theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (small : B.detectors
     false_implies, true_and, and_true, false_and, if_true, if_false, and_imp, forall_const, implies_true, not_false_eq_true, reduceIte, ne_eq, Nat.not_lt]
   repeat' first | with_reducible exact True.intro | with_reducible assumption | with_reducible apply And.intro | with_reducible intro
   -- places in registers
+  all_goals try
+    (have all := places (by with_reducible assumption)
+     obtain ⟨small, small', edges, edgesD, edgesE⟩ := all)
   all_goals try simp only [next_word (by with_reducible assumption : State.var _ 2 < B.detectors) edgesD] at *
   all_goals try simp only [next_word (by with_reducible assumption : State.var _ 12 < B.graph.length) edgesE] at *
   all_goals try simp only [next_word (by with_reducible assumption : State.var _ 41 < B.graph.length) edgesE] at *
@@ -83,7 +82,7 @@ theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (small : B.detectors
   · exact .inl trivial
   -- the edge `e` with the least weight among the others
   · exact least_new (by assumption) (by assumption)
-  · exact least_old light (by assumption) (by assumption)
+  · exact least_old (light _) (by assumption) (by assumption)
   -- it is done now
   · have chosen := least_last (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
     exact left_free (by assumption) (by assumption) chosen.1
@@ -189,7 +188,7 @@ theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (small : B.detectors
   · exact by_on (by assumption) (by assumption) (written (by assumption) (by assumption) (by assumption) (first_last (by assumption) (by assumption)).1) (by assumption) (by assumption) (by assumption)
   · exact span_last (by assumption) (by assumption) (by assumption) (by omega) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
   -- at the end nothing is left, if `T` has happened
-  · exact nothing (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (bits_near (by assumption) (happens (by assumption))) (by assumption)
+  · exact nothing (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (bits_near (by assumption) (happens (by assumption)).1) (by assumption)
   · exact stop_more (by assumption) (by assumption) (by assumption)
   -- the answer
   · rw [none_left, xorAll_nil]
@@ -198,6 +197,7 @@ theorem right [B.Good] {s : Nat} {T : Choice} {sure : Bool} (small : B.detectors
   · exact read_more (by assumption) (by assumption) (by assumption)
   · exact read_none (by assumption)
   · exact finished known (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
+  · exact (happens (by assumption)).2
   -- the start
   · rfl
   · rfl
@@ -215,43 +215,34 @@ theorem about (s : Nat) (T : Choice) : About (some [.var 0, .bit 6]) (Good B s T
 
 variable {M : Plan} {turns : Nat} {p : Stmt}
 
-/-- The numbers of the places are words. -/
-theorem places (fits : (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824) :
-    B.detectors * (B.detectors + B.graph.length) < 1073741824 ∧ B.graph.length * B.detectors < 1073741824 ∧ B.detectors + B.graph.length < 1073741824 := by
-  rw [Nat.add_mul, Nat.one_mul] at fits
-  have : B.graph.length * B.detectors ≤ B.detectors * (B.detectors + B.graph.length) := by
-    rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ (Nat.le_add_left ..)
-  omega
-
 /-- **`Elimination ⊨ lowest`**: each answer belongs to a correction with the syndrome, and no edge of it is heavier than all edges of any other set
-with this syndrome.  This is about every graph with fewer than `2^30` bits in the rows, and about the instructions that run. -/
-theorem lowest [B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys) (fits : (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824)
+with this syndrome.  This is about every graph, and about the instructions that run. -/
+theorem lowest [B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys)
     (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Lowest B.graph B.detectors fun _ => B.weight := by
-  obtain ⟨small, small', edges⟩ := places fits
   have each := every_set (P := text) (Q := Good B) (l := [.var 0, .bit 6]) c (by decide +kernel) about
-    (fun s low T => right small small' edges low (weight_word c.first sized used) (fun h => nomatch h)) sound sized
+    (fun s low T => right low (weight_word c.first sized used) (fun h => nomatch h)) sound sized
   intro s low words o a
   obtain ⟨τ, rfl, all⟩ := each s low words o a
   exact ⟨τ.bit 6, (all fun _ => false).1, (all fun _ => false).2.1, fun x same => (all x).2.2 same⟩
 
-/-- **`Elimination ⊨ answers`**: if some set of edges has the syndrome, there is an answer. -/
-theorem answered [good : B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys) (fits : (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824)
+/-- **`Elimination ⊨ answers T | (g.detectors + 1)·(g.detectors + g.edges) < 2^30`**: if some set of edges has the syndrome, there is an answer,
+for each graph whose rows have fewer bits than this. -/
+theorem answered [good : B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys)
     {n : Size} (turning : text.cmd.turning = some n) (enough : n.val B ≤ turns)
     (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
-    (tabled M B turns p).promising.Answered B.graph fun _ => True := by
-  obtain ⟨small, small', edges⟩ := places fits
-  intro T _ words
+    (tabled M B turns p).promising.Answered B.graph fun _ => (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824 := by
+  intro T fits words
   obtain ⟨o, a, _⟩ := sure_set (P := text) (Q := Good B) (l := [.var 0, .bit 6]) c (by decide +kernel) (by decide +kernel) turning enough (about _ T)
-    (right small small' edges (syndrome_low (B := B) T) (weight_word c.first sized used) fun _ => rfl) sound sized
+    (right (syndrome_low (B := B) T) (weight_word c.first sized used) fun _ => ⟨rfl, fits⟩) sound sized
   exact ⟨o, a⟩
 
 /-- **`Elimination ⊨ corrects T | G.Covers T`**: if the edges in `T` have happened, there is an answer, and it is what `T` flips, for each set `T`
 such that no set of edges under `T` flips an observable silently. -/
-theorem corrects [B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys) (fits : (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824)
+theorem corrects [B.Good] (c : Compiles M text.cmd 0 p) (used : .weight ∈ M.keys)
     {n : Size} (turning : text.cmd.turning = some n) (enough : n.val B ≤ turns)
     (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
-    (tabled M B turns p).promising.Right B.graph (B.graph.Covers B.weight) :=
-  ((answered c used fits turning enough sound sized).mono fun _ _ => trivial).covered (lowest c used fits sound sized) syndrome_low fun _ h => h
+    (tabled M B turns p).promising.Right B.graph fun T => B.graph.Covers B.weight T ∧ (B.detectors + 1) * (B.detectors + B.graph.length) < 1073741824 :=
+  ((answered c used turning enough sound sized).mono fun _ h => h.2).covered (lowest c used sound sized) syndrome_low fun _ h => h.1
 
 end DecoderProof.IR.Named.Elimination
