@@ -71,6 +71,16 @@ def test_every_link_inside_the_repository_leads_somewhere():
     assert wrong == {}
 
 
+def test_no_page_has_a_placeholder():
+    """`@@` with a capital letter stands for a number that has still to be measured."""
+    found = {
+        str(page.relative_to(ROOT)): marks
+        for page in pages()
+        if (marks := re.findall(r"@@[A-Z]\w*", page.read_text(encoding="utf-8")))
+    }
+    assert found == {}
+
+
 def test_a_broken_link_is_found(tmp_path):
     (tmp_path / "b.md").write_text("# One heading: `x`\n\n## Twice\n\n## Twice\n", encoding="utf-8")
     page = tmp_path / "a.md"
