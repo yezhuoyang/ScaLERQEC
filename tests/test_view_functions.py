@@ -43,6 +43,11 @@ def test_a_view_is_a_function():
     assert head == f"{Three.proof.tree.head}\n  view short: u and “ ” are not from the proof"
     assert letters.startswith("  u ≔ 3·p²·(1 − p) + p³\n  E ≔ ")
     assert lines == SHORT
+    # what people write is grey, and has no colors of a proof
+    parts = [*short._pieces(short.text)]
+    assert "".join(text for _, text in parts) == short.text
+    assert ("note", "“The decoder sees the same d for T and for T·A.”") in parts
+    assert parts.count(("keyword", "by")) == 5  # and not "checked by"
     # and what is closed can be opened, as in any view
     assert "3  ℙ[ |T| > 1 ] = u   by H-sum" in short.open(4).text
     assert "“The decoder sees the same d" in short._repr_html_()

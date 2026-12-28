@@ -240,8 +240,7 @@ class View(Shown):
             shown, behind = (spans(self._pieces(x)) for x in (text, inside))
             if not inside:
                 return f"<div>{shown}</div>"
-            before, _, after = shown.rpartition("▸")
-            shown = f'{before}<span class="go"><i>▸</i>{after}</span>'
+            shown = re.sub("▸(.*)", r'<span class="go"><i>▸</i>\1</span>', shown)
             is_open = " open" * (name in self.opened)
             return f"<details{is_open}><summary>{shown}</summary>{behind}</details>"
 

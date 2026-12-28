@@ -86,6 +86,8 @@ def pieces(
     yield "", text[at:]
 
 
+_WORDS = re.compile(r"(“[^”]*”|example: .*? running [^\n]*)", re.DOTALL)
+"""What people have written about a line, or have run for it. It is no part of the derivation."""
 _COMMAND = re.compile(r"←|^\s*(?:[\d.–a-z]+ +)?(?:if|else|while|require|abort|for (?!every))\b")
 
 
@@ -93,6 +95,13 @@ def derived(text: str, results: Iterable[str] = ()) -> Iterator[tuple[str, str]]
     """The parts of a derivation. Only a row with a command has keywords, and ``by`` is one only before a rule: the meanings above the
     lines, the reason behind a rule, and what is used of each part are sentences.
     """
+    first, *others = _WORDS.split(text)
+    if others:
+        words, *more = others
+        yield from derived(first, results)
+        yield from [("note", words)] if words[0] == "“" else pieces(words, prose=True)
+        yield from derived("".join(more), results)
+        return
     for line in text.splitlines(keepends=True):
         says, by, why = line.rpartition("   by ")
         part, used, what = line.partition("   used: ")
