@@ -56,6 +56,18 @@ def test_the_front_matter_is_what_agents_need():
     )
 
 
+def test_the_five_steps_are_those_of_the_documentation():
+    page = DOCUMENT.parent / "one_example.md"
+    if not page.exists():
+        pytest.skip("this copy has no docs folder")
+
+    def steps(text):
+        return re.findall(r"^\d\. \*\*.*(?:\n   .*)*", text, re.MULTILINE)
+
+    assert len(steps(cli.guide("proofs"))) == 5
+    assert steps(cli.guide("proofs")) == steps(page.read_text(encoding="utf-8"))
+
+
 def test_the_files_are_part_of_the_package():
     file = Path(__file__).parent.parent.parent / "pyproject.toml"
     text = file.read_text(encoding="utf-8")

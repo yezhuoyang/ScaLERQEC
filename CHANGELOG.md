@@ -33,7 +33,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
   is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
   It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
-  [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
+  [docs/claims.md](docs/claims.md#a-theorem)
 - **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
   a measurement of Z̄⊗Z̄ by lattice surgery. The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
   proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
@@ -41,7 +41,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say
   what is proved about the programs. Five large ones are NOT PROVED or ASSUMED: three color codes, a toric color code and a bicycle code. [docs/reproductions.md](docs/reproductions.md)
-- `goal` and `prove`: you or an AI agent write a proof, and ScaLERQEC always writes the statement. [Write a proof yourself](docs/language.md#write-a-proof-yourself)
+- `goal` and `prove`: you or an AI agent write a proof, and ScaLERQEC always writes the statement. `scalerqec skill proofs` teaches agents the whole way, with the five steps for a new case. [Write a proof yourself](docs/language.md#write-a-proof-yourself)
 - `scalerqec lean` shows which proofs this computer can check. With and without Lean, the records in the package count, so nobody waits for a known proof.
   [With and without Lean](docs/language.md#with-and-without-lean)
 - `decoder="correlated_by_basis"`: on the same shots of 90 circuits it failed clearly less often than `"correlated"` in 66 of them, by up to 56 %. [Which decoder](docs/automatic.md#which-decoder)

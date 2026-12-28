@@ -8,6 +8,8 @@ import pytest
 
 from scalerqec import logical_error_rate, theorem
 
+from .theorems import FIVE, THREE
+
 ROOT = Path(__file__).parents[1]
 PARTS = ("Rep3", "Wait", "Flip", "Majority", "Rep3Memory")
 SPECIAL = "from scalerqec.logicalq import *"
@@ -45,11 +47,21 @@ def test_the_example_runs_as_it_is_printed(page, tmp_path):
         assert "\n-- ○ proof " in f"\n-- {found[name].proof.status}", name
         assert "✗" not in str(found[name]), name
     ours = found["Rep3Memory"]
-    claims = (ROOT / "docs/claims.md").read_text(encoding="utf-8")
-    assert ours.proof.text + "\n" in claims
-    assert str(theorem(re.search(r'theorem\("""\n(.*?)"""\)', claims, re.DOTALL)[1])) == str(ours)
+    assert str(ours) == str(theorem(THREE))
+    assert f"\n{ours.text}\n" in (ROOT / "docs/claims.md").read_text(encoding="utf-8")
 
     measured = logical_error_rate(ours, p=0.1)
     assert f"{measured.ler:.3f}" in page
     if "95 %" in page:
         assert f"{measured.low:.3f} to {measured.high:.3f}" in page
+
+
+def test_a_text_and_a_function_have_the_same_proof(tmp_path):
+    blocks = re.findall(
+        r"^```python\n(.*?)^```", PAGES["docs/one_example.md"], re.MULTILINE | re.DOTALL
+    )
+    file = tmp_path / "example.py"
+    file.write_text("\n\n".join(blocks), encoding="utf-8")
+    found = runpy.run_path(str(file))
+    for name, text in (("Rep3Memory", THREE), ("FiveMemory", FIVE)):
+        assert found[name].proof.lean == theorem(text).proof.lean
