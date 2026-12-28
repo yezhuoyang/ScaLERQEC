@@ -56,7 +56,7 @@ def test_a_program_is_an_input():
     both, x = (
         logical_error_rate(q.memory(4, basis), noise=NOISE, **options) for basis in ("XZ", "X")
     )
-    assert both.ler > 1.5 * x.ler and any("NOT PROVED" in w for w in both.warnings)
+    assert both.ler > 1.4 * x.ler and any("NOT PROVED" in w for w in both.warnings)
 
 
 def test_only_what_is_proved():

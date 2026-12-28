@@ -14,6 +14,7 @@ from scalerqec.QEC.growth import carried, growth, halves, self_dual, undo
 from scalerqec.QEC.tracking import Tracker, operator_on
 from scalerqec.rare import monte_carlo
 from scalerqec.schemes import Gadgets, flag, shor
+from tests.fair import covers
 
 SD6 = SD6NoiseModel(0.001)
 SMALL, LARGE = codes.color_code(3), codes.color_code(5)
@@ -495,8 +496,6 @@ def test_the_end_that_the_guide_proposes():
     answer = logical_error_rate(
         begin + end, postselect="detectors", method="sectors", seconds=30, seed=1
     )
-    # The interval is as wide as the time that a slow computer leaves. One 95 % interval in twenty may miss, so 1.7 times
-    # its width is allowed: 3.3 standard deviations. Of 60 seeds, all intervals contained the exact value.
-    below, above = answer.ler - answer.low, answer.high - answer.ler
-    assert answer.ler - 1.7 * below <= 8.98279e-7 <= answer.ler + 1.7 * above
+    # The interval is as wide as the time that a slow computer leaves.
+    assert covers(answer, 8.98279e-7)
     assert 0.6e-6 < answer.low < answer.ler < 1.2e-6
