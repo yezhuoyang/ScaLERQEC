@@ -68,6 +68,14 @@ def rows(table: Iterable[Iterable[object]], front: str = "  ") -> list[str]:
     ]
 
 
+def _bits(value: int | None, size: int) -> str:
+    """``1``, ``(1, 0)``, or ⊥ for no answer."""
+    if value is None:
+        return "⊥"
+    text = ", ".join(str(value >> i & 1) for i in range(size))
+    return f"({text})" if size > 1 else text
+
+
 def sum_of(a: Polynomial, name: str) -> Expression:
     """A polynomial as people write it: ``3·p² − 2·p³``."""
     found: Expression | None = None
@@ -182,6 +190,39 @@ class TheoremProof(Proved):
         parts = ", ".join(line.split()[0] for line in self.of.used)
         closed = {"used": (parts, "\n".join(self.of.used))}
         return Tree(f"{head}\n  lines: compared by Lean", tuple(lines), letters, closed=closed)
+
+    def example(self, line: Line, errors: Iterable[str]) -> list[str]:
+        """The case with these errors, by running the decoder. If the line is about ``T·A`` or ``T'``, this case, too.
+
+        Raises:
+            ValueError: If there are no such errors.
+        """
+        e, says = self.of.experiment, " ".join(f"{r.text} {r.why}" for r in line.rows)
+        (gets, differ), many, wide = e.differ(0), len(e.asked), len(e.parts)
+        T = e.choice(errors)
+        flips = e.flipped(T)
+        shown = {"T": T}
+        if "T·A" in says:  # A is the only error at each place
+            shown["T·A"] = tuple(1 - i for i in T)
+        if "T'" in says and isinstance(cases := self.of.cases, Cases):
+            same = (x for x in cases.rows if x[2] == flips % (1 << many) ^ gets)
+            other = [x for x in same if e.one(x[3] ^ differ, flips >> many ^ differ)]
+            if other:
+                shown["T'"] = min(other, key=lambda x: x[1])[0]
+        found = list[str]()
+        for name, choice in shown.items():
+            v = e.flipped(choice)
+            s, own = v % (1 << many) ^ gets, v >> many
+            (c,) = e.answered(self.of.built, [s])
+            says = (
+                f"{name} = {e.names(choice) or 'no error'}: |{name}| = {sum(map(bool, choice))}, "
+            )
+            says += f"{e.reads[0]} = {_bits(s, many)}, L({name}) = {_bits(own, wide)}, "
+            says += f"{self.of.tree.answer} = {_bits(c, wide)}, so E "
+            found.append(says + ("happens" if e.happens(own ^ differ, c) else "does not happen"))
+        here = f" for {listed(f'{b} = 0' for b in e.bits)}" * e.depends
+        found.append(f"checked by running {self.of.decoder.name}{here}, which is no proof")
+        return [f"{'' if k else 'example: ':9}{x}" for k, x in enumerate(found)]
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
         return derived(text)

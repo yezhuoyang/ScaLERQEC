@@ -79,8 +79,13 @@ class View(Shown):
         lines: So many lines are open at most. For ``math.inf`` all are, and nothing is put together.
         results: The names of results of measurements in it, for the colors.
         opened: The numbers of the lines of which also what is behind them is shown.
-        shut: The numbers of lines that are closed by hand.
-        said: What people say about a line, by its number. It is open, and these rows stand below it.
+        shut: The numbers of lines of the tree that are closed by hand, if nothing keeps them open.
+        said: What people say about a line: its number in the tree, the number that they gave, and rows. The line is open, and the rows stand
+            below it.
+
+    Attributes:
+        proved: The numbers of the lines that no other line uses. They are always open.
+        open_: The numbers of all open lines.
     """
 
     def __init__(
@@ -91,29 +96,33 @@ class View(Shown):
         *,
         opened: tuple[str, ...] = (),
         shut: tuple[str, ...] = (),
-        said: Mapping[str, tuple[str, ...]] | None = None,
+        said: Sequence[tuple[str, str, Sequence[str]]] = (),
     ) -> None:
         self.tree, self.lines, self._results = tree, lines, results
-        self.opened, self.shut, self.said = opened, shut, said or {}
+        self.opened, self.shut, self.said = opened, shut, said
         self.whole = lines == math.inf
         top = tree.lines if self.whole else folded(tree.lines, tree.names, lines)
         self.line = {x.number: x for one in top for x in one.every}
         self.of = {n: x.number for x in self.line.values() for n in x.numbers}
         used = {n for x in self.line.values() for n in self._needs(x)}
-        self.open_ = [n for n in self.line if n not in used]
-        for n in self.open_:  # it grows
+        self.proved = [n for n in self.line if n not in used]
+        order, there = [*self.proved], {*self.proved}
+        for n in order:  # it grows
             line = self.line[n]
-            more = [m for m in self._needs(line) if m not in self.open_]
-            if len(self.open_) + len(more) <= lines:
-                self.open_ += more
-            elif len(self.open_) < lines and (one := sequence(line)):
-                self.open_.append(one.number)
-                self.line[n] = replace(line, under=(one,))
-                self.line[one.number] = one
+            more = [m for m in self._needs(line) if m not in there]
+            if len(order) + len(more) > lines:
+                one = sequence(line) if len(order) < lines else None
+                if one is None:
+                    continue
+                self.line |= {n: replace(line, under=(one,)), one.number: one}
+                more = [one.number]
+            order += more
+            there |= {*more}
         self.line = {x.number: x for one in top for x in self._every(one.number)}
-        closed = [k for n in shut for x in self.line[self.of[n]].every for k in x.numbers]
-        told = [self.of[x.number] for x in tree.every if x.gap or x.number in self.said]
-        there = {*told, *(n for n in self.open_ if n not in closed)}
+        self.of |= {n: x.number for x in self.line.values() for n in x.numbers}
+        there -= {x.number for n in shut for x in self._every(self.of[n])}
+        there |= {*self.proved, *(self.of[n] for n, _, _ in self.said)}
+        there |= {self.of[x.number] for x in tree.every if x.gap}
         self.open_ = [n for n in self.line if n in there]
 
     def _every(self, number: str) -> Iterator[Line]:
@@ -155,7 +164,7 @@ class View(Shown):
     @property
     def all(self) -> View:
         """The proof with every line, and nothing put together."""
-        return self._with(lines=math.inf)
+        return self._with(lines=math.inf, shut=())
 
     @property
     def results(self) -> Iterable[str]:
@@ -187,7 +196,8 @@ class View(Shown):
         """The letters in the theorem and in the open lines, with what they mean."""
         if self.whole:
             return {**self.tree.letters}
-        return self.tree.meanings([self.tree.head, *(self.line[n].text for n in self.open_)])
+        told = (row for _, _, rows in self.said for row in rows)
+        return self.tree.meanings([self.tree.head, *(self.line[n].text for n in self.open_), *told])
 
     @cached_property
     def parts(self) -> list[list[tuple[str, str, str]]]:
@@ -267,7 +277,7 @@ class View(Shown):
                 by = row.by.replace(LINES, by_lines)
                 says, why = f"{by}: {row.why}" if row.why else by, list[str]()
                 if row.why and wide(says) > space:
-                    says, why = by, [*_wrapped(f"{by[3:].split(',')[0]}: ", row.why, room)]
+                    says, why = by, [*wrapped(f"{by[3:].split(',')[0]}: ", row.why, room)]
                     whys += why
                 if row is x.rows[-1] and not whole:
                     count = f"{len(behind):,} line{'s' * (len(behind) != 1)}"
@@ -279,7 +289,10 @@ class View(Shown):
                 else:
                     rows += [f"    {says}"] * bool(says)
                 rows += [f"    {r}" for r in why] * whole
-            rows += [f"{_indent(x)}  {told}" for told in self.said.get(x.number, ())]
+            for n, name, told in self.said:
+                if self.of[n] == x.number:
+                    front_ = f"{_indent(x)}  " + f"{name}: " * (name != x.number)
+                    rows += wrapped(front_, "\n".join(told), 2 * PAGE)
             inside = [blank + row for row in (*whys, *commands)] * (not whole)
             if behind:
                 laid = [text for _, text, _ in self._laid(behind, inner=True)]
@@ -309,7 +322,7 @@ def _broken(text: str, most: int) -> Iterator[str]:
     yield text
 
 
-def _wrapped(front: str, text: str, most: int = PAGE) -> Iterator[str]:
+def wrapped(front: str, text: str, most: int = PAGE) -> Iterator[str]:
     """The text behind `front`, in rows that are not wider than a page."""
     for row in text.split("\n"):
         for part in textwrap.wrap(row, most - wide(front)) or [""]:
@@ -319,13 +332,13 @@ def _wrapped(front: str, text: str, most: int = PAGE) -> Iterator[str]:
 
 def _meant(letters: Mapping[str, str]) -> str:
     """The rows that say what letters mean."""
-    return "\n".join(row for k, v in letters.items() for row in _wrapped(f"  {k} ≔ ", v))
+    return "\n".join(row for k, v in letters.items() for row in wrapped(f"  {k} ≔ ", v))
 
 
 def _paged(text: str) -> str:
     """The text in rows that are not wider than a page."""
     return "\n".join(
-        part for row in text.split("\n") for part in _wrapped(_blank(row), row.strip(), PAGE - 4)
+        part for row in text.split("\n") for part in wrapped(_blank(row), row.strip(), PAGE - 4)
     )
 
 
@@ -363,4 +376,4 @@ def _from(numbers: Sequence[str]) -> str:
     return f", line{'s' * (len(numbers) > 1 or '–' in text)} {text}"
 
 
-__all__ = ["Tree", "View", "has"]
+__all__ = ["Tree", "View", "has", "wrapped"]

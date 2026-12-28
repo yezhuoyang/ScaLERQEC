@@ -6,7 +6,8 @@ Nobody has to trust this file. Lean computes the same numbers again, and refuses
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+import re
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
@@ -490,6 +491,35 @@ class Experiment:
         for choice in product(*(range(len(row)) for row in rows)):
             yield choice, reduce(lambda v, x: v ^ x[0][x[1]], zip(rows, choice), 0)
 
+    def choice(self, names: Iterable[str]) -> tuple[int, ...]:
+        """The case with these errors, such as ``X(q[0])``, or ``X[0]`` if only one register goes into the program.
+
+        Raises:
+            ValueError: If one of them is no error of this noise, or if two of them are at the same place.
+        """
+        many, registers = self.errors.errors, [str(a) for a in self.tree.program.arguments]
+        known = {
+            self._error(row, i): (place, i + 1)
+            for place, row in enumerate(self._faults)
+            for i in range(many)
+        }
+        found = [0] * self.errors.count
+        for name in names:
+            short = re.fullmatch(r"([XYZ]+)(\[\d+\])", name) if len(registers) == 1 else None
+            whole = f"{short[1]}({registers[0]}{short[2]})" if short else name
+            if whole not in known:
+                there = [*known] if len(known) <= 9 else [*known][:9] + ["…"]
+                raise ValueError(f"{name} is no error of this noise. There are {', '.join(there)}")
+            place, i = known[whole]
+            if found[place]:
+                raise ValueError(f"only one error happens at the place of {name}")
+            found[place] = i
+        return tuple(found)
+
+    def flipped(self, choice: Sequence[int]) -> int:
+        """What the errors of a case flip together."""
+        return reduce(xor, (row[i - 1] for row, i in zip(self.errors.flips, choice) if i), 0)
+
     def names(self, choice: tuple[int, ...]) -> str:
         """The errors of a case, such as ``X(q[0])·X(q[2])``."""
         rows = zip(choice, self._faults, strict=True)
@@ -544,10 +574,10 @@ class Experiment:
                         same = f" = {operator}"
         return short("·", [f"{letter}({self.qubit(q)})" for q in qubits]) + same
 
-    def answered(self, decoder: object) -> list[int | None]:
-        """The answers of a decoder for all syndromes."""
+    def answered(self, decoder: object, of: Sequence[int] | None = None) -> list[int | None]:
+        """The answers of a decoder for these syndromes, or for all."""
         many = len(self.asked)
-        rows = np.arange(1 << many, dtype="<u8")
+        rows = np.arange(1 << many, dtype="<u8") if of is None else np.array(of, dtype="<u8")
         packed = rows.view(np.uint8).reshape(-1, 8)[:, : (many + 7) // 8]
         found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
         numbers = [int.from_bytes(bytes(row), "little") for row in found]
