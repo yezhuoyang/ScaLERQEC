@@ -25,23 +25,23 @@ def no_lean(monkeypatch):
 def short(p):
     """The proof on one screen."""
     u = 3 * p**2 * (1 - p) + p**3
-    fold(3, 5, 7)
-    say(6, "The decoder sees the same d for T and for T·A.")
-    example(6, T={X[0]})
+    fold(2, 3)
+    say(4, "The decoder sees the same d for T and for T·A.")
+    example(4, T={X[0]})
 
 
 SHORT = """\
   1  { q : Rep3, Z̄(q) = (−1)^x }
        q, d ← Wait(q) with errors T
-     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                        by H-flow, computed by the kernel
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }            by H-decoder, the proof of Majority
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = u                                   by H-promise, lines 1, 2 and 3   ▸ 1 line
-  6  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = u   by H-twins, lines 1, 3 and 5   ▸ why, 1 line
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }           by H-flow, computed by the kernel
+  4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }     by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1   ▸ 2 lines
        “The decoder sees the same d for T and for T·A.”
        example: T = X(q[0]): |T| = 1, d = (1, 0), L(T) = 1, c = 1, so E does not happen
                 T·A = X(q[1])·X(q[2]): |T·A| = 2, d = (1, 0), L(T·A) = 0, c = 1, so E happens
                 checked by running Majority, which is no proof
-  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                by Born's rule, line 7   ▸ 1 line"""
+  5  ℙ[ |T| > 1 ] = u                             by H-sum
+  6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³            by H-promise, lines 4 and 5
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }   by Born's rule, line 6"""
 
 
 def test_a_view_is_a_function():
@@ -56,7 +56,7 @@ def test_a_view_is_a_function():
     assert ("note", "“The decoder sees the same d for T and for T·A.”") in parts
     assert parts.count(("keyword", "by")) == 5  # and not "checked by"
     # and what is closed can be opened, as in any view
-    assert "3  ℙ[ |T| > 1 ] = u   by H-sum" in short.open(4).text
+    assert "2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) } " in short.open(4).text
     assert "“The decoder sees the same d" in short._repr_html_()
 
 
@@ -140,7 +140,7 @@ def test_the_marks_of_the_lines():
         f'@view(Three, of="{" ".join(f"{k}:{v}" for k, v in short.marks.items())}")',
         short.source.source.rstrip(),
     )
-    assert [*short.marks] == ["u", "3", "5", "7", "6"]
+    assert [*short.marks] == ["u", "2", "3", "4"]
     assert all(re.fullmatch("[0-9a-f]{6}", mark) for mark in short.marks.values())
 
 
@@ -149,9 +149,9 @@ MARKS = " ".join(f"{k}:{v}" for k, v in short.marks.items())
 
 def marked(p):
     u = 3 * p**2 * (1 - p) + p**3
-    fold(3, 5, 7)
-    say(6, "The decoder sees the same d for T and for T·A.")
-    example(6, T={X[0]})
+    fold(2, 3)
+    say(4, "The decoder sees the same d for T and for T·A.")
+    example(4, T={X[0]})
 
 
 def test_marks_that_fit_change_nothing():
@@ -164,8 +164,8 @@ def test_a_proof_that_says_something_else():
     """The lines that have changed are named, and nothing of the old view stands there."""
     weaker = theorem(THREE.replace("= 3·p² − 2·p³ }", "≤ 3·p² }"))
     found = view(weaker, of=MARKS)(marked)
-    assert found.gone == ["5", "7", "6"]
-    assert "⚠ the proof has changed: left out is what the view says about 5, 7 and 6" in found.text
+    assert found.gone == ["3", "4"]
+    assert "⚠ the proof has changed: left out is what the view says about 3 and 4" in found.text
     assert "“" not in found.text and "example" not in found.text
     assert "\n  view marked: u is not from the proof\n" in found.text
     # and nobody has checked the new proof yet
@@ -183,8 +183,8 @@ def test_a_proof_that_says_something_else():
 def test_letters_that_mean_something_else_change_the_mark():
     noisy = theorem(THREE.replace("{X : p}", "{Y : p}"))
     found = view(noisy, of=MARKS)(marked)
-    says = [{x.number: x.text for x in t.proof.tree.every}["3"] for t in (Three, noisy)]
-    assert says[0] == says[1] and "3" in found.gone  # T is another set of errors
+    says = [{x.number: x.text for x in t.proof.tree.every}["4"] for t in (Three, noisy)]
+    assert says[0] == says[1] and "4" in found.gone  # T is another set of errors
 
 
 # Other proofs
@@ -219,7 +219,7 @@ def test_the_twin_of_an_error():
 
     @view(Five)
     def twins():
-        example(8, T={X[0], X[1]})
+        example(6, T={X[0], X[1]})
         example(2, T={})
 
     text = " ".join(twins.text.split())
@@ -324,7 +324,7 @@ def a_promise():
 MISTAKES = {
     closes_the_theorem: "line ∴ says what is proved: it stays open",
     closes_what_is_open: "write the numbers of the lines, as in fold(3, 5)",
-    no_line: "there is no line 12: open are 1, 2, 3, 4, 5, 6, 7 and ∴",
+    no_line: "there is no line 12: open are 1, 2, 3, 4, 5, 6 and ∴",
     no_number: 'write the number of a line, such as 3 or "3a"',
     no_words: 'write the line and the words, as in say(6, "…")',
     a_new_name: "r is no name in this proof",
