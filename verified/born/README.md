@@ -1,14 +1,17 @@
-# The rate of a circuit and Born's rule (begun)
+# The rate of a circuit and Born's rule
 
 `src/scalerqec/certify/lean` defines the logical error rate of a circuit by carrying each fault through the gates as a Pauli frame.
-`verified/core` proves from Born's rule what a noisy circuit does. This folder is to join them: the rate is the probability that quantum
-mechanics gives.
+Here it is proved that this is the probability that quantum mechanics gives.
 
-| | |
+| File | |
 |---|---|
-| done | `Born.lean`: the frame rule of the rate, gate by gate, is the one of `verified/core` (`spread_exact`) |
-| done | `verified/core` builds with Lean 4.29.1 and with 4.33.1 from the same files. `Emit` and `Check` have not been tried with 4.33.1 |
-| tried | `gen.py 3 3` writes a surface code whose detectors `check` settles in the kernel. For distance 5 the kernel does not finish |
-| open | the sum over all faults, measurement results that belong to no operation, and a check that is fast enough for real circuits |
+| `Born.lean` | `Circuit.quantum`: the rate as a sum over all faults, with the probabilities of the results from the state vector. `Circuit.ler_eq_quantum`: it is `Circuit.ler`, if all runs without noise give the same detectors |
+| `Fixed.lean` | `Circuit.fixedOk`: one pass through the circuit that decides this condition in the kernel. `Circuit.born`: if it accepts a circuit, the rate is that of quantum mechanics |
 
-Lean checks it with `lake build`.
+The results are compared with those of any run without noise, as Stim does. The proofs use the three usual axioms (`propext`,
+`Classical.choice`, `Quot.sound`). `Circuit.quantum` and the state vectors of `verified/core/ScalerCore/CircuitQuantum.lean` are definitions
+that people have to read.
+
+Not proved: that the reader of Stim files gives the circuit in the file. It leaves out Pauli gates and signs.
+
+Lean checks all of this with `lake build`.

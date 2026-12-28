@@ -1,6 +1,6 @@
 name = "born"
 version = "0.1.0"
-defaultTargets = ["Born"]
+defaultTargets = ["Born", "Fixed"]
 
 [[lean_lib]]
 name = "Born"
@@ -16,3 +16,6 @@ srcDir = "../../src/scalerqec/certify/lean"
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"
+
+[[lean_lib]]
+name = "Fixed"
