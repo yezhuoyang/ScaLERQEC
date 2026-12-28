@@ -168,15 +168,14 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 
   1  { q : Rep3, Z̄(q) = (−1)^x }
        q, d ← Wait(q) with errors T
-     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                                        by H-flow, computed by the kernel
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }                            by H-decoder, the proof of Majority
-  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                                          by H-sum
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                                   by H-promise, lines 1, 2 and 3
-  5  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
-     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|                  by the kernel
-  6  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³   by H-twins, lines 1, 3 and 5: the smaller one of ℙ[T] and ℙ[T·A]
-  7  ℙ[E] = 3·p² − 2·p³                                                        by H-both, lines 4 and 6
-  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                                by Born's rule, line 7
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                         by H-flow, computed by the kernel
+  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }             by H-decoder, the proof of Majority
+  3  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
+     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|   by the kernel
+  4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                   by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1
+  5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                           by H-sum
+  6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³                          by H-promise, lines 4 and 5
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                 by Born's rule, line 6
 
   Wait       ○ proved   used: its lines, not its specification
   Flip       ○ proved   used: its places and rates
@@ -184,7 +183,45 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 ```
 
 - **Line 2 uses what the decoder promises**, not how it works. Every decoder with this promise has the same theorem.
-- **Line 6 holds for every decoder that reads d.** T and T·A look the same to the checks, so both get the same answer, and it fits only one of them.
+- **Line 4 says when E happens.** T and T·A look the same to the checks. If more than one qubit flips, T·A is what Majority promises to find, and L(T·A) is not L(T).
+
+<details><summary>No decoder that reads d has a lower rate</summary>
+
+This is another proof. It uses no promise of `Majority`: T and T·A look the same to the checks, so each decoder gives both the same answer, and it fits only one of them.
+
+```python
+print(Rep3Memory.proof.every_decoder)
+```
+
+```text
+theorem Rep3Memory (p : ℝ) (x : 𝔹)
+  ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }
+  ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
+  ✗ NOT PROVED: the proof is written down, but there is no Lean here to check it, and there is no record that it was checked
+
+  E ≔ Z̄(q) ≠ (−1)^(x ⊕ c)
+  T ≔ the errors that happen, out of X(q[0]), X(q[1]), X(q[2]), each with probability p, independent
+  |T| ≔ the number of errors in T
+  ∂T ≔ the bits of d that T flips
+  L(T) ≔ 1 if T changes the sign of Z̄(q), otherwise 0
+  g ≔ the graph of these errors: a vertex for each bit of d, an edge for each error that flips something
+
+  1  { q : Rep3, Z̄(q) = (−1)^x }
+       q, d ← Wait(q) with errors T
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                                        by H-flow, computed by the kernel
+  2  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
+     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|                  by the kernel
+  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                                          by H-sum
+  4  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³   by H-twins, lines 1, 2 and 3: the smaller one of ℙ[T] and ℙ[T·A]
+  5  for every decoder that reads d: ℙ[E] ≥ 3·p² − 2·p³                        by H-weaken, line 4
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }                                by Born's rule, line 5
+
+  Wait       ○ proved       used: its lines, not its specification
+  Flip       ○ proved       used: its places and rates
+  Majority   ✗ not proved   not used: total, ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+```
+
+</details>
 
 No line comes from a run of the decoder. A measurement is a cross-check beside the proof:
 
@@ -299,11 +336,11 @@ theorem FiveMemory (p : ℝ)
   3  ℙ[ |T| > 1 ] = 10·p²·(1 − p)³ + 10·p³·(1 − p)² + 5·p⁴·(1 − p) + p⁵                by H-sum
   4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 10·p²·(1 − p)³ + 10·p³·(1 − p)² + 5·p⁴·(1 − p) + p⁵         by H-promise, lines 1, 2 and 3
   5  ℙ[E] ≤ 10·p²                                                                      by H-weaken, line 4
-  6  ∀ T, |T| = 2: ∃ T', |T'| = 1, ∂T' = ∂T, L(T') ≠ L(T);
-     at most 6 such T have the same ∂T                                                 by the kernel
-  7  ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                                                     by H-sum
-  8  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³              by H-twins, lines 1, 6 and 7: for each ∂T, together at most ℙ[T']
-  ∴  { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }   by Born's rule, lines 5 and 8
+  6  ∀ T, |T| = 2: ∃ T', |T'| ≤ 1, ∂T' = ∂T, L(T') ≠ L(T)                              by the kernel
+  7  ∀ T, |T| = 2: { s = ∂T } Lookup { E }                                             by H-weaken, lines 1, 2 and 6
+  8  ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                                                     by H-sum
+  9  ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³                                              by H-promise, lines 7 and 8
+  ∴  { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }   by Born's rule, lines 5 and 9
 
   Wait         ○ proved   used: its lines, not its specification
   Depolarize   ○ proved   used: its places and rates
@@ -316,8 +353,8 @@ If the code, the circuit, the noise or the logical operation changes, the specif
 stay. This is how the theorem about five qubits was found:
 
 1. **Measure the rate.** For p = 0.1 the event happens with probability 0.0795.
-2. **Search** for the errors after which it happens, and for pairs of errors with the same ∂T that differ by X̄, Ȳ or Z̄: every decoder gives both the same answer, so it happens after at least one of them.
-   Here it happens after all 90 errors on two qubits. `print(FiveMemory.table)` counts them.
+2. **Search** for the errors after which it happens. `print(FiveMemory.table)` counts them: all 90 errors on two qubits are among them. Each looks to the checks like one error on one qubit, for which `Lookup` promises
+   its answer, and they differ by X̄, Ȳ or Z̄.
 3. **Write the specification** that this case needs: which block, which operators, which input, which p. The event with Z̄ alone is another number: it begins with (20/3)·p².
 4. **Derive it**, line by line, with the same rules. Steps 1 and 2 only show what to write. They are no part of the proof.
 5. **Compare both ends**, and refine where the bound is lost. For p = 0.1 they are 0.0729 and 0.1. All of the difference comes from errors on three or more qubits.

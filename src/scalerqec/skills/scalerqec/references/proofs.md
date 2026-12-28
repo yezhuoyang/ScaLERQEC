@@ -74,6 +74,7 @@ scalerqec lean
 * Many logical qubits: `all(Z̄[i](q) == 1 for i in range(12))` in `requires`, and `any(Z̄[i](q) != (-1) ** c[i] for i in range(12))` as the event. The text has `∀ i ∈ {0..11}, …` and `∃ i ∈ {0..11}, …`.
 * Noise on some of the qubits is `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. The decoder does not know it, and gets the graph for all qubits.
   A decoder for such a case says so in its condition: `T[2] == 0` in `requires` is "no error at the edge 2".
+* "Can another decoder do better?" `Rep3Memory.proof.every_decoder` proves the lower end alone, for every decoder that reads the same d. If it is ✓ or ○ and the theorem has `=`, none can.
 * `logical_error_rate(Rep3Memory, p=0.1)` counts the event in shots. This is a check beside the proof. So is a run of the decoder on every error: no part of a proof comes from it.
 
 ## Surface codes
@@ -97,8 +98,8 @@ print(rate.derivation())        # both ends, line by line
 If the code, the circuit, the noise or the logical operation changes, the specification and its proof are made again for this case, even if the decoder stays the same. Only the rules stay. This is how the theorem about five qubits was found:
 
 1. **Measure the rate.** For p = 0.1 the event happens with probability 0.0795.
-2. **Search** for the errors after which it happens, and for pairs of errors with the same ∂T that differ by X̄, Ȳ or Z̄: every decoder gives both the same answer, so it happens after at least one of them.
-   Here it happens after all 90 errors on two qubits. `print(FiveMemory.table)` counts them.
+2. **Search** for the errors after which it happens. `print(FiveMemory.table)` counts them: all 90 errors on two qubits are among them. Each looks to the checks like one error on one qubit, for which `Lookup` promises
+   its answer, and they differ by X̄, Ȳ or Z̄.
 3. **Write the specification** that this case needs: which block, which operators, which input, which p. The event with Z̄ alone is another number: it begins with (20/3)·p².
 4. **Derive it**, line by line, with the same rules. Steps 1 and 2 only show what to write. They are no part of the proof.
 5. **Compare both ends**, and refine where the bound is lost. For p = 0.1 they are 0.0729 and 0.1. All of the difference comes from errors on three or more qubits.

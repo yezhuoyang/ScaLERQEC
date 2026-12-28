@@ -41,11 +41,8 @@ SIZE = 1 << 32
 ANSWER = 15
 """The variable with the answer at the end. The compiler puts it into the register ``x24``."""
 VARIABLES = 23
-_HIGH, _LOW, _BOUND = (
-    20,
-    21,
-    22,
-)  # variables of `sandbox`: the turns that are left in two words, and the size of the memory
+# variables of `sandbox`: the turns that are left in two words, and the size of the memory
+_HIGH, _LOW, _BOUND = 20, 21, 22
 
 # operations by their names in Lean: the symbol, `funct3` and `funct7`
 OPERATIONS = {

@@ -123,22 +123,47 @@ class Cases:
 
 
 class TheoremProof(Proved):
-    """The derivation of a theorem."""
+    """The derivation of a theorem.
 
-    def __init__(self, of: Theorem) -> None:
-        self.of = of
+    Attributes:
+        of: The theorem.
+        every: Whether it uses no promise of the decoder for the lower end.
+    """
+
+    def __init__(self, of: Theorem, every: bool = False) -> None:
+        self.of, self.every = of, every
 
     @cached_property
     def _found(self) -> Derivation | str:
         """The derivation, or why there is none."""
         try:
-            found = derivation(self.of.experiment, self.of.built)
+            found = derivation(self.of.experiment, self.of.built, self.every)
             self._text = lean(found)
             return found
         except (NoRule, Unproved) as error:
             return str(error)
 
     _text = ""
+
+    @cached_property
+    def every_decoder(self) -> TheoremProof:
+        """A proof of the lower end alone, with the line ``for every decoder that reads d: ℙ[E] ≥ …``: it uses no promise of this decoder. If the
+        theorem has ``=``, no decoder that reads d has a lower rate.
+
+        Raises:
+            ValueError: If the theorem has no lower end.
+        """
+        tree = self.of.tree
+        if (low := tree.value or tree.low) is None:
+            raise ValueError(f"{tree.name} has no lower end, such as ℙ[ … ] ≥ …")
+        of = Theorem(
+            replace(tree, value=None, low=low, high=None),
+            self.of.programs,
+            self.of.noise,
+            self.of.decoder,
+        )
+        of.__dict__["proof"] = found = TheoremProof(of, every=True)
+        return found
 
     @cached_property
     def refuted(self) -> str:
@@ -387,17 +412,15 @@ class Theorem(Shown):
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
         found = self.proof._found
-        own = found.own if isinstance(found, Derivation) else ()
-        promises = self.decoder.promises
-        uses = [p for p in promises if p == self.decoder.certain or p.name in own]
+        own, promises = found.own if isinstance(found, Derivation) else (), self.decoder.promises
+        certain = None if self.proof.every else self.decoder.certain
+        uses = [p for p in promises if p == certain or p.name in own]
         rest = [p for p in promises if p not in uses]
-        what = f"used: {' and '.join(map(self.decoder.said, uses))}" if uses else ""
-        if rest:
-            what += f"; not used: {', '.join(map(self.decoder.said, rest))}"
-        if self.weighs:
-            what += f"; {self.weighs}"
-            if "lightest" in own and self.decoder.matched:
-                what += " and the same for every edge, so a lightest set has the fewest errors"
+        said = [f"used: {' and '.join(map(self.decoder.said, uses))}"] * bool(uses)
+        said += [f"not used: {', '.join(map(self.decoder.said, rest))}"] * bool(rest)
+        what = "; ".join([*said, *filter(None, [self.weighs])])
+        if self.weighs and "lightest" in own and self.decoder.matched:
+            what += " and the same for every edge, so a lightest set has the fewest errors"
         parts = (
             *(
                 (x.title, x.proof, "used: its lines, not its specification")

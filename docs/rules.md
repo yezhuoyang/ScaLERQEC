@@ -3,9 +3,9 @@
 Each line of a proof names the rule that it follows by, and the lines that the rule uses:
 
 ```text
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }               by H-decoder, the proof of Majority
-  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                      by H-promise, lines 1, 2 and 3
+  4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                     by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1
+  5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
+  6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³                            by H-promise, lines 4 and 5
 ```
 
 `print(hoare.TABLE["H-promise"])`, after `from scalerqec.language import hoare`, shows a rule with all that it needs.
@@ -21,7 +21,7 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | H-sum | `ℙ[φ] = the sum of ℙ[T] over all T with φ` | φ is about the errors only, such as \|T\| > 1. | **basic** |
 | H-promise | `ℙ[E] ≤ v` | After errors with φ the promise of the decoder says whether E happens. If it does not, E needs other errors. If it does, then ℙ[E] ≥ ℙ[φ]. | H-sum, H-minus, H-groups |
 | H-twins | `ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs` | The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder. | H-groups, with two errors in a family |
-| H-weaken | `ℙ[E] ≤ v`, from `ℙ[F] ≤ u` | F happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
+| H-weaken | `ℙ[E] ≤ v`, from `ℙ[A] ≤ u` | A happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
 | H-both | `ℙ[E] = v` | The upper and the lower end are the same number. | what `=` means |
 | H-union | `ℙ[A ∨ B] ≤ a + b` | Two events together are at most as likely as the sum. | H-sum, H-minus |
 | H-minus | `ℙ[A ∧ B] ≤ a − b` | What A has without B is missing in A ∧ B. | **basic** |

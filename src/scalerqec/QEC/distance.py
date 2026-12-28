@@ -229,7 +229,7 @@ def _light_logical_error(faults: list[Fault], size: int) -> list[Fault] | None:
             lines.append(f"error(0.003) {' '.join(seen)} L{j}")
         start = random.integers(0, len(faults), min(256, max(8, 500_000 // len(faults))))
         shots = np.zeros((len(start), last + 1), bool)
-        for shot, j in zip(shots, start):
+        for shot, j in zip(shots, start.tolist()):
             shot[list(faults[j][0])] = True
             shot[last] = not odd[j]
         dem = stim.DetectorErrorModel("\n".join(lines))

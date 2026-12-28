@@ -259,12 +259,24 @@ class ListedDerivation(Derivation):
         ]
 
 
-def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
+def derivation(of: Experiment, decoder: WrittenProgram, every: bool = False) -> Derivation:
     """A derivation of the theorem, with the rules for what this decoder promises.
+
+    Args:
+        of: The theorem.
+        decoder: The decoder for the graph of its errors.
+        every: Whether the lower end has to be one for every decoder that reads the same bits.
 
     Raises:
         NoRule: If there is none.
     """
+    if every:
+        try:
+            return Derivation(of, decoder, every=True)
+        except NoRule:
+            if not finds(decoder):
+                raise
+            return FewestDerivation(of, decoder)  # its lower end is one for every decoder
     if not finds(decoder):
         weights = sorted({w for _, _, w in decoder.graph.edges})
         if decoder.written.matched and len(weights) > 1:

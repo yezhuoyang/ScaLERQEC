@@ -16,8 +16,10 @@
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
 - **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
   and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
+- **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
+- **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
-- **Both ends for small codes with `fewest()`**, and with `blossom()` if every error has the same probability, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped
+- **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped
   results `blossom()` has `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
 - **The exact rate with flipped results**: two rounds of three qubits have `ℙ[E] = 3u² − 2u³` with `u = 2p(1 − p)`, for `fewest()`, in six lines. It promises which one of several smallest sets it returns: `first`.
   `let u ≔ 2·p·(1 − p)` gives a number a name, in Python `u = 2 * p * (1 - p)`. [Several rounds](docs/claims_reference.md#theorems)

@@ -78,7 +78,7 @@ if two or three of the three qubits have an odd number of flips, and u is the pr
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * u**2 - 2 * u**3)
 ```
 
-`Blossom = decoders.blossom()`, minimum-weight matching, does not promise which one. If every error has the same probability, the lightest errors are the fewest, so it has the same rate in the first case, and two ends
+`Blossom = decoders.blossom()`, minimum-weight matching, does not promise which one. If all errors weigh the same, the lightest errors are the fewest, so it has the same rate in the first case, and two ends
 in the second: 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³.
 `Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
 
@@ -99,6 +99,9 @@ The lower ends hold for every decoder that reads d, the changes of 36 checks. A 
 |---|---|
 | reads 36 checks | 1322.7·p³ (proved, 3968/3) |
 | reads all 72 checks | 192·p³ (counted by a search, not proved) |
+
+**Every decoder.** A theorem is about its own decoder, and both ends can use what it promises. `Rep3Memory.proof.every_decoder` is another proof, of the lower end alone. It uses no promise:
+`for every decoder that reads d: ℙ[E] ≥ …`. No decoder that reads d gets below this end.
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.

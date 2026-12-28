@@ -70,7 +70,7 @@ namespace LogicalQ
 #audit Noise.unreported_iff Noise.Does.loud_right
 #audit Noise.Model.equal_right Noise.Model.unequal_right Noise.Model.loose_right
 #audit Noise.Derives.sound Noise.Derives.complete Experiment.holds
-#audit H_flow H_decoder H_more H_just H_promise H_opposite H_twins H_groups H_twins_groups H_above H_below H_every H_both
+#audit H_flow H_decoder H_more H_just H_promise H_opposite H_twins H_groups H_twins_groups H_lighter H_weaken_opposite H_weaken_lighter H_weaken_others Fact.Holds.decided Fact.Holds.decided_on H_promise_happens H_promise_decided H_above H_below H_every H_both
 #audit H_flow_fewest H_decoder_fewest H_search H_decoder_answers H_ties H_union_ties H_fewest H_many H_promise_rest H_union H_halves
 #audit H_twins_alike H_groups_alike H_ties_outside H_union_others H_union_first
 #audit H_for H_decoder_least H_decoder_some H_one H_rounds H_groups_search H_tie H_first H_two H_either H_many_places H_upper H_alone H_lower Found.checked_rounds

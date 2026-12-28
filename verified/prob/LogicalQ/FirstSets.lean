@@ -10,7 +10,6 @@ few places the kernel looks at all sets of errors.
 * `firstsFit`: for each syndrome, the first smallest set stands in the text.
 * `Answer.first`: what the decoder answers.
 * `prob_count`: how likely an event about the errors is, if the kernel has counted its sets.
-* `Derives.decided`: the exact rate, if the errors decide whether the event happens.
 -/
 namespace LogicalQ.Noise
 open DecoderProof (Graph flips)
@@ -179,15 +178,4 @@ theorem prob_count {V : List ℕ} {u : ℝ} {A : Happened → Prop} {g : ℕ →
     simp only [beq_self_eq_true, Bool.true_and, is x (Finset.mem_range.1 hx)]
   rw [Finset.sum_congr rfl each, Finset.sum_comm]
   exact congrArg List.sum (List.map_congr_left fun k _ => sum_ite_count _ _ _)
-
-section
-variable {W : Sources} {D : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {B : Run → Prop} {A : Happened → Prop} {q : ℝ}
-
-/-- **H-promise** in both directions, for an event that the errors decide: with `A` it happens, and without `A` it does not. -/
-theorem Derives.decided (triple : ∀ T, Possible W T → Answer D C words T fun c => B ⟨T, some c⟩ ↔ A T) (h : ℙ W A = q) : Derives W D C words B .eq q := by
-  rw [← h]
-  refine .both ?_ ?_
-  · exact .promise (A := fun T => ¬ A T) (fun T hT no => (triple T hT).weaken fun _ e b => no (e.1 b)) (.upper (by simp) (fun _ h => not_not.1 h) (.sum A) le_rfl)
-  · exact .differ (A := A) (fun T hT a => (triple T hT).weaken fun _ e => e.2 a) (.lower (by simp) (fun _ => id) (.sum A) le_rfl)
-end
 end LogicalQ.Noise

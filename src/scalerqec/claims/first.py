@@ -306,16 +306,16 @@ class FirstDerivation(Derivation):
         exact = self.lines[line - 1].fact.startswith("(.exact")
         return f"line{line}.2.2" if exact else super().used(line)
 
-    def _exactly(self, wanted: Expression) -> int:
+    def _decided(self, value: Expression) -> int:
         line, of = self.exact
-        if any(plus(self.poly(wanted), self.poly(of), -1)):
-            raise NoRule(f"the rules give ℙ[E] = {of}, and this is not {wanted}")
-        if of == wanted:
+        if any(plus(self.poly(value), self.poly(of), -1)):
+            raise NoRule(f"the rules give ℙ[E] = {of}, and this is not {value}")
+        if of == value:
             return line
         return self.add(
-            self.whole.format(f"(.bound false .eq {self.rate(wanted)})"),
-            f"ℙ[E] = {wanted}",
-            f"H_same {self._same(of, wanted, short=False)} line{line}",
+            self.whole.format(f"(.bound false .eq {self.rate(value)})"),
+            f"ℙ[E] = {value}",
+            f"H_same {self._same(of, value, short=False)} line{line}",
         )
 
     def _end(self, wanted: Expression, sign: int) -> int:

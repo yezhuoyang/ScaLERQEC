@@ -308,7 +308,7 @@ def matched(rate, front=(), bits="d"):
 
 
 def test_matching_has_the_exact_rate():
-    """If all errors have the same probability, the lightest set of errors is one with the fewest."""
+    """If all errors weigh the same, the lightest set of errors is one with the fewest."""
     of = matched(RATE)
     lines = lines_of(of)
     assert [x.rule for x in read_back(of.proof.lean).lines] == [

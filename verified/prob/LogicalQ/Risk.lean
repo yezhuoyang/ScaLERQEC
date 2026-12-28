@@ -512,6 +512,14 @@ theorem Derives.differ {A : Happened → Prop} {B : Run → Prop} {q : ℝ} (tri
     (h : Derives W D C words (fun r => A r.errors) .ge q) : Derives W D C words B .ge q :=
   Rules.smaller (fun _ => And.right) (Rules.minus (s := .least) h (.sure triple)) (sub_zero q).ge
 
+/-- **H-promise** in both directions: if `B` happens exactly for the errors in `A`, both have the same probability. -/
+theorem Derives.decided {A : Happened → Prop} {B : Run → Prop} {q : ℝ} (triple : ∀ T, Possible W T → Answer D C words T fun c => B ⟨T, some c⟩ ↔ A T)
+    (h : ℙ W A = q) : Derives W D C words B .eq q := by
+  rw [← h]
+  refine .both ?_ ?_
+  · exact .promise (A := fun T => ¬ A T) (fun T hT no => (triple T hT).weaken fun _ e b => no (e.1 b)) (.upper (by simp) (fun _ h => not_not.1 h) (.sum A) le_rfl)
+  · exact .differ (A := A) (fun T hT a => (triple T hT).weaken fun _ e => e.2 a) (.lower (by simp) (fun _ => id) (.sum A) le_rfl)
+
 /-- **H-groups** -/
 theorem Derives.group {B : Run → Prop} (l : List (ℝ × ℕ × List Happened)) (pos : ∀ y ∈ l, 0 ≤ y.1)
     (alike : ∀ y ∈ l, (∀ T ∈ y.2.2, ∀ S ∈ y.2.2, S.syndrome D = T.syndrome D) ∧
