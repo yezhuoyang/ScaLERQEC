@@ -223,7 +223,7 @@ theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge (
 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
 
-The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record.
+The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record. For d = 7 its lower end comes out about 0.6 % smaller than the recorded one, because the record was made with a finer search.
 
 ## Cross-check by measurement
 
