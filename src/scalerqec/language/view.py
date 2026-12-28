@@ -3,8 +3,8 @@
 A `Tree` has all lines of a proof. A `View` shows some of them, and never changes what they say. :mod:`scalerqec.language.lines` puts lines
 together that say one thing. If there are still more than 12, those nearest to the theorem are open, and the others are counted.
 
-``view.open(4)`` shows what is behind the ``▸`` of line 4, and ``view.all`` every line. What nobody may overlook is
-always shown: the theorem with all its conditions, its status, and each line that is not proved.
+``view.open(4)`` shows what is behind the ``▸`` of line 4, and ``view.all`` every line. In a notebook a click does the same. What nobody
+may overlook is always shown: the theorem with all its conditions, its status, and each line that is not proved.
 """
 
 from __future__ import annotations
@@ -12,15 +12,20 @@ from __future__ import annotations
 import math
 import re
 import textwrap
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Any
 
 from .lines import LINES, PAGE, WIDE, Line, folded, sequence, wide
-from .shown import Shown, listed, pieces
+from .shown import Shown, derived, listed, page, spans
 
-Colors = Callable[[str], Iterable[tuple[str, str]]]
+_OPENS = (
+    ".lq summary{list-style:none;cursor:pointer}.lq summary::-webkit-details-marker{display:none}"
+    ".lq .go{color:var(--rule)}.lq summary:hover .go{text-decoration:underline}"
+    ".lq .go i{display:inline-block;font-style:normal}.lq details[open]>summary i{transform:rotate(90deg)}"
+)
+"""For a page: the ▸ of a line that can be opened turns, without a script."""
 
 
 @dataclass(frozen=True)
@@ -72,7 +77,7 @@ class View(Shown):
     Args:
         tree: All its lines.
         lines: So many lines are open at most. For ``math.inf`` all are, and nothing is put together.
-        colors: What gives its text colors.
+        results: The names of results of measurements in it, for the colors.
         opened: The numbers of the lines of which also what is behind them is shown.
         shut: The numbers of lines that are closed by hand.
         said: What people say about a line, by its number. It is open, and these rows stand below it.
@@ -82,13 +87,13 @@ class View(Shown):
         self,
         tree: Tree,
         lines: float = 12,
-        colors: Colors = pieces,
+        results: Iterable[str] = (),
         *,
         opened: tuple[str, ...] = (),
         shut: tuple[str, ...] = (),
         said: Mapping[str, tuple[str, ...]] | None = None,
     ) -> None:
-        self.tree, self.lines, self.colors = tree, lines, colors
+        self.tree, self.lines, self._results = tree, lines, results
         self.opened, self.shut, self.said = opened, shut, said or {}
         self.whole = lines == math.inf
         top = tree.lines if self.whole else folded(tree.lines, tree.names, lines)
@@ -152,9 +157,14 @@ class View(Shown):
         """The proof with every line, and nothing put together."""
         return self._with(lines=math.inf)
 
+    @property
+    def results(self) -> Iterable[str]:
+        """The names of results of measurements in it."""
+        return self._results
+
     def _with(self, **more: Any) -> View:
         given: dict[str, Any] = {
-            k: getattr(self, k) for k in ("tree", "lines", "colors", "opened", "shut", "said")
+            k: getattr(self, k) for k in ("tree", "lines", "results", "opened", "shut", "said")
         }
         return View(**(given | more))
 
@@ -211,7 +221,22 @@ class View(Shown):
         return "\n\n".join("\n".join(rows(*row) for row in part) for part in self.parts)
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
-        yield from self.colors(text)
+        return derived(text, self.results)
+
+    def _repr_html_(self) -> str:
+        """The same for a page. A click on a line with ``▸`` opens it."""
+
+        def row(name: str, text: str, inside: str) -> str:
+            shown, behind = (spans(self._pieces(x)) for x in (text, inside))
+            if not inside:
+                return f"<div>{shown}</div>"
+            before, _, after = shown.rpartition("▸")
+            shown = f'{before}<span class="go"><i>▸</i>{after}</span>'
+            is_open = " open" * (name in self.opened)
+            return f"<details{is_open}><summary>{shown}</summary>{behind}</details>"
+
+        parts = ("".join(row(*x) for x in part) for part in self.parts)
+        return page(f'<style>{_OPENS}</style><div class="view">{"<br>".join(parts)}</div>')
 
     def _laid(self, shown: Sequence[Line], inner: bool = False) -> Iterator[tuple[str, str, str]]:
         """The lines, each with its rule beside it, or below if this is too wide, and with what is behind its ``▸``.

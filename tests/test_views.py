@@ -3,6 +3,7 @@
 `taken_apart` sees nothing but the print, and has to find each line of the proof in it, letter by letter.
 """
 
+import html
 import math
 import re
 from collections import Counter
@@ -268,6 +269,9 @@ def test_a_row_that_is_too_long_is_not_put_together():
     # each row is still not wider than a page, and nothing is cut
     assert max(map(wide, view.text.split("\n"))) <= 118
     assert " ".join(view.text.split()).count(event) == 3
+    assert (
+        "x" * 300 in View(Tree("T", (Line("1", (Row("x" * 300),)),))).text
+    )  # there is no place to break
     many = [Line(str(i), (Row(f"{event}, d[{i}] = 0", "by H-flow"),)) for i in range(1, 20)]
     assert len(View(Tree("theorem T", tuple(many))).open_) == 19
 
@@ -373,6 +377,30 @@ def test_a_second_derivation_is_not_lost(monkeypatch):
     assert isinstance(proof, DecoderProof)
     text = proof.view().open("derivation 2").text
     assert text.count("{ s = ∂T ∧ 2·|T| < g.edges ∧ G(g) } Majority { c = L(T) }") == 3
+
+
+# In a notebook
+
+
+def without_tags(page):
+    """What a person sees if every line is open."""
+    inside = page.partition('<div class="view">')[2]
+    text = re.sub("<br>|</div>|</summary>|</details>", "\n", inside)
+    return html.unescape(re.sub("<[^>]+>", "", text))
+
+
+@pytest.mark.parametrize("which", [*LONG, "three qubits", "union-find", "both ends"])
+def test_a_page_has_the_same_text_and_opens_without_a_script(which):
+    view = PROOFS[which]().view()
+    page = view._repr_html_()
+    there = [name for part in view.parts for name, _, inside in part if inside]
+    text = view.open(*there).text.replace("▾", "▸")
+    assert [x for x in without_tags(page).split("\n") if x.strip()] == [
+        x for x in text.split("\n") if x.strip()
+    ]
+    assert page.count("<details><summary>") == len(there) == page.count('class="go"') > 0
+    assert "<script" not in page and " on" + "click" not in page
+    assert view.open(there[0])._repr_html_().count("<details open>") == 1
 
 
 # Both ends of an error rate

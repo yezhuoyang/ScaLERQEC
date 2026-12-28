@@ -91,7 +91,7 @@ def triple(
     number: str, parts: tuple[str, str, str], by: str, under: tuple[Line, ...], front: str = ""
 ) -> Line:
     """``{ before } command { after }`` in one row, or in three. `front` is a row before it."""
-    before, command, after = f"{{ {parts[0]} }}", parts[1] or "⟹", f"{{ {parts[2]} }}"
+    before, command, after = f"{{ {parts[0]} }}", parts[1] or "⇒", f"{{ {parts[2]} }}"
     one = f"{before} {command} {after}"
     rows = [one] if len(one) + 2 * number.count(".") <= WIDE else [before, f"  {command}", after]
     first = map(Row, [*[front] * bool(front), *rows[:-1]])
