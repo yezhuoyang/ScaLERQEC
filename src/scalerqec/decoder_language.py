@@ -169,6 +169,7 @@ if TYPE_CHECKING:
 
 _TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
+_BLOSSOM = Path(__file__).with_name("written") / "blossom.decoder"
 
 
 # ---------------------------------------------------------------- from the tree to names and DecoderIR
@@ -872,6 +873,18 @@ def _fits(a: Size, b: Size) -> bool:
 # ---------------------------------------------------------------- decoders
 
 
+def matching_turns(g: Graph) -> int:
+    """How many turns the loops of :func:`blossom` take together at most, for 64 detectors that fired. This is proved in Lean:
+    ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
+    """
+    k = 64
+    lap = k * (k + 1) + 5 * k + 1
+    beat = 2 * k * (k + 1) + k + 1 + lap
+    reach = k * beat + k * (k + 1) + 1
+    sweep = g.detectors + 1 + (g.detectors + 2) * (len(g.edges) + 1) + k
+    return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k * (k * reach + 1) + k
+
+
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -1005,7 +1018,7 @@ class WrittenDecoder(Specified):
     @property
     def logic(self) -> str:
         """Whether something was proved about the answers."""
-        if self.right is not None or self.half is not None:
+        if self.right is not None or self.half is not None or self.matched:
             return LOGIC
         if self.derivation is not None:
             return (
@@ -1022,6 +1035,7 @@ class WrittenDecoder(Specified):
             or (promise.name == "explains" and self.derivation is not None)
             or promise == self.half
             or (promise == self.certain and self.right is not None)
+            or (promise.name in ("explains", "lightest") and self.matched)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
 
@@ -1031,10 +1045,21 @@ class WrittenDecoder(Specified):
         program with the same promises. For this program there is a proof in Lean that was written by hand.
         """
         theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
-        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
-        if not (same and self.pairs) or not {*theirs.promises} <= {*self.tree.promises}:
+        if not self._same(theirs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
+
+    @cached_property
+    def matched(self) -> bool:
+        """Whether this is the program of :func:`blossom`. For this program there is a proof in Lean that was written by hand:
+        each answer belongs to a lightest set of errors with this syndrome.
+        """
+        return self._same(t.tree(_BLOSSOM.read_text(encoding="utf-8")))
+
+    def _same(self, theirs: t.Program) -> bool:
+        """Whether this is the same program, for the same graphs."""
+        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
+        return same and self.pairs
 
     @property
     def rules(self) -> tuple[Rule, ...]:
@@ -1052,6 +1077,12 @@ class WrittenDecoder(Specified):
                 rule("Grown", "right"),
                 rule("UnionFind", "right"),
                 rule("UnionFind", "corrects"),
+            ]
+        if self.matched:
+            found += [
+                rule("BlossomAnswer", "right"),
+                rule("Blossom", "lightest"),
+                rule("Blossom", "answered"),
             ]
         return tuple(found)
 

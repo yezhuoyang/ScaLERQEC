@@ -7,9 +7,18 @@ from pathlib import Path
 import numpy as np
 import pymatching
 import pytest
-import scalerqec.decoder_language as language
 import stim
-from scalerqec.decoder_language import Graph, WrittenDecoder, WrittenProgram, decoder
+
+import scalerqec.decoder_language as language
+from scalerqec.decoder_language import (
+    Graph,
+    WrittenDecoder,
+    WrittenProgram,
+    decoder,
+    matching_turns,
+)
+from scalerqec.decoder_lean import CircuitProof
+from scalerqec.specified import EVERY_GRAPH
 
 TEXT = Path(language.__file__).with_name("written") / "blossom.decoder"
 SUM = ("out ← out ⊕ flips[(64·i) + j]", "out ← out + cost[(64·i) + j] + (0·flips[(64·i) + j])")
@@ -112,3 +121,36 @@ def test_more_than_63_fired_detectors_have_no_answer():
     g = Graph(66, 1, [((d,), 1, 1) for d in range(66)])
     shots = np.array([[d < k for d in range(66)] for k in (62, 63, 64, 65)], np.uint8)
     assert answers(g, shots) == [0, 1, 0, None]
+
+
+def test_it_is_the_program_with_the_proof():
+    d = matching()
+    assert d.matched
+    assert {str(d.way(p)) for p in d.promises} == {EVERY_GRAPH}
+    text = str(d.lean)
+    for name in ("gives_lightest", "gives_answer", "corrects_half"):
+        assert f"theorem {name} " in text and f"#print axioms {name}" in text
+    changed = TEXT.read_text(encoding="utf-8").replace("least < 0xffffffff", "least < 0xfffffffe")
+    other = decoder(changed).compile(unproved=True)
+    assert not other.matched
+    assert "gives_lightest" not in str(other.lean)
+
+
+def test_one_circuit_has_enough_turns():
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=1, before_round_data_depolarization=0.01
+    )
+    built = matching()(circuit.detector_error_model(decompose_errors=True))
+    claims = CircuitProof(built).claims
+    assert {"program_lightest", "program_answers", "program_corrects_half"} <= {*claims}
+    assert matching_turns(built.graph) <= matching().turns(built.graph)
+    # the arrays are not written out
+    assert len(str(CircuitProof(built).lean)) < 150_000
+
+
+def test_a_large_graph_has_no_promise_of_an_answer():
+    n = 5000
+    g = Graph(n, 1, [((d, d + 1), 0, 1) for d in range(n - 1)])
+    claims = CircuitProof(WrittenProgram(matching(), g)).claims
+    assert "program_lightest" in claims
+    assert "program_answers" not in claims

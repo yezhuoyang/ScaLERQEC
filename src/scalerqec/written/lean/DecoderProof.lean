@@ -53,6 +53,22 @@ import DecoderProof.UnionFindLoops
 import DecoderProof.UnionFindGrow
 import DecoderProof.UnionFindPeel
 import DecoderProof.UnionFind
+-- minimum-weight matching as one program: matchings without trees, sums of paths, the loops, and what the compiled program gives
+import DecoderProof.Answered
+import DecoderProof.Rows
+import DecoderProof.RowsWeigh
+import DecoderProof.RowsRise
+import DecoderProof.RowsStages
+import DecoderProof.Ways
+import DecoderProof.Pairing
+import DecoderProof.Loosely
+import DecoderProof.BlossomText
+import DecoderProof.BlossomLoops
+import DecoderProof.BlossomSearch
+import DecoderProof.BlossomStages
+import DecoderProof.BlossomPaths
+import DecoderProof.BlossomAnswer
+import DecoderProof.Blossom
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors
