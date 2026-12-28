@@ -15,6 +15,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
+import circuits  # noqa: E402
 import compare  # noqa: E402
 import items  # noqa: E402
 import papers  # noqa: E402
@@ -81,6 +82,8 @@ NEVER = [{"d": 3, "p": 0.001, "value": 0.0, "failures": 0, "shots": 1000}]
 def folder(tmp_path, monkeypatch):
     for module in (compare, run):
         monkeypatch.setattr(module, "HERE", tmp_path)
+    # without its memory: the papers of these tests are not those of the others
+    monkeypatch.setattr(circuits, "_papers", circuits._papers.__wrapped__)
     for name in ("published", "results"):
         (tmp_path / name).mkdir()
     return tmp_path
