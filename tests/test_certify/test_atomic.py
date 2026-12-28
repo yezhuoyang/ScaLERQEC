@@ -453,6 +453,14 @@ CASES: dict[str, Case] = {
         "run.quantum",
         {"bad.stim": changed("circuit.stim", lambda text: text + "\nH 0\nM 0\nDETECTOR rec[-1]\n")},
     ),
+    "show_source": Case(
+        "exact",
+        ["LerProof.LoadQuantum"],
+        ['circuit_quantum run "circuit.stim"'],
+        'show_source run "source.txt"',
+        'show_source nothing "source.txt"',
+        None,
+    ),
     # the exact route
     "exact_circuit": Case(
         "exact",
