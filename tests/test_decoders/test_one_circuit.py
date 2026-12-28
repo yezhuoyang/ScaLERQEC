@@ -13,7 +13,7 @@ from scalerqec.decoder_lean import CircuitProof
 from scalerqec.promised import PromiseBroken
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface, tried
+from tests.test_decoders.small import about, surface, tried
 
 NEAREST = """decoder Nearest (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·(g.edges + 9)², corrects(1) ≔ {
   out ← 0 ; best ← 0xffffffff ;                 -- the lightest edge that explains all, or two
@@ -50,7 +50,10 @@ def test_what_is_stated(without):
     assert proof.lean.count("#print axioms") == proof.theorems == len(proof.claims)
     assert proof.status.startswith("✗ NOT PROVED: the proof is written down, but there is no Lean")
     text = proof.text
-    assert "is right for all 24 sets of at most 1 of the 23 edges of this circuit" in text
+    assert (
+        f"Nearest ⊨ {about('|T| ≤ 1')}, for all 24 such sets of the 23 edges of this circuit"
+        in text
+    )
     assert "this is no proof about the program" in text and "Not proved" not in text
     assert proof.most is None
     assert "stops after at most" in text and "every graph and every syndrome" in text
@@ -84,10 +87,12 @@ def test_bp_osd(library, monkeypatch, tmp_path):
 
 def test_a_broken_promise(without):
     two = tried(NEAREST.replace("corrects(1)", "corrects(2)"))
-    with pytest.raises(PromiseBroken, match=r"promises corrects\(2\), but it .* detectors {D\d"):
+    with pytest.raises(
+        PromiseBroken, match=r"promises ∀ T, \|T\| ≤ 2: .* detectors {D\d.* it returns c = "
+    ):
         _ = two(model()).proof.claims
     silent = tried(NEAREST.replace("return out", "require out = 0 ; return out"))
-    with pytest.raises(PromiseBroken, match="has no answer"):
+    with pytest.raises(PromiseBroken, match="it returns c = ⊥, and"):
         _ = silent(model()).proof.claims
 
 
@@ -96,7 +101,7 @@ def test_what_is_only_computed(without):
     proof = CircuitProof(tried(NEAREST)(model()), kernel_steps=100)
     assert "program_tried" not in proof.claims
     (note,) = proof.notes
-    assert note.startswith("corrects(1) is tested, not proved") and note in proof.text
+    assert note.startswith(f"{about('|T| ≤ 1')} is tested, not proved") and note in proof.text
 
 
 def test_the_sums_are_those_of_lean():

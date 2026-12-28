@@ -219,7 +219,7 @@ def derive(p: Block, wanted: frozenset[Name], facts: tuple[Fact, ...] = ()) -> P
     return tuple(out)
 
 
-# ---------------------------------------------------------------- `corrects`: the program also ends
+# ---------------------------------------------------------------- `c = L(T)`: the program also ends
 
 
 def without(p: Block, drop: Callable[[Fact], bool]) -> Block:
@@ -268,7 +268,7 @@ def _range(loop: n.Loop, before: Block) -> tuple[int, Fact, Fact]:
         if size and goes_up and isinstance(first, n.Num):
             return d.number, Fact("num", (first.value,)), Fact("size", (size,))
     raise LanguageError(
-        "'corrects' needs a proof that the program has an answer, and ScaLERQEC finds it only for loops such as "
+        "`c = L(T)` needs a proof that the program returns something, and ScaLERQEC finds it only for loops such as "
         "'for d < g.detectors' and 'for d ∈ g.ends[e]'",
         loop.where,
     )
@@ -292,7 +292,7 @@ def turns(p: Block, inside: frozenset[int] = frozenset(), first: int = 0) -> Fac
         elif isinstance(s, n.Each):
             if not (isinstance(s.at, n.Var) and s.at.number in inside):
                 raise LanguageError(
-                    "'corrects' needs a proof that the program has an answer, and here the length of the list is not "
+                    "`c = L(T)` needs a proof that the program returns something, and here the length of the list is not "
                     "known before the program starts",
                     s.where,
                 )
@@ -359,7 +359,7 @@ def surely(
                 d = s.variable
                 if any(isinstance(q, n.Each) for q in s.body):
                     raise LanguageError(
-                        "'corrects' is not proved for a list inside of a list", s.where
+                        "`c = L(T)` is not proved for a list inside of a list", s.where
                     )
                 now = then = Fact(
                     "sumIn", (d, None, _ZERO, _plus(_ONE, turns(s.body, inside | {d})))

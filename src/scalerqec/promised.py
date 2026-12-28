@@ -3,13 +3,13 @@
 What is checked is the answer, which says only what happens to the observables, and not the
 correction behind it:
 
-* ``explains``: some set of errors flips these detectors and these observables. If an undetected
-  error can flip each observable, as in most codes, then every answer explains every syndrome that
-  can occur. The promise says more for circuits with detectors that belong together.
-* ``lightest`` and ``within k dB``: some set of errors with this effect weighs at most ``k`` dB more
-  than the lightest one for the detectors. A proved program finds the lightest one. Only if its answer is
+* ``∃ C, ∂C = s ∧ c = L(C)``: some set of errors flips these detectors and these observables. If an undetected
+  error can flip each observable, as in most codes, then this is true for every ``c`` and every syndrome that
+  can occur. It says more for circuits with detectors that belong together.
+* The same with ``weight(C) ≤ weight(T)``, or with ``+ k dB``: some set of errors with this effect weighs at most ``k``
+  dB more than the lightest one for the detectors. A proved program finds the lightest one. Only if its answer is
   another one, a search has to show that both have the same weight, or that they do not.
-* ``corrects(t)`` and ``corrects T | …``: every set of edges that satisfies the condition is tried once, when
+* ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``: every set of edges that satisfies the condition is tried once, when
   the decoder is made for a circuit. If there are too many, a warning says that this was not done.
 """
 
@@ -25,7 +25,7 @@ import stim
 
 from .language.shown import listed
 from .matching import Edge, Unsupported, gap_in_units
-from .promises import Promise
+from .promises import AFTER, BEFORE, Promise
 
 if TYPE_CHECKING:
     from .decoder_language import Graph
@@ -35,11 +35,8 @@ Run = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
 """Packed syndromes in, packed predictions out, and which of them have no answer."""
 
 
-_SHORT = 60  # of a longer promise only the first part is said
-
-
 class PromiseBroken(RuntimeError):
-    """A decoder does not correct some errors that it promises to correct. The message names them."""
+    """A decoder promises ``c = L(T)`` for some set ``T`` of errors, and returns something else. The message names both."""
 
 
 Sums = tuple[int, int, int]
@@ -73,18 +70,18 @@ def packed(numbers: Iterable[int], bits: int) -> np.ndarray:
 
 
 def try_few(name: str, g: Graph, most: int, run: Run) -> list[tuple[int, int]]:
-    """Runs a decoder on every set of at most ``most`` edges, in the order of `sums`.
+    """Runs a decoder on every set ``T`` of at most ``most`` edges, in the order of `sums`.
 
     Returns:
-        The syndromes, each with the right answer.
+        For each set ``∂T`` and ``L(T)``.
 
     Raises:
-        PromiseBroken: if an answer is wrong.
+        PromiseBroken: if the decoder returns something else than ``L(T)``.
     """
     errors = [(sum(1 << d for d in ends), flips) for ends, flips, _ in g.edges]
     sets = list(sums(errors, most))
-    try_sets(name, f"corrects({most})", g, sets, run)
-    return [(d, right) for d, right, _ in sets]
+    try_sets(name, f"∀ T, |T| ≤ {most}: {BEFORE} ↦ {AFTER}", g, sets, run)
+    return [(d, flips) for d, flips, _ in sets]
 
 
 def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) -> None:
@@ -98,33 +95,30 @@ def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) 
         run: What runs it.
 
     Raises:
-        PromiseBroken: if an answer is wrong.
+        PromiseBroken: if it returns something else than what one of the sets flips.
     """
     if not sets:
         return
     predicted, silent = run(packed((d for d, _, _ in sets), g.detectors))
-    wrong = silent | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
-    if wrong.any():
-        k = int(np.flatnonzero(wrong)[0])
-        fired, right, chosen = sets[k]
+    other = silent | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
+    if other.any():
+        k = int(np.flatnonzero(other)[0])
+        fired, flips, chosen = sets[k]
         given = int.from_bytes(predicted[k].tobytes(), "little")
         some = [
             f"{{{', '.join(f'D{d}' for d in ends)}}}"
             for e, (ends, _, _) in enumerate(g.edges)
             if chosen >> e & 1
         ]
-        said = "has no answer" if silent[k] else f"answers {given}"
-        if len(promise) > _SHORT:
-            promise = f"{promise.partition(' ∧ ')[0]} ∧ …"
         at = ", ".join(f"D{d}" for d in range(g.detectors) if fired >> d & 1)
-        raise PromiseBroken(
-            f"{name} promises {promise}, but it {said} for "
-            + (f"the edges with the detectors {', '.join(some)}" if some else "no error at all")
-            + (
-                f", which flip the observables {right} (as bits). The syndrome is {{{at}}}"
-                if some
-                else ""
+        errors = "T = ∅"
+        if some:
+            errors = (
+                f"the set T of the edges with the detectors {', '.join(some)}, with s = {{{at}}},"
             )
+        raise PromiseBroken(
+            f"{name} promises {promise}, but for {errors} it returns c = {'⊥' if silent[k] else given}, and "
+            f"L(T) = {flips} (as bits)"
         )
 
 
@@ -228,8 +222,8 @@ class Checks:
     @cached_property
     def seen(self) -> list[int]:
         """The observables that no errors flip alone, without a detector and without another observable.
-        An answer that is wrong only about one of them breaks ``explains``. If there are none, this
-        promise says nothing.
+        An answer that differs only in one of them breaks ``∃ C, ∂C = s ∧ c = L(C)``. If there are none, this
+        says nothing.
         """
         n, k = self._g.detectors, self._g.observables
         alone = np.c_[np.zeros((k, n), np.uint8), np.eye(k, dtype=np.uint8)]
@@ -239,10 +233,10 @@ class Checks:
     def empty(self) -> dict[Promise, str]:
         """The promises whose check says nothing for this circuit, each with the reason."""
         why = (
-            "The check of `explains` says NOTHING for this circuit: for each observable there are errors "
-            "that flip it and no detector, so every answer explains every syndrome that can occur."
+            "The check of `{}` says NOTHING for this circuit: for each observable there are errors "
+            "that flip it and no detector, so this is true for every c."
         )
-        return {p: why for p in self.promises if p.name == "explains" and not self.seen}
+        return {p: why.format(p) for p in self.promises if p.name == "explains" and not self.seen}
 
     @property
     def review(self) -> list[str]:
@@ -259,7 +253,7 @@ class Checks:
                     f"L{k}" for k in self.seen
                 )
                 lines.append(
-                    f"{p}: an answer that is wrong only about {some} is seen, because no errors flip only "
+                    f"{p}: a c that differs only in {some} is seen, because no errors flip only "
                     "this and no detector"
                 )
         return lines

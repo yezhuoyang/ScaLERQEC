@@ -1,7 +1,7 @@
-"""What ``corrects T | …`` says for one graph.
+"""What ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` says for one graph.
 
-``T`` is any set of edges: the errors that have happened. If it satisfies the condition behind the bar, the
-decoder has an answer, and the answer is what ``T`` flips. The condition has parts with ``∧`` between them:
+``T`` is any set of edges: the errors that have happened. If it satisfies the condition ``φ``, the decoder returns
+what ``T`` flips. The condition has parts with ``∧`` between them:
 
 ============================================  =========================================================
 ``k·weight(T) < g.distance``                  what the edges in ``T`` weigh, against the `distance`
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -44,6 +44,8 @@ from .decoder_tree import (
     Power,
     Value,
     Weight,
+    parts,
+    texts,
 )
 from .language.shown import many
 from .language.source import LanguageError
@@ -51,7 +53,7 @@ from .promised import Sums
 from .promises import Promise
 
 _FORMS = (
-    "a condition of corrects has parts such as 2·weight(T) < g.distance, |T| ≤ 3, g.edges < 100 or "
+    "a condition for a set T of edges has parts such as 2·weight(T) < g.distance, |T| ≤ 3, g.edges < 100 or "
     "∀ e < g.edges, |g.ends[e]| ≤ 2, with ∧ between them"
 )
 _COMPARED = {"<": int.__lt__, "≤": int.__le__, "=": int.__eq__, "≠": int.__ne__}
@@ -147,15 +149,6 @@ def far(promises: Sequence[Corrects], g: Graph) -> str:
 # ---------------------------------------------------------------- the condition
 
 
-def parts(e: Value) -> Iterator[Value]:
-    """The parts with ``∧`` between them."""
-    if isinstance(e, Binary) and e.sign == "∧":
-        yield from parts(e.left)
-        yield from parts(e.right)
-    else:
-        yield e
-
-
 def _number(e: Value, g: Graph, names: dict[str, int]) -> int:
     """A number that depends on the graph."""
     if isinstance(e, Number):
@@ -206,7 +199,7 @@ def _set(e: Value, g: Graph, names: dict[str, int]) -> set[int]:
 
 @dataclass(frozen=True)
 class Corrects:
-    """Which sets of edges a decoder promises to correct.
+    """The sets ``T`` of edges for which a decoder promises ``c = L(T)``.
 
     Attributes:
         promise: The promise.
@@ -230,8 +223,6 @@ class Corrects:
         about the graph.
         """
         p = self.promise
-        if not p.errors:
-            return [(1, "≤", Number(int(p.number)))], [], []
         few: list[tuple[int, str, Value]] = []
         times: list[int] = []
         about: list[Value] = []
@@ -308,9 +299,32 @@ class Corrects:
     @property
     def few(self) -> str:
         """The parts about the errors, as text."""
-        if not self.promise.errors:
-            return f"|T| ≤ {self.promise.number}"
         return " ∧ ".join(str(e) for e in parts(self.promise.number) if e not in self.about)
+
+    @property
+    def name(self) -> str:
+        """``G(g)``, the name in `shown` for all that the condition says about the graph, or "" if this is short."""
+        return f"G({self.graph})" if len(self.about) > 1 else ""
+
+    @property
+    def where(self) -> str:
+        """``G(g) ≔ …``, what the `name` means, with a line for each part if it is long, or ""."""
+        if not self.name:
+            return ""
+        each = texts(self.about)
+        space = (
+            " "
+            if len(self.name) + len(" ∧ ".join(each)) < 75
+            else "\n" + " " * (len(self.name) + 7)
+        )
+        return f"{self.name} ≔ {f'{space}∧ '.join(each)}"
+
+    @property
+    def shown(self) -> str:
+        """The promise, with the `name` for what it says about the graph."""
+        if not self.name:
+            return str(self.promise)
+        return self.promise.shown(" ∧ ".join(filter(None, [self.few, self.name])))
 
     def most(self, g: Graph) -> int | None:
         """The largest number of edges that always satisfy the condition, for this graph: -1 if there is none, and None
@@ -337,10 +351,7 @@ class Corrects:
 
     def tried(self, sets: int) -> str:
         """What is known after so many `sets` of edges were tried."""
-        if self.promise.errors:
-            return f"true for all {sets:,} sets of edges with this condition"
-        few = self.promise.number
-        return f"true for all sets of at most {many(int(few), 'edge')}" if few else "true"
+        return f"true for {'all ' * (sets > 1)}{many(sets, 'set')} {self.promise.errors}"
 
     def sets(self, g: Graph, most: int) -> list[Sums] | None:
         """The sets of edges that satisfy the condition, without the parts about the graph.
@@ -389,4 +400,4 @@ class Corrects:
         return found
 
 
-__all__ = ["Corrects", "distance", "is_list", "parts"]
+__all__ = ["Corrects", "distance", "is_list"]

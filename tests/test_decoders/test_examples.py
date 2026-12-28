@@ -109,7 +109,7 @@ def test_the_greedy_decoder_always_has_an_answer_for_distance_3_but_not_for_5():
         assert none.any() == (d == 5)
 
 
-# ---------------------------------------------------------------- the derivations of `corrects T | …`
+# ---------------------------------------------------------------- the derivations of `c = L(T)`
 
 
 def test_the_page_shows_the_derivation():
@@ -169,7 +169,7 @@ def with_promise(text: str, old: str, new: str):
 
 
 def test_too_few_steps_for_the_loops():
-    """If a promise about the steps does not leave enough turns, there may be no answer, and `corrects` is not proved."""
+    """If a promise about the steps does not leave enough turns, there may be no answer, and `c = L(T)` is not proved."""
     ours = with_promise(MAJORITY.program, "total,", "total, steps ≤ 40,")
     model = repetition(5).detector_error_model()
     g = ours.graph(model)
@@ -185,7 +185,7 @@ def test_a_wrong_line_breaks_the_promise():
     with pytest.raises(PromiseBroken) as broken:
         logical_error_rate(THREE, decoder=wrong)
     said = f"PromiseBroken: {broken.value}"
-    assert said in PAGE.replace("{D0},\nwhich", "{D0}, which")
+    assert said in PAGE.replace("edges with the\ndetectors", "edges with the detectors")
 
 
 @pytest.mark.parametrize(
@@ -212,7 +212,7 @@ def test_only_loops_that_are_known_to_end():
     text = str(MAJORITY.program).replace(loop, "d ← 0 ; while d < g.detectors max g.detectors\n")
     text = text.replace("w ← w + x\n", "w ← w + x ; d ← d + 1\n")
     with pytest.raises(
-        LanguageError, match="'corrects' needs a proof that the program has an answer"
+        LanguageError, match=r"`c = L\(T\)` needs a proof that the program returns something"
     ):
         _ = decoder(text).right
 
@@ -243,7 +243,9 @@ def test_what_is_wrong_is_not_proved(asked, ours, old, new):
     text = str(ours.program)
     assert text.count(old) == 1
     status = decoder(text.replace(old, new)).proof.status
-    assert status.startswith("✗ NOT PROVED: the invariants do not prove 'corrects' for every graph")
+    assert status.startswith(
+        "✗ NOT PROVED: the invariants do not prove `{ c = L(T) }` for every graph"
+    )
 
 
 def test_other_texts_with_such_a_proof(asked):

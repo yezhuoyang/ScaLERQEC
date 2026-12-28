@@ -115,7 +115,9 @@ def reweigh ≔ {
   }
 }
 
-decoder Matching (g : Graph₂, s : Syndrome, mem : Memory) ⊨ total, explains, lightest ≔ {
+decoder Matching (g : Graph₂, s : Syndrome, mem : Memory)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) } ≔ {
   n ← mem[0] ; fired ← mem[1] ; height ← mem[2] ; p ← mem[3] ; left ← mem[4] ; table ← mem[5] ;
   lists ← mem[6] ;
   judge({ answer }) ;
@@ -123,7 +125,10 @@ decoder Matching (g : Graph₂, s : Syndrome, mem : Memory) ⊨ total, explains,
 }
 
 -- Two passes, with new weights for the second one.
-decoder TwoPass (g : Graph₂, s : Syndrome, mem : Memory) ⊨ total, explains, two_passes ≔ {
+decoder TwoPass (g : Graph₂, s : Syndrome, mem : Memory)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = s ∧ ∂C₂ = s ∧ c = L(C₂) ∧ ∀ T, ∂T = s →
+                    weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) } ≔ {
   base ← mem[0] ; pass({ noted }) ; reweigh ;
   base ← mem[1] ; pass({ answer }) ;
   return obs

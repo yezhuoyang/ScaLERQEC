@@ -16,9 +16,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
-- `union_find()` corrects every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
-- `corrects T | …`: a decoder of your own can say which errors it corrects, and carry the invariants that prove it for every graph, with the
-  rules of Hoare logic on the program. A majority vote for repetition codes of every length and a table for the five-qubit code are the
+- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
+- `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: a decoder of your own can say for which errors `T` it returns what they flip, and carry the
+  invariants that prove it for every graph, with the rules of Hoare logic on the program. A majority vote for repetition codes of every length and a table for the five-qubit code are the
   examples. [The first one, with its derivation](docs/decoders.md)
 - Decoders of your own are texts, too, and Lean can prove them. `g : Graph` has each error as one edge, and in `g : Graph₂`
   an edge has at most two detectors. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
