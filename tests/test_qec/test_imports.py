@@ -36,6 +36,8 @@ NEEDS = {
     # the servers for AI agents: `scalerqec serve` and %ask look for the extra before they import them
     "scalerqec.mcp": ("mcp", "anyio'"),
     "scalerqec.notebook.bridge": ("mcp", "anyio'"),
+    # only a session in a kernel imports it, and a kernel has IPython
+    "scalerqec.notebook.inline": ("IPython'",),
     # `scalerqec.certify` and its records do without. The search for a new proof imports the rest
     "scalerqec.certify.": ("numba'",),
 }
