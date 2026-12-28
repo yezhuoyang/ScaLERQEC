@@ -98,13 +98,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 4,
+    "seconds": 3,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "525c11f710f79c47105f9ccd6b12b7081651baa2bbf9a389ea2e5eb7c30ad4fe": {
@@ -187,13 +186,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 6,
+    "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "633c9685b003f31abb9c37f95ce41c619ab8200e743e14842350f2095d271721": {
@@ -276,13 +274,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 9,
+    "seconds": 11,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "867c6eecbbf9f3b1009aede3f694525b030328cb8cacad0a9f03938b64fc9e85": {
@@ -382,13 +379,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 4,
+    "seconds": 3,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "b00c97e03ca5aecf5f756551a4120abf247d79768e52d6fb87bcfb0456e4b24e": {
@@ -457,10 +453,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "44d5c88f1c6b01abf2d64b9b35b9d062b15c8b2cecfab847d3ebe989a8ad4eaa": {
@@ -526,13 +521,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 9,
+    "seconds": 12,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "d0c64c010e3614a9a3e8be940aaad50eda3750d913f421684c8d8cd86e8d8284": {
@@ -632,13 +626,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 4,
+    "seconds": 3,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "7043d3b7b9afd72f01e289e00383e824daf7b05ed3c86c0a5303f5bf2445c71c": {
@@ -707,10 +700,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "2c0109c8ccda7de586b90bcc3e0213801e2a8af58b26ca31097a020ff36e8a6b": {
@@ -776,13 +768,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 9,
+    "seconds": 13,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "90c83dbd2f1065a677630ec936bea715cb393080a01e18c43fcf9397b872571f": {
@@ -885,10 +876,9 @@
     "seconds": 4,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "a47221a50bc999fb81e8a8d7a1efa0abfce66d0597e9e00e6610cad78be645b2": {
@@ -957,10 +947,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "57fc81e70ae33806d89a1eb651fc1f1fa87b26c5179d19bbd2cc985dfe741f75": {
@@ -1026,13 +1015,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 9,
+    "seconds": 14,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "823f1725287f28d0de86f7aed4fdf10fb58f1b4761ca2eceaf68782beefb12aa": {
@@ -1135,10 +1123,9 @@
     "seconds": 4,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "3c4f1544e5f86545a68b071d41e06bdaa7dfb3d4f55c9a9735ea62c28db961a2": {
@@ -1204,13 +1191,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 4,
+    "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "1ee823cb61daa09d6425ab2e450cb4562b6ec4b22b4ac4faa3ba26deae05ff02": {
@@ -1276,13 +1262,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 8,
+    "seconds": 15,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "927d69386a1a6f2c311b048d8f51ab655401255e1a4e7dc91d10fd571dedbb80": {
@@ -1387,10 +1372,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "3a22e7c114e9e421ebfd1142f7be433bcae1818f86c553a506073feb61c1dc5f": {
@@ -1456,13 +1440,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 8,
+    "seconds": 12,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "7f3059c38bae5bb43bf841993bdf8c64b60f844393c566a89cc748b217ad6a7f": {
@@ -1528,13 +1511,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 23,
+    "seconds": 37,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "5816ab080b2c723f71ffc94c740b56e1a3840e925b2102d8cee45f985af771aa": {
@@ -1637,10 +1619,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "d2f9df3a676ffaff0455a0c5a3a3836471728b6f658edac6d0a9335f26952a5e": {
@@ -1706,13 +1687,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 9,
+    "seconds": 12,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "2e63f2770746434826eeb00f632487462d2d65f6ef73fdff949eb96f2a1d4785": {
@@ -1778,13 +1758,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 21,
+    "seconds": 32,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "fabb39353375b31c2cd1e254a76724857bc95ba49b093ada0307eb80c6cd48ad": {
@@ -1889,10 +1868,9 @@
     "seconds": 5,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "26a82dd6d468e4367378af1aa1c37bbac013bdfc8a8fd5748366de3c3aa9b5bc": {
@@ -1958,13 +1936,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 10,
+    "seconds": 12,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   },
   "3d316b500e2ca26c75fe12f270ed55f2dfc2c4a6528c5620921fa4819e0303ef": {
@@ -2030,13 +2007,12 @@
    },
    "quantum": {
     "theorem": "quantum",
-    "seconds": 20,
+    "seconds": 32,
     "day": "2026-12-27",
     "imports": [
-     "LerProof.LoadQuantum",
-     "LerProof.Show"
+     "LerProof.LoadQuantum"
     ],
-    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
+    "rules": "df1987d85a2e3b6a940f157b040640888db1ad7fe20bfef4012ca629210fd06e"
    }
   }
  }
