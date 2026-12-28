@@ -1,7 +1,9 @@
 """The shared reader of Python functions: what it takes from the source, what it refuses, and there and back."""
 
 import ast
+import copy
 import math
+import pickle
 import random
 import re
 from fractions import Fraction
@@ -10,7 +12,7 @@ import numpy as np
 import pytest
 
 from scalerqec.language import python_text, words
-from scalerqec.language.python import Function, Reader, is_helper, quietly
+from scalerqec.language.python import Function, Reader, is_helper, quietly, run
 from scalerqec.language.python_back import Normal, compare, filled, matches
 from scalerqec.language.source import LanguageError, PythonPlace
 from scalerqec.language.words import assume, ensures, requires, total, weight
@@ -339,6 +341,7 @@ def expression(r: random.Random, depth: int) -> str:
                     "-",
                     "*",
                     "/",
+                    "//",
                     "%",
                     "@",
                     "**",
@@ -374,11 +377,17 @@ def test_what_is_written_has_the_same_tree(seed):
         assert ast.dump(ast.parse(python_text.line(value), mode="eval").body) == ast.dump(value)
         body = [ast.Assign([python_text.raw("x")], value), ast.Expr(value), ast.Return(value)]
         body.append(ast.For(python_text.raw("i"), value, [ast.Pass()], []))
+        cases = [
+            ast.match_case(ast.MatchValue(ast.Constant(0)), None, [ast.Pass()]),
+            ast.match_case(ast.MatchAs(), None, [ast.Expr(value)]),
+        ]
+        body.append(ast.Match(value, cases))
         body.append(ast.If(value, [ast.While(value, [], [])], [ast.If(value, [], [ast.Pass()])]))
         text = python_text.function("word", "f", [("a", "int"), ("b", "")], body, 'It\'s\n"this".')
         (read,) = ast.parse(text).body
-        found = [*(read.body[k].value for k in (1, 2, 3)), read.body[4].iter, read.body[5].test]
-        found += [read.body[5].body[0].test, read.body[5].orelse[0].test]
+        found = [*(read.body[k].value for k in (1, 2, 3)), read.body[4].iter, read.body[6].test]
+        found += [read.body[6].body[0].test, read.body[6].orelse[0].test]
+        found += [read.body[5].subject, read.body[5].cases[1].body[0].value]
         if isinstance(value, ast.BinOp) and ast.dump(value.left) == ast.dump(ast.Name("x")):
             del found[0]  # x += y
         assert {*map(ast.dump, found)} == {ast.dump(value)}
@@ -402,3 +411,65 @@ def f(a):
     )
 """
     )
+
+
+def test_long_sums_are_broken():
+    """At the signs, as ruff does it. A product in a sum stays together, if it is short enough."""
+    parts = [f"first_number[{i}] * second_number[{i}]" for i in range(4)]
+    value = ast.parse(f"{parts[0]} + {parts[1]} - ({parts[2]} + {parts[3]})", mode="eval").body
+    text = python_text.function("", "f", [("first_number", "")], [ast.Return(value)])
+    assert (
+        text
+        == """def f(first_number):
+    return (
+        first_number[0] * second_number[0]
+        + first_number[1] * second_number[1]
+        - (first_number[2] * second_number[2] + first_number[3] * second_number[3])
+    )
+"""
+    )
+
+
+def test_long_comparisons_are_broken():
+    """One line for each side."""
+    text = "ensures(10 * p**2 * (1 - p) ** 3 <= P(first(q) != (-1) ** c[0] or last(q) != (-1) ** c[1]) <= 10 * p**2)"
+    value = ast.parse(text, mode="eval").body
+    assert (
+        python_text.function("", "f", [("p", "")], [ast.Expr(value)])
+        == """def f(p):
+    ensures(
+        10 * p**2 * (1 - p) ** 3
+        <= P(first(q) != (-1) ** c[0] or last(q) != (-1) ** c[1])
+        <= 10 * p**2
+    )
+"""
+    )
+
+
+def test_a_function_without_statements():
+    assert python_text.function("word", "f", [], []) == "@word\ndef f():\n    pass\n"
+    assert python_text.function("", "f", [], [], "Only this.").endswith('"""Only this."""\n')
+
+
+def test_a_function_that_names_itself():
+    """Its name is that of the function in the outer scope, or of nothing if the language has recursion."""
+    of = Function(endless)
+    assert of.meaning(of.result.func) is endless
+    of.recursive = True
+    assert of.meaning(of.result.func) is ...
+
+
+def test_a_text_that_is_run():
+    """Functions in it can be read, also later, and errors have the line."""
+    names = {}
+    run("def f(x, y):\n    return x + y\n", "page", names)
+    run("def g(x, y):\n    return f(x, y) + (y @ x)\n", "page", names)
+    assert reads(names["f"]) == "(x + y)"
+    with pytest.raises(LanguageError, match=r"<page \d+>, line 2: 'y @ x' is not in the language"):
+        reads(names["g"])
+
+
+def test_places_can_be_copied():
+    place = PythonPlace(3, "/home/me/codes.py", 4)
+    for same in (copy.deepcopy(place), pickle.loads(pickle.dumps(place))):
+        assert (same, same.file, str(same)) == ((3, 4), "codes.py", "codes.py, line 3")

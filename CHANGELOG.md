@@ -6,6 +6,11 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 
 ### New
 
+- **Codes, programs, noise models, decoders and theorems are Python functions** with `@code`, `@program`, `@noise`, `@decoder` and `@theorem`, after `from scalerqec.logicalq import *`. A function is read, not called:
+  `print` shows the text that Lean checks, `.python` the function, and an error names the line in your file. All of them can also be texts, as before.
+  [Write it in Python](docs/language.md#write-it-in-python)
+- [One example, from paper to proof](docs/one_example.md): three qubits and a majority vote on every layer, the five-qubit code, and the five steps for your own case. It is also the new
+  [chapter 0](tutorials/basics/00_one_example.ipynb) of the course.
 - **LogicalQ**, a language for codes and logical operations. A program says what it does to Pauli operators, ScaLERQEC finds the proof, and Lean checks it. Without a proof it runs only with `unproved=True`,
   and the result says so. [docs/language.md](docs/language.md)
 - Codes with ⟦n, k, d⟧ and their logical operators as a specification: rotated surface, XZZX, toric, planar and Iceberg codes, proved for every size, and color codes, proved size by size.
@@ -17,8 +22,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders_reference.md#errors-below-half-of-the-distance)
-- **Decoders of your own are Python functions** with `@decoder`, or texts. A function is read, not called, and gives the same decoder as its text: `print` shows the text that Lean checks, `.python` the function.
-  Nothing in it stands in quotes, and an error names the line in your file. [docs/decoders.md](docs/decoders.md)
+- **Decoders of your own** with `@decoder`: their loops have invariants, which prove what the decoder promises. [docs/decoders.md](docs/decoders.md)
 - What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as
   `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: if at most one error `T` has happened, the program returns what it flips. The examples are [a majority vote for repetition codes of every length](docs/decoders.md),
   with its derivation, and a table for the five-qubit code. In `g : Graph₂` an edge has at most two detectors. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
@@ -28,7 +32,11 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   [Errors that report themselves](docs/noise.md#errors-that-report-themselves)
 - **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
   is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
-  Small codes with one parameter for now. [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
+  It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
+  [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
+- **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
+  a measurement of Z̄⊗Z̄ by lattice surgery. The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
+  proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
 - **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. Each one is CONFIRMED, REFUTED or OPEN, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say

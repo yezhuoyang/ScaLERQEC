@@ -8,9 +8,8 @@ from ..language.expressions import Binary, Expression
 from ..language.shown import Text, listed, many
 from ._noise_places import OTHER, is_rest, names, ranges
 from ._noise_proof import how_much, said
-from ._noise_rules import CASES, Case, words
-from ._noise_syntax import BOUNDS, CLASSES, Equal, Ideal, NoiseDef, report_of
-from ._walk import KINDS, MEASURE_RESET
+from ._noise_rules import without
+from ._noise_syntax import BOUNDS, Equal, Ideal, NoiseDef, report_of
 
 if TYPE_CHECKING:
     from ._noise import Noise
@@ -40,7 +39,7 @@ def review(of: Noise) -> Text:
         )
         if not any(str(promise.of).startswith("unreported") for promise in model.promises):
             out.append("Nothing is promised about errors without a report.")
-    if lost := _without(model):
+    if lost := without(model):
         out.append(f"No rule: {lost}. A circuit with one of them is refused.")
     out += _resting(model)
     marks = [r.where.names[0] for r in model.rules if r.where.kind == "at"]
@@ -114,35 +113,6 @@ def _exactly(of: Equal, is_other: bool, reports: bool) -> str:
         f"at {OTHER if is_other else 'every'} {said}, something happens with probability {of.right}, "
         f"not more and not less{more}{also}"
     )
-
-
-def _without(model: NoiseDef) -> str:
-    """The operations that no rule names: classes, and single operations of the others."""
-    named = {
-        name
-        for rule in model.rules
-        if rule.where.kind == "operation" and not rule.where.beside
-        for name in rule.where.names
-    }
-
-    def is_lost(case: Case) -> bool:
-        half, name, size = case
-        return named.isdisjoint(words(name, size, half))
-
-    out = []
-    for kind in CLASSES:
-        own = [
-            (half, name, size)
-            for name, size in CASES
-            for half in (("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",))
-            if size < 3 and kind in words(name, size, half)
-        ]
-        lost = list(dict.fromkeys(name for half, name, size in own if is_lost((half, name, size))))
-        if len(lost) == len({name for _, name, _ in own}):
-            out.append(f"{kind} ({', '.join(lost)})" if len(lost) < 5 else kind)
-        else:
-            out += lost
-    return listed(dict.fromkeys(out))
 
 
 def _resting(model: NoiseDef) -> list[str]:

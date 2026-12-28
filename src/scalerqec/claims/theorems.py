@@ -17,7 +17,7 @@ import re
 import textwrap
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
@@ -27,9 +27,10 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
-from ..language.shown import Shown, Text, listed
+from ..language.python import quietly
+from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace
-from ..logicalq import Noise, noise, program
+from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
 from ..logicalq._statement import written
@@ -37,6 +38,7 @@ from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .rates import CASES, Experiment, NoRule
+from .theorem_python import as_python, of_function
 from .theorem_review import review
 
 if TYPE_CHECKING:
@@ -67,7 +69,7 @@ def _fill(text: str, wide: int) -> str:
 
 def rows(table: Iterable[Iterable[object]], front: str = "  ") -> list[str]:
     """The lines of a table."""
-    texts = [[str(x) for x in line] for line in table]
+    texts = [[f"{x}" for x in line] for line in table]  # str(x) can have colors
     wide = [max(map(_wide, column)) for column in zip(*texts, strict=True)]
     return [front + "   ".join(map(_fill, line, wide)).rstrip() for line in texts]
 
@@ -182,7 +184,10 @@ class TheoremProof(Proved):
             lines.append(f"  {' ' if first else i}  {_fill(last, wide)}   {reason}")
         last = f"by Born's rule{_from(found.ends)}"
         lines.append(f"  ∴  {_fill(texts[-1][0], wide)}   {last}")
-        return Text("\n".join(lines))
+        return _Derived("\n".join(lines))
+
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return _colors(text)
 
     @property
     def text(self) -> str:
@@ -191,6 +196,41 @@ class TheoremProof(Proved):
         if self.gap:
             return "\n".join(parts)
         return "\n".join([*parts, "", self.derived.text, "", *self.of.used])
+
+
+def _colors(text: str) -> Iterator[tuple[str, str]]:
+    """The parts of a derivation with their colors. Only a line with ``←`` has a command, and only ``by`` before a rule is a keyword:
+    the meanings above the lines, the reason behind a rule, and what is used of each part are sentences.
+    """
+    for line in text.splitlines(keepends=True):
+        says, by, why = line.rpartition("   by ")
+        part, used, what = line.partition("   used: ")
+        if by:
+            yield from pieces(says, program="←" in says)
+            rule = re.match(r"[A-Z]-\w+|", why)
+            assert rule is not None
+            yield from (
+                ("", "   "),
+                ("keyword", "by"),
+                ("", " "),
+                ("rule" * bool(rule[0]), rule[0]),
+            )
+            yield from pieces(why[rule.end() :], prose=True)
+        elif used:
+            yield from pieces(part)
+            yield from pieces(used + what, prose=True)
+        elif re.match(r"\S|  [⊨≔]", line):
+            yield from pieces(line)
+        else:
+            meaning = re.match(r"  [^\d\s∴]", line)
+            yield from pieces(line, prose=bool(meaning), program="←" in line)
+
+
+class _Derived(Text):
+    """The lines of a derivation."""
+
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return _colors(text)
 
 
 def _from(uses: Iterable[int]) -> str:
@@ -239,6 +279,11 @@ class Theorem(Shown):
         return Text(self.tree.body)
 
     @property
+    def python(self) -> Text:
+        """The same theorem as a Python function with ``@theorem``, written from its tree."""
+        return Text(as_python(self.tree))
+
+    @property
     def text(self) -> str:
         """The theorem, and whether it is proved."""
         return f"{self.tree}\n  {self.proof.status}"
@@ -282,7 +327,7 @@ class Theorem(Shown):
             (self.decoder.name, self.decoder.proof, what),
         )
         table = [
-            (name, "✗ not proved" if proof.missing else f"{str(proof.status.text)[0]} proved", x)
+            (name, "✗ not proved" if proof.missing else f"{proof.status.text[0]} proved", x)
             for name, proof, x in parts
         ]
         return rows(table)
@@ -397,13 +442,30 @@ class Theorem(Shown):
         return Text("\n".join([*head, *rows(lines), "", *end]))
 
 
-def theorem(text: str, **names: Any) -> Theorem:
-    """Reads a theorem. The text can have the codes, the program, the noise model and the decoder before it. What it does not have is
-    given by its name: ``theorem(text, Wait=wait, Flip=flip, Majority=majority)``.
+def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
+    """Reads a theorem. It is a text, or a Python function, which is read and not called::
+
+        @theorem
+        def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+            requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+            with Flip(p):
+                q, d = Wait(q)
+            c = Majority(d)
+            ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+
+    A text can have the codes, the program, the noise model and the decoder before the theorem. What it does not have is given
+    by its name: ``theorem(text, Wait=wait, Flip=flip, Majority=majority)``. A function takes them from where it stands.
 
     Raises:
-        LanguageError: If there is a mistake in the text. The message begins with the place.
+        LanguageError: If there is a mistake. The message begins with the place.
+        ValueError: If the source of a function is not known.
     """
+    if not isinstance(text, str):
+        if names:
+            raise ValueError(
+                "a function has its parts from where it stands. Only a text needs names"
+            )
+        return quietly(_of_python, text)
     indent = min((len(x) - len(x.lstrip()) for x in text.splitlines() if x.strip()), default=0)
     starts = [m.start() for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE)] or [0]
     found: dict[str, Any] = dict(names)
@@ -428,6 +490,19 @@ def theorem(text: str, **names: Any) -> Theorem:
         raise LanguageError("there is no theorem in this text")
     with _further(text.count("\n", 0, starts[-1]), indent):
         return of_tree(tree, found)
+
+
+def _of_python(function: Callable[..., Any]) -> Theorem:
+    """The theorem that a function describes."""
+    tree, names = of_function(function)
+    made = of_tree(tree, names)
+    for name, value in names.items():
+        if isinstance(value, Code) and made.circuit.library.get(name) != value:
+            raise LanguageError(
+                f"{made.circuit.title} is written for another code with the name {name}",
+                next(t.place for t in tree.inputs if t.type.name == name),
+            )
+    return made
 
 
 @contextmanager

@@ -252,7 +252,7 @@ def measured(
         decoder=str(of.tree.decoder),
         event=f"ℙ[ {of.tree.whole} ] for {' and '.join(given)}",
         says=says,
-        status=str(of.proof.status),
+        status=of.proof.status.text,
     )
 
 

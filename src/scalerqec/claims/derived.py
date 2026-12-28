@@ -569,7 +569,7 @@ def _changes(d: Derivation) -> list[str]:
 
 
 def about(d: Derivation) -> list[str]:
-    """What E, T, |T|, ∂T, L(T) and g are."""
+    """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
     e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
     if d.of.kinds is None:
@@ -629,7 +629,7 @@ def _last(d: Derivation, line: int) -> str:
 def lean(d: Derivation) -> str:
     """The whole text: the program, the decoder and the noise with their proofs, and then the theorem."""
     e, tree, name = d.of, d.of.tree, d.name
-    texts = [str(x.lean) for x in (e.program.proof, d.decoder.proof, e.noisy.proof)]
+    texts = [x.lean.text for x in (e.program.proof, d.decoder.proof, e.noisy.proof)]
     imports = dict.fromkeys(
         line for t in texts for line in re.findall(r"^import .*$", t, re.MULTILINE)
     )

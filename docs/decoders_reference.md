@@ -9,7 +9,7 @@ In the five-qubit code each error on one qubit has a syndrome of its own. This d
 ```python
 import stim
 from scalerqec import SD6NoiseModel, decoders, logical_error_rate
-from scalerqec.decoder_language import *
+from scalerqec.logicalq import *
 
 def G(g):
     return g.detectors <= 32 and all(

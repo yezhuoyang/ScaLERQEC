@@ -417,6 +417,17 @@ class Noise(Numbered):
         return review(self)
 
     @property
+    def python(self) -> Text:
+        """The same model as a Python function with ``@noise``.
+
+        Raises:
+            ValueError: If a name in the text cannot be a name in Python.
+        """
+        from ._python.noise_text import in_python  # it needs this module
+
+        return Text(in_python(self.definition))
+
+    @property
     def text(self) -> str:
         """The whole model, and in a comment whether it is proved. `noise` reads it again."""
         return with_comment(str(self.definition), self.proof.status.text)
@@ -476,8 +487,6 @@ class Noise(Numbered):
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("a noise model is for a stim.Circuit")
         rules, unproved = self.rules, unproved or self._anyway
-        if not unproved and (why := self.unproved):
-            raise Unproved(self.name, why)
         marks = self.marks
         if data is not None:
             if "round" not in marks:
@@ -486,6 +495,12 @@ class Noise(Numbered):
                 )
             circuit = marked(circuit, data)
         rules.marks.clear()
+        if not unproved and (why := self.unproved):
+            if (
+                not self.outside and not self.proof.gap
+            ):  # perhaps it has no record because a rule is missing
+                walk(circuit, rules, idle_qubits, waiting)
+            raise Unproved(self.name, why)
         found = walk(circuit, rules, idle_qubits, waiting)
         if self.outside and not unproved:  # an entry of a function
             raise Unproved(self.name, self.outside)

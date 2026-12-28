@@ -236,7 +236,7 @@ Assumed             a machine has this noise
 
 If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is about this specification: L ≠ c says that one of its lines does not hold at the end.
 
-Codes, programs, noise models and decoders can be [Python functions](decoders.md). Lean checks the text that `print` shows. The step from the function to this
+Codes, programs, noise models and decoders can be [Python functions](language.md#write-it-in-python). Lean checks the text that `print` shows. The step from the function to this
 text is compared there and back and tested, and is not proved, because Python has no formal definition.
 
 The last lines depend on the method and on the kind of program: they say which part of [what is verified](how_it_works.md#what-is-proved-and-what-is-only-tested)

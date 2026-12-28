@@ -26,6 +26,7 @@ from ._noise_places import (
     upper,
     without_place,
 )
+from ._noise_rules import without
 from ._noise_short import Pair, short_forms
 from ._noise_syntax import BOUNDS, Equal, Ideal, NoiseDef
 
@@ -61,6 +62,12 @@ class NoiseProof(Proved):
             return answer
         plain = self._ask([])
         return plain if plain or answer else self._ask(short)
+
+    @property
+    def instead(self) -> str:
+        """The operations without a rule. A model that has ``joint ↦ nothing``, too, is another text with another record."""
+        lost = without(self.of.definition)
+        return f". It has no rule for {lost}" * bool(lost)
 
     def _ask(self, short: list[Pair]) -> Answer | None:
         self._short, self._answer = short, None
