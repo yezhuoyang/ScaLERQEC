@@ -30,6 +30,7 @@ import LogicalQ.library.Surface
 import LogicalQ.library.Toric
 import LogicalQ.Source
 import LogicalQ.StepsRounds
+import LogicalQ.StepsSets
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -72,6 +73,7 @@ namespace LogicalQ
 #audit H_flow_fewest H_decoder_fewest H_search H_decoder_answers H_ties H_union_ties H_fewest H_many H_promise_rest H_union H_halves
 #audit H_twins_alike H_groups_alike H_ties_outside H_union_others H_union_first
 #audit H_for H_decoder_least H_decoder_some H_one H_rounds H_groups_search H_tie H_first H_two H_either H_many_places H_upper H_alone H_lower Found.checked_rounds
+#audit H_table Noise.sureIn_le H_conseq_smallest H_groups_least H_groups_few H_groups_most H_sum_many H_union_many
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

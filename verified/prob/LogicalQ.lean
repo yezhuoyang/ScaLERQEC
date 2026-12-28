@@ -9,6 +9,7 @@ import DecoderProof.OneTurn
 import DecoderProof.Likeliest
 import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
+import LogicalQ.StepsSets
 /-!
 # LogicalQ: circuits with a specification
 
@@ -64,6 +65,7 @@ import LogicalQ.StepsRounds
 | `Fewest` | a decoder that finds the fewest errors: an upper end from these sets |
 | `Leading` | the halves of the smallest sets in groups with one syndrome: the same first term for the upper end and for the lower one |
 | `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
+| `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
 | `RoundSets`, `LayerCounts`, `RoundErrors` | from one round to all rounds, with flipped results |

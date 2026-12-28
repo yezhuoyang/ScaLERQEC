@@ -36,6 +36,14 @@ scalerqec.claims.fewest
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.listed
+-----------------------
+
+.. automodule:: scalerqec.claims.listed
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.measured
 -------------------------
 

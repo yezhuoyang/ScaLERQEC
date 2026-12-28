@@ -40,7 +40,7 @@ from ..logicalq._statement import written
 from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
-from .fewest import FewestDerivation, derivation
+from .listed import derivation
 from .rates import CASES, Experiment
 from .runs import NoRule, course
 from .theorem_python import as_python, of_function
@@ -384,7 +384,7 @@ class Theorem(Shown):
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
         found = self.proof._found
-        own = {"fewest", "answers"} if isinstance(found, FewestDerivation) else set()
+        own = found.own if isinstance(found, Derivation) else ()
         promises = self.decoder.promises
         uses = [p for p in promises if p == self.decoder.certain or p.name in own]
         rest = [p for p in promises if p not in uses]
