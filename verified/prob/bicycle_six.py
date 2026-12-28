@@ -56,7 +56,7 @@ Node = tuple[int, int, int, int, int]
 """Errors so far, what is flipped, lit checks, the numbers for `pick`, and the errors that are gone."""
 
 
-BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 5040·p³ + 207900·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
+BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 4464·p³ + 225828·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
 """Both ends. Their numbers are theorems (`for_every_answer`, `for_fewest`); the derivation of the theorem in `text` is not written yet."""
 
 
