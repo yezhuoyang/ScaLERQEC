@@ -8,7 +8,6 @@ A test tells when this has to run again.
 """
 
 import json
-import linecache
 import re
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from scalerqec import decoder_language, decoders
 from scalerqec.decoder_language import WrittenDecoder, decoder
 from scalerqec.language import check_all
 from scalerqec.language.lean import fingerprint
+from scalerqec.language.python import run
 from scalerqec.specified import RULES, AboutDecoders
 
 DOCS = Path(__file__).parents[2] / "docs"
@@ -42,10 +42,7 @@ def documented() -> list[WrittenDecoder]:
             re.MULTILINE | re.DOTALL,
         )
         assert source is not None
-        # inspect reads the source of a function from here, as in a notebook
-        file = f"<{PAGE.name}: {name}>"
-        linecache.cache[file] = len(source[0]), None, source[0].splitlines(keepends=True), file
-        exec(compile(source[0], file, "exec"), here := dict(names))
+        run(source[0], f"{PAGE.name}: {name}", here := dict(names))
         found.append(here[name])
     return found
 

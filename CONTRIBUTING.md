@@ -88,6 +88,11 @@ print them, as [verified/README.md](verified/README.md) describes. CI compares t
 Run `scalerqec lean --build decoders`, and then `python verified/decoders/records.py`. Lean checks all of them again, and its answers are stored for people
 who do not have Lean. A test fails if they do not belong to the files.
 
+### If you change the theorems about logical error rates
+
+The Lean files are in `src/scalerqec/certify/lean`. Run `scalerqec lean --build rates`, and then `python verified/rates/records.py SD6-d3`. Without a name it
+proves all records of [the guide](docs/certify.md), which takes hours. `SCALERQEC_TEST_LEAN=1 pytest tests/test_certify` runs the tests that ask Lean.
+
 ### If you add a published result
 
 `reproductions/` has one script for each paper. Copy a short one, put the published numbers with their source into

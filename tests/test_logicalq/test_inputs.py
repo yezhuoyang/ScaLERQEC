@@ -158,7 +158,7 @@ ERRORS = [
     (LOOK % "Reps.Z̄(m)", "Reps is not a type"),
     (LOOK % "𝔹.Z̄(m)", "expected a name, a number, a gate or a Pauli operator"),
     (LOOK % "Rep.Z̄(k)", "there is no k here"),
-    (LOOK % "M(Rep.Z̄(m))", "Rep.Z̄(m) is not a Pauli operator"),
+    (LOOK % "M(Rep.Z̄(m))", "Rep.Z̄(m) is a sum of measured bits. For a block of Rep write Z̄(m)"),
     (
         FIVE + LOOK.replace("𝔹^3", "𝔹^5") % "Five.S[0](m)",
         "S[0] has different letters, and one kind of measurement does not show its value",

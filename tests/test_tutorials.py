@@ -18,6 +18,7 @@ from urllib.error import URLError
 
 import pytest
 
+from scalerqec.language.python import run
 from scalerqec.rare.strata import TooLittleTime
 
 TUTORIALS = Path(__file__).parent.parent / "tutorials"
@@ -72,7 +73,7 @@ def in_time(block: str, title: str, names: dict, late: set[str]) -> None:
     """Runs a cell. On a slow machine, one second may be too little for an answer. Then what the cell did not make is added to
     `late`, and a later cell may miss it."""
     try:
-        exec(compile(block, title, "exec"), names)
+        run(block, title, names)
         return
     except (TooLittleTime, ZeroDivisionError):  # or no failure was seen
         pass

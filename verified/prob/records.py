@@ -21,15 +21,19 @@ from pathlib import Path
 from typing import Any
 
 from scalerqec.language.lean import Answer, Library
+from scalerqec.language.python import run
 from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
+PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/noise.md"]
 CLAIMS = ROOT / "docs/claims.md"
 THEOREM = "theorem("
 """Of this page, only the blocks with a theorem: the others measure something."""
-NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
+NOTEBOOKS = [
+    ROOT / "tutorials/basics/00_one_example.ipynb",
+    ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),
@@ -59,12 +63,12 @@ BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n?```text\n(.*?)^```\n)?", re.MU
 
 def page(text: str, only: str = "") -> Iterator[tuple[re.Match[str], str]]:
     """The Python blocks of a page that have these letters, run one after the other, and what each of them prints."""
-    names: dict[str, object] = {"__name__": "page"}
+    names: dict[str, Any] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
         if only not in block[1]:
             continue
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            exec(compile(block[1], "page", "exec"), names)
+            run(block[1], "page", names)
         yield block, printed.getvalue()
 
 

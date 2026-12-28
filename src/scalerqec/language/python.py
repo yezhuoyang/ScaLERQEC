@@ -41,6 +41,8 @@ from __future__ import annotations
 import ast
 import builtins
 import inspect
+import itertools
+import linecache
 import math
 import textwrap
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -110,6 +112,7 @@ class Function:
         body: The other statements, without ``return``.
         result: What stands after ``return``, or None.
         local: The names that get a value in the function.
+        recursive: Whether its own name means the function itself, and nothing from outside.
         source: The text.
     """
 
@@ -123,6 +126,7 @@ class Function:
         if not isinstance(function, FunctionType):
             raise ValueError(_ABOVE)
         self.function, self.name = function, function.__name__
+        self.recursive = False
         try:
             lines, self.line = inspect.getsourcelines(function)
         except (OSError, TypeError) as error:
@@ -237,7 +241,7 @@ class Function:
     def meaning(self, node: ast.AST) -> Any:
         """What a name from outside means, or ``module.name``. ``...`` if this is something else."""
         if isinstance(node, ast.Name) and node.id not in self.local:
-            return self.outer(node)
+            return ... if self.recursive and node.id == self.name else self.outer(node)
         if isinstance(node, ast.Attribute):
             of = self.meaning(node.value)
             if isinstance(of, ModuleType):
@@ -563,6 +567,22 @@ class Reader(Generic[E]):
             self.bound = kept
 
 
+_FILES = itertools.count(1)
+
+
+def run(text: str, title: str, names: dict[str, Any]) -> None:
+    """Runs a text of Python, as ``exec`` does. Functions in it can be read, as in a notebook.
+
+    Args:
+        text: The text, such as a block of a page.
+        title: Its name in errors.
+        names: What is there already. New names are added.
+    """
+    file = f"<{title} {next(_FILES)}>"
+    linecache.cache[file] = len(text), None, text.splitlines(keepends=True), file
+    exec(compile(text, file, "exec"), names)
+
+
 __all__ = [
     "INSTEAD",
     "SPELLED",
@@ -574,4 +594,5 @@ __all__ = [
     "is_helper",
     "loaded",
     "quietly",
+    "run",
 ]
