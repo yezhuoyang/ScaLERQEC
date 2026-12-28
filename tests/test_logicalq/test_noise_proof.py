@@ -240,6 +240,15 @@ def test_a_range_can_have_a_lower_end(of, rule, wrong):
     assert ("an example against it" in proof.gap) == ("for t = 20" in wrong)
 
 
+@pytest.mark.parametrize("most", ["10⁻³", "5·10⁻³", "10^−3"])
+def test_an_exponent_below_0_has_a_message(most):
+    """The proof has no rule for it yet. The noise itself is as written."""
+    model = noise(f"noise A (p : ℝ) ⊨ p ≤ {most}, each ≤ p ≔ gate₁ ↦ {{X : p}} after")
+    assert model.proof.gap.endswith("such as in 10⁻³. Write 1/1000 or 0.001")
+    noisy = model(p=0.001).apply(stim.Circuit("H 0"), unproved=True)
+    assert noisy == stim.Circuit("H 0\nX_ERROR(0.001) 0")
+
+
 def test_examples_have_tables_and_sets():
     model = noise(
         "noise A (h : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ h ≤ 1/50, each ≤ 1/50 ≔ "
