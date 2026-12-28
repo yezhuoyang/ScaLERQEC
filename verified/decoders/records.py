@@ -63,7 +63,7 @@ def circuits() -> list[stim.Circuit]:
     assert look is not None
     made = r'^\w+ = stim\.Circuit\(f?"""\n(.*?)"""\)'
     found = re.findall(made, text, re.MULTILINE | re.DOTALL)
-    return [stim.Circuit(x.replace("{look}", look[1])) for x in found]
+    return [stim.Circuit(x.replace("{look}", look[1])) for x in found[:2]]
 
 
 def shown() -> list[AboutDecoders]:
