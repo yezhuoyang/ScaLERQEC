@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 from dataclasses import asdict, replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -25,6 +26,7 @@ from scalerqec.language.shown import (
     spans,
     with_comment,
 )
+from scalerqec.language.source import __file__ as SOURCE
 from scalerqec.language.source import here
 
 # Reading
@@ -396,3 +398,10 @@ def test_every_rule_has_its_name_once():
     assert shown[0] == "{ P } c { R }      { R } d { Q }" and shown[2] == "{ P } c ; d { Q }"
     assert shown[1].endswith("─ H-seq") and str(TABLE["H-skip"]).startswith("─")
     assert "It follows from the other rules" in TABLE["H-frame"].text
+
+
+def test_the_line_of_the_user_is_found_however_the_folder_is_written():
+    """Python 3.10 on Windows writes its folder as ``lib`` in one place and as ``Lib`` in another."""
+    own = {"__package__": "scalerqec.logicalq", "here": here}
+    exec(compile("def ask(): return here()", SOURCE.swapcase(), "exec"), own)
+    assert own["ask"]().file == Path(__file__).name

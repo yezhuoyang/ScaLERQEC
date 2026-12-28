@@ -9,7 +9,7 @@ from typing import NamedTuple, TypeVar
 
 T = TypeVar("T")
 
-PACKAGE = str(Path(__file__).resolve().parents[1])
+PACKAGE = __name__.partition(".")[0]
 
 
 class Place(NamedTuple):
@@ -48,7 +48,8 @@ class PythonPlace(Place):
 def here() -> Place:
     """The line of Python outside of ScaLERQEC that is running now."""
     frame = inspect.currentframe()
-    while frame and str(Path(frame.f_code.co_filename)).startswith(PACKAGE):
+    # not by the path: Windows can write one folder as Lib and as lib
+    while frame and str(frame.f_globals.get("__package__")).partition(".")[0] == PACKAGE:
         frame = frame.f_back
     if frame is None:
         return NOWHERE
