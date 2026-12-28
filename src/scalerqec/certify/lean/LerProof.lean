@@ -229,6 +229,7 @@ import LerProof.SoundClass
 import LerProof.SoundTotals
 import LerProof.SoundPaths
 import LerProof.Strip
+import LerProof.Shift
 import LerProof.Mixture
 import LerProof.LoadWindow
 import LerProof.Bulk

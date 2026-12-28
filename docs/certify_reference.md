@@ -25,7 +25,7 @@ The rules have the names that `steps` shows. *H-noise* reads the noise from the 
 
 **Upper end.** *H-promise*: `matching ⊨ lightest`, each answer belongs to a lightest correction. So if c is not what the errors did to Z̄, the errors contain at least half of a chain from one side of the code to the other. The rate is at most the sum over these chains. *H-sum*: nobody can list them, but a function on the graph is above the sum if one inequality holds at each detector, and the kernel checks these. If several chains are there, only the one with the fewest errors has to count.
 
-**Lower end.** *H-twins*: two sets of errors look the same to the decoder, but do different things to Z̄, so the answer c of any decoder does not fit to one of them. Each set of errors gives away shares of its probability, at most all of it, and the rate is at least the sum of the shares. A decoder that reads all checks sees more than one that reads a single basis, so there are fewer twins, and the lower end is smaller.
+**Lower end.** *H-twins*: two sets of errors look the same to the decoder, but do different things to Z̄, so the answer c of any decoder does not fit to one of them. Each set of errors gives away shares of its probability, at most all of it, and the rate is at least the sum of the shares. A decoder that reads all checks sees more than one that reads a single basis, so there are fewer twins, and the lower end is smaller. A value that is a product of many results, such as the outcome of a surgery, is asked for together with checks that the decoder reads. It knows these, so this changes nothing.
 
 The library has a Hoare logic for programs with noise (`LerProof/Logic.lean`), with a proof that its rules are sound and complete. The certificate of an upper end fills the obligations of this logic (`Circuit.Obligations`): which errors must be there if the event happens, and how likely these are. Its conclusion is the triple `matching_triple`: {no error} the circuit with noise, then the decoder {c = what the errors did to Z̄}, except with this probability. The lower ends are Lean theorems about the same circuit, and not yet derivations of this logic.
 
@@ -40,9 +40,9 @@ rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 | | |
 |---|---|
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
-| The first time | the theorems are compiled: BUILD. A message says so, and `scalerqec lean --build rates` does it at once |
+| The first time | the theorems are compiled. This took 8 minutes on a busy desktop computer, and 340 MB. A message says so, and `scalerqec lean --build rates` does it at once |
 | Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
-| Lower end | the same. It is close if a part of the matching graph has the form of a rotated surface code with coordinates, such as a memory, or one block at all times: the decoder is told all other errors |
+| Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | Time and memory | see the tables; a proof that was interrupted goes on |
 
 `certify(circuit, decoder)` gives the whole certificate as files for Lean. It has more routes: the exact rate for a decoder of a small circuit, bounds for quantum LDPC codes, and limits from samples. Its docstring explains them, and so does `python -m scalerqec.certify --help`.
@@ -58,6 +58,9 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 <!-- rates: SD6-X -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
+| 3 |  |  | *1.23e-3* | 1.401e-3 |  | 6 s |
+| 5 |  |  | *1.91e-4* | 2.393e-4 |  | 17 s |
+| 7 |  |  | *2.44e-5* | 3.629e-5 |  | 51 s |
 <!-- end -->
 
 ### Lattice surgery
@@ -72,11 +75,20 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 | Z̄ of a, Z̄ of b | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, over the last results of this block |
 
 <!-- rates: surgery -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
+| question | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|---|---|
+| outcome of the surgery | 3 | 1.772e-3 |  | *2.80e-3* | 3.201e-3 | 1.81 | 10 s |
+| outcome of the surgery | 5 |  |  | *2.63e-4* | 3.419e-4 |  | 49 s |
+| outcome of the surgery | 7 |  |  | *2.31e-5* | 3.455e-5 |  | 2 min |
+| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | *1.85e-3* | 2.058e-3 | 1.60 | 10 s |
+| Z̄ of a | 5 |  |  | *1.79e-4* | 2.305e-4 |  | 35 s |
+| Z̄ of a | 7 |  |  | *1.65e-5* | 2.436e-5 |  | 2 min |
+| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | *1.87e-3* | 2.021e-3 | 1.59 | 11 s |
+| Z̄ of b | 5 |  |  | *1.76e-4* | 2.268e-4 |  | 38 s |
+| Z̄ of b | 7 |  |  | *1.60e-5* | 2.365e-5 |  | 2 min |
 <!-- end -->
 
-The probability that at least one of the three events happens is at most the sum of the three U. For the outcome of the surgery, only a loose lower end is known.
+The probability that at least one of the three events happens is at most the sum of the three U.
 
 ```python
 from scalerqec import SD6NoiseModel, codes
@@ -101,6 +113,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: SD6-1e-4 -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
+| 3 |  |  | *1.22e-5* | 1.267e-5 |  | 6 s |
+| 5 |  |  | *1.94e-7* | 2.092e-7 |  | 26 s |
+| 7 |  |  | *2.42e-9* | 2.643e-9 |  | 57 s |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
@@ -108,6 +123,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: SI1000 -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
+| 3 |  |  | *2.31e-3* | 2.607e-3 |  | 5 s |
+| 5 |  |  | *4.89e-4* | 6.817e-4 |  | 16 s |
+| 7 |  |  | *8.45e-5* | 1.531e-4 |  | 54 s |
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
@@ -115,6 +133,9 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 <!-- rates: stim -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
+| 3 |  |  | *7.70e-4* | 8.421e-4 |  | 6 s |
+| 5 |  |  | *1.35e-4* | 1.662e-4 |  | 17 s |
+| 7 |  |  | *1.85e-5* | 2.577e-5 |  | 54 s |
 <!-- end -->
 
 ## The theorems

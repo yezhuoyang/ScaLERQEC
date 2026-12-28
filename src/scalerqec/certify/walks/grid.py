@@ -6,14 +6,13 @@ of them by 1. The number of sideways edges on a way from one place to another th
 that is a formula, :meth:`Grid.need`. Lean checks that all edges have this form.
 
 If only a part of the strip has this form, such as one of the blocks of a lattice surgery, then the
-other faults are given to the decoder for free, see :func:`part_of`.
+other faults are given to the decoder for free, see :mod:`.parts`.
 """
 
 from __future__ import annotations
 
 from collections import Counter, deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from itertools import pairwise
 from math import floor
@@ -21,7 +20,7 @@ from math import floor
 import stim
 
 from ..chain import Strip
-from ..model import Unsupported, read_circuit
+from ..model import read_circuit
 from .numbers import remembered, up_div
 
 Place = tuple[int, int, int]
@@ -86,7 +85,7 @@ class Grid:
     Args:
         strip: The part of the matching graph that the observable crosses.
         price: For each edge of the strip a number that is at most the probability of the mark.
-        places: The place of each node, see :func:`places_of` and :func:`part_of`.
+        places: The place of each node, see :func:`places_of` and :func:`.parts.parts_of`.
         bits: The prices are multiples of ``2 ** -bits``.
 
     """
@@ -185,12 +184,12 @@ def _places(
     places = [(level[i], a - low[0], b - low[1]) for i, (a, b) in enumerate(raw)]
     if len(set(places)) < len(places):
         return None
-    if all(_fits(places[a], places[b]) for a, b, _ in strip.links if max(a, b) < strip.n):
+    if all(fits(places[a], places[b]) for a, b, _ in strip.links if max(a, b) < strip.n):
         return places
     return None
 
 
-def _fits(a: Place, b: Place) -> bool:
+def fits(a: Place, b: Place) -> bool:
     """Whether an edge between these places is an up edge or a sideways edge."""
     p, q = sorted((a, b))
     step = (q[1] - p[1], q[2] - p[2])
@@ -199,137 +198,3 @@ def _fits(a: Place, b: Place) -> bool:
 
 _UP = ((0, 0), (0, 1), (1, 0), (1, 1))
 _SIDEWAYS = ((1, 0), (-1, 0), (0, 1), (0, -1))
-
-
-def _moments(circuit: stim.Circuit, detectors: Sequence[int]) -> dict[int, Spot]:
-    """The positions of these detectors, and the round of each one. Checks that begin later, such as
-    those between the blocks of a lattice surgery, begin with a later round.
-    """
-    program, at = read_circuit(circuit), circuit.get_final_qubit_coordinates()
-    qubit = {op[2]: op[1] for op in program.ops if op[0] == "M"}
-    tick, moment = 0, []
-    for ins in circuit.flattened():
-        tick += ins.name == "TICK"
-        moment += [tick] * ins.num_measurements
-    last = {d: moment[max(program.detectors[d])] for d in detectors}
-    number = {m: i for i, m in enumerate(sorted(set(last.values())))}
-    out: dict[int, Spot] = {}
-    before: dict[tuple[float, float], int] = {}
-    for d in sorted(detectors, key=lambda d: max(program.detectors[d])):
-        place = at.get(qubit[min(program.detectors[d])], [])
-        if len(place) >= 2:
-            x, y = place[:2]
-            before[x, y] = max(number[last[d]], before.get((x, y), -1) + 1)
-            out[d] = (x, y, before[x, y])
-    return out
-
-
-def _within(strip: Strip, nodes: Sequence[int], edges: Sequence[int]) -> Strip:
-    """The strip with these nodes and edges only."""
-    number = {x: i for i, x in enumerate(nodes)}
-    number |= {strip.far: len(nodes), strip.near: len(nodes) + 1}
-    links = [strip.links[e] for e in edges]
-    return replace(
-        strip,
-        detectors=[strip.detectors[x] for x in nodes],
-        edges=[strip.edges[e] for e in edges],
-        links=[(number[a], number[b], w) for a, b, w in links],
-        side=[strip.side[x] for x in nodes],
-        forest=[],
-    )
-
-
-def _grown(
-    strip: Strip, place: Callable[[int, int], tuple[int, int]]
-) -> tuple[Strip, list[Place], list[int]] | None:
-    """The part of the strip whose edges fit to these places, found by leaving out the others until
-    nothing changes, with the numbers of its edges.
-    """
-    nodes, edges = list(range(strip.n)), list(range(len(strip.links)))
-    while nodes and edges:
-        part = _within(strip, nodes, edges)
-        level = levels(part)
-        top = level[part.far]
-        if top < 2:
-            return None
-        found: dict[int, Place] = {}
-        for i, x in enumerate(nodes):
-            spot = (level[i], *place(x, level[i]))
-            if 0 < level[i] < top and spot not in found.values():
-                found[i] = spot
-        # edges to the sides leave from the first and from the last level
-        ends = found | {part.near: (0, 0, 0), part.far: (top, 0, 0)}
-        good = [
-            e
-            for e, (a, b, _) in zip(edges, part.links, strict=True)
-            if a in ends
-            and b in ends
-            and (
-                _fits(ends[a], ends[b]) if max(a, b) < part.n else abs(ends[a][0] - ends[b][0]) == 1
-            )
-        ]
-        if len(found) == len(nodes) and len(good) == len(edges):
-            low = [min(p[i] for p in found.values()) for i in (1, 2)]
-            return part, [(p[0], p[1] - low[0], p[2] - low[1]) for p in found.values()], good
-        nodes, edges = [nodes[i] for i in found], good
-    return None
-
-
-def _maps(strip: Strip, circuit: stim.Circuit) -> Iterator[Callable[[int, int], tuple[int, int]]]:
-    """Places for the nodes as functions of the node and its level, for each direction along the
-    sides.
-    """
-    level, spots = levels(strip), _moments(circuit, strip.detectors)
-    if len(spots) < strip.n:
-        return
-    at = [spots[d] for d in strip.detectors]
-    inner = [at[i] for i in range(strip.n) if 0 < level[i] < level[strip.far]]
-    for axis in (0, 1):
-        values = sorted({x[axis] for x in inner})
-        if len(values) < 2:
-            continue
-        apart = min(y - x for x, y in pairwise(values))
-        for start, step in ((values[0], apart), (values[-1], -apart)):
-            for odd in (0, 1):
-
-                def place(
-                    x: int, up: int, axis=axis, start=start, step=step, odd=odd
-                ) -> tuple[int, int]:
-                    a = (round((at[x][axis] - start) / step) + up + odd) // 2
-                    return a, a + at[x][2]
-
-                yield place
-
-
-def part_of(
-    strip: Strip, circuit: stim.Circuit, price: Sequence[Fraction]
-) -> tuple[Strip, list[Place]]:
-    """The most likely part of the strip that has the form of a surface code, with its places.
-
-    A decoder that is told which other faults happened is at least as good. So a lower end for the
-    noise in this part alone is one for the circuit.
-
-    Args:
-        strip: The part of the matching graph that the observable crosses.
-        circuit: The circuit, with coordinates for its qubits.
-        price: How likely each edge of the strip is.
-
-    Raises:
-        Unsupported: if there is no such part. Edges that flip the observable have to lead to a side.
-    """
-    best, most = None, Fraction(0)
-    for place in _maps(strip, circuit):
-        found = _grown(strip, place)
-        if found is None:
-            continue
-        part, places, edges = found
-        inside = any(len(e.detectors) == 2 and e.observables for e in part.edges)
-        worth = sum((price[e] for e in edges), Fraction(0))
-        if not inside and worth > most:
-            best, most = (part, places), worth
-    if best is None:
-        raise Unsupported(
-            "a matching graph that does not have the form of a surface code, "
-            "or a circuit without QUBIT_COORDS for the ancillas"
-        )
-    return best

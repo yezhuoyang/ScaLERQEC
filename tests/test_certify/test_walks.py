@@ -5,18 +5,20 @@ import re
 from collections import defaultdict
 from fractions import Fraction
 
+import numpy as np
 import pytest
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.certify import chain, floor, lean, matching_graph
-from scalerqec.certify.model import TooStrong, Unsupported, error_model
+from scalerqec.certify.model import TooStrong, Unsupported, error_model, read_circuit
 from scalerqec.certify.rates import one_observable
 from scalerqec.certify.walks import best_walks, find_walks, proof, prove_walks, write_walks
 from scalerqec.certify.walks.flips import independent
 from scalerqec.certify.walks.grid import Grid, levels, places_of, spots
 from scalerqec.certify.walks.marks import NONE, Marks
 from scalerqec.certify.walks.numbers import lane
+from scalerqec.certify.walks.parts import shifted
 from scalerqec.certify.walks.reach import MISSING, SIDEWAYS, SPARE, UP
 from scalerqec.logical import Program
 
@@ -232,14 +234,17 @@ def test_a_part_of_the_noise():
         best_walks(circuit.without_noise())
 
 
-def after_surgery(rounds: int) -> stim.Circuit:
-    """The value of the first of two blocks that were joined for so many rounds."""
+def after_surgery(rounds: int, outcome: bool = False) -> stim.Circuit:
+    """The value of the first of two blocks that were joined for so many rounds, or the outcome of
+    the surgery."""
     program, code = Program(common_readout=True), codes.surface_code(3)
     a, b = program.block(code, "0", "a"), program.block(code, "0", "b")
     program.surgery("ZZ", a, b, rounds=rounds)
     program.measure(a, "Z")
     program.measure(b, "Z")
     clean = one_observable(program.circuit(), 0)
+    if outcome:
+        return SD6NoiseModel(1e-3).apply(clean)
     # the first qubit of each row of the first block
     clean.append("OBSERVABLE_INCLUDE", [stim.target_rec(-18 + 3 * i) for i in range(3)], 1)
     return one_observable(SD6NoiseModel(1e-3).apply(clean), 1)
@@ -269,9 +274,57 @@ def test_a_part_with_the_form_of_a_surface_code(rounds):
     assert 0.7 * best < walks.bound <= best
 
 
+def best_of_parts(circuit: stim.Circuit, part: chain.Strip) -> list[float]:
+    """The exact rate of the best decoder for the noise in each component of the part."""
+    root = {d: d for d in part.detectors}
+
+    def find(d: int) -> int:
+        return d if root[d] == d else find(root[d])
+
+    errors = []
+    for error in circuit.detector_error_model().flattened():
+        if error.type == "error" and error.args_copy()[0] > 0:
+            targets = error.targets_copy()
+            seen = [t.val for t in targets if t.is_relative_detector_id()]
+            errors.append(
+                (error.args_copy()[0], seen, any(t.is_logical_observable_id() for t in targets))
+            )
+            for d in seen[1:]:
+                root[find(d)] = find(seen[0])
+    rates = []
+    for top in {find(d) for d in root}:
+        bit = {d: 2 << i for i, d in enumerate(d for d in root if find(d) == top)}
+        chance = np.zeros(2 << len(bit))
+        chance[0], at = 1, np.arange(len(chance))
+        for p, seen, flips in errors:
+            if find(seen[0]) == top:
+                chance = (1 - p) * chance + p * chance[at ^ (sum(bit[d] for d in seen) + flips)]
+        rates.append(float(chance.reshape(-1, 2).min(axis=1).sum()))
+    return rates
+
+
+def test_several_parts_and_a_shifted_observable():
+    """The outcome of a surgery is a product of many results. Both blocks count and the rounds
+    between them."""
+    circuit = after_surgery(3, outcome=True)
+    walks = find_walks(circuit)
+    assert walks.shift and set(walks.shift) <= set(walks.keep)
+    asked = shifted(circuit, walks.shift)
+    program, other = read_circuit(circuit), read_circuit(asked)
+    added = [r for d in walks.shift for r in program.detectors[d]]
+    assert other.observables == [program.observables[0] + added]
+    assert (other.ops, other.detectors) == (program.ops, program.detectors)
+    part = strip_of(asked)
+    assert not any(e.observables for e in part.edges if len(e.detectors) == 2)
+    rates = best_of_parts(stim.Circuit(walks.flips.text), walks.part)
+    # one answer is needed for all parts together
+    best = (1 - np.prod([1 - 2 * rate for rate in rates])) / 2
+    assert sum(rate > 0 for rate in rates) == 3 and 0.7 * best < walks.bound <= best
+
+
 def test_a_memory_counts_as_a_whole():
     walks = find_walks(surface(3, 2))
-    assert walks.part is walks.strip
+    assert walks.part is walks.strip and not walks.shift
 
 
 def test_flips_that_only_the_strip_sees():
@@ -472,6 +525,19 @@ def test_lean_accepts_and_refuses(tmp_path, library):
         with pytest.raises(lean.LeanError):
             for module in itertools.chain(*modules):
                 lean.compile_file(bad, module, memory=4000)
+
+
+def test_lean_accepts_and_refuses_a_shifted_observable(tmp_path, library):
+    """The theorem is about the outcome of a surgery, and the shift is only a step of its proof."""
+    circuit = after_surgery(3, outcome=True)
+    walks = find_walks(circuit)
+    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000) == walks.bound
+    proof = (tmp_path / "good" / "WalksProof.lean").read_text(encoding="utf8")
+    claim = proof[proof.index("theorem walks_strip_bound") :].split(" :=")[0]
+    assert claim.endswith(" ≤ run.circuit.ler D")
+    walks.shift.pop()
+    with pytest.raises(lean.LeanError, match="WalksChecks"):
+        prove_walks(tmp_path / "bad", circuit, walks, memory=4000)
 
 
 def test_lean_accepts_the_checks_of_a_door_in_parts(tmp_path, library, monkeypatch):

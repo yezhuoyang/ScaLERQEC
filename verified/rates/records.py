@@ -4,6 +4,10 @@ people who do not have Lean.
     python verified/rates/records.py            all, some hours; what is recorded with the present rules is left out
     python verified/rates/records.py SD6-d5     those whose name begins so, or SD6-d5/upper for one end
     python verified/rates/records.py --tables   only the tables in the documentation, from the records
+    python verified/rates/records.py --tables README.md   the same in another page
+
+A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
+all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so.
 
 It needs `scalerqec lean --build rates`, and up to 5 GB of memory. If it is stopped, it goes on where it was; the proofs are
 kept in the folder SCALERQEC_RATES. A test tells when this has to run again.
@@ -14,7 +18,10 @@ import os
 import re
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Context
 from fractions import Fraction
 from pathlib import Path
 
@@ -64,6 +71,28 @@ THEOREMS = {
 }
 QUESTIONS = ("ZZ", "a", "b")  # the observables of the surgery
 
+ONE, TWO = "`q : Surface({d})`, qubit 0 of 1", "`a, b : Surface({d})`"
+MEMORY_Z = (ONE, "Z̄(q)", "\\|0̄⟩", "{d}")
+JOINED = ("\\|0̄⟩ ⊗ \\|0̄⟩", "1, then {d} joined, then 1", "`SD6(1/1000)`")
+CASES = {
+    "SD6": (*MEMORY_Z, "`SD6(1/1000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "SD6-X": (ONE, "X̄(q)", "\\|+̄⟩", "{d}", "`SD6(1/1000)`", "(⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0"),
+    "SD6-1e-4": (*MEMORY_Z, "`SD6(1/10000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "SI1000": (*MEMORY_Z, "`SI1000(1/1000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "stim": (*MEMORY_Z, "`stim.Circuit.generated`, 1/1000", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "surgery-ZZ": (
+        f"{TWO}, qubit 0 of 1 in each",
+        "Z̄(a) ⊗ Z̄(b)",
+        *JOINED,
+        "(⊕ k ∈ J, r[k]) ⊕ c ≠ 0",
+    ),
+    "surgery-a": (f"{TWO}, qubit 0 of 1 in a", "Z̄(a)", *JOINED, "(⊕ i ∈ Z̄(a), m[i]) ⊕ c ≠ 0"),
+    "surgery-b": (f"{TWO}, qubit 0 of 1 in b", "Z̄(b)", *JOINED, "(⊕ i ∈ Z̄(b), m[i]) ⊕ c ≠ 0"),
+}
+"""For each kind of circuits: the blocks and the logical qubit, the operator, the input, the rounds, the noise, and the event
+for the answer c of the decoder. m[i] is the last result of the data qubit i, measured in the basis of the operator; r[k] is
+the result of the check k, and J are the checks of the first joined round whose product is the operator."""
+
 
 def generated(p: float, d: int) -> stim.Circuit:
     """Stim's own circuit with the four kinds of noise that it knows."""
@@ -104,23 +133,43 @@ def upper(name: str, circuit: stim.Circuit) -> list[tuple[str, Fraction, str, st
     ]
 
 
+@contextmanager
+def clock(folder: Path) -> Iterator[list[float]]:
+    """How long the proof in this folder took, with the runs that were stopped."""
+    file, start, out = folder / "seconds.txt", time.time(), [0.0]
+    before = float(file.read_text()) if file.exists() else 0.0
+    try:
+        yield out
+    except BaseException:
+        folder.mkdir(parents=True, exist_ok=True)
+        file.write_text(str(before + time.time() - start))
+        raise
+    out[0] = before + time.time() - start
+    file.unlink(missing_ok=True)
+
+
 def lower(
     name: str, circuit: stim.Circuit, every: bool, d: int
 ) -> list[tuple[str, Fraction, str, str, float]]:
     loss = 1e-6 if d < 7 else 1e-7
     folder = FOLDER / name / ("every" if every else "strip")
+    walks = None
     try:
         if every:
             walks = find_walks(circuit, every=True, shared=True, loss=loss)
         else:
             walks = best_walks(circuit, loss=loss)
     except Unsupported:  # no part of the graph has the form of a surface code
-        theorem, start = "floor_bound" if every else "floor_strip_bound", time.time()
-        value = floor.prove(folder, circuit, keep=None if every else floor.strip_detectors(circuit))
-    else:
-        theorem, start = walks.theorem, time.time()
-        value = prove_walks(folder, circuit, walks, memory=MEMORY)
-    return [("≥", value, rates.THEOREMS[theorem], theorem, time.time() - start)]
+        pass
+    with clock(folder) as spent:
+        if walks:
+            theorem, value = walks.theorem, prove_walks(folder, circuit, walks, memory=MEMORY)
+        else:
+            theorem, keep = "floor_bound", None
+            if not every:
+                theorem, keep = "floor_strip_bound", floor.strip_detectors(circuit)
+            value = floor.prove(folder, circuit, keep=keep)
+    return [("≥", value, rates.THEOREMS[theorem], theorem, spent[0])]
 
 
 def jobs() -> list[tuple[int, str, str]]:
@@ -178,20 +227,53 @@ def table(kind: str) -> str:
     return "\n".join([head, line, *(rows[x] for x in sorted(rows))])
 
 
-def tables() -> None:
-    """Writes the tables into the documentation, between comments with the names of the noise."""
-    for page in PAGES:
+def full_table(names: list[str]) -> str:
+    """A table in which each row says all of its case, for the cases with both ends whose names begin so."""
+    heads = ("block, logical qubit", "operator", "input", "rounds", "noise", "E, the event for c")
+    ends_ = ("L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U", "U / L", "L for any decoder")
+    rows = {}
+    for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
+        kind, d = c["name"].rsplit("-d", 1)
+        ends = {e["theorem"]: Fraction(e["value"]) for e in c["ends"]}
+        lower = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
+        upper, every = (
+            ends.get("program_bound"),
+            ends.get("walks_every_bound") or ends.get("floor_bound"),
+        )
+        if not (lower and upper) or names and not c["name"].startswith(tuple(names)):
+            continue
+        turns = {"value": ROUND_HALF_EVEN, "low": ROUND_FLOOR, "high": ROUND_CEILING}
+        s = {
+            k: f"{Context(3, turns[k]).create_decimal(repr(v)):.2e}"
+            for k, v in c.get("sampled", {}).items()
+        }
+        rows[list(CASES).index(kind), int(d)] = [
+            *(cell.format(d=d) for cell in CASES[kind]),
+            rates.digits(lower, "≥"),
+            rates.digits(upper, "≤"),
+            f"{float(upper / lower):.2f}",
+            rates.digits(every, "≥") if every else "",
+            f"*{s['value']}* [{s['low']}, {s['high']}]" if s else "",
+        ]
+    lines = [[*heads, *ends_, "*sampled*, 95 %"], ["---"] * 11, *(rows[k] for k in sorted(rows))]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
+def tables(pages: list[Path]) -> None:
+    """Writes the tables into these pages, between comments with the names of the cases."""
+    for page in pages:
         text = page.read_text(encoding="utf-8")
-        for kind in re.findall(r"<!-- rates: (\S+) -->", text):
-            start = f"<!-- rates: {kind} -->"
+        for kind in re.findall(r"<!-- rates: (.+?) -->", text):
+            start, (first, *names) = f"<!-- rates: {kind} -->", kind.split()
+            found = full_table(names) if first == "all" else table(first)
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
-            text = pattern.sub(lambda _: f"{start}\n{table(kind)}\n<!-- end -->", text)
+            text = pattern.sub(lambda _: f"{start}\n{found}\n<!-- end -->", text)
         page.write_text(text, encoding="utf-8", newline="\n")
 
 
 def main() -> None:
-    if sys.argv[1:] == ["--tables"]:
-        return tables()
+    if sys.argv[1:2] == ["--tables"]:
+        return tables([Path(page) for page in sys.argv[2:]] or PAGES)
     lean.library()  # with a message, if it has to be built
     known, wanted = rates._records.__wrapped__(), tuple(sys.argv[1:])
     all_ = circuits()
@@ -231,7 +313,7 @@ def main() -> None:
             flush=True,
         )
         sample(name, circuit)
-    tables()
+    tables(PAGES)
 
 
 if __name__ == "__main__":

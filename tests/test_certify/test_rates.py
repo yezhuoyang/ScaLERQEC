@@ -1,5 +1,6 @@
 """Both ends of a rate from records, claims about them, and the table of faults."""
 
+import importlib.util
 import json
 import re
 from collections import defaultdict
@@ -15,7 +16,7 @@ from scalerqec import decoders
 from scalerqec.certify import Contradiction, certificate, lean, rates
 from scalerqec.certify.chain import find_strip
 from scalerqec.certify.decoders import compile_decoder
-from scalerqec.certify.model import matching_graph
+from scalerqec.certify.model import matching_graph, read_circuit
 
 
 def surface(d=3, p=1e-3):
@@ -249,6 +250,43 @@ def test_the_records_of_the_package():
         lower = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≥"]
         upper = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≤"]
         assert upper and max(lower, default=0) < min(upper)
+
+
+@pytest.fixture(scope="module")
+def script():
+    """The script that makes the records and the tables."""
+    path = Path(__file__).parents[2] / "verified/rates/records.py"
+    if not path.exists():
+        pytest.skip("this copy does not have the script")
+    spec = importlib.util.spec_from_file_location("rate_records", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_each_record_belongs_to_the_circuit_with_its_name(script):
+    circuits = script.circuits()
+    kinds = {name.rsplit("-d", 1)[0] for name in circuits}
+    assert kinds == set(script.CASES)
+    for key, c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].items():
+        assert lean.fingerprints(read_circuit(circuits[c["name"]]))["circuit"] == key, c["name"]
+
+
+def test_the_tables_come_from_the_records(script, tmp_path):
+    """If this fails, run verified/rates/records.py --tables."""
+    pages = [page for page in script.PAGES if page.exists()]
+    for page in pages:
+        copy = tmp_path / page.name
+        copy.write_bytes(page.read_bytes())
+        script.tables([copy])
+        assert copy.read_text(encoding="utf8") == page.read_text(encoding="utf8")
+    page = tmp_path / "all.md"
+    page.write_text("<!-- rates: all SD6-d -->\nold\n<!-- end -->\nmore\n", encoding="utf8")
+    script.tables([page])
+    start, head, line, *rows, end, more = page.read_text(encoding="utf8").splitlines()
+    assert (start, end, more) == ("<!-- rates: all SD6-d -->", "<!-- end -->", "more")
+    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {10}
+    assert "`q : Surface(3)`, qubit 0 of 1 | Z̄(q) |" in rows[0]
 
 
 def test_the_guide_shows_what_is_printed(capsys):

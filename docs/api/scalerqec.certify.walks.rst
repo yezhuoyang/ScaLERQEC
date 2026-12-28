@@ -76,6 +76,14 @@ scalerqec.certify.walks.numbers
    :show-inheritance:
    :undoc-members:
 
+scalerqec.certify.walks.parts
+-----------------------------
+
+.. automodule:: scalerqec.certify.walks.parts
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.certify.walks.proof
 -----------------------------
 
