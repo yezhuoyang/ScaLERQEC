@@ -2,7 +2,6 @@
 
 import linecache
 import re
-from pathlib import Path
 
 import pytest
 
@@ -10,12 +9,9 @@ from scalerqec.language.python import run
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
 
-PAGE = Path(__file__).parents[1] / "docs/claims.md"
-THREE, FIVE = (
-    theorem(text)
-    for text in re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
-)
+from . import theorems
 
+THREE, FIVE = (theorem(text) for text in (theorems.THREE, theorems.FIVE))
 Rep3, Wait, Flip, Majority = (
     THREE.circuit.library["Rep3"],
     THREE.circuit,
