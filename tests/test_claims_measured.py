@@ -10,7 +10,7 @@ from scalerqec.claims.ends import at
 from scalerqec.claims.measured import CHANCE, Measured
 from scalerqec.rare.estimate import binomial_interval
 
-from .theorem_texts import FIVE, THREE
+from .theorems import FIVE, THREE
 
 RATE = "] = 3·p² − 2·p³"
 EVENT = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]"

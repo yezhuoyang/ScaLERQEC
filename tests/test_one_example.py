@@ -8,7 +8,7 @@ import pytest
 
 from scalerqec import logical_error_rate, theorem
 
-from .theorem_texts import FIVE, THREE
+from .theorems import FIVE, THREE
 
 ROOT = Path(__file__).parents[1]
 PARTS = ("Rep3", "Wait", "Flip", "Majority", "Rep3Memory")

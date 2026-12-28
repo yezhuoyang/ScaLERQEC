@@ -18,7 +18,7 @@ from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq._lean import RULES, Proved
 
-from .theorem_texts import FIVE, THREE
+from .theorems import FIVE, THREE
 
 PAGE = Path(__file__).parents[1] / "docs/one_example.md"
 ENDS = "10·p²·(1 − p)³ ≤ ℙ["

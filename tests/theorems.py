@@ -1,4 +1,4 @@
-"""The two theorems of docs/one_example.md, each with all its parts as one text."""
+"""The two theorems of docs/one_example.md as texts: three qubits with a majority vote, and five qubits with a table."""
 
 THREE = """\
 code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩

@@ -16,6 +16,7 @@ It answers three questions about a quantum error-correcting circuit: how often d
 | Which one is better, and why? | `scalerqec compare`, `--why` | `compare` | `compare` |
 | How large must the code be? | `scalerqec sweep --target` | `sweep` | `sweep` |
 | Below which noise do larger codes help? | `scalerqec threshold` | `threshold` | `threshold` |
+| What is proved about it? | `scalerqec lean` | `guide`, topic `proofs` | `@code`, `@program`, `@decoder`, `@theorem` |
 | What codes are there? | `scalerqec codes`, `scalerqec circuit` | `list_codes`, `make_circuit` | `scalerqec.codes` |
 
 All take the same source: a `.stim` or `.dem` file, or an expression such as `"surface_code(5)"` with `--rounds 5`. Add `--json` for output that a program reads. For the
@@ -67,6 +68,7 @@ Read these when you need them (`scalerqec skill NAME` prints them, and the MCP t
 
 * [diagnosis](references/diagnosis.md): what each part of a diagnosis means, and which change it suggests
 * [design](references/design.md): how to write a gate schedule, a code, a noise model, a logical program, a decoder, post-selection
+* [proofs](references/proofs.md): codes, circuits, noise and decoders that say what they promise, theorems about error rates, and the five steps for a case of your own
 * [dynamic](references/dynamic.md): circuits that decide with `IF` and `WHILE` on their own results
 * [statistics](references/statistics.md): honest comparisons, time budgets, tests in a pipeline
 * [mistakes](references/mistakes.md): what agents get wrong most often. Read it before you report a result

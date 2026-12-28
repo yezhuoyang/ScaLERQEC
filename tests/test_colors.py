@@ -8,7 +8,7 @@ from scalerqec import SI1000NoiseModel, Test, decoders, logical_error_rate, theo
 from scalerqec.logicalq import Surface, code, noise, program
 from scalerqec.logicalq.rounds import SurfaceRound
 
-from .theorem_texts import FIVE, THREE
+from .theorems import FIVE, THREE
 
 PARTS = re.split(r"\n\n(?=def|noise|--|theorem)", THREE)
 """The code, the program, the noise model, the decoder and the theorem."""
