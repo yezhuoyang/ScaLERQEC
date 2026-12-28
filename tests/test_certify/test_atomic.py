@@ -443,6 +443,16 @@ CASES: dict[str, Case] = {
         "data.second",
         {"bad.txt": changed("terms.txt", swap("1f", "1f 1"))},
     ),
+    # Born's rule: here the last detector is random without noise
+    "circuit_quantum": Case(
+        "exact",
+        ["LerProof.LoadQuantum"],
+        [],
+        'circuit_quantum run "circuit.stim"',
+        'circuit_quantum run "bad.stim"',
+        "run.quantum",
+        {"bad.stim": changed("circuit.stim", lambda text: text + "\nH 0\nM 0\nDETECTOR rec[-1]\n")},
+    ),
     # the exact route
     "exact_circuit": Case(
         "exact",

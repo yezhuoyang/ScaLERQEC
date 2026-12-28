@@ -13,7 +13,7 @@ import pytest
 import stim
 
 from scalerqec import decoders
-from scalerqec.certify import Contradiction, certificate, lean, rates
+from scalerqec.certify import Contradiction, certificate, lean, quantum, rates
 from scalerqec.certify.chain import find_strip
 from scalerqec.certify.decoders import compile_decoder
 from scalerqec.certify.model import matching_graph, read_circuit
@@ -250,6 +250,9 @@ def test_the_records_of_the_package():
         lower = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≥"]
         upper = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≤"]
         assert upper and max(lower, default=0) < min(upper)
+        # Born's rule for this circuit
+        e = c["quantum"]
+        assert e["rules"] == lean.rules_of(e["imports"]) and e["theorem"] == quantum.THEOREM
 
 
 @pytest.fixture(scope="module")

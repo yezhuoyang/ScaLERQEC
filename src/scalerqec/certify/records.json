@@ -95,6 +95,16 @@
     "value": 0.001183,
     "low": 0.001183,
     "high": 0.001183
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "525c11f710f79c47105f9ccd6b12b7081651baa2bbf9a389ea2e5eb7c30ad4fe": {
@@ -174,6 +184,16 @@
     "value": 0.0001894,
     "low": 0.0001821,
     "high": 0.000197
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 6,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "633c9685b003f31abb9c37f95ce41c619ab8200e743e14842350f2095d271721": {
@@ -253,6 +273,16 @@
     "value": 2.462e-05,
     "low": 2.38e-05,
     "high": 2.552e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 9,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "867c6eecbbf9f3b1009aede3f694525b030328cb8cacad0a9f03938b64fc9e85": {
@@ -349,6 +379,16 @@
     "value": 1.221e-05,
     "low": 1.221e-05,
     "high": 1.221e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "b00c97e03ca5aecf5f756551a4120abf247d79768e52d6fb87bcfb0456e4b24e": {
@@ -411,6 +451,16 @@
     "value": 1.935e-07,
     "low": 1.914e-07,
     "high": 1.964e-07
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "44d5c88f1c6b01abf2d64b9b35b9d062b15c8b2cecfab847d3ebe989a8ad4eaa": {
@@ -473,6 +523,16 @@
     "value": 2.422e-09,
     "low": 2.334e-09,
     "high": 2.514e-09
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 9,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "d0c64c010e3614a9a3e8be940aaad50eda3750d913f421684c8d8cd86e8d8284": {
@@ -569,6 +629,16 @@
     "value": 0.001229,
     "low": 0.001229,
     "high": 0.001229
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "7043d3b7b9afd72f01e289e00383e824daf7b05ed3c86c0a5303f5bf2445c71c": {
@@ -631,6 +701,16 @@
     "value": 0.0001909,
     "low": 0.0001835,
     "high": 0.0001985
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "2c0109c8ccda7de586b90bcc3e0213801e2a8af58b26ca31097a020ff36e8a6b": {
@@ -693,6 +773,16 @@
     "value": 2.441e-05,
     "low": 2.354e-05,
     "high": 2.54e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 9,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "90c83dbd2f1065a677630ec936bea715cb393080a01e18c43fcf9397b872571f": {
@@ -789,6 +879,16 @@
     "value": 0.00231,
     "low": 0.00231,
     "high": 0.00231
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "a47221a50bc999fb81e8a8d7a1efa0abfce66d0597e9e00e6610cad78be645b2": {
@@ -851,6 +951,16 @@
     "value": 0.0004891,
     "low": 0.0004703,
     "high": 0.0005087
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "57fc81e70ae33806d89a1eb651fc1f1fa87b26c5179d19bbd2cc985dfe741f75": {
@@ -913,6 +1023,16 @@
     "value": 8.455e-05,
     "low": 8.159e-05,
     "high": 8.779e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 9,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "823f1725287f28d0de86f7aed4fdf10fb58f1b4761ca2eceaf68782beefb12aa": {
@@ -1009,6 +1129,16 @@
     "value": 0.0007699,
     "low": 0.0007699,
     "high": 0.0007699
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "3c4f1544e5f86545a68b071d41e06bdaa7dfb3d4f55c9a9735ea62c28db961a2": {
@@ -1071,6 +1201,16 @@
     "value": 0.0001353,
     "low": 0.0001301,
     "high": 0.0001407
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 4,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "1ee823cb61daa09d6425ab2e450cb4562b6ec4b22b4ac4faa3ba26deae05ff02": {
@@ -1133,6 +1273,16 @@
     "value": 1.848e-05,
     "low": 1.786e-05,
     "high": 1.914e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 8,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "927d69386a1a6f2c311b048d8f51ab655401255e1a4e7dc91d10fd571dedbb80": {
@@ -1231,6 +1381,16 @@
     "value": 0.0028,
     "low": 0.002693,
     "high": 0.002912
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "3a22e7c114e9e421ebfd1142f7be433bcae1818f86c553a506073feb61c1dc5f": {
@@ -1293,6 +1453,16 @@
     "value": 0.0002634,
     "low": 0.0002543,
     "high": 0.0002734
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 8,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "7f3059c38bae5bb43bf841993bdf8c64b60f844393c566a89cc748b217ad6a7f": {
@@ -1355,6 +1525,16 @@
     "value": 2.312e-05,
     "low": 2.234e-05,
     "high": 2.396e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 23,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "5816ab080b2c723f71ffc94c740b56e1a3840e925b2102d8cee45f985af771aa": {
@@ -1451,6 +1631,16 @@
     "value": 0.00185,
     "low": 0.001779,
     "high": 0.001924
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "d2f9df3a676ffaff0455a0c5a3a3836471728b6f658edac6d0a9335f26952a5e": {
@@ -1513,6 +1703,16 @@
     "value": 0.0001786,
     "low": 0.0001727,
     "high": 0.0001851
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 9,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "2e63f2770746434826eeb00f632487462d2d65f6ef73fdff949eb96f2a1d4785": {
@@ -1575,6 +1775,16 @@
     "value": 1.65e-05,
     "low": 1.593e-05,
     "high": 1.71e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 21,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "fabb39353375b31c2cd1e254a76724857bc95ba49b093ada0307eb80c6cd48ad": {
@@ -1673,6 +1883,16 @@
     "value": 0.001869,
     "low": 0.001798,
     "high": 0.001944
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 5,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "26a82dd6d468e4367378af1aa1c37bbac013bdfc8a8fd5748366de3c3aa9b5bc": {
@@ -1735,6 +1955,16 @@
     "value": 0.0001755,
     "low": 0.0001696,
     "high": 0.0001819
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 10,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   },
   "3d316b500e2ca26c75fe12f270ed55f2dfc2c4a6528c5620921fa4819e0303ef": {
@@ -1797,6 +2027,16 @@
     "value": 1.601e-05,
     "low": 1.548e-05,
     "high": 1.659e-05
+   },
+   "quantum": {
+    "theorem": "quantum",
+    "seconds": 20,
+    "day": "2026-12-27",
+    "imports": [
+     "LerProof.LoadQuantum",
+     "LerProof.Show"
+    ],
+    "rules": "f9d50dc2e5dc9c7cc87762760fba65d6bcf15ea22498026af4bab916fe7acf8a"
    }
   }
  }

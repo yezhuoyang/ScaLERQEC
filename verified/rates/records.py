@@ -2,7 +2,8 @@
 people who do not have Lean.
 
     python verified/rates/records.py            all, some hours; what is recorded with the present rules is left out
-    python verified/rates/records.py SD6-d5     those whose name begins so, or SD6-d5/upper for one end
+    python verified/rates/records.py SD6-d5     those whose name begins so, or SD6-d5/upper for one end, or SD6-d5/quantum for
+                                                Born's rule
     python verified/rates/records.py --tables   only the tables in the documentation, from the records
     python verified/rates/records.py --tables README.md   the same in another page
 
@@ -28,7 +29,7 @@ from pathlib import Path
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, logical_error_rate
-from scalerqec.certify import Unsupported, certify, floor, lean, rates
+from scalerqec.certify import Unsupported, certify, floor, lean, quantum, rates
 from scalerqec.certify.walks import best_walks, find_walks, prove_walks
 from scalerqec.language.lean import builds
 from scalerqec.logical import Program
@@ -177,7 +178,7 @@ def jobs() -> list[tuple[int, str, str]]:
     out = []
     for name in circuits():
         d = int(name.rpartition("-d")[2])
-        out.append((d, name, "upper"))
+        out += [(d - 1, name, "quantum"), (d, name, "upper")]
         if d <= (5 if name.startswith("surgery") else 7):
             out.append((2 * d + 1, name, "strip"))
         if d <= 3 or name == "SD6-d5":  # the others with d = 5 need about 30 minutes each, too
@@ -283,13 +284,26 @@ def main() -> None:
         for e in c["ends"]
         if e["rules"] == lean.rules_of(e["imports"])
     }
+    done |= {
+        (c["name"], "quantum")
+        for c in known.values()
+        if (e := c.get("quantum")) and e["rules"] == lean.rules_of(e["imports"])
+    }
     for _, name, what in jobs():
-        if any((name, x) in done for x in THEOREMS[what]) or (
+        if any((name, x) in done for x in THEOREMS.get(what, (what,))) or (
             wanted and not f"{name}/{what}".startswith(wanted)
         ):
             continue
         d = int(name.rpartition("-d")[2])
         circuit = all_[name]
+        if what == "quantum":
+            spent = quantum.prove(FOLDER / name / what, circuit, memory=MEMORY)
+            imports = lean.imports_of(FOLDER / name / what)
+            rates.record_quantum(
+                circuit, name, imports=imports, seconds=spent, day=str(date.today())
+            )
+            print(time.strftime("%H:%M"), name, what, f"{spent:.0f} s", flush=True)
+            continue
         ends = upper(name, circuit) if what == "upper" else lower(name, circuit, what == "every", d)
         imports = lean.imports_of(FOLDER / name / what)
         for sign, value, decoders, proved, seconds in ends:

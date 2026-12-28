@@ -34,7 +34,7 @@ import stim
 
 from ..inputs import _read
 from ..language.lean import builds
-from . import lean
+from . import lean, quantum
 from .model import Program, Unsupported, effects, error_model, matching_graph, read_circuit
 
 if TYPE_CHECKING:
@@ -646,6 +646,38 @@ def _check_lower(
     return [_end(differs, "≥", value, kind, "checked now", round(time.time() - start, 1))]
 
 
+def record_quantum(
+    circuit: stim.Circuit,
+    name: str,
+    *,
+    imports: list[str],
+    seconds: float,
+    day: str,
+    file: Path = RECORDS,
+) -> None:
+    """Add to the records that Lean has just accepted the theorem of :func:`scalerqec.certify.quantum.prove` for this circuit."""
+    data = json.loads(file.read_text(encoding="utf8")) if file.exists() else {}
+    data.setdefault("lean", lean._version().split(":")[-1])
+    entry = data.setdefault("circuits", {}).setdefault(
+        lean.fingerprints(read_circuit(circuit))["circuit"], {"name": name, "ends": []}
+    )
+    entry["quantum"] = dict(
+        theorem=quantum.THEOREM,
+        seconds=round(seconds),
+        day=day,
+        imports=imports,
+        rules=lean.rules_of(imports),
+    )
+    _write(data, file)
+
+
+def _write(data: dict[str, Any], file: Path) -> None:
+    file.write_text(
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf8", newline="\n"
+    )
+    _records.cache_clear()
+
+
 def record(
     circuit: stim.Circuit,
     name: str,
@@ -689,7 +721,4 @@ def record(
     if sign == "≤":
         graph = matching_graph(error_model(circuit)[0])
         entry["graph"] = lean.fingerprints(read_circuit(circuit), graph)["graph"]
-    file.write_text(
-        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf8", newline="\n"
-    )
-    _records.cache_clear()
+    _write(data, file)

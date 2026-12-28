@@ -520,7 +520,7 @@ theorem flow_feedback (p : Pos) {n k : Nat} {P N : Product} (hP : ∀ a ∈ P, a
       cases P.anti (ofProduct N) <;> simp [parity]
     simp only [Stabilized, e]
     cases hr : b.recs (p.recs - k)
-    · simpa [hr, Stabilized] using hs
+    · simpa [hr] using hs
     · simp only [if_true, Bool.and_true, Bool.xor_false]
       rw [product_anti hP hN, hs, N.act_scale, scale_scale, ← sgn_xor, Bool.xor_comm]
 

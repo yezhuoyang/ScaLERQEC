@@ -234,3 +234,7 @@ import LerProof.Mixture
 import LerProof.LoadWindow
 import LerProof.Bulk
 import LerProof.LoadTerms
+-- the probabilities are those of quantum mechanics
+import LerProof.Born
+import LerProof.Fixed
+import LerProof.LoadQuantum

@@ -23,6 +23,8 @@ from .model import Edge, Program
 
 SOURCES = Path(__file__).with_name("lean")
 DECODERS = Path(__file__).parents[1] / "written" / "lean"
+CORE = Path(__file__).parents[3] / "verified" / "core"
+"""Circuits of quantum mechanics, in a checkout. A package has these files beside the rules of LogicalQ."""
 
 
 class LeanError(RuntimeError):
@@ -38,14 +40,23 @@ class Output:
 
 
 def _files() -> dict[str, bytes]:
-    """The Lean project in the package: the files of this folder, and the library for decoders,
-    which is another folder of the package.
+    """The Lean project in the package: the files of this folder, the library for decoders, which is another folder of the
+    package, and what is proved about circuits of quantum mechanics.
     """
     names = ["lean-toolchain", "lakefile.toml", "lake-manifest.json", "RunJudge.lean"]
     found = {n: SOURCES / n for n in names}
     for folder, library in ((SOURCES, "LerProof"), (DECODERS, "DecoderProof")):
         for p in (folder / f"{library}.lean", *(folder / library).glob("*.lean")):
             found[p.relative_to(folder).as_posix()] = p
+    core = CORE if CORE.exists() else Path(__file__).parents[1] / "logicalq" / "lean"
+    new = ["ScalerCore.FrameSampler"]
+    while new:
+        name = new.pop().replace(".", "/") + ".lean"
+        if name not in found:
+            found[name] = core / name
+            new += re.findall(
+                r"^import (ScalerCore\.\S+)", found[name].read_text("utf-8"), re.MULTILINE
+            )
     found["Judge.lean"] = SOURCES / "Judge.lean"
     texts = {n: p.read_bytes().replace(b"\r\n", b"\n") for n, p in sorted(found.items())}
     # here both libraries are in one folder
@@ -66,6 +77,7 @@ RULES = Library(
         "ToldCircuit",
         "Task",
         "Show",
+        "LoadQuantum",
     ),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",

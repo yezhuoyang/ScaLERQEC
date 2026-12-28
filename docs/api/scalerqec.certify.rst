@@ -204,6 +204,14 @@ scalerqec.certify.programs
    :show-inheritance:
    :undoc-members:
 
+scalerqec.certify.quantum
+-------------------------
+
+.. automodule:: scalerqec.certify.quantum
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.certify.rates
 -----------------------
 

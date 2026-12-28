@@ -1,9 +1,9 @@
-import Born
+import LerProof.Born
 import LerProof.Bare
 /-!
 # Whether the detectors are fixed without noise
 
-`Circuit.ler_eq_quantum` is about circuits in which all runs without noise give the same detectors. `fixedOk` decides this with one
+`Circuit.quantum_eq` is about circuits in which all runs without noise give the same detectors. `fixedOk` decides this with one
 pass through the circuit, from its end to its start, and `fixed_of_ok` proves that the pass is right. The kernel can compute it for the
 circuits of a certificate.
 
@@ -11,7 +11,7 @@ A measurement of `Z` leaves a state that `Z` does not change, and so does a rese
 by such operators `Z`, at the places behind them and at the start (`ScalerCore.Clifford.known_all`). The pass keeps, for each qubit, which
 detectors an `X` or a `Z` there flips from here on. None may see the `Z` behind a measurement, behind a reset, and at the start.
 -/
-namespace LerProof
+namespace LerProof.Born
 
 open ScalerCore.Clifford (Pos Frame Known after run step IsIdeal finalGroup nextGroup zErrors)
 open ScalerCore.Clifford.Frame (ofX ofZ ofRec ofProduct keep)
@@ -38,7 +38,7 @@ theorem Silent.keep {sets : List (List Nat)} {f : Frame} (hf : Silent sets f) (b
   · simpa using hf
 
 /-- The place after an operation. -/
-def Op.next (op : Op) (p : Pos) : Pos := { p with recs := op.results p.recs }
+def _root_.LerProof.Op.next (op : Op) (p : Pos) : Pos := { p with recs := op.results p.recs }
 
 /-- Nobody sees the `Z` behind a measurement or a reset. -/
 def Unseen (sets : List (List Nat)) : List Op → Pos → Prop
@@ -287,7 +287,7 @@ noncomputable def fitsOk (n : Nat) (ops : List Op) : Nat → Bool :=
       op) ops
 
 /-- The circuit fits on `n` qubits, and its detectors are fixed without noise. -/
-noncomputable def Circuit.fixedOk (C : Circuit) (n : Nat) : Bool :=
+noncomputable def _root_.LerProof.Circuit.fixedOk (C : Circuit) (n : Nat) : Bool :=
   if! (fitsOk n C.ops 0) then
     (pass (C.detectors ++ C.observables).length (Nat.sub (Nat.pow 2 (C.detectors ++ C.observables).length) 1)
       (table (C.detectors ++ C.observables).length (C.detectors ++ C.observables) 0) C.ops fun _ Z => Nat.beq Z 0) else false
@@ -364,7 +364,7 @@ theorem flipped_none (sets : List (List Nat)) {f : Frame} (h : f.recs = fun _ =>
   rw [flipped, parities_bit, h, odd_none, Nat.zero_testBit]
 
 /-- What an operation makes of an `X` before it. -/
-def Op.imageX (r : Nat) : Op → Frame
+def _root_.LerProof.Op.imageX (r : Nat) : Op → Frame
   | .H q => if r = q then ofZ q else ofX r
   | .S q => if r = q then ofX q ^^^ ofZ q else ofX r
   | .CX a b => if r = a then ofX a ^^^ ofX b else ofX r
@@ -374,7 +374,7 @@ def Op.imageX (r : Nat) : Op → Frame
   | .noise _ => ofX r
 
 /-- What an operation makes of a `Z` before it. -/
-def Op.imageZ (r : Nat) : Op → Frame
+def _root_.LerProof.Op.imageZ (r : Nat) : Op → Frame
   | .H q => if r = q then ofX q else ofZ r
   | .CX a b => if r = b then ofZ b ^^^ ofZ a else ofZ r
   | .R q => if r = q then 0 else ofZ r
@@ -539,7 +539,7 @@ theorem pass_sound {n K : Nat} {sets : List (List Nat)} (hK : sets.length ≤ K)
     exact ⟨X', Z', sees', ⟨fun q hq => flipped_silent (h₀ q hq), unseen⟩, hk⟩
 
 /-- **The pass decides that the detectors are fixed without noise.** -/
-theorem Circuit.fixed_of_ok {C : Circuit} {n : Nat} (h : C.fixedOk n = true) : Fits n C.ops 0 ∧ C.Fixed n := by
+theorem _root_.LerProof.Circuit.fixed_of_ok {C : Circuit} {n : Nat} (h : C.fixedOk n = true) : Fits n C.ops 0 ∧ C.Fixed n := by
   obtain ⟨h₁, h⟩ := both.1 h
   have fits := fits_of_ok h₁
   obtain ⟨X, Z, sees, unseen, h⟩ := pass_sound (Nat.le_refl _) (p := {}) fits h
@@ -548,10 +548,10 @@ theorem Circuit.fixed_of_ok {C : Circuit} {n : Nat} (h : C.fixedOk n = true) : F
   rw [show Z = 0 from Nat.eq_of_beq_eq_true h, lane_zero] at this
   exact this.symm
 
-/-- **The logical error rate is a probability of quantum mechanics**, if the pass accepts the circuit. -/
-theorem Circuit.born {C : Circuit} {n : Nat} (h : C.fixedOk n = true) :
-    (∃ o, C.Possible n o) ∧ ∀ o, C.Possible n o → ∀ D, C.quantum n o D = C.ler D :=
+/-- **Each event about detectors and observables has the probability of quantum mechanics**, if the pass accepts the circuit. -/
+theorem _root_.LerProof.Circuit.born {C : Circuit} {n : Nat} (h : C.fixedOk n = true) :
+    (∃ o, C.Possible n o) ∧ ∀ o, C.Possible n o → ∀ E, C.quantum n o E = C.expect fun d x => if E d x then 1 else 0 :=
   have ⟨fits, fixed⟩ := C.fixed_of_ok h
-  ⟨C.exists_possible fits, fun _ possible D => C.ler_eq_quantum fits fixed possible D⟩
+  ⟨C.exists_possible fits, fun _ possible => C.quantum_eq fits fixed possible⟩
 
-end LerProof
+end LerProof.Born

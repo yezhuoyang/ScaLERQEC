@@ -1,15 +1,16 @@
-import LerProof.Circuit
+import LerProof.Answers
 import ScalerCore.FrameSampler
 /-!
 # The rate of a circuit is the probability that quantum mechanics gives
 
-`Circuit.ler` carries the difference to a run without faults through the circuit. `Circuit.quantum` says nothing about differences:
-it sums over what can happen at every noisy operation, and takes the probabilities of the results from Born's rule, for the state
-vector of the circuit with these errors at their places. `Circuit.ler_eq_quantum` proves that both are the same number.
+`Circuit.expect` carries the difference to a run without faults through the circuit. `Circuit.quantum` says nothing about
+differences: it sums over what can happen at every noisy operation, and takes the probabilities of the results from Born's rule, for
+the state vector of the circuit with these errors at their places. `Circuit.quantum_eq` proves that both give the same number for each
+event. So the logical error rate, and the two rates of a decoder that may have no answer, are probabilities of quantum mechanics.
 
 People have to read the definitions up to `Circuit.quantum`, `mean` in `ScalerCore/CircuitQuantum.lean`, and the theorem.
 -/
-namespace LerProof
+namespace LerProof.Born
 
 open ScalerCore.Clifford (Gate Factor Product Pos Frame Branch GInt I after mean zeros)
 
@@ -25,7 +26,7 @@ def cx : Gate := ⟨"CX", 2, 1, [[1, 0, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0], [0, 1
 def cz : Gate := ⟨"CZ", 2, 1, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, -1]], [9, 2, 6, 8], 0⟩
 
 /-- The operation without its noise, after `r` results. A result that no operation measures is 0. -/
-def Op.steps (r : Nat) : Op → List Step
+def _root_.LerProof.Op.steps (r : Nat) : Op → List Step
   | .H q => [.gate1 hadamard q]
   | .S q => [.gate1 phase q]
   | .CX a b => [.gate2 cx a b]
@@ -35,7 +36,7 @@ def Op.steps (r : Nat) : Op → List Step
   | .noise _ => []
 
 /-- The Pauli errors of a fault. -/
-def Fault.steps (a : Fault) : List Step :=
+def _root_.LerProof.Fault.steps (a : Fault) : List Step :=
   a.x.map (fun q => .error [⟨q, true, false⟩]) ++ a.z.map fun q => .error [⟨q, false, true⟩]
 
 /-- The mean over the faults of a noisy operation, of which at most one happens. `rest` is the probability of all other cases. -/
@@ -51,14 +52,14 @@ def probability (n den : Nat) (A : (Nat → Bool) → Bool) : List Op → List S
     meanOf den (probability n den A ops done m) (fun a => probability n den A ops (done ++ a.steps) (invert m a.m)) faults 1
   | op :: ops, done, m => probability n den A ops (done ++ op.steps (after done).recs) m
 
-/-- The probability that the decoder `D` does not predict the observables. Detectors and observables are the parities of the
-results, compared with those of the run `o`, which is one without noise. -/
-def Circuit.quantum (C : Circuit) (n : Nat) (o : Nat → Bool) (D : Nat → Nat) : Rat :=
-  probability n C.den (fun s => D (parities (fun i => s i ^^ o i) C.detectors) != parities (fun i => s i ^^ o i) C.observables)
+/-- The probability of the event `E d x`, where `d` are the detectors and `x` the observables. Both are the parities of the results,
+compared with those of the run `o`, which is one without noise. -/
+def _root_.LerProof.Circuit.quantum (C : Circuit) (n : Nat) (o : Nat → Bool) (E : Nat → Nat → Bool) : Rat :=
+  probability n C.den (fun s => E (parities (fun i => s i ^^ o i) C.detectors) (parities (fun i => s i ^^ o i) C.observables))
     C.ops [] fun _ => false
 
 /-- The number of results after the operation, if there were `r` before it. -/
-def Op.results (r : Nat) : Op → Nat
+def _root_.LerProof.Op.results (r : Nat) : Op → Nat
   | .M _ i => i + 1
   | _ => r
 
@@ -68,7 +69,7 @@ def quiet : List Op → Nat → List Step
   | op :: ops, r => op.steps r ++ quiet ops (op.results r)
 
 /-- The results `o` are possible without noise. -/
-def Circuit.Possible (C : Circuit) (n : Nat) (o : Nat → Bool) : Prop :=
+def _root_.LerProof.Circuit.Possible (C : Circuit) (n : Nat) (o : Nat → Bool) : Prop :=
   ∃ b ∈ ScalerCore.Clifford.branches 0 (quiet C.ops 0) {} ⟨fun _ => false, fun _ => false, zeros n⟩,
     b.recs = o ∧ ScalerCore.Clifford.norm n b.state ≠ 0
 
@@ -76,11 +77,11 @@ def Circuit.Possible (C : Circuit) (n : Nat) (o : Nat → Bool) : Prop :=
 def odd (s : Nat → Bool) (l : List Nat) : Bool := l.foldr (fun i b => s i ^^ b) false
 
 /-- Without noise, all results that are possible give the same detectors and observables. -/
-def Circuit.Fixed (C : Circuit) (n : Nat) : Prop :=
+def _root_.LerProof.Circuit.Fixed (C : Circuit) (n : Nat) : Prop :=
   ∀ o o', C.Possible n o → C.Possible n o' → ∀ l ∈ C.detectors ++ C.observables, odd o l = odd o' l
 
 /-- The operation is one on the first `n` qubits, and results have rising numbers, after `r` results. -/
-def Op.Fits (n r : Nat) : Op → Prop
+def _root_.LerProof.Op.Fits (n r : Nat) : Op → Prop
   | .H q | .S q | .R q => q < n
   | .CX a b | .CZ a b => a ≠ b ∧ a < n ∧ b < n
   | .M q i => q < n ∧ r ≤ i
@@ -344,7 +345,7 @@ theorem quiet_after {n : Nat} {ops : List Op} {p : Pos} (h : Fits n ops p.recs) 
     exact ih (p := { p with recs := op.results p.recs }) h.2
 
 /-- Some results are possible without noise. -/
-theorem Circuit.exists_possible (C : Circuit) {n : Nat} (fits : Fits n C.ops 0) : ∃ o, C.Possible n o := by
+theorem _root_.LerProof.Circuit.exists_possible (C : Circuit) {n : Nat} (fits : Fits n C.ops 0) : ∃ o, C.Possible n o := by
   have h := ScalerCore.Clifford.total_ne_zero 0 (quiet_physical fits) (fun _ => false) fun _ => false
   refine Classical.byContradiction fun no => h ?_
   have all : ∀ b ∈ ScalerCore.Clifford.branches 0 (quiet C.ops 0) {} ⟨fun _ => false, fun _ => false, zeros n⟩,
@@ -373,22 +374,20 @@ theorem weight_known {n : Nat} {φ : (Nat → Bool) → (Nat → Bool) → Int} 
     · simp [hb]
     · rw [h.1 hb]
 
-/-- **The logical error rate of a circuit is the probability that quantum mechanics gives.** The results are compared with those of
-any run without noise. -/
-theorem Circuit.ler_eq_quantum (C : Circuit) {n : Nat} (fits : Fits n C.ops 0) (fixed : C.Fixed n) {o : Nat → Bool}
-    (possible : C.Possible n o) (D : Nat → Nat) : C.quantum n o D = C.ler D := by
+/-- **Every event about detectors and observables has the probability that quantum mechanics gives.** The results are compared with
+those of any run without noise. -/
+theorem _root_.LerProof.Circuit.quantum_eq (C : Circuit) {n : Nat} (fits : Fits n C.ops 0) (fixed : C.Fixed n) {o : Nat → Bool}
+    (possible : C.Possible n o) (E : Nat → Nat → Bool) :
+    C.quantum n o E = C.expect fun d x => if E d x then 1 else 0 := by
   have key := probability_eq (n := n) (den := C.den) (ideal_ := quiet C.ops 0)
-    (A := fun s => D (parities (fun i => s i ^^ o i) C.detectors) != parities (fun i => s i ^^ o i) C.observables)
-    (B := fun m => D (parities m C.detectors) != parities m C.observables) ?_ (ops := C.ops) (done := []) (s := .none)
+    (A := fun s => E (parities (fun i => s i ^^ o i) C.detectors) (parities (fun i => s i ^^ o i) C.observables))
+    (B := fun m => E (parities m C.detectors) (parities m C.observables)) ?_ (ops := C.ops) (done := []) (s := .none)
     (m := fun _ => false) (by simp) rfl fits rfl ⟨rfl, rfl, rfl⟩
-  · rw [Circuit.quantum, key, Circuit.ler]
-    congr 1
-    funext s
-    by_cases h : D (parities s.m C.detectors) = parities s.m C.observables <;> simp [h]
+  · exact key
   · intro m
     have dets : (after (quiet C.ops 0)).dets = 0 := quiet_after (p := {}) fits
     simp only [mean, dets]
-    rw [weight_known (v := if D (parities m C.detectors) != parities m C.observables then 1 else 0)]
+    rw [weight_known (v := if E (parities m C.detectors) (parities m C.observables) then 1 else 0)]
     · have total := ScalerCore.Clifford.total_ne_zero 0 (quiet_physical fits) (fun _ => false) fun _ => false
       have total : (ScalerCore.Clifford.weight n (fun _ _ => 1) (ScalerCore.Clifford.branches 0 (quiet C.ops 0) {}
         ⟨fun _ => false, fun _ => false, zeros n⟩) : Rat) ≠ 0 := by exact_mod_cast total
@@ -401,4 +400,33 @@ theorem Circuit.ler_eq_quantum (C : Circuit) {n : Nat} (fits : Fits n C.ops 0) (
         cases odd o l <;> cases odd m l <;> rfl
       rw [parities_congr fun l hl => same l (List.mem_append_left _ hl), parities_congr fun l hl => same l (List.mem_append_right _ hl)]
 
-end LerProof
+/-! ## The rates of a decoder
+
+`d` are the detectors and `x` the observables. The decoder `D` always answers, and `A` may have no answer. -/
+
+/-- The answer is not `x`. -/
+theorem _root_.LerProof.Circuit.ler_eq (C : Circuit) (D : Nat → Nat) : C.ler D = C.expect fun d x => if D d != x then 1 else 0 := by
+  rw [Circuit.ler, Circuit.expect]
+  congr 1
+  funext s
+  by_cases h : D (parities s.m C.detectors) = parities s.m C.observables <;> simp [h]
+
+/-- There is an answer, and it is not `x`. -/
+theorem _root_.LerProof.Circuit.otherAnswer_eq (C : Circuit) (A : Nat → Option Nat) :
+    C.otherAnswer A = C.expect fun d x => if (A d).any (· != x) then 1 else 0 := by
+  rw [Circuit.otherAnswer, Circuit.expect]
+  congr 1
+  funext s
+  cases A (parities s.m C.detectors) with
+  | none => simp
+  | some a => by_cases h : a = parities s.m C.observables <;> simp [h]
+
+/-- There is no answer, or it is not `x`. -/
+theorem _root_.LerProof.Circuit.noneOrOther_eq (C : Circuit) (A : Nat → Option Nat) :
+    C.noneOrOther A = C.expect fun d x => if A d != some x then 1 else 0 := by
+  rw [Circuit.noneOrOther, Circuit.expect]
+  congr 1
+  funext s
+  by_cases h : A (parities s.m C.detectors) = some (parities s.m C.observables) <;> simp [h]
+
+end LerProof.Born
