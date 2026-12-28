@@ -15,7 +15,7 @@ import pytest
 import stim
 
 import scalerqec
-from scalerqec import certify, decoders
+from scalerqec import certify, codes, decoders, decoding
 from scalerqec.certified import CertifiedMatching
 from scalerqec.certify import Contradiction, Unsupported
 from scalerqec.certify import _lean as lean
@@ -230,16 +230,15 @@ MODEL = surface().detector_error_model(decompose_errors=True)
         "correlated",
         "pymatching",
         # a name proves nothing
-        "Matching",
-        "matching_on_one_basis",
         "certified",
+        SimpleNamespace(name="Matching"),
         pymatching.Matching(MODEL),
         CertifiedMatching(surface(p=0.01).detector_error_model(decompose_errors=True)),
         SimpleNamespace(name="matching"),
         type("Matching", (), {})(),
         decoders.matching,
     ],
-    ids=range(12),
+    ids=range(11),
 )
 def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     r = rates.error_rate(surface(), decoder, at_most="1/100")
@@ -248,6 +247,37 @@ def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     # the lower end is about every decoder
     assert r.lower.decoders == "every"
     assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
+
+
+def test_the_names_are_those_of_logical_error_rate(records):
+    # its detectors say of which basis they are, which separate_xz has to know
+    noisy = scalerqec.SD6NoiseModel(1e-3).apply(codes.surface_code(3).memory(2))
+    for name in decoding.NAMES:
+        assert rates.error_rate(surface(), name).lower and decoding.Decoder(noisy, name).name
+    for f in (rates.error_rate, scalerqec.logical_error_rate):
+        for name in ("Matching", "matching_on_one_basis"):
+            with pytest.raises(ValueError, match=f'unknown decoder "{name}": the names are'):
+                f(surface(), name) if f is rates.error_rate else f(surface(), decoder=name)
+    # the objects behind the two names with an upper end
+    for name, one in (("matching", False), ("matching on one basis", True)):
+        made = decoders.matching(one_basis=one)
+        assert rates.error_rate(surface(), made).upper == rates.error_rate(surface(), name).upper
+        assert decoding.Decoder(surface(), name).specified is decoders.matching()
+
+
+@pytest.mark.parametrize("name", ["SD6-d3", "surgery-ZZ-d3", "surgery-a-d3"])
+def test_matching_on_one_basis_gets_the_detectors_of_the_theorem(script, name):
+    circuit = script.circuits()[name]
+    keep = strip_of(circuit).detectors
+    one, whole = (decoding.Decoder(circuit, x) for x in ("matching on one basis", "matching"))
+    seen = np.unpackbits(one._decoder.seen, bitorder="little", count=circuit.num_detectors)
+    assert np.flatnonzero(seen).tolist() == keep
+    shots, _ = circuit.compile_detector_sampler(seed=1).sample(5000, separate_observables=True)
+    masked = shots & (seen > 0)
+    packed = [np.packbits(x, axis=1, bitorder="little") for x in (shots, masked)]
+    assert not np.array_equal(*packed)
+    np.testing.assert_array_equal(one(packed[0]), whole(packed[1]))
+    assert one._decoder.replay(shots[:20]) == whole._decoder.replay(masked[:20])
 
 
 def test_one_basis_has_the_closest_ends(records):

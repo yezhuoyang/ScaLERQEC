@@ -20,6 +20,7 @@ from scalerqec import (
     logical_error_rate,
     tasks,
 )
+from scalerqec.decoding import NAMES
 from scalerqec.equivalence import Match
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 from tests.fair import covers
@@ -1277,11 +1278,7 @@ def test_the_list_of_codes_has_only_what_works():
     assert result["circuits"][0]["call"].startswith(
         "code.memory(rounds, basis='Z', schedule=None"
     ) and any(row["call"].startswith("p.surgery(product") for row in result["program"])
-    assert (
-        set(result["decoders"])
-        == {"pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified"}
-        and len(result["text"]) < 12_000
-    )
+    assert tuple(result["decoders"]) == NAMES and len(result["text"]) < 12_000
 
 
 def test_the_numbers_of_a_code():

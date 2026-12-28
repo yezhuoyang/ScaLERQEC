@@ -175,7 +175,7 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 
 | Function | What it does | What it promises | Instructions |
 | --- | --- | --- | --- |
-| `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
+| `matching()` | minimum-weight matching, the same as `decoder="matching"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |

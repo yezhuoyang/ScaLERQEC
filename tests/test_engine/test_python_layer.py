@@ -1606,7 +1606,7 @@ def test_x_and_z_apart_have_a_name():
     named, built = Decoder(c, "separate_xz"), Decoder(c, decoding.SeparateXZ)
     assert named.name == built.name == "BP+OSD, X and Z apart"
     np.testing.assert_array_equal(named(det), built(det))
-    with pytest.raises(ValueError, match='"bposd", "separate_xz" and "certified"$'):
+    with pytest.raises(ValueError, match='"matching" and "matching on one basis"$'):
         Decoder(c, "separate")
 
 
