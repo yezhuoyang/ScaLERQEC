@@ -6,21 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from scalerqec import theorem
+from scalerqec.language.python import run
 from scalerqec.language.source import LanguageError
-from scalerqec.language.words import ensures, requires
-from scalerqec.logicalq import P, X, Xbar, Z, Zbar, code
+from scalerqec.logicalq import *
 
 PAGE = Path(__file__).parents[1] / "docs/claims.md"
 THREE, FIVE = (
     theorem(text)
     for text in re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
 )
-X̄, Z̄ = Xbar, Zbar  # noqa: PLC2401
-
-
-R, B, Q = (type(name, (), {}) for name in "RBQ")  # ℝ, 𝔹 and 𝒬
-
 
 Rep3, Wait, Flip, Majority = (
     THREE.circuit.library["Rep3"],
@@ -37,7 +31,7 @@ Five, Rounds, Depolarize, Lookup = (
 
 
 @theorem
-def Rep3Memory(p: float, x: bool, q: Rep3):
+def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     """The probability that the sign of Z̄ is another one than the decoder says."""
     requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
     with Flip(p):
@@ -61,9 +55,7 @@ def FiveMemory(p: float, q: Five, r: 𝒬):
 
 def made(text, **names):
     """What is defined last in a text of Python, as in a notebook."""
-    file = f"<test {len(linecache.cache)}>"
-    linecache.cache[file] = len(text), None, text.splitlines(keepends=True), file
-    exec(compile(text, file, "exec"), here := {**globals(), **names})
+    run(text, "test", here := {**globals(), **names})
     return here[re.findall(r"^def (\w+)", text, re.MULTILINE)[-1]]
 
 
