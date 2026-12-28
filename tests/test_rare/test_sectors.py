@@ -240,7 +240,8 @@ def test_random_circuits_against_density_matrices(monkeypatch):
 
 def test_the_front_door_uses_it_and_checks_it():
     text = cultivation(3)
-    answer = logical_error_rate(text, postselect=every(text), workers=2, seconds=40, rel_err=0.02)
+    # it takes 10 s. On a slow computer that is busy, too, 40 s were not always enough
+    answer = logical_error_rate(text, postselect=every(text), workers=2, seconds=80, rel_err=0.02)
     assert answer.method == "sectors" and covers(answer, PUBLISHED[3][1e-3][0])
     assert all(c.passed for c in answer.checks) and "sum over sectors" in str(answer)
 

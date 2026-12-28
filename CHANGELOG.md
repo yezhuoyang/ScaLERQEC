@@ -2,7 +2,7 @@
 
 ## Next version
 
-Codes, logical operations, noise models and decoders are short texts that say what they promise, and Lean proves it.
+Codes, logical operations, noise models and decoders are short texts that say what they promise. Lean proves it, and each text says what is only checked by running.
 
 ### New
 
@@ -14,10 +14,10 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - Rounds of checks as programs, such as `SurfaceRound`, `ToricRound`, `PlanarRound`, `ColorRound` and `bicycle_round`. One proof holds for any number of rounds. `memory_program` writes a whole memory as one program.
   [A round of all checks](docs/language.md#a-round-of-all-checks)
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
-- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
+- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `union_find()` corrects every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
-- Decoders of your own are texts, too, and Lean can prove them. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
+- Decoders of your own are texts, too. What is derived in Hoare logic on the program is proved, and the rest is checked by running it. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
 - **Noise models with promises**, such as `p ≤ 1/5, each ≤ 5·p`: what happens at each gate, reset, measurement or idle qubit, as a text or in Python. [docs/noise.md](docs/noise.md)
 - Errors that report themselves: `erase(p)`, detectors with the tag `herald`, `postselect="herald"`, and `decoders.with_heralds`.
   [Errors that report themselves](docs/noise.md#errors-that-report-themselves)

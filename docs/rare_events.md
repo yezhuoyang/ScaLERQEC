@@ -134,7 +134,7 @@ goes on without such products, which takes longer, and if one still differs, it 
 circuits of up to 5 qubits were right and 110 were refused.
 
 **`stratified`** is the original idea of ScaLER without its extrapolation. f(1), f(2), ... are computed exactly by
-trying all faults as long as there are few enough sets, and strata that matching provably corrects are zero. The rest is
+trying all faults as long as there are few enough sets, and strata that matching always corrects are zero, as a search of its graph shows. The rest is
 sampled. If f(4) decides the LER and is 1e-7, no failure will be seen there. Then `high` says how large the LER could
 still be, and the estimate itself is too low. `ladder` does not have this problem.
 
@@ -161,10 +161,10 @@ accepted for a repetition code of distance 31 contained the exact value in their
 tenth of the noise 27 times out of 30. At distance 51 even 7 minutes tell only the order of magnitude: the interval spans a factor of
 about 100.
 
-**`min_weight`** contains a proof. If matching fails, faults and correction together form a closed walk through the
+**`min_weight`** knows which faults can fool matching. If matching fails, faults and correction together form a closed walk through the
 decoding graph that crosses the observable an odd number of times, and on this walk the correction weighs no more than
 the faults. Such a walk is a *chain*. A shortest-path search finds the smallest number of faults for which there is one:
-fewer never fail. For more faults, the method draws random chains, puts ordinary random faults around them, and asks the
+fewer never fail, if the decoder returns a lightest correction. For more faults, the method draws random chains, puts ordinary random faults around them, and asks the
 decoder. It looks for the shortest chains in every shot that fails, and their number gives the exact weight of the shot.
 Short pilot runs decide how many shots there are for every number of faults and every length of the chain.
 
@@ -212,7 +212,7 @@ min_weight: LER = 1.321e-04, 95 % interval [1.319e-04, 1.322e-04], 924763 decode
 {'onset': 3, 'proven': 3, 'failing sets': 27136, 'failing sets error': 0.0, 'leading term': 0.00013636793887641103}
 ```
 
-* `onset`: the smallest number of faults for which a failure was found. `proven`: fewer than this never fail.
+* `onset`: the smallest number of faults for which a failure was found. `proven`: fewer than this never fail, if the decoder returns a lightest correction.
 * `failing sets`: how many sets of `onset` faults fail (faults that flip the same detectors count as one), and `failing sets
   error`: the relative standard error of this number, 0 if they were counted one by one.
 * `leading term`: A, where A·s^onset is the LER in the limit of weak noise, with the same decoder.
@@ -281,7 +281,7 @@ the lists with 13 faults only one in 280 contains these seven, so a short run ma
 else matters at weak noise. What the methods do about this:
 
 * Faults that are much rarer than the others are never left to chance. They get [shots of their own](#faults-that-are-much-rarer-than-the-others).
-* f(1), f(2), ... are computed exactly as long as there are few enough sets, and for matching a proof says how many
+* f(1), f(2), ... are computed exactly as long as there are few enough sets, and for matching a search says how many
   faults are needed at least. So for codes that PyMatching decodes the question is usually settled.
 * Otherwise the interval allows for one more list of a kind that was not met, if this kind needs *as many faults as the
   smallest failure that was met*, or more. To find small ones, `ladder` and `splitting` also take their last lists apart:
@@ -502,7 +502,7 @@ codes, all intervals of `ansatz` contained the measured value, with 3 % allowed 
 * One process needs 110 MB for a surface code of distance 7, 310 MB for 17 and 1 GB for 25 with `min_weight`. Its tables take at
   most 1.5 GB, and several processes share them. With `seconds` they are made in a third of the time, or in 60 % if nothing
   works without them. With `ladder` a process has 170 MB for distance 21.
-* The proof that matching corrects small sets of faults is left out above 5,000 detectors that matter. `ladder` and
+* The search for the smallest failure of matching is left out above 5,000 detectors that matter. `ladder` and
   `stratified` work without it, but sample more.
 
 ## References

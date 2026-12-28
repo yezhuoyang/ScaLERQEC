@@ -23,7 +23,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 
 | Chapter | What it is about | Main names | Time |
 |---|---|---|---|
-| 1. [A surface code from its stabilizers](basics/01_surface_code.ipynb) | from stabilizers to a circuit, to its error model, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
+| 1. [From stabilizers to a logical error rate](basics/01_surface_code.ipynb) | the three-qubit code: its circuit, its detectors, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
 | 2. [One call for the logical error rate](basics/02_one_call.ipynb) | any circuit in, one number with its error out | `logical_error_rate`, `CompiledDetectorSampler` | 1 min |
 | 3. [Codes and their circuits](basics/03_codes_and_circuits.ipynb) | families of codes, codes of your own, memory and stability experiments, Floquet codes | `codes`, `CheckMatrices`, `MeasurementCode` | 1 min |
 | 4. [Noise models](basics/04_noise.ipynb) | SD6, SI1000, EM3, your own rates and channels, and models that keep their promises | `SD6NoiseModel`, `CustomNoiseModel`, `noise` | 1 min |
