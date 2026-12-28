@@ -407,6 +407,19 @@ def _loop(head: str, loop: Repeat | Count) -> str:
     return "\n    ".join([head, *facts]) + f" {body}"
 
 
+def changed(steps: Steps) -> set[str]:
+    """The variables that get a value in these statements."""
+    out: set[str] = set()
+    for s in steps:
+        if isinstance(s, Assign) and isinstance(s.to, Name):
+            out.add(s.to.text)
+        elif isinstance(s, Choice):
+            out |= changed(s.then) | changed(s.other)
+        elif isinstance(s, (Repeat, Count)):
+            out |= changed(s.body)
+    return out
+
+
 def _braces(steps: Steps, answer: Value | None = None) -> str:
     """A block, see :func:`braces`."""
     return braces([str(s) for s in steps] + ([] if answer is None else [f"return {answer}"]))

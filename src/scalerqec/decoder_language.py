@@ -314,7 +314,9 @@ class _Translator:
         top, self.top = self.top, False
         self.scopes.append({})
         self.turns.append(ZERO)
+        known = len(self.sure)
         out = [s for step in steps for s in self.statement(step)]
+        del self.sure[known:]
         self.close()
         self.top = top
         return out, self.turns.pop()
@@ -342,8 +344,10 @@ class _Translator:
                 self.correction = number
             return []
         if isinstance(s, t.Choice):
-            condition = self.value(s.condition)
+            condition, known = self.value(s.condition), len(self.sure)
+            self.learn(s.condition, names=True)
             then, turns = self.block(s.then)
+            del self.sure[known:]
             other, more = self.block(s.other)
             self.turns[-1] = self.turns[-1].then("+", turns.then("+", more))
             return [*condition.before, If(condition.exp, tuple(then), tuple(other))]
@@ -397,6 +401,7 @@ class _Translator:
                     f"{to.text!r} counts the turns of a loop, which only the loop changes", to.place
                 )
             out, value = self.given(s.value)
+            self.forget(name.number)
             return [*out, Set(name.number, value.exp)]
         if isinstance(to, t.Field):
             raise LanguageError("a decoder cannot change the graph", to.place)
@@ -471,9 +476,10 @@ class _Translator:
 
     def repeat(self, s: t.Repeat) -> list[Stmt]:
         condition = self.value(s.condition)
-        most = self.size(s.most, "a number of turns")
-        facts = tuple(map(self.formula, s.invariants))
+        most, known = self.size(s.most, "a number of turns"), len(self.sure)
+        facts = self.facts(s)
         body, turns = self.block(s.body)
+        del self.sure[known:]
         self.loop(most, turns)
         first, each = self.limit(most)
         if not condition.before:
@@ -494,9 +500,11 @@ class _Translator:
             at.exp = name
         variable, place, last = (self.fresh().number for _ in range(3))
         self.listed = of.what
-        facts = tuple(map(self.formula, s.invariants))
+        known = len(self.sure)
+        facts = self.facts(s)
         self.listed = ""
         body, _ = self.turned(s, variable, BOUNDS[of.what], Size(name=of.what))
+        del self.sure[known:]
         found = Each(place, last, variable, of.what, at.exp, tuple(body), facts, s.place)
         return [*at.before, found]
 
@@ -543,7 +551,7 @@ class _Translator:
         known = len(self.sure)
         if below is not None:  # also after the last turn
             self.sure.append((Fact("var", (variable,)), below.then("+", ONE)))
-        facts = () if listed else tuple(map(self.formula, s.invariants))
+        facts = () if listed else self.facts(s)
         if below is not None:  # the invariants in the body can use it
             self.sure.append((Fact("var", (variable,)), below))
         body, turns = self.block(s.body)
@@ -734,6 +742,8 @@ class _Translator:
         check = Check(
             Op("ltu", place.exp, self.exp_of(length)), ghost=at.place if self.ghost else None
         )
+        if isinstance(place.exp, Var) and not self.ghost:  # from here on, invariants can use it
+            self.sure.append((Fact("var", (place.exp.number,)), length))
         return _Value(place.exp, [*before, check])
 
     @staticmethod
@@ -773,6 +783,19 @@ class _Translator:
             return self.big(e, self.formula)
         return Fact("not", (Fact("eq", (self.term(e), _NOTHING)),))
 
+    def facts(self, s: t.Repeat | t.Count) -> tuple[Fact, ...]:
+        """The invariants of a loop. Each one, and the body, can use what the ones before it say."""
+        for name in filter(
+            None, map(self.find, t.changed(s.body))
+        ):  # they may have other values after a turn
+            if name.kind == "variable":
+                self.forget(name.number)
+        found = []
+        for e in s.invariants:
+            found.append(self.formula(e))
+            self.learn(e, names=True)
+        return tuple(found)
+
     @staticmethod
     def is_formula(e: t.Value) -> bool:
         """Whether this says something, and is no number."""
@@ -780,19 +803,30 @@ class _Translator:
             return e.sign in t.COMPARISONS or e.sign in _JOINED
         return isinstance(e, t.Not) or (isinstance(e, t.Big) and e.sign in "∀∃")
 
-    def learn(self, e: t.Value) -> None:
-        """Remember which places exist if this formula is true."""
+    def learn(self, e: t.Value, names: bool = False) -> None:
+        """Remember which places exist if this formula is true. With ``names`` only what it says about
+        variables: they keep their values until :meth:`forget`.
+        """
         if isinstance(e, t.Binary) and e.sign == "∧":
-            self.learn(e.left)
-            self.learn(e.right)
-        if isinstance(e, t.Binary) and e.sign == "<" and (most := self.most(e.right)) is not None:
-            self.sure.append((self.term(e.left), most))
+            self.learn(e.left, names)
+            self.learn(e.right, names)
+        elif isinstance(e, t.Binary) and e.sign == "<":
+            most = self.most(e.right) if not names or isinstance(e.left, t.Name) else None
+            if most is not None:
+                self.sure.append((self.term(e.left), most))
+
+    def forget(self, variable: int) -> None:
+        """This variable gets another value."""
+        now = Fact("var", (variable,))
+        self.sure = [(_NOTHING if p == now else p, most) for p, most in self.sure]
 
     def most(self, e: t.Value) -> Size | None:
         """A number that depends only on the graph and that is never smaller."""
         if isinstance(e, t.Name):
             name = self.known(e.text, e.place)
-            return name.size if name.fixed else None  # also after the last turn
+            if name.fixed:
+                return name.size  # also after the last turn
+            return next(iter(self.limits(Fact("var", (name.number,)))), None)  # ∀ d < n, ∀ r < d
         try:
             return self.value(e).size
         except LanguageError:
@@ -854,6 +888,8 @@ class _Translator:
             if b.name == "num":
                 more = Size(b.parts[0])  # type: ignore[arg-type]
                 found += [most.then("+", more) for most in self.limits(a)]
+            if a.name == "size":
+                found += [a.parts[0].then("+", most) for most in self.limits(b)]  # type: ignore[union-attr]
         if place.name == "xor":
             a, b = place.parts
             assert isinstance(a, Fact) and isinstance(b, Fact)
