@@ -164,12 +164,14 @@ theorem image_facts {G : Graph} {n κ long s : Nat} {words : List Nat} (h : read
   · have := heads_lists (M := fun a => (image G n κ s words).getD a 0) (ls := ends) (table := T.ends) (start := T.flips + T.m)
       (fun i v hv => get 1 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) hv) (fun i v hv => get 5 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) hv)
       (i := i) (l := g.D) (by rw [← hends, List.getElem?_map, hg]; rfl)
+    try dsimp only at this
     exact ⟨by omega, this.2⟩
   · rw [tn] at hd
     have := heads_lists (M := fun a => (image G n κ s words).getD a 0) (ls := near) (table := T.near)
       (start := T.flips + T.m + ends.flatten.length)
       (fun i v hv => get 2 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) hv) (fun i v hv => get 6 (by rw [all]; rfl) (by simp [-List.length_flatten]; omega) hv)
       (i := d) (l := edgesAt G d) (by rw [← hnear, List.getElem?_map, List.getElem?_range hd]; rfl)
+    try dsimp only at this
     refine ⟨by omega, _, this.2, fun e he => ?_, fun i g hg b => mem_edgesAt.2 ⟨g, hg, b⟩⟩
     obtain ⟨g, hg, _⟩ := mem_edgesAt.1 he
     rw [tm]; exact (List.getElem?_eq_some_iff.1 hg).1

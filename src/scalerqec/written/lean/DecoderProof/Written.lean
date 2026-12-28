@@ -152,7 +152,7 @@ private theorem chosen (G : Graph) (x : Choice) : ∃ S : List (Nat × Nat), S.S
       split <;> simp only [List.length_cons, List.length_map, same] <;> omega
     cases h : x 0 with
     | true =>
-      refine ⟨(g.dets, g.obs) :: S, part.cons_cons _, by rw [count, h, List.length_cons]; simp; omega, ?_⟩
+      refine ⟨(g.dets, g.obs) :: S, List.singleton_append ▸ List.Sublist.append (.refl [_]) part, by rw [count, h, List.length_cons]; simp; omega, ?_⟩
       simp only [together, both, Graph.syndrome, Graph.observables, h, if_true]
     | false =>
       refine ⟨S, part.cons _, by rw [count, h]; simp, ?_⟩

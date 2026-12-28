@@ -919,7 +919,8 @@ private theorem correct_wlp (ld : Loaded G s T M) {b : Nat} (st : Holds G T M []
           have m8 : minus (u.var 8) 1 = u.var 8 - 1 := minus_eq (by omega) w8
           follow [k9]
           refine ⟨mem, v14, v15, fun none d hd hd' => ?_⟩
-          rw [Nat.lt_one_iff, Nat.or_eq_zero_iff] at none
+          have none := Nat.lt_one_iff.1 none
+          have none : _ ∧ _ := ⟨Nat.le_zero.1 (none ▸ Nat.left_le_or), Nat.le_zero.1 (none ▸ Nat.right_le_or)⟩
           by_cases e : u.var 8 ≤ d
           · exact zero (by omega) d e hd'
           · have := none.2

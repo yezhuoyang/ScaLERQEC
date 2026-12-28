@@ -27,6 +27,7 @@ theorem tot_two {n i j : Nat} (hi : i < n) (hj : j < n) (ne : i ≠ j) {f g : Na
     tot n g + (f i + f j) = tot n f + (g i + g j) := by
   have a := tot_one (m := n) hi (f := f) (g := fun k => if k = i then g i else f k) fun k hk => if_neg hk
   have b := tot_one (m := n) hj (f := fun k => if k = i then g i else f k) (g := g) fun k hk => by
+    show g k = if k = i then g i else f k
     split
     · rw [‹k = i›]
     · exact h k ‹_› hk
