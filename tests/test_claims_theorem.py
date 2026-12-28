@@ -279,6 +279,21 @@ def test_without_lean_and_without_a_record(no_lean, monkeypatch):
     assert "by H-" not in found.proof.text
 
 
+def test_the_weights_that_a_decoder_reads_are_named(no_lean):
+    """The theorem is about one graph for all p, so it has to say which weights this graph has."""
+    other = changed(
+        THREE,
+        ("return w > g.detectors − w", "return w + g.weight[0] > (g.detectors − w) + g.weight[0]"),
+    )
+    says = "g.weight is for p = 1/100"
+    said = changed(THREE, ("-- whether qubit d", "-- without g.weight: whether qubit d"))
+    assert says not in theorem(said).review
+    assert says in theorem(other).proof.text and says in theorem(other).review
+    assert not any(
+        "g.weight" in x for t in (THREE, FIVE) for x in (theorem(t).proof.text, theorem(t).review)
+    )
+
+
 @pytest.mark.parametrize("text", [THREE, FIVE])
 def test_the_page_can_be_read_without_lean(text, no_lean):
     found = theorem(text).proof
