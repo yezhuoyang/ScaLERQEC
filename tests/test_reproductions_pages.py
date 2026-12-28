@@ -82,6 +82,8 @@ NEVER = [{"d": 3, "p": 0.001, "value": 0.0, "failures": 0, "shots": 1000}]
 def folder(tmp_path, monkeypatch):
     for module in (compare, run):
         monkeypatch.setattr(module, "HERE", tmp_path)
+    # without its memory: the papers of these tests are not those of the others
+    monkeypatch.setattr(circuits, "_papers", circuits._papers.__wrapped__)
     for name in ("published", "results"):
         (tmp_path / name).mkdir()
     return tmp_path
@@ -439,7 +441,6 @@ def test_the_points_are_measured_and_kept(folder, monkeypatch, capsys):
         ],
     )
     monkeypatch.setattr(run, "studies", lambda: {NAME: folder})
-    monkeypatch.setattr(circuits, "_papers", lambda: (NAME,))  # it keeps its answer for all tests
     monkeypatch.setattr(run, "load", lambda _: study)
     monkeypatch.setattr("report.DOCUMENT", folder / "table.md")
 
