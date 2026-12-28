@@ -1,0 +1,520 @@
+"""The lower end from walks: the search against exact rates, and what Lean accepts and refuses."""
+
+import itertools
+import re
+from collections import defaultdict
+from fractions import Fraction
+
+import pytest
+import stim
+
+from scalerqec import SI1000NoiseModel, codes
+from scalerqec.certify import chain, floor, lean, matching_graph
+from scalerqec.certify.model import TooStrong, Unsupported, error_model
+from scalerqec.certify.walks import best_walks, find_walks, proof, prove_walks, write_walks
+from scalerqec.certify.walks.flips import independent
+from scalerqec.certify.walks.grid import Grid, spots
+from scalerqec.certify.walks.marks import NONE, Marks
+from scalerqec.certify.walks.numbers import lane
+from scalerqec.certify.walks.reach import MISSING, SIDEWAYS, SPARE, UP
+
+
+def surface(distance: int, rounds: int, p: float = 1e-3, basis: str = "z") -> stim.Circuit:
+    """A memory circuit with noise of the same strength in every operation."""
+    return stim.Circuit.generated(
+        f"surface_code:rotated_memory_{basis}",
+        distance=distance,
+        rounds=rounds,
+        after_clifford_depolarization=p,
+        before_round_data_depolarization=p,
+        before_measure_flip_probability=p,
+        after_reset_flip_probability=p,
+    )
+
+
+def strip_of(circuit: stim.Circuit) -> chain.Strip:
+    """The part of the matching graph that the observable crosses."""
+    return chain.find_strip(matching_graph(error_model(circuit)[0]))
+
+
+@pytest.mark.parametrize(
+    ("rounds", "p", "basis", "least"),
+    [(1, 1e-3, "z", 0.8), (2, 1e-3, "z", 0.8), (2, 1e-3, "x", 0.8), (2, 1e-4, "z", 0.8)],
+)
+def test_below_the_best_decoder(rounds, p, basis, least):
+    """No decoder of the strip is better than the bound, and the bound is close to the best one."""
+    circuit = surface(3, rounds, p, basis)
+    walks = find_walks(circuit)
+    best = floor.best_decoder(circuit, keep=walks.keep)
+    assert least * best < walks.bound <= walks.exact <= best
+
+
+def test_every_decoder():
+    """The second bound holds for decoders that read all detectors, and the first one does not."""
+    circuit = surface(3, 2, basis="x")
+    strip, every = find_walks(circuit), find_walks(circuit, every=True)
+    best = floor.best_decoder(circuit)
+    assert 0.5 * best < every.bound < best < strip.bound
+    assert (strip.theorem, every.theorem) == ("walks_strip_bound", "walks_every_bound")
+    assert every.readers == "every decoder" != strip.readers
+    assert every.keep == list(range(circuit.num_detectors)) != strip.keep
+
+
+@pytest.mark.parametrize("basis", ["Z", "X"])
+@pytest.mark.parametrize("every", [False, True])
+def test_circuits_and_noise_of_the_package(basis, every):
+    """The memory experiments of the package, whose detectors have other coordinates, with noise
+    that is not the same in all operations."""
+    clean = codes.surface_code(3).memory(2, basis=basis, common_readout=True)
+    circuit = SI1000NoiseModel(1e-3).apply(clean)
+    walks = find_walks(circuit, every=every)
+    best = floor.best_decoder(circuit, keep=walks.keep)
+    assert (0.4 if every else 0.6) * best < walks.bound <= best
+
+
+@pytest.mark.parametrize("noise", ["uniform", "strong", "SI1000"])
+def test_flips_that_other_detectors_see(noise):
+    """With pairs of flips that look the same outside of the strip the bound is larger, and still one
+    for every decoder."""
+    circuit = surface(3, 2, 4e-3 if noise == "strong" else 1e-3, basis="x")
+    if noise == "SI1000":
+        clean = codes.surface_code(3).memory(2, common_readout=True)
+        circuit = SI1000NoiseModel(1e-3).apply(clean)
+    alone, shared = (find_walks(circuit, every=True, shared=yes) for yes in (False, True))
+    best = floor.best_decoder(circuit)
+    assert 1.2 * alone.bound < shared.bound < best
+    assert shared.bound > (0.55 if noise == "strong" else 0.75) * best
+    assert shared.theorem == alone.theorem and shared.readers == "every decoder"
+    with pytest.raises(ValueError, match="every decoder"):
+        find_walks(circuit, shared=True)
+
+
+def test_events():
+    """A mark has the detectors of its edge and of its event, and the marks of a symptom are at most
+    as likely as the symptom."""
+    circuit = surface(3, 2)
+    strip = strip_of(circuit)
+    text = independent(circuit, strip, every=True, shared=True).text
+    marks = Marks(strip, text, 40)
+    seen = {
+        frozenset(t.val for t in error.targets_copy() if t.is_relative_detector_id())
+        for error in error_model(stim.Circuit(text))[0].flattened()
+        if error.type == "error"
+    }
+    sets = [
+        {d for d in range(99) if mask >> d & 1} for mask in (s.detectors for s in marks.symptoms)
+    ]
+    assert seen == set(map(frozenset, sets))
+    price = [Fraction(0)] * len(strip.edges)
+    for symptom, detectors, rate in zip(marks.symptoms, sets, marks.rates, strict=True):
+        event = marks.events[symptom.event]
+        assert symptom.detectors & event == event
+        if symptom.edge == NONE:
+            assert symptom.detectors == event and not detectors & set(strip.detectors)
+            assert any(s.event == symptom.event and s.edge != NONE for s in marks.symptoms)
+        else:
+            assert detectors & set(strip.detectors) == set(strip.edges[symptom.edge].detectors)
+            assert symptom.observable == bool(strip.edges[symptom.edge].observables)
+            price[symptom.edge] += Fraction(rate, 1 << 40)
+    assert price == marks.price
+
+
+def test_shares():
+    """All shares of a mark, of a partner and of a class of gaps are together at most one."""
+    route = find_walks(surface(3, 2), every=True, shared=True).table.route
+    unit, marks = route.grid.unit, route.marks
+    assert sum(route.counts) == len(marks) and len(route.counts) == len(route.symptoms.symptoms)
+    at = 0
+    for count, rate in zip(route.counts, route.symptoms.rates, strict=True):
+        assert sum(mark.rate for mark in marks[at : at + count]) <= rate
+        at += count
+    assert all(sum(share for _, share in partners) <= unit for _, partners in route.bonds)
+    assert [key for key, _ in route.bonds] == sorted({key for key, _ in route.bonds})
+    given: dict[tuple[int, int], int] = defaultdict(int)
+    pairs = 0
+    for i, stop in enumerate(route.stops):
+        crew = route.crews[stop.team]
+        assert i in crew.members
+        for fan in stop.fans:
+            to = route.stops[fan.next].door
+            codes_ = []
+            for lot in fan.lots:
+                assert (lot.low, lot.high) == tuple(
+                    sum(getattr(pick, side) for pick in lot.picks) for side in ("low", "high")
+                )
+                mine = lot.arcs[1:] if crew.held else lot.arcs
+                for pick in lot.picks:
+                    codes_.append((lot.code, pick.code))
+                    given[stop.team, pick.kind] += pick.gap
+                    assert [marks[m].edge for m in pick.marks] == [arc[0] + 1 for arc in mine]
+                    events = [marks[m].event for m in pick.marks if marks[m].event]
+                    assert events == ([] if pick.other is None else [marks[pick.other].event])
+                    if to.held:
+                        assert pick.other is not None and marks[pick.other].edge == to.held[0] + 1
+                        pairs += 1
+            assert codes_ == sorted(set(codes_))
+    assert pairs > 10
+    for (team, kind), total in given.items():
+        key = route.crews[team].kinds[kind]
+        assert total <= (route.parts[key // 2] if key % 2 else unit)
+
+
+def test_classes_of_gaps():
+    """Each gap is in the class that the runs name, and the classes make the bound only a little
+    smaller."""
+    circuit = surface(3, 3)
+    apart, joined = find_walks(circuit, loss=0), find_walks(circuit)
+    assert 0.999 * apart.exact < joined.exact < apart.exact
+    for walks in (apart, joined):
+        stops = walks.table.route.stops
+        for stop in stops:
+            for gaps in (stop.ins, stop.outs):
+                assert all(gaps)
+                assert len({gap for same in gaps for gap in same}) == sum(map(len, gaps))
+            for fan in stop.fans:
+                to = stops[fan.next]
+                assert (stop.door.place, stop.door.back) in to.ins[fan.kin]
+                assert (to.door.place, to.door.ahead) in stop.outs[fan.kout]
+                assert all(
+                    to.tails[lot.tail] == lot.arcs[-2:] for lot in fan.lots if len(lot.arcs) > 1
+                )
+    counts = [
+        sum(len(stop.ins) + len(stop.outs) for stop in walks.table.route.stops)
+        for walks in (apart, joined)
+    ]
+    assert counts[1] < 0.8 * counts[0]
+
+
+@pytest.mark.parametrize("p", [1e-3, 8e-3])
+def test_numbers_fit_into_their_lanes(p):
+    """Lean refuses a larger number."""
+    table = find_walks(surface(3, 3, p)).table
+    route, width = table.route, table.width
+    for own, gap in zip(table.own, table.gap):
+        for row in own + gap:
+            lanes = [row >> width * j & (1 << width) - 1 for j in range(route.span)]
+            assert max(lanes) < 1 << route.bits
+    assert route.stops[0].exponent <= route.bits - 2
+
+
+def test_lanes():
+    """Walks that leave the lanes do not count, so few lanes give a smaller bound. The default has
+    enough of them."""
+    circuit = surface(3, 3)
+    few, walks, more = (find_walks(circuit, mid=mid) for mid in (45, None, 80))
+    assert walks.table.route.mid == 60
+    assert 0.9 * walks.exact < few.exact < 0.999 * walks.exact
+    assert walks.exact == pytest.approx(more.exact, rel=1e-4)
+
+
+def test_a_part_of_the_noise():
+    """With a limit for each operation the new circuit has less noise, and the bound is still one for
+    the given circuit. The largest bound is with all noise if that is weak, and with a part of it
+    if it is strong."""
+    circuit = surface(3, 2, 1.2e-2)
+    walks = best_walks(circuit)
+    exact = floor.best_decoder(circuit, keep=walks.keep)
+    assert 0 < 1.3 * find_walks(circuit).bound < walks.bound
+    assert 0.2 * exact < walks.bound < exact
+    assert find_walks(circuit, most=4e-3).bound <= walks.bound
+    noise = [
+        ins.gate_args_copy()[0]
+        for ins in stim.Circuit(walks.flips.text)
+        if stim.gate_data(ins.name).is_noisy_gate and ins.gate_args_copy()
+    ]
+    assert 0 < max(noise) < 9e-3
+    assert best_walks(surface(3, 2)).bound == find_walks(surface(3, 2)).bound
+    with pytest.raises(TooStrong):
+        find_walks(surface(3, 2, 0.12))
+    with pytest.raises(Unsupported):
+        best_walks(circuit.without_noise())
+
+
+def test_flips_that_only_the_strip_sees():
+    """The circuit for every decoder has no fault that a detector outside the strip sees. Where only
+    some results of a measurement are kept noisy, it is written as several measurements."""
+    circuit = surface(3, 2)
+    noisy = "\n".join(
+        line.replace("MR ", "MR(0.001) ") for line in str(circuit.flattened()).splitlines()
+    )
+    for run in (circuit, stim.Circuit(noisy)):
+        strip = strip_of(run)
+        found = independent(run, strip, every=True)
+        assert found.text.count("DETECTOR rec") == run.num_detectors
+        seen = set()
+        for error in error_model(stim.Circuit(found.text))[0]:
+            if error.type == "error" and error.args_copy()[0] > 0:
+                seen |= {t.val for t in error.targets_copy() if t.is_relative_detector_id()}
+        assert seen == set(strip.detectors)
+        assert min(found.price) > 0
+
+
+def test_noise_that_the_strip_does_not_see():
+    """Such noise is left out, however strong it is: flips of Z before the last measurement, and a
+    wrong result of a measurement that no detector uses."""
+    circuit = surface(3, 2)
+    lines = str(circuit.flattened()).splitlines()
+    last = max(i for i, line in enumerate(lines) if line.startswith("M "))
+    lines.insert(last, "Z_ERROR(0.6) 1 3")
+    more = stim.Circuit("\n".join(["MPP(0.6) Z1*Z3 Z1", *lines]))
+    walks = find_walks(more)
+    assert walks.exact == find_walks(circuit).exact
+    text = walks.flips.text
+    assert "Z_ERROR" not in text and "MPP Z1*Z3\nMPP Z1\n" in text
+
+
+def test_number_of_sideways_edges():
+    """The formula for the least number of sideways edges agrees with a search in the graph."""
+    circuit = surface(5, 5)
+    strip = strip_of(circuit)
+    price = [Fraction(1, 1000)] * len(strip.edges)
+    grid = Grid(strip, price, spots(circuit))
+    for x in range(grid.n):
+        least = {x: 0}
+        for level in range(grid.level[x], grid.top):
+            todo = sorted((n, y) for y, n in least.items() if grid.level[y] == level)
+            while todo:
+                n, y = todo.pop(0)
+                for arc in grid.outs[y]:
+                    more = n + (not grid.rises(arc))
+                    if arc[2] < grid.n and more < least.get(arc[2], 99):
+                        least[arc[2]] = more
+                        if not grid.rises(arc):
+                            todo.append((more, arc[2]))
+                todo.sort()
+        assert all(grid.need(x, y) == n for y, n in least.items())
+
+
+@pytest.mark.parametrize("noise", ["uniform", "SI1000"])
+def test_what_all_rivals_cost(noise):
+    """The sums are what all lists of faults between two places cost, and at most a little more. A
+    list goes from level to level, and first along the sideways edge of a level."""
+    circuit = surface(3, 2)
+    if noise == "SI1000":
+        clean = codes.surface_code(3).memory(2, common_readout=True)
+        circuit = SI1000NoiseModel(1e-3).apply(clean)
+    walks = find_walks(circuit)
+    grid, reach = walks.table.route.grid, walks.limits.reach
+    level, places = grid.level, range(grid.n + 1)
+    arcs = sorted((level[x] + level[y], e, x, y) for out in grid.outs for e, x, y in out)
+    lists = 0
+    for start in reach.starts:
+        sums: dict[tuple[int, int, int], float] = {}
+        todo = [(2 * level[start] - 1, start, 0, 1.0, 0)]
+        while todo:
+            last, at, points, price, count = todo.pop()
+            lists += 1
+            for y in places:
+                if last <= 2 * level[y] and level[at] <= level[y] and count:
+                    key = (y, min(count, 2), points - MISSING * grid.need(at, y))
+                    sums[key] = sums.get(key, 0) + price
+            for rank, e, x, y in arcs:
+                if rank > last and level[x] >= level[at]:
+                    gain = (UP if grid.rises((e, x, y)) else SIDEWAYS) - MISSING * grid.need(at, x)
+                    cost = price * grid.price[e] / grid.unit
+                    todo.append((rank, y, points + gain, cost, count + 1))
+        for y, k in itertools.product(places, (1, 2)):
+            if level[y] < level[start]:
+                continue
+            block = reach.block(reach.all[y] if k == 1 else reach.two(y), start)
+            most = 9 * (level[y] - level[start]) + 1
+            for missing in range(most + SPARE):
+                true = sum(
+                    price
+                    for (stop, count, points), price in sums.items()
+                    if stop == y and count >= k and points >= most - missing
+                )
+                found = lane(reach.width, block, missing) / grid.unit
+                assert true * (1 - 1e-9) <= found <= true * (1 + 1e-4) + 1e-10
+    assert lists > 10_000
+
+
+@pytest.mark.parametrize("every", [False, True])
+def test_flips_and_the_rest_are_the_noise(every):
+    """For each kind of operation, the flips and one more product have the law of its faults."""
+    circuit = surface(3, 3)
+    den = floor.denominator(circuit)
+    found = independent(circuit, strip_of(circuit), every=every)
+    assert len(found.hints) == sum(
+        len(ins.targets_copy()) // (2 if ins.name == "DEPOLARIZE2" else 1)
+        for ins in circuit.flattened()
+        if ins.name.startswith("DEPOLARIZE")
+    )
+    for kind in found.kinds:
+        assert min(kind.left) >= 0
+        law = [Fraction(v) for v in kind.left]
+        for code, x in kind.flips:
+            q = Fraction(x, 15 * 10**12)
+            law = [(1 - q) * law[i] + q * law[i ^ code] for i in range(16)]
+        rates = dict(kind.rates)
+        want = [rates.get(i, 0) if i else den - sum(rates.values()) for i in range(16)]
+        assert [v / sum(law) for v in law] == [Fraction(v, den) for v in want]
+
+
+def test_prices_are_below_the_marks():
+    """The price of an edge is S (1 - S), and S is almost the sum over the faults of the circuit."""
+    circuit = surface(3, 3)
+    strip = strip_of(circuit)
+    sums = chain.edge_prices(strip, floor.read_circuit(circuit))
+    for s, q in zip(sums, independent(circuit, strip).price, strict=True):
+        assert 0.99 * s < q < s
+
+
+@pytest.mark.parametrize(
+    "circuit",
+    [
+        stim.Circuit.generated(
+            "repetition_code:memory", distance=3, rounds=3, before_round_data_depolarization=1e-3
+        ),
+        stim.Circuit(str(surface(3, 2)) + "\nPAULI_CHANNEL_1(0.001, 0, 0.001) 1"),
+        surface(3, 2, 0.12),
+        stim.Circuit(re.sub("QUBIT_COORDS.*", "", str(surface(3, 2)))),
+    ],
+)
+def test_unsupported(circuit):
+    """Other graphs, other noise and too strong noise are refused with a reason."""
+    with pytest.raises(Unsupported):
+        find_walks(circuit)
+
+
+def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
+    """With several processes, too, one refused file is an error, and the rest is not a proof."""
+    seen: list[str] = []
+
+    def refuse(folder, module, **options):
+        seen.append(module)
+        if module.startswith("WalksTeams"):
+            raise lean.LeanError("refused")
+        (folder / f"{module}.olean").touch()
+
+    monkeypatch.setattr(lean, "library", lambda: tmp_path)
+    monkeypatch.setattr(lean, "compile_file", refuse)
+    monkeypatch.setattr("scalerqec.certify.walks.proof._FILE", 10_000_000)
+    with pytest.raises(lean.LeanError, match="refused"):
+        prove_walks(tmp_path, surface(3, 2), workers=2)
+    rows = sorted(path.stem for path in tmp_path.glob("WalksRows*.lean"))
+    assert len(rows) > 1
+    assert sorted(seen[: len(rows)]) == rows and seen[len(rows)] == "WalksData"
+    assert "WalksProof" not in seen
+    data = (tmp_path / "WalksData.lean").read_text(encoding="utf8")
+    assert all(f"import {module}\n" in data for module in rows)
+    assert (tmp_path / "WalksDoors0.done").exists()
+    assert not (tmp_path / "WalksTeams0.done").exists()
+
+
+def test_lean_accepts_and_refuses(tmp_path, library):
+    """The theorem has the bound of the search. A larger bound or another circuit is refused."""
+    circuit = surface(3, 1)
+    walks = find_walks(circuit)
+    good = tmp_path / "good"
+    assert prove_walks(good, circuit, walks, memory=4000) == walks.bound
+    proof = (good / "WalksProof.lean").read_text(encoding="utf8")
+    assert (
+        f"theorem walks_strip_bound (D : Nat → Nat) (reads : ∀ s, D s = D (s &&& {sum(1 << d for d in walks.keep)}))"
+        in proof
+    )
+    x = walks.bound.numerator
+    rivals = walks.limits.reach.last[walks.table.route.grid.far]
+    for name, old, new in (
+        ("bound", f" {x} * 2 ^ ", f" {x + x // 100} * 2 ^ "),
+        ("noise", "DEPOLARIZE2(0.001)", "DEPOLARIZE2(0.0009)"),
+        ("rivals", f" Nat {rivals:x}\n", f" Nat {rivals - 1:x}\n"),
+    ):
+        bad = tmp_path / name
+        modules = write_walks(bad, walks)
+        for file in ("WalksProof.lean", "circuit.stim", "rows0.txt"):
+            text = (bad / file).read_text(encoding="utf8").replace(old, new)
+            (bad / file).write_text(text, encoding="utf8", newline="\n")
+        with pytest.raises(lean.LeanError):
+            for module in itertools.chain(*modules):
+                lean.compile_file(bad, module, memory=4000)
+
+
+def test_lean_accepts_the_checks_of_a_door_in_parts(tmp_path, library, monkeypatch):
+    """A door that needs too much memory for one theorem has more theorems."""
+    costs, size = proof._costs, 2 * proof._SPACE + 1
+    monkeypatch.setattr(
+        proof, "_costs", lambda w: {k: [(t, size) for t, _ in c] for k, c in costs(w).items()}
+    )
+    circuit = surface(3, 1)
+    walks = find_walks(circuit)
+    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
+    text = (tmp_path / "WalksProof.lean").read_text(encoding="utf8")
+    assert "h.join (Part.one (Balance.partOk_of doors_" in text
+    assert re.search(r"rivals_of rivals_(\d+)_0 \(\(Account.Slices.one rivals_\1_1\).join", text)
+
+
+def test_lean_accepts_the_bound_for_every_decoder(tmp_path, library, monkeypatch):
+    """The theorem has no hypothesis about what the decoder reads. A second call does not check again
+    what has been accepted, but all of it if the certificate is another one."""
+    circuit = surface(3, 2)
+    walks = find_walks(circuit, every=True)
+    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
+    proof = (tmp_path / "WalksProof.lean").read_text(encoding="utf8")
+    assert "theorem walks_every_bound (D : Nat → Nat) :\n" in proof
+    checked: list[str] = []
+    compile_file = lean.compile_file
+
+    def record(folder, module, **options):
+        checked.append(module)
+        return compile_file(folder, module, **options)
+
+    monkeypatch.setattr(lean, "compile_file", record)
+    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
+    assert checked == ["WalksProof"]
+    other = find_walks(circuit, every=True, loss=1e-4)
+    assert prove_walks(tmp_path, circuit, other, memory=4000) == other.bound < walks.bound
+    assert checked[1] == "WalksRows0" and checked[-1] == "WalksProof" and len(checked) > 6
+
+
+def test_lean_accepts_and_refuses_shares(tmp_path, library):
+    """The larger bound for every decoder. Lean refuses a certificate that gives away more of a mark
+    than there is."""
+    circuit = surface(3, 2)
+    walks = find_walks(circuit, every=True, shared=True, cut=0.01)
+    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000) == walks.bound
+    proof = (tmp_path / "good" / "WalksProof.lean").read_text(encoding="utf8")
+    assert "theorem walks_every_bound (D : Nat → Nat) :\n" in proof
+    route = walks.table.route
+    unit, x = route.grid.unit, walks.bound.numerator
+    likely = max(range(len(route.marks)), key=lambda m: route.marks[m].rate)
+    crew = next(c for c in route.crews if any(near.marks for near in c.nears.values()))
+    near = next(near for near in crew.nears.values() if near.marks)
+    pick = max(
+        (
+            pick
+            for stop in route.stops
+            for fan in stop.fans
+            for lot in fan.lots
+            for pick in lot.picks
+        ),
+        key=lambda pick: pick.gap,
+    )
+
+    def refused(name: str) -> None:
+        """Only the files up to the first refused one are compiled. It has one of the new checks."""
+        with pytest.raises(lean.LeanError, match=r"Walks(Crews|Gates|Checks)\d*\.lean .*") as error:
+            prove_walks(tmp_path / name, circuit, walks, memory=4000)
+        assert "is false" in str(error.value)
+
+    mark = route.marks[likely]
+    route.marks[likely] = mark._replace(rate=mark.rate + mark.rate // 1000)
+    refused("rate")
+    route.marks[likely] = mark
+    key, partners = route.bonds[0]
+    route.bonds[0] = key, [(m, share + unit // 1000) for m, share in partners]
+    refused("bond")
+    route.bonds[0] = key, partners
+    quiet, near.marks = near.marks, near.marks[1:]
+    refused("near")
+    near.marks = quiet
+    pick.gap += unit
+    refused("gap")
+    pick.gap -= unit
+    modules = write_walks(tmp_path / "bound", walks)
+    file = tmp_path / "bound" / "WalksProof.lean"
+    text = file.read_text(encoding="utf8").replace(f" {x} * 2 ^ ", f" {x + x // 100} * 2 ^ ")
+    file.write_text(text, encoding="utf8", newline="\n")
+    with pytest.raises(lean.LeanError, match="WalksProof"):
+        for module in itertools.chain(*modules):
+            lean.compile_file(tmp_path / "bound", module, memory=4000)
