@@ -28,7 +28,7 @@ from .grid import Grid, places_of, spots
 from .limits import Limits
 from .marks import Marks
 from .numbers import long_numbers, pack
-from .parts import parts_of, shifted
+from .parts import likely_part, shifted
 from .ruler import Ruler
 from .shares import Shares
 from .table import Table
@@ -155,7 +155,8 @@ def find_walks(
         strip = find_strip(matching_graph(error_model(asked)[0]))
     part, places = strip, places_of(strip, spots(circuit))
     if places is None:
-        part, places = parts_of(strip, asked, edge_prices(strip, read_circuit(asked)))
+        price = edge_prices(strip, read_circuit(asked))
+        part, places = likely_part(strip, asked, price)
     if every:
         flips = independent(asked, part, every=True, shared=shared, most=most)
     else:
