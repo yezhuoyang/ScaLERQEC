@@ -430,7 +430,7 @@ class MemoryProgram(Heading):
         promises = f" ⊨ {', '.join(map(str, self.promises))}" * bool(self.promises)
         body = braces([*map(_text, self.steps), f"return {_text(self.answer)}"])
         out.append(
-            f"decoder {self.name} (g : Graph, s : Syndrome, mem : Memory){promises} ≔ {body}"
+            f"decoder {self.name} (g : Graph{'₂' * self.pairs}, s : Syndrome, mem : Memory){promises} ≔ {body}"
         )
         return "\n\n".join(out)
 
@@ -458,7 +458,7 @@ class MemoryProgram(Heading):
         box = f"(some ({', '.join(map(str, self.box))}))" if self.box else "none"
         promises = row(map(promise, self.promises))
         return (
-            f"⟨{word(self.name)}, {tables}, {box},\n{parts},\n{promises},\n"
+            f"⟨{word(self.name)}, {str(self.pairs).lower()}, {tables}, {box},\n{parts},\n{promises},\n"
             f"{_in_lean(self.steps)},\n{_in_lean(self.answer)}⟩"
         )
 

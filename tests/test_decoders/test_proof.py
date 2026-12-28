@@ -2,7 +2,9 @@
 code, and Lean accepts the proofs.
 """
 
+import itertools
 import random
+import re
 from collections.abc import Iterator
 
 import numpy as np
@@ -21,7 +23,7 @@ from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import tried
 from tests.test_decoders.test_language import PARTS, Writer, program
 
-GREEDY = """decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
+GREEDY = """decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
   ghost bits x[g.edges] ;                       -- the correction
   out ← 0 ; left ← 0 ;
   for d < g.detectors { left ← left + s[d] } ;
@@ -239,7 +241,7 @@ def test_nothing_of_a_proof_is_in_the_code(text):
 
 
 def body(steps: str, promise: str = "explains") -> str:
-    return f"decoder T (g : Graph, s : Syndrome) ⊨ {promise} ≔ {{ {steps} ; return s[0] & 0 }}"
+    return f"decoder T (g : Graph₂, s : Syndrome) ⊨ {promise} ≔ {{ {steps} ; return s[0] & 0 }}"
 
 
 @pytest.mark.parametrize(
@@ -247,7 +249,7 @@ def body(steps: str, promise: str = "explains") -> str:
     [
         (
             "ghost bits x[g.edges] ; y ← x[0]",
-            "column 80: x[0] is a ghost: only ghosts and invariants",
+            "column 81: x[0] is a ghost: only ghosts and invariants",
         ),
         ("ghost bits x[3] ; if x[0] { require 0 }", "x[0] is a ghost"),
         ("ghost bits x[3] ; bits a[3] ; a[x[1]] ← a[0]", "x[1] is a ghost"),
@@ -337,19 +339,20 @@ def test_texts_with_invariants_are_printed_and_read_again():
 
 
 def test_the_printed_derivation():
-    lines = union_find().derived.split("\n")
-    assert [line.split("by ")[-1] for line in lines[5:12]] == [
-        "H-frame",
-        "H-assign",
-        "H-frame",
-        "H-for, with I1 and I2",
-        "H-frame",
-        "H-while, with I1 and I2",
-        "H-assign",
-    ]
-    assert lines[0].split() == ["I1", "out", "=", "⊕", "e", "<", "g.edges,", "x[e]·g.flips[e]"]
-    assert lines[-1].endswith("by H-weaken, from I1, I2 and I4, and H-seq, lines 1 to 5")
-    assert "\n".join(lines) in decoders.union_find().proof.text
+    """An assertion, the command after it, and the rule; each long assertion has a name."""
+    shown = union_find().derived
+    lines = [line.split() for line in shown.split("\n")]
+    assert lines[0] == ["I1", "out", "=", "⊕", "e", "<", "g.edges,", "x[e]·g.flips[e]"]
+    numbered = {line[0]: line[1:] for line in lines if line and re.fullmatch(r"[\d.]+", line[0])}
+    assert list(numbered)[:5] == ["1", "2", "3", "3.1", "3.2"] and len(numbered) == 16
+    assert " ".join(numbered["3"]) == "{ I1 ∧ I2 }"
+    after = {line[0]: " ".join(then) for line, then in itertools.pairwise(lines) if line}
+    assert after["3"] == "for d < g.detectors by H-for, lines 3.1 to 3.2"
+    assert after["4.1"] == "require ¬ s[d] by H-require and H-weaken"
+    assert shown.endswith(
+        "∴  { x = 0 ∧ s = old(s) } UnionFind { explains }   by H-seq, lines 1 to 4, and H-weaken"
+    )
+    assert shown in decoders.union_find().proof.text
 
 
 def test_what_a_loop_changes_needs_an_invariant():
@@ -424,7 +427,7 @@ SIGNS = """def half(x, a) ≔ { a[0] ← x >> 1 ; return a[0] & 0x7fffffff }
 
 def twice(x, a) ≔ { y ← half(x, a) ; return 2·y }
 
-decoder Signs (g : Graph, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)² + 2¹² ≔ {
+decoder Signs (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)² + 2¹² ≔ {
   array a[g.edges + 3] ; bits b[(2·g.detectors) + 40] ; ghost n ← 0 ;
   x ← 0 ; y ← 7 − 9 ;
   for d < g.detectors { x ← x | (s[d] << d) ; b[d + 1] ← x < 3 } ;
@@ -442,7 +445,7 @@ decoder Signs (g : Graph, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)
 # a definition that is called without using its answer, with something after it
 CALL = """def add(x, a) ≔ { a[1] ← a[0] ; a[0] ← a[0] + x ; return a[1] }
 
-decoder Call (g : Graph, s : Syndrome) ⊨ total ≔ {
+decoder Call (g : Graph₂, s : Syndrome) ⊨ total ≔ {
   array a[2] ; x ← s[0] ;
   add(x + 1, a) ;
   x ← a[0] ;

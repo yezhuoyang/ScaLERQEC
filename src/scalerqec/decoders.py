@@ -148,8 +148,6 @@ class OurDecoder(Specified):
         source: The tree of its text.
     """
 
-    inputs = "(g : Graph, s : Syndrome, mem : Memory)"
-
     def __init__(self, name: str, given: Callable[[stim.DetectorErrorModel], Any]):
         """Use the functions of this module.
 
@@ -160,6 +158,8 @@ class OurDecoder(Specified):
         self.name, self._known, self.given = name, _OURS[name], given
         self.source: MemoryProgram = written(name)
         self.promises: tuple[Promise, ...] = self.source.promises
+        self.pairs = self.source.pairs
+        self.inputs = f"(g : Graph{'₂' * self.pairs}, s : Syndrome, mem : Memory)"
 
     def __reduce__(self) -> tuple:
         return type(self), (self.name, self.given), {"doubt": self.doubt}
@@ -332,7 +332,8 @@ class OutsideDecoder(Specified):
         """See :func:`outside`."""
         read = _Outside(text)
         self._text, self.given = text, given
-        self.name, self.promises = read.name, read.promises
+        self.name, self.promises, self.pairs = read.name, read.promises, read.pairs
+        self.inputs = f"(g : Graph{'₂' * self.pairs}, s : Syndrome)"
 
     def __reduce__(self) -> tuple:
         return type(self), (self._text, self.given), {"doubt": self.doubt}
@@ -375,7 +376,7 @@ def outside(text: str, decoder: Any) -> OutsideDecoder:
     """Give a decoder from outside a specification. Every answer is checked while it runs::
 
         blossom = outside(
-            "decoder PyMatching (g : Graph, s : Syndrome) ⊨ explains, lightest ≔ outside", "pymatching"
+            "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ explains, lightest ≔ outside", "pymatching"
         )
         logical_error_rate(circuit, decoder=blossom)
 

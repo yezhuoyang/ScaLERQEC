@@ -72,7 +72,7 @@ searches = pytest.mark.skipif(find_spec("numba") is None, reason='needs the extr
 
 def outside(promises: str, given="pymatching") -> decoders.OutsideDecoder:
     return decoders.outside(
-        f"decoder Theirs (g : Graph, s : Syndrome) ⊨ {promises} ≔ outside", given
+        f"decoder Theirs (g : Graph₂, s : Syndrome) ⊨ {promises} ≔ outside", given
     )
 
 
@@ -104,7 +104,8 @@ def test_the_texts_give_the_proved_code(name):
 @pytest.mark.parametrize("ours", decoders.ours(), ids=lambda d: d.name)
 def test_all_have_the_same_attributes(ours):
     head = str(ours.spec).split("⊨")[0].strip()
-    assert head.startswith(f"decoder {ours.name} (g : Graph, s : Syndrome")
+    graph = "Graph" if ours.name in ("Search", "BpOsd") else "Graph₂"
+    assert head.startswith(f"decoder {ours.name} (g : {graph}, s : Syndrome")
     assert head in ours.program and "≔" in ours.program
     assert str(ours.spec) in ours.brief and ours.program.rstrip() in ours.text
     assert len(ours.promises) >= 1
@@ -222,15 +223,15 @@ def test_proved_is_only_said_if_lean_has_accepted_it(monkeypatch):
 
 
 def test_people_without_lean_have_a_record():
-    """The records belong to these texts and to these files of the library. The example of the page has one, too."""
+    """The records belong to these texts and to these files of the library. The examples of the page have one, too."""
     here = Installation(specified.FOLDER / "lean", specified.RULES)
     script = Path(__file__).parents[2] / "verified/decoders/records.py"
     spec = importlib.util.spec_from_file_location("records", script)
     spec.loader.exec_module(records := importlib.util.module_from_spec(spec))
     examples = records.documented()
-    assert [x.name for x in examples] == ["Greedy"]
+    assert [x.name for x in examples] == ["Majority", "Greedy"]
     everything = [*decoders.ours(), *examples]
-    needed = {fingerprint(ours.lean): here.rules(ours.lean) for ours in everything}
+    needed = {fingerprint(x.lean): here.rules(x.lean) for x in records.proofs()}
     record = json.loads(specified.RULES.records.read_text(encoding="utf-8"))
     assert (record["lean"], record["proved"]) == (here.version, needed), (
         "run verified/decoders/records.py"
@@ -238,9 +239,10 @@ def test_people_without_lean_have_a_record():
     for ours in everything:
         assert ours.proof.status.startswith("○ proof for every graph recorded (Lean ")
         assert ours.compile() is ours.compile(unproved=True) is ours
+    assert records.shown().status.startswith("○ proof for this circuit recorded (Lean ")
 
 
-UNKNOWN = "decoder Zero (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
+UNKNOWN = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
 
 
 def windows(ours):
@@ -382,7 +384,7 @@ def test_a_decoder_from_outside():
 )
 def test_what_cannot_be_promised_from_outside(text, message):
     with pytest.raises(LanguageError, match=message):
-        decoders.outside(f"decoder T (g : Graph, s : Syndrome) {text}", "pymatching")
+        decoders.outside(f"decoder T (g : Graph₂, s : Syndrome) {text}", "pymatching")
 
 
 WITHOUT_NUMBA = """
@@ -393,7 +395,7 @@ import stim
 from scalerqec import Decoder, decoders
 from scalerqec.hypergraph import Hypergraph
 model = stim.DetectorErrorModel("error(0.1) D0 L0\\nerror(0.1) D0 D1")
-promised = "decoder T (g : Graph, s : Syndrome) ⊨ {} ≔ outside"
+promised = "decoder T (g : Graph₂, s : Syndrome) ⊨ {} ≔ outside"
 theirs = Decoder(model, decoders.outside(promised.format("explains"), "pymatching"))
 assert not theirs.failures(np.uint8([[1]]), np.uint8([[1]])).any()
 for program in (
@@ -583,7 +585,7 @@ def test_few_errors_are_tried_once():
     with pytest.raises(PromiseBroken, match=r"corrects\(0\), but it answers 1 for no error at all"):
         Decoder(circuit, outside("corrects(0)", Restless))
     # the same for a decoder from a text
-    text = "decoder Zero (g : Graph, s : Syndrome) ⊨ corrects({}) ≔ {{ return s[0] & 0 }}"
+    text = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ corrects({}) ≔ {{ return s[0] & 0 }}"
     assert "corrects(0): true" in Decoder(circuit, tried(text.format(0))).review
     with pytest.raises(PromiseBroken, match="Zero promises"):
         Decoder(circuit, tried(text.format(1)))
@@ -592,7 +594,7 @@ def test_few_errors_are_tried_once():
 @searches
 def test_a_decoder_from_a_text_is_checked_too():
     circuit = surface(3, 2, 0.01)
-    text = "decoder Zero (g : Graph, s : Syndrome) ⊨ total, lightest ≔ { return s[0] & 0 }"
+    text = "decoder Zero (g : Graph₂, s : Syndrome) ⊨ total, lightest ≔ { return s[0] & 0 }"
     result = monte_carlo(Experiment(circuit, tried(text)), shots=5000, seed=1)
     assert any("Zero BROKE A PROMISE (lightest)" in w for w in result.warnings)
     assert "checked in every shot: lightest" in decoder(text).proof.status
@@ -616,7 +618,7 @@ def test_x_and_z_apart():
     # all of it as one decoder
     whole = Decoder(circuit, outside("explains, corrects(0)", SeparateXZ))
     assert whole.promised == "explains"
-    few = tried("""decoder Few (g : Graph, s : Syndrome) ≔ {
+    few = tried("""decoder Few (g : Graph₂, s : Syndrome) ≔ {
         n ← 0 ; for d < g.detectors { n ← n + s[d] } ; require n < 3 ; return 0 }""")
     built = Decoder(circuit, partial(SeparateXZ, decoder=few))
     det, obs = circuit.compile_detector_sampler(seed=3).sample(

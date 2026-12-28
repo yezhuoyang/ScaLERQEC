@@ -15,7 +15,7 @@ from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import surface, tried
 
-NEAREST = """decoder Nearest (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·(g.edges + 9)², corrects(1) ≔ {
+NEAREST = """decoder Nearest (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·(g.edges + 9)², corrects(1) ≔ {
   out ← 0 ; best ← 0xffffffff ;                 -- the lightest edge that explains all, or two
   left ← 0 ; for d < g.detectors { left ← left + s[d] } ;
   if left > 0 {

@@ -1,4 +1,4 @@
-"""Asks Lean about all decoders of `scalerqec.decoders`, and about the example in docs/decoders.md, and writes the
+"""Asks Lean about all decoders of `scalerqec.decoders`, and about the examples in docs/decoders.md, and writes the
 answers into the package, for people who do not have Lean.
 
     python verified/decoders/records.py    a few minutes, after `scalerqec lean --build decoders`
@@ -10,11 +10,13 @@ import json
 import re
 from pathlib import Path
 
+import stim
+
 from scalerqec import decoders
 from scalerqec.decoder_language import WrittenDecoder, decoder
 from scalerqec.language import check_all
 from scalerqec.language.lean import fingerprint
-from scalerqec.specified import RULES
+from scalerqec.specified import RULES, DecoderProof
 
 PAGE = Path(__file__).parents[2] / "docs/decoders.md"
 
@@ -28,14 +30,31 @@ def documented() -> list[WrittenDecoder]:
     ]
 
 
+def shown() -> DecoderProof:
+    """The proof that the page prints: its first decoder, for its first circuit."""
+    text = re.search(
+        r'^three = stim\.Circuit\("""\n(.*?)"""\)',
+        PAGE.read_text(encoding="utf-8"),
+        re.MULTILINE | re.DOTALL,
+    )
+    assert text is not None
+    circuit = stim.Circuit(text[1])
+    return documented()[0].compile(unproved=True)(circuit.detector_error_model()).proof
+
+
+def proofs() -> list[DecoderProof]:
+    """All that have a record."""
+    return [*(x.proof for x in [*decoders.ours(), *documented()]), shown()]
+
+
 def main() -> None:
     """Writes ``proofs.json``."""
-    found, proved, ours = [], {}, [*decoders.ours(), *documented()]
-    check_all((x.proof for x in ours), again=True)
+    found, proved, ours = [], {}, proofs()
+    check_all(ours, again=True)
     for x in ours:
-        answer = x.proof.answer
+        answer = x.answer
         if answer is None or not answer.good or not answer.here:
-            raise SystemExit(f"Lean does not accept {x.name}: {answer and answer.text}")
+            raise SystemExit(f"Lean does not accept {x.of.name}: {answer and answer.text}")
         found.append(answer)
         proved[fingerprint(x.lean)] = answer.rules
         print(x.text, flush=True)

@@ -74,7 +74,7 @@ def test_a_sweep_finds_the_rates_the_factor_and_the_size():
 
 
 AT_MOST_ONE = decoder("""
-decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
   n ← 0 ;
   for d < g.detectors { n ← n + s[d] } ;
   require n < 2 ;
