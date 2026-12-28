@@ -288,11 +288,16 @@ class Trial(Shown):
         return f". Only the checks {which} are detectors"
 
     @property
-    def given(self) -> str:
-        """What is said about the bits that go in, after the first sentence. Empty if there are none."""
+    def zeros(self) -> list[str]:
+        """The bits that go in. Each of them is 0, and it is set without noise."""
         signs = [t.type.signs for t in self.program.parameters]
         own = [n for t in self.program.parameters for n in t.names if t.type.name == "𝔹"]
-        some = [n for n in own if n not in signs]
+        return [n for n in own if n not in signs]
+
+    @property
+    def given(self) -> str:
+        """What is said about the bits that go in, after the first sentence. Empty if there are none."""
+        some = self.zeros
         if len(some) == 1:
             return f". The input {some[0]} is 0, and it is set without noise"
         return f". The inputs {listed(some)} are 0, and they are set without noise" if some else ""

@@ -20,6 +20,9 @@ OTHER = program(
     "def Other (x y : 𝔹) : (L c : 𝔹) ⊨ (−1)^x ↦ (−1)^L, (−1)^y ↦ (−1)^c ≔\n"
     "  q ← |0⟩ ; if x { X(q) } ; L ← M(Z(q)) ; r ← |0⟩ ; if y { X(r) } ; c ← M(Z(r)) ; return L, c"
 )
+WAIT = program(
+    "def Wait (q : 𝒬) : (q : 𝒬, c : 𝔹) ⊨ Z(q) ↦ Z(q), 1 ↦ (−1)^c ≔ a ← |0⟩ ; c ← M(Z(a)) ; return q, c"
+)
 
 
 def of(claims, source, unproved=True):
@@ -51,6 +54,37 @@ def test_the_result_is_not_the_bit_that_went_in(source, value, line):
     assert one.claim("P[fail] <= 1/20 by measure").word == CONFIRMED and one.size == 1
     page = " ".join(str(one.review).split())
     assert page.count("set without noise") == 2 and "8. ℙ[L ≠ x] = 0.0" in page
+
+
+@pytest.mark.parametrize(
+    "source, line",
+    [
+        (ONE, "x = 0, set"),
+        (SEND(2), "x = 0, set"),
+        (OTHER.trial(observables=["L"]), "x = 0, y = 0, set"),
+        (WAIT, ""),
+        (stim.Circuit("R 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]"), ""),
+    ],
+)
+def test_the_text_says_which_bits_went_in(source, line):
+    """A theorem speaks about every x and about the noise of the gate that sets it. A measurement does not."""
+    wanted = [f"-- input: {line} without noise"] * bool(line)
+    one = of("P[fail] <= 1/20 by measure", source)
+    for _ in "before the measurement", "after it":
+        for text in str(one), one.brief:
+            assert [x for x in text.splitlines() if x.startswith("-- input")] == wanted
+        one.measure()
+
+
+def test_the_text_of_a_family_says_which_bits_went_in():
+    many = test(
+        "test T (n : ℕ) (p : ℝ) ⊨ ℙ[fail] ≤ 1/20 for n ∈ {1, 2}, p = 1/100 by measure ≔ Send(n) | E(p)",
+        Send=SEND,
+        E=NoiseModel,
+        unproved=True,
+    )
+    assert "\n-- input: x = 0, set without noise\n" in many.brief
+    assert "\n-- input: x = 0, set without noise\n" in many.measure().brief
 
 
 def test_a_claim_that_comes_later():

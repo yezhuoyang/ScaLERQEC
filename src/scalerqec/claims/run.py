@@ -621,7 +621,19 @@ class Test(Shown):
         if FAIL in self.found and not claimed:
             more.append(f"{FAIL} {number(self.found[FAIL])}")
         asked = claimed or FAIL in self.found or any(FAIL in str(x) for x in self.claims)
-        return more + self._event * asked
+        return more + self._event * asked + self._input
+
+    @property
+    def _input(self) -> list[str]:
+        """The bits that go into the program. A theorem speaks about all their values, and about the noise of the gates that
+        set them. A measurement does not.
+        """
+        built, program = self._whole._built, self.tree.program
+        name = str(program.head if isinstance(program, Apply) else program)
+        given = self.names.get(GIVEN if isinstance(program, Block) else name)
+        trial = _trial(built.asked["source"] if built else given, {})
+        some = ", ".join(f"{x} = 0" for x in trial.zeros) if trial else ""
+        return [f"input: {some}, set without noise"] if some else []
 
     @property
     def _event(self) -> list[str]:
