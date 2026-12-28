@@ -11,7 +11,6 @@ import LerProof.Chain
 import LerProof.Price
 import LerProof.Dist
 import LerProof.Project
-import LerProof.OneBasis
 import LerProof.Answers
 -- the program that checks each answer of `matching`
 import DecoderProof.Certified
@@ -79,30 +78,10 @@ import LerProof.FewestCosts
 import LerProof.FewestCount
 import LerProof.FewestCircuit
 import LerProof.LoadFewest
--- the same certificate for a circuit with weaker noise
-import LerProof.Weaker
-import LerProof.LoadWeaker
--- exact results for small circuits
+-- tables of numbers
 import LerProof.Vec
 import LerProof.Table
 import LerProof.Exact
-import LerProof.Trial
-import LerProof.Marks
-import LerProof.Weigh
-import LerProof.Word
-import LerProof.Joint
-import LerProof.SoundJoint
-import LerProof.Results
-import LerProof.Several
-import LerProof.LoadWord
-import LerProof.LoadExact
--- the intervals of specifications
-import LerProof.Interval
-import LerProof.Allowed
-import LerProof.Approx
-import LerProof.Locally
-import LerProof.FewFaults
-import LerProof.LoadInterval
 -- noisy circuits as programs, and their proof obligations
 import LerProof.Program
 import LerProof.Couple
@@ -110,24 +89,14 @@ import LerProof.Symptoms
 import LerProof.Rules
 import LerProof.SoundSymptoms
 import LerProof.LoadSymptoms
--- counting logical operators: a bound for quantum LDPC codes
+-- cycles and forests in the graph
 import LerProof.Cycles
 import LerProof.Union
 import LerProof.Forest
 import LerProof.ForestState
 import LerProof.SoundCycles
-import LerProof.SoundState
-import LerProof.SoundForest
-import LerProof.Symmetry
 import LerProof.Sums
-import LerProof.ForestTables
-import LerProof.SoundDigits
-import LerProof.SoundTables
-import LerProof.SoundCluster
-import LerProof.Closings
-import LerProof.SoundClosings
-import LerProof.LoadCluster
--- classes of half logical operators: bounds from below and from above for independent symptoms
+-- walks through the graph, and the table of their shares
 import LerProof.Product
 import LerProof.Pairs
 import LerProof.Reading
@@ -159,7 +128,7 @@ import LerProof.Merge
 import LerProof.Scatter
 import LerProof.AsFlips
 import LerProof.AnyDecoder
--- marks outside of the strip: a larger lower end for every decoder
+-- marks outside of the strip: larger shares for the decoders that read every detector
 import LerProof.ToldMass
 import LerProof.Told
 import LerProof.ToldMerge
@@ -171,69 +140,23 @@ import LerProof.ToldSplit
 import LerProof.ToldCircuit
 import LerProof.SoundLaw
 import LerProof.Halves
-import LerProof.HalvesAbove
-import LerProof.MajorityExists
-import LerProof.Ties
-import LerProof.SoundHalves
-import LerProof.SoundFloor
-import LerProof.SoundAbove
-import LerProof.SoundTies
-import LerProof.LoadHalves
--- what a sample proves
-import LerProof.Sampled
-import LerProof.LoadSampled
-import LerProof.Strata
-import LerProof.LoadStrata
--- faults that flip nothing do not count
-import LerProof.Hidden
-import LerProof.LoadHidden
--- limits from both sides, from draws of failures
-import LerProof.Binomial
-import LerProof.Drawn
-import LerProof.DrawnCircuit
-import LerProof.LoadDrawn
--- limits from both sides from draws of the list behind a union bound
-import LerProof.DrawnRule
-import LerProof.Acting
-import LerProof.DrawnCluster
--- specifications that know the noise: weights that follow the prices
-import LerProof.Follows
--- union bounds with the own prices of the symptoms, and for weights that follow the noise
-import LerProof.Indep
-import LerProof.Cover
-import LerProof.Listed
-import LerProof.LoadPriced
--- one decoder: its rate is the bound times the probability that a draw is accepted and the decoder is wrong
-import LerProof.DrawnDecoder
-import LerProof.DrawnListed
-import LerProof.LoadDrawnCluster
 -- the statement as text
 import LerProof.Show
-import LerProof.ShowOperations
 import LerProof.Task
--- bounds from below for every decoder
+-- which fault of each operation happens
 import LerProof.Window
 import LerProof.WindowCircuit
 import LerProof.WindowGeneral
 -- the judgement in which every bound ends
 import LerProof.Derives
 import LerProof.DerivesCircuit
-import LerProof.WindowLines
-import LerProof.WindowTrellis
-import LerProof.WindowClass
-import LerProof.WindowPaths
-import LerProof.WindowShare
-import LerProof.WindowMoments
-import LerProof.SoundWindow
-import LerProof.SoundLines
-import LerProof.SoundTrellis
-import LerProof.SoundSlabs
-import LerProof.SoundClass
-import LerProof.SoundTotals
-import LerProof.SoundPaths
 import LerProof.Strip
 import LerProof.Shift
 import LerProof.Mixture
-import LerProof.LoadWindow
 import LerProof.Bulk
 import LerProof.LoadTerms
+-- shares of twins, tables of chains, and the two ends
+import LerProof.Twins
+import LerProof.Chains
+import LerProof.Ends
+import LerProof.ShowDerivation

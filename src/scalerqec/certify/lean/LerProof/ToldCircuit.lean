@@ -7,7 +7,7 @@ import LerProof.AnyDecoder
 `Balance.Facts` pays the prices of the walks, and `Pool.Facts` says that the marks and shares of their runs are right.  Here the marks are
 connected with the symptoms of a circuit: each symptom has some marks, which are parts of its probability (`Pool.splitsOk`), a mark flips
 what its edge flips and what the outside event with its number flips, and the event 0 flips nothing.  Then each decoder of all detectors
-is wrong for one of the two parts of a walk, and its rate is at least the weight of the walks minus their prices (`Pool.Facts.floor_every`).
+is wrong for one of the two parts of a walk, and its rate is at least the weight of the walks minus their prices (`Pool.Facts.gives_every`).
 -/
 namespace LerProof
 open DecoderProof
@@ -210,10 +210,10 @@ theorem Facts.doors (F : P.Facts) (s : Nat) : P.sheet.grid.DoorOk (P.told.plan P
   have l := d.runs (P.route.leg P.route.calm s x.fan x.lot) (List.mem_flatMap.2 ⟨_, hg, List.mem_map_of_mem hl⟩)
   exact ⟨l.some, l.path, l.need, l.hold, l.back, l.ahead⟩
 
-/-- **Every decoder is wrong at least so often**, for a circuit in which each noisy operation has one fault. -/
-theorem Facts.floor_single {B : Balance} (prices : B.Facts) (route : P.route = B.route) (F : P.Facts)
-    (free : (P.crew B.start).held = 0) {spots : Nat} {C : Circuit} {G : Graph} (marks : P.Marked spots C G) (D : Nat → Nat) :
-    (B.floorN : Rat) * unitOf B.unit ≤ C.ler D := by
+/-- **The shares for a circuit in which each noisy operation has one fault**, for the decoders that read all detectors. -/
+theorem Facts.gives_single {B : Balance} (prices : B.Facts) (route : P.route = B.route) (F : P.Facts)
+    (free : (P.crew B.start).held = 0) {spots : Nat} {C : Circuit} {G : Graph} (marks : P.Marked spots C G) :
+    Gives (C.sees id) Twinned ((B.floorN : Rat) * unitOf B.unit) := by
   obtain ⟨W, A, m, n, X, Z, accs, h₁, h₂, h₃, h₄⟩ := marks.swept
   obtain ⟨out, ks, h⟩ := marks.splits
   simp only [splitsOk, Bool.and_eq_true, Nat.blt_eq, Nat.beq_eq] at h
@@ -234,13 +234,13 @@ theorem Facts.floor_single {B : Balance} (prices : B.Facts) (route : P.route = B
     by_cases hi : i < P.count
     · rw [List.getElem?_range' hi]; simp
     · rw [List.getElem?_eq_none (by simpa using hi), hf i (Nat.le_of_not_lt hi)]; rfl
-  refine Sweep.floor_split h₁ h₂ h₃ h₄ marks.single (l := P.split 0 0 ks) (fun a ha => ?_) (fun a ha => (inside a ha).2) (fun j => (le j).2)
-    (fun j => (le j).1) (fun D => ?_) D
+  refine Sweep.gives_split h₁ h₂ h₃ h₄ marks.single (l := P.split 0 0 ks) (fun a ha => ?_) (fun a ha => (inside a ha).2) (fun j => (le j).2)
+    (fun j => (le j).1) dets obs ?_
   · have : a.1 ∈ (P.split 0 0 ks).map (·.1) := List.mem_map_of_mem ha
     rw [rates] at this
     obtain ⟨i, _, e⟩ := List.mem_map.1 this
     exact e ▸ F.unit i
-  rw [rates, dets, obs]
+  rw [rates]
   have law : Product (Ex ((List.range' 0 P.count).map P.μ)) P.μ := by
     have := Product.ofEx (ps := (List.range' 0 P.count).map P.μ) fun p hp => by
       obtain ⟨i, _, rfl⟩ := List.mem_map.1 hp; exact F.unit i
@@ -258,10 +258,10 @@ theorem Facts.floor_single {B : Balance} (prices : B.Facts) (route : P.route = B
   have self : B.start ∈ P.sib B.start := (F.gates B.start).2 (by rw [route]; exact ok.1.1.1.1.1.2)
   have fares : (P.route.sheet.book.fares P.route.sheet.grid).Ok P.route.sheet.grid P.route.sheet.π := by
     rw [route]; exact prices.account.fares_ok
-  have floor := Told.Weights.floor F.weights law (𝓟 := P.sheet.book.fares P.sheet.grid) fares doors near none self
-    (wrong := fun y => D (pick _ y) ≠ pick _ y)
-    (fun w go y => N.errs F.sheet.grid_ok doors F.shared F.sited near none go D y) (B.start + 1)
-  refine prices.table_le (law.nonneg fun y => ind_nonneg _) (Rat.le_trans (le_of_eq ?_) floor)
+  have gives := Told.Weights.gives F.weights law (𝓟 := P.sheet.book.fares P.sheet.grid) fares doors near none self
+    (Twin := fun y z => Twinned (shown _ _ y) (shown _ _ z)) (fun _ _ t => t.symm)
+    (fun w go y => N.twins F.sheet.grid_ok doors F.shared F.sited near none go y) (B.start + 1)
+  refine prices.table_gives (fun f hf => law.nonneg hf) (gives.less (le_of_eq ?_))
   have key := Told.merge_toll (T := P.told) (D := P.route.plan B.route.calm) (μ := P.μ) (Λ := P.route.lanes) (𝓖 := P.sheet.grid)
     ((P.sheet.book.fares P.sheet.grid).meter P.sheet.grid P.sheet.π) (fun s => ⟨rfl, rfl, rfl⟩) (F.merges B.route.calm)
     P.sheet.grid.far (B.start + 1) B.start 0
@@ -277,13 +277,13 @@ theorem facts {B : Balance} (prices : B.Facts) (route : P.route = B.route) (gate
   ⟨by rw [route]; exact prices.account.route, by show P.route.sheet.Facts; rw [route]; exact prices.account.sheet,
     by rw [route]; exact prices.account.ruler, by rw [route]; exact prices.account.start, gates, crews, bonds, marks⟩
 
-/-- **Every decoder is wrong at least with the probability `x / y`**, also one that reads all detectors.  `C'` is a circuit with no more
-noise than `C`, in which each noisy operation has one fault. -/
-theorem Facts.floor_every {B : Balance} (prices : B.Facts) (route : P.route = B.route) (F : P.Facts)
+/-- **The shares of twins for all decoders** have at least the total `x / y`.  `C'` is a circuit with no more noise than `C`, in which each
+noisy operation has one fault. -/
+theorem Facts.gives_every {B : Balance} (prices : B.Facts) (route : P.route = B.route) (F : P.Facts)
     (free : (P.crew B.start).held = 0) {spots x y : Nat} {C C' : Circuit} {G : Graph} (marks : P.Marked spots C' G)
     (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = C.detectors) (observables : C'.observables = C.observables)
-    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) (D : Nat → Nat) : (x : Rat) / y ≤ C.ler D :=
-  Balance.fraction (F.floor_single prices route free marks) more detectors observables pos value D
+    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) : Gives (C.sees id) Twinned ((x : Rat) / y) :=
+  Balance.fraction (F.gives_single prices route free marks) more detectors observables pos value
 
 end Pool
 end Grid

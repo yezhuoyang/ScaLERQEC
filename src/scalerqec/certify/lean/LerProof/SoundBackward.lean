@@ -223,6 +223,11 @@ theorem Checked.names (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) :
     Names G₁ C.net (fun a => (C.row a).det) F.gauge.testBit ∧ ∀ g ∈ G₁, g.dets &&& F.part = g.dets :=
   ⟨(h.drawn hs).names hs, (h.drawn hs).inside⟩
 
+/-- A lightest correction on the whole graph is a lightest one on the part, and flips the same there. -/
+theorem Checked.corrects (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {κ s : Nat} {x : Choice} (best : (G₁ ++ G₂).Best s x κ) :
+    G₁.Best (s &&& F.part) x κ ∧ (G₁ ++ G₂).observables x = G₁.observables x :=
+  Best.part ⟨(h.drawn hs).inside, (h.drawn hs).outside⟩ best
+
 /-- What the edges flip is what is flipped in the run, on the part and on the observable. -/
 theorem Checked.seen (hs : C.Sizes) (h : P.Checked C F G₁ G₂ Ci) {m : Nat → Bool} {y : Choice}
     (seen : view P Ci m = pick (G₁.map code) y) :

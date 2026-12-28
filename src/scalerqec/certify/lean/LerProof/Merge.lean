@@ -1,19 +1,18 @@
 import LerProof.SoundLaw
+import LerProof.Twins
 /-!
 # Several faults that flip the same mark
 
 In a circuit whose noisy operations have one fault each, many operations flip the same mark.  The mark is there if an odd
 number of these faults have occurred, so the marks are independent, but their probabilities are not the sums of those of the
 faults.  A lower end only needs marks that are independent and not more likely than in the circuit: what is left of the
-noise can be told to the decoder, and it does not help (`flipped_low`).
+noise is a pattern that is drawn first (`flipped_mixed`), and it moves twins to twins.
 
 If `S` is the sum of the probabilities of the faults that flip a mark, any probability up to `S (1 - S)` will do.
-`Sweep.floor_flips` says this for a circuit.
+`Sweep.gives_flips` says this for a circuit.
 -/
 namespace LerProof
 open DecoderProof
-
-private theorem le_of_same {a b : Rat} (h : a = b) : a ≤ b := h ▸ Rat.le_refl
 
 private theorem getD_set {α : Type} (d : α) (l : List α) (j i : Nat) (x : α) :
     (l.set j x).getD i d = if i = j ∧ j < l.length then x else l.getD i d := by
@@ -89,11 +88,16 @@ private theorem flipped_toggle (den : Nat) (g : Choice → Rat) (cs : List Chann
   | cons c cs ih => rw [flipped, flipped, funext ih, one]
 
 /-- More of a flip lies between less of it and what is seen from the other side. -/
-private theorem between {a b r q L : Rat} (rq : r ≤ q) (sum : q + r ≤ 1) (one : L ≤ (1 - r) * a + r * b)
-    (two : L ≤ (1 - r) * b + r * a) : L ≤ (1 - q) * a + q * b := by
-  rcases Rat.le_total (a := a) (b := b) with h | h
-  · have := Rat.mul_nonneg ((Rat.le_iff_sub_nonneg _ _).1 rq) ((Rat.le_iff_sub_nonneg _ _).1 h); grind
-  · have := Rat.mul_nonneg ((Rat.le_iff_sub_nonneg _ _).1 sum) ((Rat.le_iff_sub_nonneg _ _).1 h); grind
+private theorem between {r q : Rat} (rq : r ≤ q) (sum : q + r ≤ 1) :
+    ∃ v : Rat, 0 ≤ v ∧ 0 ≤ 1 - v ∧ v * (1 - r) + (1 - v) * r = 1 - q := by
+  by_cases e : 1 - 2 * r = 0
+  · exact ⟨1, by decide, by grind, by grind⟩
+  · have pos : 0 < 1 - 2 * r := by grind
+    have inv := Rat.mul_inv_cancel _ (Rat.ne_of_gt pos)
+    have i0 := Rat.le_of_lt (Rat.inv_pos.2 pos)
+    have a := Rat.mul_nonneg (show 0 ≤ 1 - q - r by grind) i0
+    have b := Rat.mul_nonneg (show 0 ≤ q - r by grind) i0
+    exact ⟨(1 - q - r) * (1 - 2 * r)⁻¹, a, by grind, by grind⟩
 
 /-- What is left of a flip with the probability `p` if a smaller one is taken out. -/
 private theorem rest_of {p s q : Rat} (p0 : 0 ≤ p) (s0 : 0 ≤ s) (q0 : 0 ≤ q) (half : s + q ≤ 1 / 2) (le : p ≤ (s + q) * (1 - (s + q))) :
@@ -122,23 +126,27 @@ private theorem rest_of {p s q : Rat} (p0 : 0 ≤ p) (s0 : 0 ≤ s) (q0 : 0 ≤ 
     · have : p - s * (1 - s) = 0 := by grind
       rw [this, Rat.div_def, Rat.zero_mul]
 
-/-- **Independent marks that are less likely are a lower end.**  Each of the operations `cs` flips one mark, or nothing, and
-`ps` has for each mark at most `S (1 - S)`, where `S` is the total probability of the faults that flip it.  If `g` has at
-least the mean `L` for independent marks with these probabilities, whatever is flipped before, it has at least the mean `L`
-after the operations. -/
-theorem flipped_low {den : Nat} {cs : List Channel} (one : ∀ c ∈ cs, ∃ j, OneMark c j) {ps : List Rat} (nonneg : ∀ i, 0 ≤ ps.getD i 0)
+/-- The mean over a list of patterns that are flipped before the marks. -/
+private def drawn (ps : List Rat) (μ : List (Rat × Choice)) (g : Choice → Rat) : Rat :=
+  rsum μ fun a => a.1 * Ex ps fun y => g fun i => a.2 i ^^ y i
+
+/-- **The operations are independent marks and something more.**  Each of the operations `cs` flips one mark, or nothing, and
+`ps` has for each mark at most `S (1 - S)`, where `S` is the total probability of the faults that flip it.  Then the operations do
+what a pattern from a list `μ` does together with independent marks of these probabilities. -/
+theorem flipped_mixed {den : Nat} {cs : List Channel} (one : ∀ c ∈ cs, ∃ j, OneMark c j) {ps : List Rat} (nonneg : ∀ i, 0 ≤ ps.getD i 0)
     (half : ∀ i, (load i cs : Rat) / den ≤ 1 / 2)
-    (le : ∀ i, ps.getD i 0 ≤ (load i cs : Rat) / den * (1 - (load i cs : Rat) / den)) {g : Choice → Rat} {L : Rat}
-    (low : ∀ x : Choice, L ≤ Ex ps fun y => g fun i => x i ^^ y i) (x : Choice) : L ≤ flipped den g cs x := by
-  induction cs generalizing ps g x with
+    (le : ∀ i, ps.getD i 0 ≤ (load i cs : Rat) / den * (1 - (load i cs : Rat) / den)) (x : Choice) :
+    ∃ μ : List (Rat × Choice), (∀ a ∈ μ, 0 ≤ a.1) ∧ rsum μ (·.1) = 1 ∧
+      ∀ g : Choice → Rat, flipped den g cs x = rsum μ fun a => a.1 * Ex ps fun y => g fun i => a.2 i ^^ y i := by
+  induction cs generalizing ps x with
   | nil =>
     have none (i : Nat) : ps.getD i 0 = 0 := by
       have := le i
       rw [load, show ((0 : Nat) : Rat) = 0 from rfl, Rat.div_def, Rat.zero_mul, Rat.zero_mul] at this
       exact Rat.le_antisymm this (nonneg i)
-    have := low x
-    rw [Ex_none none] at this
-    simpa [quiet, flipped] using this
+    refine ⟨[(1, x)], fun a ha => by rw [List.mem_singleton.1 ha]; exact (by decide : (0 : Rat) ≤ 1), Rat.add_zero _, fun g => ?_⟩
+    rw [rsum_cons, rsum_nil, Ex_none none]
+    simp [quiet, flipped, Rat.one_mul, Rat.add_zero]
   | cons c cs ih =>
     obtain ⟨j, hj⟩ := one c List.mem_cons_self
     have sum (i : Nat) : (load i (c :: cs) : Rat) / den = (load i cs : Rat) / den + (share i c : Rat) / den := by
@@ -153,7 +161,6 @@ theorem flipped_low {den : Nat} {cs : List Channel} (one : ∀ c ∈ cs, ∃ j, 
       · refine Or.inr (zero ?_)
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]; rfl
     have small := ih (fun c hc => one c (List.mem_cons_of_mem _ hc)) (ps := ps.set j p')
-      (g := fun y => (1 - r) * g y + r * g (toggle y (some j)))
       (fun i => by
         rw [getD_set]
         split
@@ -172,42 +179,57 @@ theorem flipped_low {den : Nat} {cs : List Channel} (one : ∀ c ∈ cs, ∃ j, 
             rw [z]; exact Rat.le_trans p0 ps'
           · have := le i
             rwa [load, share_other hj e, Nat.zero_add] at this)
-      (fun x => by
-        have := low x
-        rw [Ex_split split inside] at this
-        simpa only [toggle_xor] using this)
-    have both (x : Choice) : L ≤ (1 - r) * flipped den g cs x + r * flipped den g cs (toggle x (some j)) := by
-      have := small x
-      rwa [flipped_add, flipped_mul, flipped_mul, flipped_toggle] at this
-    have other := both (toggle x (some j))
+    -- the marks with the probabilities `ps` are those of the other operations, flipped once more with the probability `r`
+    have both (x : Choice) (μ : List (Rat × Choice)) (law : ∀ g : Choice → Rat, flipped den g cs x = drawn (ps.set j p') μ g)
+        (g : Choice → Rat) : drawn ps μ g = (1 - r) * flipped den g cs x + r * flipped den g cs (toggle x (some j)) := by
+      have := law fun y => (1 - r) * g y + r * g (toggle y (some j))
+      rw [flipped_add, flipped_mul, flipped_mul, flipped_toggle] at this
+      rw [this, drawn, drawn]
+      refine rsum_congr fun a _ => ?_
+      rw [Ex_split split inside]
+      simp only [toggle_xor]
+    obtain ⟨μ, pos, unit, law⟩ := small x
+    obtain ⟨ν, pos', unit', law'⟩ := small (toggle x (some j))
+    have here := both x μ law
+    have other := both _ ν law'
     rw [toggle_twice] at other
-    have here := both x
-    rw [flipped, oneEdge_one hj]
-    have := ratio_nonneg (load j cs) den
-    have := between (q := (share j c : Rat) / den) rq (by grind) here other
-    grind
+    obtain ⟨v, v0, v1, mean⟩ := between (q := (share j c : Rat) / den) rq (by have := ratio_nonneg (load j cs) den; grind)
+    refine ⟨(μ.map fun a => (v * a.1, a.2)) ++ ν.map fun a => ((1 - v) * a.1, a.2), fun a ha => ?_, ?_, fun g => ?_⟩
+    · rcases List.mem_append.1 ha with h | h <;> obtain ⟨b, hb, rfl⟩ := List.mem_map.1 h
+      · exact Rat.mul_nonneg v0 (pos b hb)
+      · exact Rat.mul_nonneg v1 (pos' b hb)
+    · rw [rsum_append, rsum_map, rsum_map, rsum_mul, rsum_mul, unit, unit']; grind
+    · have here := here g
+      have other := other g
+      rw [drawn] at here other
+      rw [flipped, oneEdge_one hj, rsum_append, rsum_map, rsum_map]
+      simp only [Rat.mul_assoc]
+      rw [rsum_mul, rsum_mul, here, other]
+      generalize flipped den g cs x = a
+      generalize flipped den g cs (toggle x (some j)) = b
+      have : (share j c : Rat) / den = 1 - (v * (1 - r) + (1 - v) * r) := by rw [mean]; grind
+      rw [this]; grind
 
 namespace Sweep
 variable {W : Sweep}
 
-/-- **A floor for a circuit in which each noisy operation has one fault.**  It is enough that every decoder is wrong with at
-least the probability `L` for independent symptoms with the probabilities `ps`. -/
-theorem floor_flips {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h₁ : W.Read C) (h₂ : W.Rows A m 0 G)
+/-- **Shares for a circuit in which each noisy operation has one fault.**  Shares for independent symptoms with the probabilities `ps`
+are enough. -/
+theorem gives_flips {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h₁ : W.Read C) (h₂ : W.Rows A m 0 G)
     (h₃ : W.accountsOk A m C.den n accs = true) (h₄ : W.Stretches C.den C.ops X Z accs n) (single : C.ops.all Op.single = true)
     {ps : List Rat} (nonneg : ∀ i, 0 ≤ ps.getD i 0) (half : ∀ i, priceOf G C.den i ≤ 1 / 2)
-    (le : ∀ i, ps.getD i 0 ≤ priceOf G C.den i * (1 - priceOf G C.den i)) {L : Rat}
-    (low : ∀ D : Nat → Nat, L ≤ Ex ps fun y => ind (D (pick (G.map (·.dets)) y) ≠ pick (G.map (·.obs)) y)) (D : Nat → Nat) :
-    L ≤ C.ler D := by
+    (le : ∀ i, ps.getD i 0 ≤ priceOf G C.den i * (1 - priceOf G C.den i)) {q : Rat}
+    (gives : Gives (Ex ps) (fun y z => Twinned (shown (G.map (·.dets)) (G.map (·.obs)) y) (shown (G.map (·.dets)) (G.map (·.obs)) z)) q) :
+    Gives (C.sees id) Twinned q := by
   obtain ⟨names, cs, pos, booked, -, -, loads, same⟩ := exact h₁ h₂ h₃ h₄
   have e (i : Nat) : (load i cs : Rat) / C.den = priceOf G C.den i := by rw [loads i]; rfl
-  rw [C.ler_expect D, same fun s l => D s ≠ l]
-  refine flipped_low (booked_single booked single).2 nonneg (fun i => (e i).symm ▸ half i) (fun i => (e i).symm ▸ le i) (fun x => ?_) quiet
-  refine Rat.le_trans (low fun s => D (pick (G.map (·.dets)) x ^^^ s) ^^^ pick (G.map (·.obs)) x) (le_of_same ?_)
-  congr 1; funext y; congr 1; apply propext
-  rw [pick_xor, pick_xor]
-  refine not_congr ⟨fun h => ?_, fun h => ?_⟩
-  · rw [← h, Nat.xor_comm (D _), ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
-  · rw [h, Nat.xor_comm (pick _ x), Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+  obtain ⟨μ, pos, one, law⟩ := flipped_mixed (booked_single booked single).2 nonneg (fun i => (e i).symm ▸ half i)
+    (fun i => (e i).symm ▸ le i) quiet
+  refine gives.mix μ (fun x y => (pick (G.map (·.dets)) x ^^^ pick (G.map (·.dets)) y, pick (G.map (·.obs)) x ^^^ pick (G.map (·.obs)) y))
+    pos one (fun f => ?_) fun x y z t => t.xor _ _
+  rw [Circuit.sees, same, law]
+  refine rsum_congr fun a _ => ?_
+  simp only [pick_xor, id]
 
 end Sweep
 end LerProof

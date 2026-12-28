@@ -1,3 +1,4 @@
+import LerProof.Answers
 import LerProof.LoadLocal
 import LerProof.FewestCircuit
 /-!
@@ -392,6 +393,16 @@ def FewestFile.countStep (C : FewestFile) (s : Steps) (O : CountTables) (rows : 
       mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)]))
   return true
 
+/-- State the table of chains: `name.proper` and `name.chains`, for the decoder that gets the detectors of the certificate. -/
+def chainsClaim (base : Name) (value s mask : Nat) : CommandElabM Unit := do
+  let id (a : Name) := mkIdent (`_root_ ++ base ++ a)
+  let (_, hi, _, _) ← claimTerms base value s 0
+  elabCommand <| ← `(/-- The circuit is a circuit with noise. -/
+    theorem $(id `proper) : Circuit.Proper $(id `circuit) := Circuit.proper_of_all (by decide +kernel))
+  elabCommand <| ← `(/-- The table of chains, with its total. -/
+    noncomputable def $(id `chains) : Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi :=
+      FewestTables.circuit_chains $(id `nodes) $(id `checked) $(id `proper) rfl (by decide +kernel))
+
 /-- Load a certificate for a circuit, or as much of it as the limit allows. -/
 def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit) : CommandElabM Unit := inTurn do
   let base := (← getCurrNamespace) ++ name.getId
@@ -422,6 +433,7 @@ def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit)
   unless ← s.has `nodes do meter.timed "claim" (loadAllSpots base C)
   let κ := C.C.F.shape.κ
   let (top, ten) ← meter.timed "claim" (circuitClaim base ``FewestTables.circuit_bound C.value C.C.S.s κ)
+  if κ = 0 then meter.timed "claim" (chainsClaim base C.value C.C.S.s C.C.F.mask)
   if let some (O, _) := C.count then meter.timed "claim" do
     let args := #[mkConst (base ++ `search), mkConst (item base "ref" (C.C.F.shape.n + 1)), mkConst (item base "ref" C.C.F.shape.n),
       mkConst (base ++ `counting)]

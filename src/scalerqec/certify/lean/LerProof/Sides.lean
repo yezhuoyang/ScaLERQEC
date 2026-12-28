@@ -6,8 +6,7 @@ import LerProof.Splits
 
 A walk of the lower end leads from the near side to the far side.  Each detector meets an even number of its edges, and the
 observable meets an odd number of them.  So the marks of the one part and the marks of the other part, each with the same
-marks elsewhere, have the same syndrome and different observables, and each decoder is wrong for one of the two choices
-(`Grid.Named.errs`).
+marks elsewhere, have the same syndrome and different observables: they are twins (`Grid.Named.twins`).
 
 `Sheet.namedOk` is the check that the edges of a strip are the symptoms of a list, with a detector for each place.
 -/
@@ -66,14 +65,13 @@ theorem Swap.fill_xor {T S : List Nat} (nodup : (T ++ S).Nodup) (y : Choice) :
 namespace Grid
 variable {𝓖 : Grid}
 
-/-- **Each decoder is wrong for one of the two choices of a walk.** -/
-theorem Named.errs {dets obs : List Nat} {spot side : Nat → Nat} (named : 𝓖.Named dets obs spot side) (ok : 𝓖.Ok) {D : Plan}
+/-- **The two choices of a walk are twins.** -/
+theorem Named.twins {dets obs : List Nat} {spot side : Nat → Nat} (named : 𝓖.Named dets obs spot side) (ok : 𝓖.Ok) {D : Plan}
     (doors : ∀ s, 𝓖.DoorOk D (D s)) {s : Nat} (near : (D s).place = 𝓖.near) {w : List Leg} (go : D.Goes 𝓖.far s w)
-    (decoder : Nat → Nat) (y : Choice) :
-    let y₁ := Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y
-    let y₂ := Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y
-    decoder (pick dets y₁) ≠ pick obs y₁ ∨ decoder (pick dets y₂) ≠ pick obs y₂ := by
-  intro y₁ y₂
+    (y : Choice) : Twinned (shown dets obs (Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y))
+      (shown dets obs (Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y)) := by
+  let y₁ := Swap.fill (edgesOf (Plan.own w)) (edgesOf (Plan.other w)) y
+  let y₂ := Swap.fill (edgesOf (Plan.other w)) (edgesOf (Plan.own w)) y
   have nodup := (ok.parts_seq doors go).2.2
   have perm : (edgesOf (Plan.own w) ++ edgesOf (Plan.other w)).Perm (edgesOf (w.flatMap Leg.arcs)) := by
     rw [← List.map_append]; exact (Ok.parts_perm w).map Arc.edge
@@ -86,9 +84,7 @@ theorem Named.errs {dets obs : List Nat} {spot side : Nat → Nat} (named : 𝓖
   have d : pick dets y₁ = pick dets y₂ := eq_of_xor ((flips named.dets).trans (by rw [named.closed, Nat.xor_self]))
   have o : pick obs y₁ ≠ pick obs y₂ := fun e => named.crosses <| eq_of_xor <| by
     rw [← flips named.obs, e, Nat.xor_self]
-  by_cases e : decoder (pick dets y₁) = pick obs y₁
-  · exact Or.inr fun e' => o (by rw [← e, ← e', d])
-  · exact Or.inl e
+  exact ⟨d, o⟩
 
 /-! ## The check for a strip in numbers -/
 

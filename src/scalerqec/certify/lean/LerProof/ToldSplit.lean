@@ -5,8 +5,8 @@ import LerProof.Rules
 
 The walks of the lower end for every decoder tell the marks of one symptom apart, for example by the level of the gap that they fill.  A
 symptom of a circuit can be seen as the parity of several independent marks that all flip the same detectors: `Ex_merged` has the
-probabilities, `pick_gather` the detectors, and `merged_le` says that the symptom is not more likely than its marks together.  So a lower
-end for the marks is one for the circuit (`Sweep.floor_split`).
+probabilities, `pick_gather` the detectors, and `merged_le` says that the symptom is not more likely than its marks together.  So shares
+for the marks are shares for the circuit (`Sweep.gives_split`).
 -/
 namespace LerProof
 open DecoderProof
@@ -97,19 +97,19 @@ theorem merged_le {m : Nat} {l : List (Rat × Nat)} (unit : ∀ a ∈ l, 0 ≤ a
 namespace Sweep
 variable {W : Sweep}
 
-/-- **A floor for a circuit from independent marks**, where a symptom can have several marks `(r, j)`, with `r` for the probability and `j`
+/-- **Shares for a circuit from independent marks**, where a symptom can have several marks `(r, j)`, with `r` for the probability and `j`
 for the number of the symptom. -/
-theorem floor_split {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h₁ : W.Read C) (h₂ : W.Rows A m 0 G)
+theorem gives_split {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h₁ : W.Read C) (h₂ : W.Rows A m 0 G)
     (h₃ : W.accountsOk A m C.den n accs = true) (h₄ : W.Stretches C.den C.ops X Z accs n) (single : C.ops.all Op.single = true)
     {l : List (Rat × Nat)} (unit : ∀ a ∈ l, 0 ≤ a.1 ∧ a.1 ≤ 1) (inside : ∀ a ∈ l, a.2 < G.length) (half : ∀ i, priceOf G C.den i ≤ 1 / 2)
-    (le : ∀ i, amountOf l i ≤ priceOf G C.den i * (1 - priceOf G C.den i)) {L : Rat}
-    (low : ∀ D : Nat → Nat, L ≤ Ex (l.map (·.1)) fun y => ind (D (pick (l.map fun a => (G.map (·.dets)).getD a.2 0) y) ≠
-      pick (l.map fun a => (G.map (·.obs)).getD a.2 0) y)) (D : Nat → Nat) : L ≤ C.ler D := by
-  refine floor_flips h₁ h₂ h₃ h₄ single (ps := merged G.length l) (fun i => (merged_le unit i).1) half
-    (fun i => Rat.le_trans (merged_le unit i).2.2 (le i)) (fun D => ?_) D
-  rw [Ex_merged inside]
-  simp only [pick_gather]
-  exact low D
+    (le : ∀ i, amountOf l i ≤ priceOf G C.den i * (1 - priceOf G C.den i)) {q : Rat} {dets obs : List Nat}
+    (hd : (l.map fun a => (G.map (·.dets)).getD a.2 0) = dets) (ho : (l.map fun a => (G.map (·.obs)).getD a.2 0) = obs)
+    (gives : Gives (Ex (l.map (·.1))) (fun y z => Twinned (shown dets obs y) (shown dets obs z)) q) : Gives (C.sees id) Twinned q := by
+  subst hd ho
+  refine gives_flips h₁ h₂ h₃ h₄ single (ps := merged G.length l) (fun i => (merged_le unit i).1) half
+    (fun i => Rat.le_trans (merged_le unit i).2.2 (le i)) (gives.map (LerProof.gather l) (Ex_merged inside) fun y z t => ?_)
+  rw [shown, shown, pick_gather, pick_gather, pick_gather, pick_gather]
+  exact t
 
 end Sweep
 end LerProof

@@ -6,8 +6,8 @@ import LerProof.SoundExtract
 A decoder that reads a set of detectors knows their parity.  So it can as well answer the question for the observable
 together with these detectors: its answers differ from the two values in the same runs.
 
-`Circuit.together` is the circuit that is asked for the observable together with the detectors of a mask.  The best decoders of the
-two circuits have the same logical error rate, therefore a floor for one is a floor for the other (`Circuit.floor_together`).
+`Circuit.together` is the circuit that is asked for the observable together with the detectors of a mask.  The two circuits have the
+same twins, therefore shares for one are shares for the other (`Circuit.gives_together`).
 This is of use for an operation such as a lattice surgery, whose observable is a product of many results: with the right
 detectors only the faults at a side of the matching graph flip the shifted observable.
 
@@ -44,41 +44,37 @@ private theorem odd_flatten (m : Nat → Bool) (sets : List (List Nat)) :
     rw [odd_append, ih, low, high]
     cases odd m l <;> rfl
 
-/-- What a decoder of `C` answers for the shifted observable: its answer, inverted if the parity of the detectors is odd. -/
-def inverted (n mask : Nat) (D : Nat → Nat) (s : Nat) : Nat := D s ^^^ if parityOf n (s &&& mask) then 1 else 0
+/-- The parity of the detectors of the mask, as a number. -/
+private def parity (n mask s : Nat) : Nat := if parityOf n (s &&& mask) then 1 else 0
 
-/-- **The two circuits have the same decoders.** -/
-theorem Circuit.ler_together {C : Circuit} (one : C.observables.length = 1) (mask : Nat) (D : Nat → Nat) :
-    (C.together mask).ler (inverted C.detectors.length mask D) = C.ler D := by
+private theorem xor_twice (a b : Nat) : a ^^^ b ^^^ b = a := by rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+
+/-- What the errors do to the shifted observable. -/
+private theorem parities_together {C : Circuit} (one : C.observables.length = 1) (mask : Nat) (m : Nat → Bool) :
+    parities m (C.observables.map (· ++ (keepSets mask C.detectors).flatten)) =
+      parities m C.observables ^^^ parity C.detectors.length mask (parities m C.detectors) := by
   obtain ⟨o, ho⟩ := List.length_eq_one_iff.1 one
-  show outcome C.den (fun s => if inverted C.detectors.length mask D (parities s.m C.detectors) =
-      parities s.m (C.observables.map (· ++ (keepSets mask C.detectors).flatten)) then 0 else 1) C.ops .none =
-    outcome C.den (fun s => if D (parities s.m C.detectors) = parities s.m C.observables then 0 else 1) C.ops .none
-  congr 1; funext s
-  have flat := odd_flatten s.m (keepSets mask C.detectors)
+  have flat := odd_flatten m (keepSets mask C.detectors)
   rw [keepSets_length, parities_keep] at flat
-  have right : parities s.m (C.observables.map (· ++ (keepSets mask C.detectors).flatten)) =
-      parities s.m C.observables ^^^ if parityOf C.detectors.length (parities s.m C.detectors &&& mask) then 1 else 0 := by
-    rw [ho]
-    show (if odd s.m (o ++ (keepSets mask C.detectors).flatten) then 1 else 0) + 2 * 0 =
-      ((if odd s.m o then 1 else 0) + 2 * 0) ^^^ _
-    rw [odd_append, flat]
-    cases odd s.m o <;> cases parityOf C.detectors.length (parities s.m C.detectors &&& mask) <;> rfl
-  rw [right, inverted]
-  have same (a b c : Nat) : (a ^^^ c = b ^^^ c) = (a = b) :=
-    propext ⟨fun h => by have := congrArg (· ^^^ c) h; simpa [Nat.xor_assoc] using this, fun h => h ▸ rfl⟩
-  simp only [same]
+  rw [ho, parity]
+  show (if odd m (o ++ (keepSets mask C.detectors).flatten) then 1 else 0) + 2 * 0 =
+    ((if odd m o then 1 else 0) + 2 * 0) ^^^ _
+  rw [odd_append, flat]
+  cases odd m o <;> cases parityOf C.detectors.length (parities m C.detectors &&& mask) <;> rfl
 
-/-- **A floor for the shifted observable is a floor for the observable**, for the decoders that read only the detectors of
-`mask`, which has all that the observable is shifted by. -/
-theorem Circuit.floor_together {C : Circuit} (one : C.observables.length = 1) {by_ mask : Nat} (within : mask &&& by_ = by_)
-    {low : Rat} (h : ∀ D : Nat → Nat, (∀ s, D s = D (s &&& mask)) → low ≤ (C.together by_).ler D) (D : Nat → Nat)
-    (reads : ∀ s, D s = D (s &&& mask)) : low ≤ C.ler D :=
-  C.ler_together one by_ D ▸ h _ fun s => by rw [inverted, inverted, reads s, Nat.and_assoc, within]
-
-/-- The same for every decoder. -/
-theorem Circuit.floor_together_every {C : Circuit} (one : C.observables.length = 1) (mask : Nat) {low : Rat}
-    (h : ∀ D : Nat → Nat, low ≤ (C.together mask).ler D) (D : Nat → Nat) : low ≤ C.ler D :=
-  C.ler_together one mask D ▸ h _
+/-- **Shares for the shifted observable are shares for the observable**, if the decoder sees all detectors by which it is shifted. -/
+theorem Circuit.gives_together {C : Circuit} (one : C.observables.length = 1) (by_ : Nat) {look : Nat → Nat}
+    (within : ∀ s, look s &&& by_ = s &&& by_) {q : Rat} (gives : Gives ((C.together by_).sees look) Twinned q) :
+    Gives (C.sees look) Twinned q := by
+  refine gives.map (fun t => (t.1, t.2 ^^^ parity C.detectors.length by_ t.1)) (fun f => ?_) fun y z t => ⟨t.1, fun e => t.2 ?_⟩
+  · show outcome C.den (fun s => f (look (parities s.m C.detectors), parities s.m C.observables)) C.ops .none =
+      outcome C.den (fun s => f (look (parities s.m C.detectors),
+        parities s.m (C.observables.map (· ++ (keepSets by_ C.detectors).flatten)) ^^^
+          parity C.detectors.length by_ (look (parities s.m C.detectors)))) C.ops .none
+    congr 1; funext s
+    rw [parities_together one, parity, parity, within, xor_twice]
+  · have e : y.2 ^^^ parity C.detectors.length by_ y.1 = z.2 ^^^ parity C.detectors.length by_ z.1 := e
+    rw [t.1] at e
+    rw [← xor_twice y.2, e, xor_twice]
 
 end LerProof

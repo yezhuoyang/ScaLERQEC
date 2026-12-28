@@ -5,13 +5,11 @@ import LerProof.AsFlips
 /-!
 # The lower end for a circuit
 
-`Balance.Checked.floor_le` is about independent marks on a strip and about any event that meets each pair of patterns.  Here
-the marks are the symptoms of a circuit, and the event is that a decoder is wrong.  The result holds for every function `D`
-from the detectors to the observables: either for those that read only the detectors of the strip (`Checked.floor`), or for all of
-them, with a smaller limit (`Checked.floor_every`).
+`Balance.Checked.gives` has shares for independent marks on a strip.  Here the marks are the symptoms of a circuit.  The twins are those
+for the decoders that read only the detectors of the strip (`Checked.gives_strip`), or for all decoders, with a smaller total
+(`Checked.gives_every`).
 
-1. `Sides`: a decoder is wrong for one of the two choices of each walk, if the edges of the strip are the symptoms
-   (`Sheet.namedOk`).
+1. `Sides`: the two choices of each walk are twins, if the edges of the strip are the symptoms (`Sheet.namedOk`).
 2. `Merge`: the marks may be less likely than the symptoms (`Sheet.lessFrom`), if each noisy operation has one fault.
 3. `Scatter`, `AsFlips`: a noisy operation with several faults has more noise than independent flips.
 4. `Strip`: a decoder that reads only the detectors of the strip does not see the others.
@@ -233,9 +231,9 @@ structure Marked (B : Balance) (spots : Nat) (C : Circuit) (G : Graph) : Prop wh
   swept : ∃ (W : Sweep) (A m n X Z : Nat) (accs : List Nat), W.Read C ∧ W.Rows A m 0 G ∧ W.accountsOk A m C.den n accs = true ∧
     W.Stretches C.den C.ops X Z accs n
 
-/-- **Every decoder is wrong at least so often**, for a circuit in which each noisy operation has one fault. -/
-theorem Checked.floor_single (F : B.Checked) {spots : Nat} {C : Circuit} {G : Graph} (marks : B.Marked spots C G) (D : Nat → Nat) :
-    (B.floorN : Rat) * unitOf B.unit ≤ C.ler D := by
+/-- **The shares for a circuit in which each noisy operation has one fault.** -/
+theorem Checked.gives_single (F : B.Checked) {spots : Nat} {C : Circuit} {G : Graph} (marks : B.Marked spots C G) :
+    Gives (C.sees id) Twinned ((B.floorN : Rat) * unitOf B.unit) := by
   obtain ⟨W, A, m, n, X, Z, accs, h₁, h₂, h₃, h₄⟩ := marks.swept
   have sheet : B.route.sheet.Facts := F.account.sheet
   have pos : 0 < C.den := by
@@ -254,17 +252,17 @@ theorem Checked.floor_single (F : B.Checked) {spots : Nat} {C : Circuit} {G : Gr
   have at_ (i : Nat) : B.route.sheet.rates.getD i 0 = B.route.sheet.π i := congrFun sheet.rates_at i
   have ok := F.start
   simp only [startOk, Bool.and_eq_true, Nat.blt_eq, Nat.beq_eq] at ok
-  refine Sweep.floor_flips h₁ h₂ h₃ h₄ marks.single (ps := B.route.sheet.rates) (fun i => at_ i ▸ (sheet.π_unit i).1) (fun i => (rate i).1)
-    (fun i => at_ i ▸ (rate i).2) (fun D => ?_) D
   have law := Product.ofEx sheet.rates_law
   rw [sheet.rates_at] at law
-  exact F.floor_le law fun w go y => (sheet.named marks.named).errs sheet.grid_ok (F.account.route.door sheet) ok.1.1.1.1.2 go D y
+  exact Sweep.gives_flips h₁ h₂ h₃ h₄ marks.single (ps := B.route.sheet.rates) (fun i => at_ i ▸ (sheet.π_unit i).1) (fun i => (rate i).1)
+    (fun i => at_ i ▸ (rate i).2) (F.gives law (fun _ _ t => t.symm) fun w go y =>
+      (sheet.named marks.named).twins sheet.grid_ok (F.account.route.door sheet) ok.1.1.1.1.2 go y)
 
-/-- A lower end for a circuit as a fraction `x / y`, for a circuit with more noise. -/
-theorem fraction {x y : Nat} {C C' : Circuit} (least : ∀ D, (B.floorN : Rat) * unitOf B.unit ≤ C'.ler D)
+/-- The total of the shares is at least the fraction `x / y`, also for a circuit with more noise. -/
+theorem fraction {x y : Nat} {C C' : Circuit} (gives : Gives (C'.sees id) Twinned ((B.floorN : Rat) * unitOf B.unit))
     (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = C.detectors) (observables : C'.observables = C.observables)
-    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) (D : Nat → Nat) : (x : Rat) / y ≤ C.ler D := by
-  refine Circuit.floor_more more detectors observables (fun D => Rat.le_trans ?_ (least D)) D
+    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) : Gives (C.sees id) Twinned ((x : Rat) / y) := by
+  refine (Circuit.gives_more more detectors observables gives).less ?_
   have y0 : (0 : Rat) < y := by exact_mod_cast pos
   have inv := Rat.mul_inv_cancel _ (Rat.ne_of_gt y0)
   have i0 : 0 ≤ (y : Rat)⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 y0)
@@ -280,26 +278,21 @@ theorem fraction {x y : Nat} {C C' : Circuit} (least : ∀ D, (B.floorN : Rat) *
   rw [a, b, unit, inv] at this
   grind
 
-/-- **Every decoder that reads only the detectors of the mask is wrong at least with the probability `x / y`.**  The circuit
-`C'` has no other detectors, and it may keep each flip that a detector of the mask sees.
-
-The hypothesis `reads` is necessary.  For the rotated surface code of distance 3 with 3 rounds and noise 1e-3 this theorem gives
-6.7071e-4, and the best decoder of all detectors has the rate 6.1010e-4 (all syndromes enumerated). -/
-theorem Checked.floor (F : B.Checked) {spots mask x y : Nat} {C C' : Circuit} {G : Graph} (marks : B.Marked spots C' G)
+/-- **The shares of twins for the decoders that read only the detectors of the mask** have at least the total `x / y`.  The circuit
+`C'` has no other detectors, and it may keep each flip that a detector of the mask sees.  A decoder that reads all detectors has fewer
+twins, and a smaller limit. -/
+theorem Checked.gives_strip (F : B.Checked) {spots mask x y : Nat} {C C' : Circuit} {G : Graph} (marks : B.Marked spots C' G)
     (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = (C.keep mask).detectors)
-    (observables : C'.observables = C.observables)
-    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) (D : Nat → Nat) (reads : ∀ s, D s = D (s &&& mask)) :
-    (x : Rat) / y ≤ C.ler D :=
-  Circuit.floor_strip (mask := mask) (fraction (F.floor_single marks) (C := C.keep mask) more detectors observables pos value) D reads
+    (observables : C'.observables = C.observables) (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) :
+    Gives (C.sees (· &&& mask)) Twinned ((x : Rat) / y) :=
+  C.sees_keep mask ▸ fraction (F.gives_single marks) (C := C.keep mask) more detectors observables pos value
 
-/-- **Every decoder is wrong at least with the probability `x / y`**, also one that reads all detectors.  No flip of the
-circuit `C'` is seen by a detector outside the strip, so these detectors do not help.  `C'` has less noise than for `Checked.floor`,
-therefore the bound is smaller: 2.7309e-4 for the circuit named there.  `Pool.Facts.floor_every` also uses other flips and gives
-4.4469e-4. -/
-theorem Checked.floor_every (F : B.Checked) {spots x y : Nat} {C C' : Circuit} {G : Graph} (marks : B.Marked spots C' G)
+/-- **The shares of twins for all decoders** have at least the total `x / y`.  No flip of the circuit `C'` is seen by a detector outside
+the strip, so these detectors do not help.  `Pool.Facts.gives_every` also uses other flips and gives more. -/
+theorem Checked.gives_every (F : B.Checked) {spots x y : Nat} {C C' : Circuit} {G : Graph} (marks : B.Marked spots C' G)
     (more : More C.den C.ops C'.den C'.ops) (detectors : C'.detectors = C.detectors) (observables : C'.observables = C.observables)
-    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) (D : Nat → Nat) : (x : Rat) / y ≤ C.ler D :=
-  fraction (F.floor_single marks) more detectors observables pos value D
+    (pos : 0 < y) (value : x * 2 ^ B.unit ≤ y * B.floorN) : Gives (C.sees id) Twinned ((x : Rat) / y) :=
+  fraction (F.gives_single marks) more detectors observables pos value
 
 end Balance
 end Grid
