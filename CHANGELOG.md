@@ -6,6 +6,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 
 ### New
 
+- **Codes, programs, noise models and decoders are Python functions** with `@code`, `@program`, `@noise` and `@decoder`, after `from scalerqec.logicalq import *`. A function is read, not called:
+  `print` shows the text that Lean checks, `.python` the function, and an error names the line in your file. All of them can also be texts, as before.
+  [Write it in Python](docs/language.md#write-it-in-python)
 - **LogicalQ**, a language for codes and logical operations. A program says what it does to Pauli operators, ScaLERQEC finds the proof, and Lean checks it. Without a proof it runs only with `unproved=True`,
   and the result says so. [docs/language.md](docs/language.md)
 - Codes with ⟦n, k, d⟧ and their logical operators as a specification: rotated surface, XZZX, toric, planar and Iceberg codes, proved for every size, and color codes, proved size by size.
@@ -17,8 +20,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders_reference.md#errors-below-half-of-the-distance)
-- **Decoders of your own are Python functions** with `@decoder`, or texts. A function is read, not called, and gives the same decoder as its text: `print` shows the text that Lean checks, `.python` the function.
-  Nothing in it stands in quotes, and an error names the line in your file. [docs/decoders.md](docs/decoders.md)
+- **Decoders of your own** with `@decoder`: their loops have invariants, which prove what the decoder promises. [docs/decoders.md](docs/decoders.md)
 - What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as
   `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: if at most one error `T` has happened, the program returns what it flips. The examples are [a majority vote for repetition codes of every length](docs/decoders.md),
   with its derivation, and a table for the five-qubit code. In `g : Graph₂` an edge has at most two detectors. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)

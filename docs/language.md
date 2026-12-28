@@ -6,18 +6,39 @@ ScaLERQEC finds the proof that the program does this, and [Lean 4](https://lean-
 This is the repetition code of three qubits, and the circuit that measures its first check:
 
 ```python
-from scalerqec.logicalq import code, program
+from scalerqec.logicalq import *
 
-rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
-check = program("""
-    def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
-      a ← |0⟩ ;
-      CX(q[0], a) ;
-      CX(q[1], a) ;
-      s ← M(Z(a)) ;
-      return q, s
-""", Rep3=rep3)
-print(check.proof)
+@code
+def Rep3():
+    ensures(parameters(3, 1, 1), X̄ == X[0] * X[1] * X[2], Z̄ == Z[0])
+    return Z[0] * Z[1], Z[1] * Z[2]
+
+@program
+def Check(q: Rep3):
+    a = zero()
+    CX(q[0], a)
+    CX(q[1], a)
+    s = measure(Z(a))
+    ensures(1 >> (-1) ** s)
+    return q, s
+
+print(Check)
+```
+
+```text
+def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
+  a ← |0⟩ ;
+  CX(q[0], a) ;
+  CX(q[1], a) ;
+  s ← M(Z(a)) ;
+  return q, s
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+```
+
+The functions are [read, not called](#write-it-in-python). `print` shows the text of the program: Lean checks what stands there, with the specification between `⊨` and `≔`. This is the proof:
+
+```python
+print(Check.proof)
 ```
 
 ```text
@@ -57,7 +78,7 @@ The specification stands between `⊨` and `≔`. It is a list of flows:
 `review` says in words what a specification fixes, and what it leaves open:
 
 ```python
-print(check.review)
+print(Check.review)
 ```
 
 ```text
@@ -77,14 +98,25 @@ No shot is discarded.
 So with this specification, anything may happen to the logical qubit. It should stay as it is, and this has to be said:
 
 ```python
-text = """
-    def Check (q : Rep3) : (q : Rep3, s : 𝔹)
-      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^s ≔
-      a ← |0⟩ ; CX(q[0], a) ; CX(q[1], a) ; s ← M(Z(a)) ; return q, s
-"""
-whole = program(text, Rep3=rep3)
-print(whole.proof.status)
-print(program(text.replace("CX(q[1], a) ;", ""), Rep3=rep3).proof.gap)
+@program
+def Whole(q: Rep3):
+    a = zero()
+    CX(q[0], a)
+    CX(q[1], a)
+    s = measure(Z(a))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), 1 >> (-1) ** s)
+    return q, s
+
+@program
+def Half(q: Rep3):
+    a = zero()
+    CX(q[0], a)
+    s = measure(Z(a))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), 1 >> (-1) ** s)
+    return q, s
+
+print(Whole.proof.status)
+print(Half.proof.gap)
 ```
 
 ```text
@@ -92,44 +124,47 @@ print(program(text.replace("CX(q[1], a) ;", ""), Rep3=rep3).proof.gap)
 measuring Z(a) destroys XXX(q)·X(a); for s = 0: the value of X̄(q) is lost in the line 's ← M(Z(a))'
 ```
 
-Now nothing is open. For the last line the second CX was left out. The first one has copied the X of qubit 0 to `a`, so X̄ = XXX has become XXX·X(a), and the measurement of Z(a) destroys it. The second CX copies the X of qubit 1 there, too, and X·X = 1.
+Now nothing is open. In `Half` the second CX is missing. The first one has copied the X of qubit 0 to `a`, so X̄ = XXX has become XXX·X(a), and the measurement of Z(a) destroys it. The second CX copies the X of qubit 1 there, too, and X·X = 1.
 
 A specification says nothing about shots that the program discards with `abort`. A program that discards every shot meets every specification, and then `review` and the status say so.
 
-## Build a program in Python
+## Write it in Python
 
-The same program can be built step by step, as you know it from Stim:
+`from scalerqec.logicalq import *` has all words, also those of [noise models](noise.md) and [decoders](decoders.md). A function with `@code`, `@program`, `@noise` or `@decoder` is read, and never called. So a loop stays a loop, and a mistake names the line in your file:
+
+| Python | Text |
+|---|---|
+| `q: Rep3`, `a: 𝒬`, `x: 𝔹`, `d: ℕ` | the type of a parameter. Python reads 𝒬, 𝔹, ℕ and ℝ as Q, B, N and R, so you can type these |
+| `requires(q in Surface(d), x in 𝔹**n)` | a type with the name of another parameter, or many bits or qubits |
+| `ensures(X(a) >> X(b))` | the specification, above `return`: `X(a) ↦ X(b)` |
+| `all(1 >> (-1) ** d[i] for i in range(2))` | `1 ↦ (−1)^d[i] \| i ∈ {0..1}` |
+| `a = zero()`, `one()`, `plus()`, `minus()` | `a ← \|0⟩`, … |
+| `m = measure(X(a) * X(b))` | `m ← M(X(a)·X(b))` |
+| `d = bits(2)`, then `d[0] = measure(P)` | a table of results |
+| `H(a)`, `CX(a, b)`, `X(b, when=m)` | gates, and a correction `X(b)^m` |
+| `if m:`, `for i in range(n):`, `match n:` | decisions, loops, and [recursion](#a-program-for-every-number) |
+| `q, s = Check(q)` | another program |
+| `Xbar(q)`, `S[0](q)`, `Letters("XZZXI")(a)` | the same as `X̄(q)`, a check, and many letters |
+
+`print(x.python)` shows any program, code or noise model as such a function, also one that comes from a text. When a function is read, it is written back in this way and compared with yours. The [reference](api/scalerqec.logicalq.rst) has every word. If names have to be computed, build the program step by step:
 
 ```python
-from scalerqec.logicalq import Program, X, Xbar, Z, Zbar
-
-c = Program("Check")
-q = c.input("q", rep3)
+c = Program("Whole")
+q = c.input("q", Rep3)
 a = c.zero("a")                     # a ← |0⟩
 c.cx(q[0], a)
 c.cx(q[1], a)
 s = c.measure(Z(a), name="s")       # without a name it is m1, m2, …
 c.returns(q, s)
-c.ensures(Xbar(q) >> Xbar(q), Zbar(q) >> Zbar(q), 1 >> (-1) ** s)  # the specification
-print(c == whole)
-print(c)
+c.ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), 1 >> (-1) ** s)          # the specification
+print(c == Whole)
 ```
 
 ```text
 True
-def Check (q : Rep3) : (q : Rep3, s : 𝔹)
-      ⊨ X̄(q) ↦ X̄(q),
-        Z̄(q) ↦ Z̄(q),
-        1 ↦ (−1)^s ≔
-  a ← |0⟩ ;
-  CX(q[0], a) ;
-  CX(q[1], a) ;
-  s ← M(Z(a)) ;
-  return q, s
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
-`print` shows the text, and `program` reads it again. Both ways give the same tree, and the same proof. Every text has its method:
+All ways give the same tree, and the same proof. `program` and `code` read the text that `print` shows, too. Every text has its method:
 
 | Python | Text |
 |---|---|
@@ -142,22 +177,22 @@ def Check (q : Rep3) : (q : Rep3, s : 𝔹)
 | `with t.when(x ^ y):`, then `with t.otherwise():` | `if x ⊕ y { … } else { … }` |
 | `x & y`, `x \| y`, `~x`, `x == y`, `x != y` | `x ∧ y`, `x ∨ y`, `¬x`, `x = y`, `x ≠ y` |
 | `t.let("w", x ^ y)` | `w ← x ⊕ y` |
-| `q, s = t.call(check, q)`, `q = t.call(zero)` | `q, s ← Check(q)`, `q ← Zero` for a program into which nothing goes |
+| `q, s = t.call(Check, q)`, `q = t.call(Zero)` | `q, s ← Check(q)`, `q ← Zero` for a program into which nothing goes |
 | `t.abort()`, `t.tick()` | `abort`, `tick` |
 | `Xbar(a)`, `Zbar[1](a)`, `S[0](a)`, `Letters("XZZXI")(a)` | `X̄(a)`, `Z̄[1](a)`, `S[0](a)`, `XZZXI(a)` |
 | `Surface(3).Zbar(m)`, `Surface(3).S[0](m)` | `Surface(3).Z̄(m)`, `Surface(3).S[0](m)`: [a sum of the bits m](#a-whole-experiment-as-one-program) |
 | `(-1)**x * Z(b)`, `1 >> Z(b)` | `(−1)^x·Z(b)`, `1 ↦ Z(b)` |
 
 An operator, a type or a line of the specification can also be a text, such as `t.measure("X(a)·X(b)")`, and `t.append("Z(b)^x ; X(b)^z")` adds steps as text. `t["x"]` is what has the name x. If `m` is a bit that Python has already, then `t.append("m ← m ⊕ 1")` is an error, because `m` would mean something else from there on: take a new name.
-After every change the proof is made again when it is needed. A mistake names the line of your Python file. There is no method for `for` and for recursion: a loop of Python writes the steps one by one, and what is proved for every number has to be a text.
+After every change the proof is made again when it is needed. A mistake names the line of your Python file. There is no method for `for` and for recursion: here a loop of Python writes the steps one by one. What is proved for every number is a function with `@program`, or a text.
 
 `scalerqec.logical.Program` is something else: it puts ready-made logical operations on blocks of codes together to a circuit with detectors, whose logical error rate is then measured. It has no specification, and nothing is proved about it.
 
 ## See the proof
 
-A proof is a list of lines `{ A } command { B }`, such as the one of `Check` above. A line means: in every course of events, measuring `B` after the command is the same as measuring `A` before it. The last word is the rule that allows it, and ∴ puts the lines together. In a terminal and in a notebook the proof has colors, X is red and Z is blue. `check.proof.latex` is the same for a paper.
+A proof is a list of lines `{ A } command { B }`, such as the one of `Check` above. A line means: in every course of events, measuring `B` after the command is the same as measuring `A` before it. The last word is the rule that allows it, and ∴ puts the lines together. In a terminal and in a notebook the proof has colors, X is red and Z is blue. `Check.proof.latex` is the same for a paper.
 
-`check.proof.rules` shows the rules that a proof uses. This is one of them:
+`Check.proof.rules` shows the rules that a proof uses. This is one of them:
 
 ```python
 from scalerqec.language import hoare
@@ -189,7 +224,7 @@ What commutes with P stays. Afterwards P is (−1)^m, so it can be added with th
 
 Decoders have rules of the same family. Each rule for programs is a theorem. The table at the top of [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean) says which one.
 
-**What is printed is what Lean checks.** `check.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
+**What is printed is what Lean checks.** `Check.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
 
 A wrong program has no proof. The message names the step that cannot be right and, if there is one, a counterexample: results for which the specification is not true. [The tutorial](../tutorials/basics/16_programs_with_proofs.ipynb) has a mistake that a table of zeros and ones does not show.
 
@@ -948,7 +983,7 @@ So it is the same to measure `A` before, or `B(t)` afterwards. `B(t)` is the ope
 | `(−1)^e` | −1 if `e` is true for these results, and 1 if not |
 | `¬`, `∧`, `∨`, `⊕`, `=`, `≠` | not, and, or, exclusive or, equal, not equal |
 
-Lean gets the specification part by part, as it is written. Nothing is simplified on the way: every simplification is a step of the proof. Then Lean prints it again, and the proof counts only if this is your text. The end of `check.proof.lean` is
+Lean gets the specification part by part, as it is written. Nothing is simplified on the way: every simplification is a step of the proof. Then Lean prints it again, and the proof counts only if this is your text. The end of `Check.proof.lean` is
 
 ```lean
 theorem meets : program.Meets spec

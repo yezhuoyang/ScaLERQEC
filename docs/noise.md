@@ -5,14 +5,32 @@ A logical error rate depends on the noise that somebody wrote into the circuit. 
 The simplest noise flips every qubit of a block once in a round, with probability p. The measurements of its checks have no noise:
 
 ```python
-from scalerqec.logicalq import noise
+from scalerqec import logical_error_rate
+from scalerqec.logicalq import *
 
-flip = noise("""
-    noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
-      at round ↦ {X : p} ;
-      joint    ↦ nothing
-""")
-print(flip.proof)
+@noise
+def Flip(p: ℝ):
+    requires(p <= 1 / 2)
+    ensures(independent, local, Pauli, at.round == p)
+    return {
+        at.round: {X: p},
+        joint: nothing,
+    }
+
+print(Flip)
+```
+
+```text
+noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
+  at round ↦ {X : p} ;
+  joint ↦ nothing
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+```
+
+The function is [read, not called](language.md#write-it-in-python). `print` shows the text, and Lean checks what stands there:
+
+```python
+print(Flip.proof)
 ```
 
 ```text
@@ -37,23 +55,20 @@ Flip   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Le
 Now the smallest code. `Wait` is one round: it measures the two checks, and does nothing else to the block:
 
 ```python
-from scalerqec import logical_error_rate
-from scalerqec.logicalq import code, program
+@code
+def Rep3():
+    ensures(parameters(3, 1, 1), X̄ == X[0] * X[1] * X[2], Z̄ == Z[0])
+    return Z[0] * Z[1], Z[1] * Z[2]
 
-rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
-```
+@program
+def Wait(q: Rep3):
+    d = bits(2)
+    for i in range(2):
+        d[i] = measure(S[i](q))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), all(1 >> (-1) ** d[i] for i in range(2)))
+    return q, d
 
-```python
-wait = program("""
-    def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
-      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
-      for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
-      return q, d
-""", Rep3=rep3)
-```
-
-```python
-answer = logical_error_rate(wait, noise=flip(p=0.1))
+answer = logical_error_rate(Wait, noise=Flip(p=0.1))
 print(f"{answer.ler:.3f}, {answer.method}")
 ```
 
@@ -66,29 +81,30 @@ At the start, let Z̄(q) = (−1)^x. This is the probability that Z̄(q) ≠ (�
 A qubit can have phase errors, too. For them, take the five-qubit code. `depolarize(p)` is X, Y or Z, each with probability p/3:
 
 ```python
-five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
-```
+@code
+def Five():
+    ensures(parameters(5, 1, 3), X̄ == "XXXXX", Z̄ == "ZZZZZ")
+    return "XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"
 
-```python
-wait = program("""
-    def Wait (q : Five) : (q : Five, d : 𝔹^4)
-      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..3} ≔
-      for i ∈ {0..3} { d[i] ← M(S[i](q)) } ;
-      return q, d
-""", Five=five)
-```
+@program
+def WaitFive(q: Five):
+    d = bits(4)
+    for i in range(4):
+        d[i] = measure(S[i](q))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), all(1 >> (-1) ** d[i] for i in range(4)))
+    return q, d
 
-```python
-depolarize = noise("""
-    noise Depolarize (p : ℝ) ⊨ p ≤ 3/4, independent, local, Pauli, at round = p ≔
-      at round ↦ depolarize(p) ;
-      joint    ↦ nothing
-""")
-```
+@noise
+def Depolarize(p: ℝ):
+    requires(p <= 3 / 4)
+    ensures(independent, local, Pauli, at.round == p)
+    return {
+        at.round: depolarize(p),
+        joint: nothing,
+    }
 
-```python
 for p in (0.1, 0.01, 0.001):
-    print(p, f"{logical_error_rate(wait, noise=depolarize(p=p)).ler:.3g}")
+    print(p, f"{logical_error_rate(WaitFive, noise=Depolarize(p=p)).ler:.3g}")
 ```
 
 ```text
@@ -106,7 +122,7 @@ This is the probability that X̄(q) or Z̄(q), multiplied by the decoder's answe
 `review` says every promise in words. It also says what the model leaves open: operations without a rule, and when a qubit counts as idle.
 
 ```python
-print(flip.review)
+print(Flip.review)
 ```
 
 ```text
@@ -356,27 +372,30 @@ Then read `review` for what is left open. It names the operations without a rule
 
 The first rule that fits an operation counts, so special rules come before general ones. An operation without a rule is refused, so that none is forgotten. `nothing` is a rule for operations without noise.
 
-| Left side | The places |
-|---|---|
-| `gate₁`, `gate₂` | gates on one qubit and on two |
-| `reset`, `measure`, `joint` | resets, measurements of one qubit, and measurements of a product, such as `MPP X0*X1` and `MZZ` |
-| `CX`, `MRX`, … | one instruction of Stim. `MRX` is for both of its halves |
-| `gate₂(a, b)`, `measure(q)` | the same, with names for the qubits |
-| `idle` | a qubit without an operation in a time step. Time steps end with `TICK` |
-| `idle during measure, reset` | the same, in time steps with one of these operations |
-| `wait` | a qubit that is not measured or reset while another one is. It adds to `idle` |
-| `at round` | the marks `I_ERROR[round] 0 1 2` of the circuit, one for each qubit. `code.memory(5, marks=True)` writes them. `at round(a, b)` is for marks with two qubits, `II_ERROR[round] 0 1` |
+| In Python | In the text | The places |
+|---|---|---|
+| `gate1`, `gate2` | `gate₁`, `gate₂` | gates on one qubit and on two |
+| `reset`, `measure`, `joint` | the same | resets, measurements of one qubit, and measurements of a product, such as `MPP X0*X1` and `MZZ` |
+| `CX`, `MRX`, … | the same | one instruction of Stim. `MRX` is for both of its halves |
+| `gate1 \| reset` | `gate₁, reset` | both |
+| `a, b = qubits(2)`, then `gate2(a, b)` | `gate₂(a, b)` | the same, with names for the qubits |
+| `idle` | `idle` | a qubit without an operation in a time step. Time steps end with `TICK` |
+| `idle(during=measure \| reset)` | `idle during measure, reset` | the same, in time steps with one of these operations |
+| `wait` | `wait` | a qubit that is not measured or reset while another one is. It adds to `idle` |
+| `at.round` | `at round` | the marks `I_ERROR[round] 0 1 2` of the circuit, one for each qubit. `code.memory(5, marks=True)` writes them. `at.round(a, b)` is for marks with two qubits, `II_ERROR[round] 0 1` |
 
-| Right side | What happens |
-|---|---|
-| `depolarize(p) after` | with probability p one of the errors X, Y, Z, on each qubit |
-| `depolarize₂(p) after` | with probability p one of the 15 errors on two qubits |
-| `flip(p) before` | the error that the measurement or the reset notices: Z in the X basis, else X |
-| `wrong(p)` | the result is reported wrongly |
-| `uniform(p)` | for `joint`: one of all pairs of an error and a result that is flipped or not, all equally likely |
-| `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
-| `erase(p) after` | with probability p, all qubits of the operation become completely mixed, and there is one report for them |
-| `{erased : p, Z : q}` | the same, and other errors that have no report |
+| In Python | In the text | What happens |
+|---|---|---|
+| `after(depolarize(p))` | `depolarize(p) after` | with probability p one of the errors X, Y, Z, on each qubit |
+| `after(depolarize2(p))` | `depolarize₂(p) after` | with probability p one of the 15 errors on two qubits |
+| `before(flip(p))` | `flip(p) before` | the error that the measurement or the reset notices: Z in the X basis, else X |
+| `flip_result(p)` | `wrong(p)` | the other result is reported |
+| `uniform(p)` | `uniform(p)` | for `joint`: one of all pairs of an error and a result that is flipped or not, all equally likely |
+| `{X: p, Z: 2 * p}` | `{X : p, Z : 2·p}` | at most one of these operators happens. `others: q` is for each of the operators that are not in the list |
+| `after(erase(p))` | `erase(p) after` | with probability p, all qubits of the operation become completely mixed, and there is one report for them |
+| `{erased: p, Z: q}` | `{erased : p, Z : q}` | the same, and other errors that have no report |
+
+In Python, `return` has the rules in this order, `z = p * eta / (1 + eta)` is `let z ≔ …`, a condition is `gate1(q, when=q in data)`, and `ensures` has `each <= 5 * p`, `gate1 | reset == p`, `idle & wait == p` and `implies(p == 0, ideal)`. `print(model.python)` shows every model as such a function.
 
 Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. A name can have a subscript, such as `T₁`. You can also type `T1`: both are the same name. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
 
@@ -410,11 +429,9 @@ Device   ○ proof for every circuit and every g and m with 0 ≤ g ≤ 1/50 and
 
 `measured(g={(0, 1): 0.004}, m=[0.01, 0.02])` puts numbers in. They have to be in the range.
 
-You can also build a model in Python. It is the same tree, and `print` shows its text:
+If the names of the places have to be computed, build the model step by step. It is the same tree:
 
 ```python
-from scalerqec.logicalq import Noise, Rate, depolarize, depolarize2, flip
-
 p = Rate("p")
 own = Noise("Own", p)
 own.after("gate2", depolarize2(p))

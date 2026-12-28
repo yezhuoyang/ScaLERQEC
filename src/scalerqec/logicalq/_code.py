@@ -25,6 +25,7 @@ from ._css import check_matrices
 from ._inside import over
 from ._matrices import Rows, Table, tables
 from ._meaning import WIDTH, choices, pauli, whole
+from ._python.noise_text import in_python
 from ._statement import written
 from ._syntax import WIDE, Claims, CodeDef, Each, Inside, behind, operator
 
@@ -545,6 +546,17 @@ class Code(Numbered):
         elif ends == {"≤"}:
             own.append("OPEN: the distance can be smaller. No error is excluded.")
         return own
+
+    @property
+    def python(self) -> Text:
+        """The same code as a Python function with ``@code``. If a Python function gives the checks, it is this one.
+
+        Raises:
+            ValueError: If a name in the text cannot be a name in Python.
+        """
+        if isinstance(self.definition, CodeDef):
+            return Text(in_python(self.definition, self.library))
+        return Text(textwrap.dedent(inspect.getsource(self.definition)))
 
     @property
     def text(self) -> str:

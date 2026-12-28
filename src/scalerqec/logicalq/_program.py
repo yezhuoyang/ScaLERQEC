@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 import textwrap
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache as cached
 from functools import cached_property
@@ -16,6 +16,8 @@ import numpy as np
 from ..language import hoare
 from ..language.checked import Checked, Numbered, Unproved
 from ..language.forms import Unread
+from ..language.python import Function, quietly
+from ..language.python_back import compare as there_and_back
 from ..language.shown import Text, listed, many, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
 from . import _algebra as algebra
@@ -43,6 +45,12 @@ from ._meaning import (
     signed,
 )
 from ._noise import Noise
+from ._python.back import CodeNormal, LogicalNormal, NoiseNormal
+from ._python.codes import CodeReader
+from ._python.expressions import again
+from ._python.noise_text import in_python
+from ._python.noises import NoiseReader
+from ._python.programs import ProgramReader
 from ._recorded import instead
 from ._repeat import Repeated
 from ._review import review
@@ -404,6 +412,15 @@ class Program(Builder, Numbered):
         return super()._status
 
     @property
+    def python(self) -> Text:
+        """The same program as a Python function with ``@program``.
+
+        Raises:
+            ValueError: If a name in the text cannot be a name in Python.
+        """
+        return Text(in_python(self.definition, self.library))
+
+    @property
     def text(self) -> str:
         """The whole program, which `program` reads again, and in a comment whether it is proved."""
         numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items())
@@ -749,29 +766,76 @@ def _read(text: str, library: Mapping[str, Any]) -> Any:
     return found
 
 
-def program(text: str, **library: Any) -> Program:
-    """Reads a program. If the text has several, the last one is returned, and it can use the others.
+def _function(of: Callable[..., Any], what: str) -> Any:
+    """What a function with ``@program``, ``@code`` or ``@noise`` describes."""
+    read = Function(of)
+    if what == "noise":
+        model = NoiseReader(read).definition()
+        there_and_back(read, in_python(model), NoiseNormal)
+        return Noise.of(model)
+    if what == "code":
+        codes = CodeReader(read)
+        tree = codes.definition()
+        again(tree, read)
+        there_and_back(read, in_python(tree, codes.library), CodeNormal)
+        return Code(tree, library={**LIBRARY, **codes.library})
+    programs = ProgramReader(read)
+    made = programs.definition()
+    again(made, read)
+    there_and_back(read, in_python(made, programs.library, said=programs.said), LogicalNormal)
+    return Program(made, {**LIBRARY, **programs.library})
+
+
+def program(text: str | Callable[..., Any], **library: Any) -> Program:
+    """Reads a program: a Python function, or a text. If the text has several, the last one is returned, and it can use the
+    others.
+
+    .. code-block:: python
+
+        @program
+        def Teleport(a: 𝒬):
+            b = zero()
+            x = measure(X(a) * X(b))
+            z = measure(Z(a))
+            Z(b, when=x)
+            X(b, when=z)
+            ensures(X(a) >> X(b), Z(a) >> Z(b))
+            return b
 
     Args:
-        text: The program, see `scalerqec.logicalq._syntax`.
-        library: Other programs and codes that it can use, by name.
+        text: The function, see `scalerqec.logicalq._python`, or the text, see `scalerqec.logicalq._syntax`.
+        library: Other programs and codes that a text can use, by name. A function names them itself.
     """
+    if not isinstance(text, str):
+        return quietly(_function, text, "program")
     found = _read(text, library)
     if not isinstance(found, Program):
         raise TypeError(_other(found))
     return found
 
 
-def code(text: str, **library: Any) -> Any:
-    """Reads a code, or makes a code of a Python function.
+def code(text: str | Callable[..., Any], **library: Any) -> Any:
+    """Reads a code: a Python function, or a text.
 
     .. code-block:: python
 
+        @code
+        def Five():
+            ensures(parameters(5, 1, 3), X̄ == "XXXXX", Z̄ == "ZZZZZ")
+            return "XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"
+
         five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+
+    Such a function is read, not called, see `scalerqec.logicalq._python`. With a specification as text, a function is called for
+    every size, and returns its checks:
+
+    .. code-block:: python
 
         @code("⟦n², 1, n⟧, weight ≤ 4")
         def Planar(n): ...
     """
+    if not isinstance(text, str):
+        return quietly(_function, text, "code")
     if text.strip().startswith(("⟦", "[")):
         claimed = claims(text)
         return lambda build: Code(build, claimed)
@@ -781,10 +845,16 @@ def code(text: str, **library: Any) -> Any:
     return found
 
 
-def noise(text: str) -> Noise:
-    """Reads a noise model.
+def noise(text: str | Callable[..., Any]) -> Noise:
+    """Reads a noise model: a Python function, see `scalerqec.logicalq._python.noises`, or a text.
 
     .. code-block:: python
+
+        @noise
+        def Flips(p: ℝ):
+            requires(p <= 1 / 2)
+            ensures(independent, local, Pauli, at.round == p)
+            return {at.round: {X: p}}
 
         a = noise('''
             noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
@@ -793,6 +863,8 @@ def noise(text: str) -> Noise:
         ''')
         noisy = a(p=0.001).apply(circuit)
     """
+    if not isinstance(text, str):
+        return quietly(_function, text, "noise")
     found = _read(text, {})
     if not isinstance(found, Noise):
         raise TypeError(_other(found))

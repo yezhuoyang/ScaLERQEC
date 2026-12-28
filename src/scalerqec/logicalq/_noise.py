@@ -417,6 +417,17 @@ class Noise(Numbered):
         return review(self)
 
     @property
+    def python(self) -> Text:
+        """The same model as a Python function with ``@noise``.
+
+        Raises:
+            ValueError: If a name in the text cannot be a name in Python.
+        """
+        from ._python.noise_text import in_python  # it needs this module
+
+        return Text(in_python(self.definition))
+
+    @property
     def text(self) -> str:
         """The whole model, and in a comment whether it is proved. `noise` reads it again."""
         return with_comment(str(self.definition), self.proof.status.text)
