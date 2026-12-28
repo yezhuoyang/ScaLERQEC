@@ -154,3 +154,6 @@ import LerProof.Twins
 import LerProof.Chains
 import LerProof.Ends
 import LerProof.ShowDerivation
+-- one bound for every distance
+import LerProof.EveryDistance
+import LerProof.EveryStrip
