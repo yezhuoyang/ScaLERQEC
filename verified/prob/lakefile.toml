@@ -28,7 +28,7 @@ name = "Bicycle72"
 [[lean_lib]]
 name = "BicycleSix"
 
-# The decoders. This package has Lean 4.33.1 of its own, but it compiles with this Lean, too.
+# The decoders. This package has Lean 4.33.1 of its own. What LogicalQ imports of it compiles with this Lean, too; the blossom files do not yet.
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"

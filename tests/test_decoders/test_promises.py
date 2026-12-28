@@ -37,6 +37,7 @@ def text(promises: str, syndrome: str = "s") -> str:
         ("likeliest(3)", LIKELIEST),
         ("likeliest(g.edges + 1)", LIKELIEST.replace("+ 3", "+ g.edges + 1")),
         ("answers T | |T| ≤ 2 ∧ weight(T) < 9", ANSWERS),
+        ("corrects T | |∂T| ≤ 2 ∧ 2·|∂T| < 9", about("|∂T| ≤ 2 ∧ 2·|∂T| < 9")),
     ],
 )
 def test_a_short_word_is_its_formula(short, formula):

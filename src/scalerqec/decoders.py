@@ -13,6 +13,7 @@
 ``two_passes()``  `CertifiedCorrelated`           matching in two passes
 ``search()``      `CertifiedHypergraph`           the fewest errors, for errors of any size
 ``bp_osd()``      `CompiledBpOsd`                 belief propagation with ordered statistics
+``blossom()``     a decoder from a text           minimum-weight matching, without search from outside
 ``union_find()``  a decoder from a text           clusters that grow, without search from outside
 ``elimination()`` a decoder from a text           ordered statistics decoding of order 0
 ``one_turn()``    a decoder from a text           BP+OSD with one turn
@@ -43,6 +44,7 @@ from .decoder_ir import Reader
 from .decoder_language import (
     HeraldedProgram,
     WrittenDecoder,
+    blossom,
     elimination,
     fewest,
     lightest,
@@ -450,13 +452,23 @@ def decoder(text: str) -> Specified:
 def ours() -> tuple[Specified, ...]:
     """All of them."""
     given = matching(), two_passes(), search(), bp_osd()
-    return *given, union_find(), elimination(), one_turn(), fewest(), lightest(), likeliest()
+    return (
+        *given,
+        blossom(),
+        union_find(),
+        elimination(),
+        one_turn(),
+        fewest(),
+        lightest(),
+        likeliest(),
+    )
 
 
 __all__ = [
     "OurDecoder",
     "OutsideDecoder",
     "WrittenDecoder",
+    "blossom",
     "bp_osd",
     "decoder",
     "elimination",
