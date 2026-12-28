@@ -124,7 +124,7 @@ jobs:
   proofs:
     name: Lean proofs
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash  # with pipefail
@@ -167,3 +167,30 @@ jobs:
         run: |
           python -m pip install ".[search]"
           python -m pytest tests/test_decoders
+      - name: Check theorems about error rates with Lean, and refuse changed ones
+        env:
+          SCALERQEC_LEAN: ${{ github.workspace }}/verified/prob
+        run: python -m pytest tests/test_claims_theorem.py -rs
+  rates:
+    name: Lean proofs of error rates
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: python -m pip install ".[proofs]" pytest
+      - name: Compile the theorems, as a user does it
+        run: scalerqec lean --build rates
+      - name: Prove lower and upper ends again, and refuse changed ones
+        env:
+          SCALERQEC_TEST_LEAN: '1'
+        run: python -m pytest tests/test_certify -rs

@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 1.5.0
 
 Codes, logical operations, noise models and decoders are short texts that say what they promise. Lean proves it, and each text says what is only checked by running.
 
