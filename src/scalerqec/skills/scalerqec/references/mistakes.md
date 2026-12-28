@@ -22,7 +22,7 @@ Go through this list before you report a result.
     choice by a real run with the changed noise.
 11. **One basis.** The default tests logical Z. A schedule or a biased noise can be good for Z and bad for X: also run `--basis X`.
 12. **A changed circuit without a check.** A wrong detector, observable or schedule often only makes the rate somewhat higher. Run `check`, with `--code` if there is a code.
-13. **"Proved" for what was measured.** Numbers from shots are measured, however small the interval is. Only a theorem with the status ✓ or ○ proves a rate or a bound.
+13. **"Proved" for what was measured.** Numbers from shots are measured, however small the interval is. A bound is the last line of a derivation: a theorem with the status ✓ or ○, or an end from `scalerqec.certify.error_rate` ([proofs](proofs.md#surface-codes)).
 14. **Results without their conditions.** Report the rate with the interval, the noise model and p, the rounds, the decoder, per shot or per round, and the part of the shots that is kept.
 
 ```bash

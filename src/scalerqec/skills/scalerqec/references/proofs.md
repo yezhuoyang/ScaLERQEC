@@ -72,6 +72,22 @@ scalerqec lean
 * Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
 * `logical_error_rate(Rep3Memory, p=0.1)` counts the event in shots. This is a check beside the proof. So is a run of the decoder on every error: no part of a proof comes from it.
 
+## Surface codes
+
+```python
+from scalerqec import SD6NoiseModel, codes
+from scalerqec.certify import error_rate
+
+circuit = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3, common_readout=True))
+rate = error_rate(circuit, "matching on one basis", at_most="1/700")
+print(rate.claim)               # "proved", "refuted" or "open"
+print(rate.derivation())        # both ends, line by line
+```
+
+* `rate.lower` and `rate.upper` are bounds: each is the last line of a derivation that Lean has checked. One is None if there is no derivation for it. Then say that no bound is known.
+* Only `"matching"` and `"matching on one basis"` have an upper end. For PyMatching and all other decoders there is none.
+* `rate.measured` is a cross-check from another method, and no bound. Never fill a gap in a table of bounds with it.
+
 ## A case of your own
 
 If the code, the circuit, the noise or the logical operation changes, the specification and its proof are made again for this case, even if the decoder stays the same. Only the rules stay. This is how the theorem about five qubits was found:
