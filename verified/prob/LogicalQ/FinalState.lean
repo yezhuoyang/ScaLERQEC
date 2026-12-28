@@ -875,4 +875,81 @@ theorem Derives.ends {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {s
   refine Finset.sum_congr rfl fun v _ => ?_
   congr 2
   simp [Function.comp_def]
+
+/-! ## What an answer can do -/
+
+theorem xorOf_mod {l : List ℕ} {m : ℕ} (h : ∀ i ∈ l, i < m) (c : ℕ) : xorOf l (c % 2 ^ m).testBit = xorOf l c.testBit :=
+  xorOf_congr fun i hi => by rw [Nat.testBit_mod_two_pow]; simp [h i hi]
+
+/-- The event takes only the first `m` bits of the answer. -/
+def Asked.within (A : Asked) (m : ℕ) : Bool := A.parts.all fun u => u.answer.all fun i => decide (i < m)
+
+theorem Asked.at_mod {A : Asked} {m : ℕ} (h : A.within m = true) (a : ℕ) (c : Option ℕ) : A.at (a % 2 ^ A.parts.length) (c.map (· % 2 ^ m)) = A.at a c := by
+  simp only [Asked.within, List.all_eq_true, decide_eq_true_eq] at h
+  unfold Asked.at
+  congr 1
+  funext k
+  cases e : A.parts[k]? with
+  | none => rfl
+  | some u =>
+    obtain ⟨hk, rfl⟩ := List.getElem?_eq_some_iff.1 e
+    have bit : (a % 2 ^ A.parts.length).testBit k = a.testBit k := by rw [Nat.testBit_mod_two_pow]; simp [hk]
+    have some' := h _ (List.getElem_mem hk)
+    simp only [bit]
+    unfold Unequal.at
+    cases ha : A.parts[k].answer with
+    | nil => cases c <;> rfl
+    | cons i l =>
+      cases c with
+      | none => rfl
+      | some c => simp only [Option.map_some, xorOf_mod (ha ▸ some' : ∀ j ∈ i :: l, j < m)]
+
+/-- Whatever the answer is, the event happens for `a` or for `b`. -/
+def Asked.one (A : Asked) (m a b : ℕ) : Bool := (none :: (List.range (2 ^ m)).map some).all fun c => A.at a c || A.at b c
+
+theorem Asked.one_right {A : Asked} {m : ℕ} (h : A.within m = true) {S T : Happened} (one : A.one m (T.logical A.bits.length) (S.logical A.bits.length) = true)
+    (c : Option ℕ) : A.run ⟨T, c⟩ ∨ A.run ⟨S, c⟩ := by
+  simp only [Asked.one, List.all_eq_true, Bool.or_eq_true] at one
+  have := one (c.map (· % 2 ^ m)) (by
+    cases c with
+    | none => simp
+    | some c => simp [Nat.mod_lt])
+  have mod (a : ℕ) : A.at a (c.map (· % 2 ^ m)) = A.at a c := by
+    rw [← at_mod h a c, ← at_mod h a (c.map (· % 2 ^ m)), Option.map_map]
+    congr 2; funext x; simp
+  simpa only [mod] using this
+
+/-- The same for `T` and for what differs from it by the observables `o`. -/
+def Asked.oneOf (A : Asked) (m o : ℕ) : Bool := A.within m && (List.range (2 ^ A.parts.length)).all fun a => A.one m a ((a ^^^ o) % 2 ^ A.parts.length)
+
+theorem Asked.oneOf_right {A : Asked} {m o : ℕ} (h : A.oneOf m o = true) (T S : Happened) (e : S.logical A.bits.length = T.logical A.bits.length ^^^ o)
+    (c : Option ℕ) : A.run ⟨T, c⟩ ∨ A.run ⟨S, c⟩ := by
+  simp only [Asked.oneOf, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+  obtain ⟨h, all⟩ := h
+  have := all (T.logical A.bits.length % 2 ^ A.parts.length) (Nat.mod_lt _ (by positivity))
+  have := A.one_right (T := ⟨[], 2 ^ A.bits.length * (T.logical A.bits.length % 2 ^ A.parts.length)⟩)
+    (S := ⟨[], 2 ^ A.bits.length * ((T.logical A.bits.length % 2 ^ A.parts.length ^^^ o) % 2 ^ A.parts.length)⟩) h
+    (by simpa [Happened.logical] using this) c
+  have mod (a : ℕ) : A.at (a % 2 ^ A.parts.length) c = A.at a c := by
+    rw [← at_mod h a c, ← at_mod h (a % 2 ^ A.parts.length) c, Nat.mod_mod]
+  have two : (T.logical A.bits.length % 2 ^ A.parts.length ^^^ o) % 2 ^ A.parts.length = S.logical A.bits.length % 2 ^ A.parts.length := by
+    rw [e, Nat.xor_mod_two_pow, Nat.mod_mod, ← Nat.xor_mod_two_pow]
+  have two : A.at (T.flips / 2 ^ A.bits.length % 2 ^ A.parts.length ^^^ o) c = A.at (S.flips / 2 ^ A.bits.length) c := by
+    rw [← mod, ← mod (S.flips / _)]; exact congrArg (A.at · c) two
+  simpa [Asked.run, Happened.logical, two, mod] using this
+
+/-- If the answer is what the errors flip, `c = L(T)`, then the event does not happen. -/
+def Asked.never (A : Asked) : Bool := A.within A.parts.length && (List.range (2 ^ A.parts.length)).all fun a => !A.at a (some a)
+
+theorem Asked.never_right {A : Asked} (h : A.never = true) {T : Happened} {c : ℕ} (e : c = T.logical A.bits.length) : ¬ A.run ⟨T, some c⟩ := by
+  simp only [Asked.never, Bool.and_eq_true, List.all_eq_true, List.mem_range, Bool.not_eq_true'] at h
+  obtain ⟨h, all⟩ := h
+  have := all (T.logical A.bits.length % 2 ^ A.parts.length) (Nat.mod_lt _ (by positivity))
+  have mod := at_mod h (T.logical A.bits.length) (some (T.logical A.bits.length))
+  rw [Option.map_some, this] at mod
+  rw [e, Asked.run, ← mod]; simp
+
+theorem Asked.settled_steps {A : Asked} {start : Start} {Ps : List Product} {given : List (List Op)} {circuit : List Line}
+    (h : (steps given circuit).map (fun c => A.settled start c Ps) = some true) : ∀ c, steps given circuit = some c → A.settled start c Ps = true :=
+  fun c hc => by rw [hc] at h; exact Option.some.inj h
 end LogicalQ.Noise

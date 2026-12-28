@@ -245,6 +245,9 @@ theorem Answer.of (is : Computes C words decoder) {T : Happened} {post : ℕ →
     obtain ⟨t, h, a⟩ := (is _ _).2 h
     exact ⟨t, e ▸ h, a ▸ g⟩
 
+theorem Answer.weaken {T : Happened} {post post' : ℕ → Prop} (h : Answer D C words T post) (le : ∀ c, post c → post' c) : Answer D C words T post' :=
+  DecoderProof.IR.ends_iff.1 fun s e => (DecoderProof.IR.ends_iff.2 h s e).imp fun _ x => ⟨x.1, le _ x.2⟩
+
 /-- **What is derived is true.** -/
 theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run → Prop} {s : Sign} {q : ℝ} (h : Derives W D C words B s q) :
     s.Holds (risk W D decoder B) q := by
