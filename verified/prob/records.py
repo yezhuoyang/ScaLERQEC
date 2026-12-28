@@ -26,11 +26,14 @@ from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
+PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/noise.md"]
 CLAIMS = ROOT / "docs/claims.md"
 THEOREM = "theorem("
 """Of this page, only the blocks with a theorem: the others measure something."""
-NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
+NOTEBOOKS = [
+    ROOT / "tutorials/basics/00_one_example.ipynb",
+    ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),
