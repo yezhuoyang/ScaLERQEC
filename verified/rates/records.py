@@ -10,7 +10,7 @@ A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end
 all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
 has only both ends. `<!-- rates: measured -->` compares the ends with rates that another method has found, with samples or, for small
 codes, with every pattern of the detectors: they are no bounds, so they have a table of their own. `--measure` finds what of
-this is missing.
+this is missing, and writes the hash of the text of each circuit, for which alone the names of a record are.
 
 Each end is the last line of a derivation, and its steps are recorded, too. This needs `scalerqec lean --build rates`, and up to 5 GB
 of memory. If it is stopped, it goes on where it was; the proofs are
@@ -221,6 +221,7 @@ def measure(name: str, circuit: stim.Circuit) -> None:
     for entry in data["circuits"].values():
         if entry["name"] != name:
             continue
+        entry["text"] = rates.text_of(circuit)
         if "measured" not in entry:
             found = logical_error_rate(
                 circuit, decoder="pymatching", seconds=240, rel_err=0.02, workers=4, seed=11
@@ -235,6 +236,7 @@ def measure(name: str, circuit: stim.Circuit) -> None:
 
 LOWER, UPPER = "L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U"
 """The two ends name two events: each table says it."""
+MISSING = "not proved"
 
 
 def table(kind: str) -> str:
@@ -249,7 +251,7 @@ def table(kind: str) -> str:
             continue
         question, d = (found[1] or "")[1:], int(found[2])
         strip, every = ends.get(rates.BASIS), ends.get(rates.EVERY)
-        lower = [rates.digits(Fraction(e["value"]), "≥") if e else "" for e in (strip, every)]
+        lower = [rates.digits(Fraction(e["value"]), "≥") if e else MISSING for e in (strip, every)]
         upper, spent = ends[rates.GIVEN]["value"], ends[rates.GIVEN]["seconds"]
         ratio = f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else ""
         time_ = f"{spent} s" if spent < 100 else f"{round(spent / 60)} min"
@@ -267,7 +269,7 @@ def short(text: str) -> str:
     """Only the distance, both ends, and how far they are apart."""
     rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
     lines = [["d", LOWER, UPPER, "U / L"], ["---"] * 4]
-    lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1].strip()]
+    lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1] != MISSING]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
 
@@ -287,7 +289,7 @@ def full_table(names: list[str]) -> str:
             rates.digits(lower, "≥"),
             rates.digits(upper, "≤"),
             f"{float(upper / lower):.2f}",
-            rates.digits(every, "≥") if every else "",
+            rates.digits(every, "≥") if every else MISSING,
         ]
     lines = [[*heads, *ends_], ["---"] * 10, *(rows[k] for k in sorted(rows))]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)

@@ -75,7 +75,7 @@ A search finds the table of chains and the table of walks. Nothing is taken from
 | Field | |
 |---|---|
 | `differs`, `names` | the event, with nothing implicit: which results make the logical value, on which qubits and in which basis, and its value without errors |
-| `claim` | `"proved"`, `"refuted"` (by a theorem) or `"open"`; `why` says why it is open |
+| `claim` | `"proved"`, `"refuted"` or `"open"`; `why` says why it is open. The two ends of `matching` are about different events, so neither refutes a claim about the other: `why` then says how often c = ⊥ would have to be |
 | `upper`, `lower` | the best end that holds for this decoder: an exact fraction, its class of decoders, the theorem as one formula (`statement`), its derivation (`steps`), how long Lean needed |
 | `ends` | all known ends for this circuit, also those for other decoders |
 | `about` | what the letters in the derivations stand for |
@@ -95,10 +95,12 @@ rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 
 `python -m scalerqec.certify my_circuit.stim --at-most 1/500 --check --derivation` does the same in a shell.
 
+A theorem is about the errors of a circuit. If yours differs from a recorded one only in Pauli gates or inverted results, such as an X̄ that prepares \|1̄⟩, it has the same numbers, with the event for your circuit and without the names of the record.
+
 | | |
 |---|---|
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
-| The first time | the theorems are compiled. This took @@M minutes on a busy desktop computer, and @@S MB. A message says so, and `scalerqec lean --build rates` does it at once |
+| The first time | the theorems are compiled. This took 6 minutes on a busy desktop computer, and 203 MB. A message says so, and `scalerqec lean --build rates` does it at once |
 | Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
 | Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | Time and memory | see the tables; a proof that was interrupted goes on |
@@ -115,6 +117,8 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 1.049e-3 | 6.816e-4 | 1.401e-3 | 1.33 | 6 s |
+| 5 | not proved | not proved | 2.393e-4 |  | 17 s |
+| 7 | not proved | not proved | 3.629e-5 |  | 49 s |
 <!-- end -->
 
 ### Lattice surgery
@@ -132,8 +136,14 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 | question | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
 | outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | 3.201e-3 | 1.81 | 7 s |
+| outcome of the surgery | 5 | not proved | not proved | 3.419e-4 |  | 32 s |
+| outcome of the surgery | 7 | not proved | not proved | 3.455e-5 |  | 86 s |
 | Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | 2.058e-3 | 1.60 | 9 s |
+| Z̄ of a | 5 | not proved | not proved | 2.305e-4 |  | 37 s |
+| Z̄ of a | 7 | not proved | not proved | 2.436e-5 |  | 2 min |
 | Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | 2.021e-3 | 1.59 | 14 s |
+| Z̄ of b | 5 | not proved | not proved | 2.268e-4 |  | 39 s |
+| Z̄ of b | 7 | not proved | not proved | 2.365e-5 |  | 2 min |
 <!-- end -->
 
 The probability that at least one of the three events happens is at most the sum of the three U.
@@ -162,6 +172,8 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 1.128e-5 | 7.316e-6 | 1.267e-5 | 1.12 | 6 s |
+| 5 | not proved | not proved | 2.092e-7 |  | 25 s |
+| 7 | not proved | not proved | 2.643e-9 |  | 62 s |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
@@ -170,6 +182,8 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 1.863e-3 | 1.315e-3 | 2.607e-3 | 1.40 | 5 s |
+| 5 | not proved | not proved | 6.817e-4 |  | 16 s |
+| 7 | not proved | not proved | 1.531e-4 |  | 42 s |
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
@@ -178,6 +192,8 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 6.707e-4 | 4.396e-4 | 8.421e-4 | 1.26 | 5 s |
+| 5 | not proved | not proved | 1.662e-4 |  | 11 s |
+| 7 | not proved | not proved | 2.577e-5 |  | 33 s |
 <!-- end -->
 
 ## The theorems
@@ -217,11 +233,27 @@ Another method for the same rates, with PyMatching. It is no premise of a theore
 | block, logical qubit | operator | rounds | noise | *measured* | *95 % interval, or all decoded* | *c = ⊥* | proved ends |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/1000)` | *1.18e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.029e-3 to 1.306e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SD6(1/1000)` | *1.89e-4* | *1.82e-4 to 1.97e-4* | *0 of 1,000,000* | at most 2.396e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SD6(1/1000)` | *2.46e-5* | *2.38e-5 to 2.56e-5* | *0 of 1,000,000* | at most 3.599e-5 |
 | `q : Surface(3)`, qubit 0 of 1 | X̄(q) | 3 | `SD6(1/1000)` | *1.23e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.049e-3 to 1.401e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | X̄(q) | 5 | `SD6(1/1000)` | *1.91e-4* | *1.83e-4 to 1.99e-4* | *0 of 1,000,000* | at most 2.393e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | X̄(q) | 7 | `SD6(1/1000)` | *2.44e-5* | *2.35e-5 to 2.54e-5* | *0 of 1,000,000* | at most 3.629e-5 |
 | `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/10000)` | *1.22e-5* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.128e-5 to 1.267e-5 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SD6(1/10000)` | *1.94e-7* | *1.91e-7 to 1.97e-7* | *0 of 1,000,000* | at most 2.092e-7 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SD6(1/10000)` | *2.42e-9* | *2.33e-9 to 2.52e-9* | *0 of 1,000,000* | at most 2.643e-9 |
 | `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SI1000(1/1000)` | *2.31e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.863e-3 to 2.607e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SI1000(1/1000)` | *4.89e-4* | *4.70e-4 to 5.09e-4* | *0 of 1,000,000* | at most 6.817e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SI1000(1/1000)` | *8.46e-5* | *8.15e-5 to 8.78e-5* | *0 of 1,000,000* | at most 1.531e-4 |
 | `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `stim.Circuit.generated`, 1/1000 | *7.70e-4* | *every one of the 65,536 patterns* | *0 of 65,536* | 6.707e-4 to 8.421e-4 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `stim.Circuit.generated`, 1/1000 | *1.35e-4* | *1.30e-4 to 1.41e-4* | *0 of 1,000,000* | at most 1.662e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `stim.Circuit.generated`, 1/1000 | *1.85e-5* | *1.78e-5 to 1.92e-5* | *0 of 1,000,000* | at most 2.577e-5 |
 | `a, b : Surface(3)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *2.80e-3* | *2.69e-3 to 2.92e-3* | *0 of 1,000,000* | 1.772e-3 to 3.201e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *2.63e-4* | *2.54e-4 to 2.74e-4* | *0 of 1,000,000* | at most 3.419e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *2.31e-5* | *2.23e-5 to 2.40e-5* | *0 of 1,000,000* | at most 3.455e-5 |
 | `a, b : Surface(3)`, qubit 0 of 1 in a | Z̄(a) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.85e-3* | *1.77e-3 to 1.93e-3* | *0 of 1,000,000* | 1.283e-3 to 2.058e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in a | Z̄(a) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *1.79e-4* | *1.72e-4 to 1.86e-4* | *0 of 1,000,000* | at most 2.305e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in a | Z̄(a) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *1.65e-5* | *1.59e-5 to 1.71e-5* | *0 of 1,000,000* | at most 2.436e-5 |
 | `a, b : Surface(3)`, qubit 0 of 1 in b | Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.87e-3* | *1.79e-3 to 1.95e-3* | *0 of 1,000,000* | 1.268e-3 to 2.021e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in b | Z̄(b) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *1.76e-4* | *1.69e-4 to 1.82e-4* | *0 of 1,000,000* | at most 2.268e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in b | Z̄(b) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *1.60e-5* | *1.54e-5 to 1.66e-5* | *0 of 1,000,000* | at most 2.365e-5 |
 <!-- end -->

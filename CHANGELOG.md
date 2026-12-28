@@ -34,9 +34,10 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
   It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
   [docs/claims.md](docs/claims.md#a-theorem)
-- **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
-  a measurement of Z̄⊗Z̄ by lattice surgery (there, for d = 5 and 7 only the upper end). The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
-  proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
+- **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end, such as `ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1.306e-3`. Each is
+  the last line of a derivation that Lean has checked, and `.derivation()` prints all its lines. The lower end holds for every decoder that reads one basis, the upper end for `matching`, whose program is proved. No
+  number comes from samples. The package has the records of the circuits in the tables: memories of Z̄ and X̄, a measurement of Z̄⊗Z̄ by lattice surgery, and other noise, for d = 3, 5 and 7 (for d = 7 most have only the upper
+  end). For new proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
 - **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. A measurement says CONFIRMED, REFUTED or OPEN, which is no proof, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say

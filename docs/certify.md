@@ -26,7 +26,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 | Each row is about | |
 |---|---|
 | code | one block `q : Surface(d)`, and its only logical qubit |
-| input | \|0̄⟩, prepared by a reset of all data qubits; nothing is proved here for \|1̄⟩ |
+| input | \|0̄⟩, prepared by a reset of all data qubits; the table has no row for \|1̄⟩ |
 | program | d rounds of all checks, then every data qubit is measured in Z, with the results m[i] |
 | noise | `SD6(1/1000)`: every gate, preparation, measurement and waiting step has an error with probability 1/1000, also the first reset and the last measurement |
 | event E | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
@@ -35,6 +35,8 @@ You need no Lean for this: the package has a record of each theorem in the table
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 1.029e-3 | 6.659e-4 | 1.306e-3 | 1.27 | 5 s |
+| 5 | not proved | not proved | 2.396e-4 |  | 19 s |
+| 7 | not proved | not proved | 3.599e-5 |  | 60 s |
 <!-- end -->
 
 - **L, any decoder that reads one basis**: ℙ[ c = ⊥ ∨ E ] ≥ L for every function c of the detectors that see Z̄, so for every program, too. `"matching on one basis"` is such a program.
@@ -64,8 +66,8 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 | | |
 |---|---|
 | **proved** | both numbers, for the operations, the error probabilities and the decoder in the theorem |
-| **tested** | the theorem has the circuit that Stim reads from your file |
-| **decided by a function** | without errors, every detector has a fixed value |
+| **tested** | the errors in the theorem, and what they flip, are those of the circuit that Stim reads from your file |
+| **decided by a function** | without errors, every detector and the logical value are fixed |
 | **assumed** | the rule for Pauli frames above, and that the noise model describes your device |
 
 [Other circuits, a check on your computer, and how the proof goes](certify_reference.md)
