@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import Decoder, decoder_proof, logical_error_rate
+from scalerqec import Decoder, decoder_proof, logical_error_rate, logicalq
 from scalerqec.corrects import Corrects
 from scalerqec.decoder_language import Graph, WrittenProgram, decoder
 from scalerqec.language.source import LanguageError
@@ -264,3 +264,25 @@ def test_the_condition_for_lean_is_the_one_in_the_text(library, tmp_path):
         assert lean.count(old) == 1
         with pytest.raises(NotAccepted):
             compiled(library, tmp_path, "Wrong", lean.replace(old, new))
+
+
+def test_the_way_out_for_a_program_with_perfect_checks_at_the_end():
+    """Majority is about a chain, and the perfect checks after a round are two detectors more. The warning names the trial
+    without them, and there the promise is about the circuit."""
+    code, noise, program = logicalq.code, logicalq.noise, logicalq.program
+    rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
+    text = """
+        def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
+          ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
+          for i ∈ {0..1} { d[i] ← M(S[i](q)) } ; return q, d"""
+    wait = program(text, Rep3=rep3)
+    flip = noise(
+        "noise Flip (p : ℝ) ⊨ p ≤ 1/2, at round = p ≔ at round ↦ {X : p} ; joint ↦ nothing"
+    )
+    options = {"noise": flip(p=0.1), "decoder": MAJORITY, "unproved": True}
+    (warning,) = (w for w in logical_error_rate(wait, **options).warnings if "says nothing" in w)
+    assert "'g.edges = g.detectors + 1' is not true. 2 of the 4 detectors are the" in warning
+    way = '.trial(observables="Z", detectors=()) leaves them out, and is only about Z̄.'
+    assert warning.endswith(way)
+    answer = logical_error_rate(wait.trial(observables="Z", detectors=()), **options)
+    assert answer.ler == pytest.approx(0.028) and "says nothing" not in str(answer)

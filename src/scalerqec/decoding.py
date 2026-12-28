@@ -8,6 +8,7 @@ import re
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Collection
 from functools import cached_property
 from itertools import islice
 from pathlib import Path
@@ -90,6 +91,7 @@ ITS_JOB = "a function that is given as decoder must build one from a stim.Detect
 # what can be the matter with a single shot: the decoder has no answer, or its answer breaks a
 # promise, or a search took too long to find this out
 MARKS = ("silent", "broken", "unchecked")
+NOT_THIS = "It says nothing for this circuit"
 
 
 def bposd(
@@ -490,7 +492,7 @@ class Decoder:
                 continue
             which, g = Corrects(p, self.specified.graph_name), self._graph
             if no := which.false(g):
-                left[p] = f"It says nothing for this circuit, because '{no}' is not true."
+                left[p] = f"{NOT_THIS}, because '{no}' is not true."
                 continue
             if p == getattr(self.specified, "certain", None) and not self.specified.enough(g):  # type: ignore[attr-defined]
                 left[p] = (
@@ -513,6 +515,17 @@ class Decoder:
             try_sets(self.name, which.shown, g, sets, run)
             self._tried[p] = which.tried(len(sets))
         return left
+
+    @property
+    def about_others(self) -> set[Promise]:
+        """The promises ``∀ T, φ: …`` that say nothing for this circuit, because φ is false for its graph."""
+        return {p for p, why in self._untried.items() if why.startswith(NOT_THIS)}
+
+    def advise(self, promises: Collection[Promise], what: str) -> None:
+        """Adds to the warnings about these promises what helps."""
+        for p in promises:
+            self._untried[p] += f" {what}"
+        self.__dict__.pop("warnings", None)
 
     @property
     def _graph(self) -> Graph:

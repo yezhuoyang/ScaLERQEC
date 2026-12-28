@@ -72,7 +72,7 @@ def _words(of: Expression | Ideal, reports: bool) -> str:
     return {
         "independent": "what happens at one place says nothing about the others, and does not depend on results",
         "local": "what happens at a place acts only on the qubits of its operation",
-        "Pauli": "whatever happens is a Pauli operator or a wrong result"
+        "Pauli": "whatever happens is a Pauli operator or a flipped result"
         + ", and there can be a report" * reports,
     }.get(name, "")
 

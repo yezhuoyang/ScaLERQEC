@@ -14,6 +14,7 @@ import re
 import sys
 import warnings
 from collections import Counter
+from collections.abc import Callable
 from numbers import Real
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from . import _engine
 from .decoding import Decoder, error_model_circuit
 from .logical import Program
 from .postselection import listed, renumbered
+from .promised import PromiseBroken
 from .rare.experiment import Experiment
 from .sampling import circuit_text, for_stim
 from .specified import Specified
@@ -123,6 +125,8 @@ def experiment(
         circuit, said = _specified(trial, p, noise)
         e = experiment(circuit, decoder=decoder, postselect=postselect, workers=workers)
         e.noise = said
+        if e.decoder.about_others and not isinstance(decoder, Decoder):
+            _without_the_end(e.decoder, decoder, trial, lambda t: _specified(t, p, noise)[0])
         return e
     if (decides := _program(source, options)) is not None:
         return _decisions(decides, p, noise, decoder, postselect, workers)
@@ -271,6 +275,35 @@ def _trial(source: Any, options: dict[str, Any], unproved: bool = False) -> Tria
             trial.program, trial.repeat, trial.observables, True, trial.detectors
         )
     return trial
+
+
+def _without_the_end(
+    made: Decoder, decoder: Any, trial: Trial, circuit: Callable[[Trial], stim.Circuit]
+) -> None:
+    """If a promise of the decoder is about the results of the program only, and not about the perfect checks after it:
+    says which trial this is.
+    """
+    if trial.repeat > 1:
+        return
+    for some in dict.fromkeys((trial.observables, "X", "Z")):
+        other = type(trial)(trial.program, 1, some, trial.unproved, ())
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # it was said already
+                alone = Decoder(circuit(other), decoder)
+        except (ValueError, PromiseBroken):
+            continue
+        more = made.num_detectors - alone.num_detectors
+        if more > 0 and not alone.about_others:
+            only = f"observables={some!r}, ".replace("'", '"') if some is not None else ""
+            made.advise(
+                made.about_others,
+                f"{more} of the {made.num_detectors} detectors are the perfect checks at the end. "
+                f"{trial.program.name}.trial({only}detectors=()) leaves them out"
+                + f", and is only about {some}̄" * (some in ("X", "Z") and some != trial.observables)
+                + ".",
+            )
+            return
 
 
 def _specified(trial: Trial, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:

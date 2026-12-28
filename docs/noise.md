@@ -26,7 +26,7 @@ Flip   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Le
   1  p ≤ 1/2        then every number is a probability
   2  independent    every channel belongs to one place, and no rule asks for results
   3  local          every channel acts on qubits of its place only
-  4  Pauli          every channel is made of Pauli operators, wrong results and reports
+  4  Pauli          every channel is made of Pauli operators, flipped results and reports
   5  at round = p   this is the probability above, at every such place
 
   No promise says how much noise there is at: joint.
@@ -41,12 +41,18 @@ from scalerqec import logical_error_rate
 from scalerqec.logicalq import code, program
 
 rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
+```
+
+```python
 wait = program("""
     def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
       ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
       for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
       return q, d
 """, Rep3=rep3)
+```
+
+```python
 answer = logical_error_rate(wait, noise=flip(p=0.1))
 print(f"{answer.ler:.3f}, {answer.method}")
 ```
@@ -61,17 +67,26 @@ A qubit can have phase errors, too. For them, take the five-qubit code. `depolar
 
 ```python
 five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+```
+
+```python
 wait = program("""
     def Wait (q : Five) : (q : Five, d : 𝔹^4)
       ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..3} ≔
       for i ∈ {0..3} { d[i] ← M(S[i](q)) } ;
       return q, d
 """, Five=five)
+```
+
+```python
 depolarize = noise("""
     noise Depolarize (p : ℝ) ⊨ p ≤ 3/4, independent, local, Pauli, at round = p ≔
       at round ↦ depolarize(p) ;
       joint    ↦ nothing
 """)
+```
+
+```python
 for p in (0.1, 0.01, 0.001):
     print(p, f"{logical_error_rate(wait, noise=depolarize(p=p)).ler:.3g}")
 ```
@@ -84,7 +99,7 @@ for p in (0.1, 0.01, 0.001):
 
 This is the probability that X̄(q) or Z̄(q), multiplied by the decoder's answer, differs from what it was before. No error on one qubit does this, and every error on two qubits does. There are 10 pairs of qubits, so for small p it is 10·p².
 
-○ is the status, in the same words as for programs: [With and without Lean](language.md#with-and-without-lean).
+○ is the [status, as for programs](language.md#with-and-without-lean).
 
 ## Read a specification
 
@@ -101,7 +116,7 @@ Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p
 • For all values ≥ 0 with p ≤ 1/2, every number is a probability.
 • independent: what happens at one place says nothing about the others, and does not depend on results.
 • local: what happens at a place acts only on the qubits of its operation.
-• Pauli: whatever happens is a Pauli operator or a wrong result.
+• Pauli: whatever happens is a Pauli operator or a flipped result.
 • at round = p: at every place with the mark round, something happens with probability p, not more and not less.
 
 No promise says how much noise there is at: joint.
@@ -125,13 +140,13 @@ These are the promises:
 | `each ≤ e` | at every place, something happens with probability `e` at most. `w` is the number of qubits of the place |
 | `gate₂ = e` | at every gate on two qubits, something happens with probability `e`, not more and not less. On the left stands what a [rule](#the-rules) can have there, without `if` and `during`: see [promises from both sides](#promises-from-both-sides) |
 | `unreported ≤ e` | at every place, something happens without a report with probability `e` at most: see [errors that report themselves](#errors-that-report-themselves) |
-| `Pauli` | whatever happens is a Pauli operator, a wrong result or a report |
+| `Pauli` | whatever happens is a Pauli operator, a flipped result (the recorded bit of a measurement) or a report |
 | `ideal if p = 0` | with p = 0, nothing happens anywhere |
 | `total ≤ e` | the sum over all places of a circuit. This depends on the circuit, so it can only be assumed: `assume total ≤ 100·p` |
 
 A **place** is one operation on its qubits, a qubit that rests in one time step, or a mark. A measurement that also resets, such as `MR`, counts as two operations.
 
-Leave out what is not true for your model. A model without `⊨` promises nothing.
+A model without `⊨` promises nothing.
 
 ## See the proof
 
@@ -165,13 +180,13 @@ SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (
   2  independent      every channel belongs to one place, and no rule asks for results
   3  local            every channel acts on qubits of its place only
   4  each ≤ 5·p       none of the probabilities above is larger
-  5  Pauli            every channel is made of Pauli operators, wrong results and reports
+  5  Pauli            every channel is made of Pauli operators, flipped results and reports
   6  ideal if p = 0   then all probabilities above are 0
 
   These promises are upper bounds: they do not say that there is enough noise.
 ```
 
-Lean computes this table, proves one inequality for every row, and compares its table with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises only explain; they are no part of the proof.
+Lean computes this table, proves one inequality for every row, and compares its table with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises are no part of the proof.
 
 If a number is longer than necessary, the table can show both: `p   (= z/3 + z/3 + z/3 + 12·(o/12))`. Lean proves that they are equal for all values in the range.
 
@@ -299,7 +314,7 @@ Quiet   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (L
   2  independent      every channel belongs to one place, and no rule asks for results
   3  local            every channel acts on qubits of its place only
   4  each ≤ p         none of the probabilities above is larger
-  5  Pauli            every channel is made of Pauli operators, wrong results and reports
+  5  Pauli            every channel is made of Pauli operators, flipped results and reports
   6  ideal if p = 0   then all probabilities above are 0
 
   These promises are upper bounds: they do not say that there is enough noise.
@@ -358,7 +373,7 @@ The first rule that fits an operation counts, so special rules come before gener
 | `depolarize₂(p) after` | with probability p one of the 15 errors on two qubits |
 | `flip(p) before` | the error that the measurement or the reset notices: Z in the X basis, else X |
 | `wrong(p)` | the result is reported wrongly |
-| `uniform(p)` | for `joint`: one of all pairs of an error and a right or wrong result, all equally likely |
+| `uniform(p)` | for `joint`: one of all pairs of an error and a result that is flipped or not, all equally likely |
 | `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
 | `erase(p) after` | with probability p, all qubits of the operation become completely mixed, and there is one report for them |
 | `{erased : p, Z : q}` | the same, and other errors that have no report |
@@ -449,7 +464,7 @@ Lossy (p R : ℝ)
 • local: what happens at a place acts only on the qubits of its operation.
 • each ≤ p: at each operation, and at each qubit that rests in a time step, something happens with probability p at most. An erasure counts as one event.
 • unreported ≤ (1 − R)·p: at each operation, and at each qubit that rests in a time step, something happens without a report with probability (1 − R)·p at most.
-• Pauli: whatever happens is a Pauli operator or a wrong result, and there can be a report.
+• Pauli: whatever happens is a Pauli operator or a flipped result, and there can be a report.
 • ideal if p = 0: then nothing happens anywhere.
 
 These promises are upper bounds: they do not say that there is enough noise.
@@ -649,7 +664,7 @@ To be trusted, because it is only tested:
 - **Which detector is which report.** The table says `R0`, `R1`, …. That these are the detectors with the tag `herald`, in the same order, is tested with samples of Stim.
 - **The numbers of other results** behind a report, such as `rec[-3]`. Python counts them again. The tests compare every line with the circuit without noise, for random circuits with loops in loops.
 - **Models that have no proof yet**: rules for two operations of one time step (`gate₂(a, b) with gate₂(c, d) …`).
-- **One more qubit for `uniform`.** Stim has no instruction for an error that comes together with a wrong result. Lean knows the line `MXX[uniform(p)] 0 1`. In Stim, the circuit measures one more qubit with the others. Lean proves that independent errors can have this law, with which rates (`uniform_spread`). That Python writes these errors is tested.
+- **One more qubit for `uniform`.** Stim has no instruction for an error that comes together with a flipped result. Lean knows the line `MXX[uniform(p)] 0 1`. In Stim, the circuit measures one more qubit with the others. Lean proves that independent errors can have this law, with which rates (`uniform_spread`). That Python writes these errors is tested.
 
 That a machine has this noise is an assumption. No proof is about that.
 

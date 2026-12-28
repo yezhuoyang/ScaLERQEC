@@ -855,7 +855,7 @@ print(circuit.num_detectors)
 
 `SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does. `SurfaceRoundH` is the round of `stim.Circuit.generated`: all ancillas are prepared and measured in the basis Z, with a Hadamard gate before and after the gates of an X check. `memory_program(SurfaceRoundH, tick=False)` has the errors of the whole circuit of Stim, with the same probabilities. For machines with CZ gates there are `SurfaceRectangleRoundCZ`, for rows and columns, and `bicycle_round("[[72,12,6]]", gates="CZ")`, too.
 
-`direct_round(Toric)` measures every check as one product, without ancillas and gates. This is the round for noise on the qubits of the code alone, or for such noise and wrong results.
+`direct_round(Toric)` measures every check as one product, without ancillas and gates. This is the round for noise on the qubits of the code alone, or for such noise and flipped results.
 
 ## How often a program fails
 
