@@ -37,6 +37,8 @@ notice of the random number generator. Its steps:
 | Rare events | The methods for rare events get their faults and their shots from functions with the same proofs, except `sectors` (circuits with T gates) and the chains of `min_weight`. These two are tested, not proved. The formulas of stratified sampling, of importance sampling (also from several laws at once) and of a whole sweep of the ladder are unbiased. |
 | Post-selection | The exact sums over all faults, with which circuits are calculated in which detectors discard shots, give the share of the kept shots and their logical error rate as quantum mechanics predicts them, for every decoder. |
 | Logical programs | What a circuit does to logical operators (its stabilizer flows) follows from its operations one after the other, and the flows of X and Z give that of Y. The program compares them for every circuit that it builds. |
+| Programs with proofs | What a [code, a circuit, a noise model or a decoder](one_example.md) promises, if its status says so: derived line by line on the text of the program. For a decoder, down to the machine code that runs. |
+| Logical error rates | For [small codes](claims.md#a-theorem), and for [surface codes and a lattice surgery](certify.md): one theorem about the circuit, the noise and the decoder together. All other rates are measured. |
 
 Tested, but not proved: the printer and the C compiler; the C++ and Python around the inner loops, for example that the columns of
 the fault table are the right combinations of these errors and have the rates of your noise model, and the programs of the methods
