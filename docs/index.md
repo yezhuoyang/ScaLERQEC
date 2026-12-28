@@ -15,7 +15,7 @@ pip install scalerqec
 
 Three qubits with a majority vote, as in every textbook, but as a theorem:
 
-```python
+```py
 @theorem
 def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
