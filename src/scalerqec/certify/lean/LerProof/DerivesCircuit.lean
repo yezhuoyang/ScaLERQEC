@@ -118,4 +118,11 @@ theorem matching_answer {G : Graph} {n long s : Nat} (ready : Checker.ready G n 
   refine .complete (IR.valid_iff_wp.2 fun _ e => e ▸ ?_)
   exact IR.wp_mono (fun t h => h.elim fun x h => h.2 ▸ some x h.1) _ w
 
+/-- **What `matching` promises**: `{ any s } matching { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }`, one triple about its
+program for all syndromes of `n` detectors, whatever is proposed to it. -/
+theorem matching_spec {G : Graph} {n long : Nat} (ready : Checker.ready G n long = true) :
+    Promises (W := List Nat) ⟨Checker.program, fun s words => IR.begin (Checker.image G n s (words.take long))⟩ (· < 2 ^ n)
+      fun s c => c = none ∨ ∃ x, G.Best s x 0 ∧ c = some (G.observables x) :=
+  fun _ hs words => matching_answer ready hs words (.inl rfl) fun x best => .inr ⟨x, best, rfl⟩
+
 end LerProof

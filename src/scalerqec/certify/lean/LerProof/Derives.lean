@@ -192,10 +192,11 @@ def Answer {W : Type} (C : IR.Decoder W) (words : W) (s : Nat) (post : Option Na
 inductive Derives (D : Nat → Option Nat) : (X : Experiment) → X.Event → Sign → Rat → Prop
   /-- H-sum -/
   | sum {X : Experiment} (A : X.Error → Prop) : Derives D X (fun T _ => A T) .eq (X.ℙ A)
-  /-- H-promise -/
+  /-- H-promise.  The triple has to come from one derivation about the program, for all syndromes and for all words from outside, as for
+  `matching_spec`, and not from a run of the program for each syndrome.  `Derives.promise_spec` asks for it in this form. -/
   | promise {X : Experiment} {W : Type} {C : IR.Decoder W} {words : Nat → W} (is : Computes C words D) {A : X.Error → Prop} {B : X.Event} {q : Rat} :
       (∀ T, A T → Answer C (words (X.seen T)) (X.seen T) fun c => ¬ B T c) → Derives D X (fun T _ => ¬ A T) .le q → Derives D X B .le q
-  /-- H-differ -/
+  /-- H-differ.  For the triple the same holds as for H-promise, see `Derives.differ_spec`. -/
   | differ {X : Experiment} {W : Type} {C : IR.Decoder W} {words : Nat → W} (is : Computes C words D) {A : X.Error → Prop} {B : X.Event} {q : Rat} :
       (∀ T, A T → Answer C (words (X.seen T)) (X.seen T) fun c => B T c) → Derives D X (fun T _ => A T) .ge q → Derives D X B .ge q
   /-- H-twins: groups of errors with weights.  No error gives away more than its own probability.  For pairs see `Derives.pairs`. -/
@@ -231,6 +232,27 @@ theorem Answer.is {W : Type} {C : IR.Decoder W} {words : Nat → W} {D : Nat →
     obtain ⟨t, ends, _⟩ := IR.ends_iff.2 total _ rfl
     have := (is s _).1 ⟨t, ends, rfl⟩
     rw [e] at this; cases this
+
+theorem Answer.weaken {W : Type} {C : IR.Decoder W} {words : W} {s : Nat} {post post' : Option Nat → Prop} (h : Answer C words s post)
+    (le : ∀ c, post c → post' c) : Answer C words s post' :=
+  ⟨.weaken (fun _ => id) h.1 fun _ => le _, h.2.imp_left (le _)⟩
+
+/-- What a decoder promises: `{ any s } C { spec s c }` for the syndromes in `S`, whatever words a program outside gives it. -/
+def Promises {W : Type} (C : IR.Decoder W) (S : Nat → Prop) (spec : Nat → Option Nat → Prop) : Prop := ∀ s, S s → ∀ words, Answer C words s (spec s)
+
+/-- H-promise from what the decoder promises, one triple for all syndromes. -/
+theorem Derives.promise_spec {D : Nat → Option Nat} {X : Experiment} {W : Type} {C : IR.Decoder W} {words : Nat → W} (is : Computes C words D)
+    {S : Nat → Prop} {spec : Nat → Option Nat → Prop} (promises : Promises C S spec) {A : X.Error → Prop} {B : X.Event} {q : Rat}
+    (inside : ∀ T, A T → S (X.seen T)) (follows : ∀ T, A T → ∀ c, spec (X.seen T) c → ¬ B T c) (rest : Derives D X (fun T _ => ¬ A T) .le q) :
+    Derives D X B .le q :=
+  .promise is (fun T a => (promises _ (inside T a) _).weaken (follows T a)) rest
+
+/-- H-differ from what the decoder promises, one triple for all syndromes. -/
+theorem Derives.differ_spec {D : Nat → Option Nat} {X : Experiment} {W : Type} {C : IR.Decoder W} {words : Nat → W} (is : Computes C words D)
+    {S : Nat → Prop} {spec : Nat → Option Nat → Prop} (promises : Promises C S spec) {A : X.Error → Prop} {B : X.Event} {q : Rat}
+    (inside : ∀ T, A T → S (X.seen T)) (follows : ∀ T, A T → ∀ c, spec (X.seen T) c → B T c) (rest : Derives D X (fun T _ => A T) .ge q) :
+    Derives D X B .ge q :=
+  .differ is (fun T a => (promises _ (inside T a) _).weaken (follows T a)) rest
 
 /-- **What is derived is true.** -/
 theorem Derives.sound {D : Nat → Option Nat} {X : Experiment} {B : X.Event} {s : Sign} {q : Rat} (h : Derives D X B s q) : s.Holds (X.risk D B) q := by
