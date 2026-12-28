@@ -283,7 +283,7 @@ class Unseen:
             "",
             "/-! For each bit that the decoder gets the errors that flip it: the error as a bit, as a state of the search, how many bits it flips, and the other ones. -/",
             *(f"def row{d} : Around := {self._row(d, near)}" for d, near in enumerate(self.near)),
-            f"def turns : Turns := {self._tree(0, D - 1)}",
+            f"def turns : Noise.Turns := {self._tree(0, D - 1)}",
             f"def near : List (List ℕ) := {row([f'row{d}' for d in range(D)])}.map Around.marks",
             f"theorem table : Near near errors errors.length {D} = true := by decide +kernel",
             f"theorem fits : turns.fits near {n} {D} 0 {D} = true := by decide +kernel",

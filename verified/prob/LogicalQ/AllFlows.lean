@@ -583,7 +583,7 @@ theorem Quiet.size {V : Set Cond} {N : ℕ} {c : Circuit n} (q : Quiet V N c) : 
   induction q <;> simp_all [Circuit.size]
 
 /-- What a command without a result does, if `l` holds: the operator `U`.  `W ↦ W'` goes backwards. -/
-structure Turns (c : Circuit n) (N : ℕ) (l : List (ℕ × Bool)) (U U' : Oper n) : Prop where
+structure Acts (c : Circuit n) (N : ℕ) (l : List (ℕ × Bool)) (U U' : Oper n) : Prop where
   one : U' * U = 1
   move : ∀ X Y, dot (U * X) Y = dot X (U' * Y)
   run : ∀ s : Record, s.length = N → holds l s → Run c.prog s s U
@@ -618,7 +618,7 @@ theorem Quiet.nothing {V : Set Cond} {N : ℕ} {c : Circuit n} (q : Quiet V N c)
     · exact hd _ s a (by rw [at_only_long, h, ite_self])
 
 theorem Quiet.right {V : Set Cond} {N : ℕ} {l : List (ℕ × Bool)} {c : Circuit n} (q : Quiet V N c) (k : Knows l V) :
-    (∃ U U', Turns c N l U U') ∨ Stops c N l := by
+    (∃ U U', Acts c N l U U') ∨ Stops c N l := by
   induction q with
   | skip => exact .inl ⟨1, 1, one_mul 1, fun _ _ => by simp only [one_mul], fun _ _ _ => .skip, fun W => ⟨W, by rw [mul_one, one_mul], fun _ _ _ _ h => h⟩⟩
   | abort => exact .inr fun _ _ _ _ => rfl
