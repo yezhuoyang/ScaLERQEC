@@ -7,12 +7,13 @@ import html
 import math
 import re
 from collections import Counter
+from dataclasses import replace
 from fractions import Fraction
 
 import pytest
 
 from scalerqec import SD6NoiseModel, codes, theorem
-from scalerqec.certify import error_rate
+from scalerqec.certify import Step, error_rate
 from scalerqec.decoder_language import union_find
 from scalerqec.language.lines import KERNEL, LINES, Line, Row, wide
 from scalerqec.language.source import LanguageError
@@ -426,6 +427,24 @@ def test_the_ends_of_a_rate():
     assert "s ≔ what the decoder gets: ∂T on Z checks" in letters
 
 
+def test_the_last_line_by_borns_rule():
+    """Then Lean itself says what the event is, and Python has nothing to add. With one end as before, it still does."""
+    proof, said = rates(), "c ≠ L(T) means "
+
+    def born(end):
+        last = f"ℙ[{proof.differs}] {'≤' if end is proof.upper else '≥'} {end.value}"
+        return replace(end, steps=(*end.steps, Step("H-born", last, "by Born's rule")))
+
+    both = replace(proof, upper=born(proof.upper), lower=born(proof.lower))
+    view = both.view()
+    assert said not in view.text and said in replace(proof, upper=born(proof.upper)).view().text
+    ends = [x for x in view.tree.lines if x.rows[0].by.startswith("by H-born")]
+    assert [len(x.uses) for x in ends] == [1, 1] and ends[-1] is view.tree.lines[-1]
+    x = "is compared with a run without noise, because the circuit has S. So x ⊕ c ≠ 0 means m[1] ⊕ c ≠ 1"
+    head = replace(both, about={**both.about, "x": x}).view().text.partition("\n\n")[0]
+    assert f"\n  x {x}\n" in head
+
+
 def test_a_bound_has_a_decimal_that_is_true_too():
     proof = rates()
     text = proof.view().text
@@ -437,7 +456,6 @@ def test_a_bound_has_a_decimal_that_is_true_too():
 
 
 def test_a_day_that_no_record_has_is_not_made_up(monkeypatch):
-    from dataclasses import replace
 
     proof = rates()
     end = replace(proof.upper, day="", lean="")

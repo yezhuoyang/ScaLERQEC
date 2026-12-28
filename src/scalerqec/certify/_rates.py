@@ -205,7 +205,10 @@ class RateBounds:
                 open_.append(lines[-1].number)
         both = len({*hows}) == 1 < len(hows)
         known = [hows[0].replace("proof ", "both proofs ")] if both else hows
-        known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
+        if any(end.steps[-1].rule != "H-born" for end in (self.lower, self.upper) if end):
+            known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
+        if "x" in self.about:  # the results are compared with a run without noise
+            known += [f"  x {self.about['x']}"]
         known += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
         known += [
             "  lines: printed by Lean when the proof was checked. Letters and decimals: written by Python"
@@ -367,6 +370,7 @@ PREMISES = {
     "H-twins": 0,
     "H-weaken": 1,
     "H-noise": 1,
+    "H-born": 1,
     "H-promise": 2,
     "H-differ": 2,
     "H-union": 2,
