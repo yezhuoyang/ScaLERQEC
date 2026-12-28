@@ -69,7 +69,9 @@ header span { font-size: 14.5px; opacity: .8 }
 section > div { padding: 12px 18px }
 section > div + div { border-top: 1px solid LINE }
 section pre { margin: 0; padding: 0 !important; font-size: 13.5px !important }
-section.wide pre { font-size: 12px !important }
+section.wide pre { font-size: 11.8px !important }
+i.cell { display: inline-flex; width: 1ch; justify-content: center; font-style: normal; line-height: 1 }
+i.cell b { font-weight: normal; font-size: 85% }
 """
 
 
@@ -132,8 +134,9 @@ def main(*names):
             root = ' data-theme="dark"' if mode == "dark" else ""
             for name in names or CARDS:
                 make = CARDS[name]
+                body = make().replace("⊕", "<i class='cell'><b>⊕</b></i>")  # its font is wider than the others
                 view.set_content(
-                    f"<!doctype html><html{root}><body><style>{style}</style>{page(make())}</body></html>"
+                    f"<!doctype html><html{root}><body><style>{style}</style>{page(body)}</body></html>"
                 )
                 picture = Image.open(BytesIO(view.locator("section").screenshot())).convert("RGB")
                 picture.quantize(96, dither=Image.Dither.NONE).save(
