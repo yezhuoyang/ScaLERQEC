@@ -37,7 +37,7 @@ PAPER = ("#ffffff", "#16181d")
 INK = ("#1b1f24", "#e6e9ee")
 
 _KEYWORDS = (
-    *("def", "code", "noise", "decoder", "test", "return", "if", "else", "for", "while"),
+    *("def", "code", "noise", "decoder", "theorem", "test", "return", "if", "else", "for", "while"),
     *("match", "abort", "skip", "with", "assume", "by", "let"),
 )
 _OPERATOR = r"(?P<pauli>(?<!\w)(?:[XYZ]\u0304|Ȳ|[IXYZ]+)(?!\w))"
@@ -51,10 +51,12 @@ _CODE = (
     rf"|{_OPERATOR}|(?P<brace>[{{}}⟨⟩⟦⟧])"
 )
 _PROSE = f"{_STATUS}|{_OPERATOR}"
+_REASON = re.compile(r"(?<!\w)by [A-Z]-")
+"""Behind the name of a rule stands a reason in words."""
 
 
 def pieces(
-    text: str, results: Iterable[str] = (), *, prose: bool = False
+    text: str, results: Iterable[str] = (), *, prose: bool = False, program: bool = True
 ) -> Iterator[tuple[str, str]]:
     """The parts of a text, each with its place in the palette, or "".
 
@@ -62,6 +64,7 @@ def pieces(
         text: The text.
         results: The names of results of measurements in it.
         prose: Whether it has sentences: then "if" and "for" are only words.
+        program: Whether it has lines of a program. In a proof about a code only "by" is a keyword.
     """
     pattern = _PROSE if prose else _CODE
     if names := "|".join(sorted(map(re.escape, results), key=len, reverse=True)):
@@ -73,6 +76,11 @@ def pieces(
         if kind == "pauli":
             for letter in re.findall(r"[XYZ]\u0304|.", found[0]):
                 yield {"Ȳ": "Y", "I": ""}.get(letter, letter[0]), letter
+        elif kind == "keyword" and not (
+            found[0] == "by"
+            or (program and not _REASON.search(text, text.rfind("\n", 0, at) + 1, found.start()))
+        ):
+            yield "", found[0]
         else:
             yield kind, found[0]
     yield "", text[at:]

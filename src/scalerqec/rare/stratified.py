@@ -37,7 +37,7 @@ def stratified(
     `Estimate.at(scale)` gives the others.
 
     f(1), and f(2) and so on if that is cheap, are computed exactly by trying all faults, and strata
-    that matching provably corrects are zero. About 15 % of the shots go into a pilot run that only
+    that matching always corrects are zero. About 15 % of the shots go into a pilot run that only
     decides how to distribute the rest, so that the estimate is unbiased.
     """
     start = time.perf_counter()

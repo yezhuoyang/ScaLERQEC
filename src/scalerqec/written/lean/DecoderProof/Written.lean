@@ -33,7 +33,7 @@ theorem promised {p : Stmt} {κ : Nat} (sound : Sound p κ) {G : Graph} {n long 
     have w := sound (image_start (s := s) (Ready.of h (few words long))) hs fun _ => 0
     rwa [← image_length] at w
 
-/-- **`Matching ⊨ total, lightest`**. -/
+/-- **`Matching ⊨ total, { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }`**. -/
 theorem matching {G : Graph} {n long : Nat} (h : ready G n long = true) :
     (decoder program G n long).Total n ∧ (decoder program G n long).Lightest G n := promised program_sound h
 
@@ -43,8 +43,8 @@ theorem matching {G : Graph} {n long : Nat} (h : ready G n long = true) :
 def decoderTwice (p : Stmt) (G : Graph) (n : Nat) (R : List Rule) (long : Nat) : Decoder (List Nat × List Nat) :=
   ⟨p, fun s words => begin (both G n R long s (words.1.take long) (words.2.take long))⟩
 
-/-- `two_passes`: every answer belongs to a correction of minimum weight for the weights that a correction of minimum weight has
-lowered. -/
+/-- `{ any s } ↦ { c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = s ∧ ∂C₂ = s ∧ c = L(C₂) ∧ ∀ T, ∂T = s → weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) }`,
+where `weight(T | C₁)` has the weights that `C₁` has lowered. -/
 def _root_.DecoderProof.IR.Decoder.TwoPasses {W : Type} (D : Decoder W) (G : Graph) (R : List Rule) (n : Nat) : Prop :=
   D.Every n fun s o => ∃ x₁ x₂, G.Best s x₁ ∧ (G.reweighted R x₁).Best s x₂ ∧ G.observables x₂ = o
 
@@ -53,7 +53,7 @@ theorem _root_.DecoderProof.IR.Decoder.TwoPasses.explains {W : Type} {D : Decode
   have ⟨x₁, x₂, _, b, e⟩ := h s hs words o a
   ⟨x₂, (G.reweighted_syndrome R x₁ x₂).symm.trans b.1, e⟩
 
-/-- **`TwoPass ⊨ total, two_passes`** -/
+/-- **`TwoPass` ends for every syndrome, and it returns `L(C₂)` for a set `C₂` as in `Decoder.TwoPasses`, or nothing.** -/
 theorem two_passes {G : Graph} {n long : Nat} {R : List Rule} (h : readyTwice G n R long = true) :
     (decoderTwice twice G n R long).Total n ∧ (decoderTwice twice G n R long).TwoPasses G R n :=
   Decoder.keeps fun _ hs words => (both_wp h (few words.1 long) (few words.2 long) hs).1
@@ -88,7 +88,7 @@ namespace Searched
 /-- The search.  The words from outside are the questions and the correction, as the search found them. -/
 def decoder (p : Stmt) (G : Graph) (n κ long : Nat) : Decoder := ⟨p, fun s words => begin (image G n κ s (words.take long))⟩
 
-/-- **`Search ⊨ total, within κ`**, where `κ` is the tolerance of the graph.  It is 0, or less than one unit of the weights. -/
+/-- **`Search ⊨ total, { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) + κ }`**, where `κ` is the tolerance of the graph.  It is 0, or less than one unit of the weights. -/
 theorem promised {G : Graph} {n κ long : Nat} (h : ready G n κ long = true) :
     (decoder program G n κ long).Total n ∧ (decoder program G n κ long).Within G n κ := by
   have ends (s : Nat) (hs : s < 2 ^ n) (words : List Nat) :
@@ -98,7 +98,7 @@ theorem promised {G : Graph} {n κ long : Nat} (h : ready G n κ long = true) :
   exact ⟨fun s hs words => (decoder program G n κ long).ended (ends s hs words), fun s hs words o a =>
     answer_best h (few words long) hs ((Decoder.answers_iff (D := decoder program G n κ long) rfl (ends s hs words)).1 a)⟩
 
-/-- **`Search ⊨ total, lightest`**.  In the tables a unit of the weights has `m` parts, so that payments can be fractions of it.  A
+/-- **`Search ⊨ total, { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }`**.  In the tables a unit of the weights has `m` parts, so that payments can be fractions of it.  A
 tolerance of less than one unit is none. -/
 theorem lightest {G : Graph} {n m long : Nat} (hm : 0 < m) (h : ready (G.scale m) n (m - 1) long = true) :
     (decoder program (G.scale m) n (m - 1) long).Total n ∧ (decoder program (G.scale m) n (m - 1) long).Lightest G n := by
@@ -152,13 +152,13 @@ private theorem chosen (G : Graph) (x : Choice) : ∃ S : List (Nat × Nat), S.S
       split <;> simp only [List.length_cons, List.length_map, same] <;> omega
     cases h : x 0 with
     | true =>
-      refine ⟨(g.dets, g.obs) :: S, part.cons_cons _, by rw [count, h, List.length_cons]; simp; omega, ?_⟩
+      refine ⟨(g.dets, g.obs) :: S, List.singleton_append ▸ List.Sublist.append (.refl [_]) part, by rw [count, h, List.length_cons]; simp; omega, ?_⟩
       simp only [together, both, Graph.syndrome, Graph.observables, h, if_true]
     | false =>
       refine ⟨S, part.cons _, by rw [count, h]; simp, ?_⟩
       simp only [both, Graph.syndrome, Graph.observables, h, Bool.false_eq_true, if_false, Nat.zero_xor]
 
-/-- **`corrects(t)`** for one graph follows from the answers for all sets of at most `t` edges. -/
+/-- **`∀ T, |T| ≤ t: { s = ∂T } ↦ { c = L(T) }`** for one graph follows from the answers for all sets of at most `t` edges. -/
 theorem corrects_graph (h : L.sound = true) (t : L.sized = true) {G : Graph} {k : Nat}
     (right : L.corrects (G.map fun g => (g.dets, g.obs)) k) : L.promising.Corrects G k := by
   intro x few words

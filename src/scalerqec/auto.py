@@ -22,7 +22,7 @@ import traceback
 import warnings
 import weakref
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
@@ -279,6 +279,7 @@ class Answer(Estimate):
     others: tuple[Estimate, ...] = ()
     # factors on the two ends of the interval because a check failed
     doubt: tuple[float, float] = (1.0, 1.0)
+    event: str = ""  # what it is the probability of
 
     @property
     def kept(self) -> Share | None:
@@ -374,6 +375,7 @@ class Answer(Estimate):
         """
         data = restored(opened(path, "saved answer of logical_error_rate", FORMAT))
         try:
+            data = {"event": "", **data}  # files of older versions do not have it
             values: dict[str, Any] = {f.name: data[f.name] for f in fields(cls)}
             values |= _pieces(data)
             values["checks"] = tuple(Check(**x) for x in data["checks"])
@@ -396,6 +398,7 @@ class Answer(Estimate):
         head = head if self.scale == 1 else f"at {self.scale:g} times the noise: {head}"
         lines = [
             head,
+            *([f"event: {self.event}"] if self.event else []),
             *warnings,
             f"method: {self.method}. {self.reason}",
             *(f"check: {check}" for check in self.checks),
@@ -472,6 +475,8 @@ def logical_error_rate(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to simulate, see `experiment`.
+            With a `Theorem`, the event in its ℙ[…] is measured, beside what it says:
+            ``logical_error_rate(memory, p=0.1, x=1)``.
             One of the options is ``unproved=True``, for what has a specification without a proof.
             p=0.001 is short for noise=SIDNoiseModel(0.001), uniform depolarizing noise.
             SD6NoiseModel is the usual, stronger one.
@@ -504,6 +509,15 @@ def logical_error_rate(
         raise ValueError(
             f"unknown method {method!r}: choose from auto, exact, monte_carlo, {', '.join(METHODS)}"
         )
+    if isinstance(measure := getattr(source, "measured", None), Callable):
+        own = dict(noise=noise is None, decoder=decoder is None, postselect=postselect == ())
+        own |= dict(scales=factors == (1.0,), method=method in ("auto", "monte_carlo"))
+        if other := next((name for name, usual in own.items() if not usual), None):
+            raise ValueError(
+                f"a theorem has its own program, noise and decoder, and is measured shot by shot: "
+                f"leave out {other}"
+            )
+        return measure(p, rel_err=rel_err, seconds=seconds, seed=seed, **options)
     # what a noise model has to say belongs into the answer
     with warnings.catch_warnings(record=True) as heard:
         warnings.simplefilter("always", UserWarning)
@@ -1065,7 +1079,7 @@ class _Decision:
         # The pilots above also tell what `stratified` can do. With matching, `importance` was never
         # the best (21 problems), and if the ladder lacks time, so does it.
         alone, faults = len(self.pilots) == 1, min(self.scales) * e.total_rate
-        # If faults are rare and nothing is proven about the decoder, only shots with one or two
+        # If faults are rare and nothing is known about the decoder, only shots with one or two
         # faults show that these do no harm.
         useful = {
             "stratified": alone or chains is None and faults < 1,
@@ -1785,6 +1799,7 @@ class _Decision:
             plan=tuple(self.plan.values()),
             others=others,
             doubt=doubt,
+            event=e.event,
         )
 
     def remarks(self, result: Estimate, others: tuple[Estimate, ...], alarm: bool) -> list[str]:

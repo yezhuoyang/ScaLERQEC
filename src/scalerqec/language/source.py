@@ -30,11 +30,16 @@ class PythonPlace(Place):
 
     file: str
 
-    def __new__(cls, line: int, file: str) -> PythonPlace:
-        """The file is given without its folder."""
-        made = super().__new__(cls, line, 0)
-        made.file = file
+    def __new__(cls, line: int, file: str, column: int = 0) -> PythonPlace:
+        """The file is named without its folder. In a notebook the name of the file says nothing."""
+        made = super().__new__(cls, line, column)
+        cell = file.startswith("<ipython-input") or "ipykernel" in file
+        made.file = "this cell" if cell else Path(file).name
         return made
+
+    def __getnewargs__(self) -> tuple[int, str, int]:
+        """For copies and pickles."""
+        return self.line, self.file, self.column
 
     def __str__(self) -> str:
         return f"{self.file}, line {self.line}"
@@ -47,7 +52,7 @@ def here() -> Place:
         frame = frame.f_back
     if frame is None:
         return NOWHERE
-    return PythonPlace(frame.f_lineno, Path(frame.f_code.co_filename).name)
+    return PythonPlace(frame.f_lineno, frame.f_code.co_filename)
 
 
 class LanguageError(ValueError):

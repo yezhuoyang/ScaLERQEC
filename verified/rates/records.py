@@ -7,7 +7,9 @@ people who do not have Lean.
     python verified/rates/records.py --tables README.md   the same in another page
 
 A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
-all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so.
+all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
+has only both ends. `<!-- rates: measured -->` compares the ends with rates that were measured with samples: they are no bounds, so
+they have a table of their own.
 
 It needs `scalerqec lean --build rates`, and up to 5 GB of memory. If it is stopped, it goes on where it was; the proofs are
 kept in the folder SCALERQEC_RATES. A test tells when this has to run again.
@@ -201,7 +203,7 @@ def sample(name: str, circuit: stim.Circuit) -> None:
 
 def table(kind: str) -> str:
     """The records of one kind of circuits, as a table."""
-    head = "| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |"
+    head = "| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |"
     asked = {"ZZ": "outcome of the surgery", "a": "Z̄ of a", "b": "Z̄ of b"}
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
@@ -213,11 +215,10 @@ def table(kind: str) -> str:
         strip = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
         every = ends.get("walks_every_bound") or ends.get("floor_bound")
         lower = [rates.digits(Fraction(e["value"]), "≥") if e else "" for e in (strip, every)]
-        sampled = f"*{c['sampled']['value']:.2e}*".replace("e-0", "e-") if "sampled" in c else ""
         upper, spent = ends["program_bound"]["value"], ends["program_bound"]["seconds"]
         ratio = f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else ""
         time_ = f"{spent} s" if spent < 100 else f"{round(spent / 60)} min"
-        cells = [str(d), *lower, sampled, rates.digits(Fraction(upper), "≤"), ratio, time_]
+        cells = [str(d), *lower, rates.digits(Fraction(upper), "≤"), ratio, time_]
         if question:
             cells = [asked[question], *cells]
         rows[[*asked, ""].index(question), d] = f"| {' | '.join(cells)} |"
@@ -225,6 +226,14 @@ def table(kind: str) -> str:
         head = "| question " + head
     line = "|---" * (head.count("|") - 1) + "|"
     return "\n".join([head, line, *(rows[x] for x in sorted(rows))])
+
+
+def short(text: str) -> str:
+    """Only the distance, both ends, and how far they are apart."""
+    rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
+    lines = [["d", "L", "U", "U / L"], ["---"] * 4]
+    lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1].strip()]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
 
 def full_table(names: list[str]) -> str:
@@ -242,20 +251,52 @@ def full_table(names: list[str]) -> str:
         )
         if not (lower and upper) or names and not c["name"].startswith(tuple(names)):
             continue
-        turns = {"value": ROUND_HALF_EVEN, "low": ROUND_FLOOR, "high": ROUND_CEILING}
-        s = {
-            k: f"{Context(3, turns[k]).create_decimal(repr(v)):.2e}"
-            for k, v in c.get("sampled", {}).items()
-        }
         rows[list(CASES).index(kind), int(d)] = [
             *(cell.format(d=d) for cell in CASES[kind]),
             rates.digits(lower, "≥"),
             rates.digits(upper, "≤"),
             f"{float(upper / lower):.2f}",
             rates.digits(every, "≥") if every else "",
-            f"*{s['value']}* [{s['low']}, {s['high']}]" if s else "",
         ]
-    lines = [[*heads, *ends_, "*sampled*, 95 %"], ["---"] * 11, *(rows[k] for k in sorted(rows))]
+    lines = [[*heads, *ends_], ["---"] * 10, *(rows[k] for k in sorted(rows))]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
+def measured_table() -> str:
+    """The rates of PyMatching that were measured with samples, next to the proved ends for the same circuits."""
+    turns = {"value": ROUND_HALF_EVEN, "low": ROUND_FLOOR, "high": ROUND_CEILING}
+    rows = {}
+    for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
+        kind, d = c["name"].rsplit("-d", 1)
+        ends = {e["theorem"]: Fraction(e["value"]) for e in c["ends"]}
+        lower = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
+        upper = ends.get("program_bound")
+        if "sampled" not in c or not upper:
+            continue
+        s = {
+            k: f"{Context(3, turns[k]).create_decimal(repr(v)):.2e}"
+            for k, v in c["sampled"].items()
+        }
+        case = CASES[kind]
+        rows[list(CASES).index(kind), int(d)] = [
+            *(case[k].format(d=d) for k in (0, 1, 3, 4)),
+            f"*{s['value']}*",
+            f"*{s['low']} to {s['high']}*",
+            f"{rates.digits(lower, '≥') + ' to' if lower else 'at most'} {rates.digits(upper, '≤')}",
+        ]
+    lines = [
+        [
+            "block, logical qubit",
+            "operator",
+            "rounds",
+            "noise",
+            "*measured*",
+            "*95 % interval*",
+            "proved ends",
+        ],
+        ["---"] * 7,
+        *(rows[k] for k in sorted(rows)),
+    ]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
 
@@ -265,7 +306,12 @@ def tables(pages: list[Path]) -> None:
         text = page.read_text(encoding="utf-8")
         for kind in re.findall(r"<!-- rates: (.+?) -->", text):
             start, (first, *names) = f"<!-- rates: {kind} -->", kind.split()
-            found = full_table(names) if first == "all" else table(first)
+            if first == "measured":
+                found = measured_table()
+            else:
+                found = full_table(names) if first == "all" else table(first)
+            if first != "all" and names == ["short"]:
+                found = short(found)
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
             text = pattern.sub(lambda _: f"{start}\n{found}\n<!-- end -->", text)
         page.write_text(text, encoding="utf-8", newline="\n")

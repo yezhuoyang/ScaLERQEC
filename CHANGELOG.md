@@ -2,10 +2,15 @@
 
 ## Next version
 
-Codes, logical operations, noise models and decoders are short texts that say what they promise, and Lean proves it.
+Codes, logical operations, noise models and decoders are short texts that say what they promise. Lean proves it, and each text says what is only checked by running.
 
 ### New
 
+- **Codes, programs, noise models, decoders and theorems are Python functions** with `@code`, `@program`, `@noise`, `@decoder` and `@theorem`, after `from scalerqec.logicalq import *`. A function is read, not called:
+  `print` shows the text that Lean checks, `.python` the function, and an error names the line in your file. All of them can also be texts, as before.
+  [Write it in Python](docs/language.md#write-it-in-python)
+- [One example, from paper to proof](docs/one_example.md): three qubits and a majority vote on every layer, the five-qubit code, and the five steps for your own case. It is also the new
+  [chapter 0](tutorials/basics/00_one_example.ipynb) of the course.
 - **LogicalQ**, a language for codes and logical operations. A program says what it does to Pauli operators, ScaLERQEC finds the proof, and Lean checks it. Without a proof it runs only with `unproved=True`,
   and the result says so. [docs/language.md](docs/language.md)
 - Codes with ⟦n, k, d⟧ and their logical operators as a specification: rotated surface, XZZX, toric, planar and Iceberg codes, proved for every size, and color codes, proved size by size.
@@ -14,18 +19,29 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - Rounds of checks as programs, such as `SurfaceRound`, `ToricRound`, `PlanarRound`, `ColorRound` and `bicycle_round`. One proof holds for any number of rounds. `memory_program` writes a whole memory as one program.
   [A round of all checks](docs/language.md#a-round-of-all-checks)
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
-- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
+- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
-- `union_find()` corrects every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
-- Decoders of your own are texts, too, and Lean can prove them. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
+- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders_reference.md#errors-below-half-of-the-distance)
+- **Decoders of your own** with `@decoder`: their loops have invariants, which prove what the decoder promises. [docs/decoders.md](docs/decoders.md)
+- What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as
+  `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: if at most one error `T` has happened, the program returns what it flips. The examples are [a majority vote for repetition codes of every length](docs/decoders.md),
+  with its derivation, and a table for the five-qubit code. In `g : Graph₂` an edge has at most two detectors. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
+- A decoder from outside can have promises that are checked in every shot.
 - **Noise models with promises**, such as `p ≤ 1/5, each ≤ 5·p`: what happens at each gate, reset, measurement or idle qubit, as a text or in Python. [docs/noise.md](docs/noise.md)
 - Errors that report themselves: `erase(p)`, detectors with the tag `herald`, `postselect="herald"`, and `decoders.with_heralds`.
   [Errors that report themselves](docs/noise.md#errors-that-report-themselves)
+- **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
+  is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
+  It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
+  [docs/claims.md](docs/claims.md#a-theorem)
+- **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
+  a measurement of Z̄⊗Z̄ by lattice surgery (there, for d = 5 and 7 only the upper end). The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
+  proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
 - **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. Each one is CONFIRMED, REFUTED or OPEN, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say
   what is proved about the programs. Five large ones are NOT PROVED or ASSUMED: three color codes, a toric color code and a bicycle code. [docs/reproductions.md](docs/reproductions.md)
-- `goal` and `prove`: you or an AI agent write a proof, and ScaLERQEC always writes the statement. [Write a proof yourself](docs/language.md#write-a-proof-yourself)
+- `goal` and `prove`: you or an AI agent write a proof, and ScaLERQEC always writes the statement. `scalerqec skill proofs` teaches agents the whole way, with the five steps for a new case. [Write a proof yourself](docs/language.md#write-a-proof-yourself)
 - `scalerqec lean` shows which proofs this computer can check. With and without Lean, the records in the package count, so nobody waits for a known proof.
   [With and without Lean](docs/language.md#with-and-without-lean)
 - `decoder="correlated_by_basis"`: on the same shots of 90 circuits it failed clearly less often than `"correlated"` in 66 of them, by up to 56 %. [Which decoder](docs/automatic.md#which-decoder)
@@ -36,9 +52,11 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 
 ### Changed
 
+- Every result says in one line which event its rate is the probability of, such as `event: L ≠ c: at least one of the 12 observables L0 to L11 is not what the decoder answers, c`: `logical_error_rate`,
+  `diagnose`, `compare`, `sweep`, `threshold` and `Test`, as text, in the files (`event`) and on the pages. For a program of LogicalQ it names the lines of the specification.
 - The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first. Explanations are behind a question mark, and all other numbers are in "Details". The files keep their format,
   with the new keys `warnings` and `doubts`. [docs/diagnosis_reference.md](docs/diagnosis_reference.md)
-- A shot for which a decoder has no answer counts as wrong in every method, and every result and page says how many there were.
+- A shot for which a decoder has no answer is counted as a logical error in every method, and every result and page says how many there were.
 - `SD6NoiseModel`, `SI1000NoiseModel` and the other noise models are written as texts now, with the same noise at the same places. If p is outside the range of their proof, they run as before, and the results say
   `SPECIFICATION NOT PROVED`.
 - `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from texts of LogicalQ, with the same matrices, gates and circuits as before.
@@ -53,6 +71,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - The circuits of arXiv:2403.18901 and arXiv:2406.18655 have the noise of the articles in every round now. 65 values are counted again, and both papers are reproduced as before.
 - Texts with `IF` and `WHILE`: `CX 1 a` would change the bit `a`, and has no meaning. After a decision, 1.4.0 to 1.4.2 ran it as `CX a 1`. It is refused now, and so are `CY`, `XCZ` and `YCZ` with a bit as the target.
   Programs that have a meaning always had the right results.
+- A `Table` in a program with decisions no longer raises `program changes …` when the program uses it before its first question.
 - An error with probability 0 in the error model no longer stops the correlated decoders.
 - Pictures of `diagnose` call a qubit "X check" or "Z check" by what it measures, also with CZ gates. A data qubit whose errors are reported is no longer shown as a check. If the qubits have no coordinates, no qubit
   hides another one.

@@ -73,7 +73,9 @@ def correct ≔ {
   y ← 0 ; for x ← detectors down to 1 { y ← y | mem[fired + (x - 1)] } ; require y = 0
 }
 
-decoder Search (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest ≔ {
+decoder Search (g : Graph, s : Syndrome, mem : Memory)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) } ≔ {
   q ← proposal ; b ← mem[q] ; q ← q + 1 ; total ← b + tolerance ; require total ≥ b ; search ;
   correct ;
   return obs

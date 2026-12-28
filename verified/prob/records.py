@@ -21,12 +21,16 @@ from pathlib import Path
 from typing import Any
 
 from scalerqec.language.lean import Answer, Library
+from scalerqec.language.python import run
 from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
-NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
+PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/noise.md"]
+NOTEBOOKS = [
+    ROOT / "tutorials/basics/00_one_example.ipynb",
+    ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),
@@ -51,15 +55,15 @@ NAMES = [
     ),
 ]
 """What people can use without Lean, as they write it in Python."""
-BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
+BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n?```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
 def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
     """The Python blocks of a page, run one after the other, and what each of them prints."""
-    names: dict[str, object] = {"__name__": "page"}
+    names: dict[str, Any] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            exec(compile(block[1], "page", "exec"), names)
+            run(block[1], "page", names)
         yield block, printed.getvalue()
 
 
@@ -67,7 +71,9 @@ def answers() -> dict[str, Answer | None]:
     """What Lean says about every text that the documentation and the library need."""
     ask, texts = Library.ask, {}
 
-    def later(self: Library, text: str, theorems: int, **_: Any) -> Answer:
+    def later(self: Library, text: str, theorems: int, **options: Any) -> Answer | None:
+        if self.name != RULES.name:  # a decoder of a theorem has a record of its own
+            return ask(self, text, theorems, **options)
         texts[text] = theorems
         return Answer(True)  # so that nothing else is tried in its place
 

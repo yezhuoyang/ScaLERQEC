@@ -4,7 +4,7 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** fifteen short chapters, each about one part of the package, with drawings and small examples.
+* **[The basics](#the-basics):** seventeen short chapters, each about one part of the package, with drawings and small examples.
 * **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
@@ -23,11 +23,12 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 
 | Chapter | What it is about | Main names | Time |
 |---|---|---|---|
-| 1. [A surface code from its stabilizers](basics/01_surface_code.ipynb) | from stabilizers to a circuit, to its error model, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
+| 0. [One example, from paper to proof](basics/00_one_example.ipynb) | three qubits by hand and as programs with proofs, then five qubits, and the steps for your own case | `code`, `program`, `noise`, `decoder`, `theorem` | 1 min |
+| 1. [From stabilizers to a logical error rate](basics/01_surface_code.ipynb) | the three-qubit code: its circuit, its detectors, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
 | 2. [One call for the logical error rate](basics/02_one_call.ipynb) | any circuit in, one number with its error out | `logical_error_rate`, `CompiledDetectorSampler` | 1 min |
 | 3. [Codes and their circuits](basics/03_codes_and_circuits.ipynb) | families of codes, codes of your own, memory and stability experiments, Floquet codes | `codes`, `CheckMatrices`, `MeasurementCode` | 1 min |
 | 4. [Noise models](basics/04_noise.ipynb) | SD6, SI1000, EM3, your own rates and channels, and models that keep their promises | `SD6NoiseModel`, `CustomNoiseModel`, `noise` | 1 min |
-| 5. [Decoders](basics/05_decoders.ipynb) | matching, BP+OSD, your own decoder, fair comparisons | `BpOsd`, `decoding` | 1 min |
+| 5. [Decoders](basics/05_decoders.ipynb) | your own decoder and its specification, matching, BP+OSD, fair comparisons | `decoders`, `decoding` | 1 min |
 | 6. [Rare failures](basics/06_rare_failures.ipynb) | rates far below 10⁻⁶, and methods that check each other | `rare`, `Scaler` | 2 min |
 | 7. [Curves and thresholds](basics/07_curves_and_thresholds.ipynb) | a whole curve from one run, thresholds with errors, and the size that a target needs | `LERProfile`, `threshold`, `sweep`, `needed` | 3 min |
 | 8. [Is it the right experiment?](basics/08_right_experiment.ipynb) | test a circuit, compare it with a published one, find what makes it fail | `protects`, `same_experiment`, `HotspotAnalyzer` | 1 min |

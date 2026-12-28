@@ -28,10 +28,12 @@ print(answer.at(0.1))  # a tenth of the noise, from the same run
 
 ```text
 LER = 6.885e-09, 95 % interval [6.28e-09, 7.70e-09]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 3e+20 shots for this accuracy at all scales, 1e+08 years here; min_weight took 9 s.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes
 at 0.1 times the noise: LER = 3.314e-18, 95 % interval [3.12e-18, 3.54e-18]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. The same run as for the scale 1.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes
@@ -294,7 +296,7 @@ alone = partial(usual, osd=None)  # belief propagation alone
 print(logical_error_rate(circuit, decoder=combinations))
 ```
 
-Belief propagation alone finds nothing for some shots, and these count as wrong. Bit for bit the answers are not those of `ldpc`, because this
+Belief propagation alone finds nothing for some shots, and these are counted as logical errors, as if an observable differed from the answer. Bit for bit the answers are not those of `ldpc`, because this
 decoder computes with integers. On the same shots both fail equally often, up to chance. Failures with 30 iterations of min-sum in the
 parallel schedule, `BpOsd` and then `ldpc`:
 
@@ -454,8 +456,8 @@ possible):
 Half the error takes four times as long, as always. `min_weight` counts the chains of faults that just suffice for a failure. This works
 only with PyMatching, and there it is the best method for low rates.
 
-**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, theory tells how few faults can
-fail. For BP+OSD there is no such proof, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
+**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, a search of its graph tells how few faults can
+fail. For BP+OSD there is no such search, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
 The answer then says how much that could be, for example "nothing excludes failures with fewer faults than those that were met (5 or more):
 at noise scale 1 they could add up to 1.2e-06, which is not in the interval" ([[144,12,12]], SD6, p = 0.001).
 

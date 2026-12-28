@@ -106,7 +106,7 @@ def ladder(
     The interval allows for this.
 
     f(1), and f(2) and so on if that is cheap, are computed exactly by trying all faults, and strata
-    that matching provably corrects are zero. A tenth of the work goes into a pilot run that only
+    that matching always corrects are zero. A tenth of the work goes into a pilot run that only
     plans the rest.
 
     Dangerous sets of faults that no list met can cause much of the LER at very low noise. The

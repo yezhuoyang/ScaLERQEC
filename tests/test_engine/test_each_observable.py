@@ -48,7 +48,10 @@ def test_each_observable_by_itself():
     assert plain.failures(det, obs).sum() > 100
     assert not matching.failures(det, obs).any() and not union_find.failures(det, obs).any()
     assert matching.name == "PyMatching, each observable by itself"
-    assert union_find.specified.name == "UnionFind" and "explains" in union_find.review
+    assert union_find.specified.name == "UnionFind"
+    # the distance of the whole graph would say nothing about the parts
+    assert "• each part of this decoder has a graph of its own" in union_find.review
+    assert "g.distance = " not in union_find.review
     det, obs = FaultModel(c).sample(20_000, seed=11)
     assert matching.failures(det, obs).sum() < 0.6 * plain.failures(det, obs).sum()
     answer = logical_error_rate(c, decoder=each, rel_err=0.1, workers=2, seconds=60, seed=1)

@@ -3,6 +3,7 @@
     >>> memory = Test("Memory", circuit, SI1000NoiseModel(0.001), claims="P[fail] <= 1/100 by measure")
     >>> memory.measure(seconds=10)
     test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: = 7.89·10⁻³
+    -- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
     -- .review says what was tested, print(…) shows the program
 
 `Test.review` is one page for a person who has to decide whether to believe the number: what was tested, what counts as
@@ -15,7 +16,8 @@ The same as a text, which `test` reads, and which ``print`` gives back::
 
 A claim is about one of these:
 
-* ``ℙ[fail]``: the probability that a shot fails, among those that are not discarded. This is the logical error rate;
+* ``ℙ[fail]``: the logical error rate. ``fail`` is ``L ≠ c``, an observable L at the end is not what the decoder answers, c. A program with
+  ``if`` and ``while`` can also say it itself. Shots that are discarded do not count;
 * ``ℙ[L ≠ x]``: another name for ``ℙ[fail]``, for a program with a specification in which ``(−1)^x ↦ (−1)^L`` is the only
   line that can fail. L is the result after the correction. It is refused for every other program;
 * ``ℙ[accept]``: the share of the shots that are not discarded;
@@ -36,6 +38,19 @@ are right together with a probability of 0.999.
 
 from .run import Test, test
 from .syntax import Claim, Written
+from .theorems import Theorem, theorem
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome
 
-__all__ = ["CONFIRMED", "OPEN", "REFUTED", "SURE", "Claim", "Outcome", "Test", "Written", "test"]
+__all__ = [
+    "CONFIRMED",
+    "OPEN",
+    "REFUTED",
+    "SURE",
+    "Claim",
+    "Outcome",
+    "Test",
+    "Theorem",
+    "Written",
+    "test",
+    "theorem",
+]

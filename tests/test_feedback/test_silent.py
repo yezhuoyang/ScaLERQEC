@@ -8,7 +8,7 @@ from scalerqec.feedback import dynamic
 from scalerqec.language import Unproved
 
 ONE = decoder("""
-decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
   n ← 0 ;
   for d < g.detectors { n ← n + s[d] } ;
   require n < 2 ;
@@ -49,7 +49,10 @@ def test_no_answer_at_the_end_counts_as_wrong(method):
     found = logical_error_rate(at_the_end, decoder=ONE, method=method, seconds=5)
     assert str(found).count("AtMostOne is NOT PROVED. Lean has not checked") == 1
     assert found.ler == pytest.approx(SILENT + WRONG, rel=1e-9 if method == "exact" else 0.1)
-    assert any("AtMostOne had no answer for" in w and "count as wrong" in w for w in found.warnings)
+    assert any(
+        "AtMostOne had no answer for" in w and "counted as logical errors" in w
+        for w in found.warnings
+    )
     fine = logical_error_rate(at_the_end, method=method, seconds=5)
     assert fine.ler < 0.04 and not any("no answer" in w for w in fine.warnings)
 

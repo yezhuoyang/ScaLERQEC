@@ -138,10 +138,13 @@ def _by(
     if isinstance(r, text.Copies):
         assert isinstance(t.given, text.CopiesOf)
         d = min(map(len, t.given.of))
+        if d == 1:
+            why = "every logical operator is on at least 1 qubit, since it is not the identity"
+            return "C-distance, C-copies", (why,)
         return "C-distance, C-copies", (
-            f"every logical operator has {many(d, 'copy').replace('copys', 'copies')}, which are products with checks, and "
+            f"every logical operator has {d} copies, which are products with checks, and "
             "no two of them are on the same qubit. An error that changes the logical qubit has to touch each copy, so it "
-            f"is on at least {many(d, 'qubit')}",
+            f"is on at least {d} qubits",
         )
     assert isinstance(r, (text.Search, text.Halves))
     halves = isinstance(r, text.Halves)
@@ -176,7 +179,7 @@ def page(rows: Sequence[Shown], assumed: Sequence[Shown] = ()) -> str:
     """A table, with a row for each line and a row for its reasons."""
 
     def row(i: object, r: Shown) -> str:
-        says, by = spans(pieces(r.says)), spans(pieces(r.by))
+        says, by = (spans(pieces(w, program=False)) for w in (r.says, r.by))
         left = '<td style="text-align:left">'
         return f"<tr>{left}{i}</td>{left}{says}</td>{left}{by}</td></tr>"
 

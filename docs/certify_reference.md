@@ -14,10 +14,10 @@ The short page is [Proved error rates](certify.md).
 | `ends` | all known ends for this circuit, also those for other decoders |
 | `steps` | the derivation: noise, promise of the decoder, twins, sum |
 | `assumed`, `tested` | what the theorems do not prove |
-| `sampled` | the rate of PyMatching from samples, with its 95 % interval: no part of a proof |
+| `sampled` | the rate of PyMatching, measured with samples, and its 95 % interval: a cross-check, not a bound |
 | `rows` | the noise in the theorem: for each noisy operation its errors, of which at most one occurs, with exact probabilities |
 
-A bound is rounded outwards when it is printed, so the printed line is true. If a lower end is above an upper end, or if an end excludes the sampled rate, the program stops with `Contradiction`.
+A bound is rounded outwards when it is printed, so the printed line is true. If a lower end is above an upper end, or if the measured interval lies outside of the ends, the program stops with `Contradiction`.
 
 ## Why it is true
 
@@ -56,11 +56,11 @@ A case has its own theorem. No row is "the same by symmetry".
 As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but with the input |+̄⟩, prepared by a reset to |+⟩, and every data qubit is measured in X. The event is (⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0.
 
 <!-- rates: SD6-X -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.049e-3 | 6.816e-4 | *1.23e-3* | 1.401e-3 | 1.33 | 5 s |
-| 5 |  |  | *1.91e-4* | 2.393e-4 |  | 11 s |
-| 7 |  |  | *2.44e-5* | 3.629e-5 |  | 36 s |
+| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.049e-3 | 6.816e-4 | 1.401e-3 | 1.33 | 5 s |
+| 5 |  |  | 2.393e-4 |  | 11 s |
+| 7 |  |  | 3.629e-5 |  | 36 s |
 <!-- end -->
 
 ### Lattice surgery
@@ -75,17 +75,17 @@ As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but 
 | Z̄ of a, Z̄ of b | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, over the last results of this block |
 
 <!-- rates: surgery -->
-| question | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|---|
-| outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | *2.80e-3* | 3.201e-3 | 1.81 | 7 s |
-| outcome of the surgery | 5 |  |  | *2.63e-4* | 3.419e-4 |  | 33 s |
-| outcome of the surgery | 7 |  |  | *2.31e-5* | 3.455e-5 |  | 2 min |
-| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | *1.85e-3* | 2.058e-3 | 1.60 | 9 s |
-| Z̄ of a | 5 |  |  | *1.79e-4* | 2.305e-4 |  | 40 s |
-| Z̄ of a | 7 |  |  | *1.65e-5* | 2.436e-5 |  | 98 s |
-| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | *1.87e-3* | 2.021e-3 | 1.59 | 8 s |
-| Z̄ of b | 5 |  |  | *1.76e-4* | 2.268e-4 |  | 37 s |
-| Z̄ of b | 7 |  |  | *1.60e-5* | 2.365e-5 |  | 97 s |
+| question | d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|---|
+| outcome of the surgery | 3 | 1.772e-3 | 1.126e-3 | 3.201e-3 | 1.81 | 7 s |
+| outcome of the surgery | 5 |  |  | 3.419e-4 |  | 33 s |
+| outcome of the surgery | 7 |  |  | 3.455e-5 |  | 2 min |
+| Z̄ of a | 3 | 1.283e-3 | 8.530e-4 | 2.058e-3 | 1.60 | 9 s |
+| Z̄ of a | 5 |  |  | 2.305e-4 |  | 40 s |
+| Z̄ of a | 7 |  |  | 2.436e-5 |  | 98 s |
+| Z̄ of b | 3 | 1.268e-3 | 8.465e-4 | 2.021e-3 | 1.59 | 8 s |
+| Z̄ of b | 5 |  |  | 2.268e-4 |  | 37 s |
+| Z̄ of b | 7 |  |  | 2.365e-5 |  | 97 s |
 <!-- end -->
 
 The probability that at least one of the three events happens is at most the sum of the three U.
@@ -111,31 +111,31 @@ print(error_rate(circuit, "matching on one basis", observable=0))
 Memory of Z̄, as in the short page. `SD6(1/10000)`:
 
 <!-- rates: SD6-1e-4 -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.128e-5 | 7.316e-6 | *1.22e-5* | 1.267e-5 | 1.12 | 4 s |
-| 5 |  |  | *1.94e-7* | 2.092e-7 |  | 14 s |
-| 7 |  |  | *2.42e-9* | 2.643e-9 |  | 46 s |
+| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.128e-5 | 7.316e-6 | 1.267e-5 | 1.12 | 4 s |
+| 5 |  |  | 2.092e-7 |  | 14 s |
+| 7 |  |  | 2.643e-9 |  | 46 s |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
 
 <!-- rates: SI1000 -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 1.863e-3 | 1.315e-3 | *2.31e-3* | 2.607e-3 | 1.40 | 4 s |
-| 5 |  |  | *4.89e-4* | 6.817e-4 |  | 11 s |
-| 7 |  |  | *8.45e-5* | 1.531e-4 |  | 39 s |
+| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 1.863e-3 | 1.315e-3 | 2.607e-3 | 1.40 | 4 s |
+| 5 |  |  | 6.817e-4 |  | 11 s |
+| 7 |  |  | 1.531e-4 |  | 39 s |
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
 
 <!-- rates: stim -->
-| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|---|
-| 3 | 6.707e-4 | 4.396e-4 | *7.70e-4* | 8.421e-4 | 1.26 | 5 s |
-| 5 |  |  | *1.35e-4* | 1.662e-4 |  | 12 s |
-| 7 |  |  | *1.85e-5* | 2.577e-5 |  | 48 s |
+| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|
+| 3 | 6.707e-4 | 4.396e-4 | 8.421e-4 | 1.26 | 5 s |
+| 5 |  |  | 1.662e-4 |  | 12 s |
+| 7 |  |  | 2.577e-5 |  | 48 s |
 <!-- end -->
 
 ## The theorems
@@ -164,3 +164,36 @@ To judge them, read these definitions: `Circuit.ler` with the operations before 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
 
 The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record.
+
+## Cross-check by measurement
+
+A bound is the last line of a proof. Samples give no bound, whatever their number. So these rates of PyMatching stand in a table of their own. Each of them should lie between the proved ends, and it does:
+
+<!-- rates: measured -->
+| block, logical qubit | operator | rounds | noise | *measured* | *95 % interval* | proved ends |
+| --- | --- | --- | --- | --- | --- | --- |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/1000)` | *1.18e-3* | *1.18e-3 to 1.19e-3* | 1.029e-3 to 1.306e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SD6(1/1000)` | *1.89e-4* | *1.82e-4 to 1.97e-4* | 1.430e-4 to 2.396e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SD6(1/1000)` | *2.46e-5* | *2.38e-5 to 2.56e-5* | 1.556e-5 to 3.599e-5 |
+| `q : Surface(3)`, qubit 0 of 1 | X̄(q) | 3 | `SD6(1/1000)` | *1.23e-3* | *1.22e-3 to 1.23e-3* | 1.049e-3 to 1.401e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | X̄(q) | 5 | `SD6(1/1000)` | *1.91e-4* | *1.83e-4 to 1.99e-4* | at most 2.393e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | X̄(q) | 7 | `SD6(1/1000)` | *2.44e-5* | *2.35e-5 to 2.54e-5* | at most 3.629e-5 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SD6(1/10000)` | *1.22e-5* | *1.22e-5 to 1.23e-5* | 1.128e-5 to 1.267e-5 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SD6(1/10000)` | *1.94e-7* | *1.91e-7 to 1.97e-7* | at most 2.092e-7 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SD6(1/10000)` | *2.42e-9* | *2.33e-9 to 2.52e-9* | at most 2.643e-9 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SI1000(1/1000)` | *2.31e-3* | *2.31e-3 to 2.31e-3* | 1.863e-3 to 2.607e-3 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SI1000(1/1000)` | *4.89e-4* | *4.70e-4 to 5.09e-4* | at most 6.817e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SI1000(1/1000)` | *8.46e-5* | *8.15e-5 to 8.78e-5* | at most 1.531e-4 |
+| `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `stim.Circuit.generated`, 1/1000 | *7.70e-4* | *7.69e-4 to 7.70e-4* | 6.707e-4 to 8.421e-4 |
+| `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `stim.Circuit.generated`, 1/1000 | *1.35e-4* | *1.30e-4 to 1.41e-4* | at most 1.662e-4 |
+| `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `stim.Circuit.generated`, 1/1000 | *1.85e-5* | *1.78e-5 to 1.92e-5* | at most 2.577e-5 |
+| `a, b : Surface(3)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *2.80e-3* | *2.69e-3 to 2.92e-3* | 1.772e-3 to 3.201e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *2.63e-4* | *2.54e-4 to 2.74e-4* | at most 3.419e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in each | Z̄(a) ⊗ Z̄(b) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *2.31e-5* | *2.23e-5 to 2.40e-5* | at most 3.455e-5 |
+| `a, b : Surface(3)`, qubit 0 of 1 in a | Z̄(a) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.85e-3* | *1.77e-3 to 1.93e-3* | 1.283e-3 to 2.058e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in a | Z̄(a) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *1.79e-4* | *1.72e-4 to 1.86e-4* | at most 2.305e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in a | Z̄(a) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *1.65e-5* | *1.59e-5 to 1.71e-5* | at most 2.436e-5 |
+| `a, b : Surface(3)`, qubit 0 of 1 in b | Z̄(b) | 1, then 3 joined, then 1 | `SD6(1/1000)` | *1.87e-3* | *1.79e-3 to 1.95e-3* | 1.268e-3 to 2.021e-3 |
+| `a, b : Surface(5)`, qubit 0 of 1 in b | Z̄(b) | 1, then 5 joined, then 1 | `SD6(1/1000)` | *1.76e-4* | *1.69e-4 to 1.82e-4* | at most 2.268e-4 |
+| `a, b : Surface(7)`, qubit 0 of 1 in b | Z̄(b) | 1, then 7 joined, then 1 | `SD6(1/1000)` | *1.60e-5* | *1.54e-5 to 1.66e-5* | at most 2.365e-5 |
+<!-- end -->

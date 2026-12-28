@@ -1,0 +1,86 @@
+# Programs with proofs
+
+A code, a circuit, a noise model or a decoder can say what it promises, as a Python function. ScaLERQEC finds the proof, or a decoder brings it as loop invariants, and Lean checks it. A theorem says how often an event
+happens at the end. Use this if the user asks what is proved, or wants a decoder or a gadget that they can trust without reading its program.
+
+This is a complete example that you can change. The functions are read, not called: `requires` holds before, `ensures` after.
+
+```python
+from scalerqec.logicalq import *
+
+@code
+def Rep3():
+    ensures(parameters(3, 1, 1), X̄ == X[0] * X[1] * X[2], Z̄ == Z[0])
+    return Z[0] * Z[1], Z[1] * Z[2]
+
+@program
+def Wait(q: Rep3):
+    d = bits(2)
+    for i in range(2):
+        d[i] = measure(S[i](q))
+    ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), all(1 >> (-1) ** d[i] for i in range(2)))
+    return q, d
+
+@noise
+def Flip(p: ℝ):
+    requires(p <= 1 / 2)
+    ensures(independent, local, Pauli, at.round == p)
+    return {at.round: {X: p}, joint: nothing}
+
+def G(g):  # a chain: check d compares the qubits d and d + 1
+    return (
+        g.edges == g.detectors + 1
+        and all(g.near[d] == {d, d + 1} for d in range(g.detectors))
+        and all(g.flips[e] == (e == 0) for e in range(g.edges))
+    )
+
+@decoder
+def Majority(g: Graph, s: Syndrome, T: Errors):
+    requires(s == boundary(T), 2 * size(T) < g.edges, G(g))
+    ensures(total, answer == L(T))
+    x = 0
+    w = 0
+    for d in range(g.detectors):
+        invariant(x == T[0] ^ T[d])
+        invariant(w == sum(T[0] ^ T[i] for i in range(1, d + 1)))
+        x ^= s[d]
+        w += x
+    return w > g.detectors - w
+
+@theorem
+def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+
+for part in Rep3, Wait, Flip, Majority, Rep3Memory:
+    print(part.proof.status)
+```
+
+```bash
+scalerqec lean
+```
+
+* `print(x)` shows the text that Lean checks, `x.proof` the derivation, `x.review` what the promise says and what it leaves open.
+* `x.proof.status` begins with ✓ (your Lean has checked it), ○ (Lean has checked this very text before, and the record came with the package), ✗ (NOT PROVED or REFUTED, with the reason) or
+  ⚠ (it rests on an assumption). Only ✓ and ○ mean proved. Tell the user this line, and not only "verified".
+* A changed text has no record. Then Lean is needed: `scalerqec lean` says whether this computer has it, and how to get it.
+* A program without a proof does not run, unless you say `unproved=True`. The result says so.
+* If a proof stops, `x.proof.gap` names the first line that does not follow. Change the program or its specification, and say to the user which one. A weaker specification needs their yes.
+* Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
+* `logical_error_rate(Rep3Memory, p=0.1)` counts the event in shots. This is a check beside the proof. So is a run of the decoder on every error: no part of a proof comes from it.
+
+## A case of your own
+
+If the code, the circuit, the noise or the logical operation changes, the specification and its proof are made again for this case, even if the decoder stays the same. Only the rules stay. This is how the theorem about five qubits was found:
+
+1. **Measure the rate.** For p = 0.1 the event happens with probability 0.0795.
+2. **Search** for the errors after which it happens, and for pairs of errors with the same ∂T that differ by X̄, Ȳ or Z̄: every decoder gives both the same answer, so it happens after at least one of them.
+   Here it happens after all 90 errors on two qubits. `print(FiveMemory.table)` counts them.
+3. **Write the specification** that this case needs: which block, which operators, which input, which p. The event with Z̄ alone is another number: it begins with (20/3)·p².
+4. **Derive it**, line by line, with the same rules. Steps 1 and 2 only show what to write. They are no part of the proof.
+5. **Compare both ends**, and refine where the bound is lost. For p = 0.1 they are 0.0729 and 0.1. All of the difference comes from errors on three or more qubits.
+
+The five-qubit example, with both ends proved: https://yezhuoyang.github.io/ScaLERQEC/one_example.html

@@ -2,16 +2,30 @@
 
 .. code-block:: python
 
-    from scalerqec.logicalq import program
+    from scalerqec.logicalq import *
 
-    teleport = program('''
-        def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
-          b ← |0⟩ ;
-          x ← M(X(a)·X(b)) ;
-          z ← M(Z(a)) ;
-          Z(b)^x ; X(b)^z ;
-          return b
-    ''')
+    @program
+    def Teleport(a: 𝒬):
+        b = zero()
+        x = measure(X(a) * X(b))
+        z = measure(Z(a))
+        Z(b, when=x)
+        X(b, when=z)
+        ensures(X(a) >> X(b), Z(a) >> Z(b))
+        return b
+
+The function is read, not called: `scalerqec.logicalq._python` has all words. ``print(Teleport)`` shows its text, which
+Lean checks and which `program` reads, too:
+
+.. code-block:: text
+
+    def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
+      b ← |0⟩ ;
+      x ← M(X(a)·X(b)) ;
+      z ← M(Z(a)) ;
+      Z(b)^x ;
+      X(b)^z ;
+      return b
 
 The same can be built step by step, as you know it from Stim:
 
@@ -31,12 +45,12 @@ The specification stands after ⊨. ``P ↦ Q`` says: to measure Q after the pro
 P before it, for every input and for all results on the way. So the two flows above say that b is at the
 end what a was at the beginning.
 
-- ``teleport.spec`` is the specification, which people review. ``teleport.review`` says it in words, and
+- ``Teleport.spec`` is the specification, which people review. ``Teleport.review`` says it in words, and
   says what it leaves open.
-- ``teleport.program`` is the list of steps.
-- ``teleport.proof`` is the derivation: what holds before every step. Lean checks exactly these lines, and
-  ``teleport.proof.lean`` is the text that it reads.
-- ``teleport.compile()`` is the circuit, for `scalerqec.language.clifford`. A program whose specification
+- ``Teleport.program`` is the list of steps.
+- ``Teleport.proof`` is the derivation: what holds before every step. Lean checks exactly these lines, and
+  ``Teleport.proof.lean`` is the text that it reads.
+- ``Teleport.compile()`` is the circuit, for `scalerqec.language.clifford`. A program whose specification
   is not proved raises `Unproved`, which names the wrong step, and results for which the specification is not
   true. ``compile(unproved=True)`` gives the circuit
   in spite of this, with a mark that is printed above it.
@@ -46,12 +60,18 @@ the program is the list of its checks.
 
 .. code-block:: python
 
-    from scalerqec.logicalq import code
+    @code
+    def Five():
+        ensures(parameters(5, 1, 3), X̄ == "XXXXX", Z̄ == "ZZZZZ")
+        return "XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"
 
-    five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
-    rotate = program("def Rotate (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
+    @program
+    def Rotate(a: Five):
+        C_XYZ(a)
+        ensures(X̄(a) >> Ȳ(a), Z̄(a) >> X̄(a))
+        return a
 
-``five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
+``Five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
 ``CSS``. With ``assume`` before it, a promise is not proved, and it is printed wherever the code is used. If X̄ and Z̄ are not in the text, it also says which operators were
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
 every block that it returns, it is proved that the checks are 1 again. After a measurement of the checks they have other
@@ -68,20 +88,28 @@ A noise model is a list of rules. The first rule that fits an operation counts.
 
 .. code-block:: python
 
-    from scalerqec.logicalq import noise
+    @noise
+    def SD6(p: ℝ):
+        requires(p <= 3 / 4)
+        ensures(independent, local, each <= p, Pauli, implies(p == 0, ideal))
+        return {
+            gate2: after(depolarize2(p)),
+            gate1: after(depolarize(p)),
+            reset: after(flip(p)),
+            measure: before(flip(p)),
+            idle: depolarize(p),
+        }
 
-    model = noise('''
-        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
-          gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p) after ;
-          reset ↦ flip(p) after ; measure ↦ flip(p) before ; idle ↦ depolarize(p)
-    ''')
-    noisy = model(p=0.001).apply(circuit)
+    noisy = SD6(p=0.001).apply(circuit)
 
-`Noise` builds the same in Python.
+`scalerqec.logicalq._python.noises` has the words, and `Noise` builds the same step by step.
 
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
 """
+
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 from ..language.checked import Unproved
 from . import rounds
@@ -91,6 +119,8 @@ from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._noise import Noise, Rate, depolarize, depolarize2, erase, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
+from ._python import words as _words
+from ._python.words import *  # noqa: F403
 from ._recorded import recorded
 from ._trial import Trial
 from .library import (
@@ -113,6 +143,22 @@ from .library import (
     concatenated,
     product,
 )
+
+if TYPE_CHECKING:
+    from ..claims import theorem
+    from ..decoder_language import decoder, part
+
+_LATER = {"decoder": "decoder_language", "part": "decoder_language", "theorem": "claims"}
+"""Names of other layers, and the module of each: it is imported when somebody asks for the name."""
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _LATER:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f"scalerqec.{_LATER[name]}"), name)
+    globals()[name] = value
+    return value
+
 
 __all__ = [
     "XZZX",
@@ -151,15 +197,19 @@ __all__ = [
     "bicycle",
     "code",
     "concatenated",
+    "decoder",
     "depolarize",
     "depolarize2",
     "erase",
     "flip",
     "noise",
+    "part",
     "pauli",
     "product",
     "program",
     "recorded",
     "rounds",
+    "theorem",
     "uniform",
 ]
+__all__ += _words.__all__

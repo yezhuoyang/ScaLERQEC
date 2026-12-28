@@ -15,6 +15,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `ler`, `low`, `high` | the logical error rate and its 95 % interval |
 | `rel_err` | the relative standard error |
 | `trust` | "good", "rough" (`rel_err` above 0.3), "upper limit only" (no failure was seen, only `high` counts), or "check failed" |
+| `event` | what `ler` is the probability of, as a formula and in words. Tell it together with the number |
 | `per_round`, `per_round_per_observable` | the same for one round, and for one round and one observable. Only if the source is a code |
 | `kept` | with post-selection: the part of the shots that is kept |
 | `method`, `reason` | how it was found, and why in this way |
@@ -28,7 +29,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 
 ## `scalerqec diagnose`: "scalerqec diagnosis summary 1"
 
-`ler`, `low`, `high`, `method`, `kept`, `checks`, `warnings`, `trust`, `experiment` and `seed` are as above, but `checks` are only texts; `experiment` also has `faults_per_shot`, how many faults a shot has on average, and for a circuit with `IF` and `WHILE` `decoding` (what was decoded) and
+`ler`, `low`, `high`, `method`, `kept`, `checks`, `warnings`, `trust`, `event`, `experiment` and `seed` are as above, but `checks` are only texts; `experiment` also has `faults_per_shot`, how many faults a shot has on average, and for a circuit with `IF` and `WHILE` `decoding` (what was decoded) and
 `paths` (how many different ones were seen among ordinary shots and among failing ones).
 
 | Field | Meaning |
@@ -93,6 +94,7 @@ The files themselves are described in docs/diagnosis_reference.md of the reposit
 | Field | Meaning |
 |---|---|
 | `unit` | "round" or "shot": what the rates are for |
+| `event` | as above, for all points |
 | `findings` | the summary in sentences |
 | `warnings` | the last of them: the decoder had no answer for some shots, or it is not proved. Always pass them on |
 | `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept`, `doubts` (for how many shots the decoder had no answer or broke a promise; usually empty) |

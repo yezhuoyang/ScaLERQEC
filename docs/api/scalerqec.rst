@@ -139,6 +139,38 @@ scalerqec.decoder\_proof
    :show-inheritance:
    :undoc-members:
 
+scalerqec.decoder\_python
+-------------------------
+
+.. automodule:: scalerqec.decoder_python
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python_run
+-----------------------------
+
+.. automodule:: scalerqec.decoder_python_run
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python_text
+------------------------------
+
+.. automodule:: scalerqec.decoder_python_text
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_shown
+------------------------
+
+.. automodule:: scalerqec.decoder_shown
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_text
 -----------------------
 
@@ -154,6 +186,13 @@ scalerqec.decoder\_tree
    :members:
    :show-inheritance:
    :undoc-members:
+
+scalerqec.decoder\_words
+------------------------
+
+.. automodule:: scalerqec.decoder_words
+   :members:
+   :show-inheritance:
 
 scalerqec.decoders
 ------------------
@@ -183,6 +222,14 @@ scalerqec.equivalence
 ---------------------
 
 .. automodule:: scalerqec.equivalence
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.event
+---------------
+
+.. automodule:: scalerqec.event
    :members:
    :show-inheritance:
    :undoc-members:

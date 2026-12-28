@@ -274,7 +274,9 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
 
 def test_the_tables_come_from_the_records(script, tmp_path):
     """If this fails, run verified/rates/records.py --tables."""
-    pages = [page for page in script.PAGES if page.exists()]
+    pages = [
+        page for page in (*script.PAGES, Path(__file__).parents[2] / "README.md") if page.exists()
+    ]
     for page in pages:
         copy = tmp_path / page.name
         copy.write_bytes(page.read_bytes())
@@ -285,8 +287,13 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     script.tables([page])
     start, head, line, *rows, end, more = page.read_text(encoding="utf8").splitlines()
     assert (start, end, more) == ("<!-- rates: all SD6-d -->", "<!-- end -->", "more")
-    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {10}
+    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {9}
     assert "`q : Surface(3)`, qubit 0 of 1 | Z̄(q) |" in rows[0]
+    page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
+    script.tables([page])
+    _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
+    assert head == "| d | L | U | U / L |"
+    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and len(rows) >= 3
 
 
 def test_the_guide_shows_what_is_printed(capsys):

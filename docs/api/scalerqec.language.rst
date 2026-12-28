@@ -20,6 +20,38 @@ scalerqec.language.reader
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.words
+------------------------
+
+.. automodule:: scalerqec.language.words
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.python
+-------------------------
+
+.. automodule:: scalerqec.language.python
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.python_back
+------------------------------
+
+.. automodule:: scalerqec.language.python_back
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.python_text
+------------------------------
+
+.. automodule:: scalerqec.language.python_text
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.language.expressions
 ------------------------------
 

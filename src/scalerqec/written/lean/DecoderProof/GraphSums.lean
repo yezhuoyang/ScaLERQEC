@@ -3,7 +3,7 @@ import DecoderProof.Formula
 # Sums over the graph, for invariants
 
 What a decoder does to its correction is almost always one step: one bit changes.  Then one term of a sum changes (`xorAll_change`).
-`explained` turns two sums into the promise `explains`: they say that the bits of `x` have the syndrome, and give the answer.
+`explained` turns two sums into `∃ C, ∂C = s ∧ c = L(C)`: they say that the bits of `x` have the syndrome, and give the answer.
 -/
 namespace DecoderProof.IR.Named
 
@@ -151,7 +151,7 @@ theorem Board.Good.syndrome {B : Board} (good : B.Good) (x : Choice) (v : Nat) :
   show (x e && (B.ends e).contains v).toNat = _
   cases x e <;> cases (B.ends e).contains v <;> rfl
 
-/-- **`explains`, from the sums that an invariant can have.** -/
+/-- **`∃ C, ∂C = s ∧ c = L(C)`, from the sums that an invariant can have.** -/
 theorem Board.Good.explained {B : Board} (good : B.Good) {s out : Nat} {x : Choice} (small : s < 2 ^ B.detectors)
     (left : ∀ v < B.detectors, xorAll (B.near v) (fun e => (x e).toNat) = (s.testBit v).toNat)
     (answer : out = xorAll (between 0 B.graph.length) fun e => (x e).toNat * B.flips e) :
