@@ -239,3 +239,4 @@ import LerProof.Born
 import LerProof.Fixed
 import LerProof.LoadQuantum
 import LerProof.GateFrames
+import LerProof.ProductFrames
