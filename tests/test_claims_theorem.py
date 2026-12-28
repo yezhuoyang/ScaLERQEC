@@ -18,8 +18,9 @@ from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq._lean import RULES, Proved
 
-PAGE = Path(__file__).parents[1] / "docs/claims.md"
-THREE, FIVE = re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
+from .theorems import FIVE, THREE
+
+PAGE = Path(__file__).parents[1] / "docs/one_example.md"
 ENDS = "10·p²·(1 − p)³ ≤ ℙ["
 RATE = "] = 3·p² − 2·p³"
 LEAN = RULES.find()

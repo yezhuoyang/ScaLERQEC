@@ -43,6 +43,7 @@ from scipy.special import ndtri
 from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
+from .event import together
 from .pages import Shown, opened, version
 from .rare.estimate import Z95, about_shots, in_short, not_proved
 
@@ -290,10 +291,16 @@ class Comparison(Shown):
         return self._text
 
     @cached_property
+    def event(self) -> str:
+        """What the logical error rates are the probabilities of."""
+        return together([d.answer.event for d in self.designs.values()])
+
+    @cached_property
     def _text(self) -> str:
         width = max(6, *map(len, self.designs))
         lines = [
             *(f"* {x}" for x in self.findings),
+            *([f"event: {self.event}"] if self.event else []),
             "",
             f"{'design':{width}}  {'LER':>9}  {'95 % interval':>20}  {'kept':>6}  power  largest "
             "parts of the budget",
@@ -325,6 +332,7 @@ class Comparison(Shown):
             "format": FORMAT,
             "version": version(),
             "text": self._text,
+            "event": self.event,
             "clear": self.clear,
             "findings": [*self.findings],
             "warnings": [*self.warnings],

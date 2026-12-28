@@ -28,10 +28,12 @@ print(answer.at(0.1))  # a tenth of the noise, from the same run
 
 ```text
 LER = 6.885e-09, 95 % interval [6.28e-09, 7.70e-09]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 3e+20 shots for this accuracy at all scales, 1e+08 years here; min_weight took 9 s.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes
 at 0.1 times the noise: LER = 3.314e-18, 95 % interval [3.12e-18, 3.54e-18]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. The same run as for the scale 1.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes

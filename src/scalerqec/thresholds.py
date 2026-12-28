@@ -256,7 +256,7 @@ def threshold(
         )
         try:
             found = monte_carlo(e, shots=n, failures=failures, seed=own_seed(seed, size, p, n))
-            return plan.point(case, size, p, found, found.kept if e.postselect else None)
+            return plan.point(case, size, p, found, found.kept if e.postselect else None, e.event)
         finally:
             if e is not case.source:
                 e.close()

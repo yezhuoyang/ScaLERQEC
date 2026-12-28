@@ -18,6 +18,7 @@ import stim
 
 from ..auto import NAMES, Answer, logical_error_rate
 from ..curves import own_seed
+from ..event import event
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
 from ..inputs import DECIDES, _trial, experiment
@@ -50,7 +51,6 @@ from .syntax import (
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome, judged, number
 
 UNKNOWN = "nobody has measured it yet"
-EVENT = "fail ≔ {}L ≠ c: an observable L at the end is not what the decoder answers, c"
 PROOF = "only a proof can say it for all these numbers"
 SHORT = 10  # claims in a `repr`
 SEARCH = 12  # steps to a crossing, each at most by a factor of 4.5
@@ -623,6 +623,8 @@ class Test(Shown):
     def _event(self) -> list[str]:
         """What ``fail`` is, as a formula. Nothing if only the finished program tells it."""
         built, program = self._whole._built, self.tree.program
+        if built is not None and not self.tree.names:
+            return [f"fail ≔ {built.experiment.event}"]
         name = str(program.head if isinstance(program, Apply) else program)
         given = self.names.get(GIVEN if isinstance(program, Block) else name)
         if built is not None:
@@ -633,7 +635,7 @@ class Test(Shown):
             return []
         else:
             decides = isinstance(given, Dynamic)
-        return [EVENT.format("the program itself says so, or " * decides)]
+        return [f"fail ≔ {event(decides=decides)}"]
 
     @property
     def review(self) -> Text:

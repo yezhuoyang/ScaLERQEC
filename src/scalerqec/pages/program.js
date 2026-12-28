@@ -77,7 +77,7 @@ VIEWS.program = (DATA, root) => {
     const part = (x) => [percent(x.share), number(x.power, 3), number(x.error, 1), number(x.rate, 3), percent(x.in_cores)], head = ["Share", "Power", "Error", "Faults per shot", "In cores"];
     const e = DATA.experiment, bad = Object.entries(DATA.mistakes), chart = (title, node) => h("div", { class: "card" }, h("h3", { text: title }), node);
     return more(h("div", { class: "columns" }, words(DATA.findings),
-      facts([["Noise", e.noise], ["Decoding", e.decoding], ["Faults per shot", number(e.faults_per_shot, 3)], ["Failing shots", DATA.sample.failures.toLocaleString("en")], ["Paths of the failing shots", e.paths[1].toLocaleString("en")], ["Paths of ordinary shots", e.paths[0].toLocaleString("en")], ["Growth with the noise", `p^${DATA.power.value.toFixed(1)}`]]),
+      facts([e.event ? ["Event", e.event] : null, ["Noise", e.noise], ["Decoding", e.decoding], ["Faults per shot", number(e.faults_per_shot, 3)], ["Failing shots", DATA.sample.failures.toLocaleString("en")], ["Paths of the failing shots", e.paths[1].toLocaleString("en")], ["Paths of ordinary shots", e.paths[0].toLocaleString("en")], ["Growth with the noise", `p^${DATA.power.value.toFixed(1)}`]]),
       strengths(DATA),
       chart("How failing shots end", bars(Object.entries(DATA.ends).map(([name, value]) => ({ name, value })), { tipOf: (r) => [percent(r.value), r.name] })),
       bad.length ? chart("Failing shots in which the decoder was wrong", bars(bad.map(([name, value]) => ({ name: /\d/.test(name) ? called(name) : name, value, says: /\d/.test(name) ? saysOf(name) : "so the failure comes from elsewhere" })), { tipOf: (r) => [percent(r.value), r.name, r.says] })) : null,

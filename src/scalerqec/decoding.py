@@ -992,6 +992,12 @@ class Decoder:
         return (det ^ self._always[0]) & self._always[2] if self._always else det
 
     @property
+    def can_fail(self) -> bool:
+        """Whether it can be without an answer for a shot."""
+        ends = self._decoder.ends if isinstance(self._decoder, Apart) else [self._decoder]
+        return any(getattr(end, "can_fail", False) for end in ends)
+
+    @property
     def why_silent(self) -> str:
         """Why it may have no answer for a shot."""
         return (

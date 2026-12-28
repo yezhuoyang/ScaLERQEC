@@ -2115,6 +2115,7 @@ def test_what_is_printed(no_exact_answers, clock):
     assert re.fullmatch(
         r"LER = \d\.\d\d+e-\d\d, 95 % interval \[\d\.\d+e-\d\d, \d\.\d+e-\d\d\]", lines[0]
     )
+    assert lines.pop(1) == "event: L ≠ c: the observable L0 is not what the decoder answers, c"
     assert re.match(
         r"method: (stratified|ladder|min_weight)\. Plain Monte Carlo would need about", lines[1]
     )

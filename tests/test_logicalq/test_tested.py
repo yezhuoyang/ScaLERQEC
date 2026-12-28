@@ -149,7 +149,7 @@ def test_the_review_of_a_program():
     assert "SurfaceRound ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈" in page
     assert "Surface(3) ⊨ ⟦9, 1, 3⟧, X̄ = XXXIIIIII, Z̄ = ZIIZIIZII, weight ≤ 4, CSS. ✗ NOT" in page
     assert "SI1000(p = 0.001) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal" in page
-    assert "L ≠ c: a line of the specification about X̄ does not hold at the end" in page
+    assert "L ≠ c: the sign of the line X̄(q) ↦ X̄(q) is not what the decoder answers, c" in page
     assert page.count("✗ NOT PROVED") == 3
     assert "Nobody has proved" not in page
 

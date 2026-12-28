@@ -24,8 +24,9 @@ import numpy as np
 
 from .. import _engine
 from ..decoding import MARKS, Decoder
+from ..event import event
 from ..postselection import resolved
-from ..sampling import CircuitLike, FaultModel, circuit_text
+from ..sampling import CircuitLike, FaultModel, circuit_text, unpack
 from . import workers as processes
 from .estimate import Doubt, Estimate, doubts
 
@@ -95,6 +96,7 @@ class Experiment:
     cancels = True
 
     noise: str  # what `scalerqec.inputs.experiment` says about it
+    lines: tuple[str, ...] = ()  # of a specification, one for each observable
     _sectors: Any  # see KEPT
 
     def __init__(
@@ -319,6 +321,14 @@ class Experiment:
         )
         failed, kept = self._verdicts(rows, may_guess=True)
         return int(failed.sum()), int(kept.sum())
+
+    @property
+    def event(self) -> str:
+        """What the logical error rate is the probability of, of the shots that are kept."""
+        some = range(self.model.num_observables)
+        if self._checks is not None:  # these discard a shot
+            some = np.flatnonzero(~unpack(self._checks[None], len(some))[0]).tolist()
+        return event(some, self.lines, silent=self.decoder.can_fail)
 
     @property
     def keeps_quiet(self) -> bool:

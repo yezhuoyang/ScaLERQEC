@@ -3,7 +3,7 @@
     >>> memory = Test("Memory", circuit, SI1000NoiseModel(0.001), claims="P[fail] <= 1/100 by measure")
     >>> memory.measure(seconds=10)
     test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: = 7.89·10⁻³
-    -- fail ≔ L ≠ c: an observable L at the end is not what the decoder answers, c
+    -- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
     -- .review says what was tested, print(…) shows the program
 
 `Test.review` is one page for a person who has to decide whether to believe the number: what was tested, what counts as
