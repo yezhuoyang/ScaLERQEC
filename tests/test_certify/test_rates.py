@@ -279,6 +279,7 @@ def script():
     path = Path(__file__).parents[2] / "verified/rates/records.py"
     if not path.exists():
         pytest.skip("this copy does not have the script")
+    pytest.importorskip("numba", reason='it makes new proofs, which needs the extra "proofs"')
     spec = importlib.util.spec_from_file_location("rate_records", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
