@@ -350,7 +350,7 @@ def _at(e: Estimate, scale: float) -> Estimate | None:
 
 def _check_monte_carlo(experiment: Experiment, limits: list[float], seconds: float) -> None:
     """Raises a ValueError if Monte Carlo cannot expect to see enough failures in this time, given
-    upper limits of the LER.
+    the largest LERs that the others have not excluded.
     """
     if not limits:
         return
@@ -384,7 +384,7 @@ def _distance(a: Estimate | Stratum, b: Estimate | Stratum) -> float:
 
 
 def _surprise(nothing: Estimate | Stratum, other: Estimate | Stratum) -> float:
-    """How far `other` is from a result that has found nothing and has only an upper limit.
+    """How far `other` is from a result without a failure, whose interval begins at 0.
 
     The truth can be smaller than `other`, too: the value counts that fits best to both.
     """

@@ -54,7 +54,7 @@ SELDOM = 0.3
 RARE = 0.03
 FEW = 0.01  # a class with more than this share of all faults needs no help: every method sees it
 FIRST = 0.7  # share of the budget for the shots without rare faults
-# what is less than this fraction of the logical error rate only goes into the upper limit
+# what is less than this fraction of the logical error rate only goes into `high`
 SMALL = 1e-3
 # failures need the rare faults if the others alone fail less than this times as often: 0 for codes
 # whose data errors are 100 times rarer than wrong checks, 0.57 to 0.9 for
@@ -408,7 +408,7 @@ def _join(
 ) -> Estimate:
     """The logical error rate from its parts, also at the scales `rough`.
 
-    Nothing is known of the skipped ones, so they go into the upper limit.
+    Nothing is known of the skipped ones, so they only go into `high`.
     """
     first = next(iter(results.values()))
     shots, decodes = (
@@ -492,7 +492,7 @@ def _join(
             factor, e = part.factor(s), result.at(s)
             possible = max(possible, factor * e.possible)
             value, variance = value + factor * e.ler, variance + (factor * e.std_err) ** 2
-            # A part whose shots nearly all fail has the upper limit 1, however large its error is.
+            # A part whose shots nearly all fail has `high` = 1, however large its error is.
             down, up = (
                 down + (factor * (e.ler - e.low)) ** 2,
                 up + (factor * max(e.high - e.ler, Z95 * e.std_err)) ** 2,
@@ -567,7 +567,7 @@ def _join_spectra(
         one, error, gain = np.full(size, np.nan), np.zeros((size, size)), np.ones(size)
         here = slice(extra, extra + len(s.f))
         one[here], error[here, here], gain[here] = s.f, s.cov, np.where(np.isfinite(s.f), s.more, 1)
-        # of rare faults, unknown strata raise the upper limit a little; else they stay unknown
+        # of rare faults, unknown strata raise `high` a little; else they stay unknown
         f += factor * (np.nan_to_num(one) if extra else one)
         cov += factor[:, None] * error * factor
         more, df = np.maximum(more, factor * gain), min(df, s.df)

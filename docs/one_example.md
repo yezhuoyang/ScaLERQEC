@@ -42,7 +42,7 @@ print(Rep3)
 ```text
 code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = X[0]·X[1]·X[2], Z̄ = Z[0] ≔
   ⟨Z[0]·Z[1], Z[1]·Z[2]⟩
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 **The circuit** measures both checks. X̄ and Z̄ stay as they are, and without noise each result is 0:
@@ -66,7 +66,7 @@ def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
        1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
   for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
   return q, d
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 **The noise** flips each qubit with probability p, and the measurements are ideal:
@@ -85,7 +85,7 @@ print(Flip)
 noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
   at round ↦ {X : p} ;
   joint ↦ nothing
--- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 **The decoder** promises: if fewer than half of the qubits have flipped, the answer is whether qubit 0 has. T is the set of flipped qubits, ∂T what the checks see of it, and L(T)
@@ -157,7 +157,7 @@ print(Rep3Memory.proof)
 theorem Rep3Memory (p : ℝ) (x : 𝔹)
   ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
-  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
+  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
   E ≔ Z̄(q) ≠ (−1)^(x ⊕ c)
   T ≔ the errors that happen, out of X(q[0]), X(q[1]), X(q[2]), each with probability p, independent
@@ -186,7 +186,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 - **Line 2 uses what the decoder promises**, not how it works. Every decoder with this promise has the same theorem.
 - **Line 6 holds for every decoder.** T and T·A look the same to the checks, so both get the same answer, and it fits only one of them.
 
-No line comes from a run of the decoder. Counting is a check beside the proof:
+No line comes from a run of the decoder. A measurement is a cross-check beside the proof:
 
 ```python
 from scalerqec import logical_error_rate
@@ -196,8 +196,8 @@ print(logical_error_rate(Rep3Memory, p=0.1))
 
 ```text
 ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] for p = 0.1 and x = 0
-  measured  0.028, 95 % interval 0.026 to 0.031, 16,384 shots
-  proved    0.028 = 3·p² − 2·p³
+  proved: 0.028 = 3·p² − 2·p³
+  cross-check by measurement: 0.028, 95 % interval 0.026 to 0.031, 16,384 shots
 ```
 
 ## Five qubits: two ends
@@ -281,7 +281,7 @@ theorem FiveMemory (p : ℝ)
   ⊨ 0 ≤ p ≤ 1/3, { q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }
     ↦ { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }
   ≔ q, d ← Wait(q) ∥ Depolarize(p) ∥ c ← Lookup(d)
-  ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-28), not checked here
+  ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
   E ≔ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r)
   T ≔ the errors that happen, at most one of X, Y, Z on each of q[0], …, q[4], each with probability p/3, independent on different qubits
@@ -323,4 +323,4 @@ stay. This is how the theorem about five qubits was found:
 
 <img src="../tutorials/figures/bounds.svg" alt="The exact rate of the five-qubit code for p from 0 to 0.2, between the lower end 10 p² (1 − p)³ and the upper end 10 p². For small p the three curves meet" width="520">
 
-`theorem` works for small codes with one parameter p for now. For surface codes and lattice surgery, [other proofs](certify.md) give both ends, and everything else is [measured](automatic.md).
+`theorem` works for small codes with one parameter p for now. For a code that only detects errors, such as ⟦4, 2, 2⟧, the rules give no useful end yet: the errors on its four qubits look the same. For surface codes and lattice surgery, [larger derivations](certify.md) give both ends. Every other rate is [measured](automatic.md), and a measured rate is no bound.

@@ -2,7 +2,9 @@
 
 import random
 import re
+from collections import Counter
 from fractions import Fraction
+from itertools import product
 
 import pytest
 import stim
@@ -153,10 +155,98 @@ def test_a_wrong_promise_has_an_example(promises, rules, wrong):
     model = noise(f"noise A (p : ℝ) ⊨ {promises} ≔ {rules}")
     found = mistake(model.definition)
     assert found.text == wrong
-    assert model.proof.status == UNCHECKED + wrong
+    assert model.proof.status == (UNCHECKED if found.circuit else "✗ NOT PROVED: ") + wrong
     if found.chance >= 0 and "during" not in wrong:  # the circuit has this noise
         noisy = model(**found.values).apply(stim.Circuit(found.circuit), unproved=True)
         assert 1 - quiet(noisy) == pytest.approx(found.chance)
+
+
+NUMBERS = [Fraction(n) for n in ("1/100", "1/50", "1/20", "1/10", "1/5", "1/4", "1/2", "3/4", "1")]
+
+
+def _condition(chance, two):
+    """A condition of a range, and what it says about two numbers."""
+    n, k = chance.choice(NUMBERS), chance.choice([2, 3, 10])
+    every = [
+        (f"p ≤ {n}", lambda p, q: p <= n),
+        (f"{n} ≤ p", lambda p, q: n <= p),
+        (f"{k}·p ≤ {n}", lambda p, q: k * p <= n),
+        (f"p + q ≤ {n}", lambda p, q: p + q <= n),
+        ("p ≤ q", lambda p, q: p <= q),
+        (f"q ≤ {n}", lambda p, q: q <= n),
+        (f"{n} ≤ q", lambda p, q: n <= q),
+    ]
+    return chance.choice(every if two else every[:3])
+
+
+def test_an_example_is_in_the_range_and_only_an_empty_range_is_called_empty():
+    """Many models with one or two rates. If there are values in such a range, then the smallest ones are 0 or `NUMBERS`."""
+    corners = list(product([Fraction(0), *NUMBERS], repeat=2))
+    chance, seen = random.Random(5), Counter()
+    for _ in range(600):
+        two = chance.random() < 0.6
+        conditions = [_condition(chance, two) for _ in range(chance.randint(1, 3))]
+        a, c = (chance.choice([0, 1, 2, 3]) for _ in range(2))
+        b, d = (chance.choice([0, 1, 2]) * two for _ in range(2))
+        small = Fraction(chance.choice([0, 1]), 50)
+        parameters, q = ("p q", "q") if two else ("p", "p")
+        model = noise(
+            f"noise A ({parameters} : ℝ) ⊨ {', '.join(text for text, _ in conditions)}, each ≤ {c}·p + {d}·{q} ≔ "
+            f"measure ↦ flip({a}·p + {b}·{q} + {small}) before"
+        )
+        found = mistake(model.definition)
+        empty = found is not None and not found.circuit
+        assert empty != any(all(f(*at) for _, f in conditions) for at in corners), model
+        if found and not empty:
+            x, y = found.values["p"], found.values.get("q", Fraction(0))
+            assert all(f(x, y) for _, f in conditions), model
+            assert a * x + b * y + small > min(1, c * x + d * y), model
+        seen["empty" if empty else "an example" if found else "nothing"] += 1
+    assert len(seen) == 3 and min(seen.values()) > 50, seen
+
+
+@pytest.mark.parametrize(
+    "of, rule, wrong",
+    [
+        # a time that is at least 20, and a range that no simple part of its largest value is in
+        ("(t T : ℝ) ⊨ 20 ≤ T, t ≤ 1, each ≤ t/20", "gate₁ ↦ depolarize(t/T) after", ""),
+        ("(p : ℝ) ⊨ 1/1000 ≤ p, 2·p ≤ 1/10, each ≤ p", "gate₁ ↦ {X : p} after", ""),
+        ("(p : ℝ) ⊨ 1/10³ ≤ p, 2·p ≤ 1/10, each ≤ p", "gate₁ ↦ {X : p} after", ""),
+        (
+            "(t T : ℝ) ⊨ 20 ≤ T, t ≤ T, local",
+            "gate₁ ↦ depolarize(t/T) after",
+            "for t = 20 and T = 20, t/T is 1 in 'gate₁ ↦ depolarize(t/T) after', and it has to be between 0 and 3/4",
+        ),
+        # Python does not know whether there is a value: this is said by nobody, and Lean is asked
+        ("(p : ℝ) ⊨ 1/7 ≤ p·p, p·p ≤ 1/7, each ≤ p", "gate₁ ↦ {X : p} after", ""),
+        (
+            "(p : ℝ) ⊨ 1/20 ≤ p, p ≤ 1/50, each ≤ p",
+            "gate₁ ↦ {X : p} after",
+            "no value is in the range of the text",
+        ),
+        (
+            "(p : ℝ) ⊨ 1/10² ≤ p, p ≤ (1/10)^3, each ≤ p",
+            "gate₁ ↦ {X : p} after",
+            "no value is in the range of the text",
+        ),
+    ],
+)
+def test_a_range_can_have_a_lower_end(of, rule, wrong):
+    proof = noise(f"noise A {of} ≔ {rule}").proof
+    assert (proof.mistake.text if proof.mistake else "") == wrong
+    assert proof.gap.endswith(wrong) and bool(proof.gap) == bool(
+        wrong
+    )  # without a gap, Lean is asked
+    assert ("an example against it" in proof.gap) == ("for t = 20" in wrong)
+
+
+@pytest.mark.parametrize("most", ["10⁻³", "5·10⁻³", "10^−3"])
+def test_an_exponent_below_0_has_a_message(most):
+    """The proof has no rule for it yet. The noise itself is as written."""
+    model = noise(f"noise A (p : ℝ) ⊨ p ≤ {most}, each ≤ p ≔ gate₁ ↦ {{X : p}} after")
+    assert model.proof.gap.endswith("such as in 10⁻³. Write 1/1000 or 0.001")
+    noisy = model(p=0.001).apply(stim.Circuit("H 0"), unproved=True)
+    assert noisy == stim.Circuit("H 0\nX_ERROR(0.001) 0")
 
 
 def test_examples_have_tables_and_sets():

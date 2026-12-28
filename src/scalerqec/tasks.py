@@ -314,7 +314,7 @@ def _trust(answer: Answer) -> str:
     if not all(c.passed for c in answer.checks):
         return "check failed"
     if answer.ler == 0 and answer.high > 0:
-        return "upper limit only"
+        return "upper limit only"  # the word in the JSON answers since 1.2: the rate is probably below `high`
     return "good" if answer.ler == 0 or answer.rel_err <= ROUGH else "rough"
 
 
@@ -406,8 +406,8 @@ def ler(
     if below is not None:
         holds = True if answer.high < below else False if answer.low > below else None
         said = {
-            True: f"yes, below {below:g}",
-            False: f"no, not below {below:g}",
+            True: f"yes, measured below {below:g} (95 %)",
+            False: f"no, measured above {below:g} (95 %)",
             None: f"not decided whether it is below {below:g}: give more seconds",
         }[holds]
         result["below"] = {"limit": below, "holds": holds}
@@ -1096,7 +1096,7 @@ def _judged(
     """The verdict on variants whose rates are known."""
     pairs: list[dict[str, Any]] = []
     limit = float(ndtri(1 - LEVEL / 2 / (len(found) * (len(found) - 1) / 2)))
-    # of two without a failure, the one with the lower limit is first
+    # of two without a failure, the one with the smaller `high` is first
     order = sorted(found, key=lambda v: (v.seen.ler, v.seen.high))
     for a, b in combinations(order, 2):
         z, known = -_distance(a.seen, b.seen), a.seen.ler > 0
@@ -1143,8 +1143,8 @@ def _judged(
         verdict += ", and all others are worse, too." if len(found) > 2 else "."
     else:
         verdict = (
-            "No difference is proved between "
-            f"{' and '.join(left) if len(left) < 3 else ', '.join(left)}."
+            f"The measurements do not tell {' and '.join(left) if len(left) < 3 else ', '.join(left)} "
+            "apart."
         )
         verdict += (
             f" The estimates of {best.name} and {closest['worse']} differ by a factor of "
@@ -1214,8 +1214,8 @@ def _longer(pair: Mapping[str, Any], order: Sequence[_Variant], limit: float) ->
     spent = sum(v.answer.seconds for v in order)
     if z < 0.5:
         return (
-            " If there is one, it is too small for this kind of test. Take the simpler variant, or "
-            "the cheaper one."
+            " If there is a difference, it is too small for this kind of test. Take the simpler "
+            "variant, or the cheaper one."
         )
     return (
         f" If it is real, about {_duration(1.5 * spent * (limit / z) ** 2)} for all together would "

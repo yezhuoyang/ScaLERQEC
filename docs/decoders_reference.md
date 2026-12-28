@@ -473,7 +473,7 @@ scalerqec lean --build decoders    # compiles the library that comes with the pa
 ```
 
 Nothing is downloaded or compiled without the second command. It took 8 minutes on our computer, one file at a time, and what it makes
-takes 90 MB. Lean itself comes from [its own installer](https://lean-lang.org/install), and takes 3 GB.
+takes 110 MB. Lean itself comes from [its own installer](https://lean-lang.org/install), and takes 3 GB.
 
 `ours.lean` is the text that Lean checks. It has the program again, node by node, with these theorems:
 

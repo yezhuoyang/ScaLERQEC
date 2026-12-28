@@ -36,6 +36,10 @@ def review(of: Theorem) -> Text:
         f"• At the beginning: {'; '.join(_beginning(e))}. The theorem is about every such state.",
         *_runs(e, qubits),
         f"• The event is about {_time(e)}, when {c} is known: {tree.whole}. Its operators are measured there without noise.",
+        *(
+            f"• {tree.decoder.head} reads weights: {of.weighs}, whatever {e.parameter} is."
+            for _ in range(bool(of.weighs))
+        ),
         f"• If the decoder returns nothing, {c} is ⊥, and then each ≠ with {c} holds.",
         f"• For {numbers}, the probability of the event is {ends}. This is the probability of quantum mechanics (Born's rule), without samples.",
         "",

@@ -67,7 +67,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 | `P[accept] >= 1/2 by measure` | the share of the shots that are not discarded |
 | `P[given up] <= 1e-6 by measure` | the share of the shots in which a `while` has reached its limit |
 | `E[attempts] <= 1.02 by measure` | the mean of what the program counts with `c.count("attempts")`, over all shots, also the discarded ones |
-| `1e-3 <= P[fail] <= 2e-3 by measure` | two limits |
+| `1e-3 <= P[fail] <= 2e-3 by measure` | between two numbers |
 | `P[fail] = 3.1e-3 +- 4% by measure` | a number, and how far from it the truth may be. `+- 1/10000` is an absolute error |
 | `P[fail] = 2/3·p at p = 4e-4 +- 10% by measure` | a pseudothreshold: at this p, the logical error rate is as large as that of an unprotected qubit |
 | `… for d in {3, 5}, p = 1/1000 by measure` | [several distances and rates](#many-distances-and-rates) |
@@ -75,7 +75,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 
 On a page the signs are `ℙ`, `𝔼`, `≤`, `≥`, `±` and `∈`; both spellings can be typed. Several claims stand in one text with commas, or in a list.
 
-An OPEN claim says how many more shots it needs. If these are very many, the limit is close to the true value.
+An OPEN claim says how many more shots it needs. If these are very many, the claimed number is close to the true value.
 
 ## The review
 
@@ -102,8 +102,9 @@ Memory
                     04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
                     ≈ 9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 7.7·10⁻⁶ (6.6 to 9.0). Checked by Monte Carlo
                     at 5.56 times the noise: ≈ 1.12·10⁻³ (0.98 to 1.29)
-8. The claims       ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
-                    A claim is decided with the 99.9 % interval. Those shown here are of 95 %
+8. The claims       ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: measured ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+                    These words come from the measurement, not from a proof. It decides with the 99.9 % interval. Those
+                    shown here are of 95 %
 Proved in Lean      the formulas for the rates of the noise; the law of the shots, and the C code of the inner loops
                     that draws them; that stratified sampling is unbiased
 Only tested         what every error flips in this circuit (verified/tools/certify.py in the repository can prove
@@ -140,7 +141,7 @@ print(memory)
 ```text
 test Memory (d : ℕ) (p : ℝ) ⊨
   ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔
-      -- CONFIRMED: for d = 3, p = 1/1000: = 7.89·10⁻³; for d = 5, p = 1/1000: ≈ 3.94·10⁻³ (3.57 to 4.34)
+      -- CONFIRMED: for d = 3, p = 1/1000: computed = 7.89·10⁻³; for d = 5, p = 1/1000: measured ≈ 3.94·10⁻³ (3.57 to 4.34)
   memory(surface_code(d), d)  |  SI1000(p)  |  pymatching
 ```
 
@@ -180,9 +181,9 @@ such as `within 1 %` for a paper that gives no errors, or for another version of
 
 ```text
 ℙ[fail] = 2/3·p at p = 4.12·10⁻⁴ ± 0.9·10⁻⁴ for d = 3 by paper [2208.05601, Table I]
-    -- CONFIRMED: p ≈ 3.689·10⁻⁴ (3.649 to 3.730)
+    -- CONFIRMED: measured p ≈ 3.689·10⁻⁴ (3.649 to 3.730)
 𝔼[rounds] = 2.17 for d = 3, p = 0.001 by paper [2208.05601, Table I] within 1 %
-    -- CONFIRMED: ≈ 2.17186 (2.17163 to 2.17210)
+    -- CONFIRMED: measured ≈ 2.17186 (2.17163 to 2.17210)
 ```
 
 Now two measurements are compared, that of the paper and yours. The claim is CONFIRMED if your interval is within the error of the paper, and REFUTED if the two are farther apart than both
@@ -196,14 +197,14 @@ A paper with few failures has no `±`, because its interval is longer above. The
 
 ## When a claim gets its word
 
-CONFIRMED and REFUTED are decided with a 99.9 % interval, and OPEN is everything between. The interval for this is wider than the one that you see, for three reasons.
+CONFIRMED and REFUTED are decided with a measured 99.9 % interval, and OPEN is everything between. None of them is a proof. The interval for this is wider than the one that you see, for three reasons.
 
 - **Many claims.** All claims about one number are decided with the same interval. It contains the truth in 999 of 1000 tests, and then none of them has a wrong word, however many there
   are, and also if somebody writes them after a look at the number.
 - **Many numbers.** A test with n numbers, such as the logical error rates for n distances, leaves only the part 1/n of the probability 1/1000 for each. So in 999 of 1000 tests *all* its
   intervals contain the truth.
 - **Many runs.** Who measures again until a claim has the word that he wants would find it some day. So run k of the same `Test` leaves only the part 1/(k (k + 1)) of the
-  probability 1/1000 for each side: the second run decides with 99.97 %, the third with 99.98 %. If a limit is exactly the truth, then *all* runs together say CONFIRMED with a probability of at most
+  probability 1/1000 for each side: the second run decides with 99.97 %, the third with 99.98 %. If the claimed number is exactly the truth, then *all* runs together say CONFIRMED with a probability of at most
   1/1000, and the same is true of REFUTED. A new `Test` begins to count again, so say in a paper how often you have looked.
 
 For Monte Carlo and rare failures the interval is that of Poisson's law. Other methods have a standard error, and the interval counts as if so many equal events had been seen as give this
@@ -229,9 +230,9 @@ print(test.measure(seconds=5))
 ```
 ```text
 test Cat ⊨
-  𝔼[attempts] ≤ 1.02 by measure,   -- CONFIRMED: = 1.014
-  ℙ[given up] ≤ 10⁻⁹ by measure,   -- CONFIRMED: = 1.02·10⁻³⁷
-  ℙ[fail] ≤ 0.01 ≔                 -- OPEN: = 8.62·10⁻³, which is no proof, and the claim does not say 'by measure'
+  𝔼[attempts] ≤ 1.02 by measure,   -- CONFIRMED: computed = 1.014
+  ℙ[given up] ≤ 10⁻⁹ by measure,   -- CONFIRMED: computed = 1.02·10⁻³⁷
+  ℙ[fail] ≤ 0.01 ≔                 -- OPEN: computed = 8.62·10⁻³, which is no proof, and the claim does not say 'by measure'
   cat  |  SD6(0.001)
 -- cat is this:
 --   @dynamic(most=20)

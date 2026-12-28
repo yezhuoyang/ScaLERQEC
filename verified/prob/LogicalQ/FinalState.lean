@@ -890,7 +890,7 @@ theorem Derives.ends {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {s
       ((everyCase U).map fun c => chance (t / L) (1 - m * (t / L)) U.length c.1 * if A.of decoder c.2 then 1 else 0).sum := by
     refine (prob_same size fun c => A.of decoder c.2 = true).trans (congrArg List.sum (List.map_congr_left fun c _ => ?_))
     split_ifs <;> simp
-  rw [value, rows, List.map_map, ← sum_fails _ _ (fun l hl v hv => (i6 l hl).2 v hv) (A.of decoder)]
+  rw [value, rows, List.map_map, ← sum_event _ _ (fun l hl v hv => (i6 l hl).2 v hv) (A.of decoder)]
   refine Finset.sum_congr rfl fun v _ => ?_
   congr 2
   simp [Function.comp_def]

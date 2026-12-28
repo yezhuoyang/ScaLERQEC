@@ -21,8 +21,8 @@ The verdict on an item follows from the numbers alone:
 
 If a paper gives the number of failures, the probability is that of its count under the rate that
 ScaLERQEC finds, and with the error of that rate. If it has only values, the errors of both and the
-error of reading the figure are added in quadrature. If ScaLERQEC finds no failure, the upper end of
-its interval must not be below the published number.
+error of reading the figure are added in quadrature. If ScaLERQEC finds no failure, `high` of its
+interval must not be below the published number.
 """
 
 from __future__ import annotations
@@ -290,7 +290,7 @@ def call(function: Callable[..., Any], *first: Any, **known: Any) -> Any:
 
 def deviation(point: dict[str, Any], ours: Ours) -> float:
     """The difference ours - published in standard deviations of what chance explains."""
-    if ours.value == 0:  # only the upper limit is known
+    if ours.value == 0:  # no failure was seen
         return (
             min(0.0, deviation(point, Ours(ours.high, ours.high, ours.high)))
             if ours.high > 0

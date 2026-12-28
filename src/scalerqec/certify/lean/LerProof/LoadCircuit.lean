@@ -5,8 +5,7 @@ import LerProof.Faults
 /-!
 # Loading a circuit
 
-This file goes backwards through a Stim circuit, finds what each fault flips, and has the kernel repeat this pass.  The
-symptoms of a circuit (`LoadSymptoms`) and the exact results for small circuits (`LoadExact`) are based on it.
+This file goes backwards through a Stim circuit, finds what each fault flips, and has the kernel repeat this pass.
 
 `loadDenseCircuit` uses it for certificates with complete tables, which have an entry for every pair of nodes.  This is the
 older format.  Certificates with local tables serve much larger circuits, see `LoadLocal`.

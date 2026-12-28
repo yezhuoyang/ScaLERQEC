@@ -32,7 +32,7 @@ def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
   CX(q[1], a) ;
   s ← M(Z(a)) ;
   return q, s
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 The functions are [read, not called](#write-it-in-python). `print` shows the text of the program: Lean checks what stands there, with the specification between `⊨` and `≔`. This is the proof:
@@ -42,7 +42,7 @@ print(Check.proof)
 ```
 
 ```text
-Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   1 ↦ (−1)^s
   0  { 1 }                            { ZZI(q) }         by H-weaken, S[0](q) = 1 for this input
@@ -83,7 +83,7 @@ print(Check.review)
 
 ```text
 Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • q is at the beginning a state of the code: all its checks are 1.
 • q is at the end a state of the code: all its checks are 1.
@@ -120,7 +120,7 @@ print(Half.proof.gap)
 ```
 
 ```text
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 measuring Z(a) destroys XXX(q)·X(a); for s = 0: the value of X̄(q) is lost in the line 's ← M(Z(a))'
 ```
 
@@ -241,7 +241,7 @@ print(five.review)
 
 ```text
 Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 This says
 • 4 checks are independent. All checks commute
@@ -270,7 +270,7 @@ print(five.proof)
 ```
 
 ```text
-Five   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Five   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   1  S[i]·S[j] = S[j]·S[i]                                  by C-commute
   2  4 checks are independent, n − k = 5 − 1                by C-count
@@ -326,7 +326,7 @@ print(Large.proof.status)
 ```text
 Large ⊨ ⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 18
   -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python. ⚠ ASSUMED: distance ≥ 18
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python. ⚠ ASSUMED: distance ≥ 18
 ```
 
 Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`. Without a function, a code is
@@ -363,7 +363,7 @@ code Surface (d : ℕ)
           CSS ≔
   ⟨∏ i ∈ {r − 1..r}, ∏ j ∈ {c − 1..c} with 0 ≤ j ≤ d − 1, X[d·i + j] | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
    ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, ∏ j ∈ {c − 1..c}, Z[d·i + j] | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩
--- ○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-28), not checked here
+-- ○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
 Surface(d = 3) ⊨ ⟦9, 1, 3⟧, X̄ = XXXIIIIII, Z̄ = ZIIZIIZII, weight ≤ 4, CSS
 ⟨XIIXIIIII, IXXIXXIII, IIIXXIXXI, IIIIIXIIX, IZZIIIIII, ZZIZZIIII, IIIIZZIZZ, IIIIIIZZI⟩
 ```
@@ -378,7 +378,7 @@ print(yoked.proof)
 ```
 
 ```text
-Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-28), not checked here
+Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
   1  (2·m + 2)·d² qubits with 2·m logical qubits   by arithmetic
   2  ⟦n, k⟧: the checks commute                    by C-inside, C-library (Iceberg.valid, Surface.valid)
@@ -415,7 +415,7 @@ print(levels.proof)
 ```
 
 ```text
-Three   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Three   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   1  S[i]·S[j] = S[j]·S[i]                                  by C-inside
   2  124 checks are independent, n − k = 125 − 1            by C-inside
@@ -455,7 +455,7 @@ code Mine ⊨ ⟦30, 4, 3⟧, weight ≤ 6, CSS ≔
   ⟨X: [h ⊗ 1[7] | 1[3] ⊗ gᵀ], Z: [1[3] ⊗ g | hᵀ ⊗ 1[3]]⟩
   where h = [110, 011, 101],
         g = [1010101, 0110011, 0001111]
-Mine   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Mine   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   1  the checks are the rows of the matrices              by C-rows
   2  S[i]·S[j] = S[j]·S[i]                                by C-commute
@@ -513,7 +513,7 @@ print(gross.proof)
 ```
 
 ```text
-Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line but distance ≥ 12 checked again here by Python
+Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line but distance ≥ 12 checked again here by Python
 
   1  the checks are the rows of the matrices              by C-rows
   2  S[i]·S[j] = S[j]·S[i]                                by C-commute
@@ -582,7 +582,7 @@ print(hadamard.proof.gap)
 ```
 
 ```text
-Turn   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Turn   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   X̄(a) ↦ Ȳ(a)
   that is XXXXX(a) ↦ YYYYY(a)
@@ -623,9 +623,9 @@ print(repair(q=0).compile())
 ```
 
 ```text
-○ proof for q = 0 checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
-○ proof for q = 1 checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
-○ proof for q = 2 checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof for q = 0 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for q = 1 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for q = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 X 0
 correct_s = MPP Z0*Z1
 correct_t = MPP Z1*Z2
@@ -670,7 +670,7 @@ print(rounds.review)
 Memory : (s t : 𝔹^2, m : 𝔹^3)
        ⊨ 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1},
          1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1}: s[i] ⊕ t[i] is always 0.
 • 1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}: t[i] ⊕ m[i] ⊕ m[i + 1] is always 0.
@@ -699,7 +699,7 @@ print(correct.review)
 
 ```text
 Correct (q : Rep3[s], s : 𝔹^2) : (q : Rep3) ⊨ X̄(q) ↦ X̄(q)
-○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • The check S[i](q) is at the beginning (−1)^s[i].
 • q is at the end a state of the code: all its checks are 1.
@@ -752,7 +752,7 @@ Memory (n : ℕ, x : 𝔹) : (L : 𝔹, d : 𝔹^(n × 2), e : 𝔹^2)
        ⊨ (−1)^x ↦ (−1)^L,
          1 ↦ (−1)^d[r, i] | r ∈ {0..n − 1}, i ∈ {0..1},
          1 ↦ (−1)^e[i] | i ∈ {0..1}
-○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • x is a bit that goes in: every line holds for both of its values.
 • (−1)^x ↦ (−1)^L: at the end, L = x.
@@ -930,7 +930,7 @@ print(SurfaceRound(3).repeated)
 ```
 
 ```text
-Any number of rounds of SurfaceRound(d = 3)   ○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Any number of rounds of SurfaceRound(d = 3)   ○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   X̄(q) ↦ X̄(q)
   Z̄(q) ↦ Z̄(q)
@@ -1009,7 +1009,7 @@ print(flip.prove(by_hand))
 ```
 
 ```text
-Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-28), and every line checked again here by Python
+Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   X(a) ↦ Z(b)
   1  { X(a) }          b ← |0⟩            { X(a) }          by H-init
@@ -1107,7 +1107,7 @@ print(flip.prove("""
 ```
 
 ```text
-○ proof recorded (Lean 4.29.1, 2026-12-28), not checked here, with a proof from outside
+○ proof recorded (Lean 4.29.1, 2026-12-27), not checked here, with a proof from outside
 ```
 
 `goal` and `prove` are there for programs, codes and noise models. If the proof is right, then `flip.proof` is this one from now on. If not, everything stays as it was.
@@ -1192,7 +1192,7 @@ scalerqec lean                     # what is here, what is missing, how large it
 scalerqec lean --build logicalq    # downloads a part of mathlib, and compiles the rules
 ```
 
-Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.
+Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. On Windows, the path of your home folder can have up to 90 characters. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.
 
 **Without Lean.** The package has the records of many proofs: of the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), and of these:
 

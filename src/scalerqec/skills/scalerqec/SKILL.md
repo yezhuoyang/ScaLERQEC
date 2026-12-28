@@ -45,12 +45,12 @@ scalerqec sweep "surface_code(d)" --sizes 3,5 --p 0.001,0.002 --noise SD6 --targ
 
 ## Reading the answers
 
-* **trust** is "good", "rough" (relative error above 30 %), "upper limit only" (no failure was seen) or "check failed" (two methods disagree: do not use the number).
-* **ler** always comes with a 95 % interval, **low** to **high**.
+* **ler** is measured, and always comes with a 95 % interval, **low** to **high**. Say "measured": it is no proof, and neither end is a bound. Only a [theorem](references/proofs.md) is proved.
+* **trust** is "good", "rough" (relative error above 30 %), "upper limit only" (no failure was seen: the rate is probably below **high**, which is also measured) or "check failed" (two methods disagree: do not use the number).
 * **findings** in a diagnosis are the summary in sentences. Read them first.
 * **power**: the LER follows the noise like p^power. A part of the noise with 40 % **share** has 40 % of this power: 10 % less of it makes the LER smaller by about 10 % x power x 0.4.
 * **sizes**: how many faults a failure needs. They are left when all others are taken away, one by one. A circuit with distance D and a matching decoder needs at least D / 2.
-* **verdict** in a comparison is the answer. If **best** is null, nothing is proved, and **candidates** are the variants that can still be the best.
+* **verdict** in a comparison is the answer. If **best** is null, the measurements do not tell them apart, and **candidates** are the variants that can still be the best.
 * **warnings** and **notes** are written for this case, and say what to do.
 
 ## Rules

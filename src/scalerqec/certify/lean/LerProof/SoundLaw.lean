@@ -303,7 +303,7 @@ theorem independent {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat
     rw [len, flippedMarks, e, ← likely_eq]; exact ok.2
   have product := (apart_of_count one count).product ⟨pos, booked.mass_le⟩
   have e : (fun i => (load i cs : Rat) / C.den) = priceOf G C.den := funext fun i => by rw [loads i]; rfl
-  exact ⟨_, e ▸ product, same⟩
+  exact ⟨_, e ▸ product, fun E => same fun s l => ind (E s l)⟩
 
 end Sweep
 end LerProof

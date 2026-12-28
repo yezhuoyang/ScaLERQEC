@@ -284,8 +284,8 @@ def hardly_met(e: Estimate) -> tuple[str, ...]:
     """The warning if the result rests on about one failure."""
     return (
         (
-            f"the failures that matter at noise scale {e.scale:g} were hardly met: only the upper "
-            "limit means something",
+            f"the failures that matter at noise scale {e.scale:g} were hardly met: the rate is "
+            "probably below `high`, and more is not known",
         )
         if e.rel_err > 1
         else ()

@@ -272,7 +272,11 @@ def test_a_circuit_is_for_chosen_bits():
     q = made("two bits go in")
     for x, z in product((0, 1), repeat=2):
         out = q.compile(unproved=True, x=x, z=[z])
-        assert str(out).splitlines()[1:3] == [f"LET x = {x}", f"LET z = {z}"]
+        begin = [line for line in str(out).splitlines() if line.startswith("LET")]
+        assert begin == [
+            f"LET x = {x}",
+            f"LET z = {z}",
+        ]  # whether there is a proof stands before it
         assert all(once(out, seed) == {"a": [x], "b": [z]} for seed in range(3))
     assert q.compile(unproved=True) == q.compile(unproved=True, x=0, z=0)
     q = made("a table goes in")

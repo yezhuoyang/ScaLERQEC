@@ -436,7 +436,7 @@ def braces(texts: list[str]) -> str:
     return "{\n" + "\n".join(f"  {line}" for line in " ;\n".join(texts).split("\n")) + "\n}"
 
 
-_ASSIGNED = re.compile(r"( *)((?:ghost )?\w[\w.]*(?:\[.*?\])* ← (?!\w+\()[^{}]*)")
+_ASSIGNED = re.compile(r"( *)((?:ghost )?\w[\w.]*(?:\[.*\])? ← (?!\w+\()[^{}]*)")
 
 
 def together(text: str) -> str:

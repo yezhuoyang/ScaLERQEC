@@ -138,7 +138,7 @@ def _decided(test: Test) -> list[str]:
         return []
     size, left = test.size, 200 * max(case.tail for case in test.cases if case.runs)
     digits = int(np.ceil(-np.log10(left) - 1e-9))
-    how = f"A claim is decided with the {100 - left:.{digits}f} % interval"
+    how = f"These words come from the measurement, not from a proof. It decides with the {100 - left:.{digits}f} % interval"
     how += f", because the test has {size} numbers" if size > 1 else ""
     said = [how, "Those shown here are of 95 %"]
     if any(claim.published for claim in test.claims):

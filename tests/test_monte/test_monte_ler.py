@@ -414,7 +414,7 @@ def test_without_errors_there_is_an_upper_bound(file, capsys):
     )
     assert calc.calculate_standard_error() > 0
     assert (
-        "no logical error was seen: only the upper bound of the interval means something"
+        "no logical error was seen: the rate is probably below `high`, and more is not known"
         in calc.estimate.warnings
     )
     out = capsys.readouterr().out

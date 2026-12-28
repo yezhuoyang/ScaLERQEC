@@ -419,15 +419,14 @@ theorem same {A m : Nat} {S G : Graph} (h₁ : W.Rows A m 0 S) (h₂ : W.edgesOk
 
 /-- **The symptoms have the law of the channels of the circuit.**  There is a channel for each noisy operation, with an
 option for each fault (`Booked`).  Symptom `i` has the name `names[i]`, which tells what it flips, and the faults that are
-booked on it have the total probability that the list says.  Every event is exactly as likely in the circuit as it is for
+booked on it have the total probability that the list says.  Every quantity has exactly the mean in the circuit that it has for
 the symptoms that these channels choose. -/
 theorem exact {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h₁ : W.Read C)
     (h₂ : W.Rows A m 0 G) (h₃ : W.accountsOk A m C.den n accs = true) (h₄ : W.Stretches C.den C.ops X Z accs n) :
     ∃ (names : List Nat) (cs : List Channel), 0 < C.den ∧ Booked W names C.den C.ops cs ∧
       names.map (· >>> 64) = G.map (fun g => g.dets ^^^ g.obs <<< W.count) ∧ (∀ g ∈ G, g.dets < 2 ^ W.count) ∧
       (∀ i, load i cs = (G.map (·.w)).getD i 0) ∧
-      ∀ E : Nat → Nat → Prop, C.expect (fun s l => ind (E s l)) =
-        flipped C.den (fun y => ind (E (pick (G.map (·.dets)) y) (pick (G.map (·.obs)) y))) cs quiet := by
+      ∀ f : Nat → Nat → Rat, C.expect f = flipped C.den (fun y => f (pick (G.map (·.dets)) y) (pick (G.map (·.obs)) y)) cs quiet := by
   obtain ⟨hd, views, seen⟩ := read_sound h₁
   obtain ⟨count, rows⟩ := rows_sound h₂
   simp only [accountsOk, Bool.and_eq_true, Nat.blt_eq, Nat.beq_eq, rec_sum] at h₃
@@ -458,16 +457,16 @@ theorem exact {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List Nat} (h�
       rw [Nat.mul_one, ← total, sum, (rows i hi).weight, if_pos hi, Nat.mul_one] at digits
       rw [← digits]; simp [List.getD, hi]
     · rw [high i hi]; simp [List.getD, hi]
-  refine ⟨G.map (nameOf W), cs, pos, booked, ?_, small, loads, fun E => ?_⟩
+  refine ⟨G.map (nameOf W), cs, pos, booked, ?_, small, loads, fun f => ?_⟩
   · rw [List.map_map]; exact List.map_congr_left fun g _ => nameOf_shift g
-  -- an event is read from what is seen
-  have e := same fun v => ind (E (v >>> 64 % 2 ^ W.count) (v >>> 64 >>> W.count))
-  have left : (fun s : PauliFrame => ind (E (view W C s.m >>> 64 % 2 ^ W.count) (view W C s.m >>> 64 >>> W.count)))
-      = fun s => ind (E (parities s.m C.detectors) (parities s.m C.observables)) := funext fun s => by
+  -- a quantity is read from what is seen
+  have e := same fun v => f (v >>> 64 % 2 ^ W.count) (v >>> 64 >>> W.count)
+  have left : (fun s : PauliFrame => f (view W C s.m >>> 64 % 2 ^ W.count) (view W C s.m >>> 64 >>> W.count))
+      = fun s => f (parities s.m C.detectors) (parities s.m C.observables) := funext fun s => by
     have a := unmask (hd ▸ parities_lt s.m C.detectors) (parities s.m C.observables)
     rw [seen, a.1, a.2]
-  have right : (fun y : Choice => ind (E (pick (G.map (nameOf W)) y >>> 64 % 2 ^ W.count)
-      (pick (G.map (nameOf W)) y >>> 64 >>> W.count))) = fun y => ind (E (pick (G.map (·.dets)) y) (pick (G.map (·.obs)) y)) :=
+  have right : (fun y : Choice => f (pick (G.map (nameOf W)) y >>> 64 % 2 ^ W.count)
+      (pick (G.map (nameOf W)) y >>> 64 >>> W.count)) = fun y => f (pick (G.map (·.dets)) y) (pick (G.map (·.obs)) y) :=
     funext fun y => by
       have b := unmask (low y) (pick (G.map (·.obs)) y)
       rw [names_shift, b.1, b.2]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import product
+from operator import xor
 
 import numpy as np
 import stim
@@ -30,6 +31,8 @@ from .runs import Course, NoRule, course
 
 CASES = 200_000
 """So many cases are looked at one by one."""
+VALUES = 1024
+"""For so many values of the bits of a theorem, such as x, the probability is calculated."""
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,10 @@ class Compared:
     word: Word
     sum: int
     sign: bool
+
+    def odd(self, values: int) -> bool:
+        """Whether it is −1 for these values of the bits."""
+        return ((self.sum & values).bit_count() % 2 == 1) != self.sign
 
 
 @dataclass(frozen=True)
@@ -255,12 +262,79 @@ class Experiment:
             )
             if found is not None:
                 self.values[i] = found
-        starts = {(c.word.x, c.word.z) for c in self.lines}
+        if 1 << len(self.bits) <= VALUES and not any(self.values_of_a_state()):
+            raise NoRule(
+                f"no state has these values at the beginning: {listed(map(str, self.tree.known))}"
+            )
+        self._line = {(c.word.x, c.word.z): c for c in reversed(self.lines)}
         for word in self.measured:
-            if (word.x, word.z) not in starts:
+            if (word.x, word.z) not in self._line:
                 raise NoRule(
                     f"{self.title} measures {self._shown(word)}, and nothing says what its value is at the beginning"
                 )
+
+    def state(self, values: int) -> stim.Tableau | None:
+        """How to make a state with the values at the beginning, for these bits of the theorem. None if there is no such state."""
+        qubits = self.qubits + len(self.apart)
+        signed = []
+        for line in self.lines:
+            made = stim.PauliString(qubits)
+            for q, letter in letters(line.word):
+                made[q] = letter
+            signed.append(-made if line.odd(values) else made)
+        try:
+            return stim.Tableau.from_stabilizers(
+                signed, allow_redundant=True, allow_underconstrained=True
+            )
+        except ValueError:  # they do not commute, or one says the opposite of others
+            return None
+
+    def values_of_a_state(self) -> Iterator[bool]:
+        """For each value of the bits of the theorem, whether there is a state for it. They are as many as VALUES at most."""
+        for values in range(min(1 << len(self.bits), VALUES)):
+            yield self.state(values) is not None
+
+    def _without_errors(self, of: Compared) -> Compared:
+        """Whether the two sides differ if no error happens and the answer is 0. This can depend on the bits of the theorem."""
+        words = [of.word] * bool(of.word.qubits)
+        words += [self.measured[i] for i in bits(of.sum & (1 << self.size) - 1)]
+        lines = [self._line[w.x, w.z] for w in words]
+        known = of.sum >> self.size & (1 << len(self.bits)) - 1
+        return Compared(
+            Word(),
+            reduce(xor, (c.sum for c in lines), known),
+            reduce(xor, (c.sign for c in lines), of.sign),
+        )
+
+    def differ(self, values: int) -> tuple[int, int]:
+        """What the decoder gets, and which comparisons in the event are not equal, if no error happens and the answer is 0.
+
+        The bits of the theorem have these values.
+        """
+        asked, parts = (
+            sum(c.odd(values) << k for k, c in enumerate(of)) for of in (self.gets, self.begins)
+        )
+        return asked, parts
+
+    @property
+    def depends(self) -> bool:
+        """Whether the probability can be another one for other bits of the theorem, such as x."""
+        return any(c.sum for c in (*self.gets, *self.begins))
+
+    @property
+    def unlike(self) -> str:
+        """Why the errors alone do not say whether the event happens, or ""."""
+        tree = self.tree
+        for i, c in enumerate(self.gets):
+            if c.sum or c.sign:
+                return f"{tree.decoder.head} gets {tree.decoder.arguments[0]}[{i}], and without errors this is {'not always' if c.sum else 'never'} 0"
+        for e, c in zip(comparisons(tree.whole), self.begins, strict=True):
+            if c.sum or c.sign:
+                known = (
+                    f", but at the beginning {listed(map(str, tree.known))}" if tree.known else ""
+                )
+                return f"the event has {e}{known}: without errors and with {tree.answer} = 0, the two sides are {'not always' if c.sum else 'never'} equal"
+        return ""
 
     def _shown(self, word: Word) -> str:
         return (
@@ -272,23 +346,23 @@ class Experiment:
         """What the event compares."""
         self.parts: list[Part] = []
         self.operators: list[Word] = []
+        self.begins: list[Compared] = []
         first, own = len(self.lines), (1 << self.size) - 1
-        self.asked = [
-            tuple(first + i for i in bits(self.sum_in(c, self.tree.decoder)[0]))
-            for c in self.detectors
-        ]
-        starts = {(c.word.x, c.word.z) for c in self.lines}
+        gets = [Compared(Word(), *self.sum_in(c, self.tree.decoder)) for c in self.detectors]
+        self.asked = [tuple(first + i for i in bits(c.sum)) for c in gets]
+        self.gets = [*map(self._without_errors, gets)]
         for e in comparisons(self.tree.whole):
             of = self.compared(e, self.after)
             if of.sign:
                 raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
-            if of.word.qubits and (of.word.x, of.word.z) not in starts:
+            if of.word.qubits and (of.word.x, of.word.z) not in self._line:
                 raise NoRule(
                     f"the event has {e}, and nothing says what the value of this operator is at the beginning"
                 )
             inputs = [i for i in range(len(self.bits)) if of.sum >> self.size + i & 1]
             if missing := next((self.bits[i] for i in inputs if i not in self.values), None):
                 raise NoRule(f"{missing} is the value of no operator at the beginning")
+            self.begins.append(self._without_errors(of))
             at = (len(self.operators),) if of.word.qubits else ()
             if of.word.qubits:
                 self.operators.append(of.word)
@@ -331,7 +405,10 @@ class Experiment:
         return made
 
     def model(self, p: Fraction) -> stim.DetectorErrorModel:
-        """The errors for a decoder: each one flips detectors, and the comparisons of the event."""
+        """The errors for a decoder: each one flips detectors, and the comparisons of the event.
+
+        It names all detectors and all comparisons, also those that no error flips: the decoder answers for them, too.
+        """
         chances: dict[int, float] = {}
         for row in self.errors.flips:
             for v in row:
@@ -349,6 +426,8 @@ class Experiment:
                 made.append("error", chance, ends)
         for i in range(many):
             made.append("detector", [], [stim.target_relative_detector_id(i)])
+        for k in range(len(self.parts)):
+            made.append("logical_observable", [], [stim.target_logical_observable_id(k)])
         return made
 
     def happens(self, value: int, answer: int | None) -> bool:

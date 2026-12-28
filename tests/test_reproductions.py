@@ -239,7 +239,7 @@ def test_published(paper, number, item):
         )
     except TooLittleTime as error:
         pytest.skip(str(error))
-    except URLError as error:  # a script may use the circuits that the authors have published
+    except (URLError, TimeoutError) as error:  # it may use circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
     # how far this is from the published value is the matter of `verdict`
     known = next(ours for x, ours in pairs if x == point)

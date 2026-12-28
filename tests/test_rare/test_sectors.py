@@ -133,18 +133,24 @@ def test_distance_five():
 
 
 @pytest.mark.parametrize(
-    "seed, window", [(13, 3), (15, 3), (33, 3), (32, 8), (39, 8), (7, 20), (0, 38)]
+    "seed, window, aim",
+    [
+        *((seed, window, 3e-3) for seed, window in [(13, 3), (33, 3), (32, 8), (39, 8), (7, 20)]),
+        (15, 3, 0.3),  # it finds the value at once, and needs minutes to be sure of it
+        (0, 38, 3e-3),
+    ],
 )
-def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window):
+def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window, aim):
     """With few faults, nearly every case is found and added up.
 
     What is left to chance is less than a millionth. The intervals still may miss the exact value,
-    once in 40 times at each end, and how many cases are found depends on the time.
+    once in 40 times at each end. It stops at a precision, after some seconds, and not after a time:
+    in the same time, a slow computer finds fewer cases.
     """
     text = with_few_faults(cultivation(3), np.random.default_rng(seed), 13, window)
     e = experiment(text, postselect=every(text))
     kept, failed = by_all_sets(e)
-    r = sectors(e, seconds=3, rel_err=1e-9)
+    r = sectors(e, seconds=60, rel_err=aim)
     assert (failed > 0) == (seed > 0)  # else the test would show little
     assert (
         r.kept == pytest.approx(kept, rel=1e-6)
@@ -258,14 +264,17 @@ def test_cross_check_uses_it(d3):
 
 def test_no_failure_is_not_the_proof_that_there_is_none(monkeypatch):
     """The observable is the last detector here, so no shot that is kept can fail. But the method
-    has not met all sets of faults, so it can only give an upper limit.
+    has not met all sets of faults, so it can only say what the rate is probably below.
     """
     text = cultivation(3).replace("OBSERVABLE_INCLUDE(0) rec[-1]", "OBSERVABLE_INCLUDE(0) rec[-2]")
     monkeypatch.setattr(module, "FIRST", 1 << 8)
     # four times as long as it takes, for busy computers
     r = sectors(experiment(text, postselect="detectors"), seconds=8)
     assert r.ler == r.low == 0 and 0 < r.high < 1e-4 and r.rel_err == np.inf
-    assert "no failure was seen: only the upper limit means something" in r.warnings
+    assert (
+        "no failure was seen: the rate is probably below `high`, and more is not known"
+        in r.warnings
+    )
 
 
 # The parts of it

@@ -38,6 +38,46 @@ def last(text):
     return text[text.index("theorem ") :]
 
 
+LOOKUP = FIVE[FIVE.index("-- For a code") : FIVE.index("theorem ")]
+FLIP = THREE[THREE.index("noise ") : THREE.index("-- For a ")]
+DEPOLARIZE = FIVE[FIVE.index("noise ") : FIVE.index("-- For a ")]
+
+
+def own_case(block, checks, noise, says):
+    """A theorem about another code, with the decoder Lookup, as a reader of the page writes it."""
+    return f"""def Wait (q : {block}) : (q : {block}, d : 𝔹^{checks}) ⊨ 1 ↦ (−1)^d[i] | i ∈ {{0..{checks - 1}}} ≔
+  for i ∈ {{0..{checks - 1}}} {{ d[i] ← M(S[i](q)) }} ;
+  return q, d
+
+{noise}{LOOKUP}theorem Own (p : ℝ) {says}
+  ≔ q, d ← Wait(q) ∥ {noise.split()[1]}(p) ∥ c ← Lookup(d)
+"""
+
+
+# the first two checks have no qubit in common, so the circuit measures them in one line
+REP4 = "code Rep4 ⊨ ⟦4, 1, 1⟧, X̄ = XXXX, Z̄ = ZIII ≔ ⟨ZZII, IIZZ, IZZI⟩\n\n" + own_case(
+    "Rep4",
+    3,
+    FLIP,
+    "(x : 𝔹) ⊨ 0 ≤ p ≤ 1/2, { q : Rep4, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≤ 6·p² }",
+)
+# two codes of the library: their records are in the package
+SURFACE = own_case(
+    "Surface(3)",
+    8,
+    DEPOLARIZE,
+    "⊨ 0 ≤ p ≤ 1/3, { q : Surface(3), r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) } "
+    "↦ { ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 36·p² }",
+)
+DETECTS = own_case(
+    "Iceberg(1)",
+    2,
+    FLIP,
+    "(x y : 𝔹) ⊨ 0 ≤ p ≤ 1/2, { q : Iceberg(1), Z̄[0](q) = (−1)^x, Z̄[1](q) = (−1)^y } "
+    "↦ { ℙ[ Z̄[0](q) ≠ (−1)^(x ⊕ c[0]) ∨ Z̄[1](q) ≠ (−1)^(y ⊕ c[1]) ] ≤ 4·p }",
+)
+
+
 @pytest.fixture
 def no_lean(monkeypatch, tmp_path):
     """No Lean and no record of a theorem, but those of the codes, so that a program can be read."""
@@ -117,6 +157,34 @@ def test_a_mistake_has_its_place_in_the_whole_text():
     with pytest.raises(LanguageError) as error:
         theorem(inside)
     assert error.value.place == (line, wrong.splitlines()[line - 1].index("Greedy") + 5)
+
+
+@pytest.mark.parametrize(
+    "old, new, at",
+    [
+        ("Z̄(q) ≠", "Z̄(r) ≠", "r) ≠"),
+        ("Z̄(q) ≠", "Z(q) ≠", "Z(q) ≠"),
+        ("Z̄(q) ≠", "Z(q[3]) ≠", "q[3]) ≠"),
+        ("Z̄(q) ≠", "Z̄[1](q) ≠", "Z̄[1](q) ≠"),
+        ("(x ⊕ c)", "(y ⊕ c)", "y ⊕ c"),
+        ("3·p² − 2·p³", "p/(1 − p)", "p/(1 − p)"),
+        ("Flip(p) ∥", "Flip(2·p) ∥", "Flip(2·p) ∥"),
+        ("{ q : Rep3, Z̄(q)", "{ q : Five, Z̄(q)", "q : Five, Z̄(q)"),
+    ],
+)
+def test_a_mistake_that_is_found_later_has_its_place_in_the_whole_text(old, new, at):
+    """These are noticed when the theorem is worked out, and not when it is read."""
+    begin, own = THREE[: -len(last(THREE))], last(THREE)
+    assert own.count(old) == 1
+    wrong = begin + own.replace(old, new)
+    line = wrong.count("\n", 0, wrong.rindex(at)) + 1
+    column = wrong.splitlines()[line - 1].rindex(at) + 1
+    for indent in 0, 4:
+        text = "\n".join(" " * indent + x for x in wrong.splitlines())
+        with pytest.raises(LanguageError) as error:
+            theorem(text).proof.status
+        assert error.value.place == (line, column + indent)
+        assert str(error.value).startswith(f"line {line}, column {column + indent}: ")
 
 
 def test_parts_can_be_given_by_their_names():
@@ -272,11 +340,41 @@ def test_a_number_that_is_not_true_is_refuted(text, swaps, says):
     assert says in found.status
 
 
+def test_disjoint_checks_stand_in_one_line_as_in_the_circuit(no_lean):
+    proof = theorem(SURFACE).proof
+    lines = [x for part in proof.of.experiment.noisy.lines for x in part.lines if x.name == "MPP"]
+    assert [len(x.groups) for x in lines] == [2, 3, 1, 1, 1]
+    text = proof.lean.text
+    given = text[text.index("  given := [[],\n") : text.index("  asked := ")].splitlines()[1:]
+    assert [x.count(".measure ") for x in given] == [2, 3, 1, 1, 1]
+
+
+def test_what_a_decoder_asks_of_the_graph_is_named_if_it_is_not_true(no_lean):
+    """⟦4, 2, 2⟧ detects an error on one qubit, but the errors on its four qubits look the same."""
+    says = "Lookup promises nothing for the graph of these errors, because '∀ e < g.edges, "
+    assert theorem(DETECTS).proof.gap.startswith(says)
+
+
 def test_without_lean_and_without_a_record(no_lean, monkeypatch):
     monkeypatch.setattr(Library, "shipped", lambda *_: None)
     found = theorem(THREE)
     assert found.proof.status.startswith("✗ NOT PROVED: ")
     assert "by H-" not in found.proof.text
+
+
+def test_the_weights_that_a_decoder_reads_are_named(no_lean):
+    """The theorem is about one graph for all p, so it has to say which weights this graph has."""
+    other = changed(
+        THREE,
+        ("return w > g.detectors − w", "return w + g.weight[0] > (g.detectors − w) + g.weight[0]"),
+    )
+    says = "g.weight is for p = 1/100"
+    said = changed(THREE, ("-- whether qubit d", "-- without g.weight: whether qubit d"))
+    assert says not in theorem(said).review
+    assert says in theorem(other).proof.text and says in theorem(other).review
+    assert not any(
+        "g.weight" in x for t in (THREE, FIVE) for x in (theorem(t).proof.text, theorem(t).review)
+    )
 
 
 @pytest.mark.parametrize("text", [THREE, FIVE])
@@ -301,6 +399,18 @@ def test_sentences_have_no_keywords(text, no_lean):
 
 
 # Lean
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_accepts_disjoint_checks_and_no_smaller_number(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    found = theorem(REP4).proof
+    assert found.status.startswith("✓ proved for every x and every p with 0 ≤ p ≤ 1/2")
+    (ends,) = (x for x in found.lean.text.splitlines() if x.startswith("  ends := "))
+    assert ends.count(".num 6 0") == 1
+    smaller = found.lean.text.replace(ends, ends.replace(".num 6 0", ".num 2 0"))
+    answer = RULES.ask(smaller, found.theorems)
+    assert answer.ran and not answer.good
 
 
 @pytest.mark.skipif(LEAN is None, reason="Lean is not here")

@@ -69,5 +69,5 @@ function strips(list, scale, label) {
 
 const by = (authors) => { const all = authors.split(", "); return all.length > 3 ? `${all[0]} et al.` : authors; };
 /* What the words mean, for the question marks of the pages */
-const MEANING = "CONFIRMED: both numbers agree within their errors. REFUTED: they differ by more than both errors explain. OPEN: no contradiction, but one of the errors is too large for a word.";
+const MEANING = "These words come from measurements, and none of them is a proof. CONFIRMED: both numbers agree within their errors. REFUTED: they differ by more than both errors explain. OPEN: no contradiction, but one of the errors is too large for a word.";
 const strokes = (words) => words.map((w) => [w === "REFUTED" ? sign(w) : s("line", { x1: 7, x2: 7, y1: 1, y2: 13, stroke: INK[w], "stroke-width": 2 }), w]);

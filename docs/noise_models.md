@@ -115,8 +115,8 @@ below.
 | other measurement | flip, before the measurement | p |
 | qubit without an operation in a time step | depolarizing | p |
 
-Stim cannot correlate a Pauli error with a wrong result. The noisy circuit therefore has one more qubit,
-the first unused index, which carries the wrong results. Apply the model to the complete circuit, not to
+Stim cannot correlate a Pauli error with a flipped result. The noisy circuit therefore has one more qubit,
+the first unused index, which carries the flips of the results. Apply the model to the complete circuit, not to
 pieces of it. The version of arXiv:2202.11845 is `EM3NoiseModel(p, p_reset=p/2, p_meas=p/2)`.
 
 ### SID, uniform depolarizing noise
@@ -279,7 +279,7 @@ rate = 0.001 * np.exp(0.5 * rng.normal(size=(144, 144)))  # your measured rates
 
 noisy = stim.Circuit()
 for operation in bicycle_code("[[72,12,6]]").memory(rounds=6).flattened():
-    if operation.name in ("M", "MX"):  # a wrong result
+    if operation.name in ("M", "MX"):  # a flipped result
         noisy.append("X_ERROR" if operation.name == "M" else "Z_ERROR", operation.targets_copy(), 0.002)
     noisy.append(operation)
     if operation.name == "CX":

@@ -17,7 +17,6 @@ Subpackages
    scalerqec.Stratified
    scalerqec.Symbolic
    scalerqec.certify
-   scalerqec.certify.walks
    scalerqec.claims
    scalerqec.feedback
    scalerqec.notebook

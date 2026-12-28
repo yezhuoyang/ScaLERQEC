@@ -1,11 +1,11 @@
-import LogicalQ.Twins
+import LogicalQ.Weights
 import DecoderProof.Promises
 /-!
 # A logic for probabilities at the end of an experiment
 
 An experiment is a program with noise: `noise ; c ← D(s)`.  Every source of errors has at most one of its errors, `T` are those that happen, `s = ∂T` is their
 syndrome, and the decoder `D`, a program in DecoderIR, answers `c`.  The judgement `Derives W D C words B ⋈ q` says how likely the event `B` about `T` and
-`c` is.  For example, `c ≠ L(T)`: the answer is not what the errors flip.  `Event.lean` says which events about a quantum state these are.
+`c` is.  For example, `c ≠ L(T)`: the answer is not what the errors flip.  `Experiment.lean` says which events about a quantum state these are.
 
 | rule | says |
 | --- | --- |

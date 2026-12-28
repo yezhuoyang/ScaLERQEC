@@ -22,6 +22,7 @@ import stim
 
 from ..auto import Answer
 from ..language.expressions import Binary, Expression, Unary
+from ..language.shown import listed
 from ..logicalq._algebra import Word, bits
 from ..rare.estimate import binomial_interval
 from .assertion import comparisons
@@ -39,9 +40,9 @@ CHANCE = 1e-6
 
 @dataclass(eq=False)
 class Measured(Answer):
-    """How often the event of a theorem happens in shots, beside what the theorem says.
+    """How often the event of a theorem happens in shots: a cross-check, and no part of the proof.
 
-    `print` shows both. `ler`, `low` and `high` are the measured probability with its 95 % interval, `shots` is their number.
+    `print` shows what the theorem says, and then what was measured. `ler`, `low` and `high` are the measured probability with its 95 % interval, `shots` is their number.
 
     Attributes:
         event: The event with the values, as in ``ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] for p = 0.1 and x = 1``.
@@ -63,9 +64,9 @@ class Measured(Answer):
         proved = "proved" if self.status[:1] in "✓○" else "claimed"
         lines = [
             self.event,
-            f"  measured  {text(self.ler)}, 95 % interval {text(self.low)} to {text(self.high)}, {self.shots:,} shots",
-            f"  {proved:8}  {self._ends}",
+            f"  {proved}: {self._ends}",
             *(f"  {self.status}" for _ in range(proved == "claimed")),
+            f"  cross-check by measurement: {text(self.ler)}, 95 % interval {text(self.low)} to {text(self.high)}, {self.shots:,} shots",
             *(f"  warning: {w}" for w in self.warnings),
         ]
         return "\n".join(lines)
@@ -91,15 +92,6 @@ class Measured(Answer):
         )
 
 
-def signed(line: Compared, values: int, qubits: int) -> stim.PauliString:
-    """An operator with its value: the state has the value +1 of this."""
-    made = stim.PauliString(qubits)
-    for q in bits(line.word.qubits):
-        made[q] = line.word.letter(q)
-    odd = (line.sum & values).bit_count() % 2 == 1
-    return -made if odd != line.sign else made
-
-
 def shots_of(of: Theorem, p: Fraction, values: int) -> tuple[stim.Circuit, list[Compared]]:
     """What is run: a state of the theorem, the program with the noise, and last the operators in the event, one result for each.
 
@@ -112,12 +104,10 @@ def shots_of(of: Theorem, p: Fraction, values: int) -> tuple[stim.Circuit, list[
         The circuit, and the comparisons in the event.
     """
     e = of.experiment
-    qubits = e.qubits + len(e.apart)
-    state = stim.Tableau.from_stabilizers(
-        [signed(line, values, qubits) for line in e.lines],
-        allow_redundant=True,
-        allow_underconstrained=True,
-    )
+    if (state := e.state(values)) is None:
+        raise ValueError(
+            f"no state has these values at the beginning: {listed(map(str, of.tree.known))}"
+        )
     program = of.noise(float(p)).apply(e.circuit, unproved=True)
     if program.num_measurements != e.size:
         raise ValueError(f"{of.noise.title} adds results to the program")
@@ -227,6 +217,10 @@ def measured(
     ):
         warnings.append(
             f"these two differ. If the theorem holds, less than one run in {1 / CHANCE:,.0f} is so far away"
+        )
+    if e.depends and (rest := [name for name in e.bits if name not in values]):
+        warnings.append(
+            f"the probability depends on {listed(e.bits)}, and this is only for {listed(f'{name} = 0' for name in rest)}"
         )
     if silent:
         warnings.append(

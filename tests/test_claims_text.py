@@ -105,7 +105,7 @@ MEMORY = "memory(surface_code(d), d)  |  SI1000(p)  |  pymatching"
 )
 def test_the_text_gives_the_tree_and_the_tree_the_text(text, printed):
     if printed is None:
-        with pytest.raises(LanguageError, match="and the upper limit"):
+        with pytest.raises(LanguageError, match="and the largest number that is claimed"):
             Reader(text).test()
         return
     tree = Reader(text).test()
@@ -403,10 +403,10 @@ def test_a_family():
     outcomes = family.outcomes
     assert [x.word for x in outcomes] == [CONFIRMED, REFUTED, OPEN, OPEN, REFUTED]
     assert (
-        outcomes[0].why.startswith("for d = 3, p = 1/100: = ")
-        and "; for d = 5, p = 1/100: = " in outcomes[0].why
+        outcomes[0].why.startswith("for d = 3, p = 1/100: computed = ")
+        and "; for d = 5, p = 1/100: computed = " in outcomes[0].why
     )
-    assert outcomes[1].why == f"for d = 3, p = 1/100: = {1000 * exact(3, 0.01):.2f}·10⁻³"
+    assert outcomes[1].why == f"for d = 3, p = 1/100: computed = {1000 * exact(3, 0.01):.2f}·10⁻³"
     assert outcomes[2].why == outcomes[3].why == "only a proof can say it for all these numbers"
     assert family.answer is None and family.found == {}
     review = str(family.review)
@@ -507,6 +507,7 @@ def test_the_places_are_right_on_average(d, goal, start, precise):
         ("p/10", 0.001, lambda p: 3000 * p**3 / (1 + 20 * p) ** 2),
         ("1/1000", 0.05, lambda p: 1e7 * p**5 / (1 + 50 * p) ** 2),  # steep
         ("2*p", 0.02, lambda p: 70 * p**2 / (1 + 10 * p) ** 1.3),  # flat
+        ("2*p", 0.02, lambda p: 74 * p**2 / (1 + 4.5 * p) ** 3),  # parallel a little further on
         ("3/10", 0.05, lambda p: (1 - np.exp(-6 * p)) / 2),  # bent
     ],
 )
@@ -527,7 +528,7 @@ def test_a_thousand_searches(goal, start, rate, asked, monkeypatch):
     monkeypatch.setattr(Test, "experiment", lambda *_: SimpleNamespace(close=lambda: None))
     test = Test("T (p : Real)", lambda p: p, claims=f"P[fail] = {goal} at p = {start} +- 1%")
     goal = eval(f"lambda p: {goal}")
-    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4)
+    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4 if rate(0.4) > goal(0.4) else 0.1)
     off = []
     for _ in range(1000):
         found = test._crossing(test.claims[0], **{"seconds": None, "seed": 0, "workers": 1} | asked)
@@ -582,7 +583,7 @@ def test_no_such_place():
 
 
 def test_a_search_without_failures(monkeypatch):
-    """A run without a failure gives only an upper limit. If the rate that is wanted is above it, the search goes on from
+    """A run without a failure only says what the rate is probably below. If the rate that is wanted is above it, the search goes on from
     there, and else the next run gets more time.
     """
     runs, rate = [], Test._rate

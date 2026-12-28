@@ -15,8 +15,6 @@ exact law of the circuit: a draw tells the outcome of every noisy operation, `C.
 * `Circuit.window`: any list of joint outcomes of any operations `Γ` is a window.  Its floor is
   `Σ_σ min (W₀ σ) (W₁ σ)`, where `W₀ σ` is the probability of the listed outcomes that flip the detectors `σ` and no
   observable, and `W₁ σ` that of the listed outcomes that flip the detectors `σ` and the first observable.
-
-The checked floors of `SoundLines` are an instance with a faster check.
 -/
 namespace LerProof
 open DecoderProof

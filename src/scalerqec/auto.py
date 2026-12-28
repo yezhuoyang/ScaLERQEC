@@ -1003,8 +1003,7 @@ class _Decision:
     def failures(self, scale: float, rel_err: float | None) -> int | None:
         """So many must be seen for this relative error.
 
-        If nearly every shot fails, a few of them are enough, but then the lower limit has to be
-        high.
+        If nearly every shot fails, a few of them are enough, but then `low` has to be near 1.
         """
         if rel_err is None:
             return None
@@ -1332,21 +1331,21 @@ class _Decision:
             np.inf if self.limit == np.inf else self.left
         ):
             raise self.late.get(method) or ValueError(asked.refusal)
-        limits = [counted] if counted.ler == 0 else []  # results that are only upper limits
+        vague = [counted] if counted.ler == 0 else []  # results that only say "probably below"
         while True:
             name = self.best() if method == "auto" else method
             result = self.attempt(name, asked=method != "auto")
             if result is None:  # it refused, and now the plan knows it
                 continue
-            if method != "auto" or not _only_a_limit(result):
+            if method != "auto" or not _only_below(result):
                 break
-            limits.append(result)
+            vague.append(result)
             self.plan[name] = Candidate(
                 name,
-                refusal=f"it found {'no failure' if result.ler == 0 else 'only an upper limit'} in {_duration(result.seconds)}",
+                refusal=f"it found {'no failure' if result.ler == 0 else 'too few failures'} in {_duration(result.seconds)}",
             )
             if name == "monte_carlo" or self.left < 0.1 * self.seconds:
-                result = min(limits, key=lambda r: r.high)
+                result = min(vague, key=lambda r: r.high)
                 name = result.method
                 break
         self.pilots[name] = result
@@ -1360,10 +1359,10 @@ class _Decision:
                 "The main run found less than this pilot of "
                 f"{_duration(self.pilots[best[0]].seconds)}."
             )
-        elif method == "auto" and _only_a_limit(result):
+        elif method == "auto" and _only_below(result):
             reason = (
-                "No method that was tried found the logical error rate, and this one gives the "
-                "lowest upper limit."
+                "No method that was tried found the logical error rate, and this one has the "
+                "smallest `high`."
             )
         else:
             reason = self.why(name)
@@ -1485,7 +1484,7 @@ class _Decision:
         if best.rel_err == np.inf and self.bold and 0 < self.short < BOLD * self.left:
             self.bold, self.plan["ladder"] = False, Candidate("ladder")
             return "ladder"
-        if best.rel_err == np.inf:  # then the lowest upper limit is all there will be
+        if best.rel_err == np.inf:  # then the smallest `high` is all there will be
             return min(
                 (name for name in self.pilots if name in self.plan and not self.plan[name].refusal),
                 key=lambda name: self.pilots[name].high,
@@ -1913,8 +1912,8 @@ def _error(e: Estimate, share: float = 1.0, exact: int = 0) -> float:
 
 
 def _explained(e: Estimate) -> bool:
-    """Whether the method has said itself why the upper limit is so high at this scale, and how
-    precise the value is without that.
+    """Whether the method has said itself why `high` is so large at this scale, and how precise the
+    value is without that.
     """
     return e.rel_err < ROUGH and any(
         " not met may decide " in w and f"{e.scale:g}" in w.split(":")[0].split()
@@ -1922,7 +1921,8 @@ def _explained(e: Estimate) -> bool:
     )
 
 
-def _only_a_limit(e: Estimate) -> bool:
+def _only_below(e: Estimate) -> bool:
+    """Whether the interval is so wide that it only says what the rate is probably below."""
     return e.high > 1000 * e.low and not _explained(e)
 
 
@@ -1938,11 +1938,10 @@ def _vague(e: Estimate) -> tuple[AtScale, ...]:
     if e.ler == 0 or e.high < 10 * e.low or _explained(e):
         return ()
     where = "" if e.scale == 1 else f"at {e.scale:g} times the noise "
-    if _only_a_limit(e):
+    if _only_below(e):
         return (
             AtScale(
-                f"{where}only the upper limit means "
-                f"something{_given(e) and ', and only' + _given(e)}"
+                f"{where}all that is known is that the rate is probably below `high`{_given(e)}"
             ),
         )
     return (

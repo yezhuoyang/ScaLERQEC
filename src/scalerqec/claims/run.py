@@ -386,7 +386,7 @@ class Test(Shown):
         wanted, where = claim.crosses, claim.at
 
         def ratio(x: float, part: float, **more: Any) -> tuple[float, float]:
-            """The logarithm of the ratio, and its standard error. Without a failure, it is an upper limit, and the error is
+            """The logarithm of the ratio, and its standard error. Without a failure, it is that of `high`, and the error is
             infinite.
             """
             here = {where: numeral(float(np.exp(x)))}
@@ -435,14 +435,18 @@ class Test(Shown):
                 f"no {where} with {claim.of} = {wanted} was found near {claim.value}: at {where} = {np.exp(at):.3g} "
                 f"their ratio is {np.exp(now):.3g}"
             )
-        part = 0.6
-        for _ in range(3):  # until the crossing is well inside the two places
+        part, back = 0.6, False
+        for left in (2, 1, 0):  # until the crossing is well inside the two places
             part -= 0.1
-            (below, low), (middle, _), (above, high) = (
+            (below, low), (middle, near), (above, high) = (
                 ratio(x + side, 0.1, check=False) for side in (-SIDE, 0.0, SIDE)
             )
             slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
             if not slope > 3 * unsure + 1e-6:
+                if left and not back and abs(middle) > 3 * near + 1e-6:
+                    # the quick rates led too far, to where both grow alike, but the side of the crossing is known
+                    back, x = True, float(min(x - np.copysign(2 * SIDE, middle), -1e-9))
+                    continue
                 raise ValueError(
                     f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
                 )
@@ -617,7 +621,19 @@ class Test(Shown):
         if FAIL in self.found and not claimed:
             more.append(f"{FAIL} {number(self.found[FAIL])}")
         asked = claimed or FAIL in self.found or any(FAIL in str(x) for x in self.claims)
-        return more + self._event * asked
+        return more + self._event * asked + self._input
+
+    @property
+    def _input(self) -> list[str]:
+        """The bits that go into the program. A theorem speaks about all their values, and about the noise of the gates that
+        set them. A measurement does not.
+        """
+        built, program = self._whole._built, self.tree.program
+        name = str(program.head if isinstance(program, Apply) else program)
+        given = self.names.get(GIVEN if isinstance(program, Block) else name)
+        trial = _trial(built.asked["source"] if built else given, {})
+        some = ", ".join(f"{x} = 0" for x in trial.zeros) if trial else ""
+        return [f"input: {some}, set without noise"] if some else []
 
     @property
     def _event(self) -> list[str]:

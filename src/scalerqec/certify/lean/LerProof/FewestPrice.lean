@@ -274,7 +274,7 @@ theorem found_le (h : R.Costs N K q T J G X Y) (hN : N.Ok) (fit : R.Fit N K u κ
 /-! ## The bound -/
 
 /-- The potential at the near side bounds the price of all sets that the search finds from there. -/
-private theorem start_le (h : R.Costs N K q T J G X Y) (hN : N.Ok) (fit : R.Fit N K u κ off) {b : Nat}
+theorem start_le (h : R.Costs N K q T J G X Y) (hN : N.Ok) (fit : R.Fit N K u κ off) {b : Nat}
     (hb : off N.near ≤ u * b) (hb' : b ≤ R.top N.near) (n : Nat) :
     rsum (R.found N K n (.free N.near 0 b)) (wgt q) ≤ X N.near 0 b := by
   refine h.found_le hN fit n (.free N.near 0 b) ⟨Nat.le_refl _, h.J_pos _ (Nat.le_refl _), ?_, hb'⟩

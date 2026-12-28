@@ -99,6 +99,18 @@ def test_a_later_cell_may_miss_only_what_is_late():
         in_time("raise ValueError('wrong')", "five", names, late)
 
 
+def to_12_digits(text: str) -> str:
+    """Stim 1.15 prints 0.1, and 1.16 prints the same number as 0.1000000000000000056."""
+    return re.sub(r"\b\d+\.\d{13,}(e-?\d+)?\b", lambda found: f"{float(found[0]):.12g}", text)
+
+
+def test_only_digits_beyond_the_twelfth_may_differ():
+    assert to_12_digits("error(0.1000000000000000056) D0 D1") == "error(0.1) D0 D1"
+    assert to_12_digits("0.3333333333333333") == to_12_digits("0.33333333333333331")
+    assert to_12_digits("0.1000000001000000") != "0.1"
+    assert to_12_digits("0.1 and 0.10") == "0.1 and 0.10"
+
+
 @pytest.mark.examples
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=name)
 def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
@@ -141,9 +153,10 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
                     in_time(small(source), path.name, names, late)
                 if text is not None and not depends_on_chance(source, by_chance):
                     now = printed.getvalue()
-                    old += [f"{source}\nprints\n{now}\nand not\n{text}"] if now != text else []
+                    same = to_12_digits(now) == to_12_digits(text)
+                    old += [] if same else [f"{source}\nprints\n{now}\nand not\n{text}"]
                 plt.close("all")
-    except URLError as error:  # one notebook reads circuits that the authors have published
+    except (URLError, TimeoutError) as error:  # one notebook reads circuits of the authors
         pytest.skip(f"needs the network: {error}")
     finally:
         plt.close("all")

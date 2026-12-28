@@ -310,17 +310,17 @@ def together : String := match e.errors with
 end Experiment
 
 /-- An operator without its signs.  `none`: it is only a sign. -/
-def Term.bare : Term → Option Term
+def Term.unsigned : Term → Option Term
   | .one | .sign _ => none
-  | .neg t => t.bare
-  | .mul s t => match s.bare, t.bare with
+  | .neg t => t.unsigned
+  | .mul s t => match s.unsigned, t.unsigned with
     | some a, some b => some (.mul a b)
     | some a, none | none, some a => some a
     | none, none => none
   | t => some t
 /-- What `T` has to change, so that the bit of `L(T)` for this comparison is 1. -/
 def Event.changes (ports : List (Port n)) : Event → List String
-  | .same A B | .differ A B => [s!"the sign of {((Term.mul A B).bare.map fun t => (t.text ports).text).getD "1"}"]
+  | .same A B | .differ A B => [s!"the sign of {((Term.mul A B).unsigned.map fun t => (t.text ports).text).getD "1"}"]
   | .equal a b | .unequal a b => [s!"whether {((Bit.eq a b).text ports).text}"]
   | .not φ => φ.changes ports
   | .and φ χ | .or φ χ => φ.changes ports ++ χ.changes ports

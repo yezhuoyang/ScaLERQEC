@@ -65,7 +65,7 @@ A test fails if a program is not the one that Lean has checked.
 ## The page of a paper
 
 `claims.py` shows a paper as [claims](../docs/claims.md). Every published number is one, with its source and its error, and gets one of the
-words CONFIRMED, REFUTED and OPEN. Every study has such a page without more work: its numbers and the results of `run.py` become
+words CONFIRMED, REFUTED and OPEN. They say what a measurement found, and none of them is a proof. Every study has such a page without more work: its numbers and the results of `run.py` become
 claims by themselves.
 
     python reproductions/claims.py 2204.13834                    # as a text

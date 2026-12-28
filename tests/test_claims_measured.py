@@ -55,15 +55,17 @@ def test_shots_agree_with_the_sum_over_all_cases(text, values):
     assert high - low < 0.12 * high
 
 
-def test_it_shows_the_event_and_both_numbers():
+def test_it_shows_what_is_proved_and_then_the_cross_check():
+    """A measured rate has a line of its own, with its name: it is never one of the ends of a theorem."""
     found = logical_error_rate(theorem(THREE), p=0.1, x=1)
     assert isinstance(found, Measured)
     head, first, second = str(found).splitlines()
     assert head == f"{EVENT} for p = 0.1 and x = 1"
+    assert first == "  proved: 0.028 = 3·p² − 2·p³"
     assert re.fullmatch(
-        r"  measured  0\.0\d+, 95 % interval 0\.0\d+ to 0\.0\d+, [\d,]+ shots", first
+        r"  cross-check by measurement: 0\.0\d+, 95 % interval 0\.0\d+ to 0\.0\d+, [\d,]+ shots",
+        second,
     )
-    assert second == "  proved    0.028 = 3·p² − 2·p³"
     assert not WORDS.search(str(found))
 
 
@@ -78,14 +80,67 @@ def test_two_ends():
         ("≥", pytest.approx(0.0729), "10·p²·(1 − p)³"),
         ("≤", pytest.approx(0.1), "10·p²"),
     )
-    assert "  proved    from 0.0729 = 10·p²·(1 − p)³ to 0.1 = 10·p²" in str(found)
+    assert "  proved: from 0.0729 = 10·p²·(1 − p)³ to 0.1 = 10·p²" in str(found)
 
 
 def test_a_theorem_that_does_not_hold():
     found = logical_error_rate(theorem(changed(THREE, (RATE, "] = 3·p²"))), p=0.1, rel_err=0.005)
     text = str(found)
-    assert "  claimed   0.03 = 3·p²\n  ✗ REFUTED: for p = 1/100" in text
+    assert "  claimed: 0.03 = 3·p²\n  ✗ REFUTED: for p = 1/100" in text
     assert "warning: these two differ" in text
+
+
+Z_ONLY = ("{X : p}", "{Z : p}")
+"""Noise that the two checks of the three-qubit code do not see, and that does not change Z̄."""
+
+
+def with_decoder(answer, promises="total"):
+    """The first theorem with another decoder: it reads each bit that it gets, and gives this answer."""
+    begin, end = THREE.index("decoder Majority"), THREE.index("theorem Rep3Memory")
+    text = f"""\
+decoder Other (g : Graph, s : Syndrome) ⊨ {promises} ≔ {{
+  x ← 0 ;
+  for d < g.detectors {{ x ← x ⊕ s[d] }} ;
+  return {answer}
+}}
+
+"""
+    return THREE[:begin] + text + THREE[end:].replace("Majority", "Other")
+
+
+@pytest.mark.parametrize(
+    ("text", "rate"),
+    [(THREE, 0), (with_decoder("x"), 0), (with_decoder("1 ⊕ x"), 1)],
+)
+def test_noise_that_flips_nothing(text, rate):
+    """The decoder is asked, and its answer counts: with the answer 1 the event happens in every shot."""
+    of = theorem(changed(text, Z_ONLY))
+    graph = of.built.graph
+    assert (graph.detectors, graph.observables, graph.edges) == (2, 1, [])
+    assert of.cases.rate == (rate,)
+    assert of.against.startswith(f"for p = 1/100, {EVENT} is {rate}, and not ")
+    for x in (0, 1):
+        found = logical_error_rate(of, p=0.1, x=x, seconds=0.1)
+        assert found.ler == rate and found.low <= rate <= found.high
+        assert f"✗ REFUTED: for p = 1/100, {EVENT} is {rate}, and not " in str(found)
+        assert f"  cross-check by measurement: {rate}, 95 % interval" in str(found)
+
+
+def test_a_claim_that_holds_is_not_refuted_by_noise_that_flips_nothing():
+    """The answer 1 was once read as 0, because no error flips the operator in the event."""
+    of = theorem(changed(with_decoder("1 ⊕ x"), Z_ONLY, (RATE, "] = 1")))
+    assert not of.against
+    assert of.proof.status.text.startswith("✗ NOT PROVED: nothing is proved about the errors")
+
+
+def test_a_decoder_that_cannot_run_on_the_graph():
+    """It promises too few steps for a graph without edges. This is one line, and no exception."""
+    of = theorem(changed(with_decoder("x", "total, steps ≤ 100·g.edges"), Z_ONLY))
+    says = "no decoder for the graph of these errors: Other promises at most 0 steps for this graph"
+    assert of.proof.status.text.startswith(f"✗ NOT PROVED: {says}")
+    assert str(of.table).startswith(f"There is no table: {says}")
+    with pytest.raises(ValueError, match=f"^{says}"):
+        logical_error_rate(of, p=0.1)
 
 
 def test_the_shots_do_not_use_the_errors_of_the_proof(monkeypatch):

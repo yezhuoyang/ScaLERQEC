@@ -12,7 +12,7 @@ VIEWS.papers = (DATA, root) => {
 
   const header = () => [heading(DATA.title, "papers.json", () => draw(), `ScaLERQEC ${DATA.version}`),
     h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: "Curves and tables that agree" }), h("div", { class: "big", text: `${good} of ${compared}` }), h("div", { class: "soft", text: `from ${plural(all.length + DATA.further.papers, "paper")}` })),
-      h("div", {}, h("div", { class: "headline" }, `Half of the curves here are within ${number(100 * middle(wholes.map((x) => Math.abs(x.y - 1))), 2)} % of the paper`, missing ? why("Only counted", DATA.why) : null), h("div", { class: "soft" }, `${total.toLocaleString("en")} numbers, each alone: ${WORDS.filter(word).map((w) => `${word(w).toLocaleString("en")} ${w}`).join(", ")}`, why("The words", MEANING)))),
+      h("div", {}, h("div", { class: "headline" }, `Half of the curves here are within ${number(100 * middle(wholes.map((x) => Math.abs(x.y - 1))), 2)} % of the paper`, missing ? why("Only counted", DATA.why) : null), h("div", { class: "soft" }, `${total.toLocaleString("en")} numbers, each measured alone: ${WORDS.filter(word).map((w) => `${word(w).toLocaleString("en")} ${w}`).join(", ")}`, why("The words", MEANING)))),
     DATA.alerts.length ? h("ul", { class: "alerts" }, DATA.alerts.map((text) => h("li", { text }))) : null];
 
   const together = () => h("div", { class: "card" }, named("Ours / published", "One stroke for each curve and each table: the average of its numbers, divided by the published ones."),
@@ -28,7 +28,7 @@ VIEWS.papers = (DATA, root) => {
   });
   const verdict = (p) => { const n = p.averages.length, agree = p.averages.filter((v) => v.word === "CONFIRMED").length;
     return h("div", {}, h("div", { style: "font-weight:600" }, icon(agree === n ? "CONFIRMED" : p.averages.some((v) => v.word === "REFUTED") ? "REFUTED" : "OPEN"), `${agree} of ${n} agree${n === 1 && agree ? "s" : ""}`),
-      h("div", { class: "facts", style: "margin:2px 0 0 20px;font-size:12px" }, `${plural(p.total, "number")}: `, WORDS.filter((w) => p.words[w]).map((w) => `${p.words[w]}\u00a0${w}`).join(", "))); };
+      h("div", { class: "facts", style: "margin:2px 0 0 20px;font-size:12px" }, `${plural(p.total, "number")}, measured: `, WORDS.filter((w) => p.words[w]).map((w) => `${p.words[w]}\u00a0${w}`).join(", "))); };
   const line = (p) => h("a", { href: `${p.page}#all`, class: "paper" }, h("div", { class: "drawn" }, p.picture ? small(p.picture) : null), h("div", {}, h("div", { style: "font-weight:600", text: p.title }), h("div", { class: "facts", text: `${by(p.authors)}, ${p.journal}` }),
       h("div", { class: "chips", style: "margin-top:5px" }, h("span", { class: "chip", text: p.paper }), p.others ? h("span", { class: "chip", title: "Curves and tables of this paper that do not agree so far", text: `not here: ${p.others}` }) : null, p.looked ? h("span", { class: "chip", title: "Something was chosen after a look at the numbers of this paper", text: "choice after a look" }) : null,
         p.assumed ? h("span", { class: "chip", title: "The paper does not say what its errors are", text: "errors assumed" }) : null, p.specified ? h("span", { class: "chip", title: DATA.written.program, text: "specified" }) : null)), ratios(p), verdict(p));

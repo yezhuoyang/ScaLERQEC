@@ -147,14 +147,14 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 **The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
 
 <!-- rates: SD6 short -->
-| d | L | *sampled* | U | U / L |
-| --- | --- | --- | --- | --- |
-| 3 | 1.029e-3 | *1.18e-3* | 1.306e-3 | 1.27 |
-| 5 | 1.430e-4 | *1.89e-4* | 2.396e-4 | 1.68 |
-| 7 | 1.556e-5 | *2.46e-5* | 3.599e-5 | 2.31 |
+| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
+| --- | --- | --- | --- |
+| 3 | 1.029e-3 | 1.306e-3 | 1.27 |
+| 5 | 1.430e-4 | 2.396e-4 | 1.68 |
+| 7 | 1.556e-5 | 3.599e-5 | 2.31 |
 <!-- end -->
 
-One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
+One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
 
 | You write | It can promise | In the library |
 |---|---|---|
@@ -215,10 +215,10 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ The sums for post-selection | They give the share of the kept shots and their logical error rate as quantum mechanics predicts them. |
 | ✅ Logical error rates | For [these cases](docs/certify.md): a theorem about the code, the circuit, the noise and the decoder together. |
 | ✅ Codes, logical operations, noise models | What you write after `⊨` holds for the program that runs. The status says whether Lean has checked it, and for which sizes. |
-| ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. `decoders.matching()` always finds a lightest correction. |
+| ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. Each answer of `decoders.matching()` is a lightest correction. |
 
 **Tested, not proved:** PyMatching and all other decoders from outside; the logical error rates of all other circuits; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
-T gates. For these there are more than 5,000 tests and 1,825 published results. [All theorems, and what each of them assumes](verified/README.md)
+T gates. For these there are more than 12,000 tests and 1,825 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
 
@@ -240,6 +240,7 @@ print(logical_error_rate(circuit, noise=SI1000NoiseModel(1e-4)))
 
 ```text
 LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 2e+10 shots for this accuracy, 29 minutes here; min_weight took 0.9 s.
   check: Monte Carlo gives 2.07e-07 [2.5e-08, 7.5e-07] and min_weight 5.27e-07 (z = 1.4)
   check: the ladder gives 5.51e-07 [4.5e-07, 6.9e-07] and min_weight 5.27e-07 (z = -0.4)
@@ -431,7 +432,7 @@ Do not take our word for it:
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
 * **Published results come out again.** [1,825 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
-* **The tests are independent.** More than 5,000 of them compare with exact sums, closed forms, Stim and Clifft, and cover 98 % of the lines, on three systems.
+* **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 12,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
 
 If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC/issues/new/choose). Wrong numbers come first.

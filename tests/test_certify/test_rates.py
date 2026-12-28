@@ -3,20 +3,27 @@
 import importlib.util
 import json
 import re
+import sys
 from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pymatching
 import pytest
 import stim
 
-from scalerqec import decoders
-from scalerqec.certify import Contradiction, certificate, lean, rates
-from scalerqec.certify.chain import find_strip
-from scalerqec.certify.decoders import compile_decoder
-from scalerqec.certify.model import matching_graph, read_circuit
+import scalerqec
+from scalerqec import certify, decoders
+from scalerqec.certified import CertifiedMatching
+from scalerqec.certify import Contradiction, Unsupported
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _rates as rates
+from scalerqec.certify.__main__ import main
+from scalerqec.certify._model import read_circuit
+
+from .circuits import strip_of
 
 
 def surface(d=3, p=1e-3):
@@ -37,20 +44,37 @@ def no_lean(monkeypatch):
     monkeypatch.setattr(lean, "library", lambda *a: pytest.fail("Lean was asked"))
 
 
+NAMES = {
+    "circuit": "one block q",
+    "input": "|0̄⟩",
+    "noise": "N(1/1000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks",
+}
+MORE = dict(about=NAMES, imports=["LerProof.Spec"], day="2000-01-01")
+
+
+def found(sign, value):
+    """What nobody has proved, for this test only."""
+    steps = (
+        lean.Step("program", "T ← noise ; s := ∂T"),
+        lean.Step("H-weaken", f"ℙ[c ≠ L(T)] {sign} {value}", "the table"),
+    )
+    return lean.Proved(Fraction(value), steps, 1.0)
+
+
 @pytest.fixture
 def records(monkeypatch, tmp_path):
     """Records of ends that nobody has proved, for this test only."""
     file = tmp_path / "records.json"
     monkeypatch.setattr(rates, "RECORDS", file)
-    more = dict(imports=["LerProof.Spec"], seconds=1.0, day="2000-01-01", file=file)
-    for sign, value, decoders_ in (
-        ("≤", "8/10000", "lightest"),
+    for sign, value, class_ in (
         ("≥", "4/10000", "every"),
         ("≥", "6/10000", "one basis"),
         ("≤", "8/10000", "matching"),
         ("≤", "8/10000", "matching on one basis"),
     ):
-        rates.record(surface(), "d3", sign, Fraction(value), decoders_, theorem="t", **more)
+        rates.record(surface(), "d3", sign, class_, found(sign, value), file=file, **MORE)
     yield file
     rates._records.cache_clear()
 
@@ -62,8 +86,7 @@ def test_a_record_is_for_one_circuit(records):
     # `matching` may refuse to answer: the upper end is about shots with an answer
     assert f"ℙ[c ≠ ⊥ ∧ {r.differs}] ≤ 8.000e-4" in str(r)
     assert f"ℙ[c = ⊥ ∨ {r.differs}] ≥ 4.000e-4" in str(r)
-    assert {e.event for e in r.ends if e.decoders == "lightest"} == {r.differs}
-    # the larger lower end needs that `matching` reads one basis, which is not proved
+    # the larger lower end is only for decoders that get one basis
     assert r.lower.value == Fraction(4, 10000) and r.lower.decoders == "every"
     assert {e.decoders for e in r.ends} == {*rates.CLASSES}
     other = rates.error_rate(surface(p=1.01e-3))
@@ -71,6 +94,80 @@ def test_a_record_is_for_one_circuit(records):
     # the same circuit in other words
     text = str(surface().flattened())
     assert rates.error_rate(text).upper == r.upper
+
+
+def with_change(circuit, change):
+    """The flattened circuit after ``change(name, targets)`` for each instruction: the new targets, and
+    what stands after it."""
+    out = stim.Circuit()
+    for ins in circuit.flattened():
+        name, targets, more = change(ins.name, ins.targets_copy())
+        out.append(name, targets, ins.gate_args_copy())
+        out += stim.Circuit(more)
+    return out
+
+
+def one_prepared(name, targets):
+    first = name == "R" and targets[0].value == 1 and len(targets) > 1
+    return name, targets, "X 1 8 15" if first else ""
+
+
+def one_result_inverted(name, targets):
+    if name == "M":
+        targets = [stim.target_inv(t.value) if t.value == 1 else t for t in targets]
+    return name, targets, ""
+
+
+@pytest.mark.parametrize(
+    ("change", "value"), [(one_prepared, 1), (one_result_inverted, 1), ("S_DAG", 0)]
+)
+def test_the_names_are_for_one_circuit(records, change, value):
+    """These errors move as in the recorded circuit, but it is another one."""
+    circuit = surface()
+    if change == "S_DAG":  # the record is for the circuit with S
+        data = "1 3 5 8 10 12 15 17 19"
+        circuit = with_change(circuit, lambda n, t: (n, t, f"S {data}" if n == "R" else ""))
+        for sign, value_, class_ in (("≤", "8/10000", "matching"), ("≥", "4/10000", "every")):
+            found_ = found(sign, value_)
+            rates.record(circuit, "S", sign, class_, found_, file=records, **MORE)
+        assert "|0̄⟩" in str(rates.error_rate(circuit).summary())
+        other = stim.Circuit(str(circuit).replace("S 1 ", "S_DAG 1\nS "))
+    else:
+        other = with_change(circuit, change)
+    assert other != circuit
+    r, recorded = (rates.error_rate(x, at_most="8/10000") for x in (other, circuit))
+    assert r.claim == recorded.claim == "proved" and r.upper.value == recorded.upper.value
+    assert r.lower.value == recorded.lower.value
+    assert r.differs.endswith(f" ⊕ c ≠ {value}") and recorded.differs.endswith("≠ 0")
+    said = f"{r}{r.summary()}{r.derivation()}"
+    assert all(name not in said for name in (NAMES["input"], NAMES["noise"], *NAMES.values()))
+    assert "{|0…0⟩}" in r.upper.statement and "Its errors move as those of" in r.about["circuit"]
+
+
+def test_the_names_do_not_depend_on_the_writing():
+    circuit = surface()
+    text = str(circuit.flattened()).replace("TICK\n", "").replace("H 2 ", "H 2\nH ")
+    assert rates.text_of(stim.Circuit(text)) == rates.text_of(circuit)
+    for old, new in (("H 2\n", "H 2\nZ 2\n"), ("rec[-1]", "rec[-2]"), ("(0.001)", "(0.002)")):
+        assert old in text
+        assert rates.text_of(stim.Circuit(text.replace(old, new, 1))) != rates.text_of(circuit)
+
+
+def test_a_theorem_about_another_graph_is_not_used(records):
+    """The program and the detectors of one basis come from the graph."""
+    data = json.loads(records.read_text(encoding="utf8"))
+    (entry,) = data["circuits"].values()
+    entry["graph"] = "another"
+    records.write_text(json.dumps(data), encoding="utf8")
+    rates._records.cache_clear()
+    r = rates.error_rate(surface(), "matching on one basis")
+    assert r.upper is None and [e.decoders for e in r.ends] == ["every"]
+
+
+@pytest.mark.parametrize("what", ["DETECTOR", "OBSERVABLE_INCLUDE(0)"])
+def test_a_random_value_has_no_rate(what):
+    with pytest.raises(Unsupported, match="non-deterministic"):
+        rates.error_rate(stim.Circuit(f"H 0\nM 0\n{what} rec[-1]"))
 
 
 @pytest.mark.parametrize(
@@ -95,15 +192,19 @@ def test_the_event_is_written_out(circuit, event):
     assert ("result number" in names) == ("r[" in event)
 
 
+ONLY = "it can hold only if the decoder has no answer with probability"
+
+
 @pytest.mark.parametrize(
     ("claim", "answer", "why"),
     [
         (dict(at_most="8/10000"), "proved", ""),
         (dict(at_most="7/10000"), "open", "the best proved upper end is 8.000e-4"),
-        (dict(at_most="3/10000"), "refuted", ""),
+        # the lower end counts no answer, too, so it does not refute this
+        (dict(at_most="3/10000"), "open", f"{ONLY} 1.000e-4 or more, by the lower end"),
         (dict(at_least="4/10000"), "proved", ""),
         (dict(at_least="5/10000"), "open", "the best proved lower end is 4.000e-4"),
-        (dict(at_least="9/10000"), "refuted", ""),
+        (dict(at_least="9/10000"), "open", f"{ONLY} 1.000e-4 or more, by the upper end"),
         (dict(at_least="4/10000", at_most="9/10000"), "proved", ""),
         (
             dict(at_least="5/10000", at_most="9/10000"),
@@ -118,80 +219,97 @@ def test_claims(records, claim, answer, why):
     assert (r.claim, r.why) == (answer, why)
 
 
-def test_an_end_counts_only_for_its_decoders(records):
-    for decoder in (decoders.union_find(), "bposd", "correlated"):
-        r = rates.error_rate(surface(), decoder, at_most="1/100")
-        assert r.upper is None and r.claim == "open"
-        assert "does not promise a lightest correction" in r.why
-        assert r.lower.decoders == "every"
-        assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
-    r = rates.error_rate(surface(), "pymatching", at_most="1/100")
-    assert r.claim == "open" and "tested, not proved" in r.why
-    assert r.upper.decoders == "lightest" and any("lightest" in t for t in r.tested)
+MODEL = surface().detector_error_model(decompose_errors=True)
+
+
+@pytest.mark.parametrize(
+    "decoder",
+    [
+        decoders.union_find(),
+        "bposd",
+        "correlated",
+        "pymatching",
+        # a name proves nothing
+        "Matching",
+        "matching_on_one_basis",
+        "certified",
+        pymatching.Matching(MODEL),
+        CertifiedMatching(surface(p=0.01).detector_error_model(decompose_errors=True)),
+        SimpleNamespace(name="matching"),
+        type("Matching", (), {})(),
+        decoders.matching,
+    ],
+    ids=range(12),
+)
+def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
+    r = rates.error_rate(surface(), decoder, at_most="1/100")
+    assert r.upper is None and r.claim == "open"
+    assert "no derivation starts from a proof about the program of this decoder" in r.why
+    # the lower end is about every decoder
+    assert r.lower.decoders == "every"
+    assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
 
 
 def test_one_basis_has_the_closest_ends(records):
     r = rates.error_rate(surface(), "matching on one basis", at_least="6/10000", at_most="8/10000")
     assert r.claim == "proved" and r.lower.decoders == "one basis"
     assert r.upper.decoders == "matching on one basis"
-    assert "reads one basis" in next(s for s in r.steps if s.rule == "H-twins").says
 
 
 @pytest.mark.parametrize(("d", "p"), [(3, 0.1), (5, 0.03)])
-def test_one_basis_answers_as_matching_does(d, p):
-    """A theorem says that both answer with lightest corrections, and not that ties are the same."""
+def test_the_other_basis_does_not_change_an_answer(d, p):
+    """This is not proved, so the two ends of `matching` with all detectors are about other classes."""
     circuit = surface(d, p)
-    model = circuit.detector_error_model(decompose_errors=True)
+    decoder = scalerqec.Decoder(
+        circuit.detector_error_model(decompose_errors=True), decoders.matching()
+    )
     shots = circuit.compile_detector_sampler(seed=5).sample(5000)
-    whole, part = (compile_decoder(name, model) for name in ("matching", "matching on one basis"))
-    assert (whole(shots) == part(shots)).all()
-    keep = find_strip(matching_graph(model)).detectors
+    keep = strip_of(circuit).detectors
     assert 0 < len(keep) < shots.shape[1]
-    other = np.delete(np.arange(shots.shape[1]), keep)
-    changed = shots.copy()
-    changed[:, other] ^= True
-    assert (part(shots) == part(changed)).all()
+    part = np.zeros_like(shots)
+    part[:, keep] = shots[:, keep]
+    whole, only = (decoder(np.packbits(x, axis=1, bitorder="little")) for x in (shots, part))
+    assert (whole == only).all()
 
 
-def sampled(file, value, low, high):
-    """Put a sampled rate into the only record."""
+def measured(file, value, low, high):
+    """Put a measured rate into the only record."""
     data = json.loads(file.read_text(encoding="utf8"))
     (entry,) = data["circuits"].values()
-    entry["sampled"] = dict(value=value, low=low, high=high)
+    entry["measured"] = dict(value=value, low=low, high=high)
     file.write_text(json.dumps(data), encoding="utf8")
     rates._records.cache_clear()
 
 
 def test_ends_that_exclude_each_other_stop_the_program(records):
-    more = dict(imports=["LerProof.Spec"], seconds=1.0, day="2000-01-01", file=records)
-    rates.record(surface(), "d3", "≥", Fraction(9, 10000), "one basis", theorem="u", **more)
+    rates.record(surface(), "d3", "≥", "one basis", found("≥", "9/10000"), file=records, **MORE)
     with pytest.raises(Contradiction, match="lower end 9.000e-4 is above the upper end 8.000e-4"):
         # the end is not for this decoder, but the theorem would be false all the same
         rates.error_rate(surface(), "union_find")
 
 
-def test_the_sampled_rate_has_to_fit(records):
-    sampled(records, 7.7e-4, 7.5e-4, 7.9e-4)
-    assert rates.error_rate(surface()).sampled == (7.7e-4, 7.5e-4, 7.9e-4)
-    sampled(records, 9e-4, 8.5e-4, 9.5e-4)
+def test_the_measured_rate_has_to_fit(records):
+    measured(records, 7.7e-4, 7.5e-4, 7.9e-4)
+    assert rates.error_rate(surface()).measured == (7.7e-4, 7.5e-4, 7.9e-4)
+    measured(records, 9e-4, 8.5e-4, 9.5e-4)
     with pytest.raises(
-        Contradiction, match="upper end 8.000e-4 is below the sampled rate 9.000e-04"
+        Contradiction, match="upper end 8.000e-4 is below the measured rate 9.000e-04"
     ):
         rates.error_rate(surface())
-    sampled(records, 5e-4, 4.5e-4, 5.5e-4)
-    with pytest.raises(Contradiction, match="lower end 6.000e-4 is above the sampled rate"):
+    measured(records, 5e-4, 4.5e-4, 5.5e-4)
+    with pytest.raises(Contradiction, match="lower end 6.000e-4 is above the measured rate"):
         rates.error_rate(surface())
 
 
 def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path):
     """The records have the upper end 8e-4, and this lower end is above it."""
-    monkeypatch.setattr(rates, "_sample", lambda circuit: (7.7e-4, 7.5e-4, 7.9e-4))
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (7.7e-4, 7.5e-4, 7.9e-4))
     monkeypatch.setattr(
-        "scalerqec.certify.walks.best_walks",
+        "scalerqec.certify._walks.best_walks",
         lambda circuit: SimpleNamespace(bound=Fraction(1, 1000)),
     )
     monkeypatch.setattr(
-        "scalerqec.certify.walks.prove_walks", lambda *a: pytest.fail("Lean was asked")
+        "scalerqec.certify._walks.prove_walks", lambda *a: pytest.fail("Lean was asked")
     )
     options = dict(at_least="7/10000", check=True, directory=tmp_path, tell=lambda m: None)
     with pytest.raises(Contradiction, match="lower end 1.000e-3 is above the upper end 8.000e-4"):
@@ -200,7 +318,7 @@ def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path)
 
 def test_one_question_at_a_time(records):
     both = surface()
-    both.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 1)
+    both.append("OBSERVABLE_INCLUDE", [stim.target_rec(-i) for i in (1, 2, 3)], 1)
     r = rates.error_rate(both, at_most="1/1000")
     assert (r.claim, r.upper) == ("open", None) and "observable=0 to 1" in r.why
     assert rates.error_rate(both, at_most="1/1000", observable=0).claim == "proved"
@@ -211,26 +329,16 @@ def test_one_question_at_a_time(records):
         rates.error_rate(both, observable=2)
 
 
-def test_a_circuit_that_is_no_memory_gets_the_general_lower_end(monkeypatch, tmp_path):
-    asked = []
-
-    def prove(folder, circuit, found, *, keep):
-        asked.append(keep)
-        return found.bound
-
-    monkeypatch.setattr("scalerqec.certify.floor.prove", prove)
+def test_no_end_was_found(monkeypatch, tmp_path):
+    """The search does not know this graph. The answer says so, and there is no number."""
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (1e-5, 0.9e-5, 1.1e-5))
     circuit = stim.Circuit.generated(
-        "repetition_code:memory",
-        distance=3,
-        rounds=3,
-        before_round_data_depolarization=1e-3,
-        before_measure_flip_probability=1e-3,
+        "repetition_code:memory", distance=3, rounds=3, before_round_data_depolarization=1e-3
     )
     options = dict(at_least="1/1000000000", check=True, directory=tmp_path, tell=lambda m: None)
     r = rates.error_rate(circuit, "matching on one basis", **options)
-    assert (r.claim, r.lower.decoders, r.lower.source) == ("proved", "one basis", "checked now")
-    assert rates.error_rate(circuit, "union_find", **options).lower.decoders == "every"
-    assert len(asked[0]) == circuit.num_detectors and asked[1] is None
+    assert (r.claim, r.lower, r.ends) == ("open", None, ())
+    assert "no lower end was found" in r.why
 
 
 def test_the_records_of_the_package():
@@ -240,16 +348,31 @@ def test_the_records_of_the_package():
     rules = {tuple(e["imports"]): "" for e in ends}
     for modules in rules:
         rules[modules] = lean.rules_of(modules)
+    last = {
+        "≤": ("H-promise", "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ "),
+        "≥": ("H-noise", "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ "),
+    }
     for e in ends:
-        assert e["rules"] == rules[tuple(e["imports"])], e["theorem"]
-        assert rates.THEOREMS[e["theorem"]] == e["decoders"]
-        assert (e["sign"] == "≤") == (
-            e["decoders"] in ("matching", "matching on one basis", "lightest")
-        )
-    for c in data["circuits"].values():
+        assert e["rules"] == rules[tuple(e["imports"])]
+        assert (e["sign"] == "≤") == (e["decoders"] in ("matching", "matching on one basis"))
+        # an end is the last line of a derivation, and there is no end without one
+        rule, formula, _ = e["steps"][-1]
+        start, _, value = formula.rpartition(" ")
+        assert (rule, f"{start} ") == last[e["sign"]] and Fraction(value) == Fraction(e["value"])
+
+
+def test_the_cross_check_lies_between_the_ends():
+    """It is no premise of a theorem. For small codes every pattern of the detectors is decoded."""
+    exact = 0
+    for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
         lower = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≥"]
         upper = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≤"]
-        assert upper and max(lower, default=0) < min(upper)
+        m = c["measured"]
+        assert m["low"] <= m["value"] <= m["high"] and m["none"] == 0 < m["of"]
+        assert upper and max(lower, default=0) < m["value"] < min(upper)
+        if lower and m["low"] == m["high"]:
+            exact += 1
+    assert exact >= 5
 
 
 @pytest.fixture(scope="module")
@@ -258,6 +381,7 @@ def script():
     path = Path(__file__).parents[2] / "verified/rates/records.py"
     if not path.exists():
         pytest.skip("this copy does not have the script")
+    pytest.importorskip("numba", reason='it makes new proofs, which needs the extra "proofs"')
     spec = importlib.util.spec_from_file_location("rate_records", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -269,7 +393,17 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
     kinds = {name.rsplit("-d", 1)[0] for name in circuits}
     assert kinds == set(script.CASES)
     for key, c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].items():
-        assert lean.fingerprints(read_circuit(circuits[c["name"]]))["circuit"] == key, c["name"]
+        circuit, name = circuits[c["name"]], c["name"]
+        program = read_circuit(circuit)
+        assert lean.fingerprints(program)["circuit"] == key, name
+        assert rates._graph_of(circuit, program) == c["graph"], name
+        # if only this fails, run verified/rates/records.py --measure
+        assert rates.text_of(circuit) == c["text"] and script.about(name) == c["about"], name
+        # the detectors that Python names are those in the theorem
+        mask = sum(1 << d for d in strip_of(circuit).detectors)
+        for e in c["ends"]:
+            one = e["decoders"] in ("matching on one basis", "one basis")
+            assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
 
 
 def test_the_tables_come_from_the_records(script, tmp_path):
@@ -287,42 +421,79 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     script.tables([page])
     start, head, line, *rows, end, more = page.read_text(encoding="utf8").splitlines()
     assert (start, end, more) == ("<!-- rates: all SD6-d -->", "<!-- end -->", "more")
-    assert len(rows) >= 3 and {row.count(" | ") for row in (head, line, *rows)} == {10}
+    assert rows and {row.count(" | ") for row in (head, line, *rows)} == {9}
     assert "`q : Surface(3)`, qubit 0 of 1 | Z̄(q) |" in rows[0]
     page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
     script.tables([page])
     _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
-    assert head == "| d | L | *sampled* | U | U / L |"
-    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){4}\|", row) for row in rows) and len(rows) >= 3
+    assert head == "| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |"
+    assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and rows
 
 
-def test_the_guide_shows_what_is_printed(capsys):
-    page = Path(__file__).parents[2] / "docs" / "certify.md"
+@pytest.mark.parametrize("name", ["certify.md", "certify_reference.md"])
+def test_the_guide_shows_what_is_printed(name, capsys):
+    page = Path(__file__).parents[2] / "docs" / name
     if not page.exists():
         pytest.skip("this copy has no documentation")
-    code, shown = re.search(
+    shown = re.findall(
         r"```python\n(.*?)```\n\n```text\n(.*?)```", page.read_text(encoding="utf8"), re.DOTALL
-    ).groups()
-    exec(compile(code, "certify.md", "exec"), {})
-    assert capsys.readouterr().out == shown
-
-
-def test_the_steps(records):
-    r = rates.error_rate(surface())
-    assert 1 < len(r.steps) <= 5 and [s.number for s in r.steps] == [*range(1, len(r.steps) + 1)]
-    assert all(b < s.number for s in r.steps for b in s.because)
-    assert (
-        r.steps[-1].formula == "ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 1/1250"
-        and r.steps[-1].rule == "H-sum"
     )
-    assert r.steps[0].status == "assumed" and "Pauli frames" in r.steps[0].says
-    decoder = next(s for s in r.steps if s.rule == "H-promise")
-    assert decoder.status == "proved"
-    steps = rates.error_rate(surface(), "pymatching").steps
-    assert next(s for s in steps if s.rule == "H-promise").status == "tested"
-    assert rates.error_rate(surface(p=0.1)).steps == ()
-    text = str(r) + str(r.summary()) + "".join(s.says + s.formula for s in r.steps)
-    assert ".lean" not in text and "Lean" not in text
+    assert shown
+    for code, text in shown:
+        exec(compile(code, name, "exec"), {})
+        assert capsys.readouterr().out == text
+
+
+def test_the_derivation(records):
+    r = rates.error_rate(surface(), "matching on one basis")
+    assert r.upper.steps == found("≤", "8/10000").steps
+    said = f"ℙ[c ≠ ⊥ ∧ {r.differs}] ≤ 1/1250"
+    assert r.upper.statement == (
+        f"{{|0̄⟩}} ↦ {{{said}}} ≔ circuit ∥ N(1/1000) ∥ c ← matching(∂T on Z checks)"
+    )
+    assert r.lower.statement.startswith("∀ D: {|0̄⟩} ↦ {ℙ[c = ⊥ ∨ ")
+    text = r.derivation()
+    letters, lower, upper = text.split("\n\n")
+    # what Python says stands apart from what Lean has checked
+    assert "not part of what Lean has checked" in letters and "as Lean has checked it" in lower
+    assert "one block q" in letters and "16 of the 24 detectors" in " ".join(letters.split())
+    assert "H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
+    assert ".lean" not in text + str(r.summary())
+    assert "The upper end" not in rates.error_rate(surface(), "union_find").derivation()
+
+
+def flipped_by(circuit, pauli):
+    """The detectors that this error on a qubit flips, for the qubits that are measured at the end
+    and every moment of the circuit."""
+    clean = circuit.without_noise().flattened()
+    operations = [i for i in clean if i.name not in ("DETECTOR", "OBSERVABLE_INCLUDE", "TICK")]
+    data: list[stim.GateTarget] = []
+    while operations[-1].name in ("M", "MX"):
+        data += operations.pop().targets_copy()
+    noisy = stim.Circuit()
+    for ins in clean:
+        if ins.name == "TICK":
+            noisy.append(f"{pauli}_ERROR", data, 0.01)
+        noisy.append(ins)
+    return {
+        t.val
+        for e in noisy.detector_error_model().flattened()
+        if e.type == "error"
+        for t in e.targets_copy()
+        if t.is_relative_detector_id()
+    }
+
+
+@pytest.mark.parametrize("name", ["SD6-d3", "SD6-X-d3", "stim-d3", "surgery-ZZ-d3", "surgery-a-d3"])
+def test_the_detectors_of_one_basis(script, name):
+    """A record says that the decoder gets the detectors of the Z checks, or of the X checks. Errors
+    of the other kind on data qubits do not flip them, and their own kind flips no others."""
+    circuit = script.circuits()[name]
+    basis = script.about(name)["basis"][0]
+    own, other = ("X", "Z") if basis == "Z" else ("Z", "X")
+    keep = set(strip_of(circuit).detectors)
+    assert len(keep) < circuit.num_detectors and not flipped_by(circuit, other) & keep
+    assert flipped_by(circuit, own) == keep
 
 
 def test_the_rows_are_the_noise_that_stim_sees():
@@ -356,23 +527,61 @@ def test_the_rows_are_the_noise_that_stim_sees():
 
 
 def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path):
+    pytest.importorskip("numba")
     asked = []
 
-    def certify(circuit, decoder, **options):
-        asked.append((decoder, options["directory"]))
-        claims = [
-            certificate.Claim("matching_bound", "", None, Fraction(7, 10000)),
-            certificate.Claim("program_bound", "", None, Fraction(7, 10000)),
-        ]
-        return certificate.Certificate("chain", claims, tmp_path, seconds={"proof": 3.0})
+    def prove_upper(folder, circuit, *, tell):
+        asked.append(folder)
+        end = found("≤", "7/10000")
+        return {"matching": end, "matching on one basis": end}
 
-    monkeypatch.setattr("scalerqec.certify.certify", certify)
-    monkeypatch.setattr(rates, "_sample", lambda circuit: (6.5e-4, 6.4e-4, 6.6e-4))
+    monkeypatch.setattr("scalerqec.certify._upper.prove_upper", prove_upper)
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (6.5e-4, 6.4e-4, 6.6e-4))
     claim = dict(at_most="7/10000", directory=tmp_path)
     assert rates.error_rate(surface(), **claim).claim == "open" and not asked
     r = rates.error_rate(surface(), check=True, **claim)
-    assert r.claim == "proved" and r.upper.source == "checked now" and r.upper.seconds == 3
-    assert asked == [("matching", tmp_path)]
+    assert r.claim == "proved" and r.upper.source == "checked now" and r.upper.seconds == 1
+    assert asked == [tmp_path / "upper"] and r.upper.steps == found("≤", "7/10000").steps
     # what a record proves is not proved again
     assert rates.error_rate(surface(), at_most="8/10000", check=True).claim == "proved"
     assert len(asked) == 1
+
+
+def test_the_command_line(records, tmp_path, capsys):
+    file = tmp_path / "memory.stim"
+    surface().to_file(file)
+    assert main([str(file), "--at-most", "8/10000", "--derivation"]) == 0
+    said = capsys.readouterr().out
+    assert "The claim is proved" in said and "The upper end, as Lean has checked it:" in said
+    assert main([str(file), "--at-most", "1/10000"]) == 1
+    assert "The claim is open: it can hold only if" in capsys.readouterr().out
+    assert main([str(file), "--at-most", "1/10000", "--decoder", "pymatching"]) == 1
+    assert "The claim is refuted" in capsys.readouterr().out
+    assert main([str(tmp_path / "missing.stim")]) == 1
+    assert "missing.stim" in capsys.readouterr().err
+
+
+def test_without_the_records_of_the_package(monkeypatch, tmp_path):
+    monkeypatch.setattr(rates, "RECORDS", tmp_path / "records.json")
+    rates._records.cache_clear()
+    r = rates.error_rate(surface(), at_most="1/100")
+    assert (r.claim, r.ends, r.measured) == ("open", (), None)
+    rates._records.cache_clear()
+
+
+def test_a_record_needs_a_class_and_a_sign(tmp_path):
+    for sign, decoders_ in (("<", "every"), ("≥", "all")):
+        with pytest.raises(ValueError, match="a class of decoders and one of the signs"):
+            rates.record(surface(), "d3", sign, decoders_, found("≥", "1/9"), file=tmp_path, **MORE)
+
+
+def test_a_new_upper_end_needs_the_extra(monkeypatch, tmp_path):
+    """The message says what to install."""
+    for name in ("_upper", "_fewest"):
+        monkeypatch.delitem(sys.modules, f"scalerqec.certify.{name}", raising=False)
+        monkeypatch.delattr(certify, name, raising=False)
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.setattr(lean, "require", lambda: None)
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (2.9e-3, 2.8e-3, 3.0e-3))
+    with pytest.raises(ImportError, match=r'pip install "scalerqec\[proofs\]"'):
+        rates.error_rate(surface(p=2e-3), at_most="1/9", check=True, directory=tmp_path)

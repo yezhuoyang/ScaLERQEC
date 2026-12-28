@@ -497,14 +497,18 @@ def test_what_a_result_is_worth_is_said(clock, no_exact_answers, capsys):
     """
     circuit, truth = surface(3, 3, 3e-3), Exact(Experiment(surface(3, 3, 3e-3))).ler()
     for clock.cost, budget, warning in (
-        (1e-3, 0.03, "no failure was seen: only the upper limit means something"),
+        (
+            1e-3,
+            0.03,
+            "no failure was seen: the rate is probably below `high`, and more is not known",
+        ),
         (1.0, 100, "hardly more than the order of magnitude is known"),
     ):
         scaler = Scaler(time_budget=budget, seed=1)
         scaler.calculate_LER_from_file(circuit)
         assert covers(scaler.estimate, truth) and scaler.estimate.high > 3 * scaler.estimate.low
         assert re.match(
-            r"LER = \d\.\d+e[-+]\d\d, 95 % interval \[(0|\d\.\d+e[-+]\d\d), \d\.\d+e[-+]\d\d\]\n  warning: "
+            r"LER = \d\.\d+e[-+]\d\d, 95 % interval \[(0|\d\.\d+e[-+]\d\d), \d\.\d+e[-+]\d\d\]\n  event: .*\n  warning: "
             + warning,
             capsys.readouterr().out,
         )
@@ -816,7 +820,7 @@ def test_runs_together_exclude_more_than_each_of_them():
     ] and "1.5e-01" in result.warnings[1]
     # Monte Carlo sees them: only two thirds of the mean can miss something
     assert mean(0.3, 0.3, 0).possible == pytest.approx(0.1)
-    for one in (0.027, 0.009):  # only the second one is in the upper limits of the runs
+    for one in (0.027, 0.009):  # only the second one is in `high` of the runs
         few = mean(one, one, one)
         assert (
             few.high == pytest.approx(mean(0, 0, 0).high + one / 3)

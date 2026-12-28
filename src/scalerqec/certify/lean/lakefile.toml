@@ -1,15 +1,12 @@
 name = "lerproof"
 version = "0.1.0"
-defaultTargets = ["LerProof", "Judge"]
+defaultTargets = ["LerProof"]
 
 [leanOptions]
 autoImplicit = false
 
 [[lean_lib]]
 name = "LerProof"
-
-[[lean_lib]]
-name = "Judge"
 
 [[lean_lib]]
 name = "DecoderProof"
