@@ -12,20 +12,42 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from scalerqec.decoder_language import decoder
 from scalerqec.language.shown import page, pieces, spans
-from scalerqec.logicalq import code, program
+from scalerqec.logicalq import code, noise, program
 
 IMAGES = Path(__file__).resolve().parents[2] / "docs" / "images"
 
 REP3 = "code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩"
 
-CHECK = """
-def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
-  a ← |0⟩ ;
-  CX(q[0], a) ;
-  CX(q[1], a) ;
-  s ← M(Z(a)) ;
-  return q, s
+WAIT = """
+def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
+  for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
+  return q, d
+"""
+
+FLIP = """
+noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
+  at round ↦ {X : p} ;
+  joint    ↦ nothing
+"""
+
+MAJORITY = """
+decoder Majority (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges = g.detectors + 1
+               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
+               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ {
+  x ← 0 ; w ← 0 ;
+  for d < g.detectors
+      invariant x = T[0] ⊕ T[d]
+      invariant w = Σ 1 ≤ i < d + 1, (T[0] ⊕ T[i]) {
+    x ← x ⊕ s[d] ; w ← w + x
+  } ;
+  return w > g.detectors − w
+}
 """
 
 LIGHT = {"PAPER": "#ffffff", "INK": "#1f2328", "HEAD": "#eefbf2", "LINE": "#d5dbe1"}
@@ -47,15 +69,26 @@ def written(x):
     return re.sub(r"\n--.*", "", re.sub(r"\x1b\[[0-9;]*m", "", str(x)), flags=re.DOTALL)
 
 
-def proved(x):
-    """The proof as a notebook shows it."""
-    shown = x.proof._repr_html_()
+def inside(shown):
+    """What a notebook shows, without its style."""
     begin = "<div class='lq'>"
     return shown[shown.index(begin) + len(begin) : shown.rindex("</div>")]
 
 
-def card(kind, says, x, results=()):
+def proved(x):
+    """The proof as a notebook shows it."""
+    return inside(x.proof._repr_html_())
+
+
+def derived(x):
+    """The status of a decoder, and its derivation."""
+    status = re.search('<span class="good">.*?</span>', x._repr_html_())[0]
+    return f"<pre>{x.name}   {status}\n\n</pre>{inside(x.derived._repr_html_())}"
+
+
+def card(kind, says, x, results=(), proved=proved):
     text = spans(pieces(written(x), results))
+    text = re.sub(r"\b(invariant|where)\b", r'<span class="keyword">\1</span>', text)
     return (
         f"<section><header><b>{kind}</b><span>{says}</span></header>"
         f"<div><pre>{text}</pre></div><div>{proved(x)}</div></section>"
@@ -65,9 +98,9 @@ def card(kind, says, x, results=()):
 rep3 = code(REP3)
 CARDS = {
     "code": lambda: card("The code", "three qubits, two checks", rep3),
-    "program": lambda: card(
-        "The circuit", "measures the first check", program(CHECK, Rep3=rep3), "s"
-    ),
+    "program": lambda: card("The circuit", "measures both checks", program(WAIT, Rep3=rep3), "d"),
+    "noise": lambda: card("The noise", "each qubit flips with probability p", noise(FLIP)),
+    "decoder": lambda: card("The decoder", "a majority vote", decoder(MAJORITY), proved=derived),
 }
 
 
