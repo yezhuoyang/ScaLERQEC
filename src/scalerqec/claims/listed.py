@@ -167,10 +167,9 @@ class ListedDerivation(Derivation):
         )
         every = self.size == n
         few = "" if every else f" with |T| ≤ {self.size}"
-        sets = f"for these sets T: {some}, and no other{few}" if some else f"for no T{few}"
         table = self.add(
             f"(.table {low} {high})",
-            f"if c = L(C) for a smallest C with ∂C = ∂T, then E holds {sets}",
+            f"for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T{few}{some and f' except {some}'}",
             "H_table (by decide +kernel) (by decide +kernel) (by decide +kernel)",
         )
         smallest = self.add(

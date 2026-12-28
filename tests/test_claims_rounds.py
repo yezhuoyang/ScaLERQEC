@@ -220,8 +220,8 @@ def test_the_exact_rate_is_derived():
         "H-both",
     ]
     assert lines[3].text == (
-        "if c = L(C) for a smallest C with ∂C = ∂T, then E holds for these sets T: "
-        "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4, and no other"
+        "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T except "
+        "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4"
     )
     rate = "6·p²·(1 − p)⁴ + 20·p³·(1 − p)³ + 6·p⁴·(1 − p)²"
     assert [x.text for x in lines[5:7]] == [f"ℙ[E] ≤ {rate}", f"ℙ[E] ≥ {rate}"]
@@ -235,7 +235,7 @@ def test_the_event_can_need_more_errors_than_the_list_has():
     assert of.proof.gap == ""
     lines = [x.text for x in read_back(of.proof.lean).lines]
     assert lines[3] == (
-        "if c = L(C) for a smallest C with ∂C = ∂T, then E holds for no T with |T| ≤ 1"
+        "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T with |T| ≤ 1"
     )
     assert lines[5:7] == ["ℙ[ E ∧ |T| ≤ 1 ] ≤ 0", "ℙ[ |T| > 1 ] ≤ C(6, 2)·p² = 15·p²"]
 
@@ -251,7 +251,7 @@ def test_both_ends_with_flipped_results():
         "ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³",
         "ℙ[E] ≥ 12·p²·(1 − p)⁸",
     ]
-    assert "12 to 14 with |T| = 2, and no other with |T| ≤ 2" in lines[3].text
+    assert "no T with |T| ≤ 2 except 12 to 14 with |T| = 2" in lines[3].text
     for p in Fraction(1, 10**6), Fraction(1, 100), Fraction(1, 10), Fraction(1, 2):
         least, most = between(p)
         two = p**2 * (1 - p) ** 8

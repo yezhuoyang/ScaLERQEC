@@ -166,7 +166,7 @@ def text : SetFact → String
   | table low high =>
     let some' := (low.zip high).zipIdx.filterMap fun x => if x.1.2 = 0 then none else some (counted x.1.1 x.1.2 x.2)
     let few := if S.size = S.graph.length then "" else s!" with |T| ≤ {S.size}"
-    s!"if c = L(C) for a smallest C with ∂C = ∂T, then E holds {if some'.isEmpty then s!"for no T{few}" else s!"for these sets T: {comma some'}, and no other{few}"}"
+    s!"for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T{few}{if some'.isEmpty then "" else s!" except {comma some'}"}"
   | smallest => s!"∀ T{if S.size = S.graph.length then "" else s!", |T| ≤ {S.size}"}: \{ s = ∂T } {e.decoded} \{ ∃ C, ∂C = ∂T ∧ c = L(C) ∧ ∀ S, ∂S = ∂T → |C| ≤ |S| }"
   | few q => s!"ℙ[ E ∧ |T| ≤ {S.size} ] ≤ {q.text}"
   | many q => s!"ℙ[ |T| > {S.size} ] ≤ C({S.graph.length}, {S.size + 1})·{FewestFact.power f (S.size + 1)} = {q.text}"
