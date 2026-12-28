@@ -53,6 +53,7 @@ import stim
 from . import _engine
 from .auto import logical_error_rate
 from .decoding import Decoder
+from .event import together
 from .inputs import _anyway, _doubtful, _read, _specified, _trial, _with_noise
 from .logical import Program
 from .pages import Shown, opened, version
@@ -86,6 +87,8 @@ class Point:
     # For how many shots the decoder had no answer or broke a promise, such as "no answer for 632 of
     # the 1,744 shots". Empty if there are none.
     doubts: list[str] = field(default_factory=list, compare=False, repr=False)
+    # What `ler` is the probability of. Empty if nobody noted it, as in the files of older versions.
+    event: str = field(default="", compare=False, repr=False)
 
     @property
     def error(self) -> float:
@@ -271,6 +274,11 @@ class Curves(Shown):
         return sorted({x.size for x in self.points})
 
     @property
+    def event(self) -> str:
+        """What the logical error rates are the probabilities of."""
+        return together([x.event for x in self.points])
+
+    @property
     def ps(self) -> list[float]:
         """The measured strengths of the noise."""
         return sorted({x.p for x in self.points})
@@ -363,6 +371,7 @@ class Curves(Shown):
             "version": version(),
             "unit": self.unit,
             "target": self.target,
+            "event": self.event,
             "findings": [*self.findings],
             "warnings": [*self.warnings],
             "points": [asdict(x) for x in self.points],
@@ -425,7 +434,8 @@ class Curves(Shown):
                 f"{x.size:>6g} {x.p:>10.4g} {x.ler:>10.3g} {f'{x.low:.3g} to {x.high:.3g}':>23} "
                 f"{seen:>21}{''.join(f'  {w}' for w in x.doubts)}"
             )
-        return "\n".join([self._head(), *rows] if self._head() else rows)
+        event = f"event: {self.event}" if self.event else ""
+        return "\n".join([*filter(None, [self._head(), event]), *rows])
 
     def __repr__(self) -> str:
         return str(self)
@@ -499,7 +509,7 @@ def sweep(
                 seed=own_seed(seed, size, p),
                 **options,
             )
-            points.append(plan.point(case, size, p, a, a.kept if a.postselect else None))
+            points.append(plan.point(case, size, p, a, a.kept if a.postselect else None, a.event))
             if file is not None:
                 write_points(file, points, plan.unit)
     points.sort(key=lambda x: (x.size, x.p))
@@ -690,7 +700,9 @@ class Plan:
         fixed = sum(isinstance(x, str) and bool(OBSERVABLE.fullmatch(x)) for x in what)
         return Case(source, chosen, max(1, count - fixed), {k: x for k, x in given.items() if x})
 
-    def point(self, case: Case, size: float, p: float, a: Estimate, kept: float | None) -> Point:
+    def point(
+        self, case: Case, size: float, p: float, a: Estimate, kept: float | None, event: str
+    ) -> Point:
         """A result as a point of the curves."""
         shots, failures = counted(a)
         n = self._length(size)
@@ -699,7 +711,9 @@ class Plan:
         origin = {**case.origin, "unproved": " ".join(not_proved([a]))}
         origin = {k: x for k, x in origin.items() if x}
         said = [in_short(w) for w in about_shots(a)]
-        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, origin, said)
+        return Point(
+            float(size), p, shots, failures, ler, low, high, a.method, kept, origin, said, event
+        )
 
     def kept(self, file: str | os.PathLike[str] | None) -> list[Point]:
         """The points of an earlier run, if they belong to this family."""

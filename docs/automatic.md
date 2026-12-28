@@ -12,6 +12,7 @@ print(answer)
 
 ```text
 LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 5e+10 shots for this accuracy, 12 hours here; min_weight took 0.4 s.
   check: the ladder gives 9.58e-09 [6.6e-09, 1.5e-08] and min_weight 9.31e-09 (z = -0.1)
   check: at 28.9 times the noise, Monte Carlo gives 0.0063 [0.0055, 0.0072] and the ladder 0.00651 (z = 0.4)

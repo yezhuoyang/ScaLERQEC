@@ -124,7 +124,7 @@ def experiment(
     if (trial := _trial(source, options, unproved)) is not None:
         circuit, said = _specified(trial, p, noise)
         e = experiment(circuit, decoder=decoder, postselect=postselect, workers=workers)
-        e.noise = said
+        e.noise, e.lines = said, trial.lines
         if e.decoder.about_others and not isinstance(decoder, Decoder):
             _without_the_end(e.decoder, decoder, trial, lambda t: _specified(t, p, noise)[0])
         return e
