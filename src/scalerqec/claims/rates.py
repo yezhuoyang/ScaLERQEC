@@ -357,7 +357,10 @@ class Experiment:
         return made
 
     def model(self, p: Fraction) -> stim.DetectorErrorModel:
-        """The errors for a decoder: each one flips detectors, and the comparisons of the event."""
+        """The errors for a decoder: each one flips detectors, and the comparisons of the event.
+
+        It names all detectors and all comparisons, also those that no error flips: the decoder answers for them, too.
+        """
         chances: dict[int, float] = {}
         for row in self.errors.flips:
             for v in row:
@@ -375,6 +378,8 @@ class Experiment:
                 made.append("error", chance, ends)
         for i in range(many):
             made.append("detector", [], [stim.target_relative_detector_id(i)])
+        for k in range(len(self.parts)):
+            made.append("logical_observable", [], [stim.target_logical_observable_id(k)])
         return made
 
     def happens(self, value: int, answer: int | None) -> bool:

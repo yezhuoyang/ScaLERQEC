@@ -90,6 +90,59 @@ def test_a_theorem_that_does_not_hold():
     assert "warning: these two differ" in text
 
 
+Z_ONLY = ("{X : p}", "{Z : p}")
+"""Noise that the two checks of the three-qubit code do not see, and that does not change Z̄."""
+
+
+def with_decoder(answer, promises="total"):
+    """The first theorem with another decoder: it reads each bit that it gets, and gives this answer."""
+    begin, end = THREE.index("decoder Majority"), THREE.index("theorem Rep3Memory")
+    text = f"""\
+decoder Other (g : Graph, s : Syndrome) ⊨ {promises} ≔ {{
+  x ← 0 ;
+  for d < g.detectors {{ x ← x ⊕ s[d] }} ;
+  return {answer}
+}}
+
+"""
+    return THREE[:begin] + text + THREE[end:].replace("Majority", "Other")
+
+
+@pytest.mark.parametrize(
+    ("text", "rate"),
+    [(THREE, 0), (with_decoder("x"), 0), (with_decoder("1 ⊕ x"), 1)],
+)
+def test_noise_that_flips_nothing(text, rate):
+    """The decoder is asked, and its answer counts: with the answer 1 the event happens in every shot."""
+    of = theorem(changed(text, Z_ONLY))
+    graph = of.built.graph
+    assert (graph.detectors, graph.observables, graph.edges) == (2, 1, [])
+    assert of.cases.rate == (rate,)
+    assert of.against.startswith(f"for p = 1/100, {EVENT} is {rate}, and not ")
+    for x in (0, 1):
+        found = logical_error_rate(of, p=0.1, x=x, seconds=0.1)
+        assert found.ler == rate and found.low <= rate <= found.high
+        assert f"✗ REFUTED: for p = 1/100, {EVENT} is {rate}, and not " in str(found)
+        assert f"  cross-check by measurement: {rate}, 95 % interval" in str(found)
+
+
+def test_a_claim_that_holds_is_not_refuted_by_noise_that_flips_nothing():
+    """The answer 1 was once read as 0, because no error flips the operator in the event."""
+    of = theorem(changed(with_decoder("1 ⊕ x"), Z_ONLY, (RATE, "] = 1")))
+    assert not of.against
+    assert of.proof.status.text.startswith("✗ NOT PROVED: nothing is proved about the errors")
+
+
+def test_a_decoder_that_cannot_run_on_the_graph():
+    """It promises too few steps for a graph without edges. This is one line, and no exception."""
+    of = theorem(changed(with_decoder("x", "total, steps ≤ 100·g.edges"), Z_ONLY))
+    says = "no decoder for the graph of these errors: Other promises at most 0 steps for this graph"
+    assert of.proof.status.text.startswith(f"✗ NOT PROVED: {says}")
+    assert str(of.table).startswith(f"There is no table: {says}")
+    with pytest.raises(ValueError, match=f"^{says}"):
+        logical_error_rate(of, p=0.1)
+
+
 def test_the_shots_do_not_use_the_errors_of_the_proof(monkeypatch):
     """If the table of the errors had a mistake, the shots would show it."""
     of = theorem(THREE)

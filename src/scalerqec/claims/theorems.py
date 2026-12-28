@@ -300,8 +300,16 @@ class Theorem(Shown):
 
     @cached_property
     def built(self) -> WrittenProgram:
-        """The decoder for the graph of these errors: its vertices are the bits that it gets, and L is what the event compares."""
-        return self.decoder.compile(unproved=True)(self.experiment.model(GRAPH))
+        """The decoder for the graph of these errors: its vertices are the bits that it gets, and L is what the event compares.
+
+        Raises:
+            NoRule: If the program cannot run on this graph, or if the experiment has no graph.
+        """
+        made, model = self.decoder.compile(unproved=True), self.experiment.model(GRAPH)
+        try:
+            return made(model)
+        except ValueError as error:
+            raise NoRule(f"no decoder for the graph of these errors: {error}") from None
 
     @cached_property
     def proof(self) -> TheoremProof:
@@ -360,7 +368,10 @@ class Theorem(Shown):
             return f"there are more than {CASES:,} cases"
         if len(e.asked) > SYNDROMES:
             return f"{self.decoder.name} gets {len(e.asked)} bits, and that is too much to run it for all values"
-        answers, many = e.answered(self.built), 1 << len(e.asked)
+        try:
+            answers, many = e.answered(self.built), 1 << len(e.asked)
+        except NoRule as error:
+            return str(error)
         found, number = [], Counter[int]()
         for choice, v in e.cases():
             k, s, own = sum(map(bool, choice)), v % many, v >> len(e.asked)
