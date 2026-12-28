@@ -1,0 +1,63 @@
+decoder Lightest (g : Graph, s : Syndrome)
+    ⊨ total, assume corrects T | 2·weight(T) < g.distance ≔ {
+  array column[g.edges] ;
+  array least[(g.edges + 1) × 2^g.detectors] ;
+  ghost bits x[g.edges] ;
+  fired ← 0 ;
+  for d < g.detectors
+      invariant fired = Σ v < d, old(s[v]) << v {
+    fired ← fired + (s[d] << d)
+  } ;
+  for e < g.edges
+      invariant ∀ i < e, column[i] = Σ d ∈ g.ends[i], 1 << d {
+    c ← 0 ;
+    for d ∈ g.ends[e]
+        invariant c + (Σ v ∈ rest, 1 << v) = Σ v ∈ g.ends[e], 1 << v {
+      c ← c + (1 << d)
+    } ;
+    column[e] ← c
+  } ;
+  least[0, 0] ← 0 ;
+  for 1 ≤ t < 2^g.detectors
+      invariant 1 ≤ t ∧ least[0, 0] = 0
+      invariant ∀ 1 ≤ u < t, least[0, u] = 0xffffffff {
+    least[0, t] ← 0xffffffff
+  } ;
+  for e < g.edges
+      invariant ∀ 1 ≤ t < 2^g.detectors, least[0, t] = 0xffffffff
+      invariant ∀ i < e, column[i] < 2^g.detectors ∧ (∀ t < 2^g.detectors, least[i + 1, t] = min(least[i, t], least[i, t ⊕ column[i]] + g.weight[i]))
+      invariant ∀ t < 2^g.detectors, least[e, t] ≤ 0xffffffff
+      invariant ∀ t < 2^g.detectors, t = (⊕ i < e, T[i]·column[i]) → least[e, t] ≤ Σ i < e, T[i]·g.weight[i] {
+    for t < 2^g.detectors
+        invariant ∀ 1 ≤ v < 2^g.detectors, least[0, v] = 0xffffffff
+        invariant ∀ i < e, column[i] < 2^g.detectors ∧ (∀ v < 2^g.detectors, least[i + 1, v] = min(least[i, v], least[i, v ⊕ column[i]] + g.weight[i]))
+        invariant ∀ v < 2^g.detectors, least[e, v] ≤ 0xffffffff
+        invariant ∀ v < 2^g.detectors, v = (⊕ i < e, T[i]·column[i]) → least[e, v] ≤ Σ i < e, T[i]·g.weight[i]
+        invariant column[e] < 2^g.detectors ∧ (∀ u < t, least[e + 1, u] = min(least[e, u], least[e, u ⊕ column[e]] + g.weight[e])) {
+      a ← least[e, t] ;
+      b ← least[e, t ⊕ column[e]] ;
+      if b < a ∧ g.weight[e] < a − b { a ← b + g.weight[e] } ;
+      least[e + 1, t] ← a
+    }
+  } ;
+  require least[g.edges, fired] < 0xffffffff ;
+  t ← fired ;
+  out ← 0 ;
+  e ← g.edges ;
+  for k < g.edges
+      invariant e + k = g.edges
+      invariant t ⊕ (⊕ e ≤ i < g.edges, x[i]·column[i]) = fired
+      invariant out = ⊕ e ≤ i < g.edges, x[i]·g.flips[i]
+      invariant e < g.edges + 1 ∧ t < 2^g.detectors ∧ fired < 2^g.detectors ∧ least[e, t] + (Σ e ≤ i < g.edges, x[i]·g.weight[i]) = least[g.edges, fired] ∧ least[g.edges, fired] < 0xffffffff {
+    e ← e − 1 ;
+    u ← t ⊕ column[e] ;
+    if least[e + 1, t] = least[e, t] {
+      ghost x[e] ← 0
+    } else {
+      ghost x[e] ← 1 ;
+      out ← out ⊕ g.flips[e] ;
+      t ← u
+    }
+  } ;
+  return out
+}

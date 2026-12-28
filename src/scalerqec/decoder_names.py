@@ -155,7 +155,7 @@ class Size:
             for part in self.parts
         )
         if self.name == "^":
-            return a + b.translate(RAISED)
+            return a + (f"^{b}" if self.parts[1].name else b.translate(RAISED))
         return f"{a}·{b}" if self.name == "·" else f"{a} {self.name} {b}"
 
     def then(self, name: str, other: Size) -> Size:

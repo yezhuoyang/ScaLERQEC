@@ -59,6 +59,8 @@ inductive Value where
   | name (x : String)
   /-- `a[i]` -/
   | item (a : String) (i : Value)
+  /-- `a[r, i]`, the entry `r·m + i` of an array with rows of `m` entries -/
+  | cell (a : String) (r i : Value)
   /-- `g.edges` -/
   | field (g what : String)
   /-- `g.weight[i]` -/
@@ -132,7 +134,7 @@ def comparisons : List String := ["<", "≤", ">", "≥", "=", "≠", "<±", "�
 
 /-- How strongly a sign binds. -/
 def level (sign : String) : Nat :=
-  if sign = "→" then 1 else if sign = "∨" then 2 else if sign = "∧" then 3 else if comparisons.contains sign then 5 else 6
+  if sign = "→" then 1 else if sign = "∨" then 2 else if sign = "∧" then 3 else if comparisons.contains sign then 5 else if sign = "^" then 7 else 6
 
 /-- `a + b + c` has no parentheses. -/
 def chains : List String := ["+", "·", "&", "|", "⊕", "∧", "∨"]
@@ -146,14 +148,16 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
   | .number n => if n < 2 ^ 24 then toString n else "0x" ++ String.ofList (Nat.toDigits 16 n)
   | .name x => x
   | .item a i => s!"{a}[{i.text}]"
+  | .cell a r i => s!"{a}[{r.text}, {i.text}]"
   | .field g what => s!"{g}.{what}"
   | .entry g what i => s!"{g}.{what}[{i.text}]"
   | .power a n => (match a with | .power .. => s!"({a.text})" | _ => a.text 9 false) ++ raised n
   | .no a => braced (4 < l) s!"¬ {a.text 9 false}"
+  | .binary "min" a b => s!"min({a.text}, {b.text})"
   | .binary sign a b =>
     let own := level sign
     let again := match a with | .binary s _ _ => s == sign && chains.contains sign | _ => false
-    let space := if sign = "·" then "" else " "
+    let space := if sign = "·" ∨ sign = "^" then "" else " "
     braced (own < l) (a.text (if again then own else own + 1) false ++ space ++ sign ++ space ++
       b.text (if sign = "→" then own else own + 1) (last || own < l))
   | .old a => s!"old({a.text})"
@@ -247,8 +251,8 @@ inductive Meaning where
   | graph
   /-- A variable, and perhaps a number that it is always below. -/
   | var (x : Nat) (below : Option Size)
-  /-- An array with so many entries, which are words or bits. -/
-  | array (bits : Bool) (a : Nat) (n : Size)
+  /-- An array with so many entries, which are words or bits.  It can have rows, and then each of them has `width` entries. -/
+  | array (bits : Bool) (a : Nat) (n : Size) (width : Option Size)
 
 abbrev Names := List (String × Meaning)
 
@@ -326,15 +330,17 @@ def operation (sign : String) : Option Op := match sign with
   | "<<" => some .sll | ">>" => some .srl | ">>±" => some .sra
   | _ => none
 
-/-- `+`, `−` and `·` for what is known before the program starts. -/
-def fixed (sign : String) (a b : Size) : Option Got := match sign, a, b with
+/-- `+`, `−`, `·` and `^` for what is known before the program starts.  `n × m` is a product, too: it says that an array has rows. -/
+def fixed (sign : String) (a b : Size) : Option Got := match if sign = "×" then "·" else sign, a, b with
   | "+", .num a, .num b => some (number (a + b))
   | "·", .num a, .num b => some (number (a * b))
   | "−", .num a, .num b =>
     some (if b ≤ a then number (a - b) else { exp := .num (((a : Int) - b) % 2 ^ 32).toNat })
   | "+", a, b => some (ofSize (.add a b))
+  | "^", .num a, .num b => some (ofSize (.num (a ^ b)))
   | "·", a, b => some (ofSize (.mul a b))
   | "−", a, b => some (ofSize (.sub a b))
+  | "^", a, b => some (ofSize (.pow a b))
   | _, _, _ => none
 where number (n : Nat) : Got := { exp := .num (n % 2 ^ 32), truth := n < 2, size := some (.num n) }
 
@@ -345,6 +351,10 @@ def joined (sign : String) (a b : Got) : M Got := do
   else match (do fixed sign (← a.size) (← b.size)) with
     | some n => return { n with before }
     | none => return { exp := .op (← operation sign) a.exp b.exp, before, truth := a.truth && b.truth && ["&", "|", "⊕"].contains sign }
+
+/-- The place of `a[r, i]`. -/
+def inRow (n : Size) (width : Option Size) (r i : Got) : M Got := do
+  place n (← joined "+" (← joined "·" r (ofSize (← width))) i)
 
 def property (what : String) : Option Size := match what with
   | "edges" => some .edges | "detectors" => some .detectors | "observables" => some .observables
@@ -357,8 +367,13 @@ def Value.got (names : Names) : Value → M Got
     let some (.var x below) := names.lookup x | failure
     return { exp := .var x, below }
   | .item a i => do
-    let some (.array bits a n) := names.lookup a | failure
+    let some (.array bits a n _) := names.lookup a | failure
     let i ← place n (← i.got names)
+    return { exp := if bits then .bit a i.exp else .word a i.exp, before := i.before, truth := bits }
+  | .cell a r i => do
+    let some (.array bits a n width) := names.lookup a | failure
+    let r ← r.got names
+    let i ← inRow n width r (← i.got names)
     return { exp := if bits then .bit a i.exp else .word a i.exp, before := i.before, truth := bits }
   | .field g what => do
     let some .graph := names.lookup g | failure
@@ -383,11 +398,16 @@ def Value.got (names : Names) : Value → M Got
     joined sign a (← b.got names)
   | .old _ | .big .. | .among .. | .size _ | .weight _ | .nothing | .with .. => failure
 
+/-- How many entries each row has, in an `array a[n × m]`. -/
+def Value.width (names : Names) : Value → M (Option Size)
+  | .binary "×" _ m => return (← m.got names).size
+  | _ => return none
+
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
   | .number _ | .name _ | .field .. | .nothing => 0
   | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
-  | .binary _ a b | .with a b => a.binds + b.binds
+  | .binary _ a b | .with a b | .cell _ a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
 
@@ -415,8 +435,15 @@ def write (names : Names) (to : Value) (given : M (List Cmd × Got)) (ghost : Bo
     | some (.var n _) => return (first ++ [last (.set n v.exp)], names)
     | some _ => failure
   | .item a i =>
-    let some (.array bits a n) := names.lookup a | failure
-    let i ← place n (← i.got names)
+    let some (.array bits a n _) := names.lookup a | failure
+    entry bits a (← place n (← i.got names)) last
+  | .cell a r i =>
+    let some (.array bits a n width) := names.lookup a | failure
+    let r ← r.got names
+    entry bits a (← inRow n width r (← i.got names)) last
+  | _ => failure
+where
+  entry (bits : Bool) (a : Nat) (i : Got) (last : Cmd → Cmd) : M (List Cmd × Names) := do
     let (first, v) ← given
     let first := i.before ++ first
     if bits then
@@ -424,17 +451,17 @@ def write (names : Names) (to : Value) (given : M (List Cmd × Got)) (ghost : Bo
       let old ← fresh
       return (first ++ [last (.bit address old a i.exp v.exp)], names)
     else return (first ++ [last (.word a i.exp v.exp)], names)
-  | _ => failure
 
 /-- What statements mean. -/
 def Steps.got (parts : Parts) (names : Names) : Steps → M (List Cmd × Names)
   | .done => return ([], names)
   | .array ghost kind a n next => do
+    let width ← n.width names
     let some n := (← n.got names).size | failure
     let bits := kind = "bits"
     let number ← modifyGet fun s =>
       if ghost then (s.ghost, { s with ghost := s.ghost + 1 }) else (s.arrays.length, { s with arrays := s.arrays ++ [(decide bits, n)] })
-    next.got parts ((a, .array bits number n) :: names)
+    next.got parts ((a, .array bits number n width) :: names)
   | .assign ghost to v next => do
     let (p, names) ← write names to (do let v ← v.got names; return (v.before, v)) ghost
     let (q, names) ← next.got parts names
@@ -581,7 +608,7 @@ def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop :=
 /-- The program that the text means, and its arrays.  The first one is the syndrome, and the answer is the variable 0. -/
 def Decoder.named (d : Decoder) : Option (Cmd × List (Bool × Size)) :=
   let parts : Parts := d.parts.foldl (fun parts p => (p.name, p.got parts) :: parts) []
-  let names : Names := [(d.graph, .graph), (d.detected, .array true 0 .detectors)]
+  let names : Names := [(d.graph, .graph), (d.detected, .array true 0 .detectors none)]
   let start : Numbers := { arrays := [(true, .detectors)], next := 1, ghost := 1 + real d.body }
   let run : M Cmd := do
     let (body, names) ← d.body.got parts names

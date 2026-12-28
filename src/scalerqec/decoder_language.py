@@ -187,6 +187,8 @@ class _Name:
     used: bool = False
     ghost: bool = False
     bound: bool = False  # it belongs to a quantifier or to a sum
+    rows: Size | None = None  # how many rows, if it is an array with rows
+    width: Size | None = None  # how many entries each row has
 
 
 @dataclass
@@ -325,7 +327,13 @@ class _Translator:
                 raise LanguageError(f"write '{s.kind} ...' at the start of the decoder", s.place)
             size = self.size(s.size, "a length")
             number = next(self.ghosts) if s.ghost else len(self.arrays)
-            self.declare(s.name, _Name(s.place, s.kind, number, size, ghost=s.ghost, used=s.ghost))
+            rows = width = None
+            if isinstance(s.size, t.Binary) and s.size.sign == "×":
+                rows, width = (self.size(x, "a length") for x in (s.size.left, s.size.right))
+            name = _Name(
+                s.place, s.kind, number, size, ghost=s.ghost, used=s.ghost, rows=rows, width=width
+            )
+            self.declare(s.name, name)
             if not s.ghost:
                 self.arrays.append((s.kind == "bits", size))
             elif s.kind == "bits" and size == Size(name="edges"):
@@ -391,7 +399,7 @@ class _Translator:
         if isinstance(to, t.Field):
             raise LanguageError("a decoder cannot change the graph", to.place)
         name = self.array(to)
-        place = self.index(name, to.at)
+        place = self.index(name, to.at, to.row)
         out, value = self.given(s.value)
         out = [*place.before, *out]
         if name.kind == "array":
@@ -530,8 +538,10 @@ class _Translator:
         name = _Name(s.over.place, "variable", variable, below, True)
         self.scopes.append({s.over.name: name})
         listed = isinstance(s.over, t.Among)
-        facts = () if listed else tuple(map(self.formula, s.invariants))
         known = len(self.sure)
+        if below is not None:  # also after the last turn
+            self.sure.append((Fact("var", (variable,)), below.then("+", ONE)))
+        facts = () if listed else tuple(map(self.formula, s.invariants))
         if below is not None:  # the invariants in the body can use it
             self.sure.append((Fact("var", (variable,)), below))
         body, turns = self.block(s.body)
@@ -574,9 +584,12 @@ class _Translator:
             array = self.array(e)
             self.real(array, e)
             array.used = True
-            return self.entry(array, e.at)
+            return self.entry(array, e.at, e.row)
         if isinstance(e, t.Field):
             return self.field(e)
+        if isinstance(e, t.Binary) and e.sign == "^":
+            size = self.size(e.left, "a power").then("^", self.size(e.right, "a power"))
+            return _Value(self.exp_of(size), size=size)
         if isinstance(e, t.Binary):
             return self.joined(e.sign, self.value(e.left), self.value(e.right))
         if isinstance(e, t.Not):
@@ -607,6 +620,7 @@ class _Translator:
             choice = If(found, right) if both else If(found, (), right)
             return _Value(found, [*a.before, Set(found.number, a.exp), choice], True)
         before = a.before + b.before
+        symbol = "·" if symbol == "×" else symbol
         if symbol in "+−·" and a.size is not None and b.size is not None:
             if a.size.name or b.size.name:
                 size = a.size.then(symbol, b.size)
@@ -665,9 +679,9 @@ class _Translator:
             raise LanguageError(f"{e.of!r} is no array", e.place)
         return name
 
-    def entry(self, name: _Name, at: t.Value) -> _Value:
+    def entry(self, name: _Name, at: t.Value, row: t.Value | None = None) -> _Value:
         """The value of an entry."""
-        place = self.index(name, at)
+        place = self.index(name, at, row)
         if name.kind == "table":
             return _Value(Column(name.column, place.exp), place.before)
         bits = name.kind == "bits"
@@ -678,10 +692,16 @@ class _Translator:
         length = Size(name=(t.LISTS | t.TABLES)[name])
         return _Name(NOWHERE, "table", size=length, column=name)
 
-    def index(self, array: _Name, at: t.Value) -> _Value:
+    def index(self, array: _Name, at: t.Value, row: t.Value | None = None) -> _Value:
         """The number of an entry. It is checked, unless a loop makes clear that the entry exists."""
-        place, length = self.value(at), array.size
+        length = array.size
         assert length is not None
+        if row is None:
+            place = self.value(at)
+        else:
+            width = self.width(array, row)
+            start = self.joined("·", self.value(row), _Value(self.exp_of(width), size=width))
+            place = self.joined("+", start, self.value(at))
         known = place.below == length or (
             place.size is not None
             and not place.size.name
@@ -699,6 +719,15 @@ class _Translator:
             Op("ltu", place.exp, self.exp_of(length)), ghost=at.place if self.ghost else None
         )
         return _Value(place.exp, [*before, check])
+
+    @staticmethod
+    def width(array: _Name, row: t.Value) -> Size:
+        """How many entries each row of an array has."""
+        if array.width is None:
+            raise LanguageError(
+                "this array has no rows: only 'array a[n × m]' has entries a[r, i]", row.place
+            )
+        return array.width
 
     # -------- formulas, node by node
 
@@ -789,13 +818,32 @@ class _Translator:
     def at(self, e: t.Value, length: Size) -> Fact:
         """The number of an entry, which has to exist."""
         place = self.term(e)
-        exists = place.name == "num" and _fits(Size(place.parts[0] + 1), length)  # type: ignore[operator]
-        if not exists and not any(p == place and _fits(most, length) for p, most in self.sure):
+        if not any(_fits(most, length) for most in self.limits(place)):
             raise LanguageError(
                 f"the formula has to say that {e} is less than {length}, such as {e} < {length} → …",
                 e.place,
             )
         return place
+
+    def limits(self, place: Fact) -> list[Size]:
+        """Sizes that a term is clearly below."""
+        found = [most for p, most in self.sure if p == place]
+        if place.name == "num":
+            found.append(Size(place.parts[0] + 1))  # type: ignore[operator]
+        if place.name == "size":
+            found.append(place.parts[0].then("+", ONE))  # type: ignore[union-attr]
+        if place.name == "add":
+            a, b = place.parts
+            assert isinstance(a, Fact) and isinstance(b, Fact)
+            if b.name == "num":
+                more = Size(b.parts[0])  # type: ignore[arg-type]
+                found += [most.then("+", more) for most in self.limits(a)]
+        if place.name == "xor":
+            a, b = place.parts
+            assert isinstance(a, Fact) and isinstance(b, Fact)
+            both = [most for most in self.limits(a) if most in self.limits(b)]
+            found += [most for most in both if most.name == "^" and most.parts[0] == Size(2)]
+        return found
 
     def term(self, e: t.Value) -> Fact:
         """A number in a formula."""
@@ -819,7 +867,12 @@ class _Translator:
             array.used = True
             assert array.size is not None
             kind = "bit" if array.kind == "bits" else "word"
-            return Fact(kind, (array.number, self.at(e.at, array.size)))
+            if e.row is None:
+                return Fact(kind, (array.number, self.at(e.at, array.size)))
+            width = self.width(array, e.row)
+            assert array.rows is not None
+            start = Fact("mul", (self.at(e.row, array.rows), Fact("size", (width,))))
+            return Fact(kind, (array.number, Fact("add", (start, self.at(e.at, width)))))
         if isinstance(e, t.Field):
             if e.what in t.TABLES and e.at is not None:
                 self.graph(e)
@@ -827,7 +880,7 @@ class _Translator:
             size = self.field(e).size
             assert size is not None
             return Fact("size", (size,))
-        if isinstance(e, t.Power):
+        if isinstance(e, t.Power) or (isinstance(e, t.Binary) and e.sign == "^"):
             return Fact("size", (self.size(e, "a power"),))
         if isinstance(e, t.Old):
             self.past, before = True, self.past
@@ -853,7 +906,13 @@ _RELATIONS |= {">": ("lt", True), "≥": ("le", True)}
 """The name in Lean, and whether the two sides change their places."""
 _JOINED = {"∧": "and", "∨": "or", "→": "imp"}
 _TERMS = {"+": ("add", False), "·": ("mul", False), "⊕": ("xor", False), "&": ("and", False)}
-_TERMS |= {"<<": ("shl", False), "=": ("same", False), "<": ("less", False), ">": ("less", True)}
+_TERMS |= {
+    "min": ("min", False),
+    "<<": ("shl", False),
+    "=": ("same", False),
+    "<": ("less", False),
+    ">": ("less", True),
+}
 _BIG = {
     "∀": ("all", "allIn"),
     "∃": ("ex", "exIn"),
@@ -866,6 +925,12 @@ def _fits(a: Size, b: Size) -> bool:
     """Whether clearly a ≤ b for every graph."""
     if a == b or (not a.name and not b.name and a.number <= b.number):
         return True
+    if a == ONE and b.name in ("·", "^"):  # no factor is 0
+        return all(_fits(ONE, part) for part in (b.parts[:1] if b.name == "^" else b.parts))
+    if a.name == b.name and a.name in ("+", "·") and a.parts[1] == b.parts[1]:
+        return _fits(a.parts[0], b.parts[0])
+    if b.name == "·" and _fits(a, b.parts[1]):
+        return _fits(ONE, b.parts[0])
     return b.name == "+" and any(_fits(a, part) for part in b.parts)
 
 

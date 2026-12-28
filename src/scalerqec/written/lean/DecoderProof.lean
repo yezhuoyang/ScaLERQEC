@@ -53,6 +53,12 @@ import DecoderProof.UnionFindLoops
 import DecoderProof.UnionFindGrow
 import DecoderProof.UnionFindPeel
 import DecoderProof.UnionFind
+-- derivations that speak of every set of edges: what each answer is, and that there is one.  A table for all syndromes
+import DecoderProof.Answered
+import DecoderProof.Certain
+import DecoderProof.AllSets
+import DecoderProof.TableText
+import DecoderProof.Table
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors
