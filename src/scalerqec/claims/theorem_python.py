@@ -1,0 +1,428 @@
+"""A theorem as a Python function, which is read and not called::
+
+    @theorem
+    def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+        requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+        with Flip(p):
+            q, d = Wait(q)
+        c = Majority(d)
+        ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+
+``Rep3``, ``Flip``, ``Wait`` and ``Majority`` are the objects with these names, wherever they come from. An assignment such as
+``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. The tree is the same as the one of the text, so
+the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Callable, Iterator, Mapping
+from fractions import Fraction
+from typing import Any, ClassVar, NoReturn
+
+from ..decoder_language import WrittenDecoder
+from ..language import python_text as text
+from ..language.expressions import (
+    Apply,
+    Binary,
+    Expression,
+    Index,
+    Name,
+    Number,
+    Type,
+    Typed,
+    Unary,
+)
+from ..language.python import Function
+from ..language.python import Reader as Expressions
+from ..language.python_back import Normal, compare
+from ..language.words import outside, spelled, word
+from ..logicalq import Code, Letters, Noise
+from ..logicalq import Program as Specified
+from .assertion import LATER, Assertion, finished
+
+NUMBERS = {"ℝ": ("float", "R"), "𝔹": ("bool", "B"), "𝒬": ("Q",)}
+
+
+@word
+def P(event: Any) -> Any:
+    """``ℙ(E)`` in ``ensures``: the probability of an event about the final state. Python reads ``ℙ`` and ``P`` as the same name.
+
+    Example: ``ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 3 * p**2)``
+    """
+    outside("ℙ(...)")
+
+
+class Reader(Expressions[Expression]):
+    """Reads the rates, the operators and the events of a theorem."""
+
+    operations: ClassVar[Mapping[type, str]] = {
+        ast.Add: "+",
+        ast.Sub: "−",
+        ast.Mult: "·",
+        ast.Div: "/",
+        ast.Pow: "^",
+        ast.BitXor: "⊕",
+    }
+    comparisons: ClassVar[Mapping[type, str]] = {
+        ast.Eq: "=",
+        ast.NotEq: "≠",
+        ast.LtE: "≤",
+        ast.GtE: "≥",
+    }
+
+    def number(self, value: int | Fraction, node: ast.expr) -> Expression:
+        """A number. 1/3 from outside is written as a quotient."""
+        place = self.of.place(node)
+        size, twos = value.denominator, 0
+        while size % 10 == 0:
+            size //= 10
+        for prime in (2, 5):
+            while size % prime == 0:
+                size, twos = size // prime, twos + 1
+        if size > 1:
+            parts = (Number(value.numerator), Number(value.denominator))
+            return Binary("/", parts, place=place)
+        return Number(value, place=place)
+
+    def name(self, name: str, node: ast.expr) -> Expression:
+        """A register, a bit, or the parameter of the noise."""
+        return Name(name, place=self.of.place(node))
+
+    def unary(self, sign: str, of: Expression, node: ast.expr) -> Expression:
+        """``−A`` and ``¬E``."""
+        return Unary(sign, of, place=self.of.place(node))
+
+    def binary(self, sign: str, left: Expression, right: Expression, node: ast.expr) -> Expression:
+        """``a·b·c`` has three parts, as in a text."""
+        first = left.parts if isinstance(left, Binary) and left.sign == sign != "^" else (left,)
+        return Binary(sign, (*first, right), place=self.of.place(node))
+
+    def call(self, called: Any, node: ast.Call) -> Expression:
+        """``Z̄(q)``, ``X̄[0](q)`` and ``X(q[1])``."""
+        if called is P:
+            self.of.fail("ℙ(...) stands in ensures(...), alone on its side of the comparison", node)
+        sub = node.func if isinstance(node.func, ast.Subscript) else None
+        head = sub.value if sub else node.func
+        name = letter(self.of.meaning(head))
+        if name is None:
+            self.refuse(node)
+        if node.keywords or not node.args:
+            self.of.fail(f"write what {name} is about, as in {name}(q)", node)
+        place = self.of.place(node)
+        made = Name(name, place=place)
+        return Apply(
+            Index(made, self.read(sub.slice), place=place) if sub else made,
+            tuple(map(self.read, node.args)),
+            place=place,
+        )
+
+    def other(self, node: ast.expr) -> Expression:
+        """``c[0]``"""
+        if isinstance(node, ast.Subscript) and not isinstance(node.slice, (ast.Slice, ast.Tuple)):
+            of = self.read(node.value)
+            if isinstance(of, Name):
+                return Index(of, self.read(node.slice), place=self.of.place(node))
+        self.refuse(node)
+
+    def from_outside(self, value: Any, node: ast.expr) -> Expression:
+        """Nothing but numbers."""
+        self.of.fail(f"{ast.unparse(node)} is from outside, and it is no number", node)
+
+    # The parts of a theorem
+
+    def parts(self) -> tuple[Assertion, dict[str, Any]]:
+        """The tree, and what the names of its parts mean."""
+        of = self.of
+        self.names: dict[str, Any] = {}
+        if of.result is not None:
+            of.fail("a theorem returns nothing: ensures(...) is its last line", of.result)
+        numbers: list[Typed] = []
+        inputs: list[Typed] = []
+        for given in of.parameters:
+            typed = self._typed(given.name, given.type, given.node)
+            if inputs and str(typed.type) == "ℝ":
+                of.fail(f"write {given.name}: ℝ before the registers", given.node)
+            (inputs if inputs or str(typed.type) not in ("ℝ", "𝔹") else numbers).append(typed)
+        ranges: list[Expression] = []
+        known: list[Expression] = []
+        for condition in of.requires:
+            says = self._condition(condition)
+            (ranges if says.sign in ("≤", "≥") else known).append(says)
+        lets: list[tuple[str, Expression]] = []
+        run: tuple[tuple[str, ...], Apply, Expression] | None = None
+        decoded: tuple[str, Apply] | None = None
+        for node in of.body:
+            if isinstance(node, ast.With):
+                if run or decoded:
+                    of.fail(f"a second program: {LATER}", node)
+                run = self._run(node)
+                continue
+            if (found := of.assigned(node)) is None:
+                of.refuse(node)
+            to, value = found
+            called = of.called(value)
+            if run is None:
+                break
+            if decoded is None:
+                name = self._one_name(to, "the answer of the decoder")
+                decoded = name, self._called(value, WrittenDecoder, "a decoder")
+            elif isinstance(called, WrittenDecoder):
+                of.fail(f"a second decoder: {LATER}", node)
+            else:
+                lets.append((self._one_name(to, "an event"), self.read(value)))
+        if run is None:
+            at = of.body[0] if of.body else of.tree
+            of.fail(
+                "begin with the noise and the program: with Flip(p): and below it q, d = Wait(q)",
+                at,
+            )
+        if decoded is None:
+            of.fail("write the decoder with the bits that it gets, as in c = Majority(d)", of.tree)
+        results, program, noise = run
+        return (
+            Assertion(
+                of.name,
+                tuple(numbers),
+                tuple(ranges),
+                tuple(lets),
+                tuple(inputs),
+                tuple(known),
+                *self._ensured(),
+                results,
+                program,
+                noise,
+                *decoded,
+                place=of.place(of.tree),
+            ),
+            self.names,
+        )
+
+    def _typed(self, name: str, node: ast.expr | None, at: ast.AST) -> Typed:
+        """``p: ℝ``, ``x: 𝔹``, ``r: 𝒬`` or ``q: Rep3``."""
+        of = self.of
+        if node is None:
+            of.fail(f"write what {name} is, as in {name}: ℝ, {name}: 𝔹 or {name}: Rep3", at)
+        place, given = of.place(node), [*node.args] if isinstance(node, ast.Call) else []
+        value = self._object(node) if isinstance(node, ast.Call) else of.meaning(node)
+        if isinstance(value, Code):
+            sizes = tuple(Number(self._whole(a), place=of.place(a)) for a in given)
+            return Typed(
+                (name,), Type(self._known(value, node), arguments=sizes, place=place), place=place
+            )
+        said = spelled(value) or getattr(value, "__name__", "")
+        kind = next((sign for sign, names in NUMBERS.items() if said in names), None)
+        if kind is None or given:
+            of.fail(f"{ast.unparse(node)} is no type here: write ℝ, 𝔹, 𝒬 or a code", node)
+        return Typed((name,), Type(kind, place=place), place=place)
+
+    def _whole(self, node: ast.expr) -> int:
+        found = self.read(node)
+        if not (isinstance(found, Number) and isinstance(found.value, int)):
+            self.of.fail("the size of a code is a whole number", node)
+        return found.value
+
+    def _condition(self, node: ast.expr) -> Binary:
+        """``p <= 1 / 2`` and ``0 <= p <= 1 / 2``, or ``Z̄(q) == (-1) ** x``."""
+        if (
+            isinstance(node, ast.Compare)
+            and len({*map(type, node.ops)}) == 1
+            and len(node.ops) == 2
+        ):
+            sign = self.comparisons.get(type(node.ops[0]), "")
+            if sign in ("≤", "≥"):
+                sides = tuple(map(self.read, (node.left, *node.comparators)))
+                return Binary(sign, sides, place=self.of.place(node))
+        found = self.read(node)
+        if not (isinstance(found, Binary) and found.sign in ("=", "≤", "≥")):
+            self.of.fail(
+                "write p <= 1/2, or what holds at the beginning, as in Z̄(q) == (-1) ** x", node
+            )
+        return found
+
+    def _run(self, node: ast.With) -> tuple[tuple[str, ...], Apply, Expression]:
+        """``with Flip(p):`` and ``q, d = Wait(q)``."""
+        of = self.of
+        if len(node.items) != 1 or node.items[0].optional_vars is not None:
+            of.fail("write one noise model, as in with Flip(p):", node)
+        if len(node.body) != 1 or (found := of.assigned(node.body[0])) is None:
+            of.fail("under with stands one program, as in q, d = Wait(q)", node.body[0])
+        to, value = found
+        noise = node.items[0].context_expr
+        names = to.elts if isinstance(to, (ast.Tuple, ast.List)) else [to]
+        return (
+            tuple(self._one_name(x, "a result of the program") for x in names),
+            self._called(value, Specified, "a program"),
+            self._called(noise, Noise, "a noise model")
+            if isinstance(noise, ast.Call)
+            else Name(
+                self._known(self._is(of.meaning(noise), Noise, "a noise model", noise), noise)
+            ),
+        )
+
+    def _one_name(self, node: ast.expr | None, what: str) -> str:
+        if not isinstance(node, ast.Name):
+            self.of.fail(f"write one name for {what}", node or self.of.tree)
+        return node.id
+
+    def _object(self, node: ast.Call) -> Any:
+        """What is called, from outside or by a name that the function uses again."""
+        return self.of.called(node)
+
+    def _is(self, value: Any, kind: type, what: str, node: ast.AST) -> Any:
+        if not isinstance(value, kind):
+            name = ast.unparse(node.func if isinstance(node, ast.Call) else node)
+            self.of.fail(f"{name} is not {what} with a specification", node)
+        return value
+
+    def _called(self, node: ast.expr, kind: type, what: str) -> Apply:
+        """``Wait(q)``"""
+        if not isinstance(node, ast.Call) or node.keywords:
+            self.of.fail(f"write {what} with what goes in, without names", node)
+        value = self._is(self._object(node), kind, what, node)
+        place = self.of.place(node)
+        head = Name(self._known(value, node), place=place)
+        return Apply(head, tuple(map(self.read, node.args)), place=place)
+
+    def _known(self, value: Any, node: ast.AST) -> str:
+        """The name that an object has in its own text."""
+        name = named(value)
+        if self.names.setdefault(name, value) != value:
+            self.of.fail(f"two different parts of this theorem have the name {name}", node)
+        return name
+
+    def _ensured(
+        self,
+    ) -> tuple[Expression, Expression | None, Expression | None, Expression | None]:
+        """The event, and the ends of its probability."""
+        of = self.of
+        if len(of.ensures) != 1 or of.ensures[0].when is not None:
+            where = of.ensures[1].of if len(of.ensures) > 1 else of.tree
+            of.fail("write one assertion, as in ensures(ℙ(E) <= 3 * p**2)", where)
+        node = of.ensures[0].of
+        signs = (
+            [self.comparisons.get(type(op)) for op in node.ops]
+            if isinstance(node, ast.Compare)
+            else []
+        )
+        sides = [node.left, *node.comparators] if isinstance(node, ast.Compare) else [node]
+        at = [i for i, side in enumerate(sides) if of.called(side) is P]
+        if len(at) != 1 or not signs or len({*signs}) > 1 or signs[0] in ("≠", None):
+            of.fail("write ensures(ℙ(E) == q), ensures(ℙ(E) <= q) or ensures(q <= ℙ(E) <= r)", node)
+        (i,), sign = at, signs[0]
+        if sign == "≥":
+            sides, i, sign = sides[::-1], len(sides) - 1 - i, "≤"
+        asked = of.argument(sides[i], P)
+        assert asked is not None
+        event, ends = (
+            self.read(asked),
+            [None if k == i else self.read(x) for k, x in enumerate(sides)],
+        )
+        if sign == "=":
+            if len(sides) != 2:
+                of.fail("write ensures(ℙ(E) == q)", node)
+            return event, None, ends[1 - i], None
+        if len(sides) == 3 and i != 1:
+            of.fail("write ensures(q <= ℙ(E) <= r)", node)
+        return event, ends[0] if i else None, None, ends[-1] if i < len(sides) - 1 else None
+
+    def refuse(self, node: ast.AST) -> NoReturn:
+        """What a theorem does not have."""
+        called = self.of.called(node) if isinstance(node, ast.Call) else ...
+        if isinstance(called, (WrittenDecoder, Specified, Noise)):
+            self.of.fail("a program, a noise model or a decoder stands alone on its line", node)
+        super().refuse(node)
+
+
+def letter(value: Any) -> str | None:
+    """``X`` or ``Z̄``, if this is one of the letters of LogicalQ."""
+    own = value.tree if type(value) is Letters else None
+    return own.text if isinstance(own, Name) else None
+
+
+def named(value: Any) -> str:
+    """The name of an object in its own text."""
+    return str(value.definition.name if isinstance(value, (Specified, Noise)) else value.name)
+
+
+class _Normal(Normal):
+    """The names of the parts are those of their texts."""
+
+    def spelled(self, value: Any) -> str | None:
+        """``Wait``, whatever its name is in Python."""
+        if isinstance(value, (Specified, Noise, WrittenDecoder, Code)):
+            return named(value)
+        return letter(value) or super().spelled(value)
+
+
+# Written as Python
+
+
+def _node(e: Expression) -> ast.expr:
+    """An expression as Python."""
+    if isinstance(e, Number):
+        value = text.raw(str(abs(e.value) if e.value < 0 else e).strip("()"))
+        return ast.UnaryOp(ast.USub(), value) if e.value < 0 else value
+    if isinstance(e, Name):
+        return text.raw(e.text)
+    if isinstance(e, Index):
+        return ast.Subscript(_node(e.of), _node(e.at), ast.Load())
+    if isinstance(e, Apply):
+        return ast.Call(_node(e.head), [*map(_node, e.arguments)], [])
+    if isinstance(e, Unary):
+        return ast.UnaryOp(ast.Not() if e.sign == "¬" else ast.USub(), _node(e.of))
+    assert isinstance(e, Binary)
+    first, *others = map(_node, e.parts)
+    if e.sign in ("∧", "∨"):
+        return ast.BoolOp(ast.And() if e.sign == "∧" else ast.Or(), [first, *others])
+    if kind := next((k for k, sign in Reader.comparisons.items() if sign == e.sign), None):
+        return ast.Compare(first, [kind() for _ in others], others)
+    operation = next(k for k, sign in Reader.operations.items() if sign == e.sign)
+    for other in others:
+        first = ast.BinOp(first, operation(), other)
+    return first
+
+
+def _assign(names: Iterator[str] | tuple[str, ...], value: ast.expr) -> ast.stmt:
+    to = [text.raw(n) for n in names]
+    return ast.Assign([to[0] if len(to) == 1 else ast.Tuple([*to], ast.Store())], value)
+
+
+def as_python(tree: Assertion) -> str:
+    """The theorem as a function."""
+    of = text.call("ℙ", _node(tree.event))
+    if tree.value is not None:
+        says: ast.expr = ast.Compare(of, [ast.Eq()], [_node(tree.value)])
+    elif tree.low is None:
+        assert tree.high is not None
+        says = ast.Compare(of, [ast.LtE()], [_node(tree.high)])
+    elif tree.high is None:
+        says = ast.Compare(of, [ast.GtE()], [_node(tree.low)])
+    else:
+        says = ast.Compare(_node(tree.low), [ast.LtE(), ast.LtE()], [of, _node(tree.high)])
+    before = [*map(_node, (*tree.range, *tree.known))]
+    body: list[ast.stmt] = [ast.Expr(text.call("requires", *before))] if before else []
+    body += [
+        ast.With([ast.withitem(_node(tree.noise))], [_assign(tree.results, _node(tree.program))]),
+        _assign((tree.answer,), _node(tree.decoder)),
+        *(_assign((name,), _node(event)) for name, event in tree.lets),
+        ast.Expr(text.call("ensures", says)),
+    ]
+    given = [(n, str(t.type)) for t in (*tree.parameters, *tree.inputs) for n in t.names]
+    return text.function("theorem", tree.name, given, body)
+
+
+def of_function(function: Callable[..., Any]) -> tuple[Assertion, dict[str, Any]]:
+    """The tree of a function, and what the names of its parts mean.
+
+    Raises:
+        LanguageError: If there is a mistake. The message has the line in the file.
+        ValueError: If there is no source.
+    """
+    of = Function(function)
+    tree, names = Reader(of).parts()
+    compare(of, as_python(tree), _Normal)
+    return finished(tree), names
+
+
+__all__ = ["P", "as_python", "of_function"]

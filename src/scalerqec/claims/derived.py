@@ -569,7 +569,7 @@ def _changes(d: Derivation) -> list[str]:
 
 
 def about(d: Derivation) -> list[str]:
-    """What E, T, |T|, ∂T, L(T) and g are."""
+    """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
     e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
     if d.of.kinds is None:

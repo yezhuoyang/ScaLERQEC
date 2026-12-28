@@ -17,7 +17,7 @@ import re
 import textwrap
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
@@ -27,9 +27,10 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
+from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace
-from ..logicalq import Noise, noise, program
+from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
 from ..logicalq._statement import written
@@ -37,6 +38,7 @@ from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .rates import CASES, Experiment, NoRule
+from .theorem_python import as_python, of_function
 from .theorem_review import review
 
 if TYPE_CHECKING:
@@ -277,6 +279,11 @@ class Theorem(Shown):
         return Text(self.tree.body)
 
     @property
+    def python(self) -> Text:
+        """The same theorem as a Python function with ``@theorem``, written from its tree."""
+        return Text(as_python(self.tree))
+
+    @property
     def text(self) -> str:
         """The theorem, and whether it is proved."""
         return f"{self.tree}\n  {self.proof.status}"
@@ -435,13 +442,30 @@ class Theorem(Shown):
         return Text("\n".join([*head, *rows(lines), "", *end]))
 
 
-def theorem(text: str, **names: Any) -> Theorem:
-    """Reads a theorem. The text can have the codes, the program, the noise model and the decoder before it. What it does not have is
-    given by its name: ``theorem(text, Wait=wait, Flip=flip, Majority=majority)``.
+def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
+    """Reads a theorem. It is a text, or a Python function, which is read and not called::
+
+        @theorem
+        def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+            requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+            with Flip(p):
+                q, d = Wait(q)
+            c = Majority(d)
+            ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+
+    A text can have the codes, the program, the noise model and the decoder before the theorem. What it does not have is given
+    by its name: ``theorem(text, Wait=wait, Flip=flip, Majority=majority)``. A function takes them from where it stands.
 
     Raises:
-        LanguageError: If there is a mistake in the text. The message begins with the place.
+        LanguageError: If there is a mistake. The message begins with the place.
+        ValueError: If the source of a function is not known.
     """
+    if not isinstance(text, str):
+        if names:
+            raise ValueError(
+                "a function has its parts from where it stands. Only a text needs names"
+            )
+        return quietly(_of_python, text)
     indent = min((len(x) - len(x.lstrip()) for x in text.splitlines() if x.strip()), default=0)
     starts = [m.start() for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE)] or [0]
     found: dict[str, Any] = dict(names)
@@ -466,6 +490,19 @@ def theorem(text: str, **names: Any) -> Theorem:
         raise LanguageError("there is no theorem in this text")
     with _further(text.count("\n", 0, starts[-1]), indent):
         return of_tree(tree, found)
+
+
+def _of_python(function: Callable[..., Any]) -> Theorem:
+    """The theorem that a function describes."""
+    tree, names = of_function(function)
+    made = of_tree(tree, names)
+    for name, value in names.items():
+        if isinstance(value, Code) and made.circuit.library.get(name) != value:
+            raise LanguageError(
+                f"{made.circuit.title} is written for another code with the name {name}",
+                next(t.place for t in tree.inputs if t.type.name == name),
+            )
+    return made
 
 
 @contextmanager
