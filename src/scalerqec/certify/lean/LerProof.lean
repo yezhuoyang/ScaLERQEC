@@ -158,4 +158,6 @@ import LerProof.ShowDerivation
 import LerProof.EveryCheck
 import LerProof.EveryDistance
 import LerProof.EveryMatching
+import LerProof.EveryGap
+import LerProof.EverySteps
 import LerProof.EveryStrip
