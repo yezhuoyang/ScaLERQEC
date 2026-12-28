@@ -10,9 +10,10 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import reduce
-from itertools import count
+from itertools import count, islice
 from math import comb
 
+from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number, Unary
 from ..logicalq._algebra import Word
@@ -282,6 +283,11 @@ class Derivation:
         e, name = self.of, self.name
         most = self.decoder.proof.most
         if most is None:
+            promise, graph = self.decoder.written.certain, self.decoder.graph
+            if no := promise and Corrects(promise, self.decoder.written.graph_name).false(graph):
+                raise NoRule(
+                    f"{name} promises nothing for the graph of these errors, because '{no}' is not true"
+                )
             raise NoRule(
                 f"nothing is proved about the errors for which {name} answers what they flip: its specification needs {{ s = ∂T }} ↦ {{ c = L(T) }}"
             )
@@ -649,7 +655,14 @@ def lean(d: Derivation) -> str:
     asked = [
         f"⟨{_numbers(p.operators)}, {_numbers(p.results)}, {_numbers(p.answer)}⟩" for p in e.parts
     ]
-    given = ["[]", *(f"[.measure false {_product(w)}]" for w in e.measured)]
+    measured = iter([f".measure false {_product(w)}" for w in e.measured])
+    # disjoint operators can stand in one line of the circuit
+    given = ["[]"] + [
+        row([*islice(measured, len(line.groups))])
+        for part in e.noisy.lines
+        for line in part.lines
+        if line.name == "MPP"
+    ]
     space = "LogicalQ.Stated"
     p = f"V.number {quoted(e.parameter)}"
     lines = [

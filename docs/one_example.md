@@ -323,4 +323,4 @@ stay. This is how the theorem about five qubits was found:
 
 <img src="../tutorials/figures/bounds.svg" alt="The exact rate of the five-qubit code for p from 0 to 0.2, between the lower end 10 p² (1 − p)³ and the upper end 10 p². For small p the three curves meet" width="520">
 
-`theorem` works for small codes with one parameter p for now. For surface codes and lattice surgery, [larger derivations](certify.md) give both ends. Every other rate is [measured](automatic.md), and a measured rate is no bound.
+`theorem` works for small codes with one parameter p for now. For a code that only detects errors, such as ⟦4, 2, 2⟧, the rules give no useful end yet: the errors on its four qubits look the same. For surface codes and lattice surgery, [larger derivations](certify.md) give both ends. Every other rate is [measured](automatic.md), and a measured rate is no bound.
