@@ -1,0 +1,136 @@
+-- Minimum-weight perfect matching.  The detectors that fired are paired, and the boundary is one more node if
+-- their number is odd.  A pair costs as much as the shortest path between its two nodes, and the correction
+-- consists of these paths.
+--
+-- The pairs come from Edmonds' algorithm.  Each node has a height; a pair is tight if the two heights add up to
+-- its cost, and only tight pairs are used.  From one node that is still free, others are reached along tight
+-- pairs.  Here no tree and no blossom is stored.  Instead each outer node v has a whole matching of its own,
+-- row[v, ·], which leaves out v and no other node that is not free.  Nodes are in one blossom if they have a
+-- common height, high[v, w] > 0.
+def shortest(g, one, two, far, way, from) ≔ {
+  for v < g.detectors + 1 { far[v] ← 2²⁴ } ;
+  far[from] ← 0 ; way[from] ← 0 ;
+  again ← 1 ;
+  while again max g.detectors + 2 {
+    again ← 0 ;
+    for e < g.edges {
+      a ← one[e] ; b ← two[e] ;
+      if far[a] + g.weight[e] < far[b] { far[b] ← far[a] + g.weight[e] ; way[b] ← way[a] ⊕ g.flips[e] ; again ← 1 } ;
+      if far[b] + g.weight[e] < far[a] { far[a] ← far[b] + g.weight[e] ; way[a] ← way[b] ⊕ g.flips[e] ; again ← 1 }
+    }
+  } ;
+  return 0
+}
+
+decoder Blossom (g : Graph₂, s : Syndrome) ⊨ total, explains, lightest ≔ {
+  array one[g.edges] ; array two[g.edges] ;     -- the ends of an edge; the last node is the boundary
+  array node[64] ;                              -- the nodes that are to be paired
+  array far[g.detectors + 1] ;                  -- the length of the shortest path to a node,
+  array way[g.detectors + 1] ;                  -- and the observables that it flips
+  array cost[64²] ; array flips[64²] ;          -- the same for each pair
+  array slack[64²] ;                            -- how much a pair is away from being tight
+  array high[64²] ;                             -- the common height of two nodes
+  array row[64²] ;                              -- row[v, w] is the partner of w if v is left out
+  array mate[64] ;                              -- the partner of a node, or itself
+  array mark[64] ;                              -- 0: not reached, 1: inner, more: the number of its outer blossom
+  bits side[64] ; array new[64] ;
+  for e < g.edges {
+    one[e] ← g.detectors ; two[e] ← g.detectors ;
+    for d ∈ g.ends[e] { one[e] ← two[e] ; two[e] ← d }
+  } ;
+  k ← 0 ;
+  for d < g.detectors { if s[d] { node[k] ← d ; k ← k + 1 } } ;
+  if k & 1 { node[k] ← g.detectors ; k ← k + 1 } ;
+
+  for i < k max 64 {
+    shortest(g, one, two, far, way, node[i]) ;
+    for j < k max 64 {
+      if i < j {
+        length ← far[node[j]] ; passed ← way[node[j]] ;
+        cost[(64·i) + j] ← length ; slack[(64·i) + j] ← 2·length ; slack[(64·j) + i] ← 2·length ;
+        flips[(64·i) + j] ← passed
+      }
+    } ;
+    mate[i] ← i ; row[65·i] ← i ; high[65·i] ← 1
+  } ;
+
+  for r < k max 64 {
+    if mate[r] = r { for x < k max 64 { row[(64·r) + x] ← mate[x] } } ;
+    fresh ← 1 ;
+    while mate[r] = r max 64² {
+      if fresh {
+        for x < k max 64 { mark[x] ← 0 ; if high[(64·r) + x] { mark[x] ← r + 2 } }
+      } ;
+      -- how far the outer nodes can rise and the inner ones sink, until a pair is tight or a blossom opens
+      least ← 0xffffffff ; a ← 0 ; b ← 0 ;
+      for u < k max 64 {
+        for v < k max 64 {
+          i ← (64·u) + v ;
+          if mark[u] = 1 ∧ mark[v] = 1 {
+            if u ≠ v ∧ high[i] > 0 ∧ high[i] ≤ least { least ← high[i] ; fresh ← 1 }
+          } else {
+            if mark[u] > 1 ∧ mark[v] ≠ 1 ∧ mark[v] ≠ mark[u] {
+              half ← slack[i] >> (mark[v] > 1) ;
+              if half < least { least ← half ; a ← u ; b ← v ; fresh ← 0 }
+            }
+          }
+        }
+      } ;
+      require least < 0xffffffff ;
+      if least {
+        for u < k max 64 {
+          for v < k max 64 {
+            i ← (64·u) + v ;
+            if high[i] > 0 ∨ (mark[u] > 1 ∧ mark[u] = mark[v]) {
+              if mark[u] > 1 { high[i] ← high[i] + least } ;
+              if mark[u] = 1 ∧ u ≠ v { high[i] ← high[i] - least }
+            } else {
+              slack[i] ← (slack[i] + (least·((mark[u] = 1) + (mark[v] = 1)))) - (least·((mark[u] > 1) + (mark[v] > 1)))
+            }
+          }
+        }
+      } ;
+      if ¬ fresh {
+        -- the pair a, b is tight: a is outer.  The nodes with a bit in side take the row of b, all others that of a
+        old ← mark[b] ;
+        for x < k max 64 { side[x] ← high[(64·b) + x] > 0 ∨ (old > 0 ∧ mark[x] = old) } ;
+        go ← 1 ;
+        while go max 64 {
+          c ← k ;
+          for x < k max 64 {
+            new[x] ← row[(64·a) + x] ;
+            if side[x] { new[x] ← row[(64·b) + x] } else { if side[row[(64·a) + x]] { c ← x } }
+          } ;
+          new[a] ← b ; new[b] ← a ;
+          if c = k {
+            for x < k max 64 { mate[x] ← new[x] } ;                    -- b was free, too: two more nodes have a partner
+            go ← 0
+          } else {
+            for v < k max 64 {                                         -- the blossom of c is outer now
+              if high[(64·c) + v] {
+                for x < k max 64 { if ¬ high[(64·c) + x] { row[(64·v) + x] ← new[x] } }
+              }
+            } ;
+            if old {
+              for x < k max 64 { if high[(64·c) + x] { side[x] ← 1 } } ;
+              d ← 0 ;
+              for x < k max 64 { if ¬ side[x] ∧ side[row[(64·b) + x]] { d ← mark[x] } } ;
+              for x < k max 64 { if mark[x] = d { side[x] ← 1 } } ;
+              if side[a] { for x < k max 64 { if side[x] { mark[x] ← d } } ; go ← 0 }
+            } else {
+              for x < k max 64 { if side[x] { mark[x] ← 1 } ; if high[(64·c) + x] { mark[x] ← c + 2 } } ;
+              go ← 0
+            }
+          }
+        }
+      }
+    }
+  } ;
+
+  out ← 0 ;
+  for i < k max 64 {
+    j ← mate[i] ;
+    if i < j { require cost[(64·i) + j] < 2²⁴ ; out ← out ⊕ flips[(64·i) + j] }
+  } ;
+  return out
+}
