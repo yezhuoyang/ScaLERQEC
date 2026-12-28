@@ -213,6 +213,24 @@ def test_the_real_rules():
         assert {m.split(".")[0] for m in used - names} <= {"Lean", "Std", *packages}
 
 
+def test_the_build_compiles_each_library_with_its_options_in_the_repository():
+    """A file that says less than another option asks for would compile there, and not at the user's."""
+    toml = pytest.importorskip("tomllib", reason="new in Python 3.11")
+
+    def options(text):
+        project = toml.loads(text)
+        return {
+            library["name"]: project.get("leanOptions", {}) | library.get("leanOptions", {})
+            for library in project["lean_lib"]
+        }
+
+    places = ("verified/prob", "src/scalerqec/certify/lean", "verified/core")
+    here = [options((ROOT / p / "lakefile.toml").read_text(encoding="utf-8")) for p in places]
+    for kind in build.kinds().values():
+        for name, own in options(kind.library.texts["lakefile.toml"].decode()).items():
+            assert [own] * len(found := [x[name] for x in here if name in x]) == found != [], name
+
+
 def test_the_build_compiles_every_file_that_python_names():
     """The package writes texts for Lean with imports, and `scalerqec lean --build` compiles what the first file of the
     rules imports, directly or not. In the repository there are more files, which a build there may have compiled.

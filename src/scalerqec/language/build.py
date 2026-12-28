@@ -71,9 +71,9 @@ def kinds() -> dict[str, Kind]:
     from ..specified import RULES as decoders
 
     return {
-        "decoders": Kind(decoders, disk=90, minutes=8),
+        "decoders": Kind(decoders, disk=110, minutes=8),
         "logicalq": Kind(programs, 2600, 20, "a part of mathlib (about 180 MB)"),
-        "rates": Kind(rates, disk=340, minutes=10),
+        "rates": Kind(rates, disk=200, minutes=10),
     }
 
 

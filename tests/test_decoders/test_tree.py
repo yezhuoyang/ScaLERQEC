@@ -19,6 +19,17 @@ def test_a_printed_program_is_the_same_program(seed):
     assert (again.code == one.code).all()
 
 
+def test_short_assignments_stand_in_one_line():
+    text = "a[0][1] ← 0 ;\nb ← a[c[0]] ;\n  c ← 1"
+    assert t.together(text) == text.replace("\nb", " b")
+    assert t.together("x ← 0 ;\nx ← f(1)") == "x ← 0 ;\nx ← f(1)"
+
+
+def test_many_brackets_take_no_time():
+    line = "a[" + "][" * 500  # with a choice for each pair this would never end
+    assert t.together(f"x ← 0 ;\n{line}") == f"x ← 0 ;\n{line}"
+
+
 def test_the_decoders_of_the_package():
     for one in (union_find(), decoder(GREEDY)):
         again = decoder(str(one.tree))

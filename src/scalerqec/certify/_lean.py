@@ -18,9 +18,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+from threading import Event
 
 from ..language.build import build
-from ..language.lean import AXIOMS, Library, tool
+from ..language.lean import AXIOMS, Library, itself, run_lean, tool
 from ._model import Edge, Program
 
 SOURCES = Path(__file__).with_name("lean")
@@ -142,20 +143,30 @@ def _environment(folder: Path) -> dict[str, str]:
     path = os.pathsep.join([str(compiled()), str(folder.resolve())])
     # by default the kernel refuses numbers with some hundred million bits, and large certificates
     # have such numbers; the memory of each process has a limit anyway
-    return {"LEAN_NAT_MAX_SIZE": str(10**12), **os.environ, "LEAN_PATH": path}
+    return {
+        "LEAN_NAT_MAX_SIZE": str(10**12),
+        **os.environ,
+        "LEAN_PATH": path,
+        "ELAN_TOOLCHAIN": _version(),
+    }
 
 
 def compile_file(
-    folder: Path, module: str, *, memory: int = 6000, timeout: float | None = None
+    folder: Path,
+    module: str,
+    *,
+    memory: int = 6000,
+    timeout: float | None = None,
+    stop: Event | None = None,
 ) -> Output:
     """Have Lean check ``folder/module.lean`` and store the compiled module next to it.
 
-    Raises :class:`LeanError` if there is an error, or a ``sorry``.
+    Raises :class:`LeanError` if there is an error, or a ``sorry``, or if another thread sets
+    ``stop``, which ends Lean.
     """
     environment = _environment(folder)
     command = [
-        _tool("lean"),
-        f"+{_version()}",
+        itself(_tool("lean"), _version()),
         "--json",
         "-M",
         str(memory),
@@ -165,15 +176,7 @@ def compile_file(
     ]
     start = time.time()
     try:
-        r = subprocess.run(
-            [*command, f"{module}.lean"],
-            cwd=folder,
-            env=environment,
-            capture_output=True,
-            text=True,
-            encoding="utf8",
-            timeout=timeout,
-        )
+        r = run_lean([*command, f"{module}.lean"], folder, environment, timeout, stop)
     except subprocess.TimeoutExpired as e:
         raise LeanError(f"{module}.lean: no result within {timeout} seconds") from e
     messages, errors = [], []

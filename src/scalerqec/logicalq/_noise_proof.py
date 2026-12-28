@@ -117,6 +117,8 @@ class NoiseProof(Proved):
             return f"Lean does not know yet what this means: {self._written[1]}"
         if self.mistake is None:
             return ""
+        if not self.mistake.circuit:
+            return self.mistake.text
         shown = self.counterexample
         if shown and not shown.missing:
             return f"{self.mistake.text}. This example is {shown.said}"

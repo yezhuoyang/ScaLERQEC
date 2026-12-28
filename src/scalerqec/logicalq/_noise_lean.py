@@ -79,6 +79,8 @@ class Writer:
 
     def rate(self, of: Expression) -> str:
         """A number."""
+        if isinstance(of, Number) and of.value < 0:
+            raise CannotSay("an exponent below 0, such as in 10⁻³. Write 1/1000 or 0.001")
         if isinstance(of, Number):
             whole, _, digits = str(of).partition(".")
             return f"(.num {int(whole + digits)} {len(digits)})"

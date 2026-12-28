@@ -5,12 +5,12 @@ No proof depends on this. A promise that has an example against it is not proved
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from fractions import Fraction
-from itertools import islice, product
-from typing import Any, NamedTuple
+from itertools import chain, islice, product
+from typing import Any, NamedTuple, TypeAlias
 
-from ..language.expressions import Apply, Binary, Expression, Name, Number
+from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ..language.shown import listed, many
 from ._noise_rules import (
     CASES,
@@ -515,6 +515,82 @@ def ranges(model: NoiseDef) -> list[Binary]:
     return [p.of for p in model.promises if isinstance(p.of, Binary) and is_range(p.of)]
 
 
+Sums: TypeAlias = dict[str, Fraction]
+"""The factor of each name in a sum, and the number beside them with the name ""."""
+
+
+def _sums(of: Expression) -> Sums | None:
+    """An expression such as ``2·p + q/3 − 1/100``. None if it is no such sum."""
+    if isinstance(of, Number):
+        return {"": Fraction(of.value)}
+    if isinstance(of, Name):
+        return {of.text: Fraction(1)}
+    if isinstance(of, Unary) and of.sign == "−":
+        return _sums(Binary("−", (Number(0), of.of)))
+    if not isinstance(of, Binary) or of.sign not in "+−·/^":
+        return None
+    first, *rest = map(_sums, of.parts)
+    for f in rest:
+        if first is None or f is None:
+            return None
+        if of.sign in "+−":
+            sign = 1 if of.sign == "+" else -1
+            first = {n: first.get(n, Fraction(0)) + sign * f.get(n, 0) for n in {*first, *f}}
+            continue
+        if of.sign == "^":  # such as 10². A root is not exact here
+            if {*first, *f} != {""} or f[""] not in range(100):
+                return None
+            first = {"": first[""] ** int(f[""])}
+            continue
+        if f.keys() != {""}:
+            if of.sign == "/" or first.keys() != {""}:
+                return None
+            first, f = f, first
+        if of.sign == "/" and not f[""]:
+            return None
+        first = {n: x / f[""] if of.sign == "/" else x * f[""] for n, x in first.items()}
+    return first
+
+
+def _inside(of: Sequence[Sums], rates: Sequence[str]) -> Iterator[Sums]:
+    """Values of these rates for which no sum is negative: both ends of what each of them can be, and the middle. There is
+    none only if there are no such values at all. This is the elimination of Fourier and Motzkin.
+    """
+    if not rates:
+        if all(f.get("", 0) >= 0 for f in of):
+            yield {}
+        return
+    *rest, x = rates
+    of = [*of, {x: Fraction(1)}]  # no rate is negative
+    least = [f for f in of if f.get(x, 0) > 0]
+    most = [f for f in of if f.get(x, 0) < 0]
+    left = [f for f in of if not f.get(x, 0)]
+    for f, g in product(least, most):  # the end of f is not above the end of g
+        both = {*f, *g} - {x}
+        left.append({n: f.get(n, Fraction(0)) / f[x] - g.get(n, 0) / g[x] for n in both})
+    for point in _inside(left, rest):
+        given = {**point, "": Fraction(1)}
+
+        def end(f: Sums, given: Sums = given) -> Fraction:
+            return -sum((k * given[n] for n, k in f.items() if n != x), Fraction(0)) / f[x]
+
+        low = max(map(end, least))
+        high = min(map(end, most), default=max(Fraction(10), 2 * low))
+        yield from ({**point, x: value} for value in dict.fromkeys((low, high, (low + high) / 2)))
+
+
+def _corners(model: NoiseDef) -> Iterator[Sums]:
+    """Values for all rates in that part of the range that is told by sums. There is none only if the range is empty."""
+    rates = [n for t in model.parameters if t.type.name.endswith("ℝ") for n in t.names]
+    found = []
+    for of in ranges(model):
+        f = _sums(Binary("−", of.parts[::-1]))
+        if f is not None and {*f} <= {*rates, ""}:
+            found.append(f)
+    # what one rate can be depends on the others before it, as in t ≤ T
+    return chain(*(islice(_inside(found, own), MANY) for own in (rates, rates[::-1])))
+
+
 def samples(model: NoiseDef) -> Iterator[dict[str, Any]]:
     """Some values for all parameters, in the range of the text. A table has the same value everywhere."""
     types = {name: t.type.name for t in model.parameters for name in t.names}
@@ -530,14 +606,20 @@ def samples(model: NoiseDef) -> Iterator[dict[str, Any]]:
             except (KeyError, ValueError, ZeroDivisionError):
                 continue  # it depends on another parameter
     turns = {name: lambda q: q + 1 for name, kind in types.items() if kind == "𝒬 → 𝒬"}
-    members = product((_Every(), frozenset()), repeat=len(sets))
+    members = [*product((_Every(), frozenset()), repeat=len(sets))]
     few = next(k for k in (5, 4, 3, 2, 1) if k ** len(rates) <= MANY)
-    for parts, chosen in islice(product(product(SAMPLES[:few], repeat=len(rates)), members), MANY):
-        entries = {name: part * top[name] for name, part in zip(rates, parts)}
-        values: dict[str, Any] = {**entries, **turns, **dict(zip(sets, chosen))}
-        values |= {name: lambda *_, value=entries[name]: value for name in tables}
-        if all(within(of, values, entries) for of in ranges(model)):
-            yield values
+    parts = product(SAMPLES[:few], repeat=len(rates))
+    simple = ({name: part * top[name] for name, part in zip(rates, own)} for own in parts)
+    found = False
+    for some in simple, _corners(model):
+        for entries, chosen in islice(product(some, members), MANY):
+            values: dict[str, Any] = {**entries, **turns, **dict(zip(sets, chosen))}
+            values |= {name: lambda *_, value=entries[name]: value for name in tables}
+            if all(within(of, values, entries) for of in ranges(model)):
+                found = True
+                yield values
+        if found:
+            return  # the ends are for a range that none of the simple values is in, such as 20 ≤ T
 
 
 def within(of: Binary, values: Mapping[str, Any], entries: Mapping[str, Any]) -> bool:
@@ -604,7 +686,9 @@ def mistake(model: NoiseDef) -> Mistake | None:
                 return Mistake(
                     text, values, entries, of.circuit, of.resting, some, wrong, roots, is_equation
                 )
-    return None if found else Mistake("no value is in the range of the text", {}, {}, "")
+    if found or next(_corners(model), None) is not None:
+        return None  # if no value was found, there can still be one, and Lean is asked
+    return Mistake("no value is in the range of the text", {}, {}, "")
 
 
 def _entries(model: NoiseDef, values: Mapping[str, Any]) -> dict[str, Fraction]:
@@ -720,8 +804,9 @@ def _given(model: NoiseDef, values: Mapping[str, Any]) -> str:
 def _hint(model: NoiseDef) -> str:
     """What helps if a parameter has no largest value."""
     bounded = {str(of.parts[0]) for of in ranges(model)}
-    names = [n for t in model.parameters if t.type.name.endswith("ℝ") for n in t.names]
-    free = [n for n in names if n not in bounded]
+    bounded |= {str(of.parts[1]) for of in ranges(model) if not names(of.parts[0])}
+    rates = [n for t in model.parameters if t.type.name.endswith("ℝ") for n in t.names]
+    free = [n for n in rates if n not in bounded]
     return f". Say how large {free[0]} can be, such as {free[0]} ≤ 1/10" if free else ""
 
 

@@ -684,7 +684,7 @@ class NoiseReader(Expressions):
                 and self.all[self.at + 1].text in "−+"
             )
         ):
-            raise LanguageError("write a small number as 0.001, 1/1000 or 10^(−3)", place)
+            raise LanguageError("write a small number as 0.001 or 1/1000", place)
         if isinstance(found, Apply):
             return replace(found, head=self._named(found.head))
         return self._named(found) if isinstance(found, (Name, Index)) else found

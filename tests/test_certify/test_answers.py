@@ -177,6 +177,21 @@ def test_a_lower_end(tmp_path, stand_in, every):
     assert sorted(stand_in.asked()) == ["WalksGaps0", "WalksProof", "WalksRooms0"]
 
 
+@pytest.mark.parametrize("workers", [1, 3])
+def test_who_stops_a_lower_end_stops_lean(tmp_path, stand_in, press_stop, workers):
+    """Other threads wait for Lean here. What Lean has accepted before is kept."""
+    walks = walks_of(False)
+    said_again(stand_in.answers["lower"], walks.bound)
+    (stand_in.folder / "WalksRooms0.json").write_text('{"wait": 20}')
+    press_stop("WalksRooms0", lambda: prove_walks(tmp_path, CIRCUIT, walks, workers=workers))
+    assert "WalksProof" not in stand_in.asked()
+    assert not (tmp_path / "WalksRooms0.done").exists() and (tmp_path / "WalksRows0.done").exists()
+    stand_in.gives("lower")
+    assert prove_walks(tmp_path, CIRCUIT, walks).value == walks.bound
+    asked = stand_in.asked()
+    assert "WalksRooms0" in asked and "WalksRows0" not in asked
+
+
 def test_another_lower_end_than_that_of_the_search(tmp_path, stand_in):
     stand_in.gives("every")
     with pytest.raises(LeanError, match=r"the theorem has the bound \d+/\d+ instead of \d+/\d+"):

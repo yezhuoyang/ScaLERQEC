@@ -40,7 +40,7 @@ jobs:
         run: |
           python -c "import os, pathlib, tomllib; version = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']; assert os.environ['GITHUB_REF'] == 'refs/heads/main'; assert os.environ['RELEASE_TAG'] == 'v' + version, 'Publish an existing version tag from main'"
       - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient pytest pytest-cov pytest-xdist
-      - run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-fail-under=98
+      - run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-precision=2 --cov-fail-under=98
       - run: python -m pytest tests -n auto -m examples
       - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCALERQEC_SANITIZE=ON
       - run: cmake --build build/native --parallel

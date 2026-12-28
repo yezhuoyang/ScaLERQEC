@@ -141,8 +141,8 @@ LER = 5.243e-05, 95 % interval [4.76e-05, 5.78e-05]
   decoder: PyMatching (1 decoder in the program; a decoder of its own for each of 2 paths, with 17 detectors)
 ```
 
-Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one wrong result
-is no wrong answer.
+Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one flipped result
+does not change the answer.
 
 **What if the answer is wrong?** The program goes on with it, as a real machine would, and only the end decides whether the shot has
 failed. If the answer chose a Pauli operator, as here, little is lost: the decoder at the end knows what the program has done, and

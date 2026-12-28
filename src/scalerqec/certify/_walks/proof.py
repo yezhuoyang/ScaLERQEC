@@ -12,6 +12,7 @@ from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
+from threading import Event
 from typing import Any
 
 import stim
@@ -685,14 +686,19 @@ def prove_walks(
         done, mark = folder / f"{module}.done", marks[module]
         if (folder / f"{module}.olean").exists() and done.exists() and done.read_text() == mark:
             return
-        lean.compile_file(folder, module, memory=memory)
+        lean.compile_file(folder, module, memory=memory, stop=stop)
         done.write_text(mark)
 
-    pool = ThreadPoolExecutor(max_workers=workers)
+    pool, stop = ThreadPoolExecutor(max_workers=workers), Event()
     try:
         for modules in (rows, first, parts):
-            for _ in pool.map(check, modules):  # which raises the first error
-                pass
+            for work in [pool.submit(check, module) for module in modules]:
+                while not work.done():  # on Windows, Ctrl-C does not end a wait for a thread
+                    time.sleep(0.01)
+                work.result()  # which raises the first error
+    except KeyboardInterrupt:
+        stop.set()
+        raise
     finally:
         pool.shutdown(cancel_futures=True)
     said = lean.compile_file(folder, last, memory=memory)

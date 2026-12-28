@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
@@ -29,7 +30,7 @@ from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
-from ..language.source import LanguageError, Place, PythonPlace
+from ..language.source import LanguageError, Place, PythonPlace, moved
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -55,7 +56,7 @@ SYNDROMES = 16
 WIDTH = 78
 """The rule of a line stands beside it, if the line is not longer."""
 _BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
-_MARKS = {Fraction(1, 1000), Fraction(1, 100), Fraction(1, 10)}
+_MARKS = (Fraction(1, 100), Fraction(1, 10), Fraction(1, 1000))
 
 
 def _wide(text: str) -> int:
@@ -358,7 +359,11 @@ class Theorem(Shown):
 
     @cached_property
     def cases(self) -> Cases | str:
-        """All cases, or why they are not looked at."""
+        """All cases, or why they are not looked at. The bits of the theorem, such as x, are 0."""
+        return self._cases_with(0)
+
+    def _cases_with(self, values: int) -> Cases | str:
+        """All cases for these bits of the theorem."""
         try:
             e = self.experiment
             places = e.errors
@@ -373,9 +378,10 @@ class Theorem(Shown):
         except NoRule as error:
             return str(error)
         found, number = [], Counter[int]()
+        gets, differ = e.differ(values)
         for choice, v in e.cases():
-            k, s, own = sum(map(bool, choice)), v % many, v >> len(e.asked)
-            happens = e.happens(own, answers[s])
+            k, s, own = sum(map(bool, choice)), v % many ^ gets, v >> len(e.asked)
+            happens = e.happens(own ^ differ, answers[s])
             number[k] += happens
             found.append((choice, k, s, own, answers[s], happens))
         parts = (self._chance(k, n) for k, n in number.items())
@@ -391,25 +397,56 @@ class Theorem(Shown):
 
     @cached_property
     def against(self) -> str:
-        """A value of the parameter at which the assertion is not true, by the exact sum over all cases. Otherwise ""."""
-        cases = self.cases
-        if isinstance(cases, str):
+        """Values of the bits and of the parameter for which the assertion is not true, by the exact sum over all cases. Otherwise ""."""
+        if isinstance(self.cases, str):
             return ""
-        name = self.experiment.parameter
-        (part, *_), most = self.tree.range or (None,), Fraction(1)
-        if isinstance(part, Binary):
-            last = polynomial(part.parts[-1], name)
-            most = last[0] if len(last) == 1 else most
-        grid = [most * Fraction(i, 20) for i in range(1, 21)] + [most / 10**i for i in range(2, 10)]
-        for p in sorted({*grid, *(x for x in _MARKS if x <= most)}, key=lambda x: x not in _MARKS):
-            here = at(cases.rate, p)
-            for sign, of in self.tree.ends:
-                says = at(polynomial(of, name), p)
-                if {"=": here != says, "≤": here > says, "≥": here < says}[sign]:
-                    return f"for {name} = {p}, ℙ[ {self.tree.event} ] is {about(here)}, and not {sign * (sign != '=')} {about(says)}".replace(
-                        "not  ", "not "
-                    )
+        e, seen = self.experiment, set[tuple[int, int]]()
+        for values, is_there in enumerate(e.values_of_a_state()):
+            if not is_there or e.differ(values) in seen:
+                continue
+            seen.add(e.differ(values))
+            cases = self._cases_with(values)
+            assert isinstance(cases, Cases)
+            for p in self._tried:
+                here = at(cases.rate, p)
+                for sign, of in self.tree.ends:
+                    says = at(polynomial(of, e.parameter), p)
+                    if {"=": here != says, "≤": here > says, "≥": here < says}[sign]:
+                        every = [f"{b} = {values >> i & 1}" for i, b in enumerate(e.bits)]
+                        given = listed([*every * (e.depends or values > 0), f"{e.parameter} = {p}"])
+                        ends = f"{sign} {about(says)}".removeprefix("= ")
+                        return (
+                            f"for {given}, ℙ[ {self.tree.event} ] is {about(here)}, and not {ends}"
+                        )
         return ""
+
+    @cached_property
+    def _tried(self) -> list[Fraction]:
+        """Values of the parameter for which the theorem says something: each condition of its range holds, and the errors at one place
+        have at most the probability 1 together. There are some between any two ends of its conditions.
+        """
+        e = self.experiment
+        chains = [
+            [polynomial(x, e.parameter) for x in part.parts]
+            for part in self.tree.range
+            if isinstance(part, Binary)
+        ]
+        most = min(Fraction(1), Fraction(e.errors.parts, e.errors.errors))
+        ends = {Fraction(0), most}
+        for chain in chains:
+            for a, b in pairwise(chain):
+                first, *rest = plus(b, a, -1)
+                if len(rest) == 1 and rest[0] and 0 <= (end := -first / rest[0]) <= most:
+                    ends.add(end)  # where a = b
+        grid = {x / 10**i for x in ends for i in range(10)}
+        for low, high in pairwise(sorted(ends)):
+            grid |= {low + (high - low) * Fraction(i, 20) for i in range(20)}
+        return [
+            p
+            for p in dict.fromkeys([*_MARKS, *sorted(grid - {0}), Fraction(0)])
+            if p <= most
+            and all(at(a, p) <= at(b, p) for chain in chains for a, b in pairwise(chain))
+        ]
 
     @property
     def table(self) -> Text:
@@ -419,8 +456,9 @@ class Theorem(Shown):
             return Text(f"There is no table: {cases}.", prose=True)
         e = self.experiment
         many, wide, p = len(e.asked), len(e.parts), e.parameter
+        here = f" for {listed(f'{b} = 0' for b in e.bits)}" * e.depends
         head = [
-            f"All {len(cases.rows)} cases, by running {self.decoder.name} on each. This is no proof.",
+            f"All {len(cases.rows)} cases{here}, by running {self.decoder.name} on each. This is no proof.",
             f"E ≔ {written(self.tree.whole, e.after)}",
             "",
         ]
@@ -504,11 +542,10 @@ def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
                 if kind == "def":
                     found[name] = program(logical, **names)
             else:
-                tree = read(part)
+                tree = moved(read(part), lines, indent)  # some mistakes are only found later
     if tree is None:
         raise LanguageError("there is no theorem in this text")
-    with _further(text.count("\n", 0, starts[-1]), indent):
-        return of_tree(tree, found)
+    return of_tree(tree, found)
 
 
 def _of_python(function: Callable[..., Any]) -> Theorem:

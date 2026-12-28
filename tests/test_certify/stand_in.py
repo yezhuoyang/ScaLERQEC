@@ -54,7 +54,7 @@ def main() -> int:
     answers, arguments = Path(os.environ["STAND_IN"]), sys.argv[1:]
     file = Path(arguments[-1])
     text, stored = file.read_text(encoding="utf8"), answers / f"{file.stem}.json"
-    names = ("LEAN_PATH", "LEAN_NAT_MAX_SIZE")
+    names = ("LEAN_PATH", "LEAN_NAT_MAX_SIZE", "ELAN_TOOLCHAIN")
     call = {"module": file.stem, "arguments": arguments} | {n: os.environ.get(n) for n in names}
     with (answers / "asked.txt").open("a", encoding="utf8") as log:
         log.write(json.dumps(call) + "\n")

@@ -159,6 +159,34 @@ def test_a_mistake_has_its_place_in_the_whole_text():
     assert error.value.place == (line, wrong.splitlines()[line - 1].index("Greedy") + 5)
 
 
+@pytest.mark.parametrize(
+    "old, new, at",
+    [
+        ("Z̄(q) ≠", "Z̄(r) ≠", "r) ≠"),
+        ("Z̄(q) ≠", "Z(q) ≠", "Z(q) ≠"),
+        ("Z̄(q) ≠", "Z(q[3]) ≠", "q[3]) ≠"),
+        ("Z̄(q) ≠", "Z̄[1](q) ≠", "Z̄[1](q) ≠"),
+        ("(x ⊕ c)", "(y ⊕ c)", "y ⊕ c"),
+        ("3·p² − 2·p³", "p/(1 − p)", "p/(1 − p)"),
+        ("Flip(p) ∥", "Flip(2·p) ∥", "Flip(2·p) ∥"),
+        ("{ q : Rep3, Z̄(q)", "{ q : Five, Z̄(q)", "q : Five, Z̄(q)"),
+    ],
+)
+def test_a_mistake_that_is_found_later_has_its_place_in_the_whole_text(old, new, at):
+    """These are noticed when the theorem is worked out, and not when it is read."""
+    begin, own = THREE[: -len(last(THREE))], last(THREE)
+    assert own.count(old) == 1
+    wrong = begin + own.replace(old, new)
+    line = wrong.count("\n", 0, wrong.rindex(at)) + 1
+    column = wrong.splitlines()[line - 1].rindex(at) + 1
+    for indent in 0, 4:
+        text = "\n".join(" " * indent + x for x in wrong.splitlines())
+        with pytest.raises(LanguageError) as error:
+            theorem(text).proof.status
+        assert error.value.place == (line, column + indent)
+        assert str(error.value).startswith(f"line {line}, column {column + indent}: ")
+
+
 def test_parts_can_be_given_by_their_names():
     whole = theorem(THREE)
     short = theorem(last(THREE), Wait=whole.circuit, Flip=whole.noise, Majority=whole.decoder)

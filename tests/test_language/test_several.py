@@ -415,7 +415,7 @@ def test_a_file_that_somebody_reads_is_changed_afterwards(tmp_path):
 
 def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):
     """On Windows it only starts Lean, and Lean goes on if somebody stops it."""
-    lean._itself.cache_clear()
+    lean.itself.cache_clear()
     (tmp_path / "bin").mkdir()
     asked = []
 
@@ -425,11 +425,11 @@ def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(lean, "os", SimpleNamespace(name="nt", environ={}))
-    assert lean._itself("elan/lean", "v4.29.1") == "elan/lean"  # there is no program where it says
+    assert lean.itself("elan/lean", "v4.29.1") == "elan/lean"  # there is no program where it says
     (tmp_path / "bin/lean.exe").touch()
-    assert lean._itself("elan/lean", "v4.30.0") == str(tmp_path / "bin" / "lean.exe")
+    assert lean.itself("elan/lean", "v4.30.0") == str(tmp_path / "bin" / "lean.exe")
     assert asked == [(["elan/lean", "--print-prefix"], v) for v in ("v4.29.1", "v4.30.0")]
-    lean._itself.cache_clear()
+    lean.itself.cache_clear()
 
 
 REAL = Path(__file__).parents[2] / "verified/core/lean-toolchain"
