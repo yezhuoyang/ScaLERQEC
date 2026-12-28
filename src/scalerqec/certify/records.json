@@ -198,6 +198,248 @@
    "graph": "392e94a90d080f32e83f9398e38b01cac48ce7d3f7bc0c9af01bb9716f880dab",
    "text": "0148243276626746ab55090e05d7efc36646e3a719e80fcda55bdbe4a51ce456"
   },
+  "525c11f710f79c47105f9ccd6b12b7081651baa2bbf9a389ea2e5eb7c30ad4fe": {
+   "name": "SD6-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "599/2500000",
+     "decoders": "matching",
+     "seconds": 19,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23960/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23960/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23960/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "599/2500000",
+     "decoders": "matching on one basis",
+     "seconds": 19,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23960/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23960/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23960/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0001894,
+    "low": 0.0001821,
+    "high": 0.000197,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 5: 5 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "3907911efef6272df77f89e37cee534f0a0bc5869e06efdecc1c341ab9f1c634",
+   "text": "34e6e27fa4275ad9a8db1b649a34e1d7d72d91ab20209733b5b0be429970bf5f"
+  },
+  "633c9685b003f31abb9c37f95ce41c619ab8200e743e14842350f2095d271721": {
+   "name": "SD6-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "17993/500000000",
+     "decoders": "matching",
+     "seconds": 60,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 35986/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 35986/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 35986/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "17993/500000000",
+     "decoders": "matching on one basis",
+     "seconds": 60,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984046386112265836633375521963517986917031990360247534400159877925238120262725139571971564918276095 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 35986/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 35986/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 35986/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 2.462e-05,
+    "low": 2.38e-05,
+    "high": 2.552e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 7: 7 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "525fceddaeeda9c5682a5dff6eaef3249d9e96f631810a46e3a0fd1cd9989b1d",
+   "text": "0184c9a15ed35511e971bba48e8521fb6e9bf43a33994b384cedb21402250f14"
+  },
   "867c6eecbbf9f3b1009aede3f694525b030328cb8cacad0a9f03938b64fc9e85": {
    "name": "SD6-1e-4-d3",
    "ends": [
@@ -394,6 +636,248 @@
    },
    "graph": "874d4f162fe65f5accc79b312cba54e6f6dcdbb1cf39239b75c452d1412e804e",
    "text": "43264c62cd1fe17b2c51814ac4ee72af5faef57c49dbdc3802cf67da7b16ae53"
+  },
+  "b00c97e03ca5aecf5f756551a4120abf247d79768e52d6fb87bcfb0456e4b24e": {
+   "name": "SD6-1e-4-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "5229/25000000000",
+     "decoders": "matching",
+     "seconds": 25,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 20916/100000000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 20916/100000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 20916/100000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "5229/25000000000",
+     "decoders": "matching on one basis",
+     "seconds": 25,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 20916/100000000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 20916/100000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 20916/100000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 1.935e-07,
+    "low": 1.914e-07,
+    "high": 1.964e-07,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 5: 5 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SD6(1/10000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "e084460646e926deb5fd8a1815297e17bfe3a5f8580cca0d7a43a05d1e43d668",
+   "text": "6e2922a6398ce09d5300fa8a82eb00c65dc4c0befecf5c634df2461192a26a81"
+  },
+  "44d5c88f1c6b01abf2d64b9b35b9d062b15c8b2cecfab847d3ebe989a8ad4eaa": {
+   "name": "SD6-1e-4-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "2643/1000000000000",
+     "decoders": "matching",
+     "seconds": 62,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 26430/10000000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 26430/10000000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 26430/10000000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "2643/1000000000000",
+     "decoders": "matching on one basis",
+     "seconds": 62,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984046386112265836633375521963517986917031990360247534400159877925238120262725139571971564918276095 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 26430/10000000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 26430/10000000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 26430/10000000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 2.422e-09,
+    "low": 2.334e-09,
+    "high": 2.514e-09,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 7: 7 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SD6(1/10000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "e6d7797713faa8b05913492a313d9182fa0b25aa21262f7f77dda843d4415f4d",
+   "text": "fc9a51f4fcfb8b03801321b77c2de52a9b4be263d20e3e5049875f797d004be7"
   },
   "d0c64c010e3614a9a3e8be940aaad50eda3750d913f421684c8d8cd86e8d8284": {
    "name": "SD6-X-d3",
@@ -592,6 +1076,248 @@
    "graph": "95d026e97ba5c15831d090d1e00a18d041e6f3b08360697d2b0e909977025cfa",
    "text": "1556e8a96fee3c894c29c918804570b4a4c30229d9ff29a6edc822a94c2664f1"
   },
+  "7043d3b7b9afd72f01e289e00383e824daf7b05ed3c86c0a5303f5bf2445c71c": {
+   "name": "SD6-X-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "5981/25000000",
+     "decoders": "matching",
+     "seconds": 17,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23924/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23924/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23924/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "5981/25000000",
+     "decoders": "matching on one basis",
+     "seconds": 17,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1328903556440081868541370202320797695 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23924/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23924/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23924/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0001909,
+    "low": 0.0001835,
+    "high": 0.0001985,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 5: 5 rounds, and all data qubits measured in X",
+    "input": "|+̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "X̄(q)",
+    "basis": "X checks"
+   },
+   "graph": "ebd2a3d8911b6a0af566702ba1b4fc8b58805278e6af093fc7d0c02e2446fc9b",
+   "text": "2b12a7e04005df147ffa26948eb9ad8b5be70155642e730edfaa7bc0e1c24414"
+  },
+  "2c0109c8ccda7de586b90bcc3e0213801e2a8af58b26ca31097a020ff36e8a6b": {
+   "name": "SD6-X-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "18141/500000000",
+     "decoders": "matching",
+     "seconds": 49,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 36282/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 36282/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 36282/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "18141/500000000",
+     "decoders": "matching on one basis",
+     "seconds": 49,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984038042413901416991900193538477053475707497156403872423595136917465221711589202410566566853738495 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 36282/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 36282/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 36282/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 2.441e-05,
+    "low": 2.354e-05,
+    "high": 2.54e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 7: 7 rounds, and all data qubits measured in X",
+    "input": "|+̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "X̄(q)",
+    "basis": "X checks"
+   },
+   "graph": "c180e16e76b30f3f3d5f9a37f1b49b8bdcee8ef5161c86ab7a043e3aaa96421e",
+   "text": "5126a255b6c02c37b40b0ef8b87b42db7f2f37ffe6eb10f83488f85a7a842adc"
+  },
   "90c83dbd2f1065a677630ec936bea715cb393080a01e18c43fcf9397b872571f": {
    "name": "SI1000-d3",
    "ends": [
@@ -789,6 +1515,248 @@
    "graph": "329fc48ecd36a2fc767c38e4b6e1932e17ceb4af0d86c300c94555f3857d6e3c",
    "text": "b34ad8f1b28a4b0c9aaafccd49db19891ed91835d8ea354949798151046ce222"
   },
+  "a47221a50bc999fb81e8a8d7a1efa0abfce66d0597e9e00e6610cad78be645b2": {
+   "name": "SI1000-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "34083/50000000",
+     "decoders": "matching",
+     "seconds": 16,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 68166/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 68166/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 68166/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "34083/50000000",
+     "decoders": "matching on one basis",
+     "seconds": 16,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 68166/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 68166/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 68166/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0004891,
+    "low": 0.0004703,
+    "high": 0.0005087,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 5: 5 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SI1000(1/1000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "887448c3b756197743c68ed00630de99dc57da148b6e352fd697ce52e6ac267a",
+   "text": "0de594ecf183780548c10d78d899ffc47bae28d37015b68d42d3e5ff1e0d9e06"
+  },
+  "57fc81e70ae33806d89a1eb651fc1f1fa87b26c5179d19bbd2cc985dfe741f75": {
+   "name": "SI1000-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "3827/25000000",
+     "decoders": "matching",
+     "seconds": 42,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 15308/100000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 15308/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 15308/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "3827/25000000",
+     "decoders": "matching on one basis",
+     "seconds": 42,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984046386112265836633375521963517986917031990360247534400159877925238120262725139571971564918276095 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 15308/100000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 15308/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 15308/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 8.455e-05,
+    "low": 8.159e-05,
+    "high": 8.779e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 7: 7 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "SI1000(1/1000)",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "f94671fcc55f3354e579eb7e00e52e53901939bc01057367c510459fd2e06193",
+   "text": "425d01e416015f7cbe8a3bb619a629bab8e7e0ad10db65c5fbe37d2f189992ae"
+  },
   "823f1725287f28d0de86f7aed4fdf10fb58f1b4761ca2eceaf68782beefb12aa": {
    "name": "stim-d3",
    "ends": [
@@ -985,6 +1953,248 @@
    },
    "graph": "a93929528b3c4a5597f150999b427ab82f86b07ecb73c253fc3fec4265edd28c",
    "text": "7b2acde0485e92ce5a69c7e465806f646fca68bf4a52c923e4c3c3a42c2cce5a"
+  },
+  "3c4f1544e5f86545a68b071d41e06bdaa7dfb3d4f55c9a9735ea62c28db961a2": {
+   "name": "stim-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "16617/100000000",
+     "decoders": "matching",
+     "seconds": 11,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 16617/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 16617/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 16617/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "16617/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 11,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1328958435969433578977301481986543615 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 120} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 16617/100000000",
+       "the table: one row of numbers for each of 74 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 16617/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 16617/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0001353,
+    "low": 0.0001301,
+    "high": 0.0001407,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 5: 5 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "stim.Circuit.generated, 1/1000",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "455d2357fd237a4433b3bf43d76bdf48d1d89b7a79a4acbe3ab49a58acf1ffa0",
+   "text": "39b8e3963a74ed628cfc36664c58ca9a98a4bc2ac8bd44fb85f286023306653e"
+  },
+  "1ee823cb61daa09d6425ab2e450cb4562b6ec4b22b4ac4faa3ba26deae05ff02": {
+   "name": "stim-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "3221/125000000",
+     "decoders": "matching",
+     "seconds": 33,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 25768/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 25768/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 25768/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "3221/125000000",
+     "decoders": "matching on one basis",
+     "seconds": 33,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984038740459118188722080754706903136805165275139232196931573826194823064686717811937203077068619775 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 336} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 25768/1000000000",
+       "the table: one row of numbers for each of 194 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 25768/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 25768/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 1.848e-05,
+    "low": 1.786e-05,
+    "high": 1.914e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "one block q of the rotated surface code with distance 7: 7 rounds, and all data qubits measured in Z",
+    "input": "|0̄⟩",
+    "noise": "stim.Circuit.generated, 1/1000",
+    "operator": "Z̄(q)",
+    "basis": "Z checks"
+   },
+   "graph": "b2db2af85fc4b454fe8aeaa35708f5b127da466442b7f2e7941e67dbd2da8152",
+   "text": "b673bcc58b953efaa64efcc759013b80280a48a230945799c1268e9c23b33328"
   },
   "927d69386a1a6f2c311b048d8f51ab655401255e1a4e7dc91d10fd571dedbb80": {
    "name": "surgery-ZZ-d3",
@@ -1185,6 +2395,248 @@
    "graph": "d9ecd50b63130c89d737f74b389794ee5c2e2c5915fc119ca82434c131555dbd",
    "text": "447c78ea41d14b224fd509a514ea3145d72d6942dd292f4014faaf0e899958e6"
   },
+  "3a22e7c114e9e421ebfd1142f7be433bcae1818f86c553a506073feb61c1dc5f": {
+   "name": "surgery-ZZ-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "3419/10000000",
+     "decoders": "matching",
+     "seconds": 32,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 34190/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 34190/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 34190/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "3419/10000000",
+     "decoders": "matching on one basis",
+     "seconds": 32,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 34190/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 34190/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 34190/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0002634,
+    "low": 0.0002543,
+    "high": 0.0002734,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 5: 1 round, then 5 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(a) ⊗ Z̄(b)",
+    "basis": "Z checks"
+   },
+   "graph": "c3d6589a0ae5320d7b1aec94af5037d5df07fba405beb02695dcceff9dc99d6d",
+   "text": "f1812bf57cf2a7fdc27960781af1aa2a8550e128c8f48a36ef5e26546647c92e"
+  },
+  "7f3059c38bae5bb43bf841993bdf8c64b60f844393c566a89cc748b217ad6a7f": {
+   "name": "surgery-ZZ-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "691/20000000",
+     "decoders": "matching",
+     "seconds": 86,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 34550/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 34550/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 34550/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "691/20000000",
+     "decoders": "matching on one basis",
+     "seconds": 86,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 34622310392506957584939608585322697702577131454203498025065609158495626522665781189565308364076648211363510490454883843028983890610273002359781706026609031909348922950662289698201235851615521783908601804773626755646518735272242732440991017411119680050812310913491997353312255 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 34550/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 34550/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 34550/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 2.312e-05,
+    "low": 2.234e-05,
+    "high": 2.396e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 7: 1 round, then 7 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(a) ⊗ Z̄(b)",
+    "basis": "Z checks"
+   },
+   "graph": "79ff9d9e8f8787cab75d14fc4569082b411bc920a28e0b716ade474d6f1f0f6e",
+   "text": "9a510013c037b017dcd92ae781af6b275958b825960641f1769fe14831a1aa45"
+  },
   "5816ab080b2c723f71ffc94c740b56e1a3840e925b2102d8cee45f985af771aa": {
    "name": "surgery-a-d3",
    "ends": [
@@ -1381,6 +2833,248 @@
    },
    "graph": "69048b8aaa9599d063f6c609571adc86b8b3431f56f3c374adfc4869829bf926",
    "text": "890d6984f30790989518959b58a6c34881c5057f099735438d69deda380e4a41"
+  },
+  "d2f9df3a676ffaff0455a0c5a3a3836471728b6f658edac6d0a9335f26952a5e": {
+   "name": "surgery-a-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "4609/20000000",
+     "decoders": "matching",
+     "seconds": 37,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23045/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23045/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23045/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "4609/20000000",
+     "decoders": "matching on one basis",
+     "seconds": 37,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23045/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23045/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23045/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0001786,
+    "low": 0.0001727,
+    "high": 0.0001851,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 5: 1 round, then 5 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(a)",
+    "basis": "Z checks"
+   },
+   "graph": "7d7c5fb8bb2b456360a50a5f7365eeecab300f7e9c427dfee91ee9e35fb6b8f0",
+   "text": "6c36bd4d5b15f3d12d0707139227ee5405f5c204cd96006cfde74b1bacd12a20"
+  },
+  "2e63f2770746434826eeb00f632487462d2d65f6ef73fdff949eb96f2a1d4785": {
+   "name": "surgery-a-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "24353/1000000000",
+     "decoders": "matching",
+     "seconds": 101,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 24353/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 24353/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 24353/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "24353/1000000000",
+     "decoders": "matching on one basis",
+     "seconds": 101,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 34622310392506957584939608585322697702577131454203498025065609158495626522665781189565308364076648211363510490454883843028983890610273002359781706026609031909348922950662289698201235851615521783908601804773626755646518735272242732440991017411119680050812310913491997353312255 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 24353/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 24353/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 24353/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 1.65e-05,
+    "low": 1.593e-05,
+    "high": 1.71e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 7: 1 round, then 7 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(a)",
+    "basis": "Z checks"
+   },
+   "graph": "840fc56475d6ec3b6ee90bcb1f055b31f4fc3b6981a9f81e28964c503115024b",
+   "text": "c98a6dea1d16b2f4d49d21b8ccf8bd4986f3d44c2b96fa96f4c1857a124bae51"
   },
   "fabb39353375b31c2cd1e254a76724857bc95ba49b093ada0307eb80c6cd48ad": {
    "name": "surgery-b-d3",
@@ -1580,6 +3274,248 @@
    },
    "graph": "e4a43a5bc666c631ed1056aa63bdf7beeb408ff8cb08fc3222b7aec3922e1c29",
    "text": "0fee40c2fa5be5e0e8fd671052416b6aaa76ec9ad67445645251b8c8fece6d62"
+  },
+  "26a82dd6d468e4367378af1aa1c37bbac013bdfc8a8fd5748366de3c3aa9b5bc": {
+   "name": "surgery-b-d5",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "22671/100000000",
+     "decoders": "matching",
+     "seconds": 39,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 22671/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 22671/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 22671/100000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "22671/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 39,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 360} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 22671/100000000",
+       "the table: one row of numbers for each of 218 places, 969 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 22671/100000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 22671/100000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 0.0001755,
+    "low": 0.0001696,
+    "high": 0.0001819,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 5: 1 round, then 5 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(b)",
+    "basis": "Z checks"
+   },
+   "graph": "0b41393868e50023abab8cdd36a8ea00f535e9a4466ad2415440d4c263b5d044",
+   "text": "0649e9b89a06d0fa5dc81ff7c149c08c983f21f200eb6a5b06a6c671af46483b"
+  },
+  "3d316b500e2ca26c75fe12f270ed55f2dfc2c4a6528c5620921fa4819e0303ef": {
+   "name": "surgery-b-d7",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "739/31250000",
+     "decoders": "matching",
+     "seconds": 104,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23648/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23648/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23648/1000000000",
+       ""
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "739/31250000",
+     "decoders": "matching on one basis",
+     "seconds": 104,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.Show",
+      "LerProof.ShowDerivation"
+     ],
+     "rules": "b5588375ab527dcbffaab107769a08317ea68d23fa2d0c12e16439513edc8500",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 34622310392506957584939608585322697702577131454203498025065609158495626522665781189565308364076648211363510490454883843028983890610273002359781706026609031909348922950662289698201235851615521783908601804773626755646518735272242732440991017411119680050812310913491997353312255 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 912} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 23648/1000000000",
+       "the table: one row of numbers for each of 530 places, 2543 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 23648/1000000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23648/1000000000",
+       ""
+      ]
+     ]
+    }
+   ],
+   "measured": {
+    "value": 1.601e-05,
+    "low": 1.548e-05,
+    "high": 1.659e-05,
+    "none": 0,
+    "of": 1000000
+   },
+   "about": {
+    "circuit": "two blocks a and b of the rotated surface code with distance 7: 1 round, then 7 rounds with Z̄(a) ⊗ Z̄(b) measured by lattice surgery, then 1 round, and all data qubits measured in Z",
+    "input": "|0̄⟩ ⊗ |0̄⟩",
+    "noise": "SD6(1/1000)",
+    "operator": "Z̄(b)",
+    "basis": "Z checks"
+   },
+   "graph": "24e9e0093e33e0078d514a2b34224b104487dc1c357facce43a0fd95699b85a9",
+   "text": "7f8a8ab89d81fa2508f632cfaeb3f627145385b9d5dcbb94f1d6f420d35bed0a"
   }
  }
 }
