@@ -22,7 +22,7 @@ import traceback
 import warnings
 import weakref
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
@@ -472,6 +472,8 @@ def logical_error_rate(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to simulate, see `experiment`.
+            With a `Theorem`, the event in its ℙ[…] is measured, beside what it says:
+            ``logical_error_rate(memory, p=0.1, x=1)``.
             One of the options is ``unproved=True``, for what has a specification without a proof.
             p=0.001 is short for noise=SIDNoiseModel(0.001), uniform depolarizing noise.
             SD6NoiseModel is the usual, stronger one.
@@ -504,6 +506,15 @@ def logical_error_rate(
         raise ValueError(
             f"unknown method {method!r}: choose from auto, exact, monte_carlo, {', '.join(METHODS)}"
         )
+    if isinstance(measure := getattr(source, "measured", None), Callable):
+        own = dict(noise=noise is None, decoder=decoder is None, postselect=postselect == ())
+        own |= dict(scales=factors == (1.0,), method=method in ("auto", "monte_carlo"))
+        if other := next((name for name, usual in own.items() if not usual), None):
+            raise ValueError(
+                f"a theorem has its own program, noise and decoder, and is measured shot by shot: "
+                f"leave out {other}"
+            )
+        return measure(p, rel_err=rel_err, seconds=seconds, seed=seed, **options)
     # what a noise model has to say belongs into the answer
     with warnings.catch_warnings(record=True) as heard:
         warnings.simplefilter("always", UserWarning)

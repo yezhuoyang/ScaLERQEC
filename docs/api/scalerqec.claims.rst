@@ -4,10 +4,50 @@ scalerqec.claims
 .. automodule:: scalerqec.claims
    :no-members:
 
+scalerqec.claims.assertion
+--------------------------
+
+.. automodule:: scalerqec.claims.assertion
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.derived
+------------------------
+
+.. automodule:: scalerqec.claims.derived
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.ends
+---------------------
+
+.. automodule:: scalerqec.claims.ends
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.measured
+-------------------------
+
+.. automodule:: scalerqec.claims.measured
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.parts
 ----------------------
 
 .. automodule:: scalerqec.claims.parts
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.rates
+----------------------
+
+.. automodule:: scalerqec.claims.rates
    :members:
    :show-inheritance:
    :undoc-members:
@@ -32,6 +72,22 @@ scalerqec.claims.syntax
 -----------------------
 
 .. automodule:: scalerqec.claims.syntax
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.theorem_review
+-------------------------------
+
+.. automodule:: scalerqec.claims.theorem_review
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.theorems
+-------------------------
+
+.. automodule:: scalerqec.claims.theorems
    :members:
    :show-inheritance:
    :undoc-members:

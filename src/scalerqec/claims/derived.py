@@ -283,7 +283,7 @@ class Derivation:
         most = self.decoder.proof.most
         if most is None:
             raise NoRule(
-                f"nothing is proved about the errors for which {name} answers what they flip: its specification needs corrects T | …"
+                f"nothing is proved about the errors for which {name} answers what they flip: its specification needs {{ s = ∂T }} ↦ {{ c = L(T) }}"
             )
         promise = self.decoder.written.certain
         if re.search(r"weight|distance", str(promise and promise.number)):
@@ -328,7 +328,9 @@ class Derivation:
             raise NoRule(
                 f"the rules give ℙ[E] {how} {found}, and this does not prove {how} {wanted}"
             )
-        rule, every = ("H_above", "false") if sign == 1 else ("H_below", "true")
+        rule, every = (
+            ("H_above", "false") if sign == 1 else ("H_below (e := assertion) (f := found)", "true")
+        )
         front = "" if sign == 1 else "for every decoder: "
         return self.add(
             f"(.bound {every} .{SIGNS[how]} {self.rate(wanted)})",

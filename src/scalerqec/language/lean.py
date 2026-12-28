@@ -424,8 +424,10 @@ class Installation:
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
         if code == 0 and len(used) == theorems and axioms <= AXIOMS:
             return self._answer(True, rules=rules)
-        text = _PATH.sub("", said.strip())[:2000]
-        errors = re.findall(rf"^{re.escape(file.name)}:\d+:\d+: error.*", said, re.MULTILINE)
+        error = rf"^{re.escape(file.name)}:\d+:\d+: error.*"
+        errors = re.findall(error, said, re.MULTILINE)
+        first = re.search(error, said, re.MULTILINE)
+        text = _PATH.sub("", said[first.start() if first else 0 :].strip())[:2000]
         ran = code == 0 or any(not _TOO_MUCH.search(e) for e in errors)
         text = text or f"it ended with the code {code}"
         return self._answer(False, text, rules=rules, ran=ran)

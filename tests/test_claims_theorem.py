@@ -1,0 +1,321 @@
+"""Theorems about the final state: what they print, what Lean accepts, and what is refused with a reason."""
+
+import re
+from dataclasses import replace
+from fractions import Fraction
+from itertools import product
+from pathlib import Path
+
+import pytest
+
+from scalerqec import theorem
+from scalerqec.claims.assertion import LATER, finished, read
+from scalerqec.claims.derived import Derivation, about, read_back, says
+from scalerqec.claims.ends import at
+from scalerqec.claims.theorems import about as number
+from scalerqec.claims.theorems import sum_of
+from scalerqec.language.lean import Library
+from scalerqec.language.source import LanguageError
+from scalerqec.logicalq._lean import RULES, Proved
+
+PAGE = Path(__file__).parents[1] / "docs/claims.md"
+THREE, FIVE = re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
+ENDS = "10·p²·(1 − p)³ ≤ ℙ["
+RATE = "] = 3·p² − 2·p³"
+LEAN = RULES.find()
+
+
+def changed(text, *swaps):
+    for old, new in swaps:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+def last(text):
+    """The theorem without what stands before it."""
+    return text[text.index("theorem ") :]
+
+
+@pytest.fixture
+def no_lean(monkeypatch, tmp_path):
+    """No Lean and no record of a theorem, but those of the codes, so that a program can be read."""
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Proved, "library", replace(RULES, records=RULES.records))
+    return tmp_path
+
+
+# The text
+
+
+@pytest.mark.parametrize("text", [THREE, FIVE])
+def test_what_is_printed_is_read_again(text):
+    tree = read(last(text))
+    assert read(str(tree)) == tree
+    assert str(read(str(tree))) == str(tree)
+    assert read(str(tree).replace("∥", "|")) == tree
+
+
+def test_a_normal_keyboard():
+    ascii_text = r"""
+        theorem Rep3Memory (p : Real) (x : Bit)
+          |= 0 <= p <= 1/2, { q : Rep3, Zbar(q) = (-1)^x } |-> { P[ Zbar(q) != (-1)^(x xor c) ] = 3*p^2 - 2*p^3 }
+          := q, d <- Wait(q) || Flip(p) || c <- Majority(d)
+    """
+    assert read(ascii_text) == read(last(THREE))
+
+
+def test_a_short_name_for_the_event_is_only_a_name():
+    named = changed(
+        last(THREE),
+        ("1/2, {", "1/2, let E ≔ Z̄(q) ≠ (−1)^(x ⊕ c), {"),
+        ("ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]", "ℙ[ E ]"),
+    )
+    assert read(named).whole == read(last(THREE)).whole
+    assert read(str(read(named))) == read(named)
+
+
+def test_a_rate_is_not_negative_and_the_text_says_it():
+    tree = read(changed(last(THREE), ("0 ≤ p ≤ 1/2", "p ≤ 1/2")))
+    assert tree == read(last(THREE)) == finished(tree)
+    assert "⊨ 0 ≤ p ≤ 1/2" in str(tree)
+
+
+@pytest.mark.parametrize(
+    ("swaps", "says"),
+    [
+        ([("Z̄(q) ≠ (−1)^(x ⊕ c)", "∃ i < 3, Z̄(q) ≠ 1")], f"∃ …: {LATER}"),
+        ([("Z̄(q) ≠ (−1)^(x ⊕ c)", "Σ i < 2, d[i] = 1")], f"Σ …: {LATER}"),
+        ([("(x ⊕ c) ]", "(x ⊕ c) | d[0] = 0 ]")], f"a probability under a condition: {LATER}"),
+        ([("ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]", "𝔼[ c ]")], f"a mean: {LATER}"),
+        ([("q, d ← Wait", "Wait")], "write a name for each result of the program"),
+        ([("q, d ← Wait", "q ← Wait")], "Wait returns q and d, and here is 1 name"),
+        ([("← Majority(d)\n", "← Greedy(d)\n")], "Greedy is not known here"),
+        ([("← Majority(d)\n", "← Flip(d)\n")], "Flip is not a decoder"),
+        ([("← Majority(d)\n", "← Majority(q)\n")], "the bits of Wait are d"),
+        ([("c ← Majority", "d ← Majority")], "two things have the name d"),
+        ([("(p : ℝ) (x : 𝔹)", "(p : ℝ)")], "x"),
+        ([("≤ 1/2, { q : Rep3, ", "≤ 1/2, { q : Five, ")], "q is Rep3 in the program, not Five"),
+    ],
+)
+def test_mistakes_have_a_place_and_a_reason(swaps, says, no_lean):
+    text = changed(THREE, *swaps)
+    with pytest.raises(LanguageError, match=re.escape(says)) as error:
+        _ = theorem(text).experiment
+    assert error.value.place.line
+
+
+def test_a_mistake_has_its_place_in_the_whole_text():
+    wrong = changed(THREE, ("← Majority(d)\n", "← Greedy(d)\n"))
+    line = next(i for i, x in enumerate(wrong.splitlines(), 1) if "Greedy" in x)
+    with pytest.raises(LanguageError) as error:
+        theorem(wrong)
+    assert error.value.place == (line, wrong.splitlines()[line - 1].index("Greedy") + 1)
+    inside = "\n".join("    " + x for x in wrong.splitlines())
+    with pytest.raises(LanguageError) as error:
+        theorem(inside)
+    assert error.value.place == (line, wrong.splitlines()[line - 1].index("Greedy") + 5)
+
+
+def test_parts_can_be_given_by_their_names():
+    whole = theorem(THREE)
+    short = theorem(last(THREE), Wait=whole.circuit, Flip=whole.noise, Majority=whole.decoder)
+    assert short.tree == whole.tree
+    assert says(short.proof._found) == says(whole.proof._found)
+
+
+# What it is about
+
+
+def test_the_decoder_gets_what_the_text_says():
+    """The bits d and nothing else, and one observable for each comparison in the event."""
+    three, five = theorem(THREE), theorem(FIVE)
+    assert (three.built.graph.detectors, three.built.graph.observables) == (2, 1)
+    assert (five.built.graph.detectors, five.built.graph.observables) == (4, 2)
+    assert len(three.built.graph.edges) == 3
+    assert len(five.built.graph.edges) == 15
+
+
+def by_hand(n, errors, checks, logicals, few):
+    """The same from the definitions: every case, with a table of lightest corrections in place of the decoder."""
+
+    def flips(case, operators):
+        return tuple(
+            sum(a != b and "I" not in (a, b) for a, b in zip(case, w)) % 2 for w in operators
+        )
+
+    cases = list(product("I" + errors, repeat=n))
+    table = {}
+    for case in sorted(cases, key=lambda c: n - c.count("I")):
+        if n - case.count("I") <= few:
+            table.setdefault(flips(case, checks), flips(case, logicals))
+    found = [0] * (n + 1)
+    for case in cases:
+        found[n - case.count("I")] += table[flips(case, checks)] != flips(case, logicals)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("text", "cases", "parts"),
+    [
+        (THREE, by_hand(3, "X", ["ZZI", "IZZ"], ["ZII"], 1), 1),
+        (FIVE, by_hand(5, "XYZ", ["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], ["XXXXX", "ZZZZZ"], 1), 3),
+    ],
+)
+def test_the_table_is_what_one_finds_by_hand(text, cases, parts):
+    found = theorem(text).cases
+    n = len(cases) - 1
+    assert [sum(e for *_, k, _, _, _, e in found.rows if k == i) for i in range(n + 1)] == cases
+    p = Fraction(1, 7)
+    chance = sum(
+        c * (p / parts) ** k * (1 - p * (3 if parts == 3 else 1) / parts) ** (n - k)
+        for k, c in enumerate(cases)
+    )
+    assert at(found.rate, p) == chance
+
+
+def test_the_numbers_of_the_two_examples():
+    three, five = theorem(THREE), theorem(FIVE)
+    assert str(sum_of(three.cases.rate, "p")) == "3·p² − 2·p³"
+    assert at(three.cases.rate, Fraction(1, 10)) == Fraction(28, 1000)
+    assert "for p = 1/10: 7/250 = 0.028" in three.table
+    assert "This is no proof" in three.table
+    rate = at(five.cases.rate, Fraction(1, 10))
+    assert number(rate) == "13417/168750 ≈ 0.0795081"
+    p = Fraction(1, 10)
+    assert 10 * p**2 * (1 - p) ** 3 < rate < 10 * p**2
+
+
+# The derivation
+
+
+@pytest.mark.parametrize("text", [THREE, FIVE])
+def test_the_derivation_is_read_from_the_text_for_lean(text):
+    found = theorem(text).proof
+    back = read_back(found.lean)
+    assert isinstance(found._found, Derivation)
+    assert [line.text for line in back.lines] == [line.text for line in found._found.lines]
+    assert list(back.assertion) == says(found._found)
+    assert list(back.about) == about(found._found)
+    for i, line in enumerate(back.lines, 1):
+        assert all(j < i for j in line.uses)
+        assert line.rule in ("H-flow", "H-decoder", "H-opposite", "H-groups", "H-sum") or line.uses
+
+
+def test_no_word_judges():
+    words = r"wrong|correct|fail|accept|good|bad\b|success"
+    for text in (THREE, FIVE):
+        found = theorem(text)
+        for part in (found.proof.derived, found.table, found.tree, found.program):
+            assert not re.search(words, str(part), re.IGNORECASE)
+
+
+def test_the_review_says_what_is_not_said(no_lean):
+    three = theorem(THREE).review
+    assert "• At the beginning: all checks of Rep3 on q are 1; Z̄(q) = (−1)^x." in three
+    assert "Nothing is said about X̄(q)." in three
+    assert "the probability of the event is exactly 3·p² − 2·p³" in three
+    five = theorem(FIVE).review
+    assert "r is one more qubit, which has no noise" in five
+    assert "Nothing is said about" not in five
+    assert "at least 10·p²·(1 − p)³ and at most 10·p²" in five
+
+
+def test_another_decoder_with_the_same_promise():
+    """Only the line about the decoder is new. The proof of the rate does not change."""
+    other = changed(
+        THREE, ("decoder Majority", "decoder Counting"), ("← Majority(d)", "← Counting(d)")
+    )
+    a, b = (read_back(theorem(t).proof.lean).lines for t in (THREE, other))
+    assert [i for i, (x, y) in enumerate(zip(a, b, strict=True), 1) if x != y] == [2]
+
+
+@pytest.mark.parametrize(
+    ("text", "swaps", "says"),
+    [
+        (THREE, [("p ≤ 1/2, { q", "p ≤ 1, { q")], "H-twins found no lower end for p ≤ 1"),
+        (THREE, [("⊨ 0 ≤ p ≤ 1/2, { q", "⊨ { q")], "it has to say for which p it is"),
+        (THREE, [("ℙ[ Z̄(q)", "ℙ[ X̄(q)")], "nothing says what the value of this operator is"),
+        (
+            FIVE,
+            [(ENDS, "ℙ["), ("≤ 10·p² }", "≤ 10·p² − 22·p³ + 18·p⁴ }")],
+            "this does not prove ≤ 10·p² − 22·p³ + 18·p⁴",
+        ),
+        (
+            FIVE,
+            [("X̄(q) ≠ (−1)^c[0]·X(r) ∨ ", "")],
+            "c has one bit for each comparison in the event: write c, because there is one comparison",
+        ),
+    ],
+)
+def test_what_is_not_proved_has_a_reason(text, swaps, says):
+    found = theorem(changed(text, *swaps)).proof
+    assert says in found.gap
+    assert found.status.startswith("✗ NOT PROVED: ")
+    assert not found.lean and not found.derived
+
+
+@pytest.mark.parametrize(
+    ("text", "swaps", "says"),
+    [
+        (THREE, [(RATE, "] = 3·p²")], "is 149/500000 = 0.000298, and not 3/10000 = 0.0003"),
+        (THREE, [(RATE, "] ≤ 2·p²")], "is 149/500000 = 0.000298, and not ≤ 1/5000 = 0.0002"),
+        (FIVE, [("≤ 10·p² }", "≤ 9·p² }")], "≈ 0.000977955, and not ≤ 9/10000 = 0.0009"),
+        (THREE, [("Z̄(q) ≠", "Z̄(q) =")], "is 499851/500000 = 0.999702, and not 149/500000"),
+    ],
+)
+def test_a_number_that_is_not_true_is_refuted(text, swaps, says):
+    found = theorem(changed(text, *swaps)).proof
+    assert found.status.startswith("✗ REFUTED: for p = 1/100, ℙ[ ")
+    assert says in found.status
+
+
+def test_without_lean_and_without_a_record(no_lean, monkeypatch):
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    found = theorem(THREE)
+    assert found.proof.status.startswith("✗ NOT PROVED: ")
+    assert "by H-" not in found.proof.text
+
+
+@pytest.mark.parametrize("text", [THREE, FIVE])
+def test_the_page_can_be_read_without_lean(text, no_lean):
+    found = theorem(text).proof
+    assert found.status.startswith("○ proof for every ")
+    assert "✗" not in found.text
+    assert found.text + "\n" in PAGE.read_text(encoding="utf-8")
+
+
+# Lean
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    found = theorem(THREE).proof
+    text, number_of = str.__str__(found.lean), found.theorems
+    changes = {
+        "another rate": ("ends := [(.eq, ", "ends := [(.ge, "),
+        "another text": ("L(T·A) ≠ L(T)", "L(T·A) = L(T)"),
+        "a graph with one more edge": (
+            "graph := Majority.board.graph",
+            "graph := ⟨1, [0], [0]⟩ :: Majority.board.graph",
+        ),
+        "a graph with one edge less": (
+            "graph := Majority.board.graph",
+            "graph := Majority.board.graph.drop 1",
+        ),
+        "a name for two things": ('returns := ["q", "d"]', 'returns := ["q", "q"]'),
+        "other places": ("errors := 1", "errors := 2"),
+    }
+    weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]
+    texts = [text, *map(str.__str__, weaker)]
+    for old, new in changes.values():
+        assert text.count(old) >= 1, old
+        texts.append(text.replace(old, new))
+    answers = RULES.ask_all([(t, number_of) for t in texts], again=True)
+    for answer in answers[:3]:
+        assert answer.good, answer.text
+    for name, answer in zip(changes, answers[3:], strict=True):
+        assert answer.ran and not answer.good, name

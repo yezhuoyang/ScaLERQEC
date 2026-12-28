@@ -1,20 +1,12 @@
-"""Both ends of a logical error rate, from promises and without a run of a decoder.
+"""Rates as polynomials with fractions, and noise that is the same at every place.
 
-This is for noise that is the same at every place: at each of ``n`` places one of ``m`` errors happens, each with the
-probability ``p/L``, or nothing. `Places` finds this in the table of a circuit. Then there are two rules:
-
-- H-promise, an upper end: a decoder with the promise ``corrects(t)`` fails only if there are errors at more than ``t``
-  places;
-- H-twins, a lower end for every decoder: two errors with the same syndrome that differ in a logical operator. The decoder
-  is wrong for one of them, whatever it answers. So it fails at least as often as the less likely one happens.
-
-Everything here is exact: numbers are fractions, and a rate is a polynomial in ``p``. ``Twins.lean`` proves the rules.
+At each of ``n`` places one of ``m`` errors happens, each with the probability ``p/L``, or nothing. `places` finds this in the table of a
+circuit. Everything here is exact.
 """
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
@@ -28,8 +20,6 @@ from ..language.source import LanguageError
 Polynomial: TypeAlias = tuple[Fraction, ...]
 """The coefficients of 1, p, p², …"""
 
-CASES = 100_000
-"""So many cases are looked at one by one, at most."""
 DEGREE = 24
 """How far `nonnegative` goes."""
 
@@ -122,19 +112,6 @@ def nonnegative(a: Polynomial, most: Fraction) -> list[Fraction] | None:
 
 
 @dataclass(frozen=True)
-class Twins:
-    """Errors with the same syndrome. One case with errors at `few` places flips the observables `logical`, and `number` cases
-    with errors at `more` places flip others.
-    """
-
-    syndrome: int
-    logical: int
-    few: int
-    more: int
-    number: int
-
-
-@dataclass(frozen=True)
 class Places:
     """Noise that is the same at every place.
 
@@ -170,17 +147,6 @@ class Places:
         """The probability that nothing happens at one place."""
         return plus((Fraction(1),), self.one, -1)
 
-    def likely(self, k: int, number: int | None = None) -> Polynomial:
-        """The probability of errors at just `k` places. With `number`, that of so many of these cases."""
-        each = self.one if number is None else (Fraction(0), Fraction(1, self.parts))
-        many = Fraction(comb(self.count, k) if number is None else number)
-        return times((many,), times(power(each, k), power(self.none, self.count - k)))
-
-    def more_than(self, k: int) -> Polynomial:
-        """The probability of errors at more than `k` places: the upper end for a decoder that corrects `k`."""
-        every = (self.likely(i) for i in range(k + 1, self.count + 1))
-        return reduce(plus, every, (Fraction(0),))
-
     @cached_property
     def logical(self) -> int:
         """The observables that errors at all places flip together, if there is one error at each and no detector is
@@ -189,53 +155,6 @@ class Places:
         together = reduce(xor, (x for (x, *_) in self.flips), 0)
         alone = self.errors == 1 and not together % (1 << self.detectors)
         return together >> self.detectors if alone else 0
-
-    @cached_property
-    def cases(self) -> dict[int, dict[int, Counter[int]]] | None:
-        """For every syndrome and every set of observables: how many cases have errors at 0, 1, 2, … places. None if there
-        are too many cases.
-        """
-        if (self.errors + 1) ** self.count > CASES:
-            return None
-        found: dict[int, dict[int, Counter[int]]] = {}
-        for k, v in self._cases():
-            syndrome, logical = v % (1 << self.detectors), v >> self.detectors
-            found.setdefault(syndrome, {}).setdefault(logical, Counter())[k] += 1
-        return found
-
-    def _cases(self) -> Iterator[tuple[int, int]]:
-        """Every case: at how many places there is an error, and what they flip together."""
-        found = [(0, 0)]
-        for some in self.flips:
-            found += [(k + 1, v ^ x) for x in some for k, v in found]
-        yield from found
-
-    @cached_property
-    def twins(self) -> tuple[Twins, ...]:
-        """For the syndromes at which this says most: the lightest case, and the lightest ones with another logical effect."""
-        found = []
-        for syndrome, classes in sorted((self.cases or {}).items()):
-            few, logical = min((min(count), logical) for logical, count in classes.items())
-            others = [count for other, count in classes.items() if other != logical]
-            if others:
-                more = min(map(min, others))
-                found.append(Twins(syndrome, logical, few, more, sum(c[more] for c in others)))
-        most = min((t.more for t in found), default=0)
-        return tuple(t for t in found if t.more == most)
-
-    @property
-    def paired(self) -> Polynomial:
-        """The lower end from `twins`, if each group is less likely than its lightest case."""
-        every = (self.likely(t.more, t.number) for t in self.twins)
-        return reduce(plus, every, (Fraction(0),))
-
-    def fair(self, most: Fraction) -> bool:
-        """Whether this is so for all ``p`` up to `most`."""
-        return all(
-            nonnegative(plus(self.likely(t.few, 1), self.likely(t.more, t.number), -1), most)
-            is not None
-            for t in self.twins
-        )
 
 
 def places(
@@ -267,7 +186,6 @@ def places(
 __all__ = [
     "Places",
     "Polynomial",
-    "Twins",
     "at",
     "nonnegative",
     "places",

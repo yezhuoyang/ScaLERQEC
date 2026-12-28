@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
@@ -37,6 +37,10 @@ from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .rates import CASES, Experiment, NoRule
+from .theorem_review import review
+
+if TYPE_CHECKING:
+    from .measured import Measured
 
 Part = TypeVar("Part", Specified, Noise, WrittenDecoder)
 
@@ -260,6 +264,11 @@ class Theorem(Shown):
         return TheoremProof(self)
 
     @property
+    def review(self) -> Text:
+        """What it says in words, and what it leaves open."""
+        return review(self)
+
+    @property
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
         promise = self.decoder.certain
@@ -279,6 +288,12 @@ class Theorem(Shown):
         return rows(table)
 
     # By running
+
+    def measured(self, p: Any = None, **options: Any) -> Measured:
+        """How often the event happens in shots: see `logical_error_rate`, which calls this."""
+        from .measured import measured
+
+        return measured(self, p, **options)
 
     @cached_property
     def cases(self) -> Cases | str:
@@ -387,7 +402,7 @@ def theorem(text: str, **names: Any) -> Theorem:
     given by its name: ``theorem(text, Wait=wait, Flip=flip, Majority=majority)``.
 
     Raises:
-        LanguageError: If the text is wrong. The message begins with the place.
+        LanguageError: If there is a mistake in the text. The message begins with the place.
     """
     indent = min((len(x) - len(x.lstrip()) for x in text.splitlines() if x.strip()), default=0)
     starts = [m.start() for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE)] or [0]

@@ -43,7 +43,7 @@ CASES = 200_000
 """So many cases are looked at one by one."""
 
 
-class NoRule(Exception):
+class NoRule(ValueError):
     """Something that the text can say, but for which there is no rule yet."""
 
 
@@ -122,7 +122,7 @@ class Experiment:
         self.qubits = len(self.made.qubits)
         self._names()
         self._circuit()
-        self.known = [self._compared(e, self.before) for e in tree.known]
+        self.known = [self.compared(e, self.before) for e in tree.known]
         self._start()
         self._parts()
 
@@ -235,7 +235,7 @@ class Experiment:
 
     # What is known, and what is compared
 
-    def _compared(self, e: Expression, names: Mapping[str, Value]) -> Compared:
+    def compared(self, e: Expression, names: Mapping[str, Value]) -> Compared:
         """``A = B``, for operators or for bits."""
         assert isinstance(e, Binary)
         left, right = e.parts
@@ -246,7 +246,7 @@ class Experiment:
         else:
             s, t = bit(left, names), bit(right, names)
             word, sign = Word(), False
-        ones = [self._sum(c, e) for c in (s, t)]
+        ones = [self.sum_in(c, e) for c in (s, t)]
         return Compared(word, ones[0][0] ^ ones[1][0], sign ^ ones[0][1] ^ ones[1][1])
 
     def _operator(self, e: Expression) -> bool:
@@ -258,7 +258,7 @@ class Experiment:
         return isinstance(e, Unary) and e.sign == "−"
 
     @staticmethod
-    def _sum(c: object, e: Expression) -> tuple[int, bool]:
+    def sum_in(c: object, e: Expression) -> tuple[int, bool]:
         """The bits in an XOR, and whether a 1 is added."""
         from ..logicalq._algebra import Not
 
@@ -300,12 +300,12 @@ class Experiment:
         self.operators: list[Word] = []
         first, own = len(self.lines), (1 << self.size) - 1
         self.asked = [
-            tuple(first + i for i in bits(self._sum(c, self.tree.decoder)[0]))
+            tuple(first + i for i in bits(self.sum_in(c, self.tree.decoder)[0]))
             for c in self.detectors
         ]
         starts = {(c.word.x, c.word.z) for c in self.lines}
         for e in comparisons(self.tree.whole):
-            of = self._compared(e, self.after)
+            of = self.compared(e, self.after)
             if of.sign:
                 raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
             if of.word.qubits and (of.word.x, of.word.z) not in starts:
