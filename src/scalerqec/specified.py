@@ -176,11 +176,14 @@ class Specified(Shown):
         promises: What stands after ⊨.
         given: What makes the decoder for a circuit, if the program alone does not.
         graph_name: The name of the graph in it.
+        pairs: Whether it takes a ``Graph₂``, where each edge has at most two detectors. In a ``Graph`` each error of
+            the circuit is one edge.
     """
 
     name: str
     graph_name: str = "g"
-    inputs: str = "(g : Graph, s : Syndrome)"
+    pairs: bool = True
+    inputs: str = "(g : Graph₂, s : Syndrome)"
     promises: tuple[Promise, ...] = ()
     given: Any = None
     doubt: str = ""

@@ -45,7 +45,7 @@ from scalerqec import SD6NoiseModel, decoders
 circuit = SD6NoiseModel(0.003).apply(stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=3))
 ours = decoders.matching()
 print(ours)               # the whole text: what it promises, the program, and how the promises are known
-print(ours.spec)          # decoder Matching (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest
+print(ours.spec)          # decoder Matching (g : Graph₂, s : Syndrome, mem : Memory) ⊨ total, explains, lightest
 print(ours.review)        # the promises in words, how each one is known, and what is left open
 print(ours.proof)         # the same as a list, with the names of the theorems
 print(ours.compiled)      # the machine code
@@ -233,7 +233,7 @@ Write it as a text. After its name there are the promises, which are what other 
 
 ```python
 greedy = decoder("""
-decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, corrects(1) ≔ {
+decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, explains, corrects(1) ≔ {
   out ← 0 ; ghost bits x[g.edges] ;                          -- x is the correction
   for d < g.detectors
       invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
@@ -269,6 +269,9 @@ It is a short example, not the best decoder. For this circuit it is wrong in 2.2
 the detectors only once. For distance 3 it always has an answer, because each detector has an edge to the boundary. **For distance 5 it has no
 answer in about 16 % of the shots**, because a detector is left over. Each result has a warning that says how often there was no answer.
 
+- In `g : Graph` each error of the circuit is one edge, with all its detectors, and the edges are sorted by their detectors: `{0}`, `{0, 1}`,
+  `{1, 2}`, … In `g : Graph₂` an edge has at most two detectors, as for matching: larger errors are split into such edges, and a circuit with
+  an error that cannot be split is refused.
 - The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
   flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
   each detector.
@@ -360,7 +363,7 @@ runs. The check of `lightest` needs `pip install "scalerqec[search]"`:
 
 ```python
 blossom = decoders.outside(
-    "decoder PyMatching (g : Graph, s : Syndrome) ⊨ explains, lightest, corrects(0) ≔ outside", "pymatching"
+    "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ explains, lightest, corrects(0) ≔ outside", "pymatching"
 )
 print(logical_error_rate(circuit, decoder=blossom))
 print(blossom(circuit.detector_error_model(decompose_errors=True)).review)   # and what the checks can see for this circuit

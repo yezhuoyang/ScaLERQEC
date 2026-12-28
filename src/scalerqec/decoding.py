@@ -454,7 +454,8 @@ class Decoder:
         if isinstance(self._decoder, WrittenProgram):
             return Checks(promises, self._decoder.graph)
         model = self._its_model()
-        return Checks(promises, Graph.of(model), model)
+        whole = self.specified is not None and not self.specified.pairs
+        return Checks(promises, self._graph, None if whole else model)
 
     def _its_model(self) -> stim.DetectorErrorModel:
         """The error model of the decoder, also of one that was built somewhere else."""
@@ -513,7 +514,8 @@ class Decoder:
         """The graph that `corrects` is about: that of the program, or the one of the errors."""
         if isinstance(self._decoder, WrittenProgram):
             return self._decoder.graph
-        return Graph.of(self._its_model())
+        whole = self.specified is not None and not self.specified.pairs
+        return (Graph.whole if whole else Graph.of)(self._its_model())
 
     @property
     def _far(self) -> str:

@@ -96,6 +96,8 @@ class Heading(Reader):
 
     allowed: tuple[str, ...] = PROMISES
     """What can be promised in this language."""
+    pairs = False
+    """Whether the text says ``Graph₂``."""
 
     def amount(self) -> Any:
         """The number in a promise. A language with sizes of the graph has more than numbers."""
@@ -115,10 +117,13 @@ class Heading(Reader):
         self.need(")", "after the inputs")
 
     def input(self, kind: str) -> str:
-        """``g : Graph``."""
+        """``g : Graph``, or ``g : Graph₂`` if each edge has at most two detectors."""
         name = self.kind("word", f"a name for the {kind.lower()}")
         self.need(":", "and what it is")
-        self.need(kind, "after the colon")
+        if kind == "Graph" and (self.take("Graph₂") or self.take("Graph2")):
+            self.pairs = True
+        else:
+            self.need(kind, "after the colon")
         return name
 
     def read_promises(self) -> tuple[Promise, ...]:

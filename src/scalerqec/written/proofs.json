@@ -2,13 +2,13 @@
  "lean": "v4.33.1",
  "day": "2026-12-27",
  "proved": {
-  "090d9f653e1c6c56734af4d6": "edffb61f6717a397",
-  "37dd34f4d47fe2a82bdfb8d2": "edffb61f6717a397",
-  "42c373d62c5857d6da96d097": "edffb61f6717a397",
-  "85d269ea6cf497ed7076a85c": "edffb61f6717a397",
-  "991d98d10f6c44031cadca1b": "1e9a4cf06e3c6e0e",
-  "b9ab8da92820ecef9aaccde9": "1e9a4cf06e3c6e0e",
-  "ecae47a6fc89b4a532a64818": "03d15b0b744f0ae2",
-  "f10301c546c2fc3480f1dd5d": "1e9a4cf06e3c6e0e"
+  "011f04f4f1fe01fe80e89f39": "210350a997eded15",
+  "09fd14cd2fbf94d3edc69ee9": "210350a997eded15",
+  "3f9243df2bcabf6c94dad42f": "210350a997eded15",
+  "4011179e6dffb1a23cb50dc4": "f8a280a4ec605650",
+  "707b89d3f3c7b7616ba72787": "b588d233cf170760",
+  "b2320a0cb7cdd9fca109989e": "f8a280a4ec605650",
+  "e9f952cf2cd65f70774d6e46": "210350a997eded15",
+  "ffe607dccf6a7a4821707150": "f8a280a4ec605650"
  }
 }

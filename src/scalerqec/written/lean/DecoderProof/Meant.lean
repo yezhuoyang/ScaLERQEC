@@ -115,6 +115,8 @@ structure Decoder where
   name : String
   graph : String
   detected : String
+  /-- `Graph₂`: each edge has at most two detectors.  This says which graph the library makes for a circuit, and nothing is proved with it. -/
+  pairs : Bool
   promises : List Promise
   parts : List Part
   body : Steps
@@ -215,7 +217,7 @@ def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.paramet
 
 /-- The whole text. -/
 def Decoder.text (d : Decoder) : String :=
-  let head := s!"decoder {d.name} ({d.graph} : Graph, {d.detected} : Syndrome)"
+  let head := s!"decoder {d.name} ({d.graph} : Graph{if d.pairs then "₂" else ""}, {d.detected} : Syndrome)"
   let promises := ", ".intercalate (d.promises.map (·.text))
   let spec := if promises.isEmpty then head else if (head ++ promises).length < 95 then s!"{head} ⊨ {promises}" else s!"{head}\n    ⊨ {promises}"
   "\n\n".intercalate (d.parts.map (·.text) ++ [s!"{spec} ≔ {whole d.body d.answer}"])

@@ -8,7 +8,7 @@ from scalerqec.feedback import dynamic
 from scalerqec.language import Unproved
 
 ONE = decoder("""
-decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
   n ← 0 ;
   for d < g.detectors { n ← n + s[d] } ;
   require n < 2 ;

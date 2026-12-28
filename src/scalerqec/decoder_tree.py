@@ -369,11 +369,17 @@ class Program(Node):
     parts: tuple[Part, ...]
     body: Steps
     answer: Value
+    pairs: bool = False
+
+    @property
+    def inputs(self) -> str:
+        """What it gets. ``pairs`` is true for ``Graph₂``: there each edge has at most two detectors."""
+        return f"({self.graph} : Graph{'₂' * self.pairs}, {self.syndrome} : Syndrome)"
 
     @property
     def spec(self) -> str:
         """The first line."""
-        head = f"decoder {self.name} ({self.graph} : Graph, {self.syndrome} : Syndrome)"
+        head = f"decoder {self.name} {self.inputs}"
         promises = ", ".join(map(str, self.promises))
         if not promises:
             return head
@@ -414,7 +420,8 @@ class Trees(Heading):
         body, answer = self.whole()
         self.end("the text")
         graph, syndrome = self._names
-        return Program(name, graph, syndrome, promises, tuple(parts), body, answer, place=place)
+        inside = (tuple(parts), body, answer, self.pairs)
+        return Program(name, graph, syndrome, promises, *inside, place=place)
 
     def input(self, kind: str) -> str:
         """``g : Graph``."""
@@ -799,7 +806,7 @@ def lean(p: Program) -> str:
         )
 
     names = f"{word(p.name)}, {word(p.graph)}, {word(p.syndrome)}"
-    before = f"{row(map(promise, p.promises))}, {row(map(part, p.parts))}"
+    before = f"{yes(p.pairs)}, {row(map(promise, p.promises))}, {row(map(part, p.parts))}"
     return f"⟨{names}, {before},\n{steps(p.body)},\n{value(p.answer)}⟩"
 
 

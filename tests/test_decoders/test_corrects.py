@@ -26,9 +26,7 @@ UNION_FIND = union_find()
 
 
 def corrects(condition: str) -> Corrects:
-    text = (
-        f"decoder Some (g : Graph, s : Syndrome) ⊨ corrects T | {condition} ≔ {{ return s[0] & 0 }}"
-    )
+    text = f"decoder Some (g : Graph₂, s : Syndrome) ⊨ corrects T | {condition} ≔ {{ return s[0] & 0 }}"
     return Corrects(decoder(text).promises[0])
 
 
@@ -86,7 +84,7 @@ def test_the_text():
     assert UNION_FIND.half == found.promise
     assert str(corrects("|T| ≤ 3").promise) == "corrects T | |T| ≤ 3"
     same = decoder(
-        "decoder A (g : Graph, s : Syndrome) |= corrects T | |T| <= 3 := { return s[0] & 0 }"
+        "decoder A (g : Graph₂, s : Syndrome) |= corrects T | |T| <= 3 := { return s[0] & 0 }"
     )
     assert same.promises[0] == corrects("|T| ≤ 3").promise
 
@@ -118,7 +116,7 @@ def test_a_condition_without_a_meaning(condition):
 
 
 def test_what_is_wrong_in_the_text():
-    text = "decoder A (g : Graph, s : Syndrome) ⊨ corrects {} ≔ {{ return 0 }}"
+    text = "decoder A (g : Graph₂, s : Syndrome) ⊨ corrects {} ≔ {{ return 0 }}"
     for part, said in {
         "T": "which sets of edges are meant",
         "g | |g| ≤ 1": "'g' has a meaning here already",
@@ -262,7 +260,7 @@ def test_the_limit_for_the_turns_is_enough():
 
 
 def outside(promise: str, given: str = "pymatching") -> decoders.OutsideDecoder:
-    text = f"decoder Theirs (g : Graph, s : Syndrome) ⊨ {promise} ≔ outside"
+    text = f"decoder Theirs (g : Graph₂, s : Syndrome) ⊨ {promise} ≔ outside"
     return decoders.outside(text, given)
 
 
@@ -281,7 +279,7 @@ def test_every_set_is_tried_once():
         "(1): true for all sets of at most 1 edge"
         in Decoder(circuit, outside("corrects(1)")).review
     )
-    nothing = tried(f"decoder Zero (g : Graph, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
+    nothing = tried(f"decoder Zero (g : Graph₂, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
     with pytest.raises(PromiseBroken, match="Zero promises corrects T .*, but it answers 0 for"):
         Decoder(circuit, nothing)
 

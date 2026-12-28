@@ -4,7 +4,7 @@
 C++ engine executes::
 
     greedy = decoder('''
-    decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
+    decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
       out ← 0 ; left ← 0 ;
       for d < g.detectors { left ← left + s[d] } ;
       while left > 0 max g.detectors {              -- one edge in each turn
@@ -37,7 +37,10 @@ must not be negative.
 **The graph** ``g`` has ``g.detectors``, ``g.edges`` and ``g.observables``, which are numbers. The
 edge ``e`` is an error of the circuit: ``g.ends[e]`` are the detectors that it flips, ``g.flips[e]``
 are the observables that it flips, as bits, and ``g.weight[e]`` is larger the less likely it is.
-``g.near[d]`` are the edges at the detector ``d``. One program serves all graphs.
+``g.near[d]`` are the edges at the detector ``d``. One program serves all graphs. The first line says
+which graph the decoder gets for a circuit: ``g : Graph`` has each error as one edge, with any number of
+detectors. In ``g : Graph₂`` (or ``Graph2``) each edge has at most two detectors, as for matching: larger
+errors are split as Stim splits them, and an error that it cannot split is refused.
 
 **Loops** are ``for i < n { ... }``, ``for a ≤ i < b { ... }`` and, for a list of the graph, ``for d ∈
 g.ends[e] { ... }``. If the ends are not known from the graph, ``max n`` says how many turns there can
@@ -141,8 +144,9 @@ from .decoder_names import (
     parts_of,
     weight_of,
 )
-from .decoder_proof import Proof, derive, shown
-from .language.shown import Text, many
+from .decoder_proof import Proof, derive
+from .decoder_shown import derivation
+from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
 from .promises import Promise
 from .specified import EVERY_GRAPH, Compiled, Rule, Specified, rule
@@ -832,6 +836,7 @@ class WrittenDecoder(Specified):
         name: Its name.
         promises: What it promises.
         tree: The tree of its text, see :mod:`scalerqec.decoder_tree`.
+        pairs: Whether the text says ``Graph₂``: then each edge has at most two detectors.
         named: The program with names, before its variables get registers and its arrays addresses.
         plan: The registers and addresses, see :mod:`scalerqec.decoder_names`.
         correction: The number of the ghost with one bit for each edge, if it has one. A proof of
@@ -857,7 +862,11 @@ class WrittenDecoder(Specified):
         self.tree = t.tree(text)
         made = _Translator(self.tree)
         self._text, self.name, self.promises = text, self.tree.name, made.promises
-        self.graph_name = self.tree.graph
+        self.graph_name, self.inputs, self.pairs = (
+            self.tree.graph,
+            self.tree.inputs,
+            self.tree.pairs,
+        )
         self.ir: ir.Block = made.program
         self.named, self.plan, self.correction = made.named, made.plan, made.correction
         self.sandbox = ir.sandbox(self.ir, len(self.plan.keys), _TURNS, _TOTAL)
@@ -901,10 +910,16 @@ class WrittenDecoder(Specified):
 
     @property
     def derived(self) -> Text:
-        """The derivation as people read it: each part of the text with the rule of Hoare logic for it. Empty
-        if there is none.
+        """The derivation as people read it: ``{ before } command { after } by H-rule`` for each part of the
+        text, see :mod:`scalerqec.decoder_shown`. Empty if there is none.
         """
-        return Text("" if self.derivation is None else "\n".join(shown(self.tree, self.derivation)))
+        if self.derivation is None:
+            return Text("")
+        ghosts = [
+            s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
+        ]
+        edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
+        return derivation(self.tree, self.derivation, edges[-1])
 
     def way(self, promise: Promise) -> str:
         """``total`` and ``steps`` hold for every program, because its loops have limits. ``explains`` has
@@ -924,7 +939,7 @@ class WrittenDecoder(Specified):
         """
         theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
         same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
-        if not same or not {*theirs.promises} <= {*self.tree.promises}:
+        if not (same and self.pairs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
 
@@ -1030,9 +1045,27 @@ class WrittenDecoder(Specified):
             raise ValueError(f"{self.name} needs numbers with more than 32 bits for this graph")
         return memory
 
+    def graph(self, model: stim.DetectorErrorModel) -> Graph:
+        """The graph that the text asks for. ``Graph`` has each error of the model as one edge, also if Stim
+        has decomposed it. For ``Graph₂`` its parts are the edges.
+
+        Raises:
+            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
+        """
+        if not self.pairs:
+            return Graph.whole(model)
+        g = Graph.of(model)
+        if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
+            raise ValueError(
+                f"{self.name} takes a Graph₂, where each edge has at most two detectors, but an error of this model "
+                f"flips the detectors {listed(large)}. Write circuit.detector_error_model(decompose_errors=True), or, "
+                "if Stim cannot split this error, take a decoder for a Graph"
+            )
+        return g
+
     def __call__(self, model: stim.DetectorErrorModel) -> WrittenProgram:
         """The decoder for a circuit, with the methods of ``pymatching.Matching``."""
-        return WrittenProgram(self, Graph.of(model))
+        return WrittenProgram(self, self.graph(model))
 
 
 _HALF = 0.5 - 1e-9  # the most that the probability of an error counts
@@ -1133,6 +1166,11 @@ class HeraldedProgram(WrittenProgram):
             ValueError: if there are none, if an error cannot be split into edges, or if the decoder
                 does not read the weights.
         """
+        if not written.pairs:
+            raise ValueError(
+                f"with heralds, errors are split into edges with at most two detectors: {written.name} needs "
+                f"({written.graph_name} : Graph₂, ...) for this"
+            )
         if ("table", "weight") not in written.plan.keys:
             raise ValueError(
                 f"{written.name} does not read g.weight, and heralds change nothing but the weights"

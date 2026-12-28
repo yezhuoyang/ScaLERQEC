@@ -53,7 +53,7 @@ def refuse(condition: bool) -> None:
 def program(body: str, before: str = "") -> str:
     """A decoder that has the two words of the syndrome in ``a`` and ``b``."""
     return f"""{before}
-decoder Test (g : Graph, s : Syndrome) ⊨ total ≔ {{
+decoder Test (g : Graph₂, s : Syndrome) ⊨ total ≔ {{
   array t[8] ; bits u[40] ; a ← 0 ; b ← 0 ; a ← a + (t[0] + u[0]) ;
   for i < 32 {{ a ← a | (s[i] << i) ; b ← b | (s[i + 32] << i) }} ;
   {body}
@@ -388,12 +388,31 @@ def test_greedy(split):
     """The example in the documentation, for edges and for errors with up to four detectors."""
     circuit = surface(3, 3)
     model = circuit.detector_error_model(decompose_errors=split)
-    g, greedy = Graph.of(model), decoder(GREEDY)
+    g, greedy = Graph.of(model), tried(GREEDY if split else GREEDY.replace("Graph₂", "Graph"))
     det = circuit.compile_detector_sampler(seed=1).sample(200)
     predicted, silent = greedy(model).attempt(np.packbits(det, axis=1, bitorder="little"))
     found = [None if no else int(row[0]) for row, no in zip(predicted, silent)]
     assert found == [reference(g, row) for row in det]
     assert any(found)
+
+
+def test_the_text_says_which_graph_it_takes():
+    """In a Graph an error is one edge, also if Stim has split it. In a Graph₂ its parts are the edges."""
+    split = stim.DetectorErrorModel("error(0.1) D0 D1 ^ D2 L0\nerror(0.1) D0 D1\nerror(0.1) D2 L0")
+    text = "decoder First (g : Graph, s : Syndrome) ⊨ total ≔ { return g.flips[0] & s[0] }"
+    for graph, edges in ("Graph", 3), ("Graph₂", 2), ("Graph2", 2):
+        ours = tried(text.replace("Graph", graph))
+        assert ours.pairs == (edges == 2)
+        assert ours.program == tried(str(ours.program)).program
+        g = ours.graph(split)
+        assert len(g.edges) == edges
+        assert max(len(ends) for ends, _, _ in g.edges) == edges
+        if edges == 3:  # a text may rely on this order
+            assert [ends for ends, _, _ in g.edges] == [(0, 1), (0, 1, 2), (2,)]
+    whole = stim.DetectorErrorModel("error(0.1) D0 D1 D2 L0")
+    assert len(tried(text).graph(whole).edges) == 1
+    with pytest.raises(ValueError, match="takes a Graph₂, .* flips the detectors 0, 1 and 2"):
+        tried(text.replace("Graph", "Graph₂"))(whole)
 
 
 def test_union_find():
@@ -433,7 +452,7 @@ def test_the_promised_steps_hold():
 
 
 def test_a_shot_without_an_answer_counts_as_wrong():
-    text = """decoder Few (g : Graph, s : Syndrome) ≔ {
+    text = """decoder Few (g : Graph₂, s : Syndrome) ≔ {
       n ← 0 ; for d < g.detectors { n ← n + s[d] } ; require n < 3 ; return 0 }"""
     circuit = surface(3, 2, 0.01)
     det, obs = circuit.compile_detector_sampler(seed=3).sample(
@@ -458,7 +477,7 @@ def test_a_shot_without_an_answer_counts_as_wrong():
 
 
 def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
-    text = """decoder Few (g : Graph, s : Syndrome) ≔ {
+    text = """decoder Few (g : Graph₂, s : Syndrome) ≔ {
       n ← 0 ; for d < g.detectors { n ← n + s[d] } ; require n < 3 ; return 0 }"""
     circuit = surface(3, 2, 0.01)
 
@@ -505,7 +524,7 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
     # nothing to say
     assert not [w for w in exact(Experiment(circuit)).warnings if "no answer" in w]
     # no answer if nothing happened: all quiet shots are among them
-    never = "decoder Never (g : Graph, s : Syndrome) ≔ { require s[0] > 1 ; return 0 }"
+    never = "decoder Never (g : Graph₂, s : Syndrome) ≔ { require s[0] > 1 ; return 0 }"
     result = monte_carlo(Experiment(circuit, tried(never)), shots=1000, seed=1)
     assert result.ler == 1 and "for 1,000 of the 1,000 shots" in str(result)
 
