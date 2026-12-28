@@ -7,7 +7,8 @@ import DecoderProof.GraphSums
 part each time.  Here it is proved once, for all programs:
 
 * `does B sure p Q σ` is `wlp B sure p Q σ` without the turns: `Q` holds if `p` ends with an answer, and with `sure` no check fails;
-* `Cmd.turning` is a number of turns that is enough for the program: each `for i < n` takes `n` of them, times what is in its body;
+* `Cmd.turning` is a number of turns that is enough for the program: each `for i < n` and each `while c max n` takes `n` of them, times what is in
+  its body;
 * `does_wlp` and `turns_enough`: from `does` follows `wlp`, with `sure` if this number is there.
 
 A derivation (`Proof` in `Derived.lean`) then needs only what is about its invariants, `Proof.duties`, and `Proof.does` is the same theorem as
@@ -108,19 +109,65 @@ def Val.range : Val → Option (Nat × Size)
   | .op .ltu (.var i) (.num n) => if n < IR.size then some (i, .num n) else none
   | _ => none
 
-/-- A number of turns that is enough for the loops, if they are all `for i < n` or `for x ∈ g.ends[e]`. -/
-def Cmd.turning : Cmd → Option Size
-  | .skip | .set .. | .word .. | .bit .. | .check _ | .known _ => some (.num 0)
-  | .ghost p => match p with
+/-- `l ← l − 1`, and nothing writes `l` after it. -/
+def Cmd.lowered (l : Nat) : Cmd → Bool
+  | .set x v => x == l && v == .op .sub (.var l) (.num 1)
+  | .seq p q => p.lowered l && !q.writes.contains (.var l)
+  | _ => false
+
+/-- What `max n` makes of the body of a loop: it refuses if `l` is 0, and otherwise `l` is one less after it. -/
+def Cmd.lowers (l : Nat) : Cmd → Bool
+  | .seq p q => (p.lowers l && !q.writes.contains (.var l)) || (p == .check (.var l) && q.lowered l)
+  | _ => false
+
+/-- Variables, and sizes that they are not above. -/
+abbrev AtMost := List (Nat × Size)
+
+/-- This is so in a state. -/
+def AtMost.holds (B : Board) (k : AtMost) (σ : State) : Prop := ∀ a ∈ k, σ.var a.1 ≤ a.2.val B
+
+/-- What a program leaves of it. -/
+def Cmd.keeps (p : Cmd) (k : AtMost) : AtMost := k.filter fun a => !p.writes.contains (.var a.1)
+
+/-- A value that is a size. -/
+def Val.known : Val → Option Size
+  | .num n => some (.num n)
+  | .size n => some n
+  | _ => none
+
+/-- What is known after a program. -/
+def Cmd.after : Cmd → AtMost → AtMost
+  | .seq p q, k => q.after (p.after k)
+  | .set x v, k => match v.known with
+    | some n => (x, n) :: Cmd.keeps (.set x v) k
+    | none => Cmd.keeps (.set x v) k
+  | p, k => p.keeps k
+
+/-- How many turns the loop takes: `for i < n` has `n`, and `while c max n` at most `n`. -/
+def Cmd.limit (c : Val) (p : Cmd) (k : AtMost) : Option Size :=
+  match c.range with
+  | some (i, n) => if p.counted i then some n else (k.find? fun a => p.lowers a.1).map (·.2)
+  | none => (k.find? fun a => p.lowers a.1).map (·.2)
+
+/-- A number of turns that is enough for all loops of a program, if `k` is known before it. -/
+def Cmd.takes : Cmd → AtMost → Option Size
+  | .skip, _ | .set .., _ | .word .., _ | .bit .., _ | .check _, _ | .known _, _ => some (.num 0)
+  | .ghost p, _ => match p with
     | .set .. | .word .. | .bit .. => some (.num 0)
     | _ => none
-  | .seq p q | .ite _ p q => match p.turning, q.turning with
+  | .seq p q, k => match p.takes k, q.takes (p.after k) with
     | some a, some b => some (.add a b)
     | _, _ => none
-  | .loop c p => match c.range, p.turning with
-    | some (i, n), some a => if p.counted i then some (.mul n (.add a (.num 1))) else none
+  | .ite _ p q, k => match p.takes k, q.takes k with
+    | some a, some b => some (.add a b)
     | _, _ => none
-  | .each _ _ _ near _ p => p.turning.map fun a => .mul (.longest near) (.add a (.num 1))
+  | .loop c p, k => match Cmd.limit c p k, p.takes (p.keeps k) with
+    | some n, some a => some (.mul n (.add a (.num 1)))
+    | _, _ => none
+  | .each _ _ x near _ p, k => (p.takes (Cmd.keeps (.set x (.num 0)) (p.keeps k))).map fun a => .mul (.longest near) (.add a (.num 1))
+
+/-- A number of turns that is enough for the loops, if they are all `for i < n`, `for x ∈ g.ends[e]` or `while c max n`. -/
+def Cmd.turning (p : Cmd) : Option Size := p.takes []
 
 /-- Every loop `for i < n` ends below `2^32`. -/
 def Cmd.fits (B : Board) : Cmd → Prop
@@ -150,6 +197,99 @@ private theorem counted_next {i : Nat} {p : Cmd} : ∀ {σ : State}, p.counted i
     rw [← b.var i h.1]; exact hq h.2
   | _ => intro σ h; cases h
 
+/-- With `sure`, a loop with a limit begins its body only if a turn is left. -/
+private theorem lowers_go {l : Nat} {p : Cmd} : ∀ {Q : State → Prop} {σ : State}, p.lowers l = true → does B true p Q σ → σ.var l ≠ 0 := by
+  induction p with
+  | seq p q hp hq =>
+    intro Q σ h w
+    simp only [Cmd.lowers, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rcases h with h | ⟨rfl, _⟩
+    · exact hp h.1 w
+    · exact w.1 rfl
+  | _ => intro Q σ h; cases h
+
+private theorem kept_var {B : Board} {q : Cmd} {l : Nat} {P : Nat → Prop} (no : (!q.writes.contains (.var l)) = true) {τ : State} (h : P (τ.var l)) :
+    wlp B false q (fun υ => P (υ.var l)) τ := by
+  simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at no
+  exact wlp_mono (p := q) (fun υ b => by rw [b.var l no]; exact h) (wlp_but B q τ)
+
+private theorem lowered_next {l : Nat} {p : Cmd} : ∀ {σ : State}, p.lowered l = true → σ.var l ≠ 0 →
+    wlp B false p (fun τ => τ.var l ≤ σ.var l - 1) σ := by
+  induction p with
+  | set x v =>
+    intro σ h some
+    simp only [Cmd.lowered, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    show (if x = x then (σ.var x + (size - 1)) % size else σ.var x) ≤ _
+    have big : size = 4294967296 := rfl
+    rw [if_pos rfl, show σ.var x + (size - 1) = σ.var x - 1 + size by omega, Nat.add_mod_right]
+    exact Nat.mod_le _ _
+  | seq p q hp hq =>
+    intro σ h some
+    simp only [Cmd.lowered, Bool.and_eq_true] at h
+    exact wlp_mono (p := p) (fun τ b => kept_var (P := (· ≤ σ.var l - 1)) h.2 b) (hp h.1 some)
+  | _ => intro σ h; cases h
+
+/-- After a turn, one less is left. -/
+private theorem lowers_next {l : Nat} {p : Cmd} : ∀ {σ : State}, p.lowers l = true → wlp B false p (fun τ => τ.var l ≤ σ.var l - 1) σ := by
+  induction p with
+  | seq p q hp hq =>
+    intro σ h
+    simp only [Cmd.lowers, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rcases h with h | ⟨rfl, h⟩
+    · exact wlp_mono (p := p) (fun τ b => kept_var (P := (· ≤ σ.var l - 1)) h.2 b) (hp h.1)
+    · exact ⟨fun h => (nomatch h), fun some => lowered_next h some⟩
+  | _ => intro σ h; cases h
+
+private theorem keeps_holds {p : Cmd} {k : AtMost} {σ τ : State} (b : ∀ x, .var x ∉ p.writes → τ.var x = σ.var x) (h : k.holds B σ) :
+    (p.keeps k).holds B τ := by
+  intro a ha
+  obtain ⟨ha, no⟩ := List.mem_filter.1 ha
+  simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at no
+  rw [b a.1 no]; exact h a ha
+
+/-- What is known after a program is true. -/
+private theorem after_holds {p : Cmd} : ∀ {k : AtMost} {σ : State}, k.holds B σ → wlp B false p ((p.after k).holds B) σ := by
+  have other (p : Cmd) {k : AtMost} {σ : State} (h : k.holds B σ) : wlp B false p ((p.keeps k).holds B) σ :=
+    wlp_mono (p := p) (fun _ b => keeps_holds b.var h) (wlp_but B p σ)
+  induction p with
+  | seq p q hp hq => exact fun h => wlp_mono (p := p) (fun τ t => hq t) (hp h)
+  | set x v =>
+    intro k σ h
+    have rest := other (.set x v) h
+    show (Cmd.after (.set x v) k).holds B _
+    unfold Cmd.after
+    split
+    · rename_i n e
+      intro a ha
+      rcases List.mem_cons.1 ha with rfl | ha
+      · have : v.val B σ = n.val B := by cases v <;> cases e <;> rfl
+        show write σ.var x (v.val B σ) x ≤ _
+        rw [show write σ.var x (v.val B σ) x = v.val B σ from if_pos rfl, this]; exact Nat.le_refl _
+      · exact rest a ha
+    · exact rest
+  | skip => exact other .skip
+  | word a i v => exact other (.word a i v)
+  | bit y z a i v => exact other (.bit y z a i v)
+  | ite c p q => exact other (.ite c p q)
+  | loop c p => exact other (.loop c p)
+  | each y z x near i p => exact other (.each y z x near i p)
+  | check c => exact other (.check c)
+  | known c => exact other (.known c)
+  | ghost p => exact other (.ghost p)
+
+private theorem limit_cases {c : Val} {p : Cmd} {k : AtMost} {n : Size} (h : Cmd.limit c p k = some n) :
+    (∃ i, c.range = some (i, n) ∧ p.counted i = true) ∨ ∃ l, (l, n) ∈ k ∧ p.lowers l = true := by
+  have second (h : ((k.find? fun a => p.lowers a.1).map (·.2)) = some n) : ∃ l, (l, n) ∈ k ∧ p.lowers l = true := by
+    obtain ⟨⟨l, m⟩, found, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨l, List.mem_of_find?_eq_some found, List.find?_some (p := fun a : Nat × Size => p.lowers a.1) found⟩
+  unfold Cmd.limit at h
+  split at h
+  · split at h
+    · cases h; exact .inl ⟨_, by assumption, by assumption⟩
+    · exact .inr (second h)
+  · exact .inr (second h)
+
 private theorem le_max {l : List Nat} : ∀ {a : Nat}, a ≤ l.foldl max a ∧ ∀ i ∈ l, i ≤ l.foldl max a := by
   induction l with
   | nil => exact fun {a} => ⟨Nat.le_refl a, fun _ h => nomatch h⟩
@@ -170,84 +310,116 @@ theorem list_longest [good : B.Good] {near : Bool} {i : Nat} : (B.list near i).l
         unfold Board.ends; rw [List.getElem?_eq_none (Nat.not_lt.1 h)]; rfl
     rw [this]; exact Nat.zero_le _
 
-/-- **So many turns are enough**: if no check fails, the program ends with an answer. -/
-theorem turns_enough [B.Good] {p : Cmd} : ∀ {n : Size} {Q : State → Prop} {σ : State} {left : Nat}, p.turning = some n → p.fits B →
-    does B true p Q σ.still → left + n.val B ≤ σ.turns → wlp B true p (fun τ => Q τ.still ∧ left ≤ τ.turns) σ := by
+private theorem turns_known [B.Good] {p : Cmd} : ∀ {k : AtMost} {n : Size} {Q : State → Prop} {σ : State} {left : Nat}, p.takes k = some n → p.fits B →
+    k.holds B σ → does B true p Q σ.still → left + n.val B ≤ σ.turns → wlp B true p (fun τ => Q τ.still ∧ left ≤ τ.turns) σ := by
   induction p with
-  | skip => exact fun _ _ h l => ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
-  | set x v => intro n Q σ left _ _ h l; unfold does at h; rw [Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
-  | word a i v => intro n Q σ left _ _ h l; unfold does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
-  | bit y z a i v => intro n Q σ left _ _ h l; unfold does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
+  | skip => exact fun _ _ _ h l => ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
+  | set x v => intro k n Q σ left _ _ _ h l; unfold does at h; rw [Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
+  | word a i v => intro k n Q σ left _ _ _ h l; unfold does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
+  | bit y z a i v => intro k n Q σ left _ _ _ h l; unfold does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
   | check c =>
-    intro n Q σ left _ _ h l; unfold does at h; rw [Val.still] at h
+    intro k n Q σ left _ _ _ h l; unfold does at h; rw [Val.still] at h
     exact ⟨h.1, fun n => ⟨h.2 n, Nat.le_trans (Nat.le_add_right _ _) l⟩⟩
-  | known c => intro n Q σ left _ _ h l; unfold does at h; rw [Val.still] at h; exact fun n => ⟨h n, Nat.le_trans (Nat.le_add_right _ _) l⟩
+  | known c => intro k n Q σ left _ _ _ h l; unfold does at h; rw [Val.still] at h; exact fun n => ⟨h n, Nat.le_trans (Nat.le_add_right _ _) l⟩
   | ghost p hp =>
-    intro n Q σ left e _ h l
-    unfold Cmd.turning at e
+    intro k n Q σ left e _ _ h l
+    unfold Cmd.takes at e
     split at e
     · unfold does does at h; rw [Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
     · unfold does does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
     · unfold does does at h; rw [Val.still, Val.still] at h; exact ⟨h, Nat.le_trans (Nat.le_add_right _ _) l⟩
     · cases e
   | seq p q hp hq =>
-    intro n Q σ left e f h l
-    unfold Cmd.turning at e
+    intro k n Q σ left e f known h l
+    unfold Cmd.takes at e
     split at e
     · rename_i a b ea eb
       cases e
       have l : left + b.val B + a.val B ≤ σ.turns := by simp only [Size.val] at l; omega
-      exact wlp_mono (p := p) (fun τ t => hq eb f.2 t.1 t.2) (hp ea f.1 h l)
+      exact wlp_mono (p := p) (fun τ t => hq eb f.2 t.2 t.1.1 t.1.2) (wlp_and (hp ea f.1 known h l) (after_holds known))
     · cases e
   | ite c p q hp hq =>
-    intro n Q σ left e f h l
-    unfold Cmd.turning at e
+    intro k n Q σ left e f known h l
+    unfold Cmd.takes at e
     split at e
     · rename_i a b ea eb
       cases e
       simp only [Size.val] at l
       unfold does at h; rw [Val.still] at h
-      exact ⟨fun n => hp ea f.1 (h.1 n) (by omega), fun z => hq eb f.2 (h.2 z) (by omega)⟩
+      exact ⟨fun n => hp ea f.1 known (h.1 n) (by omega), fun z => hq eb f.2 known (h.2 z) (by omega)⟩
     · cases e
   | loop c p hp =>
-    intro n Q σ left e f ⟨I, first, turn⟩ l
-    unfold Cmd.turning at e
+    intro k n Q σ left e f known ⟨I, first, turn⟩ l
+    unfold Cmd.takes at e
     split at e
-    · rename_i i m a ec ea
-      split at e
-      · rename_i counted
-        cases e
-        have small := f.1 i m ec
-        simp only [Size.val] at l
+    · rename_i m a em ea
+      cases e
+      simp only [Size.val] at l
+      have start : (p.keeps k).holds B σ := keeps_holds (fun _ _ => rfl) known
+      have keep {τ : State} (h : (p.keeps k).holds B τ) : wlp B false p ((p.keeps k).holds B) τ.tick :=
+        wlp_mono (p := p) (fun υ b x hx => by
+          have no := (List.mem_filter.1 hx).2
+          simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at no
+          rw [b.var x.1 no]; exact h x hx) (wlp_but B p τ.tick)
+      rcases limit_cases em with ⟨i, ec, counted⟩ | ⟨x, mem, lowers⟩
+      · have small := f.1 i m ec
         have value := range_val (B := B) ec
-        refine ⟨fun τ => I τ.still ∧ left + (m.val B - τ.var i) * (a.val B + 1) ≤ τ.turns, ⟨first, ?_⟩, fun τ ⟨inv, l⟩ => ⟨fun n => ?_, fun z => ?_⟩⟩
+        refine ⟨fun τ => (I τ.still ∧ left + (m.val B - τ.var i) * (a.val B + 1) ≤ τ.turns) ∧ (p.keeps k).holds B τ, ⟨⟨first, ?_⟩, start⟩,
+          fun τ ⟨⟨inv, l⟩, kept⟩ => ⟨fun n => ?_, fun z => ?_⟩⟩
         · have := Nat.mul_le_mul_right (a.val B + 1) (Nat.sub_le (m.val B) (σ.var i)); omega
         · have lt : τ.var i < m.val B := by
             rw [value] at n; exact Classical.byContradiction fun no => n (if_neg no)
           rw [show m.val B - τ.var i = m.val B - (τ.var i + 1) + 1 by omega, Nat.add_mul, Nat.one_mul] at l
           refine ⟨fun _ => by omega, ?_⟩
-          have body := hp (σ := τ.tick) (left := left + (m.val B - (τ.var i + 1)) * (a.val B + 1)) ea f.2 ((turn _ inv).1 (by rw [Val.still]; exact n))
+          have body := hp (σ := τ.tick) (left := left + (m.val B - (τ.var i + 1)) * (a.val B + 1)) ea f.2 kept ((turn _ inv).1 (by rw [Val.still]; exact n))
             (show _ ≤ τ.turns - 1 by omega)
-          refine wlp_mono (p := p) (fun υ t => ⟨t.1.1, ?_⟩) (wlp_and body (counted_next counted))
+          refine wlp_and (wlp_mono (p := p) (fun υ t => ⟨t.1.1, ?_⟩) (wlp_and body (counted_next counted))) (keep kept)
           have next : υ.var i = (τ.var i + 1) % size := t.2
           rw [Nat.mod_eq_of_lt (by omega)] at next
           rw [next]; exact t.1.2
         · exact ⟨(turn _ inv).2 (Val.still.trans z), by omega⟩
-      · cases e
+      · refine ⟨fun τ => (I τ.still ∧ left + τ.var x * (a.val B + 1) ≤ τ.turns) ∧ (p.keeps k).holds B τ, ⟨⟨first, ?_⟩, start⟩,
+          fun τ ⟨⟨inv, l⟩, kept⟩ => ⟨fun n => ?_, fun z => ⟨(turn _ inv).2 (Val.still.trans z), by omega⟩⟩⟩
+        · have := Nat.mul_le_mul_right (a.val B + 1) (show σ.var x ≤ m.val B from known _ mem); omega
+        · have go := (turn _ inv).1 (by rw [Val.still]; exact n)
+          have some : τ.var x ≠ 0 := lowers_go (σ := τ.still) lowers go
+          rw [show τ.var x = τ.var x - 1 + 1 by omega, Nat.add_mul, Nat.one_mul] at l
+          refine ⟨fun _ => by omega, ?_⟩
+          have body := hp (σ := τ.tick) (left := left + (τ.var x - 1) * (a.val B + 1)) ea f.2 kept go (show _ ≤ τ.turns - 1 by omega)
+          refine wlp_and (wlp_mono (p := p) (fun υ t => ⟨t.1.1, ?_⟩) (wlp_and body (lowers_next lowers))) (keep kept)
+          have next : υ.var x ≤ τ.var x - 1 := t.2
+          have := Nat.mul_le_mul_right (a.val B + 1) next
+          have := t.1.2
+          omega
     · cases e
   | each y z x near i p hp =>
-    intro n Q σ left e f ⟨I, first, turn, last⟩ l
-    unfold Cmd.turning at e
+    intro k n Q σ left e f known ⟨I, first, turn, last⟩ l
+    unfold Cmd.takes at e
     rw [Option.map_eq_some_iff] at e
     obtain ⟨a, ea, rfl⟩ := e
     simp only [Size.val] at l
-    refine ⟨fun l τ => I l τ.still ∧ left + l.length * (a.val B + 1) ≤ τ.turns, ⟨by rw [Val.still] at first; exact first, ?_⟩,
-      fun d l τ ⟨inv, l⟩ => ?_, fun τ ⟨inv, l⟩ => ⟨last _ inv, by omega⟩⟩
+    have start : (Cmd.keeps (.set x (.num 0)) (p.keeps k)).holds B σ := keeps_holds (fun _ _ => rfl) (keeps_holds (fun _ _ => rfl) known)
+    refine ⟨fun l τ => (I l τ.still ∧ left + l.length * (a.val B + 1) ≤ τ.turns) ∧ (Cmd.keeps (.set x (.num 0)) (p.keeps k)).holds B τ,
+      ⟨⟨by rw [Val.still] at first; exact first, ?_⟩, start⟩, fun d l τ ⟨⟨inv, l⟩, kept⟩ => ?_, fun τ ⟨⟨inv, l⟩, _⟩ => ⟨last _ inv, by omega⟩⟩
     · have := Nat.mul_le_mul_right (a.val B + 1) (list_longest (B := B) (near := near) (i := i.val B σ))
       simp only [Size.val] at this
       omega
     · rw [List.length_cons, Nat.add_mul, Nat.one_mul] at l
-      exact ⟨fun _ => by omega, hp (σ := τ.tick.set x d) ea f (turn d _ _ inv) (show _ ≤ τ.turns - 1 by omega)⟩
+      have there : (Cmd.keeps (.set x (.num 0)) (p.keeps k)).holds B (τ.tick.set x d) := by
+        intro b hb
+        have no := (List.mem_filter.1 hb).2
+        simp only [Cmd.writes, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, List.mem_singleton, Name.var.injEq] at no
+        rw [show (τ.tick.set x d).var b.1 = τ.var b.1 from if_neg no]; exact kept b hb
+      refine ⟨fun _ => by omega, wlp_and (hp (σ := τ.tick.set x d) ea f there (turn d _ _ inv) (show _ ≤ τ.turns - 1 by omega)) ?_⟩
+      refine wlp_mono (p := p) (fun υ b c hc => ?_) (wlp_but B p _)
+      have no := (List.mem_filter.1 (List.mem_filter.1 hc).1).2
+      simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at no
+      rw [b.var c.1 no]; exact there c hc
+
+/-- **So many turns are enough**: if no check fails, the program ends with an answer. -/
+theorem turns_enough [B.Good] {p : Cmd} {n : Size} {Q : State → Prop} {σ : State} {left : Nat} (turning : p.turning = some n) (fits : p.fits B)
+    (h : does B true p Q σ.still) (l : left + n.val B ≤ σ.turns) : wlp B true p (fun τ => Q τ.still ∧ left ≤ τ.turns) σ :=
+  turns_known turning fits (fun _ h => nomatch h) h l
 
 /-! ## Derivations -/
 

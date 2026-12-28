@@ -347,16 +347,16 @@ print(ours.derived)       # { before } command { after } by H-rule, for each lin
 - **`one_turn()`** does so, too, with one turn: an edge comes earlier if more of its checks have fired. If just the error `e` has happened, an
   edge that does not come later than `e` has all the checks of `e` and no others. So if no two errors flip the same detectors, it is `e`. This is
   the whole reason, for the five-qubit code as for a bicycle code. `bp_osd()` has more turns.
-- **`fewest()`** looks at all sets of at most four errors, the small ones first: at a check that is still lit it takes one of its errors, and then the next check.
-  The first set that explains the syndrome is the answer. For more errors it may have none, and says so.
+- **`fewest(8)`** searches for up to eight errors that explain the syndrome. It allows no error first, and then one more each time. At a check that is still lit it tries the
+  errors there, one after the other, and goes back if none fits. If more errors are needed, it has no answer, and says so. One proof holds for every number of errors.
 
 Measured for ⟦72, 12, 6⟧ with bit flips and perfect checks, the same 200,000 shots for each decoder: how often there was no answer, or one of the 12
 logical qubits had the other sign. In brackets: no answer.
 
-| bit flips | `fewest()` | `one_turn()` | `bp_osd()` |
-| --- | --- | --- | --- |
-| 2 % | 3,931 (3,017) | 3,294 | 1,834 |
-| 1 % | 335 (175) | 406 | 194 |
+| bit flips | `fewest()` | `fewest(8)` | `one_turn()` | `bp_osd()` |
+| --- | --- | --- | --- | --- |
+| 2 % | 3,931 (3,017) | 1,814 (0) | 3,294 | 1,834 |
+| 1 % | 335 (175) | 208 (0) | 406 | 194 |
 
 The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
 `Likeliest.lean`, `Elimination.lean`, `OneTurn.lean` and `Fewest.lean`.

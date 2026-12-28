@@ -2,20 +2,23 @@
 
 The text of each one stands in ``written/``, with the invariants of its loops. ``DecoderProof/<Name>Text.lean`` has the same
 program with the same invariants as a term, and ``DecoderProof/<Name>.lean`` the derivation with the rules of Hoare logic.
+``Fewest`` is a program for every number of errors, so its text comes from a function, :mod:`scalerqec.decoder_fewest`.
 :func:`of` finds out whether a program is one of them. Then its proof uses the theorems of this file in Lean, and the promises
 that they are about hold for every graph.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import cache, cached_property
 from pathlib import Path
 
+from . import decoder_fewest, decoder_proof
 from . import decoder_names as names
-from . import decoder_proof
 from .decoder_names import Fact, Size
-from .decoder_tree import Program, tree
+from .decoder_python import Read
+from .decoder_tree import Array, Number, Program, tree
 from .promises import Promise
 
 WRITTEN = Path(__file__).with_name("written")
@@ -54,22 +57,27 @@ class ByHand:
         lean: The name of its files in Lean, and of its namespace.
         theorems: What is proved, for each promise.
         goal: What holds at its end, for people. ``#`` is the name of the ghost with the correction.
+        numbers: For ``Fewest`` its numbers ``K`` and ``q``. The derivation is for all of them.
     """
 
     file: str
     lean: str
     theorems: tuple[Theorem, ...]
     goal: str
+    numbers: tuple[int, ...] = ()
 
     @property
-    def text(self) -> str:
-        """The program with its comments."""
-        return text(self.file)
+    def term(self) -> str:
+        """The program in Lean."""
+        name = f"Named.{self.lean}.text"
+        return f"({name} {' '.join(map(str, self.numbers))})" if self.numbers else name
 
     @cached_property
     def tree(self) -> Program:
         """The program."""
-        return tree(self.text)
+        if self.numbers:
+            return Read(decoder_fewest.program(*self.numbers)).tree
+        return tree(text(self.file))
 
     def same(self, program: Program) -> bool:
         """Whether this is the same program, with the same invariants. Its name and its promises can be others."""
@@ -93,6 +101,26 @@ def _of(name: str, premises: str, promises: dict[str, tuple[str, str]]) -> tuple
 
 
 _CORRECTION = "∂# = old({s}) ∧ c = L(#) ∧ "
+
+
+def _fewest(K: int, q: int) -> ByHand:
+    """The search for at most ``K`` edges, with at most ``2^q`` edges at each detector."""
+    return ByHand(
+        "fewest",
+        "Fewest",
+        _of(
+            "Fewest",
+            "(by decide) (by decide) (by decide) (by decide +kernel) (by decide)",
+            {
+                "fewest": ("fewest", "Fewest B.graph B.detectors"),
+                "answers": ("answered", "Answered"),
+            },
+        ),
+        _CORRECTION + "∀ T, ∂T = old({s}) → |#| ≤ |T|",
+        (K, q),
+    )
+
+
 LIBRARY = (
     ByHand(
         "lightest",
@@ -124,19 +152,7 @@ LIBRARY = (
         ),
         "∀ o, ℙ[∂T = old({s}) ∧ L(T) = o] ≤ ℙ[∂T = old({s}) ∧ L(T) = c] + {g}.edges/2³⁰",
     ),
-    ByHand(
-        "fewest",
-        "Fewest",
-        _of(
-            "Fewest",
-            "(by decide)",
-            {
-                "fewest": ("fewest", "Fewest B.graph B.detectors"),
-                "answers": ("answered", "Answered"),
-            },
-        ),
-        _CORRECTION + "∀ T, ∂T = old({s}) → |#| ≤ |T|",
-    ),
+    _fewest(4, 3),
     ByHand(
         "elimination",
         "Elimination",
@@ -167,7 +183,14 @@ LIBRARY = (
 @cache
 def of(program: Program) -> ByHand | None:
     """The program of the library that this one is."""
-    return next((x for x in LIBRARY if x.same(program)), None)
+    arrays = [s.size for s in program.body if isinstance(s, Array) and isinstance(s.size, Number)]
+    known: tuple[ByHand, ...] = LIBRARY
+    if (
+        len(arrays) == 5
+    ):  # it can be the search for the fewest edges: K + 2 levels, and 2^q edges at a detector
+        K, q = arrays[0].value - 2, arrays[3].value.bit_length() - 1
+        known += (_fewest(K, q),) if decoder_fewest.proved(K, q) else ()
+    return next((x for x in known if x.same(program)), None)
 
 
 def outline(named: names.Block, correction: int | None) -> decoder_proof.Proof:
@@ -187,6 +210,8 @@ def outline(named: names.Block, correction: int | None) -> decoder_proof.Proof:
 
 def lean(which: ByHand, named: names.Block, correction: int | None) -> str:
     """The file ``<Name>Text.lean`` of a program. Lean compares it with the text."""
+    if which.numbers:
+        return _lean_for_all(which, decoder_proof.lean(outline(named, correction)))
     return f"""import DecoderProof.Corrected
 /-!
 # {which.lean}: the program and its invariants
@@ -198,6 +223,32 @@ namespace DecoderProof.IR.Named.{which.lean}
 /-- The program with the invariants of its loops.  Behind the invariants of a loop stands what is known before it and still true. -/
 def text : Proof :=
 {decoder_proof.lean(outline(named, correction))}
+
+end DecoderProof.IR.Named.{which.lean}
+"""
+
+
+def _lean_for_all(which: ByHand, term: str) -> str:
+    """The file ``FewestText.lean``: the term with ``K`` and ``q`` in the place of the numbers. All six numbers have to be different."""
+    K, q = which.numbers
+    said = {K: "K", K + 1: "(K + 1)", K + 2: "(K + 2)", 2**q: "(2 ^ q)", q: "q"}
+    said[decoder_fewest.turns(K, 2**q)] = "(total K q)"
+    if len(said) < 6 or min(said) < 3:
+        raise ValueError("take other numbers: one of them means two things")
+    general = re.sub(r"\(\.num (\d+)\)", lambda m: f"(.num {said.get(int(m[1]), m[1])})", term)
+    return f"""import DecoderProof.Levels
+/-!
+# {which.lean}(K, q): the program and its invariants
+
+The program of `decoder_fewest.py` as a derivation, with a number for each name, for every number `K` of edges and every `2^q` edges at a detector.  Python writes
+this term, and Lean compares it with the text for the numbers of a decoder.
+-/
+namespace DecoderProof.IR.Named.{which.lean}
+open Levels (total)
+
+/-- The program with the invariants of its loops.  Behind the invariants of a loop stands what is known before it and still true. -/
+def text (K q : Nat) : Proof :=
+{general}
 
 end DecoderProof.IR.Named.{which.lean}
 """

@@ -123,8 +123,8 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 import numpy as np
 import stim
 
+from . import decoder_fewest, decoder_library
 from . import decoder_ir as ir
-from . import decoder_library
 from . import decoder_names as names
 from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
@@ -1277,12 +1277,12 @@ class WrittenDecoder(Specified):
 
     @property
     def _edges(self) -> str:
-        """The name of the ghost with one bit for each edge, or ""."""
-        ghosts = [
-            s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
-        ]
-        edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
-        return edges[-1] if edges else ""
+        """The name of the array with one bit for each edge of the correction, or "". It is a ghost if the program does not need it."""
+        bits = [s for s in self.tree.body if isinstance(s, t.Array) and s.kind == "bits"]
+        edges = [s for s in bits if str(s.size) == f"{self.graph_name}.edges"]
+        return next(
+            (s.name for ghost in (True, False) for s in edges[::-1] if s.ghost == ghost), ""
+        )
 
     @property
     def logic(self) -> str:
@@ -1728,12 +1728,26 @@ def one_turn() -> WrittenDecoder:
     return WrittenDecoder(decoder_library.text("one_turn"))
 
 
-def fewest() -> WrittenDecoder:
-    """All sets of at most four errors, the small ones first: ``written/fewest.decoder``. It is proved that no other set of errors
-    with the syndrome has fewer errors than its correction, for errors that flip any number of detectors, and that there is an
-    answer if at most four errors have happened, for each graph with at most six errors at each detector.
+def fewest(errors: int = 4, near: int = 8) -> WrittenDecoder:
+    """The search for the fewest errors with the syndrome: :mod:`scalerqec.decoder_fewest`. It is proved that no other set of errors
+    with the syndrome has fewer errors than its correction, for errors that flip any number of detectors. It is also proved
+    that there is an answer if at most ``errors`` errors have happened, for each graph with at most ``near`` errors at each
+    detector. There is one proof for all numbers.
+
+    Args:
+        errors: It gives up if every set with the syndrome has more errors.
+        near: How many errors can flip one detector. It is rounded up to a power of two, from 4 on.
+
+    Raises:
+        ValueError: if a search could take more than 2^32 turns.
     """
-    return WrittenDecoder(decoder_library.text("fewest"))
+    q = max(2, (near - 1).bit_length())
+    if not decoder_fewest.proved(errors, q):
+        turns = (
+            "the search could take more than 2^32 turns" if errors >= 0 else "there is no such set"
+        )
+        raise ValueError(f"fewest(errors={errors}, near={near}): {turns}")
+    return decoder(decoder_fewest.program(errors, q))
 
 
 __all__ = [

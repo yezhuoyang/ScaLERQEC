@@ -115,6 +115,14 @@ scalerqec.decoder\_language
    :undoc-members:
 
 
+scalerqec.decoder\_fewest
+-------------------------
+
+.. automodule:: scalerqec.decoder_fewest
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_lean
 -----------------------
 

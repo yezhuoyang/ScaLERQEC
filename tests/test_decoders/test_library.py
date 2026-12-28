@@ -69,14 +69,18 @@ def answers(ours: decoders.WrittenDecoder, g: Graph) -> list[int | None]:
 @pytest.mark.parametrize("which", LIBRARY, ids=lambda x: x.lean)
 def test_the_derivation_is_about_the_text(which):
     """Its term in Lean is the text with its invariants, and the text is written as it is printed."""
-    ours = decoder(which.text)
-    assert ours.by_hand == which
+    if which.numbers:
+        ours = decoders.fewest(5)  # here every number of the text is another one
+    else:
+        written = decoder_library.text(which.file)
+        ours = decoder(written)
+        lines = [x for x in written.split("\n") if not x.startswith("--")]
+        assert "\n".join(lines) == f"{ours.tree}\n"
+        assert ours.by_hand == which
     path = WRITTEN / f"lean/DecoderProof/{which.lean}Text.lean"
     assert path.read_text(encoding="utf-8") == decoder_library.lean(
-        which, ours.named, ours.correction
+        ours.by_hand, ours.named, ours.correction
     )
-    lines = [x for x in which.text.split("\n") if not x.startswith("--")]
-    assert "\n".join(lines) == f"{ours.tree}\n"
 
 
 @pytest.mark.parametrize("ours", OURS.values(), ids=OURS)
@@ -90,6 +94,7 @@ def test_all_promises_are_proved(ours):
     assert re.fullmatch(
         r"  ∴  \{ .* \} \w+ \{ .* \}   by H-seq, lines 1 to \d+, and H-weaken", goal
     )
+    assert "||" not in goal and "∂ " not in goal  # the correction has a name
     names = [r.name for r in ours.rules]
     assert "every_set" in names and f"{ours.by_hand.lean}.answered" in names
 
@@ -196,18 +201,41 @@ def test_one_turn_and_one_error():
     assert "It says nothing for this circuit" in Decoder(stim.Circuit(twins), ours).review
 
 
-def test_fewest_on_random_graphs():
-    """The fewest edges for each syndrome. There is an answer up to four edges, if no detector has more than six."""
+def test_the_search_is_one_program_for_all_numbers():
+    """One term in Lean, with two numbers in it. A program where only one of them is changed is another one."""
+    for errors, near in ((0, 4), (1, 4), (4, 6), (8, 8), (6, 9)):
+        ours = decoders.fewest(errors, near)
+        K, q = ours.by_hand.numbers
+        assert K == errors and 2 ** (q - 1) < near <= 2**q
+        assert f"|T| ≤ {errors} " in str(ours.promises[-1])
+        assert f"|g.near[d]| ≤ {2**q}" in str(ours.promises[-1])
+        assert f"(Named.Fewest.text {K} {q})" in ours.lean and ours.logic == LOGIC
+    term = decoder_library.lean(ours.by_hand, ours.named, ours.correction)
+    ours = decoders.fewest(8, 16)
+    assert decoder_library.lean(ours.by_hand, ours.named, ours.correction) == term
+    text = decoders.fewest().program
+    for old, new in [("while ¬ found ∧ m ≤ 4", "while ¬ found ∧ m ≤ 3"), ("ways[8]", "ways[16]")]:
+        assert old in text
+        assert decoder(text.replace(old, new)).by_hand is None
+    for wrong in (-1, 14, 3000):
+        with pytest.raises(ValueError, match=rf"fewest\(errors={wrong}, near=8\): "):
+            decoders.fewest(wrong)
+
+
+@pytest.mark.parametrize("most", [0, 1, 2, 4])
+def test_fewest_on_random_graphs(most):
+    """The fewest edges for each syndrome. There is an answer up to four edges, if no detector has more than four."""
     missed = 0
+    ours = decoders.fewest(most, 4).compile(unproved=True)
     for g in graphs(60, 4, 6):
         some: dict[int, list[tuple[int, int]]] = {}
         for k, (s, o) in enumerate(flipped(g)):
             some.setdefault(s, []).append((k.bit_count(), o))
-        wide = any(sum(d in e for e, *_ in g.edges) > 6 for d in range(g.detectors))
-        for s, c in enumerate(answers(OURS["Fewest"], g)):
-            least = min(some.get(s, [(5, 0)]))[0]
+        wide = any(sum(d in e for e, *_ in g.edges) > 4 for d in range(g.detectors))
+        for s, c in enumerate(answers(ours, g)):
+            least = min(some.get(s, [(most + 1, 0)]))[0]
             missed += c is None
-            assert (c is None) == (least > 4) or (c is None and wide), (g, s)
+            assert (c is None) == (least > most) or (c is None and wide), (g, s)
             assert c is None or (least, c) in some[s], (g, s)
     assert missed > 100
 

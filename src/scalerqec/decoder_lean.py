@@ -83,7 +83,7 @@ def _whole(text: str, claims: Claims) -> str:
     more = "import DecoderProof.UnionFind\n" if "corrects_half" in claims else ""
     more += "import DecoderProof.Corrected\n" if "corrects_errors" in claims else ""
     more += "".join(
-        f"import DecoderProof.{x.lean}\n" for x in LIBRARY if f" Named.{x.lean}.text" in text
+        f"import DecoderProof.{x.lean}\n" for x in LIBRARY if f"Named.{x.lean}.text" in text
     )
     return "\n".join([f"{more}{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
 
@@ -173,7 +173,7 @@ def _by_hand(written: WrittenDecoder) -> tuple[str, Claims]:
     proved = {p: x for p in written.promises if (x := written.theorem(p)) is not None}
     if written.by_hand is None or not proved:
         return "", {}
-    program = f"Named.{written.by_hand.lean}.text"
+    program = written.by_hand.term
     tables = "(with_tables (Named.tables plan B turns) B.detectors)"
     text = f"""
 /-- This is the program of `DecoderProof/{written.by_hand.lean}.lean`: `source` is what becomes of it. There its derivation is, with the rules of Hoare logic. -/

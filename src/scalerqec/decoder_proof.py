@@ -206,7 +206,7 @@ def derive(
                 )
             every = own + facts
             names = frozenset().union(*map(reads, every))
-            more = tuple(f for f in always if reads(f) & _needed(s.body, names))
+            more = tuple(f for f in always if reads(f) & (_needed(s.body, names) | wanted))
             turn = (Fact("given", (s.condition,)),) if isinstance(s, n.Loop) else ()
             its = s.left if isinstance(s, n.Loop) else None
             body = derive(s.body, names.union(*map(reads, more)), every + more + turn, always, its)

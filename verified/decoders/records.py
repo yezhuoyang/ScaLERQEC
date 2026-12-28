@@ -23,6 +23,8 @@ from scalerqec.specified import RULES, AboutDecoders
 DOCS = Path(__file__).parents[2] / "docs"
 PAGE = DOCS / "decoders.md"
 REFERENCE = DOCS / "decoders_reference.md"
+SEARCHES = (1, 2, 3, 5, 6, 7, 8)
+"""For which numbers of errors `fewest` has a record, besides 4."""
 
 
 def pages() -> str:
@@ -74,7 +76,11 @@ def shown() -> list[AboutDecoders]:
 
 def proofs() -> list[AboutDecoders]:
     """All that have a record."""
-    return [*(x.proof for x in [*decoders.ours(), *documented(), described()]), *shown()]
+    searches = [decoders.fewest(errors) for errors in SEARCHES]
+    return [
+        *(x.proof for x in [*decoders.ours(), *searches, *documented(), described()]),
+        *shown(),
+    ]
 
 
 def main() -> None:
