@@ -15,6 +15,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
+import circuits  # noqa: E402
 import compare  # noqa: E402
 import items  # noqa: E402
 import papers  # noqa: E402
@@ -438,6 +439,7 @@ def test_the_points_are_measured_and_kept(folder, monkeypatch, capsys):
         ],
     )
     monkeypatch.setattr(run, "studies", lambda: {NAME: folder})
+    monkeypatch.setattr(circuits, "_papers", lambda: (NAME,))  # it keeps its answer for all tests
     monkeypatch.setattr(run, "load", lambda _: study)
     monkeypatch.setattr("report.DOCUMENT", folder / "table.md")
 
