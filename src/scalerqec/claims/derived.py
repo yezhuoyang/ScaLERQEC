@@ -32,7 +32,7 @@ from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
 from .each import all_folded, instance, numbers, plain
-from .ends import Polynomial, nonnegative, plus, polynomial, power, times
+from .ends import Places, Polynomial, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, short
 from .runs import NoRule
 from .syntax import filled
@@ -209,6 +209,16 @@ class Derivation:
         self.name = decoder.name
         self._search()
 
+    @property
+    def every_one(self) -> str:
+        """The decoders that a lower end is about: they know the same bits as this one, and nothing else that was measured."""
+        return f"for every decoder that reads {self.of.reads[0]}"
+
+    @property
+    def errors(self) -> Places:
+        """What each error flips. The rules here are for noise that is the same at every place."""
+        return self.of.errors
+
     def _range(self) -> Fraction:
         """The largest number in the range."""
         e, found = self.of, None
@@ -224,7 +234,7 @@ class Derivation:
             raise NoRule(
                 f"it has to say for which {e.parameter} it is, such as 0 ≤ {e.parameter} ≤ 1/2"
             )
-        if found * e.errors.errors > e.errors.parts:
+        if found * max(self.errors.shares, default=self.errors.errors) > self.errors.parts:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
@@ -308,7 +318,12 @@ class Derivation:
     @property
     def places(self) -> str:
         """For Lean: what the errors at each place flip."""
-        return row([_numbers(x) for x in self.of.errors.flips])
+        return row([_numbers(x) for x in self.errors.flips])
+
+    @property
+    def shares(self) -> str:
+        """For Lean: the parts of the probability at each place, if they are not the same."""
+        return _numbers(self.errors.shares)
 
     @property
     def measures(self) -> list[str]:
@@ -370,7 +385,7 @@ class Derivation:
         which = (
             self.lines[line - 1].fact.removeprefix("(.sum ").removesuffix(f" {self.rate(found)})")
         )
-        front = "for every decoder: " if every else ""
+        front = f"{self.every_one}: " if every else ""
         return self.add(
             f"(.over {str(every).lower()} .{SIGNS[sign]} {which} {self.rate(found)})",
             f"{front}ℙ[E] {sign} ℙ[ |T| {many} ] = {found}",
@@ -525,7 +540,7 @@ class Derivation:
         rule = "H_above" if sign == 1 else f"H_below{own} (e := assertion) (f := found)"
         return self.add(
             self.whole.format(f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})"),
-            f"{'for every decoder: ' * every}ℙ[E] {how} {wanted}",
+            f"{f'{self.every_one}: ' * every}ℙ[E] {how} {wanted}",
             f"{rule} ({proof}) {self.used(line)}",
         )
 
@@ -723,16 +738,17 @@ _RULES = {
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds", "table"),
+    *("one", "groups_search", "rounds", "table", "effects"),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
 _WHY = {
     "places": "no error that can happen is such an edge",
     "one": "a tree of cases that the search has found",
-    "groups_search": "a list of groups that the search has found",
+    "groups_search": "a list of families that the search has found",
+    "effects": "the probabilities of outcomes with the same effect, added",
     "rounds": "a set of all rounds is one of these in one round, and flipped results",
-    "alone": "without what the other groups take away",
+    "alone": "without what the other families take away",
     "for": "back through one round, for every number of rounds",
     "either": "C has at most as many errors as T",
     "fewest": "C has at most as many errors as T",
@@ -742,10 +758,10 @@ _WHY = {
     "tie": "of T and T ⊕ z, only one gets this answer",
     "ties": "of T and T ⊕ z, only one gets this answer",
     "ties_outside": "4 errors, half of z or more",
-    "twins_alike": "one answer for all T ∈ Y",
-    "groups_alike": "the answer is L(T) for one T ∈ Y",
-    "lower": "the answer is L(T) for one set of Y",
-    "first": "the sum over all z, but one answer for all sets of Y",
+    "twins_alike": "one answer for all T ∈ F",
+    "groups_alike": "the answer is L(T) for one T ∈ F",
+    "lower": "the answer is L(T) for one set of F",
+    "first": "the sum over all z, but one answer for all sets of F",
     "two": "errors at different places are independent",
     "table": "the sets stand in the text in rows, one for each ∂T",
     "conseq_smallest": "a smallest C has few enough errors for an answer",
@@ -907,7 +923,7 @@ def _in(names: Sequence[str]) -> str:
 
 def about(d: Derivation) -> list[str]:
     """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
-    e, bits = d.of.errors, d.of.reads[0]
+    e, bits = d.errors, d.of.reads[0]
     graph, only, tree = "these errors", "", d.of.tree
     if tree.on:
         graph = (
@@ -915,7 +931,9 @@ def about(d: Derivation) -> list[str]:
         )
         only = f"; the errors happen only on {', '.join(map(str, tree.on))}"
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
-    if d.of.kinds is None and d.of.sorts:
+    if e.shares:
+        what = f"out of {d.of.own_sorts}, independent"
+    elif d.of.kinds is None and d.of.sorts:
         what = f"out of {d.of.sorts}, {rate}, independent"
     elif d.of.kinds is None:
         what = f"at each of {e.count} places at most one of {e.errors}, {rate}, independent at different places"
@@ -1132,8 +1150,9 @@ def lean(d: Derivation) -> str:
         f"  asked := {{ bits := {row([_numbers(x) for x in e.asked])}, parts := {row(asked)}, event := {_event(d.event)} }}",
         f"  operators := {row([_product(w) for w in e.operators])}",
         f"  places := {d.places}",
-        f"  errors := {e.errors.errors}",
-        f"  parts := {e.errors.parts}",
+        *([f"  shares := {d.shares}"] if d.errors.shares else []),
+        f"  errors := {d.errors.errors}",
+        f"  parts := {d.errors.parts}",
         f"  parameter := {quoted(e.parameter)}",
         f"  most := ({d.most.numerator}, {d.most.denominator})",
         f"  graph := {name}.board.graph",

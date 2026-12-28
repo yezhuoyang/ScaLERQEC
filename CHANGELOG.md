@@ -12,8 +12,11 @@
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
-  12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`, and the lower end holds for every decoder.
+  12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`. The lower end holds for every decoder that reads the changes of the Z checks.
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
+- **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
+  and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
+- A lower end says for which decoders it holds: `for every decoder that reads d`.
 - **Both ends for small codes with `fewest()`**, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`, and with flipped results
   `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).

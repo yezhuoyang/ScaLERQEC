@@ -1,4 +1,4 @@
-import LogicalQ.Places
+import LogicalQ.Together
 import ScalerCore.Flows
 /-!
 # Assertions about the final state of a program with noise
@@ -894,6 +894,52 @@ theorem Derives.ends {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {s
   refine Finset.sum_congr rfl fun v _ => ?_
   congr 2
   simp [Function.comp_def]
+
+/-- Every row of the table is one of the places in `U`, if errors with the same effect are put together: the place `i` has one of its errors with the rate `kᵢ·t/L`.
+A row whose errors flip nothing is no place. -/
+def sharedOf (T : List Fault) (outputs : ℕ) (names : Terms) (L α β : ℕ) (U : List (List ℕ)) (k : List ℕ) : Bool :=
+  T.all (fun r => r.sets.all fun x => decide (x.1 < 2 ^ outputs)) && decide (0 < L ∧ 0 < β ∧ β * L / α * α ≤ β * L) &&
+  (match weights names L (β * L / α) α β T with
+    | some W => gathered W U k
+    | none => false) &&
+  U.all (fun l => l.all fun v => decide (v < 2 ^ outputs)) && (U.zip k).all fun x => decide (x.1.length * x.2 ≤ β * L / α)
+
+/-- **Every event about the flipped bits** is as likely as with the noise of the circuit. -/
+theorem prob_sharedOf {T : List Fault} {N L α β : ℕ} {names : Terms} {U : List (List ℕ)} {k : List ℕ} {V : Values} {t : ℝ} (is : sharedOf T N names L α β U k = true)
+    (hn : names.Right V t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) (event : ℕ → Bool) :
+    ℙ (shared (t / L) U k) (fun S => event S.flips = true) = ∑ v ∈ Finset.range (2 ^ N), if event v then weight (T.map (Fault.row V)) v else 0 := by
+  unfold sharedOf at is
+  split at is
+  swap
+  · simp at is
+  rename_i W i5
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at is
+  obtain ⟨⟨⟨⟨-, hL, hβ, i4⟩, together⟩, low⟩, -⟩ := is
+  exact prob_shared (weights_right hn hL hβ i4 h0 h1 i5).2 together low event
+
+/-- **By Born's rule**, for places with their own probabilities. -/
+theorem Derives.ends_shared {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {start : Start} {given : List (List Op)} {circuit : List Noisy}
+    {Ps : List Product} {A : Asked} {T : List Fault} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {decoder : ℕ → Option ℕ}
+    {names : Terms} {L α β : ℕ} {U : List (List ℕ)} {k : List ℕ} {t : ℝ} {s : Sign} {q : ℝ}
+    (derived : Derives (shared (t / L) U k) A.bits.length C words A.run s q) (computes : Computes C words decoder)
+    (hM : M.IsNoiseOf data resting circuit) (table : A.table n start given circuit Ps = some T)
+    (quiet : ∀ c, steps given (clean circuit) = some c → A.settled start c Ps = true)
+    (is : sharedOf T (A.bits.length + A.parts.length) names L α β U k = true) {V : Values} (hV : data.Fits V)
+    (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) : M.Ends resting n start given circuit V Ps (A.holds decoder) s q := by
+  classical
+  unfold sharedOf at is
+  split at is
+  swap
+  · simp at is
+  rename_i W i5
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at is
+  obtain ⟨⟨⟨⟨i3, hL, hβ, i4⟩, together⟩, low⟩, few⟩ := is
+  obtain ⟨fine, rows⟩ := weights_right hn hL hβ i4 h0 h1 i5
+  obtain ⟨hu, hq⟩ := alike_pos hL hβ i4 h0 h1
+  refine Model.ends_sum hM table (fun c hc => Asked.quiet (quiet c hc) n) i3 decoder hV fine ?_
+  have := derived.sound computes (shared_fair few hu hq)
+  rw [risk_sum] at this
+  exact (congrArg (s.Holds · q) (prob_shared rows together low (A.of decoder))).mp this
 
 /-! ## What an answer can do -/
 

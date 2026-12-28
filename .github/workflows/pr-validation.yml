@@ -190,7 +190,7 @@ jobs:
       - name: Prove both ends of the logical error rate, with one round and with six
         run: |
           lake exe cache get
-          lake build Bicycle72 BicycleSix 2>&1 | tee build.log
+          lake build Bicycle72 BicycleSix BicycleSixZ BicycleSixX 2>&1 | tee build.log
       - name: Refuse gaps and extra axioms
         run: "! grep -E 'sorry|ofReduceBool|trustCompiler' build.log"
   package:

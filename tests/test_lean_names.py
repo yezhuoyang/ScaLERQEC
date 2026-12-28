@@ -82,7 +82,16 @@ def twice(root: str, folders: list[Path]) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize(
-    "root", ["DecoderProof", "LerProof", "ScalerCore", "ScalerProb", "LogicalQ", "BicycleSix"]
+    "root",
+    [
+        "DecoderProof",
+        "LerProof",
+        "ScalerCore",
+        "ScalerProb",
+        "LogicalQ",
+        "BicycleSix",
+        "BicycleSixX",
+    ],
 )
 def test_no_name_is_in_two_files(root):
     if not any((x / f"{root}.lean").exists() for x in FOLDERS):

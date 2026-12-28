@@ -76,19 +76,21 @@ theorem sixes_card (f : ℕ → ℝ) {t : ℕ} (ht : 3 ≤ t) :
   exact sum_congr rfl fun z hz => by rw [(mem_filter.1 hz).2]
 
 section
-variable {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ → Prop}
+variable {r : Fin N → ℝ} {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ → Prop}
 
 open Classical in
-/-- **The first case, with the groups of three.** -/
-theorem Upper.sharp (U : Upper p (Alike d) most) {t : ℕ} (ht : 3 ≤ t) (h0 : 0 ≤ p) (h1 : p ≤ 1) (least : ∀ z, Unseen d l z → 6 ≤ wt z)
-    (ties : ∀ z, Unseen d l z → most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (half p (wt z)))
+/-- **The first case, with the groups of three.**  `g z` is the price of `z`, and all places of the sets with six errors have the probability `p`. -/
+theorem Upper.sharp (U : Upper r (Alike d) most) {t : ℕ} (ht : 3 ≤ t) (h0 : ∀ i, 0 ≤ r i) (h1 : ∀ i, r i ≤ 1) (p0 : 0 ≤ p) (p1 : p ≤ 1) (least : ∀ z, Unseen d l z → 6 ≤ wt z)
+    {g : Bits N → ℝ} (rate : ∀ z, Smallest₁ d l z → wt z = 6 → (∀ i ∈ support z, r i = p) ∧ g z = half p 6)
+    (ties : ∀ z, Smallest₁ d l z → wt z ≤ 2 * t → most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (g z))
     {Y : κ → Finset (Finset (Fin N))} (size : ∀ k, ∀ h ∈ Y k, #h = 3) {G : Finset κ} (three : ∀ k ∈ G, #(Y k) = 3) (apart : ∀ k ∈ G, ∀ k' ∈ G, ∀ h ∈ Y k, h ∈ Y k' → k = k')
     (same : ∀ k ∈ G, ∀ h ∈ Y k, ∀ h' ∈ Y k, d (ofSet h) = d (ofSet h') ∧ (h ≠ h' → l (ofSet h) ≠ l (ofSet h'))) :
-    most (Half d l t) (∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), (half p (wt z) + if wt z ≤ 6 then 15 * p ^ 4 else 0) + #G * (18 * p ^ 4 - p ^ 3)) := by
+    most (Half d l t) (∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), (g z + if wt z ≤ 6 then 15 * p ^ 4 else 0) + #G * (18 * p ^ 4 - p ^ 3)) := by
   have disjoint : ∀ k ∈ G, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → Disjoint h h' := fun k hk h hh h' hh' ne =>
     halves_apart least (size k h hh) (size k h' hh') (same k hk h hh h' hh').1 ((same k hk h hh h' hh').2 ne)
   have six : most (fun T c => ∃ z ∈ sixes d l, #z ≤ 2 * #(T ∩ z) ∧ c = some (l (ofSet T) + l (ofSet z))) (#(sixes d l) * (10 * p ^ 3 + 15 * p ^ 4) + #G * (18 * p ^ 4 - p ^ 3)) :=
-    U.halves h0 h1 (S := sixes d l) (fun z hz => ((mem_sixes z).1 hz).2) size three disjoint
+    U.halves h0 h1 p0 p1 (S := sixes d l) (fun z hz => by have := (rate _ ((mem_sixes z).1 hz).1 (by rw [wt_ofSet]; exact ((mem_sixes z).1 hz).2)).1; rwa [support_ofSet] at this)
+      (fun z hz => ((mem_sixes z).1 hz).2) size three disjoint
       (fun k hk h hh h' hh' ne => (mem_sixes _).2 ⟨two_halves least (size k h hh) (size k h' hh') (disjoint k hk h hh h' hh' ne) (same k hk h hh h' hh').1 ((same k hk h hh h' hh').2 ne),
         by rw [card_union_of_disjoint (disjoint k hk h hh h' hh' ne), size k h hh, size k h' hh']⟩) apart
       (Q := fun z T c => c = some (l (ofSet T) + l (ofSet z)))
@@ -98,15 +100,16 @@ theorem Upper.sharp (U : Upper p (Alike d) most) {t : ℕ} (ht : 3 ≤ t) (h0 : 
         show d _ = d _
         rw [ofSet_union (apart_of hh hF), ofSet_union (apart_of hh' hF), map_add, map_add, (same k hk h hh h' hh').1])
       (fun k hk F hF c => fits_one (card_pos.1 (by rw [three k hk]; norm_num)) (disjoint k hk) (same k hk) (fun h hh => apart_of hh hF) c)
-  have count := sixes_card (d := d) (l := l) (fun n => half p n + if n ≤ 6 then 15 * p ^ 4 else 0) ht
-  have h6 : (half p 6 + if 6 ≤ 6 then 15 * p ^ 4 else 0) = 10 * p ^ 3 + 15 * p ^ 4 := by rw [if_pos le_rfl, half]; norm_num [Nat.choose]
-  dsimp only at count
-  rw [h6] at count
+  have count : #(sixes d l) * (10 * p ^ 3 + 15 * p ^ 4) = ∑ z ∈ (univ.filter fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t).filter (fun z => wt z = 6),
+      (g z + if wt z ≤ 6 then 15 * p ^ 4 else 0) := by
+    refine (sixes_card (d := d) (l := l) (fun _ => 10 * p ^ 3 + 15 * p ^ 4) ht).trans (sum_congr rfl fun z hz => ?_)
+    obtain ⟨a, c⟩ := mem_filter.1 hz
+    rw [(rate z (mem_filter.1 a).2.1 c).2, if_pos c.le, half]; norm_num [Nat.choose]
   rw [count] at six
   set S := univ.filter fun z : Bits N => Smallest₁ d l z ∧ wt z ≤ 2 * t with hS
   have rest := U.any (S.filter fun z => ¬ wt z = 6) (B := fun z T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) fun z hz =>
-    ties z (mem_filter.1 (mem_filter.1 hz).1).2.1.toUnseen
-  have more : ∑ z ∈ S.filter (fun z => ¬ wt z = 6), half p (wt z) ≤ ∑ z ∈ S.filter (fun z => ¬ wt z = 6), (half p (wt z) + if wt z ≤ 6 then 15 * p ^ 4 else 0) :=
+    ties z (mem_filter.1 (mem_filter.1 hz).1).2.1 (mem_filter.1 (mem_filter.1 hz).1).2.2
+  have more : ∑ z ∈ S.filter (fun z => ¬ wt z = 6), g z ≤ ∑ z ∈ S.filter (fun z => ¬ wt z = 6), (g z + if wt z ≤ 6 then 15 * p ^ 4 else 0) :=
     sum_le_sum fun z _ => le_add_of_nonneg_right (by split <;> positivity)
   refine U.larger (fun T c hT => ?_) (U.either (U.larger (fun _ _ => id) rest more) six) (le_of_eq ?_)
   · obtain ⟨z, hz, a, b⟩ := hT

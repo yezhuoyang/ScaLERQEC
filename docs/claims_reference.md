@@ -69,7 +69,23 @@ others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this 
 In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises one of them, but not which one, so there are two ends.
 `Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
 
-For many rounds, the kernel goes back through one round and then uses the loop: [verified/prob/BicycleSix.lean](../verified/prob/BicycleSix.lean) has six rounds of [[72,12,6]] with flipped results.
+For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than
+the decoder says.
+
+| six rounds of [[72,12,6]], 0 ≤ p ≤ 1/4 | input | d | proved for `Fewest` |
+|---|---|---|---|
+| [X with p, flipped results with p](../verified/prob/BicycleSix.lean) | Z̄[j] = 1 | changes of the Z checks | 4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹ |
+| [X, Y, Z with p/3 each, flipped results with p](../verified/prob/BicycleSixZ.lean) | Z̄[j] = 1 | changes of the Z checks | 3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹ |
+| [the same noise](../verified/prob/BicycleSixX.lean) | X̄[j] = 1 | changes of the X checks | the same ends |
+
+No state has both Z̄[j] = 1 and X̄[j] = 1, so there are two theorems. X and Y flip the same Z checks, so there they are one error with probability 2·p/3.
+
+The lower ends hold for every decoder that reads d, the changes of 36 checks. A Y changes checks of both kinds, so a decoder that reads all 72 checks can do better:
+
+| for small p, one of the two inputs | the best decoder has |
+|---|---|
+| reads 36 checks | 1322.7·p³ (proved, 3968/3) |
+| reads all 72 checks | 192·p³ (counted by a search, not proved) |
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.

@@ -103,7 +103,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 </p>
 
 * **The proof uses what the decoder promises, not how it works** (line 2). With another decoder that promises the same, it stays as it is.
-* **Line 6 holds for every decoder.** Two sets of errors with the same syndrome get the same answer, and it fits only one of them. So no decoder has a lower rate.
+* **Line 6 holds for every decoder that reads d.** Two sets of errors with the same syndrome get the same answer, and it fits only one of them. So none of them has a lower rate.
 * **Counting agrees.** `logical_error_rate(Rep3Memory, p=0.1)` samples the event in ℙ: 0.028, with a 95 % interval from 0.026 to 0.031. The theorem says 0.028.
 
 **The decoder has a proof of its own**, about its program, for every number of qubits:

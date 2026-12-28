@@ -105,7 +105,7 @@ def _fits(rows: Iterable[Row]) -> bool:
 
 # Lines about one probability
 
-_EVENT = re.compile(r"(?:for every decoder: )?ℙ\[")
+_EVENT = re.compile(r"(?:for every decoder that reads [^:]+: )?ℙ\[")
 
 
 def _parted(text: str) -> tuple[str, str, str] | None:

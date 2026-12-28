@@ -16,15 +16,15 @@ operator.  `A(z)` says that at least half of `z` has happened, and that the answ
 | H-sum | how likely many errors are |
 | H-promise | so without `A(z)` the event needs many errors |
 
-The smallest sets also give an end for every decoder, and the same first term for this one.  `Y` is a group of errors with one syndrome, where each two flip something
+The smallest sets also give an end for every decoder, and the same first term for this one.  `F` is a family of errors with one syndrome, where each two flip something
 different that the event compares.
 
 | rule | says |
 |---|---|
-| H-search | all halves of the smallest sets `z`, in their groups |
-| H-twins | for every decoder: it has one answer for a group, so the event happens for all of its errors but one |
-| H-groups | for this decoder: its answer is what one error of the group flips, so the event does not happen for this one |
-| H-ties | the errors that are in no group: more than half of `z`, or half of `z` and another one |
+| H-search | all halves of the smallest sets `z`, in their families |
+| H-twins | for every decoder: it has one answer for a family, so the event happens for all of its errors but one |
+| H-groups | for this decoder: its answer is what one error of the family flips, so the event does not happen for this one |
+| H-ties | the errors that are in no family: more than half of `z`, or half of `z` and another one |
 -/
 namespace LogicalQ
 open Noise
@@ -48,7 +48,7 @@ structure Unseen where
   sets₂ : List ℕ
   /-- The first sets again: the place of each error, and what it flips. -/
   given : List (List (ℕ × ℕ)) := []
-  /-- All halves of them, in groups with one syndrome -/
+  /-- All halves of them, in families with one syndrome -/
   table : Alike := .none
 
 /-- What a line of the derivation says. -/
@@ -71,15 +71,15 @@ inductive FewestFact
   | many (q : Rate)
   /-- `ℙ[ E ∧ ¬∃ z, A(z) ] ≤ q` -/
   | rest (q : Rate)
-  /-- the halves of the first sets, in groups `Y` with one `∂T` and different `L(T)` -/
+  /-- the halves of the first sets, in families `F` with one `∂T` and different `L(T)` -/
   | alike
-  /-- `ℙ[E] ≥ Σ (|Y| − 1)·p^h·(1 − p)^(n − h) = q`, for every decoder -/
+  /-- `ℙ[E] ≥ Σ (|F| − 1)·p^h·(1 − p)^(n − h) = q`, for every decoder -/
   | low (q : Rate)
-  /-- `ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·p^h·(1 − p)^(n − h) = q` -/
+  /-- `ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·p^h·(1 − p)^(n − h) = q` -/
   | first (q : Rate)
-  /-- `ℙ[ A(z) ∧ ∀ Y, T ∉ Y ] ≤ q` for the first sets, for every decoder -/
+  /-- `ℙ[ A(z) ∧ ∀ F, T ∉ F ] ≤ q` for the first sets, for every decoder -/
   | outside (q : Rate)
-  /-- `ℙ[ ∃ z, A(z) ∧ ∀ Y, T ∉ Y ] ≤ many₁·q₁ + many₂·q₂ = q`, for every decoder -/
+  /-- `ℙ[ ∃ z, A(z) ∧ ∀ F, T ∉ F ] ≤ many₁·q₁ + many₂·q₂ = q`, for every decoder -/
   | others (q₁ q₂ q : Rate)
 
 section
@@ -89,9 +89,9 @@ variable (e : Experiment n) (f : Found) (S : Unseen)
 noncomputable def Found.rate (V : Values) : ℝ := V.number f.parameter / f.parts
 /-- `∃ z, A(z)` -/
 def Unseen.Tie (r : Noise.Run) : Prop := ∃ z ∈ S.sets₁ ++ S.sets₂, Noise.Tie S.graph f.bits z r
-/-- `∃ Y, T ∈ Y` -/
+/-- `∃ F, T ∈ F` -/
 def Unseen.InGroup (r : Noise.Run) : Prop := r.errors ∈ S.table.numbers.map (fromBits (outputs S.graph f.bits))
-/-- `Σ (|Y| − 1)` -/
+/-- `Σ (|F| − 1)` -/
 def Unseen.lost : ℕ := S.table.total (· - 1)
 def Unseen.half (second : Bool) : ℕ := if second then S.half₂ else S.half₁
 def Unseen.sets (second : Bool) : List ℕ := if second then S.sets₂ else S.sets₁
@@ -121,7 +121,7 @@ def FewestFact.Holds (V : Values) : FewestFact → Prop
       ∀ {X : Type} (C : DecoderProof.IR.Decoder X) (words : X), Derives (f.sources V) f.bits C words (fun r => S.Tie f r ∧ ¬ S.InGroup f r) .le (q.at V)
 
 /-- The places have one error each, those of `S.graph`, and the graph of the decoder has the same errors in some order. -/
-def Unseen.fits : Bool := decide (f.places = single (outputs S.graph f.bits)) && (outputs f.graph f.bits).isPerm (outputs S.graph f.bits) &&
+def Unseen.fits : Bool := decide (f.places = single (outputs S.graph f.bits) ∧ f.shares = []) && (outputs f.graph f.bits).isPerm (outputs S.graph f.bits) &&
   S.graph.all (fun g => decide (g.dets < 2 ^ f.bits)) && f.graph.all fun g => decide (g.dets < 2 ^ f.bits)
 
 /-! ## The rules -/
@@ -130,10 +130,13 @@ variable {e f S} {V : Values}
 theorem Unseen.fits_iff (h : S.fits f = true) : f.places = single (outputs S.graph f.bits) ∧ (outputs f.graph f.bits).Perm (outputs S.graph f.bits) ∧
     (∀ g ∈ S.graph, g.dets < 2 ^ f.bits) ∧ ∀ g ∈ f.graph, g.dets < 2 ^ f.bits := by
   simp only [fits, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1.1.1, List.isPerm_iff.1 h.1.1.2, h.1.2, h.2⟩
+  exact ⟨h.1.1.1.1, List.isPerm_iff.1 h.1.1.2, h.1.2, h.2⟩
 
 theorem Unseen.fits_sources (h : S.fits f = true) : f.sources V = same (f.rate V) (single (outputs S.graph f.bits)) := by
-  rw [Found.sources, (fits_iff h).1]; rfl
+  have plain : f.shares = [] := by
+    simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact h.1.1.1.2
+  rw [Found.sources_plain plain, (fits_iff h).1]; rfl
 
 /-- **H-flow** -/
 theorem H_flow_fewest (h : f.checked e = true) : (FewestFact.fact .flow).Holds e f S V := H_flow (V := V) h
@@ -205,7 +208,7 @@ theorem H_halves {F : Flips} (sets : S.sets₁ = S.given.map bitsOf) (halves : S
   refine Alike.quick_right same.1 ?_
   rw [same.2, outputs, List.length_map]; exact quick
 
-/-- **H-twins** for the groups -/
+/-- **H-twins** for the families -/
 theorem H_twins_alike {q : Rate} (h : S.fits f = true) (each : f.asked.each = true) (h0 : 0 ≤ f.rate V) (h1 : f.rate V ≤ 1) (_ : Fact.flow.Holds e f V)
     (alike : FewestFact.alike.Holds e f S V) (value : (S.lost : ℝ) * (f.rate V ^ S.half₁ * (1 - f.rate V) ^ (S.graph.length - S.half₁)) = q.at V) :
     (FewestFact.low q).Holds e f S V := by
@@ -235,7 +238,7 @@ theorem H_groups_alike {q : Rate} (h : S.fits f = true) (each : f.asked.each = t
   exact .upper (by simp) (fun r ⟨a, b⟩ => ⟨b, apart r a⟩)
     (Derives.first_term (fewest_perm d2 d1 perm least) (answered_perm d2 d1 perm answers) d1 small fits halves sizes.1 sizes.2 h0 h1) le_rfl
 
-/-- **H-ties** outside of the groups -/
+/-- **H-ties** outside of the families -/
 theorem H_ties_outside {q : Rate} (h : S.fits f = true) (h0 : 0 ≤ f.rate V) (h1 : f.rate V ≤ 1) (unseen : FewestFact.unseen.Holds e f S V)
     (alike : FewestFact.alike.Holds e f S V) (value : (((2 * S.half₁ - 1).choose S.half₁ * (S.graph.length - 2 * S.half₁ : ℕ) + (2 * S.half₁).choose (S.half₁ + 1)) *
       f.rate V ^ (S.half₁ + 1) : ℝ) = q.at V) : (FewestFact.outside q).Holds e f S V := by
@@ -245,7 +248,7 @@ theorem H_ties_outside {q : Rate} (h : S.fits f = true) (h0 : 0 ≤ f.rate V) (h
   rw [Unseen.fits_sources h, ← value]
   exact .tied_more (Unseen.fits_iff h).2.2.1 small halves (sets ▸ hz) h0 h1
 
-/-- **H-union** over all `z`, outside of the groups -/
+/-- **H-union** over all `z`, outside of the families -/
 theorem H_union_others {q₁ q₂ q : Rate} (unseen : FewestFact.unseen.Holds e f S V) (first : (FewestFact.outside q₁).Holds e f S V)
     (second : (FewestFact.tie true q₂).Holds e f S V) (value : S.many₁ * q₁.at V + S.many₂ * q₂.at V = q.at V) : (FewestFact.others q₁ q₂ q).Holds e f S V := by
   refine ⟨value, fun C words => ?_⟩
@@ -253,7 +256,7 @@ theorem H_union_others {q₁ q₂ q : Rate} (unseen : FewestFact.unseen.Holds e 
   exact .upper (by simp) (fun r ⟨⟨z, hz, h⟩, no⟩ => (List.mem_append.1 hz).imp (⟨z, ·, h, no⟩) (⟨z, ·, h⟩))
     (.union (.any (f := fun _ => q₁.at V) fun z hz => first.2 z hz C words) (.any (f := fun _ => q₂.at V) fun z hz => second.2 z hz C words)) le_rfl
 
-/-- **H-union**: in a group, with `A(z)`, or without -/
+/-- **H-union**: in a family, with `A(z)`, or without -/
 theorem H_union_first {q q₁ q₂ s r t : Rate} (first : (FewestFact.first q).Holds e f S V) (others : (FewestFact.others q₁ q₂ s).Holds e f S V)
     (rest : (FewestFact.rest r).Holds e f S V) (value : q.at V + (s.at V + r.at V) = t.at V) : (Fact.bound false .le t).Holds e f V := by
   refine .upper (by simp) (fun r h => ?_) (.union first (.union (others.2 _ _) rest)) (le_of_eq value)
@@ -278,17 +281,17 @@ def text : FewestFact → String
   | answers => s!"∀ T, |T| ≤ {S.most}: \{ s = ∂T } {e.decoded} \{ c ≠ ⊥ }"
   | unseen => s!"each z with ∂z = 0, L(z) ≠ 0 and |z| ≤ {2 * S.most} is one of {S.many₁} sets of {2 * S.half₁} errors or of {S.many₂} sets of {2 * S.half₂} errors"
   | tie second q => let h := S.half second
-      s!"for every decoder, for each z with |z| = {2 * h}: ℙ[ A(z) ] ≤ C({2 * h - 1}, {h})·{power f h} = {q.text}"
-  | ties q₁ q₂ q => s!"for every decoder: ℙ[ ∃ z, A(z) ] ≤ {S.many₁}·{q₁.text} + {S.many₂}·{q₂.text} = {q.text}"
+      s!"{Fact.everyOne e}, for each z with |z| = {2 * h}: ℙ[ A(z) ] ≤ C({2 * h - 1}, {h})·{power f h} = {q.text}"
+  | ties q₁ q₂ q => s!"{Fact.everyOne e}: ℙ[ ∃ z, A(z) ] ≤ {S.many₁}·{q₁.text} + {S.many₂}·{q₂.text} = {q.text}"
   | either => s!"∀ T, |T| ≤ {S.most}: \{ s = ∂T } {e.decoded} \{ ¬E ∨ ∃ z, A(z) }"
   | many q => s!"ℙ[ |T| > {S.most} ] ≤ C({f.places.length}, {S.most + 1})·{power f (S.most + 1)} = {q.text}"
   | rest q => s!"ℙ[ E ∧ ¬∃ z, A(z) ] ≤ ℙ[ |T| > {S.most} ] ≤ {q.text}"
-  | alike => s!"each half of a z with |z| = {2 * S.half₁} is in one of {S.table.total fun _ => 1} groups Y; Σ |Y| = {S.table.total id}, Σ (|Y| − 1) = {S.lost}"
-  | low q => s!"for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·{one f S} = {q.text}"
-  | first q => s!"ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·{one f S} = {q.text}"
+  | alike => s!"each half of a z with |z| = {2 * S.half₁} is in one of {S.table.total fun _ => 1} families F; Σ |F| = {S.table.total id}, Σ (|F| − 1) = {S.lost}"
+  | low q => s!"{Fact.everyOne e}: ℙ[E] ≥ Σ (|F| − 1)·{one f S} = {q.text}"
+  | first q => s!"ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·{one f S} = {q.text}"
   | outside q => let h := S.half₁
-      s!"for every decoder, for each z with |z| = {2 * h}: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C({2 * h - 1}, {h})·{S.graph.length - 2 * h} + C({2 * h}, {h + 1}))·{power f (h + 1)} = {q.text}"
-  | others q₁ q₂ q => s!"for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ {S.many₁}·{q₁.text} + {S.many₂}·{q₂.text} = {q.text}"
+      s!"{Fact.everyOne e}, for each z with |z| = {2 * h}: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C({2 * h - 1}, {h})·{S.graph.length - 2 * h} + C({2 * h}, {h + 1}))·{power f (h + 1)} = {q.text}"
+  | others q₁ q₂ q => s!"{Fact.everyOne e}: ℙ[ (∃ z, A(z)) ∧ ¬∃ F, T ∈ F ] ≤ {S.many₁}·{q₁.text} + {S.many₂}·{q₂.text} = {q.text}"
 end FewestFact
 
 /-- The lines above the derivation, what no answer means, and what `z` and `A(z)` are. -/
@@ -296,5 +299,5 @@ def Unseen.text (e : Experiment n) (f : Found) (S : Unseen) : List String := f.t
   [if (List.range (2 ^ f.asked.parts.length)).all fun a => f.asked.at a none then "c = ⊥ if the decoder has no answer, and then E happens" else "?",
     s!"z ranges over all sets of errors with ∂z = 0, L(z) ≠ 0 and |z| ≤ {2 * S.most}",
     if S.fits f then "A(z) ≔ |T ∩ z| ≥ |z|/2 ∧ c = L(T ⊕ z)" else "?"] ++
-  if S.given.isEmpty then [] else [s!"Y ranges over groups of errors T with |T| = {S.half₁}, one ∂T, and another L(T) for each T ∈ Y"]
+  if S.given.isEmpty then [] else [s!"F ranges over families of errors T with |T| = {S.half₁}, one ∂T, and another L(T) for each T ∈ F"]
 end LogicalQ

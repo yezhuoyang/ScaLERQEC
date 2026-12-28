@@ -10,6 +10,7 @@ import DecoderProof.Likeliest
 import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
+import LogicalQ.PieceSame
 /-!
 # LogicalQ: circuits with a specification
 
@@ -69,9 +70,13 @@ import LogicalQ.StepsSets
 | `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
+| `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |
 | `RoundSets`, `LayerCounts`, `RoundErrors` | from one round to all rounds, with flipped results |
 | `GraphCases`, `SetNoise`, `FewestNoise` | why such a decoder and any other one end in the event, for these sets |
 | `HalfSum`, `FewestSum`, `SharpSum`, `FarGroups`, `FarErrors` | the sums over these sets, for both ends |
+| `RoundPrices` | the same if errors on qubits and flipped results have different probabilities |
+| `RoundNumbers`, `Polys` | both ends as polynomials, and the kernel compares them |
+| `Together` | outcomes with the same effect, such as X and Y in front of a Z check, are one error with the sum of their probabilities |
 | `StepsRounds` | the lines of a derivation with a loop of rounds |
 | `Audit` | the axioms of the theorems |
 -/

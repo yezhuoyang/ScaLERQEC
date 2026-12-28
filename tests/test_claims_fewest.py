@@ -50,18 +50,18 @@ def test_the_lines_of_the_derivation(large):
     lines = read_back(large.proof.lean).lines
     assert [x.text for x in lines[3:9]] == [
         "each z with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8 is one of 84 sets of 6 errors or of 990 sets of 8 errors",
-        "each half of a z with |z| = 6 is in one of 648 groups Y; Σ |Y| = 1392, Σ (|Y| − 1) = 744",
-        "ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
-        "for every decoder, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
-        "for every decoder, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
-        "for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
+        "each half of a z with |z| = 6 is in one of 648 families F; Σ |F| = 1392, Σ (|F| − 1) = 744",
+        "ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
+        "for every decoder that reads d, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
+        "for every decoder that reads d, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
+        "for every decoder that reads d: ℙ[ (∃ z, A(z)) ∧ ¬∃ F, T ∈ F ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
     ]
     assert [x.rule for x in lines] == [
         *("H-flow", "H-decoder", "H-decoder", "", "", "H-groups", "H-twins"),
         *("H-twins", "H-union", "H-weaken", "H-sum", "H-promise", "H-union", "H-groups"),
     ]
     assert lines[-1].text == (
-        "for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"
+        "for every decoder that reads d: ℙ[E] ≥ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"
     )
     for i, line in enumerate(lines, 1):
         assert all(j < i for j in line.uses)
@@ -84,7 +84,7 @@ def test_what_people_see(large):
 
 def test_the_shorter_derivation():
     lines = read_back(theorem(bicycle.text(bicycle.SIMPLE)).proof.lean).lines
-    assert len(lines) == 11 and not any("Y" in x.text for x in lines)
+    assert len(lines) == 11 and not any("T ∈ F" in x.text for x in lines)
     assert lines[-1].text == "ℙ[E] ≤ 840·p³ + 34650·p⁴ + 13991544·p⁵"
 
 
