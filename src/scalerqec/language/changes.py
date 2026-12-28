@@ -74,8 +74,10 @@ class Changes(Shown):
         sizes = (
             many(len([*x.every]), "line") if x.lines else "no proof" for x in (self.old, self.new)
         )
-        same = "the same" if self.says else "something else"
-        rows = [f"{' → '.join(sizes)}. The new one says {same}", self.new.known]
+        says = f"The new one says {'the same' if self.says else 'something else'}"
+        if self.parts and self.old.head == self.new.head:
+            says = f"The words are the same, but about another {listed(self.parts)}"
+        rows = [f"{' → '.join(sizes)}. {says}", self.new.known]
         for name in self.parts:
             about = (x.about.get(name, "") for x in (self.old, self.new))
             rows += ["", f"  {name}", *_was(*about)]

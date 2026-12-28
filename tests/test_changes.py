@@ -73,13 +73,18 @@ def test_another_decoder_with_the_same_promise():
     """What is only about the errors, or about every decoder, stays the same."""
     found = changed(OTHER)
     assert (found.parts, found.letters) == (["Majority"], [])
+    assert found.text.startswith(
+        "8 lines → 8 lines. The words are the same, but about another Majority\n"
+    )
     assert [*found.same] == ["1", "3", "5", "6"] and [*found.again] == ["2", "4", "7", "∴"]
     assert not found.gone and not found.added
 
 
 def test_a_theorem_without_a_proof():
     found = changed({"{X : p}": "depolarize(p)"})
-    assert found.text.startswith("8 lines → no proof. The new one says something else\n  ✗ REFUTED")
+    assert found.text.startswith(
+        "8 lines → no proof. The words are the same, but about another Flip\n  ✗ REFUTED"
+    )
     assert "gone" not in found.text
 
 
