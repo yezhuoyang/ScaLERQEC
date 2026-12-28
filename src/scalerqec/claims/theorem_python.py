@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 from typing import Any, ClassVar, NoReturn
 
@@ -168,7 +169,7 @@ class Reader(Expressions[Expression]):
             typed = self._typed(given.name, given.type, given.node)
             if inputs and str(typed.type) == "ℝ":
                 of.fail(f"write {given.name}: ℝ before the registers", given.node)
-            (inputs if inputs or str(typed.type) not in ("ℝ", "𝔹") else numbers).append(typed)
+            (inputs if inputs or typed.type.name not in ("ℝ", "𝔹") else numbers).append(typed)
         ranges: list[Expression] = []
         known: list[Expression] = []
         for condition in of.requires:
@@ -224,8 +225,11 @@ class Reader(Expressions[Expression]):
         )
 
     def _typed(self, name: str, node: ast.expr | None, at: ast.AST) -> Typed:
-        """``p: ℝ``, ``x: 𝔹``, ``r: 𝒬`` or ``q: Rep3``."""
+        """``p: ℝ``, ``x: 𝔹``, ``x: 𝔹**12``, ``r: 𝒬`` or ``q: Rep3``."""
         of = self.of
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            one = self._typed(name, node.left, at)
+            return replace(one, type=replace(one.type, size=Number(self._whole(node.right))))
         if node is None:
             of.fail(f"write what {name} is, as in {name}: ℝ, {name}: 𝔹 or {name}: Rep3", at)
         place, given = of.place(node), [*node.args] if isinstance(node, ast.Call) else []
@@ -244,7 +248,7 @@ class Reader(Expressions[Expression]):
     def _whole(self, node: ast.expr) -> int:
         found = self.read(node)
         if not (isinstance(found, Number) and isinstance(found.value, int)):
-            self.of.fail("the size of a code is a whole number", node)
+            self.of.fail("the size of a type is a whole number", node)
         return found.value
 
     def _condition(self, node: ast.expr) -> Binary | Quantified:
@@ -546,7 +550,11 @@ def as_python(tree: Assertion, tables: Mapping[str, Sequence[int]] | None = None
         *(_assign((name,), _node(event)) for name, event in tree.lets),
         ast.Expr(text.call("ensures", says)),
     ]
-    given = [(n, str(t.type)) for t in (*tree.parameters, *tree.inputs) for n in t.names]
+    given = [
+        (n, str(t.type).replace("^", "**"))
+        for t in (*tree.parameters, *tree.inputs)
+        for n in t.names
+    ]
     return text.function("theorem", tree.name, given, body)
 
 

@@ -79,7 +79,7 @@ structure Turns (n : ℕ) where
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
   name : String
-  /-- the parameters `p : ℝ` and `x : 𝔹` -/
+  /-- the parameters `p : ℝ`, and `x : 𝔹`, or `x : 𝔹^12`: then the name `x` is there twelve times, once for each bit -/
   numbers : List String := []
   bits : List String := []
   /-- `0 ≤ p ≤ 1/2` -/
@@ -209,8 +209,9 @@ def course : Option (Course n) := e.runs.foldlM (fun w r => r.go w) { known := (
 /-- How many measurements there are. -/
 def size : ℕ := (e.course.map (·.size)).getD 0
 def references : List (Port (n + e.apart.length)) := (List.finRange e.apart.length).map fun i => { name := e.apart.get i, qubits := [Fin.natAdd n i] }
-/-- The bits `x`.  Their numbers come after those of the results. -/
-def known (first : ℕ) : List (Port (n + e.apart.length)) := e.bits.zipIdx.map fun x => { name := x.1, bits := [.sum (2 ^ (first + x.2))] }
+/-- The bits `x`, or `x[0]`, `x[1]`, ….  Their numbers come after those of the results. -/
+def known (first : ℕ) : List (Port (n + e.apart.length)) := e.bits.eraseDups.map fun x =>
+  { name := x, bits := (e.bits.zipIdx.filter (·.1 = x)).map fun y => .sum (2 ^ (first + y.2)) }
 /-- What the calls return. -/
 def outputs : List (Port n) := (e.course.map fun w => w.known.map (·.whole)).getD []
 /-- The names at the beginning. -/
@@ -483,9 +484,13 @@ def programs : List String :=
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text, e.noiseOf c.noise, last]
   | runs => runs.map (·.text fun c => s!"({c.text}) ∥ {e.noiseOf c.noise}") ++ [last]
+/-- `(x : 𝔹)`, or `(x : 𝔹^12)` -/
+def bitsText (x : String) : String := match e.bits.count x with
+  | 1 => s!"({x} : 𝔹)"
+  | k => s!"({x} : 𝔹^{k})"
 /-- **The assertion that people read**: the name and the parameters, the range, the input, the event with its probability, the program, the noise and the decoder. -/
 def text : List String := [
-  " ".intercalate (s!"theorem {e.name}" :: e.numbers.map (s!"({·} : ℝ)") ++ e.bits.map (s!"({·} : 𝔹)")),
+  " ".intercalate (s!"theorem {e.name}" :: e.numbers.map (s!"({·} : ℝ)") ++ e.bits.eraseDups.map e.bitsText),
   comma (e.range.map fun r => " ≤ ".intercalate (r.map (·.text))),
   "{ " ++ comma (e.inputs.map kind ++ e.apart.map (s!"{·} : 𝒬") ++ e.input.map (·.text e.before)) ++ " }",
   "{ " ++ e.endsText ++ " }"] ++ e.programs

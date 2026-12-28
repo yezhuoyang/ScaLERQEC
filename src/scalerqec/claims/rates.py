@@ -139,7 +139,7 @@ class Experiment:
                 )
         rest = {name: Qubits((self.qubits + i,)) for i, name in enumerate(self.apart)}
         self.size = self.course.size
-        self.bits = tree.named("𝔹")
+        self.bits = [bit for own in tree.bits.values() for bit in own]
         self.reads = [str(a) for a in tree.decoder.arguments]
         got = self.course.read(tree.decoder.arguments[0]) if len(self.reads) == 1 else None
         if got is None:
@@ -157,7 +157,10 @@ class Experiment:
         self._bits()
 
         def known(first: int) -> dict[str, Value]:
-            return {name: Bits((Sum(1 << first + i),)) for i, name in enumerate(self.bits)}
+            number = iter(range(first, first + len(self.bits)))
+            return {
+                name: Bits(Sum(1 << next(number)) for _ in own) for name, own in tree.bits.items()
+            }
 
         first = self.size + len(self.bits)
         answer = Bits(Sum(1 << first + i) for i in range(self.answers))
@@ -455,10 +458,12 @@ class Experiment:
         """The errors for a decoder: each one flips detectors, and the comparisons of the event.
 
         They are those of the noise on all qubits. It names all detectors and all comparisons, also those that no error flips: the decoder answers
-        for them, too.
+        for them, too. The flipped results of all rounds come first, and then the other errors. Two errors that flip the same are one error of the
+        model, at the place of the first one.
         """
         chances: dict[int, float] = {}
-        for row in self.drawn.flips:
+        rows = zip(self.drawn.flips, self._all[1] if self.tree.on else self._faults, strict=True)
+        for row, _ in sorted(rows, key=lambda x: not _is_result(x[1])):
             for v in row:
                 one, old = float(p / self.drawn.parts), chances.get(v, 0.0)
                 chances[v] = old * (1 - one) + one * (1 - old)
@@ -575,7 +580,7 @@ class Experiment:
         assert self.errors.count == len(self._faults)
         found = []
         for row in self._faults:
-            if row.place.startswith("result of "):
+            if _is_result(row):
                 found.append("a flipped result")
             elif len(row.words) == 1 and len(row.place.split()) == 2:
                 found.append(f"{row.words[0]} on a qubit")
@@ -619,6 +624,11 @@ class Experiment:
         found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
         numbers = [int.from_bytes(bytes(row), "little") for row in found]
         return [None if no else x for x, no in zip(numbers, none, strict=True)]
+
+
+def _is_result(row: Fault) -> bool:
+    """Whether the only error of this place is a flipped result."""
+    return row.place.startswith("result of ")
 
 
 def replace_sign(c: Compared) -> Compared:

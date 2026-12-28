@@ -40,6 +40,7 @@ from ..language.expressions import (
     Number,
     Quantified,
     Range,
+    Type,
     Typed,
     Unary,
 )
@@ -109,7 +110,7 @@ class Assertion(Node):
 
     Attributes:
         name: Its name.
-        parameters: ``p : ℝ`` and ``x : 𝔹``.
+        parameters: ``p : ℝ``, and ``x : 𝔹`` or ``x : 𝔹^12``.
         range: For which numbers it is, such as ``0 ≤ p ≤ 1/2``.
         lets: Short names for events.
         inputs: The registers at the beginning, such as ``q : Rep3``.
@@ -250,6 +251,16 @@ class Assertion(Node):
     def named(self, kind: str) -> tuple[str, ...]:
         """The parameters of this type."""
         return tuple(n for typed in self.parameters if typed.type.name == kind for n in typed.names)
+
+    @property
+    def bits(self) -> dict[str, tuple[str, ...]]:
+        """The bits among the parameters, by name: ``x`` for ``x : 𝔹``, and ``x[0]`` and ``x[1]`` for ``x : 𝔹^2``."""
+        return {
+            n: tuple(f"{n}[{i}]" for i in range(_size(t.type))) if t.type.size else (n,)
+            for t in self.parameters
+            if t.type.name == "𝔹"
+            for n in t.names
+        }
 
     @property
     def ends(self) -> list[tuple[str, Expression]]:
@@ -549,6 +560,12 @@ def _check_set(run: Run) -> None:
             raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
 
 
+def _size(of: Type) -> int:
+    """12 for ``𝔹^12``, and 0 for all that is not like this."""
+    many = of.size.value if isinstance(of.size, Number) and not of.columns else 0
+    return many if of.name == "𝔹" and isinstance(many, int) else 0
+
+
 def finished(of: Assertion) -> Assertion:
     """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it. And with
     ``∀ i ∈ {0..11}, …`` or ``∃ i ∈ {0..11}, …`` where the same is said about each number of a range.
@@ -590,9 +607,10 @@ def finished(of: Assertion) -> Assertion:
     if not any(run.noise for run in of.every):
         raise LanguageError("no program of this theorem has noise", of.runs[0].place)
     for typed in of.parameters:
-        if str(typed.type) not in ("ℝ", "𝔹"):
+        if str(typed.type) not in ("ℝ", "𝔹") and _size(typed.type) < 2:
             raise LanguageError(
-                f"a parameter is a number, ℝ, or a bit, 𝔹, not {typed.type}", typed.place
+                f"a parameter is a number, ℝ, or a bit, 𝔹, or many bits, such as 𝔹^12, not {typed.type}",
+                typed.place,
             )
     numbers = {*of.named("ℝ")}
     for part in (*of.range, *(of for _, of in of.ends)):

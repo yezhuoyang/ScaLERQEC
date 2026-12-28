@@ -5,11 +5,12 @@ from dataclasses import replace
 
 import pytest
 
-from scalerqec import logicalq, theorem
+from scalerqec import logical_error_rate, logicalq, theorem
 from scalerqec.claims.assertion import LATER, read
 from scalerqec.claims.derived import Derivation, about, says
 from scalerqec.claims.listed import ListedDerivation, derivation
 from scalerqec.decoders import fewest
+from scalerqec.language.lean import Library
 from scalerqec.language.python import run
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq._lean import RULES, Proved
@@ -162,6 +163,79 @@ def test_a_function(no_lean):
     here = {**vars(logicalq), **names, "theorem": theorem}
     run(text, "test", here)
     assert here["Own"].tree == of.tree
+
+
+SIGNED = "∀ i ∈ {0..1}, Z̄[i](q) = (−1)^x[i]", "∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^(x[i] ⊕ c[i])"
+
+
+def signed(type_="𝔹^2", known=SIGNED[0]):
+    """The same block, and each logical qubit has a bit of x."""
+    return (
+        two(known, SIGNED[1])
+        .replace("(p : ℝ)\n", f"(p : ℝ) (x : {type_})\n")
+        .replace("Own (p : ℝ)", f"Own (p : ℝ) (x : {type_})")
+    )
+
+
+def test_a_bit_for_each_logical_qubit(no_lean):
+    of = theorem(signed())
+    assert "Own (p : ℝ) (x : 𝔹^2)" in str(of.tree) and read(str(of.tree)) == of.tree
+    made = found(of)
+    assert says(made)[0] == "theorem Own (p : ℝ) (x : 𝔹^2)" and SIGNED[1] in says(made)[3]
+    assert made.of.bits == ["x[0]", "x[1]"]
+    assert "(−1)^(x[i] ⊕ L(T)[i])" in made.lines[0].text
+    python = str(of.python)
+    assert "def Own(p: ℝ, x: 𝔹**2, q: Twice):" in python and "(-1) ** x[i]" in python
+    names = {"Twice": of.circuit.library["Twice"], "Wait": of.circuit, "Flip": of.noise}
+    here = {**vars(logicalq), **names, "Lookup": of.decoder, "theorem": theorem}
+    run(python, "test", here)
+    assert here["Own"].tree == of.tree
+
+
+def iceberg():
+    """A code of the library, whose record is in the package, and a decoder that promises something for each graph."""
+    own = own_case(
+        "Iceberg(1)",
+        2,
+        FLIP,
+        f"(x : 𝔹^2) ⊨ 0 ≤ p ≤ 1/2, {{ q : Iceberg(1), {SIGNED[0]} }} ↦ {{ ℙ[ {SIGNED[1]} ] ≤ 4·p }}",
+    )
+    first, last = own.index("decoder Lookup"), own.index("theorem Own")
+    return theorem(f"{own[:first]}{fewest()}\n\n{own[last:].replace('Lookup(', 'Fewest(')}")
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_counts_the_bits(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = iceberg().proof
+    text, bits = proof.lean.text, 'bits := ["x", "x"]'
+    assert text.count(bits) == 1
+    texts = [text, *(text.replace(bits, f"bits := {x}") for x in ('["x"]', '["x", "x", "x"]'))]
+    first, *answers = RULES.ask_all([(t, proof.theorems) for t in texts], again=True)
+    assert first.good, first.text
+    assert all(answer.ran and not answer.good for answer in answers)
+
+
+def test_a_value_for_each_of_these_bits(no_lean):
+    of = theorem(signed())
+    rate = logical_error_rate(of, p=0.05, x=[1, 0], seconds=None, rel_err=0.3)
+    assert "for p = 0.05, x[0] = 1 and x[1] = 0" in rate.event
+    with pytest.raises(ValueError, match=re.escape("x has 2 bits, not 3")):
+        logical_error_rate(of, p=0.05, x=[1, 0, 1])
+
+
+@pytest.mark.parametrize("type_", ["𝔹^1", "𝔹^(2 × 2)", "ℝ^2", "𝔹^n"])
+def test_other_types_are_refused(type_):
+    with pytest.raises(LanguageError, match=re.escape(f"such as 𝔹^12, not {type_}")):
+        read(last(signed(type_)))
+
+
+def test_a_bit_that_is_not_there(no_lean):
+    for known, why in (("x[i + 1]", "x has the parts 0 to 1, and no 2"), ("x", "x is not a bit")):
+        text = signed(known=SIGNED[0].replace("x[i]", known))
+        with pytest.raises(LanguageError, match=re.escape(why)):
+            _ = theorem(text).experiment
 
 
 REFUSED = [

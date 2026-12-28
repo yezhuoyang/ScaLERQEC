@@ -949,7 +949,7 @@ def says(d: Derivation) -> list[str]:
         [
             f"theorem {tree.name}",
             *(f"({n} : ℝ)" for n in tree.named("ℝ")),
-            *(f"({n} : 𝔹)" for n in tree.named("𝔹")),
+            *(f"({x} : 𝔹{f'^{len(own)}' * (own != (x,))})" for x, own in tree.bits.items()),
         ]
     )
     types = {n: typed.type for typed in tree.inputs for n in typed.names}
@@ -1109,7 +1109,7 @@ def lean(d: Derivation) -> str:
         f"def assertion : Experiment {e.qubits} where",
         f"  name := {quoted(tree.name)}",
         f"  numbers := {row([quoted(n) for n in tree.named('ℝ')])}",
-        f"  bits := {row([quoted(n) for n in e.bits])}",
+        f"  bits := {row([quoted(x) for x, own in tree.bits.items() for _ in own])}",
         f"  range := {row(ranges)}",
         f"  apart := {row([quoted(n) for n in e.apart])}",
         f"  input := {row([*map(before.known, _known(e))])}",

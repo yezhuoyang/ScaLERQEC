@@ -14,6 +14,7 @@ the decoder promises something about |T|. For everything else the answer is that
 **Many logical qubits.** `{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }` says what each of them is at the beginning, and the event `∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]` is that
 one or more have another sign than the decoder says. In Python, these are `all(Z̄[i](q) == 1 for i in range(12))` and `any(Z̄[i](q) != (-1) ** c[i] for i in range(12))`.
 The same written out, `Z̄[0](q) ≠ (−1)^c[0] ∨ Z̄[1](q) ≠ (−1)^c[1] ∨ …`, is the same theorem.
+With the parameter `(x : 𝔹^12)`, in Python `x: 𝔹**12`, each of them has a bit: `∀ i ∈ {0..11}, Z̄[i](q) = (−1)^x[i]`. The theorem is about every value of these bits.
 
 **Noise on some of the qubits.** `Flip(p) on {q[0], q[1]}` in a text, and `with Flip(p).on(q[0], q[1]):` in Python: nothing happens to the other qubits. The decoder does not
 know the set. Its graph is the one of `Flip(p)` on all qubits, and the proof says so in the row of `g`.

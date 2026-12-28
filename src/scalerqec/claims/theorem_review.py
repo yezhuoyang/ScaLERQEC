@@ -29,8 +29,8 @@ def review(of: Theorem) -> Text:
     c, qubits = tree.answer, listed(n for n, v in e.before.items() if isinstance(v, Block))
     ends = " and ".join(f"{SIGNS[sign]}{end}" for sign, end in tree.ends)
     numbers = f"every {e.parameter} with {', '.join(map(str, tree.range))}"
-    if e.bits:
-        numbers = f"every value of {listed(e.bits)} and {numbers}"
+    if bits := e.tree.bits:
+        numbers = f"every value of {listed(bits)} and {numbers}"
     out = [
         *head,
         f"• At the beginning: {'; '.join(_beginning(e))}. The theorem is about every such state.",
