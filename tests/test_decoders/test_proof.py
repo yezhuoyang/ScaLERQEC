@@ -5,7 +5,7 @@ code, and Lean accepts the proofs.
 import itertools
 import random
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 import pytest
@@ -72,8 +72,9 @@ def bare(text: str) -> str:
 class Run:
     """Runs a program with names as Named.lean defines it, and looks at every invariant on the way."""
 
-    def __init__(self, g: Graph, syndrome: list[int]):
+    def __init__(self, g: Graph, syndrome: list[int], errors: Iterable[int] = ()):
         self.g, self.start, self.seen = g, syndrome, 0
+        self.errors = {*errors}
         self.var: dict[int, int] = {}
         self.array: dict[int, dict[int, int]] = {n.SYNDROME: dict(enumerate(syndrome))}
         self.rest: list[int] = []
@@ -167,6 +168,8 @@ class Run:
             return self.start[at] if old else self.array.get(parts[0], {}).get(at, 0)
         if name == "old":
             return self.fact(parts[0], bound, True)
+        if name == "did":  # `T[i]` in the text
+            return int(self.fact(parts[0], bound, old) in self.errors)
         a, *b = (self.fact(p, bound, old) for p in parts)
         return {
             "not": lambda: not a,
@@ -179,6 +182,7 @@ class Run:
             "add": lambda: a + b[0],
             "mul": lambda: a * b[0],
             "xor": lambda: a ^ b[0],
+            "shl": lambda: a << b[0],
             "same": lambda: int(a == b[0]),
             "less": lambda: int(a < b[0]),
         }[name]()
@@ -296,7 +300,7 @@ def test_a_definition_gets_a_ghost_and_has_no_ghosts_of_its_own_in_the_code():
         ("d <± 3", "numbers in a formula have no sign"),
         ("s = 0", "'s' is an array"),
         ("g.flips[d] = 0", "the formula has to say that d is less than g.edges"),
-        ("(d << 1) = 0", "cannot be a number in a formula"),
+        ("(d >> 1) = 0", "cannot be a number in a formula"),
     ],
 )
 def test_mistakes_in_invariants(formula, message):
@@ -415,7 +419,9 @@ def test_not_every_error_is_about_the_invariants(name, about):
     proof = decoder(GREEDY).proof
     line = proof.lean[: proof.lean.index(f"theorem {name}")].count("\n") + 1
     proof._answer = Answer(False, f"Proof.lean:{line}:2: error: this is not true", True, "v4")
-    assert "error: this is not true" in proof.status
+    assert (
+        ".proof.answer.text has the step" if about else "error: this is not true"
+    ) in proof.status
     assert ("the invariants do not prove 'explains'" in proof.status) == about
     circuit = stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
     here = tried(GREEDY)(circuit.detector_error_model()).proof

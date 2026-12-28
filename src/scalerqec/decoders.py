@@ -64,6 +64,7 @@ class _Known:
         same: The program of the library that the text means.
         proof: How the promises follow.
         opens: What the specification leaves open.
+        logic: What is proved with the rules of Hoare logic on the program.
     """
 
     rules: tuple[tuple[str, str], ...]
@@ -72,6 +73,7 @@ class _Known:
     same: str
     proof: str
     opens: tuple[str, ...]
+    logic: str = f"{specified.LOGIC}. The program checks a proposal from outside, and this is about every answer that it accepts"
 
 
 _GRAPH = "{G : Graph} {n long : Nat} "
@@ -129,6 +131,7 @@ _OURS = {
             "how long it takes. It has a limit of 2^32 turns",
             _MEMORY,
         ),
+        "Nothing is proved about its answers",
     ),
 }  # fmt: skip
 _IN_LEAN = {
@@ -192,6 +195,11 @@ class OurDecoder(Specified):
     def rules(self) -> tuple[Rule, ...]:
         """The theorems that the proof uses."""
         return tuple(specified.rule(*r) for r in self._known.rules)
+
+    @property
+    def logic(self) -> str:
+        """What is proved with the rules of Hoare logic on the program."""
+        return self._known.logic
 
     @property
     def opens(self) -> tuple[str, ...]:

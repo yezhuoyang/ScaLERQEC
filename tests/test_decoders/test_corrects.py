@@ -97,8 +97,9 @@ def test_the_text():
         "g.distance < 2·weight(T)",
         "g.edges·weight(T) < g.distance",
         "weight(T) < 7",
-        "|T| < 3",
-        "|T| ≤ g.edges",
+        "|T| < 2·|T|",
+        "g.edges < |T|",
+        "0·|T| < 3",
         "|T| ≤ 2 ∨ g.edges < 3",
         "g.weight[0] < 3",
         "g.flips < 3",
@@ -106,6 +107,11 @@ def test_the_text():
         "∀ e < g.edges, |g.near[e]| ≤ 3",
         "∀ e < g.edges, g.weight[e] − 1 < 3",
         "∃ e < g.edges, g.weight[e] < 3",
+        "g.near[0] = {1}",
+        "∀ e < g.edges, g.near[e] = ∅",
+        "∀ e < g.edges, g.ends[e] < 3",
+        "∀ e < g.edges, g.ends[e] = 3",
+        "∀ e < g.edges, g.ends[e] = {T}",
         "h.edges < 3",
     ],
 )
@@ -113,6 +119,41 @@ def test_a_condition_without_a_meaning(condition):
     """Also those that Lean would understand as no condition."""
     with pytest.raises(LanguageError, match="line 1, column 5.*(has no meaning here|parentheses)"):
         corrects(condition)
+
+
+CHAIN = Graph(2, 1, [((0,), 1, 5), ((0, 1), 0, 6), ((1,), 0, 5)])
+
+
+@pytest.mark.parametrize(
+    ("condition", "true"),
+    [
+        ("∀ d < g.detectors, g.near[d] = {d, d + 1}", True),
+        ("∀ d < g.detectors, g.near[d] = {d + 1, d}", True),
+        ("∀ d < g.detectors, g.near[d] = {d}", False),
+        ("∀ e < g.edges, g.ends[e] ≠ ∅", True),
+        ("∀ e < g.edges, g.ends[e] = ∅", False),
+        ("∀ e < g.edges, ∀ f < e, g.ends[e] ≠ g.ends[f]", True),
+        ("∀ e < g.edges, g.flips[e] = (e = 0)", True),
+        ("∀ e < g.edges, g.flips[e] = (e = 1)", False),
+        ("∀ 1 ≤ e < g.edges, g.flips[e] = 0", True),
+        ("g.edges = g.detectors + 1", True),
+    ],
+)  # fmt: skip
+def test_conditions_about_the_graph(condition, true):
+    """Lists are compared as sets, and a comparison in parentheses is 0 or 1."""
+    found = corrects(f"|T| ≤ 1 ∧ {condition}")
+    assert (found.false(CHAIN) == "") == true
+    assert found.few == "|T| ≤ 1" and [*map(str, found.about)] == [condition]
+
+
+def test_how_many_errors_a_condition_allows():
+    for condition, most in {
+        "2·|T| < g.edges": 1, "2·|T| ≤ g.edges + 1": 2, "|T| ≤ 7": 3, "|T| < 0": -1,
+        "|T| ≤ 1 ∧ g.edges < 3": -1, "|T| ≤ 1 ∧ 2·weight(T) < g.distance": None,
+    }.items():  # fmt: skip
+        assert corrects(condition).most(CHAIN) == most
+    assert len(corrects("2·|T| < g.edges").sets(CHAIN, 100)) == 4
+    assert corrects("|T| < 0").sets(CHAIN, 100) == []
 
 
 def test_what_is_wrong_in_the_text():

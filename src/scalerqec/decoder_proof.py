@@ -16,8 +16,9 @@ known before it as its invariant. :mod:`scalerqec.decoder_shown` prints a deriva
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 from . import decoder_names as n
 from .decoder_names import Block, Exp, Fact
@@ -152,7 +153,7 @@ def _rest(f: Fact) -> bool:
 # ---------------------------------------------------------------- the derivation
 
 
-def _counted(loop: n.Loop | n.Each, before: Block) -> tuple[Fact, ...]:
+def _counted(loop: n.Loop | n.Each, before: Block, always: bool = False) -> tuple[Fact, ...]:
     """``d ≤ n`` for ``for d < n``: it is true after the last turn, too."""
     c = loop.condition if isinstance(loop, n.Loop) else None
     if not (isinstance(c, n.Op) and c.name == "ltu" and isinstance(d := c.left, n.Var)):
@@ -161,7 +162,7 @@ def _counted(loop: n.Loop | n.Each, before: Block) -> tuple[Fact, ...]:
         return ()
     if loop.body[-1] != n.Set(d.number, n.Op("add", d, n.Num(1))):
         return ()
-    if not any(("var", d.number) in reads(f) for f in loop.invariants):
+    if not always and not any(("var", d.number) in reads(f) for f in loop.invariants):
         return ()
     return (Fact("not", (Fact("given", (n.Op("ltu", c.right, d),)),)),)
 
@@ -218,6 +219,178 @@ def derive(p: Block, wanted: frozenset[Name], facts: tuple[Fact, ...] = ()) -> P
     return tuple(out)
 
 
+# ---------------------------------------------------------------- `corrects`: the program also ends
+
+
+def without(p: Block, drop: Callable[[Fact], bool]) -> Block:
+    """The same program without some of its invariants."""
+
+    def one(s: n.Stmt) -> n.Stmt:
+        if isinstance(s, n.If):
+            return replace(s, then=without(s.then, drop), other=without(s.other, drop))
+        if isinstance(s, (n.Loop, n.Each)):
+            facts = tuple(f for f in s.invariants if not drop(f))
+            return replace(s, body=without(s.body, drop), invariants=facts)
+        return s
+
+    return tuple(map(one, p))
+
+
+def mentions(f: Fact, name: str) -> bool:
+    """Whether a formula has a term with this name."""
+    return f.name == name or any(mentions(p, name) for p in f.parts if isinstance(p, Fact))
+
+
+_ONE, _ZERO = Fact("num", (1,)), Fact("num", (0,))
+
+
+def _plus(*terms: Fact | None) -> Fact | None:
+    """The sum of those that are there."""
+    out = None
+    for x in terms:
+        out = x if out is None else out if x is None else Fact("add", (out, x))
+    return out
+
+
+def _range(loop: n.Loop, before: Block) -> tuple[int, Fact, Fact]:
+    """The variable of ``for d < n``, its first value and ``n``.
+
+    Raises:
+        LanguageError: if it is another loop.
+    """
+    c, last = loop.condition, before[-1] if before else None
+    if isinstance(c, n.Op) and isinstance(d := c.left, n.Var) and isinstance(last, n.Set):
+        up = n.Set(d.number, n.Op("add", d, n.Num(1)))
+        size = c.right.size if isinstance(c.right, n.Known) else None
+        size = n.Size(c.right.value) if isinstance(c.right, n.Num) else size
+        first = last.value
+        goes_up = c.name == "ltu" and loop.body[-1:] == (up,) and last.variable == d.number
+        if size and goes_up and isinstance(first, n.Num):
+            return d.number, Fact("num", (first.value,)), Fact("size", (size,))
+    raise LanguageError(
+        "'corrects' needs a proof that the program has an answer, and ScaLERQEC finds it only for loops such as "
+        "'for d < g.detectors' and 'for d ∈ g.ends[e]'",
+        loop.where,
+    )
+
+
+def turns(p: Block, inside: frozenset[int] = frozenset(), first: int = 0) -> Fact | None:
+    """How many turns the loops of a program take from its statement ``first`` on, as a term. ``inside`` are the variables
+    of the loops around it.
+
+    Raises:
+        LanguageError: if this is not known.
+    """
+    out: Fact | None = None
+    for at, s in enumerate(p[first:], first):
+        if isinstance(s, n.If):
+            out = _plus(out, turns(s.then, inside), turns(s.other, inside))
+        elif isinstance(s, n.Loop):
+            d, low, end = _range(s, p[:at])
+            each = _plus(_ONE, turns(s.body, inside | {d}))
+            out = _plus(out, Fact("sum", (d, low, end, each)))
+        elif isinstance(s, n.Each):
+            if not (isinstance(s.at, n.Var) and s.at.number in inside):
+                raise LanguageError(
+                    "'corrects' needs a proof that the program has an answer, and here the length of the list is not "
+                    "known before the program starts",
+                    s.where,
+                )
+            each = _plus(_ONE, turns(s.body, inside | {s.variable}))
+            of = (s.variable, s.table == "near", Fact("var", (s.at.number,)), each)
+            out = _plus(out, Fact("sumIn", of))
+    return out
+
+
+def number(f: Fact, g: n.Graph, names: dict[int, int] | None = None) -> int:
+    """What such a term is for a graph."""
+    names = names or {}
+    parts: Any = f.parts
+    if f.name == "num":
+        return int(parts[0])
+    if f.name == "size":
+        return int(parts[0](g))
+    if f.name == "var":
+        return names[parts[0]]
+    if f.name == "add":
+        return number(parts[0], g, names) + number(parts[1], g, names)
+    x, *_, of = parts
+    if f.name == "sum":
+        over: Iterable[int] = range(number(parts[1], g, names), number(parts[2], g, names))
+    else:
+        assert f.name == "sumIn"
+        over = g.lists("near" if parts[1] else "ends")[number(parts[2], g, names)]
+    return sum(number(of, g, {**names, x: i}) for i in over)
+
+
+def surely(
+    p: Block,
+    facts: tuple[Fact, ...],
+    after: Fact | None = None,
+    inside: frozenset[int] = frozenset(),
+) -> Proof:
+    """The derivation that a program ends with an answer, and with a right one. Every invariant is needed, and each
+    loop has one more: so many turns are left as the program still takes.
+
+    Args:
+        p: The program.
+        facts: What is known before it.
+        after: How many turns are taken after it.
+        inside: The variables of the loops around it.
+
+    Raises:
+        LanguageError: if it is not known how many turns a loop takes.
+    """
+    out: list[Step | Keep | Branch | Turns] = []
+    for at, s in enumerate(p):
+        changed = writes((s,))
+        rest = _plus(turns(p, inside, at + 1), after)
+        if isinstance(s, (n.Loop, n.Each)):
+            facts = tuple(f for f in facts if not reads(f) & changed)
+            own, then = s.invariants, None
+            if isinstance(s, n.Loop):
+                d, _, end = _range(s, p[:at])
+                each = _plus(_ONE, turns(s.body, inside | {d}))
+                own += _counted(s, p[:at], always=True)
+                now = Fact("sum", (d, Fact("var", (d,)), end, each))
+                then = Fact("sum", (d, Fact("add", (Fact("var", (d,)), _ONE)), end, each))
+                turn: tuple[Fact, ...] = (Fact("given", (s.condition,)),)
+            else:
+                d = s.variable
+                if any(isinstance(q, n.Each) for q in s.body):
+                    raise LanguageError(
+                        "'corrects' is not proved for a list inside of a list", s.where
+                    )
+                now = then = Fact(
+                    "sumIn", (d, None, _ZERO, _plus(_ONE, turns(s.body, inside | {d})))
+                )
+                turn = ()
+            left = Fact("le", (_plus(now, rest), Fact("turns")))
+            body = surely(s.body, own + facts + turn, _plus(then, rest), inside | {d})
+            out.append(Turns(s, own, (left, *facts), body))
+            end_ = tuple(Fact("not", (f,)) for f in turn)
+            facts = tuple(f for f in own if not _rest(f)) + facts + end_
+            continue
+        if isinstance(s, n.If) and _loops((s,)):
+            given = Fact("given", (s.condition,))
+            then_ = surely(s.then, (*facts, given), rest, inside)
+            other = surely(s.other, (*facts, Fact("not", (given,))), rest, inside)
+            out.append(Branch(s.condition, then_, other, s.where))
+        elif out and isinstance(out[-1], Step):
+            out[-1] = Step(out[-1].of + (s,))
+        else:
+            out.append(Step((s,)))
+        facts = tuple(f for f in facts if not reads(f) & changed)
+        if isinstance(s, n.Check) and not s.known:
+            facts = (*facts, Fact("given", (s.condition,)))
+        if isinstance(s, n.Set) and isinstance(s.value, n.Num):
+            facts = (
+                *facts,
+                Fact("eq", (Fact("var", (s.variable,)), Fact("num", (s.value.value,)))),
+            )
+    return tuple(out)
+
+
 def program(p: Proof) -> Block:
     """The program that the derivation is about."""
     out: list[n.Stmt] = []
@@ -265,7 +438,12 @@ __all__ = [
     "Turns",
     "derive",
     "lean",
+    "mentions",
+    "number",
     "program",
     "reads",
+    "surely",
+    "turns",
+    "without",
     "writes",
 ]

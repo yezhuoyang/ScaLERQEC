@@ -42,7 +42,7 @@ FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
 RULES = Library(
     "DecoderProof",
-    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind"),
+    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
     sources=FOLDER / "lean",
@@ -51,9 +51,11 @@ RULES = Library(
 """The logic of DecoderIR, its compiler, and what our decoders promise, in Lean."""
 
 EVERY_GRAPH = "proved for every graph"
+LOGIC = "Hoare logic on the program: each loop has an invariant"
 EACH_GRAPH = "checked once for each graph"
 EACH_SHOT = "checked in every shot"
 ASSUMED = "ASSUMED"
+_SHORT = 40  # what is said about a longer promise is in the next line
 
 
 @dataclass(frozen=True)
@@ -214,6 +216,11 @@ class Specified(Shown):
         return Text("")
 
     @property
+    def logic(self) -> str:
+        """What was proved with the rules of Hoare logic on the program, in one line, or ""."""
+        return ""
+
+    @property
     def rules(self) -> tuple[Rule, ...]:
         """The theorems that the proof uses."""
         return ()
@@ -260,7 +267,7 @@ class Specified(Shown):
         if any(self.way(p) == EACH_GRAPH for p in corrects):
             opens.append(
                 f"for `corrects`, graphs with more than {MOST_SETS:,} sets of edges. They are not tried, and a "
-                "warning says so. For one circuit, decoder(model).proof can prove corrects(t) if Lean can try them all"
+                "warning says so. For one circuit, Lean's kernel can run the program on all of them, if they are few: see decoder(model).proof"
             )
         if any(".distance" in str(p) for p in corrects):
             opens.append(
@@ -380,10 +387,12 @@ class AboutDecoders(Checked):
             return why
         at = re.search(r"^Proof\.lean:(\d+):\d+: error", answer.text, re.MULTILINE)
         before = "\n".join(self.lean.split("\n")[: int(at[1])]) if at else ""
-        if re.findall(r"^theorem (\w+)", before, re.MULTILINE)[-1:] == ["text_right"]:
+        last = "".join(re.findall(r"^theorem (\w+)", before, re.MULTILINE)[-1:])
+        promise = {"text_right": "explains", "errors_right": "corrects"}.get(last)
+        if promise:
             return (
-                "the invariants do not prove 'explains' for every graph: one of them is not true, or they "
-                f"say too little, or a step is too hard for the tactic 'settle'. {why}"
+                f"the invariants do not prove '{promise}' for every graph: one of them is not true, or they "
+                "say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
             )
         return why
 
@@ -468,10 +477,17 @@ class DecoderProof(AboutDecoders):
     @property
     def text(self) -> str:
         """A line for each promise: what it says, and how it is known. Then the derivation, if there is one."""
-        width = max((len(str(p)) for p in self.of.promises), default=0)
+        width = max((k for p in self.of.promises if (k := len(str(p))) <= _SHORT), default=8)
         lines = [f"{self.of.name}   {self.status}", ""]
         for p in self.of.promises:
-            lines += [f"  {p!s:<{width}}   {_meaning(p)}", f"  {'':<{width}}     {self.way(p)}"]
+            said = (
+                [_meaning(p)] if len(str(p)) <= _SHORT else ["", f"  {'':<{width}}   {_meaning(p)}"]
+            )
+            lines += [f"  {p!s:<{width}}   {said[0]}".rstrip(), *said[1:]]
+            if (way := self.way(p)) != self.known or not self.lean:  # the first line says the rest
+                lines.append(f"  {'':<{width}}     {way}")
+        if self.of.logic:
+            lines += ["", self.of.logic]
         if self.of.derived:
             lines += ["", str.__str__(self.of.derived)]
         if self.rules:

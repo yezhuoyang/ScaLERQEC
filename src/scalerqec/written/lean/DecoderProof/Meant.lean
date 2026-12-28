@@ -76,6 +76,10 @@ inductive Value where
   | size (a : Value)
   /-- `weight(T)` -/
   | weight (a : Value)
+  /-- `∅` -/
+  | nothing
+  /-- `{a, b}` is `.with a (.with b .nothing)` -/
+  | with (a rest : Value)
 deriving DecidableEq, Repr
 
 /-- Statements, one after the other. -/
@@ -159,6 +163,8 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
   | .among sign x t a => range sign s!"{x} ∈ {t.text}" (a.text (inside sign))
   | .size a => s!"|{a.text}|"
   | .weight a => s!"weight({a.text})"
+  | .nothing => "∅"
+  | .with a rest => "{" ++ a.text ++ (if rest = .nothing then "}" else ", " ++ String.ofList (rest.text.toList.drop 1))
 where
   inside (sign : String) : Nat := if sign = "∀" ∨ sign = "∃" then 0 else 6
   range (sign over a : String) : String :=
@@ -363,13 +369,13 @@ def Value.got (names : Names) : Value → M Got
   | .binary sign a b => do
     let a ← a.got names
     joined sign a (← b.got names)
-  | .old _ | .big .. | .among .. | .size _ | .weight _ => failure
+  | .old _ | .big .. | .among .. | .size _ | .weight _ | .nothing | .with .. => failure
 
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
-  | .number _ | .name _ | .field .. => 0
+  | .number _ | .name _ | .field .. | .nothing => 0
   | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
-  | .binary _ a b => a.binds + b.binds
+  | .binary _ a b | .with a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
 
@@ -505,6 +511,10 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
 
 /-! ## The condition after `corrects T |` -/
 
+/-- The same numbers are in both lists.  A condition compares lists as sets. -/
+def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
+@[inherit_doc] infix:50 " ≐ " => Alike
+
 section
 variable (B : Board) (g t : String) (x : Choice)
 
@@ -513,13 +523,25 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .number n => some n
   | .name i => names.lookup i
   | .field g' what => if g' = g then (property what).map (·.val B) else none
-  | .entry g' what i => if g' = g ∧ what = "weight" then (i.number? names).map B.weight else none
+  | .entry g' what i =>
+    if g' = g ∧ what = "weight" then (i.number? names).map B.weight
+    else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
   | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)
   | .binary "+" a b => return (← a.number? names) + (← b.number? names)
   | .binary "·" a b => return (← a.number? names) * (← b.number? names)
+  | .binary "=" a b => return if (← a.number? names) = (← b.number? names) then 1 else 0
+  | _ => none
+
+/-- A list of the graph, or the numbers between braces. -/
+def Value.list? (names : List (String × Nat)) : Value → Option (List Nat)
+  | .entry g' what i =>
+    if g' = g ∧ what = "ends" then (i.number? B g t x names).map B.ends
+    else if g' = g ∧ what = "near" then (i.number? B g t x names).map B.near else none
+  | .nothing => some []
+  | .with a rest => return (← a.number? B g t x names) :: (← rest.list? names)
   | _ => none
 
 /-- What a condition says.  A part to which this gives no meaning is no condition, so that the promise says more then, and not less. -/
@@ -528,7 +550,10 @@ def Value.holds (names : List (String × Nat)) : Value → Prop
   | .binary "<" a (.field g' "distance") => if g' = g then ∀ n, a.number? B g t x names = some n → B.graph.BelowDistance n else True
   | .binary "<" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m < n
   | .binary "≤" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m ≤ n
-  | .binary "=" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m = n
+  | .binary "=" a b => (∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m = n) ∧
+      ∀ l l', a.list? B g t x names = some l → b.list? B g t x names = some l' → l ≐ l'
+  | .binary "≠" a b => (∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m ≠ n) ∧
+      ∀ l l', a.list? B g t x names = some l → b.list? B g t x names = some l' → ¬ l ≐ l'
   | .big "∀" i first last a => ∀ m n, first.number? B g t x names = some m → last.number? B g t x names = some n →
       ∀ k, m ≤ k → k < n → a.holds ((i, k) :: names)
   | _ => True

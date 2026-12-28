@@ -1,5 +1,5 @@
 """What Lean proves about a decoder for one circuit: that it stops in time, that its tables are the graph
-of the circuit, and that it corrects few errors. And programs in DecoderIR in general.
+of the circuit. That it corrects few errors is only checked by running it. And programs in DecoderIR in general.
 """
 
 import numpy as np
@@ -46,14 +46,16 @@ def without(monkeypatch, tmp_path):
 
 def test_what_is_stated(without):
     proof = tried(NEAREST)(model()).proof
-    assert [*proof.claims] == [*ALWAYS, "program_in_time", "program_tables", "program_corrects"]
+    assert [*proof.claims] == [*ALWAYS, "program_in_time", "program_tables", "program_tried"]
     assert proof.lean.count("#print axioms") == proof.theorems == len(proof.claims)
     assert proof.status.startswith("✗ NOT PROVED: the proof is written down, but there is no Lean")
     text = proof.text
-    assert "corrects every set of at most 1 of the 23 edges" in text and "Not proved" not in text
+    assert "is right for all 24 sets of at most 1 of the 23 edges of this circuit" in text
+    assert "this is no proof about the program" in text and "Not proved" not in text
+    assert proof.most is None
     assert "stops after at most" in text and "every graph and every syndrome" in text
     assert digest(proof.of.code) in text
-    assert "theorem program_corrects : program.corrects edges 1" in proof.lean
+    assert "theorem program_tried : program.corrects edges 1" in proof.lean
 
 
 def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
@@ -92,9 +94,9 @@ def test_a_broken_promise(without):
 def test_what_is_only_computed(without):
     """If the kernel would need too long, the text says what is known instead."""
     proof = CircuitProof(tried(NEAREST)(model()), kernel_steps=100)
-    assert "program_corrects" not in proof.claims
+    assert "program_tried" not in proof.claims
     (note,) = proof.notes
-    assert note.startswith("corrects(1) is computed, not proved") and note in proof.text
+    assert note.startswith("corrects(1) is tested, not proved") and note in proof.text
 
 
 def test_the_sums_are_those_of_lean():

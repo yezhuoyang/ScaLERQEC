@@ -17,6 +17,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `union_find()` corrects every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
+- `corrects T | …`: a decoder of your own can say which errors it corrects, and carry the invariants that prove it for every graph, with the
+  rules of Hoare logic on the program. A majority vote for repetition codes of every length and a table for the five-qubit code are the
+  examples. [The first one, with its derivation](docs/decoders.md)
 - Decoders of your own are texts, too, and Lean can prove them. `g : Graph` has each error as one edge, and in `g : Graph₂`
   an edge has at most two detectors. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
 - **Noise models with promises**, such as `p ≤ 1/5, each ≤ 5·p`: what happens at each gate, reset, measurement or idle qubit, as a text or in Python. [docs/noise.md](docs/noise.md)
