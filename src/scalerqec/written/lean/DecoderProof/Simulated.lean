@@ -469,39 +469,44 @@ private theorem of_bind {α β : Type} {o : Option α} {f : α → Option β} {y
 /-- The places in `F` have the same values in both states. -/
 private def Kept (F : List Exp) (s t : IR.State) : Prop := ∀ e ∈ F, e.val t = e.val s
 
-/-- No variable is in the register 21, where the program with checks counts the turns that are left. -/
-def Plan.spares (M : Plan) : Bool := M.places.all (· != .var 21)
+/-- The two places where the program with checks counts the turns that are left. -/
+private def Meter (e : Exp) : Prop := e = .var 20 ∨ e = .var 21
+
+/-- No variable is in one of these two places. -/
+def Plan.spares (M : Plan) : Bool := M.places.all fun e => e != .var 20 && e != .var 21
 
 /-- With `sure`, both states have the same number of turns left, and the memory is as large as at the start. -/
-private def Left (sure : Bool) (room : Nat) (σ : State) (s : IR.State) : Prop := sure = true → s.var 21 = σ.turns ∧ s.room = room
+private def Left (sure : Bool) (room : Nat) (σ : State) (s : IR.State) : Prop := sure = true → s.left = σ.turns ∧ s.room = room
 
 /-- What `simulate` says about one program. -/
 private def Right (M : Plan) (B : Board) (m : Nat → Nat) (room : Nat) (sure : Bool) (p : Cmd) : Prop :=
   ∀ {K K' : Known} {F : List Exp} {V V' : List Nat}, p.ranged M K = some K' → p.need M F V' = some V → (∀ e ∈ F, M.target e = true) →
-    (sure = true → .var 21 ∉ F) → ∀ {σ : State} {s : IR.State} {Q : State → Prop} {R : IR.State → Prop}, Rel M B m V σ s → Holds B σ K →
+    (sure = true → ∀ e ∈ F, ¬ Meter e) → ∀ {σ : State} {s : IR.State} {Q : State → Prop} {R : IR.State → Prop}, Rel M B m V σ s → Holds B σ K →
       Left sure room σ s → wlp B sure p Q σ →
       (∀ σ' s', Rel M B m V' σ' s' → Holds B σ' K' → Q σ' → Kept F s s' → Left sure room σ' s' → R s') → wlpL sure (p.code M) R s
 
 /-- No variable has the register with the number of turns. -/
-private theorem place_spares (k : M.spares = true) (x : Nat) : M.place x ≠ .var 21 := by
-  unfold place
+private theorem place_spares (k : M.spares = true) (x : Nat) : ¬ Meter (M.place x) := by
+  unfold place Meter
   rw [List.getD_eq_getElem?_getD]
   cases h : M.places[x]? with
   | none => simp
   | some e => simpa using List.all_eq_true.1 k e (List.mem_of_getElem? h)
 
 private theorem Left.put {σ σ' : State} {s : IR.State} (l : Left sure room σ s) {e : Exp} {v : Nat} (t : M.target e = true)
-    (n : sure = true → e ≠ .var 21) (same : σ'.turns = σ.turns) : Left sure room σ' (putAt s e v) := fun h =>
-  ⟨((putAt_other (e' := .var 21) t rfl fun i => n h i.symm).trans (l h).1).trans same.symm, putAt_room.trans (l h).2⟩
+    (n : sure = true → ¬ Meter e) (same : σ'.turns = σ.turns) : Left sure room σ' (putAt s e v) := fun h => by
+  have high : (putAt s e v).var 20 = s.var 20 := putAt_other (e' := .var 20) t rfl fun i => n h (.inl i.symm)
+  have low : (putAt s e v).var 21 = s.var 21 := putAt_other (e' := .var 21) t rfl fun i => n h (.inr i.symm)
+  exact ⟨by rw [same, ← (l h).1, IR.State.left, high, low]; rfl, putAt_room.trans (l h).2⟩
 
 /-- A turn less is left, and no place of a variable has changed. -/
-private theorem tick_place {s : IR.State} {e : Exp} (t : M.target e = true) (n : sure = true → e ≠ .var 21) :
+private theorem tick_place {s : IR.State} {e : Exp} (t : M.target e = true) (n : sure = true → ¬ Meter e) :
     e.val (tick sure s) = e.val s := by
   cases sure with
   | false => rfl
   | true =>
     rcases target_cases t with ⟨x, rfl⟩ | ⟨c, x, rfl, _⟩
-    · exact if_neg fun e : x = 21 => n rfl (e ▸ rfl)
+    · exact tick_other (fun e => n rfl (.inl (e ▸ rfl))) fun e => n rfl (.inr (e ▸ rfl))
     · rfl
 
 private theorem tick_mem {s : IR.State} : (tick sure s).mem = s.mem := by cases sure <;> rfl
@@ -511,8 +516,11 @@ private theorem Rel.tick (g : M.good = true) (k : sure = true → M.spares = tru
   ⟨fun x i => (tick_place (place_target g x) fun h => place_spares (k h) x).trans (r.var x i), fun a l => by rw [tick_mem]; exact r.still a l,
     fun a e q k i h => by rw [tick_mem]; exact r.word a e q k i h, fun a e q k i h => by rw [tick_mem]; exact r.bit a e q k i h⟩
 
-private theorem Left.tick {σ : State} {s : IR.State} (l : Left sure room σ s) : Left sure room σ.tick (IR.tick sure s) := fun h => by
-  subst h; exact ⟨congrArg (· - 1) (l rfl).1, (l rfl).2⟩
+private theorem Left.tick {σ : State} {s : IR.State} (l : Left sure room σ s) (more : sure = true → 0 < σ.turns) :
+    Left sure room σ.tick (IR.tick sure s) := fun h => by
+  subst h
+  have l := l rfl
+  exact ⟨(tick_left (by rw [l.1]; exact Nat.ne_of_gt (more rfl))).trans (congrArg (· - 1) l.1), l.2⟩
 
 /-- Give a place a value that is not a variable of the text, or is one. -/
 private theorem Rel.free (L : Laid M B m room) (g : M.good = true) {V : List Nat} {σ : State} {s : IR.State} (r : Rel M B m V σ s) {F : List Exp}
@@ -538,8 +546,8 @@ private theorem Kept.free {F : List Exp} {V : List Nat} {e : Exp} (f : M.free F 
 private theorem Kept.trans {F : List Exp} {s t u : IR.State} (h : Kept F s t) (h' : Kept F t u) : Kept F s u :=
   fun e i => (h' e i).trans (h e i)
 
-private theorem Kept.tick {F : List Exp} (F_ok : ∀ e ∈ F, M.target e = true) (F_sure : sure = true → .var 21 ∉ F) (s : IR.State) :
-    Kept F s (IR.tick sure s) := fun e i => tick_place (F_ok e i) fun h e' => F_sure h (e' ▸ i)
+private theorem Kept.tick {F : List Exp} (F_ok : ∀ e ∈ F, M.target e = true) (F_sure : sure = true → ∀ e ∈ F, ¬ Meter e) (s : IR.State) :
+    Kept F s (IR.tick sure s) := fun e i => tick_place (F_ok e i) fun h => F_sure h e i
 
 variable (L : Laid M B m room) (g : M.good = true) (k : sure = true → M.spares = true)
 include L g k
@@ -653,7 +661,7 @@ private theorem loop_right {c : Val} {p : Cmd} (ih : Right M B m room sure p) : 
   · rw [cond r h] at n
     obtain ⟨more, w⟩ := (turn τ i).1 n
     refine ⟨fun e => (l e).1 ▸ more e, ih rp np F_ok F_sure ((r.fewer sub).tick g k)
-      (show Holds B τ _ from holds_append (facts_right n) h) l.tick w
+      (show Holds B τ _ from holds_append (facts_right n) h) (l.tick more) w
       fun υ u r h i k' l => ⟨υ, r, h.fewer fun f i => List.contains_iff_mem.1 (List.all_eq_true.1 stay f i), i,
         (kept.trans (.tick F_ok F_sure t)).trans k', l⟩⟩
   · rw [cond r h] at z
@@ -730,12 +738,12 @@ private theorem each_right {y z x : Nat} {near : Bool} {i : Val} {p : Cmd} (ih :
     · rcases List.mem_cons.1 i with rfl | i
       · exact fz.1
       · exact F_ok e i
-  have F'_sure : sure = true → .var 21 ∉ M.place y :: M.place z :: F := fun e i => by
-    rcases List.mem_cons.1 i with i | i
-    · exact ny e i.symm
-    · rcases List.mem_cons.1 i with i | i
-      · exact nz e i.symm
-      · exact F_sure e i
+  have F'_sure : sure = true → ∀ e ∈ M.place y :: M.place z :: F, ¬ Meter e := fun h e i => by
+    rcases List.mem_cons.1 i with rfl | i
+    · exact ny h
+    · rcases List.mem_cons.1 i with rfl | i
+      · exact nz h
+      · exact F_sure h e i
   generalize hl : B.list near (i.val B σ) = list at *
   -- the turns: `j` numbers of the list are done
   refine ⟨fun t => ∃ τ j, Rel M B m U τ t ∧ Holds B τ (Named.without K (.var x :: p.writes)) ∧ I (list.drop j) τ ∧ j ≤ list.length ∧
@@ -757,7 +765,7 @@ private theorem each_right {y z x : Nat} {near : Bool} {i : Val} {p : Cmd} (ih :
     have hz := (tick_place (sure := sure) (s := t) fz.1 nz).trans hz
     have kept := kept.trans (.tick F_ok F_sure t)
     have r := r.tick g k
-    have l := l.tick
+    have l := l.tick more
     clear more i'
     revert hy hz kept r l
     generalize tick sure t = t

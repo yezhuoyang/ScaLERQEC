@@ -107,14 +107,19 @@ class CertifiedHypergraph(_OnProcessor):
         weight = [scale * w for w, _, _ in self.graph.edges]
         if max(weight, default=0) >= 2**32 - 1:
             raise Unsupported("the weights of the edges are too large for the proved program")
-        lists = 16 + n + 3 * m
+        lists = 17 + n + 3 * m
         limit = lists + 2 * size
         stack = limit + 2 * m + n
-        head = [n, m, scale - 1, 14, 15 + m, 16 + m + n, 16 + 2 * m + n]
+        head = [n, m, scale - 1, 15, 16 + m, 17 + m + n, 17 + 2 * m + n]
         head += [limit, limit + m, limit + 2 * m, stack, stack + 3 * m]
         return np.array(
             [
-                *(*head, 2**32 - 1, 0),
+                *(
+                    *head,
+                    2**32 - 1,
+                    0,
+                    0,
+                ),  # the turns of all loops in two words, the size of the memory
                 *np.cumsum([lists, *map(len, ends)]).tolist(),
                 *np.cumsum([lists + size, *map(len, near)]).tolist(),
                 *weight,
@@ -149,7 +154,7 @@ class CertifiedHypergraph(_OnProcessor):
         memory = np.concatenate(
             [self._tables, syndrome, stack, words], dtype=np.uint32, casting="unsafe"
         )
-        memory[13] = len(memory)
+        memory[14] = len(memory)
         return memory
 
     def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

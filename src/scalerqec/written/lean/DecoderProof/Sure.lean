@@ -3,7 +3,7 @@ import DecoderProof.Partial
 # Programs with checks that have an answer
 
 `wlp` is about the runs that end with an answer.  `wlpOf true` also says that there is one: every address is inside of the memory, no
-check fails, and the loops take at most the turns that are left.  This number is in the variable 21, as `Stmt.safe` keeps it there.
+check fails, and the loops take at most the turns that are left, `State.left`.
 
 `sandbox_sure`: then the program with checks has an answer, and its postcondition holds.
 -/
@@ -20,7 +20,7 @@ theorem within_op {s : State} {o : Op} {a b : Exp} : (Exp.op o a b).within s ↔
   simp only [Exp.within, Exp.reads, List.forall_mem_append]
 
 /-- With `sure`, a turn less is left. -/
-def tick (sure : Bool) (s : State) : State := if sure then { s with var := write s.var 21 (s.var 21 - 1) } else s
+def tick (sure : Bool) (s : State) : State := if sure then s.tick else s
 
 /-- Like `wlp`, and with `sure` the program with checks also ends with an answer. -/
 def wlpOf (sure : Bool) : Stmt → (State → Prop) → State → Prop
@@ -31,7 +31,7 @@ def wlpOf (sure : Bool) : Stmt → (State → Prop) → State → Prop
   | .seq p q, Q, s => wlpOf sure p (wlpOf sure q Q) s
   | .ite c p q, Q, s => (sure = true → c.within s) ∧ (c.val s ≠ 0 → wlpOf sure p Q s) ∧ (c.val s = 0 → wlpOf sure q Q s)
   | .loop c p, Q, s => ∃ I : State → Prop, I s ∧ ∀ t, t.Words → t.room = s.room → I t → (sure = true → c.within t) ∧
-      (c.val t ≠ 0 → (sure = true → 0 < t.var 21) ∧ wlpOf sure p I (tick sure t)) ∧ (c.val t = 0 → Q t)
+      (c.val t ≠ 0 → (sure = true → 0 < t.left) ∧ wlpOf sure p I (tick sure t)) ∧ (c.val t = 0 → Q t)
   | .check c, Q, s => (sure = true → c.within s ∧ c.val s ≠ 0) ∧ (c.val s ≠ 0 → Q s)
 
 theorem wlpOf_mono {sure : Bool} {p : Stmt} : ∀ {Q R : State → Prop} {s : State}, (∀ t, Q t → R t) → wlpOf sure p Q s → wlpOf sure p R s := by
@@ -94,9 +94,19 @@ private structure Kept (r : Nat) (s : State) : Prop where
   size : s.var 22 = s.room
   room : s.room = r
 
+private theorem Kept.sound {r : Nat} {s : State} (k : Kept r s) : s.Sound := ⟨k.words.1 20, k.words.1 21, k.size⟩
+
+private theorem Kept.tick {r : Nat} {s : State} (k : Kept r s) : Kept r s.tick := by
+  have less (x : Nat) : s.var x - 1 < IR.size := Nat.lt_of_le_of_lt (Nat.sub_le _ _) (k.words.1 x)
+  refine ⟨⟨?_, k.words.2⟩, k.sound.tick.room, k.room⟩
+  unfold State.tick
+  by_cases z : s.var 21 = 0
+  · simp only [if_pos z]; exact write_lt (write_lt k.words.1 (less 20)) (by decide)
+  · simp only [if_neg z]; exact write_lt k.words.1 (less 21)
+
 /-- **If `wlpOf true` holds, the program with checks has an answer.** -/
 theorem safe_sure {low : Nat} {p : Stmt} (small : p.small = true) (hb : p.spares 22 = true) :
-    ∀ {f r : Nat} {s : State} {Q : State → Prop}, Kept r s → wlpOf true p Q s → (run f (p.safe low 22 21) s).Good fun t => Q t ∧ Kept r t := by
+    ∀ {f r : Nat} {s : State} {Q : State → Prop}, Kept r s → wlpOf true p Q s → (run f (p.safe low) s).Good fun t => Q t ∧ Kept r t := by
   induction p with
   | skip => intro f r s Q k h; rw [Stmt.safe, run]; exact ⟨h, k⟩
   | set x e =>
@@ -151,26 +161,11 @@ theorem safe_sure {low : Nat} {p : Stmt} (small : p.small = true) (hb : p.spares
         · exact ⟨(each _ k first).2.2 ‹_›, k⟩
         · rename_i nz
           obtain ⟨more, w⟩ := (each t k first).2.1 nz
-          have k' : Kept r (tick true t) :=
-            ⟨⟨write_lt k.words.1 (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (k.words.1 21)), k.words.2⟩, k.size, k.room⟩
-          have body : (run f (.seq (.check (.var 21)) (.seq (.set 21 (.op .sub (.var 21) (.num 1)))
-              (.seq (p.safe low 22 21) (inside low 22 c.reads .skip)))) t).Good fun u => I u ∧ Kept r u := by
-            refine good_seq (Q := (· = t)) ?_ fun u e => ?_
-            · rw [run]; split
-              · rw [if_neg (show ¬ (Exp.var 21).val t = 0 from Nat.ne_of_gt (more rfl))]; exact rfl
-              · trivial
-            · subst e
-              refine good_seq (Q := (· = tick true u)) ?_ ?_
-              · rw [run]; split
-                · show ({ u with var := write u.var 21 ((u.var 21 + (size - 1)) % size) } : State) = tick true u
-                  have := k.words.1 21
-                  have := more rfl
-                  rw [show (u.var 21 + (size - 1)) % size = u.var 21 - 1 by unfold size at *; omega]; rfl
-                · trivial
-              · rintro _ rfl
-                exact good_seq (hp small.2 hb k' w) fun v h => good_inside h.2.size ((each v h.2 h.1).1 rfl) (by rw [run]; exact h)
-          cases e : run f (.seq (.check (.var 21)) (.seq (.set 21 (.op .sub (.var 21) (.num 1)))
-              (.seq (p.safe low 22 21) (inside low 22 c.reads .skip)))) t with
+          have body : (run f (.seq pay (.seq (p.safe low) (inside low 22 c.reads .skip))) t).Good fun u => I u ∧ Kept r u := by
+            refine good_seq (Q := (· = t.tick)) (by rw [pay_run k.sound, if_neg (Nat.ne_of_gt (more rfl))]; exact rfl) ?_
+            rintro _ rfl
+            exact good_seq (hp small.2 hb k.tick w) fun v h => good_inside h.2.size ((each v h.2 h.1).1 rfl) (by rw [run]; exact h)
+          cases e : run f (.seq pay (.seq (p.safe low) (inside low 22 c.reads .skip))) t with
           | done u => rw [e] at body; exact ih u body.2 body.1
           | refused => rw [e] at body; exact body
           | failed => trivial
@@ -183,36 +178,23 @@ theorem safe_sure {low : Nat} {p : Stmt} (small : p.small = true) (hb : p.spares
     · trivial
 
 /-- **The answer of a program with checks**, if `wlpOf true` holds when it starts. -/
-theorem sandbox_sure {p : Stmt} {low turns total : Nat} (small : p.small = true) (spares : (p.spares 21 && p.spares 22) = true) {memory : List Nat}
-    (words : ∀ w ∈ memory, w < size) (length : memory.getD total 0 = memory.length) (enough : low ≤ memory.length)
-    (one : turns < memory.length) (two : total < memory.length) {Q : State → Prop}
-    (h : ∀ v : Nat → Nat, v 21 = memory.getD turns 0 → wlpOf true p Q ⟨v, fun a => memory.getD a 0, memory.length⟩) :
+theorem sandbox_sure {p : Stmt} {low turns total : Nat} (small : p.small = true) (spares : p.free = true) {memory : List Nat}
+    (words : ∀ w ∈ memory, w < size) (suited : Suited low turns total memory) {Q : State → Prop}
+    (h : ∀ v : Nat → Nat, v 20 * size + v 21 = two memory turns → wlpOf true p Q ⟨v, fun a => memory.getD a 0, memory.length⟩) :
     ∃ t, Q t ∧ (p.sandbox low turns total).answer turns memory = some (t.var 15) := by
-  have word (a : Nat) : memory.getD a 0 < size := by
-    rw [List.getD_eq_getElem?_getD]
-    cases eq : memory[a]? with
-    | none => decide
-    | some w => exact words w (List.mem_of_getElem? eq)
-  have ends := sandbox_ends spares length (word turns) enough one two
-  have good : (run (memory.getD turns 0 + 1) (p.sandbox low turns total) (begin memory)).Good Q := by
-    rw [Stmt.sandbox]
-    refine good_seq (Q := (· = ⟨write (fun _ => 0) 21 (memory.getD turns 0), fun a => memory.getD a 0, memory.length⟩)) ?_ ?_
-    · rw [run, if_pos (show Exp.ok (begin memory) (.at (.num turns)) from ⟨trivial, one⟩)]; exact rfl
-    · rintro _ rfl
-      refine good_seq (Q := (· = ⟨write (write (fun _ => 0) 21 (memory.getD turns 0)) 22 (memory.getD total 0), fun a => memory.getD a 0,
-        memory.length⟩)) ?_ ?_
-      · rw [run, if_pos ⟨trivial, two⟩]; exact rfl
-      · rintro _ rfl
-        have := safe_sure (low := low) small (Bool.and_eq_true_iff.1 spares).2 (f := memory.getD turns 0 + 1) (r := memory.length) (Q := Q)
-          (s := ⟨write (write (fun _ => 0) 21 (memory.getD turns 0)) 22 (memory.getD total 0), fun a => memory.getD a 0, memory.length⟩)
-          ⟨⟨write_lt (write_lt (fun _ => by decide) (word _)) (word _), word⟩, length, rfl⟩ (h _ rfl)
-        revert this
-        cases run (memory.getD turns 0 + 1) (p.safe low 22 21) _ with
-        | done t => exact fun h => h.1
-        | refused => exact id
-        | failed => exact id
+  have ends := sandbox_ends spares suited
+  have good : (run (two memory turns + 1) (p.sandbox low turns total) (begin memory)).Good Q := by
+    simp only [Stmt.free, Bool.and_eq_true] at spares
+    rw [sandbox_ready suited.one suited.last]
+    have := safe_sure (low := low) small spares.2 (f := two memory turns + 1) (r := memory.length) (Q := Q) (s := ready memory turns total)
+      ⟨ready_words words turns total, suited.size, rfl⟩ (h _ rfl)
+    revert this
+    cases run (two memory turns + 1) (p.safe low) _ with
+    | done t => exact fun h => h.1
+    | refused => exact id
+    | failed => exact id
   unfold Stmt.answer
-  cases e : run (memory.getD turns 0 + 1) (p.sandbox low turns total) (begin memory) with
+  cases e : run (two memory turns + 1) (p.sandbox low turns total) (begin memory) with
   | failed => exact absurd e ends
   | refused => rw [e] at good; exact good.elim
   | done t => rw [e] at good; exact ⟨t, good, rfl⟩

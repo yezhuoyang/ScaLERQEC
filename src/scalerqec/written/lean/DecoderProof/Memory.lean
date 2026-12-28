@@ -59,7 +59,7 @@ structure Decoder where
   pairs : Bool
   /-- `names x = x3, … ;` for variables, `words size = 0, … ;` for `mem[0]`, …, and `numbers all = 7, … ;` -/
   names : List (String × List (String × Nat))
-  /-- `sandbox low = 8, turns = 6, room = 7 ;` -/
+  /-- `sandbox low = 9, turns = 6, room = 8 ;`: the number of turns has the words 6 and 7. -/
   sandbox : Option (Nat × Nat × Nat)
   parts : List Part
   promises : List Named.Meant.Promise

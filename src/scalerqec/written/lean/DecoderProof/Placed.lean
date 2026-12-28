@@ -17,6 +17,8 @@ namespace DecoderProof.IR.Named
 inductive Key where
   /-- How many turns the loops may take together. -/
   | turns
+  /-- The high word of this number.  The low one is in the cell `turns`. -/
+  | high
   /-- How many words the memory has. -/
   | total
   /-- Where the syndrome begins. -/

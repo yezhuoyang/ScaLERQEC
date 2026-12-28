@@ -205,7 +205,7 @@ L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }` | `lowest` | Every other set with this syndrome has an edge that weighs at least as much as the heaviest one of `C`. |
 | `{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }` | `likeliest(k)` | No other answer is more likely for this syndrome, by more than `k/2³⁰`. |
 | `total` | | For every syndrome the program ends, and it never leaves its memory. |
-| `steps ≤ n` | | It ends after at most `n` instructions. They are counted as `K · t + a`, with a number `t` in the memory that is chosen so that this is at most `n`. A program that would need more has no answer. |
+| `steps ≤ n` | | It ends after at most `n` instructions. They are counted as `K · t + a`, with a number `t < 2⁶⁴` in the memory that is chosen so that this is at most `n`. A program that would need more has no answer. |
 
 A text can have the formula or the short word, and `print` shows the formula. A formula of another kind has no proof rules yet, and is refused.
 
@@ -215,7 +215,8 @@ theorem about every program. A program that was only run on all errors of a circ
 with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](decoders.md#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
-nothing about the logical error rate of a circuit: that is measured, as for every other decoder.
+nothing about the logical error rate of a circuit: that is measured, or [proved in a theorem](claims_reference.md#theorems). The limits of all loops together must allow fewer
+than 2^64 turns. Otherwise the decoder refuses the graph, and the message names the loop with the largest limit.
 
 ### What the promise about `T` needs
 
@@ -436,8 +437,6 @@ Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have
 
 - **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
   d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17.
-- **A large graph** has fewer than 64, because the turns of all loops are counted in one word: 56 for d = 15 and 32 for d = 17, with both kinds of checks.
-  `blossom.compile()(model).most_fired` says it for every graph.
 - **2²³**: all edges of the graph for d = 13 together weigh less, for p from 10⁻⁴ on.
 
 `matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,

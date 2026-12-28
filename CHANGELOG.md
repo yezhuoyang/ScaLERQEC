@@ -17,13 +17,14 @@
 - **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
   and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
-- **Both ends for small codes with `fewest()`**, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`, and with flipped results
+- **Both ends for small codes with `fewest()`**, and with `blossom()` if every error has the same probability, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`, and with flipped results
   `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
   syndrome, for every matching graph. If at most 64 detectors fired and the errors weigh less than 2²³, there is an answer, and below half of the distance it is `L(T)`.
   [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
+- The loops of a decoder can take up to 2⁶⁴ turns together, instead of 2³². A graph that could need more is refused, and the message names the loop with the largest limit.
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)

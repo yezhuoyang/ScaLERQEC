@@ -3,15 +3,17 @@
 import functools
 import re
 from collections.abc import Iterator
+from pathlib import Path
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import Decoder, decoder_library, decoders
+from scalerqec import Decoder, decoder_lean, decoder_library, decoders
 from scalerqec.decoder_language import Graph, WrittenProgram, decoder
 from scalerqec.decoder_library import LIBRARY, WRITTEN
 from scalerqec.language.checked import Unproved
+from scalerqec.logicalq._files import gather
 from scalerqec.specified import EACH_SHOT, EVERY_GRAPH, LOGIC, RULES
 from tests.test_decoders.small import steane, tried
 
@@ -31,6 +33,18 @@ def test_the_library_has_every_file():
     files = {f.stem for f in (lean / "DecoderProof").glob("*.lean")}
     assert files == {*re.findall(r"^import DecoderProof\.(\w+)$", root, re.MULTILINE)}
     assert {x.lean for x in LIBRARY} <= {*RULES.files}
+
+
+def test_theorems_about_error_rates_can_use_every_decoder():
+    """`verified/prob` has an older Lean. All files have to compile with both, and its `lake build` tries it."""
+    lake = (Path(__file__).parents[2] / "verified/prob/lakefile.toml").read_text(encoding="utf-8")
+    targets = re.search(r"^defaultTargets = (.*)$", lake, re.MULTILINE)
+    assert targets is not None and '"DecoderProof"' in targets[1]
+    text = Path(decoder_lean.__file__).read_text(encoding="utf-8")
+    imports = {*re.findall(r"import DecoderProof\.(\w+)", text), *(x.lean for x in LIBRARY)}
+    assert {"Blossom", "Sized", "UnionFind", "Elimination"} <= imports
+    found = gather(Path(__file__).parents[2] / "verified")
+    assert {f"DecoderProof/{name}.lean" for name in imports} <= {*found}
 
 
 def graphs(count: int, seed: int, most: int) -> Iterator[Graph]:

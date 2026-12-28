@@ -40,7 +40,10 @@ def decoder (L : Tabled) (s : Nat) : Option Nat := L.whole.answer L.turns (L.ima
 
 /-- The program leaves the variables of its checks alone, and the compiler can translate it. -/
 def sound (L : Tabled) : Bool :=
-  L.program.spares 21 && L.program.spares 22 && L.whole.fits && L.turns < L.low && L.total < L.low && L.turns < 512
+  L.program.free && L.whole.fits && L.turns + 1 < L.low && L.total < L.low && L.turns + 1 < 512
+
+/-- How many turns all loops may take together: the number in the words `turns` and `turns + 1`, so it is below `2^64`. -/
+def allowed (L : Tabled) : Nat := two L.tables L.turns
 
 /-- The tables are words, and one of them is the size of the memory. -/
 def sized (L : Tabled) : Bool :=
@@ -59,29 +62,26 @@ private theorem image_getD {k : Nat} (h : k < L.tables.length) (s : Nat) : (L.im
 
 /-- What the two checks say about the memory. -/
 structure Good (L : Tabled) (s : Nat) : Prop where
-  spares : (L.program.spares 21 && L.program.spares 22) = true
+  spares : L.program.free = true
   fits : L.whole.fits = true
-  size : (L.image s).getD L.total 0 = (L.image s).length
+  suited : Suited L.low L.turns L.total (L.image s)
   words : (L.image s).all (· < IR.size) = true
-  turns : (L.image s).getD L.turns 0 = L.tables.getD L.turns 0
-  few : L.tables.getD L.turns 0 < IR.size
+  turns : two (L.image s) L.turns = L.allowed
   big : (L.image s).length ≤ 1073741824
-  enough : L.low ≤ (L.image s).length
-  one : L.turns < (L.image s).length
-  two : L.total < (L.image s).length
-  near : L.turns < 512
+  near : L.turns + 1 < 512
 
 theorem good (h : L.sound = true) (t : L.sized = true) (s : Nat) : Good L s := by
   simp only [sound, sized, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h t
-  obtain ⟨⟨⟨⟨⟨a, b⟩, fits⟩, one⟩, two⟩, near⟩ := h
+  obtain ⟨⟨⟨⟨spares, fits⟩, one⟩, last⟩, near⟩ := h
   obtain ⟨⟨⟨long, big⟩, words⟩, size⟩ := t
   have length := image_length (L := L) s
-  refine ⟨by rw [a, b]; rfl, fits, by rw [image_getD (by omega), size, length], ?_, image_getD (by omega) s, ?_, by omega, by omega,
-    by omega, by omega, near⟩
-  · rw [image, List.all_append, words, Bool.true_and, split, List.all_map, List.all_eq_true]
-    exact fun k _ => decide_eq_true (Nat.mod_lt _ (by decide))
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+  have word {k : Nat} (h : k < L.tables.length) : (L.image s).getD k 0 < IR.size := by
+    rw [image_getD h, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
     exact of_decide_eq_true (List.all_eq_true.1 words _ (List.getElem_mem _))
+  refine ⟨spares, fits, ⟨by rw [image_getD (by omega), size, length], word (by omega), word (by omega), by omega, by omega, by omega⟩, ?_,
+    by rw [two, image_getD (by omega), image_getD (by omega)]; rfl, by omega, near⟩
+  rw [image, List.all_append, words, Bool.true_and, split, List.all_map, List.all_eq_true]
+  exact fun k _ => decide_eq_true (Nat.mod_lt _ (by decide))
 
 /-- **The machine code is the decoder**, for every syndrome: it stops, and it has the same answer in `x24`, and a one in `x1`, or a
 zero there if there is no answer. -/
@@ -89,17 +89,17 @@ theorem runs (h : L.sound = true) (t : L.sized = true) (s : Nat) :
     ∃ k c, Machine.run L.whole.words (L.image s).length k (Machine.boot (L.image s)) = some c ∧
       (c.reg 1 = 1 ∧ L.decoder s = some (c.reg 24) ∨ c.reg 1 = 0 ∧ L.decoder s = none) := by
   have g := good h t s
-  exact sandbox_runs g.spares g.fits g.size (g.turns ▸ g.few) g.big g.enough g.one g.two
+  exact sandbox_runs g.spares g.fits g.suited g.big
 
 /-- **The machine code is the decoder, and it stops in time**: after at most `K` instructions for each turn that its loops may take,
 and as many others as the paces `w` say. -/
-theorem in_time (h : L.sound = true) (t : L.sized = true) (w : Paces) (K : Nat) (paced : w.paced K (L.whole.instructions.drop 1) 1 = true)
-    (free : (w.at 1).2 = false) {most : Nat} (same : K * L.tables.getD L.turns 0 + (w.at 1).1 + 1 = most) (s : Nat) :
+theorem in_time (h : L.sound = true) (t : L.sized = true) (w : Paces) (K : Nat) (paced : w.paced K (L.whole.instructions.drop 2) 2 = true)
+    (free : w.mark 2 = 0) {most : Nat} (same : K * L.allowed + w.pace 2 + 2 = most) (s : Nat) :
     ∃ c, Machine.run L.whole.words (L.image s).length most (Machine.boot (L.image s)) = some c ∧
       (c.reg 1 = 1 ∧ L.decoder s = some (c.reg 24) ∨ c.reg 1 = 0 ∧ L.decoder s = none) := by
   subst same
   have g := good h t s
-  have := sandbox_in_time g.spares g.fits w K g.near paced free g.size (g.turns ▸ g.few) g.big g.enough g.one g.two
+  have := sandbox_in_time g.spares g.fits w K g.near paced free g.suited g.big
   rwa [g.turns] at this
 
 /-! ## Answers by the kernel -/
@@ -170,7 +170,7 @@ theorem answers (h : L.sound = true) (t : L.sized = true) {q : Quick} (same : L.
     show (pack L.tables + r.1 * 2 ^ (32 * L.tables.length)) <<< 64 = pack L.tables <<< 64 + r.1 <<< (64 + 32 * L.tables.length)
     simp only [Nat.shiftLeft_eq, Nat.add_mul, Nat.pow_add]
     rw [Nat.mul_assoc, Nat.mul_comm (2 ^ (32 * L.tables.length))]
-  rw [decoder, whole, quick_answer g.spares g.fits g.words g.size g.enough g.one g.two same]
+  rw [decoder, whole, quick_answer g.spares g.fits g.words g.suited same]
   simp only
   rw [memory, eq, reading]
 

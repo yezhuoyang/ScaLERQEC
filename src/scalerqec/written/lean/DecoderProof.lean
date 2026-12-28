@@ -38,7 +38,6 @@ import DecoderProof.Derived
 import DecoderProof.Placed
 import DecoderProof.Simulated
 import DecoderProof.Laid
-import DecoderProof.LaidQuick
 import DecoderProof.Promised
 import DecoderProof.Sized
 import DecoderProof.Meant
@@ -100,6 +99,7 @@ import DecoderProof.BlossomSays
 import DecoderProof.BlossomTurns
 import DecoderProof.BlossomDerived
 import DecoderProof.Blossom
+import DecoderProof.Uniform
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

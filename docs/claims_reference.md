@@ -67,6 +67,7 @@ others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this 
 | results flip, too: `joint ↦ flip_result(p)` | 10 | 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³ |
 
 In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises one of them, but not which one, so there are two ends.
+With `Blossom = decoders.blossom()`, minimum-weight matching, both lines are proved, too: if every error has the same probability, the lightest errors are the fewest.
 `Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
 
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than

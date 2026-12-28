@@ -25,7 +25,7 @@ from . import decoder_proof, decoder_tree
 from . import decoder_tree as tree
 from .certified import CompiledBpOsd, CompiledDecoder, digest
 from .corrects import Corrects, is_list
-from .decoder_language import WrittenDecoder, WrittenProgram, most_fired
+from .decoder_language import WrittenDecoder, WrittenProgram
 from .decoder_library import LIBRARY
 from .decoder_tree import Value, parts
 from .language.shown import Text
@@ -97,7 +97,7 @@ def _whole(text: str, claims: Claims) -> str:
         else ""
     )
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
-    more += "import DecoderProof.LaidQuick\n" if "Named.same_right" in text else ""
+    more += "import DecoderProof.Uniform\n" if "program_alike" in text else ""
     more += "import DecoderProof.Sized\n" if "Named.sized_of" in text else ""
     more += "import DecoderProof.TablesQuick\n" if "theorem nears_right" in text else ""
     more += "".join(
@@ -110,8 +110,8 @@ def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
     """The program of a decoder from a text, and what is true for every graph."""
     pace = written.pace
     words = f"{written.name}, compiled to RV32IM, stops for every graph and every syndrome"
-    limit = f"{pace.turn} * tables.getD {written.TURNS} 0 + {pace.first}"
-    paces = sum((2 * n + left) << 32 * h for h, (n, left) in enumerate(pace.list))
+    limit = f"{pace.turn} * two tables {written.TURNS} + {pace.first}"
+    paces = sum((4 * n + mark) << 32 * h for h, (n, mark) in enumerate(pace.list))
     said = (
         f"{words}, with the answer of the program or without one if it has none. The limit for the "
         f"steps is {pace.turn} for each turn of its loops, and {pace.first} others"
@@ -148,7 +148,7 @@ def source : Stmt :=
 /-- It is the program with names, with these places. -/
 theorem source_named : Named.Compiles plan text{of} 0 source := by constructor <;> decide +kernel
 
-/-- The program with a memory. The first number in it says how many turns its loops may take together. -/
+/-- The program with a memory. The first two numbers in it say how many turns its loops may take together. -/
 def with_tables (tables : List Nat) (detectors : Nat) : Tabled :=
   ⟨source, {written.addresses}, {written.TURNS}, {written.TOTAL}, tables, detectors⟩
 
@@ -156,10 +156,10 @@ theorem source_sound (tables : List Nat) (detectors : Nat) : (with_tables tables
   have h : (with_tables [] 0).sound = true := by decide +kernel
   exact h
 
-/-- How many instructions follow each one, up to the end or the next turn, and where turns are known to be left. -/
+/-- How many instructions follow each one, up to the end or the next turn, and what is known there about the turns that are left. -/
 def paces : Paces := 0x{paces:x}
 
-theorem paces_right : paces.paced {pace.turn} ((with_tables [] 0).whole.instructions.drop 1) 1 = true := by
+theorem paces_right : paces.paced {pace.turn} ((with_tables [] 0).whole.instructions.drop 2) 2 = true := by
   decide +kernel
 
 /-- {said}. -/
@@ -308,8 +308,8 @@ def _matched(written: WrittenDecoder) -> tuple[str, Claims]:
     name = written.name
     claims = {
         "gives_lightest": f"{name} ⊨ lightest, for every graph whose edges have at most two detectors, as `Promises.lean` defines it",
-        "gives_answer": f"{name} has an answer if at most K detectors fired and the errors that happened weigh less than 2²³ together: K is "
-        "even, at most 64, and the turns that its loops may take are enough for K",
+        "gives_answer": f"{name} has an answer if at most 64 detectors fired and the errors that happened weigh less than 2²³ together, if "
+        "its loops may take as many turns as their limits allow",
         "corrects_half": f"in this case the answer of {name} is right if the errors weigh less than half of the distance",
     }
     tables = "(with_tables (Named.tables plan B turns) B.detectors)"
@@ -317,7 +317,7 @@ def _matched(written: WrittenDecoder) -> tuple[str, Claims]:
         "[B.Good] {turns : Nat} (pairs : B.Pairs)",
         f"(h : {tables}.sized = true)",
     )
-    enough = "(enough : Named.Blossom.Enough B turns K)"
+    enough = "(enough : most.val B ≤ turns)"
     text = f"""
 /-- The program with names is the one in `BlossomText.lean`, and two of its arrays stand in the memory where the proof looks for them. -/
 theorem planned : Named.Blossom.Planned plan source := by
@@ -325,20 +325,25 @@ theorem planned : Named.Blossom.Planned plan source := by
   rw [show text.cmd = Named.Blossom.cmd by decide +kernel] at compiled
   exact ⟨compiled, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
+/-- How many turns the limits of its loops allow together. -/
+def most : Named.Size := (Named.Blossom.cmd.turning).getD (.num 0)
+
+theorem same_turns : Named.Blossom.cmd.turning = some most := by decide +kernel
+
 /-- {claims["gives_lightest"]}. -/
 theorem gives_lightest {{B : Named.Board}} {given[0]} {given[1]} :
     {tables}.promising.Lightest B.graph B.detectors :=
   Named.Blossom.lightest planned pairs (source_sound _ _) h
 
 /-- {claims["gives_answer"]}. -/
-theorem gives_answer {{B : Named.Board}} {{K : Nat}} {given[0]} {enough} {given[1]} :
-    {tables}.promising.Answered B.graph (Named.Blossom.Few B K) :=
-  Named.Blossom.answered planned pairs enough (source_sound _ _) h
+theorem gives_answer {{B : Named.Board}} {given[0]} {enough} {given[1]} :
+    {tables}.promising.Answered B.graph (Named.Blossom.Few B) :=
+  Named.Blossom.answered planned pairs same_turns enough (source_sound _ _) h
 
 /-- {claims["corrects_half"]}. -/
-theorem corrects_half {{B : Named.Board}} {{K : Nat}} {given[0]} {enough} {given[1]} :
-    {tables}.promising.Right B.graph fun T => B.graph.BelowDistance (2 * B.graph.weight T) ∧ Named.Blossom.Few B K T :=
-  Named.Blossom.corrects planned pairs enough (source_sound _ _) h
+theorem corrects_half {{B : Named.Board}} {given[0]} {enough} {given[1]} :
+    {tables}.promising.Right B.graph fun T => B.graph.BelowDistance (2 * B.graph.weight T) ∧ Named.Blossom.Few B T :=
+  Named.Blossom.corrects planned pairs same_turns enough (source_sound _ _) h
 """
     if written.derivation is None and written.right is None:
         text = text.replace("text.cmd", "text")
@@ -473,7 +478,7 @@ theorem errors_right (B : Named.Board) [B.Good] (T : Choice) (turns : Nat) (few 
   derived errors_text B T few fits left
 
 /-- {said}, if its loops may take as many turns as they need. -/
-theorem corrects_errors {{B : Named.Board}} [B.Good] {{turns : Nat}} (left : needed B ≤ turns) (word : turns < IR.size)
+theorem corrects_errors {{B : Named.Board}} [B.Good] {{turns : Nat}} (left : needed B ≤ turns) (word : needed B < IR.size)
     (h : {tables}.sized = true) :
     {tables}.promising.Right B.graph (written.corrected {place} B) :=
   Named.corrected errors_source (by decide +kernel) (by decide +kernel)
@@ -491,27 +496,25 @@ def _about(program: WrittenProgram) -> tuple[str, Claims]:
     claims, text = {}, ""
     shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
     long = len(g.edges) <= _LARGE and len(program._tables) > _MANY
-    listed = long or (len(g.edges) > LARGE and any(p.errors for p in shipped))
+    asks = len(g.edges) > LARGE and any(p.errors for p in shipped)
     proved = program.written.derivation is not None or program.written.right is not None
     if len(g.edges) <= _LARGE:
         said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
         claims["program_tables"] = said
-        same = "by decide +kernel"
-        if long:
-            same = f"(Named.tables_quick nears_right nears_size plan {turns}).trans (Named.same_right ({same}))"
-        text = f"""{_board(g)}{_nears(g) if listed else ""}
+    if len(g.edges) <= _LARGE and not long:
+        text = f"""{_board(g)}
 /-- {said}. -/
 theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
-  have same : Named.tables plan board {turns} = (program : Tabled).tables := {same}
+  have same : Named.tables plan board {turns} = (program : Tabled).tables := by decide +kernel
   rw [same]; rfl
 """
         if proved or shipped or program.written.matched:
             text += _GOOD
     need = fits = ""
-    if listed and any(p.errors for p in shipped):
+    if asks:
         need = "rw [Named.Size.val_quick nears_right nears_size]; "
         fits = "try simp only [Named.Board.near_is nears_right]; "
-        text += _nears(g) if len(g.edges) > _LARGE else ""
+        text += "" if long else _nears(g)
     if program.written.derivation is not None:
         said = f"every answer of {name} for this circuit belongs to a set of these edges that flips the detectors that fired"
         claims["program_explains"] = said
@@ -545,25 +548,41 @@ theorem program_lightest : (program : Tabled).promising.Lightest board.graph boa
   rw [program_tables] at sized ⊢
   exact gives_lightest program_pairs sized
 """
-    if program.written.matched and (K := most_fired(g, turns)) is not None:
-        said = f"{name} has an answer for this circuit if at most {K} detectors fired and the errors weigh less than 2²³ together"
+    if program.written.matched and program.written.enough(g):
+        said = f"{name} has an answer for this circuit if at most 64 detectors fired and the errors weigh less than 2²³ together"
         below = "in this case its answer is right if the errors in this circuit weigh less than half of the distance"
         claims |= {"program_answers": said, "program_corrects_half": below}
         text += f"""
-theorem program_enough : Named.Blossom.Enough board {turns} {K} := by decide +kernel
+theorem program_enough : most.val board ≤ {turns} := by decide +kernel
 
 /-- {said}. -/
-theorem program_answers : (program : Tabled).promising.Answered board.graph (Named.Blossom.Few board {K}) := by
+theorem program_answers : (program : Tabled).promising.Answered board.graph (Named.Blossom.Few board) := by
   have sized := program_sized
   rw [program_tables] at sized ⊢
   exact gives_answer program_pairs program_enough sized
 
 /-- {below}. -/
 theorem program_corrects_half : (program : Tabled).promising.Right board.graph fun T =>
-    board.graph.BelowDistance (2 * board.graph.weight T) ∧ Named.Blossom.Few board {K} T := by
+    board.graph.BelowDistance (2 * board.graph.weight T) ∧ Named.Blossom.Few board T := by
   have sized := program_sized
   rw [program_tables] at sized ⊢
   exact corrects_half program_pairs program_enough sized
+"""
+    if (alike := program.written.alike(g)) is not None:
+        w, k = alike
+        said = f"no other set of errors with this syndrome has fewer errors than the one behind an answer of {name}, since each of the {len(g.edges)} edges weighs {w}"
+        few = f"{name} has an answer for this circuit after at most {k} errors"
+        claims |= {"program_fewest": said, "program_few": few}
+        text += f"""
+theorem program_alike : board.graph.Uniform {w} := by decide +kernel
+
+/-- {said}. -/
+theorem program_fewest : (program : Tabled).promising.Fewest board.graph board.detectors :=
+  program_lightest.fewest program_alike (by decide)
+
+/-- {few}. -/
+theorem program_few : (program : Tabled).promising.Answered board.graph fun T => board.graph.count T ≤ {k} :=
+  program_answers.mono fun _ => Named.Blossom.few_of_count (by decide +kernel) program_alike (by decide) (by decide)
 """
     for p in shipped:
         x = program.written.theorem(p)
@@ -660,8 +679,8 @@ def _loaded(program: WrittenProgram) -> str:
     large graph the tables are those that the theorems are about, as a function of the graph.
     """
     g, detectors = program.graph, program.graph.detectors
+    turns = program.written.turns(g)
     if len(g.edges) > _LARGE:
-        turns = program.written.turns(g)
         return f"""{_board(g)}{_GOOD}
 /-- The program with the tables of this graph. -/
 def program : Tabled := with_tables (Named.tables plan board {turns}) board.detectors
@@ -672,9 +691,27 @@ theorem program_sized : program.sized = true := Named.sized_of (M := plan) (p :=
 """
     words = program._tables.tolist()
     used = len(words) - next((n for n, w in enumerate(reversed(words)) if w), len(words))
-    text, all_ = "", str(words)
-    if len(words) - used >= _PIECE or len(words) > _MANY:
-        text, all_ = _pieces("words", "Nat", words[:used], f"List.replicate {len(words) - used} 0")
+    text, all_, zeros = "", str(words), f"List.replicate {len(words) - used} 0"
+    if len(words) > _MANY:
+        text, all_ = _pieces("words", "Nat", words[:used])
+        return f"""{text}{_board(g)}{_GOOD}{_nears(g)}
+/-- The numbers in the memory, up to the last one that is not 0. -/
+def words : List Nat := {all_}
+
+/-- The program with the tables for this circuit. -/
+def program : Tabled := with_tables (words ++ {zeros}) {detectors}
+
+/-- These are the tables of the graph. -/
+theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
+  have same : Named.tables plan board {turns} = words ++ {zeros} :=
+    Named.tables_quick nears_right nears_size (by decide +kernel)
+  rw [same]; rfl
+
+theorem program_sized : program.sized = true := by
+  rw [program_tables]; exact Named.sized_of (M := plan) (p := source) (by decide +kernel) Named.Board.Good.inside
+"""
+    if len(words) - used >= _PIECE:
+        text, all_ = _pieces("words", "Nat", words[:used], zeros)
         all_ = f"({all_})"
     return f"""{text}
 /-- The program with the tables for this circuit. -/

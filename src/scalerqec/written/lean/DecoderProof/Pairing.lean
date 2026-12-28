@@ -36,7 +36,7 @@ theorem sum_le_total {φ : Fin K → Int} (pos : ∀ v, 0 ≤ φ v) {l : List (F
   | nil => exact total_nonneg pos
   | cons a l ih =>
     have ⟨new, nd⟩ := List.nodup_cons.1 nd
-    have := ih (φ := fun x => if x = a then 0 else φ x) (fun v => by split; exact Int.le_refl _; exact pos v) nd
+    have := ih (φ := fun x => if x = a then 0 else φ x) (fun v => by (try dsimp only); split; exact Int.le_refl _; exact pos v) nd
     have same : (l.map fun x => if x = a then 0 else φ x) = l.map φ := List.map_congr_left fun x hx => if_neg fun e : x = a => new (e ▸ hx)
     rw [same] at this
     rw [total_one a, List.map_cons, List.sum_cons]; omega
@@ -104,6 +104,7 @@ theorem toggle {ρ : Fin k → Fin k → Nat} (own : ∀ a, ρ a a = 0) (sym : �
 theorem two_le_total {φ : Fin k → Int} (pos : ∀ v, 0 ≤ φ v) {a b : Fin k} (ab : a ≠ b) : φ a + φ b ≤ total φ := by
   rw [total_one a, total_one b, if_neg (Ne.symm ab)]
   have := total_nonneg (φ := fun x => if x = b then 0 else if x = a then 0 else φ x) fun v => by
+    try dsimp only
     split; exact Int.le_refl _
     split; exact Int.le_refl _
     exact pos v

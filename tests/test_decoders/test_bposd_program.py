@@ -102,7 +102,7 @@ def test_it_always_ends():
     with pytest.raises(Refused, match="no answer for shot 0, .* fired: 0$"):
         program.decode_batch(np.array([[1, 0, 0]]))
     good = program._start.copy()
-    for place, value in [(43, 20), (44, 100), (24, 2**31), (8, 2**31)]:
+    for place, value in [(43, 20), (45, 100), (24, 2**31), (8, 2**31)]:
         program._start[:] = good
         program._start[place] = value
         with pytest.raises(Refused):

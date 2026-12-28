@@ -1,4 +1,4 @@
-import DecoderProof.LaidQuick
+import DecoderProof.TablesQuick
 import DecoderProof.Promised
 /-!
 # The memory of a program for one graph, without its list
@@ -22,8 +22,8 @@ def taken (M : Plan) (B : Board) : Key → Nat
 
 /-- What the kernel decides for a graph: the numbers in it are words, and there is room for its tables. -/
 structure Roomy (M : Plan) (B : Board) (turns : Nat) : Prop where
-  total : M.keys[1]? = some .total
-  turns : turns < 4294967296
+  total : M.keys[2]? = some .total
+  turns : turns < 18446744073709551616
   edges : B.graph.length < 4294967296
   detectors : B.detectors < 4294967296
   sizes : (M.keys.all fun k => match k with | .size e => decide (e.val B < 4294967296) | _ => true) = true
@@ -31,7 +31,7 @@ structure Roomy (M : Plan) (B : Board) (turns : Nat) : Prop where
   flips : (B.graph.all fun g => decide (g.obs < 4294967296)) = true
   room : M.keys.length + (M.keys.map (taken M B)).sum + (B.detectors + 31) / 32 ≤ 1073741824
 
-instance : Decidable (Roomy M B turns) := decidable_of_iff (M.keys[1]? = some .total ∧ turns < 4294967296 ∧ B.graph.length < 4294967296 ∧
+instance : Decidable (Roomy M B turns) := decidable_of_iff (M.keys[2]? = some .total ∧ turns < 18446744073709551616 ∧ B.graph.length < 4294967296 ∧
     B.detectors < 4294967296 ∧ (M.keys.all fun k => match k with | .size e => decide (e.val B < 4294967296) | _ => true) = true ∧
     (B.graph.all fun g => decide (g.w < 4294967296)) = true ∧ (B.graph.all fun g => decide (g.obs < 4294967296)) = true ∧
     M.keys.length + (M.keys.map (taken M B)).sum + (B.detectors + 31) / 32 ≤ 1073741824)
@@ -64,13 +64,14 @@ private theorem content_length {s : Nat} {k : Key} : (content M B s k).length �
   | weight | flips => exact Nat.le_of_eq (List.length_map _)
   | list near =>
     show (heads (s + ((List.range (B.rows near)).map (B.list near)).length + 1) _ ++ _).length ≤ _
-    rw [List.length_append, heads_length, ← lists_right]
+    rw [List.length_append, heads_length]
     cases near with
     | false =>
+      rw [B.ends_eq]
       show (B.graph.map Edge.D).length + 1 + (B.graph.map Edge.D).flatten.length ≤ B.graph.length + 1 + _
       rw [List.length_map, List.length_flatten, List.map_map]; exact Nat.le_refl _
     | true =>
-      rw [lists_right, List.length_map, List.length_range]
+      rw [List.length_map, List.length_range]
       have := flatten_le (n := B.graph.length) (ls := (List.range (B.rows true)).map (B.list true)) fun l i => by
         obtain ⟨d, _, rfl⟩ := List.mem_map.1 i
         exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq List.length_range)
@@ -149,7 +150,8 @@ theorem sized_of {p : Stmt} (R : Roomy M B turns) (inside : ∀ g ∈ B.graph, �
       have key : M.keys[c] ∈ M.keys := List.getElem_mem _
       generalize M.keys[c] = k at key ⊢
       cases k with
-      | turns => exact R.turns
+      | turns => exact Nat.mod_lt _ (by decide)
+      | high => exact Nat.div_lt_of_lt_mul R.turns
       | total => show _ + _ < _; omega
       | syndrome => show _ + _ < _; omega
       | size e => exact of_decide_eq_true (List.all_eq_true.1 R.sizes _ key)
@@ -158,7 +160,7 @@ theorem sized_of {p : Stmt} (R : Roomy M B turns) (inside : ∀ g ∈ B.graph, �
     · obtain ⟨l, i, j⟩ := List.mem_flatten.1 i
       obtain ⟨q, h, rfl⟩ := List.mem_map.1 i
       exact (parts q h).2 w j
-  · have first : 1 < M.keys.length := (List.getElem?_eq_some_iff.1 R.total).1
+  · have first : 2 < M.keys.length := (List.getElem?_eq_some_iff.1 R.total).1
     rw [List.getD_eq_getElem?_getD, tables, List.getElem?_append_left (by rw [cells]; exact first), List.getElem?_eq_getElem (by rw [cells]; exact first),
       List.getElem_zipWith, (List.getElem?_eq_some_iff.1 R.total).2]
     rfl

@@ -11,7 +11,7 @@ from scalerqec.claims.assertion import Loop, Run, finished, read
 from scalerqec.claims.derived import _outputs, read_back
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.theorems import sum_of
-from scalerqec.decoders import fewest
+from scalerqec.decoders import blossom, fewest
 from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
@@ -258,6 +258,51 @@ def test_both_ends_with_flipped_results():
         assert 12 * two <= least <= most <= 14 * two + 120 * p**3
         if p < Fraction(1, 1000):
             assert least / two < 12.01 and most / two > 13.99  # the numbers are the best ones
+
+
+def matched(rate, front=(), bits="d"):
+    """Two rounds with minimum-weight matching."""
+    text = changed((RATE, rate), ("Fewest(d)", f"Blossom({bits})"), front=front)
+    return theorem(text.replace(str(fewest()), str(blossom())))
+
+
+@pytest.mark.parametrize(("rate", "front"), [(RATE, ()), (ENDS, NOISY)], ids=["exact", "two ends"])
+def test_matching_has_the_same_rates(rate, front):
+    """If all errors have the same probability, the lightest set of errors is the one with the fewest."""
+    of, other = matched(rate, front), theorem(changed((RATE, rate), front=front))
+    assert of.proof.gap == ""
+    lines, others = ([x.text for x in read_back(y.proof.lean).lines] for y in (of, other))
+    n = 10 if front else 6  # so many errors are possible, and there is an answer for all of them
+    assert lines[2] == f"∀ T, |T| ≤ {n}: {{ s = ∂T }} Blossom {{ c ≠ ⊥ }}"
+    lines[2] = lines[2].replace(f"|T| ≤ {n}", "|T| ≤ 4")
+    assert lines == [x.replace("Fewest", "Blossom") for x in others]
+    assert of.used[-1].endswith("the same for every edge, so a lightest set has the fewest errors")
+
+
+def test_matching_with_other_weights_has_no_rule():
+    """The last results alone cannot tell a flip of a result from two flips of a qubit, one in each round."""
+    of = matched(f"{EVENT} ≤ 1", NOISY, "a[1]")
+    assert "there is only a rule for the fewest ones" in of.proof.status
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_accepts_matching(monkeypatch, tmp_path):
+    """Both ends, from the derivation on the program of Edmonds' algorithm."""
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = matched(ENDS, NOISY).proof
+    text = proof.lean.text
+    changes = {
+        "another weight": re.sub(r"Graph\.Uniform (\d+)|\.Uniform (\d+)", ".Uniform 7", text),
+        "a smaller number": text.replace("[0, 0, 14]", "[0, 0, 13]"),
+    }
+    assert all(x != text for x in changes.values())
+    first, *answers = RULES.ask_all(
+        [(t, proof.theorems) for t in (text, *changes.values())], again=True
+    )
+    assert first.good, first.text
+    for name, answer in zip(changes, answers, strict=True):
+        assert answer.ran and not answer.good, name
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,7 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, SIGNS, Derivation, _power, _times
-from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered
+from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, finds, has
 from .rates import Experiment
 from .runs import NoRule
 
@@ -55,7 +55,7 @@ class ListedDerivation(Derivation):
     facts, about = "SetFact", "assertion found listed"
     flow, whole = "(.fewest (.fact .flow))", "(.fewest (.fact {}))"
     of_flow = "H_flow_fewest (S := listed.unseen) (V := V)"
-    own = ("fewest", "answers")
+    own = FewestDerivation.own
     shown = "EverySet.text assertion found"
     meanings = ("c = ⊥ if the decoder has no answer, and then E happens",)
     size = 0
@@ -158,7 +158,7 @@ class ListedDerivation(Derivation):
         answers = self.add(
             "(.fewest .answers)",
             f"∀ T, |T| ≤ {answered(self.decoder)}: {{ s = ∂T }} {name} {{ c ≠ ⊥ }}",
-            f"H_decoder_answers (S := listed.unseen) (V := V) {name}.program_answers (fun _ h => h.trans (by decide))",
+            f"H_decoder_answers (S := listed.unseen) (V := V) {name}.{has(self.decoder)} (fun _ h => h.trans (by decide))",
         )
         some = ", ".join(
             f"{a if a == b else f'{a} to {b}'} with |T| = {k}"
@@ -264,7 +264,13 @@ def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
     Raises:
         NoRule: If there is none.
     """
-    if not {"fewest", "answers"} <= {p.name for p in decoder.written.promises}:
+    if not finds(decoder):
+        weights = sorted({w for _, _, w in decoder.graph.edges})
+        if decoder.written.matched and len(weights) > 1:
+            raise NoRule(
+                f"{decoder.name} finds the lightest errors, and there is only a rule for the fewest ones. They are the same if all errors "
+                f"weigh the same, but here they weigh {weights[0]} to {weights[-1]}"
+            )
         return Derivation(of, decoder)
     try:
         return ListedDerivation(of, decoder)
