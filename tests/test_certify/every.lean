@@ -12,20 +12,21 @@ theorem every (d r : Nat) (odd : d % 2 = 1) (D : DecoderProof.Choice → Option 
 
 #print axioms every
 
-/-- The same for the program `matching`: a line of the logic, and so a statement about how likely this end is. -/
-theorem program (d : Nat) (hd : 2 ≤ d) (odd : d % 2 = 1) (small : d ≤ 365) (propose : Nat → List Nat) {ps : List Rat}
+/-- The same for the program `matching`, which keeps `2 ^ 24` words of its memory for proposals: a line of the logic, and
+so a statement about how likely this end is. -/
+theorem program (d : Nat) (hd : 2 ≤ d) (odd : d % 2 = 1) (small : d ≤ 363) (propose : Nat → List Nat) {ps : List Rat}
     (law : Law ps) (hps : ∀ i, ps.getD i 0 ≤ 1 / 1000) :
     ((surface (d / 2) d).experiment law).risk
-      (matching (surface (d / 2) d).graph (surface (d / 2) d).n 10000 propose) ((surface (d / 2) d).experiment law).otherAnswer ≤
+      (matching (surface (d / 2) d).graph (surface (d / 2) d).n (2 ^ 24) propose) ((surface (d / 2) d).experiment law).otherAnswer ≤
         4 / 13 * d * d * (169 * (1 / 1000)) ^ ((d + 1) / 2) / 2 ^ d := by
-  refine (surface_matching d d ((d + 1) / 2) 10000 hd odd (by omega) (by grind) (by grind) law hps ?_ propose).sound
-  have a : d ^ 2 ≤ 365 ^ 2 := Nat.pow_le_pow_left small 2
-  have b : (3 * d ^ 2 - 1) / 2 * d ≤ 199837 * 365 := Nat.mul_le_mul (by omega) small
-  have c : (d ^ 2 - 1) / 2 * (d + 1) ≤ 66612 * 366 := Nat.mul_le_mul (by omega) (by omega)
+  refine (surface_matching d d ((d + 1) / 2) (2 ^ 24) hd odd (by omega) (by grind) (by grind) law hps ?_ propose).sound
+  have a : d ^ 2 ≤ 363 ^ 2 := Nat.pow_le_pow_left small 2
+  have b : (3 * d ^ 2 - 1) / 2 * d ≤ 197653 * 363 := Nat.mul_le_mul (by omega) small
+  have c : (d ^ 2 - 1) / 2 * (d + 1) ≤ 65884 * 364 := Nat.mul_le_mul (by omega) (by omega)
   omega
 
-/-- `d = 367` does not fit into the memory of the program any more. -/
-example : ¬ 13 * ((3 * 367 ^ 2 - 1) / 2 * 367) + 5 * ((367 ^ 2 - 1) / 2 * (367 + 1)) + 10000 + 11 < 2 ^ 30 := by decide
+/-- `d = 365` does not fit into the memory of the program any more. -/
+example : ¬ 13 * ((3 * 365 ^ 2 - 1) / 2 * 365) + 5 * ((365 ^ 2 - 1) / 2 * (365 + 1)) + 2 ^ 24 + 11 < 2 ^ 30 := by decide
 
 #print axioms program
 #print axioms repetition_matching
