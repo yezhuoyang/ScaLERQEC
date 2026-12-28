@@ -28,6 +28,12 @@ name = "Bicycle72"
 [[lean_lib]]
 name = "BicycleSix"
 
+# The same with X, Y and Z errors: one theorem for the input Z̄[j] = 1, one for X̄[j] = 1.
+[[lean_lib]]
+name = "BicycleSixZ"
+[[lean_lib]]
+name = "BicycleSixX"
+
 # The decoders. This package has Lean 4.33.1 of its own, but it compiles with this Lean, too.
 [[lean_lib]]
 name = "DecoderProof"
