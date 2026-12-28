@@ -187,6 +187,12 @@ class Derivation:
     imports: tuple[str, ...] = ("import LogicalQ.Steps",)
     facts, about = "Fact", "assertion found"
     flow, of_flow, checked = ".flow", "H_flow", "by decide +kernel"
+    own: tuple[str, ...] = ()
+    """The promises of the decoder that it uses, besides the one about ``c = L(T)``."""
+    whole = "{}"
+    """How a line about ``ℙ[E]`` is written as one of these `facts`."""
+    of_both, of_below, every = "H_both", "H_below (e := assertion) (f := found)", True
+    """The rules for both ends and for a weaker lower end, and whether the lower end is for every decoder."""
 
     def __init__(self, of: Experiment, decoder: WrittenProgram) -> None:
         self.of, self.decoder = of, decoder
@@ -253,11 +259,11 @@ class Derivation:
         self.low = self._under(low, "=" in wanted) if low is not None else None
         if (value := wanted.get("=")) is not None and self.high and self.low:
             a, b = (self.rates[i] for i in self._both)
-            proof = "H_both " + " ".join(
+            proof = f"{self.of_both} " + " ".join(
                 f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)" for x in (a, b)
             )
             self.high = self.add(
-                f"(.bound false .eq {self.rate(value)})",
+                self.whole.format(f"(.bound false .eq {self.rate(value)})"),
                 f"ℙ[E] = {value}",
                 f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
@@ -421,12 +427,13 @@ class Derivation:
             raise NoRule(
                 f"the rules give ℙ[E] {how} {found}, and this does not prove {how} {wanted}"
             )
-        rule, every = (
-            ("H_above", "false") if sign == 1 else ("H_below (e := assertion) (f := found)", "true")
+        every = self.every and sign == -1
+        rule, front = (
+            "H_above" if sign == 1 else self.of_below,
+            "for every decoder: " if every else "",
         )
-        front = "" if sign == 1 else "for every decoder: "
         return self.add(
-            f"(.bound {every} .{SIGNS[how]} {self.rate(wanted)})",
+            self.whole.format(f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})"),
             f"{front}ℙ[E] {how} {wanted}",
             f"{rule} ({proof}) {self.used(line)}",
         )
@@ -583,11 +590,20 @@ _RULES = {
     "many_places": "sum",
     "upper": "promise",
     "lower": "groups",
+    "table": "search",
+    "conseq_smallest": "conseq",
+    "groups_least": "groups",
+    "groups_few": "groups",
+    "groups_most": "groups",
+    "sum_many": "sum",
+    "union_many": "union",
+    "below_this": "weaken",
+    "both_this": "both",
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
 _COMPUTED = (
     *("flow", "opposite", "groups", "search", "halves"),
-    *("for", "one", "groups_search", "alone"),
+    *("for", "one", "groups_search", "alone", "table"),
 )
 _WHY = {
     "ties": "of T and T ⊕ z, only one gets this answer",
@@ -606,6 +622,12 @@ _WHY = {
     "either": "C has at most as many errors as T",
     "alone": "the kernel counts what the other groups take away",
     "lower": "the answer is L(T) for one set of Y",
+    "table": "the sets stand in the text in rows, one for each ∂T, and the kernel counts",
+    "conseq_smallest": "a smallest C has few enough errors for an answer",
+    **dict.fromkeys(
+        ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
+    ),
+    "union_many": "few errors, or more",
 }
 
 
@@ -953,7 +975,7 @@ def lean(d: Derivation) -> str:
             f"theorem line{i} (V : Values) {small} : fact{i}.Holds {d.about} V :=\n    {proof}",
             "",
         ]
-    last = [f"H_every {_last(d, d.low)}"] if d.low else []
+    last = [f"H_every {_last(d, d.low)}" if d.every else _last(d, d.low)] if d.low else []
     last += [_last(d, d.high)] if d.high else []
     members = (
         "".join(f"List.forall_mem_cons.2 ⟨{x}, " for x in last)

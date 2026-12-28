@@ -8,7 +8,7 @@ import pytest
 
 from scalerqec.claims import ends
 from scalerqec.claims.assertion import Loop, Run, finished, read
-from scalerqec.claims.derived import _outputs
+from scalerqec.claims.derived import _outputs, read_back
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.theorems import sum_of
 from scalerqec.decoders import fewest
@@ -205,19 +205,92 @@ def test_the_review_says_where_the_noise_is():
     assert "about the end, after all runs (2 with noise, 1 without), when c is known" in text
 
 
-def test_the_status_says_why_there_is_no_proof():
-    """The number is right, but the decoder promises only that no set of errors is smaller."""
-    why = "what Fewest promises gives an upper end, and no exact rate"
-    assert f"✗ NOT PROVED: {why}" in str(TWO)
-    assert not TWO.proof.lean and [line.split()[0] for line in TWO.used] == [
-        "Wait",
-        "Checks",
-        "Flip",
-        "Fewest",
-    ]
-
-
 # The derivation
+
+NOISY = [("joint ↦ nothing", "joint ↦ wrong(p)")]
+ENDS = f"12·p²·(1 − p)⁸ ≤ {EVENT} ≤ 14·p²·(1 − p)⁸ + 120·p³"
+
+
+def test_the_exact_rate_is_derived():
+    """A decision for each round alone: it fails for 6 sets with two errors, 20 with three and 6 with four."""
+    assert TWO.proof.gap == ""
+    lines = read_back(TWO.proof.lean).lines
+    assert [x.rule for x in lines] == [
+        *("H-flow", "H-decoder", "H-decoder", "H-search", "H-conseq", "H-groups", "H-groups"),
+        "H-both",
+    ]
+    assert lines[3].text == (
+        "if c = L(C) for a smallest C with ∂C = ∂T, then E holds for these sets T: "
+        "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4, and no other"
+    )
+    rate = "6·p²·(1 − p)⁴ + 20·p³·(1 − p)³ + 6·p⁴·(1 − p)²"
+    assert [x.text for x in lines[5:7]] == [f"ℙ[E] ≤ {rate}", f"ℙ[E] ≥ {rate}"]
+    assert lines[-1].text == f"ℙ[E] = {RATE.removeprefix(EVENT + ' = ')}"
+    assert [line.split()[0] for line in TWO.used] == ["Wait", "Checks", "Flip", "Fewest"]
+    assert "c = ⊥ ∨ ∃ C, ∂C = s" in TWO.used[-1] and "not used: total" in TWO.used[-1]
+
+
+def test_both_ends_with_flipped_results():
+    """The counts are those of `between`, which does not use ScaLERQEC."""
+    of = theorem(changed((RATE, ENDS), front=NOISY))
+    assert of.proof.gap == ""
+    lines = read_back(of.proof.lean).lines
+    assert [x.text for x in lines[5:]] == [
+        "ℙ[ E ∧ |T| ≤ 2 ] ≤ 14·p²·(1 − p)⁸",
+        "ℙ[ |T| > 2 ] ≤ C(10, 3)·p³ = 120·p³",
+        "ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³",
+        "ℙ[E] ≥ 12·p²·(1 − p)⁸",
+    ]
+    assert "12 to 14 with |T| = 2, and no other with |T| ≤ 2" in lines[3].text
+    for p in Fraction(1, 10**6), Fraction(1, 100), Fraction(1, 10), Fraction(1, 2):
+        least, most = between(p)
+        two = p**2 * (1 - p) ** 8
+        assert 12 * two <= least <= most <= 14 * two + 120 * p**3
+        if p < Fraction(1, 1000):
+            assert least / two < 12.01 and most / two > 13.99  # the numbers are the best ones
+
+
+@pytest.mark.parametrize(
+    ("rate", "front", "why"),
+    [
+        (EVENT + " ≤ 13·p²", NOISY, "this does not prove ≤ 13·p²"),
+        (EVENT + " ≤ 5·p²", (), "REFUTED"),
+        (
+            EVENT + " = 12·p² − 39·p³ + 55·p⁴ − 40·p⁵ + 12·p⁶",
+            NOISY,
+            "NOT PROVED: for some ∂T there are two smallest sets with another L, "
+            "so what Fewest promises gives two ends, and no exact rate",
+        ),
+    ],
+)
+def test_the_status_says_why_there_is_no_proof(rate, front, why):
+    of = theorem(changed((RATE, rate), front=front))
+    assert why in of.proof.status and not of.proof.lean
+    assert [line.split()[0] for line in of.used] == ["Wait", "Checks", "Flip", "Fewest"]
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_counts_the_sets_again(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = theorem(changed((RATE, ENDS), front=NOISY)).proof
+    text = proof.lean.text
+    row = re.search(r"⟨(\d+), 2, \[0, 1\], \[(\(2, 0, \d+\)), ", text)
+    assert row
+    changes = {
+        "a row with one answer less": (row[0], row[0].replace("[0, 1]", "[0]")),
+        "a set less": (row[0], row[0].replace(f"{row[2]}, ", "")),
+        "a smaller number": (".table [0, 0, 12] [0, 0, 14]", ".table [0, 0, 12] [0, 0, 13]"),
+    }
+    texts = [text]
+    for old, new in changes.values():
+        assert old in text and old != new, old
+        texts.append(text.replace(old, new, 1))
+    first, *answers = RULES.ask_all([(t, proof.theorems) for t in texts], again=True)
+    assert first.good, first.text
+    for name, answer in zip(changes, answers, strict=True):
+        assert answer.ran and not answer.good, name
+
 
 LOOKUP = FIVE[FIVE.index("-- For a code") : FIVE.index("theorem ")]
 

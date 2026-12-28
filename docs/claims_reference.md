@@ -23,8 +23,8 @@ def TwoRounds(p: ℝ, x: 𝔹, q: Rep3):
             q, a[t] = Wait(q)
     with nothing:                 # the checks once more, without noise
         q, d = Checks(q, a)       # d: what has changed from round to round
-    c = Lookup(d)                 # a table that knows each single error
-    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 15 * p**2)
+    c = Fewest(d)                 # the fewest errors with these changes
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 6 * p**2 - 4 * p**3 - 18 * p**4 + 24 * p**5 - 8 * p**6)
 ```
 
 The same as a text:
@@ -32,11 +32,19 @@ The same as a text:
 ```
   ≔ for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
     (q, d ← Checks(q, a)) ∥ nothing ;
-    c ← Lookup(d)
+    c ← Fewest(d)
 ```
 
-The event is about `q` at the end, after all runs. The derivation is the same as for one program, and by hand it is short: there are 6 places for an error, [`Lookup`](one_example.md) knows each
-single one, and two errors have the probability 15·p² at most. With results that are flipped, `joint ↦ wrong(p)`, there are 10 places, and 45·p².
+The event is about `q` at the end, after all runs. **By hand:** the changes d tell the decoder about each round alone. If one of the three qubits flips, it finds it. If two or three flip, it takes the
+others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this in just one of the two rounds, so ℙ = 2u(1 − u). **The derivation** counts the same sets of flips:
+
+| two rounds of three qubits, 0 ≤ p ≤ 1/2 | places | proved for `Fewest` |
+|---|---|---|
+| only qubits flip | 6 | ℙ = 6p²(1 − p)⁴ + 20p³(1 − p)³ + 6p⁴(1 − p)² = 2u(1 − u) |
+| results flip, too: `joint ↦ wrong(p)` | 10 | 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³ |
+
+In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises one of them, but not which one, so there are two ends.
+`Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
 
 For many rounds, the kernel goes back through one round and then uses the loop: [verified/prob/BicycleSix.lean](../verified/prob/BicycleSix.lean) has six rounds of [[72,12,6]] with flipped results.
 
@@ -47,7 +55,7 @@ For many rounds, the kernel goes back through one round and then uses the loop: 
 (Born's rule). Lean prints the theorem and the lines 1, 2, … from these definitions, and they are compared with what Python prints. The three lines about the parts, and the
 reasons on the right, are written by Python. That a machine has this noise is an assumption.
 
-**Complete.** For every finite list of independent errors, every value of p and every decoder that always answers, each true statement ℙ[E] ≤ q, ≥ q or = q has a
+**Complete.** For every finite list of independent errors, every value of p and every decoder that always ends, with an answer or with ⊥, each true statement ℙ[E] ≤ q, ≥ q or = q has a
 derivation with these rules (`Derives.complete`).
 
 **As a text.** What `print` shows can be read again. The parts are in the same text, or are given by their names:
