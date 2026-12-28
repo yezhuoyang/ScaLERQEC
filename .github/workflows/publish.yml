@@ -27,6 +27,7 @@ jobs:
     env:
       MPLBACKEND: Agg
     strategy:
+      fail-fast: false  # one part that fails does not stop the others, and only this one has to run again
       matrix:
         include:
           - part: tests
