@@ -3,6 +3,8 @@
 import itertools
 import math
 import random
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -340,6 +342,54 @@ def test_what_is_not_tried(monkeypatch):
     assert "It says nothing for this circuit, because 'g.edges < 9' is not true." in str(
         other.warnings
     )
+
+
+WITHOUT_NUMBA = """
+import sys
+sys.modules["numba"] = None
+import stim
+from scalerqec import Decoder, decoders
+model = stim.DetectorErrorModel("error(0.1) D0 D1 D2 L0\\nerror(0.1) D0 D1 D2")
+text = "decoder Theirs (g : Graph, s : Syndrome) ⊨ assume corrects T | 2·weight(T) < g.distance ≔ outside"
+built = Decoder(model, decoders.outside(text, "bposd"))
+print(built.review)
+print(built.specified.proof.status)
+"""
+
+
+def test_a_review_without_the_distance(monkeypatch):
+    """A number that nobody can find here is no error: the review says why it is missing, and the promise stays."""
+    run = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", WITHOUT_NUMBA],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        encoding="utf-8",
+    )
+    assert run.stderr == "" and HALF in run.stdout
+    assert (
+        "• g.distance is not known here: the distance of a graph with more than two detectors at an edge needs the "
+        'package numba: pip install "scalerqec[search]"\n'
+    ) in run.stdout
+
+    stopped = []
+    monkeypatch.setattr("scalerqec.hypergraph.needs_numba", lambda _: None)
+    monkeypatch.setattr(
+        Hypergraph,
+        "lightest_batch",
+        lambda *_, **__: stopped.append(1) or SimpleNamespace(finished=[False]),
+    )
+    model = stim.DetectorErrorModel("error(0.1) D0 D1 D2 L0\nerror(0.1) D0 D1 D2")
+    text = f"decoder Theirs (g : Graph, s : Syndrome) ⊨ assume {HALF} ≔ outside"
+    built = Decoder(model, decoders.outside(text, "bposd"))
+    for _ in range(2):
+        assert (
+            "• g.distance is not known here: the search for the distance of this graph takes too long"
+            in built.review
+        )
+    assert stopped == [1]  # it is not searched for again with each print
+    with pytest.raises(ValueError, match="takes too long"):
+        distance(Graph.whole(model))
 
 
 def test_the_distance_of_a_circuit():

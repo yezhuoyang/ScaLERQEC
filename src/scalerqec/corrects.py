@@ -131,11 +131,16 @@ def _searched(g: Graph) -> float:
 
 
 def far(promises: Sequence[Corrects], g: Graph) -> str:
-    """One line about the `distance` of a graph, if a promise is about it. Otherwise nothing."""
+    """One line about the `distance` of a graph, if a promise is about it. Otherwise nothing. If nobody can find the
+    distance here, the line says why.
+    """
     times = max((which.times for which in promises), default=0)
     if not times:
         return ""
-    weight = distance(g)
+    try:
+        weight = distance(g)
+    except ValueError as error:
+        return f"g.distance is not known here: {error}"
     if weight == math.inf:
         return "no set of edges flips an observable and no detector, so every number is below g.distance"
     heavy = max(w for _, _, w in g.edges)

@@ -535,15 +535,18 @@ class Decoder:
         whole = self.specified is not None and not self.specified.pairs
         return (Graph.whole if whole else Graph.of)(self._its_model())
 
-    @property
+    @cached_property
     def _far(self) -> str:
         """The distance of the graph, if a promise is about it."""
         if self.specified is None:
             return ""
         about = [p for p in self.specified.promises if p.errors and p not in self._untried]
         which = [Corrects(p, self.specified.graph_name) for p in about]
-        if isinstance(self._decoder, HeraldedProgram) and any(w.times for w in which):
-            return "every shot has weights of its own here, and so a g.distance of its own"
+        if any(w.times for w in which):
+            if self._apart:
+                return "each part of this decoder has a graph of its own, and so a g.distance of its own"
+            if isinstance(self._decoder, HeraldedProgram):
+                return "every shot has weights of its own here, and so a g.distance of its own"
         return far(which, self._graph) if which else ""
 
     @property
