@@ -8,7 +8,7 @@ import LerProof.Twins
 The faults of one noisy operation exclude each other.  A circuit with other noise, where the operation is replaced by
 several operations with one fault each, is easier to analyse.  If the noise of the operation is the noise of its replacement
 followed by some more noise, then each floor for the new circuit is a floor for the old one: a decoder could make the
-additional noise itself (`Circuit.floor_more`).
+additional noise itself.
 
 `More den ops den' ops'` says that the operations `ops` have the noise of `ops'` and something more.  For the errors on two
 qubits the kernel checks it with a table of 16 numbers, one for each product of Pauli matrices (`AsFlips.ok`).  Uniform

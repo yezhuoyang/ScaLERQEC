@@ -90,11 +90,6 @@ import LerProof.Rules
 import LerProof.SoundSymptoms
 import LerProof.LoadSymptoms
 -- cycles and forests in the graph
-import LerProof.Cycles
-import LerProof.Union
-import LerProof.Forest
-import LerProof.ForestState
-import LerProof.SoundCycles
 import LerProof.Sums
 -- walks through the graph, and the table of their shares
 import LerProof.Product
@@ -139,7 +134,6 @@ import LerProof.ToldWeights
 import LerProof.ToldSplit
 import LerProof.ToldCircuit
 import LerProof.SoundLaw
-import LerProof.Halves
 -- the statement as text
 import LerProof.Show
 import LerProof.Task
