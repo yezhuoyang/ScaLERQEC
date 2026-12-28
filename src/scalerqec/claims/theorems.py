@@ -183,20 +183,22 @@ class TheoremProof(Proved):
         """The same lines, for `view`."""
         head, status = str(self.of.tree), f"  {self.status}"
         decoder = {self.of.decoder.name: str(runs(self.of.decoder.tree))}
-        about = {**self.of.circuit.texts, self.of.noise.name: str(self.of.noise.definition), **decoder}  # fmt: skip
+        texts = {k: v for x in self.of.programs.values() for k, v in x.texts.items()}
+        about = {**texts, self.of.noise.name: str(self.of.noise.definition), **decoder}  # fmt: skip
         if self.gap:
             return Tree(head, (), known=status, about=about)
         found, lines = read_back(self.lean), list[Line]()
         for i, line in enumerate(found.lines, 1):
             by = f"by {line.rule}{LINES}{f', computed {KERNEL}' * line.computed}"
-            by = by if line.rule else KERNEL
+            by = by if line.rule else f"{KERNEL}{LINES}"
             by += f", the proof of {self.of.decoder.name}" * (line.rule == "H-decoder")
             *first, last = _folded(line.text)
             rows = (*map(Row, first), Row(last, by, line.why))
             lines.append(Line(str(i), rows, tuple(map(str, sorted({*line.uses})))))
         end = Row(found.assertion[3], f"by Born's rule{LINES}")
         lines.append(Line("∴", (end,), tuple(map(str, sorted({*found.ends})))))
-        letters = dict(line.split(" ≔ ", 1) for line in found.about)
+        cut = ((x, " ≔ " if " ≔ " in x else " ") for x in found.about)  # or "z ranges over …"
+        letters = dict(x.split(at, 1) for x, at in cut)
         parts = ", ".join(line.split()[0] for line in self.of.used)
         closed = {"used": (parts, "\n".join(self.of.used))}
         by = self._lines_by if self.missing else "lines: compared by Lean"
@@ -264,7 +266,7 @@ def _folded(text: str) -> list[str]:
     """A triple that is too long for one line, as three lines: before, the program, and after."""
     if wide(text) <= WIDE:
         return [text]
-    if text.startswith("{") and (found := re.fullmatch(r"(\{ .*? \}) ([^{]*) (\{ .* \})", text)):
+    if text.startswith("{") and (found := re.fullmatch(r"(\{ .*? \}) (.*) (\{ .* \})", text)):
         return [found[1], f"  {found[2]}", found[3]]
     front, _, rest = text.partition("; ")
     return [f"{front};", rest] if rest else [text]

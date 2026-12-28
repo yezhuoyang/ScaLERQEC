@@ -250,6 +250,8 @@ def test_a_derivation_goes_through_the_loop(front, places, many):
         "1 { q : Rep3, Z̄(q) = (−1)^x } for t ∈ {0..1} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a) with errors T { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) } by H-flow"
         in text
     )
+    row = "for t ∈ {0..1} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a) with errors T"
+    assert row in [x.strip() for x in str(proof.derived).splitlines()]  # the program has one row
     assert f"5 ℙ[E] ≤ {many}·p²" in text
     lean = proof.lean.text
     assert 'loop := some ("t", 2)' in lean and "noise := .nothing" in lean

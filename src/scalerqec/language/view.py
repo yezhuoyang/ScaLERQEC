@@ -30,6 +30,9 @@ _OPENS = (
 )
 """For a page: the ▸ of a line that can be opened turns, without a script."""
 
+SENTENCE = ("= ", "ranges over ")
+"""How the meaning of a letter begins if it goes on after the letter as a sentence."""
+
 
 @dataclass(frozen=True)
 class Tree:
@@ -38,7 +41,8 @@ class Tree:
     Attributes:
         head: The theorem with all its conditions. It is always shown, and so is what is `known`.
         lines: Its lines. Those that no other line uses are what is proved.
-        letters: What the letters in the lines mean, by letter. Those that an open line uses are shown.
+        letters: What the letters in the lines mean, by letter. Those that an open line uses are shown, as ``u ≔ 3·p²``, or, if the
+            meaning is a sentence about the letter (`SENTENCE`), as ``z ranges over all sets``.
         names: Names for texts in the lines, such as ``S[0](q)`` for ``ZZI(q)``.
         notes: What holds for all lines.
         closed: What else belongs to it: for each word what stands behind it on its row, and what it opens.
@@ -394,7 +398,11 @@ def wrapped(front: str, text: str, most: int = PAGE) -> Iterator[str]:
 
 def _meant(letters: Mapping[str, str]) -> str:
     """The rows that say what letters mean."""
-    return "\n".join(row for k, v in letters.items() for row in wrapped(f"  {k} ≔ ", v))
+    return "\n".join(
+        row
+        for k, v in letters.items()
+        for row in wrapped(f"  {k} {'≔ ' * (not v.startswith(SENTENCE))}", v)
+    )
 
 
 def _paged(text: str) -> str:

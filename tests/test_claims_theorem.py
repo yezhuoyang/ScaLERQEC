@@ -460,9 +460,10 @@ def test_the_page_of_the_rules_has_every_name():
         if rule.name != "H-weaken":  # it has two rows
             assert says[rule.name] == ", ".join(f"`{x}`" for x in rule.conclusion.split(" " * 6))
     likely = {n for n, r in hoare.TABLE.items() if "ℙ" in r.kinds}
-    for text in (THREE, FIVE):
-        used = {x.rule for x in read_back(theorem(text).proof.lean).lines}
-        assert used - {""} <= likely
+    large = (PAGE.parent.parent / "verified" / "prob").glob("Bicycle*.lean")
+    proofs = [theorem(text).proof.lean for text in (THREE, FIVE)]
+    for proof in (*proofs, *(x.read_text(encoding="utf-8") for x in large)):
+        assert {x.rule for x in read_back(proof).lines} - {""} <= likely
     assert {SAME.get(n, n) for n in PREMISES} <= likely | {"Born's rule"} <= {*says}
 
 
