@@ -193,6 +193,8 @@ class Derivation:
 
     def _search(self) -> None:
         e = self.of
+        if e.unlike:
+            raise NoRule(e.unlike)
         if not e.never:
             raise NoRule(
                 "the event also happens if the answer is just what the errors flip, and there is no rule for that"

@@ -359,7 +359,11 @@ class Theorem(Shown):
 
     @cached_property
     def cases(self) -> Cases | str:
-        """All cases, or why they are not looked at."""
+        """All cases, or why they are not looked at. The bits of the theorem, such as x, are 0."""
+        return self._cases_with(0)
+
+    def _cases_with(self, values: int) -> Cases | str:
+        """All cases for these bits of the theorem."""
         try:
             e = self.experiment
             places = e.errors
@@ -374,9 +378,10 @@ class Theorem(Shown):
         except NoRule as error:
             return str(error)
         found, number = [], Counter[int]()
+        gets, differ = e.differ(values)
         for choice, v in e.cases():
-            k, s, own = sum(map(bool, choice)), v % many, v >> len(e.asked)
-            happens = e.happens(own, answers[s])
+            k, s, own = sum(map(bool, choice)), v % many ^ gets, v >> len(e.asked)
+            happens = e.happens(own ^ differ, answers[s])
             number[k] += happens
             found.append((choice, k, s, own, answers[s], happens))
         parts = (self._chance(k, n) for k, n in number.items())
@@ -392,19 +397,27 @@ class Theorem(Shown):
 
     @cached_property
     def against(self) -> str:
-        """A value of the parameter at which the assertion is not true, by the exact sum over all cases. Otherwise ""."""
-        cases = self.cases
-        if isinstance(cases, str):
+        """Values of the bits and of the parameter for which the assertion is not true, by the exact sum over all cases. Otherwise ""."""
+        if isinstance(self.cases, str):
             return ""
-        name = self.experiment.parameter
-        for p in self._tried:
-            here = at(cases.rate, p)
-            for sign, of in self.tree.ends:
-                says = at(polynomial(of, name), p)
-                if {"=": here != says, "≤": here > says, "≥": here < says}[sign]:
-                    return f"for {name} = {p}, ℙ[ {self.tree.event} ] is {about(here)}, and not {sign * (sign != '=')} {about(says)}".replace(
-                        "not  ", "not "
-                    )
+        e, seen = self.experiment, set[tuple[int, int]]()
+        for values, is_there in enumerate(e.values_of_a_state()):
+            if not is_there or e.differ(values) in seen:
+                continue
+            seen.add(e.differ(values))
+            cases = self._cases_with(values)
+            assert isinstance(cases, Cases)
+            for p in self._tried:
+                here = at(cases.rate, p)
+                for sign, of in self.tree.ends:
+                    says = at(polynomial(of, e.parameter), p)
+                    if {"=": here != says, "≤": here > says, "≥": here < says}[sign]:
+                        every = [f"{b} = {values >> i & 1}" for i, b in enumerate(e.bits)]
+                        given = listed([*every * (e.depends or values > 0), f"{e.parameter} = {p}"])
+                        ends = f"{sign} {about(says)}".removeprefix("= ")
+                        return (
+                            f"for {given}, ℙ[ {self.tree.event} ] is {about(here)}, and not {ends}"
+                        )
         return ""
 
     @cached_property
@@ -443,8 +456,9 @@ class Theorem(Shown):
             return Text(f"There is no table: {cases}.", prose=True)
         e = self.experiment
         many, wide, p = len(e.asked), len(e.parts), e.parameter
+        here = f" for {listed(f'{b} = 0' for b in e.bits)}" * e.depends
         head = [
-            f"All {len(cases.rows)} cases, by running {self.decoder.name} on each. This is no proof.",
+            f"All {len(cases.rows)} cases{here}, by running {self.decoder.name} on each. This is no proof.",
             f"E ≔ {written(self.tree.whole, e.after)}",
             "",
         ]
