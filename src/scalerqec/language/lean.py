@@ -396,9 +396,9 @@ class Installation:
         ):
             with _Running(command, files[0].parent, env, said, errors) as running:
                 lean = running.start()
-                while lean.returncode is None:
-                    with suppress(subprocess.TimeoutExpired):
-                        lean.wait(timeout=_STEP)
+                # not `wait` with a time: on Windows, Ctrl-C does not end this before Python 3.12
+                while lean.poll() is None:
+                    sleep(_STEP / 10)
             said.seek(0)
             errors.seek(0)
             return subprocess.CompletedProcess(command, lean.returncode, said.read(), errors.read())
