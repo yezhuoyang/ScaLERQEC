@@ -63,6 +63,12 @@ import DecoderProof.Table
 import DecoderProof.Chances
 import DecoderProof.LikeliestText
 import DecoderProof.Likeliest
+-- elimination in the order of the weights: the heaviest edge of the correction is as light as possible
+import DecoderProof.Lowest
+import DecoderProof.BitRows
+import DecoderProof.Eliminate
+import DecoderProof.EliminationText
+import DecoderProof.Elimination
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors
