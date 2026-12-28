@@ -55,15 +55,17 @@ def test_shots_agree_with_the_sum_over_all_cases(text, values):
     assert high - low < 0.12 * high
 
 
-def test_it_shows_the_event_and_both_numbers():
+def test_it_shows_what_is_proved_and_then_the_cross_check():
+    """A measured rate has a line of its own, with its name: it is never one of the ends of a theorem."""
     found = logical_error_rate(theorem(THREE), p=0.1, x=1)
     assert isinstance(found, Measured)
     head, first, second = str(found).splitlines()
     assert head == f"{EVENT} for p = 0.1 and x = 1"
+    assert first == "  proved: 0.028 = 3·p² − 2·p³"
     assert re.fullmatch(
-        r"  measured  0\.0\d+, 95 % interval 0\.0\d+ to 0\.0\d+, [\d,]+ shots", first
+        r"  cross-check by measurement: 0\.0\d+, 95 % interval 0\.0\d+ to 0\.0\d+, [\d,]+ shots",
+        second,
     )
-    assert second == "  proved    0.028 = 3·p² − 2·p³"
     assert not WORDS.search(str(found))
 
 
@@ -78,13 +80,13 @@ def test_two_ends():
         ("≥", pytest.approx(0.0729), "10·p²·(1 − p)³"),
         ("≤", pytest.approx(0.1), "10·p²"),
     )
-    assert "  proved    from 0.0729 = 10·p²·(1 − p)³ to 0.1 = 10·p²" in str(found)
+    assert "  proved: from 0.0729 = 10·p²·(1 − p)³ to 0.1 = 10·p²" in str(found)
 
 
 def test_a_theorem_that_does_not_hold():
     found = logical_error_rate(theorem(changed(THREE, (RATE, "] = 3·p²"))), p=0.1, rel_err=0.005)
     text = str(found)
-    assert "  claimed   0.03 = 3·p²\n  ✗ REFUTED: for p = 1/100" in text
+    assert "  claimed: 0.03 = 3·p²\n  ✗ REFUTED: for p = 1/100" in text
     assert "warning: these two differ" in text
 
 

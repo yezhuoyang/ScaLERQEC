@@ -39,9 +39,9 @@ CHANCE = 1e-6
 
 @dataclass(eq=False)
 class Measured(Answer):
-    """How often the event of a theorem happens in shots, beside what the theorem says.
+    """How often the event of a theorem happens in shots: a cross-check, and no part of the proof.
 
-    `print` shows both. `ler`, `low` and `high` are the measured probability with its 95 % interval, `shots` is their number.
+    `print` shows what the theorem says, and then what was measured. `ler`, `low` and `high` are the measured probability with its 95 % interval, `shots` is their number.
 
     Attributes:
         event: The event with the values, as in ``ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] for p = 0.1 and x = 1``.
@@ -63,9 +63,9 @@ class Measured(Answer):
         proved = "proved" if self.status[:1] in "✓○" else "claimed"
         lines = [
             self.event,
-            f"  measured  {text(self.ler)}, 95 % interval {text(self.low)} to {text(self.high)}, {self.shots:,} shots",
-            f"  {proved:8}  {self._ends}",
+            f"  {proved}: {self._ends}",
             *(f"  {self.status}" for _ in range(proved == "claimed")),
+            f"  cross-check by measurement: {text(self.ler)}, 95 % interval {text(self.low)} to {text(self.high)}, {self.shots:,} shots",
             *(f"  warning: {w}" for w in self.warnings),
         ]
         return "\n".join(lines)
