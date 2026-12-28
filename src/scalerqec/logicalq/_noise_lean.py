@@ -31,6 +31,9 @@ from ._noise_syntax import (
 )
 from ._walk import is_ideal
 
+CONSTRUCTORS = {"flip_result": "wrong"}
+"""Channels with another name in Lean."""
+
 SIGNS = {"+": "add", "−": "sub", "·": "mul", "/": "div", "^": "pow"}
 RELATIONS = {"≤": "le", "≥": "ge", "=": "eq", "≠": "ne"}
 SETS = {"∈": "mem", "∉": "out"}
@@ -133,7 +136,7 @@ class Writer:
         """A channel, where it is, and its tag."""
         report = report_of(of)
         if isinstance(of, Channel) and not report:
-            made = f".{of.kind} {self.rate(of.rate)}"
+            made = f".{CONSTRUCTORS.get(of.kind, of.kind)} {self.rate(of.rate)}"
         else:
             of = report or of
             assert isinstance(of, Choice)

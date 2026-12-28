@@ -46,7 +46,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p/10) after ;
           reset   ↦ flip(2·p) after ;
-          measure ↦ wrong(5·p), depolarize(p) after ;
+          measure ↦ flip_result(5·p), depolarize(p) after ;
           idle    ↦ depolarize(p/10) ;
           wait    ↦ depolarize(2·p)""",
     "EM3": """
@@ -70,7 +70,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p) after ;
           reset   ↦ flip(p) after ;
-          measure ↦ wrong(p), depolarize(p) after ;
+          measure ↦ flip_result(p), depolarize(p) after ;
           idle    ↦ depolarize(p)""",
     "FourRates": """
         noise FourRates (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
@@ -88,7 +88,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(u) after ;
           gate₁   ↦ depolarize(u) after ;
           reset   ↦ flip(m) after ;
-          measure ↦ wrong(m), depolarize(m) after ;
+          measure ↦ flip_result(m), depolarize(m) after ;
           idle    ↦ depolarize(u)""",
     "WrongResults": """
         noise WrongResults (p η : ℝ)
@@ -97,7 +97,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p) after ;
           reset   ↦ flip(p) after ;
-          measure ↦ wrong(η·p) ;
+          measure ↦ flip_result(η·p) ;
           idle    ↦ depolarize(p)""",
     "OnlyGates": """
         noise OnlyGates (p : ℝ) ⊨ p ≤ 15/16, independent, local, each ≤ p, Pauli, ideal if p = 0,
@@ -124,17 +124,17 @@ TEXTS = {
             gate₂ = p, reset, measure = 2·p/3 ≔
           gate₂   ↦ depolarize₂(p) after ;
           reset   ↦ flip(2·p/3) after ;
-          measure ↦ wrong(2·p/3) ;
+          measure ↦ flip_result(2·p/3) ;
           idle(q) if q ∈ data ↦ depolarize(p) ;
           idle    ↦ nothing""",
     "PairMeasurements": """
         noise PairMeasurements (p : ℝ)
           ⊨ p ≤ 3/4, independent, local, each ≤ 2·p, Pauli, ideal if p = 0,
             joint, measure = 1 − (1 − p)², gate₁, reset = p, idle = p ≔
-          joint(a, b) ↦ wrong(p), depolarize₂(p) after ;
+          joint(a, b) ↦ flip_result(p), depolarize₂(p) after ;
           gate₁   ↦ depolarize(p) after ;
           reset   ↦ flip(p) after ;
-          measure ↦ wrong(p), depolarize(p) after ;
+          measure ↦ flip_result(p), depolarize(p) after ;
           idle    ↦ depolarize(p)""",
     "OneTenth": """
         noise OneTenth (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ 11/10·p, Pauli, ideal if p = 0,
@@ -142,7 +142,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p/10) after ;
           reset   ↦ depolarize(p/10) after ;
-          measure ↦ wrong(p), depolarize(p/10) after ;
+          measure ↦ flip_result(p), depolarize(p/10) after ;
           idle    ↦ depolarize(p/10)""",
     "Durations": """
         noise Durations (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0,
@@ -150,7 +150,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p/10) after ;
           reset   ↦ flip(2·p) after ;
-          measure ↦ flip(4·p) before, wrong(p) ;
+          measure ↦ flip(4·p) before, flip_result(p) ;
           idle during measure ↦ depolarize(3/4·(1 − exp(−600·p/300))) ;
           idle during reset   ↦ depolarize(3/4·(1 − exp(−500·p/300))) ;
           idle during gate₂   ↦ depolarize(3/4·(1 − exp(−40·p/300))) ;
@@ -193,14 +193,14 @@ TEXTS = {
             gate₂, measure = p, gate₁, reset = 0, at cat = p ≔
           at cat  ↦ depolarize(p) ;
           gate₂   ↦ depolarize₂(p) after ;
-          measure ↦ wrong(p) ;
+          measure ↦ flip_result(p) ;
           gate₁, reset ↦ nothing""",
     "Flags": """
         noise Flags (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 4·p/15, at ready_Z = 4·p/15, at ready_X = 4·p/15 ≔
           gate₂   ↦ depolarize₂(p) after ;
           reset   ↦ flip(4·p/15) after ;
-          measure ↦ wrong(4·p/15) ;
+          measure ↦ flip_result(4·p/15) ;
           at ready_Z ↦ {X : 4·p/15} ;
           at ready_X ↦ {Z : 4·p/15}""",
     "MagicStates": """
@@ -219,7 +219,7 @@ TEXTS = {
           ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
             at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
           at round ↦ {X : p} ;
-          measure, joint ↦ wrong(q) ;
+          measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
     "Erasures": """
         noise Erasures (p R : ℝ)
@@ -232,21 +232,21 @@ TEXTS = {
           ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
             at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
           at round ↦ {Z : p} ;
-          measure, joint ↦ wrong(q) ;
+          measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
     "BitAndPhaseFlips": """
         noise BitAndPhaseFlips (p q : ℝ)
           ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(2·p, q), Pauli, ideal if p = 0 ∧ q = 0,
             at round = 1 − (1 − p)², measure, joint = q, gate₁, gate₂, reset = 0 ≔
           at round ↦ {X : p}, {Z : p} ;
-          measure, joint ↦ wrong(q) ;
+          measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
     "Phenomenological": """
         noise Phenomenological (p q : ℝ)
           ⊨ p ≤ 3/4, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
             at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
           at round ↦ depolarize(p) ;
-          measure, joint ↦ wrong(q) ;
+          measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
 }
 

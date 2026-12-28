@@ -84,7 +84,7 @@ def Checks (q : Bicycle[?]) (a : 𝔹^({ROUNDS} × {CHECKS})) : (q : Bicycle[?],
   return q, d
 
 noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
-  at round ↦ {{X : p}} ; joint ↦ wrong(p)
+  at round ↦ {{X : p}} ; joint ↦ flip_result(p)
 
 {decoders.fewest(MOST // 2, 8)}
 

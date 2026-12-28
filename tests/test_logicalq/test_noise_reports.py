@@ -318,7 +318,7 @@ def test_a_wrong_bound_for_errors_without_a_report_has_an_example():
     assert found.found == ("unreported ≤ (1 − R)·p/2", Fraction(1, 2), Fraction(1, 4))
     assert ".unreported (.div (.mul " in model.proof.counterexample.lean
     # each qubit has a report of its own, and each can have another error
-    two = "noise A (p : ℝ) ⊨ p ≤ 1/2, unreported ≤ {} ≔ measure ↦ erase(p) after, wrong(p)"
+    two = "noise A (p : ℝ) ⊨ p ≤ 1/2, unreported ≤ {} ≔ measure ↦ erase(p) after, flip_result(p)"
     assert mistake(noise(two.format("p")).definition) is None
     assert mistake(noise(two.format("p·(1 − p)")).definition) is None
     assert "is 1/8" in mistake(noise(two.format("p·(1 − p)/2")).definition).text

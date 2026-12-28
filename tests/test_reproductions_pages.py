@@ -421,7 +421,7 @@ def test_the_source_of_a_script():
     text = _sources(sys.modules["s2312_04522"].paper.tests[0])
     program, noise = text.split("\n\n\n")
     assert program.startswith("def SurfaceRoundCZ (d : ℕ, q : Surface(d))")
-    assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ wrong(5·p)" in noise
+    assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ flip_result(5·p)" in noise
 
 
 def found(p, rel_err, seconds, workers, seed):

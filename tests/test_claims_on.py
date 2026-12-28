@@ -289,7 +289,7 @@ def test_the_message_for_many_qubits_is_short():
 
 def test_only_noise_at_round_has_places():
     """A rule for the measurements would stay on all of them, and the theorem would say something else."""
-    more = two().replace("joint ↦ nothing", "joint ↦ wrong(p)")
+    more = two().replace("joint ↦ nothing", "joint ↦ flip_result(p)")
     assert more != two()
     with pytest.raises(NoRule, match="has more than 'at round', and only this can be on some"):
         theorem(more).experiment.errors

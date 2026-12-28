@@ -1681,7 +1681,7 @@ a circuit on 72 qubits ⊨ noise = Flip (p : ℝ)
 
 noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli ≔
   at round ↦ {X : p} ;
-  joint ↦ wrong(p)
+  joint ↦ flip_result(p)
 -/
 
 def model : Model where
@@ -1701,7 +1701,7 @@ def model : Model where
   "local",
   "Pauli",
   "at round ↦ {X : p}",
-  "joint ↦ wrong(p)"]
+  "joint ↦ flip_result(p)"]
 
 /-- The sets and tables of qubits. -/
 def data : Data := ⟨[], []⟩

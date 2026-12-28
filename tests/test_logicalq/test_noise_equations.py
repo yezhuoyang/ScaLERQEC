@@ -263,7 +263,7 @@ def test_an_equation_does_not_say_which_error_happens():
 def test_places_with_marks_products_and_conditions():
     of = noise(
         "noise A (p : ℝ) (S : Set 𝒬) ⊨ p ≤ 1/2, gate₁ = p, joint(a, b) = p, at x = p ≔ "
-        "gate₁ ↦ depolarize(p) after ; joint ↦ wrong(p) ; SPP ↦ nothing ; at x ↦ depolarize(p) ; "
+        "gate₁ ↦ depolarize(p) after ; joint ↦ flip_result(p) ; SPP ↦ nothing ; at x ↦ depolarize(p) ; "
         "at x(a, b) ↦ nothing ; at y ↦ nothing ; idle during measure ↦ depolarize(p) ; "
         "gate₂(a, b) if a ∈ S ↦ depolarize₂(p) after"
     )

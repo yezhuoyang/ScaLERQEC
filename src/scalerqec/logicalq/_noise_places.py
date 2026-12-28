@@ -26,6 +26,7 @@ from ._noise_rules import (
 from ._noise_syntax import (
     BOUNDS,
     CLASSES,
+    RESULTS,
     Channel,
     Choice,
     Equal,
@@ -454,7 +455,7 @@ def _half(rule: Rule, name: str, half: str) -> tuple[Happens, ...]:
     """The channels of a rule that belong to an operation, or to this half of a measure-reset."""
     own = half and name in rule.where.names
     skipped = {"measure": "after", "reset": "before"}[half] if own else "none"
-    result = ("wrong", "uniform") if half == "reset" else ()
+    result = RESULTS if half == "reset" else ()
     return tuple(
         c
         for c in rule.channels

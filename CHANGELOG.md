@@ -33,6 +33,7 @@
 
 ### Changed
 
+- The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `decoder="matching"` and `decoder="matching on one basis"`, which have proved error rates, can be measured, too. `error_rate` refuses a name that it does not know.
 
 ## 1.5.0

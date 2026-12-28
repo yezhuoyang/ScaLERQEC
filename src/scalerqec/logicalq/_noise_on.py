@@ -156,16 +156,16 @@ class _Written(Rules):
     def _rate(
         self, of: Expression, rule: Rule, scope: Mapping[str, Any], most: Fraction = Fraction(1)
     ) -> Fraction:
-        """The number in ``wrong(…)`` or ``uniform(…)``."""
+        """The number in ``flip_result(…)`` or ``uniform(…)``."""
         kinds = [c.kind for c in rule.channels if isinstance(c, Channel)]
-        name = "uniform" if "uniform" in kinds else "wrong"  # no rule has both
+        name = "uniform" if "uniform" in kinds else "flip_result"  # no rule has both
         k = self._add(Source(name, (put(of, scope),), "", "", str(rule)))
         return (k + 1) * SMALL
 
     def _plan(
         self, name: str, halves: tuple[str, ...], rules: list[Rule], qubits: tuple[int, ...]
     ) -> Plan:
-        """Here ``uniform`` is written like ``wrong``, and not with one more qubit."""
+        """Here ``uniform`` is written like ``flip_result``, and not with one more qubit."""
         plan = super()._plan(name, halves, rules, qubits)
         if any(put.text.startswith(ERASE) for put in plan.between):
             raise CannotSay(f"an erasure between the measurement and the reset of {name}")

@@ -16,7 +16,7 @@ def wait : Program 3 where
   inputs := [{ name := "q", qubits := [0, 1, 2] }]
   outputs := [{ name := "q", qubits := [0, 1, 2] }, { name := "d", bits := [.sum 0b1, .sum 0b10] }]
 
-/-- `at round ↦ {X : p} ; joint ↦ nothing`, or `joint ↦ wrong(p)` -/
+/-- `at round ↦ {X : p} ; joint ↦ nothing`, or `joint ↦ flip_result(p)` -/
 def flip (wrong : Bool) : Model where
   name := "Flip"
   parameters := [(["p"], .number)]

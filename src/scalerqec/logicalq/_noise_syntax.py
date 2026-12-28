@@ -40,7 +40,11 @@ from ..language.source import LanguageError, Node, Place
 
 GATE1, GATE2, RESET, MEASURE, JOINT = CLASSES = ("gate₁", "gate₂", "reset", "measure", "joint")
 """The classes of operations. ``joint`` is a measurement of a product: MPP, MXX, MYY and MZZ."""
-CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform", "erase")
+CHANNELS = ("depolarize", "depolarize₂", "flip", "flip_result", "uniform", "erase")
+RESULTS = ("flip_result", "uniform")
+"""The channels that change what a measurement reports."""
+SPELLINGS = {"depolarize1": "depolarize", "depolarize2": "depolarize₂", "wrong": "flip_result"}
+"""Other words for channels that are read, too."""
 PROMISES = ("independent", "local", "Pauli")
 BOUNDS = ("each", "unreported", "total")
 """The promises with a largest number, such as ``each ≤ 5·p``."""
@@ -65,7 +69,7 @@ SIGNS = (
 """Words that stand between the parts of a noise model."""
 WORDS = (
     *SIGNS,
-    *(c for c in (*CHANNELS, *CLASSES) if c.isalpha()),
+    *(c for c in (*CHANNELS, *CLASSES) if c.isascii()),
     *("exp", "max", "min", "w"),
 )
 """Words that cannot be names in a noise model. ``w`` is the number of qubits of a place."""
@@ -176,7 +180,7 @@ class Equal(Node):
 
 @dataclass(frozen=True)
 class Channel(Node):
-    """``depolarize(p/10) after``, ``flip(p) before`` or ``wrong(p)``. An idle qubit has no before and after.
+    """``depolarize(p/10) after``, ``flip(p) before`` or ``flip_result(p)``. An idle qubit has no before and after.
 
     A channel can have a `tag`, as in ``depolarize[gates](p)``. Then the noise in the circuit has it, too.
     """
@@ -602,7 +606,7 @@ class NoiseReader(Expressions):
             kind = self.kind("word", f"a channel: {', '.join(CHANNELS)} or {{X : p, ...}}")
             if self.now.kind == "subscript":
                 kind += self.kind("subscript", "").translate(SUBSCRIPTS)
-            kind = {"depolarize1": "depolarize", "depolarize2": "depolarize₂"}.get(kind, kind)
+            kind = SPELLINGS.get(kind, kind)
             for word, why in LATER.items():
                 if kind not in CHANNELS and kind.lower().startswith(word):
                     raise LanguageError(why, place)

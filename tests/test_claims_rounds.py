@@ -169,7 +169,7 @@ def test_two_rounds_with_flipped_results():
     noisy = theorem(
         changed(
             (RATE, EVENT + " ≤ 12·p²"),
-            front=[("joint ↦ nothing", "joint ↦ wrong(p)")],
+            front=[("joint ↦ nothing", "joint ↦ flip_result(p)")],
         )
     )
     e = noisy.experiment
@@ -182,7 +182,7 @@ def test_two_rounds_with_flipped_results():
     assert not noisy.proof.refuted
 
 
-@pytest.mark.parametrize("joint", ["nothing", "wrong(p)"])
+@pytest.mark.parametrize("joint", ["nothing", "flip_result(p)"])
 def test_the_same_event_measured(joint):
     of = theorem(changed(front=[("joint ↦ nothing", f"joint ↦ {joint}")]))
     exact = float(ends.at(of.cases.rate, Fraction(1, 10)))
@@ -234,7 +234,7 @@ def with_a_table(many, *front):
     [
         ((), "6 times X on a qubit", 15),
         (
-            (("joint ↦ nothing", "joint ↦ wrong(p)"),),
+            (("joint ↦ nothing", "joint ↦ flip_result(p)"),),
             "6 times X on a qubit and 4 times a flipped result",
             45,
         ),
@@ -273,7 +273,7 @@ def test_the_names_are_in_the_order_of_lean():
 def test_lean_accepts_the_loop_and_refuses_changes(monkeypatch, tmp_path):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
     monkeypatch.setattr(Library, "shipped", lambda *_: None)
-    proof = with_a_table(45, ("joint ↦ nothing", "joint ↦ wrong(p)")).proof
+    proof = with_a_table(45, ("joint ↦ nothing", "joint ↦ flip_result(p)")).proof
     text = proof.lean.text
     changes = {
         "three rounds": ('some ("t", 2)', 'some ("t", 3)'),

@@ -38,11 +38,11 @@ MORE = """
     noise Root (p : ℝ) ⊨ p ≤ 1/4, each ≤ √(p), ideal if p = 0 ≔ measure ↦ flip(√(p)) before
 
     noise Two (p q : ℝ) ⊨ p ≤ 1/2, q ≤ 1/2, each ≤ p + q, ideal if p = 0 ∧ q = 0 ≔
-      measure ↦ flip(p) before, wrong(q)
+      measure ↦ flip(p) before, flip_result(q)
 
     noise Large (p q : ℝ) ⊨ max(p, q) ≤ 1/2, each ≤ max(p, q) ≔ measure ↦ flip(min(p, q)) before
 
-    noise Square (p : ℝ) ⊨ p ≤ 1/2, each ≤ p^2 + p ≔ measure ↦ flip(p^2) before, wrong(p)
+    noise Square (p : ℝ) ⊨ p ≤ 1/2, each ≤ p^2 + p ≔ measure ↦ flip(p^2) before, flip_result(p)
 """
 """Rates that are no sums: relaxation in the time t, roots, powers, and the larger of two numbers."""
 
@@ -111,18 +111,18 @@ def test_wrong_equations(folder):
 
 
 OTHER_WORDS = {
-    "one letter": """(m : 𝒬 → ℝ) ⊨ m ≤ 1/20, measure(b) = m(b) ≔ measure(a) ↦ wrong(m(a))""",
+    "one letter": """(m : 𝒬 → ℝ) ⊨ m ≤ 1/20, measure(b) = m(b) ≔ measure(a) ↦ flip_result(m(a))""",
     "letters in another order": """(g : 𝒬 × 𝒬 → ℝ) ⊨ g ≤ 1/50, gate₂(b, a) = g(b, a) ≔
         gate₂(a, b) ↦ depolarize₂(g(a, b)) after""",
     "two channels": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, gate₂(c, d) = 1 − (1 − h(d))·(1 − h(c)) ≔
         gate₂(a, b) ↦ {Z(a) : h(a)} after, {Z(b) : h(b)} after""",
     "all other joint": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, joint(x, y, z) = h(y), joint = 0 ≔
-        joint(a, b, c) ↦ wrong(h(b)) ; joint ↦ nothing""",
+        joint(a, b, c) ↦ flip_result(h(b)) ; joint ↦ nothing""",
     "six qubits": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, joint(q, r, s, t, u, v) = h(v) ≔
-        joint(a, b, c, d, e, f) ↦ wrong(h(f))""",
+        joint(a, b, c, d, e, f) ↦ flip_result(h(f))""",
     "a condition": """(S : Set (𝒬 × 𝒬)) (g : 𝒬 × 𝒬 → ℝ) ⊨ g ≤ 1/50, gate₂(c, d) = g(c, d) ≔
         gate₂(a, b) if (a, b) ∈ S ↦ {Z(a) : g(a, b)} after ; gate₂(x, y) ↦ depolarize₂(g(x, y)) after""",
-    "another sum": "(p q : ℝ) ⊨ p ≤ 1/2, q ≤ 1/2, measure = p + q − p·q ≔ measure ↦ flip(p) before, wrong(q)",
+    "another sum": "(p q : ℝ) ⊨ p ≤ 1/2, q ≤ 1/2, measure = p + q − p·q ≔ measure ↦ flip(p) before, flip_result(q)",
     "relaxation": """(t T1 T2 : ℝ) ⊨ t ≤ T1/10, t ≤ T2/10, T2 ≤ 2·T1, idle = 1 − exp(−t/T1)/2 − exp(−t/T2)/2 ≔
         let x ≔ (1 − exp(−t/T1))/4 ; idle ↦ {X : x, Y : x, Z : (1 − exp(−t/T2))/2}""",
 }
@@ -311,7 +311,7 @@ def test_short_forms(folder):
     texts["wrong"] = texts["wrong"].replace('"p   (=', '"2·p   (=')
     tables = """noise Tables (g : 𝒬 × 𝒬 → ℝ) (p : ℝ) ⊨ g ≤ 1/4, p ≤ 1/4 ≔
         gate₂(a, b) ↦ {X(a) : g(a, b)/2, Z(b) : g(a, b)/2, Y(a) : g(b, a)} after ;
-        gate₁ ↦ {X : p/3, Y : p/3, Z : p/3 + p^2/p} after ; measure ↦ wrong(p + p − p/2)"""
+        gate₁ ↦ {X : p/3, Y : p/3, Z : p/3 + p^2/p} after ; measure ↦ flip_result(p + p − p/2)"""
     model = noise(tables)
     texts["tables"] = model.proof.lean
     for form in "g(a, b) + g(b, a)   (= ", "2·p   (= p/3 + p/3 + ", "3/2·p   (= p + p − p/2)":

@@ -252,7 +252,7 @@ def test_an_exponent_below_0_has_a_message(most):
 def test_examples_have_tables_and_sets():
     model = noise(
         "noise A (h : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ h ≤ 1/50, each ≤ 1/50 ≔ "
-        "M(q) if q ∈ bad ↦ wrong(2·h(q)) ; M(q) ↦ wrong(h(q))"
+        "M(q) if q ∈ bad ↦ flip_result(2·h(q)) ; M(q) ↦ flip_result(h(q))"
     )
     assert model.proof.mistake.text == (
         "each ≤ 1/50 is wrong: for h = 1/50 everywhere and bad = all, something happens with "
@@ -266,7 +266,7 @@ def test_examples_have_tables_and_sets():
 def test_the_table_knows_which_rules_count_together():
     model = noise(
         "noise A (p : ℝ) (q : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ local ≔ "
-        "measure, joint ↦ wrong(q'), depolarize(p) after ; reset ↦ nothing ; gate₁(a) if a ∈ bad ↦ {X : p} after ; "
+        "measure, joint ↦ flip_result(q'), depolarize(p) after ; reset ↦ nothing ; gate₁(a) if a ∈ bad ↦ {X : p} after ; "
         "gate₁ ↦ {X : p/2, Y : p, I : p} after ; gate₂(a, b) ↦ {X(a) : p, others : q(a)} after ; "
         "idle during measure ↦ {Z : p} ; idle(a) if a ∈ bad ↦ {Z : q(a)} ; "
         "wait(b) if b ∉ bad ↦ {X : q(b)} ; at round(a) ↦ {Z : p}; at round(a, b) ↦ {Z(a)·Z(b) : p}".replace(
@@ -305,19 +305,19 @@ def test_rows_with_the_same_number_are_one():
 
 SHORT = {
     "{X : p/3, Y : p/3, Z : p/3 + q}": "p + q",
-    "wrong(q + q − q/2)": "3/2·q",
+    "flip_result(q + q − q/2)": "3/2·q",
     "flip(p^2/p) before": "p",
     "{X(a) : g(a, b)/2, Z(b) : g(a, b)/2, Y(a) : g(b, a)}": "g(a, b) + g(b, a)",
-    "wrong(1/10 + 1/10 + p − p)": "1/5",
-    "wrong(p + q + p − q − q/2)": "2·p − q/2",
+    "flip_result(1/10 + 1/10 + p − p)": "1/5",
+    "flip_result(p + q + p − q − q/2)": "2·p − q/2",
     "{X : x, Y : x}": "2·x",  # x has an exp in it
     "{X : z, Y : o}": "p",
     "{X : z/2, Y : z/2 + o/2}": "z + o/2",
     # these are no sums, or they are short
-    "wrong(1 − (1 − p)·(1 − q))": None,
+    "flip_result(1 − (1 − p)·(1 − q))": None,
     "wrong(√(p) + √(p))": None,
-    "wrong(p·q/q + p·q)": None,
-    "wrong(7/8·p)": None,
+    "flip_result(p·q/q + p·q)": None,
+    "flip_result(7/8·p)": None,
     "depolarize(p) after": None,
 }
 
@@ -635,7 +635,7 @@ def test_uniform_is_one_line_and_one_more_qubit():
 
 def test_noise_between_a_measurement_and_its_reset():
     model = noise(
-        "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ wrong(p), {Z : p} after ; reset ↦ flip(p) after"
+        "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ flip_result(p), {Z : p} after ; reset ↦ flip(p) after"
     )
     made = model.on(stim.Circuit("MRX 0 1\nMRX[ideal] 0"))
     assert made.program == ("MX(p) 0 1\nZ_ERROR(p) 0 1\nRX 0 1\nZ_ERROR(p) 0 1\nMRX[ideal] 0")
