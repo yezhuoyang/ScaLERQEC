@@ -69,7 +69,7 @@ def _fill(text: str, wide: int) -> str:
 
 def rows(table: Iterable[Iterable[object]], front: str = "  ") -> list[str]:
     """The lines of a table."""
-    texts = [[str(x) for x in line] for line in table]
+    texts = [[f"{x}" for x in line] for line in table]  # str(x) can have colors
     wide = [max(map(_wide, column)) for column in zip(*texts, strict=True)]
     return [front + "   ".join(map(_fill, line, wide)).rstrip() for line in texts]
 
@@ -327,7 +327,7 @@ class Theorem(Shown):
             (self.decoder.name, self.decoder.proof, what),
         )
         table = [
-            (name, "✗ not proved" if proof.missing else f"{str(proof.status.text)[0]} proved", x)
+            (name, "✗ not proved" if proof.missing else f"{proof.status.text[0]} proved", x)
             for name, proof, x in parts
         ]
         return rows(table)
