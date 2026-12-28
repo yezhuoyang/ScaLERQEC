@@ -31,6 +31,7 @@ from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace, moved
+from ..language.view import LINES, Line, Row, Tree
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -186,6 +187,27 @@ class TheoremProof(Proved):
         last = f"by Born's rule{_from(found.ends)}"
         lines.append(f"  ∴  {_fill(texts[-1][0], wide)}   {last}")
         return _Derived("\n".join(lines))
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The same lines, for `view`."""
+        head = f"{self.of.tree}\n  {self.status}"
+        if self.gap:
+            return Tree(head, ())
+        found, lines = read_back(self.lean), list[Line]()
+        for i, line in enumerate(found.lines, 1):
+            by = f"by {line.rule}{LINES}{', computed by the kernel' * line.computed}"
+            by += f", the proof of {self.of.decoder.name}" * (line.rule == "H-decoder")
+            *first, last = _folded(line.text)
+            rows = (*map(Row, first), Row(last, by, line.why))
+            lines.append(Line(str(i), rows, tuple(map(str, sorted({*line.uses})))))
+        end = Row(found.assertion[3], f"by Born's rule{LINES}")
+        lines.append(Line("∴", (end,), tuple(map(str, found.ends))))
+        letters = dict(line.split(" ≔ ", 1) for line in found.about)
+        parts = ", ".join(line.split()[0] for line in self.of.used)
+        return Tree(
+            f"{head}\n  lines: compared by Lean", tuple(lines), letters, closed={"used": parts}
+        )
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
         return _colors(text)

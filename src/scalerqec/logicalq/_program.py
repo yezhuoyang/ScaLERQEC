@@ -20,6 +20,7 @@ from ..language.python import Function, quietly
 from ..language.python_back import compare as there_and_back
 from ..language.shown import Text, listed, many, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
+from ..language.view import Tree
 from . import _algebra as algebra
 from . import _by_hand as by_hand
 from . import _proof as proof_
@@ -56,7 +57,7 @@ from ._repeat import Repeated
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
-from ._view import Part, Section, alone, cells, compare, latex, proved, tried, written
+from ._view import Part, Section, alone, cells, compare, latex, proved, tree, tried, written
 from .library import LIBRARY
 
 MEANS = """
@@ -705,6 +706,21 @@ class Proof(Proved):
             else:
                 good.append(name)
         return *found, *([Section("A derivation was found", tuple(good))] * bool(good))
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivation, for `view`."""
+        made = self.cases[0]
+        checks = {made.words(p): name for name, p in made.given}
+        found = tree([] if self.gap else self.sections, checks)
+        letters = {}
+        for text, name in found.names.items():
+            if text not in checks:
+                letters[re.sub(r"\(\w+\)$", "", name)] = text
+        if checks:
+            letters["S"] = f"the checks {', '.join(checks)}"
+        head = f"{self.of.spec}\n  {self.status}\n  {self._lines_by}"
+        return replace(found, head=head, letters=letters)
 
     @property
     def text(self) -> str:

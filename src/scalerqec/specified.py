@@ -24,10 +24,10 @@ from __future__ import annotations
 import re
 from abc import abstractmethod
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property, partial
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import numpy as np
 import stim
@@ -37,7 +37,11 @@ from .corrects import Corrects
 from .language.checked import WHERE, Checked, Unproved
 from .language.lean import Library
 from .language.shown import Shown, Text, listed, with_comment
+from .language.view import Tree
 from .promises import AFTER, FORMULAS, MOST_SETS, Promise, meant, specified
+
+if TYPE_CHECKING:
+    from .decoder_shown import Derivation
 
 FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
@@ -216,6 +220,11 @@ class Specified(Shown):
     def derived(self) -> Text:
         """A derivation with the rules of Hoare logic, line by line, or nothing."""
         return Text("")
+
+    @property
+    def derivations(self) -> list[Derivation]:
+        """The same, one by one."""
+        return []
 
     @property
     def logic(self) -> str:
@@ -523,6 +532,14 @@ class DecoderProof(AboutDecoders):
         if self.assumed and "ASSUMED" not in first:
             notes.append(f"⚠ ASSUMED: {listed(self.assumed)}")
         return Text(". ".join(["; ".join([first, *checked]), *notes]))
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivation, for `view`."""
+        if not (found := self.of.derivations):
+            return super().tree
+        head = f"{self.of._first}\n  {self.status}\n  {self._lines_by}"
+        return replace(found[0].tree, head=head)
 
     @property
     def text(self) -> str:

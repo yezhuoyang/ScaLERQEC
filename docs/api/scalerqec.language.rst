@@ -136,3 +136,11 @@ scalerqec.language.latex
 .. automodule:: scalerqec.language.latex
    :members:
    :show-inheritance:
+
+scalerqec.language.view
+-----------------------
+
+.. automodule:: scalerqec.language.view
+   :members:
+   :undoc-members:
+   :show-inheritance:

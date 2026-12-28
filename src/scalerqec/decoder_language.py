@@ -159,7 +159,7 @@ from .decoder_names import (
 from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
 from .decoder_python import Read, part
 from .decoder_python_text import in_python, part_in_python
-from .decoder_shown import certainty, derivation
+from .decoder_shown import Derivation, certainty, derivation
 from .decoder_words import (
     Errors,
     Graph,
@@ -1117,7 +1117,13 @@ class WrittenDecoder(Specified):
         text, see :mod:`scalerqec.decoder_shown`. There can be one for ``∃ C, …`` and one for ``∀ T, …``.
         Empty if there is none.
         """
-        found: list[Text] = []
+        found = self.derivations
+        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+
+    @property
+    def derivations(self) -> list[Derivation]:
+        """The same, one by one."""
+        found: list[Derivation] = []
         if self.derivation is not None:
             ghosts = [
                 s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
@@ -1129,7 +1135,7 @@ class WrittenDecoder(Specified):
             found.append(
                 certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
             )
-        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+        return found
 
     @property
     def logic(self) -> str:

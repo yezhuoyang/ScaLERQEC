@@ -30,7 +30,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
 from fractions import Fraction
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +38,7 @@ import stim
 
 from ..inputs import _read
 from ..language.lean import builds
+from ..language.view import LINES, Line, Row, Tree, View
 from . import _lean as lean
 from ._lean import Step
 from ._model import (
@@ -90,6 +91,8 @@ class End:
             bound. :attr:`RateBounds.about` says what its letters stand for.
         source: ``"record"`` if it comes with the package, or ``"checked now"``.
         seconds: How long Lean needed, if this is known.
+        day: The day of the record, or "" if it does not say it.
+        lean: The version of Lean in the record, or "".
     """
 
     value: Fraction
@@ -100,6 +103,8 @@ class End:
     steps: tuple[Step, ...]
     source: str
     seconds: float | None = None
+    day: str = ""
+    lean: str = ""
 
 
 @dataclass(frozen=True)
@@ -166,6 +171,36 @@ class RateBounds:
                 )
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivations of both ends, for `view`."""
+        heads, hows, lines = list[str](), list[str](), list[Line]()
+        for end in filter(None, (self.lower, self.upper)):
+            said, open_ = end.statement.replace(" ≔ ", "\n    ≔ "), list[str]()
+            day = f"Lean {end.lean or '?'}, {end.day or 'its day is not in the record'}"
+            how = f"○ proof recorded ({day}), not checked here"
+            how = how if end.source == "record" else "✓ proved, checked by Lean now"
+            heads += [f"  {said}"]
+            hows += [f"  {how}"]
+            for s in end.steps[1:]:
+                n = PREMISES[s.rule]
+                uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
+                kernel = ", computed by the kernel" * ("the kernel has checked" in s.because)
+                row = Row(s.formula, f"by {s.rule}{LINES}{kernel}", s.because)
+                lines.append(Line(str(len(lines) + 1), (row,), tuple(uses)))
+                open_.append(lines[-1].number)
+        both = len({*hows}) == 1 < len(hows)
+        heads += [hows[0].replace("proof ", "both proofs ")] if both else hows
+        heads += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
+        heads += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
+        heads += ["  lines: printed by Lean when the proof was checked. Letters: written by Python"]
+        flips = self.about["L(T)"].partition(". So c ≠ L(T)")[0]
+        return Tree("\n".join(heads), tuple(lines), {**self.about, "L(T)": flips})
+
+    def view(self, lines: int = 12) -> View:
+        """Both derivations in at most so many lines: those nearest to the ends."""
+        return View(self.tree, lines)
 
     def derivation(self) -> str:
         """The derivations of both ends as text. What Python says about the letters stands above them."""
@@ -278,11 +313,31 @@ def _rows(program: Program) -> tuple[Faults, ...]:
 # ------------------------------------------------------------------------------------- records
 
 
+PREMISES = {
+    "H-decoder": 0,
+    "H-sum": 0,
+    "H-twins": 0,
+    "H-weaken": 1,
+    "H-noise": 1,
+    "H-promise": 2,
+    "H-differ": 2,
+    "H-union": 2,
+    "H-minus": 2,
+    "H-both": 2,
+}
+"""How many lines before it a rule uses, in ``Derives.lean``. Lean writes these lines first, so they are the last ones that no other
+line has used."""
+
+
 @cache
 def _records() -> dict[str, Any]:
     if not RECORDS.exists():
         return {}
-    return json.loads(RECORDS.read_text(encoding="utf8")).get("circuits", {})
+    data = json.loads(RECORDS.read_text(encoding="utf8"))
+    for entry in data.get("circuits", {}).values():
+        for end in entry["ends"]:
+            end["lean"] = data.get("lean", "").lstrip("v")
+    return data.get("circuits", {})
 
 
 def _event(differs: str, sign: str) -> str:
@@ -416,6 +471,8 @@ def _recorded(
             steps=tuple(Step(*s) for s in r["steps"]),
             source="record",
             seconds=r.get("seconds"),
+            day=r.get("day", ""),
+            lean=r["lean"],
         )
         for r in found["ends"]
         if graph or r["decoders"] == EVERY
