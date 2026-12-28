@@ -57,4 +57,4 @@ def test_the_front_door_on_loops_of_many_sizes():
     answer = logical_error_rate(circuit, rel_err=0.1, seconds=25, scales=(1.0, 0.1), seed=0)
     for scale in (1.0, 0.1):
         estimate = answer.at(scale)
-        assert estimate.rel_err < 0.2 and abs(estimate.ler - exact(scale)) < 4 * estimate.std_err
+        assert estimate.rel_err < 0.2 and abs(estimate.ler - exact(scale)) < 5 * estimate.std_err

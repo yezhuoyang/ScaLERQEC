@@ -12,6 +12,7 @@ from scalerqec import NoiseModel, compare, diagnose, diagnosis, logical_error_ra
 from scalerqec.feedback import PathSum, dynamic
 from scalerqec.feedback import diagnosis as module
 from scalerqec.feedback.diagnosis import AT_THE_END, NOWHERE, ProgramDiagnosis
+from tests.fair import covers
 from tests.test_feedback.five import memory
 
 
@@ -393,7 +394,7 @@ def test_rare_failures():
     faults explain.
     """
     d = diagnose(memory(1), noise=NoiseModel(1e-5), seconds=12, seed=1)
-    assert d.sample.method == "splitting" and d.answer.ler == pytest.approx(3.989e-8, rel=0.1)
+    assert d.sample.method == "splitting" and covers(d.answer, 3.98909269723e-8)
     assert d.power == pytest.approx(2, abs=0.02) and d.sizes[2] > 0.97
     (asked,) = d.decisions
     # by the exact sum for this program, and for one that discards the shots with a yes

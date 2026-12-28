@@ -36,6 +36,7 @@ from scalerqec.decoder_language import (
     total,
     union_find,
 )
+from tests.fair import covers
 from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import surface, tried
 from verified.decoders import records
@@ -182,7 +183,7 @@ def test_a_function_is_a_decoder_for_all_methods(capsys):
     model = circuit.detector_error_model(decompose_errors=True)
     ours = greedy.compile(unproved=True)
     assert ours == tried(str(greedy.program)) and ours.source == greedy.source
-    assert 0.08 < logical_error_rate(circuit, decoder=ours, seed=1).ler < 0.13
+    assert covers(logical_error_rate(circuit, decoder=ours, seed=1), 0.1076)
     capsys.readouterr()
     rows = circuit.compile_detector_sampler(seed=2).sample(200)
     assert both(greedy, Graph.of(model), rows) == 200

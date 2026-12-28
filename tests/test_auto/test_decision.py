@@ -1829,7 +1829,7 @@ def test_a_burst_next_to_failures_of_many_faults(seed):
     answer = logical_error_rate(circuit, seconds=4, seed=seed)
     assert (
         time.process_time() - start < 6
-        and agrees(answer, exact() + 1e-9, 4)
+        and agrees(answer, exact() + 1e-9)
         and auto._error(answer) < 0.1
     )
 

@@ -273,7 +273,7 @@ def test_a_test_has_one_noise(test):
     assert test.answer is None and test.runs == 0
 
 
-def test_measured_again(test, memory):
+def test_measured_again(test, memory, clock):
     truth = test.measure(seconds=5).answer.ler
     test.claim(f"P[fail] <= {1.25 * truth} by measure")
     test.claim(f"P[fail] <= {truth} by measure")

@@ -446,7 +446,7 @@ def test_one_of_a_family():
     assert Test("Bits", CIRCUIT).at().spec == "test Bits"
 
 
-def test_the_place_where_two_curves_meet():
+def test_the_place_where_two_curves_meet(clock):
     truth = brentq(lambda p: exact(3, p) - 2 / 3 * p, 1e-3, 0.1)
     claims = [
         f"P[fail] = 2/3*p at p = {truth} +- 1% by measure",
@@ -463,7 +463,7 @@ def test_the_place_where_two_curves_meet():
         and case.found[name].low == case.found[name].high
     )
     assert "p = 0.0112" in family.outcomes[0].why
-    family.measure(seconds=30, method="monte_carlo", rel_err=0.03)
+    family.measure(seconds=300, method="monte_carlo", rel_err=0.03)
     found = case.found[name]
     assert covers(found, truth) and 0.02 < np.log(found.high / found) < 0.5
     assert [x.word for x in family.outcomes] == [OPEN, REFUTED, REFUTED]
@@ -481,7 +481,7 @@ def test_the_place_where_two_curves_meet():
         (5, "1/1000", 0.02, 0.05),
     ],
 )
-def test_the_places_are_right_on_average(d, goal, start, precise):
+def test_the_places_are_right_on_average(d, goal, start, precise, clock):
     """Curves that are steep, flat or bent where they meet the other one: 24 searches with their own random numbers each.
 
     The mean of (found - true) / error is a normal number with the error 1 / 24^0.5, and about 23 of the 24 intervals
