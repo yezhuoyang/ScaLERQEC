@@ -29,7 +29,7 @@ FILES = (
 DECODERS = tuple(
     f"DecoderProof/{f}"
     for f in (
-        *("Settled", "Meant", "LoadQuick", "TablesQuick", "UnionFind", "Corrected"),
+        *("Settled", "Meant", "LoadQuick", "TablesQuick", "LaidQuick", "UnionFind", "Corrected"),
         *("Fewest", "OneTurn", "Likeliest"),
     )
 )
