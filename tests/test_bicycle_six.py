@@ -72,8 +72,8 @@ def test_both_ends_are_the_numbers_of_the_theorems(six):
         return found
 
     low, high = six.BOTH.split(" ≤ ℙ[ E ] ≤ ")
-    for name, end, text in (("Lower", "lower", low), ("Upper", "upper", high)):
-        lean = (FOLDER / f"BicycleSix/{name}.lean").read_text(encoding="utf-8")
+    lean = (FOLDER / "BicycleSix/Numbers.lean").read_text(encoding="utf-8")
+    for end, text in (("lower", low), ("upper", high)):
         line = next(x for x in lean.splitlines() if x.startswith(f"noncomputable def {end} "))
         assert terms(line.split(":= ")[1]) == terms(text)
     assert terms(low)[3] == terms(high)[3] == 4464

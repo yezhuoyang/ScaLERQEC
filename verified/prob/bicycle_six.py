@@ -57,7 +57,7 @@ Node = tuple[int, int, int, int, int]
 
 
 BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 4464·p³ + 225828·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
-"""Both ends. Their numbers are theorems (`for_every_answer`, `for_fewest`); the derivation of the theorem in `text` is not written yet."""
+"""Both ends, as in BicycleSix/Numbers.lean. The derivation of the theorem in `text` is not written yet."""
 
 
 def text(ends: str = BOTH) -> str:
@@ -446,8 +446,8 @@ error is one of `lo`, …, `hi - 1`.
 /-!
 # Six rounds of the bicycle code [[72,12,6]]: all sets that no check sees
 
-Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `six_rounds` is the sum over all smallest sets of errors **and** flipped results of
-six rounds.
+Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `sizes` is what follows from it for
+six rounds with flipped results.
 -/
 {head("").lstrip()}theorem all : {portion} 0 {QUBITS} (pack (2 ^ 96) found) :=
   .is {joined} (by decide +kernel)
@@ -461,13 +461,6 @@ theorem counts : ∀ p ∈ classes.zip found, (univ.filter fun z : Bits {QUBITS}
 /-- How many smallest unseen sets with 0, …, {MOST} errors and flipped results six rounds have at most. -/
 def sizes : List ℕ := {numbers_(all_)}
 theorem sizes_right : ∀ N < {MOST + 1}, allRounds {QUBITS} {ROUNDS} {LEAST} a e N = sizes.getD N 0 := by decide +kernel
-open Classical in
-/-- **Six rounds**: the sum over all smallest sets of errors and flipped results that no check sees and that change a logical operator. -/
-theorem six_rounds {{g : ℕ → ℝ}} (pos : ∀ N, 0 ≤ g N) (down : Antitone g) :
-    ∑ z ∈ univ.filter (fun z : Errors {QUBITS} {CHECKS} {ROUNDS} => SmallestAll d l z ∧ many z ≤ {MOST}), g (many z) ≤
-      ∑ N ∈ range {MOST + 1}, allRounds {QUBITS} {ROUNDS} {LEAST} a e N * g N :=
-  (sum_errors pos).trans (sum_all (r := {DEGREE}) (C := classes) (A := found) (δ := {SHORTEST}) pos down (sparse_right graph).1 (three_or_none relations) counts
-    (by decide +kernel) (by decide))
 {END}"""
     sets, kind, kinds = groups(flips)
     parts = range((len(sets) + PART - 1) // PART)

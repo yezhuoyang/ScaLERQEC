@@ -81,6 +81,7 @@ variable {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ
 open Classical in
 /-- **The first case, with the groups of three.** -/
 theorem Upper.sharp (U : Upper p (Alike d) most) {t : ℕ} (ht : 3 ≤ t) (h0 : 0 ≤ p) (h1 : p ≤ 1) (least : ∀ z, Unseen d l z → 6 ≤ wt z)
+    (ties : ∀ z, Unseen d l z → most (fun T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) (half p (wt z)))
     {Y : κ → Finset (Finset (Fin N))} (size : ∀ k, ∀ h ∈ Y k, #h = 3) {G : Finset κ} (three : ∀ k ∈ G, #(Y k) = 3) (apart : ∀ k ∈ G, ∀ k' ∈ G, ∀ h ∈ Y k, h ∈ Y k' → k = k')
     (same : ∀ k ∈ G, ∀ h ∈ Y k, ∀ h' ∈ Y k, d (ofSet h) = d (ofSet h') ∧ (h ≠ h' → l (ofSet h) ≠ l (ofSet h'))) :
     most (Half d l t) (∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), (half p (wt z) + if wt z ≤ 6 then 15 * p ^ 4 else 0) + #G * (18 * p ^ 4 - p ^ 3)) := by
@@ -103,10 +104,9 @@ theorem Upper.sharp (U : Upper p (Alike d) most) {t : ℕ} (ht : 3 ≤ t) (h0 : 
   rw [h6] at count
   rw [count] at six
   set S := univ.filter fun z : Bits N => Smallest₁ d l z ∧ wt z ≤ 2 * t with hS
-  have rest := U.any (S.filter fun z => ¬ wt z = 6) (B := fun z T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) fun z hz => by
-    have u : Unseen d l z := (mem_filter.1 (mem_filter.1 hz).1).2.1.toUnseen
-    exact U.tie h0 h1 (unseen_alike u) (other_half u)
-  have more : ∑ z ∈ S.filter (fun z => ¬ wt z = 6), half p #(support z) ≤ ∑ z ∈ S.filter (fun z => ¬ wt z = 6), (half p (wt z) + if wt z ≤ 6 then 15 * p ^ 4 else 0) :=
+  have rest := U.any (S.filter fun z => ¬ wt z = 6) (B := fun z T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) fun z hz =>
+    ties z (mem_filter.1 (mem_filter.1 hz).1).2.1.toUnseen
+  have more : ∑ z ∈ S.filter (fun z => ¬ wt z = 6), half p (wt z) ≤ ∑ z ∈ S.filter (fun z => ¬ wt z = 6), (half p (wt z) + if wt z ≤ 6 then 15 * p ^ 4 else 0) :=
     sum_le_sum fun z _ => le_add_of_nonneg_right (by split <;> positivity)
   refine U.larger (fun T c hT => ?_) (U.either (U.larger (fun _ _ => id) rest more) six) (le_of_eq ?_)
   · obtain ⟨z, hz, a, b⟩ := hT

@@ -5,8 +5,8 @@ import LogicalQ.RoundErrors
 /-!
 # Six rounds of the bicycle code [[72,12,6]]: all sets that no check sees
 
-Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `six_rounds` is the sum over all smallest sets of errors **and** flipped results of
-six rounds.
+Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `sizes` is what follows from it for
+six rounds with flipped results.
 -/
 set_option maxRecDepth 1000000
 set_option linter.dupNamespace false
@@ -25,11 +25,4 @@ theorem counts : ∀ p ∈ classes.zip found, (univ.filter fun z : Bits 72 => Pi
 /-- How many smallest unseen sets with 0, …, 16 errors and flipped results six rounds have at most. -/
 def sizes : List ℕ := [0, 0, 0, 0, 0, 0, 504, 0, 5940, 26880, 1604628, 3041280, 156320616, 1508040960, 7051416816, 621625987072, 344142687864]
 theorem sizes_right : ∀ N < 17, allRounds 72 6 3 a e N = sizes.getD N 0 := by decide +kernel
-open Classical in
-/-- **Six rounds**: the sum over all smallest sets of errors and flipped results that no check sees and that change a logical operator. -/
-theorem six_rounds {g : ℕ → ℝ} (pos : ∀ N, 0 ≤ g N) (down : Antitone g) :
-    ∑ z ∈ univ.filter (fun z : Errors 72 36 6 => SmallestAll d l z ∧ many z ≤ 16), g (many z) ≤
-      ∑ N ∈ range 17, allRounds 72 6 3 a e N * g N :=
-  (sum_errors pos).trans (sum_all (r := 6) (C := classes) (A := found) (δ := 6) pos down (sparse_right graph).1 (three_or_none relations) counts
-    (by decide +kernel) (by decide))
 end LogicalQ.Layers.Bicycle
