@@ -108,9 +108,10 @@ class RateBounds:
             the circuit and the graph, and not these words.
         assumed: What the theorems do not prove.
         tested: What was compared, and is not proved.
-        measured: The rate of PyMatching from samples, as value, lower and upper end of the 95 %
-            interval, or None. It is only a cross-check, and nothing in a proof depends on it. If an
-            end contradicts it, there is an error.
+        measured: The rate of PyMatching by another method, as value, lower and upper end of the 95 %
+            interval, or None. For few detectors every pattern of them is decoded, and then the three
+            are equal. It is a cross-check and no premise of a theorem. If an end contradicts it,
+            there is an error.
         rows: The noise of the circuit in the theorems: for each noisy operation its faults, of which
             at most one occurs, with their detectors, observables and probabilities. Faults that flip
             nothing are left out.
@@ -382,7 +383,8 @@ def _compare(ends: Iterable[tuple[str, Fraction]], measured: Measured | None) ->
         )
     if measured:
         rate, low, high = measured
-        interval = f"the measured rate {rate:.3e} with the 95 % interval [{low:.3e}, {high:.3e}]"
+        how = f"with the 95 % interval [{low:.3e}, {high:.3e}]"
+        interval = f"the measured rate {rate:.3e} {how if low < high else 'over all patterns'}"
         if lower is not None and lower > high:
             said.append(f"the lower end {digits(lower, '≥')} is above {interval}")
         if upper is not None and upper < low:
@@ -521,6 +523,7 @@ def error_rate(
 
     upper, lower, claim, why = answer()
     if check and claim == "open" and many == 1:
+        lean.require()  # before the searches
         folder = (
             Path(directory)
             if directory

@@ -10,9 +10,16 @@ import pytest
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
-from scalerqec.certify import chain, floor, lean, matching_graph
-from scalerqec.certify.model import TooStrong, Unsupported, error_model, read_circuit
+from scalerqec.certify import lean
+from scalerqec.certify.model import (
+    TooStrong,
+    Unsupported,
+    denominator,
+    error_model,
+    read_circuit,
+)
 from scalerqec.certify.rates import one_observable
+from scalerqec.certify.strip import Strip, edge_prices
 from scalerqec.certify.walks import best_walks, find_walks, proof, prove_walks, write_walks
 from scalerqec.certify.walks.flips import independent
 from scalerqec.certify.walks.grid import Grid, levels, places_of, spots
@@ -21,6 +28,8 @@ from scalerqec.certify.walks.numbers import lane
 from scalerqec.certify.walks.parts import shifted
 from scalerqec.certify.walks.reach import MISSING, SIDEWAYS, SPARE, UP
 from scalerqec.logical import Program
+
+from .circuits import best_decoder, strip_of
 
 
 def surface(distance: int, rounds: int, p: float = 1e-3, basis: str = "z") -> stim.Circuit:
@@ -36,11 +45,6 @@ def surface(distance: int, rounds: int, p: float = 1e-3, basis: str = "z") -> st
     )
 
 
-def strip_of(circuit: stim.Circuit) -> chain.Strip:
-    """The part of the matching graph that the observable crosses."""
-    return chain.find_strip(matching_graph(error_model(circuit)[0]))
-
-
 @pytest.mark.parametrize(
     ("rounds", "p", "basis", "least"),
     [(1, 1e-3, "z", 0.8), (2, 1e-3, "z", 0.8), (2, 1e-3, "x", 0.8), (2, 1e-4, "z", 0.8)],
@@ -49,7 +53,7 @@ def test_below_the_best_decoder(rounds, p, basis, least):
     """No decoder of the strip is better than the bound, and the bound is close to the best one."""
     circuit = surface(3, rounds, p, basis)
     walks = find_walks(circuit)
-    best = floor.best_decoder(circuit, keep=walks.keep)
+    best = best_decoder(circuit, walks.keep)
     assert least * best < walks.bound <= walks.exact <= best
 
 
@@ -57,9 +61,8 @@ def test_every_decoder():
     """The second bound holds for decoders that read all detectors, and the first one does not."""
     circuit = surface(3, 2, basis="x")
     strip, every = find_walks(circuit), find_walks(circuit, every=True)
-    best = floor.best_decoder(circuit)
+    best = best_decoder(circuit)
     assert 0.5 * best < every.bound < best < strip.bound
-    assert (strip.theorem, every.theorem) == ("walks_strip_bound", "walks_every_bound")
     assert every.readers == "every decoder" != strip.readers
     assert every.keep == list(range(circuit.num_detectors)) != strip.keep
 
@@ -72,7 +75,7 @@ def test_circuits_and_noise_of_the_package(basis, every):
     clean = codes.surface_code(3).memory(2, basis=basis, common_readout=True)
     circuit = SI1000NoiseModel(1e-3).apply(clean)
     walks = find_walks(circuit, every=every)
-    best = floor.best_decoder(circuit, keep=walks.keep)
+    best = best_decoder(circuit, walks.keep)
     assert (0.4 if every else 0.6) * best < walks.bound <= best
 
 
@@ -85,10 +88,10 @@ def test_flips_that_other_detectors_see(noise):
         clean = codes.surface_code(3).memory(2, common_readout=True)
         circuit = SI1000NoiseModel(1e-3).apply(clean)
     alone, shared = (find_walks(circuit, every=True, shared=yes) for yes in (False, True))
-    best = floor.best_decoder(circuit)
+    best = best_decoder(circuit)
     assert 1.2 * alone.bound < shared.bound < best
     assert shared.bound > (0.55 if noise == "strong" else 0.75) * best
-    assert shared.theorem == alone.theorem and shared.readers == "every decoder"
+    assert shared.readers == alone.readers == "every decoder"
     with pytest.raises(ValueError, match="every decoder"):
         find_walks(circuit, shared=True)
 
@@ -217,7 +220,7 @@ def test_a_part_of_the_noise():
     if it is strong."""
     circuit = surface(3, 2, 1.2e-2)
     walks = best_walks(circuit)
-    exact = floor.best_decoder(circuit, keep=walks.keep)
+    exact = best_decoder(circuit, walks.keep)
     assert 0 < 1.3 * find_walks(circuit).bound < walks.bound
     assert 0.2 * exact < walks.bound < exact
     assert find_walks(circuit, most=4e-3).bound <= walks.bound
@@ -270,11 +273,11 @@ def test_a_part_with_the_form_of_a_surface_code(rounds):
     # while the blocks are joined for three rounds, a place has no way to the far side
     last = {x for x, level in enumerate(levels(part)) if level == levels(part)[part.far] - 1}
     assert (rounds == 2) == (last == {a for a, b, _ in part.links if b == part.far})
-    best = floor.best_decoder(only(stim.Circuit(walks.flips.text), part.detectors))
+    best = best_decoder(only(stim.Circuit(walks.flips.text), part.detectors))
     assert 0.7 * best < walks.bound <= best
 
 
-def best_of_parts(circuit: stim.Circuit, part: chain.Strip) -> list[float]:
+def best_of_parts(circuit: stim.Circuit, part: Strip) -> list[float]:
     """The exact rate of the best decoder for the noise in each component of the part."""
     root = {d: d for d in part.detectors}
 
@@ -444,7 +447,7 @@ def test_what_all_rivals_cost(noise):
 def test_flips_and_the_rest_are_the_noise(every):
     """For each kind of operation, the flips and one more product have the law of its faults."""
     circuit = surface(3, 3)
-    den = floor.denominator(circuit)
+    den = denominator(circuit)
     found = independent(circuit, strip_of(circuit), every=every)
     assert len(found.hints) == sum(
         len(ins.targets_copy()) // (2 if ins.name == "DEPOLARIZE2" else 1)
@@ -466,7 +469,7 @@ def test_prices_are_below_the_marks():
     """The price of an edge is S (1 - S), and S is almost the sum over the faults of the circuit."""
     circuit = surface(3, 3)
     strip = strip_of(circuit)
-    sums = chain.edge_prices(strip, floor.read_circuit(circuit))
+    sums = edge_prices(strip, read_circuit(circuit))
     for s, q in zip(sums, independent(circuit, strip).price, strict=True):
         assert 0.99 * s < q < s
 
@@ -513,17 +516,25 @@ def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
     assert not (tmp_path / "WalksTeams0.done").exists()
 
 
+def stated(folder, walks) -> bool:
+    """The end is about the circuit with its noise, and about each function of what the decoder gets."""
+    only = "" if walks.every else f".only {sum(1 << d for d in walks.keep)}"
+    x, y = walks.bound.as_integer_ratio()
+    text = (folder / "WalksProof.lean").read_text(encoding="utf8")
+    return (
+        f"abbrev noisy : Experiment := (run.circuit.withNoise proper){only}\n" in text
+        and f"theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :="
+        in text
+    )
+
+
 def test_lean_accepts_and_refuses(tmp_path, library):
     """The theorem has the bound of the search. A larger bound or another circuit is refused."""
     circuit = surface(3, 1)
     walks = find_walks(circuit)
     good = tmp_path / "good"
-    assert prove_walks(good, circuit, walks, memory=4000) == walks.bound
-    proof = (good / "WalksProof.lean").read_text(encoding="utf8")
-    assert (
-        f"theorem walks_strip_bound (D : Nat → Nat) (reads : ∀ s, D s = D (s &&& {sum(1 << d for d in walks.keep)}))"
-        in proof
-    )
+    assert prove_walks(good, circuit, walks, memory=4000).value == walks.bound
+    assert stated(good, walks)
     x = walks.bound.numerator
     rivals = walks.limits.reach.last[walks.table.route.grid.far]
     for name, old, new in (
@@ -545,10 +556,8 @@ def test_lean_accepts_and_refuses_a_shifted_observable(tmp_path, library):
     """The theorem is about the outcome of a surgery, and the shift is only a step of its proof."""
     circuit = after_surgery(3, outcome=True)
     walks = find_walks(circuit)
-    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000) == walks.bound
-    proof = (tmp_path / "good" / "WalksProof.lean").read_text(encoding="utf8")
-    claim = proof[proof.index("theorem walks_strip_bound") :].split(" :=")[0]
-    assert claim.endswith(" ≤ run.circuit.ler D")
+    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000).value == walks.bound
+    assert walks.shift and stated(tmp_path / "good", walks)
     walks.shift.pop()
     with pytest.raises(lean.LeanError, match="WalksChecks"):
         prove_walks(tmp_path / "bad", circuit, walks, memory=4000)
@@ -562,7 +571,7 @@ def test_lean_accepts_the_checks_of_a_door_in_parts(tmp_path, library, monkeypat
     )
     circuit = surface(3, 1)
     walks = find_walks(circuit)
-    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
+    assert prove_walks(tmp_path, circuit, walks, memory=4000).value == walks.bound
     text = (tmp_path / "WalksProof.lean").read_text(encoding="utf8")
     assert "h.join (Part.one (Balance.partOk_of doors_" in text
     assert re.search(r"rivals_of rivals_(\d+)_0 \(\(Account.Slices.one rivals_\1_1\).join", text)
@@ -573,9 +582,8 @@ def test_lean_accepts_the_bound_for_every_decoder(tmp_path, library, monkeypatch
     what has been accepted, but all of it if the certificate is another one."""
     circuit = surface(3, 2)
     walks = find_walks(circuit, every=True)
-    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
-    proof = (tmp_path / "WalksProof.lean").read_text(encoding="utf8")
-    assert "theorem walks_every_bound (D : Nat → Nat) :\n" in proof
+    assert prove_walks(tmp_path, circuit, walks, memory=4000).value == walks.bound
+    assert stated(tmp_path, walks)
     checked: list[str] = []
     compile_file = lean.compile_file
 
@@ -584,10 +592,10 @@ def test_lean_accepts_the_bound_for_every_decoder(tmp_path, library, monkeypatch
         return compile_file(folder, module, **options)
 
     monkeypatch.setattr(lean, "compile_file", record)
-    assert prove_walks(tmp_path, circuit, walks, memory=4000) == walks.bound
+    assert prove_walks(tmp_path, circuit, walks, memory=4000).value == walks.bound
     assert checked == ["WalksProof"]
     other = find_walks(circuit, every=True, loss=1e-4)
-    assert prove_walks(tmp_path, circuit, other, memory=4000) == other.bound < walks.bound
+    assert prove_walks(tmp_path, circuit, other, memory=4000).value == other.bound < walks.bound
     assert checked[1] == "WalksRows0" and checked[-1] == "WalksProof" and len(checked) > 6
 
 
@@ -596,9 +604,8 @@ def test_lean_accepts_and_refuses_shares(tmp_path, library):
     than there is."""
     circuit = surface(3, 2)
     walks = find_walks(circuit, every=True, shared=True, cut=0.01)
-    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000) == walks.bound
-    proof = (tmp_path / "good" / "WalksProof.lean").read_text(encoding="utf8")
-    assert "theorem walks_every_bound (D : Nat → Nat) :\n" in proof
+    assert prove_walks(tmp_path / "good", circuit, walks, memory=4000).value == walks.bound
+    assert stated(tmp_path / "good", walks)
     route = walks.table.route
     unit, x = route.grid.unit, walks.bound.numerator
     likely = max(range(len(route.marks)), key=lambda m: route.marks[m].rate)
