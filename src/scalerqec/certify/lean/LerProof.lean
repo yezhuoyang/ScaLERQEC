@@ -156,6 +156,7 @@ import LerProof.Ends
 import LerProof.ShowDerivation
 -- every distance: one bound for a graph, and for the circuits of the surface code
 import LerProof.EveryDistance
+import LerProof.EveryErrors
 import LerProof.EveryMatching
 import LerProof.EveryTwins
 import LerProof.EveryLower

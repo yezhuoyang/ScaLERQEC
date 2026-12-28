@@ -1,5 +1,4 @@
 import LerProof.EveryTwins
-import LerProof.EverySteps
 /-!
 # The repetition code: a lower end for every decoder, for every distance
 
@@ -133,14 +132,14 @@ theorem mem_chains {d r k : Nat} {x : Chain} (h : x ∈ chains d r k) : In d r k
     · cases h
 
 theorem chains_nodup (d r k : Nat) : (chains d r k).Nodup := by
-  refine Memory.nodup_flatMap List.nodup_range (fun t _ => Memory.nodup_flatMap (words_nodup d k) (fun w _ => ?_) fun w _ w' _ x hx hx' => ?_)
+  refine nodup_flatMap List.nodup_range (fun t _ => nodup_flatMap (words_nodup d k) (fun w _ => ?_) fun w _ w' _ x hx hx' => ?_)
     fun t _ t' _ x hx hx' => ?_
   · refine List.nodup_cons.2 ⟨fun h => ?_, ?_⟩
     · split at h
       · simp at h
       · cases h
     · split
-      · refine Memory.nodup_flatMap (List.nodup_range.filter _) (fun i _ => by simp) fun i _ i' _ x hx hx' => ?_
+      · refine nodup_flatMap (List.nodup_range.filter _) (fun i _ => by simp) fun i _ i' _ x hx hx' => ?_
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hx'
         rcases hx with rfl | rfl <;> rcases hx' with h | h <;> cases h <;> rfl
       · exact .nil
@@ -407,7 +406,7 @@ theorem bd_halves {d r k e : Nat} (he : d = e + 1) {x : Chain} (hx : In d r k x)
 /-! ## The theorem -/
 
 theorem half_nodup {d r k : Nat} {x : Chain} (hx : In d r k x) (b : Bool) : (half d x b).Nodup := by
-  refine List.nodup_append.2 ⟨Memory.nodup_map (List.nodup_range.filter _) fun q hq q' hq' e => ?_, ?_, fun j hj j' hj' e => ?_⟩
+  refine List.nodup_append.2 ⟨nodup_map (List.nodup_range.filter _) fun q hq q' hq' e => ?_, ?_, fun j hj j' hj' e => ?_⟩
   · exact (qubit_inj (List.mem_range.1 (List.mem_filter.1 hq).1) (List.mem_range.1 (List.mem_filter.1 hq').1) e).2
   · cases b
     · simp only [Bool.false_eq_true, if_false]; unfold turn; split <;> simp

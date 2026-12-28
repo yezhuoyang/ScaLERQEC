@@ -54,6 +54,33 @@ theorem pow_add (x : Rat) (k n : Nat) : x ^ (k + n) = x ^ k * x ^ n := by
   | zero => rw [Nat.add_zero, Rat.pow_zero, Rat.mul_one]
   | succ n ih => rw [← Nat.add_assoc, Rat.pow_succ, Rat.pow_succ, ih]; grind
 
+/-! ## Lists without repetitions -/
+
+theorem nodup_flatMap {α β : Type} {l : List α} {f : α → List β} (hl : l.Nodup) (each : ∀ a ∈ l, (f a).Nodup)
+    (apart : ∀ a ∈ l, ∀ a' ∈ l, ∀ x ∈ f a, x ∈ f a' → a = a') : (l.flatMap f).Nodup := by
+  refine List.pairwise_flatMap.2 ⟨each, ?_⟩
+  induction l with
+  | nil => exact .nil
+  | cons a l ih =>
+    obtain ⟨ha, hl⟩ := List.nodup_cons.1 hl
+    refine List.pairwise_cons.2 ⟨fun a' ha' x hx y hy e => ?_, ih hl (fun b hb => each b (by simp [hb]))
+      fun b hb b' hb' => apart b (by simp [hb]) b' (by simp [hb'])⟩
+    subst e
+    exact ha (apart a (by simp) a' (by simp [ha']) x hx hy ▸ ha')
+
+theorem nodup_map {α β : Type} {l : List α} {f : α → β} (hl : l.Nodup) (inj : ∀ a ∈ l, ∀ a' ∈ l, f a = f a' → a = a') :
+    (l.map f).Nodup := by
+  induction l with
+  | nil => exact .nil
+  | cons a l ih =>
+    obtain ⟨ha, hl⟩ := List.nodup_cons.1 hl
+    rw [List.map_cons, List.nodup_cons]
+    refine ⟨fun h => ?_, ih hl fun b hb b' hb' => inj b (by simp [hb]) b' (by simp [hb'])⟩
+    obtain ⟨a', ha', e⟩ := List.mem_map.1 h
+    exact ha (inj a' (by simp [ha']) a (by simp) e ▸ ha')
+
+/-! ## One step -/
+
 /-- The one inequality.  From a place with the value `M`, `x` steps lead forward, `y` stay on the level and `z` go back,
 and one of the numbers is smaller than allowed, because the chain does not go back over the edge it came from. -/
 theorem one_step {μ ν c M : Rat} {f g b x y z : Nat} (inv : μ * ν = 1) (hμ : 1 ≤ μ) (hc : 0 ≤ c) (hM : 0 ≤ M)

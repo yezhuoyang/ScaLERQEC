@@ -62,31 +62,6 @@ def price (i : Nat) : Rat := (if i < (steps d r).length then fifteenths d ((step
 
 variable {d r}
 
-/-! ## Lists without repetitions -/
-
-theorem nodup_flatMap {α β : Type} {l : List α} {f : α → List β} (hl : l.Nodup) (each : ∀ a ∈ l, (f a).Nodup)
-    (apart : ∀ a ∈ l, ∀ a' ∈ l, ∀ x ∈ f a, x ∈ f a' → a = a') : (l.flatMap f).Nodup := by
-  refine List.pairwise_flatMap.2 ⟨each, ?_⟩
-  induction l with
-  | nil => exact .nil
-  | cons a l ih =>
-    obtain ⟨ha, hl⟩ := List.nodup_cons.1 hl
-    refine List.pairwise_cons.2 ⟨fun a' ha' x hx y hy e => ?_, ih hl (fun b hb => each b (by simp [hb]))
-      fun b hb b' hb' => apart b (by simp [hb]) b' (by simp [hb'])⟩
-    subst e
-    exact ha (apart a (by simp) a' (by simp [ha']) x hx hy ▸ ha')
-
-theorem nodup_map {α β : Type} {l : List α} {f : α → β} (hl : l.Nodup) (inj : ∀ a ∈ l, ∀ a' ∈ l, f a = f a' → a = a') :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => exact .nil
-  | cons a l ih =>
-    obtain ⟨ha, hl⟩ := List.nodup_cons.1 hl
-    rw [List.map_cons, List.nodup_cons]
-    refine ⟨fun h => ?_, ih hl fun b hb b' hb' => inj b (by simp [hb]) b' (by simp [hb'])⟩
-    obtain ⟨a', ha', e⟩ := List.mem_map.1 h
-    exact ha (inj a' (by simp [ha']) a (by simp) e ▸ ha')
-
 /-! ## Places -/
 
 theorem mem_grid {s n : Nat} (odd : d % 2 = 1) (hs : s + n ≤ d + 1) {P : Point} :

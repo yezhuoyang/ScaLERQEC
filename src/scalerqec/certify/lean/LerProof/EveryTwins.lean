@@ -1,4 +1,4 @@
-import LerProof.EveryMatching
+import LerProof.EveryErrors
 import LerProof.Product
 /-!
 # A lower end for every decoder, for a graph
