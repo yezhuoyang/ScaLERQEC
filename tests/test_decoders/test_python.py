@@ -183,7 +183,8 @@ def test_a_function_is_a_decoder_for_all_methods(capsys):
     model = circuit.detector_error_model(decompose_errors=True)
     ours = greedy.compile(unproved=True)
     assert ours == tried(str(greedy.program)) and ours.source == greedy.source
-    assert covers(logical_error_rate(circuit, decoder=ours, seed=1), 0.1076)
+    # with enough time the answer is exact, so the number has all its digits
+    assert covers(logical_error_rate(circuit, decoder=ours, seed=1), 0.10760039088063189)
     capsys.readouterr()
     rows = circuit.compile_detector_sampler(seed=2).sample(200)
     assert both(greedy, Graph.of(model), rows) == 200

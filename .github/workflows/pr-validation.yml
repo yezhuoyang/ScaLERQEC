@@ -23,7 +23,7 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
-      - run: python -m pip install . mypy==2.5.0
+      - run: python -m pip install . mypy==2.5.0 numpy==2.6.0  # fixed, so that a new version does not change the result
       - run: python -m mypy
   python:
     name: Python ${{ matrix.python }} on ${{ matrix.os }}
