@@ -64,6 +64,7 @@ scalerqec lean
 ```
 
 * `print(x)` shows the text that Lean checks, `x.proof` the derivation, `x.review` what the promise says and what it leaves open.
+* The user asks what a proof says, or finds it too long: `x.proof.view()`, and the topic "views".
 * `x.proof.status` begins with ✓ (your Lean has checked it), ○ (Lean has checked this very text before, and the record came with the package), ✗ (NOT PROVED or REFUTED, with the reason) or
   ⚠ (it rests on an assumption). Only ✓ and ○ mean proved. Tell the user this line, and not only "verified".
 * A changed text has no record. Then Lean is needed: `scalerqec lean` says whether this computer has it, and how to get it.
