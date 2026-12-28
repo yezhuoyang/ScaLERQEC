@@ -216,9 +216,9 @@ theorem H_twins_groups {few more m : ℕ} {q : Rate} (size : ∀ l ∈ f.places,
 
 /-- **H-weaken** -/
 theorem H_above {q r : Rate} (h : q.at V ≤ r.at V) (bound : (Fact.bound false .le q).Holds e f V) : (Fact.bound false .le r).Holds e f V :=
-  .upper (by simp) (fun _ h => h) bound h
+  .upper (s := .le) (by simp) (fun _ h => h) bound h
 theorem H_below {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound true .ge q).Holds e f V) : (Fact.bound true .ge r).Holds e f V :=
-  fun C words => .lower (by simp) (fun _ h => h) (bound C words) h
+  fun C words => .lower (s := .ge) (by simp) (fun _ h => h) (bound C words) h
 
 /-- What is true for every decoder is true for this one. -/
 theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : (Fact.bound false s q).Holds e f V := h _ _
