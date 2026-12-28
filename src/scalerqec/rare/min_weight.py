@@ -2,7 +2,7 @@
 follows from them.
 
 At low noise the logical error rate is decided by the failing sets with the fewest faults (Beverland
-et al., arXiv:2511.15177, section 4). For minimum-weight matching, `chains` proves how many faults
+et al., arXiv:2511.15177, section 4). For minimum-weight matching, `chains` finds how many faults
 are always corrected, and it shows more: every failing shot contains the faults of a closed odd
 walk, a *chain*, that is not heavier to the decoder than its own faults. So instead of waiting for
 failures, this method builds them. To estimate f(n) = P(failure | n events) it draws a random chain
@@ -142,16 +142,17 @@ def min_weight(
     `Estimate.details` contains
 
       onset               the smallest number of faults for which a failure was found
-      proven              fewer faults than this never fail
+      never fail below    fewer faults than this never fail, if the decoder returns a lightest correction (a search, no proof)
       failing sets        how many sets of `onset` faults fail (faults that flip the same detectors count as one)
       failing sets error  relative standard error of this number, 0 if they were counted one by one
       leading term        A, where A * scale**onset is the logical error rate for weak noise and the same decoder
+      proven              the older name of "never fail below"
 
     This needs minimum-weight matching. For other decoders all sets of faults are tried, smallest
     first, and ordinary shots do the rest; a ValueError is raised if there are too many sets before
-    the first one fails. For these decoders no theory limits what the shots may have missed. So a
-    number of faults without a failure counts with its upper limit, as in `stratified`, and the
-    interval can be very wide. Large codes need large tables: a ValueError says so if these take
+    the first one fails. For these decoders no theory says what the shots may have missed. So a
+    number of faults without a failure makes the interval wider, as in `stratified`, and it can be
+    very wide. Large codes need large tables: a ValueError says so if these take
     more than 60 % of `seconds`, or too much memory.
     """
     sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err, seed=seed)
@@ -335,7 +336,7 @@ def min_weight(
     begins = np.flatnonzero(np.nan_to_num(f) > 0)
     details: dict = {
         "onset": None,
-        "proven": int(np.argmax(exact > 0)) if exact.any() else len(exact),
+        "never fail below": int(np.argmax(exact > 0)) if exact.any() else len(exact),
     }
     if len(begins):
         i = int(begins[0])
@@ -353,6 +354,7 @@ def min_weight(
             "failing sets error": float(error),
             "leading term": float(f[i] * total_rate**i / factorial(i)),
         }
+    details["proven"] = details["never fail below"]  # the name before version 1.5
     result = run.finish(
         Spectrum(
             total_rate,

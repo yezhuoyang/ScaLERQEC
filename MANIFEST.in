@@ -28,7 +28,7 @@ recursive-include src/scalerqec/written *.lean *.toml *.json *.decoder lean-tool
 prune src/scalerqec/written/lean/.lake
 
 # The theorems about logical error rates in Lean, which are part of the package
-recursive-include src/scalerqec/certify *.lean *.toml *.json *.md lean-toolchain
+recursive-include src/scalerqec/certify *.lean *.toml *.json lean-toolchain
 prune src/scalerqec/certify/lean/.lake
 
 # Bundled Stim circuit programs

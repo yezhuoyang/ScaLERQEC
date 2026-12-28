@@ -199,7 +199,7 @@ theorem part {l c : Nat → Nat} {Z : Choice} {k e₀ e₁ e₂ : Nat} (joined :
     obtain ⟨A, y, bd, hA, hy⟩ := reached.1 h
     have := sees_nodes (N := N) (x := fun e => A e ^^ y e) (S := fun v => decide (c v = k))
     rw [par_congr (g := fun w => (decide (c w = k) && decide (u = w)) ^^ (decide (c w = k) && decide (v = w)))
-        fun w _ => by rw [bd w]; cases decide (c w = k) <;> simp,
+        fun w _ => by rw [bd w]; exact Bool.and_xor_distrib_left _ _ _,
       par_xor, par_pick (S := fun w => decide (c w = k)) (Nat.lt_succ_of_le hu), par_pick (S := fun w => decide (c w = k)) (Nat.lt_succ_of_le hv),
       par_congr (g := fun _ => false) fun e he => ?_, par_false] at this
     · simp [kv, ku] at this

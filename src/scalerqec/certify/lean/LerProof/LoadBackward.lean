@@ -355,7 +355,7 @@ def legOf (sub : Name) (j : Nat) : CommandElabM (Nat × Nat × Nat × Nat) := do
   | _, _, _, _ => throwError "{item sub "stretch" j} is not as this command states it"
 
 /-- All `count` stretches together, once `loadStretch` has checked each of them.  Returns the last arguments of `Passes` and
-the proof.  `den` is the denominator of the circuit.  With `later`, the theorem `passes` is not added: `provePasses` does that. -/
+the proof.  `den` is the denominator of the circuit.  With `later`, the theorem `passes` is not added. -/
 def loadPasses (base sub : Name) (den : Nat) (count : Nat) (later : Bool := false) : CommandElabM (Array Expr × Expr) := do
   let pass := mkConst (sub ++ `pass)
   let den := lit den

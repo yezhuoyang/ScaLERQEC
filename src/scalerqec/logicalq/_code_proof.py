@@ -682,6 +682,12 @@ class CodeProof(Proved):
         out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
         return "\n".join([*out, "", *self._end])
 
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        # below the lines with a number stand sentences
+        for line in text.splitlines(keepends=True):
+            formal = re.match(r"\S|  (?:\d+|∴|–|   by) ", line)
+            yield from pieces(line, prose=not formal, program=False)
+
     @property
     def latex(self) -> str:
         """The same for a paper, without the reasons."""
@@ -689,7 +695,7 @@ class CodeProof(Proved):
 
     def _repr_html_(self) -> str:
         def color(text: str, prose: bool = False) -> str:
-            return spans(pieces(text, prose=prose))
+            return spans(pieces(text, prose=prose, program=False))
 
         head = f"<pre><b>{html.escape(self.of.name)}</b>   {color(self.status.text)}</pre>"
         if not self.lines:

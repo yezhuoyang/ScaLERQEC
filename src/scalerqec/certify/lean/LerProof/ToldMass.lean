@@ -636,14 +636,13 @@ theorem Beside.shows (𝓢 : Shared 𝓖 T edge lam sib) (𝓛 : Sited 𝓖 T ed
     rw [Swap.fill_self hA hF] at best
     exact ⟨best, on, single, (fits go (near hN)).2 hA⟩
 
-/-- **The lower end for every decoder.**  `wrong` is the set of patterns of marks for which a decoder errs, and it errs on one of the
-two patterns of each walk. -/
-theorem Weights.floor (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law : Product E μ) (ok : 𝓟.Ok 𝓖 π)
+/-- **The shares of the walks with marks.**  The two patterns of each walk are twins. -/
+theorem Weights.gives (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law : Product E μ) (ok : 𝓟.Ok 𝓖 π)
     (doors : ∀ s, 𝓖.DoorOk (T.plan μ) (T.plan μ s)) {s : Nat} (near : (T s).place = 𝓖.near) (free : (T s).held = none) (self : s ∈ sib s)
-    {wrong : Choice → Prop} (errs : ∀ w, T.Goes 𝓖.far s w → ∀ y, wrong (Swap.fill (marksOwn w) (marksOther w) y) ∨
-      wrong (Swap.fill (marksOther w) (marksOwn w) y)) (n : Nat) :
-    rsum (T.walks 𝓖.far n s) (fun w => Plan.lane Λ (w.map (Step.leg μ)) 0 * (1 - 𝓖.toll (T.plan μ) (𝓟.meter 𝓖 π) s (w.map (Step.leg μ))))
-      ≤ E fun y => ind (wrong y) := by
+    {Twin : Choice → Choice → Prop} (sym : ∀ y z, Twin y z → Twin z y) (twins : ∀ w, T.Goes 𝓖.far s w → ∀ y,
+      Twin (Swap.fill (marksOwn w) (marksOther w) y) (Swap.fill (marksOther w) (marksOwn w) y)) (n : Nat) :
+    Gives E Twin (rsum (T.walks 𝓖.far n s) fun w =>
+      Plan.lane Λ (w.map (Step.leg μ)) 0 * (1 - 𝓖.toll (T.plan μ) (𝓟.meter 𝓖 π) s (w.map (Step.leg μ)))) := by
   obtain ⟨N, beside⟩ := Classical.skolem.1 fun w => Classical.skolem.1 fun go : T.Goes 𝓖.far s w => 𝓦.walk law ok doors near free go
   let W := T.walks 𝓖.far n s
   have go {w : List Step} (h : w ∈ W) : T.Goes 𝓖.far s w := walks_go h
@@ -654,7 +653,7 @@ theorem Weights.floor (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law 
     (shareOther w * Swap.chance μ (marksOther w) (marksOwn w))
   let one (w : List Step) : Swap := swap 𝓖 edge μ (quiet w) w
   let two (w : List Step) : Swap := ⟨marksOther w, marksOwn w, shareOther w, shareOwn w, (one w).calm⟩
-  have facts {w : List Step} (h : w ∈ W) : (one w).Ok μ wrong (m w) ∧ (two w).Ok μ wrong (m w) := by
+  have facts {w : List Step} (h : w ∈ W) : (one w).Ok μ Twin (m w) ∧ (two w).Ok μ Twin (m w) := by
     have g := go h
     have nodup := marks_nodup doors 𝓦.shared 𝓦.sited ok.grid g free
     obtain ⟨s1, s2⟩ := shares_nonneg 𝓦.shared g
@@ -668,8 +667,8 @@ theorem Weights.floor (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law 
     obtain ⟨l0, l1, l2⟩ := least a b
     have still : ∀ i ∈ marksOwn w ++ marksOther w, ∀ y b, (one w).calm (put y i b) = (one w).calm y := fun i hi y b =>
       Rule.Calm.put hi ((beside h).out i hi) y b
-    exact ⟨⟨nodup, still, errs w g, l0, l1, l2⟩, ⟨List.perm_append_comm.nodup_iff.1 nodup,
-      fun i hi => still i (List.perm_append_comm.mem_iff.1 hi), fun y => (errs w g y).symm, l0, l2, l1⟩⟩
+    exact ⟨⟨nodup, still, twins w g, l0, l1, l2⟩, ⟨List.perm_append_comm.nodup_iff.1 nodup,
+      fun i hi => still i (List.perm_append_comm.mem_iff.1 hi), fun y => sym _ _ (twins w g y), l0, l2, l1⟩⟩
   -- a pattern shows its reading, so its shares are those of the walks with this reading
   have sums (y : Choice) :
       rsum W (fun w => shareOwn w * ind ((one w).One y)) + rsum W (fun w => shareOther w * ind ((one w).Two y)) ≤ 1 := by
@@ -694,7 +693,7 @@ theorem Weights.floor (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law 
     · rw [rsum_congr (g := fun _ => 0) fun w hw => by rw [ind_false fun o => some ⟨w, hw, Or.inl o⟩, Rat.mul_zero],
         rsum_zero, rsum_congr (g := fun _ => 0) fun w hw => by rw [ind_false fun o => some ⟨w, hw, Or.inr o⟩, Rat.mul_zero], rsum_zero]
       rw [Rat.add_zero]; decide
-  have key := law.floor_swaps (wrong := wrong) (ws := W.map (fun w => (one w, m w)) ++ W.map fun w => (two w, m w)) (fun x hx => by
+  have key := law.gives_swaps (Twin := Twin) (ws := W.map (fun w => (one w, m w)) ++ W.map fun w => (two w, m w)) (fun x hx => by
     rcases List.mem_append.1 hx with h | h <;> obtain ⟨w, hw, rfl⟩ := List.mem_map.1 h
     · exact (facts hw).1
     · exact (facts hw).2) (fun y => by rw [rsum_append, rsum_map, rsum_map]; exact sums y)
@@ -702,7 +701,9 @@ theorem Weights.floor (𝓦 : Weights 𝓖 T edge on lam sib lev μ π Λ) (law 
   rw [rsum_append, rsum_map, rsum_map] at key
   have each := rsum_le fun w (hw : w ∈ W) => (beside hw).below
   change _ ≤ rsum W fun w => m w * E fun y => ind ((one w).calm y) at each
-  change rsum W (fun w => m w * E fun y => ind ((one w).calm y)) + rsum W (fun w => m w * E fun y => ind ((one w).calm y)) ≤ _ at key
+  change Gives E Twin (1 / 2 * (rsum W (fun w => m w * E fun y => ind ((one w).calm y)) +
+    rsum W fun w => m w * E fun y => ind ((one w).calm y))) at key
+  refine key.less ?_
   change rsum W _ ≤ _
   grind
 

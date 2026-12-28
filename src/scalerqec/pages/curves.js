@@ -22,7 +22,7 @@ VIEWS.curves = (DATA, root) => {
       const mine = DATA.points.filter((p) => p.size === d).map(shown), a = ps[0], b = ps.at(-1);
       return { name: name(d), colour: colour(d), points: mine, curve: T ? Array.from({ length: 60 }, (_, i) => a + ((b - a) * i) / 59).map((p) => ({ x: p, y: fitted(d, p) })) : mine.filter((p) => p.y > 0) };
     });
-    return [h("div", { class: "card" }, h("div", { class: "bar" }, named("Logical error rates", `Each point has its 95 % interval${T ? ", and the curves are fitted. Below the crossing, larger codes are better" : ""}. An open triangle is an upper limit: no failure was seen.`), choice("Axes", { log: "Logarithmic", linear: "Linear in p" }, state.axes, (x) => { state.axes = x; draw("rates"); })),
+    return [h("div", { class: "card" }, h("div", { class: "bar" }, named("Logical error rates", `Each point has its 95 % interval${T ? ", and the curves are fitted. Below the crossing, larger codes are better" : ""}. An open triangle: no failure was seen, and the rate is probably below it.`), choice("Axes", { log: "Logarithmic", linear: "Linear in p" }, state.axes, (x) => { state.axes = x; draw("rates"); })),
         lines(series, { height: 460, xlog: !linear, ylog: !linear || !T, xname: "strength of the noise p", yname: per, marks: T ? [{ x: T.p, wide: T.error, text: "threshold" }] : [], label: per }))];
   }
 
@@ -61,7 +61,7 @@ VIEWS.curves = (DATA, root) => {
   }
 
   const doubtful = DATA.points.some((p) => p.doubts.length), silent = (p) => (doubtful ? [p.doubts.join(", ")] : []);
-  const numbers = () => more(h("div", { class: "columns" }, words(found), T ? facts([["Critical exponent ν", T.nu.toFixed(2)], ["Quality of the fit", `χ² = ${number(T.chi2, 3)} for ${T.freedom} degrees of freedom`]]) : null), collapse(), suppression(), h("div", { class: "card", style: "margin-top:16px" }, h("h3", { text: "All numbers" }), table("Points", ["Size", "p", "Logical error rate", "95 % interval", "Failures", "Shots", "Method", ...(doubtful ? ["Decoder"] : [])], DATA.points.map((p) => [plain(p.size), plain(p.p), number(p.ler), `${number(p.low, 3)} to ${number(p.high, 3)}`, p.failures === null ? "–" : p.failures.toLocaleString("en"), p.shots.toLocaleString("en"), p.method.replaceAll("_", " "), ...silent(p)])),
+  const numbers = () => more(h("div", { class: "columns" }, words(DATA.event ? [...found, `event: ${DATA.event}`] : found), T ? facts([["Critical exponent ν", T.nu.toFixed(2)], ["Quality of the fit", `χ² = ${number(T.chi2, 3)} for ${T.freedom} degrees of freedom`]]) : null), collapse(), suppression(), h("div", { class: "card", style: "margin-top:16px" }, h("h3", { text: "All numbers" }), table("Points", ["Size", "p", "Logical error rate", "95 % interval", "Failures", "Shots", "Method", ...(doubtful ? ["Decoder"] : [])], DATA.points.map((p) => [plain(p.size), plain(p.p), number(p.ler), `${number(p.low, 3)} to ${number(p.high, 3)}`, p.failures === null ? "–" : p.failures.toLocaleString("en"), p.shots.toLocaleString("en"), p.method.replaceAll("_", " "), ...silent(p)])),
     table("Suppression", ["p", "Factor for size + 2", "Error"], DATA.trends.map((t) => [plain(t.p), number(t.factor), number(t.error, 1)]))));
 
   root.classList.add("stacked");

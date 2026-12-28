@@ -14,23 +14,27 @@ FILES = (
     *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
     *("Hoare", "Repeat", "Rounds"),
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
+    "Complete",  # for a proof about a code that somebody else writes
     *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
-    *("library/ParityY", "library/Concatenated"),
+    *("library/ParityY", "library/Concatenated", "library/Qubits"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
-    *("NoiseEquations", "NoiseResults", "NoiseFast"),
+    *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
+    *("Risk", "Places", "FinalState", "Experiment", "Steps"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
+DECODERS = tuple(
+    f"DecoderProof/{f}" for f in ("Settled", "Meant", "LoadQuick", "UnionFind", "Corrected")
+)
+"""What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""
 
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
+_OPTIONS = re.compile(r"^\[leanOptions\]\n((?:\w.*\n?)+)", re.MULTILINE)
 _PROJECT = """\
 name = "logicalq"
 version = "0.1.0"
 defaultTargets = ["LogicalQ"]
-
-[leanOptions]
-autoImplicit = false
 """
 
 
@@ -41,13 +45,16 @@ def gather(verified: Path) -> dict[str, bytes]:
         verified: The folder ``verified`` of the repository.
     """
     prob = verified / "prob"
-    own = [f"LogicalQ.{f.replace('/', '.')}" for f in FILES]
-    texts, new = dict[str, bytes](), [*own, "LogicalQ.Given"]
+    folders = (prob, verified / "core", verified.parent / "src/scalerqec/written/lean")
+    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS)]
+    texts, options, new = dict[str, bytes](), dict[str, str](), [*own, "LogicalQ.Given"]
     while new:
         name = new.pop().replace(".", "/") + ".lean"
-        file = next((f for f in (prob / name, verified / "core" / name) if f.exists()), None)
-        if file and name not in texts:  # the others are from mathlib or from Lean
-            texts[name] = file.read_bytes().replace(b"\r\n", b"\n")
+        folder = next((f for f in folders if (f / name).exists()), None)
+        if folder and name not in texts:  # the others are from mathlib or from Lean
+            texts[name] = (folder / name).read_bytes().replace(b"\r\n", b"\n")
+            found = _OPTIONS.findall((folder / "lakefile.toml").read_text(encoding="utf-8"))
+            options[name.split("/")[0]] = ", ".join("".join(found).splitlines())
             new += _IMPORT.findall(texts[name].decode())
 
     manifest = json.loads((prob / "lake-manifest.json").read_text(encoding="utf-8"))
@@ -58,8 +65,9 @@ def gather(verified: Path) -> dict[str, bytes]:
         for p in manifest["packages"]
         if not p["inherited"]
     ]
-    lines += [
-        f'[[lean_lib]]\nname = "{name}"\n' for name in sorted({t.split("/")[0] for t in texts})
+    lines += [  # each library with the options that it has in the repository
+        f'[[lean_lib]]\nname = "{name}"\nleanOptions = {{ {options[name]} }}\n'
+        for name in sorted(options)
     ]
     root = "".join(f"import {name}\n" for name in own)
     return {

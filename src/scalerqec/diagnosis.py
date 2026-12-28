@@ -288,6 +288,7 @@ class Report(Shown):
         some = "" if kept is None else f", and {100 * kept:.3g} % of the shots are kept"
         lines = [
             f"logical error rate {a.ler:.3g} [{a.low:.2g}, {a.high:.2g}]{some}",
+            *([f"event: {a.event}"] if a.event else []),
             *(f"* {said}" for said in (*self.findings, *about_shots(a), *not_proved([a]))),
             "",
         ]
@@ -532,6 +533,7 @@ class Diagnosis(Report):
             "format": FORMAT,
             **self._shared(),
             "experiment": {
+                "event": a.event,
                 "noise": a.noise,
                 "decoder": a.decoder,
                 "postselect": [x if isinstance(x, (int, str)) else str(x) for x in a.postselect],
@@ -671,6 +673,7 @@ def _common(data: Mapping[str, Any]) -> dict[str, Any]:
         noise=about["noise"],
         decoder=about["decoder"],
         postselect=tuple(about["postselect"]),
+        event=about.get("event", ""),
     )
     patterns = tuple(
         Pattern(

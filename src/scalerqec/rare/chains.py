@@ -186,8 +186,8 @@ class Chains:
         ]
 
     def bound(self, limit: int = 1000) -> int:
-        """The largest n, at most `limit`, for which it is proven that fewer than n faults never
-        fail.
+        """The largest n, at most `limit`, for which no chain has fewer than n faults: they never fail,
+        if matching returns a correction of least weight.
         """
         n = 0
         while n < limit and all(sheet.slack(n) < -TOLERANCE for sheet in self.sheets):

@@ -308,7 +308,10 @@ def test_ler_tells_how_far_to_trust_it():
     assert result["below"] == {"limit": 0.3, "holds": True} and result["scales"][1][
         "ler"
     ] == pytest.approx(0.1536, rel=0.001)
-    assert "yes, below 0.3" in result["text"] and "at 0.5 times the noise" in result["text"]
+    assert (
+        "yes, measured below 0.3 (95 %)" in result["text"]
+        and "at 0.5 times the noise" in result["text"]
+    )
     assert tasks.ler(coins(0.1, 0.2), below=0.2)["below"]["holds"] is False
     rounds = tasks.ler("surface_code(3)", **SMALL)
     assert (
@@ -626,7 +629,7 @@ def test_compare_does_not_invent_a_difference(schedules):
     assert (
         result["best"] is None
         and len(result["candidates"]) == 3
-        and "No difference is proved" in result["verdict"]
+        and "The measurements do not tell" in result["verdict"]
     )
     assert [v["name"] for v in result["variants"]] == [
         "bad.stim",
@@ -716,7 +719,7 @@ def test_a_difference_is_not_denied_because_the_best_one_is_uncertain():
     ]
     result = _judged(found, "shot", 0)
     assert result["candidates"] == ["v0", "v1"] and result["best"] is None
-    assert result["verdict"].startswith("No difference is proved between v0 and v1.")
+    assert result["verdict"].startswith("The measurements do not tell v0 and v1 apart.")
     assert "v2, v3 are worse than v1." in result["verdict"]
     result = _judged(found[:3], "shot", 0)
     assert result["candidates"] == ["v0", "v1"] and "v2 is worse than v1." in result["verdict"]

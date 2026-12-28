@@ -40,7 +40,7 @@ from functools import cache, cached_property, partial
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from tempfile import TemporaryFile
-from threading import Thread, Timer, get_ident
+from threading import Event, Thread, Timer, get_ident
 from time import monotonic, sleep
 from typing import IO
 
@@ -58,6 +58,8 @@ _TOO_MUCH = re.compile(
     "|`decide` failed for"  # if a statement is wrong, it says "`decide` proved that the proposition ... is false"
 )
 _SEVERAL = Path(__file__).with_name("Several.lean")
+_DECODERS = "src/scalerqec/written/lean"
+"""The logic of the decoders in the repository. In a package, a project has all files that it needs."""
 _AT_ONCE = 100
 """So many texts go through one run of Lean."""
 PATIENCE = 3.0
@@ -108,6 +110,7 @@ class Library:
             same run is read again alone.
         more: Further files of records, such as one for the texts of an example. A script that has
             such a file adds it with ``dataclasses.replace(library, more=(file,))``.
+        others: The files of other folders that a text can import, each with its folder.
     """
 
     name: str
@@ -117,6 +120,7 @@ class Library:
     sources: Path | Callable[[], dict[str, bytes]] | None = None
     memory: int = 3500
     more: tuple[Path, ...] = ()
+    others: tuple[str, ...] = ()
 
     def look(self) -> Installation | str:
         """Lean with these rules, or why it cannot be used."""
@@ -129,7 +133,7 @@ class Library:
         elif self.sources:
             places.append(self.place)
         found = {p: self._missing(p) for p in places}
-        if named and places == [Path(named)] and len(found[places[0]]) == len(self.files):
+        if named and places == [Path(named)] and len(found[places[0]]) == len(self._all):
             raise FileNotFoundError(
                 f"SCALERQEC_LEAN is {named}, but the rules of {self.name} are not compiled there. "
                 f"Run 'lake build {self.name}' in {self.project}, and give the path of this folder"
@@ -140,17 +144,22 @@ class Library:
             if not missing:
                 return Installation(place, self)
         for place, missing in found.items():
-            if len(missing) < len(self.files):
+            if len(missing) < len(self._all):
                 how = f"'lake build {self.name}' in {self.project} goes on"
                 if place != places[0]:
                     how = "'scalerqec lean' says how to go on"
                 return f"the rules are compiled only in part, so Lean cannot check it: {how}"
         return f"{ABSENT} ({_ELSEWHERE})"
 
+    @property
+    def _all(self) -> list[str]:
+        """All files that a text can import, each with its folder."""
+        return [*(f"{self.name}/{f}" for f in self.files), *self.others]
+
     def _missing(self, project: Path) -> list[str]:
         """The files that are not compiled there."""
-        built = project / ".lake/build/lib/lean" / self.name
-        return [f for f in self.files if not (built / f"{f}.olean").exists()]
+        built = project / ".lake/build/lib/lean"
+        return [f for f in self._all if not (built / f"{f}.olean").exists()]
 
     @cached_property
     def texts(self) -> dict[str, bytes]:
@@ -333,7 +342,12 @@ class Installation:
         """The text of a file of this repository."""
         if module not in self._sources:
             name = module.replace(".", "/") + ".lean"
-            files = [f / name for f in (self.project, self.project.parent / "core")]
+            places = (
+                self.project,
+                self.project.parent / "core",
+                self.project.parents[1] / _DECODERS,
+            )
+            files = [f / name for f in places]
             found = next((f for f in files if f.exists()), None)
             self._sources[module] = found.read_text(encoding="utf-8") if found else None
         return self._sources[module]
@@ -364,7 +378,7 @@ class Installation:
         places = [self.project, self.project.parent / "core"]
         places += sorted((self.project / ".lake/packages").glob("*"))
         path = os.pathsep.join(str(p / ".lake/build/lib/lean") for p in places)
-        lean = _itself(tool("lean") or "lean", self.toolchain)
+        lean = itself(tool("lean") or "lean", self.toolchain)
         start = [lean, "-j1", f"-M{self.library.memory}"]
         return [*start, *words], {
             **os.environ,
@@ -376,18 +390,7 @@ class Installation:
         """Lets Lean read a file. If a part of it is from `outside`, a program in Lean reads it, and it can read several."""
         judge = ["--run", str((self.project / self.library.name / "Given.lean").resolve())]
         command, env = self._command(*judge * outside, *(f.name for f in files))
-        with (
-            TemporaryFile("w+", encoding="utf-8") as said,
-            TemporaryFile("w+", encoding="utf-8") as errors,
-        ):
-            with _Running(command, files[0].parent, env, said, errors) as running:
-                lean = running.start()
-                while lean.returncode is None:
-                    with suppress(subprocess.TimeoutExpired):
-                        lean.wait(timeout=_STEP)
-            said.seek(0)
-            errors.seek(0)
-            return subprocess.CompletedProcess(command, lean.returncode, said.read(), errors.read())
+        return run_lean(command, files[0].parent, env)
 
     def judge(self, file: Path, theorems: int) -> Answer:
         """Whether Lean accepts every one of the theorems in a file, with the standard axioms only."""
@@ -417,8 +420,10 @@ class Installation:
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
         if code == 0 and len(used) == theorems and axioms <= AXIOMS:
             return self._answer(True, rules=rules)
-        text = _PATH.sub("", said.strip())[:2000]
-        errors = re.findall(rf"^{re.escape(file.name)}:\d+:\d+: error.*", said, re.MULTILINE)
+        error = rf"^{re.escape(file.name)}:\d+:\d+: error.*"
+        errors = re.findall(error, said, re.MULTILINE)
+        first = re.search(error, said, re.MULTILINE)
+        text = _PATH.sub("", said[first.start() if first else 0 :].strip())[:2000]
         ran = code == 0 or any(not _TOO_MUCH.search(e) for e in errors)
         text = text or f"it ended with the code {code}"
         return self._answer(False, text, rules=rules, ran=ran)
@@ -516,6 +521,42 @@ class _Running:
             self._thread.join()
 
 
+def run_lean(
+    command: list[str],
+    place: Path,
+    env: dict[str, str],
+    seconds: float | None = None,
+    stop: Event | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Runs Lean to its end. Ctrl-C and the stop button of Jupyter stop it at once. On Windows, they do not stop `subprocess.run`.
+
+    Args:
+        command: What to start: Lean `itself`, else it goes on after a stop.
+        place: The folder in which it runs.
+        env: Its environment.
+        seconds: It is stopped after this time.
+        stop: Only the main thread sees Ctrl-C. So it stops a run in another thread with this, and the exit code is not 0 then.
+
+    Raises:
+        OSError: It does not start.
+        subprocess.TimeoutExpired: It was stopped after so many `seconds`.
+    """
+    with (
+        TemporaryFile("w+", encoding="utf-8") as said,
+        TemporaryFile("w+", encoding="utf-8") as errors,
+    ):
+        with _Running(command, place, env, said, errors) as running:
+            lean, start = running.start(), monotonic()
+            # not `wait` with a time: on Windows, Ctrl-C does not end this before Python 3.12
+            while lean.poll() is None and not (stop and stop.is_set()):
+                if seconds is not None and monotonic() - start > seconds:
+                    raise subprocess.TimeoutExpired(command, seconds)
+                sleep(_STEP / 10)
+        said.seek(0)
+        errors.seek(0)
+        return subprocess.CompletedProcess(command, lean.returncode, said.read(), errors.read())
+
+
 def _lines(lean: subprocess.Popen[str]) -> Iterator[str]:
     """What it prints, line by line. A thread reads it, because Ctrl-C does not end the reading on Windows."""
     lines: SimpleQueue[str | None] = SimpleQueue()
@@ -575,7 +616,7 @@ def _at_work(what: str, seconds: float) -> Iterator[None]:
 
 
 @cache
-def _itself(lean: str, toolchain: str) -> str:
+def itself(lean: str, toolchain: str) -> str:
     """On Windows, the ``lean`` of the installer elan is a program that starts Lean and waits. If somebody stops it, Lean goes on.
     So this is the path of Lean itself.
     """

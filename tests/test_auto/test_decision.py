@@ -41,7 +41,7 @@ class Stage:
     """Stand-ins for all methods, and for the clock: a run takes no time, it only advances the
     clock. A method finds `ler` with the relative error `error` after one second; `lers` are the
     values that it returns one after the other (0: it gives up after `patience` seconds, with the
-    upper limit `limit`), `refuses` what it raises instead. At the scale s of the noise its error is
+    `high` = `limit`), `refuses` what it raises instead. At the scale s of the noise its error is
     s^-fade times as large, and the logical error rate is proportional to the cube of the noise. The
     decoder takes `decode` seconds for a syndrome. `calls` lists every run: method, seconds,
     rel_err, scales, seed; `tables` how long the tables of `min_weight` might have taken. `common`:
@@ -321,7 +321,7 @@ def test_the_most_precise_pilot_tells_how_rare_failures_are(monkeypatch):
 
 def test_every_scale_gets_the_method_that_knows_most_there(monkeypatch):
     """Before, one method was chosen for all of them: with code capacity noise and d = 25 the answer
-    at 0.3 times the noise was an upper limit, while the pilot of `min_weight` had the value within
+    at 0.3 times the noise was only a `high`, while the pilot of `min_weight` had the value within
     3 %.
     """
     # so the one is good at strong noise, the other at weak noise
@@ -554,7 +554,7 @@ def test_refusals(monkeypatch):
             and (answer.ler > 0) == (method == "ladder")
         )
         assert ("ladder: no prediction" in map(str, answer.plan)) == (method == "ladder")
-    # Nothing works: an upper limit, and how much time would be needed.
+    # Nothing works: only a `high`, and how much time would be needed.
     stage = Stage(monkeypatch, ler=1e-12).add(
         "ladder", 1.0, refuses=[TooLittleTime("the ladder", 1000)] * 2
     )
@@ -747,7 +747,7 @@ def test_a_method_that_finds_nothing_makes_room_for_another(monkeypatch):
     answer = solve()
     assert answer.method == "min_weight" and answer.ler == 1e-9
     assert any("ladder: it found no failure" in str(c) for c in answer.plan)
-    # Nobody finds anything: the lowest of the upper limits, here that of Monte Carlo after about 85
+    # Nobody finds anything: the smallest `high`, here that of Monte Carlo after about 85
     # s with 1e6 shots per second. In the first case the pilot of the ladder has a lower limit than
     # that of Monte Carlo, in the second one the ladder would take all the time.
     for limit, patience in ((3e-7, 1.0), (1e-4, np.inf)):
@@ -761,16 +761,16 @@ def test_a_method_that_finds_nothing_makes_room_for_another(monkeypatch):
             and 3.6e-8 < answer.high < 5e-8
         )
     # A value somewhere between 1e-22 and 0.01 is no better: then the pilot of Monte Carlo has the
-    # lowest limit.
+    # smallest `high`.
     Stage(monkeypatch, ler=1e-12).add("ladder", 100.0).add("min_weight", 140.0)
     answer = solve()
     assert (
         answer.high == pytest.approx(3.69 / 5e6)
         and answer.ler == 0
-        and "the lowest upper limit" in answer.reason
+        and "the smallest `high`" in answer.reason
     )
     assert any(
-        c.method == "ladder" and re.match("it found only an upper limit in ", c.refusal)
+        c.method == "ladder" and re.match("it found too few failures in ", c.refusal)
         for c in answer.plan
     )
 
@@ -818,7 +818,7 @@ def test_what_a_pilot_knows_is_not_lost(monkeypatch):
         answer.method == "ladder"
         and answer.high > 1e-10
         and any(
-            "hardly more than the order of magnitude" in w or "only the upper limit" in w
+            "hardly more than the order of magnitude" in w or "probably below `high`" in w
             for w in answer.warnings
         )
     )
@@ -863,7 +863,7 @@ def test_the_standard_error_contains_what_nobody_has_measured(monkeypatch, kept)
     monkeypatch.setitem(auto.METHODS, "ladder", lambda e, **options: found)
     answer = logical_error_rate(ANY, method="ladder", check=False)
     assert answer.std_err == pytest.approx(answer.high - answer.low, rel=1e-3) and any(
-        "upper limit" in w for w in answer.warnings
+        "probably below `high`" in w for w in answer.warnings
     )
     assert answer.at(0.5).std_err == pytest.approx(answer.at(0.5).high - answer.low, rel=1e-3)
 
@@ -991,13 +991,13 @@ def test_few_failures_that_were_counted_can_contradict_a_precise_result(monkeypa
 
 
 def test_what_was_not_met_does_not_spoil_the_value(monkeypatch):
-    """The method knows best why its upper limit is so high, and how precise it is otherwise.
+    """The method knows best why its interval is so wide, and how precise it is otherwise.
 
     Then the front door says nothing about the width.
     """
     said = (
-        "kinds of failure that were not met may decide at noise scale 1 and 0.1: only the upper "
-        "limit allows for them. If there are none, the relative error is 0.1 and 0.1"
+        "kinds of failure that were not met may decide at noise scale 1 and 0.1: only `high` "
+        "allows for them. If there are none, the relative error is 0.1 and 0.1"
     )
     stage = Stage(monkeypatch, ler=1e-12, loud=None).add("ladder", 0.1)
     wide = lambda e: auto.replace(
@@ -1017,13 +1017,13 @@ def test_what_was_not_met_does_not_spoil_the_value(monkeypatch):
         "the relative error is 235 % at 0.01 times the noise, not 5 %"
     )
     assert "and nothing else promised more" in answer.reason and answer.at(0.01).warnings[2:] == (
-        "at 0.01 times the noise only the upper limit means something",
+        "at 0.01 times the noise all that is known is that the rate is probably below `high`",
     )
     # If the value itself is as rough, this is no excuse.
     stage.add("ladder", 20.0)
     answer = solve(rel_err=0.05)
-    assert "the lowest upper limit" in answer.reason and any(
-        w == "only the upper limit means something" for w in answer.warnings
+    assert "the smallest `high`" in answer.reason and any(
+        w == "all that is known is that the rate is probably below `high`" for w in answer.warnings
     )
 
 
@@ -1054,7 +1054,7 @@ def test_where_nothing_is_proved_the_precision_has_a_condition(monkeypatch):
                 "factor of 12",
             ),
         ),
-        (5e3, (f"only the upper limit means something, and only{given}",)),
+        (5e3, (f"all that is known is that the rate is probably below `high`{given}",)),
     ):
         monkeypatch.setitem(
             auto.METHODS,
@@ -1456,7 +1456,7 @@ def test_small_circuits_are_solved_exactly():
 
 
 def test_a_tiny_exact_answer_has_no_error():
-    """f(n) is cut off where it does not matter as a rule. Here it did: the upper limit was 4000 times
+    """f(n) is cut off where it does not matter as a rule. Here it did: `high` was 4000 times
     the value, with a warning of a relative error of 443 %.
     """
     text = (
@@ -2115,6 +2115,7 @@ def test_what_is_printed(no_exact_answers, clock):
     assert re.fullmatch(
         r"LER = \d\.\d\d+e-\d\d, 95 % interval \[\d\.\d+e-\d\d, \d\.\d+e-\d\d\]", lines[0]
     )
+    assert lines.pop(1) == "event: L ≠ c: the observable L0 is not what the decoder answers, c"
     assert re.match(
         r"method: (stratified|ladder|min_weight)\. Plain Monte Carlo would need about", lines[1]
     )

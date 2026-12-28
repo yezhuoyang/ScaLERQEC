@@ -422,7 +422,7 @@ def test_splitting_tells_what_failures_of_fewer_faults_could_add(monkeypatch):
     """25 bits.
 
     A shot fails if 13 of them are flipped, or the first seven, as about one in 100 of the first
-    lists. At low noise only these seven count. If a short run met them, the upper limit allows for
+    lists. At low noise only these seven count. If a short run met them, `high` allows for
     more of them, although hardly any list keeps them. If not, it cannot know, and a warning tells
     what failures of fewer than 13 faults would mean.
     """
@@ -889,7 +889,7 @@ def test_the_computer_becomes_slow(delay, families, monkeypatch):
 def test_a_family_beyond_the_largest_one(monkeypatch):
     """Weights with a long upper tail: their mean is mostly too small, because the largest are
     missing, and so is their variance. With twice the largest family as the measure for what is
-    missing the upper limits are right. A run without it, and with it.
+    missing the intervals are right. A run without it, and with it.
     """
     rng, sigma = np.random.default_rng(1), 1.1
     log = rng.normal(-(sigma**2) / 2, sigma, (4000, 16, 1))
@@ -924,7 +924,7 @@ def test_a_family_beyond_the_largest_one(monkeypatch):
 
 @pytest.mark.filterwarnings("error")
 def test_splitting_says_if_its_value_means_nothing(monkeypatch):
-    """One more list could add many times the value: then only the upper limit is worth something.
+    """One more list could add many times the value: then only `high` is worth something.
 
     It is a probability, however large the doubt is.
     """
@@ -933,7 +933,7 @@ def test_splitting_says_if_its_value_means_nothing(monkeypatch):
     for much, limit in ((1e5, 1.0), (1e200, 1.0)):
         monkeypatch.setattr(splitting_module, "_one_more", lambda *args: much * one_more(*args))
         result = splitting(experiment, shots=1)
-        assert result.rel_err > 1 and "only the upper limit means something" in result.warnings[0]
+        assert result.rel_err > 1 and "probably below `high`" in result.warnings[0]
         assert exact < 0.1 * result.high and result.high <= limit
     monkeypatch.setattr(splitting_module, "_first_rate", lambda found, tried: (1e-299, 0.1))
     with pytest.raises(ValueError, match="too small for floating-point numbers"):

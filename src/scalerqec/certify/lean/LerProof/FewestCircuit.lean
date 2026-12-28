@@ -1,5 +1,6 @@
 import LerProof.FewestCount
 import LerProof.LocalCircuit
+import LerProof.Chains
 /-!
 # Bounds from the search for the fewest faults, for error models and for circuits
 
@@ -61,6 +62,26 @@ noncomputable def circuit_bound (h : C.Sites near far) (hC : P.Checked C.base F 
     Rat.le_trans (channels_le h hc fun i => Rat.le_trans (paid i) (by
       have := Rat.mul_le_mul_of_nonneg_right h₁ (price_nonneg (C := C) i)
       rwa [Rat.one_mul] at this)) hhi
+
+/-- **The table of chains of a certificate.** -/
+noncomputable def circuit_chains (h : C.Sites near far) (hC : P.Checked C.base F G₁ G₂ Ci) (proper : Ci.Proper) {part : Nat} (is : F.part = part)
+    {hi : Rat} (hhi : C.bound near ≤ hi) : Ci.Chains (G₁ ++ G₂) part hi :=
+  have hs := Tables.sizes_sound h.base
+  { edges := G₁
+    chains := (exists_chains h).choose
+    places := C.n + 2
+    count := C.base.shape.m
+    counted := (hC.names hs).1.count.symm
+    Shows := Backward.Shown P G₁ Ci
+    price := C.base.price
+    noise := (hC.noise hs (by decide) (by decide) (Circuit.below_self proper.1)).weaken (fun _ _ _ h => h) fun _ => by rw [Rat.one_mul]; exact Rat.le_refl
+    shows := fun ⟨_, seen, s, l⟩ => is ▸ s ▸ l ▸ ⟨(hC.seen hs seen).1.symm, (hC.seen hs seen).2.symm⟩
+    covers := fun {s x E} best same other => by
+      obtain ⟨least, answer⟩ := hC.corrects hs best
+      rw [is, ← same] at least
+      exact (exists_chains h).choose_spec.1 E (ambiguous_bad (hC.names hs).1 E
+        ⟨x, ⟨least.1, fun y hy => Nat.le_trans (least.2 y hy) (Nat.le_add_right _ _)⟩, fun e => other (answer.trans e).symm⟩)
+    table := Rat.le_trans (exists_chains h).choose_spec.2 hhi }
 
 /-- The checks of the levels, together with those of all nodes. -/
 structure Counted (near far : C.Ref) (O : CountTables) : Prop where

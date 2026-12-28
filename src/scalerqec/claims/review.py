@@ -138,7 +138,7 @@ def _decided(test: Test) -> list[str]:
         return []
     size, left = test.size, 200 * max(case.tail for case in test.cases if case.runs)
     digits = int(np.ceil(-np.log10(left) - 1e-9))
-    how = f"A claim is decided with the {100 - left:.{digits}f} % interval"
+    how = f"These words come from the measurement, not from a proof. It decides with the {100 - left:.{digits}f} % interval"
     how += f", because the test has {size} numbers" if size > 1 else ""
     said = [how, "Those shown here are of 95 %"]
     if any(claim.published for claim in test.claims):
@@ -218,9 +218,7 @@ class _About:
 
     def failure(self) -> list[str]:
         """When a shot fails."""
-        n = self.of.model.num_observables
-        what = "the observable" if n == 1 else f"any of the {n} observables"
-        return [f"a wrong value of {what} after the correction", BY_HAND]
+        return [self.of.event, BY_HAND]
 
     def accept(self) -> list[str]:
         """Which shots count, with and without noise."""
@@ -304,13 +302,9 @@ class _Specified(_About):
         ] or ["none: the qubits are not encoded"]
 
     def failure(self) -> list[str]:
-        """Which lines of the specification can be wrong."""
-        some = self.trial.observables
-        lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
-        if self.trial.named:
-            lines = f"about {listed(sorted(self.trial.named))}"
+        """Which lines of the specification the event is about."""
         return [
-            f"a line of the specification {lines} that is not true at the end, after the correction",
+            self.of.event,
             "This is what the program is for: the detectors and the observables are the lines of its specification",
         ]
 
@@ -366,7 +360,7 @@ class _Program(_About):
         ends = f"A loop gives up after {most} turns: then the shot {ENDS[then]}"
         ends = "Every WHILE says itself when it gives up" if most == UNLIMITED else ends
         return [
-            "what the program calls so, or an observable that is wrong at the end",
+            self.of.event,
             ends,
             BY_HAND,
         ]

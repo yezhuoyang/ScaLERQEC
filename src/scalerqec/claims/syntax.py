@@ -382,6 +382,11 @@ def _block(text: str) -> tuple[str, str | None]:
     )
 
 
+def joined(text: str) -> str:
+    """``∥`` is the same sign as ``|``."""
+    return text.replace("∥", "|").replace("||", "| ")
+
+
 def block(text: str) -> str:
     """The text of a circuit as it stands in a `Block`: without empty lines around it and spaces before it."""
     lines = "\n".join(line.rstrip() for line in text.split("\n"))
@@ -395,7 +400,7 @@ class Reader(Expressions):
 
     def __init__(self, text: str) -> None:
         text, self.inside = _block(unicodedata.normalize("NFC", _COLORS.sub("", text)))
-        super().__init__(text)
+        super().__init__(joined(text))
 
     def test(self) -> Written:
         """The whole text."""
@@ -458,7 +463,7 @@ class Reader(Expressions):
             what["low"] = self.expression(5)
             self.need("≤", "and what is claimed, such as ℙ[fail]")
             of = self.quantity()
-            self.need("≤", "and the upper limit")
+            self.need("≤", "and the largest number that is claimed")
             what["high"] = self.expression(5)
         if self.take("for"):
             what["over"] = self.over()

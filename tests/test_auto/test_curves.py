@@ -70,11 +70,11 @@ def test_a_sweep_finds_the_rates_the_factor_and_the_size():
         and "Larger codes are better at all these strengths" in text
         and "1e-12 per shot" in text
     )
-    assert len(text.splitlines()) == 1 + 6 + len(found.findings)
+    assert len(text.splitlines()) == 2 + 6 + len(found.findings)
 
 
 AT_MOST_ONE = decoder("""
-decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
   n ← 0 ;
   for d < g.detectors { n ← n + s[d] } ;
   require n < 2 ;
@@ -84,7 +84,7 @@ decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
 
 
 def test_every_table_says_where_the_decoder_had_no_answer(tmp_path):
-    """The shot has one with the first error, and none with the second one, which counts as wrong."""
+    """The shot has one with the first error, and none with the second one, which is counted as a logical error."""
 
     def family(d, p):
         return stim.Circuit(
@@ -260,7 +260,7 @@ def test_what_cannot_be_said_is_refused():
     assert [t.p for t in found.trends] == [0.02, 0.03]
     assert found.findings == (
         "Larger codes are worse at all these strengths of the noise.",
-        "1 of the 6 points saw no failure: they are only upper limits.",
+        "1 of the 6 points saw no failure: there, the rate is only known to be probably below `high`.",
     )
     assert Curves(()).findings == ()
 

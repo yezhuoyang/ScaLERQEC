@@ -307,15 +307,17 @@ def _ratios(x: list[float]) -> str:
 def _answers(x: np.ndarray) -> str:
     """The same for rows with value, low and high.
 
-    If a run says hardly more than an upper limit, its value means nothing.
+    If a run says hardly more than what the rate is probably below, its value means nothing.
     """
     known = x[:, 2] < 100 * x[:, 1]
     if 2 * sum(known) > len(x):
         return _ratios(x[known, 0].tolist()) + (
-            f", {sum(~known)} of {len(x)} only upper limits" if not all(known) else ""
+            f', {sum(~known)} of {len(x)} only "probably below"' if not all(known) else ""
         )
-    limit = float(f"{np.median(x[~known, 2]):.2g}")
-    return f"at most {limit:,g}" + (f" in {sum(~known)} of {len(x)} runs" if any(known) else "")
+    high = float(f"{np.median(x[~known, 2]):.2g}")
+    return f"probably below {high:,g}" + (
+        f" in {sum(~known)} of {len(x)} runs" if any(known) else ""
+    )
 
 
 def main() -> None:

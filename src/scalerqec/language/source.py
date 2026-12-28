@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import NamedTuple, TypeVar
 
 T = TypeVar("T")
 
-PACKAGE = str(Path(__file__).resolve().parents[1])
+PACKAGE = __name__.partition(".")[0]
 
 
 class Place(NamedTuple):
@@ -30,11 +31,16 @@ class PythonPlace(Place):
 
     file: str
 
-    def __new__(cls, line: int, file: str) -> PythonPlace:
-        """The file is given without its folder."""
-        made = super().__new__(cls, line, 0)
-        made.file = file
+    def __new__(cls, line: int, file: str, column: int = 0) -> PythonPlace:
+        """The file is named without its folder. In a notebook the name of the file says nothing."""
+        made = super().__new__(cls, line, column)
+        cell = file.startswith("<ipython-input") or "ipykernel" in file
+        made.file = "this cell" if cell else Path(file).name
         return made
+
+    def __getnewargs__(self) -> tuple[int, str, int]:
+        """For copies and pickles."""
+        return self.line, self.file, self.column
 
     def __str__(self) -> str:
         return f"{self.file}, line {self.line}"
@@ -43,11 +49,12 @@ class PythonPlace(Place):
 def here() -> Place:
     """The line of Python outside of ScaLERQEC that is running now."""
     frame = inspect.currentframe()
-    while frame and str(Path(frame.f_code.co_filename)).startswith(PACKAGE):
+    # not by the path: Windows can write one folder as Lib and as lib
+    while frame and str(frame.f_globals.get("__package__")).partition(".")[0] == PACKAGE:
         frame = frame.f_back
     if frame is None:
         return NOWHERE
-    return PythonPlace(frame.f_lineno, Path(frame.f_code.co_filename).name)
+    return PythonPlace(frame.f_lineno, frame.f_code.co_filename)
 
 
 class LanguageError(ValueError):
@@ -72,9 +79,23 @@ class Node:
 
 def placed(part: T, place: Place) -> T:
     """The same part of a tree at another place."""
+    return _placed(part, lambda _: place)
+
+
+def moved(part: T, lines: int, columns: int) -> T:
+    """The same part of a tree, if so many lines and columns stand before the text from which it was read."""
+
+    def new(at: Place) -> Place:
+        return Place(at.line + lines, at.column + columns) if at.line else at
+
+    return _placed(part, new)
+
+
+def _placed(part: T, new: Callable[[Place], Place]) -> T:
+    if isinstance(part, Place):
+        return new(part)  # type: ignore[return-value]
     if isinstance(part, tuple):
-        return tuple(placed(inner, place) for inner in part)  # type: ignore[return-value]
+        return tuple(_placed(inner, new) for inner in part)  # type: ignore[return-value]
     if not isinstance(part, Node):
         return part
-    inside = {f.name: placed(getattr(part, f.name), place) for f in fields(part)}
-    return replace(part, **{**inside, "place": place})
+    return replace(part, **{f.name: _placed(getattr(part, f.name), new) for f in fields(part)})

@@ -26,6 +26,7 @@ from ._noise_places import (
     upper,
     without_place,
 )
+from ._noise_rules import without
 from ._noise_short import Pair, short_forms
 from ._noise_syntax import BOUNDS, Equal, Ideal, NoiseDef
 
@@ -61,6 +62,12 @@ class NoiseProof(Proved):
             return answer
         plain = self._ask([])
         return plain if plain or answer else self._ask(short)
+
+    @property
+    def instead(self) -> str:
+        """The operations without a rule. A model that has ``joint ↦ nothing``, too, is another text with another record."""
+        lost = without(self.of.definition)
+        return f". It has no rule for {lost}" * bool(lost)
 
     def _ask(self, short: list[Pair]) -> Answer | None:
         self._short, self._answer = short, None
@@ -110,6 +117,8 @@ class NoiseProof(Proved):
             return f"Lean does not know yet what this means: {self._written[1]}"
         if self.mistake is None:
             return ""
+        if not self.mistake.circuit:
+            return self.mistake.text
         shown = self.counterexample
         if shown and not shown.missing:
             return f"{self.mistake.text}. This example is {shown.said}"
@@ -327,7 +336,7 @@ def _why(of: Expression | Ideal | Equal) -> str:
     return {
         "independent": "every channel belongs to one place, and no rule asks for results",
         "local": "every channel acts on qubits of its place only",
-        "Pauli": "every channel is made of Pauli operators, wrong results and reports",
+        "Pauli": "every channel is made of Pauli operators, flipped results and reports",
         "each": "none of the probabilities above is larger",
         "unreported": "without the erasures, none of the probabilities above is larger",
         "ideal": "then all probabilities above are 0",

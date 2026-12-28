@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 import stim
 
-from scalerqec.certify import lean, quantum
-from scalerqec.certify.model import Unsupported, circuit_text
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _quantum as quantum
+from scalerqec.certify._model import Unsupported, circuit_text
 from scalerqec.logicalq import _files
 
 

@@ -4,8 +4,8 @@ import LerProof.Sides
 # The two parts of a walk with marks
 
 The marks of a walk flip together what is at its two ends: the edges form a path, and the events of a run and of its partners cancel.  So
-the two parts have the same syndrome, also for the detectors outside of the strip, and different observables, and each decoder is wrong for
-one of them (`Told.Named.errs`).
+the two parts have the same syndrome, also for the detectors outside of the strip, and different observables: they are twins
+(`Told.Named.twins`).
 -/
 namespace LerProof
 open DecoderProof
@@ -78,14 +78,13 @@ theorem Named.even_all {dets obs : List Nat} {spot side flip turn out : Nat → 
 private theorem eq_of_xor {a b : Nat} (e : a ^^^ b = 0) : a = b := by
   rw [← Nat.xor_zero a, ← Nat.xor_self b, ← Nat.xor_assoc, e, Nat.zero_xor]
 
-/-- **Each decoder is wrong for one of the two parts of a walk**, whatever detectors it reads. -/
-theorem Named.errs {dets obs : List Nat} {spot side flip turn out : Nat → Nat} (N : Named 𝓖 T edge dets obs spot side flip turn out)
+/-- **The two parts of a walk are twins**, for all detectors. -/
+theorem Named.twins {dets obs : List Nat} {spot side flip turn out : Nat → Nat} (N : Named 𝓖 T edge dets obs spot side flip turn out)
     (ok : 𝓖.Ok) (doors : ∀ s, 𝓖.DoorOk (T.plan μ) (T.plan μ s)) (𝓢 : Shared 𝓖 T edge lam sib) (𝓛 : Sited 𝓖 T edge lev μ) {s : Nat}
-    (near : (T s).place = 𝓖.near) (free : (T s).held = none) {w : List Step} (go : T.Goes 𝓖.far s w) (decoder : Nat → Nat) (y : Choice) :
-    let y₁ := Swap.fill (marksOwn w) (marksOther w) y
-    let y₂ := Swap.fill (marksOther w) (marksOwn w) y
-    decoder (pick dets y₁) ≠ pick obs y₁ ∨ decoder (pick dets y₂) ≠ pick obs y₂ := by
-  intro y₁ y₂
+    (near : (T s).place = 𝓖.near) (free : (T s).held = none) {w : List Step} (go : T.Goes 𝓖.far s w) (y : Choice) :
+    Twinned (shown dets obs (Swap.fill (marksOwn w) (marksOther w) y)) (shown dets obs (Swap.fill (marksOther w) (marksOwn w) y)) := by
+  let y₁ := Swap.fill (marksOwn w) (marksOther w) y
+  let y₂ := Swap.fill (marksOther w) (marksOwn w) y
   have nodup := marks_nodup doors 𝓢 𝓛 ok go free
   obtain ⟨own, other⟩ := marks_edges doors 𝓢 𝓛 go
   rw [free, Option.toList_none, List.nil_append] at own
@@ -109,9 +108,7 @@ theorem Named.errs {dets obs : List Nat} {spot side flip turn out : Nat → Nat}
     (l := marksOwn w ++ marksOther w) fun i _ => by rw [Nat.xor_zero]; exact N.obs i
   rw [zero, Nat.xor_zero, edges N.turn, ← pair] at turned
   have o : pick obs y₁ ≠ pick obs y₂ := fun e => N.crosses (eq_of_xor (by rw [← turned, e, Nat.xor_self]))
-  by_cases e : decoder (pick dets y₁) = pick obs y₁
-  · exact Or.inr fun e' => o (by rw [← e, ← e', d])
-  · exact Or.inl e
+  exact ⟨d, o⟩
 
 end Told
 end LerProof

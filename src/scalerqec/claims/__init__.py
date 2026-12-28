@@ -2,7 +2,8 @@
 
     >>> memory = Test("Memory", circuit, SI1000NoiseModel(0.001), claims="P[fail] <= 1/100 by measure")
     >>> memory.measure(seconds=10)
-    test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: = 7.89·10⁻³
+    test Memory ⊨ ℙ[fail] ≤ 1/100 by measure   -- CONFIRMED: computed = 7.89·10⁻³
+    -- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
     -- .review says what was tested, print(…) shows the program
 
 `Test.review` is one page for a person who has to decide whether to believe the number: what was tested, what counts as
@@ -15,7 +16,8 @@ The same as a text, which `test` reads, and which ``print`` gives back::
 
 A claim is about one of these:
 
-* ``ℙ[fail]``: the probability that a shot fails, among those that are not discarded. This is the logical error rate;
+* ``ℙ[fail]``: the logical error rate. ``fail`` is ``L ≠ c``, an observable L at the end is not what the decoder answers, c. A program with
+  ``if`` and ``while`` can also say it itself. Shots that are discarded do not count;
 * ``ℙ[L ≠ x]``: another name for ``ℙ[fail]``, for a program with a specification in which ``(−1)^x ↦ (−1)^L`` is the only
   line that can fail. L is the result after the correction. It is refused for every other program;
 * ``ℙ[accept]``: the share of the shots that are not discarded;
@@ -28,14 +30,28 @@ It says ``≤``, ``≥``, ``lo ≤ … ≤ hi`` or ``= value ± error``. ``by me
 ``by paper [2208.05601, Table I]`` that a paper has published this number, with an error of 95 %. On a normal keyboard:
 ``P[fail] = 4e-5 +- 5% by measure``.
 
-After a measurement, a claim is CONFIRMED if a 99.9 % interval is inside of its limits, REFUTED if it is outside, and else
-OPEN. So all claims about one number can be decided at once, also those that somebody makes after a look at it. The more
+After a measurement, a claim is CONFIRMED if it is true for all of the measured 99.9 % interval, REFUTED if it is for none of
+it, and else OPEN. None of these words is a proof: `theorem` is for that. All claims about one number can be decided at
+once, also those that somebody makes after a look at it. The more
 numbers a test has, and the more often it was measured, the wider this interval is: so all words that a `Test` ever says
 are right together with a probability of 0.999.
 """
 
 from .run import Test, test
 from .syntax import Claim, Written
+from .theorems import Theorem, theorem
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome
 
-__all__ = ["CONFIRMED", "OPEN", "REFUTED", "SURE", "Claim", "Outcome", "Test", "Written", "test"]
+__all__ = [
+    "CONFIRMED",
+    "OPEN",
+    "REFUTED",
+    "SURE",
+    "Claim",
+    "Outcome",
+    "Test",
+    "Theorem",
+    "Written",
+    "test",
+    "theorem",
+]

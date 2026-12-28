@@ -1,4 +1,4 @@
-"""CONFIRMED, REFUTED or OPEN: when a claim gets which word."""
+"""CONFIRMED, REFUTED or OPEN: which word a measurement gives to a claim. None of them is a proof."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from ..rare.estimate import Share
 from .syntax import Claim, Interval, fraction
 
 CONFIRMED, REFUTED, OPEN = "CONFIRMED", "REFUTED", "OPEN"
-"""What a claim about numbers is. The signs ✓, ○ and ✗ are for proofs."""
+"""What a claim about numbers is after a measurement. The signs ✓, ○ and ✗ are for proofs."""
 SURE = 0.001
-"""A claim that is true, or whose limit is just the truth, gets the wrong word with a smaller probability, however many
+"""A claim that is true, or just true, gets the wrong word with a smaller probability, however many
 numbers a test has, and however often it is measured again.
 """
 TINY = 1e-300  # instead of a distance that is 0
@@ -69,7 +69,7 @@ def surely(
 
 @dataclass(frozen=True)
 class Outcome:
-    """What a claim is after the test: CONFIRMED, REFUTED or OPEN, and why."""
+    """What a claim is after the test: CONFIRMED, REFUTED or OPEN, and the number that was measured or computed for it."""
 
     claim: Claim
     word: str
@@ -92,7 +92,7 @@ def judged(claim: Claim, found: Share, tail: float, df: float = np.inf) -> Outco
     """
     value, (low, high) = float(found), claim.limits
     least, most = surely(found, tail, df, share=claim.share)
-    why = f"{claim.at} {number(found)}".strip()
+    why = _found(claim, found)
     if least == most:  # computed: only floating-point numbers can be wrong
         low, high = low - 1e-9 * abs(least), high + 1e-9 * abs(least)
     center, beyond, theirs = _published(claim, tail, value)
@@ -138,6 +138,13 @@ def _published(claim: Claim, tail: float, ours: float) -> tuple[float, float, fl
     return float(theirs), within, (theirs.high - theirs) * float(ndtri(1 - tail) / ndtri(0.975))
 
 
+def _found(claim: Claim, found: Share) -> str:
+    """``measured ≈ 7.92·10⁻³ (7.84 to 8.00)``, so that nobody takes it for a proof."""
+    said = number(found)
+    how = {"≈": "measured", "=": "computed"}.get(said[0], "")
+    return " ".join(filter(None, (how, claim.at, said)))
+
+
 def _wider(found: Share, least: float, most: float) -> str:
     """The interval that decides, for a claim that is open though the one of 95 % may look good."""
     ends = number(Share(float(found), least, most)).partition("(")[2]
@@ -152,7 +159,9 @@ def number(found: Share) -> str:
     if value == 0 and high >= 1:
         return "is unknown: no shot was kept"
     if value == 0 < high:
-        return f"≈ 0: nothing was seen, so it is below {number(Share(high, high, high))[2:]}"
+        return (
+            f"≈ 0: nothing was seen, so it is probably below {number(Share(high, high, high))[2:]}"
+        )
     exponent = int(np.floor(np.log10(abs(value)))) if value else 0
     exponent = 0 if -3 < exponent < 6 else exponent
     # what shall be seen: the width of the interval, or 3 digits and how far it is from 1

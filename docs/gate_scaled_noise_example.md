@@ -104,7 +104,7 @@ ax.legend()
 fig.savefig("ler_vs_p.png")
 ```
 
-The curve is no fit. It is what the same histories say about the other p, with standard errors (`e.standard_error`) and without a guarantee. The four intervals are guaranteed.
+The curve is no fit. It is what the same histories say about the other p, with standard errors (`e.standard_error`). The 99 % confidence holds for the four intervals only.
 
 If the accuracy was reached, the estimate can be kept as a polynomial. It knows for which p the shots determine it, and refuses the others:
 

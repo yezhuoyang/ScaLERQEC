@@ -20,9 +20,9 @@ VIEWS.comparison = (DATA, root) => {
   };
 
   function header() {
-    const [a, b] = D, times = number(b.ler[0] / a.ler[0], 3), big = DATA.clear ? a.name : "No difference proved";
+    const [a, b] = D, times = number(b.ler[0] / a.ler[0], 3), big = DATA.clear ? a.name : "Not told apart";
     return [heading("Which design is best?", "comparison.json", () => again()),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: DATA.clear ? "The lowest logical error rate" : "The two lowest logical error rates" }), h("div", { class: "big", style: big.length > 14 ? "font-size:34px;white-space:normal" : null, text: big }), h("div", { class: "soft", text: DATA.clear ? `${times} times lower than ${b.name}` : `The estimates of ${a.name} and ${b.name} differ by a factor of ${times}` })),
+      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: DATA.clear ? "The lowest logical error rate" : "The two lowest logical error rates" }), h("div", { class: "big", style: big.length > 11 ? "font-size:34px;white-space:normal" : null, text: big }), h("div", { class: "soft", text: DATA.clear ? `${times} times lower than ${b.name}` : `The estimates of ${a.name} and ${b.name} differ by a factor of ${times}` })),
         h("div", { class: "card" }, h("h3", { text: `Logical error rate per ${per}, with 95 % intervals` }), dots(D.map((d) => ({ name: d.name, colour: d.colour, y: d.ler[0], low: d.ler[1], high: d.ler[2] }))))), alerts(DATA.warnings)];
   }
 
@@ -41,7 +41,7 @@ VIEWS.comparison = (DATA, root) => {
       const along = (x) => Object.fromEntries(KINDS.map((k) => [k, f[k] * (state.along === "all noise" || state.along === k ? x : 1)])), xs = Array.from({ length: 31 }, (_, i) => 0.125 * 64 ** (i / 30));
       const series = D.map((d) => ({ name: d.name, colour: d.colour, curve: xs.map((x) => ({ x, ...after(d, along(x)) })).filter((p) => p.error < 0.3 && p.y > 0) })).filter((one) => one.curve.length > 1).map((one) => ({ ...one, band: one.curve }));
       live.replaceChildren(...[h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: order[0].d.name }),
-        h("div", { class: "soft", text: `${sure ? "is the best" : "has the lowest estimate, but no difference is proved"}, with ${number(order[0].y)} (${between(order[0])}); ${order.slice(1).map((x) => `${x.d.name}: ${number(x.y)} (${between(x)})`).join(", ")}` }), rough ? h("div", { class: "warn", text: "▲ Too large a change for these samples. Run the changed noise itself." }) : null,
+        h("div", { class: "soft", text: `${sure ? "is the best" : "has the lowest estimate, but the difference can be chance"}, with ${number(order[0].y)} (${between(order[0])}); ${order.slice(1).map((x) => `${x.d.name}: ${number(x.y)} (${between(x)})`).join(", ")}` }), rough ? h("div", { class: "warn", text: "▲ Too large a change for these samples. Run the changed noise itself." }) : null,
         h("div", { style: "height:14px" }), h("label", { class: "soft", style: "display:block;font-size:13px;margin-bottom:12px" }, "Along ", h("select", { style: "font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:3px 6px", onchange: (e) => { state.along = e.target.value; apply(); } }, ["all noise", ...KINDS].map((k) => h("option", { value: k, selected: k === state.along, text: k })))),
         series.length ? lines(series, { height: 330, ends: false, xlog: true, xs: [0.125, 8], yname: `logical error rate per ${per}`, xname: `strength of ${state.along}`, xtext: (x) => `× ${plain(x)}`, marks: [{ x: 1, text: "" }], label: `Logical error rates against the strength of ${state.along}` }) : null].filter(Boolean));
       settle(live);
@@ -54,7 +54,7 @@ VIEWS.comparison = (DATA, root) => {
     return node;
   }
 
-  const numbers = () => more(h("div", { class: "columns" }, words(DATA.findings.filter((x) => !DATA.warnings.includes(x)))), h("div", { class: "card" }, h("h3", { text: "All numbers" }),
+  const numbers = () => more(h("div", { class: "columns" }, words([...DATA.findings.filter((x) => !DATA.warnings.includes(x)), ...(DATA.event ? [`event: ${DATA.event}`] : [])])), h("div", { class: "card" }, h("h3", { text: "All numbers" }),
     table("Designs", ["Design", `Rate per ${per}`, "95 % interval", "Power", "Kept", "Qubits", "Rounds", "Detectors", "Decoder"], D.map((d) => { const e = d.diagnosis.experiment; return [d.name, number(d.ler[0]), `${number(d.ler[1], 3)} to ${number(d.ler[2], 3)}`, d.diagnosis.power.value.toFixed(2), d.diagnosis.ler.kept === null ? "–" : percent(d.diagnosis.ler.kept), e.qubits, e.rounds, e.detectors, e.decoder]; }), true),
     table("Error budgets", ["Noise", ...D.map((d) => d.name)], KINDS.map((k) => [k, ...D.map((d) => `${power(d, k).power.toFixed(3)} ± ${number(power(d, k).error, 1)}`)])),
     DATA.changes.length ? table("Changes that would make another design the best", ["Noise", "Strength", "Then the best"], DATA.changes.map((c) => [c.noise === "noise" ? "all noise" : c.noise, `× ${number(c.factor, 2)}`, c.best])) : null));

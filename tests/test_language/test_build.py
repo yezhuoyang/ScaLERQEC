@@ -3,6 +3,7 @@ for Lake here.
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,8 @@ import pytest
 from scalerqec import cli
 from scalerqec.language import build, lean
 from scalerqec.language.lean import Installation, Library
+
+ROOT = Path(__file__).parents[2]
 
 LAKE = """
 import os, sys
@@ -208,3 +211,49 @@ def test_the_real_rules():
         used = {m for text in texts.values() for m in lean.IMPORT.findall(text.decode())}
         packages = {"Mathlib", "Batteries"} if kind.download else set()
         assert {m.split(".")[0] for m in used - names} <= {"Lean", "Std", *packages}
+
+
+def test_the_build_compiles_each_library_with_its_options_in_the_repository():
+    """A file that says less than another option asks for would compile there, and not at the user's."""
+    toml = pytest.importorskip("tomllib", reason="new in Python 3.11")
+
+    def options(text):
+        project = toml.loads(text)
+        return {
+            library["name"]: project.get("leanOptions", {}) | library.get("leanOptions", {})
+            for library in project["lean_lib"]
+        }
+
+    places = ("verified/prob", "src/scalerqec/certify/lean", "verified/core")
+    here = [options((ROOT / p / "lakefile.toml").read_text(encoding="utf-8")) for p in places]
+    for kind in build.kinds().values():
+        for name, own in options(kind.library.texts["lakefile.toml"].decode()).items():
+            assert [own] * len(found := [x[name] for x in here if name in x]) == found != [], name
+
+
+def test_the_build_compiles_every_file_that_python_names():
+    """The package writes texts for Lean with imports, and `scalerqec lean --build` compiles what the first file of the
+    rules imports, directly or not. In the repository there are more files, which a build there may have compiled.
+    """
+    places = ("verified/prob", "src/scalerqec/written/lean", "src/scalerqec/certify/lean")
+    files = {
+        ".".join(p.relative_to(ROOT / place).with_suffix("").parts)
+        for place in places
+        for p in (ROOT / place).rglob("*.lean")
+        if ".lake" not in p.parts
+    }
+    code = "\n".join(
+        p.read_text(encoding="utf-8") for p in Path(build.__file__).parents[1].rglob("*.py")
+    )
+    for kind in build.kinds().values():
+        name, texts, compiled = kind.library.name, kind.library.texts, set()
+        new = [name]
+        while new:
+            if (file := new.pop()) not in compiled and (
+                own := texts.get(file.replace(".", "/") + ".lean")
+            ):
+                compiled.add(file)
+                new += lean.IMPORT.findall(own.decode())
+        named = files & {*re.findall(rf"\b{name}(?:\.[A-Za-z]\w*)+", code)}
+        assert named and named - compiled <= {"LogicalQ.Given"}  # a program, which is only run
+        assert {f.replace("/", ".") for f in kind.library._all} <= compiled

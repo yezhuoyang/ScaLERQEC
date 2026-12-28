@@ -90,7 +90,7 @@ def test_circuit_without_noise():
     assert (result.ler, result.low) == (0, 0) and result.high == pytest.approx(
         3.69 / 10_000, rel=0.01
     )
-    assert "only the upper limit" in result.warnings[0]
+    assert "probably below `high`" in result.warnings[0]
 
 
 @pytest.mark.parametrize(

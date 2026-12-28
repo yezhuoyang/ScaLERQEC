@@ -46,15 +46,6 @@ theorem triple (o : Obligations M Spec lo hi) {D : Nat → Nat} (h : Spec D) :
     Risk (fun s => s = ⟨0, 0, 0⟩) (experiment M D) (fun s => s.out = s.flips) hi :=
   (ler_iff_risk M D hi).2 (o.sound h).2
 
-/-- **Completeness.**  A true interval for one decoder can always be proved by filling the obligations. -/
-def complete (hM : M.Proper) (D : Nat → Nat) (h₁ : lo ≤ ler M D) (h₂ : ler M D ≤ hi) :
-    Obligations M (fun D' => D' = D) lo hi where
-  proper := hM
-  Bad := M.Fails D
-  safe := fun _ h _ hf => h ▸ hf
-  risk := ler_eq M D ▸ h₂
-  floor := fun _ h => h ▸ h₁
-
 /-- Narrower contracts and wider intervals cost nothing. -/
 def weaken {Spec' : (Nat → Nat) → Prop} {lo' hi' : Rat} (o : Obligations M Spec lo hi) (hS : ∀ D, Spec' D → Spec D)
     (h₁ : lo' ≤ lo) (h₂ : hi ≤ hi') : Obligations M Spec' lo' hi' where

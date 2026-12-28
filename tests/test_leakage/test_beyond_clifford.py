@@ -264,7 +264,7 @@ def test_failures_without_any_fault():
     seeds = np.arange(2_000_000, dtype=np.uint64)
     seen = e.fails(np.zeros(0, np.uint32), np.zeros(len(seeds), np.uint32), seeds).mean()
     assert abs(seen - truth) < 4 * np.sqrt(truth / len(seeds))
-    # At a thousandth of the noise, nothing else is left. The upper limits must know that.
+    # At a thousandth of the noise, nothing else is left. The intervals must know that.
     for method in (stratified, ladder):
         result = method(e, shots=100_000, scales=(1.0, 1e-3), seed=7).at(1e-3)
         assert covers(result, truth)

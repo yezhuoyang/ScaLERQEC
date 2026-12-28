@@ -23,10 +23,11 @@ import stim
 
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ..language.shown import listed, many
-from ..language.source import LanguageError, Place
+from ..language.source import LanguageError, Place, PythonPlace
 from ._noise_records import ADDED
 from ._noise_syntax import (
     BOUNDS,
+    CLASSES,
     PROMISES,
     Channel,
     Choice,
@@ -82,6 +83,35 @@ def words(name: str, size: int, half: str = "") -> tuple[str, ...]:
     if not half:
         return (name, *WORDS.get(kind_of(name, size), ()))
     return (name, name.replace("R", "", 1) if half == "measure" else name[1:], half)
+
+
+def without(model: NoiseDef) -> str:
+    """The operations that no rule names: classes, and single operations of the others."""
+    named = {
+        name
+        for rule in model.rules
+        if rule.where.kind == "operation" and not rule.where.beside
+        for name in rule.where.names
+    }
+
+    def is_lost(case: Case) -> bool:
+        half, name, size = case
+        return named.isdisjoint(words(name, size, half))
+
+    out = []
+    for kind in CLASSES:
+        own = [
+            (half, name, size)
+            for name, size in CASES
+            for half in (("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",))
+            if size < 3 and kind in words(name, size, half)
+        ]
+        lost = list(dict.fromkeys(name for half, name, size in own if is_lost((half, name, size))))
+        if len(lost) == len({name for _, name, _ in own}):
+            out.append(f"{kind} ({', '.join(lost)})" if len(lost) < 5 else kind)
+        else:
+            out += lost
+    return listed(dict.fromkeys(out))
 
 
 def every_word(name: str, size: int) -> set[str]:
@@ -639,13 +669,19 @@ class NoRule(ValueError):
         half: "measure" or "reset" if only this half of a measure-reset has none.
     """
 
-    def __init__(self, model: str, name: str, size: int, half: str = "") -> None:
+    def __init__(self, model: NoiseDef, name: str, size: int, half: str = "") -> None:
         kind = kind_of(name, size)
-        what = f"{name} is a measurement and a reset, and {model} has no rule for the {'measurement' if half == 'measure' else half}"
+        what = f"{name} is a measurement and a reset, and {model.name} has no rule for the {'measurement' if half == 'measure' else half}"
         if not half:
             article = "an" if kind[0] in "aeio" else "a"
-            what = f"{model} has no rule for {name}, which is {article} {kind}"
-        super().__init__(f"{what}. If it has no noise, say so: {half or name} ↦ nothing")
+            what = f"{model.name} has no rule for {name}, which is {article} {kind}"
+        where = half or ("joint" if kind == PARITY else name)
+        how = f": {where} ↦ nothing"
+        if (
+            isinstance(model.place, PythonPlace) and model.place.column
+        ):  # a function, and not built step by step
+            how = f" with {where}: nothing"
+        super().__init__(f"{what}. If it has no noise, say so{how}")
         self.name, self.kind, self.half = name, kind, half
 
 
@@ -758,7 +794,7 @@ class Rules:
             fit = [self._first(rules, qubits) for rules in found]
             for rule, half in zip(fit, halves):
                 if rule is None:
-                    raise NoRule(self.model.name, name, len(qubits), half)
+                    raise NoRule(self.model, name, len(qubits), half)
             self._plans[name, key] = self._plan(name, halves, [r for r in fit if r], qubits)
         return self._plans[name, key]
 
@@ -1011,4 +1047,4 @@ class Uniform:
         return float((1 - Fraction(q)) / 2)
 
 
-__all__ = ["NoRule", "Rules", "check", "exact", "number"]
+__all__ = ["NoRule", "Rules", "check", "exact", "number", "without"]

@@ -2,6 +2,8 @@ import LogicalQ.Audit
 import LogicalQ.NoiseText
 import LogicalQ.NoiseEquations
 import LogicalQ.Text
+import DecoderProof.Corrected -- the text of a theorem about an error rate has the text of its decoder in it
+import DecoderProof.UnionFind
 /-!
 # LogicalQ: circuits with a specification
 
@@ -43,6 +45,12 @@ import LogicalQ.Text
 | `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
 | `NoiseFast` | a check for the same that is fast in the kernel |
+| `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
+| `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
+| `SameCircuit` | whether the circuit with noise is this program. **To be read** |
+| `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers |
+| `Weights`, `Places` | the sums, and the rules for noise that is the same at every place |
+| `Steps` | each line of a printed derivation as a statement, and one theorem for each rule |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |

@@ -2,8 +2,10 @@
 code, and Lean accepts the proofs.
 """
 
+import itertools
 import random
-from collections.abc import Iterator
+import re
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 import pytest
@@ -18,10 +20,10 @@ from scalerqec.decoder_tree import tree
 from scalerqec.language.lean import Answer
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import tried
+from tests.test_decoders.small import SOME, tried
 from tests.test_decoders.test_language import PARTS, Writer, program
 
-GREEDY = """decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
+GREEDY = """decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
   ghost bits x[g.edges] ;                       -- the correction
   out ← 0 ; left ← 0 ;
   for d < g.detectors { left ← left + s[d] } ;
@@ -70,8 +72,9 @@ def bare(text: str) -> str:
 class Run:
     """Runs a program with names as Named.lean defines it, and looks at every invariant on the way."""
 
-    def __init__(self, g: Graph, syndrome: list[int]):
+    def __init__(self, g: Graph, syndrome: list[int], errors: Iterable[int] = ()):
         self.g, self.start, self.seen = g, syndrome, 0
+        self.errors = {*errors}
         self.var: dict[int, int] = {}
         self.array: dict[int, dict[int, int]] = {n.SYNDROME: dict(enumerate(syndrome))}
         self.rest: list[int] = []
@@ -165,6 +168,8 @@ class Run:
             return self.start[at] if old else self.array.get(parts[0], {}).get(at, 0)
         if name == "old":
             return self.fact(parts[0], bound, True)
+        if name == "did":  # `T[i]` in the text
+            return int(self.fact(parts[0], bound, old) in self.errors)
         a, *b = (self.fact(p, bound, old) for p in parts)
         return {
             "not": lambda: not a,
@@ -177,6 +182,7 @@ class Run:
             "add": lambda: a + b[0],
             "mul": lambda: a * b[0],
             "xor": lambda: a ^ b[0],
+            "shl": lambda: a << b[0],
             "same": lambda: int(a == b[0]),
             "less": lambda: int(a < b[0]),
         }[name]()
@@ -239,7 +245,7 @@ def test_nothing_of_a_proof_is_in_the_code(text):
 
 
 def body(steps: str, promise: str = "explains") -> str:
-    return f"decoder T (g : Graph, s : Syndrome) ⊨ {promise} ≔ {{ {steps} ; return s[0] & 0 }}"
+    return f"decoder T (g : Graph₂, s : Syndrome) ⊨ {promise} ≔ {{ {steps} ; return s[0] & 0 }}"
 
 
 @pytest.mark.parametrize(
@@ -247,7 +253,7 @@ def body(steps: str, promise: str = "explains") -> str:
     [
         (
             "ghost bits x[g.edges] ; y ← x[0]",
-            "column 80: x[0] is a ghost: only ghosts and invariants",
+            "column 81: x[0] is a ghost: only ghosts and invariants",
         ),
         ("ghost bits x[3] ; if x[0] { require 0 }", "x[0] is a ghost"),
         ("ghost bits x[3] ; bits a[3] ; a[x[1]] ← a[0]", "x[1] is a ghost"),
@@ -294,7 +300,7 @@ def test_a_definition_gets_a_ghost_and_has_no_ghosts_of_its_own_in_the_code():
         ("d <± 3", "numbers in a formula have no sign"),
         ("s = 0", "'s' is an array"),
         ("g.flips[d] = 0", "the formula has to say that d is less than g.edges"),
-        ("(d << 1) = 0", "cannot be a number in a formula"),
+        ("(d >> 1) = 0", "cannot be a number in a formula"),
     ],
 )
 def test_mistakes_in_invariants(formula, message):
@@ -337,19 +343,20 @@ def test_texts_with_invariants_are_printed_and_read_again():
 
 
 def test_the_printed_derivation():
-    lines = union_find().derived.split("\n")
-    assert [line.split("by ")[-1] for line in lines[5:12]] == [
-        "H-frame",
-        "H-assign",
-        "H-frame",
-        "H-for, with I1 and I2",
-        "H-frame",
-        "H-while, with I1 and I2",
-        "H-assign",
-    ]
-    assert lines[0].split() == ["I1", "out", "=", "⊕", "e", "<", "g.edges,", "x[e]·g.flips[e]"]
-    assert lines[-1].endswith("by H-weaken, from I1, I2 and I4, and H-seq, lines 1 to 5")
-    assert "\n".join(lines) in decoders.union_find().proof.text
+    """An assertion, the command after it, and the rule; each long assertion has a name."""
+    shown = union_find().derived
+    lines = [line.split() for line in shown.split("\n")]
+    assert lines[0] == ["I1", "out", "=", "⊕", "e", "<", "g.edges,", "x[e]·g.flips[e]"]
+    numbered = {line[0]: line[1:] for line in lines if line and re.fullmatch(r"[\d.]+", line[0])}
+    assert list(numbered)[:5] == ["1", "2", "3", "3.1", "3.2"] and len(numbered) == 16
+    assert " ".join(numbered["3"]) == "{ I1 ∧ I2 }"
+    after = {line[0]: " ".join(then) for line, then in itertools.pairwise(lines) if line}
+    assert after["3"] == "for d < g.detectors by H-for, lines 3.1 to 3.2"
+    assert after["4.1"] == "require ¬ s[d] by H-require and H-weaken"
+    assert shown.endswith(
+        "∴  { x = 0 ∧ s = old(s) } UnionFind { ∂x = old(s) ∧ c = L(x) }   by H-seq, lines 1 to 4, and H-weaken"
+    )
+    assert shown in decoders.union_find().proof.text
 
 
 def test_what_a_loop_changes_needs_an_invariant():
@@ -401,7 +408,7 @@ def test_the_tables_of_a_circuit_are_its_graph(asked):
 def test_what_is_wrong_is_not_proved(asked, old, new):
     assert old in GREEDY
     status = decoder(GREEDY.replace(old, new)).proof.status
-    assert status.startswith("✗ NOT PROVED: the invariants do not prove 'explains' for every graph")
+    assert status.startswith(f"✗ NOT PROVED: the invariants do not prove `{SOME}` for every graph")
 
 
 @pytest.mark.parametrize(
@@ -412,19 +419,21 @@ def test_not_every_error_is_about_the_invariants(name, about):
     proof = decoder(GREEDY).proof
     line = proof.lean[: proof.lean.index(f"theorem {name}")].count("\n") + 1
     proof._answer = Answer(False, f"Proof.lean:{line}:2: error: this is not true", True, "v4")
-    assert "error: this is not true" in proof.status
-    assert ("the invariants do not prove 'explains'" in proof.status) == about
+    assert (
+        ".proof.answer.text has the step" if about else "error: this is not true"
+    ) in proof.status
+    assert (f"the invariants do not prove `{SOME}`" in proof.status) == about
     circuit = stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
     here = tried(GREEDY)(circuit.detector_error_model()).proof
     here._answer = proof._answer
-    assert ("the invariants do not prove 'explains'" in here.status) == about
+    assert (f"the invariants do not prove `{SOME}`" in here.status) == about
 
 
 SIGNS = """def half(x, a) ≔ { a[0] ← x >> 1 ; return a[0] & 0x7fffffff }
 
 def twice(x, a) ≔ { y ← half(x, a) ; return 2·y }
 
-decoder Signs (g : Graph, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)² + 2¹² ≔ {
+decoder Signs (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)² + 2¹² ≔ {
   array a[g.edges + 3] ; bits b[(2·g.detectors) + 40] ; ghost n ← 0 ;
   x ← 0 ; y ← 7 − 9 ;
   for d < g.detectors { x ← x | (s[d] << d) ; b[d + 1] ← x < 3 } ;
@@ -442,7 +451,7 @@ decoder Signs (g : Graph, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)
 # a definition that is called without using its answer, with something after it
 CALL = """def add(x, a) ≔ { a[1] ← a[0] ; a[0] ← a[0] + x ; return a[1] }
 
-decoder Call (g : Graph, s : Syndrome) ⊨ total ≔ {
+decoder Call (g : Graph₂, s : Syndrome) ⊨ total ≔ {
   array a[2] ; x ← s[0] ;
   add(x + 1, a) ;
   x ← a[0] ;

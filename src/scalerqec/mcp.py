@@ -51,7 +51,8 @@ the post-selection -> compare old and new -> repeat. Use logical_error_rate if o
 - A circuit can use its measurement results, with IF and WHILE: guide(topic="dynamic").
 - Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts. With SI1000 set common_readout=true for a code.
 - sweep says how large a code must be for a target, threshold below which noise larger codes help.
-- Two numbers whose intervals overlap are not a ranking. compare does the test and says whether a difference is proved.
+- Two numbers whose intervals overlap are not a ranking. compare does the test and says whether the difference is more than chance.
+- A rate from these tools is measured, with a 95 % interval. It is never a proof or a bound. What is proved about programs and error rates: guide(topic="proofs").
 - Read warnings, notes and trust in every answer.
 - An answer with "status": "running" is not an error: call wait_for with its number.
 - guide(topic="start") is the manual; read it before the first design task."""
@@ -300,7 +301,7 @@ async def logical_error_rate(
         Field(
             gt=0,
             lt=1,
-            description="A limit to test: the answer says whether the whole 95 % interval is below it.",
+            description="A number to test: the answer says whether the whole measured 95 % interval is below it.",
         ),
     ] = None,
     workers: Workers = 1,
@@ -311,9 +312,10 @@ async def logical_error_rate(
     Use it when you need the number, also for very small ones such as 1e-15. To learn why it fails
     use diagnose, to rank designs use compare.
 
-    It chooses the method and checks the result with a second one. Fields: ler with the 95 %
-    interval low, high; trust ("good", "rough", "upper limit only" or "check failed"); per_round for
-    codes; warnings, which say what to do.
+    It chooses the method and checks the result with a second one. The number is measured, not
+    proved. Fields: ler with the 95 % interval low, high; trust ("good", "rough", "upper limit only"
+    if no failure was seen, so that the rate is probably below high, or "check failed"); per_round
+    for codes; warnings, which say what to do.
     """
     return await RUNS.run(
         context,
@@ -503,9 +505,9 @@ async def compare(
     Use it after every change instead of comparing two separate numbers yourself.
 
     Variants can differ in anything: circuit, code, decoder, noise. "verdict" is the answer in a
-    sentence. "best" is null if no variant is proved to be the best; "candidates" are those that can
-    still be it. "notes" say what makes a comparison unfair. With why: "reasons", "changes", and the
-    path "report" for the tool report.
+    sentence. "best" is null if the measurements do not tell which variant is the best; "candidates"
+    are those that can still be it. "notes" say what makes a comparison unfair. With why: "reasons",
+    "changes", and the path "report" for the tool report.
     """
     chosen, why = [v.model_dump(exclude_none=True) for v in variants], why or page
     return await RUNS.run(

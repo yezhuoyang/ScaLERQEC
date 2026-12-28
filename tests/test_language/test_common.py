@@ -6,12 +6,15 @@ import json
 import re
 import subprocess
 from dataclasses import asdict, replace
+from fractions import Fraction
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
 from scalerqec.language.checked import Checked, brief
+from scalerqec.language.expressions import Number
 from scalerqec.language.hoare import RULES, TABLE
 from scalerqec.language.lean import FROM_OUTSIDE, Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
@@ -25,6 +28,7 @@ from scalerqec.language.shown import (
     spans,
     with_comment,
 )
+from scalerqec.language.source import __file__ as SOURCE
 from scalerqec.language.source import here
 
 # Reading
@@ -41,6 +45,16 @@ def test_promises_are_printed_as_they_are_read(text):
     read = Real(text).promise()
     assert Real(str(read)).promise() == read and read.assumed == text.startswith("assume")
     assert str(read) == text.replace("0.50", "0.5")
+
+
+@pytest.mark.parametrize(
+    "text", ["0.5", "0.05", "0.001", "12.25", "1.0625", "(−0.05)", "0.000000000000000000000001"]
+)
+def test_a_number_with_a_point_has_all_its_digits(text):
+    """Without the format of a fraction, which Python 3.10 and 3.11 do not have: see tests/conftest.py."""
+    assert str(Number(Fraction(text.strip("()").replace("−", "-")))) == text
+    with pytest.raises(TypeError, match="unsupported format string"):
+        f"{Fraction(1, 8):.3f}"
 
 
 @pytest.mark.parametrize(
@@ -117,6 +131,13 @@ def test_nothing_is_lost_by_colors():
     assert kinds["✓ yes"] == "good" and kinds["by"] == "keyword" and kinds["H-meas"] == "rule"
     assert kinds["m"] == "result" and kinds["-- note"] == "note"
     assert ("keyword", "if") not in pieces(text, prose=True)
+
+
+def test_the_reason_of_a_line_has_only_words():
+    text = "for e if x   by H-for, with I1 for all\nfor e   by hand"
+    words = [t for kind, t in pieces(text) if kind == "keyword"]
+    assert words == ["for", "if", "by", "for", "by"]
+    assert [t for kind, t in pieces(text, program=False) if kind == "keyword"] == ["by", "by"]
 
 
 def test_words_about_numbers_have_colors_too():
@@ -389,3 +410,10 @@ def test_every_rule_has_its_name_once():
     assert shown[0] == "{ P } c { R }      { R } d { Q }" and shown[2] == "{ P } c ; d { Q }"
     assert shown[1].endswith("─ H-seq") and str(TABLE["H-skip"]).startswith("─")
     assert "It follows from the other rules" in TABLE["H-frame"].text
+
+
+def test_the_line_of_the_user_is_found_however_the_folder_is_written():
+    """Python 3.10 on Windows writes its folder as ``lib`` in one place and as ``Lib`` in another."""
+    own = {"__package__": "scalerqec.logicalq", "here": here}
+    exec(compile("def ask(): return here()", SOURCE.swapcase(), "exec"), own)
+    assert own["ask"]().file == Path(__file__).name

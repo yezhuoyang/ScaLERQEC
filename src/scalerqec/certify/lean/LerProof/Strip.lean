@@ -1,4 +1,4 @@
-import LerProof.Circuit
+import LerProof.Twins
 /-!
 # Decoders that read only some of the detectors
 
@@ -10,13 +10,11 @@ the observable crosses.  A set of detectors is a mask, and
 says that the decoder `D` reads only the detectors of the mask: its answer to a syndrome is its answer to the part of the
 syndrome in the mask.
 
-`Circuit.keep` is the circuit in which the other detectors never fire.  For a decoder that reads only the mask the two
-circuits have the same logical error rate (`Circuit.ler_keep`).  So a floor for every decoder of the circuit `C.keep mask`
-is a floor, for the circuit `C` itself, for every decoder that reads only the mask (`Circuit.floor_strip`).  Such a floor
-is larger than a floor for all decoders of `C`: a decoder that reads all detectors can tell faults apart that a matching
-decoder cannot.
+`Circuit.keep` is the circuit in which the other detectors never fire.  Its syndrome is what such a decoder sees of the syndrome of
+the circuit `C` itself (`Circuit.sees_keep`).  There are more twins than for the decoders that read all detectors, which can tell faults
+apart that a matching decoder cannot.
 
-`Circuit.keep` is not part of what is claimed: the theorems that use it are about `C`, with the hypothesis `reads`.
+`Circuit.keep` is not part of what is claimed: the theorems that use it are about `C`.
 -/
 namespace LerProof
 open DecoderProof
@@ -66,20 +64,13 @@ theorem parities_keep (m : Nat → Bool) (mask : Nat) (sets : List (List Nat)) :
 /-- The circuit in which only the detectors of the mask can fire. -/
 def Circuit.keep (C : Circuit) (mask : Nat) : Circuit := { C with detectors := keepSets mask C.detectors }
 
-/-- **A decoder that reads only the detectors of the mask** fails as often on the circuit as on the circuit in which the
-other detectors never fire. -/
-theorem Circuit.ler_keep (C : Circuit) (mask : Nat) {D : Nat → Nat} (reads : ∀ s, D s = D (s &&& mask)) :
-    (C.keep mask).ler D = C.ler D := by
-  show outcome C.den (fun s => if D (parities s.m (keepSets mask C.detectors)) = parities s.m C.observables then 0 else 1)
-    C.ops .none = outcome C.den (fun s => if D (parities s.m C.detectors) = parities s.m C.observables then 0 else 1) C.ops .none
-  congr 1; funext s
-  rw [parities_keep, ← reads]
-
-/-- **A floor for the decoders that read only the detectors of the mask**, from a floor for every decoder of the circuit
-in which the other detectors never fire. -/
-theorem Circuit.floor_strip {C : Circuit} {mask : Nat} {low : Rat} (h : ∀ D, low ≤ (C.keep mask).ler D) (D : Nat → Nat)
-    (reads : ∀ s, D s = D (s &&& mask)) : low ≤ C.ler D :=
-  C.ler_keep mask reads ▸ h D
+/-- **What a decoder sees that reads only the detectors of the mask** is the syndrome of the circuit in which the other detectors never
+fire. -/
+theorem Circuit.sees_keep (C : Circuit) (mask : Nat) : (C.keep mask).sees id = C.sees (· &&& mask) := by
+  funext f
+  show outcome C.den (fun s => f (parities s.m (keepSets mask C.detectors), parities s.m C.observables)) C.ops .none =
+    outcome C.den (fun s => f (parities s.m C.detectors &&& mask, parities s.m C.observables)) C.ops .none
+  congr 1; funext s; rw [parities_keep]
 
 /-- A decoder that reads only the detectors of a mask reads only those of any larger mask.  So the hypothesis of a floor is
 at hand for a decoder that is known to read, say, only the detectors that the edges of a graph touch. -/

@@ -30,6 +30,7 @@ It prints:
 
 ```
 LER = 9.229e-05, 95 % interval [9.212e-05, 9.247e-05]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 1e+10 shots for this accuracy, 18 hours here; min_weight took 40 s.
   check: Monte Carlo gives 0.000144 [9.2e-05, 0.00022] and min_weight 9.23e-05 (z = -2.0)
   check: the ladder gives 9.53e-05 [8.7e-05, 0.00011] and min_weight 9.23e-05 (z = -0.7)
@@ -107,6 +108,7 @@ scaler.calculate_LER_from_file(
 
 ```
 LER = 1.858e-04, 95 % interval [1.76e-04, 1.97e-04]
+  event: L ≠ c: at least one of the 12 observables L0 to L11 is not what the decoder answers, c
   method: stratified. Plain Monte Carlo would need about 7e+06 shots for this accuracy, 56 s here; stratified sampling took 45 s.
   check: Monte Carlo gives 0.000111 [7.1e-05, 0.00017] and stratified sampling 0.000186 (z = 2.2)
   check: the ladder gives 0.000215 [0.00014, 0.0004] and stratified sampling 0.000186 (z = -0.7)

@@ -33,8 +33,14 @@ with open(LOG, "a") as log:
 for file in files:
     word = (Path(file).read_text().split() or ["empty"])[-1]
     said, wrong = "" if word == "empty" else GOOD, False
-    if word == "slow":
-        time.sleep(0.6)
+    if word == "slow":  # it ends after somebody has seen it at work: see Screen
+        go = Path(LOG).with_name("go")
+        go.unlink(missing_ok=True)
+        Path(LOG).with_name("begun").touch()
+        end = time.monotonic() + 60
+        while not go.exists():
+            time.monotonic() > end and sys.exit(4)
+            time.sleep(0.01)
     if word == "endless":
         held = open(Path(LOG).with_name("alive"), "w")  # Windows deletes no file that a program holds
         time.sleep(100)
@@ -64,7 +70,10 @@ def library(monkeypatch, tmp_path) -> Library:
     (tmp_path / "records.json").write_text('{"proved": {}}')
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     monkeypatch.setattr(
-        Installation, "_command", lambda self, *words: ([PYTHON, str(program), *words], {})
+        # Python 3.10 on Windows starts no program with an empty environment
+        Installation,
+        "_command",
+        lambda self, *words: ([PYTHON, str(program), *words], dict(os.environ)),
     )
     found = Library("Rules", (), tmp_path / "records.json")
     monkeypatch.setattr(Library, "look", lambda self: Installation(project, self))
@@ -198,46 +207,74 @@ def test_a_record_of_the_package_is_used_with_lean_too(library, monkeypatch, tmp
 # Waiting for Lean
 
 
-class Terminal(io.StringIO):
-    def isatty(self):
-        return True
+class Screen(io.StringIO):
+    """The error output. A program that is "slow" ends after it has said here that Lean is at work, and not before.
+
+    Attributes:
+        seen: For how long the program was at work and seen, by the clock that `lean` reads.
+    """
+
+    def __init__(self, folder: Path, terminal: bool = False) -> None:
+        super().__init__()
+        self.folder, self.terminal, self.seen = folder, terminal, 0.0
+
+    def isatty(self) -> bool:
+        return self.terminal
+
+    def write(self, text: str) -> int:
+        if text.startswith("Lean checks "):
+            begun, end = self.folder / "begun", time.monotonic() + 60
+            while not begun.exists():
+                assert time.monotonic() < end, "the program has not begun"
+                time.sleep(0.01)
+            start = time.monotonic()
+            time.sleep(0.3)
+            self.seen = time.monotonic() - start
+            begun.unlink()
+            (self.folder / "go").touch()
+        return super().write(text)
 
 
-def test_a_line_says_that_lean_is_at_work(library, monkeypatch, capsys, Claim):
-    monkeypatch.setattr(lean, "PATIENCE", 0.2)
+def test_a_line_says_that_lean_is_at_work(library, monkeypatch, tmp_path, Claim):
+    def screen(terminal: bool = False) -> Screen:
+        monkeypatch.setattr(sys, "stderr", Screen(tmp_path, terminal))
+        return sys.stderr
+
+    monkeypatch.setattr(lean, "PATIENCE", 0.05)
+    out, start = screen(), time.monotonic()
     assert Claim("slow").status.startswith("✓ proved, checked by Lean")
-    assert capsys.readouterr() == ("", "Lean checks the proof of Claim(slow) ... done\n")
-    check_all([Claim("1 slow"), Claim("wrong")])
-    assert capsys.readouterr() == ("", "Lean checks 2 proofs ... done\n")
-    # a record says how long it took
+    passed = time.monotonic() - start
+    assert out.getvalue() == "Lean checks the proof of Claim(slow) ... done\n"
+    # a record says how long it took, with one digit after the point
     (record,) = (lean.folder() / fingerprint(Claim("slow").lean)).glob("answer.json")
     kept = json.loads(record.read_text())
-    assert 0.6 <= kept["seconds"] < 20
+    assert 0.2 < out.seen <= kept["seconds"] + 0.05 <= passed + 0.1
+    out = screen()
+    check_all([Claim("1 slow"), Claim("wrong")])
+    assert out.getvalue() == "Lean checks 2 proofs ... done\n"
     for seconds, about in (199, "3 minutes"), (63, "60 seconds"), (89, "90 seconds"):
         record.write_text(json.dumps(kept | {"seconds": seconds}))
+        out = screen()
         assert Claim("slow").check().startswith("✓")
-        assert (
-            capsys.readouterr().err
-            == f"Lean checks the proof of Claim(slow), about {about} ... done\n"
-        )
+        assert out.getvalue() == f"Lean checks the proof of Claim(slow), about {about} ... done\n"
     # in a terminal it disappears, and nobody sees it if Lean is quick
-    monkeypatch.setattr(sys, "stderr", Terminal())
+    out = screen(terminal=True)
     assert Claim("slow").check().startswith("✓")
-    line, spaces, end = sys.stderr.getvalue().split("\r")
+    line, spaces, end = out.getvalue().split("\r")
     assert line.startswith("Lean checks") and spaces == " " * len(line) and not end
     monkeypatch.setattr(lean, "PATIENCE", 30.0)
-    monkeypatch.setattr(sys, "stderr", Terminal())
-    assert Claim("quick").status.startswith("✓") and not sys.stderr.getvalue()
+    out = screen(terminal=True)
+    assert Claim("quick").status.startswith("✓") and not out.getvalue()
     monkeypatch.setattr(sys, "stderr", None)  # a program without a console
     assert Claim("quick again").status.startswith("✓")
 
 
 def test_long_times_come_into_the_package(library):
-    texts = {word: f"import A\n-- {word}" for word in ("quick", "slow")}
+    texts = {word: f"import A\n-- {word}" for word in ("quick", "long")}
     found = {t: library.ask(t, 1) for t in texts.values()}
-    found[texts["slow"]] = replace(found[texts["slow"]], seconds=198.7)
+    found[texts["long"]] = replace(found[texts["long"]], seconds=198.7)
     library.write(library.records, found)
-    assert json.loads(library.records.read_text())["seconds"] == {fingerprint(texts["slow"]): 199}
+    assert json.loads(library.records.read_text())["seconds"] == {fingerprint(texts["long"]): 199}
     assert [library.shipped(t).seconds for t in texts.values()] == [0, 199]
 
 
@@ -378,7 +415,7 @@ def test_a_file_that_somebody_reads_is_changed_afterwards(tmp_path):
 
 def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):
     """On Windows it only starts Lean, and Lean goes on if somebody stops it."""
-    lean._itself.cache_clear()
+    lean.itself.cache_clear()
     (tmp_path / "bin").mkdir()
     asked = []
 
@@ -388,11 +425,11 @@ def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(lean, "os", SimpleNamespace(name="nt", environ={}))
-    assert lean._itself("elan/lean", "v4.29.1") == "elan/lean"  # there is no program where it says
+    assert lean.itself("elan/lean", "v4.29.1") == "elan/lean"  # there is no program where it says
     (tmp_path / "bin/lean.exe").touch()
-    assert lean._itself("elan/lean", "v4.30.0") == str(tmp_path / "bin" / "lean.exe")
+    assert lean.itself("elan/lean", "v4.30.0") == str(tmp_path / "bin" / "lean.exe")
     assert asked == [(["elan/lean", "--print-prefix"], v) for v in ("v4.29.1", "v4.30.0")]
-    lean._itself.cache_clear()
+    lean.itself.cache_clear()
 
 
 REAL = Path(__file__).parents[2] / "verified/core/lean-toolchain"

@@ -158,7 +158,7 @@ ERRORS = [
     (LOOK % "Reps.Z̄(m)", "Reps is not a type"),
     (LOOK % "𝔹.Z̄(m)", "expected a name, a number, a gate or a Pauli operator"),
     (LOOK % "Rep.Z̄(k)", "there is no k here"),
-    (LOOK % "M(Rep.Z̄(m))", "Rep.Z̄(m) is not a Pauli operator"),
+    (LOOK % "M(Rep.Z̄(m))", "Rep.Z̄(m) is a sum of measured bits. For a block of Rep write Z̄(m)"),
     (
         FIVE + LOOK.replace("𝔹^3", "𝔹^5") % "Five.S[0](m)",
         "S[0] has different letters, and one kind of measurement does not show its value",
@@ -272,7 +272,11 @@ def test_a_circuit_is_for_chosen_bits():
     q = made("two bits go in")
     for x, z in product((0, 1), repeat=2):
         out = q.compile(unproved=True, x=x, z=[z])
-        assert str(out).splitlines()[1:3] == [f"LET x = {x}", f"LET z = {z}"]
+        begin = [line for line in str(out).splitlines() if line.startswith("LET")]
+        assert begin == [
+            f"LET x = {x}",
+            f"LET z = {z}",
+        ]  # whether there is a proof stands before it
         assert all(once(out, seed) == {"a": [x], "b": [z]} for seed in range(3))
     assert q.compile(unproved=True) == q.compile(unproved=True, x=0, z=0)
     q = made("a table goes in")

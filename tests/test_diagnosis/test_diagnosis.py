@@ -409,14 +409,15 @@ def test_what_cannot_be_explained():
     for wrong in 0, -1, np.inf, "a":
         with pytest.raises(ValueError, match="seconds must be a positive number"):
             diagnose(repetition(3, 2, 0.01), seconds=wrong)
-    slow = experiment(codes.surface_code(9).memory(9), noise=SD6NoiseModel(1e-4))
+    # so rare that a fast machine finds none, too
+    slow = experiment(codes.surface_code(13).memory(13), noise=SD6NoiseModel(1e-6))
     with pytest.raises(
         TooLittleTime,
         match="a diagnosis needs about .* give it more time or use stronger noise, because there were 0 among",
     ):
         from scalerqec.diagnosis import examine
 
-        examine(slow, Answer(1e-12, 1e-13, 1e-11, method="ladder"), 0.5)
+        examine(slow, Answer(1e-12, 1e-13, 1e-11, method="ladder"), 0.2)
 
 
 def test_post_selection_that_keeps_nothing():

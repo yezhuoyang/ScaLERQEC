@@ -2,7 +2,7 @@
 
 LER = sum over n of Pois(n; total_rate) f(n), and f(n) = P(failure | n events) is measured directly,
 with most shots where they reduce the error of the sum most. Nothing is extrapolated: a stratum in
-which no failure was seen contributes to the upper limit.
+which no failure was seen makes the interval wider.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def stratified(
     `Estimate.at(scale)` gives the others.
 
     f(1), and f(2) and so on if that is cheap, are computed exactly by trying all faults, and strata
-    that matching provably corrects are zero. About 15 % of the shots go into a pilot run that only
+    that matching always corrects are zero. About 15 % of the shots go into a pilot run that only
     decides how to distribute the rest, so that the estimate is unbiased.
     """
     start = time.perf_counter()

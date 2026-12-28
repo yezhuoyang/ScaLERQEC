@@ -17,10 +17,11 @@ if TYPE_CHECKING:
     from ..decoding import Decoder
 
 Z95 = float(ndtri(0.975))
-# of the logical error rate: so much of what was not measured can be in the upper limit alone. If it
-# can be more, a warning says so
+# of the logical error rate: so much of what was not measured can be in `high` alone. If it can be
+# more, a warning says so
 UNMEASURED = 0.1
-NOTHING_SEEN = "no failure was seen: only the upper limit means something"  # a warning
+# a warning
+NOTHING_SEEN = "no failure was seen: the rate is probably below `high`, and more is not known"
 # a tail of this shape (see `next_one`) makes the results of runs of the usual length unreliable
 HEAVY = 0.7
 # so many of the islands of the ladder should carry half of the result, see `carriers`
@@ -277,8 +278,8 @@ class Spectrum:
         return float(len(logs) * ndtr(-logs.std(ddof=1))) if len(logs) > 2 else 0.0
 
     def possible(self, scale: float = 1.0) -> float:
-        """What kinds of failure could add of which nothing is known (`hidden`): the upper limit if
-        one observation adds so much, and there was none.
+        """What kinds of failure could add of which nothing is known (`hidden`): `high` of the
+        interval if one observation adds so much, and there was none.
         """
         return (
             0.0
@@ -348,7 +349,7 @@ def doubts(
         # so nobody takes a decoder that was stopped for one that decides wrongly
         said.append(
             Doubt(
-                f"{decoder.name} had no answer for {n:,} {which}{together}, and these count as wrong: "
+                f"{decoder.name} had no answer for {n:,} {which}{together}, and these are counted as logical errors: "
                 f"{decoder.why_silent}"
             )
         )
@@ -362,8 +363,8 @@ def doubts(
     if n := counts["broken"]:
         said.append(
             Doubt(
-                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count as "
-                "what they are, right or wrong"
+                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count "
+                "like all others: as logical errors if the answer is not what the errors flip"
             )
         )
     if n := counts["unchecked"]:
@@ -695,8 +696,8 @@ def unmeasured(
         said += (
             AtScale(
                 f"the run ended before all strata were measured: at noise scale {scale:g} the "
-                f"others can add up to {min(missing, 1):.1e}, which is in the upper limit but not "
-                "in the value"
+                f"others can add up to {min(missing, 1):.1e}, which is in the interval but not in "
+                "the value"
             ),
         )
     if doubtful := [
@@ -707,7 +708,7 @@ def unmeasured(
         said += (
             AtScale(
                 f"a few tries carry the result at noise scale {' and '.join(heavy)}, and larger "
-                "ones may have been missed: only the upper limit allows for them"
+                "ones may have been missed: only `high` allows for them"
             ),
         )
     if apart:
@@ -757,6 +758,6 @@ def not_met(scales: Sequence[float], errors: Sequence[float]) -> AtScale:
     """
     at, error = " and ".join(f"{s:g}" for s in scales), " and ".join(f"{x:.2g}" for x in errors)
     return AtScale(
-        f"kinds of failure that were not met may decide at noise scale {at}: only the upper limit "
-        f"allows for them. If there are none, the relative error is {error}"
+        f"kinds of failure that were not met may decide at noise scale {at}: only `high` allows "
+        f"for them. If there are none, the relative error is {error}"
     )

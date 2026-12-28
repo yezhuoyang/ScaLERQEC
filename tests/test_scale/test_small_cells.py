@@ -353,11 +353,22 @@ def test_greedy_decoder():
     ]
 
 
+OUTSIDE = {
+    "stimbposd": "stimbposd",
+    "BP+OSD of ldpc": "ldpc",
+    "BP+LSD": "ldpc",
+    "belief find": "ldpc",
+}
+"""The decoders that another package has: it comes with the extra "ldpc"."""
+
+
 @pytest.mark.parametrize("name", scale.DECODERS)
 def test_every_decoder(name, no_exact_answers):
     """It gives the same predictions as in sinter for every syndrome, and all methods are right with
     it.
     """
+    if name in OUTSIDE:
+        pytest.importorskip(OUTSIDE[name])
     # which is the default for surface codes, but not for this one
     decoder = scale.DECODERS[name]() or "pymatching"
     e = small("color 3", "uniform", decoder)

@@ -180,7 +180,7 @@ ROWS = list(rows())
 def check(paper, item, most):
     try:
         found = {json.dumps(known): what for known, what in compared(run.load(paper), item, most)}
-    except URLError as error:  # a script may use the circuits that the authors have published
+    except (URLError, TimeoutError) as error:  # it may use circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
     assert not any(found.values()), {k: x for k, x in found.items() if x}
 

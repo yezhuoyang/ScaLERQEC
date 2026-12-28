@@ -2,7 +2,7 @@
 
 `LinearNoiseModel` takes a circuit whose noise probabilities are all proportional to one number p. It judges shots once
 and gives the logical error rate L(p) for many p. This page derives the formulas. The [guide](general_noise_usage.md)
-shows how to use the class, and [accuracy control](accuracy_control.md) proves the intervals of `sample_until_accuracy`.
+shows how to use the class, and [accuracy control](accuracy_control.md) says why the intervals of `sample_until_accuracy` hold.
 
 ## 1. Histories and their probabilities
 
@@ -161,7 +161,7 @@ which is about 1/3, not 1/2, and depends on p.
 
 ## 6. The largest likelihood ratio
 
-An interval that holds without knowing the failures that were not seen needs a bound on the ratio P_p(h) / P_a(h), over all histories
+An interval that holds without knowing the failures that were not seen needs the largest possible ratio P_p(h) / P_a(h), over all histories
 with at least k faults, not over those that were drawn. Its logarithm is a sum over the locations. With
 
 ```math

@@ -15,6 +15,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
+import circuits  # noqa: E402
 import compare  # noqa: E402
 import items  # noqa: E402
 import papers  # noqa: E402
@@ -81,6 +82,8 @@ NEVER = [{"d": 3, "p": 0.001, "value": 0.0, "failures": 0, "shots": 1000}]
 def folder(tmp_path, monkeypatch):
     for module in (compare, run):
         monkeypatch.setattr(module, "HERE", tmp_path)
+    # without its memory: the papers of these tests are not those of the others
+    monkeypatch.setattr(circuits, "_papers", circuits._papers.__wrapped__)
     for name in ("published", "results"):
         (tmp_path / name).mkdir()
     return tmp_path
@@ -162,8 +165,8 @@ def test_a_study_is_enough_for_a_page(study):
     assert re.fullmatch(r"20\d\d-\d\d-\d\d \d\d:\d\d, ScaLERQEC .*", case.when)
     page = " ".join(str(paper).split())
     for text in (
-        "14 published numbers: 13 CONFIRMED, 1 REFUTED, 0 OPEN",
-        "2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN",
+        "14 published numbers, measured again: 13 CONFIRMED, 1 REFUTED, 0 OPEN",
+        "2 curves and tables, each measured as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN",
         "Not here: 2 other curves or tables of this paper, which do not agree with ScaLERQEC so far.",
         "we chose after a look at its numbers: the notes of the script below say what",
         "The paper does not say what the errors of 1 of the 2 curves and tables are. We say below what",
@@ -303,8 +306,11 @@ def test_tests_stand_instead_of_some_items(study):
         *["A curve"] * 12,
     ]
     assert [x.outcome for x in paper.rows[2:]] == [x.outcome for x in alone.rows[:12]]
-    assert paper.wholes == "3 curves and tables, each as a whole: 3 CONFIRMED, 0 REFUTED, 0 OPEN"
-    assert paper.counts == "14 published numbers: 14 CONFIRMED, 0 REFUTED, 0 OPEN"
+    assert (
+        paper.wholes
+        == "3 curves and tables, each measured as a whole: 3 CONFIRMED, 0 REFUTED, 0 OPEN"
+    )
+    assert paper.counts == "14 published numbers, measured again: 14 CONFIRMED, 0 REFUTED, 0 OPEN"
     assert paper.dates["ℙ[fail], Fig. 7"] == "Measured 2027-01-02, ScaLERQEC 1.5.0"
     assert paper.dates["A curve"] == alone.measured and not alone.dates
     page = " ".join(str(paper).split())
@@ -515,7 +521,10 @@ def many(study, folder):
 
 def test_the_page_of_all_papers(many):
     page = " ".join(str(many).split())
-    assert "3 papers. 2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN." in page
+    assert (
+        "3 papers. 2 curves and tables, each measured as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN."
+        in page
+    )
     assert "Not here: 2 other curves and tables of 1 of these papers do not agree" in page
     assert "1 of the 3 papers leave something open" in page
     assert (
