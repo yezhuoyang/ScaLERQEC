@@ -8,15 +8,17 @@ from fractions import Fraction
 import pytest
 import stim
 
-from scalerqec import SI1000NoiseModel, codes
+from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.certify import chain, floor, lean, matching_graph
 from scalerqec.certify.model import TooStrong, Unsupported, error_model
+from scalerqec.certify.rates import one_observable
 from scalerqec.certify.walks import best_walks, find_walks, proof, prove_walks, write_walks
 from scalerqec.certify.walks.flips import independent
-from scalerqec.certify.walks.grid import Grid, spots
+from scalerqec.certify.walks.grid import Grid, levels, places_of, spots
 from scalerqec.certify.walks.marks import NONE, Marks
 from scalerqec.certify.walks.numbers import lane
 from scalerqec.certify.walks.reach import MISSING, SIDEWAYS, SPARE, UP
+from scalerqec.logical import Program
 
 
 def surface(distance: int, rounds: int, p: float = 1e-3, basis: str = "z") -> stim.Circuit:
@@ -230,6 +232,48 @@ def test_a_part_of_the_noise():
         best_walks(circuit.without_noise())
 
 
+def after_surgery(rounds: int) -> stim.Circuit:
+    """The value of the first of two blocks that were joined for so many rounds."""
+    program, code = Program(common_readout=True), codes.surface_code(3)
+    a, b = program.block(code, "0", "a"), program.block(code, "0", "b")
+    program.surgery("ZZ", a, b, rounds=rounds)
+    program.measure(a, "Z")
+    program.measure(b, "Z")
+    clean = one_observable(program.circuit(), 0)
+    # the first qubit of each row of the first block
+    clean.append("OBSERVABLE_INCLUDE", [stim.target_rec(-18 + 3 * i) for i in range(3)], 1)
+    return one_observable(SD6NoiseModel(1e-3).apply(clean), 1)
+
+
+def only(circuit: stim.Circuit, detectors: list[int]) -> stim.Circuit:
+    """The circuit without all other detectors."""
+    out, number = stim.Circuit(), 0
+    for ins in circuit.flattened():
+        if ins.name != "DETECTOR" or number in detectors:
+            out.append(ins)
+        number += ins.name == "DETECTOR"
+    return out
+
+
+@pytest.mark.parametrize("rounds", [2, 3])
+def test_a_part_with_the_form_of_a_surface_code(rounds):
+    """Only one of the two blocks counts. A decoder that is told all other faults has at least this
+    rate."""
+    walks = find_walks(after_surgery(rounds))
+    part, strip = walks.part, walks.strip
+    assert set(part.detectors) < set(strip.detectors) and walks.keep == sorted(strip.detectors)
+    # while the blocks are joined for three rounds, a place has no way to the far side
+    last = {x for x, level in enumerate(levels(part)) if level == levels(part)[part.far] - 1}
+    assert (rounds == 2) == (last == {a for a, b, _ in part.links if b == part.far})
+    best = floor.best_decoder(only(stim.Circuit(walks.flips.text), part.detectors))
+    assert 0.7 * best < walks.bound <= best
+
+
+def test_a_memory_counts_as_a_whole():
+    walks = find_walks(surface(3, 2))
+    assert walks.part is walks.strip
+
+
 def test_flips_that_only_the_strip_sees():
     """The circuit for every decoder has no fault that a detector outside the strip sees. Where only
     some results of a measurement are kept noisy, it is written as several measurements."""
@@ -268,7 +312,7 @@ def test_number_of_sideways_edges():
     circuit = surface(5, 5)
     strip = strip_of(circuit)
     price = [Fraction(1, 1000)] * len(strip.edges)
-    grid = Grid(strip, price, spots(circuit))
+    grid = Grid(strip, price, places_of(strip, spots(circuit)))
     for x in range(grid.n):
         least = {x: 0}
         for level in range(grid.level[x], grid.top):

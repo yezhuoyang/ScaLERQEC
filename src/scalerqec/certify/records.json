@@ -229,6 +229,23 @@
       "LerProof.Show"
      ],
      "rules": "cb7f3f1c7b8a9cd05e6b7041b19dd770fb7210126ce135e6cb771f81b06ccd38"
+    },
+    {
+     "sign": "≥",
+     "value": "77834031/5000000000000",
+     "decoders": "one basis",
+     "theorem": "walks_strip_bound",
+     "seconds": 1968,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Show",
+      "LerProof.Task"
+     ],
+     "rules": "7407922407e55c21b3b8f86cc5fed866c674644a7a70e26e7bf683620537e553"
     }
    ],
    "graph": "525fceddaeeda9c5682a5dff6eaef3249d9e96f631810a46e3a0fd1cd9989b1d",

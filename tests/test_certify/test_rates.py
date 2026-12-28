@@ -1,15 +1,18 @@
 """Both ends of a rate from records, claims about them, and the table of faults."""
 
 import json
+import re
 from collections import defaultdict
 from fractions import Fraction
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import stim
 
 from scalerqec import decoders
-from scalerqec.certify import certificate, lean, rates
+from scalerqec.certify import Contradiction, certificate, lean, rates
 from scalerqec.certify.chain import find_strip
 from scalerqec.certify.decoders import compile_decoder
 from scalerqec.certify.model import matching_graph
@@ -55,7 +58,7 @@ def test_a_record_is_for_one_circuit(records):
     r = rates.error_rate(surface())
     assert r.upper.value == Fraction(8, 10000) and r.upper.source == "record"
     assert r.upper.status == "proved" and r.upper.decoders == "matching"
-    # `matching` may refuse to answer: the upper end is about wrong answers only
+    # `matching` may refuse to answer: the upper end is about shots with an answer
     assert f"ℙ[c ≠ ⊥ ∧ {r.differs}] ≤ 8.000e-4" in str(r)
     assert f"ℙ[c = ⊥ ∨ {r.differs}] ≥ 4.000e-4" in str(r)
     assert {e.event for e in r.ends if e.decoders == "lightest"} == {r.differs}
@@ -149,6 +152,86 @@ def test_one_basis_answers_as_matching_does(d, p):
     assert (part(shots) == part(changed)).all()
 
 
+def sampled(file, value, low, high):
+    """Put a sampled rate into the only record."""
+    data = json.loads(file.read_text(encoding="utf8"))
+    (entry,) = data["circuits"].values()
+    entry["sampled"] = dict(value=value, low=low, high=high)
+    file.write_text(json.dumps(data), encoding="utf8")
+    rates._records.cache_clear()
+
+
+def test_ends_that_exclude_each_other_stop_the_program(records):
+    more = dict(imports=["LerProof.Spec"], seconds=1.0, day="2000-01-01", file=records)
+    rates.record(surface(), "d3", "≥", Fraction(9, 10000), "one basis", theorem="u", **more)
+    with pytest.raises(Contradiction, match="lower end 9.000e-4 is above the upper end 8.000e-4"):
+        # the end is not for this decoder, but the theorem would be false all the same
+        rates.error_rate(surface(), "union_find")
+
+
+def test_the_sampled_rate_has_to_fit(records):
+    sampled(records, 7.7e-4, 7.5e-4, 7.9e-4)
+    assert rates.error_rate(surface()).sampled == (7.7e-4, 7.5e-4, 7.9e-4)
+    sampled(records, 9e-4, 8.5e-4, 9.5e-4)
+    with pytest.raises(
+        Contradiction, match="upper end 8.000e-4 is below the sampled rate 9.000e-04"
+    ):
+        rates.error_rate(surface())
+    sampled(records, 5e-4, 4.5e-4, 5.5e-4)
+    with pytest.raises(Contradiction, match="lower end 6.000e-4 is above the sampled rate"):
+        rates.error_rate(surface())
+
+
+def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path):
+    """The records have the upper end 8e-4, and this lower end is above it."""
+    monkeypatch.setattr(rates, "_sample", lambda circuit: (7.7e-4, 7.5e-4, 7.9e-4))
+    monkeypatch.setattr(
+        "scalerqec.certify.walks.best_walks",
+        lambda circuit: SimpleNamespace(bound=Fraction(1, 1000)),
+    )
+    monkeypatch.setattr(
+        "scalerqec.certify.walks.prove_walks", lambda *a: pytest.fail("Lean was asked")
+    )
+    options = dict(at_least="7/10000", check=True, directory=tmp_path, tell=lambda m: None)
+    with pytest.raises(Contradiction, match="lower end 1.000e-3 is above the upper end 8.000e-4"):
+        rates.error_rate(surface(), "matching on one basis", **options)
+
+
+def test_one_question_at_a_time(records):
+    both = surface()
+    both.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 1)
+    r = rates.error_rate(both, at_most="1/1000")
+    assert (r.claim, r.upper) == ("open", None) and "observable=0 to 1" in r.why
+    assert rates.error_rate(both, at_most="1/1000", observable=0).claim == "proved"
+    # another question about the same circuit has no record
+    assert rates.error_rate(both, observable=1).ends == ()
+    assert rates.one_observable(both, 1).num_observables == 1
+    with pytest.raises(ValueError, match="none has the number 2"):
+        rates.error_rate(both, observable=2)
+
+
+def test_a_circuit_that_is_no_memory_gets_the_general_lower_end(monkeypatch, tmp_path):
+    asked = []
+
+    def prove(folder, circuit, found, *, keep):
+        asked.append(keep)
+        return found.bound
+
+    monkeypatch.setattr("scalerqec.certify.floor.prove", prove)
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory",
+        distance=3,
+        rounds=3,
+        before_round_data_depolarization=1e-3,
+        before_measure_flip_probability=1e-3,
+    )
+    options = dict(at_least="1/1000000000", check=True, directory=tmp_path, tell=lambda m: None)
+    r = rates.error_rate(circuit, "matching on one basis", **options)
+    assert (r.claim, r.lower.decoders, r.lower.source) == ("proved", "one basis", "checked now")
+    assert rates.error_rate(circuit, "union_find", **options).lower.decoders == "every"
+    assert len(asked[0]) == circuit.num_detectors and asked[1] is None
+
+
 def test_the_records_of_the_package():
     """If this fails, a Lean file has changed: run verified/rates/records.py again."""
     data = json.loads(rates.RECORDS.read_text(encoding="utf8"))
@@ -166,6 +249,17 @@ def test_the_records_of_the_package():
         lower = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≥"]
         upper = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≤"]
         assert upper and max(lower, default=0) < min(upper)
+
+
+def test_the_guide_shows_what_is_printed(capsys):
+    page = Path(__file__).parents[2] / "docs" / "certify.md"
+    if not page.exists():
+        pytest.skip("this copy has no documentation")
+    code, shown = re.search(
+        r"```python\n(.*?)```\n\n```text\n(.*?)```", page.read_text(encoding="utf8"), re.DOTALL
+    ).groups()
+    exec(compile(code, "certify.md", "exec"), {})
+    assert capsys.readouterr().out == shown
 
 
 def test_the_steps(records):
@@ -228,6 +322,7 @@ def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path
         return certificate.Certificate("chain", claims, tmp_path, seconds={"proof": 3.0})
 
     monkeypatch.setattr("scalerqec.certify.certify", certify)
+    monkeypatch.setattr(rates, "_sample", lambda circuit: (6.5e-4, 6.4e-4, 6.6e-4))
     claim = dict(at_most="7/10000", directory=tmp_path)
     assert rates.error_rate(surface(), **claim).claim == "open" and not asked
     r = rates.error_rate(surface(), check=True, **claim)

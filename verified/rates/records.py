@@ -21,18 +21,48 @@ from pathlib import Path
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, logical_error_rate
-from scalerqec.certify import certify, lean, rates
+from scalerqec.certify import Unsupported, certify, floor, lean, rates
 from scalerqec.certify.walks import best_walks, find_walks, prove_walks
 from scalerqec.language.lean import builds
+from scalerqec.logical import Program
 
 FOLDER = Path(os.environ.get("SCALERQEC_RATES") or builds().parent / "rates")  # for the proofs
 PAGES = [Path(__file__).parents[2] / "docs" / f"certify{x}.md" for x in ("", "_reference")]
 MEMORY = 4800  # megabytes for Lean
 
 
-def memory(noise: type[SD6NoiseModel] | type[SI1000NoiseModel], p: float, d: int) -> stim.Circuit:
+def memory(
+    noise: type[SD6NoiseModel] | type[SI1000NoiseModel], p: float, d: int, basis: str = "Z"
+) -> stim.Circuit:
     """d rounds of the rotated surface code, the same as `memory(SurfaceRound(d), d)` in LogicalQ."""
-    return noise(p).apply(codes.surface_code(d).memory(d, common_readout=True))
+    return noise(p).apply(codes.surface_code(d).memory(d, basis=basis, common_readout=True))
+
+
+def surgery(p: float, d: int) -> stim.Circuit:
+    """Two blocks in |00>, one round, Z⊗Z measured by lattice surgery with d rounds, one round, and
+    all data qubits measured in Z. Its three observables are the outcome of the surgery and the
+    values of Z for the two blocks. Without errors each one is 0.
+    """
+    program, code = Program(common_readout=True), codes.surface_code(d)
+    a, b = program.block(code, "0", "a"), program.block(code, "0", "b")
+    program.idle(1)
+    program.surgery("ZZ", a, b, rounds=d)
+    program.idle(1)
+    program.measure(a, "Z")
+    program.measure(b, "Z")
+    circuit = rates.one_observable(program.circuit(), 0)
+    for i, block in enumerate((2, 1), 1):  # Z is the first qubit of each row, a before b
+        chosen = [stim.target_rec(-block * d * d + d * row) for row in range(d)]
+        circuit.append("OBSERVABLE_INCLUDE", chosen, i)
+    return SD6NoiseModel(p).apply(circuit)
+
+
+THEOREMS = {
+    "upper": ("program_bound",),
+    "strip": ("walks_strip_bound", "floor_strip_bound"),
+    "every": ("walks_every_bound", "floor_bound"),
+}
+QUESTIONS = ("ZZ", "a", "b")  # the observables of the surgery
 
 
 def generated(p: float, d: int) -> stim.Circuit:
@@ -57,6 +87,10 @@ def circuits() -> dict[str, stim.Circuit]:
         if d <= 9:
             out[f"SI1000-d{d}"] = memory(SI1000NoiseModel, 1e-3, d)
             out[f"stim-d{d}"] = generated(1e-3, d)
+            out[f"SD6-X-d{d}"] = memory(SD6NoiseModel, 1e-3, d, "X")
+        if d <= 7:
+            for i, question in enumerate(QUESTIONS):
+                out[f"surgery-{question}-d{d}"] = rates.one_observable(surgery(1e-3, d), i)
     return out
 
 
@@ -74,15 +108,18 @@ def lower(
     name: str, circuit: stim.Circuit, every: bool, d: int
 ) -> list[tuple[str, Fraction, str, str, float]]:
     loss = 1e-6 if d < 7 else 1e-7
-    if every:
-        walks = find_walks(circuit, every=True, shared=True, loss=loss)
+    folder = FOLDER / name / ("every" if every else "strip")
+    try:
+        if every:
+            walks = find_walks(circuit, every=True, shared=True, loss=loss)
+        else:
+            walks = best_walks(circuit, loss=loss)
+    except Unsupported:  # no part of the graph has the form of a surface code
+        theorem, start = "floor_bound" if every else "floor_strip_bound", time.time()
+        value = floor.prove(folder, circuit, keep=None if every else floor.strip_detectors(circuit))
     else:
-        walks = best_walks(circuit, loss=loss)
-    theorem = walks.theorem
-    start = time.time()
-    value = prove_walks(
-        FOLDER / name / ("every" if every else "strip"), circuit, walks, memory=MEMORY
-    )
+        theorem, start = walks.theorem, time.time()
+        value = prove_walks(folder, circuit, walks, memory=MEMORY)
     return [("≥", value, rates.THEOREMS[theorem], theorem, time.time() - start)]
 
 
@@ -92,7 +129,7 @@ def jobs() -> list[tuple[int, str, str]]:
     for name in circuits():
         d = int(name.rpartition("-d")[2])
         out.append((d, name, "upper"))
-        if d <= 7:
+        if d <= (5 if name.startswith("surgery") else 7):
             out.append((2 * d + 1, name, "strip"))
         if d <= 3:
             out.append((2 * d + 2, name, "every"))
@@ -113,37 +150,42 @@ def sample(name: str, circuit: stim.Circuit) -> None:
     rates.RECORDS.write_text(text + "\n", encoding="utf8", newline="\n")
 
 
-def table(noise: str) -> str:
-    """The records for one kind of noise, as a table."""
-    head = "| d | any decoder that reads one basis: ℙ ≥ | any decoder: ℙ ≥ | *sampled* | `matching`: ℙ ≤ | U / L | Lean, upper end |"
+def table(kind: str) -> str:
+    """The records of one kind of circuits, as a table."""
+    head = "| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |"
+    asked = {"ZZ": "outcome of the surgery", "a": "Z̄ of a", "b": "Z̄ of b"}
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
-        name, _, d = c["name"].rpartition("-d")
+        found = re.fullmatch(rf"{re.escape(kind)}(-ZZ|-a|-b)?-d(\d+)", c["name"])
         ends = {e["theorem"]: e for e in c["ends"]}
-        if name != noise or "program_bound" not in ends:
+        if not found or "program_bound" not in ends:
             continue
-        lower = [
-            rates.digits(Fraction(ends[t]["value"]), "≥") if t in ends else ""
-            for t in ("walks_strip_bound", "walks_every_bound")
-        ]
+        question, d = (found[1] or "")[1:], int(found[2])
+        strip = ends.get("walks_strip_bound") or ends.get("floor_strip_bound")
+        every = ends.get("walks_every_bound") or ends.get("floor_bound")
+        lower = [rates.digits(Fraction(e["value"]), "≥") if e else "" for e in (strip, every)]
         sampled = f"*{c['sampled']['value']:.2e}*".replace("e-0", "e-") if "sampled" in c else ""
         upper, spent = ends["program_bound"]["value"], ends["program_bound"]["seconds"]
-        cells = [d, *lower, sampled, rates.digits(Fraction(upper), "≤")]
-        strip = ends.get("walks_strip_bound")
-        cells.append(f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else "")
-        cells.append(f"{spent} s" if spent < 100 else f"{round(spent / 60)} min")
-        rows[int(d)] = f"| {' | '.join(cells)} |"
-    return "\n".join([head, "|---" * 7 + "|", *(rows[d] for d in sorted(rows))])
+        ratio = f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else ""
+        time_ = f"{spent} s" if spent < 100 else f"{round(spent / 60)} min"
+        cells = [str(d), *lower, sampled, rates.digits(Fraction(upper), "≤"), ratio, time_]
+        if question:
+            cells = [asked[question], *cells]
+        rows[[*asked, ""].index(question), d] = f"| {' | '.join(cells)} |"
+    if any(q < len(asked) for q, _ in rows):
+        head = "| question " + head
+    line = "|---" * (head.count("|") - 1) + "|"
+    return "\n".join([head, line, *(rows[x] for x in sorted(rows))])
 
 
 def tables() -> None:
     """Writes the tables into the documentation, between comments with the names of the noise."""
     for page in PAGES:
         text = page.read_text(encoding="utf-8")
-        for noise in re.findall(r"<!-- rates: (\S+) -->", text):
-            start = f"<!-- rates: {noise} -->"
+        for kind in re.findall(r"<!-- rates: (\S+) -->", text):
+            start = f"<!-- rates: {kind} -->"
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
-            text = pattern.sub(lambda _: f"{start}\n{table(noise)}\n<!-- end -->", text)
+            text = pattern.sub(lambda _: f"{start}\n{table(kind)}\n<!-- end -->", text)
         page.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -160,12 +202,9 @@ def main() -> None:
         if e["rules"] == lean.rules_of(e["imports"])
     }
     for _, name, what in jobs():
-        theorem = {
-            "upper": "program_bound",
-            "strip": "walks_strip_bound",
-            "every": "walks_every_bound",
-        }[what]
-        if (name, theorem) in done or (wanted and not f"{name}/{what}".startswith(wanted)):
+        if any((name, x) in done for x in THEOREMS[what]) or (
+            wanted and not f"{name}/{what}".startswith(wanted)
+        ):
             continue
         d = int(name.rpartition("-d")[2])
         circuit = all_[name]

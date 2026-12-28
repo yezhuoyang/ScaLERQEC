@@ -54,10 +54,12 @@ _CONTRACT = (
 
 
 class Contradiction(RuntimeError):
-    """A measurement and a theorem exclude each other. ``result`` is the :class:`CrossCheck`."""
+    """Two theorems, or a theorem and a measurement, exclude each other. ``result`` is the
+    :class:`CrossCheck`, or the message of :func:`scalerqec.certify.error_rate`.
+    """
 
-    def __init__(self, result: CrossCheck):
-        super().__init__(f"{result.verdict}\n{result}")
+    def __init__(self, result: CrossCheck | str):
+        super().__init__(result if isinstance(result, str) else f"{result.verdict}\n{result}")
         self.result = result
 
 

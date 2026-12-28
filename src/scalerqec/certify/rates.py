@@ -65,11 +65,14 @@ THEOREMS = {
     "one_basis_bound": GIVEN,
     "walks_strip_bound": BASIS,
     "walks_every_bound": EVERY,
+    "floor_strip_bound": BASIS,
+    "floor_bound": EVERY,
 }
 """The class of decoders that each theorem is about."""
 
 FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
 Faults = tuple[tuple[tuple[int, ...], tuple[int, ...], Fraction], ...]
+Sampled = tuple[float, float, float]
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,8 @@ class RateBounds:
         steps: The derivation, at most five steps.
         assumed: What the theorems do not prove.
         tested: What was compared, and is not proved.
+        sampled: The rate of PyMatching from samples, as value, lower and upper limit of the 95 %
+            interval, or None. It is no part of a proof. If an end contradicts it, there is an error.
         rows: The noise of the circuit in the theorems: for each noisy operation its faults, of which
             at most one occurs, with their detectors, observables and probabilities. Faults that flip
             nothing are left out.
@@ -150,6 +155,7 @@ class RateBounds:
     steps: tuple[Step, ...]
     assumed: tuple[str, ...]
     tested: tuple[str, ...]
+    sampled: Sampled | None
     rows: tuple[Faults, ...]
 
     def summary(self) -> dict[str, Any]:
@@ -212,12 +218,27 @@ def _differs(circuit: stim.Circuit) -> tuple[str, str]:
         parts.append(" ⊕ ".join([*names, answer]) + f" ≠ {value}")
     says = "c is the answer of the decoder, and ⊥ if it has none"
     if numbered:
-        says = "r[k] is result number k of the circuit; " + says
+        says = "r[k] is result number k of the circuit, from 0 on; " + says
     if bases:
         says = (
             f"m[i] is the last result of qubit i, measured in {' or '.join(sorted(bases))}; {says}"
         )
     return " ∨ ".join(parts), says
+
+
+def one_observable(circuit: stim.Circuit, observable: int) -> stim.Circuit:
+    """The circuit with one logical question: this observable alone, with the number 0."""
+    if not 0 <= observable < circuit.num_observables:
+        raise ValueError(
+            f"the circuit has {circuit.num_observables} observables, so none has the number {observable}"
+        )
+    out = stim.Circuit()
+    for ins in circuit.flattened():
+        if ins.name != "OBSERVABLE_INCLUDE":
+            out.append(ins)
+        elif int(ins.gate_args_copy()[0]) == observable:
+            out.append("OBSERVABLE_INCLUDE", ins.targets_copy(), 0)
+    return out
 
 
 def fault_rows(circuit: stim.Circuit) -> tuple[Faults, ...]:
@@ -283,13 +304,43 @@ def _end(
     return sign, End(value, "proved", decoders, event, said, source, seconds)
 
 
-def _recorded(program: Program, differs: str) -> list[tuple[str, End]]:
-    """The recorded ends for a circuit, each with its sign."""
+def _recorded(program: Program, differs: str) -> tuple[list[tuple[str, End]], Sampled | None]:
+    """The recorded ends for a circuit, each with its sign, and the sampled rate."""
     found = _records().get(lean.fingerprints(program)["circuit"], {})
-    return [
+    ends = [
         _end(differs, r["sign"], Fraction(r["value"]), r["decoders"], "record", r.get("seconds"))
         for r in found.get("ends", ())
     ]
+    s = found.get("sampled")
+    return ends, (s["value"], s["low"], s["high"]) if s else None
+
+
+def _compare(ends: Iterable[tuple[str, Fraction]], sampled: Sampled | None) -> None:
+    """Stop if two ends of one circuit, or an end and the sampled rate, exclude each other. The
+    classes may differ: matching on one basis is in all of them.
+    """
+    ends = list(ends)
+    lower = max((v for sign, v in ends if sign == "≥"), default=None)
+    upper = min((v for sign, v in ends if sign == "≤"), default=None)
+    said = []
+    if lower is not None and upper is not None and lower > upper:
+        said.append(
+            f"the lower end {digits(lower, '≥')} is above the upper end {digits(upper, '≤')}"
+        )
+    if sampled:
+        rate, low, high = sampled
+        interval = f"the sampled rate {rate:.3e} with the 95 % interval [{low:.3e}, {high:.3e}]"
+        if lower is not None and lower > high:
+            said.append(f"the lower end {digits(lower, '≥')} is above {interval}")
+        if upper is not None and upper < low:
+            said.append(f"the upper end {digits(upper, '≤')} is below {interval}")
+    if said:
+        from .measured import Contradiction
+
+        raise Contradiction(
+            "; ".join(said) + ". Both cannot hold for this circuit. Use none of these numbers, and "
+            "please report the circuit at https://github.com/yezhuoyang/ScaLERQEC/issues"
+        )
 
 
 # --------------------------------------------------------------------------------- the decoder
@@ -433,6 +484,7 @@ def error_rate(
     *,
     at_most: Fraction | str | None = None,
     at_least: Fraction | str | None = None,
+    observable: int | None = None,
     check: bool = False,
     directory: str | Path | None = None,
     tell: Callable[[str], None] = lean.say,
@@ -447,6 +499,8 @@ def error_rate(
             the probability that it has an answer, and another one than the errors ask for: see
             :attr:`End.event`.
         at_least: A claim: the rate is at least this.
+        observable: Which observable the question is about, if the circuit has several, such as the
+            values of two blocks and the outcome of a lattice surgery. Each one has its own ends.
         check: Look for what the records do not have, and let Lean check it. This takes from a minute
             to hours. The first time, the library has to be compiled, which takes about ten
             minutes; a message says so before it starts.
@@ -457,20 +511,32 @@ def error_rate(
     Raises:
         Unsupported: if the circuit has instructions that the theorems do not cover.
         LeanError: with ``check``, if Lean is missing or refuses a proof.
+        Contradiction: if a lower end is above an upper end of the same circuit, or if an end
+            excludes the sampled rate. With ``check`` the rate is sampled for some seconds, and a
+            lower end is compared before Lean starts.
     """
     circuit = circuit if isinstance(circuit, stim.Circuit) else _read(circuit)
+    if observable is not None:
+        circuit = one_observable(circuit, observable)
+    many = circuit.num_observables
     most, least = (None if x is None else Fraction(x) for x in (at_most, at_least))
     program, known = read_circuit(circuit), _known(decoder)
     differs, names = _differs(circuit)
-    ends = _recorded(program, differs)
+    ends, sampled = _recorded(program, differs)
+    _compare(((s, e.value) for s, e in ends), sampled)
     tested: list[str] = []
 
     def answer() -> tuple[End | None, End | None, str, str]:
         upper, lower = _best(ends, "≤", known.proved), _best(ends, "≥", known.proved)
-        return upper, lower, *_verdict(known, upper, lower, most, least)
+        claim, why = _verdict(known, upper, lower, most, least)
+        if many > 1 and claim == "open":
+            why = (
+                f"the theorems are about one observable: choose it with observable=0 to {many - 1}"
+            )
+        return upper, lower, claim, why
 
     upper, lower, claim, why = answer()
-    if check and claim == "open":
+    if check and claim == "open" and many == 1:
         from . import certify  # which says what to install if numba is missing
 
         folder = (
@@ -479,14 +545,21 @@ def error_rate(
             else builds().parent / "rates" / lean.fingerprints(program)["circuit"][:12]
         )
         folder.mkdir(parents=True, exist_ok=True)
+        sampled = sampled or _sample(circuit)
         both = most is None and least is None
         if (both or (most is not None and (upper is None or upper.value > most))) and LIGHTEST in (
             *known.proved,
             *known.tested,
         ):
             ends += _check_upper(certify, circuit, differs, folder, tested, tell)
+            _compare(((s, e.value) for s, e in ends), sampled)
+
+        def compare(found: Fraction) -> None:
+            _compare([*((s, e.value) for s, e in ends), ("≥", found)], sampled)
+
         if both or (least is not None and (lower is None or lower.value < least)):
-            ends += _check_lower(circuit, differs, BASIS in known.proved, folder, tested, tell)
+            basis = BASIS in known.proved
+            ends += _check_lower(circuit, differs, basis, folder, tested, tell, compare)
         upper, lower, claim, why = answer()
     if known.name == "pymatching" and (e := _best(ends, "≤", (LIGHTEST,))):
         tested.append("PyMatching answers with a lightest correction")
@@ -502,8 +575,17 @@ def error_rate(
         _steps(program, known, upper, lower),
         (FRAMES,),
         tuple(tested),
+        sampled,
         _rows(program),
     )
+
+
+def _sample(circuit: stim.Circuit) -> Sampled:
+    """The rate of PyMatching, by another method than the proofs."""
+    from ..auto import logical_error_rate
+
+    found = logical_error_rate(circuit, decoder="pymatching", seconds=10, rel_err=0.03)
+    return found.ler, found.low, found.high
 
 
 def _check_upper(
@@ -535,20 +617,29 @@ def _check_lower(
     folder: Path,
     tested: list[str],
     tell: Callable[[str], None],
+    compare: Callable[[Fraction], None],
 ) -> list[tuple[str, End]]:
     import time
 
+    from . import floor
     from .walks import best_walks, find_walks, prove_walks
 
-    kind = BASIS if basis else EVERY
-
+    kind, start = BASIS if basis else EVERY, time.time()
     try:
         tell(f"looking for a lower end for {CLASSES[kind]}")
-        # pairs that look the same to all detectors make the certificate of a larger code too large
-        small = circuit.num_detectors < 100
-        walks = best_walks(circuit) if basis else find_walks(circuit, every=True, shared=small)
-        start = time.time()
-        value = prove_walks(folder / ("strip" if basis else "every"), circuit, walks)
+        try:
+            # pairs that look the same to all detectors make the certificate of a larger code too large
+            small = circuit.num_detectors < 100
+            walks = best_walks(circuit) if basis else find_walks(circuit, every=True, shared=small)
+        except Unsupported:  # no memory of a rotated surface code
+            keep = floor.strip_detectors(circuit) if basis else None
+            found = floor.best(circuit, keep=keep)
+            compare(found.bound)
+            value = floor.prove(folder / "floor", circuit, found, keep=keep)
+        else:
+            compare(walks.bound)
+            start = time.time()
+            value = prove_walks(folder / ("strip" if basis else "every"), circuit, walks)
     except Unsupported as e:
         tested.append(f"no lower end was found: {e}")
         return []

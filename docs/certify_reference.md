@@ -4,7 +4,7 @@ The short page is [Proved error rates](certify.md).
 
 ## The answer
 
-`error_rate(circuit, decoder, at_most=…, at_least=…, check=False)` returns
+`error_rate(circuit, decoder, at_most=…, at_least=…, observable=…, check=False)` returns
 
 | Field | |
 |---|---|
@@ -14,9 +14,10 @@ The short page is [Proved error rates](certify.md).
 | `ends` | all known ends for this circuit, also those for other decoders |
 | `steps` | the derivation: noise, promise of the decoder, twins, sum |
 | `assumed`, `tested` | what the theorems do not prove |
+| `sampled` | the rate of PyMatching from samples, with its 95 % interval: no part of a proof |
 | `rows` | the noise in the theorem: for each noisy operation its errors, of which at most one occurs, with exact probabilities |
 
-A bound is rounded outwards when it is printed, so the printed line is true.
+A bound is rounded outwards when it is printed, so the printed line is true. If a lower end is above an upper end, or if an end excludes the sampled rate, the program stops with `Contradiction`.
 
 ## Why it is true
 
@@ -32,7 +33,7 @@ The library has a Hoare logic for programs with noise (`LerProof/Logic.lean`), w
 
 `check=True` looks for what the records do not have, and Lean checks it:
 
-```python
+```py
 rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 ```
 
@@ -40,34 +41,79 @@ rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 |---|---|
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
 | The first time | the theorems are compiled: BUILD. A message says so, and `scalerqec lean --build rates` does it at once |
-| Upper end | circuits with one observable, whose errors flip at most two detectors of a basis: surface codes and repetition codes |
-| Lower end | memory experiments of rotated surface codes, with coordinates of the qubits |
+| Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
+| Lower end | the same. It is close if a part of the matching graph has the form of a rotated surface code with coordinates, such as a memory, or one block at all times: the decoder is told all other errors |
 | Time and memory | see the tables; a proof that was interrupted goes on |
 
 `certify(circuit, decoder)` gives the whole certificate as files for Lean. It has more routes: the exact rate for a decoder of a small circuit, bounds for quantum LDPC codes, and limits from samples. Its docstring explains them, and so does `python -m scalerqec.certify --help`.
 
-## More records
+## More proved cases
 
-The same code, input and program as [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), with other noise.
+A case has its own theorem. No row is "the same by symmetry".
 
-`SD6(1/10000)`:
+### Memory in the X basis
+
+As [in the short page](certify.md#memory-of-z-in-the-rotated-surface-code), but with the input |+̄⟩, prepared by a reset to |+⟩, and every data qubit is measured in X. The event is (⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0.
+
+<!-- rates: SD6-X -->
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|---|
+<!-- end -->
+
+### Lattice surgery
+
+| Each row is about | |
+|---|---|
+| code | two blocks `a, b : Surface(d)`, each with its only logical qubit |
+| input | \|0̄⟩ ⊗ \|0̄⟩ |
+| program | one round; Z̄ ⊗ Z̄ is measured by joining the blocks for d rounds; one round; all data qubits are measured in Z |
+| noise | `SD6(1/1000)` in every operation |
+| outcome of the surgery | (⊕ r[k]) ⊕ c ≠ 0, over the checks of the first joined round whose product is Z̄ ⊗ Z̄ |
+| Z̄ of a, Z̄ of b | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, over the last results of this block |
+
+<!-- rates: surgery -->
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
+|---|---|---|---|---|---|---|
+<!-- end -->
+
+The probability that at least one of the three events happens is at most the sum of the three U. For the outcome of the surgery, only a loose lower end is known.
+
+```python
+from scalerqec import SD6NoiseModel, codes
+from scalerqec.certify import error_rate
+from scalerqec.logical import Program
+
+program, code = Program(common_readout=True), codes.surface_code(3)
+a, b = program.block(code, "0", "a"), program.block(code, "0", "b")
+program.idle(1)
+program.surgery("ZZ", a, b, rounds=3)
+program.idle(1)
+program.measure(a, "Z")
+program.measure(b, "Z")
+circuit = SD6NoiseModel(0.001).apply(program.circuit())
+print(error_rate(circuit, "matching on one basis", observable=0))
+```
+
+### Other noise
+
+Memory of Z̄, as in the short page. `SD6(1/10000)`:
 
 <!-- rates: SD6-1e-4 -->
-| d | any decoder that reads one basis: ℙ ≥ | any decoder: ℙ ≥ | *sampled* | `matching`: ℙ ≤ | U / L | Lean, upper end |
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
 
 <!-- rates: SI1000 -->
-| d | any decoder that reads one basis: ℙ ≥ | any decoder: ℙ ≥ | *sampled* | `matching`: ℙ ≤ | U / L | Lean, upper end |
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
 <!-- end -->
 
 `stim.Circuit.generated("surface_code:rotated_memory_z")` with all of its four kinds of noise at 1/1000:
 
 <!-- rates: stim -->
-| d | any decoder that reads one basis: ℙ ≥ | any decoder: ℙ ≥ | *sampled* | `matching`: ℙ ≤ | U / L | Lean, upper end |
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
 <!-- end -->
 

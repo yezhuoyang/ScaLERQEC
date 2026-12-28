@@ -111,6 +111,7 @@ def independent(
     every: bool = False,
     shared: bool = False,
     most: float | None = None,
+    within: chain.Strip | None = None,
 ) -> Independent:
     """Replace each operation with several faults by some independent flips.
 
@@ -129,10 +130,11 @@ def independent(
         most: Use only so much of the noise of each operation: one with the probability ``p`` for
             all its faults together gets the flips that it would have with ``min(p, most)``, or a
             little less.
+        within: Keep only the flips that are edges of this part of the strip.
     """
     den, inside = denominator(circuit), set(strip.detectors)
     limit = None if most is None else Fraction(int(most * 10**DIGITS), 10**DIGITS)
-    kept = iter(_kept(circuit, strip, every, shared))
+    kept = iter(_kept(circuit, strip, every, shared, within))
     out: list[str] = []
     number: dict[tuple[tuple[int, ...], Fraction, tuple[int, ...]], int] = {}
     kinds: list[Kind] = []
@@ -172,7 +174,7 @@ def independent(
             noisy = [next(kept)[0] for _ in groups]
             out += [line] if all(noisy) else _without(ins, line, groups, noisy)
     text = "\n".join(out) + "\n"
-    sums = chain.edge_prices(strip, read_circuit(stim.Circuit(text)))
+    sums = chain.edge_prices(within or strip, read_circuit(stim.Circuit(text)))
     if 2 * max(sums) >= 1:
         raise TooStrong(
             f"the probabilities of the faults on one edge add up to {float(max(sums)):.6g}; the walks "
@@ -201,7 +203,13 @@ def _without(
     return out
 
 
-def _kept(circuit: stim.Circuit, strip: chain.Strip, every: bool, shared: bool) -> list[list[bool]]:
+def _kept(
+    circuit: stim.Circuit,
+    strip: chain.Strip,
+    every: bool,
+    shared: bool,
+    within: chain.Strip | None = None,
+) -> list[list[bool]]:
     """For each noisy operation and each of its faults, whether the new circuit keeps the flip."""
     program = read_circuit(circuit)
     sets = len(program.detectors)
@@ -211,12 +219,12 @@ def _kept(circuit: stim.Circuit, strip: chain.Strip, every: bool, shared: bool) 
     shown = [
         [e for _, (_, e) in zip(op[1], found)] for op in reversed(program.ops) if op[0] == "noise"
     ][::-1]
-    edges = edge_masks(strip, sets)
+    edges = edge_masks(within or strip, sets)
     events = {e & ~inside for effects_ in shown for e in effects_ if e & inside in edges}
 
     def keep(effect: int) -> bool:
         if not every:
-            return bool(effect & inside)
+            return effect & inside in edges if within else bool(effect & inside)
         if shared:
             return effect & inside in edges or effect != 0 and effect in events
         return effect != 0 and not effect & ~inside

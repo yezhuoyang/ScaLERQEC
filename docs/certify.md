@@ -26,21 +26,23 @@ You need no Lean for this: the package has a record of each theorem in the table
 | Each row is about | |
 |---|---|
 | code | one block `q : Surface(d)`, and its only logical qubit |
-| input | \|0̄⟩, prepared by a reset of all data qubits; nothing is proved here for \|1̄⟩ or for the X basis |
+| input | \|0̄⟩, prepared by a reset of all data qubits; nothing is proved here for \|1̄⟩ |
 | program | d rounds of all checks, then every data qubit is measured in Z, with the results m[i] |
 | noise | `SD6(1/1000)`: every gate, preparation, measurement and waiting step has an error with probability 1/1000, also the first reset and the last measurement |
 | lower ends | L ≤ ℙ[ c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0 ], where c is the answer of the decoder, and ⊥ if it has none |
 | upper end | ℙ[ c ≠ ⊥ ∧ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0 ] ≤ U |
 
 <!-- rates: SD6 -->
-| d | any decoder that reads one basis: ℙ ≥ | any decoder: ℙ ≥ | *sampled* | `matching`: ℙ ≤ | U / L | Lean, upper end |
+| d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|---|
 | 3 | 1.029e-3 | 6.659e-4 | *1.18e-3* | 1.306e-3 | 1.27 | 5 s |
 | 5 | 1.430e-4 |  | *1.89e-4* | 2.396e-4 | 1.68 | 15 s |
-| 7 |  |  | *2.46e-5* | 3.599e-5 |  | 46 s |
+| 7 | 1.556e-5 |  | *2.46e-5* | 3.599e-5 | 2.31 | 46 s |
 <!-- end -->
 
 *Sampled* is no part of a proof. It shows how close the ends are.
+
+The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
 | Which decoder? | Upper end | Lower end |
 |---|---|---|

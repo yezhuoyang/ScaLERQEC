@@ -19,6 +19,7 @@ from itertools import pairwise
 from math import floor, log
 from typing import NamedTuple
 
+from ..model import Unsupported
 from .grid import Arc, Grid
 from .numbers import remembered, up_div
 from .ruler import Gap, Ruler
@@ -209,6 +210,16 @@ class Doors:
                 if door not in steps:
                     steps[door] = self._steps(door)
                     todo.append(door)
+
+        # a part of a strip can have places without a way to the far side
+        while lost := {s for s in steps if not steps[s] and s.place != grid.far}:
+            steps = {
+                s: [step for step in found if step[0] not in lost]
+                for s, found in steps.items()
+                if s not in lost
+            }
+        if start not in steps:
+            raise Unsupported("no walk from one side of the strip to the other")
 
         def order(s: Door) -> tuple[int, bool, int, int, int, Arc, int]:
             # doors with the same next doors are neighbours

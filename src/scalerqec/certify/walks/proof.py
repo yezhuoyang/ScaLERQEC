@@ -23,7 +23,7 @@ from .classes import join_gaps
 from .doors import Doors, Route, Stop
 from .flips import Independent, independent
 from .forms import FIRST, Forms
-from .grid import Grid, spots
+from .grid import Grid, part_of, places_of, spots
 from .limits import Limits
 from .marks import Marks
 from .numbers import pack
@@ -48,6 +48,8 @@ class Walks:
     every: bool
     """Whether the lower end holds for every decoder, or only for those that read only the strip."""
     strip: chain.Strip
+    part: chain.Strip
+    """The part of the strip whose faults count, see :func:`.grid.part_of`. Usually it is all."""
     flips: Independent
     limits: Limits
     ruler: Ruler
@@ -112,7 +114,8 @@ def find_walks(
     steps: int = 12,
     cut: float = 0.003,
 ) -> Walks:
-    """Compute the certificate for the memory circuit of a surface code.
+    """Compute the certificate for the memory circuit of a surface code, or for a circuit with a part
+    of this form, such as the value of one block after a lattice surgery.
 
     Args:
         circuit: The circuit, with one observable and coordinates for its qubits.
@@ -146,9 +149,16 @@ def find_walks(
     strip = chain.find_strip(matching_graph(model))
     if shared and not every:
         raise ValueError("flips that other detectors see are of use only for every decoder")
-    flips = independent(circuit, strip, every=every, shared=shared, most=most)
-    marks = Marks(strip, flips.text, _BITS) if shared else None
-    grid = Grid(strip, marks.price if marks else flips.price, spots(circuit), _BITS)
+    part, places = strip, places_of(strip, spots(circuit))
+    if places is None:
+        part, places = part_of(strip, circuit, chain.edge_prices(strip, read_circuit(circuit)))
+    if every:
+        flips = independent(circuit, part, every=True, shared=shared, most=most)
+    else:
+        only = None if part is strip else part
+        flips = independent(circuit, strip, most=most, within=only)
+    marks = Marks(part, flips.text, _BITS) if shared else None
+    grid = Grid(part, marks.price if marks else flips.price, places, _BITS)
     limits, ruler = Limits(grid), Ruler(grid, fine)
     if mid is None:
         mid = _lanes(grid, ratio)
@@ -162,7 +172,7 @@ def find_walks(
         join_gaps(route, loss)
         table = Table(route, Forms(route, limits), width)
         if not (isinstance(route, Shares) and route.trim()):
-            return Walks(circuit, every, strip, flips, limits, ruler, table)
+            return Walks(circuit, every, strip, part, flips, limits, ruler, table)
 
 
 def best_walks(circuit: stim.Circuit, *, every: bool = False, **options: Any) -> Walks:
@@ -578,7 +588,7 @@ def write_walks(folder: Path, walks: Walks) -> list[list[str]]:
             for s in route.symptoms.symptoms
         ]
     else:
-        edges = (walks.strip.edges[e] for e in route.grid.order)
+        edges = (walks.part.edges[e] for e in route.grid.order)
         shown = [(list(e.detectors), list(e.observables)) for e in edges]
     put("circuit.stim", circuit_text(walks.circuit))
     put("flips.stim", walks.flips.text)
