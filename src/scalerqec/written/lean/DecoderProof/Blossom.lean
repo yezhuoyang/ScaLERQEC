@@ -4,7 +4,7 @@ import DecoderProof.Answered
 /-!
 # Matching: what holds for the program that runs
 
-`Blossom.right` is about the program with names.  Here the same is said about the program in DecoderIR that the compiler makes, with its tables in
+`derivation` and `counted` are about the program with names.  Here the same is said about the program in DecoderIR that the compiler makes, with its tables in
 the memory, for every graph whose edges have at most two detectors:
 
 * `lightest`: every answer belongs to a set of edges with this syndrome, and no other set with this syndrome is lighter;
@@ -51,11 +51,14 @@ theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B 
   have far : B.detectors + 1 < 1073741824 := below P.compiles.first sized P.far P.has_far
   refine ⟨?_, ?_, pairs⟩ <;> · rw [show size = 4294967296 from rfl]; omega
 
+/-- What is given is true at the start. -/
+theorem start_given (s : Nat) : Given s (start s turns) := ⟨funext fun i => by simp [start], fun _ => ⟨rfl, rfl, rfl⟩⟩
+
 /-- **`Blossom ⊨ lightest`**, for every graph whose edges have at most two detectors. -/
 theorem lightest [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Lightest B.graph B.detectors :=
-  every P.compiles good.inside sound sized (good := fun s o => ∃ x, B.graph.Best s x ∧ B.graph.observables x = o) fun _ low =>
-    right _ (K := 0) (Nat.zero_le _) rfl (suits P pairs sized) low (fun h => nomatch h) fun h => nomatch h
+  every P.compiles good.inside sound sized (good := fun s o => ∃ x, B.graph.Best s x ∧ B.graph.observables x = o) fun s low =>
+    derivation s (suits P pairs sized) low _ (start_given s)
 
 /-- What is asked of the edges `T` that happened, and of nothing else: at most `K` detectors fired, and together the edges weigh less than 2²³. -/
 def Few (B : Board) (K : Nat) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ K ∧ B.graph.weight T < 8388608
@@ -85,7 +88,8 @@ theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.d
 theorem answered [good : B.Good] {K : Nat} (P : Planned M p) (pairs : B.Pairs) (enough : Enough B turns K) (sound : (tabled M B turns p).sound = true)
     (sized : (tabled M B turns p).sized = true) : (tabled M B turns p).promising.Answered B.graph (Few B K) := fun T few _ => by
   obtain ⟨o, a, _⟩ := answers P.compiles good.inside sound sized (good := fun o => ∃ x, B.graph.Best (B.graph.syndrome T) x ∧ B.graph.observables x = o)
-    (right _ enough.most enough.pair (suits P pairs sized) (syndrome_low T) (fun _ => ⟨few.1, T, rfl, few.2⟩) fun _ => enough.turns)
+    (wlp_mono (fun _ h => h.1) (counted _ (suits P pairs sized) (syndrome_low T) enough.pair enough.most (fun _ => few.1) (fun _ => ⟨T, rfl, few.2⟩) _ (start_given _)
+      fun _ => enough.turns))
   exact ⟨o, a⟩
 
 /-- **Below half of the distance the answer is right.** -/

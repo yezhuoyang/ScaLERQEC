@@ -303,45 +303,42 @@ This weighs 1 + 3 = 4. Why is nothing lighter? At the end `high` is 5 for two no
 `2·cost + 2·high = slack + Y + Y`. In any pairing of the four nodes the `Y` add up to 18, and just one pair is inside of the blossom. So twice
 its cost is at least 18 − 2·5 = 8.
 
-**The proof** says just this for every graph: `Dual` is this equation. Here is what holds around the search. `blossom.derived` has all lines, and
-what the other names mean:
+**The proof** says just this for every graph: `Dual` is this equation. It is a derivation in Hoare logic, on the text of the program. Each line is a theorem in
+Lean, and a line with others in it follows from them by the rule that stands there. This is the search; `blossom.derived` has all lines and all names:
 
 ```text
 Pairs(f)      f[f[v]] = v and slack[v, f[v]] = 0;
               and high[v, w] ≤ max(h[v], h[w]) for v ≠ w, where h[v] = high[v, f[v]], or 0 if f[v] = v
-Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u ≠ v
-Matched(r)    Blossoms ∧ Rows ∧ Pairs(mate) ∧ ∃ Y: Dual(Y), and for each v with mate[v] = v:
-              Y[v] = 0 and the blossom of v is only v; and mate[v] ≠ v for v < r
-Free(r)       mate[r] = r, and all else as in Matched(r), but the blossom of r can have more nodes, and Y[r] ≥ 0
-Searching(r)  Free(r) ∧ mark[r] > 1, all nodes of a blossom have the same mark, and for each u with mark[u] > 1:
-              Pairs(row[u, ·]), and row[u, v] = v just for v = u and for v ≠ r with mate[v] = v
+Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u < v;
+              slack[u, v] = slack[v, u], and slack[v, v] = 0
+Matched(r)    Blossoms ∧ Rows ∧ Pairs(mate) ∧ Sizes(r·2²⁴), mate[v] ≠ v for v < r, and ∃ Y: Dual(Y),
+              where Y[v] = 0 and the blossom of v is only v for each v with mate[v] = v
+Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have more nodes, Y[r] ≥ 0,
+              and Sizes(r·2²⁴ + Y[r])
 
-4          { Listing ∧ Costs(k) ∧ Matched(0) }
-               for r < k max 64                                                    by H-for, line 4.1
-4.1          { Listing ∧ Costs(k) ∧ Matched(r) ∧ r < k }
-                 while mate[r] = r max 64                                          by H-while, lines 4.1.1 to 4.1.2
-4.1.1          { Listing ∧ Free(r) }
-                   for x < k max 64                                                by H-for
-4.1.2          { Listing ∧ Costs(k) ∧ Searching(r) }
-                   opened ← 0 ; while mate[r] = r ∧ ¬ opened max 64                by H-assign and H-while, lines 4.1.2.1 to 4.1.2.3
-4.1.2.1          { Listing ∧ ¬ opened }
-                     least ← 0xffffffff ; a ← 0 ; b ← 0 ; for u < k max 64         by H-assign and H-for
-4.1.2.2          { Listing ∧ Costs(k) ∧ Searching(r) ∧ Least }
-                     require least < 0xffffffff ; if least                         by H-require and H-if
-                 { (¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧ Free(r)) }
-4.1.2.3          { Listing ∧ Costs(k) ∧ ¬ opened ∧ Searching(r) ∧ Joined }
-                     if ¬ opened                                                   by H-if, lines 4.1.2.3.1 to 4.1.2.3.2
-4.1.2.3.1          { Listing ∧ Joined }
-                       old ← mark[b] ; for x < k max 64                            by H-assign and H-for
-4.1.2.3.2          { Listing ∧ Costs(k) ∧ Searching(r) ∧ Joined ∧ Side }
-                       go ← 1 ; while go max 64                                    by H-assign and H-while
-                   { Matched(r + 1) ∨ Searching(r) }
-                 { Matched(r + 1) ∨ Searching(r) }
-               { Matched(r + 1) ∨ Free(r) }
-             { Matched(r + 1) }
-5          { Listing ∧ Costs(k) ∧ Matched(k) }
-               out ← 0 ; for i < k max 64                                          by H-assign and H-for
-           { Lightest }
+4            { Listing ∧ Costs(k) ∧ Matched(0) }
+                 for r < k max 64                                                          by H-for, line 4.1
+4.1            { Listing ∧ Costs(k) ∧ Matched(r) ∧ r < k }
+                   while mate[r] = r max 64                                                by H-while, lines 4.1.1 and 4.1.2
+4.1.1            { Listing ∧ Free(r) }
+                     for x < k max 64                                                      by H-for
+4.1.2            { Listing ∧ Costs(k) ∧ Searching(r) ∧ r < k }
+                     opened ← 0 ; while mate[r] = r ∧ ¬ opened max 64                      by H-assign and H-while, lines 4.1.2.1 to 4.1.2.3
+4.1.2.1            { Listing ∧ ¬ opened }
+                       least ← 0xffffffff ; a ← 0 ; b ← 0 ; for u < k max 64               by H-assign and H-for
+4.1.2.2            { Listing ∧ Costs(k) ∧ Searching(r) ∧ Least }
+                       require least < 0xffffffff ; if least                               by H-require and H-if
+                   { (¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧ Free(r)) }
+4.1.2.3            { Listing ∧ Costs(k) ∧ ((¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧
+                     Free(r))) }
+                       if ¬ opened                                                         by H-if, lines 4.1.2.3.1 and 4.1.2.3.2
+4.1.2.3.1 …
+                   { (¬ opened ∧ (Matched(r + 1) ∨ Searching(r))) ∨ (opened ∧ Free(r)) }
+                 { Matched(r + 1) ∨ Free(r) }
+               { Matched(r + 1) }
+5            { Listing ∧ Costs(k) ∧ Matched(k) }
+                 out ← 0 ; for i < k max 64                                                by H-assign and H-for
+             { Lightest }
 ```
 
 **When is there an answer?** This is proved, too: if at most 64 detectors fired, and the errors weigh less than 2²³ together. Otherwise `c = ⊥` is possible, and

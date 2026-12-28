@@ -107,17 +107,18 @@ theorem dest_congr {f g : Nat → Nat} (h : ∀ x < k, f x = g x) : dest k f = d
 theorem dest_low {f : Nat → Nat} (h : ∀ x < k, f x < k) (x : Fin k) : (dest k f x : Nat) = f x := dest_val (h x x.isLt)
 
 /-- The first turn if the blossom of `b` has not been reached. -/
-theorem turn_first {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ.var 5 = k) (va : τ.var 44 = a) (vb : τ.var 45 = b) (cnt : 0 < τ.var 121)
+theorem turn_first {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ.var 5 = k) (va : τ.var 44 = a) (vb : τ.var 45 = b)
     (old : τ.var 68 = 0) (w9 : τ.word 9 = σ.word 9) (w10 : τ.word 10 = σ.word 10) (w11 : τ.word 11 = σ.word 11)
     (w12 : τ.word 12 = σ.word 12) (low : Low k (σ.word 10))
     (S : Stage (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (col k (σ.word 12)) M r) (called : Called (col k (σ.word 12)))
     (ha : 2 ≤ col k (σ.word 12) a) (hb : col k (σ.word 12) b = 0) (tight : tab k (σ.word 8) a b = 0)
     (side : ∀ x : Fin k, τ.bit 13 x = true ↔ 0 < tab k (σ.word 9) b x) (enough : lap k ≤ τ.turns + 1)
     (h : ∀ υ, υ.var 77 = 0 → Paired k σ M r b υ ∨ Further k σ M r υ → τ.turns + 1 ≤ υ.turns + lap k → Q υ) :
-    wlp B true (seqs walk.body) Q τ := by
+    wlp B true (seqs (walk.body.drop 2)) Q τ := by
   have ab : a ≠ b := fun e => by rw [e] at ha; omega
+  simp only [walk.body, List.drop]
   run walk.body
-  refine ⟨by omega, join_right hk a.isLt b.isLt rfl vk rfl va vb vk ?_ ?_ fun τ1 s1 n1 c1 l1 => ?_⟩
+  refine join_right hk a.isLt b.isLt rfl vk rfl va vb vk ?_ ?_ fun τ1 s1 n1 c1 l1 => ?_
   · intro x hx; show τ.word 10 _ < k; rw [w10]; exact low a x a.isLt hx
   · unfold lap at enough; show k ≤ τ.turns; omega
   have x5 : τ1.var 5 = k := (s1.var 5 (by decide)).trans vk
@@ -251,7 +252,7 @@ theorem _root_.DecoderProof.Rows.Cycle.left_over {c h : Table k} {P P' : Fin k �
 
 /-- Another turn around the cycle. -/
 theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ.var 5 = k) (va : τ.var 44 = a) (vb : τ.var 45 = b) (go : τ.var 77 = 1)
-    (cnt : 0 < τ.var 121) (old : τ.var 68 ≠ 0) (w9 : τ.word 9 = σ.word 9) (w11 : τ.word 11 = σ.word 11)
+    (old : τ.var 68 ≠ 0) (w9 : τ.word 9 = σ.word 9) (w11 : τ.word 11 = σ.word 11)
     (w12 : τ.word 12 = σ.word 12) (low : Low k (τ.word 10))
     (S : Stage (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (col k (σ.word 12)) M r) (called : Called (col k (σ.word 12)))
     (C : Cycle (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (col k (σ.word 12)) M r a b (fun x => τ.bit 13 x = true) (lines k (τ.word 10)))
@@ -259,24 +260,22 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
     (done : ∀ υ, υ.var 77 = 0 → Further k σ M r υ → missing (col k (υ.word 12)) < away k (col k (σ.word 12)) (τ.bit 13) → τ.turns + 1 ≤ υ.turns + lap k → Q υ)
     (next : ∀ υ, υ.var 77 = 1 → υ.word 11 = σ.word 11 → υ.word 12 = σ.word 12 → Low k (υ.word 10) →
       Cycle (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (col k (σ.word 12)) M r a b (fun x => υ.bit 13 x = true) (lines k (υ.word 10)) →
-      υ.bit 13 a = false → υ.var 121 + 1 = τ.var 121 →
-      away k (col k (σ.word 12)) (υ.bit 13) < away k (col k (σ.word 12)) (τ.bit 13) → τ.turns + 1 ≤ υ.turns + lap k → Q υ)
-    (small : τ.var 121 < size) : wlp B true (seqs walk.body) Q τ := by
+      υ.bit 13 a = false → υ.var 121 = τ.var 121 →
+      away k (col k (σ.word 12)) (υ.bit 13) < away k (col k (σ.word 12)) (τ.bit 13) → τ.turns + 1 ≤ υ.turns + lap k → Q υ) :
+    wlp B true (seqs (walk.body.drop 2)) Q τ := by
   have ha := C.first; have hb := C.second
   have ab : a ≠ b := fun e => C.apart (by rw [e])
   have lacks : ¬ τ.bit 13 a = true := by rw [lacks]; decide
-  have cv : (τ.var 121 + (size - 1)) % size = τ.var 121 - 1 := by
-    rw [show size = 4294967296 from rfl] at small ⊢; omega
+  simp only [walk.body, List.drop]
   run walk.body
-  rw [cv]
-  refine ⟨by omega, join_right hk a.isLt b.isLt rfl vk rfl va vb vk (fun x hx => low a x a.isLt hx) (by unfold lap at enough; show k ≤ τ.turns; omega)
-    fun τ1 s1 n1 c1 l1 => ?_⟩
+  refine join_right hk a.isLt b.isLt rfl vk rfl va vb vk (fun x hx => low a x a.isLt hx) (by unfold lap at enough; show k ≤ τ.turns; omega)
+    fun τ1 s1 n1 c1 l1 => ?_
   have x5 : τ1.var 5 = k := (s1.var 5 (by decide)).trans vk
   have x44 : τ1.var 44 = a := (s1.var 44 (by decide)).trans va
   have x45 : τ1.var 45 = b := (s1.var 45 (by decide)).trans vb
   have x68 : τ1.var 68 ≠ 0 := fun e => old ((s1.var 68 (by decide)).symm.trans e)
   have x77 : τ1.var 77 = 1 := (s1.var 77 (by decide)).trans go
-  have x121 : τ1.var 121 = τ.var 121 - 1 := s1.var 121 (by decide)
+  have x121 : τ1.var 121 = τ.var 121 := s1.var 121 (by decide)
   have y10 : τ1.word 10 = τ.word 10 := s1.word 10 (by decide)
   have y9 : τ1.word 9 = σ.word 9 := (s1.word 9 (by decide)).trans w9
   have y11 : τ1.word 11 = σ.word 11 := (s1.word 11 (by decide)).trans w11
@@ -313,7 +312,7 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
   have x45 : τ2.var 45 = b := (s2.var 45 (by decide)).trans x45
   have x68 : τ2.var 68 ≠ 0 := fun e => x68 ((s2.var 68 (by decide)).symm.trans e)
   have x77 : τ2.var 77 = 1 := (s2.var 77 (by decide)).trans x77
-  have x121 : τ2.var 121 = τ.var 121 - 1 := (s2.var 121 (by decide)).trans x121
+  have x121 : τ2.var 121 = τ.var 121 := (s2.var 121 (by decide)).trans x121
   have he : τ2.var 78 = e := (s2.var 78 (by decide)).trans he
   have z9 : τ2.word 9 = σ.word 9 := (s2.word 9 (by decide)).trans y9
   have z11 : τ2.word 11 = σ.word 11 := (s2.word 11 (by decide)).trans y11
@@ -332,7 +331,7 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
   have x44 : τ3.var 44 = a := (s3.var 44 (by decide)).trans x44
   have x45 : τ3.var 45 = b := (s3.var 45 (by decide)).trans x45
   have x77 : τ3.var 77 = 1 := (s3.var 77 (by decide)).trans x77
-  have x121 : τ3.var 121 = τ.var 121 - 1 := (s3.var 121 (by decide)).trans x121
+  have x121 : τ3.var 121 = τ.var 121 := (s3.var 121 (by decide)).trans x121
   have z9 : τ3.word 9 = σ.word 9 := (s3.word 9 (by decide)).trans z9
   have z10 : τ3.word 10 = τ2.word 10 := s3.word 10 (by decide)
   have z11 : τ3.word 11 = σ.word 11 := (s3.word 11 (by decide)).trans z11
@@ -353,7 +352,7 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
   have x5 : τ4.var 5 = k := (s4.var 5 (by decide)).trans x5
   have x44 : τ4.var 44 = a := (s4.var 44 (by decide)).trans x44
   have x77 : τ4.var 77 = 1 := (s4.var 77 (by decide)).trans x77
-  have x121 : τ4.var 121 = τ.var 121 - 1 := (s4.var 121 (by decide)).trans x121
+  have x121 : τ4.var 121 = τ.var 121 := (s4.var 121 (by decide)).trans x121
   have z10 : τ4.word 10 = τ2.word 10 := (s4.word 10 (by decide)).trans z10
   have z11 : τ4.word 11 = σ.word 11 := (s4.word 11 (by decide)).trans z11
   have b4 : τ4.bit 13 = τ3.bit 13 := s4.bit 13 (by decide)
@@ -376,7 +375,7 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
   have x5 : τ5.var 5 = k := (s5.var 5 (by decide)).trans x5
   have x44 : τ5.var 44 = a := (s5.var 44 (by decide)).trans x44
   have x77 : τ5.var 77 = 1 := (s5.var 77 (by decide)).trans x77
-  have x121 : τ5.var 121 = τ.var 121 - 1 := (s5.var 121 (by decide)).trans x121
+  have x121 : τ5.var 121 = τ.var 121 := (s5.var 121 (by decide)).trans x121
   have x103 : τ5.var 103 = col k (σ.word 12) d := (s5.var 103 (by decide)).trans hd
   have z10 : τ5.word 10 = τ2.word 10 := (s5.word 10 (by decide)).trans z10
   have z11 : τ5.word 11 = σ.word 11 := (s5.word 11 (by decide)).trans z11
@@ -393,7 +392,7 @@ theorem turn_cycle {τ : State} {M : Map k} {r : Fin k} (hk : k ≤ 64) (vk : τ
     tally_lt (a := e) (fun x n => ⟨n.1, fun q => n.2 ((b5 x).2 (.inl q))⟩) ⟨by omega, o⟩ fun n => n.2 ((b5 e).2 (.inr (.inl (S.heights.own e))))
   run walk.body
   simp only [x44, x5, bit_ne, bit_eq]
-  refine fun _ => ⟨fun all => ?_, fun lacks => next _ x77 z11 z12 (z10 ▸ low2) C' lacks (by show τ5.var 121 + 1 = _; omega) less (by unfold lap; omega)⟩
+  refine fun _ => ⟨fun all => ?_, fun lacks => next _ x77 z11 z12 (z10 ▸ low2) C' lacks x121 less (by unfold lap; omega)⟩
   have da : col k (σ.word 12) a = col k (σ.word 12) d := by
     rcases (b5 a).1 all with q | q | q
     · exact absurd q lacks
@@ -489,14 +488,20 @@ theorem walk_right {M : Map k} {r a b : Fin k} (hk : k ≤ 64) (vk : σ.var 5 = 
       have pay {n m : Nat} (h : n < m) : n * lap k + lap k ≤ m * lap k := by
         have := Nat.mul_le_mul_right (lap k) h; rwa [Nat.succ_mul] at this
       have lap_pos : 1 ≤ lap k := by unfold lap; omega
+      have body {R : State → Prop} (pos : 0 < τ.var 121) (small : τ.var 121 < size) (h : wlp B true (seqs (walk.body.drop 2)) R (τ.tick.set 121 (τ.var 121 - 1))) :
+          wlp B true (seqs walk.body) R τ.tick := by
+        refine step_seqs.2 (step_check.2 ⟨Nat.ne_of_gt pos, step_seqs.2 (step_set.2 ?_)⟩)
+        rwa [show (Val.op .sub (.var 121) (.num 1)).val B τ.tick = τ.var 121 - 1 from op_sub.trans (by
+          show (τ.var 121 + (size - 1)) % size = _
+          rw [show size = 4294967296 from rfl] at small ⊢; omega)]
       by_cases z : σ.var 68 = 0
       · obtain ⟨f1, f2, f3, f4⟩ := G.first z
         have b0 : col k (σ.word 12) b = 0 := by omega
         have some : 0 < missing (col k (σ.word 12)) := Nat.lt_of_le_of_lt (Nat.zero_le _)
           (tally_lt (p := fun _ => False) (fun _ h => h.elim) (a := b) (by omega) id)
         have cost := pay some
-        refine ⟨by omega, turn_first hk v5 v44 v45 (by show 0 < τ.var 121; omega) (v68.trans z) w9 f1 G.mate G.mark low S called ha b0 tight f2
-          (by show lap k ≤ τ.turns - 1 + 1; omega) fun υ stop res left => .inr ⟨stop, ?_⟩⟩
+        refine ⟨by omega, body (by omega) (by rw [f4]; decide) (turn_first hk v5 v44 v45 (v68.trans z) w9 f1 G.mate G.mark low S called ha b0 tight f2
+          (by show lap k ≤ τ.turns - 1 + 1; omega) fun υ stop res left => .inr ⟨stop, ?_⟩)⟩
         have left : τ.turns - 1 + 1 ≤ υ.turns + lap k := left
         rcases res with P | F
         · exact .inl ⟨P, by omega⟩
@@ -507,14 +512,13 @@ theorem walk_right {M : Map k} {r a b : Fin k} (hk : k ≤ 64) (vk : σ.var 5 = 
         have cost := pay this
         have few := G.few
         have l := G.left
-        refine ⟨by omega, turn_cycle hk v5 v44 v45 G.go (by show 0 < τ.var 121; omega) (fun e => z (v68.symm.trans e)) w9 G.mate G.mark G.low S called C lacks
+        refine ⟨by omega, body (by omega) (by rw [show size = 4294967296 from rfl]; omega) (turn_cycle hk v5 v44 v45 G.go (fun e => z (v68.symm.trans e)) w9 G.mate G.mark G.low S called C lacks
           (by show lap k ≤ τ.turns - 1 + 1; omega) (fun υ stop F less left => .inr ⟨stop, .inr ⟨F, ?_⟩⟩)
-          (fun υ go' m1 m2 low' C' lacks' cnt' less left => .inl ⟨go', m1, m2, low', fun q => absurd q z, fun _ => ⟨C', lacks'⟩, ?_, ?_⟩)
-          (by show τ.var 121 < size; rw [show size = 4294967296 from rfl]; omega)⟩
+          (fun υ go' m1 m2 low' C' lacks' cnt' less left => .inl ⟨go', m1, m2, low', fun q => absurd q z, fun _ => ⟨C', lacks'⟩, ?_, ?_⟩))⟩
         · have left : τ.turns - 1 + 1 ≤ υ.turns + lap k := left
           have less := pay (m := away k (col k (σ.word 12)) (τ.bit 13)) less
           show _ ≤ υ.turns + _; omega
-        · have cnt' : υ.var 121 + 1 = τ.var 121 := cnt'
+        · have cnt' : υ.var 121 = τ.var 121 - 1 := cnt'
           have less : away k (col k (σ.word 12)) (υ.bit 13) < away k (col k (σ.word 12)) (τ.bit 13) := less
           omega
         · have left : τ.turns - 1 + 1 ≤ υ.turns + lap k := left

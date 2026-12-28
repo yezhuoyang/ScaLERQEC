@@ -16,6 +16,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
+- `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
+  syndrome, for every matching graph, and that there is an answer if at most 64 detectors fired and the errors weigh less than 2²³.
+  [Matching as one program](docs/decoders.md#matching-as-one-program)
 - `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
 - `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: a decoder of your own can say for which errors `T` it returns what they flip, and carry the
   invariants that prove it for every graph, with the rules of Hoare logic on the program. A majority vote for repetition codes of every length and a table for the five-qubit code are the

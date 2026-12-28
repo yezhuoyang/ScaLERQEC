@@ -20,11 +20,12 @@ from scalerqec.decoder_language import (
     most_fired,
 )
 from scalerqec.decoder_lean import CircuitProof
-from scalerqec.decoder_lines import PARTS, _walk
+from scalerqec.decoder_lines import _LINE, PARTS, _split, _walk
 from scalerqec.decoder_names import Num, Set
 from scalerqec.specified import EVERY_GRAPH
 
 TEXT = Path(language.__file__).with_name("written") / "blossom.decoder"
+DERIVED = TEXT.with_name("lean") / "DecoderProof" / "BlossomDerived.lean"
 SUM = ("out ← out ⊕ flips[(64·i) + j]", "out ← out + cost[(64·i) + j] + (0·flips[(64·i) + j])")
 
 
@@ -182,23 +183,22 @@ def test_one_basis_of_a_surface_code_fits(d):
 def test_the_derivation_has_all_commands_and_all_lines():
     d = decoders.blossom()
     text = str.__str__(d.derived)
-    proof = TEXT.with_name("lean") / "DecoderProof" / "BlossomDerived.lean"
-    proved = re.findall(r"^theorem line_(\w+)", proof.read_text(encoding="utf-8"), re.MULTILINE)
+    proved = re.findall(r"^theorem line_(\w+)", DERIVED.read_text(encoding="utf-8"), re.MULTILINE)
     shown = re.findall(r"^  (\d[\d.]*)  ", text, re.MULTILINE)
-    assert {x.replace("_", ".") for x in proved} == {*shown} == {*PARTS["BlossomDerived"]}
+    assert {x.replace("_", ".") for x in proved} == {*shown} == {*PARTS["Blossom"]}
     assert "while mate[r] = r ∧ ¬ opened max 64" in text
     assert "{ Listing ∧ Costs(i) ∧ Alone(i) ∧ Reached ∧ Settled ∧ from = node[i] ∧ i < k }" in text
     assert "∴  { Given } Blossom { Lightest }   by H-seq, lines 1 to 5" in text
     legend = text.partition("\n\n")[0]
     assert (
-        "Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u ≠ v" in legend
+        "Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u < v;" in legend
     )
-    assert max(map(len, text.splitlines())) < 135
+    assert max(map(len, text.splitlines())) < 150
 
 
 def test_the_lines_are_the_whole_program():
     d = decoders.blossom()
-    without = {k: v for k, v in PARTS["BlossomDerived"].items() if k != "3.3"}
+    without = {k: v for k, v in PARTS["Blossom"].items() if k != "3.3"}
     with pytest.raises(ValueError, match="have 5 of 9 commands"):
         [*_walk(d.tree, d.tree.body, without)]
 
@@ -212,12 +212,60 @@ def test_the_variables_of_the_assertions():
         for s in steps:
             if isinstance(s, Set) and isinstance(s.value, Num):
                 line = text[s.where.line - 1]
-                found.update((n, s.variable) for n in ("again", "opened") if f"{n} ← " in line)
+                found.update(
+                    (n, s.variable) for n in ("again", "opened", "go") if f"{n} ← " in line
+                )
             for part in ("body", "then", "other"):
                 look(getattr(s, part, ()))
 
     look(decoders.blossom().named)
-    assert {("again", 12), ("opened", 42)} <= found
+    assert {("again", 12), ("opened", 42), ("go", 77)} <= found
+
+
+def starts_in_lean() -> dict[str, tuple[str, int]]:
+    """For each line the list of commands in Lean, and how many commands of this list are before it."""
+    out, before = {}, 0
+    turns = DERIVED.with_name("BlossomTurns.lean").read_text(encoding="utf-8")
+    for m in _LINE.finditer(DERIVED.read_text(encoding="utf-8")):
+        holds = re.sub(r"\s+", " ", m[2]).partition(" : Holds B ")[2]
+        part = re.sub(r"[()]", "", _split(holds, " ")[1])
+        name, _, drop = part.removesuffix(".body").partition(".drop ")
+        if name.startswith("part_"):
+            listed = re.search(rf"def {name} : List Cmd := \[(.*?)\]\n(?=def|\n)", turns, re.DOTALL)
+            out[m[1]] = "cmd", before
+            before += len(_split(listed[1].replace("[", "(").replace("]", ")"), ", "))
+        else:
+            name = name.partition(".take ")[0].removesuffix(".body")
+            out[m[1].replace("_", ".")] = name, int(drop.partition(".")[0] or 0)
+    return out
+
+
+def test_the_lines_in_lean_have_the_commands_of_the_text():
+    """`PARTS` says which commands of the text belong to a line. The theorem has just these commands."""
+    d = decoders.blossom()
+    blocks = []
+
+    def look(steps):
+        blocks.append([str(s.where) for s in steps])
+        for s in steps:
+            for part in ("body", "then", "other"):
+                look(getattr(s, part, ()))
+
+    look(d.named)
+    lean, compared = starts_in_lean(), 0
+    assert {*lean} == {*PARTS["Blossom"]}
+    for number, steps in _walk(d.tree, d.tree.body, PARTS["Blossom"]):
+        name, start = lean[number]
+        if number.endswith("1") and number != "1":
+            # the first line of a loop comes after the two commands that count its turns
+            assert start == (2 if name in ("rounds", "phases", "search", "walk") else 0)
+            continue
+        place = str(steps[0].place)
+        (block,) = [b for b in blocks if place in b]
+        counts = 2 if name == "paths" else 0  # in Lean, they are not in the list
+        assert block.index(place) - counts == start, number
+        compared += 1
+    assert compared == 11  # and seven first lines
 
 
 def test_the_table_for_the_five_qubit_code():

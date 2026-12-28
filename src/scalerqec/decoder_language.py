@@ -1038,7 +1038,7 @@ class WrittenDecoder(Specified):
             f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
             "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`.",
         )
-        return lines(self.tree, "BlossomDerived", signs, notes)
+        return lines(self.tree, "Blossom", signs, notes)
 
     @property
     def logic(self) -> str:
