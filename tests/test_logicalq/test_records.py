@@ -31,8 +31,9 @@ def as_people_see_it(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def records():
+def records(monkeypatch):
     """The script that writes the records."""
+    monkeypatch.syspath_prepend(SCRIPT.parent)  # it imports the script beside it
     spec = importlib.util.spec_from_file_location("records", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -48,9 +49,11 @@ def test_the_file_is_as_the_script_writes_it():
 
 
 def test_the_records_belong_to_these_rules(monkeypatch, records):
-    lean, needed = Installation(ROOT / "verified/prob", RULES), {}
+    lean, needed, old = Installation(ROOT / "verified/prob", RULES), {}, Library.ask
 
     def ask(self, text, theorems, again=False, name=""):
+        if self.name != RULES.name:  # a decoder of a theorem has a record of its own
+            return old(self, text, theorems, again=again, name=name)
         needed[fingerprint(text)] = lean.rules(text)
         return Answer(True)
 

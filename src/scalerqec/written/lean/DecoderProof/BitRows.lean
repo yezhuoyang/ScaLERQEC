@@ -69,9 +69,11 @@ theorem zero_rows {κ u : Nat → Nat} (low : ∀ d, d < D → ∀ r, r < d → 
           rw [← free d hd one, is d hd, xorAll_congr (g := fun v => if v = d then κ d else 0) fun v m => ?_, xorAll_one (nodup_between _ _),
             if_pos (mem_between.2 ⟨Nat.zero_le _, hd⟩)]
           have hv := (mem_between.1 m).2
-          split
-          · rename_i e; subst e; rw [one, Bool.toNat_true, Nat.mul_one]
-          · rcases Nat.lt_or_gt_of_ne (by assumption) with l | l
+          show κ v * (a (v * W + d)).toNat = if v = d then κ d else 0
+          by_cases e : v = d
+          · rw [if_pos e, e, one, Bool.toNat_true, Nat.mul_one]
+          · rw [if_neg e]
+            rcases Nat.lt_or_gt_of_ne e with l | l
             · exact ih v l hv d hd
             · rw [low v hv d l, Bool.toNat_false, Nat.mul_zero]
         rw [this, Nat.zero_mul]
@@ -107,7 +109,7 @@ theorem spent [B.Good] (low : ∀ d, d < B.detectors → ∀ r, r < d → a (d *
   revert r
   suffices ∀ r, r < B.detectors → (t r).toNat = 0 from fun {r} => this r
   refine zero_rows (κ := fun d => xorAll (between 0 B.graph.length) fun i => (T i ^^ t (B.detectors + i)).toNat * (k (i * B.detectors + d)).toNat)
-    (u := fun r => (t r).toNat) low none (fun d hd h => by rw [free d hd h]; rfl) fun r hr => ?_
+    (u := fun r => (t r).toNat) low none (fun d hd h => by show (t d).toNat = 0; rw [free d hd h]; rfl) fun r hr => ?_
   have sum := spanned (a := a) (k := k) (W := W) (X := fun i => T i ^^ t (B.detectors + i)) (fun i hi h => ?_) hr
   · have both : (xorAll (B.near r) fun i => (T i ^^ t (B.detectors + i)).toNat) =
         (xorAll (B.near r) fun i => (T i).toNat) ^^^ xorAll (B.near r) fun i => (t (B.detectors + i)).toNat := by
@@ -115,7 +117,9 @@ theorem spent [B.Good] (low : ∀ d, d < B.detectors → ∀ r, r < d → a (d *
     rw [← sum, both, ← happened r hr, left r hr, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
   · cases h' : T i with
     | true => exact first i hi h'
-    | false => rw [h', Bool.false_xor] at h; exact second i hi h
+    | false =>
+      have h : (T i ^^ t (B.detectors + i)) = true := h
+      rw [h', Bool.false_xor] at h; exact second i hi h
 
 /-! ## One entry more of a sum of two rows -/
 

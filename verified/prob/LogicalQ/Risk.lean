@@ -12,7 +12,7 @@ syndrome, and the decoder `D`, a program in DecoderIR, answers `c`.  The judgeme
 | H-sum | the probability of a set of errors is the sum over its members |
 | H-promise | `{s = ∂T} D {not B}` for all `T` in `A`, triples about the program of the decoder: then `B` is at most as likely as `T` not in `A` |
 | H-differ | `{s = ∂T} D {B}` for all `T` in `A`: then `B` is at least as likely as `T` in `A` |
-| H-twins | two sets of errors with the same syndrome, and `B` holds for one of them whatever the answer is: a lower end for every decoder |
+| H-groups | errors with the same syndrome have the same answer: if `B` holds for `k` errors of a group with every answer, or with each answer that the decoder promises, then the group has `k` times its weight |
 | H-union | the probability of `A ∨ B` is at most the sum |
 | H-minus | `A` without the part of `A` where `B` does not hold |
 | H-weaken | larger events, larger numbers |
@@ -211,6 +211,10 @@ def Answer {X : Type} (D : ℕ) (C : DecoderProof.IR.Decoder X) (words : X) (T :
   Triple (· = C.start (T.syndrome D) words) C.program.sure fun e => post (e.var 15)
 
 open Classical in
+/-- For so many of these errors the event happens, if the answer is `c`. -/
+noncomputable def howMany (B : Run → Prop) (Y : List Happened) (c : Option ℕ) : ℕ := Y.countP fun T => B ⟨T, c⟩
+
+open Classical in
 /-- **Derivations** of how likely an assertion about the end of the experiment is. -/
 inductive Derives (W : Sources) (D : ℕ) {X : Type} (C : DecoderProof.IR.Decoder X) (words : X) : (Run → Prop) → Sign → ℝ → Prop
   /-- H-sum -/
@@ -221,11 +225,13 @@ inductive Derives (W : Sources) (D : ℕ) {X : Type} (C : DecoderProof.IR.Decode
   /-- H-differ -/
   | differ {A : Happened → Prop} {B : Run → Prop} {q : ℝ} : (∀ T, Possible W T → A T → Answer D C words T fun c => B ⟨T, some c⟩) →
       Derives W D C words (fun r => A r.errors) .ge q → Derives W D C words B .ge q
-  /-- H-twins: pairs of errors with a share of the probability.  No error gives away more than its own. -/
-  | twins {B : Run → Prop} (share : Happened → Happened → ℝ) : (∀ T S, 0 ≤ share T S) →
-      (∀ T S, share T S ≠ 0 → S.syndrome D = T.syndrome D ∧ ∀ c, B ⟨T, c⟩ ∨ B ⟨S, c⟩) →
-      (∀ E, Possible W E → ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E ≤ ℙ W (· = E)) →
-      Derives W D C words B .ge (∑ T ∈ possible W, ∑ S ∈ possible W, share T S)
+  /-- H-groups: each group `(w, k, Y)` has the weight `w`, and its errors `Y` have one syndrome, so the decoder has one answer for them.  With every answer, or with
+  each one that the decoder can give, `B` holds for at least `k` of them.  No error gives away more than its own probability. -/
+  | group {B : Run → Prop} (l : List (ℝ × ℕ × List Happened)) : (∀ y ∈ l, 0 ≤ y.1) →
+      (∀ y ∈ l, (∀ T ∈ y.2.2, ∀ S ∈ y.2.2, S.syndrome D = T.syndrome D) ∧
+        ((∀ c, y.2.1 ≤ howMany B y.2.2 c) ∨ ∃ T ∈ y.2.2, Answer D C words T fun c => y.2.1 ≤ howMany B y.2.2 (some c))) →
+      (∀ E, (l.map fun y => y.1 * (y.2.2.count E : ℝ)).sum ≤ ℙ W (· = E)) →
+      Derives W D C words B .ge (l.map fun y => y.1 * (y.2.1 : ℝ)).sum
   /-- H-union -/
   | union {A B : Run → Prop} {a b : ℝ} : Derives W D C words A .le a → Derives W D C words B .le b →
       Derives W D C words (fun r => A r ∨ B r) .le (a + b)
@@ -259,6 +265,36 @@ theorem Answer.of (is : Computes C words decoder) {T : Happened} {post : ℕ →
 theorem Answer.weaken {T : Happened} {post post' : ℕ → Prop} (h : Answer D C words T post) (le : ∀ c, post c → post' c) : Answer D C words T post' :=
   DecoderProof.IR.ends_iff.1 fun s e => (DecoderProof.IR.ends_iff.2 h s e).imp fun _ x => ⟨x.1, le _ x.2⟩
 
+theorem sum_swap {α β : Type*} (l : List α) (F : Finset β) (f : α → β → ℝ) : (l.map fun y => ∑ E ∈ F, f y E).sum = ∑ E ∈ F, (l.map fun y => f y E).sum := by
+  induction l with
+  | nil => simp
+  | cons y l ih => simp only [List.map_cons, List.sum_cons, ih, Finset.sum_add_distrib]
+
+open Classical in
+theorem countP_sum {F : Finset Happened} (event : Happened → Prop) : ∀ {Y : List Happened}, (∀ T ∈ Y, T ∈ F) →
+    (Y.countP (fun T => decide (event T)) : ℝ) = ∑ E ∈ F, if event E then (Y.count E : ℝ) else 0 := by
+  intro Y
+  induction Y with
+  | nil => intro _; simp
+  | cons T Y ih =>
+    intro all
+    have one : ∑ E ∈ F, (if event E then (if T = E then (1 : ℝ) else 0) else 0) = if event T then 1 else 0 := by
+      rw [Finset.sum_eq_single T (fun E _ ne => by rw [if_neg (Ne.symm ne), ite_self]) fun no => absurd (all T (by simp)) no, if_pos rfl]
+    have next : ∀ E, (if event E then ((T :: Y).count E : ℝ) else 0) = (if event E then (Y.count E : ℝ) else 0) + if event E then (if T = E then (1 : ℝ) else 0) else 0 := by
+      intro E
+      rw [List.count_cons]
+      by_cases e : T = E <;> split_ifs <;> simp_all
+    rw [List.countP_cons, Finset.sum_congr rfl fun E _ => next E, Finset.sum_add_distrib, ← ih fun S hS => all S (by simp [hS]), one]
+    by_cases e : event T <;> simp [e]
+
+/-- What cannot happen has the probability 0. -/
+theorem prob_not_possible {T : Happened} (h : ¬ Possible W T) : ℙ W (· = T) = 0 := by
+  classical
+  unfold ℙ
+  refine List.sum_eq_zero fun x hx => ?_
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
+  exact if_neg fun e : c.1 = T => h ⟨c.2, e ▸ hc⟩
+
 /-- **What is derived is true.** -/
 theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run → Prop} {s : Sign} {q : ℝ} (h : Derives W D C words B s q) :
     s.Holds (risk W D decoder B) q := by
@@ -275,34 +311,42 @@ theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run �
     refine le_trans ih (prob_mono fair fun T hT b => ?_)
     obtain ⟨o, h, yes⟩ := (triple T hT b).is is
     rw [h]; exact yes
-  | @twins B share pos twin own =>
+  | @group B l pos groups own =>
     rw [risk_sum]
     show _ ≤ ℙ W fun T => B ⟨T, decoder (T.syndrome D)⟩
     set event : Happened → Prop := fun T => B ⟨T, decoder (T.syndrome D)⟩ with hf
-    rw [prob_finset event]
-    -- the event holds for one of two twins
-    have one (T S : Happened) : share T S ≤ (if event T then share T S else 0) + if event S then share T S else 0 := by
-      by_cases z : share T S = 0
-      · simp [z]
-      obtain ⟨h3, h4⟩ := twin T S z
-      have p := pos T S
-      by_cases f : event T
-      · rw [if_pos f]; split_ifs <;> linarith
-      · have : event S := by
-          simp only [hf] at f ⊢
-          rw [h3]; exact (h4 _).resolve_left f
-        rw [if_pos this]; split_ifs <;> linarith
-    calc ∑ T ∈ possible W, ∑ S ∈ possible W, share T S
-        ≤ ∑ T ∈ possible W, ∑ S ∈ possible W, ((if event T then share T S else 0) + if event S then share T S else 0) :=
-          Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun S _ => one T S
-      _ = ∑ E ∈ possible W, if event E then ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E else 0 := by
-          simp only [Finset.sum_add_distrib]
-          rw [Finset.sum_comm (f := fun T S => if event S then share T S else 0), ← Finset.sum_add_distrib]
+    -- the errors of a group have one answer
+    have each : ∀ y ∈ l, y.1 * (y.2.1 : ℝ) ≤ y.1 * (y.2.2.countP (fun T => decide (event T)) : ℝ) := by
+      intro y hy
+      refine mul_le_mul_of_nonneg_left (Nat.cast_le.2 ?_) (pos y hy)
+      obtain ⟨same, many⟩ := groups y hy
+      have here : ∀ T ∈ y.2.2, howMany B y.2.2 (decoder (T.syndrome D)) = y.2.2.countP fun T => decide (event T) := fun T hT =>
+        List.countP_congr fun S hS => by simp only [hf, same T hT S hS]
+      rcases many with all | ⟨T, hT, answer⟩
+      · match h : y.2.2 with
+        | [] => have := all none; rwa [h] at this
+        | T :: Y => rw [← h, ← here T (by simp [h])]; exact all _
+      · obtain ⟨o, h, enough⟩ := answer.is is
+        rw [← here T hT, h]; exact enough
+    -- and no error gives away too much
+    set F := possible W ∪ (l.flatMap (·.2.2)).toFinset with hF
+    calc (l.map fun y => y.1 * (y.2.1 : ℝ)).sum
+        ≤ (l.map fun y => y.1 * (y.2.2.countP (fun T => decide (event T)) : ℝ)).sum := List.sum_le_sum each
+      _ = (l.map fun y => ∑ E ∈ F, if event E then y.1 * (y.2.2.count E : ℝ) else 0).sum := by
+          congr 1
+          refine List.map_congr_left fun y hy => ?_
+          rw [countP_sum (F := F) (Y := y.2.2) event fun T hT => Finset.mem_union_right _ (List.mem_toFinset.2 (List.mem_flatMap.2 ⟨y, hy, hT⟩)), Finset.mul_sum]
           exact Finset.sum_congr rfl fun E _ => by split_ifs <;> simp
-      _ ≤ _ := Finset.sum_le_sum fun E hE => by
+      _ = ∑ E ∈ F, if event E then (l.map fun y => y.1 * (y.2.2.count E : ℝ)).sum else 0 := by
+          rw [sum_swap]; exact Finset.sum_congr rfl fun E _ => by split_ifs <;> simp
+      _ ≤ ∑ E ∈ F, if event E then ℙ W (· = E) else 0 := Finset.sum_le_sum fun E _ => by
           split_ifs
-          · exact own E (mem_possible.1 hE)
+          · exact own E
           · exact le_rfl
+      _ = ℙ W event := by
+          rw [prob_finset event]
+          refine (Finset.sum_subset Finset.subset_union_left fun E _ no => ?_).symm
+          rw [prob_not_possible fun h => no (mem_possible.2 h), ite_self]
   | union _ _ iha ihb =>
     simp only [Sign.Holds, risk_sum] at iha ihb ⊢
     exact (prob_or fair _ _).trans (add_le_add iha ihb)
@@ -324,6 +368,70 @@ theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run �
     · exact ih
     · exact ih.ge
   | both _ _ iha ihb => exact le_antisymm iha ihb
+
+open Classical in
+/-- **H-twins**: pairs of errors with the same syndrome, and `B` holds for one of the two, whatever the answer is.  Each pair has a share of the probability, and no
+error gives away more than its own. -/
+theorem Derives.twins {B : Run → Prop} (share : Happened → Happened → ℝ) (pos : ∀ T S, 0 ≤ share T S)
+    (twin : ∀ T S, share T S ≠ 0 → S.syndrome D = T.syndrome D ∧ ∀ c, B ⟨T, c⟩ ∨ B ⟨S, c⟩)
+    (own : ∀ E, Possible W E → ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E ≤ ℙ W (· = E)) :
+    Derives W D C words B .ge (∑ T ∈ possible W, ∑ S ∈ possible W, share T S) := by
+  set P := (possible W ×ˢ possible W).filter fun x => share x.1 x.2 ≠ 0
+  have all (f : Happened × Happened → ℝ) (zero : ∀ x, share x.1 x.2 = 0 → f x = 0) : (P.toList.map f).sum = ∑ T ∈ possible W, ∑ S ∈ possible W, f (T, S) := by
+    rw [Finset.sum_map_toList, Finset.sum_filter, Finset.sum_product]
+    exact Finset.sum_congr rfl fun T _ => Finset.sum_congr rfl fun S _ => by
+      by_cases h : share T S = 0
+      · simp [h, zero (T, S) h]
+      · simp [h]
+  have rule := Derives.group (W := W) (D := D) (C := C) (words := words) (B := B) (P.toList.map fun x => (share x.1 x.2, 1, [x.1, x.2]))
+    (fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hy; exact pos _ _)
+    (fun y hy => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hy
+      obtain ⟨h1, h2⟩ := twin x.1 x.2 (Finset.mem_filter.1 (Finset.mem_toList.1 hx)).2
+      refine ⟨by simp [h1], .inl fun c => ?_⟩
+      show 0 < _
+      rw [howMany, List.countP_pos_iff]
+      rcases h2 c with h | h
+      · exact ⟨x.1, by simp, by simpa using h⟩
+      · exact ⟨x.2, by simp, by simpa using h⟩)
+    fun E => by
+      rw [List.map_map]
+      have e : ∀ T S : Happened, share T S * (([T, S] : List Happened).count E : ℝ) = (if T = E then share T S else 0) + if S = E then share T S else 0 := fun T S => by
+        rw [List.count_cons, List.count_singleton]
+        by_cases h1 : T = E <;> by_cases h2 : S = E <;> simp [h1, h2]; ring
+      refine le_trans (le_of_eq (all _ fun x h => by simp [h])) ?_
+      simp only [Function.comp_apply, e, Finset.sum_add_distrib]
+      by_cases hE : Possible W E
+      · refine le_trans (le_of_eq ?_) (own E hE)
+        have mem := mem_possible.2 hE
+        congr 1
+        · rw [Finset.sum_eq_single E (fun T _ ne => Finset.sum_eq_zero fun S _ => if_neg ne) fun no => absurd mem no]
+          exact Finset.sum_congr rfl fun S _ => if_pos rfl
+        · exact Finset.sum_congr rfl fun T _ => by rw [Finset.sum_ite_eq' (possible W) E fun S => share T S, if_pos mem]
+      · have no : ∀ T ∈ possible W, T ≠ E := fun T hT e => hE (e ▸ mem_possible.1 hT)
+        rw [prob_not_possible hE, Finset.sum_eq_zero fun T hT => Finset.sum_eq_zero fun S _ => if_neg (no T hT),
+          Finset.sum_eq_zero fun T _ => Finset.sum_eq_zero fun S hS => if_neg (no S hS), add_zero]
+  refine .lower (by simp) (fun _ => id) rule (le_of_eq ?_)
+  rw [List.map_map, ← all (fun x => share x.1 x.2) fun x h => h]
+  congr 1
+  exact List.map_congr_left fun x _ => by simp
+
+/-- Whatever the answer is, the event happens for all errors of a group but one, if each two are twins. -/
+theorem howMany_twins {B : Run → Prop} {c : Option ℕ} : ∀ {Y : List Happened}, (Y.Pairwise fun T S => B ⟨T, c⟩ ∨ B ⟨S, c⟩) → Y.length - 1 ≤ howMany B Y c := by
+  classical
+  intro Y
+  induction Y with
+  | nil => simp
+  | cons T Y ih =>
+    intro h
+    obtain ⟨h1, h2⟩ := List.pairwise_cons.1 h
+    have ih := ih h2
+    unfold howMany at ih ⊢
+    rw [List.countP_cons, List.length_cons]
+    by_cases b : B ⟨T, c⟩
+    · simp only [b, decide_true, if_true]; omega
+    · have : Y.countP (fun T => decide (B ⟨T, c⟩)) = Y.length := List.countP_eq_length.2 fun S hS => by simpa using (h1 S hS).resolve_left b
+      omega
 
 /-- **What is true can be derived**, for every decoder that always answers: the probability of each event, and each bound for it. -/
 theorem Derives.complete (is : Computes C words decoder) (answers : ∀ s, ∃ o, decoder s = some o) {B : Run → Prop} {s : Sign} {q : ℝ}

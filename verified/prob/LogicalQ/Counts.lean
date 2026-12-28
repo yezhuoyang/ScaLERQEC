@@ -16,21 +16,21 @@ noncomputable def force (x : ℕ) (f : ℕ → ℕ) : ℕ := Nat.rec (f 0) (fun 
 theorem force_eq (x : ℕ) (f : ℕ → ℕ) : force x f = f x := by cases x <;> rfl
 
 /-- The edges at a detector: the bit of each edge, the edge as a state, the number of its detectors, and the bits of its other detectors. -/
-inductive Row
-  | done : Row
-  | more (bit mark ends : ℕ) (others : List ℕ) (l : Row) : Row
+inductive Around
+  | done : Around
+  | more (bit mark ends : ℕ) (others : List ℕ) (l : Around) : Around
 
 /-- To find the last detector that is lit: states below `t` are on the left side. -/
 inductive Turns
-  | row (l : Row) : Turns
+  | row (l : Around) : Turns
   | at (t : ℕ) (left right : Turns) : Turns
 
-def Row.marks : Row → List ℕ
+def Around.marks : Around → List ℕ
   | .done => []
   | .more _ m _ _ l => m :: l.marks
 
 /-- What is said about each edge at the detector `d` is true. -/
-def Row.fits (n D d : ℕ) : Row → Bool
+def Around.fits (n D d : ℕ) : Around → Bool
   | .done => true
   | .more b m a o l => b == m % 2 ^ n && decide (m < 2 ^ (n + D)) && a == o.length + 1 && o.all (fun r => r == 2 ^ r.log2) &&
       decide (((n + d) :: o.map Nat.log2).Nodup) && ((n + d) :: o.map Nat.log2).all (fun r => decide (n ≤ r ∧ r < n + D)) &&
@@ -41,14 +41,14 @@ def Turns.fits (near : List (List ℕ)) (n D : ℕ) : Turns → ℕ → ℕ → 
   | .row l, lo, hi => hi == lo + 1 && l.marks == near.getD lo [] && l.fits n D lo
   | .at t a b, lo, hi => t == 2 ^ (n + (t.log2 - n)) && a.fits near n D lo (t.log2 - n) && b.fits near n D (t.log2 - n) hi
 
-noncomputable def rowOf (T : Turns) (y : ℕ) : Row := Turns.rec (fun l => l) (fun t _ _ a b => Bool.rec a b (Nat.ble t y)) T
+noncomputable def rowOf (T : Turns) (y : ℕ) : Around := Turns.rec (fun l => l) (fun t _ _ a b => Bool.rec a b (Nat.ble t y)) T
 
 /-- How many of an edge's detectors are lit, if its first one is. -/
 noncomputable def lits (y : ℕ) (o : List ℕ) : ℕ := List.rec 1 (fun r _ c => Bool.rec (Nat.succ c) c (Nat.beq (Nat.land y r) 0)) o
 
 /-- `l` detectors are lit, and `most` may be lit after the next edge. -/
-noncomputable def addUp (go : ℕ → ℕ → ℕ → ℕ) (most y l : ℕ) (row : Row) : ℕ → ℕ :=
-  Row.rec (fun _ => 0) (fun b m a o _ rest g => Bool.rec (rest g)
+noncomputable def addUp (go : ℕ → ℕ → ℕ → ℕ) (most y l : ℕ) (row : Around) : ℕ → ℕ :=
+  Around.rec (fun _ => 0) (fun b m a o _ rest g => Bool.rec (rest g)
     (force (Nat.lor g b) fun g' => Nat.add
       (force (Nat.sub (Nat.add l a) (Nat.mul 2 (lits y o))) fun l' => Bool.rec 0 (force (Nat.xor y m) fun y' => go y' l' g') (Nat.ble l' most)) (rest g'))
     (Nat.beq (Nat.land g b) 0)) row
@@ -170,8 +170,8 @@ structure Edge (n D d b m a : ℕ) (o : List ℕ) : Prop where
   small : m < 2 ^ (n + D)
   after : ∀ y, y.testBit (n + d) = true → Nat.sub (Nat.add (lit n D y) a) (Nat.mul 2 (lits y o)) = lit n D (y ^^^ m)
 
-theorem Row.edge {b m a : ℕ} {o : List ℕ} {l : Row} (h : (Row.more b m a o l).fits n D d = true) : Edge n D d b m a o ∧ l.fits n D d = true := by
-  simp only [Row.fits, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at h
+theorem Around.edge {b m a : ℕ} {o : List ℕ} {l : Around} (h : (Around.more b m a o l).fits n D d = true) : Edge n D d b m a o ∧ l.fits n D d = true := by
+  simp only [Around.fits, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h5⟩, h6⟩, h7⟩, h0⟩, h9⟩ := h
   have h8 (j : ℕ) (_ : j < D) : m.testBit (n + j) = ((n + d) :: o.map Nat.log2).contains (n + j) := by
     refine (congrArg (·.testBit (n + j)) h0).trans (fold_bits ?_ h6)
@@ -249,18 +249,18 @@ theorem search_none (light : Light near n D w) : ∀ k y g, y < 2 ^ (n + D) → 
 
 theorem addUp_right {go : ℕ → ℕ → ℕ → ℕ} {list : ℕ → ℕ → List ℕ} {most y : ℕ} (small : y < 2 ^ (n + D)) (is : y.testBit (n + d) = true)
     (same : ∀ y g, y < 2 ^ (n + D) → go y (lit n D y) g = ((list y g).map code).sum) (none : ∀ y g, y < 2 ^ (n + D) → most < lit n D y → list y g = []) :
-    ∀ {l : Row}, l.fits n D d = true → ∀ g, addUp go most y (lit n D y) l g = ((spread n list l.marks y g).map code).sum := by
+    ∀ {l : Around}, l.fits n D d = true → ∀ g, addUp go most y (lit n D y) l g = ((spread n list l.marks y g).map code).sum := by
   intro l
   induction l with
   | done => intro _ g; rfl
   | more b m a o l ih =>
     intro h g
-    obtain ⟨edge, h⟩ := Row.edge h
+    obtain ⟨edge, h⟩ := Around.edge h
     have e : addUp go most y (lit n D y) (.more b m a o l) g = Bool.rec (addUp go most y (lit n D y) l g)
       (force (Nat.lor g b) fun g' => Nat.add (force (Nat.sub (Nat.add (lit n D y) a) (Nat.mul 2 (lits y o))) fun l' =>
         Bool.rec 0 (force (Nat.xor y m) fun y' => go y' l' g') (Nat.ble l' most)) (addUp go most y (lit n D y) l g')) (Nat.beq (Nat.land g b) 0) := rfl
     have next := Nat.xor_lt_two_pow small edge.small
-    rw [e, Row.marks, spread, edge.bit, beq_eq]
+    rw [e, Around.marks, spread, edge.bit, beq_eq]
     by_cases z : g &&& m % 2 ^ n = 0
     · rw [decide_eq_true (show Nat.land g (m % 2 ^ n) = 0 from z), if_pos z, List.map_append, List.sum_append]
       simp only [force_eq, edge.after y is, ble_eq]

@@ -49,5 +49,11 @@ import LogicalQ.Text
 | `Decoded` | the promise `corrects(t)` is a Hoare triple of the program of the decoder in DecoderIR. **To be read**: the hypothesis of `Corrects.of_triple` |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
+| `Risk` | the logic for probabilities at the end of an experiment: its rules, and that they are sound. **To be read** up to `Derives` |
+| `Ties` | the rule H-ties: of `T` and `T ⊕ z`, only one gets the same answer |
+| `Closed`, `Counts` | the search for all small sets of errors that no check sees, for the kernel, and why it finds all |
+| `Fewest` | a decoder that finds the fewest errors: an upper end from these sets |
+| `Leading` | the halves of the smallest sets in groups with one syndrome: the same first term for the upper end and for the lower one |
+| `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
 | `Audit` | the axioms of the theorems |
 -/

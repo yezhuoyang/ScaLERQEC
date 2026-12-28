@@ -152,6 +152,9 @@ jobs:
         run: |
           lake exe cache get
           lake build 2>&1 | tee build.log
+      - name: Prove both ends of the logical error rate for the code [[72,12,6]]
+        working-directory: verified/prob
+        run: lake build Bicycle72 2>&1 | tee -a build.log
       - name: Prove what the decoders promise
         working-directory: src/scalerqec/written/lean
         run: lake build 2>&1 | tee build.log

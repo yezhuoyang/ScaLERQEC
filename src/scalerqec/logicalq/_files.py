@@ -21,6 +21,7 @@ FILES = (
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     *("NoiseEquations", "NoiseResults", "NoiseFast", "ErrorRate", "SameCircuit", "Twins"),
     *("Risk", "Decoded", "Places", "FinalState", "Experiment", "Steps"),
+    *("Ties", "Closed", "Counts", "Fewest", "Leading", "StepsFast", "StepsFewest"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 

@@ -10,7 +10,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import reduce
-from itertools import count
+from itertools import count, islice
 from math import comb
 
 from ..decoder_language import WrittenProgram
@@ -141,7 +141,13 @@ class Derivation:
     Attributes:
         lines: Its lines. The last one is the assertion, for this decoder.
         most: For which numbers it is: from 0 to this one.
+        imports, facts, about: For Lean: the files with the rules, the type of the lines, and what they are about.
+        checked: For Lean: why the circuit, the errors and the event are those of the derivation.
     """
+
+    imports: tuple[str, ...] = ("import LogicalQ.Steps",)
+    facts, about = "Fact", "assertion found"
+    flow, of_flow, checked = ".flow", "H_flow", "by decide +kernel"
 
     def __init__(self, of: Experiment, decoder: WrittenProgram) -> None:
         self.of, self.decoder = of, decoder
@@ -198,7 +204,7 @@ class Derivation:
             )
         given = f"{{ {e.tree.input} }} {e.tree.call} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
-        self.add(".flow", f"{given} {{ {', '.join(ends)} }}", "H_flow checked")
+        self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")
         wanted = dict(e.tree.ends)
         high = wanted.get("≤", wanted.get("="))
         low = wanted.get("≥", wanted.get("="))
@@ -217,6 +223,15 @@ class Derivation:
             self.low = None
 
     _both: tuple[int, int] = (0, 0)
+
+    @property
+    def before(self) -> list[str]:
+        """What stands before the lines in the text for Lean."""
+        return []
+
+    shown = "found.text assertion"
+    meanings: tuple[str, ...] = ()
+    """Lines above the derivation, after those of `about`, and what Lean prints for all of them."""
 
     def _equations(self) -> Iterator[str]:
         """What the operators and bits in the event are, if the errors T happen: L(T) stands for the answer."""
@@ -461,6 +476,18 @@ class Read:
 
 
 _RULES = {
+    "flow_fewest": "flow",
+    "decoder_fewest": "decoder",
+    "decoder_answers": "decoder",
+    "union_ties": "union",
+    "many": "sum",
+    "promise_rest": "promise",
+    "halves": "search",
+    "twins_alike": "twins",
+    "groups_alike": "groups",
+    "ties_outside": "ties",
+    "union_others": "union",
+    "union_first": "union",
     "more": "sum",
     "just": "sum",
     "twins_groups": "twins",
@@ -468,8 +495,12 @@ _RULES = {
     "below": "weaken",
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
-_COMPUTED = ("flow", "opposite", "groups")
+_COMPUTED = ("flow", "opposite", "groups", "search", "halves")
 _WHY = {
+    "ties": "of T and T ⊕ z, only one gets this answer",
+    "ties_outside": "4 errors, half of z or more",
+    "twins_alike": "one answer for all T ∈ Y",
+    "groups_alike": "the answer is L(T) for one T ∈ Y",
     "twins": "the smaller one of ℙ[T] and ℙ[T·A]",
     "twins_groups": "for each ∂T, together at most ℙ[T']",
 }
@@ -649,12 +680,19 @@ def lean(d: Derivation) -> str:
     asked = [
         f"⟨{_numbers(p.operators)}, {_numbers(p.results)}, {_numbers(p.answer)}⟩" for p in e.parts
     ]
-    given = ["[]", *(f"[.measure false {_product(w)}]" for w in e.measured)]
+    measured = iter([f".measure false {_product(w)}" for w in e.measured])
+    # disjoint operators can stand in one line of the circuit
+    given = ["[]"] + [
+        row([*islice(measured, len(line.groups))])
+        for part in e.noisy.lines
+        for line in part.lines
+        if line.name == "MPP"
+    ]
     space = "LogicalQ.Stated"
     p = f"V.number {quoted(e.parameter)}"
     lines = [
         *imports,
-        "import LogicalQ.Steps",
+        *d.imports,
         "set_option autoImplicit false",
         "set_option Elab.async false",
         "set_option maxRecDepth 1000000",
@@ -706,11 +744,15 @@ def lean(d: Derivation) -> str:
         f"  most := ({d.most.numerator}, {d.most.denominator})",
         f"  graph := {name}.board.graph",
         "",
+        "/-- The circuit is the program, the errors flip what `found` says, and without errors nothing is flipped. -/",
+        f"theorem checked : found.checked assertion = true := {d.checked}",
+        "",
     ]
     lines += [
         f"def rate{i} : Rate := {write.rate(of)}   -- {of}" for i, of in enumerate(d.rates, 1)
     ]
-    lines += [f"def fact{i} : Fact := {line.fact}" for i, line in enumerate(d.lines, 1)]
+    lines += d.before
+    lines += [f"def fact{i} : {d.facts} := {line.fact}" for i, line in enumerate(d.lines, 1)]
 
     def guard(what: str, of: Sequence[str]) -> list[str]:
         rows = ",\n  ".join(map(quoted, of))
@@ -720,14 +762,11 @@ def lean(d: Derivation) -> str:
         "",
         "-- Lean prints the assertion, and the lines of the derivation. These are the texts that people read.",
         *guard("assertion.text", says(d)),
-        *guard("found.text assertion", about(d)),
+        *guard(d.shown, [*about(d), *d.meanings]),
         *guard(
-            f"[{', '.join(f'fact{i}' for i in range(1, len(d.lines) + 1))}].map (·.text assertion found)",
+            f"[{', '.join(f'fact{i}' for i in range(1, len(d.lines) + 1))}].map (·.text {d.about})",
             [x.text for x in d.lines],
         ),
-        "",
-        "/-- The circuit is the program, the errors flip what `found` says, and without errors nothing is flipped. -/",
-        "theorem checked : found.checked assertion = true := by decide +kernel",
         "",
     ]
     small = f"(h0 : 0 ≤ {p}) (h1 : {p} ≤ {_number(d.most)})"
@@ -735,7 +774,7 @@ def lean(d: Derivation) -> str:
         proof = re.sub(r"\bline(\d+)\b", r"(line\1 V h0 h1)", line.proof)
         lines += [
             f"/-- {i}  {line.text} -/",
-            f"theorem line{i} (V : Values) {small} : fact{i}.Holds assertion found V :=\n    {proof}",
+            f"theorem line{i} (V : Values) {small} : fact{i}.Holds {d.about} V :=\n    {proof}",
             "",
         ]
     last = [f"H_every {_last(d, d.low)}"] if d.low else []

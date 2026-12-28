@@ -24,7 +24,7 @@ print(Flip)
 noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
   at round ↦ {X : p} ;
   joint ↦ nothing
--- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
 ```
 
 The function is [read, not called](language.md#write-it-in-python). `print` shows the text, and Lean checks what stands there:
@@ -34,7 +34,7 @@ print(Flip.proof)
 ```
 
 ```text
-Flip   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+Flip   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
   at         something happens with probability
   ────────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ print(Flip.review)
 
 ```text
 Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p
-○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 • For all values ≥ 0 with p ≤ 1/2, every number is a probability.
 • independent: what happens at one place says nothing about the others, and does not depend on results.
@@ -182,7 +182,7 @@ print(si1000.proof)
 ```
 
 ```text
-SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
   at              something happens with probability
   ────────────────────────────────────────────────────────────
@@ -214,7 +214,7 @@ print(noise(text).proof)
 ```
 
 ```text
-SI1000   ✗ NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+SI1000   ✗ NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 ```
 
 A model without a proof can still be used: with `unproved=True` in `apply`, `logical_error_rate` and all other functions that take a noise model, or once for all of them with `model.compile(unproved=True)`. The results say that its specification is not proved:
@@ -228,7 +228,7 @@ print(logical_error_rate(memory, noise=doubtful).noise)
 ```
 
 ```text
-SI1000(p = 0.001), SPECIFICATION NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+SI1000(p = 0.001), SPECIFICATION NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 ```
 
 ## Check a model that an agent wrote
@@ -267,13 +267,13 @@ answer("(p : ℝ) ⊨ p ≤ 1/2, each ≤ p + 1/100, ideal if p = 0",
 ```
 
 ```text
-✗ NOT PROVED: for p = 1/2, the probabilities in 'gate₁ ↦ {X : p, Y : p, Z : p} after' have the sum 3/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: for p = 1/2, the probabilities in 'gate₁ ↦ {X : p, Y : p, Z : p} after' have the sum 3/2. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
-✗ NOT PROVED: each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
-✗ NOT PROVED: unreported ≤ (1 − R)·p is wrong: for p = 1 and R = 1, something happens without a report with probability 1 at H 0, and (1 − R)·p is 0. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: unreported ≤ (1 − R)·p is wrong: for p = 1 and R = 1, something happens without a report with probability 1 at H 0, and (1 − R)·p is 0. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
-✗ NOT PROVED: ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at qubit 0 during H 1, and it should be 0. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at qubit 0 during H 1, and it should be 0. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 ```
 
@@ -318,7 +318,7 @@ print(quiet.proof)
 ```
 
 ```text
-Quiet   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+Quiet   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
   at                    something happens with probability
   ────────────────────────────────────────────────────────────
@@ -346,11 +346,11 @@ answer("(p : ℝ) ⊨ p ≤ 1/2, CX = 0, gate₁, gate₂, reset = p, measure = 
 ```
 
 ```text
-✗ NOT PROVED: gate₁, gate₂, reset, measure = p is wrong: for p = 1/2, something happens with probability 0 at CX 0 1, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: gate₁, gate₂, reset, measure = p is wrong: for p = 1/2, something happens with probability 0 at CX 0 1, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
-✗ NOT PROVED: gate₁, gate₂, reset, measure = p is wrong: for p = 1/2, something happens with probability 1/20 at M 0, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+✗ NOT PROVED: gate₁, gate₂, reset, measure = p is wrong: for p = 1/2, something happens with probability 1/20 at M 0, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-28), not checked here
 
-○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 ```
 
@@ -410,7 +410,7 @@ print(measured.proof)
 ```
 
 ```text
-Device   ○ proof for every circuit and every g and m with 0 ≤ g ≤ 1/50 and 0 ≤ m ≤ 1/20 recorded (Lean 4.29.1, 2026-12-27), not checked here
+Device   ○ proof for every circuit and every g and m with 0 ≤ g ≤ 1/50 and 0 ≤ m ≤ 1/20 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
   at             something happens with probability
   ────────────────────────────────────────────────────────────
@@ -448,7 +448,7 @@ noise Own (p : ℝ) ⊨ p ≤ 3/4, independent, each ≤ p ≔
   gate₁ ↦ depolarize(p/10) after ;
   reset ↦ flip(p) after ;
   measure ↦ flip(p) before
--- ○ proof for every circuit and every p with 0 ≤ p ≤ 3/4 recorded (Lean 4.29.1, 2026-12-27), not checked here
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 3/4 recorded (Lean 4.29.1, 2026-12-28), not checked here
 ```
 
 ### Errors that report themselves
@@ -474,7 +474,7 @@ Lossy (p R : ℝ)
         unreported ≤ (1 − R)·p,
         Pauli,
         ideal if p = 0
-○ proof for every circuit and every p and R with 0 ≤ p ≤ 1 and 0 ≤ R ≤ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+○ proof for every circuit and every p and R with 0 ≤ p ≤ 1 and 0 ≤ R ≤ 1 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 • For all values ≥ 0 with p ≤ 1 and R ≤ 1, every number is a probability.
 • independent: what happens at one place says nothing about the others, and does not depend on results.
@@ -569,7 +569,7 @@ print(made.proof)
 ```
 
 ```text
-a circuit on 2 qubits ⊨ noise = SI1000 (p : ℝ)   ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+a circuit on 2 qubits ⊨ noise = SI1000 (p : ℝ)   ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
   R 0 1
   X_ERROR(2·p) 0 1      reset ↦ flip(2·p) after
@@ -585,7 +585,7 @@ a circuit on 2 qubits ⊨ noise = SI1000 (p : ℝ)   ○ proof for every p with 
   M 0 1
   DETECTOR rec[-1] rec[-2]
   ────────────────────────────────────────────────────────────
-  SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+  SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
 ```
 
 `si1000(p=0.001).on(circuit).circuit` is the circuit with numbers.
@@ -616,12 +616,12 @@ print(made.outcomes.review)
 
 ```text
 1 detector of a circuit on 2 qubits ⊨ law = 7 rows of SI1000 (p : ℝ)
-○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 • Without noise, every detector and observable has one certain value.
 • With the noise SI1000, quantum mechanics (Born's rule) gives them this law: every row picks at most one of its sets, with the probability that stands there, and no row knows of the others. An output differs from its value without noise if an odd number of the picked sets contain it.
-• The rows follow from the rules of SI1000: ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
-• SI1000 itself: ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+• The rows follow from the rules of SI1000: ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
+• SI1000 itself: ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-28), not checked here
 
 That each detector and observable has a certain value without noise is proved. Which value it is, is taken from Stim.
 All qubits start in the state 0. The definitions are in NoiseResults.lean: Model.Sees says what is proved.

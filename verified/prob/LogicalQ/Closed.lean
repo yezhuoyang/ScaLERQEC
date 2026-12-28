@@ -63,21 +63,21 @@ theorem size_mono : ∀ {n : ℕ} {x y : ℕ → Bool}, (∀ j < n, x j = true �
     omega
 
 theorem marks_flip (G : Graph) (n : ℕ) : ∀ (l : Graph) (i : ℕ) (x : ℕ → Bool), G.drop i = l → i + l.length ≤ n →
-    together ((List.range' i l.length).map (mark G n)) x / 2 ^ n = Graph.syndrome l x ∧
-      ∀ j, j < n → (together ((List.range' i l.length).map (mark G n)) x).testBit j = (decide (i ≤ j ∧ j < i + l.length) && x (j - i)) := by
+    flipsAt ((List.range' i l.length).map (mark G n)) x / 2 ^ n = Graph.syndrome l x ∧
+      ∀ j, j < n → (flipsAt ((List.range' i l.length).map (mark G n)) x).testBit j = (decide (i ≤ j ∧ j < i + l.length) && x (j - i)) := by
   intro l
   induction l with
   | nil =>
     intro i x _ _
-    refine ⟨by simp [together, Graph.syndrome], fun j _ => ?_⟩
+    refine ⟨by simp [flipsAt, Graph.syndrome], fun j _ => ?_⟩
     have : ¬ (i ≤ j ∧ j < i + ([] : Graph).length) := by simp only [List.length_nil]; omega
-    simp [together]
+    simp [flipsAt]
   | cons e l ih =>
     intro i x hl hn
     have here : G[i]? = some e := by have := congrArg List.head? hl; simpa [List.head?_drop] using this
     have next : G.drop (i + 1) = l := by have := congrArg List.tail hl; simpa [List.tail_drop] using this
     obtain ⟨h1, h2⟩ := ih (i + 1) (fun j => x (j + 1)) next (by simp only [List.length_cons] at hn; omega)
-    simp only [List.length_cons, List.range'_succ, List.map_cons, together, Graph.syndrome] at hn ⊢
+    simp only [List.length_cons, List.range'_succ, List.map_cons, flipsAt, Graph.syndrome] at hn ⊢
     have small : 2 ^ i < 2 ^ n := Nat.pow_lt_pow_right (by decide) (by omega)
     have m1 : mark G n i / 2 ^ n = e.dets := by rw [mark, here, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt small]; simp
     have m2 (j : ℕ) (hj : j < n) : (mark G n i).testBit j = decide (i = j) := by
@@ -99,7 +99,7 @@ theorem marks_flip (G : Graph) (n : ℕ) : ∀ (l : Graph) (i : ℕ) (x : ℕ �
         · rw [decide_eq_false (by omega), decide_eq_false (by omega), Bool.false_and, Bool.false_and]
 
 /-- The state for the edges `x`. -/
-def state (G : Graph) (x : ℕ → Bool) : ℕ := together ((List.range' 0 G.length).map (mark G G.length)) x
+def state (G : Graph) (x : ℕ → Bool) : ℕ := flipsAt ((List.range' 0 G.length).map (mark G G.length)) x
 
 theorem state_high : state G x / 2 ^ G.length = G.syndrome x := (marks_flip G G.length G 0 x rfl (by omega)).1
 theorem state_low (h : i < G.length) : (state G x).testBit i = x i := by
@@ -109,20 +109,20 @@ theorem state_low (h : i < G.length) : (state G x).testBit i = x i := by
 /-- One more edge. -/
 theorem state_next (h : i < G.length) (no : x i = false) : state G x ^^^ mark G G.length i = state G fun j => x j || j == i := by
   have one : state G (fun j => j == i) = mark G G.length i := by
-    have all : ∀ (V : List ℕ) (i : ℕ), together V (fun j => j == i) = V.getD i 0 := by
+    have all : ∀ (V : List ℕ) (i : ℕ), flipsAt V (fun j => j == i) = V.getD i 0 := by
       intro V
       induction V with
-      | nil => intro i; simp [together]
+      | nil => intro i; simp [flipsAt]
       | cons v V ih =>
         intro i
         cases i with
         | zero =>
-          simp [together, together_none]
-        | succ i => simpa [together] using ih i
+          simp [flipsAt, flipsAt_none]
+        | succ i => simpa [flipsAt] using ih i
     rw [state, all, List.getD_eq_getElem?_getD]
     simp [h]
-  rw [← one, state, state, state, ← together_xor]
-  refine together_congr fun j _ => ?_
+  rw [← one, state, state, state, ← flipsAt_xor]
+  refine flipsAt_congr fun j _ => ?_
   show (x j ^^ (j == i)) = (x j || (j == i))
   by_cases l : j = i
   · rw [l, no]; simp
@@ -210,7 +210,7 @@ theorem search_finds (table : Near near G G.length D = true) (small : ∀ x, G.s
     have same : G.syndrome x = 0 := by
       rw [← closed, ← state_high, ← state_high]
       congr 1
-      refine together_congr fun j hj => ?_
+      refine flipsAt_congr fun j hj => ?_
       have hj : j < G.length := by simpa using hj
       have := size_zero (Nat.le_zero.1 few) j hj
       have := sub j hj
@@ -243,7 +243,7 @@ theorem search_finds (table : Near near G G.length D = true) (small : ∀ x, G.s
       rw [row]
       have more : (G.syndrome fun j => z j && !x j).testBit d = true := by
         have : G.syndrome (fun j => z j && !x j) = G.syndrome x := by
-          have e : state G (fun j => z j && !x j) = state G fun j => z j ^^ x j := together_congr fun j hj => by
+          have e : state G (fun j => z j && !x j) = state G fun j => z j ^^ x j := flipsAt_congr fun j hj => by
             have := sub j (by simpa using hj)
             cases hx : x j <;> cases hz : z j <;> simp_all
           rw [← state_high, e, state_high, Graph.syndrome_xor, closed, Nat.zero_xor]
@@ -290,7 +290,7 @@ theorem closed_part (table : Near near G G.length D = true) (small : ∀ x, G.sy
   set i := Nat.find some
   have one : state G (fun j => j == i) = mark G G.length i := by
     have := state_next (G := G) (x := fun _ => false) hi rfl
-    have zero : state G (fun _ => false) = 0 := together_none
+    have zero : state G (fun _ => false) = 0 := flipsAt_none
     rw [zero, Nat.zero_xor] at this
     rw [this]; simp
   obtain ⟨y, hy, w, h1, h2, h3, h4⟩ := search_finds table small closed k (fun j => j == i) (2 ^ (i + 1) - 1)

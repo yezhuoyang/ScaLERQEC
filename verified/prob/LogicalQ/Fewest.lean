@@ -2,12 +2,14 @@ import LogicalQ.Counts
 /-!
 # The logical error rate of a decoder that finds the fewest errors
 
-`Derives.fewest`: errors happen at `n` places, at each with the probability `u`.  The decoder promises two things: no other set of errors with this syndrome
-has fewer errors than the one of its answer, and there is an answer for up to `K` errors.  Then "no answer, or not what the errors flip" is at most as likely as
+Errors happen at `n` places, at each with the probability `u`.  The decoder promises two things: no other set of errors with this syndrome has fewer errors than the
+one of its answer, and there is an answer for up to `K` errors.  Let `Z` be all sets with at most `2·K` errors that flip an observable and no detector (`Small`).
 
-    (n choose K + 1)·u^(K + 1)  +  the sum over all sets z with at most 2·K errors that flip an observable and no detector of  (|z| − 1 choose |z|/2)·u^(|z|/2)
+* `Answer.least`: after up to `K` errors `T`, the answer is `L(T)`, or `A(z)` for a `z` in `Z` (`Tie`): at least half of `z` is in `T`, and the answer is `L(T ⊕ z)`.
+* `Small.tie`: `ℙ[A(z)] ≤ (2h − 1 choose h)·u^h` for `|z| = 2h`, for every decoder (H-ties).
+* `Derives.fewest`: `ℙ[no answer, or not what the errors flip] ≤ (n choose K + 1)·u^(K + 1) + Σ_z (2h − 1 choose h)·u^h`
 
-The premises about the graph are lists that the kernel of Lean looks at (`Closed.lean`).  The decoder is not run: its promises are derived on its program.
+The premises about the graph are lists that the kernel of Lean looks at (`Counts.lean`).  The decoder is not run: its promises are derived on its program.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
@@ -17,15 +19,15 @@ open DecoderProof (Graph)
 def outputs (G : Graph) (D : ℕ) : List ℕ := G.map fun e => e.dets + 2 ^ D * e.obs
 
 theorem outputs_flip {D : ℕ} : ∀ {G : Graph} {x : ℕ → Bool}, (∀ e ∈ G, e.dets < 2 ^ D) →
-    together (outputs G D) x % 2 ^ D = G.syndrome x ∧ together (outputs G D) x / 2 ^ D = G.observables x := by
+    flipsAt (outputs G D) x % 2 ^ D = G.syndrome x ∧ flipsAt (outputs G D) x / 2 ^ D = G.observables x := by
   intro G
   induction G with
-  | nil => intro x _; simp [outputs, together, Graph.syndrome, Graph.observables]
+  | nil => intro x _; simp [outputs, flipsAt, Graph.syndrome, Graph.observables]
   | cons e G ih =>
     intro x small
     obtain ⟨h1, h2⟩ := ih (x := fun j => x (j + 1)) fun e he => small e (List.mem_cons_of_mem _ he)
     have he := small e List.mem_cons_self
-    simp only [outputs, List.map_cons, together, Graph.syndrome, Graph.observables] at h1 h2 ⊢
+    simp only [outputs, List.map_cons, flipsAt, Graph.syndrome, Graph.observables] at h1 h2 ⊢
     rw [Nat.xor_mod_two_pow, Nat.xor_div_two_pow, h1, h2]
     constructor <;> split <;> simp [Nat.mod_eq_of_lt he, Nat.div_eq_of_lt he, Nat.add_mul_div_left]
 
@@ -45,76 +47,162 @@ theorem size_all : ∀ {n : ℕ}, many n (fun _ => true) = n := by
   | zero => rfl
   | succ n ih => rw [many, ih]; simp [Nat.add_comm]
 
+/-! ## The order of the edges, and their weights, do not matter -/
+
+theorem flipsAt_perm {L L' : List ℕ} (h : L.Perm L') : ∀ x : ℕ → Bool, ∃ y : ℕ → Bool, flipsAt L' y = flipsAt L x ∧ many L'.length y = many L.length x := by
+  induction h with
+  | nil => exact fun x => ⟨x, rfl, rfl⟩
+  | cons v _ ih =>
+    intro x
+    obtain ⟨y, h1, h2⟩ := ih fun j => x (j + 1)
+    refine ⟨fun j => match j with | 0 => x 0 | j + 1 => y j, ?_, ?_⟩
+    · simp only [flipsAt]; rw [h1]
+    · simp only [List.length_cons, many]; rw [h2]
+  | swap v w l =>
+    intro x
+    refine ⟨fun j => match j with | 0 => x 1 | 1 => x 0 | j + 2 => x (j + 2), ?_, ?_⟩
+    · simp only [flipsAt]; rw [← Nat.xor_assoc, ← Nat.xor_assoc]; congr 1; exact Nat.xor_comm _ _
+    · show (x 1).toNat + ((x 0).toNat + many l.length fun j => x (j + 2)) = (x 0).toNat + ((x 1).toNat + many l.length fun j => x (j + 2)); omega
+  | trans _ _ ih1 ih2 =>
+    intro x
+    obtain ⟨y, h1, h2⟩ := ih1 x
+    obtain ⟨z, h3, h4⟩ := ih2 y
+    exact ⟨z, h3.trans h1, h4.trans h2⟩
+
+theorem graph_perm {G H : Graph} {D : ℕ} (dG : ∀ e ∈ G, e.dets < 2 ^ D) (dH : ∀ e ∈ H, e.dets < 2 ^ D) (h : (outputs G D).Perm (outputs H D)) (x : ℕ → Bool) :
+    ∃ y : ℕ → Bool, H.syndrome y = G.syndrome x ∧ H.observables y = G.observables x ∧ H.count y = G.count x := by
+  obtain ⟨y, h1, h2⟩ := flipsAt_perm h x
+  have ⟨a1, a2⟩ := outputs_flip (x := x) dG
+  have ⟨b1, b2⟩ := outputs_flip (x := y) dH
+  refine ⟨y, by rw [← b1, ← a1, h1], by rw [← b2, ← a2, h1], ?_⟩
+  rwa [count_size, count_size, ← show (outputs G D).length = G.length from List.length_map _, ← show (outputs H D).length = H.length from List.length_map _]
+
+section
+variable {D K : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {G H : Graph}
+
+/-- The promise does not depend on the order of the edges. -/
+theorem fewest_perm (dG : ∀ e ∈ G, e.dets < 2 ^ D) (dH : ∀ e ∈ H, e.dets < 2 ^ D) (h : (outputs G D).Perm (outputs H D)) (least : C.Fewest G D) : C.Fewest H D := by
+  intro s small words o a
+  obtain ⟨y, h1, h2, h3⟩ := least s small words o a
+  obtain ⟨z, e1, e2, e3⟩ := graph_perm dG dH h y
+  refine ⟨z, e1.trans h1, e2.trans h2, fun x hx => ?_⟩
+  obtain ⟨w, i1, -, i3⟩ := graph_perm dH dG h.symm x
+  rw [e3, ← i3]; exact h3 w (i1.trans hx)
+
+theorem answered_perm (dG : ∀ e ∈ G, e.dets < 2 ^ D) (dH : ∀ e ∈ H, e.dets < 2 ^ D) (h : (outputs G D).Perm (outputs H D)) (answers : C.Answered G fun x => G.count x ≤ K) :
+    C.Answered H fun x => H.count x ≤ K := by
+  intro x few words
+  obtain ⟨w, i1, -, i3⟩ := graph_perm dH dG h.symm x
+  rw [← i1]; exact answers w (i3.trans_le few) words
+end
+
+/-! ## Sets that no decoder can see -/
+
 /-- Half of the errors in `z`. -/
 def middle (n z : ℕ) : ℕ := many n z.testBit / 2
 
-/-- How likely half of `z` is, where the other half does not count: `(|z| − 1 choose |z|/2)·u^(|z|/2)`. -/
-noncomputable def tied (n : ℕ) (u : ℝ) (z : ℕ) : ℝ := (2 * middle n z - 1).choose (middle n z) * u ^ middle n z
+/-- **`A(z)`**: at least half of `z` has happened, and the answer is what the errors flip without this part and with the rest of `z`: `c = L(T ⊕ z)`. -/
+def Tie (G : Graph) (D z : ℕ) (r : Run) : Prop := middle G.length z ≤ r.errors.hits z.testBit ∧ r.out = some (r.errors.logical D ^^^ G.observables z.testBit)
+
+/-- **All sets `z` with `∂z = 0`, `L(z) ≠ 0` and `|z| ≤ most`**: `a` of them have `2·h₁` errors and are in the list `Z₁`, and `b` of them have `2·h₂` errors and are in `Z₂`.
+Each number is a set: bit `j` is the edge number `j`. -/
+structure Small (G : Graph) (most h₁ h₂ a b : ℕ) (Z₁ Z₂ : List ℕ) : Prop where
+  all : ∀ x : ℕ → Bool, G.syndrome x = 0 → G.observables x ≠ 0 → many G.length x ≤ most → ∃ z ∈ Z₁ ++ Z₂, ∀ j < G.length, z.testBit j = x j
+  first : ∀ z ∈ Z₁, G.syndrome z.testBit = 0 ∧ G.observables z.testBit ≠ 0 ∧ many G.length z.testBit = 2 * h₁
+  second : ∀ z ∈ Z₂, G.syndrome z.testBit = 0 ∧ G.observables z.testBit ≠ 0 ∧ many G.length z.testBit = 2 * h₂
+  one : Z₁.length = a
+  two : Z₂.length = b
 
 section
-variable {D K : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {G : Graph} {P : DecoderProof.Choice → Prop} {Z : List ℕ} {u : ℝ}
+variable {D K h₁ h₂ a b : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {G : Graph} {Z₁ Z₂ : List ℕ} {u : ℝ}
 
-/-- **The fewest errors.**  Premises: the two promises of the decoder, all sets that flip an observable and no detector with at most `2·K` errors (`Z`), and that each
-of them has an even number of errors. -/
-theorem Derives.fewest (least : C.Fewest G D) (answers : C.Answered G P) (enough : ∀ x, G.count x ≤ K → P x) (dets : ∀ e ∈ G, e.dets < 2 ^ D)
-    (all : ∀ x : ℕ → Bool, G.syndrome x = 0 → G.observables x ≠ 0 → many G.length x ≤ 2 * K → ∃ z ∈ Z, ∀ j < G.length, z.testBit j = x j)
-    (good : ∀ z ∈ Z, G.syndrome z.testBit = 0 ∧ G.observables z.testBit ≠ 0 ∧ many G.length z.testBit % 2 = 0) (hu : 0 ≤ u) (le : u ≤ 1) :
-    Derives (same u (single (outputs G D))) D C words (fun r => r.out ≠ some (r.errors.logical D)) .le
-      (G.length.choose (K + 1) * u ^ (K + 1) + (Z.map (tied G.length u)).sum) := by
+/-- **H-ties** for one of them, for every decoder -/
+theorem Derives.tied (dets : ∀ e ∈ G, e.dets < 2 ^ D) {z h : ℕ} (closed : G.syndrome z.testBit = 0) (ne : G.observables z.testBit ≠ 0)
+    (size : many G.length z.testBit = 2 * h) (hu : 0 ≤ u) (le : u ≤ 1) :
+    Derives (same u (single (outputs G D))) D C words (Tie G D z) .le ((2 * h - 1).choose h * u ^ h) := by
   have len : (outputs G D).length = G.length := List.length_map _
-  let tie (z : ℕ) (r : Run) : Prop := middle G.length z ≤ r.errors.hits z.testBit ∧ r.out = some (r.errors.logical D ^^^ G.observables z.testBit)
-  -- H-ties for each of them, and H-union
-  have ties : Derives (same u (single (outputs G D))) D C words (fun r => ∃ z ∈ Z, tie z r) .le (Z.map (tied G.length u)).sum := by
-    refine .any fun z hz => ?_
-    obtain ⟨closed, ne, even⟩ := good z hz
-    have ⟨h1, h2⟩ := outputs_flip (x := z.testBit) dets
-    obtain ⟨a, ha, za⟩ : ∃ a < G.length, z.testBit a = true := by
-      by_contra none
-      push Not at none
-      refine ne ?_
-      rw [← h2, together_congr (y := fun _ => false) fun j hj => by simpa using none j (by rwa [len] at hj)]
-      rw [together_none, Nat.zero_div]
-    have parts := Nat.mod_add_div (together (outputs G D) z.testBit) (2 ^ D)
-    rw [h1, h2, closed, Nat.zero_add] at parts
-    exact .tie (a := a) parts.symm ne
-      (by rw [len]; unfold middle; omega) (by rwa [len]) za hu le
-  -- H-promise
-  have promise : Derives (same u (single (outputs G D))) D C words (fun r => r.out ≠ some (r.errors.logical D) ∧ ¬ ∃ z ∈ Z, tie z r) .le
+  have ⟨h1, h2⟩ := outputs_flip (x := z.testBit) dets
+  obtain ⟨a, ha, za⟩ : ∃ a < G.length, z.testBit a = true := by
+    by_contra none
+    push Not at none
+    refine ne ?_
+    rw [← h2, flipsAt_congr (y := fun _ => false) fun j hj => by simpa using none j (by rwa [len] at hj)]
+    rw [flipsAt_none, Nat.zero_div]
+  have parts := Nat.mod_add_div (flipsAt (outputs G D) z.testBit) (2 ^ D)
+  rw [h1, h2, closed, Nat.zero_add] at parts
+  have m : middle G.length z = h := by rw [middle, size, Nat.mul_div_cancel_left _ (by decide)]
+  unfold Tie
+  rw [m]
+  exact .tie (a := a) parts.symm ne (by rwa [len]) (by rwa [len]) za hu le
+
+theorem same_sum {l : List ℕ} {q : ℝ} : (l.map fun _ => q).sum = l.length * q := by simp
+
+/-- **H-union** over all of them, for every decoder -/
+theorem Small.tie (S : Small G (2 * K) h₁ h₂ a b Z₁ Z₂) (dets : ∀ e ∈ G, e.dets < 2 ^ D) (hu : 0 ≤ u) (le : u ≤ 1) :
+    Derives (same u (single (outputs G D))) D C words (fun r => ∃ z ∈ Z₁ ++ Z₂, Tie G D z r) .le
+      (a * ((2 * h₁ - 1).choose h₁ * u ^ h₁) + b * ((2 * h₂ - 1).choose h₂ * u ^ h₂)) := by
+  refine .upper (by simp) (fun r ⟨z, hz, h⟩ => (List.mem_append.1 hz).imp (⟨z, ·, h⟩) (⟨z, ·, h⟩))
+    (.union (.any (f := fun _ => (2 * h₁ - 1).choose h₁ * u ^ h₁) fun z hz => ?_) (.any (f := fun _ => (2 * h₂ - 1).choose h₂ * u ^ h₂) fun z hz => ?_)) (le_of_eq ?_)
+  · obtain ⟨h1, h2, h3⟩ := S.first z hz; exact .tied dets h1 h2 h3 hu le
+  · obtain ⟨h1, h2, h3⟩ := S.second z hz; exact .tied dets h1 h2 h3 hu le
+  · rw [same_sum, same_sum, S.one, S.two]
+
+/-- **What the two promises say about the answer**: it is what the errors flip, or `A(z)` for one of the sets. -/
+theorem Answer.least (least : C.Fewest G D) (answers : C.Answered G fun x => G.count x ≤ K) (dets : ∀ e ∈ G, e.dets < 2 ^ D) (S : Small G (2 * K) h₁ h₂ a b Z₁ Z₂)
+    {T : Happened} (hT : Possible (same u (single (outputs G D))) T) (few : T.count ≤ K) :
+    Answer D C words T fun c => c = T.logical D ∨ ∃ z ∈ Z₁ ++ Z₂, Tie G D z ⟨T, some c⟩ := by
+  have len : (outputs G D).length = G.length := List.length_map _
+  have flips := hT.flips
+  have ⟨h1, h2⟩ := outputs_flip (x := T.at) dets
+  have syndrome : T.syndrome D = G.syndrome T.at := by rw [Happened.syndrome, flips, h1]
+  have logical : T.logical D = G.observables T.at := by rw [Happened.logical, flips, h2]
+  have count : G.count T.at = T.count := by rw [hT.count, len, count_size]
+  have low : G.syndrome T.at < 2 ^ D := by rw [← h1]; exact Nat.mod_lt _ (by positivity)
+  obtain ⟨o, a⟩ := answers T.at (count.trans_le few) words
+  obtain ⟨z, closed, flip, most, size⟩ := least.half low a
+  obtain ⟨t, ends, is⟩ := a
+  refine DecoderProof.IR.ends_iff.1 fun s e => ⟨t, by rw [e, syndrome]; exact ends, or_iff_not_imp_left.2 fun other => ?_⟩
+  have flip : t.var 15 = G.observables T.at ^^^ G.observables z := is.trans flip
+  have ne : G.observables z ≠ 0 := fun h => other (by rw [flip, h, Nat.xor_zero, ← logical])
+  obtain ⟨y, hy, same⟩ := S.all z closed ne (by rw [← count_size]; omega)
+  have obs : G.observables y.testBit = G.observables z := by
+    rw [← (outputs_flip (x := y.testBit) dets).2, ← (outputs_flip (x := z) dets).2, flipsAt_congr fun j hj => same j (by rwa [len] at hj)]
+  refine ⟨y, hy, ?_, by show some _ = some _; rw [flip, logical, obs]⟩
+  have e1 : many G.length y.testBit = G.count z := by rw [count_size]; exact size_congr same
+  have e2 : T.hits y.testBit = G.count fun i => z i && T.at i := by
+    rw [hT.hits, len, count_size]
+    exact size_congr fun j hj => by rw [same j hj, Bool.and_comm]
+  show middle G.length y ≤ T.hits y.testBit
+  rw [middle, e1, e2]; omega
+
+/-- **H-sum** as an upper end: `k` errors or more -/
+theorem Derives.many_errors (hu : 0 ≤ u) (le : u ≤ 1) (V : List ℕ) (k : ℕ) :
+    Derives (same u (single V)) D C words (fun r => k ≤ r.errors.count) .le (V.length.choose k * u ^ k) :=
+  .upper (by simp) (fun r h => by show k ≤ _; rw [hits_all]; exact h) (.meets hu le (fun _ => true) k) (by rw [size_all])
+
+/-- **H-promise**: without a tie, the event needs many errors. -/
+theorem Derives.no_tie (least : C.Fewest G D) (answers : C.Answered G fun x => G.count x ≤ K) (dets : ∀ e ∈ G, e.dets < 2 ^ D)
+    (S : Small G (2 * K) h₁ h₂ a b Z₁ Z₂) (hu : 0 ≤ u) (le : u ≤ 1) :
+    Derives (same u (single (outputs G D))) D C words (fun r => r.out ≠ some (r.errors.logical D) ∧ ¬ ∃ z ∈ Z₁ ++ Z₂, Tie G D z r) .le
       (G.length.choose (K + 1) * u ^ (K + 1)) := by
-    refine .promise (A := fun T => T.count ≤ K) (fun T hT few => ?_)
-      (.upper (by simp) (fun r h => by show K + 1 ≤ _; rw [hits_all]; exact Nat.not_le.1 h) (.meets hu le (fun _ => true) (K + 1)) (by rw [size_all, len]))
-    have flips := hT.flips
-    have ⟨h1, h2⟩ := outputs_flip (x := T.at) dets
-    have syndrome : T.syndrome D = G.syndrome T.at := by rw [Happened.syndrome, flips, h1]
-    have logical : T.logical D = G.observables T.at := by rw [Happened.logical, flips, h2]
-    have count : G.count T.at = T.count := by rw [hT.count, len, count_size]
-    have low : G.syndrome T.at < 2 ^ D := by rw [← h1]; exact Nat.mod_lt _ (by positivity)
-    obtain ⟨o, a⟩ := answers T.at (enough _ (count.trans_le few)) words
-    obtain ⟨z, closed, flip, most, size⟩ := least.half low a
-    obtain ⟨t, ends, is⟩ := a
-    refine DecoderProof.IR.ends_iff.1 fun s e => ⟨t, by rw [e, syndrome]; exact ends, ?_⟩
-    rintro ⟨other, none⟩
-    have flip : t.var 15 = G.observables T.at ^^^ G.observables z := is.trans flip
-    have ne : G.observables z ≠ 0 := fun h => other (by rw [flip, h, Nat.xor_zero, ← logical])
-    obtain ⟨y, hy, same⟩ := all z closed ne (by rw [← count_size]; omega)
-    have obs : G.observables y.testBit = G.observables z := by
-      rw [← (outputs_flip (x := y.testBit) dets).2, ← (outputs_flip (x := z) dets).2, together_congr fun j hj => same j (by rwa [len] at hj)]
-    refine none ⟨y, hy, ?_, by show some _ = some _; rw [flip, logical, obs]⟩
-    have e1 : many G.length y.testBit = G.count z := by rw [count_size]; exact size_congr same
-    have e2 : T.hits y.testBit = G.count fun i => z i && T.at i := by
-      rw [hT.hits, len, count_size]
-      exact size_congr fun j hj => by rw [same j hj, Bool.and_comm]
-    show middle G.length y ≤ T.hits y.testBit
-    rw [middle, e1, e2]; omega
-  refine .upper (by simp) (fun r h => ?_) (.union promise ties) le_rfl
-  by_cases some : ∃ z ∈ Z, tie z r
+  have len : (outputs G D).length = G.length := List.length_map _
+  exact .promise (A := fun T => T.count ≤ K) (fun T hT few => (Answer.least least answers dets S hT few).weaken fun c h ⟨other, no⟩ => h.elim (fun h => other (by rw [h])) no)
+    (.upper (by simp) (fun r h => Nat.not_le.1 h) (.many_errors hu le _ (K + 1)) (by rw [len]))
+
+/-- **The fewest errors.** -/
+theorem Derives.fewest (least : C.Fewest G D) (answers : C.Answered G fun x => G.count x ≤ K) (dets : ∀ e ∈ G, e.dets < 2 ^ D)
+    (S : Small G (2 * K) h₁ h₂ a b Z₁ Z₂) (hu : 0 ≤ u) (le : u ≤ 1) :
+    Derives (same u (single (outputs G D))) D C words (fun r => r.out ≠ some (r.errors.logical D)) .le
+      (G.length.choose (K + 1) * u ^ (K + 1) + (a * ((2 * h₁ - 1).choose h₁ * u ^ h₁) + b * ((2 * h₂ - 1).choose h₂ * u ^ h₂))) := by
+  refine .upper (by simp) (fun r h => ?_) (.union (.no_tie least answers dets S hu le) (S.tie dets hu le)) le_rfl
+  by_cases some : ∃ z ∈ Z₁ ++ Z₂, Tie G D z r
   · exact .inr some
   · exact .inl ⟨h, some⟩
 end
 
 /-! ## Counting the sets -/
 
-/-- `together` for places that are the bits of a number. -/
+/-- `flipsAt` for places that are the bits of a number. -/
 def flipBits : List ℕ → ℕ → ℕ
   | [], _ => 0
   | v :: V, y => (if y % 2 = 1 then v else 0) ^^^ flipBits V (y / 2)
@@ -124,14 +212,14 @@ def manyBits : ℕ → ℕ → ℕ
   | 0, _ => 0
   | n + 1, y => y % 2 + manyBits n (y / 2)
 
-theorem flipBits_eq : ∀ {V : List ℕ} {y : ℕ}, flipBits V y = together V y.testBit := by
+theorem flipBits_eq : ∀ {V : List ℕ} {y : ℕ}, flipBits V y = flipsAt V y.testBit := by
   intro V
   induction V with
   | nil => intro y; rfl
   | cons v V ih =>
     intro y
     have next : (fun j => y.testBit (j + 1)) = (y / 2).testBit := by funext j; exact Nat.testBit_succ y j
-    rw [flipBits, together, ih, next, Nat.testBit_zero]
+    rw [flipBits, flipsAt, ih, next, Nat.testBit_zero]
     simp only [decide_eq_true_eq]
 
 theorem manyBits_eq : ∀ {n y : ℕ}, manyBits n y = many n y.testBit := by
@@ -150,35 +238,13 @@ def kindOf (V : List ℕ) (D least h₁ h₂ y : ℕ) : ℕ :=
   if manyBits V.length y < least then 3 else if flipBits V y = 0 then 0 else if flipBits V y % 2 ^ D ≠ 0 then 3
     else if manyBits V.length y = 2 * h₁ then 1 else if manyBits V.length y = 2 * h₂ then 2 else 3
 
-theorem Tally.sum {kind : ℕ → ℕ} {f : ℕ → ℝ} {f1 f2 : ℝ} (h1 : ∀ y, kind y = 1 → f y = f1) (h2 : ∀ y, kind y = 2 → f y = f2) {l : List ℕ} {a b : ℕ}
-    (h : Tally kind l a b) : ((l.filter fun y => kind y != 0).map f).sum = a * f1 + b * f2 := by
-  obtain ⟨most, rfl, rfl⟩ := h
-  induction l with
-  | nil => simp
-  | cons y l ih =>
-    have i := ih fun y hy => most y (List.mem_cons_of_mem _ hy)
-    have := most y List.mem_cons_self
-    rcases (by omega : kind y = 0 ∨ kind y = 1 ∨ kind y = 2) with k | k | k
-    · simpa [k] using i
-    · have e1 : (y :: l).filter (fun y => kind y != 0) = y :: l.filter fun y => kind y != 0 := by simp [k]
-      have e2 : (y :: l).filter (fun y => kind y == 1) = y :: l.filter fun y => kind y == 1 := by simp [k]
-      have e3 : (y :: l).filter (fun y => kind y == 2) = l.filter fun y => kind y == 2 := by simp [k]
-      rw [e1, e2, e3, List.map_cons, List.sum_cons, i, h1 y k, List.length_cons]; push_cast; ring
-    · have e1 : (y :: l).filter (fun y => kind y != 0) = y :: l.filter fun y => kind y != 0 := by simp [k]
-      have e2 : (y :: l).filter (fun y => kind y == 1) = l.filter fun y => kind y == 1 := by simp [k]
-      have e3 : (y :: l).filter (fun y => kind y == 2) = y :: l.filter fun y => kind y == 2 := by simp [k]
-      rw [e1, e2, e3, List.map_cons, List.sum_cons, i, h2 y k, List.length_cons]; push_cast; ring
-
-section
-variable {D K : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {words : X} {G : Graph} {P : DecoderProof.Choice → Prop} {u : ℝ}
-
-/-- **The fewest errors, for a code whose small sets are counted**: `a` sets of `2·h₁` errors and `b` sets of `2·h₂` errors flip an observable and no detector.
-`table` and `sets` are looked at by the kernel of Lean, and they are about the graph.  Everything about the decoder is in its two promises. -/
-theorem Derives.counted (least : C.Fewest G D) (answers : C.Answered G P) (enough : ∀ x, G.count x ≤ K → P x) {V : List ℕ} (is : V = outputs G D)
-    (dets : ∀ e ∈ G, e.dets < 2 ^ D) {near : List (List ℕ)} (table : Near near G G.length D = true) {k few h₁ h₂ a b : ℕ} (hk : k + 1 = 2 * K)
-    (room : 2 * K < 2 * few) (sets : Tally (kindOf V D few h₁ h₂) (closedSets near G G.length k) a b) (hu : 0 ≤ u) (le : u ≤ 1) :
-    Derives (same u (single V)) D C words (fun r => r.out ≠ some (r.errors.logical D)) .le
-      (G.length.choose (K + 1) * u ^ (K + 1) + (a * ((2 * h₁ - 1).choose h₁ * u ^ h₁) + b * ((2 * h₂ - 1).choose h₂ * u ^ h₂))) := by
+/-- **The sets are counted**: `a` sets of `2·h₁` errors and `b` sets of `2·h₂` errors flip an observable and no detector.  `table` and `sets` are looked at by the kernel
+of Lean, and they are about the graph. -/
+theorem Tally.small {G : Graph} {D K : ℕ} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) {near : List (List ℕ)}
+    (table : Near near G G.length D = true) {k few h₁ h₂ a b : ℕ} (hk : k + 1 = 2 * K) (room : 2 * K < 2 * few)
+    (sets : Tally (kindOf V D few h₁ h₂) (closedSets near G G.length k) a b) :
+    Small G (2 * K) h₁ h₂ a b ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 1)
+      ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 2) := by
   subst is
   have len : (outputs G D).length = G.length := List.length_map _
   have cases (y : ℕ) (h : kindOf (outputs G D) D few h₁ h₂ y ≤ 2) : few ≤ many G.length y.testBit ∧
@@ -201,8 +267,8 @@ theorem Derives.counted (least : C.Fewest G D) (answers : C.Answered G P) (enoug
         · intro h; omega
         · rename_i closed
           have closed := not_not.1 closed
-          have obs : together (outputs G D) y.testBit / 2 ^ D ≠ 0 := fun h => ne (by
-            have := Nat.mod_add_div (together (outputs G D) y.testBit) (2 ^ D); rw [closed, h] at this; simpa using this.symm)
+          have obs : flipsAt (outputs G D) y.testBit / 2 ^ D ≠ 0 := fun h => ne (by
+            have := Nat.mod_add_div (flipsAt (outputs G D) y.testBit) (2 ^ D); rw [closed, h] at this; simpa using this.symm)
           split
           · rename_i size
             intro _
@@ -212,47 +278,32 @@ theorem Derives.counted (least : C.Fewest G D) (answers : C.Answered G P) (enoug
               intro _
               exact ⟨Nat.not_lt.1 big, fun _ => ⟨closed, obs⟩, by simp, by simp, fun _ => size⟩
             · intro h; omega
-  have sum (y : ℕ) : tied G.length u y = (2 * middle G.length y - 1).choose (middle G.length y) * u ^ middle G.length y := rfl
-  -- the kinds, and the sum over the list
   have kinds := sets.most
-  have total := Tally.sum (kind := kindOf (outputs G D) D few h₁ h₂)
-    (f := fun y => if kindOf (outputs G D) D few h₁ h₂ y ≤ 2 then tied G.length u y else
-      if kindOf (outputs G D) D few h₁ h₂ y = 1 then (2 * h₁ - 1).choose h₁ * u ^ h₁ else (2 * h₂ - 1).choose h₂ * u ^ h₂)
-    (f1 := (2 * h₁ - 1).choose h₁ * u ^ h₁) (f2 := (2 * h₂ - 1).choose h₂ * u ^ h₂)
-    (fun y h => by
-      have := (cases y (by omega)).2.2.2.1 h
-      dsimp only
-      rw [if_pos (by omega), sum, middle, this, Nat.mul_div_cancel_left _ (by decide)])
-    (fun y h => by
-      have := (cases y (by omega)).2.2.2.2 h
-      dsimp only
-      rw [if_pos (by omega), sum, middle, this, Nat.mul_div_cancel_left _ (by decide)]) sets
   have low : ∀ x, G.syndrome x < 2 ^ D := fun x => by rw [← (outputs_flip (x := x) dets).1]; exact Nat.mod_lt _ (by positivity)
-  refine .upper (by simp) (fun _ => id) (.fewest (Z := (closedSets near G G.length k).filter fun y => kindOf (outputs G D) D few h₁ h₂ y != 0) least answers enough dets
-    (fun x closed ne small => ?_) (fun z hz => ?_) hu le) ?_
+  refine ⟨fun x closed ne small => ?_, fun z hz => ?_, fun z hz => ?_, sets.one, sets.two⟩
   · -- nothing is missed
     obtain ⟨y, hy, same⟩ := closed_in table low (by omega) (fun y hy => (cases y (kinds y hy)).1) closed (by omega) (by
       by_contra none
       push Not at none
       refine ne ?_
-      rw [← (outputs_flip (x := x) dets).2, together_congr (y := fun _ => false) fun j hj => by simpa using none j (by rwa [len] at hj)]
-      rw [together_none, Nat.zero_div])
-    refine ⟨y, List.mem_filter.2 ⟨hy, ?_⟩, same⟩
-    rw [bne_iff_ne]
-    intro zero
-    refine ne ?_
-    rw [← (cases y (kinds y hy)).2.2.1 zero, ← (outputs_flip (x := x) dets).2, ← (outputs_flip (x := y.testBit) dets).2,
-      together_congr fun j hj => (same j (by rwa [len] at hj)).symm]
-  · obtain ⟨hz, kind⟩ := List.mem_filter.1 hz
-    rw [bne_iff_ne] at kind
-    have most := kinds z hz
-    obtain ⟨-, h1, -, h3, h4⟩ := cases z most
-    refine ⟨(h1 kind).1, (h1 kind).2, ?_⟩
-    rcases (by omega : kindOf (outputs G D) D few h₁ h₂ z = 1 ∨ kindOf (outputs G D) D few h₁ h₂ z = 2) with h | h
-    · rw [h3 h]; omega
-    · rw [h4 h]; omega
-  · rw [← total]
-    refine add_le_add_right (le_of_eq (congrArg List.sum (List.map_congr_left fun y hy => ?_))) _
-    rw [if_pos (kinds y (List.mem_of_mem_filter hy))]
-end
+      rw [← (outputs_flip (x := x) dets).2, flipsAt_congr (y := fun _ => false) fun j hj => by simpa using none j (by rwa [len] at hj)]
+      rw [flipsAt_none, Nat.zero_div])
+    have not_zero : kindOf (outputs G D) D few h₁ h₂ y ≠ 0 := by
+      intro zero
+      refine ne ?_
+      rw [← (cases y (kinds y hy)).2.2.1 zero, ← (outputs_flip (x := x) dets).2, ← (outputs_flip (x := y.testBit) dets).2,
+        flipsAt_congr fun j hj => (same j (by rwa [len] at hj)).symm]
+    have most := kinds y hy
+    refine ⟨y, ?_, same⟩
+    rcases (by omega : kindOf (outputs G D) D few h₁ h₂ y = 1 ∨ kindOf (outputs G D) D few h₁ h₂ y = 2) with h | h
+    · exact List.mem_append_left _ (List.mem_filter.2 ⟨hy, by rw [h]; rfl⟩)
+    · exact List.mem_append_right _ (List.mem_filter.2 ⟨hy, by rw [h]; rfl⟩)
+  · obtain ⟨-, kind⟩ := List.mem_filter.1 hz
+    have kind := beq_iff_eq.1 kind
+    obtain ⟨-, h1, -, h3, -⟩ := cases z (by omega)
+    exact ⟨(h1 (by omega)).1, (h1 (by omega)).2, h3 kind⟩
+  · obtain ⟨-, kind⟩ := List.mem_filter.1 hz
+    have kind := beq_iff_eq.1 kind
+    obtain ⟨-, h1, -, -, h4⟩ := cases z (by omega)
+    exact ⟨(h1 (by omega)).1, (h1 (by omega)).2, h4 kind⟩
 end LogicalQ.Noise

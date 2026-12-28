@@ -37,6 +37,7 @@ from ..logicalq._statement import written
 from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
+from .fewest import FewestDerivation, derivation
 from .rates import CASES, Experiment, NoRule
 from .theorem_python import as_python, of_function
 from .theorem_review import review
@@ -122,7 +123,7 @@ class TheoremProof(Proved):
     def _found(self) -> Derivation | str:
         """The derivation, or why there is none."""
         try:
-            found = Derivation(self.of.experiment, self.of.built)
+            found = derivation(self.of.experiment, self.of.built)
             self._text = lean(found)
             return found
         except (NoRule, Unproved) as error:
@@ -316,9 +317,12 @@ class Theorem(Shown):
     @property
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
-        promise = self.decoder.certain
-        rest = [p for p in self.decoder.promises if p != promise]
-        what = f"used: {self.decoder.said(promise)}" if promise else ""
+        found = self.proof._found
+        own = {"fewest", "answers"} if isinstance(found, FewestDerivation) else set()
+        promises = self.decoder.promises
+        uses = [p for p in promises if p == self.decoder.certain or p.name in own]
+        rest = [p for p in promises if p not in uses]
+        what = f"used: {' and '.join(map(self.decoder.said, uses))}" if uses else ""
         if rest:
             what += f"; not used: {', '.join(map(self.decoder.said, rest))}"
         parts = (
