@@ -37,6 +37,10 @@ class PythonPlace(Place):
         made.file = "this cell" if cell else Path(file).name
         return made
 
+    def __getnewargs__(self) -> tuple[int, str, int]:
+        """For copies and pickles."""
+        return self.line, self.file, self.column
+
     def __str__(self) -> str:
         return f"{self.file}, line {self.line}"
 

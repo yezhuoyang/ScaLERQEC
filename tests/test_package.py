@@ -104,9 +104,10 @@ def test_every_module_is_in_the_reference():
     modules = {
         ".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts])
         for path in folder.rglob("*.py")
-        if not path.stem.startswith("_") and "skills" not in path.parts
+        if "skills" not in path.parts
     }
-    assert not modules - there and not {
+    private = {name for name in modules if "._" in name}  # a file or its folder
+    assert not modules - private - there and not {
         name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()
     } - {"scalerqec.qepg"}
 

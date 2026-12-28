@@ -364,6 +364,10 @@ class Block(Qubits):
         found.code, found.signs, found.bits = code, signs, bits or Bits()
         return found
 
+    def __getnewargs__(self) -> tuple[tuple[int, ...], Anything, str, Bits]:
+        """For copies and pickles."""
+        return tuple(self), self.code, self.signs, self.bits
+
     @property
     def known(self) -> bool | Bits:
         """What is known about the checks. Names do not matter."""

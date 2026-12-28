@@ -27,6 +27,7 @@ _BINDS: dict[type, int] = {
     ast.Sub: 11,
     ast.Mult: 12,
     ast.Div: 12,
+    ast.FloorDiv: 12,
     ast.Mod: 12,
     ast.MatMult: 12,
     ast.USub: 13,
@@ -43,13 +44,14 @@ _OPERATORS: dict[type, str] = {
     ast.Sub: "-",
     ast.Mult: "*",
     ast.Div: "/",
+    ast.FloorDiv: "//",
     ast.Mod: "%",
     ast.MatMult: "@",
     ast.Pow: "**",
 }
 
 
-def raw(text: str) -> ast.Name:
+def raw(text: str) -> ast.expr:
     """An expression that is written as this text, such as ``0xffffffff`` or ``0.10``."""
     return ast.Name(text, ast.Load())
 
@@ -154,7 +156,8 @@ def function(
         said = doc.replace("\\", "\\\\").replace('"""', "'''").split("\n")
         end = '"""' if len(said) == 1 else '\n"""'
         lines.append(textwrap.indent('"""' + "\n".join(said) + end, "    "))
-    lines += [text for node in body for text in _statement(node, "    ")]
+    rows = [text for node in body for text in _statement(node, "    ")]
+    lines += rows or ([] if doc else ["    pass"])
     return "\n".join(lines) + "\n"
 
 
@@ -178,6 +181,12 @@ def _statement(node: ast.stmt, space: str) -> Iterator[str]:
     elif isinstance(node, ast.For):
         yield from _lines(f"for {_bare(node.target)} in ", node.iter, ":", space)
         yield from _inside(node.body, deeper)
+    elif isinstance(node, ast.Match):
+        yield from _lines("match ", node.subject, ":", space)
+        for case in node.cases:
+            value = case.pattern.value if isinstance(case.pattern, ast.MatchValue) else raw("_")
+            yield f"{deeper}case {line(value)}:"
+            yield from _inside(case.body, deeper + "    ")
     elif isinstance(node, ast.With):
         yield f"{space}with {', '.join(line(i.context_expr) for i in node.items)}:"
         yield from _inside(node.body, deeper)
@@ -240,6 +249,9 @@ def _broken(of: ast.expr, used: int, space: int, open_: bool = False) -> list[st
 
     if isinstance(of, ast.Call):
         if len(of.args) == 1 and not of.keywords and isinstance(g := of.args[0], ast.GeneratorExp):
+            inside = text[len(line(of.func)) + 1 : -1]
+            if space + 4 + len(inside) <= WIDE:
+                return [f"{line(of.func)}(", f"    {inside}", ")"]
             return [f"{line(of.func)}(", *(f"    {x}" for x in _comprehension(g, space)), ")"]
         if of.args or of.keywords:
             return [f"{line(of.func)}(", *rows([*of.args, *of.keywords]), ")"]
@@ -247,7 +259,8 @@ def _broken(of: ast.expr, used: int, space: int, open_: bool = False) -> list[st
         around = {ast.Tuple: "()", ast.List: "[]", ast.Set: "{}"}[type(of)]
         return [around[0], *rows(of.elts), around[1]]
     if isinstance(of, ast.ListComp):
-        return ["[", *(f"    {x}" for x in _comprehension(of, space)), "]"]
+        whole = [text[1:-1]] if space + 2 + len(text) <= WIDE else _comprehension(of, space)
+        return ["[", *(f"    {x}" for x in whole), "]"]
     if isinstance(of, ast.Dict):
         out = ["{"]
         for k, v in zip(of.keys, of.values):
@@ -264,11 +277,43 @@ def _broken(of: ast.expr, used: int, space: int, open_: bool = False) -> list[st
             own = [_text(p, 5)] if isinstance(p, ast.BoolOp) else _broken(p, space + 8, space + 4)
             out += [(sign if out else "") + own[0], *own[1:]]
         return out if open_ else ["(", *(f"    {x}" for x in out), ")"]
-    if isinstance(of, ast.Compare) and len(of.ops) == 1:
-        right = _text(of.comparators[0], _BINDS[ast.Compare] + 1)
-        out = [_text(of.left, _BINDS[ast.Compare] + 1), f"{SPELLED[type(of.ops[0])]} {right}"]
+    if isinstance(of, ast.BinOp) and not isinstance(of.op, ast.Pow):
+        out, level = list[str](), _BINDS[type(of.op)]
+        lists = [p for _, p in _row(of, level) if isinstance(p, (ast.List, ast.ListComp))]
+        if len(lists) == 2 and isinstance(of.op, ast.Add) and [of.left, of.right] == lists:
+            first, second = (_broken(p, WIDE, space) for p in lists)
+            return [*first[:-1], f"{first[-1]} + {second[0]}", *second[1:]]
+        for op, p in _row(of, level):
+            before = f"{_OPERATORS[type(op)]} " if op else ""
+            close = _binds(p) <= level - (not op)
+            rows_ = [f"({line(p)})"] if close else _broken(p, space + 4 + len(before), space + 4)
+            out += [before + rows_[0], *rows_[1:]]
+        return out if open_ else ["(", *(f"    {x}" for x in out), ")"]
+    if isinstance(of, ast.Compare):
+        out = [_text(of.left, _BINDS[ast.Compare] + 1)]
+        for sign_of, p in zip(of.ops, of.comparators):
+            sign, rows_ = SPELLED[type(sign_of)], [_text(p, _BINDS[ast.Compare] + 1)]
+            if _binds(p) > _BINDS[ast.Compare]:
+                rows_ = _broken(p, space + 5 + len(sign), space + 4, open_=True)
+            out += [f"{sign} {rows_[0]}", *rows_[1:]]
         return out if open_ else ["(", *(f"    {x}" for x in out), ")"]
     return [text]
+
+
+def _binds(of: ast.expr) -> int:
+    """How strongly an expression binds, as far as parentheses in a sum or a product need it."""
+    if isinstance(of, (ast.BinOp, ast.UnaryOp, ast.BoolOp)):
+        return _BINDS[type(of.op)]
+    return _BINDS[ast.Compare] if isinstance(of, ast.Compare) else 20
+
+
+def _row(of: ast.expr, level: int) -> Iterator[tuple[ast.operator | None, ast.expr]]:
+    """The parts of ``a + b - c``, each with the sign before it."""
+    if isinstance(of, ast.BinOp) and _BINDS[type(of.op)] == level:
+        yield from _row(of.left, level)
+        yield of.op, of.right
+    else:
+        yield None, of
 
 
 def _comprehension(of: ast.GeneratorExp | ast.ListComp, space: int) -> list[str]:

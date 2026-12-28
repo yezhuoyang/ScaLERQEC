@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable
 from typing import Any, NoReturn, TypeVar
 
 F = TypeVar("F", bound=Callable[..., Any])
+T = TypeVar("T")
 
 _WORDS: dict[int, str] = {}
 
@@ -17,6 +18,12 @@ def word(function: F) -> F:
     """Marks a function that is a word of a language. It is only read, and never called."""
     _WORDS[id(function)] = function.__name__
     return function
+
+
+def named(value: T, name: str) -> T:
+    """The same for something that has no name of its own. It has to stay there as long as the program runs."""
+    _WORDS[id(value)] = name
+    return value
 
 
 class Thing:
@@ -102,20 +109,18 @@ def at_most(number: int) -> Any:
 
 
 @word
-def bits(size: int) -> Any:
-    """In a program a table for this many results, and in a decoder an array with one bit for each entry, all 0 at the start.
+def bits(*size: int) -> Any:
+    """In a program a table of results, and in a decoder an array with one bit for each entry, all 0 at the start.
 
-    Example: ``d = bits(2)``
+    In a program, ``d = bits(2)`` says that ``d[0]`` and ``d[1]`` are results, and ``s = bits(n, m)`` has m columns. The numbers
+    are needed only if the table is returned.
     """
     outside("bits(n)")
 
 
-@word
-def weight(errors: Any) -> int:
-    """``weight(T)``: the sum of the weights of the edges in a set."""
-    outside("weight(T)")
-
-
+weight: Any = Thing("weight")
+"""``weight(T)`` in a decoder: the sum of the weights of the edges in a set. ``weight <= 4`` in a code: every check is on at
+most so many qubits."""
 total: Any = Thing("total")
 """A promise of a decoder: for every syndrome the program ends."""
 
@@ -126,6 +131,7 @@ __all__ = [
     "bits",
     "ensures",
     "implies",
+    "named",
     "outside",
     "requires",
     "spelled",

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from scalerqec.language.lean import Answer, Library
+from scalerqec.language.python import run
 from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
@@ -56,10 +57,10 @@ BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MUL
 
 def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
     """The Python blocks of a page, run one after the other, and what each of them prints."""
-    names: dict[str, object] = {"__name__": "page"}
+    names: dict[str, Any] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            exec(compile(block[1], "page", "exec"), names)
+            run(block[1], "page", names)
         yield block, printed.getvalue()
 
 
