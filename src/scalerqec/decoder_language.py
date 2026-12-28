@@ -116,7 +116,7 @@ import itertools
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -130,7 +130,7 @@ from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
 from .corrects import Corrects
-from .decoder_lines import lines
+from .decoder_lines import counted, lines
 from .decoder_names import (
     ANSWER,
     BOUNDS,
@@ -993,6 +993,12 @@ def _fits(a: Size, b: Size) -> bool:
 # ---------------------------------------------------------------- decoders
 
 
+@cache
+def _shipped(path: Path) -> t.Program:
+    """The program in a file of the package."""
+    return t.tree(path.read_text(encoding="utf-8"))
+
+
 def matching_turns(g: Graph, k: int) -> int:
     """How many turns the loops of the matching decoder take together at most, if at most ``k`` detectors fired and ``k`` is even. This is
     proved in Lean: ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
@@ -1127,6 +1133,8 @@ class WrittenDecoder(Specified):
         """
         if self.by_hand is not None:
             return self.turning(g) <= self.turns(g)
+        if self.matched:
+            return matching_turns(g, 64) <= self.turns(g)
         needed = None if self.right is None else turns(self.named)
         return needed is None or number(needed, g) <= self.turns(g)
 
@@ -1165,7 +1173,10 @@ class WrittenDecoder(Specified):
         notes = (
             "A line has what its own commands need. What they do not write stays as it is (H-frame).",
             f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
-            "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`.",
+            "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`. All loops take at most so many turns:",
+            *(f"  {line}" for line in counted(self.tree, "Blossom")),
+            f"If also 2·weight(T) < {g}.distance, then c = L(T): C ⊕ T flips no detector and weighs at most 2·weight(T), so it",
+            "flips no observable.",
         )
         return lines(self.tree, "Blossom", signs, notes)
 
@@ -1202,7 +1213,7 @@ class WrittenDecoder(Specified):
             or promise == self.half
             or self.theorem(promise) is not None
             or (promise == self.certain and self.right is not None)
-            or (promise.name in ("explains", "lightest") and self.matched)
+            or self.matches(promise)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
 
@@ -1211,7 +1222,7 @@ class WrittenDecoder(Specified):
         """The promise of :func:`union_find` about errors below half of the distance, if this is the same
         program with the same promises. For this program there is a proof in Lean that was written by hand.
         """
-        theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
+        theirs = _shipped(_UNION_FIND)
         if not self._same(theirs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
@@ -1221,7 +1232,14 @@ class WrittenDecoder(Specified):
         """Whether this is the program of :func:`blossom`. For this program there is a proof in Lean that was written by hand:
         each answer belongs to a lightest set of errors with this syndrome.
         """
-        return self._same(t.tree(_BLOSSOM.read_text(encoding="utf-8")))
+        return self._same(_shipped(_BLOSSOM))
+
+    def matches(self, promise: Promise) -> bool:
+        """Whether this is the program of :func:`blossom`, and the promise one of its promises, or ``explains``."""
+        if not self.matched or promise.assumed:
+            return False
+        theirs = _shipped(_BLOSSOM).promises
+        return promise.name == "explains" or str(promise) in map(str, theirs)
 
     def _same(self, theirs: t.Program) -> bool:
         """Whether this is the same program, for the same graphs."""
@@ -1252,6 +1270,7 @@ class WrittenDecoder(Specified):
         if self.matched:
             found += [
                 rule("BlossomDerived", "derivation"),
+                rule("BlossomTurns", "counted"),
                 rule("Blossom", "lightest"),
                 rule("Blossom", "answered"),
             ]
@@ -1277,8 +1296,8 @@ class WrittenDecoder(Specified):
             )
         if self.matched:
             yield (
-                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together. Otherwise there is an "
-                "answer: this is proved. For a large graph it is less than 64: decoder(model).most_fired"
+                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together. For a large "
+                "graph it is less than 64: decoder(model).most_fired"
             )
         if "steps" in names:
             yield (
@@ -1604,8 +1623,9 @@ def decoder(text: str) -> WrittenDecoder:
 
 def blossom() -> WrittenDecoder:
     """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
-    lighter than the one behind its answer, and when there is an answer: at most 64 detectors fired, and the errors weigh less than 2²³
-    together. For a large graph it is less than 64, see `WrittenProgram.most_fired`.
+    lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
+    together, and it is ``L(T)`` if they also weigh less than half of the distance. For a large graph it is less than 64, see
+    `WrittenProgram.most_fired`.
 
     PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
     algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.

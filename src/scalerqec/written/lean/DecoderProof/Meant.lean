@@ -78,6 +78,8 @@ inductive Value where
   | size (a : Value)
   /-- `weight(T)` -/
   | weight (a : Value)
+  /-- `∂T`: the detectors that fire if just the edges in `T` have happened -/
+  | flipped (a : Value)
   /-- `∅` -/
   | nothing
   /-- `{a, b}` is `.with a (.with b .nothing)` -/
@@ -167,6 +169,7 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
   | .among sign x t a => range sign s!"{x} ∈ {t.text}" (a.text (inside sign))
   | .size a => s!"|{a.text}|"
   | .weight a => s!"weight({a.text})"
+  | .flipped a => s!"∂{a.text 9 false}"
   | .nothing => "∅"
   | .with a rest => "{" ++ a.text ++ (if rest = .nothing then "}" else ", " ++ String.ofList (rest.text.toList.drop 1))
 where
@@ -399,7 +402,7 @@ def Value.got (names : Names) : Value → M Got
   | .binary sign a b => do
     let a ← a.got names
     joined sign a (← b.got names)
-  | .old _ | .big .. | .among .. | .size _ | .weight _ | .nothing | .with .. => failure
+  | .old _ | .big .. | .among .. | .size _ | .weight _ | .flipped _ | .nothing | .with .. => failure
 
 /-- How many entries each row has, in an `array a[n × m]`. -/
 def Value.width (names : Names) : Value → M (Option Size)
@@ -409,7 +412,7 @@ def Value.width (names : Names) : Value → M (Option Size)
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
   | .number _ | .name _ | .field .. | .nothing => 0
-  | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
+  | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a | .flipped a => a.binds
   | .binary _ a b | .with a b | .cell _ a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
@@ -557,6 +560,9 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
 def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
 @[inherit_doc] infix:50 " ≐ " => Alike
 
+/-- `|∂T|`: how many detectors fire if just the edges in `T` have happened. -/
+def _root_.DecoderProof.IR.Named.Board.fired (B : Board) (T : Choice) : Nat := tot B.detectors fun v => ((B.graph.syndrome T).testBit v).toNat
+
 section
 variable (B : Board) (g t : String) (x : Choice)
 
@@ -569,6 +575,7 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
     if g' = g ∧ (what = "weight" ∨ what = "chance") then (i.number? names).map B.weight
     else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
+  | .size (.flipped (.name t')) => if t' = t then some (B.fired x) else none
   | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)

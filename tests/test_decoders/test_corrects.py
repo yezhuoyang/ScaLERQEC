@@ -99,6 +99,9 @@ def test_the_text():
         "7 < weight(T)",
         "weight(T) + 1 < 7",
         "|T| < 2·|T|",
+        "|∂U| ≤ 3",
+        "|∂T| ≤ |T|",
+        "|∂g.ends[0]| ≤ 2",
         "g.edges < |T|",
         "0·|T| < 3",
         "|T| ≤ 2 ∨ g.edges < 3",
@@ -209,6 +212,8 @@ def test_the_sets():
         ("|T| ≤ 1", 0, 1),
         ("weight(T) < 5", 0, 9),
         ("2·weight(T) < g.distance ∧ weight(T) < 5", 2, 9),
+        ("|∂T| ≤ 1", 0, 9),
+        ("2·weight(T) < g.distance ∧ |∂T| ≤ 1", 2, 9),
     ):
         for _ in range(100):
             g = Graph(
@@ -221,9 +226,12 @@ def test_the_sets():
                 if s.bit_count() <= most
                 and (not k or k * weight[s] < by_hand(g))
                 and ("< 5" not in condition or weight[s] < 5)
+                and ("∂T" not in condition or int(detectors[s]).bit_count() <= 1)
             ]
             found = corrects(condition).sets(g, 64)
             assert found is not None and sorted(found) == sorted(right)
+            if "∂T" in condition:  # all sets are made first, also those with more detectors
+                continue
             assert corrects(condition).sets(g, len(right)) is not None
             if len(right) > 1:
                 assert corrects(condition).sets(g, len(right) - 1) is None

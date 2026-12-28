@@ -154,7 +154,7 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
-| `blossom()` | minimum-weight matching, all of it in [one program](#matching-as-one-program) | the same as `matching()` | 1,984 |
+| `blossom()` | minimum-weight matching, all of it in [one program](#matching-as-one-program) | `total`, `lightest`, there is an answer if at most 64 detectors fired, and `c = L(T)` for errors below half of the distance | 1,984 |
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
 | `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
 | `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |
@@ -268,7 +268,16 @@ and the instructions that run. We know of no earlier proof of this kind.
 ## Matching as one program
 
 `blossom()` pairs the detectors that fired along shortest paths, so that all paths together weigh as little as possible. The boundary is one
-more partner if their number is odd. It finds the same weight as PyMatching.
+more partner if their number is odd. It finds the same weight as PyMatching. This is proved for every matching graph, for the instructions that run:
+
+```text
+  { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }
+  ∀ T, |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c ≠ ⊥ }
+  ∀ T, 2·weight(T) < g.distance ∧ |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c = L(T) }
+```
+
+`T` are the errors that have happened, and `|∂T|` is how many detectors they fire. The last line follows from the others: `C` and `T` have the same syndrome,
+and together they weigh less than `g.distance`. So `L(C) = L(T)`.
 
 ```python
 blossom = decoders.blossom()
@@ -348,11 +357,10 @@ Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have
              { Lightest }
 ```
 
-**When is there an answer?** This is proved, too: if at most 64 detectors fired, and the errors weigh less than 2²³ together. Otherwise `c = ⊥` is possible, and
-such a shot counts as an error.
+**Outside of these limits** `c = ⊥` is possible, and such a shot counts as an error.
 
 - **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
-  d = 9 it was none of a million shots. For a very large graph it is fewer than 64: `blossom.compile()(model).most_fired` says how many.
+  d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17. For a very large graph it is fewer than 64: `blossom.compile()(model).most_fired` says how many.
 - **2²³**: all edges of this graph together weigh less, for p from 10⁻⁴ on.
 
 `matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,
@@ -522,8 +530,8 @@ An error in the text has a message with its line and column.
 | `total` | The machine code ends, with the answer of the program or without one. | all, for every program |
 | `steps ≤ n` | It ends after at most `K · T + a` instructions, where `T` is a number in its memory. | all. `T` is chosen so that this is at most `n`, and a program that would need more has no answer. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, … }` | There is a set `C` behind each answer. | all, if the text has [invariants](#invariants) for it. Otherwise it is checked in every shot. |
-| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | The answer is `L(T)` for all these sets. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `union_find()`, `lightest()` and `one_turn()`. Otherwise nothing is proved: it is checked once for each graph. |
-| `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | There is an answer for all these sets. | all, for `elimination()`, `one_turn()`, `lightest()` and `likeliest()`. Otherwise it is checked once for each graph. |
+| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | The answer is `L(T)` for all these sets. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `blossom()`, `union_find()`, `lightest()` and `one_turn()`. Otherwise nothing is proved: it is checked once for each graph. |
+| `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | There is an answer for all these sets. | all, for `blossom()`, `elimination()`, `one_turn()`, `lightest()` and `likeliest()`. Otherwise it is checked once for each graph. |
 | `lowest`, `likeliest(k)` | see [What a promise means](#what-a-promise-means) | all, for `elimination()` and `likeliest()`. Another program with such a promise is `NOT PROVED`. |
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
@@ -534,6 +542,7 @@ The condition `φ` has parts with `∧` between them, for example:
 | Part | What it is about |
 | --- | --- |
 | `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2`, `weight(T) < 1000` | the errors |
+| `\|∂T\| ≤ 64` | how many detectors they fire |
 | `g.edges = g.detectors + 1`, `g.edges < 1000`, `g.detectors·g.edges < 2³⁰` | the size of the graph |
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
 | `∀ d < g.detectors, g.near[d] = {d, d + 1}`, `g.ends[e] ≠ ∅` | lists of the graph, as sets |

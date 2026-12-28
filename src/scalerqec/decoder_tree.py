@@ -23,7 +23,7 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
+after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``|∂T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
 only for the condition ``φ`` in ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
 """
 
@@ -188,7 +188,7 @@ class Big(Node):
 
 @dataclass(frozen=True)
 class Length(Node):
-    """``|T|`` or ``|g.ends[e]|``: how many edges are in a set, or numbers in a list."""
+    """``|T|``, ``|∂T|`` or ``|g.ends[e]|``: how many edges or detectors are in a set, or numbers in a list."""
 
     of: Value
 
@@ -207,6 +207,16 @@ class Weight(Node):
 
 
 @dataclass(frozen=True)
+class Flipped(Node):
+    """``∂T``: the detectors that fire if just the edges in a set have happened."""
+
+    of: Value
+
+    def __str__(self) -> str:
+        return f"∂{self.of}"
+
+
+@dataclass(frozen=True)
 class Braces(Node):
     """``{a, b}``, or ``∅``: the numbers of a list, in the condition of a promise."""
 
@@ -218,7 +228,8 @@ class Braces(Node):
 
 Range: TypeAlias = "Below | Among"
 Value: TypeAlias = (
-    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | Braces"
+    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | "
+    "Flipped | Braces"
 )
 
 
@@ -795,9 +806,11 @@ class Trees(Heading):
         if self.errors and self.now.text == "G" and self.is_call():
             return self.told()
         if self.errors is not None and self.take("|"):
+            fired = self.take("∂")
             inner = self.named("a set of edges, or a list")
             if isinstance(inner, Name) and not self.errors:
                 self.fail(_ABOUT)
+            inner = Flipped(inner, place=place) if fired else inner
             self.need("|", "after it")
             return Length(inner, place=place)
         if self.errors is not None and self.take("∅"):
@@ -915,8 +928,9 @@ def _value(e: Value) -> str:
         return f"(.binary {_word(e.sign)} {_value(e.left)} {_value(e.right)})"
     if isinstance(e, Braces):
         return "".join(f"(.with {_value(x)} " for x in e.of) + ".nothing" + ")" * len(e.of)
-    if isinstance(e, (Length, Weight)):
-        return f"(.{'size' if isinstance(e, Length) else 'weight'} {_value(e.of)})"
+    if isinstance(e, (Length, Weight, Flipped)):
+        sign = {Length: "size", Weight: "weight", Flipped: "flipped"}[type(e)]
+        return f"(.{sign} {_value(e.of)})"
     names = f"{_word(e.sign)} {_word(e.over.name)}"
     if isinstance(e.over, Among):
         return f"(.among {names} {_value(e.over.of)} {_value(e.of)})"
@@ -988,6 +1002,7 @@ __all__ = [
     "Choice",
     "Count",
     "Field",
+    "Flipped",
     "Item",
     "Length",
     "Name",

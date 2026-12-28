@@ -56,6 +56,14 @@ SAYS = {
 }
 """The assertions about single variables, which have numbers in Lean."""
 
+TURNS = {
+    "sweep": "the loops of line 3 for one node",
+    "reach": "a turn of the loop in line 4.1",
+    "beat": "for each node that a search reaches",
+    "lap": "a turn of the loop in line 4.1.2.3.2",
+}
+"""What costs so many turns: the names of these numbers in Lean."""
+
 _NAMED = re.compile(r"/-- (\w+)(\(\w+\))?: ((?:(?!-/).)*?) -/\s*def (\w+)", re.DOTALL)
 _LINE = re.compile(r"theorem line_(\w+)\b(.*?) :=\s", re.DOTALL)
 _SIGNS = {" & ": " ∧ ", " | ": " ∨ ", " ⇒ ": " → "}
@@ -132,6 +140,37 @@ def _rule(s: t.Step) -> str:
     return kinds[type(s)]
 
 
+def _number(text: str, graph: str) -> str:
+    """A number of turns, as the text of a decoder would write it."""
+    text = text.replace("B.graph.length", f"{graph}.edges").replace(
+        "B.detectors", f"{graph}.detectors"
+    )
+    return (
+        re.sub(rf"\b({'|'.join(TURNS)})( B)? k\b", r"\1", text)
+        .replace(" * ", "·")
+        .replace(" / ", "/")
+    )
+
+
+def counted(program: t.Program, file: str) -> list[str]:
+    """How many turns are enough for each line, from the theorems ``counted_1`` and so on in ``<file>Turns.lean``."""
+    folder = FOLDER / "lean" / "DecoderProof"
+    text = (folder / f"{file}Turns.lean").read_text(encoding="utf-8")
+    found = {
+        m[1]: _bare(_split(re.sub(r"\s+", " ", m[2]), " ")[0])
+        for m in re.finditer(
+            r"theorem counted_(\d)\b.*?\bCounted B sure (.*?) :=\s", text, re.DOTALL
+        )
+    }
+    said = [f"line {n}: {_number(x, program.graph)}" for n, x in found.items()]
+    for path in sorted(folder.glob(f"{file}*.lean")):
+        text = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"^def (\w+) .*?: Nat := (.*)$", text, re.MULTILINE):
+            if m[1] in TURNS:
+                said.append(f"{m[1]} = {_number(m[2], program.graph)}, {TURNS[m[1]]}")
+    return said
+
+
 def lines(
     program: t.Program, file: str, signs: dict[str, str], notes: tuple[str, ...]
 ) -> Derivation:
@@ -176,4 +215,4 @@ def lines(
     return Derivation("\n".join([*shown, *(f"  {line}" for line in notes)]))
 
 
-__all__ = ["lines"]
+__all__ = ["counted", "lines"]

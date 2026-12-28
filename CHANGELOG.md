@@ -17,13 +17,13 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
-  syndrome, for every matching graph, and that there is an answer if at most 64 detectors fired and the errors weigh less than 2²³.
+  syndrome, for every matching graph. If at most 64 detectors fired and the errors weigh less than 2²³, there is an answer, and below half of the distance it is right.
   [Matching as one program](docs/decoders.md#matching-as-one-program)
 - `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
 - `elimination()`, `one_turn()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Four decoders with a proof on the whole program](docs/decoders.md#four-decoders-with-a-proof-on-the-whole-program)
-- Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n` and powers. [What a promise means](docs/decoders.md#what-a-promise-means)
+- Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|∂T| ≤ n` and powers. [What a promise means](docs/decoders.md#what-a-promise-means)
 - `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: a decoder of your own can say for which errors `T` it returns what they flip, and carry the
   invariants that prove it for every graph, with the rules of Hoare logic on the program. A majority vote for repetition codes of every length and a table for the five-qubit code are the
   examples. [The first one, with its derivation](docs/decoders.md)

@@ -8,9 +8,8 @@
 -- row[v, ·], which leaves out v and no other node that is not free.  Nodes are in one blossom if they have a
 -- common height, high[v, w] > 0.
 --
--- Limits: at most 64 detectors fired, and a path is shorter than 2²³. With the weights of this package,
--- 64·ln((1 - p)/p), all edges of a surface code with distance 13 and 13 rounds weigh less than that together,
--- for error rates from 10⁻⁴ on.
+-- A path is shorter than 2²³. With the weights of this package, 64·ln((1 - p)/p), all edges of a surface code
+-- with distance 13 and 13 rounds weigh less than that together, for error rates from 10⁻⁴ on.
 def shortest(g, one, two, far, way, from) ≔ {
   for v < g.detectors + 1 { far[v] ← 2²³ } ;
   far[from] ← 0 ; way[from] ← 0 ;
@@ -28,7 +27,11 @@ def shortest(g, one, two, far, way, from) ≔ {
   return 0
 }
 
-decoder Blossom (g : Graph₂, s : Syndrome) ⊨ total, lightest ≔ {
+decoder Blossom (g : Graph₂, s : Syndrome)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) },
+      ∀ T, |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c ≠ ⊥ },
+      ∀ T, 2·weight(T) < g.distance ∧ |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c = L(T) } ≔ {
   array one[g.edges] ; array two[g.edges] ;     -- the ends of an edge; the last node is the boundary
   array node[64] ;                              -- the nodes that are to be paired
   array far[g.detectors + 1] ;                  -- the length of the shortest path to a node,

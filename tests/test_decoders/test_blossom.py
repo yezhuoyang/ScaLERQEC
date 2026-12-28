@@ -4,6 +4,7 @@ import random
 import re
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pymatching
@@ -11,18 +12,19 @@ import pytest
 import stim
 
 import scalerqec.decoder_language as language
-from scalerqec import decoders
+from scalerqec import Decoder, decoders
 from scalerqec.decoder_language import (
     Graph,
     WrittenDecoder,
     WrittenProgram,
     decoder,
+    matching_turns,
     most_fired,
 )
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.decoder_lines import _LINE, PARTS, _split, _walk
 from scalerqec.decoder_names import Num, Set
-from scalerqec.specified import EVERY_GRAPH
+from scalerqec.specified import EACH_GRAPH, EACH_SHOT, EVERY_GRAPH
 
 TEXT = Path(language.__file__).with_name("written") / "blossom.decoder"
 DERIVED = TEXT.with_name("lean") / "DecoderProof" / "BlossomDerived.lean"
@@ -35,7 +37,7 @@ def matching(weight: bool = False) -> WrittenDecoder:
     text = TEXT.read_text(encoding="utf-8")
     if weight:
         assert SUM[0] in text
-        text = text.replace(*SUM).replace("⊨ total, lightest", "⊨ total")
+        text = re.sub(r"⊨ total,.*?≔", "⊨ total ≔", text.replace(*SUM), flags=re.DOTALL)
     return decoder(text).compile(unproved=True)
 
 
@@ -133,11 +135,18 @@ def test_it_is_the_program_with_the_proof():
     assert d.matched
     assert {str(d.way(p)) for p in d.promises} == {EVERY_GRAPH}
     text = str(d.lean)
-    for name in ("gives_lightest", "gives_answer", "corrects_half"):
+    assert [p.name for p in d.promises] == ["total", "lightest", "answers", "corrects"]
+    for name in (
+        *("gives_lightest", "gives_answer", "corrects_half"),
+        *("proved_answers", "proved_corrects"),
+    ):
         assert f"theorem {name} " in text and f"#print axioms {name}" in text
     changed = TEXT.read_text(encoding="utf-8").replace("least < 0xffffffff", "least < 0xfffffffe")
     other = decoder(changed).compile(unproved=True)
     assert not other.matched
+    assert [other.way(p) for p in other.promises[1:]] == [EACH_SHOT, EACH_GRAPH, EACH_GRAPH]
+    less = decoder(TEXT.read_text(encoding="utf-8").replace("|∂T| ≤ 64", "|∂T| ≤ 65"))
+    assert less.matched and [less.way(p) for p in less.promises[2:]] == [EACH_GRAPH, EACH_GRAPH]
     assert "gives_lightest" not in str(other.lean)
 
 
@@ -170,6 +179,18 @@ def test_in_a_large_graph_fewer_detectors_may_fire():
     assert 40 <= k < 64
     claims = CircuitProof(WrittenProgram(matching(), g)).claims
     assert f"at most {k} detectors fired" in claims["program_answers"]
+    assert not matching().enough(g)
+
+
+def test_the_promise_with_64_detectors_is_not_known_for_a_large_graph():
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=4500, before_round_data_depolarization=0.001
+    )
+    built = Decoder(circuit, decoders.blossom())
+    fired = built._decoder.most_fired
+    assert 0 < fired < 64
+    assert built.review.count(f"It is proved with {fired} in place of 64.") == 2  # both promises
+    assert str(built.review).count("NOT KNOWN for this circuit") == 1
 
 
 @pytest.mark.parametrize("d", [3, 17])
@@ -194,6 +215,22 @@ def test_the_derivation_has_all_commands_and_all_lines():
         "Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u < v;" in legend
     )
     assert max(map(len, text.splitlines())) < 150
+
+
+@pytest.mark.parametrize("k", [0, 2, 8, 64])
+def test_the_turns_of_the_lines(k):
+    """What the derivation says about the turns of each line is together the number that is proved for the whole program."""
+    g = Graph(24, 1, [((0, 1), 0, 1)] * 90)
+    text = str.__str__(decoders.blossom().derived)
+    names = {"g": SimpleNamespace(edges=90, detectors=24), "k": k}
+    for name, says in re.findall(r"^    (\w+) = ([^,]*), ", text, re.MULTILINE):
+        names[name] = says.replace("·", "*").replace("/", "//")
+    for name in ("sweep", "lap", "beat", "reach"):  # each one needs only those before it
+        names[name] = eval(names[name], names)
+    each = re.findall(r"^    line (\d): (.*)$", text, re.MULTILINE)
+    assert [n for n, _ in each] == ["1", "2", "3", "4", "5"]
+    turns = [eval(x.replace("·", "*").replace("/", "//"), names) for _, x in each]
+    assert sum(turns) == matching_turns(g, k)
 
 
 def test_the_lines_are_the_whole_program():

@@ -30,7 +30,7 @@ from .decoder_library import LIBRARY
 from .decoder_tree import Value, parts
 from .language.shown import Text
 from .promised import count, packed, try_few
-from .promises import AFTER, BEFORE
+from .promises import AFTER, BEFORE, Promise
 from .specified import EACH_GRAPH, AboutDecoders
 
 KERNEL_STEPS = 5_000_000
@@ -87,7 +87,11 @@ def _whole(text: str, claims: Claims) -> str:
         if "corrects_half" in claims and "gives_lightest" not in claims
         else ""
     )
-    more += "import DecoderProof.Corrected\n" if "corrects_errors" in claims else ""
+    more += (
+        "import DecoderProof.Corrected\n"
+        if "corrects_errors" in claims or "  conditions written" in text
+        else ""
+    )
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
     more += "import DecoderProof.LaidQuick\n" if "Named.tables_of" in text else ""
     more += "".join(
@@ -206,19 +210,9 @@ theorem same_turns : {program}.cmd.turning = some most := by decide +kernel
   {x.name} same_source {x.premises} (source_sound _ _) h
 """
         else:
-            errors, fits = _condition(Corrects(p, written.graph_name))
+            says, part = _parts(written, p)
             place = written.promises.index(p)
-            part = ".2" if errors == "True" else ".1" if fits == "True" else ""
-            text += f"""
-/-- What the condition of this promise says about the errors, and what about the graph. -/
-def Errors_{p.name} ({"B" if "B." in errors else "_"} : Named.Board) ({"T" if " T" in errors else "_"} : Choice) : Prop := {errors}
-def Fits_{p.name} ({"B" if "B." in fits else "_"} : Named.Board) : Prop := {fits}
-instance {{B : Named.Board}} : Decidable (Fits_{p.name} B) := by unfold Fits_{p.name}; infer_instance
-
-/-- This is the condition in the text, node by node: see `Value.holds` in `Meant.lean`. -/
-theorem condition_{p.name} {{B : Named.Board}} {{T : Choice}} : written.corrected {place} B T ↔ Errors_{p.name} B T ∧ Fits_{p.name} B := by
-  conditions written Errors_{p.name} Fits_{p.name}
-
+            text += f"""{says}
 /-- {said}, if its loops may take as many turns as they need. -/
 {head} (enough : most.val B ≤ turns) (h : {tables}.sized = true) :
     {tables}.promising.{x.says} B.graph (written.corrected {place} B) := by
@@ -227,6 +221,24 @@ theorem condition_{p.name} {{B : Named.Board}} {{T : Choice}} : written.correcte
 """
         claims[name] = said
     return text, claims
+
+
+def _parts(written: WrittenDecoder, p: Promise) -> tuple[str, str]:
+    """The condition of a promise about errors, as one about the errors and one about the graph. And which of the two parts
+    is what a theorem needs, as ".1", ".2" or "" for both.
+    """
+    errors, fits = _condition(Corrects(p, written.graph_name))
+    text = f"""
+/-- What the condition of this promise says about the errors, and what about the graph. -/
+def Errors_{p.name} ({"B" if "B." in errors else "_"} : Named.Board) ({"T" if " T" in errors else "_"} : Choice) : Prop := {errors}
+def Fits_{p.name} ({"B" if "B." in fits else "_"} : Named.Board) : Prop := {fits}
+instance {{B : Named.Board}} : Decidable (Fits_{p.name} B) := by unfold Fits_{p.name}; infer_instance
+
+/-- This is the condition in the text, node by node: see `Value.holds` in `Meant.lean`. -/
+theorem condition_{p.name} {{B : Named.Board}} {{T : Choice}} : written.corrected {written.promises.index(p)} B T ↔ Errors_{p.name} B T ∧ Fits_{p.name} B := by
+  conditions written Errors_{p.name} Fits_{p.name}
+"""
+    return text, ".2" if errors == "True" else ".1" if fits == "True" else ""
 
 
 def _explained(written: WrittenDecoder) -> tuple[str, Claims]:
@@ -324,6 +336,24 @@ theorem corrects_half {{B : Named.Board}} {{K : Nat}} {given[0]} {enough} {given
 """
     if written.derivation is None and written.right is None:
         text = text.replace("text.cmd", "text")
+    for p in written.promises:
+        if p.errors and written.matches(p):
+            says, part = _parts(written, p)
+            what, proof = {
+                "answers": ("Answered", "gives_answer pairs enough h"),
+                "corrects": ("Right", "corrects_half pairs enough h"),
+            }[p.name]
+            name = f"proved_{p.name}"
+            claims[name] = (
+                f"{written.name} ⊨ {p}, for every graph whose edges have at most two detectors, if its loops may take as many turns "
+                "as they need"
+            )
+            text += f"""{says}
+/-- {claims[name]}. -/
+theorem {name} {{B : Named.Board}} {given[0]} {enough.replace(" K", " 64")} {given[1]} :
+    {tables}.promising.{what} B.graph (written.corrected {written.promises.index(p)} B) :=
+  fun T few => {proof} T (condition_{p.name}.1 few){part}
+"""
     return text, claims
 
 
@@ -350,6 +380,8 @@ def _condition(which: Corrects) -> tuple[str, str]:
         if isinstance(e, tree.Weight):
             return "B.graph.weight T"
         if isinstance(e, tree.Length):
+            if isinstance(e.of, tree.Flipped):
+                return "B.fired T"
             return (
                 "B.graph.count T"
                 if isinstance(e.of, tree.Name)

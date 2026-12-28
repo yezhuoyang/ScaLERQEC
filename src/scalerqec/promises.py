@@ -118,6 +118,7 @@ _MEANT = (
     (r"L\(", "L(T) = ⊕ e < g.edges, T[e]·g.flips[e]"),
     (" ∈ C,", "e ∈ T says T[e] = 1"),
     (r"\|\w+\|", "|T| = Σ e < g.edges, T[e]"),
+    (r"\|∂\w+\|", "|∂T| = Σ v < g.detectors, (∂T)[v]"),
     (r"weight\(", "weight(T) = Σ e < g.edges, T[e]·g.weight[e]"),
     (r" \| C₁\)", "weight(T | C₁) is this sum with the weights that C₁ has lowered"),
     (
