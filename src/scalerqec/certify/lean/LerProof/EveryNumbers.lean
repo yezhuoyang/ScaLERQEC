@@ -1,14 +1,15 @@
-import LerProof.EveryCount
+import LerProof.EveryTail
 import LerProof.EveryCircuit
 /-!
 # The numbers of the count
 
-`count d n` is a sum over all ways from side to side.  The kernel computes it for given `d` and all `n ≤ M`:
+The kernel computes the ways of `net_ways` for given `d` and weights and all `n ≤ M`:
 
-* A sum over ways of `price · Z ^ (free steps)` is one number.  If there are fewer ways than `Z - 1`, then its remainders by
-  `Z ^ (n + 1)` and `Z - 1` are the sum over the ways with at most `n` free steps (`Adds.low`).
+* A sum over ways of `price · Z ^ load` is one number.  Its remainders by `Z ^ (m + 1)` and `Z - 1` are the sum over the ways with a load of at
+  most `m`, if this sum is less than `Z - 1` (`Adds.low`).
 * This number needs one state for each check of a layer, and `n` turns.  `numbers` is the program, `numbers_eq` says what it computes.
-* The same program with `Z = 1` adds up all prices, and so says which `Z` is large enough.
+* The same turns with `y ^ load`, in fixed point and rounded up, give the numbers `V` of `Fades`.  They are a limit for more than `M` errors, and
+  they say which `Z` is large enough.
 
 `memory_count` is the end for the circuit, for every number of rounds and every smaller `p`.
 -/
@@ -43,8 +44,8 @@ theorem Adds.sum (l : List α) {s : α → (Nat → Nat) → Nat} (h : ∀ a ∈
   | nil => exact .zero
   | cons a l ih => exact (h a List.mem_cons_self).add (ih fun b hb => h b (List.mem_cons_of_mem _ hb))
 
-/-- **One number has the sum**, if all prices together are less than `Z - 1`. -/
-theorem Adds.low (h : Adds s) {Z n : Nat} (few : s (fun _ => 1) + 1 < Z) :
+/-- **One number has the sum** up to `n`, if it is less than `Z - 1`. -/
+theorem Adds.low (h : Adds s) {Z n : Nat} (few : s (fun g => if g ≤ n then 1 else 0) + 1 < Z) :
     s (fun g => if g ≤ n then 1 else 0) = s (fun g => Z ^ g) % Z ^ (n + 1) % (Z - 1) := by
   obtain ⟨l, h⟩ := h
   rw [h] at few ⊢; rw [h]
@@ -60,17 +61,16 @@ theorem Adds.low (h : Adds s) {Z n : Nat} (few : s (fun _ => 1) + 1 < Z) :
       · rfl
       · obtain ⟨c, hc⟩ : Z ^ (n + 1) ∣ x.1 * Z ^ x.2 := Nat.dvd_mul_left_of_dvd (Nat.pow_dvd_pow _ (by omega)) _
         rw [hc, Nat.mul_add_mod, Nat.zero_add]
-  have b : low ≤ (nsum l fun x => x.1 * 1) * Z ^ n := by
-    clear h a
+  have b : low ≤ (nsum l fun x => x.1 * if x.2 ≤ n then 1 else 0) * Z ^ n := by
     have pos : 0 < Z := by omega
-    clear few
+    clear h a few
     induction l with
     | nil => simp [low]
     | cons x l ih =>
-      simp only [low, nsum_cons, Nat.mul_one, Nat.add_mul] at ih ⊢
+      simp only [low, nsum_cons, Nat.add_mul] at ih ⊢
       refine Nat.add_le_add ?_ ih
       split
-      · next h => exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right pos h)
+      · next h => rw [Nat.mul_one]; exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right pos h)
       · exact Nat.zero_le _
   have c : low % (Z - 1) = (nsum l fun x => x.1 * if x.2 ≤ n then 1 else 0) % (Z - 1) := by
     clear h a b
@@ -86,87 +86,58 @@ theorem Adds.low (h : Adds s) {Z n : Nat} (few : s (fun _ => 1) + 1 < Z) :
       split
       · rw [Nat.add_mod, Nat.mul_mod, power, ← Nat.mul_mod, ← Nat.add_mod]
       · simp
-  have e : (nsum l fun x => x.1 * if x.2 ≤ n then 1 else 0) ≤ nsum l fun x => x.1 * 1 := by
-    clear h a b c few low
-    induction l with
-    | nil => exact Nat.le_refl _
-    | cons x l ih => simp only [nsum_cons]; refine Nat.add_le_add (Nat.mul_le_mul_left _ ?_) ih; split <;> omega
   have lt : low < Z ^ (n + 1) := by
     refine Nat.lt_of_le_of_lt b ?_
     rw [Nat.pow_succ, Nat.mul_comm]
     exact Nat.mul_lt_mul_of_pos_left (by omega) (Nat.pow_pos (by omega))
   rw [a, Nat.mod_eq_of_lt lt, c, Nat.mod_eq_of_lt (by omega)]
-
-theorem nsum_range_more {a b : Nat} {f : Nat → Nat} (le : a ≤ b) (h : ∀ i, a ≤ i → f i = 0) :
-    nsum (List.range b) f = nsum (List.range a) f := by
-  obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le le
-  rw [List.range_add, nsum_append, nsum_zero (l := List.map _ _), Nat.add_zero]
-  intro i hi; obtain ⟨j, -, rfl⟩ := List.mem_map.1 hi; exact h _ (by omega)
 end
 
 namespace Memory
-variable (d M : Nat)
+variable (W : Weights) (d T : Nat)
 
-/-! ## Any weight of the free steps -/
+/-! ## The ways as natural numbers -/
 
-/-- The ways on from a check with `n` more errors, after `g` free steps.  Each counts `f (free steps)`. -/
+/-- `ride` for numbers, up to `T` layers away. -/
 def follow (f : Nat → Nat) : Nat → Nat → Option Check → Nat
   | 0, g, none => f g
-  | 0, g, some P => f (g + (d - P.1))
+  | 0, g, some P => f (g + W.far d P.1)
   | _ + 1, _, none => 0
-  | n + 1, g, some P => nsum (checks d) fun Q => nsum (errors d Q) fun e => e.1 * nsum (List.range (M + 1)) fun i =>
-      layers ((Q.1 : Int) - P.1).natAbs i * follow f n (g + (least P Q + i)) e.2
+  | n + 1, g, some P => nsum (checks d) fun Q => nsum (errors W d Q) fun e => e.1 * nsum (List.range (2 * T + 1)) fun j =>
+      follow f n (g + W.gap ((Q.1 : Int) - P.1) ((Q.2 : Int) - P.2) (j - T) + e.2.1) e.2.2
 
-/-- The ways from side to side with `n + 1` errors. -/
+/-- `crossing` for numbers: the ways from side to side with `n + 1` errors. -/
 def ways (f : Nat → Nat) (n : Nat) : Nat :=
-  nsum (nearErrors d) (fun e => e.1 * follow d M f n 0 (some e.2)) +
-    nsum (checks d) fun Q => nsum (errors d Q) fun e => e.1 * follow d M f n Q.1 e.2
+  nsum (nearErrors W d) (fun e => e.1 * follow W d T f n e.2.1 (some e.2.2)) +
+    nsum (checks d) fun Q => nsum (errors W d Q) fun e => e.1 * follow W d T f n (W.near Q.1 + e.2.1) e.2.2
 
-variable {d M}
+variable {W d T}
 
-theorem follow_adds (n : Nat) : ∀ g o, Adds fun f => follow d M f n g o := by
+theorem follow_cast (f : Nat → Nat) (n : Nat) : ∀ g o, ((follow W d T f n g o : Nat) : Rat) = ride W d T (fun g => (f g : Rat)) n g o := by
+  induction n with
+  | zero => intro g o; cases o <;> rfl
+  | succ n ih =>
+    intro g o
+    cases o with
+    | none => rfl
+    | some P => simp only [follow, ride, nsum_cast, Rat.natCast_mul, ih]
+
+theorem ways_cast (f : Nat → Nat) (n : Nat) : ((ways W d T f n : Nat) : Rat) = crossing W d T (fun g => (f g : Rat)) n := by
+  simp only [ways, crossing, Rat.natCast_add, nsum_cast, Rat.natCast_mul, follow_cast]
+
+theorem follow_adds (n : Nat) : ∀ g o, Adds fun f => follow W d T f n g o := by
   induction n with
   | zero => intro g o; cases o <;> exact .one _
   | succ n ih =>
     intro g o
     cases o with
     | none => exact .zero
-    | some P => exact .sum _ fun Q _ => .sum _ fun e _ => .times _ (.sum _ fun i _ => .times _ (ih _ _))
+    | some P => exact .sum _ fun Q _ => .sum _ fun e _ => .times _ (.sum _ fun j _ => ih _ _)
 
-theorem ways_adds (n : Nat) : Adds fun f => ways d M f n :=
+theorem ways_adds (n : Nat) : Adds fun f => ways W d T f n :=
   .add (.sum _ fun _ _ => .times _ (follow_adds n _ _)) (.sum _ fun _ _ => .sum _ fun _ _ => .times _ (follow_adds n _ _))
 
-theorem follow_onward {m : Nat} (hm : m ≤ M) (n : Nat) : ∀ g o,
-    follow d M (fun g => if g ≤ m then 1 else 0) n g o = if g ≤ m then onward d n (m - g) o else 0 := by
-  induction n with
-  | zero =>
-    intro g o
-    cases o with
-    | none => rfl
-    | some P => simp only [follow, onward]; split <;> split <;> (try split) <;> first | rfl | omega
-  | succ n ih =>
-    intro g o
-    cases o with
-    | none => simp [follow, onward]
-    | some P =>
-      simp only [follow, onward, ih]
-      split
-      · next h =>
-        refine nsum_congr fun Q _ => nsum_congr fun e _ => ?_
-        rw [nsum_range_more (a := m - g + 1) (by omega) fun i hi => by rw [if_neg (by omega), Nat.mul_zero]]
-        refine congrArg _ (nsum_congr fun i _ => congrArg _ ?_)
-        by_cases c : g + (least P Q + i) ≤ m
-        · rw [if_pos c, if_pos (by omega), Nat.sub_sub]
-        · rw [if_neg c, if_neg (by omega)]
-      · next h =>
-        refine nsum_zero fun Q _ => nsum_zero fun e _ => ?_
-        rw [nsum_zero fun i _ => by rw [if_neg (by omega), Nat.mul_zero], Nat.mul_zero]
-
-/-- The count is such a sum. -/
-theorem ways_count {n : Nat} (hn : n + 1 ≤ M) : ways d M (fun g => if g ≤ n + 1 then 1 else 0) n = count d (n + 1) := by
-  simp only [ways, follow_onward hn, count, crossings, Nat.add_sub_cancel, Nat.zero_le, if_true, Nat.sub_zero]
-
-theorem follow_power (z n : Nat) : ∀ g o, follow d M (z ^ ·) n g o = z ^ g * follow d M (z ^ ·) n 0 o := by
+theorem follow_power (z n : Nat) : ∀ g o, follow W d T (z ^ ·) n g o = z ^ g * follow W d T (z ^ ·) n 0 o := by
   induction n with
   | zero => intro g o; cases o <;> simp [follow, Nat.pow_add]
   | succ n ih =>
@@ -179,9 +150,9 @@ theorem follow_power (z n : Nat) : ∀ g o, follow d M (z ^ ·) n g o = z ^ g * 
       rw [← nsum_mul]; refine nsum_congr fun e _ => ?_
       rw [Nat.mul_left_comm]; refine congrArg _ ?_
       rw [← nsum_mul]; refine nsum_congr fun i _ => ?_
-      rw [ih, ih (0 + _), Nat.zero_add, Nat.pow_add]; simp only [Nat.mul_left_comm, Nat.mul_assoc]
+      rw [ih, ih (0 + _ + _), Nat.zero_add, Nat.add_assoc g, Nat.pow_add, Nat.mul_assoc]
 
-/-! ## The program -/
+/-! ## The parts of the program -/
 
 section
 variable {α β γ : Type}
@@ -202,22 +173,22 @@ noncomputable def nth (i : Nat) (l : List Nat) : Nat :=
   l.rec (fun _ => 0) (fun a _ more i => Nat.rec a (fun i _ => more i) i) i
 
 /-- The sum of the products of two lists, and `s`. -/
-noncomputable def dot (l : List Nat) : List Nat → Nat → Nat :=
-  l.rec (fun _ s => s) fun a _ more k s => List.rec s (fun b k _ => force (a * b + s) (more k)) k
+noncomputable def dot (l k : List Nat) (s : Nat) : Nat :=
+  l.rec (fun _ => s) (fun a _ more k => List.rec s (fun b k _ => Nat.add (Nat.mul a b) (more k)) k) k
 
-/-- The sum of `c · S[i]` over the pairs `(c, i)`, and `s`. -/
-noncomputable def gather (S : List Nat) (l : List (Nat × Nat)) : Nat → Nat :=
-  l.rec (fun s => s) fun e _ more s => force (e.1 * nth e.2 S + s) more
+/-- The sum of `c · S[i]` over the pairs `(c, i)`, and `s`.  The pairs are taken apart: the kernel finds `S[i]` again for the same number `i`. -/
+noncomputable def gather (S : List Nat) (l : List (Nat × Nat)) (s : Nat) : Nat :=
+  l.rec s fun e _ more => e.rec fun c i => Nat.add (Nat.mul c (nth i S)) more
 
-theorem dot_map (f g : α → Nat) (l : List α) : ∀ s, dot (l.map f) (l.map g) s = nsum l (fun a => f a * g a) + s := by
+theorem dot_map (f g : α → Nat) (s : Nat) (l : List α) : dot (l.map f) (l.map g) s = nsum l (fun a => f a * g a) + s := by
   induction l with
-  | nil => intro s; exact (Nat.zero_add s).symm
-  | cons a l ih => intro s; refine (force_eq _ _).trans ((ih _).trans ?_); rw [nsum_cons]; omega
+  | nil => exact (Nat.zero_add s).symm
+  | cons a l ih => exact (congrArg (f a * g a + ·) ih).trans (Nat.add_assoc ..).symm
 
-theorem gather_map (S : List Nat) (f : α → Nat × Nat) (l : List α) : ∀ s, gather S (l.map f) s = nsum l (fun a => (f a).1 * nth (f a).2 S) + s := by
+theorem gather_map (S : List Nat) (f : α → Nat × Nat) (s : Nat) (l : List α) : gather S (l.map f) s = nsum l (fun a => (f a).1 * nth (f a).2 S) + s := by
   induction l with
-  | nil => intro s; exact (Nat.zero_add s).symm
-  | cons a l ih => intro s; refine (force_eq _ _).trans ((ih _).trans ?_); rw [nsum_cons]; omega
+  | nil => exact (Nat.zero_add s).symm
+  | cons a l ih => exact (congrArg ((f a).1 * nth (f a).2 S + ·) ih).trans (Nat.add_assoc ..).symm
 end
 
 theorem nth_getD (l : List Nat) : ∀ i, nth i l = l.getD i 0 := by
@@ -227,65 +198,189 @@ theorem nth_getD (l : List Nat) : ∀ i, nth i l = l.getD i 0 := by
     | zero => rfl
     | succ i => exact (ih i).trans (List.getD_cons_succ ..).symm
 
-/-- The errors at a check as a row with one price for each place of the state. -/
-def spread (E : List (Nat × Nat)) (i : Nat) : Nat := nsum E fun e => cond (Nat.beq e.2 i) e.1 0
+section
+variable {α : Type}
 
-theorem nsum_comm {α β : Type} (l : List α) (k : List β) (f : α → β → Nat) :
-    nsum l (fun a => nsum k fun b => f a b) = nsum k fun b => nsum l fun a => f a b := by
+/-- The entry `i` of a list of lists. -/
+noncomputable def nths (i : Nat) (l : List (List α)) : List α :=
+  l.rec (fun _ => []) (fun a _ more i => Nat.rec a (fun i _ => more i) i) i
+
+theorem nths_map (f : Nat → List α) (n : Nat) : ∀ {i : Nat}, i < n → nths i ((List.range n).map f) = f i := by
+  have all : ∀ (l : List (List α)) (i : Nat), nths i l = l.getD i [] := by
+    intro l
+    induction l with
+    | nil => intro i; cases i <;> rfl
+    | cons a l ih => intro i; cases i with
+      | zero => rfl
+      | succ i => exact (ih i).trans (List.getD_cons_succ ..).symm
+  intro i hi
+  rw [all, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
+
+theorem nth_map (f : Nat → Nat) (n : Nat) {i : Nat} (hi : i < n) : nth i ((List.range n).map f) = f i := by
+  rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
+
+noncomputable def larger (a b : Nat) : Nat := cond (Nat.ble a b) b a
+
+theorem larger_eq (a b : Nat) : larger a b = max a b := by
+  unfold larger
+  cases h : Nat.ble a b with
+  | true => have := Nat.le_of_ble_eq_true h; simp only [cond_true]; omega
+  | false =>
+    have : ¬ a ≤ b := fun le => by rw [Nat.ble_eq_true_of_le le] at h; cases h
+    simp only [cond_false]; omega
+
+/-- The sum of `u` over a list. -/
+noncomputable def amount (u : Nat → Nat) (l : List Nat) : Nat := l.rec 0 fun g _ s => Nat.add (u g) s
+
+theorem amount_eq (u : Nat → Nat) (l : List Nat) : amount u l = nsum l u := by
   induction l with
-  | nil => exact (nsum_zero fun _ _ => rfl).symm
-  | cons a l ih =>
-    rw [nsum_cons, ih]; clear ih
-    induction k with
-    | nil => rfl
-    | cons b k ih => simp only [nsum_cons] at ih ⊢; omega
+  | nil => rfl
+  | cons a l ih => exact congrArg (u a + ·) ih
+end
 
-theorem dot_spread (E : List (Nat × Nat)) {S : List Nat} {n : Nat} (hS : S.length = n) :
-    dot ((List.range n).map (spread E)) S 0 = nsum E fun e => e.1 * nth e.2 S := by
-  subst hS
-  have self : S = (List.range S.length).map fun i => nth i S := by
-    refine List.ext_getElem (by simp) fun i h _ => ?_
-    rw [List.getElem_map, List.getElem_range, nth_getD, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
-  conv => lhs; rw [self]
-  rw [List.length_map, List.length_range, dot_map, Nat.add_zero]
-  simp only [spread, Nat.mul_comm, ← nsum_mul]
-  rw [nsum_comm]
-  refine nsum_congr fun e _ => ?_
-  by_cases h : e.2 < S.length
-  · obtain ⟨u, v, uv⟩ := List.append_of_mem (List.mem_range.2 h)
-    have nodup := uv ▸ List.nodup_range (n := S.length)
-    have off : ∀ l : List Nat, e.2 ∉ l → nsum l (fun i => cond (Nat.beq e.2 i) e.1 0 * nth i S) = 0 := fun l hl => nsum_zero fun i hi => by
-      have : Nat.beq e.2 i = false := by rw [← Bool.not_eq_true, Nat.beq_eq]; exact fun h => hl (h ▸ hi)
-      rw [this]; exact Nat.zero_mul _
-    have apart := List.nodup_append.1 nodup
-    rw [uv, nsum_append, nsum_cons, off u fun h => apart.2.2 _ h _ List.mem_cons_self rfl, off v (List.nodup_cons.1 apart.2.1).1, Nat.beq_refl]
-    simp
-  · rw [nsum_zero fun i hi => ?_, nth_getD, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.not_lt.1 h)]
-    · simp
-    · have : Nat.beq e.2 i = false := by rw [← Bool.not_eq_true, Nat.beq_eq]; have := List.mem_range.1 hi; omega
-      rw [this]; exact Nat.zero_mul _
+/-! ## The table of the gaps -/
 
-/-- The turns.  `S` has the ways on from the far side and from each check; `links` has the errors at each check, `K` the free steps from check
-to check, `near` the errors at the near side, and `ends` the free steps from there. -/
-noncomputable def turns (B : Nat) (links K : List (List Nat)) (near : List (Nat × Nat)) (ends : List Nat) :
+section
+variable {γ : Type}
+
+variable (W T) in
+/-- The gaps that go `x` levels and `y` columns on, for the layers `-T, …, T`. -/
+noncomputable def gapRow (x y : Int) (k : List Nat → γ) : γ :=
+  force (W.time * T) fun off => force (highest W.main x y).toNat fun up => force (highest W.main (-x) (-y)).toNat fun down =>
+    force (max (W.level * x.natAbs) (max (highest W.flat x y).toNat (highest W.flat (-x) (-y)).toNat) + off) fun low =>
+    each (fun i k => force (larger low (larger (W.time * i + up) (W.time * (2 * T - i) + down)) - off) k) (List.range (2 * T + 1)) k
+
+theorem gapRow_eq (x y : Int) (k : List Nat → γ) :
+    gapRow W T x y k = k ((List.range (2 * T + 1)).map fun i : Nat => W.gap x y (i - T)) := by
+  rw [gapRow, force_eq, force_eq, force_eq, force_eq, each_eq fun _ _ => force_eq ..]
+  refine congrArg k (List.map_congr_left fun i hi => ?_)
+  obtain ⟨j, hj⟩ : ∃ j, 2 * T = i + j := ⟨2 * T - i, by have := List.mem_range.1 hi; omega⟩
+  have both : W.time * i + W.time * j = 2 * (W.time * T) := by rw [← Nat.mul_add, ← hj, Nat.mul_left_comm]
+  have int : (W.time : Int) * (i - T) = (W.time * i : Nat) - (W.time * T : Nat) := by rw [Int.mul_sub, Int.natCast_mul, Int.natCast_mul]
+  rw [larger_eq, larger_eq, show 2 * T - i = j by omega]
+  refine Nat.sub_eq_of_eq_add (Nat.le_antisymm ?_ ?_)
+  · obtain ⟨h₁, h₂⟩ := Weights.gap_le.1 (Nat.le_refl (W.gap x y (i - T)))
+    obtain ⟨h₃, h₄⟩ := h₂ _ List.mem_cons_self
+    obtain ⟨h₅, h₆⟩ := h₂ _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    have h₇ := highest_nonneg W.main x y
+    have h₈ := highest_nonneg W.main (-x) (-y)
+    have h₉ := Weights.time_gap (W := W) x y (i - T)
+    have far : W.time * i ≤ W.time * T + W.time * ((i : Int) - T).natAbs := by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ (by omega)
+    have near : W.time * j ≤ W.time * T + W.time * ((i : Int) - T).natAbs := by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ (by omega)
+    simp only [int] at h₃ h₄
+    simp only [Int.natCast_zero, Int.zero_mul, Int.add_zero, Int.sub_zero] at h₅ h₆
+    generalize W.gap x y (i - T) = g at *
+    refine Nat.max_le.2 ⟨Nat.add_le_add_right (Nat.max_le.2 ⟨h₁, Nat.max_le.2 ⟨by omega, by omega⟩⟩) _, Nat.max_le.2 ⟨by omega, by omega⟩⟩
+  · generalize hM : @max Nat _ _ _ = M
+    have h₁ : max (W.level * x.natAbs) (max (highest W.flat x y).toNat (highest W.flat (-x) (-y)).toNat) + W.time * T ≤ M := hM ▸ Nat.le_max_left ..
+    have h₂ : max (W.time * i + (highest W.main x y).toNat) (W.time * j + (highest W.main (-x) (-y)).toNat) ≤ M := hM ▸ Nat.le_max_right ..
+    clear hM
+    obtain ⟨h₂, h₃⟩ := Nat.max_le.1 h₂
+    have h₄ := Nat.max_le.1 (Nat.le_sub_of_add_le h₁)
+    have h₅ := Nat.max_le.1 h₄.2
+    refine Nat.add_le_of_le_sub (Nat.le_trans (Nat.le_add_left ..) h₁) (Weights.gap_le.2 ⟨h₄.1, fun s hs => ?_⟩)
+    rcases List.mem_cons.1 hs with rfl | hs
+    · simp only [int]; omega
+    · cases List.mem_singleton.1 hs
+      simp only [Int.natCast_zero, Int.zero_mul, Int.add_zero, Int.sub_zero]; omega
+
+variable (W d T) in
+/-- All gaps between the checks of one layer and those of another one. -/
+noncomputable def table : (List (List (List Nat)) → γ) → γ :=
+  each (fun x : Nat => each (fun y : Nat => gapRow W T ((x : Int) - (d - 1 : Nat)) ((y : Int) - d)) (List.range (2 * d + 1))) (List.range (2 * d - 1))
+
+variable (W d T) in
+def tableOf : List (List (List Nat)) := (List.range (2 * d - 1)).map fun x : Nat => (List.range (2 * d + 1)).map fun y : Nat =>
+  (List.range (2 * T + 1)).map fun i : Nat => W.gap ((x : Int) - (d - 1 : Nat)) ((y : Int) - d) (i - T)
+
+theorem table_eq (k : List (List (List Nat)) → γ) : table W d T k = k (tableOf W d T) := by
+  rw [table, each_eq (g := fun x : Nat => (List.range (2 * d + 1)).map fun y : Nat =>
+    (List.range (2 * T + 1)).map fun i : Nat => W.gap ((x : Int) - (d - 1 : Nat)) ((y : Int) - d) (i - T)) fun x k => ?_, tableOf]
+  rw [each_eq (g := fun y : Nat => (List.range (2 * T + 1)).map fun i : Nat => W.gap ((x : Int) - (d - 1 : Nat)) ((y : Int) - d) (i - T)) fun y k =>
+    gapRow_eq ..]
+end
+
+/-! ## Links between the checks -/
+
+/-- The place of a check in the state; the far side is the first one. -/
+def slot (d : Nat) (o : Option Check) : Nat := o.elim 0 fun P => (checks d).idxOf P + 1
+
+section
+variable (W d T) (u v : Nat → Nat)
+
+/-- The errors at each check, if a load `g` counts `u g`. -/
+def linksOf : List (List (Nat × Nat)) := (checks d).map fun Q => (errors W d Q).map fun e => (e.1 * u e.2.1, slot d e.2.2)
+/-- The errors at the near side. -/
+def nearOf : List (Nat × Nat) := (nearErrors W d).map fun e => (e.1 * u e.2.1, slot d (some e.2.2))
+/-- The gaps from the near side to each check. -/
+def endsOf : List Nat := (checks d).map fun Q => u (W.near Q.1)
+/-- The gaps from each check to the far side. -/
+def farsOf : List Nat := (checks d).map fun P => u (W.far d P.1)
+/-- The gaps from check to check, in all layers. -/
+def hop (P Q : Check) : Nat := v (nsum (List.range (2 * T + 1)) fun j : Nat => u (W.gap ((Q.1 : Int) - P.1) ((Q.2 : Int) - P.2) (j - T)))
+def hopsOf : List (List Nat) := (checks d).map fun P => (checks d).map fun Q => hop W T u v P Q
+
+/-- `slot`, found again by the kernel for the same check. -/
+noncomputable def seek {γ : Type} (C : List Check) (P : Check) (k : Nat → γ) : γ :=
+  force P.1 fun l => force P.2 fun a => force (C.idxOf (l, a) + 1) k
+
+theorem seek_eq {γ : Type} (P : Check) (k : Nat → γ) : seek (checks d) P k = k (slot d (some P)) := by rw [seek, force_eq, force_eq, force_eq]; rfl
+
+/-- The program for the five lists. -/
+noncomputable def links {γ : Type} (G : List (List (List Nat)))
+    (k : List (List (Nat × Nat)) → List (List Nat) → List (Nat × Nat) → List Nat → List Nat → γ) : γ :=
+  each (fun row k => each (fun l k => force (v (amount u l)) k) row k) G fun series =>
+  each (fun (Q : Check) k => force Q.1 fun l => force Q.2 fun a => k (l, a)) (checks d) fun C =>
+  each (fun Q k => each (fun e k => force (e.1 * u e.2.1) fun c => e.2.2.rec (k (c, 0)) fun P => seek C P fun i => k (c, i)) (errors W d Q) k) C fun L =>
+  each (fun P : Check => each (fun (Q : Check) k => force (Q.1 + (d - 1) - P.1) fun i => force (Q.2 + d - P.2) fun j =>
+    force (nth j (nths i series)) k) C) C fun K =>
+  each (fun e k => force (e.1 * u e.2.1) fun c => seek C e.2.2 fun i => k (c, i)) (nearErrors W d) fun N =>
+  each (fun Q k => force (u (W.near Q.1)) k) C fun E =>
+  each (fun P k => force (u (W.far d P.1)) k) C fun F => k L K N E F
+
+theorem links_eq {γ : Type} (k : List (List (Nat × Nat)) → List (List Nat) → List (Nat × Nat) → List Nat → List Nat → γ) :
+    links W d u v (tableOf W d T) k = k (linksOf W d u) (hopsOf W d T u v) (nearOf W d u) (endsOf W d u) (farsOf W d u) := by
+  have two (f : List Check → γ) :
+      each (fun (Q : Check) k => force Q.1 fun l => force Q.2 fun a => k (l, a)) (checks d) f = f (checks d) := by
+    rw [each_eq (g := id) fun a k => by rw [force_eq, force_eq]; rfl, List.map_id]
+  rw [links, each_eq (g := fun row => row.map fun l => v (amount u l)) fun _ _ => each_eq (fun _ _ => force_eq ..) _ _, two,
+    each_eq (g := fun Q => (errors W d Q).map fun e => (e.1 * u e.2.1, slot d e.2.2)) fun Q k => by
+      refine each_eq (fun e k => ?_) _ _
+      rw [force_eq]
+      cases e.2.2 with
+      | none => rfl
+      | some P => exact seek_eq ..,
+    each_eq (g := fun P : Check => (checks d).map fun Q : Check => nth (Q.2 + d - P.2) (nths (Q.1 + (d - 1) - P.1)
+      ((tableOf W d T).map fun row => row.map fun l => v (amount u l)))) fun P k =>
+        each_eq (fun _ _ => by rw [force_eq, force_eq, force_eq]) _ _,
+    each_eq (g := fun e : Nat × Nat × Check => (e.1 * u e.2.1, slot d (some e.2.2))) fun e k => by rw [force_eq, seek_eq],
+    each_eq (g := fun Q : Check => u (W.near Q.1)) fun _ _ => force_eq .., each_eq (g := fun P : Check => u (W.far d P.1)) fun _ _ => force_eq ..]
+  refine congrArg (fun K => k _ K _ _ _) (List.map_congr_left fun P hP => List.map_congr_left fun Q hQ => ?_)
+  have hP := mem_checks.1 hP; have hQ := mem_checks.1 hQ
+  have := hP.2.2; have := hQ.2.2
+  simp only [Column] at *
+  rw [tableOf, List.map_map, nths_map _ _ (by omega)]
+  simp only [Function.comp_def]
+  rw [List.map_map, nth_map _ _ (by omega)]
+  simp only [Function.comp_def, amount_eq, hop, nsum, List.map_map]
+  refine congrArg v (congrArg List.sum (List.map_congr_left fun j _ => congrArg u ?_))
+  congr 1 <;> omega
+end
+
+/-! ## The turns -/
+
+/-- The turns.  `S` has the ways on from the far side and from each check; `L` has the errors at each check, `K` the gaps from check to check, `N` the
+errors at the near side, and `E` the gaps from there. -/
+noncomputable def turns (B : Nat) (L : List (List (Nat × Nat))) (K : List (List Nat)) (N : List (Nat × Nat)) (E : List Nat) :
     Nat → List Nat → List Nat
   | 0, _ => []
-  | m + 1, S => each (fun row k => force (dot row S 0) k) links fun G =>
-      force (dot ends G (gather S near 0)) fun x => x :: each (fun row k => force (dot row G 0 % B) k) K fun F => turns B links K near ends m (0 :: F)
+  | m + 1, S => each (fun row k => force (gather S row 0) k) L fun G =>
+      force (dot E G (gather S N 0) % B) fun x => x :: each (fun row k => force (dot row G 0 % B) k) K fun F => turns B L K N E m (0 :: F)
 
-variable (d M) in
-/-- For `n < M` the number `ways d M (z ^ ·) n`, up to multiples of `B`. -/
-noncomputable def numbers (z B : Nat) : List Nat :=
-  each (fun (Q : Check) k => force Q.1 fun l => force Q.2 fun a => k (l, a)) (checks d) fun C =>
-  each (fun Q k => each (fun e k => force e.1 fun c => force (e.2.elim 0 fun P => C.idxOf P + 1) fun i => k (c, i)) (errors d Q) fun E =>
-    each (fun i k => force (spread E i) k) (List.range (C.length + 1)) k) C fun links =>
-  each (fun L k => force (nsum (List.range (M + 1)) fun i => layers L i * z ^ i) k) (List.range d) fun series =>
-  each (fun P : Check => each (fun (Q : Check) k => force (z ^ least P Q * nth ((Q.1 : Int) - P.1).natAbs series % B) k) C) C fun K =>
-  each (fun e k => force e.1 fun c => force (C.idxOf e.2 + 1) fun i => k (c, i)) (nearErrors d) fun near =>
-  each (fun Q k => force (z ^ Q.1) k) C fun ends =>
-  each (fun P k => force (z ^ (d - P.1) % B) k) C fun S => turns B links K near ends M (1 :: S)
-
-/-! ## What the program computes -/
+variable (W d) in
+/-- For `n < M` the number `ways (z ^ ·) n`, up to multiples of `B`. -/
+noncomputable def numbers (M z B : Nat) (G : List (List (List Nat))) : List Nat :=
+  links W d (fun g => Nat.pow z g) (fun x => x % B) G fun L K N E F => turns B L K N E M (1 :: F)
 
 theorem nth_idxOf {f : Check → Nat} {P : Check} {l : List Check} (h : P ∈ l) : nth (l.idxOf P) (l.map f) = f P := by
   have lt := List.idxOf_lt_length_iff.2 h
@@ -299,81 +394,40 @@ theorem nsum_mod {α : Type} {B : Nat} {l : List α} {f g : α → Nat} (h : ∀
 
 theorem mul_mod_right {B x y : Nat} (c : Nat) (h : x % B = y % B) : c * x % B = c * y % B := by rw [Nat.mul_mod, h, ← Nat.mul_mod]
 
-/-- The place of a check in the state; the far side is the first one. -/
-def slot (d : Nat) (o : Option Check) : Nat := o.elim 0 fun P => (checks d).idxOf P + 1
-
-/-- Where an error can lead to. -/
-def Seen (d : Nat) (o : Option Check) : Prop := ∀ P, o = some P → P ∈ checks d
-
-theorem errors_seen {Q : Check} (hQ : Q ∈ checks d) {e : Nat × Option Check} (he : e ∈ errors d Q) : Seen d e.2 := by
-  intro P hP
-  have h := mem_checks.1 hQ
-  obtain ⟨δ, -, he⟩ := List.mem_flatMap.1 he
-  rcases List.mem_append.1 he with he | he
-  · split at he
-    · next c =>
-      cases List.mem_singleton.1 he
-      simp only at hP
-      split at hP
-      · cases hP
-      · cases hP
-        have := c.1
-        exact mem_checks.2 ⟨by simp only; omega, by simp only; omega, c⟩
-    · cases he
-  · split at he
-    · next c =>
-      cases List.mem_singleton.1 he
-      cases hP
-      exact mem_checks.2 ⟨by simp only; omega, by simp only; omega, c.2.2⟩
-    · cases he
-
-theorem near_seen (odd : d % 2 = 1) (hd : 2 ≤ d) {e : Nat × Check} (he : e ∈ nearErrors d) : e.2 ∈ checks d := by
-  obtain ⟨j, hj, he⟩ := List.mem_flatMap.1 he
-  obtain ⟨δ, -, he⟩ := List.mem_flatMap.1 he
-  split at he
-  · cases List.mem_singleton.1 he
-    have := List.mem_range.1 hj
-    exact mem_checks.2 ⟨Nat.le_refl _, by simp only; omega, by unfold Column; simp only; omega⟩
-  · cases he
-
 /-- The state after `n` errors. -/
-def Holds (d M z B n : Nat) (S : List Nat) : Prop := ∀ o, Seen d o → nth (slot d o) S % B = follow d M (z ^ ·) n 0 o % B
+def Holds (W : Weights) (d T z B n : Nat) (S : List Nat) : Prop := ∀ o, Seen d o → nth (slot d o) S % B = follow W d T (z ^ ·) n 0 o % B
 
-theorem turns_ways (odd : d % 2 = 1) (hd : 2 ≤ d) {z B : Nat} {links K near ends}
-    (hl : links = (checks d).map fun Q => (List.range ((checks d).length + 1)).map (spread ((errors d Q).map fun e => (e.1, slot d e.2))))
-    (hK : K = (checks d).map fun P => (checks d).map fun Q =>
-      z ^ least P Q * nsum (List.range (M + 1)) (fun i => layers ((Q.1 : Int) - P.1).natAbs i * z ^ i) % B)
-    (hn : near = (nearErrors d).map fun e => (e.1, slot d (some e.2))) (he : ends = (checks d).map fun Q => z ^ Q.1)
-    (m : Nat) : ∀ n S, S.length = (checks d).length + 1 → Holds d M z B n S → ∀ i < m, nth i (turns B links K near ends m S) % B = ways d M (z ^ ·) (n + i) % B := by
+theorem turns_ways (odd : d % 2 = 1) (hd : 2 ≤ d) {z B : Nat} (m : Nat) : ∀ n S, Holds W d T z B n S → ∀ i < m,
+    nth i (turns B (linksOf W d (z ^ ·)) (hopsOf W d T (z ^ ·) (· % B)) (nearOf W d (z ^ ·)) (endsOf W d (z ^ ·)) m S) % B = ways W d T (z ^ ·) (n + i) % B := by
   induction m with
-  | zero => intro n S _ _ i hi; exact absurd hi (Nat.not_lt_zero _)
+  | zero => intro n S _ i hi; exact absurd hi (Nat.not_lt_zero _)
   | succ m ih =>
-    intro n S len hS i hi
-    let G (Q : Check) : Nat := nsum (errors d Q) fun e => e.1 * nth (slot d e.2) S
-    have G_eq : ∀ Q ∈ checks d, G Q % B = (nsum (errors d Q) fun e => e.1 * follow d M (z ^ ·) n 0 e.2) % B := fun Q hQ =>
-      nsum_mod fun e he => mul_mod_right _ (hS _ (errors_seen hQ he))
-    have step : turns B links K near ends (m + 1) S =
-        (nsum (checks d) (fun Q => z ^ Q.1 * G Q) + nsum (nearErrors d) fun e => e.1 * nth (slot d (some e.2)) S) ::
-          turns B links K near ends m (0 :: (checks d).map fun P => nsum (checks d) (fun Q =>
-            z ^ least P Q * nsum (List.range (M + 1)) (fun i => layers ((Q.1 : Int) - P.1).natAbs i * z ^ i) % B * G Q) % B) := by
-      rw [turns, each_eq (g := fun l => dot l S 0) fun a k => force_eq .., force_eq, each_eq (g := fun row => dot row _ 0 % B) fun a k => force_eq ..]
-      subst hl hK hn he
-      simp only [List.map_map, Function.comp_def, gather_map, dot_map, dot_spread _ len, Nat.add_zero, nsum, List.map_map]
+    intro n S hS i hi
+    let G (Q : Check) : Nat := nsum (errors W d Q) fun e => e.1 * z ^ e.2.1 * nth (slot d e.2.2) S
+    have G_eq : ∀ Q ∈ checks d, G Q % B = (nsum (errors W d Q) fun e => e.1 * follow W d T (z ^ ·) n e.2.1 e.2.2) % B := fun Q hQ =>
+      nsum_mod fun e he => by rw [mul_mod_right _ (hS _ (errors_seen hQ he)), follow_power z n e.2.1, Nat.mul_assoc]
+    have step : turns B (linksOf W d (z ^ ·)) (hopsOf W d T (z ^ ·) (· % B)) (nearOf W d (z ^ ·)) (endsOf W d (z ^ ·)) (m + 1) S =
+        (nsum (checks d) (fun Q => z ^ W.near Q.1 * G Q) + nsum (nearErrors W d) fun e => e.1 * z ^ e.2.1 * nth (slot d (some e.2.2)) S) % B ::
+          turns B (linksOf W d (z ^ ·)) (hopsOf W d T (z ^ ·) (· % B)) (nearOf W d (z ^ ·)) (endsOf W d (z ^ ·)) m
+            (0 :: (checks d).map fun P => nsum (checks d) (fun Q => hop W T (z ^ ·) (· % B) P Q * G Q) % B) := by
+      rw [turns, each_eq (g := fun l => gather S l 0) fun a k => force_eq .., force_eq, each_eq (g := fun row => dot row _ 0 % B) fun a k => force_eq ..]
+      simp only [linksOf, hopsOf, nearOf, endsOf, List.map_map, Function.comp_def, gather_map, dot_map, Nat.add_zero]
       rfl
     rw [step]
     cases i with
     | zero =>
-      show (_ + _) % B = _
-      rw [ways, Nat.add_comm, Nat.add_mod, Nat.add_mod (nsum _ _)]
+      show _ % B % B = _
+      rw [Nat.mod_mod, Nat.add_zero, ways, Nat.add_comm, Nat.add_mod, Nat.add_mod (nsum _ _)]
       congr 2
-      · exact nsum_mod fun e he => mul_mod_right _ (hS _ fun P hP => by cases hP; exact near_seen odd hd he)
+      · exact nsum_mod fun e he => by
+          rw [mul_mod_right _ (hS _ fun P hP => by cases hP; exact near_seen odd hd he), follow_power z n e.2.1, Nat.mul_assoc]
       · refine nsum_mod fun Q hQ => ?_
         rw [mul_mod_right _ (G_eq Q hQ), ← nsum_mul]
         refine congrArg (· % B) (nsum_congr fun e _ => ?_)
-        rw [follow_power z _ Q.1, Nat.mul_left_comm]; rfl
+        rw [follow_power z _ (_ + _), follow_power z _ e.2.1, Nat.pow_add]; simp only [Nat.mul_left_comm, Nat.mul_assoc]
     | succ i =>
       show nth i (turns ..) % B = _
-      rw [ih (n + 1) _ (by simp) ?_ i (by omega), Nat.add_right_comm n 1 i]; rfl
+      rw [ih (n + 1) _ ?_ i (by omega), Nat.add_right_comm n 1 i]; rfl
       intro o ho
       cases o with
       | none => rfl
@@ -382,157 +436,397 @@ theorem turns_ways (odd : d % 2 = 1) (hd : 2 ≤ d) {z B : Nat} {links K near en
         show nth ((checks d).idxOf P) (List.map _ _) % B = _
         rw [nth_idxOf hP, Nat.mod_mod, follow]
         refine nsum_mod fun Q hQ => ?_
-        rw [Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, mul_mod_right _ (G_eq Q hQ), ← nsum_mul]
+        rw [Nat.mul_mod, hop, Nat.mod_mod, ← Nat.mul_mod, mul_mod_right _ (G_eq Q hQ), ← nsum_mul]
         refine congrArg (· % B) (nsum_congr fun e _ => ?_)
         rw [Nat.mul_left_comm]
         refine congrArg _ ?_
-        rw [Nat.mul_right_comm, ← nsum_mul]
+        rw [Nat.mul_comm, ← nsum_mul]
         refine nsum_congr fun i _ => ?_
-        rw [follow_power z _ (0 + _), Nat.zero_add, Nat.pow_add]
-        simp only [Nat.mul_left_comm, Nat.mul_assoc, Nat.mul_comm]
+        rw [follow_power z _ (0 + _ + _), follow_power z _ e.2.1, Nat.zero_add, Nat.pow_add]
+        simp only [Nat.mul_left_comm, Nat.mul_comm, Nat.mul_assoc]
 
 /-- **The program computes the ways.** -/
-theorem numbers_eq (odd : d % 2 = 1) (hd : 2 ≤ d) (z B : Nat) {n : Nat} (hn : n < M) :
-    nth n (numbers d M z B) % B = ways d M (z ^ ·) n % B := by
-  have two (f : List Check → List Nat) :
-      each (fun (Q : Check) k => force Q.1 fun l => force Q.2 fun a => k (l, a)) (checks d) f = f (checks d) := by
-    rw [each_eq (g := id) fun a k => by rw [force_eq, force_eq]; rfl, List.map_id]
-  rw [numbers, two,
-    each_eq (g := fun Q => (List.range ((checks d).length + 1)).map (spread ((errors d Q).map fun e => (e.1, slot d e.2)))) fun Q k => by
-      rw [each_eq (g := fun e : Nat × Option Check => (e.1, slot d e.2)) fun e k => by rw [force_eq, force_eq]; rfl]
-      exact each_eq (fun _ _ => force_eq ..) _ _,
-    each_eq (g := fun L => nsum (List.range (M + 1)) fun i => layers L i * z ^ i) fun _ _ => force_eq ..,
-    each_eq (g := fun P : Check => (checks d).map fun Q : Check => z ^ least P Q * nth ((Q.1 : Int) - P.1).natAbs
-      ((List.range d).map fun L => nsum (List.range (M + 1)) fun i => layers L i * z ^ i) % B) fun P k =>
-        each_eq (fun _ _ => force_eq ..) _ _,
-    each_eq (g := fun e : Nat × Check => (e.1, slot d (some e.2))) fun e k => by rw [force_eq, force_eq]; rfl,
-    each_eq (g := fun Q : Check => z ^ Q.1) fun _ _ => force_eq .., each_eq (g := fun P : Check => z ^ (d - P.1) % B) fun _ _ => force_eq ..]
-  have := turns_ways (M := M) odd hd (z := z) (B := B) rfl (K := (checks d).map fun P : Check => (checks d).map fun Q : Check =>
-      z ^ least P Q * nth ((Q.1 : Int) - P.1).natAbs ((List.range d).map fun L => nsum (List.range (M + 1)) fun i => layers L i * z ^ i) % B)
-    (List.map_congr_left fun P hP => List.map_congr_left fun Q hQ => ?_) rfl rfl M 0 (1 :: (checks d).map fun P => z ^ (d - P.1) % B) (by simp) ?_ n hn
-  · rwa [Nat.zero_add] at this
-  · have := mem_checks.1 hP; have := mem_checks.1 hQ
-    rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega)]; rfl
-  · intro o ho
-    cases o with
+theorem numbers_eq (odd : d % 2 = 1) (hd : 2 ≤ d) (z B : Nat) {n M : Nat} (hn : n < M) :
+    nth n (numbers W d M z B (tableOf W d T)) % B = ways W d T (z ^ ·) n % B := by
+  have := turns_ways (W := W) (T := T) odd hd (z := z) (B := B) M 0 (1 :: farsOf W d (z ^ ·)) (fun o ho => ?_) n hn
+  · rw [Nat.zero_add] at this
+    rw [numbers, links_eq]; exact this
+  · cases o with
     | none => show 1 % B = z ^ 0 % B; rw [Nat.pow_zero]
     | some P =>
       show nth ((checks d).idxOf P) (List.map _ _) % B = _
-      rw [nth_idxOf (ho P rfl), Nat.mod_mod, follow, Nat.zero_add]
+      rw [nth_idxOf (ho P rfl), follow, Nat.zero_add]
 
-/-- **The count, read off a number.** -/
-theorem count_numbers (odd : d % 2 = 1) (hd : 2 ≤ d) {Z n : Nat} (hn : n < M) (few : nth n (numbers d M 1 0) + 1 < Z) :
-    count d (n + 1) = nth n (numbers d M Z (Z ^ (M + 1))) % Z ^ (n + 2) % (Z - 1) := by
-  have one := numbers_eq (M := M) odd hd 1 0 hn
-  simp only [Nat.mod_zero, Nat.one_pow] at one
-  have all := numbers_eq (M := M) odd hd Z (Z ^ (M + 1)) hn
-  have down : ∀ x, x % Z ^ (M + 1) % Z ^ (n + 2) = x % Z ^ (n + 2) := fun x =>
+/-- **The ways with a load of at most `m`, read off a number.** -/
+theorem ways_numbers (odd : d % 2 = 1) (hd : 2 ≤ d) {Z n m b M : Nat} (hn : n < M) (hm : m ≤ b)
+    (few : ways W d T (fun g => if g ≤ m then 1 else 0) n + 1 < Z) :
+    ways W d T (fun g => if g ≤ m then 1 else 0) n = nth n (numbers W d M Z (Z ^ (b + 1)) (tableOf W d T)) % Z ^ (m + 1) % (Z - 1) := by
+  have all := numbers_eq (W := W) (T := T) odd hd Z (Z ^ (b + 1)) hn
+  have down : ∀ x, x % Z ^ (b + 1) % Z ^ (m + 1) = x % Z ^ (m + 1) := fun x =>
     Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow _ (by omega))
-  rw [← ways_count (M := M) (by omega), (ways_adds n).low (one ▸ few), ← down, ← all, down]
+  rw [(ways_adds n).low few, ← down, ← all, down]
 
-/-! ## The end for the circuit -/
+/-! ## More errors -/
 
-/-- For one layer: `count d k · (p/15)^k + … + count d M · (p/15)^M`, with the counts read off the numbers `A`, and what more than `M` errors can do. -/
-noncomputable def layerSum (d M Z : Nat) (A : List Nat) (p : Rat) : Rat :=
-  rsum (List.range' ((d + 1) / 2) (M + 1 - (d + 1) / 2)) (fun n => (nth (n - 1) A % Z ^ (n + 1) % (Z - 1) : Nat) * (p / 15) ^ n) +
-    (d / 2 + 1 : Nat) * (3 / 16) * (600 * p) ^ (M + 1) / (5 / 4) ^ d
+/-- The power `(num / den) ^ g` in units of `1 / s`, rounded up. -/
+def fine (s num den g : Nat) : Nat := s * num ^ g / den ^ g + 1
+
+section
+variable {γ : Type}
+
+/-- One turn of the numbers `V` of the checks: what leaves each check, and what comes to each. -/
+noncomputable def again (s : Nat) (L : List (List (Nat × Nat))) (K : List (List Nat)) (V : List Nat) (k : List Nat → List Nat → γ) : γ :=
+  each (fun row k => force (gather (s :: V) row 0) k) L fun G => each (fun row k => force (dot row G 0) k) K fun F => k G F
+
+/-- The least number `m` with `F[i] ≤ c · m · V[i]` for all entries, or one more. -/
+noncomputable def most (c : Nat) (F : List Nat) : List Nat → Nat :=
+  F.rec (fun _ => 0) fun f _ more V => List.rec 0 (fun v V _ => larger (f / (c * v) + 1) (more V)) V
+
+/-- Some turns, each time scaled down so that no number grows.  Nothing is claimed for the result, `pass` checks it. -/
+noncomputable def settle (s : Nat) (L : List (List (Nat × Nat))) (K : List (List Nat)) (far : List Nat) : Nat → List Nat → (List Nat → γ) → γ
+  | 0, V, k => k V
+  | n + 1, V, k => again s L K V fun _ F => force (s * s * most (s * s) F V) fun c =>
+      F.rec (fun _ k => k []) (fun f _ more U k => List.rec (k []) (fun u U _ => force (larger u (f / c + 1)) fun v => more U fun l => k (v :: l)) U)
+        far fun V => settle s L K far n V k
+
+/-- Is `F[i] ≤ c · V[i]` and `U[i] ≤ V[i]` for all entries? -/
+noncomputable def pass (c : Nat) (F : List Nat) : List Nat → List Nat → Bool :=
+  F.rec (fun _ _ => true) fun f _ more V U =>
+    List.rec false (fun v V _ => List.rec false (fun u U _ => Nat.ble f (c * v) && (Nat.ble u v && more V U)) U) V
+end
+
+theorem pass_spec {c : Nat} {f u : Check → Nat} {l : List Check} : ∀ {V : List Nat}, pass c (l.map f) V (l.map u) = true → ∀ P ∈ l,
+    f P ≤ c * nth (l.idxOf P) V ∧ u P ≤ nth (l.idxOf P) V := by
+  induction l with
+  | nil => exact fun _ _ hP => nomatch hP
+  | cons Q l ih =>
+    intro V h P hP
+    cases V with
+    | nil => cases h
+    | cons v V =>
+      have h : (Nat.ble (f Q) (c * v) && (Nat.ble (u Q) v && pass c (l.map f) V (l.map u))) = true := h
+      rw [Bool.and_eq_true, Bool.and_eq_true] at h
+      rw [List.idxOf_cons]
+      by_cases e : Q = P
+      · subst e; rw [beq_self_eq_true, cond_true]; exact ⟨Nat.le_of_ble_eq_true h.1, Nat.le_of_ble_eq_true h.2.1⟩
+      · rw [beq_false_of_ne e, cond_false]
+        exact ih h.2.2 P ((List.mem_cons.1 hP).resolve_left fun x => e x.symm)
+
+/-- The numbers `V`, read off a list. -/
+noncomputable def listed (d s : Nat) (V : List Nat) (P : Check) : Rat := (nth ((checks d).idxOf P) V : Rat) * (s : Rat)⁻¹
+
+section
+variable (W d) (s num den : Nat) (V : List Nat)
+
+/-- What leaves the check `Q`. -/
+noncomputable def out (Q : Check) : Nat := nsum (errors W d Q) fun e => e.1 * fine s num den e.2.1 * nth (slot d e.2.2) (s :: V)
+
+variable (T) in
+/-- What comes to the check `P`. -/
+noncomputable def come (R : Nat) (P : Check) : Nat := nsum (checks d) fun Q => hop W T (fine s num den) (· + R) P Q * out W d s num den V Q
+
+/-- What starts at the near side. -/
+noncomputable def begins : Nat := nsum (checks d) (fun Q => fine s num den (W.near Q.1) * out W d s num den V Q) +
+  s * nsum (nearErrors W d) fun e => e.1 * fine s num den e.2.1 * nth (slot d (some e.2.2)) (s :: V)
+end
+
+/-- **The numbers of the program are as in `Fades`.** -/
+theorem fades_listed {s num den R rate : Nat} {V : List Nat} (s₀ : 0 < s) (den₀ : 0 < den) (le : num ≤ den)
+    (Y₁ : ((num : Rat) / den) ^ W.time < 1)
+    (rest : 2 * ((((num : Rat) / den) ^ W.time) ^ (T + 1) * (1 - ((num : Rat) / den) ^ W.time)⁻¹) * s ≤ R)
+    (all : ∀ P ∈ checks d, come W d T s num den V R P ≤ s * s * rate * nth ((checks d).idxOf P) V ∧
+      fine s num den (W.far d P.1) ≤ nth ((checks d).idxOf P) V) :
+    Fades W d ((num : Rat) / den) rate (begins W d s num den V * ((s : Rat)⁻¹ * ((s : Rat)⁻¹ * (s : Rat)⁻¹))) (listed d s V) := by
+  have s' : (0 : Rat) < s := by exact_mod_cast s₀
+  have den' : (0 : Rat) < den := by exact_mod_cast den₀
+  let t : Rat := (s : Rat)⁻¹
+  have t₀ : 0 ≤ t := Rat.le_of_lt (Rat.inv_pos.2 s')
+  have st : (s : Rat) * t = 1 := Rat.mul_inv_cancel _ (Rat.ne_of_gt s')
+  let y : Rat := num / den
+  have y₀ : 0 ≤ y := by show 0 ≤ (num : Rat) / den; rw [Rat.div_def]; exact Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (Rat.inv_pos.2 den'))
+  have y₁ : y ≤ 1 := by
+    show (num : Rat) / den ≤ 1
+    rw [Rat.div_def, ← Rat.mul_inv_cancel _ (Rat.ne_of_gt den')]
+    exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 le) (Rat.le_of_lt (Rat.inv_pos.2 den'))
+  have up : ∀ g, y ^ g ≤ (fine s num den g : Nat) * t := fun g => by
+    have pos : (0 : Rat) < (den ^ g : Nat) := by exact_mod_cast Nat.pow_pos den₀
+    have lt : s * num ^ g < (fine s num den g) * den ^ g := by
+      rw [fine, Nat.mul_comm (_ + 1)]; exact Nat.lt_mul_div_succ _ (Nat.pow_pos den₀)
+    have lt : (s : Rat) * (num ^ g : Nat) ≤ (fine s num den g : Nat) * (den ^ g : Nat) := by exact_mod_cast Nat.le_of_lt lt
+    have e : y ^ g * (den ^ g : Nat) = (num ^ g : Nat) := by
+      rw [Rat.natCast_pow, Rat.natCast_pow, ← mul_pow]; congr 1
+      show (num : Rat) / den * den = num
+      rw [Rat.div_def, Rat.mul_assoc, Rat.inv_mul_cancel _ (Rat.ne_of_gt den'), Rat.mul_one]
+    refine Rat.le_of_mul_le_mul_right ?_ pos
+    have := Rat.mul_le_mul_of_nonneg_left lt t₀
+    rw [e]
+    refine Rat.le_trans (le_of_same ?_) (Rat.le_trans this (le_of_same ?_))
+    · rw [← Rat.mul_assoc, Rat.mul_comm t, st, Rat.one_mul]
+    · grind
+  have reach_eq : ∀ o, reach (listed d s V) o = (nth (slot d o) (s :: V) : Nat) * t := fun o => by
+    cases o with
+    | none => exact st.symm
+    | some P => rfl
+  have leave_le : ∀ Q, leave W d y (listed d s V) Q ≤ (out W d s num den V Q : Nat) * (t * t) := fun Q => by
+    rw [leave, out, nsum_cast, Rat.mul_comm, ← rsum_mul]
+    refine rsum_le fun e _ => ?_
+    rw [reach_eq, Rat.natCast_mul, Rat.natCast_mul]
+    have := Rat.mul_le_mul_of_nonneg_left (Rat.mul_le_mul_of_nonneg_right (up e.2.1)
+      (Rat.mul_nonneg (Rat.natCast_nonneg (a := nth (slot d e.2.2) (s :: V))) t₀)) (Rat.natCast_nonneg (a := e.1))
+    grind
+  have out₀ : ∀ Q, 0 ≤ (out W d s num den V Q : Rat) * (t * t) := fun Q => Rat.mul_nonneg Rat.natCast_nonneg (Rat.mul_nonneg t₀ t₀)
+  have listed₀ : ∀ P, 0 ≤ listed d s V P := fun P => Rat.mul_nonneg Rat.natCast_nonneg t₀
+  have hop_le : ∀ J P Q, gaps W y J P Q ≤ (hop W T (fine s num den) (· + R) P Q : Nat) * t := fun J P Q => by
+    refine Rat.le_trans (gaps_le y₀ y₁ Y₁ J T P Q) ?_
+    have few : gaps W y T P Q ≤ (nsum (List.range (2 * T + 1)) fun j : Nat =>
+        fine s num den (W.gap ((Q.1 : Int) - P.1) ((Q.2 : Int) - P.2) (j - T)) : Nat) * t := by
+      rw [gaps, nsum_cast, Rat.mul_comm, ← rsum_mul]
+      exact rsum_le fun j _ => by rw [Rat.mul_comm]; exact up _
+    have more := Rat.mul_le_mul_of_nonneg_right rest t₀
+    rw [Rat.mul_assoc, st, Rat.mul_one] at more
+    rw [hop, Rat.natCast_add, Rat.add_mul]
+    exact add_le few more
+  constructor
+  · exact y₀
+  · exact Rat.natCast_nonneg
+  · exact fun P hP => Rat.le_trans (up _) (Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 (all P hP).2) t₀)
+  · intro J P hP
+    have a : rsum (checks d) (fun Q => gaps W y J P Q * leave W d y (listed d s V) Q) ≤ (come W d T s num den V R P : Nat) * (t * (t * t)) := by
+      rw [come, nsum_cast, Rat.mul_comm, ← rsum_mul]
+      refine rsum_le fun Q _ => ?_
+      have h₁ := Rat.mul_le_mul_of_nonneg_left (leave_le Q) (show 0 ≤ gaps W y J P Q from rsum_nonneg fun _ _ => Rat.pow_nonneg y₀)
+      have h₂ := Rat.mul_le_mul_of_nonneg_right (hop_le J P Q) (out₀ Q)
+      rw [Rat.natCast_mul]
+      refine Rat.le_trans h₁ (Rat.le_trans h₂ (le_of_same ?_))
+      grind
+    have b := Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 (all P hP).1) (Rat.mul_nonneg t₀ (Rat.mul_nonneg t₀ t₀))
+    refine Rat.le_trans a (Rat.le_trans b (le_of_same ?_))
+    rw [Rat.natCast_mul, Rat.natCast_mul, Rat.natCast_mul]
+    show _ = (rate : Rat) * ((nth ((checks d).idxOf P) V : Nat) * t)
+    generalize (nth ((checks d).idxOf P) V : Rat) = v
+    rw [show (s : Rat) * s * rate * v * (t * (t * t)) = (s * t) * (s * t) * (rate * (v * t)) by grind, st]; grind
+  · rw [begins, Rat.natCast_add, Rat.add_mul, Rat.add_comm (_ * _)]
+    refine add_le ?_ ?_
+    · have h : rsum (nearErrors W d) (fun e => e.1 * (y ^ e.2.1 * listed d s V e.2.2)) ≤ (nsum (nearErrors W d) fun e =>
+          e.1 * fine s num den e.2.1 * nth (slot d (some e.2.2)) (s :: V) : Nat) * (t * t) := by
+        rw [nsum_cast, Rat.mul_comm, ← rsum_mul]
+        refine rsum_le fun e _ => ?_
+        rw [Rat.natCast_mul, Rat.natCast_mul]
+        have := Rat.mul_le_mul_of_nonneg_left (Rat.mul_le_mul_of_nonneg_right (up e.2.1) (listed₀ e.2.2)) (Rat.natCast_nonneg (a := e.1))
+        refine Rat.le_trans this (le_of_same ?_)
+        show _ * (_ * ((nth (slot d (some e.2.2)) (s :: V) : Nat) * t)) = _
+        grind
+      refine Rat.le_trans h (le_of_same ?_)
+      rw [Rat.natCast_mul]
+      show _ = (s : Rat) * _ * (t * (t * t))
+      generalize ((nsum (nearErrors W d) _ : Nat) : Rat) = v
+      rw [show (s : Rat) * v * (t * (t * t)) = s * t * (v * (t * t)) by grind, st, Rat.one_mul]
+    · rw [nsum_cast, Rat.mul_comm, ← rsum_mul]
+      refine rsum_le fun Q _ => ?_
+      have h₁ := Rat.mul_le_mul_of_nonneg_left (leave_le Q) (Rat.pow_nonneg (n := W.near Q.1) y₀)
+      have h₂ := Rat.mul_le_mul_of_nonneg_right (up (W.near Q.1)) (out₀ Q)
+      rw [Rat.natCast_mul]
+      refine Rat.le_trans h₁ (Rat.le_trans h₂ (le_of_same ?_))
+      show _ = t * (t * t) * _
+      grind
+
+/-! ## What the kernel computes -/
+
+/-- How far the kernel goes: up to `errors` errors, one number for each.  More errors count `(num / den) ^ load`, with gaps up to
+`layers` layers one by one; `turns` and `high` are for the numbers `V`. -/
+structure Reach where
+  errors : Nat
+  num : Nat := 7
+  den : Nat := 10
+  layers : Nat := 12
+  turns : Nat := 12
+  high : Nat := 1
 
 /-- The number `Z` with room for `w` bits.  Any large one would do, but not a power of 2: the kernel finds numbers that it has seen by their last
 64 bits, and these would be zero for all multiples of `Z`. -/
 def room (w : Nat) : Nat := 2 ^ w + 11400714819323198485
 
-/-- What the kernel computes: `w` bits are wide enough for the sum of all prices, and the sum for one layer is at most `c`. -/
-noncomputable def Fits (d M w : Nat) (p c : Rat) : Bool :=
-  force (room w) fun Z => force (Z ^ (M + 1)) fun B =>
-    each (fun a k => force a k) (numbers d M 1 0) (fun T => decide (1 < Z ∧ (d + 1) / 2 ≤ M) && T.all fun t => decide (t + 1 < Z)) &&
-      each (fun a k => force a k) (numbers d M Z B) fun A => decide (0 < p ∧ 600 * p ≤ 1 ∧ layerSum d M Z A p ≤ c)
+/-- The unit for more errors. -/
+def grain : Nat := 2 ^ 64 + 13
 
-theorem fits_spec {w : Nat} {p c : Rat} (h : Fits d M w p c = true) : 0 < p ∧ 600 * p ≤ 1 ∧ (d + 1) / 2 ≤ M ∧
-    (∀ n < M, nth n (numbers d M 1 0) + 1 < room w) ∧ layerSum d M (room w) (numbers d M (room w) (room w ^ (M + 1))) p ≤ c := by
-  have id_eq (l : List Nat) {γ : Type} (k : List Nat → γ) : each (fun a k => force a k) l k = k l := by
-    rw [each_eq (g := fun a => a) (fun _ _ => force_eq _ _), List.map_id']
-  rw [Fits, force_eq, force_eq, id_eq, id_eq, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄, h₅, h₆⟩ := h
-  refine ⟨h₄, h₅, h₂, fun n _ => ?_, h₆⟩
-  by_cases hn : n < (numbers d M 1 0).length
-  · have := of_decide_eq_true (h₃ _ (List.getElem_mem hn))
-    rwa [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hn]
-  · rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.not_lt.1 hn)]; exact h₁
+/-- The end for one layer: the ways with up to `M` errors, and all others. -/
+noncomputable def layerSum (M : Nat) (N : List Nat) (q x : Rat) (rate start : Rat) : Rat :=
+  rsum (List.range M) (fun n => q ^ (n + 1) * (nth n N : Nat)) + q * x * start * ((q * x * rate) ^ M * (1 - q * x * rate)⁻¹)
 
-/-- The numbers of the kernel are the counts. -/
-theorem fits_sum {w : Nat} {p c : Rat} (h : Fits d M w p c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) :
-    rsum (List.range' ((d + 1) / 2) (M + 1 - (d + 1) / 2)) (fun n => count d n * (p / 15) ^ n) +
-      (d / 2 + 1 : Nat) * (3 / 16) * (600 * p) ^ (M + 1) / (5 / 4) ^ d ≤ c := by
-  obtain ⟨-, -, -, few, le⟩ := fits_spec h
-  refine Rat.le_trans (le_of_same ?_) le
-  rw [layerSum]; refine congrArg (· + _) (rsum_congr fun n hn => ?_)
-  obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by have := List.mem_range'_1.1 hn; omega⟩
-  have := List.mem_range'_1.1 hn
-  rw [count_numbers odd (by omega) (by omega) (few n (by omega)), Nat.add_sub_cancel]
+/-- **The weights 5, 6 and 4**: 5 for each step to another level, 6 for a step to another check of the same level, 4 for a step in time and for each
+step at a side.  They are close to the best ones for every distance from 3 to 13. -/
+def uneven : Weights where
+  mid := [5, 5, 5, 5, 4, 6]
+  side := 4
+  level := 5
+  time := 4
+  main := [(1, -6), (1, 0), (-5, 6), (-5, 0)]
+  flat := [(1, -6), (5, -6)]
 
-/-- A power of a smaller number, compared with one that has fewer factors. -/
-theorem pow_split {t : Rat} (t₀ : 0 ≤ t) (t₁ : t ≤ 1) {k n : Nat} (h : k ≤ n) : t ^ n ≤ t ^ k := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le h
-  induction m with
-  | zero => exact Rat.le_refl
-  | succ m ih =>
-    rw [← Nat.add_assoc, Rat.pow_succ]
-    exact Rat.le_trans (Rat.mul_le_mul_of_nonneg_left t₁ (Rat.pow_nonneg t₀)) (by rw [Rat.mul_one]; exact ih (by omega))
+/-- A limit for the ways with `n + 1` errors: `(den / num) ^ m · rate ^ n · start / s ^ 3`, rounded up. -/
+def atMost (s : Nat) (E : Reach) (top rate start n : Nat) : Nat :=
+  E.den ^ ((n + 1) * top) * (rate ^ n * start) / (E.num ^ ((n + 1) * top) * (s * (s * s))) + 1
 
-/-- The end on the graph, for every number of rounds and every `p ≤ p₀`. -/
-theorem net_numbers {w : Nat} {p₀ c : Rat} (H : Fits d M w p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) (r : Nat) {p : Rat} (p₁ : 0 ≤ p)
+variable (W d) in
+/-- What the kernel computes: the ways with up to `M` errors, one number for all others, and that they are at most `c` for one layer. -/
+noncomputable def Fits (E : Reach) (p₀ c : Rat) : Bool :=
+  force E.errors fun M => force grain fun s => force W.top fun top => force (M * top / W.time) fun T => force E.layers fun U =>
+  force (2 * s * (E.num ^ W.time) ^ (U + 1) / ((E.den ^ W.time) ^ U * (E.den ^ W.time - E.num ^ W.time)) + 1) fun R =>
+  decide (W.Good ∧ 2 * top < 4294967296 ∧ (d + 1) / 2 ≤ M + 1 ∧ M * top < W.time * (T + 1) ∧ 0 < p₀ ∧ 0 < E.num ∧ E.num ≤ E.den ∧
+    ((E.num : Rat) / E.den) ^ W.time < 1 ∧
+    2 * ((((E.num : Rat) / E.den) ^ W.time) ^ (U + 1) * (1 - ((E.num : Rat) / E.den) ^ W.time)⁻¹) * s ≤ R) &&
+  table W d U fun G =>
+  links W d (fun g => fine s E.num E.den g) (fun x => x + R) G fun L K N near far =>
+  settle s L K far E.turns ((checks d).map fun _ => s * E.high) fun V => again s L K V fun out come =>
+  force (most (s * s) come V) fun rate => force (dot near out (s * gather (s :: V) N 0)) fun start =>
+  pass (s * s * rate) come V far &&
+  force (room (Nat.log2 (atMost s E top rate start (M - 1)) + 1)) fun Z =>
+  ((List.range M).all fun n => Nat.blt (atMost s E top rate start n + 1) Z) &&
+  force (Z ^ (M * top + 1)) fun B => table W d T fun G => each (fun a k => force a k) (numbers W d M Z B G) fun A =>
+  each (fun n k => force (nth n A % Z ^ ((n + 1) * top + 1) % (Z - 1)) k) (List.range M) fun N =>
+  ((List.range ((d + 1) / 2 - 1)).all fun n => Nat.beq (nth n N) 0) &&
+  decide (p₀ / 15 * ((E.den : Rat) / E.num) ^ top * rate < 1 ∧
+    layerSum M N (p₀ / 15) (((E.den : Rat) / E.num) ^ top) rate (start * ((s : Rat)⁻¹ * ((s : Rat)⁻¹ * (s : Rat)⁻¹))) ≤ c)
+
+private theorem each_self (l : List Nat) {γ : Type} (k : List Nat → γ) : each (fun a k => force a k) l k = k l := by
+  rw [each_eq (g := fun a => a) (fun _ _ => force_eq _ _), List.map_id']
+
+private theorem again_eq (s : Nat) {γ : Type} (u v : Nat → Nat) (V : List Nat) (k : List Nat → List Nat → γ) :
+    again s (linksOf W d u) (hopsOf W d T u v) V k = k ((checks d).map fun Q => nsum (errors W d Q) fun e => e.1 * u e.2.1 * nth (slot d e.2.2) (s :: V))
+      ((checks d).map fun P => nsum (checks d) fun Q => hop W T u v P Q * nsum (errors W d Q) fun e => e.1 * u e.2.1 * nth (slot d e.2.2) (s :: V)) := by
+  rw [again, each_eq (g := fun l => gather (s :: V) l 0) fun a k => force_eq .., each_eq (g := fun row => dot row _ 0) fun a k => force_eq ..]
+  simp only [linksOf, hopsOf, List.map_map, Function.comp_def, gather_map, dot_map, Nat.add_zero]
+
+private theorem settle_some (s : Nat) (L : List (List (Nat × Nat))) (K : List (List Nat)) (far : List Nat) {γ : Type} (n : Nat) :
+    ∀ V (k : List Nat → γ), ∃ V', settle s L K far n V k = k V' := by
+  have two (c : Nat) (F : List Nat) : ∀ (U : List Nat) (k : List Nat → γ), ∃ V', (F.rec (fun _ k => k [])
+      (fun f _ more U k => List.rec (k []) (fun u U _ => force (larger u (f / c + 1)) fun v => more U fun l => k (v :: l)) U) : List Nat → (List Nat → γ) → γ) U k = k V' := by
+    induction F with
+    | nil => exact fun _ _ => ⟨[], rfl⟩
+    | cons f F ih =>
+      intro U k
+      cases U with
+      | nil => exact ⟨[], rfl⟩
+      | cons u U =>
+        obtain ⟨V', h⟩ := ih U fun l => k (larger u (f / c + 1) :: l)
+        exact ⟨_, (force_eq ..).trans h⟩
+  induction n with
+  | zero => exact fun V k => ⟨V, rfl⟩
+  | succ n ih =>
+    intro V k
+    rw [settle, again, each_eq (g := fun l => gather (s :: V) l 0) fun a k => force_eq .., each_eq (g := fun row => dot row _ 0) fun a k => force_eq .., force_eq]
+    obtain ⟨V₁, h₁⟩ := two _ _ far fun V => settle s L K far n V k
+    obtain ⟨V₂, h₂⟩ := ih V₁ k
+    exact ⟨V₂, h₁.trans h₂⟩
+
+private theorem atMost_ge {s : Nat} (s₀ : 0 < s) {E : Reach} (num₀ : 0 < E.num) {top rate start n : Nat} :
+    ((E.den : Rat) / E.num) ^ ((n + 1) * top) * ((rate : Rat) ^ n * (start * ((s : Rat)⁻¹ * ((s : Rat)⁻¹ * (s : Rat)⁻¹)))) ≤
+      (atMost s E top rate start n : Nat) := by
+  unfold atMost
+  generalize (n + 1) * top = m
+  have pos : 0 < E.num ^ m * (s * (s * s)) := Nat.mul_pos (Nat.pow_pos num₀) (Nat.mul_pos s₀ (Nat.mul_pos s₀ s₀))
+  have pos' : (0 : Rat) < (E.num ^ m * (s * (s * s)) : Nat) := by exact_mod_cast pos
+  have s' : (s : Rat) ≠ 0 := Rat.ne_of_gt (by exact_mod_cast s₀)
+  have num' : (E.num : Rat) ≠ 0 := Rat.ne_of_gt (by exact_mod_cast num₀)
+  have lt := Nat.lt_mul_div_succ (E.den ^ m * (rate ^ n * start)) pos
+  refine Rat.le_of_mul_le_mul_right ?_ pos'
+  refine Rat.le_trans (le_of_same ?_) (Rat.le_trans (Rat.natCast_le_natCast.2 (Nat.le_of_lt lt)) (le_of_same ?_))
+  · have power : ((E.den : Rat) / E.num) ^ m * (E.num : Rat) ^ m = (E.den : Rat) ^ m := by
+      rw [← mul_pow]; congr 1; grind
+    simp only [Rat.natCast_mul, Rat.natCast_pow]
+    rw [← power]
+    have : (s : Rat)⁻¹ * s = 1 := Rat.inv_mul_cancel _ s'
+    generalize (s : Rat)⁻¹ = t at this
+    generalize ((E.den : Rat) / E.num) ^ m = u
+    rw [show u * ((rate : Rat) ^ n * (start * (t * (t * t)))) * ((E.num : Rat) ^ m * (s * (s * s))) =
+      u * (E.num : Rat) ^ m * ((rate : Rat) ^ n * start) * ((t * s) * ((t * s) * (t * s))) by grind, this]
+    grind
+  · rw [Rat.natCast_mul, Rat.mul_comm]
+
+/-- **From the kernel's answer to the end on the graph**, for every number of rounds and every `p ≤ p₀`. -/
+theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) (r : Nat) {p : Rat} (p₁ : 0 ≤ p)
     (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
       (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
-    Pr ((net d r).Bad 0) ≤ (r + 1) * c * (p / p₀) ^ ((d + 1) / 2) := by
-  obtain ⟨pos, top, long, -, -⟩ := fits_spec H
-  have closes : Closes (19 / 2) (5 / 4) (1 / 600) (99 / 15) (95 / 15 * (5 / 4) + 132 / 15 + 91 / 15 * (4 / 5)) (3 / 16) := by
-    constructor <;> decide +kernel
-  refine Rat.le_trans (net_count d r ((d + 1) / 2) M odd hd (by omega) (by omega) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    closes p₁ (by grind) cover) ?_
-  let t := p / p₀
-  have ne : p₀ ≠ 0 := Rat.ne_of_gt pos
-  have inv₀ : 0 ≤ p₀⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 pos)
-  have t₀ : 0 ≤ t := by show 0 ≤ p / p₀; rw [Rat.div_def]; exact Rat.mul_nonneg p₁ inv₀
-  have t₁ : t ≤ 1 := by
-    show p / p₀ ≤ 1
-    rw [Rat.div_def, ← Rat.mul_inv_cancel _ ne]; exact Rat.mul_le_mul_of_nonneg_right p₂ inv₀
-  have p_eq : p = p₀ * t := by show p = p₀ * (p / p₀); grind
-  have q₀ : 0 ≤ p₀ / 15 := by rw [Rat.div_def]; exact Rat.mul_nonneg (Rat.le_of_lt pos) (by decide +kernel)
-  have r₀ : (0 : Rat) ≤ r + 1 := by have := Rat.natCast_nonneg (a := r); grind
-  have T₀ : 0 ≤ t ^ ((d + 1) / 2) := Rat.pow_nonneg t₀
-  have sum : rsum (List.range' ((d + 1) / 2) (M + 1 - (d + 1) / 2)) (fun n => count d n * (p / 15) ^ n) ≤
-      t ^ ((d + 1) / 2) * rsum (List.range' ((d + 1) / 2) (M + 1 - (d + 1) / 2)) (fun n => count d n * (p₀ / 15) ^ n) := by
-    rw [← rsum_mul]
-    refine rsum_le fun n hn => ?_
-    rw [show p / 15 = p₀ / 15 * t by rw [p_eq]; grind, mul_pow]
-    have := Rat.mul_le_mul_of_nonneg_left (pow_split t₀ t₁ (List.mem_range'_1.1 hn).1)
-      (Rat.mul_nonneg (Rat.natCast_nonneg (a := count d n)) (Rat.pow_nonneg (n := n) q₀))
-    grind
-  have six : (0 : Rat) ≤ (600 * p₀) ^ (M + 1) := Rat.pow_nonneg (by grind)
-  have rest : (p / (1 / 600)) ^ (M + 1) ≤ t ^ ((d + 1) / 2) * (600 * p₀) ^ (M + 1) := by
-    rw [show p / (1 / 600) = 600 * p₀ * t by rw [p_eq]; grind, mul_pow, Rat.mul_comm (t ^ _)]
-    exact Rat.mul_le_mul_of_nonneg_left (pow_split t₀ t₁ (by omega)) six
-  have k₀ : (0 : Rat) ≤ (d / 2 + 1 : Nat) * (3 / 16) * ((5 / 4) ^ d)⁻¹ :=
-    Rat.mul_nonneg (Rat.mul_nonneg Rat.natCast_nonneg (by decide +kernel)) (Rat.le_of_lt (Rat.inv_pos.2 (Rat.pow_pos (by decide +kernel))))
-  have tail := Rat.mul_le_mul_of_nonneg_left rest k₀
-  have whole := Rat.mul_le_mul_of_nonneg_left (fits_sum H odd hd) T₀
-  have all := Rat.mul_le_mul_of_nonneg_left (Rat.le_trans (add_le sum tail) (Rat.le_trans (le_of_same (by rw [Rat.div_def]; grind)) whole)) r₀
-  refine Rat.le_trans (le_of_same ?_) (Rat.le_trans all (le_of_same (by show _ = (r + 1) * c * t ^ _; grind)))
-  rw [Rat.div_def, Rat.natCast_mul, Rat.natCast_add r 1]; grind
+    Pr ((heavy W d r).Bad 0) ≤ (r + 1) * c * (p / p₀) ^ ((d + 1) / 2) := by
+  rw [Fits, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true, decide_eq_true_eq] at H
+  obtain ⟨⟨good, -, long, wide, pos, num₀, le, Y₁, rest⟩, H⟩ := H
+  generalize E.errors * W.top / W.time = T at wide rest H
+  generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at rest H
+  obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
+    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high) _
+  rw [settled] at H; clear settled
+  rw [again_eq, force_eq, force_eq] at H
+  generalize most _ _ _ = rate at H
+  rw [Bool.and_eq_true, force_eq, force_eq, table_eq, each_self, each_eq (g := fun n => nth n _ % _ % _) fun _ _ => force_eq ..,
+    Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true, List.all_eq_true, decide_eq_true_eq] at H
+  obtain ⟨check, few, zero, fade, sum⟩ := H
+  have s₀ : 0 < grain := by decide
+  have den₀ : 0 < E.den := Nat.lt_of_lt_of_le num₀ le
+  have fades := fades_listed (W := W) (d := d) (T := E.layers) s₀ den₀ le Y₁ rest (pass_spec check)
+  have start_eq : dot (endsOf W d fun g => fine grain E.num E.den g) ((checks d).map fun Q =>
+      nsum (errors W d Q) fun e => e.1 * fine grain E.num E.den e.2.1 * nth (slot d e.2.2) (grain :: V))
+      (grain * gather (grain :: V) (nearOf W d fun g => fine grain E.num E.den g) 0) = begins W d grain E.num E.den V := by
+    simp only [endsOf, nearOf, gather_map, dot_map, Nat.add_zero]; rfl
+  rw [start_eq] at sum few zero
+  have start₀ : (0 : Rat) ≤ begins W d grain E.num E.den V * ((grain : Rat)⁻¹ * ((grain : Rat)⁻¹ * (grain : Rat)⁻¹)) :=
+    Rat.mul_nonneg Rat.natCast_nonneg (by decide +kernel)
+  have num' : (0 : Rat) < E.num := by exact_mod_cast num₀
+  have den' : (0 : Rat) < E.den := by exact_mod_cast den₀
+  have x₀ : (0 : Rat) ≤ E.den / E.num := by rw [Rat.div_def]; exact Rat.mul_nonneg (Rat.le_of_lt den') (Rat.le_of_lt (Rat.inv_pos.2 num'))
+  have y₁ : (E.num : Rat) / E.den ≤ 1 := by
+    rw [Rat.div_def, ← Rat.mul_inv_cancel _ (Rat.ne_of_gt den')]
+    exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 le) (Rat.le_of_lt (Rat.inv_pos.2 den'))
+  have xy : (E.den : Rat) / E.num * (E.num / E.den) = 1 := by have := Rat.ne_of_gt num'; have := Rat.ne_of_gt den'; grind
+  have cast : ∀ m n, ((ways W d T (fun g => if g ≤ m then 1 else 0) n : Nat) : Rat) = crossing W d T (upto m) n := fun m n => by
+    rw [ways_cast]; congr 1; funext g; unfold upto; split <;> rfl
+  generalize room _ = Z at few zero sum
+  have small : ∀ n < E.errors, ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n + 1 < Z := fun n hn => by
+    have few := few n (List.mem_range.2 hn)
+    rw [Nat.blt_eq] at few
+    refine Nat.lt_of_le_of_lt (Nat.add_le_add_right (Rat.natCast_le_natCast.1 ?_) 1) few
+    rw [cast]
+    exact Rat.le_trans (crossing_upto fades odd (by omega) x₀ y₁ xy T n ((n + 1) * W.top)) (atMost_ge s₀ num₀)
+  have value : ∀ n < E.errors, nth n ((List.range E.errors).map fun n => nth n (numbers W d E.errors Z (Z ^ (E.errors * W.top + 1)) (tableOf W d T)) %
+      Z ^ ((n + 1) * W.top + 1) % (Z - 1)) = ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n := fun n hn => by
+    rw [nth_map _ _ hn]
+    exact (ways_numbers odd (by omega) hn (Nat.mul_le_mul_right _ hn) (small n hn)).symm
+  let N (n : Nat) : Rat := if n < E.errors then (ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n : Nat) else 0
+  refine net_sum (count := N) good odd hd long fades start₀ x₀ y₁ xy (fun n hn J => ?_) (fun n hn => ?_) pos fade ?_ p₁ p₂ cover
+  · refine Rat.le_trans (crossing_cut (upto_nonneg _) (fun g hg => if_neg (Nat.not_le.2 hg)) (T := T)
+      (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hn) wide) n) (le_of_same ?_)
+    simp only [N]; rw [if_pos hn, cast]
+  · simp only [N]; split
+    · next lt =>
+      have := zero n (List.mem_range.2 (by omega))
+      rw [Nat.beq_eq, value n lt] at this
+      rw [this]; rfl
+    · rfl
+  · refine Rat.le_trans (le_of_same ?_) sum
+    rw [layerSum]
+    refine congrArg (· + _) (rsum_congr fun n hn => ?_)
+    have hn := List.mem_range.1 hn
+    simp only [N]; rw [if_pos hn, value n hn]
+
+/-- No weight is too large for the program. -/
+theorem fits_light {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) : 2 * W.top < 4294967296 := by
+  rw [Fits, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, Bool.and_eq_true, decide_eq_true_eq] at H
+  exact H.1.2.1
 
 end Memory
 
-/-- **A memory of the rotated surface code with the noise SD6, decoded by `matching`**, for one odd distance `d ≥ 3`, every number of rounds `r ≥ 1`
-that fits into the memory of the program, and every `p = a / b ≤ p₀`.  The answer is another value than the flip of `Z̄` with
-probability at most `(r + 1) · c · (p / p₀) ^ ((d + 1) / 2)`.  The kernel computes one sum for `d` and `p₀`, and compares it with `c`. -/
-theorem memory_count {d M w : Nat} {p₀ c : Rat} (H : Memory.Fits d M w p₀ c = true) (r a b long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d)
-    (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ p₀)
+/-- **A memory of the rotated surface code with the noise SD6, decoded by `matching` with the weights `W`**, for one odd distance `d ≥ 3`, every number
+of rounds `r ≥ 1` that fits into the memory of the program, and every `p = a / b ≤ p₀`.  The answer is another value than the flip of `Z̄` with
+probability at most `(r + 1) · c · (p / p₀) ^ ((d + 1) / 2)`.  The kernel computes one sum for `d`, `W` and `p₀`, and compares it with `c`. -/
+theorem memory_count {W : Memory.Weights} {d : Nat} {E : Memory.Reach} {p₀ c : Rat} (H : Memory.Fits W d E p₀ c = true) (r a b long : Nat)
+    (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ p₀)
     (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
-    Derives (matching (Memory.net d r).graph (Memory.net d r).n long propose)
+    Derives (matching (Memory.heavy W d r).graph (Memory.net d r).n long propose)
       ((memory d r a b).withNoise (Memory.memory_proper odd (by omega) hr pos small))
       ((memory d r a b).withNoise (Memory.memory_proper odd (by omega) hr pos small)).otherAnswer .le
-      ((r + 1) * c * (a / b / p₀) ^ ((d + 1) / 2)) :=
-  Memory.matching_end odd (by omega) hr pos small fits (Memory.net_numbers H odd hd r (ratio_nonneg a b) low
-    fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos small).cover 𝓕 hA) propose
+      ((r + 1) * c * (a / b / p₀) ^ ((d + 1) / 2)) := by
+  have light := Memory.fits_light H
+  exact Memory.matching_end (w := fun i => W.weight d ((Memory.steps d r).getD i default))
+    (fun i => by have := Memory.weight_le (W := W) (d := d) ((Memory.steps d r).getD i default); omega) odd (by omega) hr pos small fits
+    (Memory.net_numbers H odd hd r (ratio_nonneg a b) low fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos small).cover 𝓕 hA) propose
 
 end LerProof

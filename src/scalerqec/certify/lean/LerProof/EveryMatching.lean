@@ -20,8 +20,8 @@ open DecoderProof
 namespace Net
 variable {N : Net}
 
-/-- If all edges weigh 1, none joins both sides, and the memory is large enough, then the program is ready for the graph. -/
-theorem ready {long : Nat} (unit : ∀ i < N.m, N.w i = 1) (place : ∀ i < N.m, N.u i < N.n ∨ N.v i < N.n)
+/-- If no edge is too heavy, none joins both sides, and the memory is large enough, then the program is ready for the graph. -/
+theorem ready {long : Nat} (light : ∀ i < N.m, 2 * N.w i < 4294967296) (place : ∀ i < N.m, N.u i < N.n ∨ N.v i < N.n)
     (fits : 13 * N.m + 5 * N.n + long + 11 < 2 ^ 30) : Checker.ready N.graph N.n long = true := by
   simp only [Checker.ready, Bool.and_eq_true, List.all_eq_true, Nat.blt_eq, graph_length]
   refine ⟨fun g hg => ?_, by omega⟩
@@ -30,7 +30,7 @@ theorem ready {long : Nat} (unit : ∀ i < N.m, N.w i = 1) (place : ∀ i < N.m,
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · have := place i hi
     by_cases hu : N.u i < N.n <;> by_cases hv : N.v i < N.n <;> simp [hu, hv] ; omega
-  · simp only [unit i hi]; decide
+  · exact light i hi
   · simp only [Edge.obs]; split <;> decide
 
 /-- **From a bound for the graph to a bound for the program.**  H-promise with the promise of `matching`, H-weaken and
@@ -71,7 +71,7 @@ theorem repetition_matching (d r k long : Nat) (hd : 2 ≤ d) (hk : 2 * k ≤ d 
     (fits : 13 * ((2 * d - 1) * r) + 5 * ((d - 1) * (r + 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
     Derives (matching (repetition (d - 1) r).graph (repetition (d - 1) r).n long propose) ((repetition (d - 1) r).experiment law)
       ((repetition (d - 1) r).experiment law).otherAnswer .le (3 / 5 * r * (100 * p) ^ k / 3 ^ d) := by
-  refine Net.matching_end (Net.ready (fun _ _ => rfl) ((repetitionLevels (d - 1) r).place (repetition_ok (d - 1) r) (by omega)) ?_)
+  refine Net.matching_end (Net.ready (fun _ _ => (by decide : 2 * 1 < 4294967296)) ((repetitionLevels (d - 1) r).place (repetition_ok (d - 1) r) (by omega)) ?_)
     law (repetition_bad d r k (by omega) hk hp small law hps) propose
   show 13 * ((2 * (d - 1) + 1) * r) + 5 * ((d - 1) * (r + 1)) + long + 11 < 2 ^ 30
   rwa [show 2 * (d - 1) + 1 = 2 * d - 1 by omega]
@@ -85,7 +85,7 @@ theorem surface_matching (d r k long : Nat) (hd : 2 ≤ d) (odd : d % 2 = 1) (hk
     (fits : 13 * ((3 * d ^ 2 - 1) / 2 * r) + 5 * ((d ^ 2 - 1) / 2 * (r + 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
     Derives (matching (surface (d / 2) r).graph (surface (d / 2) r).n long propose) ((surface (d / 2) r).experiment law)
       ((surface (d / 2) r).experiment law).otherAnswer .le (4 / 13 * r * d * (169 * p) ^ k / 2 ^ d) := by
-  refine Net.matching_end (Net.ready (fun _ _ => rfl) ((surfaceLevels (d / 2) r).place (surface_ok (d / 2) r) (by omega)) ?_)
+  refine Net.matching_end (Net.ready (fun _ _ => (by decide : 2 * 1 < 4294967296)) ((surfaceLevels (d / 2) r).place (surface_ok (d / 2) r) (by omega)) ?_)
     law (surface_bad d r k odd hk hp small law hps) propose
   show 13 * (Rotated.block (d / 2) * r) + 5 * (Rotated.checks (d / 2) * (r + 1)) + long + 11 < 2 ^ 30
   obtain ⟨h, rfl⟩ : ∃ h, d = 2 * h + 1 := ⟨d / 2, by omega⟩

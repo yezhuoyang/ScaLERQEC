@@ -49,13 +49,16 @@ def net : Net where
   v i := number d r ((steps d r).getD i default).2
   w _ := 1
 
-/-- How likely the errors of a step are, as a multiple of `p / 15`. -/
+/-- How likely the errors of a step are, as a multiple of `p / 15`.  Next to the sides without a check (`2 a = l` and `2 a = l + d`) some qubits
+wait instead of a gate, and make 12 or 6 more. -/
 def fifteenths (e : Point × Point) : Nat :=
-  if e.1.1 = e.2.1 then if e.1.2.1 = e.2.2.1 then 58 else 8
+  if e.1.1 = e.2.1 then
+    if e.1.2.1 = e.2.2.1 then if 2 * e.1.2.1 = e.1.1 ∨ 2 * e.1.2.1 = e.1.1 + d then 58 else 46 else 8
   else if e.1.2.1 = e.2.2.1 then
     if e.1.2.2 = e.2.2.2 then if e.1.1 = 0 then 48 else if e.2.1 = d then 38 else 42
     else if e.1.1 = 0 then 4 else if e.2.1 = d then 14 else 8
-  else if e.1.2.2 = e.2.2.2 then if e.1.1 = 0 then 28 else if e.2.1 = d then 18 else 22
+  else if e.1.2.2 = e.2.2.2 then
+    (if e.1.1 = 0 then 22 else if e.2.1 = d then 12 else 16) + if 2 * e.1.2.1 = e.1.1 ∨ 2 * e.1.2.1 + 1 = e.1.1 + d then 6 else 0
   else if e.1.1 = 0 then 19 else if e.2.1 = d then 25 else 19
 
 def price (i : Nat) : Rat := (if i < (steps d r).length then fifteenths d ((steps d r).getD i default) else 0 : Nat) / 15
@@ -473,6 +476,7 @@ variable (d r) in
 /-- **The graph in space**: `(r + 1) (d + 1) / 2` checks on each level. -/
 def spaced (odd : d % 2 = 1) (hd : 3 ≤ d) {μ ν : Rat} (inv : μ * ν = 1) (μ₀ : 0 ≤ μ) (ν₀ : 0 ≤ ν) :
     Spaced (net d r) d (d + 1) (d + r + 1) ((r + 1) * (d / 2 + 1)) μ (price d r) (99 / 15) (95 / 15 * μ + 132 / 15 + 91 / 15 * ν) where
+  unit _ _ := rfl
   spot := place d r
   steps := around d r
   first := first d r
@@ -555,13 +559,13 @@ def spaced (odd : d % 2 = 1) (hd : 3 ≤ d) {μ ν : Rat} (inv : μ * ν = 1) (�
 /-- **For every odd distance and every number of rounds**: if any set of steps is hit with probability at most the product of
 their prices times `p ≤ 1 / 1000`, a smallest set with the same ends differs from the errors at the near side with
 probability at most `(r + 1) (d + 1) / 11 · (1000 p) ^ k / 2 ^ d`. -/
-theorem net_bad (d r k : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p)
+theorem net_bad (d r k : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p)
     (p₂ : 1000 * p ≤ 1) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
       (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
     Pr ((net d r).Bad 0) ≤ (r + 1) * (d + 1) / 11 * (1000 * p) ^ k / 2 ^ d := by
   have H : Closes 8 2 (1 / 1000) (99 / 15) (95 / 15 * 2 + 132 / 15 + 91 / 15 * (1 / 2)) (2 / 11) := by constructor <;> decide +kernel
-  have := every_gap (net_ok odd (by omega)) (fun _ _ => rfl) (spaced d r odd hd (by decide +kernel) (by decide) (by decide +kernel)) H
-    (by omega) k₁ hk p₁ (by grind) cover
+  have := every_gap (net_ok odd (by omega)) (spaced d r odd hd (by decide +kernel) (by decide) (by decide +kernel)) H
+    (by omega) hk p₁ (by grind) cover
   have W : (((r + 1) * (d / 2 + 1) : Nat) : Rat) * (2 / 11) = (r + 1) * (d + 1) / 11 := by
     obtain ⟨h, rfl⟩ : ∃ h, d = 2 * h + 1 := ⟨d / 2, by omega⟩
     rw [show (2 * h + 1) / 2 = h by omega]
@@ -569,13 +573,13 @@ theorem net_bad (d r k : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (k₁ : 1 ≤ k) 
   rwa [W, show p / (1 / 1000) = 1000 * p by grind] at this
 
 /-- The same for `p ≤ 1 / 10000`, where each step of the distance gains a factor of ten. -/
-theorem net_bad_small (d r k : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p)
+theorem net_bad_small (d r k : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p)
     (p₂ : 10000 * p ≤ 1) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
       (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
     Pr ((net d r).Bad 0) ≤ (r + 1) * (d + 1) / 5 * (10000 * p) ^ k / 10 ^ d := by
   have H : Closes 40 10 (1 / 10000) (99 / 15) (95 / 15 * 10 + 132 / 15 + 91 / 15 * (1 / 10)) (2 / 5) := by constructor <;> decide +kernel
-  have := every_gap (net_ok odd (by omega)) (fun _ _ => rfl) (spaced d r odd hd (by decide +kernel) (by decide) (by decide +kernel)) H
-    (by omega) k₁ hk p₁ (by grind) cover
+  have := every_gap (net_ok odd (by omega)) (spaced d r odd hd (by decide +kernel) (by decide) (by decide +kernel)) H
+    (by omega) hk p₁ (by grind) cover
   have W : (((r + 1) * (d / 2 + 1) : Nat) : Rat) * (2 / 5) = (r + 1) * (d + 1) / 5 := by
     obtain ⟨h, rfl⟩ : ∃ h, d = 2 * h + 1 := ⟨d / 2, by omega⟩
     rw [show (2 * h + 1) / 2 = h by omega]

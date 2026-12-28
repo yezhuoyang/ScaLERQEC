@@ -9,7 +9,7 @@ theorem every (d : Nat) (hd : 3 ≤ d) (odd : d % 2 = 1) (small : d ≤ 291) (pr
       ((memory d d 1 1000).withNoise proper).otherAnswer ≤ (d + 1) * (d + 1) / 11 / 2 ^ d := by
   have a : (d + 1) * (d * (d + 1)) ≤ 292 * (291 * 292) := Nat.mul_le_mul (by omega) (Nat.mul_le_mul small (by omega))
   have b : (d + 1) * (d ^ 2 - 1) ≤ 292 * (291 ^ 2 - 1) := Nat.mul_le_mul (by omega) (Nat.sub_le_sub_right (Nat.pow_le_pow_left small 2) 1)
-  have := (memory_matching d d 1 1000 ((d + 1) / 2) (2 ^ 24) odd hd (by omega) (by omega) (by omega) (by decide) (by decide)
+  have := (memory_matching d d 1 1000 ((d + 1) / 2) (2 ^ 24) odd hd (by omega) (by omega) (by decide) (by decide)
     (by rw [Nat.mul_assoc]; omega) propose).sound
   have one : (1000 * (((1 : Nat) : Rat) / (1000 : Nat))) = 1 := by decide +kernel
   rwa [one, one_pow', Rat.mul_one] at this
