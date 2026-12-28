@@ -126,7 +126,8 @@ def test_the_interval_for_other_strengths_is_fair():
         change = diagnose(program, answer=answer, seconds=0.2, seed=seed).what_if({"readout": 0.5})
         hits += change.low <= truth <= change.high
         alone += abs(np.log(change.ler / truth)) < 1.96 * change.error
-    assert hits >= 34 and alone < 0.7 * runs
+    # an interval that contains the truth in 95 % of the runs has fewer hits in 1 of 40,000 cases
+    assert hits >= 31 and alone < 0.7 * runs
 
 
 def test_lines_and_decisions(discarding):
