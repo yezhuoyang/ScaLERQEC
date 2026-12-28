@@ -556,6 +556,27 @@ def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:
     )
 
 
+def proved(program: t.Program, p: Proof, goal: str, correction: str) -> Derivation:
+    """The derivation of a program of :mod:`scalerqec.decoder_library` as people read it.
+
+    Args:
+        program: The text.
+        p: The program with its invariants.
+        goal: What holds at the end, with ``#`` for the correction and ``{g}`` and ``{s}`` for the graph and the syndrome.
+        correction: The name of the ghost with the edges of the correction, or "".
+    """
+    g, s, x = program.graph, program.syndrome, correction
+    signs = {
+        f"∂{x}": f"(∂{x})[v] = ⊕ e ∈ {g}.near[v], {x}[e]",
+        f"L({x})": f"⊕ e < {g}.edges, {x}[e]·{g}.flips[e]",
+        "c": str(program.answer),
+    }
+    signs = {k: v for k, v in signs.items() if x or k == "c"}
+    start = [(f"{x} = 0", "", None)] * bool(x) + [(f"{s} = old({s})", "", None)]
+    says = goal.replace("#", x).format(g=g, s=s)
+    return _derivation(Outline(program, whole=True), p, start, says, signs)
+
+
 def certainty(
     program: t.Program, p: Proof, which: Corrects, noise: tuple[str, Fact], where: str = ""
 ) -> Derivation:
@@ -593,4 +614,4 @@ def certainty(
     return _derivation(Outline(program, whole=True), p, start, goal, signs, always, tuple(notes))
 
 
-__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation"]
+__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation", "proved"]

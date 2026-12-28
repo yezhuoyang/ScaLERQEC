@@ -180,6 +180,10 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 763 |
+| `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
+| `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |
+| `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 288 |
+| `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 323 |
 
 In `matching()`, `two_passes()` and `search()` a fast search proposes a set of errors, and the proved program checks it. It returns what the set flips, or
 nothing: [how this works, and how fast it is](decoders_reference.md#a-program-that-checks-each-answer). A decoder that was written elsewhere can have promises, too, and these are

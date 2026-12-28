@@ -1,0 +1,138 @@
+-- One turn of belief propagation, and then ordered statistics decoding of order 0. If all edges have the same probability, each
+-- check tells its edges the same: that they are more likely if it has fired, and less likely if not. So after one turn the edges are
+-- in the order of key[e], the checks of e that have not fired minus those that have, and g.detectors more. The rest is Elimination.
+decoder OneTurn (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, (g.detectors + 1)·(g.detectors + g.edges) < 2³⁰: { s = ∂T } ↦ { c ≠ ⊥ },
+      ∀ T, |T| ≤ 1 ∧ (g.detectors + 1)·(g.detectors + g.edges) < 2³⁰ ∧ ∀ e < g.edges, g.ends[e] ≠ ∅ ∧ ∀ f < e, g.ends[e] ≠ g.ends[f]: { s = ∂T } ↦ { c = L(T) } ≔ {
+  require (g.detectors + 1)·(g.detectors + g.edges) < 2³⁰ ;
+  bits row[g.detectors × (g.detectors + g.edges)] ;
+  bits b[g.detectors + g.edges] ;
+  bits t[g.detectors + g.edges] ;
+  bits by[g.edges × g.detectors] ;
+  bits done[g.edges] ;
+  ghost bits x[g.edges] ;
+  array key[g.edges] ;
+  open ← 0 ;
+  for d < g.detectors
+      invariant ∀ v < g.detectors, ∀ r < g.detectors + g.edges, row[v, r] = 0
+      invariant ∀ i < g.edges, done[i] = 0 ∧ ∀ v < g.detectors, by[i, v] = 0
+      invariant ∀ v < d, t[v] = s[v]
+      invariant ∀ d ≤ v < g.detectors + g.edges, t[v] = 0
+      invariant open = 0 → ∀ v < d, s[v] = 0 {
+    t[d] ← s[d] ;
+    if s[d] { open ← 1 }
+  } ;
+  for e < g.edges
+      invariant ∀ i < e, key[i] + (Σ d ∈ g.ends[i], s[d]) = g.detectors + (Σ d ∈ g.ends[i], (s[d] = 0)) {
+    k ← g.detectors ;
+    for d ∈ g.ends[e]
+        invariant k + (Σ v ∈ g.ends[e], s[v]) + (Σ v ∈ rest, (s[v] = 0)) = g.detectors + (Σ v ∈ g.ends[e], (s[v] = 0)) + (Σ v ∈ rest, s[v])
+        invariant (Σ v ∈ rest, s[v]) ≤ (Σ v ∈ g.ends[e], s[v]) ∧ (Σ v ∈ rest, (s[v] = 0)) ≤ Σ v ∈ g.ends[e], (s[v] = 0) { if s[d] { k ← k − 1 } else { k ← k + 1 } } ;
+    key[e] ← k
+  } ;
+  for n < g.edges
+      invariant ∀ d < g.detectors, ∀ r < g.detectors, row[d, r] = ⊕ i ∈ g.near[r], row[d, g.detectors + i]
+      invariant ∀ d < g.detectors, ∀ r < d, row[d, r] = 0
+      invariant ∀ d < g.detectors, row[d, d] = 0 → ∀ r < g.detectors, row[d, r] = 0
+      invariant ∀ r < g.detectors, s[r] = t[r] ⊕ (⊕ i ∈ g.near[r], t[g.detectors + i])
+      invariant ∀ d < g.detectors, row[d, d] = 1 → t[d] = 0
+      invariant ∀ i < g.edges, done[i] = 0 → t[g.detectors + i] = 0 ∧ ∀ d < g.detectors, row[d, g.detectors + i] = 0 ∧ by[i, d] = 0
+      invariant ∀ i < g.edges, ∀ d < g.detectors, by[i, d] = 1 → row[d, d] = 1
+      invariant ∀ i < g.edges, ∀ j < g.edges, done[i] = 1 ∧ done[j] = 0 → key[i] ≤ key[j]
+      invariant (∀ r < g.detectors, s[r] = ⊕ i ∈ g.near[r], T[i]) → ∀ i < g.edges, t[g.detectors + i] = 1 → ∃ j < g.edges, T[j] = 1 ∧ key[i] ≤ key[j]
+      invariant open = 0 → ∀ r < g.detectors, t[r] = 0
+      invariant open ≠ 0 → (Σ i < g.edges, done[i]) = n
+      invariant open ≠ 0 → ∀ i < g.edges, done[i] = 1 → ∀ r < g.detectors, (⊕ v ∈ g.ends[i], (v = r)) = ⊕ d < g.detectors, by[i, d]·row[d, r] {
+    if open {
+      least ← 0xffffffff ;
+      e ← 0 ;
+      for i < g.edges
+          invariant (∀ j < i, done[j] = 1) ∧ e = 0 ∧ least = 0xffffffff ∨ e < i ∧ done[e] = 0 ∧ least = key[e] ∧ ∀ j < i, done[j] = 0 → key[e] ≤ key[j] {
+        if done[i] = 0 ∧ key[i] ≤ least {
+          e ← i ;
+          least ← key[i]
+        }
+      } ;
+      done[e] ← 1 ;
+      for r < g.detectors + g.edges
+          invariant e < g.edges
+          invariant done[e] = 1
+          invariant t[g.detectors + e] = 0
+          invariant ∀ d < g.detectors, by[e, d] = 0
+          invariant ∀ i < g.edges, done[i] = 0 → t[g.detectors + i] = 0 ∧ ∀ d < g.detectors, row[d, g.detectors + i] = 0 ∧ by[i, d] = 0
+          invariant ∀ i < g.edges, ∀ j < g.edges, done[i] = 1 ∧ done[j] = 0 → key[i] ≤ key[j]
+          invariant ∀ i < g.edges, (done[i] = 1 → key[i] ≤ key[e]) ∧ (done[i] = 0 → key[e] ≤ key[i])
+          invariant (Σ i < g.edges, done[i]) = n + 1
+          invariant ∀ i < g.edges, done[i] = 1 ∧ i ≠ e → ∀ u < g.detectors, (⊕ v ∈ g.ends[i], (v = u)) = ⊕ d < g.detectors, by[i, d]·row[d, u]
+          invariant ∀ u < r, b[u] = (u = g.detectors + e) { b[r] ← r = g.detectors + e } ;
+      for d ∈ g.ends[e]
+          invariant ∀ v ∈ rest, v < g.detectors
+          invariant ∀ i < g.edges, b[g.detectors + i] = (i = e)
+          invariant ∀ r < g.detectors, b[r] ⊕ (⊕ v ∈ rest, (v = r)) = ⊕ v ∈ g.ends[e], (v = r) { b[d] ← b[d] ⊕ 1 } ;
+      for d < g.detectors
+          invariant ∀ d ≤ v < g.detectors, by[e, v] = 0
+          invariant ∀ i < g.edges, done[i] = 0 → t[g.detectors + i] = 0 ∧ ∀ v < g.detectors, row[v, g.detectors + i] = 0 ∧ by[i, v] = 0
+          invariant ∀ i < g.edges, ∀ v < g.detectors, by[i, v] = 1 → row[v, v] = 1
+          invariant ∀ i < g.edges, done[i] = 1 ∧ i ≠ e → ∀ r < g.detectors, (⊕ v ∈ g.ends[i], (v = r)) = ⊕ v < g.detectors, by[i, v]·row[v, r]
+          invariant ∀ r < g.detectors, b[r] = ⊕ i ∈ g.near[r], b[g.detectors + i]
+          invariant ∀ i < g.edges, b[g.detectors + i] = 1 → done[i] = 1
+          invariant ∀ v < d, row[v, v] = 1 → b[v] = 0
+          invariant ∀ r < g.detectors, (⊕ v ∈ g.ends[e], (v = r)) = b[r] ⊕ (⊕ v < g.detectors, by[e, v]·row[v, r]) {
+        if b[d] ∧ row[d, d] {
+          for r < g.detectors + g.edges
+              invariant ∀ u < g.detectors, b[u] ⊕ ((u < r)·row[d, u]) = ⊕ i ∈ g.near[u], b[g.detectors + i] ⊕ ((g.detectors + i < r)·row[d, g.detectors + i])
+              invariant ∀ i < g.edges, b[g.detectors + i] = 1 → done[i] = 1
+              invariant ∀ v < d, row[v, v] = 1 → b[v] = 0
+              invariant ∀ u < g.detectors, (⊕ v ∈ g.ends[e], (v = u)) = b[u] ⊕ ((u < r)·row[d, u]) ⊕ (⊕ v < g.detectors, by[e, v]·row[v, u])
+              invariant row[d, d] = 1
+              invariant b[d] ⊕ (d < r) = 1 { b[r] ← b[r] ⊕ row[d, r] } ;
+          by[e, d] ← 1
+        }
+      } ;
+      p ← g.detectors ;
+      for r < g.detectors
+          invariant p = g.detectors ∧ (∀ u < r, b[u] = 0) ∨ p < r ∧ b[p] = 1 ∧ ∀ u < p, b[u] = 0 { if b[r] ∧ p = g.detectors { p ← r } } ;
+      if p < g.detectors {
+        if t[p] {
+          for r < g.detectors + g.edges
+              invariant ∀ u < g.detectors, s[u] = t[u] ⊕ ((u < r)·b[u]) ⊕ (⊕ i ∈ g.near[u], t[g.detectors + i] ⊕ ((g.detectors + i < r)·b[g.detectors + i]))
+              invariant ∀ v < g.detectors, row[v, v] = 1 → t[v] = 0
+              invariant ∀ i < g.edges, done[i] = 0 → t[g.detectors + i] = 0 ∧ ∀ v < g.detectors, row[v, g.detectors + i] = 0 ∧ by[i, v] = 0
+              invariant (∀ u < g.detectors, s[u] = ⊕ i ∈ g.near[u], T[i]) → ∀ i < g.edges, t[g.detectors + i] = 1 → ∃ j < g.edges, T[j] = 1 ∧ key[i] ≤ key[j]
+              invariant (∀ u < g.detectors, s[u] = ⊕ i ∈ g.near[u], T[i]) → ∃ j < g.edges, T[j] = 1 ∧ key[e] ≤ key[j]
+              invariant t[p] ⊕ (p < r) = 1 { t[r] ← t[r] ⊕ b[r] } ;
+          open ← 0 ;
+          for r < g.detectors invariant open = 0 → ∀ u < r, t[u] = 0 { if t[r] { open ← 1 } }
+        } ;
+        for r < g.detectors + g.edges
+            invariant t[p] = 0
+            invariant ∀ u < g.detectors, s[u] = t[u] ⊕ (⊕ i ∈ g.near[u], t[g.detectors + i])
+            invariant (∀ u < g.detectors, s[u] = ⊕ i ∈ g.near[u], T[i]) → ∀ i < g.edges, t[g.detectors + i] = 1 → ∃ j < g.edges, T[j] = 1 ∧ key[i] ≤ key[j]
+            invariant ∀ i < g.edges, by[i, p] = 0
+            invariant ∀ u < r, row[p, u] = b[u]
+            invariant ∀ v < g.detectors, v ≠ p → ∀ u < g.detectors, row[v, u] = ⊕ i ∈ g.near[u], row[v, g.detectors + i]
+            invariant ∀ v < g.detectors, ∀ u < v, row[v, u] = 0
+            invariant ∀ v < g.detectors, v ≠ p ∧ row[v, v] = 0 → ∀ u < g.detectors, row[v, u] = 0
+            invariant ∀ v < g.detectors, row[v, v] = 1 → t[v] = 0
+            invariant ∀ i < g.edges, done[i] = 0 → t[g.detectors + i] = 0 ∧ ∀ v < g.detectors, row[v, g.detectors + i] = 0 ∧ by[i, v] = 0
+            invariant ∀ i < g.edges, ∀ v < g.detectors, by[i, v] = 1 → row[v, v] = 1
+            invariant ∀ i < g.edges, done[i] = 1 ∧ i ≠ e → ∀ u < g.detectors, (⊕ v ∈ g.ends[i], (v = u)) = ⊕ v < g.detectors, by[i, v]·row[v, u]
+            invariant ∀ u < g.detectors, (⊕ v ∈ g.ends[e], (v = u)) = b[u] ⊕ (⊕ v < g.detectors, by[e, v]·row[v, u])
+            invariant open = 0 → ∀ u < g.detectors, t[u] = 0 { row[p, r] ← b[r] } ;
+        by[e, p] ← 1
+      }
+    }
+  } ;
+  for d < g.detectors invariant ∀ v < d, t[v] = 0 { require t[d] = 0 } ;
+  out ← 0 ;
+  for e < g.edges
+      invariant ∀ i < e, x[i] = t[g.detectors + i]
+      invariant out = ⊕ i < e, x[i]·g.flips[i] {
+    if t[g.detectors + e] {
+      out ← out ⊕ g.flips[e] ;
+      ghost x[e] ← 1
+    } else { ghost x[e] ← 0 }
+  } ;
+  return out
+}

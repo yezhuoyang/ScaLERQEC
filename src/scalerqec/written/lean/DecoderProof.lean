@@ -53,6 +53,22 @@ import DecoderProof.UnionFindLoops
 import DecoderProof.UnionFindGrow
 import DecoderProof.UnionFindPeel
 import DecoderProof.UnionFind
+-- derivations that speak of every set of edges: what each answer is, and that there is one.  A table for all syndromes
+import DecoderProof.Answered
+import DecoderProof.Certain
+import DecoderProof.AllSets
+import DecoderProof.TableText
+import DecoderProof.Table
+-- how likely each answer is, and the most likely one from a table
+import DecoderProof.Chances
+import DecoderProof.LikeliestText
+import DecoderProof.Likeliest
+-- elimination in the order of the weights: the heaviest edge of the correction is as light as possible
+import DecoderProof.Lowest
+import DecoderProof.BitRows
+import DecoderProof.Eliminate
+import DecoderProof.EliminationText
+import DecoderProof.Elimination
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

@@ -300,7 +300,7 @@ def test_a_definition_gets_a_ghost_and_has_no_ghosts_of_its_own_in_the_code():
         ("d <± 3", "numbers in a formula have no sign"),
         ("s = 0", "'s' is an array"),
         ("g.flips[d] = 0", "the formula has to say that d is less than g.edges"),
-        ("(d >> 1) = 0", "cannot be a number in a formula"),
+        ("(d | 1) = 0", "cannot be a number in a formula"),
     ],
 )
 def test_mistakes_in_invariants(formula, message):
@@ -328,6 +328,48 @@ def test_lean_gets_the_formula_node_by_node(formula, lean):
         return
     loop = next(s for s in decoder(body(graph_of_three)).named if isinstance(s, n.Loop))
     assert n.lean_fact(loop.invariants[0]).replace("«", "").replace("»", "") == lean
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        # what an invariant says is known in the ones after it
+        "i ← 0 ; for v < 9 invariant i < g.detectors invariant s[i] = 0 { require v < 9 }",
+        "for v < 9 invariant ∀ i < g.detectors, ∀ j < i, s[j] = 0 { require v < 9 }",
+        # a condition is known in its branch, and a place that has been checked exists until the end of the block
+        "i ← 0 ; if i < g.detectors { for v < 9 invariant s[i] = 0 { require v < 9 } }",
+        "i ← 0 ; require s[i] ; for v < 9 invariant s[i] = 1 { require v < 9 }",
+        # two parts of one array
+        "bits b[g.detectors + g.edges] ; for v < 9 invariant ∀ e < g.edges, b[g.detectors + e] = 0 { require v < 9 }",
+    ],
+)
+def test_what_an_invariant_can_use(steps):
+    loop = next(s for s in _steps(decoder(body(steps)).named) if isinstance(s, n.Loop))
+    assert loop.invariants
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        "i ← 0 ; for v < 9 invariant s[i] = 0 { require v < 9 }",
+        "i ← 0 ; if i < g.detectors { require 1 } ; for v < 9 invariant s[i] = 0 { require v < 9 }",
+        "i ← 0 ; if i < g.detectors { i ← i + 1 ; for v < 9 invariant s[i] = 0 { require v < 9 } }",
+        "i ← 0 ; if i < g.detectors { for v < 9 invariant s[i] = 0 { i ← i + v } }",
+        "i ← 0 ; if s[0] { require s[i] } ; for v < 9 invariant s[i] = 0 { require v < 9 }",
+        "i ← 0 ; require s[i] ; i ← i + 1 ; for v < 9 invariant s[i] = 1 { require v < 9 }",
+    ],
+)
+def test_a_variable_with_another_value_is_no_longer_a_place(steps):
+    with pytest.raises(ValueError, match="i is less than g.detectors"):
+        decoder(body(steps))
+
+
+def _steps(steps):
+    """The statements, also those in branches."""
+    for s in steps:
+        yield s
+        if isinstance(s, n.If):
+            yield from _steps((*s.then, *s.other))
 
 
 def test_texts_with_invariants_are_printed_and_read_again():

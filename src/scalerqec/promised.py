@@ -84,7 +84,9 @@ def try_few(name: str, g: Graph, most: int, run: Run) -> list[tuple[int, int]]:
     return [(d, flips) for d, flips, _ in sets]
 
 
-def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) -> None:
+def try_sets(
+    name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run, any_answer: bool = False
+) -> None:
     """Runs a decoder on some sets of edges.
 
     Args:
@@ -93,14 +95,17 @@ def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) 
         g: The graph.
         sets: What each set flips, and the set (`scalerqec.corrects.Corrects.sets`).
         run: What runs it.
+        any_answer: Whether it only has to return something.
 
     Raises:
-        PromiseBroken: if it returns something else than what one of the sets flips.
+        PromiseBroken: if it returns something else than what one of the sets flips, or nothing.
     """
     if not sets:
         return
     predicted, silent = run(packed((d for d, _, _ in sets), g.detectors))
-    other = silent | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
+    other = silent
+    if not any_answer:
+        other = other | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
     if other.any():
         k = int(np.flatnonzero(other)[0])
         fired, flips, chosen = sets[k]
