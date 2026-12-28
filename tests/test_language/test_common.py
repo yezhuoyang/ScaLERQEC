@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 from dataclasses import asdict, replace
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +14,7 @@ import pytest
 
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
 from scalerqec.language.checked import Checked, brief
+from scalerqec.language.expressions import Number
 from scalerqec.language.hoare import RULES, TABLE
 from scalerqec.language.lean import FROM_OUTSIDE, Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
@@ -43,6 +45,16 @@ def test_promises_are_printed_as_they_are_read(text):
     read = Real(text).promise()
     assert Real(str(read)).promise() == read and read.assumed == text.startswith("assume")
     assert str(read) == text.replace("0.50", "0.5")
+
+
+@pytest.mark.parametrize(
+    "text", ["0.5", "0.05", "0.001", "12.25", "1.0625", "(−0.05)", "0.000000000000000000000001"]
+)
+def test_a_number_with_a_point_has_all_its_digits(text):
+    """Without the format of a fraction, which Python 3.10 and 3.11 do not have: see tests/conftest.py."""
+    assert str(Number(Fraction(text.strip("()").replace("−", "-")))) == text
+    with pytest.raises(TypeError, match="unsupported format string"):
+        f"{Fraction(1, 8):.3f}"
 
 
 @pytest.mark.parametrize(

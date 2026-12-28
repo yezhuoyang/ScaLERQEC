@@ -28,8 +28,9 @@ class Number(Node):
         text = str(abs(self.value))
         if isinstance(self.value, Fraction):
             digits = next(k for k in count(1) if self.value * 10**k % 1 == 0)
+            # before Python 3.12, a fraction cannot be formatted
             whole, rest = divmod(int(abs(self.value) * 10**digits), 10**digits)
-            text = f"{whole}.{rest:0{digits}d}"  # before Python 3.12, a fraction cannot be formatted
+            text = f"{whole}.{rest:0{digits}d}"
         return text if self.value >= 0 else f"(−{text})"
 
 

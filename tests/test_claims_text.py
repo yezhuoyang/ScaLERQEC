@@ -507,6 +507,7 @@ def test_the_places_are_right_on_average(d, goal, start, precise):
         ("p/10", 0.001, lambda p: 3000 * p**3 / (1 + 20 * p) ** 2),
         ("1/1000", 0.05, lambda p: 1e7 * p**5 / (1 + 50 * p) ** 2),  # steep
         ("2*p", 0.02, lambda p: 70 * p**2 / (1 + 10 * p) ** 1.3),  # flat
+        ("2*p", 0.02, lambda p: 74 * p**2 / (1 + 4.5 * p) ** 3),  # parallel a little further on
         ("3/10", 0.05, lambda p: (1 - np.exp(-6 * p)) / 2),  # bent
     ],
 )
@@ -527,7 +528,7 @@ def test_a_thousand_searches(goal, start, rate, asked, monkeypatch):
     monkeypatch.setattr(Test, "experiment", lambda *_: SimpleNamespace(close=lambda: None))
     test = Test("T (p : Real)", lambda p: p, claims=f"P[fail] = {goal} at p = {start} +- 1%")
     goal = eval(f"lambda p: {goal}")
-    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4)
+    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4 if rate(0.4) > goal(0.4) else 0.1)
     off = []
     for _ in range(1000):
         found = test._crossing(test.claims[0], **{"seconds": None, "seed": 0, "workers": 1} | asked)

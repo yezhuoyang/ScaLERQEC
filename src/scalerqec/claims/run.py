@@ -435,14 +435,18 @@ class Test(Shown):
                 f"no {where} with {claim.of} = {wanted} was found near {claim.value}: at {where} = {np.exp(at):.3g} "
                 f"their ratio is {np.exp(now):.3g}"
             )
-        part = 0.6
-        for _ in range(3):  # until the crossing is well inside the two places
+        part, back = 0.6, False
+        for left in (2, 1, 0):  # until the crossing is well inside the two places
             part -= 0.1
-            (below, low), (middle, _), (above, high) = (
+            (below, low), (middle, near), (above, high) = (
                 ratio(x + side, 0.1, check=False) for side in (-SIDE, 0.0, SIDE)
             )
             slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
             if not slope > 3 * unsure + 1e-6:
+                if left and not back and abs(middle) > 3 * near + 1e-6:
+                    # the quick rates led too far, to where both grow alike, but the side of the crossing is known
+                    back, x = True, float(min(x - np.copysign(2 * SIDE, middle), -1e-9))
+                    continue
                 raise ValueError(
                     f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
                 )
