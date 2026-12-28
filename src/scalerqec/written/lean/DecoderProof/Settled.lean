@@ -65,7 +65,7 @@ theorem nat_ite {p : Prop} [Decidable p] {a b : Bool} : (if p then a else b).toN
 theorem flip_xor {b : Bool} : b.toNat ^^^ (b.toNat ^^^ 1) = 1 := by cases b <;> rfl
 theorem flip_mul {b : Bool} {x : Nat} : b.toNat * x ^^^ (b.toNat ^^^ 1) * x = x := by cases b <;> simp
 
-/-- What `explains` says about a state at the end. -/
+/-- What `∃ C, ∂C = s ∧ c = L(C)` says about a state at the end. -/
 def Explained (B : Board) (s : Nat) (σ : State) : Prop := ∃ x, B.graph.syndrome x = s ∧ B.graph.observables x = σ.var 0
 
 /-! ## The tactic -/
@@ -85,9 +85,9 @@ macro "settle " x:num : tactic => `(tactic| first
   | (refine Board.Good.explained (x := (‹State›).bit $x) inferInstance ‹_› ?_ ?_ <;> first | assumption | grind)
   | grind)
 
-/-! ## `explains` for every graph -/
+/-! ## `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }` for every graph -/
 
-/-- **A derivation for the text of a decoder, once for all graphs, proves `explains` for the program that runs.** -/
+/-- **A derivation for the text of a decoder, once for all graphs, proves `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }` for the program that runs.** -/
 theorem explains {M : Plan} {P : Proof} {p : Stmt} (c : Compiles M P.cmd 0 p) (framed : P.framed (some [.var 0]) = true)
     (h : ∀ (B : Board) [B.Good] (s : Nat), s < 2 ^ B.detectors →
       P.needs B false (start s) (Explained B s) ∧ P.pre B false (start s) (Explained B s) (start s))

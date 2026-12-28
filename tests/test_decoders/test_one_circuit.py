@@ -1,5 +1,5 @@
 """What Lean proves about a decoder for one circuit: that it stops in time, that its tables are the graph
-of the circuit, and that it corrects few errors. And programs in DecoderIR in general.
+of the circuit. That it corrects few errors is only checked by running it. And programs in DecoderIR in general.
 """
 
 import numpy as np
@@ -13,7 +13,7 @@ from scalerqec.decoder_lean import CircuitProof
 from scalerqec.promised import PromiseBroken
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface, tried
+from tests.test_decoders.small import about, surface, tried
 
 NEAREST = """decoder Nearest (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·(g.edges + 9)², corrects(1) ≔ {
   out ← 0 ; best ← 0xffffffff ;                 -- the lightest edge that explains all, or two
@@ -46,14 +46,19 @@ def without(monkeypatch, tmp_path):
 
 def test_what_is_stated(without):
     proof = tried(NEAREST)(model()).proof
-    assert [*proof.claims] == [*ALWAYS, "program_in_time", "program_tables", "program_corrects"]
+    assert [*proof.claims] == [*ALWAYS, "program_in_time", "program_tables", "program_tried"]
     assert proof.lean.count("#print axioms") == proof.theorems == len(proof.claims)
     assert proof.status.startswith("✗ NOT PROVED: the proof is written down, but there is no Lean")
     text = proof.text
-    assert "corrects every set of at most 1 of the 23 edges" in text and "Not proved" not in text
+    assert (
+        f"Nearest ⊨ {about('|T| ≤ 1')}, for all 24 such sets of the 23 edges of this circuit"
+        in text
+    )
+    assert "this is no proof about the program" in text and "Not proved" not in text
+    assert proof.most is None
     assert "stops after at most" in text and "every graph and every syndrome" in text
     assert digest(proof.of.code) in text
-    assert "theorem program_corrects : program.corrects edges 1" in proof.lean
+    assert "theorem program_tried : program.corrects edges 1" in proof.lean
 
 
 def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
@@ -82,19 +87,21 @@ def test_bp_osd(library, monkeypatch, tmp_path):
 
 def test_a_broken_promise(without):
     two = tried(NEAREST.replace("corrects(1)", "corrects(2)"))
-    with pytest.raises(PromiseBroken, match=r"promises corrects\(2\), but it .* detectors {D\d"):
+    with pytest.raises(
+        PromiseBroken, match=r"promises ∀ T, \|T\| ≤ 2: .* detectors {D\d.* it returns c = "
+    ):
         _ = two(model()).proof.claims
     silent = tried(NEAREST.replace("return out", "require out = 0 ; return out"))
-    with pytest.raises(PromiseBroken, match="has no answer"):
+    with pytest.raises(PromiseBroken, match="it returns c = ⊥, and"):
         _ = silent(model()).proof.claims
 
 
 def test_what_is_only_computed(without):
     """If the kernel would need too long, the text says what is known instead."""
     proof = CircuitProof(tried(NEAREST)(model()), kernel_steps=100)
-    assert "program_corrects" not in proof.claims
+    assert "program_tried" not in proof.claims
     (note,) = proof.notes
-    assert note.startswith("corrects(1) is computed, not proved") and note in proof.text
+    assert note.startswith(f"{about('|T| ≤ 1')} is tested, not proved") and note in proof.text
 
 
 def test_the_sums_are_those_of_lean():

@@ -39,12 +39,12 @@ from .decoder_language import HeraldedProgram, WrittenDecoder, union_find
 from .decoder_text import MemoryProgram, written
 from .decoder_tree import Trees
 from .language.shown import Text
-from .promises import Promise
+from .promises import Promise, written_out
 from .specified import Compiled, Rule, Specified
 
 _SEARCH = (
-    "how often it has no answer. The correction comes from a program outside, and a wrong one is "
-    "refused. This has never been seen"
+    "how often c = ⊥. The correction comes from a program outside, and the decoder returns nothing if "
+    "its own check refuses it. This has never been seen"
 )
 _MEMORY = (
     "that the tables in the memory are the graph of the circuit, and that they fit: the theorems are "
@@ -64,6 +64,7 @@ class _Known:
         same: The program of the library that the text means.
         proof: How the promises follow.
         opens: What the specification leaves open.
+        logic: What is proved with the rules of Hoare logic on the program.
     """
 
     rules: tuple[tuple[str, str], ...]
@@ -72,17 +73,17 @@ class _Known:
     same: str
     proof: str
     opens: tuple[str, ...]
+    logic: str = f"{specified.LOGIC}. The program checks a proposal from outside, and this is about every c ≠ ⊥ that it returns"
 
 
 _GRAPH = "{G : Graph} {n long : Nat} "
-_BOTH = "obtain ⟨total, best⟩ := "
 _OURS = {
     "Matching": _Known(
         (("Written", "Checker.matching"),),
         _GRAPH + "(h : Checker.ready G n long = true)",
         "Checker.decoder @ G n long",
         "Checker.program",
-        f"{_BOTH}Checker.matching h; exact ⟨total, best.explains, best⟩",
+        "exact Checker.matching h",
         (
             "which one it takes if several corrections have the same weight",
             _SEARCH,
@@ -95,10 +96,9 @@ _OURS = {
         _GRAPH + "{R : List Rule} (h : Checker.readyTwice G n R long = true)",
         "Checker.decoderTwice @ G n R long",
         "Checker.twice",
-        f"{_BOTH}Checker.two_passes h; exact ⟨total, best.explains, best⟩",
+        "exact Checker.two_passes h",
         (
-            "a bound for the weight of the answer. The second pass has other weights, so few errors "
-            "can be decoded wrongly",
+            "a bound for the weight of C₂. The second pass has other weights, so c can differ from L(T) for few errors T",
             "which one it takes in each pass if several corrections have the same weight",
             _SEARCH,
             _MEMORY,
@@ -109,7 +109,7 @@ _OURS = {
         "{G : Graph} {n m long : Nat} (one : 0 < m) (h : Searched.ready (G.scale m) n (m - 1) long = true)",
         "Searched.decoder @ (G.scale m) n (m - 1) long",
         "Searched.program",
-        f"{_BOTH}Searched.lightest one h; exact ⟨total, best.explains, best⟩",
+        "exact Searched.lightest one h",
         (
             "which one it takes if several corrections have the same weight. By default every error "
             "weighs 1, and it should be the most likely one of them",
@@ -124,16 +124,16 @@ _OURS = {
         "DecoderProof.BpOsd.program",
         "exact Tabled.always M.sound h n",
         (
-            "everything about its answers: that they explain the detectors, and how likely they are. "
+            "everything about c: that c = L(C) for a set C of errors with ∂C = s, and how likely C is. "
             "They are those of the decoder \"bposd\" in all shots that were compared",
             "how long it takes. It has a limit of 2^32 turns",
             _MEMORY,
         ),
+        "Nothing is proved about its answers",
     ),
 }  # fmt: skip
 _IN_LEAN = {
     "total": "@.Total n",
-    "explains": "@.Explains G n",
     "lightest": "@.Lightest G n",
     "two_passes": "@.TwoPasses G R n",
 }
@@ -194,6 +194,11 @@ class OurDecoder(Specified):
         return tuple(specified.rule(*r) for r in self._known.rules)
 
     @property
+    def logic(self) -> str:
+        """What is proved with the rules of Hoare logic on the program."""
+        return self._known.logic
+
+    @property
     def opens(self) -> tuple[str, ...]:
         """What the specification leaves open."""
         return self._known.opens
@@ -223,7 +228,7 @@ def program : Stmt := {known.same}
 /-- This is what the text means. `Memory.lean` says how. -/
 theorem same : written.program = some program := by decide +kernel
 
-/-- {self.spec} -/
+/-- {self._first} -/
 theorem promises {known.premises} :
     {promises} := by
   {known.proof}
@@ -296,11 +301,7 @@ def with_heralds(
 
 
 class _Outside(Trees):
-    """Reads ``decoder Name (g : Graph, s : Syndrome) ⊨ explains ≔ outside``."""
-
-    def amount(self) -> int:  # type: ignore[override]
-        """The number in ``within k``."""
-        return self.constant()
+    """Reads ``decoder Name (g : Graph, s : Syndrome) ⊨ { any s } ↦ { … } ≔ outside``."""
 
     def __init__(self, text: str):
         super().__init__(text)
@@ -331,7 +332,7 @@ class OutsideDecoder(Specified):
     def __init__(self, text: str, given: Any):
         """See :func:`outside`."""
         read = _Outside(text)
-        self._text, self.given = text, given
+        self._text, self.given = written_out(text, read, map(str, read.promises)), given
         self.name, self.promises, self.pairs = read.name, read.promises, read.pairs
         self.inputs = f"(g : Graph{'₂' * self.pairs}, s : Syndrome)"
 
@@ -360,8 +361,7 @@ class OutsideDecoder(Specified):
         weights = "the weights are those of PyMatching for the error model that the decoder gets"
         return (
             "everything about the program itself. Only its answers are seen, and nothing is proved",
-            "the correction behind an answer. An answer says only what happens to the observables, and in "
-            "most codes every answer explains every syndrome that can occur",
+            "the set C behind an answer c. One sees only c, and in most codes every c is L(C) for some C with ∂C = s",
             *((weights,) if {p.name for p in self.promises} & {"lightest", "within"} else ()),
         )
 
@@ -376,7 +376,7 @@ def outside(text: str, decoder: Any) -> OutsideDecoder:
     """Give a decoder from outside a specification. Every answer is checked while it runs::
 
         blossom = outside(
-            "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ explains, lightest ≔ outside", "pymatching"
+            "decoder PyMatching (g : Graph₂, s : Syndrome) ⊨ lightest ≔ outside", "pymatching"
         )
         logical_error_rate(circuit, decoder=blossom)
 
@@ -384,8 +384,8 @@ def outside(text: str, decoder: Any) -> OutsideDecoder:
     the answer of this decoder, so the logical error rate is not changed.
 
     Args:
-        text: The specification. It can promise ``explains``, ``lightest``, ``within k dB`` and
-            ``corrects(t)``, and everything after the word ``assume``.
+        text: The specification. It can have the formulas of :mod:`scalerqec.promises`, or their short words
+            ``explains``, ``lightest``, ``within k dB`` and ``corrects(t)``, and everything after the word ``assume``.
         decoder: Everything that :class:`scalerqec.Decoder` takes: a name such as ``"pymatching"``, a
             decoder of sinter or ldpc, or a function that builds one.
 

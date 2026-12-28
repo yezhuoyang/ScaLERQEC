@@ -75,10 +75,13 @@ class Written(Protocol):
         """What can be used. Without a proof this raises `Unproved`, except with ``unproved=True``."""
 
 
+WHERE = "print(…) shows the whole text, .review says it in words, .proof has the proof"
+"""The last line of `brief`."""
+
+
 def brief(x: Written) -> str:
     """What `Shown.brief` is for all of them: the specification, whether it is proved, and where the rest is."""
-    more = "print(…) shows the whole text, .review says it in words, .proof has the proof"
-    return with_comment(f"{x.spec}\n{x.proof.status}", more)
+    return with_comment(f"{x.spec}\n{x.proof.status}", WHERE)
 
 
 class Numbered(Shown, ABC):

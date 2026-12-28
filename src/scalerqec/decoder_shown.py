@@ -4,26 +4,32 @@ What stands between the braces is what Lean uses. ``Proof.pre`` in ``written/lea
 has to hold before each part of the program, and :func:`outline` goes the same way, from the end to the start:
 
 * before a loop its invariant holds, and after it the invariant and that its condition is 0,
-* before ``x ← e`` and ``a[i] ← e`` the same holds as after it, with ``e`` in the place of ``x`` or ``a[i]``. This is
-  written ``I1[x := e]``,
+* before ``x ← e`` and ``a[i] ← e`` the same holds as after it, with ``e`` in the place of ``x`` or ``a[i]``,
 * what writes nothing that is needed later changes nothing (H-frame).
 
-Each formula has a name, I1, I2 and so on. If more is known than what has to hold, the rule H-weaken is named.
+If all formulas are short, they stand there with ``e`` in this place, and sums of numbers are computed. Otherwise each invariant has a
+name, I1, I2 and so on, and this is written ``I1[x := e]``. If more is known than what has to hold, the rule H-weaken is named.
+
+``{ s = ∂T }``, ``{ c = L(T) }`` and the names of the formulas are defined in the lines before it. :func:`certainty` is for the
+promise ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``, and :func:`derivation` for ``∃ C, ∂C = s ∧ c = L(C)``: there ``C`` is the ghost with
+the correction.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 
 from . import decoder_names as n
 from . import decoder_tree as t
+from .corrects import Corrects
 from .decoder_names import Fact
 from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, reads, writes
-from .language.shown import Text, listed, page, pieces, spans
+from .language.shown import Text, listed, pieces
 from .language.source import Place
 from .logicalq._view import Shown as Row
-from .logicalq._view import cells, plain
+from .logicalq._view import plain
 
 
 @dataclass(frozen=True)
@@ -35,23 +41,40 @@ class Claim:
         reads: The names that it speaks of.
         rest: Whether it speaks of what is left of the list of a loop.
         puts: Such as ``x := e``, from the last command to the first.
+        whole: The formula with all of them, or None if it cannot be written like that.
+        own: Whether it is an invariant, which has a name of its own.
     """
 
     name: str
     reads: frozenset[Name] = frozenset()
     rest: bool = False
     puts: tuple[str, ...] = ()
+    whole: t.Value | None = None
+    own: bool = False
 
     def put(self, text: str, more: frozenset[Name] = frozenset()) -> Claim:
         """The same with this put into it."""
-        return replace(self, puts=(*self.puts, text), reads=self.reads | more)
+        return replace(self, puts=(*self.puts, text), reads=self.reads | more, whole=None)
+
+    def turn(self, name: str, value: t.Value, more: frozenset[Name] = frozenset()) -> Claim:
+        """The same with a value in the place of a name."""
+        made = self.put(f"{name} := {value}", more)
+        if self.whole is None:
+            return made
+        try:
+            return replace(made, whole=t.put(self.whole, name, value))
+        except ValueError:
+            return made
 
     def __str__(self) -> str:
-        return self.name + "".join(f"[{p}]" for p in self.puts)
+        whole = f"({self.name})" if self.puts and " " in self.name else self.name
+        return whole + "".join(f"[{p}]" for p in self.puts)
 
 
 LONG = 60
 """What is longer between two braces gets a name."""
+WIDE = 96
+"""If nothing is longer, the invariants themselves stand there, and not their names."""
 
 Claims = tuple[Claim, ...]
 Part = Step | Keep | Branch | Turns
@@ -60,6 +83,10 @@ Part = Step | Keep | Branch | Turns
 def both(claims: Iterable[object]) -> str:
     """All of them, as they stand between two braces."""
     return " ∧ ".join(dict.fromkeys(map(str, claims))) or "1"
+
+
+class _Long(Exception):
+    """The invariants do not fit between the braces."""
 
 
 @dataclass
@@ -119,42 +146,74 @@ class Outline:
         program: The text.
         names: The formulas that have a name.
         rows: The lines.
+        whole: Whether the invariants stand between the braces, and not their names.
     """
 
     program: t.Program
+    whole: bool = False
     names: dict[str, str] = field(default_factory=dict)
     rows: list[Row] = field(default_factory=list)
     _claims: dict[Fact, Claim] = field(default_factory=dict)
+    _ends: dict[int, tuple[str, t.Value]] = field(
+        default_factory=dict
+    )  # what the variable of a loop is after it
+    _around: dict[Place, frozenset[int]] = field(
+        default_factory=dict
+    )  # and those that count in a loop and around it
 
     # -------- formulas
 
-    def name(self, steps: t.Steps, p: Proof, own: Place) -> None:
-        """Names for the invariants, in the order of the text."""
+    def name(
+        self, steps: t.Steps, p: Proof, own: Place, around: frozenset[int] = frozenset()
+    ) -> None:
+        """Names for the invariants, in the order of the text. ``around`` are the variables of the loops around it."""
         for u in _units(steps, p, own, ""):
             s, part = (
                 u.steps[0],
                 next((q for q in u.parts[0] if isinstance(q, (Turns, Branch))), None),
             )
             if isinstance(part, Branch) and isinstance(s, t.Choice):
-                self.name(s.then, part.then, s.place)
-                self.name(s.other, part.other, s.place)
+                self.name(s.then, part.then, s.place, around)
+                self.name(s.other, part.other, s.place, around)
+            for x, found in zip(u.steps, u.parts):
+                if isinstance(x, t.Assign) and isinstance(
+                    x.to, t.Name
+                ):  # `out = 0` is known after `out ← 0`
+                    for q in (q for part in found if isinstance(part, Step) for q in part.of):
+                        if isinstance(q, n.Set) and isinstance(q.value, n.Num):
+                            left, right = Fact("var", (q.variable,)), Fact("num", (q.value.value,))
+                            self.know(Fact("eq", (left, right)), f"{x.to} = {x.value}")
             if not isinstance(part, Turns) or not isinstance(s, (t.Repeat, t.Count)):
                 continue
             for text, fact in zip(s.invariants, part.own, strict=False):
                 if _same(fact) not in self._claims:
-                    name = f"I{len(self.names) + 1}"
+                    name = f"I{sum(k.startswith('I') for k in self.names) + 1}"
                     self.names[name] = str(text)
-                    self._claims[_same(fact)] = Claim(name, reads(fact), _rest(fact))
-            self.name(s.body, part.body, s.place)
+                    claim = Claim(name, reads(fact), _rest(fact), whole=text, own=True)
+                    self._claims[_same(fact)] = claim
+            c, its = part.loop.condition if isinstance(part.loop, n.Loop) else None, around
+            if isinstance(s, t.Count) and isinstance(c, n.Op) and isinstance(c.left, n.Var):
+                its |= {c.left.number}
+                assert isinstance(s.over, t.Below)
+                self._ends[c.left.number] = s.over.name, s.over.end
+            self._around[s.place] = its
+            self.name(s.body, part.body, s.place, its)
+
+    def know(self, fact: Fact, text: str) -> Claim:
+        """What can be known at some line. This is its name."""
+        return self._claims.setdefault(_same(fact), Claim(text, reads(fact)))
 
     def _known(self, condition: n.Exp, text: str) -> Claim:
         """A condition that is known. In a formula it has its own text as a name."""
-        fact = Fact("given", (condition,))
-        return self._claims.setdefault(_same(fact), Claim(text, reads(fact)))
+        return self.know(Fact("given", (condition,)), text)
 
-    def _of(self, facts: Iterable[Fact]) -> Claims:
-        """The claims for these facts. That ``i`` is not above ``n`` in ``for i < n`` belongs to H-for."""
+    def _of(self, facts: Iterable[Fact], at: Place) -> Claims:
+        """The claims for these facts in the loop ``at`` a place. That ``i`` is not above ``n`` in ``for i < n`` belongs
+        to H-for, and that it is ``n`` after the loop is put into the claims.
+        """
         found = [self._claims[f] for f in map(_same, facts) if f in self._claims]
+        for v in self._ends.keys() - self._around[at]:
+            found = [c.turn(*self._ends[v]) if ("var", v) in c.reads else c for c in found]
         order = [*self.names]
         return tuple(
             sorted(found, key=lambda c: order.index(c.name) if c.name in order else len(order))
@@ -170,7 +229,7 @@ class Outline:
     def _at(self, u: Unit, when: str) -> Claims:
         """The invariant of a loop at its ``start``, before a turn (``first``), after it (``next``) and at the ``end``."""
         s, turns = self._loop(u)
-        found = self._of(turns.invariant)
+        found = self._of(turns.invariant, s.place)
         if isinstance(s, t.Repeat):
             c = turns.loop.condition if isinstance(turns.loop, n.Loop) else n.Num(0)
             more = {
@@ -190,12 +249,14 @@ class Outline:
         own = turns.loop.condition.left
         assert isinstance(own, n.Var)
         its = ("var", own.number)
-        puts = {
-            "start": f"{name} := {over.first}",
-            "next": f"{name} := {name} + 1",
-            "end": f"{name} := {over.end}",
+        ends = {
+            "start": over.first,
+            "next": t.Binary("+", t.Name(name), t.Number(1)),
+            "end": over.end,
         }
-        found = tuple(c.put(puts[when]) if its in c.reads and when in puts else c for c in found)
+        found = tuple(
+            c.turn(name, ends[when]) if its in c.reads and when in ends else c for c in found
+        )
         return (
             (*found, self._known(turns.loop.condition, f"{name} < {over.end}"))
             if when == "first"
@@ -229,10 +290,13 @@ class Outline:
                 when = _side(s.condition, 4)
                 after = tuple(replace(c, name=f"({when} → {c})", puts=()) for c in after)
                 continue
-            changed = writes(tuple(changing))
+            changed, more = writes(tuple(changing)), _read(changing)
             text = f"{s.to} := {s.value}" if isinstance(s, t.Assign) else f"line {u.number}"
-            more = _read(changing)
-            after = tuple(c.put(text, more) if c.reads & changed else c for c in after)
+            if isinstance(s, t.Assign) and isinstance(s.to, t.Name) and not _calls(s):
+                name, value = s.to.text, s.value
+                after = tuple(c.turn(name, value, more) if c.reads & changed else c for c in after)  # type: ignore[arg-type]
+            else:
+                after = tuple(c.put(text, more) if c.reads & changed else c for c in after)
         return after
 
     def _start(self, steps: t.Steps, p: Proof, own: Place, after: Claims) -> Claims:
@@ -322,7 +386,19 @@ class Outline:
         yield from inside
 
     def _said(self, claims: Claims) -> str:
-        """What stands between two braces. If it is long, it gets a name."""
+        """What stands between two braces. If it is long, it gets a name.
+
+        Raises:
+            _Long: if the invariants should stand there, and do not fit.
+        """
+        if self.whole:
+            claims = tuple(sorted(claims, key=lambda c: c.own))
+            if any(c.whole is None and (c.own or c.puts) for c in claims):
+                raise _Long
+            each = [c.whole or t.Name(c.name) for c in claims]
+            if len(text := " ∧ ".join(dict.fromkeys(t.texts(each))) or "1") > WIDE:
+                raise _Long
+            return text
         text = both(claims)
         if len(text) <= LONG:
             return text
@@ -354,12 +430,17 @@ def _read(p: Iterable[n.Stmt]) -> frozenset[Name]:
     return out
 
 
+def _calls(s: t.Assign) -> bool:
+    """Whether the value comes from a definition."""
+    return isinstance(s.value, t.Call)
+
+
 def _rules(s: t.Step, found: Sequence[Part]) -> list[str]:
     """The rules for a command without loops."""
     steps = [q for part in found if isinstance(part, Step) for q in part.of]
     if not steps:
         return ["H-frame"]
-    if isinstance(s, t.Assign) and not isinstance(s.value, t.Call):
+    if isinstance(s, t.Assign) and not _calls(s):
         return ["H-assign" if isinstance(s.to, t.Name) else "H-store"]
     return [{t.Require: "H-require", t.Choice: "H-if"}.get(type(s), "H-seq")]
 
@@ -399,56 +480,117 @@ def _same(f: Fact, names: tuple[int, ...] = ()) -> Fact:
 # ---------------------------------------------------------------- the whole
 
 
+_COMMAND = re.compile(r"by [A-Z]-")
+_ASSERTION = re.compile(r"↦|^\s*([\d.]+(else\.\d+)? +)?\{")
+
+
+def colored(text: str) -> Iterator[tuple[str, str]]:
+    """The parts of a proof with their colors, see `pieces`. Words of a sentence have none."""
+    for line in text.splitlines(keepends=True):
+        command = _COMMAND.search(line) is not None
+        yield from pieces(line, prose=not (command or _ASSERTION.search(line)), program=command)
+
+
 class Derivation(Text):
-    """A derivation: a text, and in a notebook a table with the same lines."""
+    """A derivation, with colors for the commands and the rules."""
 
-    names: dict[str, str]
-    rows: tuple[Row, ...]
-    end: str
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return colored(text)
 
-    def _repr_html_(self) -> str:
-        return page(self.inside())
 
-    def inside(self) -> str:
-        """The page without its colors."""
+def _lines(names: dict[str, str]) -> Iterator[tuple[str, str]]:
+    """Each name with its formula. If this has several lines, the name stands before the first one."""
+    for name, formula in names.items():
+        for k, line in enumerate(formula.split("\n")):
+            yield "" if k else name, line
 
-        def color(text: str) -> str:
-            return spans(pieces(text))
 
-        left = '<td style="text-align:left">'
-        names = "".join(
-            f"<tr>{left}{k}</td>{left}{color(v)}</td></tr>" for k, v in self.names.items()
-        )
-        return f"<table>{names}</table><br>{cells(self.rows, color)}<pre>{color(self.end)}</pre>"
+def _derivation(
+    outline: Outline,
+    p: Proof,
+    given: Sequence[tuple[str, str, Fact | None]],
+    goal: str,
+    signs: dict[str, str],
+    always: Sequence[str] = (),
+    notes: tuple[str, ...] = (),
+) -> Derivation:
+    """The lines of a derivation from what is ``given`` and what holds ``always`` to the ``goal``, with what its ``signs`` mean.
+    Each formula that is given has a text, perhaps what this means, and the formula that the proof has for it.
+    """
+    program = outline.program
+    outline.names = {k: says for k, says, _ in given if says}
+    start = tuple(Claim(k) if of is None else outline.know(of, k) for k, _, of in given)
+    outline.name(program.body, p, program.place)
+    try:
+        rows = [*outline.block(program.body, p, program.place, "", 0, start, None)]
+    except _Long:
+        return _derivation(Outline(program), p, given, goal, signs, always, notes)
+    outer = [r.number for r in rows if not r.depth]
+    lines = f"line {outer[0]}" if len(outer) == 1 else f"lines {outer[0]} to {outer[-1]}"
+    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by H-seq, {lines}, and H-weaken"
+    own = {c.name for c in outline._claims.values() if c.own and outline.whole}
+    names = {**{k: v for k, v in outline.names.items() if k not in own}, **signs}
+    wide = max(map(len, names))
+    text = [f"  {k:<{wide}}  {v}" for k, v in _lines(names)]
+    shown = [f"  {line}" for line in plain(tuple(rows)).split("\n")]
+    return Derivation("\n".join([*text, "", *shown, *(f"  {line}" for line in (end, *notes))]))
 
 
 def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:
-    """The derivation of ``explains`` as people read it.
+    """The derivation of ``∃ C, ∂C = s ∧ c = L(C)`` as people read it.
 
     Args:
         program: The text.
         p: The derivation.
         correction: The name of the ghost with the edges of the correction.
     """
-    outline = Outline(program)
     g, s, x = program.graph, program.syndrome, correction
-    start = (Claim(f"{x} = 0"), Claim(f"{s} = old({s})"))
-    outline.name(program.body, p, program.place)
-    rows = [*outline.block(program.body, p, program.place, "", 0, start, None)]
-    answer = _side(program.answer, 5)
-    goal = (
-        f"{answer} = ⊕ e < {g}.edges, {x}[e]·{g}.flips[e] ∧ "
-        f"∀ v < {g}.detectors, (⊕ e ∈ {g}.near[v], {x}[e]) = old({s}[v])"
+    signs = {
+        f"∂{x}": f"(∂{x})[v] = ⊕ e ∈ {g}.near[v], {x}[e]",
+        f"L({x})": f"⊕ e < {g}.edges, {x}[e]·{g}.flips[e]",
+        "c": str(program.answer),
+    }
+    start = [(f"{x} = 0", "", None), (f"{s} = old({s})", "", None)]
+    return _derivation(
+        Outline(program, whole=True), p, start, f"∂{x} = old({s}) ∧ c = L({x})", signs
     )
-    outer = [r.number for r in rows if not r.depth]
-    end = f"∴  {{ {both(start)} }} {program.name} {{ explains }}   by H-seq, lines {outer[0]} to {outer[-1]}, and H-weaken"
-    names = {**outline.names, "explains": goal}
-    wide = max(map(len, names))
-    text = [f"  {k:<{wide}}  {v}" for k, v in names.items()]
-    lines = [f"  {line}" for line in plain(tuple(rows)).split("\n")]
-    made = Derivation("\n".join([*text, "", *lines, f"  {end}"]))
-    made.names, made.rows, made.end = names, tuple(rows), end
-    return made
 
 
-__all__ = ["Claim", "Derivation", "Outline", "derivation"]
+def certainty(
+    program: t.Program, p: Proof, which: Corrects, noise: tuple[str, Fact], where: str = ""
+) -> Derivation:
+    """The derivation of ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` as people read it.
+
+    Args:
+        program: The text.
+        p: The derivation.
+        which: The promise.
+        noise: What the errors ``T`` do to the syndrome, as text and as a formula.
+        where: The definition of the name for what the promise says about the graph, if it stands in the specification.
+    """
+    g, T = program.graph, which.promise.errors
+    always = [which.few] * bool(which.few) + ([which.name] if where else [*map(str, which.about)])
+    signs = {
+        f"|{T}|": f"Σ e < {g}.edges, {T}[e]",
+        f"weight({T})": f"Σ e < {g}.edges, {T}[e]·{g}.weight[e]",
+        f"L({T})": f"⊕ e < {g}.edges, {T}[e]·{g}.flips[e]",
+        "c": str(program.answer),
+    }
+    signs = {k: v for k, v in signs.items() if k[0] in "Lc" or k in which.few}
+    notes = [
+        f"{listed(always)} hold at every line: they say nothing about a variable of the program."
+    ]
+    if len(always) == 1:
+        notes = [
+            f"{always[0]} holds at every line: it says nothing about a variable of the program."
+        ]
+    if any(isinstance(q, Turns) for q in p):
+        notes.append(
+            "Each loop has one more invariant: enough turns are left for the rest of the program. So c ≠ ⊥."
+        )
+    start = [(f"{program.syndrome} = ∂{T}", *noise)]
+    goal = f"c = L({T})"
+    return _derivation(Outline(program, whole=True), p, start, goal, signs, always, tuple(notes))
+
+
+__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation"]

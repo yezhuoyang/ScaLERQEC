@@ -76,6 +76,10 @@ inductive Value where
   | size (a : Value)
   /-- `weight(T)` -/
   | weight (a : Value)
+  /-- `∅` -/
+  | nothing
+  /-- `{a, b}` is `.with a (.with b .nothing)` -/
+  | with (a rest : Value)
 deriving DecidableEq, Repr
 
 /-- Statements, one after the other. -/
@@ -104,7 +108,7 @@ structure Part where
   body : Steps
   answer : Value
 
-/-- A promise, such as `total` or `assume corrects(2)`.  For `corrects T | …` it has the name `T` and the condition. -/
+/-- A promise, such as `total` or `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`.  This one has the name `corrects`, the name `T` and the condition. -/
 structure Promise where
   assumed : Bool
   name : String
@@ -159,6 +163,8 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
   | .among sign x t a => range sign s!"{x} ∈ {t.text}" (a.text (inside sign))
   | .size a => s!"|{a.text}|"
   | .weight a => s!"weight({a.text})"
+  | .nothing => "∅"
+  | .with a rest => "{" ++ a.text ++ (if rest = .nothing then "}" else ", " ++ String.ofList (rest.text.toList.drop 1))
 where
   inside (sign : String) : Nat := if sign = "∀" ∨ sign = "∃" then 0 else 6
   range (sign over a : String) : String :=
@@ -205,21 +211,33 @@ where of (ghost : Bool) : String := if ghost then "ghost " else ""
 
 def whole (body : Steps) (answer : Value) : String := block (body.texts ++ [s!"return {answer.text}"])
 
-def Promise.text (p : Promise) : String :=
+/-- A promise, where `s` is the name of the syndrome. -/
+def Promise.text (s : String) (p : Promise) : String :=
   (if p.assumed then "assume " else "") ++ match p.name, p.number, p.set with
     | "steps", some n, _ => s!"steps ≤ {n.text}"
-    | "within", some n, _ => s!"within {n.text}"
-    | "corrects", some n, none => s!"corrects({n.text})"
-    | "corrects", some n, some t => s!"corrects {t} | {n.text}"
-    | s, _, _ => s
+    | "corrects", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c = L({t}) }"
+    | "explains", _, _ => some' "}"
+    | "lightest", _, _ => some' s!"{least} }"
+    | "within", some n, _ => some' s!"{least} + {n.text} }"
+    | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++
+        s!"∀ T, ∂T = {s} → weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) }"
+    | name, _, _ => name
+where
+  some' (rest : String) : String := s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C, ∂C = {s} ∧ c = L(C) {rest}"
+  least : String := s!"∧ ∀ T, ∂T = {s} → weight(C) ≤ weight(T)"
+
+/-- The first line of a decoder with its promises.  Each has a line of its own if they do not fit. -/
+def specified (head : String) (promises : List String) : String :=
+  let line := ", ".intercalate promises
+  if promises.isEmpty then head else if (head ++ line).length < 95 then s!"{head} ⊨ {line}"
+  else s!"{head}\n    ⊨ " ++ ",\n      ".intercalate promises
 
 def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.parameters}) ≔ {whole p.body p.answer}"
 
 /-- The whole text. -/
 def Decoder.text (d : Decoder) : String :=
   let head := s!"decoder {d.name} ({d.graph} : Graph{if d.pairs then "₂" else ""}, {d.detected} : Syndrome)"
-  let promises := ", ".intercalate (d.promises.map (·.text))
-  let spec := if promises.isEmpty then head else if (head ++ promises).length < 95 then s!"{head} ⊨ {promises}" else s!"{head}\n    ⊨ {promises}"
+  let spec := specified head (d.promises.map (·.text d.detected))
   "\n\n".intercalate (d.parts.map (·.text) ++ [s!"{spec} ≔ {whole d.body d.answer}"])
 
 /-! ## What it means -/
@@ -332,7 +350,7 @@ def property (what : String) : Option Size := match what with
   | "edges" => some .edges | "detectors" => some .detectors | "observables" => some .observables
   | _ => none
 
-/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof and for `corrects`. -/
+/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof and for the promises. -/
 def Value.got (names : Names) : Value → M Got
   | .number n => return { exp := .num n, truth := n < 2, size := some (.num n) }
   | .name x => do
@@ -363,13 +381,13 @@ def Value.got (names : Names) : Value → M Got
   | .binary sign a b => do
     let a ← a.got names
     joined sign a (← b.got names)
-  | .old _ | .big .. | .among .. | .size _ | .weight _ => failure
+  | .old _ | .big .. | .among .. | .size _ | .weight _ | .nothing | .with .. => failure
 
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
-  | .number _ | .name _ | .field .. => 0
+  | .number _ | .name _ | .field .. | .nothing => 0
   | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
-  | .binary _ a b => a.binds + b.binds
+  | .binary _ a b | .with a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
 
@@ -503,7 +521,11 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
   let answer ← p.answer.got all
   return (first ++ body, answer)
 
-/-! ## The condition after `corrects T |` -/
+/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` -/
+
+/-- The same numbers are in both lists.  A condition compares lists as sets. -/
+def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
+@[inherit_doc] infix:50 " ≐ " => Alike
 
 section
 variable (B : Board) (g t : String) (x : Choice)
@@ -513,13 +535,25 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .number n => some n
   | .name i => names.lookup i
   | .field g' what => if g' = g then (property what).map (·.val B) else none
-  | .entry g' what i => if g' = g ∧ what = "weight" then (i.number? names).map B.weight else none
+  | .entry g' what i =>
+    if g' = g ∧ what = "weight" then (i.number? names).map B.weight
+    else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
   | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)
   | .binary "+" a b => return (← a.number? names) + (← b.number? names)
   | .binary "·" a b => return (← a.number? names) * (← b.number? names)
+  | .binary "=" a b => return if (← a.number? names) = (← b.number? names) then 1 else 0
+  | _ => none
+
+/-- A list of the graph, or the numbers between braces. -/
+def Value.list? (names : List (String × Nat)) : Value → Option (List Nat)
+  | .entry g' what i =>
+    if g' = g ∧ what = "ends" then (i.number? B g t x names).map B.ends
+    else if g' = g ∧ what = "near" then (i.number? B g t x names).map B.near else none
+  | .nothing => some []
+  | .with a rest => return (← a.number? B g t x names) :: (← rest.list? names)
   | _ => none
 
 /-- What a condition says.  A part to which this gives no meaning is no condition, so that the promise says more then, and not less. -/
@@ -528,15 +562,18 @@ def Value.holds (names : List (String × Nat)) : Value → Prop
   | .binary "<" a (.field g' "distance") => if g' = g then ∀ n, a.number? B g t x names = some n → B.graph.BelowDistance n else True
   | .binary "<" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m < n
   | .binary "≤" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m ≤ n
-  | .binary "=" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m = n
+  | .binary "=" a b => (∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m = n) ∧
+      ∀ l l', a.list? B g t x names = some l → b.list? B g t x names = some l' → l ≐ l'
+  | .binary "≠" a b => (∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m ≠ n) ∧
+      ∀ l l', a.list? B g t x names = some l → b.list? B g t x names = some l' → ¬ l ≐ l'
   | .big "∀" i first last a => ∀ m n, first.number? B g t x names = some m → last.number? B g t x names = some n →
       ∀ k, m ≤ k → k < n → a.holds ((i, k) :: names)
   | _ => True
 
 end
 
-/-- The sets of edges that a decoder corrects if it keeps its promise number `k`, counted from 0, which is `corrects T | …`.  For any other
-promise these are all sets. -/
+/-- The sets `T` of edges for which a decoder returns `L(T)` if it keeps its promise number `k`, counted from 0: those with its condition.  For
+any other promise these are all sets. -/
 def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop := match d.promises[k]? with
   | some ⟨false, "corrects", some c, some t⟩ => c.holds B d.graph t x []
   | _ => True

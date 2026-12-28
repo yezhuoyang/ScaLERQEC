@@ -2,9 +2,10 @@
 -- that fired until each one can explain them, and a forest in it gives the correction. Every edge of
 -- the graph has one or two ends.
 decoder UnionFind (g : Graph₂, s : Syndrome)
-    ⊨ total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²,
-      corrects T | 2·weight(T) < g.distance ∧ g.edges + g.detectors < 65526
-                   ∧ ∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹ ≔ {
+    ⊨ total, steps ≤ 300·(g.edges + g.detectors + 10)²,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) },
+      ∀ T, 2·weight(T) < g.distance ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges + g.detectors < 65526 ∧ ∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹ ≔ {
   array one[g.edges] ; array two[g.edges] ;     -- the ends of an edge; the last node is the boundary
   array cluster[g.detectors + 1] ;              -- the number of the cluster in which a node is
   array odd[g.detectors + 1] ;                  -- 1 if an odd number of detectors in it fired
