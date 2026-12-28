@@ -132,7 +132,8 @@ theorem memory_length : (memory M B turns s).length = M.keys.length + (rest M B)
 
 private theorem index {k : Key} (h : k ∈ M.keys) : M.keys[M.cell k]? = some k := by
   have := List.idxOf_lt_length_iff.2 h
-  rw [Plan.cell, List.getElem?_eq_getElem this, List.getElem_idxOf]
+  rw [Plan.cell, List.getElem?_eq_getElem this]
+  exact congrArg some (eq_of_beq (List.findIdx_getElem (p := (· == k)) (w := this)))
 
 /-- The cell of a key, and where its part begins. -/
 private theorem at_cell {k : Key} (h : k ∈ M.keys) : ∃ st, (lay M B M.keys.length M.keys)[M.cell k]? = some (st, content M B st k) ∧

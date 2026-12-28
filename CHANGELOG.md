@@ -16,14 +16,20 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
 - **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
-- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
-- Decoders of your own are texts, too. What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as
+- `union_find()` returns what the errors flip, for every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders_reference.md#errors-below-half-of-the-distance)
+- **Decoders of your own are Python functions** with `@decoder`, or texts. A function is read, not called, and gives the same decoder as its text: `print` shows the text that Lean checks, `.python` the function.
+  Nothing in it stands in quotes, and an error names the line in your file. [docs/decoders.md](docs/decoders.md)
+- What is derived in Hoare logic on the program is proved, and the rest is checked by running it. The specification is a formula, such as
   `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`: if at most one error `T` has happened, the program returns what it flips. The examples are [a majority vote for repetition codes of every length](docs/decoders.md),
   with its derivation, and a table for the five-qubit code. In `g : Graph₂` an edge has at most two detectors. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
 - A decoder from outside can have promises that are checked in every shot.
 - **Noise models with promises**, such as `p ≤ 1/5, each ≤ 5·p`: what happens at each gate, reset, measurement or idle qubit, as a text or in Python. [docs/noise.md](docs/noise.md)
 - Errors that report themselves: `erase(p)`, detectors with the tag `herald`, `postselect="herald"`, and `decoders.with_heralds`.
   [Errors that report themselves](docs/noise.md#errors-that-report-themselves)
+- **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
+  is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
+  It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
+  [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
 - **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. Each one is CONFIRMED, REFUTED or OPEN, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say
@@ -56,6 +62,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - The circuits of arXiv:2403.18901 and arXiv:2406.18655 have the noise of the articles in every round now. 65 values are counted again, and both papers are reproduced as before.
 - Texts with `IF` and `WHILE`: `CX 1 a` would change the bit `a`, and has no meaning. After a decision, 1.4.0 to 1.4.2 ran it as `CX a 1`. It is refused now, and so are `CY`, `XCZ` and `YCZ` with a bit as the target.
   Programs that have a meaning always had the right results.
+- A `Table` in a program with decisions no longer raises `program changes …` when the program uses it before its first question.
 - An error with probability 0 in the error model no longer stops the correlated decoders.
 - Pictures of `diagnose` call a qubit "X check" or "Z check" by what it measures, also with CZ gates. A data qubit whose errors are reported is no longer shown as a check. If the qubits have no coordinates, no qubit
   hides another one.

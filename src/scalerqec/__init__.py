@@ -91,7 +91,7 @@ if TYPE_CHECKING:
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
     from .certified import CertifiedCorrelated, CertifiedMatching
-    from .claims import Test, test
+    from .claims import Test, Theorem, test, theorem
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .comparison import Comparison, compare
     from .curves import Curves, sweep
@@ -169,7 +169,7 @@ _HOME = {
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
         "certified": "CertifiedCorrelated CertifiedMatching",
-        "claims": "Test test",
+        "claims": "Test Theorem test theorem",
         "comparison": "Comparison compare",
         "curves": "Curves sweep",
         "decoding": "Decoder",
@@ -280,6 +280,7 @@ __all__ = [
     "Symbolic",
     "SymbolicLERcalc",
     "Test",
+    "Theorem",
     "Threshold",
     "Verdict",
     "auto",
@@ -314,6 +315,7 @@ __all__ = [
     "schemes",
     "sweep",
     "test",
+    "theorem",
     "threshold",
     "util",
 ]

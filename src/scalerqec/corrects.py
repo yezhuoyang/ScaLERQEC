@@ -3,14 +3,14 @@
 ``T`` is any set of edges: the errors that have happened. If it satisfies the condition ``φ``, the decoder returns
 what ``T`` flips. The condition has parts with ``∧`` between them:
 
-============================================  =========================================================
-``k·weight(T) < g.distance``                  what the edges in ``T`` weigh, against the `distance`
-``|T| ≤ n``, ``2·|T| < g.edges``              how many they are
-``g.edges + g.detectors < n``                 about the graph, with ``<``, ``≤``, ``=``, ``+`` and ``·``
-``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``        about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
-``∀ d < g.detectors, g.near[d] = {d, d + 1}`` which edges are at a detector. Lists are compared as sets, with ``=``
-                                              and ``≠``, and ``∅`` is the empty one
-============================================  =========================================================
+=============================================  =========================================================
+``k·weight(T) < g.distance``                   what the edges in ``T`` weigh, against the `distance`
+``|T| ≤ n``, ``2·|T| < g.edges``               how many they are
+``g.edges + g.detectors < n``                  about the graph, with ``<``, ``≤``, ``=``, ``+`` and ``·``
+``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``         about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
+``∀ d < g.detectors, g.near[d] = {d, d + 1}``  which edges are at a detector. Lists are compared as sets, with ``=``
+                                               and ``≠``, and ``∅`` is the empty one
+=============================================  =========================================================
 
 The weights are the whole numbers ``g.weight``, which the decoder gets, and not the exact logarithms: see
 :func:`scalerqec.decoder_names.weight_of`. So the distance is one of weights, too, and no number of errors.
@@ -131,11 +131,16 @@ def _searched(g: Graph) -> float:
 
 
 def far(promises: Sequence[Corrects], g: Graph) -> str:
-    """One line about the `distance` of a graph, if a promise is about it. Otherwise nothing."""
+    """One line about the `distance` of a graph, if a promise is about it. Otherwise nothing. If nobody can find the
+    distance here, the line says why.
+    """
     times = max((which.times for which in promises), default=0)
     if not times:
         return ""
-    weight = distance(g)
+    try:
+        weight = distance(g)
+    except ValueError as error:
+        return f"g.distance is not known here: {error}"
     if weight == math.inf:
         return "no set of edges flips an observable and no detector, so every number is below g.distance"
     heavy = max(w for _, _, w in g.edges)

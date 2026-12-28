@@ -1,5 +1,5 @@
-"""The decoders that docs/decoders.md writes: a majority vote for repetition codes and a table for codes that correct one
-error, both with a proof of what they correct, and a greedy one for every graph.
+"""The decoders that docs/decoders.md and its reference write: a majority vote for repetition codes and a table for
+codes that correct one error, both with a proof of what they correct, and a greedy one for every graph.
 """
 
 import importlib.util
@@ -30,7 +30,7 @@ _SPEC = importlib.util.spec_from_file_location(
 _SPEC.loader.exec_module(records := importlib.util.module_from_spec(_SPEC))
 MAJORITY, LOOKUP, GREEDY = records.documented()
 THREE, FIVE = records.circuits()
-PAGE = records.PAGE.read_text(encoding="utf-8")
+PAGES = records.pages()
 
 
 def repetition(n: int, p: float = 0.1) -> stim.Circuit:
@@ -71,7 +71,7 @@ def anticommute(letters: str, others: str) -> int:
 
 def test_the_table_of_the_five_qubit_code():
     """The 16 rows of the page: each error is the only one with this syndrome, and the answer is what it flips."""
-    rows = re.findall(r"^\| \*\*(\d\d)··\*\* \| (.*) \|$", PAGE, re.MULTILINE)
+    rows = re.findall(r"^\| \*\*(\d\d)··\*\* \| (.*) \|$", PAGES, re.MULTILINE)
     table = {
         first + last: cell.split(" → ")
         for first, cells in rows
@@ -98,7 +98,7 @@ def test_the_five_qubit_code():
         if best.setdefault(syndrome, flips) != flips:
             wrong += (p / 3) ** (5 - e.count("I")) * (1 - p) ** e.count("I")
     found = logical_error_rate(FIVE, decoder=LOOKUP).ler
-    assert found == pytest.approx(wrong, rel=1e-9) and f"# {found:.4f}\n" in PAGE
+    assert found == pytest.approx(wrong, rel=1e-9) and f"# {found:.4f}\n" in PAGES
 
 
 def test_the_greedy_decoder_always_has_an_answer_for_distance_3_but_not_for_5():
@@ -114,7 +114,7 @@ def test_the_greedy_decoder_always_has_an_answer_for_distance_3_but_not_for_5():
 
 def test_the_page_shows_the_derivation():
     lines = textwrap.dedent(str.__str__(MAJORITY.derived)).split("\n")
-    assert "```text\n" + "\n".join(line.rstrip() for line in lines) + "\n```" in PAGE
+    assert "```text\n" + "\n".join(line.rstrip() for line in lines) + "\n```" in PAGES
     assert str.__str__(MAJORITY.derived) in MAJORITY.proof.text
 
 
@@ -185,7 +185,7 @@ def test_a_wrong_line_breaks_the_promise():
     with pytest.raises(PromiseBroken) as broken:
         logical_error_rate(THREE, decoder=wrong)
     said = f"PromiseBroken: {broken.value}"
-    assert said in PAGE.replace("edges with the\ndetectors", "edges with the detectors")
+    assert said in PAGES.replace("edges with the\ndetectors", "edges with the detectors")
 
 
 @pytest.mark.parametrize(

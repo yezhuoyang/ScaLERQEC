@@ -220,7 +220,7 @@ class _About:
         """When a shot fails."""
         n = self.of.model.num_observables
         what = "the observable" if n == 1 else f"any of the {n} observables"
-        return [f"a wrong value of {what} after the correction", BY_HAND]
+        return [f"L ≠ c: {what} L at the end is not what the decoder answers, c", BY_HAND]
 
     def accept(self) -> list[str]:
         """Which shots count, with and without noise."""
@@ -304,13 +304,13 @@ class _Specified(_About):
         ] or ["none: the qubits are not encoded"]
 
     def failure(self) -> list[str]:
-        """Which lines of the specification can be wrong."""
+        """Which lines of the specification the event is about."""
         some = self.trial.observables
         lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
         if self.trial.named:
             lines = f"about {listed(sorted(self.trial.named))}"
         return [
-            f"a line of the specification {lines} that is not true at the end, after the correction",
+            f"L ≠ c: a line of the specification {lines} does not hold at the end, after the correction with the answer c",
             "This is what the program is for: the detectors and the observables are the lines of its specification",
         ]
 
@@ -366,7 +366,7 @@ class _Program(_About):
         ends = f"A loop gives up after {most} turns: then the shot {ENDS[then]}"
         ends = "Every WHILE says itself when it gives up" if most == UNLIMITED else ends
         return [
-            "what the program calls so, or an observable that is wrong at the end",
+            "the program itself says so, or L ≠ c: an observable L at the end is not what the decoder answers, c",
             ends,
             BY_HAND,
         ]

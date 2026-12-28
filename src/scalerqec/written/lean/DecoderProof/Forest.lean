@@ -153,7 +153,7 @@ theorem sees_leaf {F y : Choice} {e v : Nat} (he : e < N.m) (sub : ∀ i < N.m, 
       simp [q, this]
   · have q := this i hi
     cases r : y i with
-    | false => simp
+    | false => simp [r]
     | true =>
       simp only [drop, sub i hi r, p, decide_false, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff] at q
       simp [q, p]

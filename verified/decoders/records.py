@@ -1,5 +1,6 @@
-"""Asks Lean about all decoders of `scalerqec.decoders`, and about the examples in docs/decoders.md and in the
-description of `scalerqec.decoder_language`, and writes the answers into the package, for people who do not have Lean.
+"""Asks Lean about all decoders of `scalerqec.decoders`, and about the examples in docs/decoders.md, in its reference
+and in the description of `scalerqec.decoder_language`, and writes the answers into the package, for people who do not
+have Lean.
 
     python verified/decoders/records.py    a few minutes, after `scalerqec lean --build decoders`
 
@@ -7,6 +8,7 @@ A test tells when this has to run again.
 """
 
 import json
+import linecache
 import re
 from pathlib import Path
 
@@ -18,16 +20,34 @@ from scalerqec.language import check_all
 from scalerqec.language.lean import fingerprint
 from scalerqec.specified import RULES, AboutDecoders
 
-PAGE = Path(__file__).parents[2] / "docs/decoders.md"
+DOCS = Path(__file__).parents[2] / "docs"
+PAGE = DOCS / "decoders.md"
+REFERENCE = DOCS / "decoders_reference.md"
+
+
+def pages() -> str:
+    """Both pages about decoders."""
+    return "\n".join(page.read_text(encoding="utf-8") for page in (PAGE, REFERENCE))
 
 
 def documented() -> list[WrittenDecoder]:
-    """The decoders that docs/decoders.md writes. With a record, everybody can run them."""
-    text = PAGE.read_text(encoding="utf-8")
-    return [
-        decoder(x)
-        for x in re.findall(r'^\w+ = decoder\("""\n(.*?)"""\)', text, re.MULTILINE | re.DOTALL)
-    ]
+    """The decoders that the pages write. With a record, everybody can run them."""
+    text = pages()
+    found, names = [], {name: getattr(decoder_language, name) for name in decoder_language.__all__}
+    for name in re.findall(r"^@decoder\ndef (\w+)", text, re.MULTILINE):
+        helper = r"(?:^def G\(g\):[^\n]*\n(?: [^\n]*\n)+\n)?"
+        source = re.search(
+            rf"{helper}^@decoder\ndef {name}\(.*?\n    return [^\n]*\n",
+            text,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert source is not None
+        # inspect reads the source of a function from here, as in a notebook
+        file = f"<{PAGE.name}: {name}>"
+        linecache.cache[file] = len(source[0]), None, source[0].splitlines(keepends=True), file
+        exec(compile(source[0], file, "exec"), here := dict(names))
+        found.append(here[name])
+    return found
 
 
 def described() -> WrittenDecoder:
@@ -38,8 +58,8 @@ def described() -> WrittenDecoder:
 
 
 def circuits() -> list[stim.Circuit]:
-    """The circuits for the first two decoders of the page: three qubits, and the five-qubit code."""
-    text = PAGE.read_text(encoding="utf-8")
+    """The circuits for the first two decoders of the pages: three qubits, and the five-qubit code."""
+    text = pages()
     look = re.search(r'^look = "(.*?)"', text, re.MULTILINE)
     assert look is not None
     made = r'^\w+ = stim\.Circuit\(f?"""\n(.*?)"""\)'

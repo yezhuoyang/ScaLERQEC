@@ -50,11 +50,13 @@ class Fault(NamedTuple):
             outputs are the reports of erasures, then the detectors, and then the observables.
         most: The largest probability that Stim allows for all of them together.
         place: The channel and its qubits.
+        words: The error of each set, such as ``X``, if the source is a channel.
     """
 
     sets: tuple[tuple[int, Share], ...]
     most: tuple[int, int]
     place: str
+    words: tuple[str, ...] = ()
 
 
 def factor(of: stim.GateTarget | tuple[str, int]) -> str:
@@ -321,7 +323,8 @@ def _rows(of: Outcomes) -> Iterator[Fault]:
                 own = 1 << next(report)
                 rate = Share(line.source.rates[0], 4 ** len(group))
                 sets = [(own ^ flips(word, single), rate) for word in words(len(group))] + sets
-            yield Fault(tuple(sets), most, f"{name} {' '.join(map(str, group))}")
+            letters = tuple(word for word, _ in found) if len(sets) == len(found) else ()
+            yield Fault(tuple(sets), most, f"{name} {' '.join(map(str, group))}", letters)
 
     for line in lines:
         if line.source:

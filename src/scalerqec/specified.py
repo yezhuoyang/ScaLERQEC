@@ -383,13 +383,18 @@ class Specified(Shown):
         """The program without comments and spaces."""
         return tuple(t.text for t in ir.Reader(self.program).all)
 
+    @property
+    def _what(self) -> object:
+        """What is the same in two decoders that are equal."""
+        return self._signs
+
     def __eq__(self, other: object) -> bool:
         """Whether both have the same text, but for comments and spaces, and the same function that builds
         them, with the same options.
         """
         if not isinstance(other, Specified):
             return NotImplemented
-        mine, theirs = [(x._kind, x._signs, _built(x.given)) for x in (self, other)]
+        mine, theirs = [(x._kind, x._what, _built(x.given)) for x in (self, other)]
         return mine == theirs
 
     @property
@@ -398,7 +403,7 @@ class Specified(Shown):
         return type(self)
 
     def __hash__(self) -> int:
-        return hash(self._signs)
+        return hash(self._what)
 
 
 def _built(given: Any) -> tuple[Any, Mapping[str, Any]]:

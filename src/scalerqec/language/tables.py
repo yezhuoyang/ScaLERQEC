@@ -85,6 +85,11 @@ class Table:
         bits = np.unpackbits(data.reshape(-1, size), axis=1, bitorder="little")
         return bits[:, : self.outputs].astype(bool)
 
+    def __reduce__(
+        self,
+    ) -> tuple[Any, ...]:  # without `_rows`: a table is the same before and after it is used
+        return Table, (self.inputs, self.outputs, self.values)
+
     def __call__(self, bits: ArrayLike) -> NDArray[np.bool_]:
         """The results for many shots: a row of bits for every row of `bits`."""
         rows = np.asarray(bits, bool)

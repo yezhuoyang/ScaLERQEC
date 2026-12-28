@@ -1,7 +1,7 @@
 """A language in which everybody can write a decoder of their own.
 
-:func:`decoder` reads a program and compiles it to machine code for the processor RV32IM, which the
-C++ engine executes::
+:func:`decoder` reads a Python function, see :mod:`scalerqec.decoder_python`, or a text, and compiles it to machine code for
+the processor RV32IM, which the C++ engine executes. ``print`` shows the text, and ``.python`` the function::
 
     greedy = decoder('''
     decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
@@ -118,7 +118,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import numpy as np
 import stim
@@ -142,7 +142,6 @@ from .decoder_names import (
     Exp,
     Fact,
     Ghost,
-    Graph,
     If,
     Known,
     Loop,
@@ -158,15 +157,42 @@ from .decoder_names import (
     weight_of,
 )
 from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
+from .decoder_python import Read, part
+from .decoder_python_text import in_python, part_in_python
 from .decoder_shown import certainty, derivation
+from .decoder_words import (
+    Errors,
+    Graph,
+    Graph2,
+    L,
+    Syndrome,
+    answer,
+    array,
+    bits,
+    boundary,
+    dB,
+    ghost,
+    invariant,
+    old,
+    require,
+    rest,
+    signed,
+    size,
+    steps,
+    total,
+    weight,
+)
+from .language.python import quietly
 from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
+from .language.words import assume, at_most, ensures, implies, requires, xor
 from .promises import Promise, written_out
 from .specified import EVERY_GRAPH, LOGIC, Compiled, Rule, Specified, rule
 
 if TYPE_CHECKING:
     from .decoder_lean import CircuitProof
 
+T = TypeVar("T")
 _TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
 
@@ -220,9 +246,9 @@ class _Translator:
         # the names of the sets of errors in the promises, and the one of which the invariants speak
         self.happened = {p.errors for p in program.promises if p.errors}
         self.speaks = ""
-        for part in program.parts:
-            self.new(part.name, part.place)
-            self.definitions[part.name] = part
+        for one in program.parts:
+            self.new(one.name, one.place)
+            self.definitions[one.name] = one
         self.declare(program.graph, _Name(program.place, "graph", used=True))
         bits = _Name(program.place, "bits", SYNDROME, self.arrays[SYNDROME][1])
         self.declare(program.syndrome, bits)
@@ -871,6 +897,26 @@ def _fits(a: Size, b: Size) -> bool:
 
 # ---------------------------------------------------------------- decoders
 
+_IN_PYTHON = {
+    "'max n'": "at_most(n) as its first line",
+    "'max'": "at_most(n)",
+    "'array ...'": "x = array(n)",
+    "'bits ...'": "x = bits(n)",
+    "for x ∈": "for x in",
+}
+"""What an error calls something in a text, and in a function."""
+
+
+def _in_python(make: Callable[..., T], *given: Any) -> T:
+    """What `make` makes. An error speaks of the words of a Python function."""
+    try:
+        return make(*given)
+    except LanguageError as error:
+        reason = error.reason
+        for text, python in _IN_PYTHON.items():
+            reason = reason.replace(text, python)
+        raise LanguageError(reason, error.place) from None
+
 
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
@@ -895,9 +941,11 @@ class WrittenDecoder(Specified):
         turning: How many turns the limits of its loops allow together, for a graph.
         promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
+        source: The function that it was read from, or "".
     """
 
     TURNS, TOTAL = _TURNS, _TOTAL
+    _read: Read | None = None
 
     def __init__(self, text: str):
         """Read and compile a decoder.
@@ -906,14 +954,9 @@ class WrittenDecoder(Specified):
             ValueError: if there is an error in the text. The message has the line and the column.
         """
         read = t.Trees(text)
-        self.tree = read.program()
-        made = _Translator(self.tree)
-        self.name, self.promises = self.tree.name, made.promises
-        self.graph_name, self.inputs, self.pairs = (
-            self.tree.graph,
-            self.tree.inputs,
-            self.tree.pairs,
-        )
+        tree = read.program()
+        made = _Translator(tree)
+        self._take(tree, made.promises)
         self.ir: ir.Block = made.program
         self.named, self.plan, self.correction = made.named, made.plan, made.correction
         self.sandbox = ir.sandbox(self.ir, len(self.plan.keys), _TURNS, _TOTAL)
@@ -924,6 +967,43 @@ class WrittenDecoder(Specified):
         self.speaks, self.noise = made.speaks, made.noise
         self._text = written_out(text, read, map(self.said, self.promises), self.where)
 
+    @classmethod
+    def of(cls, function: Callable[..., Any]) -> WrittenDecoder:
+        """The decoder that a Python function describes, see :mod:`scalerqec.decoder_python`. It is the one of the text
+        that ``print`` shows.
+        """
+        read = Read(function)
+        try:
+            made = cls(cls._written(read.tree, read.doc))
+        except LanguageError as error:
+            _in_python(_Translator, read.tree)  # the same error, with the line of the function
+            raise LanguageError(error.reason, read.tree.place) from None
+        made._read = read
+        return made
+
+    @classmethod
+    def _written(cls, tree: t.Program, about: str) -> str:
+        """The text of a tree, as people write it, with comments above it."""
+        plain = cls.__new__(cls)
+        plain._take(tree, tree.promises)
+        text = t.together(tree.under(plain._first))
+        comment = "".join(f"-- {line}".rstrip() + "\n" for line in about.splitlines())
+        return comment + (text if t.tree(text) == tree else str(tree))
+
+    def _take(self, tree: t.Program, promises: tuple[Promise, ...]) -> None:
+        """What the first line says."""
+        self.tree, self.name, self.promises = tree, tree.name, promises
+        self.graph_name, self.inputs, self.pairs = tree.graph, tree.inputs, tree.pairs
+
+    def _proved(self, make: Callable[[tuple[Stmt, ...]], T]) -> T:
+        """What `make` makes of the program with names. An error has the place in the text, or in the function."""
+        try:
+            return make(self.named)
+        except LanguageError:
+            if self._read is None:
+                raise
+            return _in_python(make, _Translator(self._read.tree).named)
+
     def __reduce__(self) -> tuple:
         return type(self), (self._text,), {"doubt": self.doubt}
 
@@ -931,6 +1011,51 @@ class WrittenDecoder(Specified):
     def program(self) -> Text:
         """The whole program, as it was written."""
         return Text(self._text)
+
+    @property
+    def _what(self) -> object:
+        """The tree: parentheses that change nothing do not matter, either."""
+        return self.tree
+
+    @property
+    def source(self) -> Text:
+        """The function that it was read from, or "" for a text. :attr:`python` is always there."""
+        return Text(self._read.source if self._read else "")
+
+    @property
+    def python(self) -> Text:
+        """The same decoder as a Python function with ``@decoder``, written from its tree."""
+        lines = itertools.takewhile(lambda x: x.startswith("--"), self._text.split("\n"))
+        doc = "\n".join(x.removeprefix("--").removeprefix(" ") for x in lines)
+        parts = map(part_in_python, self.tree.parts)
+        return Text("\n\n".join([*parts, in_python(self.tree, doc)]))
+
+    def run_in_python(self, g: Graph, s: Iterable[int]) -> int | None:
+        """Run the function in Python, with words of 32 bits and the limits of the program. ``print`` and a debugger work there.
+        The machine code has the same answers. This is tested, and not proved.
+
+        Args:
+            g: The graph.
+            s: The syndrome, with 1 for each detector that fired.
+
+        Returns:
+            The answer, with a bit for each observable, or None if there is none.
+
+        Raises:
+            ValueError: if the program is not possible for this graph, or if the decoder comes from a text: ``.python`` is a
+                function that you can put into a file.
+        """
+        if self._read is None:
+            raise ValueError(
+                f"{self.name} was written as a text. print({self.name}.python) shows the function: put it into a file"
+            )
+        self.tables(g)
+        fired = [int(bool(bit)) for bit in s]
+        if len(fired) != g.detectors:
+            raise ValueError(
+                f"the graph has {g.detectors} detectors, and the syndrome {len(fired)}"
+            )
+        return self._read.run(self.turns(g), g, fired)
 
     @property
     def compiled(self) -> Compiled:
@@ -955,8 +1080,11 @@ class WrittenDecoder(Specified):
         explains = any(p.name == "explains" and not p.assumed for p in self.promises)
         if self.correction is None or not explains:
             return None
-        named = without(self.named, lambda f: mentions(f, "did"))
-        return derive(named, frozenset([("var", ANSWER)]))
+        return self._proved(
+            lambda named: derive(
+                without(named, lambda f: mentions(f, "did")), frozenset([("var", ANSWER)])
+            )
+        )
 
     @cached_property
     def right(self) -> Proof | None:
@@ -967,7 +1095,8 @@ class WrittenDecoder(Specified):
         """
         if self.certain is None:
             return None
-        return surely(self.named, (self.noise[self.speaks][1],))
+        known = (self.noise[self.speaks][1],)
+        return self._proved(lambda named: surely(named, known))
 
     @property
     def certain(self) -> Promise | None:
@@ -1150,8 +1279,8 @@ class WrittenDecoder(Specified):
             ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
         """
         if not self.pairs:
-            return Graph.whole(model)
-        g = Graph.of(model)
+            return cast(Graph, Graph.whole(model))
+        g = cast(Graph, Graph.of(model))
         if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
             raise ValueError(
                 f"{self.name} takes a Graph₂, where each edge has at most two detectors, but an error of this model "
@@ -1372,13 +1501,22 @@ class HeraldedProgram(WrittenProgram):
         return memory
 
 
-def decoder(text: str) -> WrittenDecoder:
-    """Read a decoder in the language of this module and compile it.
+def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
+    """Read a decoder and compile it. It is a text in the language of this module, or a Python function::
+
+        @decoder
+        def First(g: Graph, s: Syndrome):
+            ensures(total)
+            return g.flips[0] * s[0]
+
+    The function is read, not called: see :mod:`scalerqec.decoder_python`.
 
     Raises:
-        ValueError: if there is an error in the text. The message has the line and the column.
+        ValueError: if there is an error in it. The message has the line.
     """
-    return WrittenDecoder(text)
+    return (
+        WrittenDecoder(program) if isinstance(program, str) else quietly(WrittenDecoder.of, program)
+    )
 
 
 def union_find() -> WrittenDecoder:
@@ -1387,3 +1525,39 @@ def union_find() -> WrittenDecoder:
     :class:`scalerqec.certified.CertifiedMatching`.
     """
     return WrittenDecoder(_UNION_FIND.read_text(encoding="utf-8"))
+
+
+__all__ = [
+    "Errors",
+    "Graph",
+    "Graph2",
+    "HeraldedProgram",
+    "L",
+    "Syndrome",
+    "WrittenDecoder",
+    "WrittenProgram",
+    "answer",
+    "array",
+    "assume",
+    "at_most",
+    "bits",
+    "boundary",
+    "dB",
+    "decoder",
+    "ensures",
+    "ghost",
+    "implies",
+    "invariant",
+    "old",
+    "part",
+    "require",
+    "requires",
+    "rest",
+    "signed",
+    "size",
+    "steps",
+    "total",
+    "union_find",
+    "weight",
+    "xor",
+]

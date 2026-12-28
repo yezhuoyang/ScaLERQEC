@@ -47,6 +47,7 @@ DOCUMENTS = [
     "docs/scaler.md",
     "docs/toolbox.md",
     "docs/decoders.md",
+    "docs/decoders_reference.md",
 ]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 

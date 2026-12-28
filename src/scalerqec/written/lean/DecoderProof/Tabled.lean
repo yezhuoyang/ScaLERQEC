@@ -209,9 +209,9 @@ private theorem mem_sums : ∀ {errors S : List (Nat × Nat)} {t : Nat}, S.Subli
   | e :: l, S, 0, _, h => by rw [List.length_eq_zero_iff.1 (Nat.le_zero.1 h)]; simp [sums, together]
   | e :: l, S, t + 1, h, len => by
     rw [sums, List.mem_append]
-    cases h with
-    | cons _ h => exact .inl (mem_sums h len)
-    | cons_cons _ h => exact .inr (List.mem_map.2 ⟨_, mem_sums h (Nat.le_of_succ_le_succ len), rfl⟩)
+    cases h
+    case cons h => exact .inl (mem_sums h len)
+    exact .inr (List.mem_map.2 ⟨_, mem_sums ‹_› (Nat.le_of_succ_le_succ len), rfl⟩)
 
 /-- If the kernel has computed the right answer for each of these sums, the decoder corrects the errors. -/
 theorem corrects_of {l errors : List (Nat × Nat)} {t : Nat} (all : ∀ r ∈ l, L.decoder r.1 = reading r.2) (same : sums errors t = l)
