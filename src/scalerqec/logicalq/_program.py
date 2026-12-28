@@ -782,7 +782,8 @@ def _function(of: Callable[..., Any], what: str) -> Any:
     programs = ProgramReader(read)
     made = programs.definition()
     again(made, read)
-    there_and_back(read, in_python(made, programs.library, said=programs.said), LogicalNormal)
+    normal = type("Normal", (LogicalNormal,), {"blocks": programs.blocks})
+    there_and_back(read, in_python(made, programs.library, said=programs.said), normal)
     return Program(made, {**LIBRARY, **programs.library})
 
 

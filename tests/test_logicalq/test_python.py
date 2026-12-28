@@ -13,10 +13,12 @@ from fractions import Fraction
 import numpy as np
 import pytest
 import scipy.sparse as sp
+import stim
 
 import scalerqec.logicalq as logicalq
 from scalerqec import codes
 from scalerqec.language import LanguageError
+from scalerqec.language.checked import Unproved
 from scalerqec.language.expressions import Typed
 from scalerqec.logicalq import *
 from scalerqec.logicalq import library, rounds
@@ -595,3 +597,69 @@ def test_words_are_only_read():
     for call in (zero, tick, lambda: parameters(3, 1), lambda: 𝔹**3, lambda: after(flip(0.1))):
         with pytest.raises(ValueError, match="can only stand in a function with @code, @program"):
             call()
+
+
+def test_an_operator_with_the_name_of_its_code():
+    """People write it, because the code is an object in Python. For measured bits the name is needed."""
+
+    @program
+    def Named(q: Rep3):
+        s = measure(Rep3.S[0](q))
+        ensures(Rep3.Xbar(q) >> X̄(q), Rep3.Z̄(q) >> Z̄(q), 1 >> (-1) ** s)
+        return q, s
+
+    @program
+    def Plain(q: Rep3):
+        s = measure(S[0](q))
+        ensures(X̄(q) >> X̄(q), Z̄(q) >> Z̄(q), 1 >> (-1) ** s)
+        return q, s
+
+    assert str(Named.text).replace("Named", "Plain") == str(Plain.text)
+
+    @program
+    def Sums(a: Rep3):
+        m = [measure(Z(a[i])) for i in range(3)]
+        s = Rep3.S[0](m)
+        t = Rep3.Zbar(m) ^ s
+        ensures(1 >> (-1) ** s, Z̄(a) >> (-1) ** t)
+        return s, t
+
+    assert "s ← Rep3.S[0](m)" in Sums.text and "Rep3.Z̄(m)" in Sums.text
+
+
+def test_an_operator_of_another_code():
+    """Nobody has to guess which code counts."""
+    with pytest.raises(LanguageError, match=r"q is a block of Rep3: write S\[0\]\(q\)"):
+
+        @program
+        def Other(q: Rep3):
+            s = measure(Surface(3).S[0](q))
+            return q, s
+
+    @program
+    def Bare(a):
+        requires(a in 𝒬**3)
+        s = measure(Rep3.S[0](a))
+        ensures(1 >> (-1) ** s)
+        return a, s
+
+    with pytest.raises(LanguageError, match="is a sum of measured bits. For a block of Rep3 write"):
+        Bare.proof.lean
+
+
+def test_a_place_without_a_rule_is_named_before_the_missing_record(monkeypatch):
+    """With `joint: nothing`, the model takes other circuits, so it is another model. The first error says what is missing."""
+
+    @noise
+    def Short(p: ℝ):
+        requires(p <= 1 / 2)
+        ensures(independent, at.round == p)
+        return {at.round: {X: p}}
+
+    circuit = stim.Circuit("I_ERROR[round] 0 1\nMPP Z0*Z1")
+    monkeypatch.setattr(type(Short.proof), "answer", None)
+    with pytest.raises(ValueError, match="no rule for MPP.* say so with joint: nothing"):
+        Short(p=0.1).apply(circuit)
+    assert "It has no rule for gate₁, gate₂, reset, measure and joint" in Short.proof.status
+    with pytest.raises(Unproved, match="no record"):
+        Short(p=0.1).apply(stim.Circuit("I_ERROR[round] 0 1"))

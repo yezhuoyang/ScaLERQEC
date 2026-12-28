@@ -839,6 +839,8 @@ def pauli(e: Expression, names: Mapping[str, Value]) -> tuple[Word, Condition]:
         for letter, q in zip(letters, qubits):
             word *= at(LETTERS[letter], q)
         return word, FALSE
+    if isinstance(e, Within):
+        raise wrong(f"{e} is a sum of measured bits. For a block of {e.code} write {e.of}", e)
     raise wrong(f"{e} is not a Pauli operator", e)
 
 
