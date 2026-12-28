@@ -18,12 +18,17 @@ open scoped ENNReal
 its answer is not the observables, and also if it has no answer. -/
 def fails (decoder : ℕ → Option ℕ) (D v : ℕ) : Bool := decoder (v % 2 ^ D) != some (v / 2 ^ D)
 
-/-- **The logical error rate of a circuit with noise and a decoder is `r`.**  Without noise, all `D` detectors and `K` observables are certain: `o`.
-With the noise of the model they are `y` with the probability that Born's rule says.  The decoder gets the detectors that differ from `o`, and `r` is
-the probability that its answer is not the observables that differ from `o`. -/
-def Model.ErrorRate (M : Model) (resting : List ℕ) (n : ℕ) (given : List (List Op)) (circuit : List Noisy) (D K : ℕ) (decoder : ℕ → Option ℕ)
-    (V : Values) (r : ℝ) : Prop :=
-  ∃ c, steps given (clean circuit) = some c ∧ (after (allOps c)).dets = D ∧ reports circuit = [] ∧ ∃ o : ℕ → Bool,
+/-- The circuit in which these operations stand at the end of a line, too.  `withSet [(3, [X₀, X₁])]` puts two of them after line 3.  They have no noise.
+This is how a bit goes into an experiment. -/
+def withSet (set : List (ℕ × List Op)) (c : List Step) : List Step :=
+  c.zipIdx.map fun x => { x.1 with second := x.1.second ++ (set.filter (·.1 = x.2)).flatMap (·.2) }
+
+/-- **The logical error rate of a circuit with noise and a decoder is `r`.**  The operations in `set` have no noise.  Without noise, all `D` detectors and
+`K` observables are certain: `o`.  With the noise of the model they are `y` with the probability that Born's rule says.  The decoder gets the detectors
+that differ from `o`, and `r` is the probability that its answer is not the observables that differ from `o`. -/
+def Model.ErrorRate (M : Model) (resting : List ℕ) (n : ℕ) (given : List (List Op)) (circuit : List Noisy) (set : List (ℕ × List Op)) (D K : ℕ)
+    (decoder : ℕ → Option ℕ) (V : Values) (r : ℝ) : Prop :=
+  ∃ c, (steps given (clean circuit)).map (withSet set) = some c ∧ (after (allOps c)).dets = D ∧ reports circuit = [] ∧ ∃ o : ℕ → Bool,
     (∀ y : Fin (D + K) → Bool, outcomes n c (reports circuit) (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
     let S := placed resting (clean circuit)
     ∀ results, ∑ y : Fin (D + K) → Bool, (if fails decoder D (Nat.ofBits fun i => y i ^^ o i) then
@@ -144,12 +149,103 @@ theorem sum_outputs (N : ℕ) (o : ℕ → Bool) (f : ℕ → ℝ) (g : (Fin N �
   · rw [← h _ (Nat.ofBits_lt_two_pow _)]
     congr 1; funext i; simp
 
+/-- What `Model.Sees` says, for the circuit with these operations. -/
+def Model.SeesWith (M : Model) (D : Data) (resting : List ℕ) (n : ℕ) (given : List (List Op)) (circuit : List Noisy) (set : List (ℕ × List Op))
+    (T : List Fault) : Prop :=
+  ∃ c, (steps given (clean circuit)).map (withSet set) = some c ∧ ∃ o : ℕ → Bool, ∀ N : ℕ,
+    (∀ y : Fin N → Bool, outcomes n c (reports circuit) (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
+    ∀ V, D.Fits V → let S := placed resting (clean circuit)
+      ∀ results (y : Fin N → Bool), outcomes n c (reports circuit) ((M.noise V (Placed.sites S) results).map (Placed.all S)) y =
+        (chances (M.values V) N T fun i => y i ^^ o i).toReal
+
+theorem withSet_nil (c : List Step) : withSet [] c = c := by
+  simp only [withSet, List.filter_nil, List.flatMap_nil, List.append_nil]
+  exact List.zipIdx_map_fst 0 c
+
+theorem Model.Sees.with {M : Model} {D : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault}
+    (sees : M.Sees D resting n given circuit T) : M.SeesWith D resting n given circuit [] T := by
+  obtain ⟨c, hc, h⟩ := sees
+  exact ⟨c, by rw [hc, Option.map_some, withSet_nil], h⟩
+
+/-- The table of a circuit with these operations, as `tableOf`. -/
+def tableWith (n : ℕ) (given : List (List Op)) (circuit : List Noisy) (set : List (ℕ × List Op)) : Option (List Fault) :=
+  ((steps given (clean circuit)).map (withSet set)).bind fun c =>
+    let ops := allOps c
+    if check (ops.map .op) = none ∧ (∀ op ∈ ops, op.physical n) ∧ (sources circuit).all (·.below n) then
+      let l := look (after ops).dets c {}
+      some (rowsOf l (reports circuit).length (sources circuit) 0)
+    else none
+
+open ScalerCore.Clifford.Frame in
+/-- The proof of `outcomes_right`, which does not ask where the operations come from. -/
+theorem outcomes_with {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {set : List (ℕ × List Op)} {T : List Fault} (hR : (reports circuit).Nodup)
+    (h : tableWith n given circuit set = some T) :
+    ∃ c, (steps given (clean circuit)).map (withSet set) = some c ∧ ∃ o : ℕ → Bool, ∀ N : ℕ,
+      (∀ y : Fin N → Bool, outcomes n c (reports circuit) (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
+      ∀ (V : Values) (y : Fin N → Bool), outcomes n c (reports circuit) (stim V circuit) y = (chances V N T fun i => y i ^^ o i).toReal := by
+  unfold tableWith at h
+  obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
+  refine ⟨c, hc, ?_⟩
+  simp only at h
+  split_ifs at h with h1
+  obtain ⟨h1, h2, h3⟩ := h1
+  simp only [Option.some.injEq] at h
+  have right := check_sound h1
+  have hw := right.wellFormed
+  rw [circuitOf_ops] at hw
+  obtain ⟨hi, hp⟩ := wellFormed_ideal hw
+  obtain ⟨o, ho⟩ := exists_possible h2
+  set l := look (after (allOps c)).dets c {} with hl
+  set R := reports circuit with hR'
+  have key : ∀ (N : ℕ) (E : Errors) (y : Fin N → Bool),
+      mean n (withErrors n E 0 c) (zeros n) (fun _ o' => if ∀ i : Fin N, observed R E o' i = y i then 1 else 0) =
+      if odd (noted n l R N E) = (fun i => y i ^^ observed R 0 o i) then 1 else 0 := fun N E y => by
+    have hd : ideal (withErrors n E 0 c) = allOps c := ideal_withErrors hi E 0
+    rw [sampler_law (cert := (allOps c).map .op) h1 (by rw [circuitOf_ops, hd])
+      (fun op hop => (withErrors_mem hop).elim (h2 op) id) (o := o) (by rw [hd]; exact ho) fun o' => if ∀ i : Fin N, observed R E o' i = y i then 1 else 0]
+    rw [coinsOf_ops]
+    have e : ∀ j, outputs (withErrors n E 0 c) j = decide (effect n E 0 l j = 1) := fun j => by
+      rw [outputs, flips, ← after_ideal, hd, ← (look_right hi hp E 0 j {}).2, bit_one]
+    simp only [sumCoins, List.length_nil, pow_zero, e, funext_iff]
+    have e' : (∀ i : Fin N, observed R E (fun j => o j ^^ decide (effect n E 0 l j = 1)) i = y i) ↔
+        ∀ i : Fin N, odd (noted n l R N E) i = (y i ^^ observed R 0 o i) :=
+      forall_congr' fun i => by
+        rw [odd, noted_apply, observed, observed]
+        split_ifs with hi
+        · simp [eq_comm]
+        · show _ ↔ decide (effect n E 0 l (i - R.length) = 1) = _
+          generalize decide (effect n E 0 l (i - R.length) = 1) = a; generalize o _ = b; generalize y i = d; revert a b d; decide
+    simp only [e']
+    split_ifs <;> simp
+  have all : ∀ (N : ℕ) (μ : PMF Errors) (y : Fin N → Bool), outcomes n c R μ y =
+      (μ.map (fun E => odd (noted n l R N E)) fun i => y i ^^ observed R 0 o i).toReal := fun N μ y => by
+    rw [outcomes, ← sum_law]
+    refine tsum_congr fun E => ?_
+    rw [key]
+    split_ifs <;> simp
+  refine ⟨observed R 0 o, fun N => ⟨fun y => ?_, fun V y => ?_⟩⟩
+  · rw [all, PMF.pure_map, map_zero, PMF.pure_apply]
+    have : (fun i => y i ^^ observed R 0 o i) = odd (0 : Fin N → ZMod 2) ↔ ∀ i : Fin N, y i = observed R 0 o i := by
+      rw [funext_iff]; exact forall_congr' fun i => by simp [odd]
+    simp only [this]
+    split_ifs <;> simp
+  · rw [all, flipped_law V _ N hR fun s hs => List.all_eq_true.1 h3 s hs, h]
+
+theorem Model.IsNoiseOf.seesWith {M : Model} {D : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
+    {set : List (ℕ × List Op)} {T : List Fault} (hM : M.IsNoiseOf D resting circuit) (h : tableWith n given circuit set = some T) :
+    M.SeesWith D resting n given circuit set T := by
+  obtain ⟨c, hc, o, ho⟩ := outcomes_with hM.1.2.2 h
+  refine ⟨c, hc, o, fun N => ⟨(ho N).1, fun V hV => ?_⟩⟩
+  intro S results y
+  rw [← (ho N).2, (hM.2 V hV).2 results]
+
 /-- **The logical error rate is a sum over all sets of outputs** that the errors can flip, and for which the decoder fails. -/
-theorem Model.Sees.errorRate {M : Model} {D : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault}
-    (sees : M.Sees D resting n given circuit T) {c : List Step} (hc : steps given (clean circuit) = some c) {dets K : ℕ}
+theorem Model.SeesWith.errorRate {M : Model} {D : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
+    {set : List (ℕ × List Op)} {T : List Fault}
+    (sees : M.SeesWith D resting n given circuit set T) {c : List Step} (hc : (steps given (clean circuit)).map (withSet set) = some c) {dets K : ℕ}
     (hD : (after (allOps c)).dets = dets) (none : reports circuit = []) (small : ∀ r ∈ T, ∀ x ∈ r.sets, x.1 < 2 ^ (dets + K)) (decoder : ℕ → Option ℕ)
     {V : Values} (hV : D.Fits V) (fine : ∀ r ∈ T, r.Fine (M.values V)) :
-    M.ErrorRate resting n given circuit dets K decoder V
+    M.ErrorRate resting n given circuit set dets K decoder V
       (∑ v ∈ Finset.range (2 ^ (dets + K)), if fails decoder dets v then weight (T.map (Fault.row (M.values V))) v else 0) := by
   obtain ⟨c', hc', o, ho⟩ := sees
   obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
@@ -402,9 +498,9 @@ theorem answer_right {decoder : ℕ → Option ℕ} {l : List (ℕ × ℕ)} (h :
   rw [fromList, hr, e, h r (List.mem_of_find?_eq_some hr)]; rfl
 
 /-- What Lean computes for the logical error rate.  `l` are the answers of the decoder for all syndromes. -/
-def rateIs (given : List (List Op)) (circuit : List Noisy) (T : List Fault) (D K : ℕ) (names : Terms) (L m α β : ℕ) (W : List (ℕ × List (ℕ × ℕ)))
+def rateIs (given : List (List Op)) (circuit : List Noisy) (set : List (ℕ × List Op)) (T : List Fault) (D K : ℕ) (names : Terms) (L m α β : ℕ) (W : List (ℕ × List (ℕ × ℕ)))
     (l : List (ℕ × ℕ)) (B : ℕ) (digits : List ℕ) : Bool :=
-  decide ((steps given (clean circuit)).map (fun c => (after (allOps c)).dets) = some D) && (reports circuit).isEmpty &&
+  decide (((steps given (clean circuit)).map (withSet set)).map (fun c => (after (allOps c)).dets) = some D) && (reports circuit).isEmpty &&
   T.all (fun r => r.sets.all fun x => decide (x.1 < 2 ^ (D + K))) && decide (0 < L ∧ 0 < β ∧ m * α < β * L) &&
   decide (weights names L m α β T = some W) && (List.range (2 ^ D)).all (fun s => (l.find? (Nat.beq s ·.1)).isSome) &&
   decide (digits.length ≤ W.length + 1) && digits.all (fun c => decide (c < B)) &&
@@ -412,12 +508,12 @@ def rateIs (given : List (List Op)) (circuit : List Noisy) (T : List Fault) (D K
   decide (failSum (fails (fromList l) D) (2 ^ (D + K)) (rowsAt B W) = Nat.ofDigits B digits)
 
 /-- **The logical error rate for all values of a parameter.**  Here `u = t/L` and `q = 1 - m·u`, and `digits` are the numbers `c` in `Σ c·u^k·q^(n-k)`. -/
-theorem Model.Sees.rate {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault}
-    (sees : M.Sees data resting n given circuit T) {D K : ℕ} {decoder : ℕ → Option ℕ} {l : List (ℕ × ℕ)}
+theorem Model.SeesWith.rate {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
+    {set : List (ℕ × List Op)} {T : List Fault} (sees : M.SeesWith data resting n given circuit set T) {D K : ℕ} {decoder : ℕ → Option ℕ} {l : List (ℕ × ℕ)}
     (runs : ∀ r ∈ l, decoder r.1 = if r.2 = 4294967296 then none else some r.2) {names : Terms} {L m α β : ℕ} {W : List (ℕ × List (ℕ × ℕ))} {B : ℕ}
-    {digits : List ℕ} (is : rateIs given circuit T D K names L m α β W l B digits = true) {V : Values} (hV : data.Fits V) {t : ℝ}
+    {digits : List ℕ} (is : rateIs given circuit set T D K names L m α β W l B digits = true) {V : Values} (hV : data.Fits V) {t : ℝ}
     (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) :
-    M.ErrorRate resting n given circuit D K decoder V (errorTerms (t / L) (1 - m * (t / L)) W.length digits) := by
+    M.ErrorRate resting n given circuit set D K decoder V (errorTerms (t / L) (1 - m * (t / L)) W.length digits) := by
   simp only [rateIs, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true, List.mem_range] at is
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨i1, i2⟩, i3⟩, hL, hβ, i4⟩, i5⟩, i6⟩, i7⟩, i8⟩, i9⟩, i10⟩ := is
   obtain ⟨c, hc, hD⟩ := Option.map_eq_some_iff.1 i1

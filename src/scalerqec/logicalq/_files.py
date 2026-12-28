@@ -19,7 +19,7 @@ FILES = (
     *("library/ParityY", "library/Concatenated"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
-    *("NoiseEquations", "NoiseResults", "NoiseFast", "ErrorRate"),
+    *("NoiseEquations", "NoiseResults", "NoiseFast", "ErrorRate", "SameCircuit", "Twins"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 

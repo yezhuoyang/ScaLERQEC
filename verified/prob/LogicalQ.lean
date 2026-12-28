@@ -44,6 +44,9 @@ import LogicalQ.Text
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
 | `NoiseFast` | a check for the same that is fast in the kernel |
 | `ErrorRate` | the logical error rate of a program with noise and a decoder: what it is, by Born's rule, and how it is computed for every value of a parameter. **To be read** up to `Model.ErrorRate` |
+| `Twins` | the logical error rate from promises: an upper end for every decoder that corrects `t` errors, and a lower one for every decoder at all |
+| `SameCircuit` | whether a circuit is a program with a specification |
+| `Decoded` | the promise `corrects(t)` is a Hoare triple of the program of the decoder in DecoderIR. **To be read**: the hypothesis of `Corrects.of_triple` |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |
