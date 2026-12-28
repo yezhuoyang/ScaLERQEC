@@ -350,7 +350,7 @@ class ProgramWriter(Writer):
             word = "bits" if t.name == "𝔹" else "qubits"
             body.append(ast.Assign([self.name(name)], self.word(word, *sizes)))
         body += self.steps(steps)
-        known, told = kinds(of.parameters, steps, self.library, of.name), list[ast.expr]()
+        (known, _), told = kinds(of.parameters, steps, self.library, of.name), list[ast.expr]()
         for name, t in have.items():
             if name in declared and declared[name] == t and t.size:
                 continue

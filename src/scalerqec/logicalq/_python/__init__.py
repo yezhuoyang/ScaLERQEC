@@ -31,6 +31,7 @@ in Python                                              in the text
 ``ensures(P >> Q)``                                    ``P ↦ Q``
 ``ensures(all(P >> Q for i in range(n)))``             ``P ↦ Q | i ∈ {0..n − 1}``. ``*(P >> Q for …)`` is the same
 ``ensures(s in 𝔹**n)``                                 the type of the result ``s``, if it does not follow
+``S[i](q)``, or ``Rep3.S[i](q)`` for a block of Rep3   ``S[i](q)``. For bits m, ``Rep3.S[i](m)`` is a sum
 ``a = zero()``, ``one()``, ``plus()``, ``minus()``     ``a ← |0⟩``, ``|1⟩``, ``|+⟩``, ``|−⟩``
 ``m = measure(P)``                                     ``m ← M(P)``
 ``s = [measure(P) for i in range(n) if i % 2 == 0]``   ``s ← ⟨M(P) | i ∈ {0..n − 1} with i % 2 = 0⟩``

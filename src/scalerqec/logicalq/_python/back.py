@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import unicodedata
+from collections.abc import Collection
 from fractions import Fraction
 from typing import Any
 
@@ -25,6 +26,7 @@ class LogicalNormal(Normal):
     ``*(P >> Q for i in range(n))``         ``all(P >> Q for i in range(n))``
     ``q: Rep3``, ``requires(q in Rep3)``    a list of all types at the top. ``d = bits(2)`` and ``ensures(d in 𝔹**2)`` stand there, too
     ``apply(X(b), when=z)``                 ``X(b, when=z)``
+    ``Rep3.S[0](q)``, if q is such a block  ``S[0](q)``
     ``return [P, Q]``                       ``return P, Q``
     a matrix from outside                   an assignment below ``ensures``
     ======================================  =====================================================
@@ -34,6 +36,8 @@ class LogicalNormal(Normal):
     """Whether all numbers that are compared are whole numbers."""
     plain = ""
     """The type of a parameter without one."""
+    blocks: Collection[str] = ()
+    """The names of blocks, of which the reader knows the code."""
 
     def __init__(self, *given: Any, **named: Any):
         super().__init__(*given, **named)
@@ -172,6 +176,16 @@ class LogicalNormal(Normal):
     def visit_Call(self, node: ast.Call) -> ast.expr:
         """``range(a, b)`` has its last number, and ``apply(X(b))`` is ``X(b)``."""
         found = super().visit_Call(node)
+        if isinstance(found, ast.Call) and found.args and isinstance(found.args[0], ast.Name):
+            head = found.func.value if isinstance(found.func, ast.Subscript) else found.func
+            if isinstance(head, ast.Attribute):
+                head.attr = _BARS.get(head.attr, head.attr)
+                if found.args[0].id in self.blocks:
+                    plain = ast.copy_location(ast.Name(head.attr, ast.Load()), head)
+                    if isinstance(found.func, ast.Subscript):
+                        found.func.value = plain
+                    else:
+                        found.func = plain
         name = (
             found.func.id
             if isinstance(found, ast.Call) and isinstance(found.func, ast.Name)
@@ -250,6 +264,9 @@ class NoiseNormal(LogicalNormal):
             v.elts[0] if isinstance(v, ast.List) and len(v.elts) == 1 else v for v in node.values
         ]
         return self._parts(node)
+
+
+_BARS = {"Xbar": "X̄", "Zbar": "Z̄"}
 
 
 def _alone(node: Any) -> Any:
