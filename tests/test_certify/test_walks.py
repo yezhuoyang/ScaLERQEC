@@ -10,23 +10,23 @@ import pytest
 import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
-from scalerqec.certify import lean
-from scalerqec.certify.model import (
+from scalerqec.certify import _lean as lean
+from scalerqec.certify._model import (
     TooStrong,
     Unsupported,
     denominator,
     error_model,
     read_circuit,
 )
-from scalerqec.certify.rates import one_observable
-from scalerqec.certify.strip import Strip, edge_prices
-from scalerqec.certify.walks import best_walks, find_walks, proof, prove_walks, write_walks
-from scalerqec.certify.walks.flips import independent
-from scalerqec.certify.walks.grid import Grid, levels, places_of, spots
-from scalerqec.certify.walks.marks import NONE, Marks
-from scalerqec.certify.walks.numbers import lane
-from scalerqec.certify.walks.parts import shifted
-from scalerqec.certify.walks.reach import MISSING, SIDEWAYS, SPARE, UP
+from scalerqec.certify._rates import one_observable
+from scalerqec.certify._strip import Strip, edge_prices
+from scalerqec.certify._walks import best_walks, find_walks, proof, prove_walks, write_walks
+from scalerqec.certify._walks.flips import independent
+from scalerqec.certify._walks.grid import Grid, levels, places_of, spots
+from scalerqec.certify._walks.marks import NONE, Marks
+from scalerqec.certify._walks.numbers import lane
+from scalerqec.certify._walks.parts import shifted
+from scalerqec.certify._walks.reach import MISSING, SIDEWAYS, SPARE, UP
 from scalerqec.logical import Program
 
 from .circuits import best_decoder, strip_of
@@ -503,7 +503,7 @@ def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lean, "library", lambda: tmp_path)
     monkeypatch.setattr(lean, "compile_file", refuse)
-    monkeypatch.setattr("scalerqec.certify.walks.proof._FILE", 10_000_000)
+    monkeypatch.setattr("scalerqec.certify._walks.proof._FILE", 10_000_000)
     with pytest.raises(lean.LeanError, match="refused"):
         prove_walks(tmp_path, surface(3, 2), workers=2)
     rows = sorted(path.stem for path in tmp_path.glob("WalksRows*.lean"))

@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from scalerqec.certify import LeanError, lean
+from scalerqec.certify import LeanError
+from scalerqec.certify import _lean as lean
 
 TEXT = Path(__file__).with_name("derives.lean").read_text(encoding="utf-8")
 """Both ends of the three qubits, each with `Derives` and its rules."""

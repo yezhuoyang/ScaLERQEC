@@ -14,7 +14,7 @@ from fractions import Fraction
 from functools import reduce
 from operator import or_
 
-from ..model import TooStrong
+from .._model import TooStrong
 from .doors import Doors, Fan, Lot, Stop
 from .forms import FIRST, ONE, TOTAL, Form, Forms, State, Terms
 from .numbers import fill, lane, pack

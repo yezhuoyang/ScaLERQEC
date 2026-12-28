@@ -16,9 +16,9 @@ from typing import Any
 
 import stim
 
-from .. import lean
-from ..model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
-from ..strip import Strip, edge_prices, find_strip
+from .. import _lean as lean
+from .._model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
+from .._strip import Strip, edge_prices, find_strip
 from . import data
 from .classes import join_gaps
 from .doors import Doors, Route, Stop

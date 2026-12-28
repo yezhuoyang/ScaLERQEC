@@ -7,7 +7,10 @@ import pytest
 import stim
 
 import scalerqec.certify
-from scalerqec.certify import LeanError, error_rate, fewest, lean, rates
+from scalerqec.certify import LeanError, error_rate
+from scalerqec.certify import _fewest as fewest
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _rates as rates
 
 CIRCUIT = stim.Circuit.generated(
     "surface_code:rotated_memory_z", distance=3, rounds=2, after_clifford_depolarization=0.002
@@ -25,7 +28,7 @@ def test_a_missing_package_is_named_with_the_command_that_installs_it(tmp_path):
         "import sys\n"
         "sys.modules['numba'] = None\n"
         "import stim\n"
-        "from scalerqec.certify import error_rate, lean, rates\n"
+        "from scalerqec.certify import error_rate, _lean as lean, _rates as rates\n"
         "lean.require = lambda: None\n"
         "rates._measure = lambda circuit: None\n"
         "try:\n"

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from scalerqec.certify import lean
+from scalerqec.certify import _lean as lean
 
 WITHOUT = {"test_derives.py", "test_model.py", "test_rates.py", "test_without_numba.py"}
 """These run without the extra "proofs". The others search for new proofs."""

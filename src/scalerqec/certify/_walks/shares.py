@@ -30,7 +30,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from ..model import TooStrong
+from .._model import TooStrong
 from .doors import _SAFE, Door, Doors, Fan, Lot, Pick, Stop
 from .grid import Arc, Grid
 from .marks import NONE, Marks

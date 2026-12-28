@@ -4,10 +4,12 @@ accepts and refuses."""
 import numpy as np
 import pytest
 
-from scalerqec.certify import LeanError, Unsupported, fewest, upper
-from scalerqec.certify.model import TooStrong, read_circuit
-from scalerqec.certify.strip import edge_prices
-from scalerqec.certify.upper import prove_upper
+from scalerqec.certify import LeanError, Unsupported
+from scalerqec.certify import _fewest as fewest
+from scalerqec.certify import _upper as upper
+from scalerqec.certify._model import TooStrong, read_circuit
+from scalerqec.certify._strip import edge_prices
+from scalerqec.certify._upper import prove_upper
 
 from .circuits import (
     NOISE,

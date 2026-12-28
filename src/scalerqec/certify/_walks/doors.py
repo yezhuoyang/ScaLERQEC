@@ -19,7 +19,7 @@ from itertools import pairwise
 from math import floor, log
 from typing import NamedTuple
 
-from ..model import Unsupported
+from .._model import Unsupported
 from .grid import Arc, Grid
 from .numbers import remembered, up_div
 from .ruler import Gap, Ruler

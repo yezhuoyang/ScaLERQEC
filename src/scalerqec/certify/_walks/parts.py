@@ -19,8 +19,8 @@ from math import floor, sqrt
 
 import stim
 
-from ..model import Unsupported, read_circuit
-from ..strip import Strip
+from .._model import Unsupported, read_circuit
+from .._strip import Strip
 from .grid import Place, Spot, fits, levels
 
 _APART = 6

@@ -11,7 +11,7 @@ from fractions import Fraction
 
 import stim
 
-from .model import Edge, Program, Unsupported, effects, error_model, matching_graph
+from ._model import Edge, Program, Unsupported, effects, error_model, matching_graph
 
 
 @dataclass

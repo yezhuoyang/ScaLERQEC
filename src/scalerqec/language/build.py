@@ -66,7 +66,7 @@ class State:
 
 def kinds() -> dict[str, Kind]:
     """The libraries that this package can compile, by the names of the command."""
-    from ..certify.lean import RULES as rates
+    from ..certify._lean import RULES as rates
     from ..logicalq._lean import RULES as programs
     from ..specified import RULES as decoders
 

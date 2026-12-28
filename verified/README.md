@@ -191,9 +191,9 @@ do not have Lean.
 [`src/scalerqec/written/lean`](../src/scalerqec/written/lean). It needs nothing but Lean. `python verified/decoders/records.py` asks Lean about our decoders and keeps
 its answers, in the same way.
 
-[Logical error rates](../docs/certify.md) have proved lower and upper ends. Their library, `LerProof`, is in
-[`src/scalerqec/certify/lean`](../src/scalerqec/certify/lean) and needs nothing but Lean, too. `python verified/rates/records.py` asks Lean about the circuits in
-the guide. The [reference](../docs/certify_reference.md#the-theorems) says which definitions people have to read.
+[Logical error rates](../docs/certify.md) have proved lower and upper ends. Each is the last line of a derivation in one logic, whose rules are in `LerProof/Derives.lean`: from the noise of the circuit, and for an
+upper end also from the triple about the program of the decoder. The library is in [`src/scalerqec/certify/lean`](../src/scalerqec/certify/lean) and needs nothing but Lean, too.
+`python verified/rates/records.py` asks Lean about the circuits in the guide. The [reference](../docs/certify_reference.md#the-theorems) says which definitions people have to read.
 
 ## Check the proofs
 

@@ -5,8 +5,8 @@ import numpy as np
 import pymatching
 import stim
 
-from scalerqec.certify.model import effects, error_model, matching_graph, read_circuit
-from scalerqec.certify.strip import find_strip
+from scalerqec.certify._model import effects, error_model, matching_graph, read_circuit
+from scalerqec.certify._strip import find_strip
 
 
 def memory(distance, rounds, basis="z", **noise):

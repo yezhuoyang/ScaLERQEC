@@ -28,8 +28,8 @@ from numba import njit, prange
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import dijkstra
 
-from .model import TooStrong, Unsupported
-from .strip import Strip
+from ._model import TooStrong, Unsupported
+from ._strip import Strip
 
 _DIGITS = 16  # bits of a potential in the file; the rest is rounded up
 # rounding the prices, and rounding the potentials, may each add 2^-_ROOM times the bound

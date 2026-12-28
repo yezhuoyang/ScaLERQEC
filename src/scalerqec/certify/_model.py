@@ -1,6 +1,6 @@
 """Noisy circuits and matching graphs in the form that the proofs talk about.
 
-This module does not use the Lean side. :func:`scalerqec.certify.lean.differences` compares the two
+This module does not use the Lean side. :func:`scalerqec.certify._lean.differences` compares the two
 readings of a circuit.
 """
 

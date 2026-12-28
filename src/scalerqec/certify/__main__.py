@@ -7,9 +7,9 @@ import io
 import sys
 from pathlib import Path
 
-from .lean import LeanError
-from .model import Unsupported
-from .rates import CLASSES, GIVEN, Contradiction, error_rate
+from ._lean import LeanError
+from ._model import Unsupported
+from ._rates import CLASSES, GIVEN, Contradiction, error_rate
 
 
 def _parser() -> argparse.ArgumentParser:

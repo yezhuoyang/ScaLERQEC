@@ -1,6 +1,6 @@
 """The upper end of the logical error rate of ``matching``, from a table of chains.
 
-:func:`prove_upper` looks for the table with :mod:`.fewest` and has Lean check it. The theorem is a
+:func:`prove_upper` looks for the table with :mod:`._fewest` and has Lean check it. The theorem is a
 derivation in the logic of the library: the rule H-promise takes the triple that is proved about the
 program of ``matching``, and H-sum and H-weaken bound how likely the errors are for which the promise is
 not enough. The decoder is never run.
@@ -17,9 +17,10 @@ from pathlib import Path
 import stim
 
 from ..certified import CertifiedMatching
-from . import fewest, lean
-from .model import circuit_text, error_model, matching_graph, read_circuit
-from .strip import edge_prices, find_strip
+from . import _fewest as fewest
+from . import _lean as lean
+from ._model import circuit_text, error_model, matching_graph, read_circuit
+from ._strip import edge_prices, find_strip
 
 HEADER = "set_option Elab.async false\nset_option maxRecDepth 100000\n"
 """Lean's kernel needs this for large certificates: one theorem after the other, and long lists."""

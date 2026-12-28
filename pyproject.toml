@@ -84,7 +84,7 @@ Paper = "https://doi.org/10.22331/q-2026-12-09-2292"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi", "written/*.decoder", "written/proofs.json", "written/lean/DecoderProof.lean", "written/lean/DecoderProof/*.lean", "written/lean/*.toml", "written/lean/*.json", "written/lean/lean-toolchain", "certify/records.json", "certify/lean/*.lean", "certify/lean/LerProof/*.lean", "certify/lean/*.toml", "certify/lean/*.json", "certify/lean/*.md", "certify/lean/lean-toolchain", "language/*.lark", "language/*.lean", "logicalq/*.lark", "logicalq/proofs.json", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+scalerqec = ["py.typed", "qepg.pyi", "written/*.decoder", "written/proofs.json", "written/lean/DecoderProof.lean", "written/lean/DecoderProof/*.lean", "written/lean/*.toml", "written/lean/*.json", "written/lean/lean-toolchain", "certify/records.json", "certify/lean/*.lean", "certify/lean/LerProof/*.lean", "certify/lean/*.toml", "certify/lean/*.json", "certify/lean/lean-toolchain", "language/*.lark", "language/*.lean", "logicalq/*.lark", "logicalq/proofs.json", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
 
 [tool.ruff]
 line-length = 100
@@ -120,7 +120,7 @@ ignore = [
 "tests/{test_claims_theorem_python,test_logicalq/test_python}.py" = ["F403", "F405"]
 # these print on purpose: their methods show a result
 "src/scalerqec/{cli,interface,tasks}.py" = ["T20"]
-"src/scalerqec/certify/{__main__,ldpc_codes,lean}.py" = ["T20"]
+"src/scalerqec/certify/{__main__,_lean}.py" = ["T20"]
 "src/scalerqec/{Analysis,Clifford,Monte,QEC,Stratified,Symbolic}/**" = ["T20"]
 
 [tool.ruff.lint.pydocstyle]

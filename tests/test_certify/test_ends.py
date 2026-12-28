@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 import stim
 
-from scalerqec.certify import LeanError, lean
-from scalerqec.certify.upper import prove_upper
-from scalerqec.certify.walks import best_walks, prove_walks
+from scalerqec.certify import LeanError
+from scalerqec.certify import _lean as lean
+from scalerqec.certify._upper import prove_upper
+from scalerqec.certify._walks import best_walks, prove_walks
 
 HERE = Path(__file__).parent
 THREE = (HERE / "derives.lean").read_text(encoding="utf-8")

@@ -14,11 +14,14 @@ is there at once; with ``check=True`` Lean checks others.
 
 Each end is the last line of a derivation in one logic, from what the circuit and its noise are and from
 what is proved about the program of the decoder. No shot is sampled for it. See ``docs/certify.md``.
+
+The names of this module are all that is public. The modules in it look for tables that Lean then checks,
+and they can change without notice.
 """
 
-from .lean import LeanError, Step
-from .model import Unsupported
-from .rates import Contradiction, End, RateBounds, error_rate
+from ._lean import LeanError, Step
+from ._model import Unsupported
+from ._rates import Contradiction, End, RateBounds, error_rate
 
 __all__ = [
     "Contradiction",

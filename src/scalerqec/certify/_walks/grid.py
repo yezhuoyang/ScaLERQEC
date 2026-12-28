@@ -19,8 +19,8 @@ from math import floor
 
 import stim
 
-from ..model import read_circuit
-from ..strip import Strip
+from .._model import read_circuit
+from .._strip import Strip
 from .numbers import remembered, up_div
 
 Place = tuple[int, int, int]

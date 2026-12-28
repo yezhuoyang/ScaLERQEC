@@ -8,8 +8,8 @@ import pymatching
 import pytest
 import stim
 
-from scalerqec.certify import lean
-from scalerqec.certify.model import (
+from scalerqec.certify import _lean as lean
+from scalerqec.certify._model import (
     Program,
     Unsupported,
     circuit_text,

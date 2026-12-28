@@ -14,8 +14,11 @@ import stim
 
 import scalerqec
 from scalerqec import decoders
-from scalerqec.certify import Contradiction, lean, rates
-from scalerqec.certify.model import read_circuit
+from scalerqec.certify import Contradiction
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _rates as rates
+from scalerqec.certify.__main__ import main
+from scalerqec.certify._model import read_circuit
 
 from .circuits import strip_of
 
@@ -139,7 +142,7 @@ def test_claims(records, claim, answer, why):
 def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     r = rates.error_rate(surface(), decoder, at_most="1/100")
     assert r.upper is None and r.claim == "open"
-    assert "nothing is proved about the program of" in r.why
+    assert "no derivation starts from a proof about the program of" in r.why
     # the lower end is about every decoder
     assert r.lower.decoders == "every"
     assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
@@ -200,11 +203,11 @@ def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path)
     """The records have the upper end 8e-4, and this lower end is above it."""
     monkeypatch.setattr(rates, "_measure", lambda circuit: (7.7e-4, 7.5e-4, 7.9e-4))
     monkeypatch.setattr(
-        "scalerqec.certify.walks.best_walks",
+        "scalerqec.certify._walks.best_walks",
         lambda circuit: SimpleNamespace(bound=Fraction(1, 1000)),
     )
     monkeypatch.setattr(
-        "scalerqec.certify.walks.prove_walks", lambda *a: pytest.fail("Lean was asked")
+        "scalerqec.certify._walks.prove_walks", lambda *a: pytest.fail("Lean was asked")
     )
     options = dict(at_least="7/10000", check=True, directory=tmp_path, tell=lambda m: None)
     with pytest.raises(Contradiction, match="lower end 1.000e-3 is above the upper end 8.000e-4"):
@@ -309,19 +312,22 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
     script.tables([page])
     _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
-    assert head == "| d | L | U | U / L |"
+    assert head == "| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |"
     assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and len(rows) >= 2
 
 
-def test_the_guide_shows_what_is_printed(capsys):
-    page = Path(__file__).parents[2] / "docs" / "certify.md"
+@pytest.mark.parametrize("name", ["certify.md", "certify_reference.md"])
+def test_the_guide_shows_what_is_printed(name, capsys):
+    page = Path(__file__).parents[2] / "docs" / name
     if not page.exists():
         pytest.skip("this copy has no documentation")
-    code, shown = re.search(
+    shown = re.findall(
         r"```python\n(.*?)```\n\n```text\n(.*?)```", page.read_text(encoding="utf8"), re.DOTALL
-    ).groups()
-    exec(compile(code, "certify.md", "exec"), {})
-    assert capsys.readouterr().out == shown
+    )
+    assert shown
+    for code, text in shown:
+        exec(compile(code, name, "exec"), {})
+        assert capsys.readouterr().out == text
 
 
 def test_the_derivation(records):
@@ -336,7 +342,7 @@ def test_the_derivation(records):
     letters, lower, upper = text.split("\n\n")
     # what Python says stands apart from what Lean has checked
     assert "not part of what Lean has checked" in letters and "as Lean has checked it" in lower
-    assert "one block q" in letters and "16 of the 24 detectors" in letters
+    assert "one block q" in letters and "16 of the 24 detectors" in " ".join(letters.split())
     assert "H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
     assert ".lean" not in text + str(r.summary())
     assert "The upper end" not in rates.error_rate(surface(), "union_find").derivation()
@@ -415,7 +421,7 @@ def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path
         end = found("≤", "7/10000")
         return {"matching": end, "matching on one basis": end}
 
-    monkeypatch.setattr("scalerqec.certify.upper.prove_upper", prove_upper)
+    monkeypatch.setattr("scalerqec.certify._upper.prove_upper", prove_upper)
     monkeypatch.setattr(rates, "_measure", lambda circuit: (6.5e-4, 6.4e-4, 6.6e-4))
     claim = dict(at_most="7/10000", directory=tmp_path)
     assert rates.error_rate(surface(), **claim).claim == "open" and not asked
@@ -425,3 +431,15 @@ def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path
     # what a record proves is not proved again
     assert rates.error_rate(surface(), at_most="8/10000", check=True).claim == "proved"
     assert len(asked) == 1
+
+
+def test_the_command_line(records, tmp_path, capsys):
+    file = tmp_path / "memory.stim"
+    surface().to_file(file)
+    assert main([str(file), "--at-most", "8/10000", "--derivation"]) == 0
+    said = capsys.readouterr().out
+    assert "The claim is proved" in said and "The upper end, as Lean has checked it:" in said
+    assert main([str(file), "--at-most", "1/10000"]) == 1
+    assert "The claim is refuted" in capsys.readouterr().out
+    assert main([str(tmp_path / "missing.stim")]) == 1
+    assert "missing.stim" in capsys.readouterr().err

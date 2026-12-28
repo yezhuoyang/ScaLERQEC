@@ -35,11 +35,12 @@ import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, logical_error_rate
 from scalerqec.certified import CertifiedMatching
-from scalerqec.certify import lean, rates
-from scalerqec.certify.model import error_model
-from scalerqec.certify.strip import strip_detectors
-from scalerqec.certify.upper import prove_upper
-from scalerqec.certify.walks import best_walks, find_walks, prove_walks
+from scalerqec.certify import _lean as lean
+from scalerqec.certify import _rates as rates
+from scalerqec.certify._model import error_model
+from scalerqec.certify._strip import strip_detectors
+from scalerqec.certify._upper import prove_upper
+from scalerqec.certify._walks import best_walks, find_walks, prove_walks
 from scalerqec.language.lean import builds
 from scalerqec.logical import Program
 
@@ -232,9 +233,13 @@ def measure(name: str, circuit: stim.Circuit) -> None:
     rates.RECORDS.write_text(text + "\n", encoding="utf8", newline="\n")
 
 
+LOWER, UPPER = "L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U"
+"""The two ends name two events: each table says it."""
+
+
 def table(kind: str) -> str:
     """The records of one kind of circuits, as a table."""
-    head = "| d | L, any decoder that reads one basis | L, any decoder | U, `matching` | U / L | Lean, for U |"
+    head = f"| d | {LOWER}, any decoder that reads one basis | L, any decoder | {UPPER}, `matching` | U / L | Lean, for U |"
     asked = {"ZZ": "outcome of the surgery", "a": "Z̄ of a", "b": "Z̄ of b"}
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
@@ -261,7 +266,7 @@ def table(kind: str) -> str:
 def short(text: str) -> str:
     """Only the distance, both ends, and how far they are apart."""
     rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
-    lines = [["d", "L", "U", "U / L"], ["---"] * 4]
+    lines = [["d", LOWER, UPPER, "U / L"], ["---"] * 4]
     lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1].strip()]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
@@ -269,7 +274,7 @@ def short(text: str) -> str:
 def full_table(names: list[str]) -> str:
     """A table in which each row says all of its case, for the cases with both ends whose names begin so."""
     heads = ("block, logical qubit", "operator", "input", "rounds", "noise", "E, the event for c")
-    ends_ = ("L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U", "U / L", "L for any decoder")
+    ends_ = (LOWER, UPPER, "U / L", "L for any decoder")
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
         kind, d = c["name"].rsplit("-d", 1)

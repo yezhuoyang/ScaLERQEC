@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ..language.build import build
 from ..language.lean import AXIOMS, Library, tool
-from .model import Edge, Program
+from ._model import Edge, Program
 
 SOURCES = Path(__file__).with_name("lean")
 DECODERS = Path(__file__).parents[1] / "written" / "lean"

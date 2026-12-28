@@ -18,7 +18,7 @@ from math import gcd
 
 import stim
 
-from ..model import (
+from .._model import (
     TooStrong,
     Unsupported,
     circuit_text,
@@ -26,7 +26,7 @@ from ..model import (
     effects,
     read_circuit,
 )
-from ..strip import Strip, edge_prices
+from .._strip import Strip, edge_prices
 from .marks import edge_masks
 
 DIGITS = 12

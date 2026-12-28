@@ -24,6 +24,7 @@ rest of the event comes from the circuit, such as ``m[0] ⊕ m[3] ⊕ m[6] ⊕ c
 from __future__ import annotations
 
 import json
+import textwrap
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
@@ -36,10 +37,10 @@ import stim
 
 from ..inputs import _read
 from ..language.lean import builds
-from . import lean
-from .lean import Step
-from .model import Program, Unsupported, effects, error_model, matching_graph, read_circuit
-from .strip import find_strip
+from . import _lean as lean
+from ._lean import Step
+from ._model import Program, Unsupported, effects, error_model, matching_graph, read_circuit
+from ._strip import find_strip
 
 RECORDS = Path(__file__).with_name("records.json")
 """The theorems that Lean has checked before, by the fingerprints of their circuits."""
@@ -154,15 +155,22 @@ class RateBounds:
 
     def derivation(self) -> str:
         """The derivations of both ends as text. What Python says about the letters stands above them."""
+
+        def put(label: str, text: str) -> list[str]:
+            return textwrap.wrap(
+                text, 110, initial_indent=label, subsequent_indent=" " * len(label)
+            )
+
         lines = ["The letters (written by ScaLERQEC, and not part of what Lean has checked):"]
-        lines += [f"  {letter:9} {says}" for letter, says in self.about.items()]
+        for letter, says in self.about.items():
+            lines += put(f"  {letter:9} ", says)
         for title, end in (("The lower end", self.lower), ("The upper end", self.upper)):
             if end:
                 lines += ["", f"{title}, as Lean has checked it:"]
                 for s in end.steps:
                     lines.append(f"  {s.rule:9} {s.formula}")
                     if s.because:
-                        lines.append(f"  {'':9}   because: {s.because}")
+                        lines += put(f"  {'':9}   because: ", s.because)
         return "\n".join(lines)
 
 
@@ -417,7 +425,7 @@ def _known(decoder: Any) -> _Known:
         return _Known(name.replace("_", " "), (GIVEN, BASIS, EVERY))
     return _Known(
         name,
-        why=f"nothing is proved about the program of {name}, so it has no upper end: `matching` has one",
+        why=f"no derivation starts from a proof about the program of {name}, so it has no upper end: `matching` has one",
     )
 
 
@@ -480,7 +488,7 @@ def error_rate(
         circuit: A noisy Stim circuit with detectors and observables, or its file or text.
         decoder: ``"matching"``, or ``"matching on one basis"``, which has the closest ends: see
             :data:`CLASSES`. Another decoder that :func:`scalerqec.logical_error_rate` takes has only
-            a lower end, because nothing is proved about its program.
+            a lower end, because no derivation starts from a proof about its program.
         at_most: A claim, as an exact fraction: the rate is at most this. For ``matching`` this is
             the probability that it has an answer, and another one than the errors ask for: see
             :attr:`End.event`.
@@ -573,7 +581,7 @@ def error_rate(
 def _search() -> Any:
     """The module that looks for upper ends. It needs numba."""
     try:
-        from . import upper
+        from . import _upper as upper
     except ModuleNotFoundError as error:
         if (error.name or "").partition(".")[0] != "numba":
             raise
@@ -598,7 +606,7 @@ def _check_lower(
     tell: Callable[[str], None],
     compare: Callable[[Fraction], None],
 ) -> dict[str, lean.Proved]:
-    from .walks import best_walks, find_walks, prove_walks
+    from ._walks import best_walks, find_walks, prove_walks
 
     kind = BASIS if basis else EVERY
     tell(f"looking for a lower end for {CLASSES[kind]}")
