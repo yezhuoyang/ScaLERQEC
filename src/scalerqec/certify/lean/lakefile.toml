@@ -11,3 +11,8 @@ name = "LerProof"
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../written/lean"
+
+[[lean_lib]]
+name = "ScalerCore"
+srcDir = "../../../../verified/core"
+leanOptions = { autoImplicit = true }

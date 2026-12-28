@@ -43,7 +43,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 - **L, any decoder**: ℙ[ c = ⊥ ∨ E ] ≥ L for every function c of all detectors.
 - **U**: ℙ[ c ≠ ⊥ ∧ E ] ≤ U for `"matching"` and for `"matching on one basis"`.
 - **The two ends name two events**: no answer, c = ⊥, counts for L and not for U. In [the cross-check](certify_reference.md#cross-check-by-measurement) c = ⊥ never happened, but that is measured, and not proved.
-- **Assumed**: errors move through H, S, CX, CZ, reset and measurement as Pauli frames.
+- **Born's rule**: all three are probabilities of the results of this circuit, from its state vector, with all gates and signs.
 
 The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
@@ -51,8 +51,8 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 
 | | Rules | What the decoder has to do with it |
 |---|---|---|
-| **U** | H-decoder, H-sum, H-weaken, H-promise | its program has a proof: c = ⊥, or c is what a lightest correction C with ∂C = s does to Z̄ |
-| **L** | H-twins, H-weaken, H-noise | nothing: two sets of errors look the same to every decoder, and do different things to Z̄ |
+| **U** | H-decoder, H-sum, H-weaken, H-promise, H-born | its program has a proof: c = ⊥, or c is what a lightest correction C with ∂C = s does to Z̄ |
+| **L** | H-twins, H-weaken, H-noise, H-born | nothing: two sets of errors look the same to every decoder, and do different things to Z̄ |
 
 | Which decoder? | Upper end | Lower end |
 |---|---|---|
@@ -65,9 +65,8 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 
 | | |
 |---|---|
-| **proved** | both numbers, for the operations, the error probabilities and the decoder in the theorem |
-| **tested** | the errors in the theorem, and what they flip, are those of the circuit that Stim reads from your file |
-| **decided by a function** | without errors, every detector and the logical value are fixed |
-| **assumed** | the rule for Pauli frames above, and that the noise model describes your device |
+| **proved** | both numbers, for the circuit, its noise and the decoder in the theorem. Without errors, every detector and the logical value are 0 |
+| **tested** | the theorem has the circuit that Stim reads from your file: Lean prints the source it has stored, and Python compares it line by line with what Stim reads. The gates have the matrices of Stim |
+| **assumed** | the noise model describes your device |
 
 [Other circuits, a check on your computer, and how the proof goes](certify_reference.md)
