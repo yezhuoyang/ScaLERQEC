@@ -222,15 +222,15 @@ def test_proved_is_only_said_if_lean_has_accepted_it(monkeypatch):
 
 
 def test_people_without_lean_have_a_record():
-    """The records belong to these texts and to these files of the library. The example of the page has one, too."""
+    """The records belong to these texts and to these files of the library. The examples of the page have one, too."""
     here = Installation(specified.FOLDER / "lean", specified.RULES)
     script = Path(__file__).parents[2] / "verified/decoders/records.py"
     spec = importlib.util.spec_from_file_location("records", script)
     spec.loader.exec_module(records := importlib.util.module_from_spec(spec))
     examples = records.documented()
-    assert [x.name for x in examples] == ["Greedy"]
+    assert [x.name for x in examples] == ["Majority", "Greedy"]
     everything = [*decoders.ours(), *examples]
-    needed = {fingerprint(ours.lean): here.rules(ours.lean) for ours in everything}
+    needed = {fingerprint(x.lean): here.rules(x.lean) for x in records.proofs()}
     record = json.loads(specified.RULES.records.read_text(encoding="utf-8"))
     assert (record["lean"], record["proved"]) == (here.version, needed), (
         "run verified/decoders/records.py"
@@ -238,6 +238,7 @@ def test_people_without_lean_have_a_record():
     for ours in everything:
         assert ours.proof.status.startswith("○ proof for every graph recorded (Lean ")
         assert ours.compile() is ours.compile(unproved=True) is ours
+    assert records.shown().status.startswith("○ proof for this circuit recorded (Lean ")
 
 
 UNKNOWN = "decoder Zero (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"

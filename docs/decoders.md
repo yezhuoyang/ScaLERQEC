@@ -2,11 +2,45 @@
 
 A decoder of ScaLERQEC is one text: what it promises, the whole program, and a comment that says how the promises are known.
 [Lean 4](https://lean-lang.org) proves the promises about this program for every matching graph and every syndrome, and a proved compiler
-turns it into the machine code that runs.
+turns it into the machine code that runs. This is a whole one, for three qubits with bit flips:
 
 ```python
 import stim
-from scalerqec import SD6NoiseModel, decoders, logical_error_rate
+from scalerqec import logical_error_rate
+from scalerqec.decoder_language import decoder
+
+three = stim.Circuit("""
+X_ERROR(0.1) 0 1 2
+MZZ 0 1 1 2
+DETECTOR rec[-2]
+DETECTOR rec[-1]
+M 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+""")
+majority = decoder("""
+-- For a repetition code of odd length: detector d compares the qubits d and d + 1, and the logical
+-- operator is read on qubit 0.
+decoder Majority (g : Graph, s : Syndrome) ⊨ total, corrects(1) ≔ {
+  x ← 0 ; w ← 0 ;                                      -- if qubit 0 is right,
+  for d < g.detectors { x ← x ⊕ s[d] ; w ← w + x } ;   -- x is the error of qubit d + 1, and w counts them
+  return 2·w > g.detectors                             -- more than half: then it was the other way round
+}
+""")
+print(majority(three.detector_error_model()).proof)
+print(logical_error_rate(three, decoder=majority))      # 0.028, which is 3p² − 2p³
+```
+
+Lean has proved both promises for this circuit. One wrong line is enough to lose them. With `return w > g.detectors` the decoder is
+refused, because it is wrong for the syndrome 10:
+
+```text
+PromiseBroken: Majority promises corrects(1), but it answers 0 for the edges with the detectors {D0}, which flip the observables 1 (as bits)
+```
+
+## The decoders of the package
+
+```python
+from scalerqec import SD6NoiseModel, decoders
 
 circuit = SD6NoiseModel(0.003).apply(stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=3))
 ours = decoders.matching()
@@ -198,26 +232,30 @@ those around a cluster. And its instructions are executed one after the other, a
 Write it as a text. After its name there are the promises, which are what other people should read:
 
 ```python
-from scalerqec.decoder_language import decoder
-
 greedy = decoder("""
-decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
-  out ← 0 ; left ← 0 ;
-  for d < g.detectors { left ← left + s[d] } ;
-  while left > 0 max g.detectors {              -- one edge in each turn
-    best ← 0xffffffff ; pick ← 0 ;
-    for e < g.edges {
-      odd ← 0 ;
-      for d ∈ g.ends[e] { odd ← odd + s[d] } ;
-      if odd > 0 ∧ g.weight[e] < best { best ← g.weight[e] ; pick ← e }
-    } ;
-    require best < 0xffffffff ;
-    for d ∈ g.ends[pick] {
-      left ← (left + 1) - (2·s[d]) ;
-      s[d] ← s[d] ⊕ 1
-    } ;
-    out ← out ⊕ g.flips[pick]
+decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, corrects(1) ≔ {
+  out ← 0 ; ghost bits x[g.edges] ;                          -- x is the correction
+  for d < g.detectors
+      invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
+      invariant ∀ v < g.detectors, s[v] ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
+    if s[d] {
+      best ← 0 ; least ← 0 ; pick ← 0 ;                      -- the best edge at d:
+      for e ∈ g.near[d] {
+        good ← 2 ;                                           -- as many of its detectors fired as possible,
+        for v ∈ g.ends[e] { if s[v] { good ← good + 1 } else { good ← good - 1 } } ;
+        if good > best ∨ (good = best ∧ g.weight[e] < least) {      -- and then the lightest one
+          best ← good ; least ← g.weight[e] ; pick ← e
+        }
+      } ;
+      out ← out ⊕ g.flips[pick] ; ghost x[pick] ← x[pick] ⊕ 1 ;
+      for a ∈ g.ends[pick]
+          invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
+          invariant ∀ v < g.detectors, s[v] ⊕ (⊕ b ∈ rest, (b = v)) ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
+        s[a] ← s[a] ⊕ 1
+      }
+    }
   } ;
+  for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;   -- nothing is left
   return out
 }
 """)
@@ -227,8 +265,9 @@ print(logical_error_rate(circuit, decoder=greedy))
 This text is a program in a small language with a meaning in Lean. It is compiled to machine code. Lean checks that this code is the program
 and that it keeps the promises, and then all functions of ScaLERQEC take it.
 
-It is a short example, not a good decoder. For this circuit it has no answer in every fifth shot, because it takes the same edge again and
-again until the limit is reached. Each result has a warning that says how often there was no answer.
+It is a short example, not the best decoder. For this circuit it is wrong in 2.2 % of the shots, and `matching()` in 1.9 %. It goes through
+the detectors only once. For distance 3 it always has an answer, because each detector has an edge to the boundary. **For distance 5 it has no
+answer in about 16 % of the shots**, because a detector is left over. Each result has a warning that says how often there was no answer.
 
 - The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
   flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
@@ -251,8 +290,7 @@ An error in the text has a message with its line and column.
 | `corrects(t)` | The same for at most `t` edges. | the graph of one circuit |
 
 Your own decoder can promise `corrects T | 2·weight(T) < g.distance`, too. This is tried once when the decoder is made for a circuit, for all sets
-of edges with this condition. If it is not true, the error `PromiseBroken` names the edges. `Greedy` cannot even promise `corrects(1)`: for
-distance 3 there is one error that it corrects wrongly. For one circuit `corrects(t)` can also be proved: Lean's kernel runs the decoder for
+of edges with this condition. If it is not true, the error `PromiseBroken` names the edges. For one circuit `corrects(t)` can also be proved: Lean's kernel runs the decoder for
 all these sets, about 40,000 instructions in a second. A condition has parts such as `3·weight(T) < g.distance`, `|T| ≤ 2`,
 `g.edges < 1000` and `∀ e < g.edges, |g.ends[e]| ≤ 2`, with `∧` between them. For a graph for which a part is false, nothing is promised, and a
 warning says so.
@@ -283,8 +321,8 @@ is no record. Then Lean is asked when the decoder is used for the first time, an
 does not accept it, `logical_error_rate` and all other functions raise `Unproved`:
 
 ```text
-Greedy: NOT PROVED. Lean has not checked that the machine code is this program, nor that it keeps its promises (total and
-steps ≤ 100·g.edges²): the proof is written down, but there is no Lean here to check it ('scalerqec lean' says how to get it), and
+Greedy: NOT PROVED. Lean has not checked that the machine code is this program, nor that it keeps its promises (total, explains
+and corrects(1)): the proof is written down, but there is no Lean here to check it ('scalerqec lean' says how to get it), and
 there is no record that it was checked. To use it in spite of this, write decoder=Greedy.compile(unproved=True): then every
 result says so
 ```
@@ -302,34 +340,17 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 ### Invariants
 
 A decoder can carry the reason why its answers are right. Then Lean proves `explains` for every graph and every syndrome, and nothing has
-to be checked in a shot. This is the last part of `UnionFind`:
-
-```text
-ghost bits x[g.edges] ;                                                -- the correction
-…
-for d < g.detectors
-    invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
-    invariant ∀ v < g.detectors, s[v] ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
-  …
-    if s[v] {
-      out ← out ⊕ g.flips[e] ;
-      ghost x[e] ← x[e] ⊕ 1 ;
-      for a ∈ g.ends[e] … { s[a] ← s[a] ⊕ 1 }
-    }
-  …
-} ;
-for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;     -- nothing is left
-```
+to be checked in a shot. `Greedy` has such a proof: its `invariant` lines, and the ghost `x`.
 
 - An **invariant** is true before the loop and after each turn. A loop needs one only if it changes what the claim speaks of, and if what
-  is known before it does not say enough. Growing the clusters changes neither `s` nor `out`, so nothing has to be said about it.
+  is known before it does not say enough. Looking for the best edge changes neither `s` nor `out`, so nothing has to be said about it.
 - A **ghost** is only for the proof: no code is made for it, and no other line may read it. The ghost with one bit for each edge is
   the correction.
-- `old(x)` is the value at the start of the decoder. In the invariant of `for a ∈ g.ends[e]`, `rest` is what is left of the list.
+- `old(x)` is the value at the start of the decoder. In the invariant of `for a ∈ g.ends[pick]`, `rest` is what is left of the list.
 - Formulas are about natural numbers. They have `¬ ∧ ∨ →`, `∀ v < n, …`, `∃ v < n, …`, and the sums `Σ e < n, …` and `⊕ e < n, …`, also with
   `e ∈ g.near[v]`. A quantifier goes on as far as it can. A sum needs parentheses unless it ends a comparison. There is no `−`.
 
-`print(decoders.union_find().derived)` shows the derivation line by line: which rule of Hoare logic each part of the text takes, and from
+`print(greedy.derived)` shows the derivation line by line: which rule of Hoare logic each part of the text takes, and from
 which invariants the claim follows. `by H-frame` says that a part changes nothing that matters.
 
 ## Decoders from outside
