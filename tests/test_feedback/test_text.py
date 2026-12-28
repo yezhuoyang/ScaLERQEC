@@ -2,6 +2,7 @@
 
 import gc
 import linecache
+import pickle
 
 import numpy as np
 import pymatching
@@ -98,6 +99,18 @@ def test_random_texts_exactly(first):
             done += 1
             assert same(joined, reference(*found)), text
     assert done
+
+
+def test_a_table_does_not_change_when_it_is_used():
+    """Not even the first time, and before the program has asked for a result."""
+    fix = Table.of(lambda a, b: (a and b, a or b), inputs=2, outputs=2)
+    before = pickle.dumps(fix)
+    p = dynamic(
+        "x, y = CALL fix 1 0\nCX y 0\nX_ERROR(0.25) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]",
+        functions={"fix": fix},
+    )
+    assert PathSum(p).ler == pytest.approx(0.25)
+    assert pickle.dumps(fix) == before and pickle.loads(before) == fix
 
 
 @pytest.mark.parametrize("task", ["surface_code:rotated_memory_x", "color_code:memory_xyz"])
