@@ -15,6 +15,8 @@ from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
 from scalerqec.logicalq._lean import RULES, Proved
 
+from .test_claims_rounds import EVENT, LOOKUP, TEXT, THEOREM
+from .test_claims_rounds import RATE as EXACT
 from .theorems import FIRST, FIVE, THREE
 
 RATE = "= 3·p² − 2·p³ }"
@@ -200,6 +202,54 @@ def test_the_noise_on_all_qubits_has_the_lines_of_before():
 @pytest.mark.parametrize("ends", ["= 2·p²", RATE[:-2], "≤ p³"])
 def test_another_number_is_refuted(ends):
     assert "REFUTED: for p = 1/100" in theorem(two(ends=ends)).proof.status
+
+
+def rounds(on, ends):
+    """Two rounds, each with noise on these qubits, and once more without noise. The decoder knows each single error."""
+    text = THEOREM.replace("∥ Flip(p) }", f"∥ Flip(p) on {on} }}").replace(EXACT, f"{EVENT} {ends}")
+    return TEXT[: TEXT.index("decoder Fewest")] + LOOKUP + text.replace("Fewest", "Lookup")
+
+
+@pytest.mark.parametrize(
+    ("on", "ends", "last"),
+    [("{q[0]}", "≤ p²", "ℙ[ |T| > 1 ] = p²"), ("{q[0], q[2]}", "≤ 6·p²", "6·p²")],
+)
+def test_several_rounds(on, ends, last):
+    found = theorem(rounds(on, ends))
+    assert read(str(found.tree)) == found.tree and found.proof.gap == ""
+    here = {**globals(), **found.programs, "Lookup": found.decoder}
+    run(found.python, "test", here)
+    assert here["TwoRounds"].tree == found.tree
+    qubits = on.strip("{}")
+    assert f"something; the errors happen only on {qubits}\n" in found.proof.derived
+    assert last in lines_of(rounds(on, ends))[-2]
+    assert " of each one, on the qubits that the text names." in found.review
+    asked = ", ".join(f'("q", {x[2]})' for x in qubits.split(", "))
+    assert f"noise := .only [{asked}] }}" in found.proof.lean
+
+
+def test_two_programs_with_other_qubits():
+    text = rounds("{q[0]}", "≤ 15·p²").replace("∥ nothing", "∥ Flip(p) on {q[1]}")
+    why = "NOT PROVED: the noise is on other qubits in one program than in another one"
+    assert why in theorem(text).proof.status
+    text = rounds("{q[0]}", "≤ 15·p²").replace("∥ nothing", "∥ nothing on {q[1]}")
+    with pytest.raises(LanguageError, match="expected ';' and the next program"):
+        theorem(text)
+
+
+def test_nothing_is_on_no_qubits():
+    here = {**globals()}
+    text = TWO.python.replace("Flip(p).on(q[0], q[1])", "nothing.on(q[0])")
+    with pytest.raises(LanguageError, match="nothing is not a noise model"):
+        run(text, "test", here)
+
+
+def test_the_promise_of_fewest_is_for_all_qubits():
+    text = TEXT + THEOREM.replace("∥ Flip(p) }", "∥ Flip(p) on {q[0]} }").replace(
+        EXACT, f"{EVENT} ≤ p²"
+    )
+    why = "NOT PROVED: noise on some of the qubits has no rule for what Fewest promises"
+    assert why in theorem(text).proof.status
 
 
 def test_the_measured_rate_is_with_the_same_noise():

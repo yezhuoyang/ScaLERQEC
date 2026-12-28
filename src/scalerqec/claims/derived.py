@@ -243,6 +243,8 @@ class Derivation:
             raise NoRule(
                 "the event also happens if the answer is just what the errors flip, and there is no rule for that"
             )
+        if len({run.on for run in e.tree.every if run.noise}) > 1:
+            raise NoRule("the noise is on other qubits in one program than in another one")
         given = f"{{ {e.tree.input} }} {calls(e)} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
         self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")

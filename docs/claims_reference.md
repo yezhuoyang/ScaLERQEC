@@ -51,6 +51,8 @@ The same as a text:
     c ← Lookup(d)
 ```
 
+Noise on some of the qubits stands at each program: `(q, a[t] ← Wait(q)) ∥ Flip(p) on {q[0]}`. For a proof it has to be the same set in each one that has noise.
+
 The event is about `q` at the end, after all runs. The derivation is the same as for one program, and by hand it is short: there are 6 places for an error, [`Lookup`](one_example.md) knows each
 single one, and two errors have the probability 15·p² at most. With results that are flipped, `joint ↦ wrong(p)`, there are 10 places, and 45·p².
 
