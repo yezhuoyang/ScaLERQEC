@@ -707,13 +707,12 @@ def lean(p: Block) -> str:
     return "".join(f"(.seq {one(s)}\n" for s in p[:-1]) + one(p[-1]) + ")" * (len(p) - 1)
 
 
-def lean_board(g: Graph) -> str:
-    """The graph as a term of the type ``Named.Board``."""
-    edges = ", ".join(
+def lean_edges(g: Graph) -> list[str]:
+    """The edges as terms of the type ``Edge``."""
+    return [
         f"⟨{weight}, {list(ends)}, {[k for k in range(g.observables) if flips >> k & 1]}⟩"
         for ends, flips, weight in g.edges
-    )
-    return f"⟨[{edges}], {g.detectors}, {g.observables}⟩"
+    ]
 
 
 def lean_plan(plan: Plan) -> str:

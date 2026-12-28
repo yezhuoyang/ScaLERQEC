@@ -38,7 +38,9 @@ import DecoderProof.Derived
 import DecoderProof.Placed
 import DecoderProof.Simulated
 import DecoderProof.Laid
+import DecoderProof.LaidQuick
 import DecoderProof.Promised
+import DecoderProof.Sized
 import DecoderProof.Meant
 -- errors below half of the distance: lightest corrections, programs that have an answer, and union-find
 import DecoderProof.Below
@@ -80,6 +82,24 @@ import DecoderProof.FewestText
 import DecoderProof.Fewest
 -- the tables of a large graph, with the lists of its edges in the file
 import DecoderProof.TablesQuick
+-- minimum-weight matching as one program: matchings without trees, sums of paths, the loops, and what the compiled program gives
+import DecoderProof.Rows
+import DecoderProof.RowsWeigh
+import DecoderProof.RowsRise
+import DecoderProof.RowsStages
+import DecoderProof.Ways
+import DecoderProof.Pairing
+import DecoderProof.Loosely
+import DecoderProof.BlossomText
+import DecoderProof.BlossomLoops
+import DecoderProof.BlossomSearch
+import DecoderProof.BlossomStages
+import DecoderProof.BlossomPaths
+import DecoderProof.BlossomAnswer
+import DecoderProof.BlossomSays
+import DecoderProof.BlossomTurns
+import DecoderProof.BlossomDerived
+import DecoderProof.Blossom
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

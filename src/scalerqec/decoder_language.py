@@ -116,7 +116,7 @@ import itertools
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -130,6 +130,7 @@ from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
 from .corrects import Corrects
+from .decoder_lines import counted, lines
 from .decoder_names import (
     ANSWER,
     BOUNDS,
@@ -199,6 +200,7 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 _TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
+_BLOSSOM = Path(__file__).with_name("written") / "blossom.decoder"
 
 
 # ---------------------------------------------------------------- from the tree to names and DecoderIR
@@ -1054,6 +1056,30 @@ def _in_python(make: Callable[..., T], *given: Any) -> T:
         raise LanguageError(reason, error.place) from None
 
 
+@cache
+def _shipped(path: Path) -> t.Program:
+    """The program in a file of the package."""
+    return t.tree(path.read_text(encoding="utf-8"))
+
+
+def matching_turns(g: Graph, k: int) -> int:
+    """How many turns the loops of the matching decoder take together at most, if at most ``k`` detectors fired and ``k`` is even. This is
+    proved in Lean: ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
+    """
+    lap = k * (k + 1) + 5 * k + 1
+    beat = 2 * k * (k + 1) + k + 1 + lap
+    reach = k * beat + k * (k + 1) + 1
+    sweep = g.detectors + 1 + (g.detectors + 2) * (len(g.edges) + 1) + k
+    return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k // 2 * k * reach + 2 * k
+
+
+def most_fired(g: Graph, turns: int) -> int | None:
+    """For how many fired detectors the matching decoder has an answer, if its loops may take so many turns: at most 64.
+    None if these turns can be too few even for 0.
+    """
+    return max((k for k in range(0, 65, 2) if matching_turns(g, k) <= turns), default=None)
+
+
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -1255,6 +1281,8 @@ class WrittenDecoder(Specified):
         """
         if self.by_hand is not None:
             return self.turning(g) <= self.turns(g)
+        if self.matched:
+            return matching_turns(g, 64) <= self.turns(g)
         needed = None if self.right is None else turns(self.named)
         return needed is None or number(needed, g) <= self.turns(g)
 
@@ -1281,7 +1309,30 @@ class WrittenDecoder(Specified):
             found.append(
                 certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
             )
+        if self.matched:
+            found.append(self._matching)
         return found
+
+    @property
+    def _matching(self) -> Derivation:
+        """The derivation of :func:`blossom`, from the file with its proof."""
+        g, s = self.tree.graph, self.tree.syndrome
+        signs = {
+            "∂T": f"(∂T)[v] = ⊕ e ∈ {g}.near[v], T[e]",
+            "L(T)": f"⊕ e < {g}.edges, T[e]·{g}.flips[e]",
+            "weight(T)": f"Σ e < {g}.edges, T[e]·{g}.weight[e]",
+            "path": "a set of edges, with an odd number of them just at its two ends",
+            "c": str(self.tree.answer),
+        }
+        notes = (
+            "A line has what its own commands need. What they do not write stays as it is (H-frame).",
+            f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
+            "so c ≠ ⊥. For a very large graph it can be fewer than 64, see `most_fired`. All loops take at most so many turns:",
+            *(f"  {line}" for line in counted(self.tree, "Blossom")),
+            f"If also 2·weight(T) < {g}.distance, then c = L(T): C ⊕ T flips no detector and weighs at most 2·weight(T), so it",
+            "flips no observable.",
+        )
+        return lines(self.tree, "Blossom", signs, notes)
 
     @property
     def _edges(self) -> str:
@@ -1295,7 +1346,7 @@ class WrittenDecoder(Specified):
     @property
     def logic(self) -> str:
         """Whether something was proved about the answers."""
-        if any(self.theorem(p) for p in self.promises):
+        if self.matched or any(self.theorem(p) for p in self.promises):
             return LOGIC
         if self.right is not None or self.half is not None:
             return LOGIC
@@ -1316,6 +1367,7 @@ class WrittenDecoder(Specified):
             or promise == self.half
             or self.theorem(promise) is not None
             or (promise == self.certain and self.right is not None)
+            or self.matches(promise)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
 
@@ -1324,11 +1376,29 @@ class WrittenDecoder(Specified):
         """The promise of :func:`union_find` about errors below half of the distance, if this is the same
         program with the same promises. For this program there is a proof in Lean that was written by hand.
         """
-        theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
-        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
-        if not (same and self.pairs) or not {*theirs.promises} <= {*self.tree.promises}:
+        theirs = _shipped(_UNION_FIND)
+        if not self._same(theirs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
+
+    @cached_property
+    def matched(self) -> bool:
+        """Whether this is the program of :func:`blossom`. For this program there is a proof in Lean that was written by hand:
+        each answer belongs to a lightest set of errors with this syndrome.
+        """
+        return self._same(_shipped(_BLOSSOM))
+
+    def matches(self, promise: Promise) -> bool:
+        """Whether this is the program of :func:`blossom`, and the promise one of its promises, or ``explains``."""
+        if not self.matched or promise.assumed:
+            return False
+        theirs = _shipped(_BLOSSOM).promises
+        return promise.name == "explains" or str(promise) in map(str, theirs)
+
+    def _same(self, theirs: t.Program) -> bool:
+        """Whether this is the same program, for the same graphs."""
+        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
+        return same and self.pairs
 
     @property
     def rules(self) -> tuple[Rule, ...]:
@@ -1351,6 +1421,13 @@ class WrittenDecoder(Specified):
                 rule("UnionFind", "right"),
                 rule("UnionFind", "corrects"),
             ]
+        if self.matched:
+            found += [
+                rule("BlossomDerived", "derivation"),
+                rule("BlossomTurns", "counted"),
+                rule("Blossom", "lightest"),
+                rule("Blossom", "answered"),
+            ]
         return tuple(found)
 
     @property
@@ -1370,6 +1447,11 @@ class WrittenDecoder(Specified):
             yield (
                 "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
                 "have. These shots count as logical errors, and every method says how many there are"
+            )
+        if self.matched:
+            yield (
+                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together. For a large "
+                "graph it is less than 64: decoder(model).most_fired"
             )
         if "steps" in names:
             yield (
@@ -1529,6 +1611,15 @@ class WrittenProgram(CompiledDecoder):
     def specified(self) -> WrittenDecoder:
         """What it promises: `written`."""
         return self.written
+
+    @property
+    def most_fired(self) -> int | None:
+        """For :func:`blossom`: how many detectors may fire, so that there is an answer whenever the errors weigh less than 2²³
+        together. This is proved. None for other decoders, and if a promise about the steps leaves too few turns.
+        """
+        return (
+            most_fired(self.graph, self.written.turns(self.graph)) if self.written.matched else None
+        )
 
     @cached_property
     def proof(self) -> CircuitProof:
@@ -1693,6 +1784,18 @@ def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
     return (
         WrittenDecoder(program) if isinstance(program, str) else quietly(WrittenDecoder.of, program)
     )
+
+
+def blossom() -> WrittenDecoder:
+    """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
+    lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
+    together, and it is ``L(T)`` if they also weigh less than half of the distance. For a large graph it is less than 64, see
+    `WrittenProgram.most_fired`.
+
+    PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
+    algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.
+    """
+    return WrittenDecoder(_BLOSSOM.read_text(encoding="utf-8"))
 
 
 def union_find() -> WrittenDecoder:

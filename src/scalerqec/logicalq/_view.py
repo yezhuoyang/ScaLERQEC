@@ -496,7 +496,10 @@ def _stacked(part: Sequence[Shown], n: int) -> Iterator[str]:
     for r in part:
         yield from close(r.depth + 1)
         if ends and ends[-1][0] == r.depth and r.number:
-            ends.pop()  # the next line says the same
+            if {*ends[-1][1].split(" ∧ ")} <= {*r.before.split(" ∧ ")}:
+                ends.pop()  # the next line says the same
+            else:
+                yield from close(r.depth)
         room = f"{'':<{n + 2}}{'  ' * r.depth}"
         if r.number:
             yield from _broken(f"{r.number:<{n}}  {'  ' * r.depth}", f"{{ {r.before} }}")
