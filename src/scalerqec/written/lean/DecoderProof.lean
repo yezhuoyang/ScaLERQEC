@@ -40,6 +40,7 @@ import DecoderProof.Simulated
 import DecoderProof.Laid
 import DecoderProof.LaidQuick
 import DecoderProof.Promised
+import DecoderProof.Sized
 import DecoderProof.Meant
 -- errors below half of the distance: lightest corrections, programs that have an answer, and union-find
 import DecoderProof.Below

@@ -39,6 +39,7 @@ _PART = 300_000  # instructions in one theorem
 _MOST_SETS = 2_000_000  # sets of errors that the engine tries
 _MANY = 4000  # words in a table that is written as one list
 _PIECE = 500  # numbers or edges in one list
+_LARGE = 5000  # edges of a graph for which the tables are not written out
 _HEAD = """import DecoderProof.Settled
 import DecoderProof.Meant
 import DecoderProof.LoadQuick
@@ -94,6 +95,7 @@ def _whole(text: str, claims: Claims) -> str:
     )
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
     more += "import DecoderProof.LaidQuick\n" if "Named.tables_of" in text else ""
+    more += "import DecoderProof.Sized\n" if "Named.sized_of" in text else ""
     more += "".join(
         f"import DecoderProof.{x.lean}\n" for x in LIBRARY if f" Named.{x.lean}.text" in text
     )
@@ -480,30 +482,23 @@ def _about(program: WrittenProgram) -> tuple[str, Claims]:
     """
     g, name = program.graph, program.written.name
     turns = program.written.turns(g)
-    said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
-    claims = {"program_tables": said}
-    parts, edges = "", names.lean_edges(g)
-    all_ = f"[{', '.join(edges)}]"
-    if len(edges) > _PIECE:
-        parts, all_ = _pieces("edges", "Edge", edges)
-    same = "by decide +kernel"
-    if len(program._tables) > _MANY:
-        same = f"Named.tables_of ({same})"
-    text = f"""{parts}
-/-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
-def board : Named.Board := ⟨{all_}, {g.detectors}, {g.observables}⟩
-
+    claims, text = {}, ""
+    shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
+    proved = program.written.derivation is not None or program.written.right is not None
+    if len(g.edges) <= _LARGE:
+        said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
+        claims["program_tables"] = said
+        same = "by decide +kernel"
+        if len(program._tables) > _MANY:
+            same = f"Named.tables_of ({same})"
+        text = f"""{_board(g)}
 /-- {said}. -/
 theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
   have same : Named.tables plan board {turns} = (program : Tabled).tables := {same}
   rw [same]; rfl
 """
-    shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
-    proved = program.written.derivation is not None or program.written.right is not None
-    if proved or shipped or program.written.matched:
-        text += """
-instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
-"""
+        if proved or shipped or program.written.matched:
+            text += _GOOD
     if program.written.derivation is not None:
         said = f"every answer of {name} for this circuit belongs to a set of these edges that flips the detectors that fired"
         claims["program_explains"] = said
@@ -614,9 +609,39 @@ def _pieces(name: str, kind: str, items: Sequence[object], last: str = "[]") -> 
     return text, "".join(f"{name}_{i} ++ (" for i in range(len(parts))) + last + ")" * len(parts)
 
 
+_GOOD = """
+instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
+"""
+
+
+def _board(g: names.Graph) -> str:
+    """``board``: the graph."""
+    parts, edges = "", names.lean_edges(g)
+    all_ = f"[{', '.join(edges)}]"
+    if len(edges) > _PIECE:
+        parts, all_ = _pieces("edges", "Edge", edges)
+    return f"""{parts}
+/-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
+def board : Named.Board := ⟨{all_}, {g.detectors}, {g.observables}⟩
+"""
+
+
 def _loaded(program: WrittenProgram) -> str:
-    """``program``: the decoder with its tables for this circuit. A long row of zeros, for the arrays, is not written out."""
-    words, detectors = program._tables.tolist(), program.graph.detectors
+    """``program``: the decoder with its tables for this circuit. A long row of zeros, for the arrays, is not written out. For a
+    large graph the tables are those that the theorems are about, as a function of the graph.
+    """
+    g, detectors = program.graph, program.graph.detectors
+    if len(g.edges) > _LARGE:
+        turns = program.written.turns(g)
+        return f"""{_board(g)}{_GOOD}
+/-- The program with the tables of this graph. -/
+def program : Tabled := with_tables (Named.tables plan board {turns}) board.detectors
+
+theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := rfl
+
+theorem program_sized : program.sized = true := Named.sized_of (M := plan) (p := source) (by decide +kernel) Named.Board.Good.inside
+"""
+    words = program._tables.tolist()
     used = len(words) - next((n for n, w in enumerate(reversed(words)) if w), len(words))
     text, all_ = "", str(words)
     if len(words) - used >= _PIECE or len(words) > _MANY:
@@ -625,6 +650,8 @@ def _loaded(program: WrittenProgram) -> str:
     return f"""{text}
 /-- The program with the tables for this circuit. -/
 def program : Tabled := with_tables {all_} {detectors}
+
+theorem program_sized : program.sized = true := by decide +kernel
 """
 
 
@@ -658,8 +685,6 @@ theorem program_sized : program.sized = true := by decide +kernel
         said = f"{written.name} for this circuit stops after at most {most} instructions for every syndrome"
         text += f"""{_loaded(decoder)}
 theorem program_sound : program.sound = true := source_sound _ _
-
-theorem program_sized : program.sized = true := by decide +kernel
 
 /-- {said}. -/
 {_stops(str(most), "program_in_time", "")} :=
@@ -720,7 +745,8 @@ theorem answers_right : ∀ r ∈ answers, program.decoder r.1 = Tabled.reading 
 class CircuitProof(AboutDecoders):
     """What is proved about a decoder for one circuit: ``decoder(model).proof``.
 
-    * All that is proved for every graph is in it, and that the tables in the memory are those of the graph with these edges.
+    * All that is proved for every graph is in it, and that the tables in the memory are those of the graph with these edges. For a
+      graph with more than 5,000 edges a note says that this is not proved.
     * ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` holds for this graph, if its invariants prove it for every graph: the kernel decides whether this graph is
       as the condition asks. This is a fact about a table, not about the program.
     * without such invariants it is only checked by running the program: the kernel does it for all these sets ``T``, if
@@ -749,6 +775,11 @@ class CircuitProof(AboutDecoders):
             PromiseBroken: if the decoder returns something else than ``L(T)`` for one of these sets.
         """
         text, claims = _one_circuit(self.of)
+        if isinstance(self.of, WrittenProgram) and len(self.of.graph.edges) > _LARGE:
+            self.notes.append(
+                "that the tables which run are those of this graph. Lean takes them as a function of the graph, because "
+                f"it has more than {_LARGE:,} edges. For smaller ones this is proved, too"
+            )
         if isinstance(self.of, WrittenProgram) and (few := self._few(self.of)):
             text, claims = text + few[0], {**claims, **few[1]}
         return text, claims

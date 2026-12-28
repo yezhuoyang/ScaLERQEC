@@ -360,8 +360,10 @@ Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have
 **Outside of these limits** `c = ⊥` is possible, and such a shot counts as an error.
 
 - **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
-  d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17. For a very large graph it is fewer than 64: `blossom.compile()(model).most_fired` says how many.
-- **2²³**: all edges of this graph together weigh less, for p from 10⁻⁴ on.
+  d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17.
+- **A large graph** has fewer than 64, because the turns of all loops are counted in one word: 56 for d = 15 and 32 for d = 17, with both kinds of checks.
+  `blossom.compile()(model).most_fired` says it for every graph.
+- **2²³**: all edges of the graph for d = 13 together weigh less, for p from 10⁻⁴ on.
 
 `matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,
 and a proposal can be refused. Here the whole search is in the program.
@@ -560,8 +562,8 @@ print(here)
 - *No answer.* `require` with a false condition, a loop that reaches its limit and a place that an array does not have end the program without
   an answer. Such a shot counts as a logical error, and every method warns if there are any: `no answer for 3,360 of the 10,869 shots that
   it had to decode`. The tables of `sweep` and `threshold` say it for every point. Then the logical error rate may say more about a limit than about the decoder.
-- *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit, Lean checks that the
-  tables are those of the graph that is written in the proof.
+- *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit with at most 5,000 edges, Lean checks
+  that the tables are those of the graph that is written in the proof.
 
 The union-find decoder is in the package as an example, in `written/union_find.decoder`. In a turn all odd clusters grow by the same length,
 until the next edge is full. Only then do full edges join clusters, as in Algorithm 2 of
