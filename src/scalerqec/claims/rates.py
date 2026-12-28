@@ -151,7 +151,7 @@ class Experiment:
             if isinstance(value, Bits) or isinstance(value, Block) and value.signs:
                 raise NoRule(f"{name} brings bits into the program")
             kind = value.code.name if isinstance(value, Block) else "𝒬"
-            if types[name].type.name != kind:
+            if str(types[name].type) != kind:
                 raise LanguageError(
                     f"{name} is {kind} in the program, not {types[name].type}", types[name].place
                 )

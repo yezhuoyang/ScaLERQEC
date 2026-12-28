@@ -13,6 +13,7 @@ from functools import reduce
 from itertools import count, islice
 from math import comb
 
+from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number, Unary
 from ..logicalq._algebra import Word
@@ -282,6 +283,11 @@ class Derivation:
         e, name = self.of, self.name
         most = self.decoder.proof.most
         if most is None:
+            promise, graph = self.decoder.written.certain, self.decoder.graph
+            if no := promise and Corrects(promise, self.decoder.written.graph_name).false(graph):
+                raise NoRule(
+                    f"{name} promises nothing for the graph of these errors, because '{no}' is not true"
+                )
             raise NoRule(
                 f"nothing is proved about the errors for which {name} answers what they flip: its specification needs {{ s = ∂T }} ↦ {{ c = L(T) }}"
             )
