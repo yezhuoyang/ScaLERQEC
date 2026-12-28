@@ -83,7 +83,7 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
 * **`warning: NOT consistent`**: two methods disagree by more than chance allows (if Monte Carlo is one of them, then also after a
   second run with four times as many shots, if there was time for it), and the interval contains both results. Find the reason
   before you use the number: run `rare.cross_check` with more time.
-* **`warning: nothing excludes failures with fewer faults than those that were met`**: only for matching there is a proof of how many
+* **`warning: nothing excludes failures with fewer faults than those that were met`**: only for matching a search tells how many
   faults a failure needs. With BP+OSD, T gates or your own decoder, fewer may be enough in a case that no run has met. The warning says
   how much this could add. It is not in the interval, and what the answer says about its precision holds only if there are no such failures.
 * **`warning: kinds of failure that were not met may decide`**: here they must be expected, for example because some faults are much
@@ -326,8 +326,8 @@ Codes up to distance 31, and what a minute gives for them, are in [scale.md](sca
 | surface code 3, all detectors post-selected | 3.03e-6 | 1.005, 0.999, 1.001 | `importance` refuses |
 | surface code 7, a decoder that fails for one pair of faults among 15 million | 2.74e-9 | 0.63, 0.61, 0.71, with a warning | none finds it |
 
-The last line shows the limit: a failure that nothing has seen cannot be in the value. For PyMatching there is a proof that few faults
-cannot fail, for your own decoder there is none. So a warning says how much such failures could add: here up to 6e-8, or 20 times the
+The last line shows the limit: a failure that nothing has seen cannot be in the value. For PyMatching a search of its graph shows that few faults
+cannot fail, for your own decoder nothing does. So a warning says how much such failures could add: here up to 6e-8, or 20 times the
 exact value. All other intervals contain the exact value.
 
 The fit of an S-curve (`method="ansatz"`) is never chosen, because it assumes a form for the failure rates: for the two majority votes it

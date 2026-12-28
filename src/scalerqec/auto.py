@@ -1065,7 +1065,7 @@ class _Decision:
         # The pilots above also tell what `stratified` can do. With matching, `importance` was never
         # the best (21 problems), and if the ladder lacks time, so does it.
         alone, faults = len(self.pilots) == 1, min(self.scales) * e.total_rate
-        # If faults are rare and nothing is proven about the decoder, only shots with one or two
+        # If faults are rare and nothing is known about the decoder, only shots with one or two
         # faults show that these do no harm.
         useful = {
             "stratified": alone or chains is None and faults < 1,

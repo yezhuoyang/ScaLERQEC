@@ -454,8 +454,8 @@ possible):
 Half the error takes four times as long, as always. `min_weight` counts the chains of faults that just suffice for a failure. This works
 only with PyMatching, and there it is the best method for low rates.
 
-**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, theory tells how few faults can
-fail. For BP+OSD there is no such proof, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
+**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, a search of its graph tells how few faults can
+fail. For BP+OSD there is no such search, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
 The answer then says how much that could be, for example "nothing excludes failures with fewer faults than those that were met (5 or more):
 at noise scale 1 they could add up to 1.2e-06, which is not in the interval" ([[144,12,12]], SD6, p = 0.001).
 

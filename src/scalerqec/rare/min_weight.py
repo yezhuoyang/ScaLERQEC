@@ -2,7 +2,7 @@
 follows from them.
 
 At low noise the logical error rate is decided by the failing sets with the fewest faults (Beverland
-et al., arXiv:2511.15177, section 4). For minimum-weight matching, `chains` proves how many faults
+et al., arXiv:2511.15177, section 4). For minimum-weight matching, `chains` finds how many faults
 are always corrected, and it shows more: every failing shot contains the faults of a closed odd
 walk, a *chain*, that is not heavier to the decoder than its own faults. So instead of waiting for
 failures, this method builds them. To estimate f(n) = P(failure | n events) it draws a random chain
@@ -142,7 +142,7 @@ def min_weight(
     `Estimate.details` contains
 
       onset               the smallest number of faults for which a failure was found
-      proven              fewer faults than this never fail
+      proven              fewer faults than this never fail, if the decoder returns a lightest correction
       failing sets        how many sets of `onset` faults fail (faults that flip the same detectors count as one)
       failing sets error  relative standard error of this number, 0 if they were counted one by one
       leading term        A, where A * scale**onset is the logical error rate for weak noise and the same decoder
