@@ -539,7 +539,7 @@ class TestWithLean:
             all_ = f"(List.range {len(many)})"
             (tmp_path / f"{name}.lean").write_text(
                 f"""import LerProof.LoadStrata
-open LerProof
+open DecoderProof LerProof
 sampled_certificate {name} "{name}.stim" 10 0 "0.1"
 theorem many : {all_}.map {name}.circuit.many = {listed(many)} := by decide +kernel
 theorem rates : {all_}.map ({name}.circuit.rateFrom {decoder}) = {listed(rates)} := by decide +kernel

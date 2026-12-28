@@ -327,7 +327,9 @@ def test_several_modules(library, tmp_path):
     look += f"example : (List.range {len(numbers)}).map c.number = {numbers} := by decide +kernel\n"
 
     def module(name, imports, command, more=""):
-        lines = [f"import {x}\n" for x in imports] + [f"open LerProof\n{command}\n{more}"]
+        lines = [f"import {x}\n" for x in imports] + [
+            f"open DecoderProof LerProof\n{command}\n{more}"
+        ]
         (tmp_path / f"{name}.lean").write_text("".join(lines), encoding="utf8")
         return lean.compile_file(tmp_path, name, memory=3000).messages
 

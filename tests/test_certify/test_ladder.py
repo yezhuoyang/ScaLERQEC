@@ -262,7 +262,7 @@ class TestWithLean:
         )
         rung, sizes = "run.cheapest0", "run.layout run.table1"
         wrong = f"""
-open LerProof LerProof.Exact
+open DecoderProof LerProof LerProof.Exact
 def ten : Nat := {ten}
 -- these are the four checks, and none of them holds with the next number
 example : choiceOk {sizes} {rung}.allowed {rung}.best {a} {a_} ten = true := by decide +kernel

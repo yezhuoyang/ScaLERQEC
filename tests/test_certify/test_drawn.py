@@ -702,7 +702,7 @@ def test_same_law_in_lean(tiny, text, about):
                 p / letter.bound * math.prod(q ** edges[i] for i, q in enumerate((2, 3, 5, 7, 11)))
             )
     text = f"""import {name}Proof
-open LerProof
+open DecoderProof LerProof
 def faults : List Channel := {faults}
 def entries : List (List Nat) := {lean_list(entries)}
 def price (i : Nat) : Rat := ({lean_list([Fraction(x) for x in sampler.c.price])} : List Rat).getD i 0
@@ -878,7 +878,7 @@ def test_files_in_lean(certificate):
         read_tables((folder / "certificate.txt").read_text(encoding="utf8")),
         read_circuit(surface(1)),
     ).bound
-    text = "import Proof\nimport LerProof.LoadDrawn\nopen LerProof\n"
+    text = "import Proof\nimport LerProof.LoadDrawn\nopen DecoderProof LerProof\n"
     for k, (n, a, b, _, _) in enumerate(UNUSUAL):
         numbers = f"draws {n}\nsure {a}\npossible {b}\nconfidence 0.9\nbound {U.numerator} {U.denominator}\n"
         (folder / f"file{k}.txt").write_text(numbers, encoding="utf8")
@@ -892,7 +892,7 @@ def test_files_in_lean(certificate):
         assert a / b == pytest.approx(low * float(certificate.bound), rel=2e-4)
         assert c / d == pytest.approx(high * float(certificate.bound), rel=2e-4)
 
-    text = "import Proof\nimport LerProof.LoadDrawn\nopen LerProof\n"
+    text = "import Proof\nimport LerProof.LoadDrawn\nopen DecoderProof LerProof\n"
     for k, (content, _) in enumerate(FILES):
         (folder / f"wrong{k}.txt").write_text(content, encoding="utf8")
         text += f'drawn_certificate y{k} from run "wrong{k}.txt"\n'
@@ -927,7 +927,7 @@ def test_wrong_claims_in_lean(certificate):
     a, b = out.size["sure"], out.size["possible"]
     assert (Fraction(low, below), Fraction(high, above)) == (out.lower_limit, out.limit)
     # to see soon that a proof does not fit
-    head = f"import {name}Proof\nopen LerProof\nset_option maxHeartbeats 5000\n"
+    head = f"import {name}Proof\nopen DecoderProof LerProof\nset_option maxHeartbeats 5000\n"
 
     def claim(
         low=low, high=high, n=2000, a=a, b=b, side=200, spec="MinWeight run.graph D", unless=True

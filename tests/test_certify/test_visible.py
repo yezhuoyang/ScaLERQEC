@@ -348,7 +348,7 @@ class TestPart:
         assert noise.weight.tolist() == [1]
 
 
-HEAD = "import LerProof.LoadHidden\nimport LerProof.Show\nopen LerProof\n"
+HEAD = "import LerProof.LoadHidden\nimport LerProof.Show\nopen DecoderProof LerProof\n"
 
 BASE = """R 0 1 2
 DEPOLARIZE1(0.03) 0

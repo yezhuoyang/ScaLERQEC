@@ -698,7 +698,7 @@ class TestStrip:
 
 
 READERS = """import StripProof
-open LerProof
+open DecoderProof LerProof
 
 /-- Reads the first two detectors, and nothing else: the first bit is flipped if only the first detector fires. -/
 def reader (s : Nat) : Nat := if s &&& 3 = 1 then 1 else 0
@@ -798,7 +798,7 @@ class TestLeanStrip:
         (tmp_path / "floor.txt").write_text(floor.text(wide), encoding="utf8", newline="\n")
         (tmp_path / "strip.txt").write_text(floor.text(narrow), encoding="utf8", newline="\n")
         source = SOURCE + (
-            'circuit_floor run "circuit.stim" "strip.txt"\n#print axioms run.floor_strip\nopen LerProof\n'
+            'circuit_floor run "circuit.stim" "strip.txt"\n#print axioms run.floor_strip\nopen DecoderProof LerProof\n'
             f"example (D : Nat → Nat) : ({wide.x} : Rat) / {wide.y} ≤ run.circuit.ler D := run.floor D\n"
             f"example (D : Nat → Nat) (reads : ∀ s, D s = D (s &&& {sum(1 << d for d in narrow.keep)})) :\n"
             f"    ({narrow.x} : Rat) / {narrow.y} ≤ run.circuit.ler D := run.floor_strip D reads\n"

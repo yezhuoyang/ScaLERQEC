@@ -374,7 +374,7 @@ def test_cluster_operations_in_lean(small):
     def text(ops) -> str:
         return lean_list([[(int(p * den * scale), i) for p, i in op] for op in ops])
 
-    head = f"import {name}Proof\nopen LerProof\n"
+    head = f"import {name}Proof\nopen DecoderProof LerProof\n"
     lines = (folder / f"{name}statement.txt").read_text(encoding="utf8").split("\n")
     scale = int(lines[0].split()[1]) // den
     same = "example : run.circuit.symptomChannels run.graph = {} := by decide +kernel\n"
@@ -544,7 +544,7 @@ def test_cluster_files_in_lean(small):
         ),
         (file() + "lower plain 1001\n", "accepted draws are more than"),
     ]
-    head = "import Proof\nimport LerProof.LoadDrawnCluster\nopen LerProof\n"
+    head = "import Proof\nimport LerProof.LoadDrawnCluster\nopen DecoderProof LerProof\n"
     (folder / "right.txt").write_text(
         file(bound=f"{x} {y}") + "lower plain 1000\n", encoding="utf8"
     )
@@ -599,7 +599,7 @@ def test_cluster_wrong_claims_in_lean(small):
     assert (Fraction(low, below), Fraction(high, above)) == out.decoder_limits["Graph.least"]
     k = out.size["least"]
     # to see soon that a proof does not fit
-    head = f"import {name}Proof\nopen LerProof\nset_option maxHeartbeats 5000\n"
+    head = f"import {name}Proof\nopen DecoderProof LerProof\nset_option maxHeartbeats 5000\n"
 
     def claim(
         low=low,
@@ -729,7 +729,7 @@ def test_chain_decoder_in_lean(chain):
             "wrong is not a number",
         ),
     ]
-    text = "import Proof\nimport LerProof.LoadDrawn\nopen LerProof\n"
+    text = "import Proof\nimport LerProof.LoadDrawn\nopen DecoderProof LerProof\n"
     for i, (content, _) in enumerate(files):
         (folder / f"mistakes{i}.txt").write_text(content, encoding="utf8")
         text += f'drawn_certificate z{i} from run "mistakes{i}.txt"\n'
@@ -745,7 +745,7 @@ def test_chain_decoder_in_lean(chain):
         re.DOTALL,
     )
     low, below, high, above = map(int, limits_in_text.search(said).groups())
-    head = f"import {name}Proof\nopen LerProof\nset_option maxHeartbeats 5000\n"
+    head = f"import {name}Proof\nopen DecoderProof LerProof\nset_option maxHeartbeats 5000\n"
 
     def claim(low=low, high=high, n=4000, a=k, b=k, side=200, reads=True, spec=True) -> str:
         wrong = "Chance.number (Drawn.Wrong run.part D) l"
@@ -830,7 +830,7 @@ def test_chain_least_in_lean(library, tmp_path):
             f"Chance.Pr (shots draws.draw {n}) (fun l => {wrong} ≤ {k}) ≤ 1 / 200 := draws.least\n"
         )
 
-    head = "import Drawn1Proof\nopen LerProof\nset_option maxHeartbeats 5000\n"
+    head = "import Drawn1Proof\nopen DecoderProof LerProof\nset_option maxHeartbeats 5000\n"
     keeps = "example : ∀ s, run.part.leastOn s = run.part.leastOn (s &&& run.part.touched) := run.part.leastOn_reads\n"
     (tmp_path / "Right.lean").write_text(head + claim() + keeps, encoding="utf8")
     lean.compile_file(tmp_path, "Right")
@@ -1295,12 +1295,12 @@ def test_printed_operations(library, tmp_path):
     .M 1 1, .noise [⟨8, [], [], [1]⟩], .M 2 2], [[0, 1], [1]], [[2]]⟩"""
     graph = "[⟨1, [0, 1], []⟩, ⟨1, [0], [0]⟩, ⟨1, [1], [0]⟩, ⟨1, [0], []⟩]"
     part = "[⟨1, [1], []⟩, ⟨1, [1], [0]⟩, ⟨1, [], [0]⟩]"
-    head = "import LerProof.ShowOperations\nopen LerProof\n"
+    head = "import LerProof.ShowOperations\nopen DecoderProof LerProof\n"
     text = f"def C : Circuit := {circuit}\ndef G : Graph := {graph}\ndef P : Graph := {part}\n"
     commands = 'show_symptom_operations C G "all.txt"\nshow_part_operations C P "part.txt"\n'
     (tmp_path / "Shown.lean").write_text(head + text + commands, encoding="utf8")
     lean.compile_file(tmp_path, "Shown")
-    lines = "import Shown\nopen LerProof\n"
+    lines = "import Shown\nopen DecoderProof LerProof\n"
     some = 0
     for file, what in (("all", "C.symptomChannels G"), ("part", "C.channels P")):
         shown = (tmp_path / f"{file}.txt").read_text(encoding="utf8").splitlines()
