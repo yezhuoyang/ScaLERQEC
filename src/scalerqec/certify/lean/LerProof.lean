@@ -195,3 +195,8 @@ import LerProof.EveryDecoder
 import LerProof.EveryStrip
 import LerProof.EveryCount
 import LerProof.EveryNumbers
+import LerProof.EveryNoise
+import LerProof.EveryStraight
+import LerProof.EveryWays
+import LerProof.EveryWindow
+import LerProof.EveryLeast

@@ -141,7 +141,7 @@ private theorem flipping_words (q : Rat) (cs : List Nat) (f : Nat → Rat) :
     · simp only [wordOdds, spelled, List.count_cons_self, List.count_cons, Rat.pow_succ]
       simp only [show (false == true) = false from rfl, Bool.false_eq_true, if_false, Nat.add_zero]; grind
 
-private theorem words_true (n k : Nat) (φ : List Bool → Rat) :
+theorem words_true (n k : Nat) (φ : List Bool → Rat) :
     rsum (words n k) φ = rsum (allWords n) fun w => if w.count true = k then φ w else 0 := by
   induction n generalizing k φ with
   | zero => cases k <;> simp [words, allWords, Rat.zero_add]
@@ -153,7 +153,7 @@ private theorem words_true (n k : Nat) (φ : List Bool → Rat) :
       simp only [words, rsum_map, ih, Nat.add_eq_zero_iff, Nat.one_ne_zero, and_false, if_false, rsum_zero, Rat.zero_add]
     | succ k => simp only [words, rsum_append, rsum_map, ih, Nat.add_right_cancel_iff]
 
-private theorem words_false (n k : Nat) (φ : List Bool → Rat) :
+theorem words_false (n k : Nat) (φ : List Bool → Rat) :
     rsum (words n k) (fun w => φ (w.map (!·))) = rsum (allWords n) fun w => if w.count false = k then φ w else 0 := by
   induction n generalizing k φ with
   | zero => cases k <;> simp [words, allWords, Rat.zero_add]
@@ -168,7 +168,7 @@ private theorem words_false (n k : Nat) (φ : List Bool → Rat) :
       simp only [words, rsum_append, rsum_map, List.map_cons, Bool.not_false, Bool.not_true, Nat.add_right_cancel_iff]
       rw [ih k fun w => φ (false :: w), ih (k + 1) fun w => φ (true :: w), Rat.add_comm]
 
-private theorem mem_allWords {n : Nat} {w : List Bool} (h : w ∈ allWords n) : w.count true + w.count false = n := by
+theorem mem_allWords {n : Nat} {w : List Bool} (h : w ∈ allWords n) : w.count true + w.count false = n := by
   induction n generalizing w with
   | zero => rw [List.mem_singleton.1 h]; rfl
   | succ n ih => rcases List.mem_append.1 h with h | h <;> obtain ⟨v, hv, rfl⟩ := List.mem_map.1 h <;> have := ih hv <;> simp <;> omega
