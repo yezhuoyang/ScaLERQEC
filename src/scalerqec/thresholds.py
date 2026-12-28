@@ -154,11 +154,11 @@ class Threshold(Curves):
         return axes
 
     def _head(self) -> str:
-        if self.reason:
-            return f"no threshold: {self.reason}"
         head = (
             f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, chi^2 = "
             f"{self.chi2:.1f} for {self.freedom} degrees of freedom"
+            if not self.reason
+            else f"no threshold: {self.reason}"
         )
         if math.isfinite(self.without_smallest):
             head += f"\nwithout the smallest size: p = {self.without_smallest:.4g}"
@@ -187,7 +187,7 @@ class Threshold(Curves):
                 f"Without the smallest size, the threshold is {self.without_smallest:.4g}. This "
                 "differs by more than the error, so the codes are too small for the last digits."
             )
-        return tuple(said)
+        return (*said, *self.warnings)
 
 
 def threshold(
@@ -204,6 +204,7 @@ def threshold(
     file: str | os.PathLike[str] | None = None,
     workers: int = 1,
     seed: int = 0,
+    unproved: bool = False,
 ) -> Threshold:
     """Measure the logical error rates of a family of circuits around its threshold, and fit it.
 
@@ -213,7 +214,8 @@ def threshold(
             the same.
         sizes: Two or more sizes, usually the distances of the codes. They enter the fit as numbers.
         ps: The strengths of the noise. Only two of them are the limits of a search: the crossing
-            between is found by bisection, and then the points of the fit are placed around it.
+            between is found by bisection, and then the points of the fit are placed around it. If
+            there is none, the result has the points of the search.
         noise: The noise model as a function of p, such as `SD6NoiseModel`. A `Program` needs it.
         decoder, postselect: As for `logical_error_rate`.
         shots: For every point.
@@ -226,8 +228,11 @@ def threshold(
             family, noise and decoder, as for `sweep`, which says how this is checked.
         workers: Number of processes.
         seed: Starts the random numbers.
+        unproved: Whether a program, a noise model or a decoder is also used if its specification is
+            not proved.
 
     Raises:
+        Unproved: If a specification is not proved, except with ``unproved=True``.
         ValueError: For sizes, strengths, rounds or numbers of shots that make no sense, for a file
             with points of something else, and for circuits that `logical_error_rate` refuses.
     """
@@ -235,16 +240,23 @@ def threshold(
     for name, value in ("shots", shots), ("failures", failures):
         if value is not None and not (isinstance(value, Integral) and value >= 3):
             raise ValueError(f"{name} must be an integer, at least 3, not {value!r}")
-    plan = Plan(family, sizes, noise, decoder, postselect, rounds, {})
+    plan = Plan(family, sizes, noise, decoder, postselect, rounds, {"unproved": unproved})
     points, unit = plan.kept(file), plan.unit
     known = {(x.size, x.p) for x in points}
+    searched: list[Point] = []
 
     def measure(size: Any, p: float, n: int) -> Point:
         case = plan(size, p)
-        e = experiment(case.source, decoder=decoder, postselect=case.postselect, workers=workers)
+        e = experiment(
+            case.source,
+            decoder=decoder,
+            postselect=case.postselect,
+            workers=workers,
+            unproved=unproved,
+        )
         try:
             found = monte_carlo(e, shots=n, failures=failures, seed=own_seed(seed, size, p, n))
-            return plan.point(case, size, p, found, found.kept if e.postselect else None)
+            return plan.point(case, size, p, found, found.kept if e.postselect else None, e.event)
         finally:
             if e is not case.source:
                 e.close()
@@ -262,11 +274,15 @@ def threshold(
     if len(ps) > 2:
         return fill(ps)
     small, large = min(sizes), max(sizes)
-    center = _crossing(
-        lambda size, p: measure(size, p, max(shots // QUICK, 1000)), small, large, *ps
-    )
-    if isinstance(center, str):
-        return Threshold(tuple(points), reason=center, unit=unit)
+
+    def quick(size: Any, p: float) -> Point:
+        searched.append(measure(size, p, max(shots // QUICK, 1000)))
+        return searched[-1]
+
+    center = _crossing(quick, small, large, *ps)
+    if isinstance(center, str):  # what was measured says why
+        found = points or sorted(searched, key=lambda x: (x.size, x.p))
+        return Threshold(tuple(found), reason=center, unit=unit)
     half = POINTS // 2
     first, last = -half, half
     for _ in range(1 + MOVES):  # until the threshold is well inside the points

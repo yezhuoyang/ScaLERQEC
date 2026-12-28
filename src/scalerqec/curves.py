@@ -53,12 +53,14 @@ import stim
 from . import _engine
 from .auto import logical_error_rate
 from .decoding import Decoder
-from .inputs import _read, _with_noise
+from .event import together
+from .inputs import _anyway, _doubtful, _read, _specified, _trial, _with_noise
 from .logical import Program
 from .pages import Shown, opened, version
 from .postselection import OBSERVABLE, Discard, listed
-from .rare.estimate import Z95, Estimate
+from .rare.estimate import Z95, Estimate, about_shots, in_short, not_proved, worst
 from .rare.experiment import Experiment
+from .specified import Specified
 
 __all__ = ["Curves", "Needed", "Point", "Trend", "sweep"]
 
@@ -79,8 +81,14 @@ class Point:
     method: str = "monte_carlo"
     kept: float | None = None  # with post-selection, the share of the shots that are kept
     # What was simulated, in short texts: a checksum of the noisy circuit, the decoder, and what else
-    # makes a difference. None if nobody noted it, as in the files of older versions.
+    # makes a difference. None if nobody noted it, as in the files of older versions. If the decoder
+    # was not proved then, "unproved" says so.
     origin: dict[str, str] | None = field(default=None, compare=False, repr=False)
+    # For how many shots the decoder had no answer or broke a promise, such as "no answer for 632 of
+    # the 1,744 shots". Empty if there are none.
+    doubts: list[str] = field(default_factory=list, compare=False, repr=False)
+    # What `ler` is the probability of. Empty if nobody noted it, as in the files of older versions.
+    event: str = field(default="", compare=False, repr=False)
 
     @property
     def error(self) -> float:
@@ -266,9 +274,25 @@ class Curves(Shown):
         return sorted({x.size for x in self.points})
 
     @property
+    def event(self) -> str:
+        """What the logical error rates are the probabilities of."""
+        return together([x.event for x in self.points])
+
+    @property
     def ps(self) -> list[float]:
         """The measured strengths of the noise."""
         return sorted({x.p for x in self.points})
+
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """What is the matter with the decoder, in short: it had no answer for some shots, or it is not
+        proved. They are the last of the `findings`.
+        """
+        said = worst((w, f"at size {x.size:g}, p = {x.p:g}") for x in self.points for w in x.doubts)
+        said += [
+            origin["unproved"] for x in self.points if (origin := x.origin or {}).get("unproved")
+        ]
+        return tuple(dict.fromkeys(said))
 
     def trend(self, p: float) -> Trend:
         """The line through ln(LER) against the size, at a strength of the noise that was measured."""
@@ -335,19 +359,21 @@ class Curves(Shown):
             )
         if none := [x for x in self.points if x.ler == 0]:
             said.append(
-                f"{len(none)} of the {len(self.points)} points saw no failure: they are only upper "
-                "limits."
+                f"{len(none)} of the {len(self.points)} points saw no failure: there, the rate is "
+                "only known to be probably below `high`."
             )
-        return tuple(said)
+        return (*said, *self.warnings)
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         return {
             "format": FORMATS[0],
             "version": version(),
             "unit": self.unit,
             "target": self.target,
+            "event": self.event,
             "findings": [*self.findings],
+            "warnings": [*self.warnings],
             "points": [asdict(x) for x in self.points],
             "trends": [{**asdict(t), "factor": t.factor, "error": t.error} for t in self.trends],
             "threshold": self._threshold(),
@@ -406,9 +432,10 @@ class Curves(Shown):
             seen = f"{x.failures} / {x.shots}" if x.failures is not None else x.method
             rows.append(
                 f"{x.size:>6g} {x.p:>10.4g} {x.ler:>10.3g} {f'{x.low:.3g} to {x.high:.3g}':>23} "
-                f"{seen:>21}"
+                f"{seen:>21}{''.join(f'  {w}' for w in x.doubts)}"
             )
-        return "\n".join([self._head(), *rows] if self._head() else rows)
+        event = f"event: {self.event}" if self.event else ""
+        return "\n".join([*filter(None, [self._head(), event]), *rows])
 
     def __repr__(self) -> str:
         return str(self)
@@ -444,7 +471,7 @@ def sweep(
             ``lambda p: CustomNoiseModel(...)``. A `Program` needs it: what discards a shot belongs
             to the program and not to its circuit.
         decoder, postselect, rel_err, seconds, workers, options: As for `logical_error_rate`, for
-            every single point.
+            every single point, also with ``unproved=True``.
         rounds: A function of the size, such as ``lambda d: d``: then the logical error rates are
             those per round, see `per_round`. By default they are per shot.
         target: A logical error rate, per round with `rounds`: the summary then names the size that
@@ -482,7 +509,7 @@ def sweep(
                 seed=own_seed(seed, size, p),
                 **options,
             )
-            points.append(plan.point(case, size, p, a, a.kept if a.postselect else None))
+            points.append(plan.point(case, size, p, a, a.kept if a.postselect else None, a.event))
             if file is not None:
                 write_points(file, points, plan.unit)
     points.sort(key=lambda x: (x.size, x.p))
@@ -585,7 +612,9 @@ class Plan:
                 f"a circuit, not {type(family).__name__}"
             )
         if noise is not None and (
-            not callable(noise) or hasattr(noise, "apply") and not isinstance(noise, type)
+            not callable(noise)
+            or hasattr(noise, "apply")
+            and not (isinstance(noise, type) or getattr(noise, "missing", None))
         ):
             raise TypeError(
                 "noise must be a function of p that returns a noise model, such as SD6NoiseModel, "
@@ -600,7 +629,10 @@ class Plan:
         self.sizes = {float(d): d for d in sizes}  # as they were given
         self.decoder = decoder
         # these change how long it takes, and not what comes out
-        self.options = {k: x for k, x in options.items() if k not in ("method", "check")}
+        self.options = {
+            k: x for k, x in options.items() if k not in ("method", "check", "unproved")
+        }
+        self.unproved = bool(options.get("unproved"))
         for size in sizes:  # all of them, before the long part begins
             self._length(size)
 
@@ -624,14 +656,25 @@ class Plan:
             text, count = source.text, source.decoder.num_observables
             what, decoder = source.postselect, source.decoder
         else:
-            circuit = _read(source if program is None else program.circuit())
+            trial = _trial(source, {}, self.unproved)
+            circuit = (
+                _read(source if program is None else program.circuit())
+                if trial is None
+                else stim.Circuit()
+            )
             if self.noise is not None:
+                noise = _anyway(self.noise(p)) if self.unproved else self.noise(p)
                 if not isinstance(circuit, stim.Circuit):
                     raise ValueError(
                         "noise needs a family of circuits that Stim can read, with S[T] for T: an "
                         "error model, or a circuit with leakage, must bring its noise"
                     )
-                circuit, _ = _with_noise(circuit, None, self.noise(p))
+                circuit, said = (
+                    _with_noise(circuit, None, noise)
+                    if trial is None
+                    else _specified(trial, None, noise)
+                )
+                _doubtful(said)
             elif isinstance(circuit, stim.Circuit) and circuit == circuit.without_noise():
                 raise ValueError(
                     "the family returns a circuit without noise: say which noise model it gets, "
@@ -657,13 +700,20 @@ class Plan:
         fixed = sum(isinstance(x, str) and bool(OBSERVABLE.fullmatch(x)) for x in what)
         return Case(source, chosen, max(1, count - fixed), {k: x for k, x in given.items() if x})
 
-    def point(self, case: Case, size: float, p: float, a: Estimate, kept: float | None) -> Point:
+    def point(
+        self, case: Case, size: float, p: float, a: Estimate, kept: float | None, event: str
+    ) -> Point:
         """A result as a point of the curves."""
         shots, failures = counted(a)
         n = self._length(size)
         ler, low, high = (per_round(x, n, case.observables) for x in (a.ler, a.low, a.high))
         kept = None if kept is None else float(kept)
-        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, case.origin)
+        origin = {**case.origin, "unproved": " ".join(not_proved([a]))}
+        origin = {k: x for k, x in origin.items() if x}
+        said = [in_short(w) for w in about_shots(a)]
+        return Point(
+            float(size), p, shots, failures, ler, low, high, a.method, kept, origin, said, event
+        )
 
     def kept(self, file: str | os.PathLike[str] | None) -> list[Point]:
         """The points of an earlier run, if they belong to this family."""
@@ -681,7 +731,9 @@ class Plan:
             size = self.sizes.get(x.size, int(x.size) if x.size.is_integer() else x.size)
             now = self(size, x.p).origin
             if other := [
-                WHAT.get(k, k) for k in {**now, **x.origin} if now.get(k) != x.origin.get(k)
+                WHAT.get(k, k)
+                for k in {**now, **x.origin}
+                if k != "unproved" and now.get(k) != x.origin.get(k)
             ]:
                 raise ValueError(
                     f"{name} holds the point size {x.size:g}, p = {x.p:g} of another "
@@ -707,6 +759,8 @@ def told(x: Any) -> str:
     """
     if isinstance(x, Decoder):
         return told(x._arguments[1])
+    if isinstance(x, Specified):  # its text, and what builds it. Its status can change
+        return f"{x.program} {told(x.given)}"
     if isinstance(x, partial):
         named = (f"{k}={told(v)}" for k, v in sorted(x.keywords.items()))
         return f"{told(x.func)}({', '.join([*map(told, x.args), *named])})"

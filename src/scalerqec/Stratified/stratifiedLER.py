@@ -25,8 +25,8 @@ class StratifiedLERcalc:
     wider.
 
     This is :func:`scalerqec.rare.stratified` with the interface of older versions. Where failures
-    are very rare it finds none, and only the upper limit means something: use
-    :class:`~scalerqec.Stratified.Scaler` then.
+    are very rare it finds none, and then the rate is only known to be probably below `high`: use
+    :class:`~scalerqec.Stratified.Scaler`.
 
     Args:
         error_rate: Strength of uniform depolarizing noise (``SIDNoiseModel``), for calls without a

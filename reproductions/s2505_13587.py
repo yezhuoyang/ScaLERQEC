@@ -120,5 +120,8 @@ study = Study(
     title="Fast correlated decoding of transversal logical algorithms",
     authors="M. Cain, D. Bluvstein, C. Zhao, S. Gu, N. Maskara, M. Kalinowski, A. A. Geim, A. Kubica, M. D. Lukin, H. Zhou",
     journal="arXiv (2025)",
-    items=[Item("Ten logical qubits, 14 layers of random gates", measure=layer_rate)],
+    drawn=("Ten patches for d = 3", lambda: algorithm(3)),
+    items=[
+        Item("Ten logical qubits, 14 layers of random gates", measure=layer_rate, counted=noisy)
+    ],
 )

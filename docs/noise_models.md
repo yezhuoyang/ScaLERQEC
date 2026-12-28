@@ -3,6 +3,9 @@
 A noise model turns a noiseless Stim circuit into a noisy one. It works on every Stim circuit: your
 own, one that Stim generates, or one that `StabCode` compiles.
 
+This page is about the models that are ready for use. Each of them is a name for a text with a proved specification: `print(SI1000NoiseModel(0.001).written)`
+shows it. How to write and prove your own is in [noise.md](noise.md).
+
 ```python
 import stim
 from scalerqec import SD6NoiseModel, SurfaceCode
@@ -63,6 +66,7 @@ All other functions need a Clifford circuit and refuse these tags. In a text or 
 | `SIDNoiseModel(p)` | uniform: the same depolarizing noise for every qubit of every operation | |
 | `NoiseModel(p, ...)` | your own rates | |
 | `CustomNoiseModel(...)` | your own channels, for every kind of operation | |
+| `scalerqec.logicalq.noise("...")` | your own rules as a text, with promises that are proved ([noise.md](noise.md)) | |
 
 ## The tables
 
@@ -111,8 +115,8 @@ below.
 | other measurement | flip, before the measurement | p |
 | qubit without an operation in a time step | depolarizing | p |
 
-Stim cannot correlate a Pauli error with a wrong result. The noisy circuit therefore has one more qubit,
-the first unused index, which carries the wrong results. Apply the model to the complete circuit, not to
+Stim cannot correlate a Pauli error with a flipped result. The noisy circuit therefore has one more qubit,
+the first unused index, which carries the flips of the results. Apply the model to the complete circuit, not to
 pieces of it. The version of arXiv:2202.11845 is `EM3NoiseModel(p, p_reset=p/2, p_meas=p/2)`.
 
 ### SID, uniform depolarizing noise
@@ -175,7 +179,7 @@ print(noise.apply(ideal))
 
 `FLIP(p)` is the Pauli error that a reset or a measurement in one basis notices. Gates and `MPP` have no such error, so name the Pauli there. A channel for one qubit hits
 every qubit of an operation. An operation without a rule is an error, so that none is forgotten: write `""` if it has no noise. `MR` is a measurement and a reset, and needs a
-rule for both, or one for its name. Heralded errors cannot be here, because they add results to the circuit: see "All other kinds" below.
+rule for both, or one for its name. Heralded errors cannot be here, because they add results to the circuit. Write them as [a text](noise.md#errors-that-report-themselves).
 
 ## What TICKs mean
 
@@ -190,7 +194,9 @@ every layer of simultaneous operations.
   complete circuit, not to a piece that you want to continue.
 * `apply(circuit, idle_qubits=range(code.n))` gives idle noise to these qubits only, for example if a paper lets only the data qubits
   wait with noise, or if a reference qubit is perfect.
-* If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning.
+* If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning. A measurement and a
+  reset after it count as two operations, because a TICK between them is often forgotten. `MR` is one, and so are both in a program
+  of LogicalQ, where `tick` says what a time step is.
 * A time step may cross the border of a `REPEAT` block. Loops stay loops, however long they are.
 
 `StabCode` and Stim's generated circuits have TICKs in the right places.
@@ -273,7 +279,7 @@ rate = 0.001 * np.exp(0.5 * rng.normal(size=(144, 144)))  # your measured rates
 
 noisy = stim.Circuit()
 for operation in bicycle_code("[[72,12,6]]").memory(rounds=6).flattened():
-    if operation.name in ("M", "MX"):  # a wrong result
+    if operation.name in ("M", "MX"):  # a flipped result
         noisy.append("X_ERROR" if operation.name == "M" else "Z_ERROR", operation.targets_copy(), 0.002)
     noisy.append(operation)
     if operation.name == "CX":
@@ -286,7 +292,7 @@ for operation in bicycle_code("[[72,12,6]]").memory(rounds=6).flattened():
 | biased: phase flips are more frequent | `PAULI_CHANNEL_1(px, py, pz) 0 1 2`, and `PAULI_CHANNEL_2` with 15 probabilities | `biased` |
 | a rate of its own for every place, for instance from a calibration | one instruction for every qubit or pair | `own_rates` |
 | correlated errors, for instance crosstalk between gates | `E(p) X1 X2 X5 X6`, and `ELSE_CORRELATED_ERROR` for errors that exclude each other | `crosstalk` |
-| erasure: a qubit is lost, and this is noticed | `HERALDED_ERASE(p) 3`, then `DETECTOR rec[-1]`, so that the decoder sees it | `erasure` |
+| erasure: a qubit is lost, and this is noticed | `erase(p)` in [a noise model as a text](noise.md#errors-that-report-themselves). By hand: `HERALDED_ERASE(p) 3`, then `DETECTOR[herald] rec[-1]`, so that the decoder sees it | `erasure` |
 | leakage: a qubit leaves the states 0 and 1, and gates fail until it is reset | `LEAKAGE(p) 3` and more, in a text that Stim cannot read | `leakage`, and [leakage.md](leakage.md) |
 
 The functions in `benchmark/scale.py` write these kinds of noise into any memory experiment and return it as text. They must be told which
@@ -302,7 +308,7 @@ with_losses = scale.erasure(circuit, 0.02, range(72))
 Two things to know:
 
 * The herald of an erasure is a new measurement result. So the `rec[-5]` of all detectors that come later and look further back must
-  be counted again. `scale.with_noise`, which all these functions use, does this.
+  be counted again. A noise model with `erase(p)` does this, and so does `scale.with_noise`, which all these functions use.
 * **The decoder must be able to use what it is told.** It always gets the error model of your noisy circuit, with all rates, biases and
   correlations. BP+OSD uses all of it. PyMatching treats the parts of an error as independent errors: heralds tell it nothing, and it does
   not know that a Y error is an X and a Z error at the same time. With `decoder="correlated"` it decodes twice, and the second time it uses

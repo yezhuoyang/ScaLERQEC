@@ -127,7 +127,8 @@ If leaked qubits return after a few gates, the difference can be small: see
 [compiled circuits for trapped ions](#compiled-circuits-for-trapped-ions).
 
 **Heralds** are ignored by the decoder of the folded circuit. To discard shots with a detected leak, turn the heralds into
-detectors and name these: `experiment(text, postselect=[5, 6, 7])`. The LER is that of the shots that are kept.
+detectors with this tag, `DETECTOR[herald] rec[-1]`, and name it: `experiment(text, postselect="herald")`. The LER is that of
+the shots that are kept. A detector with the tag only reports: `postselect="detectors"` does not count it.
 
 ## Which method
 
@@ -162,7 +163,7 @@ of distance 3 whose data qubits never return, a shot with one leak takes 2 µs f
 
 **Rotations are no events.** If a circuit contains unwanted rotations (coherent errors), it can fail without any event, and its
 LER does not go to 0 with s. `stratified` measures this part directly. `ladder` and `splitting` hardly meet it if it is rare, so
-their upper limits are high at low noise.
+their intervals are wide at low noise.
 
 ## T gates and other rotations
 
@@ -223,10 +224,10 @@ For such circuits, take `stratified`, or `monte_carlo` if the error is large eno
 value. In the third row it reaches up to 2.1e-10, six times the exact value, and a warning says why: none of 215,000 shots with
 two errors was wrong, but this cannot exclude that one in 60,000 is, and at so little noise even that would count.
 
-`importance` comes closer in the same time (3.51e-8 and 3.50e-11), but its upper limits are 4 and 300 times as large as that: it
+`importance` comes closer in the same time (3.51e-8 and 3.50e-11), but its `high` is 4 and 300 times as large as that: it
 learns from the failures that it meets, and nearly all of them have three errors. `ladder` and `splitting` have a hard time,
 because one more error mostly causes an alarm. For the second row, `splitting` gave 3.49(2)e-8 with a warning that failures of
-fewer than three errors could add as much again, and `ladder` 1.3e-8 with an upper limit of 4.8e-7.
+fewer than three errors could add as much again, and `ladder` 1.3e-8 with an interval up to 4.8e-7.
 
 ### Magic state cultivation
 

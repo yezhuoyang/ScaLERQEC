@@ -13,6 +13,7 @@ README says who made them.
 
 from pathlib import Path
 
+import stim
 from compare import Item, Study
 
 CIRCUITS = Path(__file__).parents[1] / "stimprograms" / "cultivation"
@@ -28,6 +29,10 @@ study = Study(
     title="Exact logical error rates for magic state cultivation",
     authors="K. H. Wan, A. Zapirain",
     journal="arXiv:2609.18922 (2026)",
+    drawn=(
+        "The circuit for d = 3, with S gates instead of T gates",
+        lambda: stim.Circuit((CIRCUITS / "unitary_d3_p0.001.stim").read_text(encoding="utf-8")),
+    ),
     items=[
         Item(
             f"Cultivation with T gates, distance {d}",
@@ -37,5 +42,6 @@ study = Study(
         )
         for d in (3, 5)
     ],
-    notes="The published values are exact, so the whole error is ours.",
+    errors="The published values are exact, so the whole error is ours. No interval fits into an exact number: so each one alone "
+    "stays OPEN, however close ours is.",
 )

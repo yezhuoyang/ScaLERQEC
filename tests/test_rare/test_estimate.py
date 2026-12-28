@@ -205,11 +205,11 @@ def test_numbers_in_warnings_are_for_the_shots_that_are_kept(kept):
         )
         assert (
             "at noise scale 1 the others can add up to "
-            f"{min(1, (1 - w[:3].sum()) / (kept or 1)):.1e}, which is in the upper limit"
+            f"{min(1, (1 - w[:3].sum()) / (kept or 1)):.1e}, which is in the interval but"
             in result.warnings[0]
         )
         assert not doubtful or result.warnings[1].endswith(
-            "only the upper limit allows for them. If there are none, the relative error is 0.3"
+            "only `high` allows for them. If there are none, the relative error is 0.3"
         )
 
 
@@ -227,7 +227,7 @@ def test_a_result_without_a_failure_says_only_this():
     )
     result = Estimate(np.nan, 0, 1, "test", spectrum=nothing).at(1.0)
     assert result.ler == 0 < result.high and result.warnings == (
-        "no failure was seen: only the upper limit means something",
+        "no failure was seen: the rate is probably below `high`, and more is not known",
     )
     # there are no faults
     assert (
@@ -400,7 +400,7 @@ def test_the_upper_limit_grows_with_the_variance(mean, groups):
 def test_next_to_nothing_is_like_nothing():
     """Only one tiny failure was counted, and the variance comes from what might have been seen.
 
-    The upper limit must not be higher than if there had been no failure at all (it was a million
+    `high` must not be higher than if there had been no failure at all (it was a million
     times as high where the value was a millionth of the error).
     """
     nothing = gamma_interval(0.0, 1.0)[1]
@@ -436,7 +436,7 @@ def test_the_next_value_that_exceeds_all_others():
 
 
 def test_a_few_tries_that_carry_the_result():
-    """The mean of 1000 values with a heavy tail: the upper limit allows for a larger one than all
+    """The mean of 1000 values with a heavy tail: `high` allows for a larger one than all
     that were seen, and a warning says so. For values that are alike neither matters.
     """
     rng, w = np.random.default_rng(2), poisson_weights(2.0, 2)

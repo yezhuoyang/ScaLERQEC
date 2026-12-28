@@ -16,7 +16,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from compare import Item, Ours, compare, deviation, labels  # noqa: E402
+from compare import Item, Ours, compare, decoder_of, deviation, labels  # noqa: E402
 from report import DOCUMENT, page  # noqa: E402
 from run import load, measure, studies, verdict  # noqa: E402
 
@@ -150,6 +150,29 @@ def test_wrong_items():
         Item("a")
     with pytest.raises(ValueError, match="needs a reason"):
         Item("a", build=str, tolerance=0.1)
+    with pytest.raises(ValueError, match="`of` and `counted` are only for `measure`"):
+        Item("a", build=str, counted=str)
+    with pytest.raises(ValueError, match="only with build there is a noise model"):
+        Item("a", measure=str, noise=str)
+
+
+def test_a_decoder_can_depend_on_the_point():
+    """Its function gets the labels that it asks for, or all of them. A class or a decoder is taken as it is."""
+    known = {"d": 3, "p": 0.1}
+    assert decoder_of(Item("a", build=str, decoder=lambda d: f"for {d}"), known) == "for 3"
+    assert decoder_of(Item("a", build=str, decoder=lambda **all_: all_), known) == known
+    assert decoder_of(Item("a", build=str, decoder=Item), known) is Item
+
+
+def test_a_deviation_without_numbers():
+    """No failure in our shots, a value below 0 from an extrapolation, or a published interval from 0 on."""
+    point = {"value": 0.1, "low": 0.09, "high": 0.11}
+    assert deviation(point, Ours(0, 0, 0.01)) < -40 and deviation(point, Ours(0, 0, 0.2)) == 0
+    assert math.isnan(deviation(point, Ours(0, 0, 0)))
+    assert math.isnan(deviation(point, Ours(-0.1, -0.2, 0.1)))
+    assert deviation({"value": 1, "low": 0, "high": 2}, Ours(0.5, 0.5, 0.5)) == pytest.approx(
+        -1.96, abs=0.01
+    )
 
 
 def test_the_page_is_that_of_the_results():
@@ -161,13 +184,12 @@ def test_the_page_is_that_of_the_results():
     assert rows and all("| reproduced" in line for line in rows)
 
 
-@pytest.mark.parametrize("experiment, ancilla", [("memory", 0), ("stability", 1)])
-def test_the_ancilla_of_the_last_detectors(experiment, ancilla):
+@pytest.mark.parametrize("experiment, d, ancilla", [("memory", 5, 0), ("stability", 4, 1)])
+def test_the_ancilla_of_the_last_detectors(experiment, d, ancilla):
     """2407.13826: as in the files of the authors, the data are compared with the first ancilla at
     the end of a memory, and with the second one at the end of a stability experiment.
     """
-    d = 4
-    circuit = load("2407.13826").items[0].build(experiment, ancillas=2, d=d, p=1e-3, bias=1)
+    circuit = load("2407.13826").items[0].build(experiment, ancillas=2, d=d).circuit()
     checks = (circuit.num_measurements - d * d) // (2 * d)  # d rounds
     records = [[t.value for t in x.targets_copy()] for x in circuit if x.name == "DETECTOR"]
     last = [min(x) + d * d + 2 * checks for x in records if max(x) >= -d * d]  # of the ancillas
@@ -202,7 +224,8 @@ def test_published(paper, number, item):
     study = load(paper)
     points = study.published()[item.name]["points"]
     result, pairs = verdict(study, item)
-    assert len(pairs) == len(points) and result.good, result
+    assert len(pairs) == len(points) and result.good == item.agrees, result
+    assert item.agrees or study.differs
     quick = [x for x in points if item.quick is None or labels(x) == {**labels(x), **item.quick}]
     point = max(quick, key=lambda x: x["value"])
     try:
@@ -216,7 +239,7 @@ def test_published(paper, number, item):
         )
     except TooLittleTime as error:
         pytest.skip(str(error))
-    except URLError as error:  # a script may use the circuits that the authors have published
+    except (URLError, TimeoutError) as error:  # it may use circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
     # how far this is from the published value is the matter of `verdict`
     known = next(ours for x, ours in pairs if x == point)

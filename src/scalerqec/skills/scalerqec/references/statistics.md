@@ -6,7 +6,7 @@ Every variant is simulated with random numbers of its own. The difference of two
 stricter the more variants there are, so that a wrong claim happens in at most 5 % of the comparisons, not in 5 % of the pairs. You get:
 
 * **verdict**: the answer in a sentence. Quote it.
-* **best** and **significant**: the winner, or null and false if nothing is proved.
+* **best** and **significant**: the winner, or null and false if the measurements do not tell them apart.
 * **candidates**: all variants that can still be the best. Choose the simplest or cheapest of them, or give more seconds.
 * **pairs**: for any two of them the `factor` between the rates with its interval, `low` to `high`, and the p-value.
 
@@ -20,7 +20,7 @@ scalerqec report two.json --what-if "CX=0.5"
 scalerqec report two.json --design correlated --section steps --limit 3
 ```
 
-"No difference is proved" is not "they are equal". `high` in `pairs` says how large the difference can still be.
+"The measurements do not tell them apart" is not "they are equal". `high` in `pairs` says how large the difference can still be.
 
 ## What is compared
 
@@ -76,7 +76,7 @@ Families of quantum LDPC codes do not follow such a line in general.
 
 ## A test in a pipeline
 
-Exit code 0 means that the whole 95 % interval is below the limit, 1 that it is not, 2 that the input is wrong, and 3 that the time was too short for a result.
+Exit code 0 means that the whole measured 95 % interval is below the number after `--below`, 1 that it is not, 2 that the input is wrong, and 3 that the time was too short for a result.
 
 ```bash
 scalerqec check "surface_code(3)" --rounds 3 --noise SD6 --p 0.001
@@ -84,4 +84,4 @@ scalerqec ler "surface_code(3)" --rounds 3 --noise SD6 --p 0.001 --seconds 20 --
 ```
 
 The seed is fixed by default. The same seed starts the same random numbers, but the speed of the computer decides how many of them are used. So two runs can differ within
-their errors, and a comparison that is close can end differently. Limits for tests should leave room: twice the rate that you expect.
+their errors, and a comparison that is close can end differently. The number after `--below` should leave room: twice the rate that you expect.

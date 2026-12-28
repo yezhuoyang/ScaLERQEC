@@ -25,7 +25,7 @@ of the last one and of what the correction changes.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from functools import reduce
 from itertools import pairwise
@@ -245,7 +245,7 @@ def replayed(reading: Reading, answers: Iterable[bool]) -> Trail:
                     trail.flip(pauli, qubit, value)
                 case "observe":
                     trail.observe(step.what, value)
-                case "detect":
+                case "detect" | "report":
                     trail.marks.append(Mark(value, *step.what))
                 case "syndrome":
                     trail.syndrome.append(value)
@@ -284,10 +284,17 @@ class Judge:
     """
 
     def __init__(
-        self, trail: Trail, decoder: Any, *, middle: bool = False, remember: bool | None = None
+        self,
+        trail: Trail,
+        decoder: Any,
+        *,
+        middle: bool = False,
+        remember: bool | None = None,
+        counts: Counter[str] | None = None,
     ):
         """In the `middle` of a program an observable can still be random: there it is only the
-        question whether faults have flipped it.
+        question whether faults have flipped it. `counts` is for all decoders of a program, see
+        `Decoder.counts`.
         """
         circuit = stim.Circuit(trail.text)
         certain = Certain(circuit)
@@ -344,6 +351,8 @@ class Judge:
         # without one of them there is nothing to decode
         some = self.detectors and self.observables and self.told is None
         self.decoder = Decoder(circuit, decoder, remember=remember) if some else None
+        if self.decoder and counts is not None:
+            self.decoder.counts = counts
 
     @property
     def steady(self) -> bool:
@@ -356,13 +365,18 @@ class Judge:
         return np.packbits(found.T, axis=1, bitorder="little")
 
     def flipped(self, bits: np.ndarray) -> np.ndarray:
-        """Which observables the faults have flipped, if the decoder is right, as rows of bools."""
+        """Which observables the faults have flipped, if the decoder is right, as rows of bools: none, if it
+        has no answer.
+        """
         size = 1 + max(self.observables)
         if self.told is not None:
             return np.repeat(parity(bits, self.told)[:, None], size, axis=1).astype(bool)
         if not self.decoder:
             return np.zeros((len(bits), size), bool)
-        return unpack(self.decoder(self.fired(bits)), size)
+        said = self.decoder(det := self.fired(bits))
+        self.decoder.counts["asked"] += len(det)
+        self.decoder.counts["nothing"] += int(self.decoder.silent(det).sum())
+        return unpack(said, size)
 
     def wrong(self, bits: np.ndarray, clean: np.ndarray, *, may_guess: bool = False) -> np.ndarray:
         """Which observables are wrong after decoding, as rows of bools. `clean` says for each shot

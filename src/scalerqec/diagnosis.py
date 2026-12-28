@@ -50,11 +50,11 @@ import numpy as np
 from scipy import sparse
 
 from .auto import Answer, logical_error_rate
-from .inputs import experiment
+from .inputs import _doubtful, experiment
 from .logical import Program, cost
 from .pages import Shown, opened, version
 from .places import Fault, Places
-from .rare.estimate import Z95, Share, next_one
+from .rare.estimate import Z95, Share, about_shots, next_one, not_proved
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
 from .rare.strata import TooLittleTime
@@ -288,7 +288,8 @@ class Report(Shown):
         some = "" if kept is None else f", and {100 * kept:.3g} % of the shots are kept"
         lines = [
             f"logical error rate {a.ler:.3g} [{a.low:.2g}, {a.high:.2g}]{some}",
-            *(f"* {finding}" for finding in self.findings),
+            *([f"event: {a.event}"] if a.event else []),
+            *(f"* {said}" for said in (*self.findings, *about_shots(a), *not_proved([a]))),
             "",
         ]
         lines += [f"{'noise':{width}}  faults/shot  share  LER if halved  if doubled"]
@@ -494,7 +495,7 @@ class Diagnosis(Report):
 
     def to_dict(self) -> dict[str, Any]:
         """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`.
-        docs/diagnosis.md says what is where.
+        docs/diagnosis_reference.md says what is where.
         """
         if self._saved is not None:
             return copy.deepcopy(self._saved)
@@ -532,6 +533,7 @@ class Diagnosis(Report):
             "format": FORMAT,
             **self._shared(),
             "experiment": {
+                "event": a.event,
                 "noise": a.noise,
                 "decoder": a.decoder,
                 "postselect": [x if isinstance(x, (int, str)) else str(x) for x in a.postselect],
@@ -671,6 +673,7 @@ def _common(data: Mapping[str, Any]) -> dict[str, Any]:
         noise=about["noise"],
         decoder=about["decoder"],
         postselect=tuple(about["postselect"]),
+        event=about.get("event", ""),
     )
     patterns = tuple(
         Pattern(
@@ -733,7 +736,7 @@ def diagnose(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to look at, as for
-            `logical_error_rate`.
+            `logical_error_rate`, also with ``unproved=True``.
         blocks: Names for groups of qubits, such as {"left": range(17)}: the report then says how
             much each of them matters. A `Program` brings its own.
         seconds: The time for all of it, about: a third for the logical error rate, a third for
@@ -748,6 +751,7 @@ def diagnose(
     e = experiment(
         source, p, noise=noise, decoder=decoder, postselect=postselect, workers=workers, **options
     )
+    _doubtful(getattr(e, "noise", ""))
     groups = (
         source.parts
         if blocks is None and isinstance(source, Program)

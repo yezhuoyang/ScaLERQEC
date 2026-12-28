@@ -1,5 +1,5 @@
 {"paper": "2302.12292", "items": [
-  {"name": "Error rate of an injected state", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, errors / (shots - discards)", "points": [
+  {"name": "Error rate of an injected state", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, errors / (shots - discards)", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0002, "grown": false, "value": 4.44571e-05, "shots": 22853491, "failures": 1016},
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0005, "grown": false, "value": 0.0001422439, "shots": 7128601, "failures": 1014},
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.0004510867, "shots": 2225736, "failures": 1004},
@@ -12,7 +12,7 @@
    {"state": "i", "end": "perfect", "small": 3, "checked": 2, "p": 0.001, "grown": true, "value": 0.00086118, "shots": 1170487, "failures": 1008},
    {"state": "i", "end": "perfect", "small": 5, "checked": 3, "p": 0.001, "grown": true, "value": 0.0003066834, "shots": 3332427, "failures": 1022}
   ]},
-  {"name": "Share of the shots that are kept", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, 1 - discards / shots", "points": [
+  {"name": "Share of the shots that are kept", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, 1 - discards / shots", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0002, "grown": false, "value": 0.8777908, "shots": 26035235, "failures": 22853491},
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0005, "grown": false, "value": 0.7222344, "shots": 9870204, "failures": 7128601},
    {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.5220093, "shots": 4263786, "failures": 2225736},

@@ -107,10 +107,10 @@ class Run:
 
     def known(self, budget: float, seconds: float = np.inf) -> np.ndarray:
         """f(0), f(1), ... as far as they are known without sampling: found by trying all faults, or
-        zero because matching provably corrects so few of them. The proof and the trying may take
-        `seconds` each. With the proof, no more than 50,000 sets of faults are tried. Without it all
-        single faults are, even if they are up to ten times the `budget`, if there is time: they are
-        judged much faster than typical shots.
+        zero because matching always corrects so few of them, which `chains` finds. This search and
+        the trying may take `seconds` each. With the search, no more than 50,000 sets of faults are
+        tried. Without it all single faults are, even if they are up to ten times the `budget`, if
+        there is time: they are judged much faster than typical shots.
         """
         # A shot with some chosen rare faults besides its n events has more than n faults.
         whole, chosen = (
@@ -284,8 +284,8 @@ def hardly_met(e: Estimate) -> tuple[str, ...]:
     """The warning if the result rests on about one failure."""
     return (
         (
-            f"the failures that matter at noise scale {e.scale:g} were hardly met: only the upper "
-            "limit means something",
+            f"the failures that matter at noise scale {e.scale:g} were hardly met: the rate is "
+            "probably below `high`, and more is not known",
         )
         if e.rel_err > 1
         else ()

@@ -1,5 +1,5 @@
 {"paper": "1904.02703", "items": [
-  {"name": "BP alone", "source": "Figures 'The effect of OSD-0 for different QLDPC codes', 'Bicycle vs Generalized Bicycle' and 'GHP vs HP', from the authors' result files, and for [[882,48,16]] 'BP-OSD of different order w', whose values are in the source of the paper; all are 100 divided by an integer, so the shots are 100 / value", "points": [
+  {"name": "BP alone", "source": "Figures 'The effect of OSD-0 for different QLDPC codes', 'Bicycle vs Generalized Bicycle' and 'GHP vs HP', from the authors' result files, and for [[882,48,16]] 'BP-OSD of different order w', whose values are in the source of the paper; all are 100 divided by an integer, so the shots are 100 / value", "errors": "those of the published numbers of failures and shots, and of 100 failures for [[882,48,16]]", "said": false, "about": "All values for that code are 100 divided by a whole number, which is taken as the number of shots. With four times more or fewer failures, the curve keeps its word, and no number is REFUTED.", "points": [
    {"code": "A1 [[254,28]]", "p": 0.04, "value": 3.6443e-05, "shots": 2743974, "failures": 100},
    {"code": "A1 [[254,28]]", "p": 0.06, "value": 0.0036067, "shots": 27726, "failures": 100},
    {"code": "A1 [[254,28]]", "p": 0.08, "value": 0.07734, "shots": 1293, "failures": 100},
@@ -26,7 +26,7 @@
    {"code": "D [[1024,30]]", "p": 0.08, "value": 0.009689, "shots": 10321, "failures": 100},
    {"code": "D [[1024,30]]", "p": 0.1, "value": 0.062073, "shots": 1611, "failures": 100}
   ]},
-  {"name": "BP-OSD-0", "source": "Figure 'The effect of OSD-0 for different QLDPC codes', from the authors' result files", "points": [
+  {"name": "BP-OSD-0", "source": "Figure 'The effect of OSD-0 for different QLDPC codes', from the authors' result files", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": "A1 [[254,28]]", "osd": 0, "p": 0.04, "value": 2.3851e-05, "shots": 4192696, "failures": 100},
    {"code": "A1 [[254,28]]", "osd": 0, "p": 0.06, "value": 0.003953, "shots": 25297, "failures": 100},
    {"code": "A1 [[254,28]]", "osd": 0, "p": 0.08, "value": 0.068776, "shots": 1454, "failures": 100},
@@ -42,7 +42,7 @@
    {"code": "D [[1024,30]]", "osd": 0, "p": 0.11, "value": 0.021787, "shots": 4590, "failures": 100},
    {"code": "D [[1024,30]]", "osd": 0, "p": 0.12, "value": 0.097943, "shots": 1021, "failures": 100}
   ]},
-  {"name": "[[882,48,16]], order of the OSD", "source": "Figure 'BP-OSD of different order w', whose values are in the source of the paper; all are 100 divided by an integer, so the shots are 100 / value", "points": [
+  {"name": "[[882,48,16]], order of the OSD", "source": "Figure 'BP-OSD of different order w', whose values are in the source of the paper; all are 100 divided by an integer, so the shots are 100 / value", "errors": "those of 100 failures for each number", "said": false, "about": "All values are 100 divided by a whole number, which is taken as the number of shots. With half as many failures, the curves as a whole would be OPEN. With more, the curves keep their word, and no number is REFUTED.", "points": [
    {"code": "B2 [[882,48,16]]", "osd": 0, "p": 0.06, "value": 0.00063336, "shots": 157887, "failures": 100},
    {"code": "B2 [[882,48,16]]", "osd": 0, "p": 0.08, "value": 0.0045985, "shots": 21746, "failures": 100},
    {"code": "B2 [[882,48,16]]", "osd": 0, "p": 0.1, "value": 0.021236, "shots": 4709, "failures": 100},
@@ -59,7 +59,7 @@
    {"code": "B2 [[882,48,16]]", "osd": 15, "p": 0.1, "value": 0.0088121, "shots": 11348, "failures": 100},
    {"code": "B2 [[882,48,16]]", "osd": 15, "p": 0.12, "value": 0.16026, "shots": 624, "failures": 100}
   ]},
-  {"name": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "source": "Figures 'HB vs GB (BP-OSD-10)' and 'GHP vs HP', from the authors' result files", "points": [
+  {"name": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "source": "Figures 'HB vs GB (BP-OSD-10)' and 'GHP vs HP', from the authors' result files", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": "A5 [[180,10]]", "osd": 10, "p": 0.04, "value": 3.4869e-05, "shots": 2867902, "failures": 100},
    {"code": "A5 [[180,10]]", "osd": 10, "p": 0.05, "value": 0.00026195, "shots": 381754, "failures": 100},
    {"code": "A5 [[180,10]]", "osd": 10, "p": 0.06, "value": 0.001727, "shots": 57905, "failures": 100},

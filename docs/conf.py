@@ -4,8 +4,10 @@
 folder, the notebooks in tutorials/ and the docstrings.
 """
 
+import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -41,6 +43,7 @@ myst_heading_anchors = 4
 nb_execution_mode = "off"  # the notebooks are stored with their results
 nb_merge_streams = True
 suppress_warnings = ["ref.python"]  # short names in docstrings that two modules have
+autodoc_mock_imports = ["numba"]  # an extra, which the site does not need
 
 html_theme = "furo"
 html_title = f"ScaLERQEC {release}"
@@ -112,6 +115,17 @@ def contents(part: str) -> str:
     return "\n".join(["", "```{toctree}", *lines, "```", ""])
 
 
+def papers() -> None:
+    """Build the pages of the papers that are measured again. The site has them in the folder papers/."""
+    command = [
+        sys.executable,
+        str(ROOT / "reproductions/papers.py"),
+        "--save",
+        str(HERE / "_extra/papers"),
+    ]
+    subprocess.run(command, check=True, env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+
+
 def prepare() -> None:
     """Copy the pages and images from outside this folder."""
     for name in ("project", "tutorials", "_extra"):
@@ -142,4 +156,5 @@ def on_read(app, docname: str, content: list[str]) -> None:
 
 def setup(app) -> None:
     prepare()
+    papers()
     app.connect("source-read", on_read)

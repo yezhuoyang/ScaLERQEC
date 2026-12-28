@@ -5,8 +5,10 @@ Reproduced: the numbers of failures of BP+OSD, for all rounds at once and in sli
     with errors of the data qubits only.
 
 The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as
-in the program of Bravyi et al., so the rates are lower than theirs. The decoder is min-sum belief
-propagation with the parallel schedule and ordered statistics decoding (OSD-CS):
+in the program of Bravyi et al., so the rates are lower than theirs. One step is different: the
+authors' program leaves out this noise in the last step of gates of the last round, and here every
+round has it, as in the article. The decoder is min-sum belief propagation with the parallel
+schedule and ordered statistics decoding (OSD-CS):
 
 * all rounds at once: 1000 iterations, factor 1, order 10;
 * windows of three rounds, of which one is kept: 200 iterations, factor 1, order 10;
@@ -26,10 +28,15 @@ import numpy as np
 import stim
 from compare import Item, Study
 from ldpc import BpOsdDecoder
-from s2406_18655 import FromLdpc, bicycle_memory
+from noises import noise_of
+from s2406_18655 import FromLdpc, bicycle_memory, idle_once
 
-from scalerqec import BpOsd, codes
+from scalerqec import BpOsd
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.library import bicycle
+from scalerqec.logicalq.rounds import direct_round
 
+PAPER = "2403.18901"
 CODES = {
     72: "[[72,12,6]]",
     90: "[[90,8,10]]",
@@ -138,9 +145,13 @@ class Windows:
         return left[:, self.detectors :]
 
 
-def data_noise(code, p):
-    """One layer of X errors, and perfect Z checks."""
-    return codes.bicycle_code(CODES[code]).code_capacity(f"X_ERROR({p})", basis="Z")
+def one_layer_of_errors(code) -> Trial:
+    """The errors of the data qubits, and perfect Z checks."""
+    return direct_round(bicycle(CODES[code])).trial(observables="Z", unproved=True, detectors="Z")
+
+
+def flips(p):
+    return noise_of(PAPER, "data qubits")(p=p, q=0)
 
 
 def all_rounds():
@@ -156,7 +167,7 @@ def one_layer(scale, order):
 
 
 study = Study(
-    paper="2403.18901",
+    paper=PAPER,
     title="Toward low-latency iterative decoding of QLDPC codes under circuit-level noise",
     authors="A. Gong, S. Cammerer, J. M. Renes",
     journal="arXiv:2403.18901 (2024)",
@@ -164,18 +175,21 @@ study = Study(
         Item(
             "Circuit noise, all rounds at once",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=all_rounds,
             quick=dict(code=72, rounds=6, p=0.005),
         ),
         Item(
             "Circuit noise, sliding windows",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=windows,
             quick=dict(code=72, rounds=6, width=3, commit=1, p=0.005),
         ),
         Item(
             "Errors of data qubits",
-            build=data_noise,
+            build=one_layer_of_errors,
+            noise=flips,
             decoder=one_layer,
             quick=dict(code=144, scale=0.5, order=0, p=0.05),
         ),

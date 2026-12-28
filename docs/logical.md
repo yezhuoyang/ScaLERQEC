@@ -116,9 +116,9 @@ The observables L0, L1, ... of a diagnosis are the entries of `p.flows()`, in th
 
 ## Why you can trust the circuit
 
-A wrong detector or a gate in a wrong place gives a number, too, and nobody sees that it is wrong. So every layer between your program and the number has its own guarantee. This table says what kind of guarantee it is:
+A wrong detector or a gate in a wrong place gives a number, too, and nobody sees that it is wrong. So every layer between your program and the number is checked in its own way:
 
-| Layer | What is guaranteed | How |
+| Layer | What is known | How |
 |---|---|---|
 | a code | the checks commute, and the logical operators commute with them and anticommute in pairs | linear algebra over GF(2), when it is made |
 | a round of checks | the gates measure exactly these checks, change no other operator, and leave the ancillas alone | With one ancilla for each check: a condition on the order of the gates is tested for every code, and Lean proves that it is enough. With any other scheme: the stabilizer flows of the round are compared, when it is first used |
@@ -128,7 +128,7 @@ A wrong detector or a gate in a wrong place gives a number, too, and nobody sees
 | the whole program | has the same stabilizer flows, up to signs, as the same program on perfect logical qubits. So for every input state it does the same up to Pauli operators on the logical qubits. Such an operator, or the flip of an outcome, is known: it follows from the outcomes of surgeries, or a gate brings it (`p.s` can be S or its inverse, which differ by Z) | proved for this circuit each time that it is built, by comparing the flows. With T states, this is proved for the same circuit with S in the place of T. [In Lean](../verified/README.md): what flows say, and that they compose |
 | T gates | no detector and no observable changes without noise | tested, with 256 runs of a simulator for T gates with random outcomes. This is no proof |
 | the noise | the fault table has the same probabilities as the circuit | The formula for the rates and the sampler are proved in Lean. That the compiler makes the right table is tested against Stim and density matrices, and `certify.py` checks it for your circuit: [verified/README.md](../verified/README.md) |
-| the logical error rate | the interval contains the true value in 95 % of all cases | statistics. A second method checks the result, and `answer.checks` says what it found |
+| the logical error rate | nothing for certain: it is **measured** | its interval contains the true value in about 95 % of all runs. A second method checks the result, and `answer.checks` says what it found |
 
 What the package does **not** know: whether your device can do these gates at the same time, and whether the decoder is fast enough. It also does not say that a protocol is fault tolerant. `scalerqec check` and `diagnose` tell you how many faults a failure needs.
 

@@ -1,5 +1,5 @@
 {"paper": "2406.19151", "items": [
-  {"name": "Seven codes, errors of data qubits", "source": "Figures of the codes with weights 4 to 7, read from the vector graphics; `reading` is the scatter of the points around smooth curves", "points": [
+  {"name": "Seven codes, errors of data qubits", "source": "Figures of the codes with weights 4 to 7, read from the vector graphics; `reading` is the scatter of the points around smooth curves", "errors": "the scatter of its points around smooth curves", "said": false, "about": "The paper gives no errors here. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"code": "[[30,4,5]] w5", "p": 0.001821, "value": 4.88e-06, "reading": 0.108},
    {"code": "[[30,4,5]] w5", "p": 0.006034, "value": 0.0001353, "reading": 0.108},
    {"code": "[[30,4,5]] w5", "p": 0.01099, "value": 0.001041, "reading": 0.108},
@@ -32,7 +32,7 @@
    {"code": "[[30,4,5]] w7", "p": 0.0631, "value": 0.09124, "reading": 0.108},
    {"code": "[[30,4,5]] w7", "p": 0.1256, "value": 0.4055, "reading": 0.108}
   ]},
-  {"name": "Pseudo-thresholds of 14 codes", "source": "Table of the codes: the noise p at which the logical error rate is p, as in the paper's curves; the scatter is that of the curves", "points": [
+  {"name": "Pseudo-thresholds of 14 codes", "source": "Table of the codes: the noise p at which the logical error rate is p, as in the paper's curves; the scatter is that of the curves", "errors": "the scatter of the curves", "said": false, "about": "The paper gives no errors here. If they are twice as large, the table as a whole is OPEN. If they are half as large, it keeps its word, and no number is REFUTED.", "points": [
    {"code": "[[112,8,5]] w4", "p": 0.0298, "value": 0.0298, "reading": 0.108},
    {"code": "[[64,2,8]] w4", "p": 0.0767, "value": 0.0767, "reading": 0.108},
    {"code": "[[72,2,8]] w4", "p": 0.0863, "value": 0.0863, "reading": 0.108},

@@ -3,12 +3,21 @@ fault table says.
 """
 
 import re
+from itertools import product
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import EM3NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes, diagnose
+from scalerqec import (
+    EM3NoiseModel,
+    NoiseModel,
+    Program,
+    SD6NoiseModel,
+    SI1000NoiseModel,
+    codes,
+    diagnose,
+)
 from scalerqec.inputs import experiment
 from scalerqec.places import Places, helper, used_qubits
 from scalerqec.QEC.layout import draw, shelves, tiles
@@ -149,6 +158,33 @@ def test_rounds_and_roles():
     assert [d[0] for d in places.detectors] == [
         tuple(x) for x in generated.get_detector_coordinates().values()
     ]
+
+
+def test_the_type_of_a_check_is_what_it_measures():
+    """The order of the two qubits of a CZ gate says nothing about it, and neither do their names."""
+    both = ("CZ 4 0\nTICK\nCZ 4 1", "CZ 0 4\nTICK\nCZ 1 4")
+    frames = {"X check": "H 0 1", "Z check": "I 0 1", "check": "H 0"}
+    for gates, (role, frame) in product(both, frames.items()):
+        one = f"R 4\nTICK\nH 4\nTICK\n{frame}\nTICK\n{gates}\nTICK\n{frame}\nTICK\nH 4\nTICK\nM 4\nTICK\n"
+        end = "M 0 1 4\nDETECTOR rec[-5] rec[-4]\nOBSERVABLE_INCLUDE(0) rec[-1] rec[-4]"
+        circuit = stim.Circuit(f"RX 0 1\nTICK\n{one}{one}{end}")
+        places = Places(experiment(circuit, noise=NoiseModel(0.001), decoder="bposd"))
+        assert places.roles == ["data", "data", "unused", "unused", role]
+    y = "RX 2\nTICK\nCY 2 0\nTICK\nMX 2\nCY rec[-1] 0\nTICK\n"
+    circuit = stim.Circuit(f"R 0\nTICK\n{y}{y}M 0\nOBSERVABLE_INCLUDE(0) rec[-2] rec[-3]")
+    places = Places(experiment(circuit, noise=NoiseModel(0.001), decoder="bposd"))
+    assert places.roles == ["data", "unused", "check"]
+
+
+def test_a_report_of_an_error_is_no_readout():
+    """The qubit that it is about stays a data qubit, and the noise has a name of its own."""
+    text = str(repetition(3, 3, 0.01)).replace("TICK", "HERALDED_ERASE(0.02) 0 2\nTICK", 1)
+    places = Places(experiment(stim.Circuit(text), decoder="bposd"))
+    plain = Places(experiment(repetition(3, 3, 0.01), decoder="bposd"))
+    assert places.roles == plain.roles and "data" in places.roles
+    assert set(places.kinds) == {*plain.kinds, "erasure"}
+    (kind,) = (i for i, name in enumerate(places.kinds) if name == "erasure")
+    assert set(places.qubits[places.kind == kind].indices.tolist()) == {0, 2}
 
 
 def test_origins_are_drawn_by_their_rates():
@@ -374,6 +410,16 @@ def test_drawing_a_grid():
     apart = np.linalg.norm(where[:36, None] - where[None, :36], axis=2)
     assert 0.6 < length.min() and length.max() < 1.6 and apart[~np.eye(36, dtype=bool)].min() > 0.6
     assert where[37, 0] > where[:36, 0].max() + 1  # another part is beside it
+
+
+def test_no_vertex_of_a_drawing_hides_another():
+    """The X and the Z check of a face of a color code are at the same distance from everything."""
+    code = codes.color_code(7)
+    links = np.argwhere(np.concatenate([code.hx, code.hz])) + (code.n, 0)
+    where = draw(code.n + len(code.hx) + len(code.hz), links, [*range(code.n + 2 * len(code.hx))])
+    apart = np.linalg.norm(where[:, None] - where[None], axis=2)
+    assert apart[~np.eye(len(where), dtype=bool)].min() > 0.4
+    assert np.linalg.norm(where[links[:, 0]] - where[links[:, 1]], axis=1).max() < 2
 
 
 def test_drawing_large_graphs_is_fast():

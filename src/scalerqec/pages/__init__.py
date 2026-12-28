@@ -25,7 +25,8 @@ __all__ = ["Shown", "opened", "page", "version", "written"]
 def page(view: str, data: str, title: str, needs: tuple[str, ...] = ()) -> str:
     """The page with this view of the data, which are JSON.
 
-    `needs` names other views that it uses.
+    A view is a file of this folder, or the path of another one, both without ``.js``. `needs` names other views that it
+    uses.
     """
     parts = {
         name: (HERE / name).read_text(encoding="utf-8").strip() for name in ("page.css", "tools.js")
@@ -35,7 +36,7 @@ def page(view: str, data: str, title: str, needs: tuple[str, ...] = ()) -> str:
     )
     parts |= {
         "title": html.escape(title),
-        "view": json.dumps(view),
+        "view": json.dumps(Path(view).name),
         "data": data.replace("</", "<\\/").replace("<!--", "<\\!--"),
     }
     return re.sub(

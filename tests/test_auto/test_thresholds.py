@@ -156,7 +156,7 @@ def test_search_and_fit():
         and "degrees of freedom" in text
         and "without the smallest size" in text
     )
-    assert len(text.splitlines()) == 3 + 21
+    assert len(text.splitlines()) == 4 + 21
 
 
 def test_the_search_ends_near_the_threshold():

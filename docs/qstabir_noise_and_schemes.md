@@ -169,7 +169,7 @@ qubit is a logical gate, with signs.
 
 ## One simulation, a whole curve
 
-`LinearNoiseModel` scales all noise rates together and gives the logical error rate for many p at once, with intervals that are guaranteed
+`LinearNoiseModel` scales all noise rates together and gives the logical error rate for many p at once, with measured intervals that hold together with the confidence that you name
 ([guide](general_noise_usage.md)). One decoder is used for all p, so make it for the smallest one.
 
 ```python

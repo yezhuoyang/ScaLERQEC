@@ -34,8 +34,9 @@ def course():
     """The way through the chapters."""
     fig, ax = canvas(10, 6.1, (0, 20), (0, 12.2))
     first = [
-        ("1", "The surface code\nfrom scratch"),
-        ("2", "One call for the\nlogical error rate"),
+        ("0", "One example,\ntop to bottom"),
+        ("1", "Three qubits\nfrom scratch"),
+        ("2", "One call for\nthe LER"),
         ("3", "Codes and\ntheir circuits"),
         ("4", "Noise"),
         ("5", "Decoders"),
@@ -53,18 +54,19 @@ def course():
         ("13", "Why does it fail?"),
         ("14", "Ask your own\nAI agent"),
         ("15", "Circuits that\ndecide"),
+        ("16", "Programs\nwith proofs"),
     ]
     for names, y, color in ((first, 10.4, Z), (second, 7.4, GREEN), (third, 4.4, X)):
         for i, (number, name) in enumerate(names):
-            x = 2.1 + 3.95 * i
-            box(ax, x, y, 3.3, 1.6, name, color, size=10)
-            ax.text(x - 1.5, y + 1.05, number, color=color, fontsize=12, weight="bold")
+            x = 1.8 + 3.28 * i
+            box(ax, x, y, 2.8, 1.6, name, color, size=9)
+            ax.text(x - 1.3, y + 1.05, number, color=color, fontsize=12, weight="bold")
             if i:
-                arrow(ax, (x - 2.3, y), (x - 1.65, y))
+                arrow(ax, (x - 1.88, y), (x - 1.4, y))
         if y > 5:
-            arrow(ax, (17.9, y - 0.85), (17.9, y - 1.4), style="-")
-            arrow(ax, (17.9, y - 1.4), (2.1, y - 1.4), style="-")
-            arrow(ax, (2.1, y - 1.4), (2.1, y - 2.15))
+            arrow(ax, (x, y - 0.85), (x, y - 1.4), style="-")
+            arrow(ax, (x, y - 1.4), (1.8, y - 1.4), style="-")
+            arrow(ax, (1.8, y - 1.4), (1.8, y - 2.15))
     arrow(ax, (10, 3.55), (10, 2.5))
     box(
         ax,
@@ -168,24 +170,18 @@ def rotated(ax, d, x0=0.0, y0=0.0, numbers=True, squares=True):
 
 
 def syndrome():
-    """How an ancilla measures an X check and a Z check of the unrotated surface code."""
+    """How an ancilla measures an X check and a Z check of the surface code."""
     fig, ax = canvas(10, 4.0, (-0.7, 19.3), (-5.6, 2.4))
-    data = [(x, -y) for y in range(5) for x in range(5) if (x + y) % 2 == 0]
-    for i in range(5):
-        ax.plot([0, 4], [-i, -i], color=INK, lw=1.8, zorder=0)
-        ax.plot([i, i], [0, -4], color=INK, lw=1.8, zorder=0)
-    for y in range(5):
-        for x in range(5):
-            if (x + y) % 2:
-                check(ax, x, -y, "Z" if x % 2 else "X", s=0.42, size=10)
-    for number, (x, y) in enumerate(data):
-        qubit(ax, x, y, number, r=0.16, side=(-0.3, 0.32), size=11)
-    ax.text(2, 1.5, "the code", ha="center", fontsize=12, weight="bold")
-    for x, y, color in ((2, -1, X), (1, -2, Z)):
-        ax.add_patch(Rectangle((x - 0.36, y - 0.36), 0.72, 0.72, fc="none", ec=color, lw=2))
+    code = ax.inset_axes((-0.6, -4.9, 5.4, 5.4), transform=ax.transData)
+    code.set(xlim=(-0.8, 2.8), ylim=(-2.8, 0.8), aspect="equal")
+    code.axis("off")
+    rotated(code, 3)
+    for x, y, color in ((1.5, -0.5, X), (0.5, -0.5, Z)):
+        code.add_patch(Rectangle((x - 0.2, y - 0.2), 0.4, 0.4, fc="none", ec=color, lw=1.6))
+    ax.text(2.1, 1.5, "the code", ha="center", fontsize=12, weight="bold")
     for x0, kind, members, color, title in (
-        (6.6, "X", (1, 3, 4, 6), X, "measure an X check"),
-        (13.6, "Z", (3, 5, 6, 8), Z, "measure a Z check"),
+        (6.6, "X", (1, 2, 4, 5), X, "measure an X check"),
+        (13.6, "Z", (0, 1, 3, 4), Z, "measure a Z check"),
     ):
         ancilla = -4.2
         ax.text(x0 + 2.7, 1.5, title, ha="center", fontsize=12, weight="bold", color=color)
@@ -217,6 +213,56 @@ def syndrome():
                 },
             )
     save(fig, "syndrome")
+
+
+def rep3():
+    """The repetition code of three qubits, the circuit of its first check, and what the checks say."""
+    fig, ax = canvas(10, 3.1, (-0.6, 19.4), (-4.1, 2.1))
+    # the code
+    for i in range(3):
+        qubit(ax, 2 * i + 0.4, 0, i, r=0.27, side=(0, 0.62), size=12)
+    for i in range(2):
+        ax.plot([2 * i + 0.4, 2 * i + 2.4], [0, 0], color=Z, lw=9, alpha=0.25, zorder=1)
+        check(ax, 2 * i + 1.4, 0, "Z", s=0.95, label=f"$S_{i}$", size=12)
+    ax.text(2.4, 1.6, "the code Rep3", ha="center", fontsize=12, weight="bold")
+    for y, text in (
+        (-1.2, "$S_0 = ZZI$,  $S_1 = IZZ$"),
+        (-2.05, r"$\bar{X} = XXX$,  $\bar{Z} = ZII$"),
+    ):
+        ax.text(2.4, y, text, ha="center", va="center", fontsize=13)
+    # the circuit of S0
+    x0 = 7.2
+    ax.text(x0 + 2.3, 1.6, "measure $S_0$", ha="center", fontsize=12, weight="bold", color=Z)
+    for y, name in ((0.4, "0"), (-0.6, "1"), (-1.6, "2"), (-2.8, "a")):
+        ax.plot([x0, x0 + 4.7], [y, y], color=INK, lw=1.3, zorder=1)
+        ax.text(x0 - 0.3, y, name, color=NUMBER, ha="right", va="center", fontsize=12)
+    for x, y in ((x0 + 1.6, 0.4), (x0 + 2.7, -0.6)):
+        ax.plot([x, x], [y, -2.8], color=Z, lw=1.6, zorder=2)
+        ax.plot(x, y, "o", color=Z, ms=6, zorder=4)
+        ax.plot(x, -2.8, "o", color="white", mec=Z, ms=12, mew=1.5, zorder=3)
+        ax.plot(x, -2.8, "+", color=Z, ms=10.5, mew=1.5, zorder=4)
+    for x, text in ((0.45, "|0⟩"), (4.2, "M")):
+        style = {"fc": "white", "ec": INK, "boxstyle": "square,pad=0.3"}
+        ax.text(x0 + x, -2.8, text, ha="center", va="center", fontsize=11, zorder=5, bbox=style)
+    ax.text(x0 + 5.0, -2.8, "$s_0$", va="center", fontsize=13)
+    # what the results say
+    x0 = 14.6
+    ax.text(x0 + 2.2, 1.6, "one flip", ha="center", fontsize=12, weight="bold", color=GREEN)
+    rows = [
+        ("$s_0\\,s_1$", "flipped"),
+        ("0 0", "none"),
+        ("1 0", "qubit 0"),
+        ("1 1", "qubit 1"),
+        ("0 1", "qubit 2"),
+    ]
+    for i, (left, right) in enumerate(rows):
+        y = 0.5 - 0.8 * i
+        color = GREY if i == 0 else INK
+        ax.text(x0 + 1.0, y, left, ha="center", va="center", fontsize=12, color=color)
+        ax.text(x0 + 3.3, y, right, ha="center", va="center", fontsize=11.5, color=color)
+        if i < len(rows) - 1:
+            ax.plot([x0, x0 + 4.5], [y - 0.4, y - 0.4], color=GREY if i == 0 else LINE, lw=1)
+    save(fig, "rep3")
 
 
 def layouts():
@@ -494,6 +540,26 @@ def matching():
         color=GREY,
     )
     save(fig, "matching")
+
+
+def bounds():
+    """The five-qubit code: the exact rate between the two ends of the theorem."""
+    fig, ax = plt.subplots(figsize=(6.4, 3.2))
+    fig.subplots_adjust(0.09, 0.16, 0.8, 0.97)
+    p = np.linspace(0, 0.2, 101)
+    lower, upper = 10 * p**2 * (1 - p) ** 3, 10 * p**2
+    exact = 10 * p**2 - 200 / 9 * p**3 + 160 / 9 * p**4 - 128 / 27 * p**5
+    ax.fill_between(p, lower, upper, color=SOFT[Z], lw=0)
+    ax.plot(p, exact, color=Z, lw=2)
+    ax.plot(p, upper, color=GREY, lw=1)
+    ax.plot(p, lower, color=GREY, lw=1)
+    for curve, text in ((upper, "10·p²"), (exact, "exact rate"), (lower, "10·p²·(1 − p)³")):
+        ax.text(0.203, curve[-1], text, va="center", fontsize=11)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set(xlim=(0, 0.2), ylim=(0, 0.42), xlabel="p", ylabel="probability that X̄ or Z̄ differs")
+    ax.set(xticks=[0, 0.05, 0.1, 0.15, 0.2], yticks=[0, 0.1, 0.2, 0.3, 0.4])
+    ax.tick_params(colors=GREY, labelsize=10)
+    save(fig, "bounds")
 
 
 def strata():
@@ -853,11 +919,13 @@ if __name__ == "__main__":
         pipeline,
         choice,
         syndrome,
+        rep3,
         layouts,
         memory,
         hooks,
         noise,
         matching,
+        bounds,
         strata,
         rare,
         curves,

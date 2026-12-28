@@ -1,5 +1,5 @@
 {"paper": "2202.11845", "items": [
-  {"name": "EM3, matching", "source": "stats.csv of the data at zenodo.org/records/7072889, decoder 'internal': failures of one observable, as the rate of a code cell. The figures show both observables together.", "points": [
+  {"name": "EM3, matching", "source": "stats.csv of the data at zenodo.org/records/7072889, decoder 'internal': failures of one observable, as the rate of a code cell. The figures show both observables together.", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.0003, "value": 2.7124e-05, "low": 2.5469e-05, "high": 2.8858e-05, "shots": 12302300, "failures": 1001},
    {"noise": "EM3", "d": 3, "rounds": 10, "basis": "V", "p": 0.0003, "value": 1.8944e-05, "low": 1.7791e-05, "high": 2.0151e-05, "shots": 17702300, "failures": 1006},
    {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.001, "value": 0.00031863, "low": 0.00029967, "high": 0.00033847, "shots": 1102300, "failures": 1053},

@@ -1,0 +1,156 @@
+-- what the theorems say, and the logic
+import LerProof.Spec
+import LerProof.Prob
+import LerProof.Logic
+import LerProof.Explore
+import LerProof.Model
+import LerProof.Obligations
+-- matching graphs and the chain argument
+import LerProof.Graph
+import LerProof.Chain
+import LerProof.Price
+import LerProof.Dist
+import LerProof.Project
+import LerProof.Answers
+-- the program that checks each answer of `matching`
+import DecoderProof.Certified
+-- certificates for detector error models
+import LerProof.Lanes
+import LerProof.Check
+import LerProof.Eval
+import LerProof.SoundDist
+import LerProof.SoundRuns
+import LerProof.SoundPot
+import LerProof.SoundPrices
+import LerProof.SoundStatement
+import LerProof.Sound
+import LerProof.Load
+-- certificates for circuits
+import LerProof.Circuit
+import LerProof.Stim
+import LerProof.Channel
+import LerProof.Extract
+import LerProof.SoundSweep
+import LerProof.SoundExtract
+-- how many faults a failure needs
+import LerProof.Order
+import LerProof.CheckOrder
+import LerProof.SoundOrder
+import LerProof.Faults
+import LerProof.LoadCircuit
+-- local tables: each node sees only its neighbourhood, so large codes fit
+import LerProof.Local
+import LerProof.LocalPrice
+import LerProof.LocalOrder
+import LerProof.LocalCheck
+import LerProof.LocalDist
+import LerProof.LocalFit
+import LerProof.LocalRuns
+import LerProof.LocalPot
+import LerProof.LocalSound
+import LerProof.LocalCount
+-- a faster backward pass through the circuit
+import LerProof.Bare
+import LerProof.Fast
+import LerProof.Backward
+import LerProof.Track
+import LerProof.SoundSets
+import LerProof.SoundPass
+import LerProof.SoundView
+import LerProof.SoundJoins
+import LerProof.SoundBackward
+import LerProof.LocalCircuit
+import LerProof.LoadBackward
+import LerProof.LoadLocal
+-- a sharper bound: only the chain with the fewest faults counts
+import LerProof.Shortest
+import LerProof.Fewest
+import LerProof.FewestSearch
+import LerProof.FewestPrice
+import LerProof.FewestCheck
+import LerProof.FewestDist
+import LerProof.FewestWays
+import LerProof.FewestFit
+import LerProof.FewestRules
+import LerProof.FewestRuns
+import LerProof.FewestPot
+import LerProof.FewestCosts
+import LerProof.FewestCount
+import LerProof.FewestCircuit
+import LerProof.LoadFewest
+-- tables of numbers
+import LerProof.Vec
+import LerProof.Table
+import LerProof.Exact
+-- noisy circuits as programs, and their proof obligations
+import LerProof.Program
+import LerProof.Couple
+import LerProof.Symptoms
+import LerProof.Rules
+import LerProof.SoundSymptoms
+import LerProof.LoadSymptoms
+-- cycles and forests in the graph
+import LerProof.Sums
+-- walks through the graph, and the table of their shares
+import LerProof.Product
+import LerProof.Pairs
+import LerProof.Reading
+import LerProof.Splits
+import LerProof.Cost
+import LerProof.Meter
+import LerProof.Grid
+import LerProof.Levels
+import LerProof.Fares
+import LerProof.Walks
+import LerProof.Once
+import LerProof.Masses
+import LerProof.Ledger
+import LerProof.Tolls
+import LerProof.Bounds
+import LerProof.Sheet
+import LerProof.Packed
+import LerProof.Ruler
+import LerProof.Doors
+import LerProof.Charges
+import LerProof.Rows
+import LerProof.Reach
+import LerProof.Blocks
+import LerProof.Forms
+import LerProof.Account
+import LerProof.Balance
+import LerProof.Sides
+import LerProof.Merge
+import LerProof.Scatter
+import LerProof.AsFlips
+import LerProof.AnyDecoder
+-- marks outside of the strip: larger shares for the decoders that read every detector
+import LerProof.ToldMass
+import LerProof.Told
+import LerProof.ToldMerge
+import LerProof.ToldSides
+import LerProof.ToldRoute
+import LerProof.ToldShares
+import LerProof.ToldWeights
+import LerProof.ToldSplit
+import LerProof.ToldCircuit
+import LerProof.SoundLaw
+-- the statement as text
+import LerProof.Show
+import LerProof.Task
+-- which fault of each operation happens
+import LerProof.Window
+import LerProof.WindowCircuit
+import LerProof.WindowGeneral
+-- the judgement in which every bound ends
+import LerProof.Derives
+import LerProof.DerivesCircuit
+import LerProof.Strip
+import LerProof.Shift
+import LerProof.Mixture
+import LerProof.Bulk
+import LerProof.LoadTerms
+-- shares of twins, tables of chains, and the two ends
+import LerProof.Twins
+import LerProof.Chains
+import LerProof.Ends
+import LerProof.ShowDerivation

@@ -2,31 +2,34 @@
 (Higgott and Gidney 2025).
 
 The circuit is the memory experiment for the rotated surface code that Stim generates, with d rounds
-and the same strength p for all four kinds of noise, as in the files that the authors published. The
-article is about the speed of decoding, and gives no other rate.
+and the same strength p for all four kinds of noise, as in the files that the authors published.
+Here it is a program in LogicalQ, with the preparation of the data qubits and their measurement at the
+end. It has the same errors with the same probabilities. The article is about the speed of decoding,
+and gives no other rate.
 """
 
+from functools import lru_cache
 from pathlib import Path
 
-import stim
 from compare import Item, Ours, Study
+from noises import noise_of
 
-from scalerqec import threshold
+from scalerqec import codes, threshold
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
+PAPER = "2303.15933"
+memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, "X", tick=False))
 DISTANCES = 13, 17, 21, 25
 STRENGTHS = 0.0064, 0.0067, 0.007, 0.0073, 0.0076, 0.0079
 
 
-def memory(d, p):
-    return stim.Circuit.generated(
-        "surface_code:rotated_memory_x",
-        distance=d,
-        rounds=d,
-        after_clifford_depolarization=p,
-        before_round_data_depolarization=p,
-        before_measure_flip_probability=p,
-        after_reset_flip_probability=p,
-    )
+def memory(d) -> Trial:
+    return memory_of(d, d).trial(unproved=True)
+
+
+def noise(p):
+    return noise_of(PAPER)(p=p)
 
 
 def crossing(decoder):
@@ -35,7 +38,14 @@ def crossing(decoder):
     Without the file they are measured again.
     """
     file = Path(__file__).parent / "results" / "2303.15933_memory.json"
-    found = threshold(memory, DISTANCES, STRENGTHS, decoder=decoder, shots=20_000, file=file)
+    found = threshold(
+        lambda d, p: memory(d).circuit(noise(p)),
+        DISTANCES,
+        STRENGTHS,
+        decoder=decoder,
+        shots=20_000,
+        file=file,
+    )
     return Ours(
         found.p,
         found.p - 1.96 * found.error,
@@ -45,9 +55,17 @@ def crossing(decoder):
 
 
 study = Study(
-    paper="2303.15933",
+    paper=PAPER,
     title="Sparse Blossom: correcting a million errors per core second with minimum-weight matching",
     authors="O. Higgott, C. Gidney",
     journal="Quantum 9, 1600 (2025)",
-    items=[Item("Threshold", measure=crossing)],
+    drawn=("The surface code for d = 5", lambda: codes.surface_code(5)),
+    items=[
+        Item(
+            "Threshold",
+            measure=crossing,
+            of=memory,
+            counted=lambda: memory(DISTANCES[0]).circuit(noise(STRENGTHS[0])),
+        )
+    ],
 )

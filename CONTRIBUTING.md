@@ -72,6 +72,7 @@ or `[Refactor]`. All checks must pass, and one maintainer reviews it. If you use
 | `QEPG/engine/` | the sampling engine and the decoder in C++. [Its README](QEPG/engine/README.md) explains the algorithm |
 | `QEPG/src/` | the first C++ core, kept as an independent second implementation for the tests |
 | `verified/` | the Lean proofs. [Its README](verified/README.md) lists the theorems and what they assume |
+| `src/scalerqec/written/` | our decoders as texts, and in `lean/` what is proved about them ([decoders.md](docs/decoders.md)) |
 | `tests/` | the tests, in folders named as the parts of the package |
 | `docs/`, `tutorials/`, `examples/` | the documentation site, the course, and short scripts |
 | `reproductions/` | published logical error rates, measured again |
@@ -81,6 +82,16 @@ or `[Refactor]`. All checks must pass, and one maintainer reviews it. If you use
 
 `QEPG/engine/scaler_kernel.h` and `scaler_gates.h` are printed by Lean. Do not edit them by hand. Change the Lean terms in `verified/core`, prove them again and
 print them, as [verified/README.md](verified/README.md) describes. CI compares the files. Lean itself comes with [elan](https://github.com/leanprover/elan).
+
+### If you change a decoder with a proof, or its Lean files
+
+Run `scalerqec lean --build decoders`, and then `python verified/decoders/records.py`. Lean checks all of them again, and its answers are stored for people
+who do not have Lean. A test fails if they do not belong to the files.
+
+### If you change the theorems about logical error rates
+
+The Lean files are in `src/scalerqec/certify/lean`. Run `scalerqec lean --build rates`, and then `python verified/rates/records.py SD6-d3`. Without a name it
+proves all records of [the guide](docs/certify.md), which takes hours. `SCALERQEC_TEST_LEAN=1 pytest tests/test_certify` runs the tests that ask Lean.
 
 ### If you add a published result
 
@@ -98,5 +109,5 @@ We support the Python versions that are named in `pyproject.toml`, on Linux, mac
 
 ## Release
 
-For maintainers: set the version in `pyproject.toml`, date the section in CHANGELOG.md, merge to `main` with all checks green, and publish a GitHub release with the tag `vX.Y.Z`.
+For maintainers: set the version in `pyproject.toml` and in `src/scalerqec/notebook/lab/package.json`, date the section in CHANGELOG.md, merge to `main` with all checks green, and publish a GitHub release with the tag `vX.Y.Z`.
 The workflow *Build wheels and publish to PyPI* tests the source again, builds and tests all wheels, and uploads them.

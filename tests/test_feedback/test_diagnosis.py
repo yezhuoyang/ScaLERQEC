@@ -167,7 +167,7 @@ def test_lines_and_decisions(discarding):
 
 
 def test_the_ends_of_failing_shots():
-    """Shots that give up name the line, and a loop without end its own."""
+    """`c.fail()` names its line, and a loop that has given up its own."""
 
     @dynamic(most=3)
     def f(c):
@@ -184,11 +184,12 @@ def test_the_ends_of_failing_shots():
     whole = p + (1 - p) * (stay + (1 - stay) * 0.02)
     assert d.answer.ler == pytest.approx(whole, rel=0.1)
     assert d.ends[f"c.fail(), line {fail}"] == pytest.approx(p / whole, abs=0.03)
-    assert d.ends[f"a loop goes on for too long, line {loop}"] == pytest.approx(
+    assert d.ends[f"a loop has given up, line {loop}"] == pytest.approx(
         (1 - p) * stay / whole, abs=0.03
     )
     assert sum(d.ends.values()) == pytest.approx(1)
-    assert f"have given up: c.fail(), line {fail}." in str(d)
+    assert f"have ended early: c.fail(), line {fail}." in str(d)
+    assert f"have ended early: a loop has given up, line {loop}." in str(d)
     first, again = d.decisions
     assert (first.name, again.name) == (str(fail), str(loop))
     assert first.some[0] == pytest.approx(p, abs=0.02) and first.ler == pytest.approx(1, abs=0.3)
@@ -244,7 +245,7 @@ def test_what_ordinary_shots_never_see(monkeypatch):
 
 
 def test_shares_if_a_decoder_has_the_last_word():
-    """Then only the shots that have given up are known to fail, and the shares are right, too."""
+    """Then only the shots that end early are known to fail, and the shares are right, too."""
 
     @dynamic
     def f(c):

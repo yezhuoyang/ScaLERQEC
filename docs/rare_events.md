@@ -30,7 +30,7 @@ ladder: LER = 1.313e-04, 95 % interval [1.30e-04, 1.33e-04], 2205735 decodes, 10
 ladder: LER = 1.346e-07, 95 % interval [1.32e-07, 1.37e-07], 2205735 decodes, 10.0 s
 ```
 
-One method is no proof. `cross_check` runs several and compares them pair by pair:
+All these numbers are measured, and one method can be wrong. `cross_check` runs several and compares them pair by pair:
 
 ```python
 report = rare.cross_check(experiment, seconds=60, scales=(1, 0.1))
@@ -115,10 +115,10 @@ with `monte_carlo` at a noise where failures are frequent.
 | `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 30 (8 GB of memory). `logical_error_rate` goes up to 28 by itself (2 GB) | small codes, factories, cultivation with S gates, and as a referee |
 | `sectors` | adds up all faults of one kind, and the likely sets of the other kind, with exact simulations of the T gates | T gates, and every detector discards the shot. Tested for the circuit at hand | [cultivation](cultivation.md) and small factories with real T gates |
 | `monte_carlo` | ordinary shots | nothing | LER above about 1e-6 |
-| `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure go into the upper limit | codes of small distance, any decoder |
+| `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure make the interval wider | codes of small distance, any decoder |
 | `ladder` | takes failing lists of many faults and deletes one fault after the other | from each failing list, some further fault leads to another failing list. Tested | rare failures with any decoder |
-| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching. With another decoder it only tries sets of faults one by one, and strata without a failure go into the upper limit | codes that PyMatching decodes, also large ones. The most precise method there |
-| `splitting` | follows failing lists of faults from strong noise, where they are frequent, down to weak noise [1, section 5; 2] | nothing. Kinds of failure that are rare at strong noise go into the upper limit | an independent check, with any decoder |
+| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching. With another decoder it only tries sets of faults one by one, and strata without a failure make the interval wider | codes that PyMatching decodes, also large ones. The most precise method there |
+| `splitting` | follows failing lists of faults from strong noise, where they are frequent, down to weak noise [1, section 5; 2] | nothing. Kinds of failure that are rare at strong noise make the interval wider | an independent check, with any decoder |
 | `importance` | learns which faults cause failures, and draws them more often | no kind of failure escaped the learning | few faults that cause most failures |
 | `ansatz` | fits the S-curve of `Scaler` where failures are frequent, and extrapolates | that f(n) has this form | a first idea |
 
@@ -134,7 +134,7 @@ goes on without such products, which takes longer, and if one still differs, it 
 circuits of up to 5 qubits were right and 110 were refused.
 
 **`stratified`** is the original idea of ScaLER without its extrapolation. f(1), f(2), ... are computed exactly by
-trying all faults as long as there are few enough sets, and strata that matching provably corrects are zero. The rest is
+trying all faults as long as there are few enough sets, and strata that matching always corrects are zero, as a search of its graph shows. The rest is
 sampled. If f(4) decides the LER and is 1e-7, no failure will be seen there. Then `high` says how large the LER could
 still be, and the estimate itself is too low. `ladder` does not have this problem.
 
@@ -161,10 +161,10 @@ accepted for a repetition code of distance 31 contained the exact value in their
 tenth of the noise 27 times out of 30. At distance 51 even 7 minutes tell only the order of magnitude: the interval spans a factor of
 about 100.
 
-**`min_weight`** contains a proof. If matching fails, faults and correction together form a closed walk through the
+**`min_weight`** knows which faults can fool matching. If matching fails, faults and correction together form a closed walk through the
 decoding graph that crosses the observable an odd number of times, and on this walk the correction weighs no more than
 the faults. Such a walk is a *chain*. A shortest-path search finds the smallest number of faults for which there is one:
-fewer never fail. For more faults, the method draws random chains, puts ordinary random faults around them, and asks the
+fewer never fail, if the decoder returns a lightest correction. For more faults, the method draws random chains, puts ordinary random faults around them, and asks the
 decoder. It looks for the shortest chains in every shot that fails, and their number gives the exact weight of the shot.
 Short pilot runs decide how many shots there are for every number of faults and every length of the chain.
 
@@ -173,7 +173,7 @@ shortest one, often fewer, and failures that contain only longer chains are left
 to meet any, the error allows for as many as the numbers for the shorter chains let expect. A circuit can also have parts
 of very different size or noise, such as two surface codes, one small and quiet, the other large and loud. There chains of
 every length matter, and a few of the random chains can carry the result. The method looks at the largest weights: how
-fast they fall tells how large the next one may be. The upper limit allows for that, and a warning says so if it may be
+fast they fall tells how large the next one may be. `high` allows for that, and a warning says so if it may be
 much. In the runs
 [below](#codes-of-realistic-size) its error was 20 to 130 times smaller than that of `ladder` after the same time.
 
@@ -194,8 +194,8 @@ size of change that suits it. With one size for all, either the frequent faults 
 
 **`importance`** is not better than `stratified` for a code whose faults are all alike. A kind of failure that did not
 occur while it learned is hardly ever drawn with the learned rates. So a part of the shots keeps the original rates, at
-several strengths of the noise, and the upper limit allows for every kind that these shots would not have shown. If a shot
-of the circuit has many faults, this limit can be thousands of times the estimate. A warning says so.
+several strengths of the noise, and `high` allows for every kind that these shots would not have shown. If a shot
+of the circuit has many faults, it can be thousands of times the estimate. A warning says so.
 
 **`ansatz`** is an extrapolation. See [below](#extrapolations).
 
@@ -209,10 +209,11 @@ print(result.details)
 
 ```text
 min_weight: LER = 1.321e-04, 95 % interval [1.319e-04, 1.322e-04], 924763 decodes, 10.0 s
-{'onset': 3, 'proven': 3, 'failing sets': 27136, 'failing sets error': 0.0, 'leading term': 0.00013636793887641103}
+{'onset': 3, 'never fail below': 3, 'failing sets': 27136, 'failing sets error': 0.0, 'leading term': 0.00013636793887641103, 'proven': 3}
 ```
 
-* `onset`: the smallest number of faults for which a failure was found. `proven`: fewer than this never fail.
+* `onset`: the smallest number of faults for which a failure was found.
+* `never fail below`: fewer faults than this never fail, if the decoder returns a lightest correction. This is found by a search over all sets of faults, and not proved in Lean. (`proven` is the older name.)
 * `failing sets`: how many sets of `onset` faults fail (faults that flip the same detectors count as one), and `failing sets
   error`: the relative standard error of this number, 0 if they were counted one by one.
 * `leading term`: A, where A·s^onset is the LER in the limit of weak noise, with the same decoder.
@@ -224,8 +225,8 @@ decoder that was built for this noise corrects them.
 
 ## Error bars, warnings, refusals
 
-* `low` and `high` are a 95 % interval. It contains the statistical error and what may have been missed: strata without a
-  failure count with their upper limit.
+* `low` and `high` are a measured 95 % interval, and no proved bounds. It contains the statistical error and what may have been
+  missed: strata without a failure make it wider.
 * `std_err` and `rel_err` allow for one failure more than was seen (`ladder`: for one more island). For a well measured
   result this changes nothing. **But at very low noise a few dangerous sets of faults can cause much of the LER.** Example:
   for the bundled surface code of distance 7 with SI1000 noise these are 1,173 sets of three faults, and the LER at a
@@ -234,7 +235,7 @@ decoder that was built for this noise corrects them.
   2.24e-12], 2.02e-12 [1.40e-12, 2.87e-12] and 1.49e-12 [1.07e-12, 2.08e-12].
 * A circuit with coin tosses (random detectors, or noise of probability 1/2) could fail without any fault. With up to 12
   coins that matter, all their results are tried. With more, `stratified` and `ladder` know only from samples that there is
-  no such failure. At low noise their upper limits and standard errors can then be far above the LER.
+  no such failure. At low noise their `high` and their standard errors can then be far above the LER.
 * `warnings` is a list of sentences, and `print(result)` shows them. They are about all noise scales that were asked for.
   `result.at(s)` has those for the scale s: the weaker the noise, the more failures of few faults matter.
 * If a method cannot give a result that it can stand behind, it raises a `ValueError` that says why and what to use instead:
@@ -249,7 +250,7 @@ What can still go wrong, and how you notice:
 | `ladder` | some failing lists cannot be reached from longer ones | refused if this is so for a tenth of the first lists, see below |
 | `ladder`, `splitting`, `importance` | a small set of faults fails that no list met | see [below](#failures-that-nobody-met): the interval allows for it, or a warning says how much it could add |
 | `min_weight` | the decoder is not the minimum-weight matching that it is taken for | a warning if a failing shot contains no chain |
-| `min_weight` | a few random chains carry the result, and larger ones were missed | a warning; the upper limit allows for them |
+| `min_weight` | a few random chains carry the result, and larger ones were missed | a warning; `high` allows for them |
 | `importance` | a kind of failure did not occur while the rates were learned | refused if few failures carry the result; else only by comparison |
 | `ansatz` | f(n) has another form where nothing was measured | only by comparison. The warning says how much is extrapolated, and at which numbers of faults nobody looked for failures |
 | all | the fault table or the decoder is wrong | comparison with `monte_carlo` or with another simulator |
@@ -281,14 +282,14 @@ the lists with 13 faults only one in 280 contains these seven, so a short run ma
 else matters at weak noise. What the methods do about this:
 
 * Faults that are much rarer than the others are never left to chance. They get [shots of their own](#faults-that-are-much-rarer-than-the-others).
-* f(1), f(2), ... are computed exactly as long as there are few enough sets, and for matching a proof says how many
+* f(1), f(2), ... are computed exactly as long as there are few enough sets, and for matching a search says how many
   faults are needed at least. So for codes that PyMatching decodes the question is usually settled.
 * Otherwise the interval allows for one more list of a kind that was not met, if this kind needs *as many faults as the
   smallest failure that was met*, or more. To find small ones, `ladder` and `splitting` also take their last lists apart:
   they remove one fault after the other as long as the rest still fails.
 * Random samples cannot exclude that something fails with *fewer* faults than everything that was met. `result.possible` is
-  what such failures could add, a 95 % limit. If it is less than a tenth of the LER, the upper limit contains it. Otherwise
-  it does not, because the limit would often be 10 to 10,000 times the LER, though most codes have no such failures. Then a
+  what such failures could add, with 95 % confidence. If it is less than a tenth of the LER, `high` contains it. Otherwise
+  it does not, because `high` would often be 10 to 10,000 times the LER, though most codes have no such failures. Then a
   warning tells the number: "nothing excludes failures with fewer faults than those that were met (5 or more): at noise
   scale 0.1 they could add up to 2.0e-12, which is not in the interval".
 * `importance` learns from few failures at one strong noise. Its interval allows for all kinds, also with fewer faults, so
@@ -332,7 +333,7 @@ of them. So for the usual circuits with uniform noise, SD6 or SI1000 nothing cha
 `ladder` and `splitting` also find out whether failures need such faults, by counting their failing lists that have
 none. Crosstalk that is 40 times rarer than the other errors only helps a surface code to fail, and nothing changes. But
 if data errors are 100 times rarer than wrong checks, every failure needs several of them, and the lists hardly find new
-combinations. Then the upper limit allows for those that no list met.
+combinations. Then `high` allows for those that no list met.
 
 Example: a surface code of distance 9 with two rounds, p = 1e-3 and 63 additional bursts, each of which flips three
 neighbouring data qubits with probability 1e-5. At a hundredth of the noise most failures come from two bursts:
@@ -502,7 +503,7 @@ codes, all intervals of `ansatz` contained the measured value, with 3 % allowed 
 * One process needs 110 MB for a surface code of distance 7, 310 MB for 17 and 1 GB for 25 with `min_weight`. Its tables take at
   most 1.5 GB, and several processes share them. With `seconds` they are made in a third of the time, or in 60 % if nothing
   works without them. With `ladder` a process has 170 MB for distance 21.
-* The proof that matching corrects small sets of faults is left out above 5,000 detectors that matter. `ladder` and
+* The search for the smallest failure of matching is left out above 5,000 detectors that matter. `ladder` and
   `stratified` work without it, but sample more.
 
 ## References

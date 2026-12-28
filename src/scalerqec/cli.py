@@ -10,9 +10,9 @@
 Every command is one function of `scalerqec.tasks`. With ``--json`` it prints the result of this
 function, and errors as {"error": "..."}.
 
-Exit codes: 0 done. 1 the answer is no: `check` found a problem, or the logical error rate is not
-shown to be below the limit. 2 the input is wrong. 3 there was too little time for a result, or for
-all points of a threshold.
+Exit codes: 0 done. 1 the answer is no: `check` found a problem, or the measured 95 % interval is
+not below the number after `--below`. 2 the input is wrong. 3 there was too little time for a
+result, or for all points of a threshold.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             return _serve(**options)
         if command == "skill":
             return _skill(**options)
-        result = _run(command, options)
+        result = _lean(**options) if command == "lean" else _run(command, options)
     except (ValueError, OSError) as error:
         result = {"error": " ".join(str(error).split()), "too_little_time": False}
     if "error" in result:
@@ -308,7 +308,8 @@ def _parser() -> argparse.ArgumentParser:
         if decoder:
             to.add_argument(
                 "--decoder",
-                help="pymatching, correlated, bposd or separate_xz (default: what suits the circuit)",
+                help="pymatching, correlated, correlated_by_basis, bposd, separate_xz or certified "
+                "(default: what suits the circuit)",
             )
             to.add_argument(
                 "--postselect",
@@ -357,7 +358,7 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument(
         "--below",
         type=_number,
-        help="a limit for tests: exit code 0 only if the 95 %% interval is below it",
+        help="a number for tests: exit code 0 only if the measured 95 %% interval is below it",
     )
 
     to = command(
@@ -515,7 +516,7 @@ def _parser() -> argparse.ArgumentParser:
     to = command(
         "serve",
         "the MCP server for AI agents, on the standard input and output",
-        'It needs: pip install "scalerqec[mcp]"',
+        'It needs Python 3.11 or newer and: pip install "scalerqec[mcp]"',
     )
     to.add_argument(
         "--folder",
@@ -538,6 +539,17 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="DIR",
         help="copy it into this folder, such as .claude/skills",
+    )
+
+    to = command(
+        "lean",
+        "whether Lean can check proofs here, and what it needs for this",
+        "Nothing is downloaded or compiled without --build.",
+    )
+    to.add_argument(
+        "--build",
+        metavar="RULES",
+        help="compile these rules once, such as decoders. It says first what it downloads and how much room it takes",
     )
     return parser
 
@@ -567,13 +579,27 @@ def _skill(topic: str | None, install: Path | None) -> int:
     return OK
 
 
+def _lean(build: str | None) -> dict[str, Any]:
+    from .language import build as rules
+
+    if build:
+        rules.build(build, lambda line: print(line, file=sys.stderr))
+    found = rules.report()
+    return {"text": rules.shown(found), **found}
+
+
 def _serve(folder: Path | None, wait: float) -> int:
     try:
         from .mcp import serve
     except ImportError as error:
-        raise ValueError(
-            "the MCP server needs version 2 of the package mcp and Python 3.11 or newer: pip "
-            f'install "scalerqec[mcp]" ({error})'
-        ) from None
+        raise ValueError(f"{missing('the MCP server', 'mcp')} ({error})") from None
     serve(folder, wait)
     return OK
+
+
+def missing(who: str, extra: str) -> str:
+    """What `who` needs if the package mcp is not there. On Python 3.10, pip leaves it out without a word."""
+    major, minor, *_ = sys.version_info
+    if (major, minor) < (3, 11):
+        return f"this is Python {major}.{minor}, and {who} needs 3.11 or newer"
+    return f'{who} needs version 2 of the package mcp: pip install "scalerqec[{extra}]"'

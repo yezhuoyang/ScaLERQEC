@@ -32,6 +32,18 @@ print("REPORT" + json.dumps(report))
 """
 
 
+NEEDS = {
+    # the servers for AI agents: `scalerqec serve` and %ask look for the extra before they import them
+    "scalerqec.mcp": ("mcp", "anyio'"),
+    "scalerqec.notebook.bridge": ("mcp", "anyio'"),
+    # only a session in a kernel imports it, and a kernel has IPython
+    "scalerqec.notebook.inline": ("IPython'",),
+    # `scalerqec.certify` and its records do without. The search for a new proof imports the rest
+    "scalerqec.certify.": ("numba'",),
+}
+"""Modules that need an extra when they are imported, or the beginning of their names. All others have to do without."""
+
+
 def test_every_module_can_be_imported_and_prints_nothing():
     run = subprocess.run(
         [sys.executable, "-c", SCRIPT], capture_output=True, text=True, timeout=300
@@ -39,11 +51,14 @@ def test_every_module_can_be_imported_and_prints_nothing():
     assert run.returncode == 0, run.stderr
     printed, _, report = run.stdout.partition("REPORT")
     report = json.loads(report)
-    # the servers for AI agents: `scalerqec serve` and %ask look for the extra before they import them
-    for name in ("scalerqec.mcp", "scalerqec.notebook.bridge"):
-        if any(f"No module named '{extra}" in report[name] for extra in ("mcp", "anyio'")):
-            del report[name]
-    assert {name: text for name, text in report.items() if text} == {}
+    late = {
+        name
+        for name, text in report.items()
+        for start, extras in NEEDS.items()
+        if name.startswith(start) and any(f"No module named '{extra}" in text for extra in extras)
+    }
+    assert {name: text for name, text in report.items() if text and name not in late} == {}
+    assert not {"scalerqec.certify", "scalerqec.certify._rates"} & late
     # Native code writes past sys.stdout.
     assert printed == ""
     assert {"scalerqec.QEC.magic", "scalerqec.QEC.qiskitIRcompiler"} <= set(report)

@@ -47,7 +47,7 @@ import numpy as np
 import stim
 
 from .decoding import _random_bit
-from .inputs import experiment
+from .inputs import _doubtful, experiment
 from .QEC.ldpc import CheckMatrices, _checked, _integers
 from .QEC.tracking import Span
 from .sampling import CircuitLike, clifford_circuit
@@ -70,7 +70,9 @@ class Match:
         return self.reason
 
 
-def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = None) -> Match:
+def same_experiment(
+    a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = None, unproved: bool = False
+) -> Match:
     """Look for a renumbering of the detectors that turns one error model into the other.
 
     The observables may differ by products with each other and with detectors.
@@ -81,14 +83,16 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
         tolerance: Two probabilities are equal if they differ by at most this share of the larger
             one. Published circuits often have few digits.
         noise: A noise model for both, if the circuits have none.
+        unproved: Whether a program or a noise model is also used if its specification is not proved.
 
     Raises:
+        Unproved: If a specification is not proved, except with ``unproved=True``.
         ValueError: If one of the two has no noise, because then there is no error model to
             compare, or if it has T gates, other rotations or leakage.
     """
     if not (isinstance(tolerance, Real) and 0 <= tolerance < 1):
         raise ValueError(f"tolerance must be a number from 0 to less than 1, not {tolerance!r}")
-    first, second = _model(a, noise), _model(b, noise)
+    first, second = _model(a, noise, unproved), _model(b, noise, unproved)
     for name, model in ("first", first), ("second", second):
         if not model:
             raise ValueError(
@@ -378,7 +382,7 @@ def _compare(
     return len(rows), "", [s.rank for s in seen], kinds
 
 
-def _model(source: Any, noise: Any) -> Model:
+def _model(source: Any, noise: Any, unproved: bool = False) -> Model:
     """All faults with an effect. Faults with the same effect are one."""
     name = "same_experiment"
     if isinstance(source, stim.Circuit):  # refused before anything is prepared
@@ -388,7 +392,8 @@ def _model(source: Any, noise: Any) -> Model:
     elif isinstance(source, stim.Circuit) and noise is None:
         dem = source.detector_error_model(approximate_disjoint_errors=True)
     else:
-        e = experiment(source, noise=noise)
+        e = experiment(source, noise=noise, unproved=unproved)
+        _doubtful(getattr(e, "noise", ""))
         try:
             circuit = clifford_circuit(e.text, name)
         finally:

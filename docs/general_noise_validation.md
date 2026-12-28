@@ -159,7 +159,7 @@ In the last row half of the runs took at most 40 shots. Their intervals hold. Mo
 The same six circuits, 100 seeds each, 1,000 shots for every Pauli weight up to 15. "Reliable" estimates are those that the program calls so: failures that no shot has hit, and weights that were not sampled, could make up at most a tenth. For these the standard error should be right:
 z has a standard deviation of 1, and 95 % of the estimates lie within 1.96 standard errors.
 
-| circuit | p / reference | exact rate | reliable | of these: mean of z | deviation of z | within 1.96 standard errors | 95 % bounds hold | exact / estimate of the others, largest |
+| circuit | p / reference | exact rate | reliable | of these: mean of z | deviation of z | within 1.96 standard errors | 95 % intervals hold | exact / estimate of the others, largest |
 |---|---|---|---|---|---|---|---|---|
 | five_qubit, correlated_else | 1 | 6.831e-03 | 100 of 100 | -0.03 ± 0.10 | 0.98 | 0.98 | 1.00 | - |
 | five_qubit, correlated_else | 2.45 | 3.580e-02 | 100 of 100 | -0.06 ± 0.10 | 0.97 | 0.97 | 1.00 | - |

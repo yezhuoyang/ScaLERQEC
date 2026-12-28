@@ -127,7 +127,7 @@ def test_matrices_of_a_product():
 
 
 def test_two_block_codes_are_bicycle_codes():
-    for name, (l, m, a, b) in ldpc._BICYCLES.items():
+    for name, (l, m, a, b) in ldpc.BICYCLES.items():
         if l * m > 80:
             continue
         group = codes.direct_product(codes.cyclic(l, "x"), codes.cyclic(m, "y"))
@@ -274,12 +274,12 @@ def lightest(code):
     return [len(_light_logical_error(f, 2)) for f in faults]
 
 
-@pytest.mark.parametrize("name", [*ldpc._BICYCLES, *families._MITTENS, *families._QUASI_CYCLIC])
+@pytest.mark.parametrize("name", [*ldpc.BICYCLES, *families._MITTENS, *families._QUASI_CYCLIC])
 def test_published_codes_have_their_distance(name):
     """The larger distances were published as upper bounds."""
     make = (
         codes.bicycle_code
-        if name in ldpc._BICYCLES
+        if name in ldpc.BICYCLES
         else codes.mitten_code
         if name in families._MITTENS
         else codes.quasi_cyclic_code

@@ -12,6 +12,7 @@ print(answer)
 
 ```text
 LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 5e+10 shots for this accuracy, 12 hours here; min_weight took 0.4 s.
   check: the ladder gives 9.58e-09 [6.6e-09, 1.5e-08] and min_weight 9.31e-09 (z = -0.1)
   check: at 28.9 times the noise, Monte Carlo gives 0.0063 [0.0055, 0.0072] and the ladder 0.00651 (z = 0.4)
@@ -27,8 +28,8 @@ LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
 | a `stim.DetectorErrorModel`, or a file with one | its errors are the noise |
 | a circuit with leakage, T gates or other rotations | the options of `scalerqec.leakage.experiment` can be given, too ([leakage.md](leakage.md)) |
 | a program that decides with `if` and `while` on its results: a `@dynamic` function, or its text | the methods, checks and reports are the same ([dynamic.md](dynamic.md)) |
-| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"bposd"`, `"separate_xz"` (BP+OSD on X and Z checks apart), a decoder made for `sinter`, or any object with `decode_batch` |
-| `postselect` | what discards a shot: the numbers of detectors that fire (for a mask: `np.flatnonzero(mask)`); a tag of detectors, such as `"flag"`; `"detectors"` for all of them; the names of observables, such as `"L2"`, that the decoder predicts wrongly: logical outcomes that are known beforehand, as in a distillation; a function of the detection events; or `gap_below(10)`, if the decoder is not sure enough ([schemes.md](schemes.md#post-selection)). The LER is that of the shots that are kept, and `answer.kept` is their share, with a 95 % interval |
+| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"correlated_by_basis"`, `"bposd"`, `"separate_xz"` (BP+OSD on X and Z checks apart), `"certified"` (matching whose answers a proved program checks), a [decoder with promises](decoders.md), a decoder made for `sinter`, or any object with `decode_batch` |
+| `postselect` | what discards a shot: the numbers of detectors that fire (for a mask: `np.flatnonzero(mask)`); a tag of detectors, such as `"flag"`; `"detectors"` for all of them (but not for those with the tag `herald`, which only report an error, such as a lost atom); the names of observables, such as `"L2"`, that the decoder predicts wrongly: logical outcomes that are known beforehand, as in a distillation; a function of the detection events; or `gap_below(10)`, if the decoder is not sure enough ([schemes.md](schemes.md#post-selection)). The LER is that of the shots that are kept, and `answer.kept` is their share, with a 95 % interval |
 
 What cannot work is refused with one sentence: a circuit without noise or without an observable, a detector that is random even
 without noise, an unknown instruction (with its line), or more rounds than fit into memory. `S[T]` and `S_DAG[T]` are T gates, as in other
@@ -62,7 +63,7 @@ circuit at hand, and what happens there decides.
 6. **The check** compares the result with everything that did not go into it. If this is too rough to check anything, `splitting` gets up
    to 15 % of the time before the main run, unless that is hopeless. After the main run, the time that is left goes to `ladder` or plain
    Monte Carlo, if there is still no check.
-7. **If nothing works in the time**, the answer is the lowest upper limit, and it says how much time would be needed if a pilot can tell.
+7. **If nothing works in the time**, the answer is the result with the smallest `high`: the rate is probably below it. It says how much time would be needed if a pilot can tell.
 
 If you ask for a precision, the pilots stop at twice this error, and they are not longer than with a limit of 20 s. So a generous limit
 costs nothing. They are repeated with four times the time if none of them promises a value, or if the best method would be busy for more
@@ -76,20 +77,20 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
 ## How to read the answer
 
 * **`LER = ..., 95 % interval [...]`**: `answer.ler`, `answer.low`, `answer.high`; `answer.rel_err` is the relative standard error.
-  If no failure was found, `ler` is 0 and only `high` means something. Draw error bars with `low` and `high`: the errors of rough results
+  All of them are measured, and none is a proved bound. If no failure was found, `ler` is 0, and the rate is probably below `high`. Draw error bars with `low` and `high`: the errors of rough results
   are skewed, and with `rel_err` above 0.1 to 0.3, ± 1.96 standard errors contain the right value in only 80 to 90 % of the cases.
 * **`method: ...`** and **`check: ...`**: `answer.method`, `answer.reason`, and a line for every independent result, where z is the
   distance in standard errors.
 * **`warning: NOT consistent`**: two methods disagree by more than chance allows (if Monte Carlo is one of them, then also after a
   second run with four times as many shots, if there was time for it), and the interval contains both results. Find the reason
   before you use the number: run `rare.cross_check` with more time.
-* **`warning: nothing excludes failures with fewer faults than those that were met`**: only for matching there is a proof of how many
+* **`warning: nothing excludes failures with fewer faults than those that were met`**: only for matching a search tells how many
   faults a failure needs. With BP+OSD, T gates or your own decoder, fewer may be enough in a case that no run has met. The warning says
   how much this could add. It is not in the interval, and what the answer says about its precision holds only if there are no such failures.
 * **`warning: kinds of failure that were not met may decide`**: here they must be expected, for example because some faults are much
   rarer than the others. `high` allows for them, `ler` does not.
-* **Other warnings**: the precision was not reached (and how long it takes, if the result is good enough to tell), only an upper limit
-  is known, no check was possible, or the decoder has a weakness for this circuit.
+* **Other warnings**: the precision was not reached (and how long it takes, if the result is good enough to tell), all that is
+  known is what the rate is probably below, no check was possible, or the decoder has a weakness for this circuit.
 
 `answer.at(0.1)` is the answer for all fault rates times 0.1, from the same run: most precise if you ask for it from the beginning, with
 `scales=(1, 0.1)`. If plain Monte Carlo was chosen, only the scales that you asked for are there, and all others raise a `ValueError`; so
@@ -166,6 +167,48 @@ So `"bposd"` is worth a try for any circuit. But it takes longer, and `min_weigh
 An error model without suggested splits (`circuit.detector_error_model()` alone) is split by the two bases of the code, like its circuit. A
 `Matching` that you have built with `enable_correlations=True` is used with correlations.
 
+**Matching in two passes** lowers the weights of edges that often come with an edge that it has found. So it matters into which parts an
+error is split, and there are two names:
+
+* `"correlated"` takes the parts that Stim gives, as PyMatching and sinter do. Use it to compare with their numbers.
+* `"correlated_by_basis"` takes parts that flip detectors of one basis: only X checks or only Z checks. **It is often better**, so use it if
+  you do not compare.
+
+Stim splits some errors into two edges to the boundary although one edge joins both detectors. With these parts the rotated surface code
+of distance 3 decodes 4 or 6 of its single errors wrongly, and at p = 0.0001 it fails five times as often as with one pass.
+[Others have seen this](https://github.com/oscarhiggott/PyMatching/issues/193), too. If parts of one basis correct such errors, a warning
+says how many. We compared both names on the same shots of 90 circuits:
+
+| Circuits | How many | Failures with `"correlated_by_basis"`, divided by those with `"correlated"`: all together | for each circuit |
+|---|---|---|---|
+| XZZX codes with erasures, d = 3 and 5 | 6 | 0.65 | 0.44 to 0.84 |
+| surface codes with crosstalk | 6 | 0.87 | 0.80 to 0.92 |
+| surface codes, d = 3 | 12 | 0.89 | 0.61 to 1.00 |
+| surface codes with erasures | 9 | 0.90 | 0.78 to 1.03 |
+| surface codes, d = 5 | 16 | 0.92 | 0.76 to 0.99 |
+| surface codes, d = 7 and more | 16 | 0.93 | 0.86 to 1.00 |
+| lattice surgery | 9 | 0.97 | 0.82 to 1.00 |
+| repetition codes | 3 | 0.98 | 0.94 to 0.99 |
+| toric codes | 4 | 0.99 | 0.95 to 1.00 |
+| stability experiments | 6 | 0.99 | 0.96 to 1.00 |
+| **toric codes with erasures** | 3 | **1.04** | 1.02 to 1.05 |
+
+So toric codes with erasures are the exception: use `"correlated"` for them.
+
+Not every circuit has parts of one basis. The answer says which ones `"correlated_by_basis"` has taken:
+
+| What the circuit shows | Parts | The answer says |
+|---|---|---|
+| Its detectors have two bases, as in most memories | of one basis | `the parts of errors are those of one basis` |
+| The same, but with these parts more single errors are decoded wrongly. We have seen this only at distance 3 | Stim's | `the parts of errors are Stim's: they correct more single errors here` |
+| An error that is two errors at once (X and Z, for example) flips two detectors of the same basis. So there are no two bases: a twist or a folded patch, as for a logical Y | Stim's | `the parts of errors are Stim's: this circuit has none of one basis` |
+
+An error model alone does not show the third case. (A memory of logical Y at distance 5 fails 6 to 13 % more often with parts of one basis.)
+
+**For very weak noise, `"pymatching"` is the better one.** Matching in two passes decodes some pairs of errors wrongly at distance 5 that
+one pass corrects: one pair of 24,000 with `"correlated"`, and one of 49,000 with `"correlated_by_basis"`, by their probabilities.
+[This goes on for larger distances](https://arxiv.org/abs/2610.26785). The warnings only look at single errors.
+
 **Your own decoder** should always predict the same for the same detectors, because equal shots are decoded only once. Some syndromes are
 decoded twice to notice one that does not, because it has a time limit, for example. Then only plain Monte Carlo is used, which
 decodes every shot, and the answer says why. All 327 test runs with decoders that give up in 0.1 % of the cases (for larger codes 0.01 %)
@@ -180,7 +223,7 @@ post-selection; PyMatching, also with correlations, BP+OSD, a perfect and a rand
 time; one or two noise scales. In a third of the problems, every place in the circuit has an error rate of its own. The exact method is
 switched off in the front door, and is the referee. z is (answer − exact value) / standard error.
 
-1200 answers (3 of them only upper limits), 0 exceptions, exact values from 1.1e-13 to 1
+1200 answers (3 of them say only what the rate is probably below), 0 exceptions, exact values from 1.1e-13 to 1
 time over the limit: at most 0.18 s, and more than 0.2 s in 0.0% of the runs
 
 | chosen method | answers | interval contains the exact value | mean of z | standard deviation of z | false alarms |
@@ -280,12 +323,12 @@ Codes up to distance 31, and what a minute gives for them, are in [scale.md](sca
 | the same for the syndrome of two faults | 3.72e-8 | 1.000 | `ladder` refuses |
 | the same for three faults, but with any other fault next to them the decoder is right | 2.50e-9 | 0.982, 0.982, 0.982 | `ladder` can miss it |
 | repetition code 5, matching that gives up in 2 % of the cases, at random, and predicts no flip | 8.83e-5 | 1.007, 1.014, 0.994 | all but Monte Carlo refuse |
-| 45 rows of nine bits: five flipped bits of a row are a failure, and so are two special bits, which flip 20 times more rarely | 2.51e-9 | 1.000, 0.994, 0.998, with upper limits of 400 to 800, because another such pair could have been missed | all but `stratified` refuse or see nothing |
+| 45 rows of nine bits: five flipped bits of a row are a failure, and so are two special bits, which flip 20 times more rarely | 2.51e-9 | 1.000, 0.994, 0.998, with a `high` of 400 to 800, because another such pair could have been missed | all but `stratified` refuse or see nothing |
 | surface code 3, all detectors post-selected | 3.03e-6 | 1.005, 0.999, 1.001 | `importance` refuses |
 | surface code 7, a decoder that fails for one pair of faults among 15 million | 2.74e-9 | 0.63, 0.61, 0.71, with a warning | none finds it |
 
-The last line shows the limit: a failure that nothing has seen cannot be in the value. For PyMatching there is a proof that few faults
-cannot fail, for your own decoder there is none. So a warning says how much such failures could add: here up to 6e-8, or 20 times the
+The last line shows the limit: a failure that nothing has seen cannot be in the value. For PyMatching a search of its graph shows that few faults
+cannot fail, for your own decoder nothing does. So a warning says how much such failures could add: here up to 6e-8, or 20 times the
 exact value. All other intervals contain the exact value.
 
 The fit of an S-curve (`method="ansatz"`) is never chosen, because it assumes a form for the failure rates: for the two majority votes it

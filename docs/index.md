@@ -4,15 +4,32 @@ hide-toc: true
 
 # ScaLERQEC
 
-**Scalable, faster, and reliable testing of quantum error correction circuits.** ✅ [Verifiably correct](how_it_works.md#what-is-proved-and-what-is-only-tested): from Born's rule to the C code, the sampler is proved in Lean 4.
+**Scalable, faster, and reliable testing of quantum error correction circuits.** ✅ [Verifiably correct](how_it_works.md#what-is-proved-and-what-is-only-tested): programs with proofs, from the code to the logical error rate.
 
-How often does your circuit fail, and why? ScaLERQEC finds the logical error rate of any
-[Stim](https://github.com/quantumlib/Stim) circuit, also when it fails once in 10¹⁷ shots, checks the number with a second method, and shows what
-causes the failures.
+How often does your circuit fail? Write the code, the circuit, the noise and the decoder as Python functions that say what they promise. Lean proves the promises, and
+from them the logical error rate. Where no proof reaches yet, ScaLERQEC measures, down to 10⁻¹⁷, and checks the number with a second method.
 
 ```bash
 pip install scalerqec
 ```
+
+Three qubits with a majority vote, as in every textbook, but as a theorem:
+
+```py
+@theorem
+def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
+```
+
+![The theorem in mathematical notation, and its derivation in seven lines, each with its rule](images/layer_theorem-light.png)
+
+[The whole example, from paper to proof](one_example.md)
+
+Any [Stim](https://github.com/quantumlib/Stim) circuit, measured:
 
 ```python
 import stim
@@ -29,10 +46,22 @@ result.diagnose()     # why it fails: an interactive page in a notebook
 ::::{grid} 1 2 2 3
 :gutter: 3
 
+:::{grid-item-card} Programs with proofs
+:link: one_example
+:link-type: doc
+A code, its circuit, the noise and a decoder, and the theorem about its logical error rate.
+:::
+
+:::{grid-item-card} Proved error rates
+:link: certify
+:link-type: doc
+Lower and upper ends for surface codes and lattice surgery, checked by Lean.
+:::
+
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Fifteen short notebooks with pictures, from one surface code to a magic state factory.
+Seventeen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
@@ -77,12 +106,15 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | You have | Call |
 |---|---|
 | a circuit | {func}`~scalerqec.auto.logical_error_rate` |
+| a claim about its logical error rate, or a published number | {class}`~scalerqec.claims.Test`, which confirms or refutes it |
 | a circuit that fails too often | {func}`~scalerqec.diagnosis.diagnose` |
 | two designs | {func}`~scalerqec.comparison.compare` |
 | a family of codes | {func}`~scalerqec.curves.sweep`, {func}`~scalerqec.thresholds.threshold` |
 | check matrices, or the name of a code | {mod}`scalerqec.codes` |
 | a logical circuit | {class}`~scalerqec.logical.Program` |
 | a circuit with `if` and `while` | {func}`~scalerqec.feedback.program.dynamic` |
+| a circuit, and what it has to do | {func}`~scalerqec.logicalq.program`, which proves it |
+| a decoder, and what it promises | {func}`~scalerqec.decoder_language.decoder`, which says what is proved and what is checked by running |
 | only the wish for samples | {class}`~scalerqec.sampling.CompiledDetectorSampler`, as in Stim |
 
 ```{toctree}
@@ -92,6 +124,20 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 installation
 tutorials/index
 reproductions
+```
+
+```{toctree}
+:hidden:
+:caption: Programs with proofs
+
+one_example
+language
+noise
+decoders
+decoders_reference
+claims
+certify
+certify_reference
 ```
 
 ```{toctree}
@@ -123,6 +169,7 @@ qstabir_noise_and_schemes
 :caption: Understand and improve
 
 diagnosis
+diagnosis_reference
 notebook_agent
 agents
 ```

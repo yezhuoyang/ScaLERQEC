@@ -11,6 +11,7 @@ import subprocess
 import sys
 import textwrap
 import warnings
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,9 @@ ROOT = Path(__file__).parent.parent
 DOCUMENTS = [
     "README.md",
     "docs/automatic.md",
+    "docs/one_example.md",
+    "docs/claims.md",
+    "docs/claims_reference.md",
     "docs/rare_events.md",
     "docs/scurve.md",
     "docs/noise_models.md",
@@ -44,6 +48,10 @@ DOCUMENTS = [
     "docs/profiles.rst",
     "docs/scaler.md",
     "docs/toolbox.md",
+    "docs/decoders.md",
+    "docs/decoders_reference.md",
+    "docs/certify.md",
+    "docs/certify_reference.md",
 ]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 
@@ -100,9 +108,10 @@ def test_every_module_is_in_the_reference():
     modules = {
         ".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts])
         for path in folder.rglob("*.py")
-        if not path.stem.startswith("_") and "skills" not in path.parts
+        if "skills" not in path.parts
     }
-    assert not modules - there and not {
+    private = {name for name in modules if "._" in name}  # a file or its folder
+    assert not modules - private - there and not {
         name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()
     } - {"scalerqec.qepg"}
 
@@ -129,11 +138,23 @@ def run(blocks: list[str], folder: Path) -> None:
     with warnings.catch_warnings():
         # the budgets are too small for good answers, and some methods say so
         warnings.simplefilter("ignore")
-        for block in blocks:
-            try:
-                exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
-            except TooLittleTime:  # on a slow machine
-                exec(compile(BUDGET.sub(r"\1=20", block), "example", "exec"), names)
+        for n, block in enumerate(blocks):
+            for seconds in (2, 20):  # 20 on a slow machine
+                source = BUDGET.sub(rf"\1={seconds}", block)
+                file = (
+                    folder / f"example_{n}_{seconds}.py"
+                )  # some functions read their own source again
+                file.write_text(source, encoding="utf-8")
+                try:
+                    exec(compile(source, file, "exec"), names)
+                    break
+                except TooLittleTime:
+                    if seconds == 20:
+                        raise
+                except ValueError as error:
+                    if "needs the package numba" in str(error) and find_spec("numba") is None:
+                        pytest.skip(str(error))
+                    raise
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):

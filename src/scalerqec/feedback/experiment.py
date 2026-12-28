@@ -22,8 +22,9 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 
 from .. import _engine
+from ..event import event
 from ..postselection import Discard
-from ..rare.estimate import Estimate, Share
+from ..rare.estimate import Estimate, Share, binomial_interval, doubts, student
 from ..rare.experiment import Draws, Experiment
 from ..rare.strata import TooLittleTime
 from .exact import PathSum
@@ -32,6 +33,7 @@ from .program import Decodes, Dynamic
 
 if TYPE_CHECKING:
     from ..auto import Answer
+    from ..decoding import Decoder
     from .diagnosis import ProgramDiagnosis
 
 NONE = np.zeros(0, np.uint32)
@@ -42,6 +44,7 @@ COINS = 6  # if there are no more in a shot, the methods can try all their outco
 SOME = 256  # shots at first: most of them wait until the usual ways are known
 PIECES = 2000  # if the program has more, fewer shots must do
 PLAYED = 3_000_000  # the same if the shots have more faults than this
+GROUPS = 32  # of ordinary shots: they tell how precise a mean is
 
 
 class Control:
@@ -55,7 +58,7 @@ class Control:
     _decoder = None  # there is no decoding graph
 
     def __init__(self, counting: Counting):
-        self.counting = counting
+        self.counting, self.counts = counting, counting.counts
         self.decoded, self.seconds, self.quickest = 0, 0.0, np.inf
         self.batch = 20_000  # shots after which a method looks at the clock
 
@@ -66,12 +69,37 @@ class Control:
         self.quickest = min(self.quickest, took)
 
     @property
-    def name(self) -> str:
-        """Of the decoders of all paths."""
+    def all(self) -> list[Decoder]:
+        """The decoders of all paths."""
         c = self.counting
         judges = [v.judge for v in c.inside.found.values()] if c.inside else c.judges.values()
-        names = Counter(j.decoder.name for j in judges if j.decoder)
+        return [j.decoder for j in judges if j.decoder]
+
+    @property
+    def name(self) -> str:
+        """Of the decoders of all paths."""
+        names = Counter(decoder.name for decoder in self.all)
         return " and ".join(name for name, _ in names.most_common()) or "none"
+
+    @property
+    def promised(self) -> str:
+        """What they promise."""
+        return " and ".join(sorted({decoder.promised for decoder in self.all} - {""}))
+
+    @property
+    def doubt(self) -> str:
+        """That some of them are not proved, or ""."""
+        return ". ".join(sorted({decoder.doubt for decoder in self.all} - {""}))
+
+    @property
+    def can_fail(self) -> bool:
+        """Whether one of them can be without an answer for a shot."""
+        return any(decoder.can_fail for decoder in self.all)
+
+    @property
+    def why_silent(self) -> str:
+        """Why decoders may have no answer for a shot."""
+        return ", or ".join(sorted({decoder.why_silent for decoder in self.all}))
 
     @property
     def reason(self) -> str:
@@ -106,8 +134,20 @@ class ProgramExperiment(Experiment):
         self.found: Counter[str] = Counter()  # ends of the shots at the noise of the program
         self.counts: Counter[str] = Counter()  # the sums of what the program counts in them
         self.failed: Counter[bool] = Counter()  # failing shots; True: by a loop without end
+        self.used = 0  # the shots of the last `means`
         self._measure()
         self._draws = Draws(self.rates)
+
+    @property
+    def event(self) -> str:
+        """What the logical error rate is the probability of, of the shots that are not discarded."""
+        c = self.counting
+        return event(
+            None if c.right is None else sorted(c.right),
+            decides=True,
+            decoder=c.decodes or c.inside is not None,
+            silent=self.decoder.can_fail,
+        )
 
     # The places
 
@@ -262,12 +302,21 @@ class ProgramExperiment(Experiment):
         return (how == WRONG) | (how == FAILED), how != DISCARDED
 
     def _judge_all(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """A shot that is discarded counts as wrong, because nobody knows how it would go on."""
+        """A shot that is discarded is counted as a logical error, because nobody knows how it would go on."""
         failed, kept = self._verdicts(rows)
         return failed | ~kept, (~kept).astype(np.int64)
 
     def _kept(self, rows: np.ndarray) -> np.ndarray:
         return self._verdicts(rows)[1]
+
+    def _counted(self, before: Counter[str]) -> tuple[Counter[str], str]:
+        """A decoder inside of the program is asked once for each syndrome, for some of them before the
+        first shot.
+        """
+        if not self.counting.inside:
+            return super()._counted(before)
+        counts = self.decoder.counts
+        return counts, f"of the {counts['shots']:,} syndromes that it was asked for"
 
     @property
     def keeps_quiet(self) -> bool:
@@ -296,10 +345,18 @@ class ProgramExperiment(Experiment):
         ends = {"fail": found.failed, "wrong": found.wrong, "discard": found.discarded}
         details = {
             "kept": Share(kept, kept, kept),
-            "program": {"ends": {**ends, "limit": found.limit}, "counts": found.counts},
+            "program": {
+                "ends": {**ends, "limit": found.limit},
+                "counts": found.counts,
+                "lost": found.lost,
+            },
         }
         spent = time.perf_counter() - start
-        result = Estimate(ler, ler, ler, "exact", 0.0, seconds=spent, details=details)
+        counts = found.judges.counts if found.judges else self.decoder.counts
+        said = doubts(self.decoder, counts, f"of the {counts['shots']:,} syndromes at the end")
+        result = Estimate(
+            ler, ler, ler, "exact", 0.0, seconds=spent, warnings=said, details=details
+        )
         reason = (
             "The probabilities of all paths, results and faults were added up: there is no statistical "
             "error."
@@ -320,6 +377,34 @@ class ProgramExperiment(Experiment):
         """
         found = self._ordinary_shots(shots, seed[0], sum(seed[1:]), scale)
         return found.failed + found.wrong, shots - found.discarded
+
+    def means(self, seconds: float, seed: int) -> dict[str, Share]:
+        """The shares of shots that are kept and in which a loop gives up, and the means of what the program
+        counts, with 95 % intervals. From ordinary shots of their own. A standard error of the last ones comes
+        from GROUPS numbers.
+        """
+        size, took = 16, 0.0  # how long do they take?
+        while took < seconds / 10 and size < MOST_KEPT:
+            start, size = time.perf_counter(), 4 * size
+            self._ordinary_shots(size, seed)
+            took = time.perf_counter() - start
+        size = int(np.clip(size * seconds / GROUPS / took, 1, 16 * MOST_KEPT))
+        self.used = GROUPS * size
+        parts = [self._ordinary_shots(size, seed, i * size) for i in range(1, GROUPS + 1)]
+        shots, found = GROUPS * size, {}
+        for name, number in (
+            ("ℙ[accept]", shots - sum(x.discarded for x in parts)),
+            ("ℙ[given up]", sum(x.limit for x in parts)),
+        ):
+            found[name] = Share(number / shots, *binomial_interval(number, shots))
+        for name in sorted({name for x in parts for name in x.counts}):
+            each = np.array([x.counts.get(name, 0.0) for x in parts])
+            mean = float(each.mean())
+            # one more shot can have another number, also if all had the same
+            half = student(GROUPS - 1) * float(each.std(ddof=1)) / GROUPS**0.5
+            half += binomial_interval(0, shots)[1]
+            found[f"𝔼[{name}]"] = Share(mean, mean - half, mean + half)
+        return found
 
     def _ordinary_shots(self, shots: int, seed: int, first: int = 0, scale: float = 1.0) -> Any:
         start = time.perf_counter()

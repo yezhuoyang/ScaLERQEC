@@ -126,8 +126,8 @@ A program with T gates has a logical error rate, but no diagnosis: diagnose the 
 
 ## A decoder
 
-`--decoder` takes `pymatching`, `correlated`, `bposd` and `separate_xz`. Without it the choice follows the circuit, and `check` says why. `correlated` is usually better
-than `pymatching` if there are Y errors. A decoder of your own is a class with `compile_decoder_for_dem`, as for Sinter, and works only in Python:
+`--decoder` takes `pymatching`, `correlated`, `correlated_by_basis`, `bposd`, `separate_xz` and `certified` (matching in which a proved program checks every answer). Without it the choice follows the circuit, and `check` says why. `correlated` is usually better
+than `pymatching` if there are Y errors, and `correlated_by_basis` often better again: take `correlated` to compare with numbers of sinter. A decoder of your own is a class with `compile_decoder_for_dem`, as for Sinter, and works only in Python:
 `logical_error_rate(circuit, decoder=MyDecoder())`.
 
 ## Post-selection

@@ -21,7 +21,8 @@ from collections.abc import Iterable
 
 import stim
 
-from .noisemodel import _CLASS, MEASURE, NOISE, NOTE, _whole_steps
+from ..logicalq._walk import KINDS as _CLASS
+from ..logicalq._walk import MEASURE, NOISE, NOTE, whole_steps
 
 __all__ = ["with_cz"]
 
@@ -58,7 +59,7 @@ def with_cz(circuit: stim.Circuit) -> stim.Circuit:
         raise TypeError(f"with_cz expects a stim.Circuit, not {type(circuit).__name__}")
     frames = _Frames()
     used = _last_uses(circuit)
-    out = _translate(_whole_steps(circuit)[0], frames)
+    out = _translate(whole_steps(circuit)[0], frames)
     left = [q for q in sorted(frames.open) if used.get(q) != MEASURE]
     if left:
         out += _hadamards({q: frames.open[q] for q in left})

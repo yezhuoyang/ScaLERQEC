@@ -1,5 +1,5 @@
 {"paper": "2302.07395", "items": [
-  {"name": "Memory of logical X and Z", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=X and b=Z", "points": [
+  {"name": "Memory of logical X and Z", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=X and b=Z", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"basis": "X", "d": 3, "p": 0.001, "value": 0.003219762, "shots": 310582, "failures": 1000},
    {"basis": "X", "d": 5, "p": 0.001, "value": 0.0006860661, "shots": 1459043, "failures": 1001},
    {"basis": "X", "d": 7, "p": 0.001, "value": 0.000119356, "shots": 8411811, "failures": 1004},
@@ -15,7 +15,7 @@
    {"basis": "Z", "d": 7, "p": 0.003, "value": 0.01214081, "shots": 82861, "failures": 1006},
    {"basis": "Z", "d": 11, "p": 0.003, "value": 0.004159287, "shots": 247879, "failures": 1031}
   ]},
-  {"name": "Three rounds between perfect measurements", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=X_magic_idle, Y_magic_idle and Z_magic_idle", "points": [
+  {"name": "Three rounds between perfect measurements", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=X_magic_idle, Y_magic_idle and Z_magic_idle", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"basis": "X", "d": 3, "p": 0.001, "value": 0.002240079, "shots": 463823, "failures": 1039},
    {"basis": "X", "d": 5, "p": 0.001, "value": 0.0001986973, "shots": 5037815, "failures": 1001},
    {"basis": "X", "d": 7, "p": 0.001, "value": 1.810896e-05, "shots": 57595791, "failures": 1043},
@@ -35,7 +35,7 @@
    {"basis": "Z", "d": 7, "p": 0.003, "value": 0.001834185, "shots": 620439, "failures": 1138},
    {"basis": "Z", "d": 11, "p": 0.003, "value": 0.0001751723, "shots": 5731501, "failures": 1004}
   ]},
-  {"name": "Memory of logical Y, with the published circuits", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=Y with d // 2 rounds of padding, and b=Y_folded", "points": [
+  {"name": "Memory of logical Y, with the published circuits", "source": "stats.csv at zenodo.org/records/7487893, decoder internal_correlated, b=Y with d // 2 rounds of padding, and b=Y_folded", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"experiment": "Y", "d": 3, "p": 0.001, "value": 0.01179731, "shots": 88410, "failures": 1043},
    {"experiment": "Y", "d": 5, "p": 0.001, "value": 0.002520679, "shots": 397512, "failures": 1002},
    {"experiment": "Y", "d": 7, "p": 0.001, "value": 0.0004388024, "shots": 2288046, "failures": 1004},

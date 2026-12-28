@@ -1,0 +1,82 @@
+names i = x0, w = x1, k = x2, z = x3, d = x4, e = x5, r = x6, y = x7, x = x8, j = x9, q = x10, b = x11, top = x12, go = x13, total = x14, obs = x15 ;
+words detectors = 0, edges = 1, tolerance = 2, ends = 3, near = 4, weight = 5, flips = 6, limit = 7, room = 8, fired = 9, stack = 10, proposal = 11 ;
+numbers big = 4294967295 ;
+sandbox low = 14, turns = 12, room = 13 ;
+
+-- Turn the detectors of the edge i.
+def turn ≔ {
+  k ← mem[ends + i] ; z ← mem[ends + i + 1] ;
+  while k < z { d ← fired + mem[k] ; mem[d] ← mem[d] ⊕ 1 ; k ← k + 1 }
+}
+
+-- The edge i can get no payments that matter, or it is as at the start.
+def limitTo(v) ≔ {
+  mem[limit + i] ← v ; mem[room + i] ← v
+}
+
+-- Ask for the edge i, which must not have been asked for.
+def take ≔ {
+  require i < edges ; w ← mem[weight + i] ; require mem[limit + i] = w ; limitTo(big) ;
+  mem[top] ← i ; mem[top + 1] ← b ; mem[top + 2] ← 1 ; top ← top + 3 ;
+  if b < w { b ← 0 } else { b ← b - w } ; turn
+}
+
+-- The detector d pays y.
+def pay ≔ {
+  k ← mem[near + d] ; z ← mem[near + d + 1] ;
+  while k < z {
+    e ← room + mem[k] ; r ← mem[e] ; require r ≥ y ; mem[e] ← r - y ; k ← k + 1
+  }
+}
+
+-- The edges at the detector d get their limits again.
+def restore ≔ {
+  k ← mem[near + d] ; z ← mem[near + d + 1] ;
+  while k < z { e ← mem[k] ; mem[room + e] ← mem[limit + e] ; k ← k + 1 }
+}
+
+-- The end of a branch: the violated detectors pay b together.
+def close ≔ {
+  x ← mem[q] ; q ← q + 1 ; j ← q ;
+  while x {
+    d ← mem[q] ; y ← mem[q + 1] ; q ← q + 2 ; require d < detectors ; require mem[fired + d] ;
+    if b < y { b ← 0 } else { b ← b - y } ; pay ; x ← x - 1
+  } ;
+  require b = 0 ;
+  while j < q { d ← mem[j] ; j ← j + 2 ; require d < detectors ; restore }
+}
+
+-- Go on with the last question whose second half is open, or stop.
+def back ≔ {
+  x ← 1 ;
+  while x {
+    if top ⊕ stack {
+      i ← mem[top - 3] ;
+      if mem[top - 1] { mem[top - 1] ← 0 ; b ← mem[top - 2] ; turn ; x ← 0 } else { w ← mem[weight + i] ; limitTo(w) ; top ← top - 3 }
+    } else { x ← 0 ; go ← 0 }
+  }
+}
+
+-- No explanation weighs less than b.
+def search ≔ {
+  top ← stack ; go ← 1 ;
+  while go { i ← mem[q] ; q ← q + 1 ; if i { i ← i - 1 ; take } else { close ; back } }
+}
+
+-- The correction explains the syndrome, and it weighs at most total.
+def correct ≔ {
+  obs ← 0 ; x ← mem[q] ; q ← q + 1 ;
+  while x {
+    i ← mem[q] ; q ← q + 1 ; require i < edges ; w ← mem[weight + i] ; require total ≥ w ;
+    total ← total - w ; obs ← obs ⊕ mem[flips + i] ; turn ; x ← x - 1
+  } ;
+  y ← 0 ; for x ← detectors down to 1 { y ← y | mem[fired + (x - 1)] } ; require y = 0
+}
+
+decoder Search (g : Graph, s : Syndrome, mem : Memory)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) } ≔ {
+  q ← proposal ; b ← mem[q] ; q ← q + 1 ; total ← b + tolerance ; require total ≥ b ; search ;
+  correct ;
+  return obs
+}

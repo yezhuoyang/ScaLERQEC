@@ -16,11 +16,14 @@ Subpackages
    scalerqec.QEC
    scalerqec.Stratified
    scalerqec.Symbolic
+   scalerqec.certify
+   scalerqec.claims
    scalerqec.feedback
    scalerqec.notebook
    scalerqec.rare
    scalerqec.util
    scalerqec.language
+   scalerqec.logicalq
 
 scalerqec.auto
 --------------
@@ -34,6 +37,14 @@ scalerqec.bp\_osd
 -----------------
 
 .. automodule:: scalerqec.bp_osd
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.certified
+-------------------
+
+.. automodule:: scalerqec.certified
    :members:
    :show-inheritance:
    :undoc-members:
@@ -70,10 +81,122 @@ scalerqec.confidence
    :show-inheritance:
    :undoc-members:
 
+scalerqec.corrects
+------------------
+
+.. automodule:: scalerqec.corrects
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.curves
 ----------------
 
 .. automodule:: scalerqec.curves
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_ir
+---------------------
+
+.. automodule:: scalerqec.decoder_ir
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_language
+---------------------------
+
+.. automodule:: scalerqec.decoder_language
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+
+scalerqec.decoder\_lean
+-----------------------
+
+.. automodule:: scalerqec.decoder_lean
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_names
+------------------------
+
+.. automodule:: scalerqec.decoder_names
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_proof
+------------------------
+
+.. automodule:: scalerqec.decoder_proof
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python
+-------------------------
+
+.. automodule:: scalerqec.decoder_python
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python_run
+-----------------------------
+
+.. automodule:: scalerqec.decoder_python_run
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python_text
+------------------------------
+
+.. automodule:: scalerqec.decoder_python_text
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_shown
+------------------------
+
+.. automodule:: scalerqec.decoder_shown
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_text
+-----------------------
+
+.. automodule:: scalerqec.decoder_text
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_tree
+-----------------------
+
+.. automodule:: scalerqec.decoder_tree
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_words
+------------------------
+
+.. automodule:: scalerqec.decoder_words
+   :members:
+   :show-inheritance:
+
+scalerqec.decoders
+------------------
+
+.. automodule:: scalerqec.decoders
    :members:
    :show-inheritance:
    :undoc-members:
@@ -102,6 +225,14 @@ scalerqec.equivalence
    :show-inheritance:
    :undoc-members:
 
+scalerqec.event
+---------------
+
+.. automodule:: scalerqec.event
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.expressions
 ---------------------
 
@@ -114,6 +245,14 @@ scalerqec.factories
 -------------------
 
 .. automodule:: scalerqec.factories
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.hypergraph
+--------------------
+
+.. automodule:: scalerqec.hypergraph
    :members:
    :show-inheritance:
    :undoc-members:
@@ -146,6 +285,14 @@ scalerqec.logical
 -----------------
 
 .. automodule:: scalerqec.logical
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.matching
+------------------
+
+.. automodule:: scalerqec.matching
    :members:
    :show-inheritance:
    :undoc-members:
@@ -190,10 +337,34 @@ scalerqec.postselection
    :show-inheritance:
    :undoc-members:
 
+scalerqec.promised
+------------------
+
+.. automodule:: scalerqec.promised
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.promises
+------------------
+
+.. automodule:: scalerqec.promises
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.qepg
 --------------
 
 .. automodule:: scalerqec.qepg
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.riscv
+---------------
+
+.. automodule:: scalerqec.riscv
    :members:
    :show-inheritance:
    :undoc-members:
@@ -214,6 +385,22 @@ scalerqec.schemes
    :show-inheritance:
    :undoc-members:
 
+scalerqec.searched
+------------------
+
+.. automodule:: scalerqec.searched
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.specified
+-------------------
+
+.. automodule:: scalerqec.specified
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.tasks
 ---------------
 
@@ -226,6 +413,14 @@ scalerqec.thresholds
 --------------------
 
 .. automodule:: scalerqec.thresholds
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.windows
+-----------------
+
+.. automodule:: scalerqec.windows
    :members:
    :show-inheritance:
    :undoc-members:

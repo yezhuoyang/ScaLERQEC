@@ -5,6 +5,7 @@ import ScalerProb.Audit
 
 | File | Content |
 |---|---|
+| `Indep` | independent families |
 | `Law` | independent draws, total variation distance |
 | `Alias` | T4: exact outcome counts of the alias tables |
 | `Poisson` | a Poisson stream of events splits into independent streams |

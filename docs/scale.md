@@ -9,7 +9,7 @@ limit. It also shows how to analyse a qLDPC code of your own.
   a tenth of the noise, such as 4e-34, comes from the same run.
 * **Bicycle codes.** [[72,12,6]] takes half a minute on one thread. For [[144,12,12]] four minutes with four processes mostly give an error of 11 to 25 %,
   also where it fails twice in 10^8 shots. For [[288,12,18]] this time is enough at p = 0.005 (8.5e-4 ± 13 %). At p = 0.004 it takes 20 minutes
-  (1.7e-5 ± 34 %), and at p = 0.003 four minutes give an upper limit only.
+  (1.7e-5 ± 34 %), and at p = 0.003 four minutes only tell what the rate is probably below.
 * **Color codes** up to d = 11, **toric codes**, and **hypergraph product codes** with up to 450 data qubits and 32 logical qubits.
 * **All kinds of noise**: uniform, SD6, SI1000, EM3, phenomenological, code capacity, biased, a rate of its own for every place, crosstalk,
   erasure and leakage. Phenomenological noise and all that follow it were tried with a surface, a toric, a color, a bicycle and a product
@@ -28,10 +28,12 @@ print(answer.at(0.1))  # a tenth of the noise, from the same run
 
 ```text
 LER = 6.885e-09, 95 % interval [6.28e-09, 7.70e-09]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 3e+20 shots for this accuracy at all scales, 1e+08 years here; min_weight took 9 s.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes
 at 0.1 times the noise: LER = 3.314e-18, 95 % interval [3.12e-18, 3.54e-18]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. The same run as for the scale 1.
   check: the ladder gives 5.76e-09 [4.2e-09, 9e-09] and min_weight 6.89e-09 (z = 0.8)
   noise: SI1000NoiseModel, p = 0.001; decoder: PyMatching; 2 minutes
@@ -135,16 +137,16 @@ For [[90,8,10]] (SD6, p = 0.001) Monte Carlo with Stim's sampler gave 2.57e-6 ±
 | phenomenological | 0.01 | 1.77e-7 ± 5 % | `min_weight`, 14 s | `ladder` 1.6e-7 ± 11 % |
 | code capacity, 2 rounds | 0.05 | 8.11e-5 ± 4.6 % | `min_weight`, 6 s | `ladder` 8.20e-5 ± 1.6 %; `min_weight` 8.35e-5 ± 0.24 % |
 | uniform, and errors on four qubits | 0.001 | 5.2e-10 ± 51 % | `ladder`, 59 s | `ladder` 5.54e-10 ± 4.6 %; `splitting` 6.1e-10 ± 31 % |
-| erasure, with heralds, and uniform noise of p / 10 | 0.02 | below 7.2e-05 | Monte Carlo, 60 s | `ladder` 2.2e-07, but the upper limit is 1e-05 |
-| uniform, and leakage with p / 10 | 0.001 | 2.7e-05, but the upper limit is 8e-05 | Monte Carlo, 60 s | Monte Carlo 2.85e-5 ± 7.8 % |
+| erasure, with heralds, and uniform noise of p / 10 | 0.02 | no failure, probably below 7.2e-05 | Monte Carlo, 60 s | `ladder` 2.2e-07, with an interval up to 1e-05 |
+| uniform, and leakage with p / 10 | 0.001 | 2.7e-05, with an interval up to 8e-05 | Monte Carlo, 60 s | Monte Carlo 2.85e-5 ± 7.8 % |
 
 * `min_weight` needs a decoder that does pure minimum-weight matching. Errors on four qubits, heralds of erasures and leakage take this away.
   Then only the `ladder` and Monte Carlo are left for a code of this size.
 * With errors on four qubits there are so many kinds of failure that a minute of the `ladder` tells only the order of magnitude. The two
   other values come from 18 minutes with four processes each. All three answers warn that nothing excludes failures with fewer than the 8
   or 9 faults that they met.
-* With erasures a shot has 160 faults, and the `ladder` wants 15 minutes. The value of 2.2e-7 took 29 minutes with four processes. Its upper limit
-  is so high because it allows for kinds of failure that this run did not meet; without them the standard error would be 8 %.
+* With erasures a shot has 160 faults, and the `ladder` wants 15 minutes. The value of 2.2e-7 took 29 minutes with four processes. Its interval
+  goes up so far because it allows for kinds of failure that this run did not meet; without them the standard error would be 8 %.
 * With leakage nothing is faster than Monte Carlo at this size. The second value took 12 minutes with four processes.
 
 ## Your own qLDPC code
@@ -236,8 +238,13 @@ All three return a `CheckMatrices`: `code.hx`, `code.hz`, `code.schedule`, and `
 | nothing | the decoder that suits the circuit: PyMatching, with correlations if there are heralds of erasures, or else BP+OSD (see below) | all |
 | `"pymatching"` | minimum-weight matching | surface, toric and repetition codes |
 | `"correlated"` | PyMatching in two passes. Fewer failures, three times slower | the same |
+| `"correlated_by_basis"` | the same with better parts of errors: often fewer failures again, but not the numbers of sinter ([the difference](automatic.md#which-decoder)) | the same |
 | `"bposd"` | the BP+OSD of this package: belief propagation, then ordered statistics | all |
+| `"certified"` | minimum-weight matching in which a proved program checks every answer ([decoders.md](decoders.md)). 2 to 10 times slower than PyMatching, and more where over a hundred detectors fire in a shot. Where matching does not suit the circuit, an exact search, only for few qubits and little noise | all; those without matching need `pip install "scalerqec[search]"` |
+| a decoder of `scalerqec.decoders`, or one in the language for decoders | it says what it promises, and how this is known ([decoders.md](decoders.md)) | what the decoder can do |
 | `"separate_xz"`, or `decoding.SeparateXZ` | X and Z checks decoded apart, each by the BP+OSD of this package. `partial(decoding.SeparateXZ, decoder=...)` takes any other decoder of this table | CSS codes in a memory of the basis `"X"`, `"Z"` or `"XZ"` |
+| `decoding.EachObservable` | one matching for each observable, with the checks that are near it. For transversal gates, after which errors flip more than two detectors. `partial(decoding.EachObservable, decoder=decoders.matching(), groups=...)` takes another decoder, and says which detectors belong together | patches with a boundary |
+| `windows.Windows`, `windows.InSteps` | any decoder of this table, a few rounds at a time, or some detectors first and then the others (see below) | what the decoder can do |
 | an object of the package `ldpc`, such as `SinterLsdDecoder(max_iter=30, bp_method="ms")` from `ldpc.sinter_decoders`, or another decoder for sinter | | what the decoder can do |
 | a function or class of your own | it gets the `stim.DetectorErrorModel` of the circuit and returns an object with the method `decode_batch(shots)` | what the decoder can do |
 
@@ -272,6 +279,61 @@ gates, the last three starts have twenty. This halves the failures of [[288,12,1
 5,000), and shots with many faults take up to 1.8 times as long. With more than 800 detectors, ordered statistics decoding looks at more
 errors, which saves another third of the failures (68 instead of 108 of 3,000 at p = 0.0055) for 1.5 times the time. `BpOsd(circuit.detector_error_model(), iterations=...)` of
 `scalerqec.bp_osd` is a decoder with other numbers.
+
+**The BP+OSD of a publication.** With one number as `scale` there is one start, and `osd` names what follows belief propagation, as in the
+package `ldpc`:
+
+```python
+from functools import partial
+from scalerqec import BpOsd, SD6NoiseModel, codes, logical_error_rate
+
+circuit = SD6NoiseModel(0.003).apply(codes.bicycle_code("[[72,12,6]]").memory(6, detectors="Z"))
+usual = partial(BpOsd, schedule="parallel", scale=0, iterations=30)  # min-sum; scale=0: 1 - 2^-k in iteration k
+combinations = partial(usual, osd="osd_cs", order=40)  # one change: one error more, or two of the first 40
+exhaustive = partial(usual, osd="osd_e", order=10)  # the best of 2^10 changes
+plain = partial(usual, osd="osd_0")  # no change
+alone = partial(usual, osd=None)  # belief propagation alone
+print(logical_error_rate(circuit, decoder=combinations))
+```
+
+Belief propagation alone finds nothing for some shots, and these are counted as logical errors, as if an observable differed from the answer. Bit for bit the answers are not those of `ldpc`, because this
+decoder computes with integers. On the same shots both fail equally often, up to chance. Failures with 30 iterations of min-sum in the
+parallel schedule, `BpOsd` and then `ldpc`:
+
+| Circuit | Shots | `osd_0` | `osd_cs` 7 | `osd_cs` 40 | `osd_e` 10 | `None` | the default search |
+|---|---|---|---|---|---|---|---|
+| [[72,12,6]], 6 rounds, SD6, 0.005 | 3,000 | 704, 686 | 550, 548 | 518, 519 | 684, 662 | 1,398, 1,389 | 532 |
+| surface code d = 5, 3 rounds, 0.01 | 10,000 | 287, 281 | 197, 198 | 187, 187 | 279, 275 | 1,880, 1,873 | 189 |
+
+With its six starts, the decoder `"bposd"` fails in 308 and 139 of these shots.
+
+**A few rounds at a time.** A quantum computer cannot wait for the last round. `Windows` decodes `width` rounds, keeps the errors that
+begin in the first `commit` of them, and goes on with the rest:
+
+```python
+from functools import partial
+from scalerqec import SD6NoiseModel, codes, logical_error_rate
+from scalerqec.windows import InSteps, Windows
+
+circuit = SD6NoiseModel(0.004).apply(codes.surface_code(5).memory(20))
+print(logical_error_rate(circuit, decoder=partial(Windows, width=10, commit=5, decoder="correlated")))
+z_checks_first = partial(InSteps, steps=lambda at: at[2] == 0)
+print(logical_error_rate(circuit, decoder=z_checks_first))
+```
+
+`InSteps` is the general form: each detector belongs to a step, and what the errors that a step has found flip elsewhere is undone before
+the next step. With it, X errors can be decoded first, and then Z errors with what is known by then. If the decoder explains what it sees
+in every step, the errors that were kept explain all detectors together. Failures on the same shots of memories with SD6 at p = 0.004,
+with detectors of both bases for the surface code and of one for the other code:
+
+| Circuit | Decoder in the windows | Shots | half the distance | the distance | twice the distance | all rounds |
+|---|---|---|---|---|---|---|
+| surface code d = 5, 20 rounds | `"pymatching"` | 100,000 | 12,816 | 7,273 | 7,022 | 7,018 |
+| the same | `"correlated"` | 100,000 | 9,550 | 4,672 | 4,446 | 4,400 |
+| [[72,12,6]], 12 rounds | `"bposd"` | 20,000 | 1,750 | 1,637 | 1,649 | 1,652 |
+
+The columns are widths of the windows; each window keeps the errors of about half of its rounds. For matching, the windows split an error only into
+parts of one basis.
 
 Where matching works, it is the fastest. Surface code with d = 7, 7 rounds, SD6, p = 0.005:
 
@@ -394,8 +456,8 @@ possible):
 Half the error takes four times as long, as always. `min_weight` counts the chains of faults that just suffice for a failure. This works
 only with PyMatching, and there it is the best method for low rates.
 
-**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, theory tells how few faults can
-fail. For BP+OSD there is no such proof, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
+**Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, a search of its graph tells how few faults can
+fail. For BP+OSD there is no such search, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
 The answer then says how much that could be, for example "nothing excludes failures with fewer faults than those that were met (5 or more):
 at noise scale 1 they could add up to 1.2e-06, which is not in the interval" ([[144,12,12]], SD6, p = 0.001).
 

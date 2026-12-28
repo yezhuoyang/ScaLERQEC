@@ -1,5 +1,5 @@
 {"paper": "2308.03750", "items": [
-  {"name": "Bolza surface, EM3 and SD6, 16 rounds", "source": "the figure bolza_l1_vs_planar_honeycomb_em3, bolza_l2_vs_planar_honeycomb_em3 and small_hyperbolic_40_qubits of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "points": [
+  {"name": "Bolza surface, EM3 and SD6, 16 rounds", "source": "the figure bolza_l1_vs_planar_honeycomb_em3, bolza_l2_vs_planar_honeycomb_em3 and small_hyperbolic_40_qubits of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are. If they are this, nine of the ten points have 1,950 to 2,050 failures, so probably 2,000 were wanted. The word for the curve as a whole depends on it: with bars that are bounds for a Bayes factor of 1000, as in some papers, it would be REFUTED. With one standard deviation it would stay CONFIRMED.", "points": [
    {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.001, "value": 0.1339, "low": 0.1285, "high": 0.1393},
    {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.0031623, "value": 0.3625, "low": 0.3498, "high": 0.3752},
    {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.01, "value": 0.7344, "low": 0.7177, "high": 0.7511},
@@ -11,7 +11,7 @@
    {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.0015849, "value": 0.7239, "low": 0.707, "high": 0.7407},
    {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.0050119, "value": 0.9326, "low": 0.9217, "high": 0.9434}
   ]},
-  {"name": "32 patches of the planar honeycomb code, EM3", "source": "the figure planar_honeycomb_vs_semi_hyperbolic_floquet_32_logs_em3_64_rounds of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "points": [
+  {"name": "32 patches of the planar honeycomb code, EM3", "source": "the figure planar_honeycomb_vs_semi_hyperbolic_floquet_32_logs_em3_64_rounds of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are. With bars twice or half as long, no curve gets another word, and no number is REFUTED.", "points": [
    {"d": 4, "p": 0.001, "value": 0.01788, "low": 0.01654, "high": 0.01922},
    {"d": 4, "p": 0.0019953, "value": 0.115, "low": 0.1081, "high": 0.1219},
    {"d": 4, "p": 0.0039811, "value": 0.576, "low": 0.5538, "high": 0.5982},

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import ast
 import functools
+import inspect
 import sys
+import textwrap
 import types
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from itertools import islice
@@ -21,6 +23,7 @@ import numpy as np
 import stim
 
 from ..language.clifford import Program
+from ..postselection import REPORT
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
 from .source import Call, Places, last_line, placed
 
@@ -155,7 +158,9 @@ class Used(NamedTuple):
 
 
 class Text(NamedTuple):
-    """A piece of a circuit that was given as text."""
+    """A piece of a circuit that was given as text. Its results are numbered with the reports, but in `detectors` and
+    `observables` as they are without them.
+    """
 
     circuit: stim.Circuit  # with its noise, without loops, detectors and observables
     results: int
@@ -164,6 +169,9 @@ class Text(NamedTuple):
     controls: tuple[int, ...]  # results that it uses itself, as in CX rec[-1] 0
     used: Used  # after it
     replaced: bool = False  # whether it had noise, and a noise model has taken its place
+    reports: tuple[
+        int, ...
+    ] = ()  # results that the noise model has added, such as those of erasures
 
     @property
     def noisy(self) -> bool:
@@ -209,8 +217,32 @@ def read(circuit: CircuitLike, noise: Any, used: Used) -> Text:
     text = Text(plain, results, *lists, used)
     if noise is None:
         return text
-    circuit, used = _with_noise(plain, noise, used)
-    return text._replace(circuit=circuit, used=used, replaced=text.noisy)
+    noisy, used = _with_noise(plain, noise, used)
+    circuit, reports = _reports(noisy)
+    if circuit.num_measurements != results + len(reports):
+        raise ValueError(
+            f"the noise model adds a result that is no report: behind a report stands DETECTOR[{REPORT}] rec[-1]"
+        )
+    own = [r for r in range(circuit.num_measurements) if r not in reports]
+    return text._replace(
+        circuit=circuit,
+        results=circuit.num_measurements,
+        controls=tuple(own[r] for r in text.controls),
+        used=used,
+        replaced=text.noisy,
+        reports=reports,
+    )
+
+
+def _reports(noisy: stim.Circuit) -> tuple[stim.Circuit, tuple[int, ...]]:
+    """The circuit without the detectors of the noise model, and the results that these are."""
+    circuit, reports = stim.Circuit(), []
+    for op in noisy:
+        if op.name == "DETECTOR" and op.tag == REPORT:
+            reports += [circuit.num_measurements + t.value for t in op.targets_copy()]
+        else:
+            circuit.append(op)
+    return circuit, tuple(reports)
 
 
 def _operations(circuit: stim.Circuit) -> int:
@@ -227,11 +259,11 @@ def _qubits(circuit: stim.Circuit) -> frozenset[int]:
 
 
 def _with_noise(plain: stim.Circuit, noise: Any, used: Used) -> tuple[stim.Circuit, Used]:
-    from ..QEC.noisemodel import _operands
+    from ..logicalq._walk import operands
 
     plain = plain.without_noise()
     touched = _qubits(plain)
-    busy = used.busy | _operands(plain)
+    busy = used.busy | operands(plain)
     after = Used(busy, (used.ideal | touched) - busy)
     if len(plain) and plain[-1].name != "TICK":
         plain.append("TICK", [])
@@ -281,6 +313,9 @@ class Machine:
     def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str, where: str) -> None:
         pass  # only a decoder needs it
 
+    def _report(self, bit: Bit, where: str) -> None:
+        pass  # a decoder sees it, but it alone needs none
+
     def _syndrome(self, bit: Bit) -> None:
         pass
 
@@ -317,6 +352,10 @@ class Machine:
             got = self._texts[key] = read(key[0], self.noise, self.used)
         bits = self._run(got)
         self.used = got.used
+        if got.reports:
+            for r in got.reports:
+                self._report(bits[r], f"the noise of the text at {_line()}")
+            bits = [bit for r, bit in enumerate(bits) if r not in got.reports]
         for d in got.detectors:
             total, where = (
                 self._sum(bits[i] for i in d.results),
@@ -542,8 +581,19 @@ class Dynamic:
         functools.update_wrapper(self, function)
         self.__name__ = name or getattr(function, "__name__", "program")
         self.function, self.most, self.then, self.wait = function, most, then, wait
+        self.text = ""  # if it was one
         self._places = Places(lambda how: Stop(how, limit=True))
         self._placed = placed(function, self._places, inner) or function
+
+    @property
+    def source(self) -> str:
+        """The text of the function, or the text that `dynamic` has read."""
+        if self.text:
+            return self.text
+        try:
+            return textwrap.dedent(inspect.getsource(self.function)).rstrip()
+        except (OSError, TypeError):  # Python cannot find it
+            return repr(self)
 
     def settings(self, most: int, then: str, wait: int) -> tuple[int, str, int]:
         """The own ones, and those of the caller for the others."""

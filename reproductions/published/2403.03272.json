@@ -1,5 +1,5 @@
 {"paper": "2403.03272", "items": [
-  {"name": "A CNOT, each block decoded by itself", "source": "Figure 2(b), read from the vector graphics within 0.4 %; the errors are the error bars", "points": [
+  {"name": "A CNOT, each block decoded by itself", "source": "Figure 2(b), read from the vector graphics within 0.4 %; the errors are the error bars", "errors": "95 % intervals of Clopper and Pearson", "said": true, "about": "The text says so.", "points": [
    {"p": 0.0398, "value": 0.02239, "low": 0.022, "high": 0.0228, "d": 11, "reading": 0.004},
    {"p": 0.0434, "value": 0.03194, "low": 0.0314, "high": 0.0325, "d": 11, "reading": 0.004},
    {"p": 0.0473, "value": 0.04568, "low": 0.0449, "high": 0.0465, "d": 11, "reading": 0.004},
@@ -22,7 +22,7 @@
    {"p": 0.0613, "value": 0.1891, "low": 0.186, "high": 0.192, "d": 25, "reading": 0.004},
    {"p": 0.06684, "value": 0.2624, "low": 0.259, "high": 0.266, "d": 25, "reading": 0.004}
   ]},
-  {"name": "A CNOT, the most likely errors of both blocks", "source": "Figure 2(b), read from the vector graphics within 0.4 %; the errors are the error bars", "points": [
+  {"name": "A CNOT, the most likely errors of both blocks", "source": "Figure 2(b), read from the vector graphics within 0.4 %; the errors are the error bars", "errors": "95 % intervals of Clopper and Pearson", "said": true, "about": "The text says so.", "points": [
    {"p": 0.0688, "value": 0.0292, "low": 0.0276, "high": 0.0309, "d": 11, "together": true, "reading": 0.004},
    {"p": 0.075, "value": 0.04431, "low": 0.0423, "high": 0.0464, "d": 11, "together": true, "reading": 0.004},
    {"p": 0.08175, "value": 0.06314, "low": 0.0608, "high": 0.0656, "d": 11, "together": true, "reading": 0.004},

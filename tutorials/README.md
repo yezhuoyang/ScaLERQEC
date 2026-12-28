@@ -4,7 +4,7 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** fifteen short chapters, each about one part of the package, with drawings and small examples.
+* **[The basics](#the-basics):** seventeen short chapters, each about one part of the package, with drawings and small examples.
 * **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
@@ -23,21 +23,23 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 
 | Chapter | What it is about | Main names | Time |
 |---|---|---|---|
-| 1. [A surface code from its stabilizers](basics/01_surface_code.ipynb) | from stabilizers to a circuit, to its error model, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
+| 0. [One example, from paper to proof](basics/00_one_example.ipynb) | three qubits by hand and as programs with proofs, then five qubits, and the steps for your own case | `code`, `program`, `noise`, `decoder`, `theorem` | 1 min |
+| 1. [From stabilizers to a logical error rate](basics/01_surface_code.ipynb) | the three-qubit code: its circuit, its detectors, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 1 min |
 | 2. [One call for the logical error rate](basics/02_one_call.ipynb) | any circuit in, one number with its error out | `logical_error_rate`, `CompiledDetectorSampler` | 1 min |
 | 3. [Codes and their circuits](basics/03_codes_and_circuits.ipynb) | families of codes, codes of your own, memory and stability experiments, Floquet codes | `codes`, `CheckMatrices`, `MeasurementCode` | 1 min |
-| 4. [Noise models](basics/04_noise.ipynb) | SD6, SI1000, EM3, your own rates and channels | `SD6NoiseModel`, `CustomNoiseModel` | 1 min |
-| 5. [Decoders](basics/05_decoders.ipynb) | matching, BP+OSD, your own decoder, fair comparisons | `BpOsd`, `decoding` | 1 min |
+| 4. [Noise models](basics/04_noise.ipynb) | SD6, SI1000, EM3, your own rates and channels, and models that keep their promises | `SD6NoiseModel`, `CustomNoiseModel`, `noise` | 1 min |
+| 5. [Decoders](basics/05_decoders.ipynb) | your own decoder and its specification, matching, BP+OSD, fair comparisons | `decoders`, `decoding` | 1 min |
 | 6. [Rare failures](basics/06_rare_failures.ipynb) | rates far below 10⁻⁶, and methods that check each other | `rare`, `Scaler` | 2 min |
 | 7. [Curves and thresholds](basics/07_curves_and_thresholds.ipynb) | a whole curve from one run, thresholds with errors, and the size that a target needs | `LERProfile`, `threshold`, `sweep`, `needed` | 3 min |
 | 8. [Is it the right experiment?](basics/08_right_experiment.ipynb) | test a circuit, compare it with a published one, find what makes it fail | `protects`, `same_experiment`, `HotspotAnalyzer` | 1 min |
 | 9. [Leakage, T gates and post-selection](basics/09_leakage_and_t_gates.ipynb) | what Stim cannot simulate, and shots that are thrown away | `leakage`, `postselect=` | 1 min |
-| 10. [Exact and certified results](basics/10_exact_and_certified.ipynb) | no statistical error, or an interval with a guarantee, and polynomials to keep in a file | `SymbolicLERcalc`, `LERPolynomial`, `LinearNoiseModel` | 1 min |
+| 10. [Exact rates and a planned accuracy](basics/10_exact_and_certified.ipynb) | no statistical error, or an accuracy that you name before, and polynomials to keep in a file | `SymbolicLERcalc`, `LERPolynomial`, `LinearNoiseModel` | 1 min |
 | 11. [Logical operations](basics/11_logical_operations.ipynb) | gates, lattice surgery and a factory in a few lines, and what is proved about them | `Program`, `distill` | 1 min |
 | 12. [Measuring checks, and discarding shots](basics/12_measuring_checks.ipynb) | flags, cat states, gadgets of your own, post-selection, a cultivated T state | `scheme=`, `postselect=`, `cultivate` | 1 min |
 | 13. [Why does it fail?](basics/13_why_does_it_fail.ipynb) | the noise, the qubits and the patterns behind the failures, and honest comparisons | `diagnose`, `compare` | 1 min |
 | 14. [Ask your own agent](basics/14_ask_your_agent.ipynb) | a conversation with an AI agent that programs this notebook, and how to check what it says | `%%ask` | 2 min |
 | 15. [Circuits that decide](basics/15_dynamic_circuits.ipynb) | `if` and `while` on results: trying again, flags, a decoder in the loop, and why such a program fails | `@dynamic` | 1 min |
+| 16. [Programs with proofs](basics/16_programs_with_proofs.ipynb) | circuits that say what they have to do, and a proof that they do it | `program`, `code` | 1 min |
 
 **In a hurry?** Read chapter 2, then the one that names your problem.
 

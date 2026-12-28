@@ -22,7 +22,7 @@ import traceback
 import warnings
 import weakref
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
@@ -36,7 +36,7 @@ from scipy.special import ndtri
 from .decoding import Guesses
 from .inputs import _duration, experiment
 from .pages import opened, version, written
-from .postselection import OBSERVABLE, Discard
+from .postselection import OBSERVABLE, Discard, only_reports
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
 from .rare.elimination import Elimination
@@ -271,7 +271,7 @@ class Answer(Estimate):
     plan: tuple[Candidate, ...] = ()  # all methods that were considered
     noise: str = ""  # what was simulated
     decoder: str = ""
-    decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
+    decoder_reason: str = ""  # why this one, or how it splits errors
     unscaled: str = ""  # noise that is the same at all scales
     # the detectors, observables and conditions that discard a shot
     postselect: tuple[int | str | Discard, ...] = ()
@@ -279,6 +279,7 @@ class Answer(Estimate):
     others: tuple[Estimate, ...] = ()
     # factors on the two ends of the interval because a check failed
     doubt: tuple[float, float] = (1.0, 1.0)
+    event: str = ""  # what it is the probability of
 
     @property
     def kept(self) -> Share | None:
@@ -374,6 +375,7 @@ class Answer(Estimate):
         """
         data = restored(opened(path, "saved answer of logical_error_rate", FORMAT))
         try:
+            data = {"event": "", **data}  # files of older versions do not have it
             values: dict[str, Any] = {f.name: data[f.name] for f in fields(cls)}
             values |= _pieces(data)
             values["checks"] = tuple(Check(**x) for x in data["checks"])
@@ -396,6 +398,7 @@ class Answer(Estimate):
         head = head if self.scale == 1 else f"at {self.scale:g} times the noise: {head}"
         lines = [
             head,
+            *([f"event: {self.event}"] if self.event else []),
             *warnings,
             f"method: {self.method}. {self.reason}",
             *(f"check: {check}" for check in self.checks),
@@ -423,6 +426,8 @@ class Answer(Estimate):
             "post-selection on " + " and ".join(filter(None, [", ".join(what[:-1]), what[-1]])),
             self.kept,
         )
+        if n := self.details.get("reports"):
+            text += f" ({n} detector{'s that are only reports do' if n > 1 else ' that is only a report does'} not count)"
         return text if kept is None else f"{text}, which keeps {kept.text(100, ' %')} of the shots"
 
     __repr__ = __str__
@@ -470,6 +475,9 @@ def logical_error_rate(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to simulate, see `experiment`.
+            With a `Theorem`, the event in its ℙ[…] is measured, beside what it says:
+            ``logical_error_rate(memory, p=0.1, x=1)``.
+            One of the options is ``unproved=True``, for what has a specification without a proof.
             p=0.001 is short for noise=SIDNoiseModel(0.001), uniform depolarizing noise.
             SD6NoiseModel is the usual, stronger one.
         rel_err: Stop when the relative standard error is this small. The 95 % interval is then
@@ -501,6 +509,15 @@ def logical_error_rate(
         raise ValueError(
             f"unknown method {method!r}: choose from auto, exact, monte_carlo, {', '.join(METHODS)}"
         )
+    if isinstance(measure := getattr(source, "measured", None), Callable):
+        own = dict(noise=noise is None, decoder=decoder is None, postselect=postselect == ())
+        own |= dict(scales=factors == (1.0,), method=method in ("auto", "monte_carlo"))
+        if other := next((name for name, usual in own.items() if not usual), None):
+            raise ValueError(
+                f"a theorem has its own program, noise and decoder, and is measured shot by shot: "
+                f"leave out {other}"
+            )
+        return measure(p, rel_err=rel_err, seconds=seconds, seed=seed, **options)
     # what a noise model has to say belongs into the answer
     with warnings.catch_warnings(record=True) as heard:
         warnings.simplefilter("always", UserWarning)
@@ -728,12 +745,17 @@ class _Decision:
             raise ValueError(
                 "the post-selection discards (nearly) every shot, so there is no logical error rate"
             )
+        unanswered = referee.warnings()
         curve = tuple(
-            Estimate(v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales))
+            Estimate(
+                v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales), warnings=unanswered
+            )
             for v, s in zip(values, self.scales)
         )
-        for r in curve if e.postselect else ():
-            r.details["kept"] = referee.acceptance(r.scale)
+        for r in curve:
+            r.details["sum over"] = "faults" if isinstance(referee, Elimination) else "patterns"
+            if e.postselect:
+                r.details["kept"] = referee.acceptance(r.scale)
         if isinstance(referee, Elimination):
             result = replace(
                 curve[0], curve=curve, decodes=referee.patterns, seconds=time.perf_counter() - start
@@ -981,8 +1003,7 @@ class _Decision:
     def failures(self, scale: float, rel_err: float | None) -> int | None:
         """So many must be seen for this relative error.
 
-        If nearly every shot fails, a few of them are enough, but then the lower limit has to be
-        high.
+        If nearly every shot fails, a few of them are enough, but then `low` has to be near 1.
         """
         if rel_err is None:
             return None
@@ -1057,7 +1078,7 @@ class _Decision:
         # The pilots above also tell what `stratified` can do. With matching, `importance` was never
         # the best (21 problems), and if the ladder lacks time, so does it.
         alone, faults = len(self.pilots) == 1, min(self.scales) * e.total_rate
-        # If faults are rare and nothing is proven about the decoder, only shots with one or two
+        # If faults are rare and nothing is known about the decoder, only shots with one or two
         # faults show that these do no harm.
         useful = {
             "stratified": alone or chains is None and faults < 1,
@@ -1310,21 +1331,21 @@ class _Decision:
             np.inf if self.limit == np.inf else self.left
         ):
             raise self.late.get(method) or ValueError(asked.refusal)
-        limits = [counted] if counted.ler == 0 else []  # results that are only upper limits
+        vague = [counted] if counted.ler == 0 else []  # results that only say "probably below"
         while True:
             name = self.best() if method == "auto" else method
             result = self.attempt(name, asked=method != "auto")
             if result is None:  # it refused, and now the plan knows it
                 continue
-            if method != "auto" or not _only_a_limit(result):
+            if method != "auto" or not _only_below(result):
                 break
-            limits.append(result)
+            vague.append(result)
             self.plan[name] = Candidate(
                 name,
-                refusal=f"it found {'no failure' if result.ler == 0 else 'only an upper limit'} in {_duration(result.seconds)}",
+                refusal=f"it found {'no failure' if result.ler == 0 else 'too few failures'} in {_duration(result.seconds)}",
             )
             if name == "monte_carlo" or self.left < 0.1 * self.seconds:
-                result = min(limits, key=lambda r: r.high)
+                result = min(vague, key=lambda r: r.high)
                 name = result.method
                 break
         self.pilots[name] = result
@@ -1338,10 +1359,10 @@ class _Decision:
                 "The main run found less than this pilot of "
                 f"{_duration(self.pilots[best[0]].seconds)}."
             )
-        elif method == "auto" and _only_a_limit(result):
+        elif method == "auto" and _only_below(result):
             reason = (
-                "No method that was tried found the logical error rate, and this one gives the "
-                "lowest upper limit."
+                "No method that was tried found the logical error rate, and this one has the "
+                "smallest `high`."
             )
         else:
             reason = self.why(name)
@@ -1463,7 +1484,7 @@ class _Decision:
         if best.rel_err == np.inf and self.bold and 0 < self.short < BOLD * self.left:
             self.bold, self.plan["ladder"] = False, Candidate("ladder")
             return "ladder"
-        if best.rel_err == np.inf:  # then the lowest upper limit is all there will be
+        if best.rel_err == np.inf:  # then the smallest `high` is all there will be
             return min(
                 (name for name in self.pilots if name in self.plan and not self.plan[name].refusal),
                 key=lambda name: self.pilots[name].high,
@@ -1747,8 +1768,10 @@ class _Decision:
         if np.isnan(result.ler):  # the post-selection kept no shot
             result = replace(result, ler=0.0, low=0.0, high=1.0, std_err=np.inf)
         e, values = self.experiment, {f.name: getattr(result, f.name) for f in fields(Estimate)}
+        unproved = tuple(filter(None, [e.decoder.doubt]))
+        warned = (*alarm, *self.remarks(result, others, bool(alarm)), *self.said)
         values |= {
-            "warnings": (*alarm, *self.remarks(result, others, bool(alarm)), *self.said),
+            "warnings": (*unproved, *(w for w in warned if w not in unproved)),
             "seconds": time.perf_counter() - self.start,
         }
         values["details"] = (
@@ -1763,6 +1786,8 @@ class _Decision:
             "unscaled": getattr(e, "unscaled", ""),
         }
         said["noise"] = getattr(e, "noise", "that of the experiment")
+        if e.postselect and (reports := only_reports(e.postselect, e.text)):
+            values["details"]["reports"] = reports
         if 0 < e.model.num_detectors == sum(isinstance(x, int) for x in e.postselect):
             said["decoder_reason"] = "with nothing to decode: every detector discards"
         return Answer(
@@ -1773,6 +1798,7 @@ class _Decision:
             plan=tuple(self.plan.values()),
             others=others,
             doubt=doubt,
+            event=e.event,
         )
 
     def remarks(self, result: Estimate, others: tuple[Estimate, ...], alarm: bool) -> list[str]:
@@ -1886,8 +1912,8 @@ def _error(e: Estimate, share: float = 1.0, exact: int = 0) -> float:
 
 
 def _explained(e: Estimate) -> bool:
-    """Whether the method has said itself why the upper limit is so high at this scale, and how
-    precise the value is without that.
+    """Whether the method has said itself why `high` is so large at this scale, and how precise the
+    value is without that.
     """
     return e.rel_err < ROUGH and any(
         " not met may decide " in w and f"{e.scale:g}" in w.split(":")[0].split()
@@ -1895,7 +1921,8 @@ def _explained(e: Estimate) -> bool:
     )
 
 
-def _only_a_limit(e: Estimate) -> bool:
+def _only_below(e: Estimate) -> bool:
+    """Whether the interval is so wide that it only says what the rate is probably below."""
     return e.high > 1000 * e.low and not _explained(e)
 
 
@@ -1911,11 +1938,10 @@ def _vague(e: Estimate) -> tuple[AtScale, ...]:
     if e.ler == 0 or e.high < 10 * e.low or _explained(e):
         return ()
     where = "" if e.scale == 1 else f"at {e.scale:g} times the noise "
-    if _only_a_limit(e):
+    if _only_below(e):
         return (
             AtScale(
-                f"{where}only the upper limit means "
-                f"something{_given(e) and ', and only' + _given(e)}"
+                f"{where}all that is known is that the rate is probably below `high`{_given(e)}"
             ),
         )
     return (

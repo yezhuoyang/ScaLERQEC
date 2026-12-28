@@ -32,9 +32,9 @@ import stim
 from scipy.special import betaincinv
 
 from ..decoding import Decoder
-from ..QEC.noisemodel import NoiseModel, SIDNoiseModel
+from ..QEC.noisemodel import NoiseModel, SIDNoiseModel, said
 from ..QEC.qeccircuit import StabCode
-from ..rare.estimate import Z95, Estimate, binomial_interval
+from ..rare.estimate import Z95, Estimate, binomial_interval, doubts
 from ..rare.experiment import Experiment
 from ..rare.monte_carlo import monte_carlo
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
@@ -54,7 +54,8 @@ def with_noise(circuit: CircuitLike, pvalue: float | None) -> tuple[CircuitLike,
             )
         return text, "the noise in the circuit"
     instead = "" if noiseless == written else ", INSTEAD of the noise in the circuit"
-    return SIDNoiseModel(pvalue).apply(noiseless), f"SIDNoiseModel, p = {pvalue:g}{instead}"
+    noise = SIDNoiseModel(pvalue)
+    return noise.apply(noiseless), noise.said + instead
 
 
 def _whole(name: str, value: Any, least: int) -> int:
@@ -102,9 +103,9 @@ class MonteLERcalc:
         samplebudget: Largest number of shots in one run.
         MIN_NUM_LE_EVENT: A run stops at this logical error; at least 3.
         decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD. Or one of the
-            names "pymatching", "correlated" and "bposd", a function that builds a decoder from a
-            stim.DetectorErrorModel, a sinter.Decoder, or an object with ``decode_batch``; see
-            :class:`scalerqec.decoding.Decoder`.
+            names "pymatching", "correlated", "correlated_by_basis", "bposd" and "certified", a
+            function that builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an
+            object with ``decode_batch``; see :class:`scalerqec.decoding.Decoder`.
         seed: Makes every call reproducible. Calls with the same seed use the same random numbers,
             so their errors are not independent: a curve of points with one seed can lie too high or
             too low as a whole.
@@ -199,7 +200,7 @@ class MonteLERcalc:
         qeccirc.construct_circuit()
         assert qeccirc.stimcirc is not None
         noisy = noise_model.apply(qeccirc.stimcirc.without_noise())
-        noise = f"{type(noise_model).__name__}, p = {noise_model.error_rate:g}"
+        noise = said(noise_model)
         return self._sample(noisy, noise, self._budget(None), repeat, self._time_budget)
 
     def calculate_LER_with_time_budget(
@@ -279,17 +280,20 @@ class MonteLERcalc:
             custom_decoders={"scalerqec": _ForSinter(experiment.decoder)},
         )
         seconds = time.perf_counter() - start
-        runs = [
-            Estimate(
-                r.errors / r.shots,
-                *binomial_interval(r.errors, r.shots),
-                method="sinter",
-                shots=r.shots,
-                decodes=r.shots,
-                details={"failures": r.errors, "kept": r.shots},
+        runs = []
+        for r in results:
+            wrong = r.errors + r.discards  # `_ForSinter` discards the shots without an answer
+            experiment.decoder.counts.update(shots=r.shots, silent=r.discards)
+            runs.append(
+                Estimate(
+                    wrong / r.shots,
+                    *binomial_interval(wrong, r.shots),
+                    method="sinter",
+                    shots=r.shots,
+                    decodes=r.shots,
+                    details={"failures": wrong, "kept": r.shots},
+                )
             )
-            for r in results
-        ]
         return self._finish(runs, noise, experiment, seconds)
 
     def calculate_standard_error(self) -> float:
@@ -399,9 +403,18 @@ class MonteLERcalc:
         warnings = (
             []
             if errors
-            else ["no logical error was seen: only the upper bound of the interval means something"]
+            else [
+                "no logical error was seen: the rate is probably below `high`, and more is not known"
+            ]
         )
-        table = experiment.table
+        table, decoder = experiment.table, experiment.decoder
+        which = f"of the {decoder.counts['shots']:,} shots that it had to decode"
+        warnings += doubts(decoder, decoder.counts, which)
+        if decoder.promised and runs[0].method == "sinter":
+            warnings.append(
+                f"nobody has looked whether {decoder.name} keeps its promises ({decoder.promised}): sinter "
+                "runs it in other processes. The function monte_carlo does look"
+            )
         flipped = np.unique(np.concatenate([table.bits, table.coin_bits, table.constant]))
         silent = table.observables - int((flipped >= table.detectors).sum())
         if silent == table.observables:
@@ -439,4 +452,7 @@ class _ForSinter(sinter.Decoder, sinter.CompiledDecoder):
         return self  # it is already compiled for the circuit
 
     def decode_shots_bit_packed(self, *, bit_packed_detection_event_data: np.ndarray) -> np.ndarray:
-        return self.decoder(bit_packed_detection_event_data)
+        predicted = self.decoder(bit_packed_detection_event_data)
+        silent = self.decoder.silent(bit_packed_detection_event_data)
+        # with one more byte, sinter discards the shots for which it is not zero
+        return np.c_[predicted, silent.astype(np.uint8)] if silent.any() else predicted

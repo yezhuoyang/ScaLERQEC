@@ -10,18 +10,25 @@ It is part of the C++ engine and decodes 16 shots at a time.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from functools import partial
+from collections.abc import Callable, Iterable, Sequence
+from functools import cache, partial
 from typing import Any
 
 import numpy as np
 import stim
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 
 from . import _engine
 from .confidence import DECIBEL
 
 ERROR = re.compile(r"(?m)^error(?:\[[^]]*\])?\(([^)]*)\)(.*)$")  # probability and targets
+# how the engine and `CompiledBpOsd` number the kinds of ordered statistics decoding
+OSD = {"search": 0, "osd_cs": 1, "osd_e": 2, "osd_0": 2, None: 3}
 MOST = 6  # observables whose outcomes `BpOsd.gap` tells apart: 64 decodings
+# a herald says that a certain other error has happened with this probability at least. Erasures:
+# 0.5, flags: 0.08 to 0.34, X checks that are alone by chance in short experiments: up to 0.26
+HERALD = 0.4
 
 
 def by_detectors(
@@ -52,6 +59,106 @@ def by_detectors(
     return found
 
 
+def heralds(model: stim.DetectorErrorModel, alone: Iterable[int]) -> list[int]:
+    """Which of these detectors say that some other error is likely, as in an erasure. In `model`,
+    they are parts of larger errors, and they have no neighbour in the graph for matching.
+    """
+    fires = dict.fromkeys((f"D{d}" for d in alone), 0.0)
+    together: dict[tuple[str, str], float] = {}
+    if not fires:
+        return []
+    for probability, targets in ERROR.findall(str(model.flattened())):
+        parts = [part.strip() for part in targets.split("^")]
+        for herald in fires.keys() & parts:
+            fires[herald] += float(probability)
+            for part in parts:
+                together[herald, part] = together.get((herald, part), 0.0) + float(probability)
+    return sorted(
+        {
+            int(herald[1:])
+            for (herald, part), p in together.items()
+            if part != herald and p >= HERALD * fires[herald]
+        }
+    )
+
+
+# the detectors and the observables that an error flips, and the probabilities of all errors by both
+Part = tuple[tuple[int, ...], tuple[int, ...]]
+Known = dict[tuple[int, ...], dict[tuple[int, ...], float]]
+
+
+def add_error(
+    errors: Known, detectors: tuple[int, ...], observables: tuple[int, ...], p: float
+) -> None:
+    """One more error. It cancels an equal one."""
+    found = errors.setdefault(detectors, {})
+    q = found.get(observables, 0.0)
+    found[observables] = p + q - 2 * p * q
+
+
+def bases(errors: Known, detectors: int) -> np.ndarray:
+    """A number for each detector of a model, the same for detectors of the same basis.
+
+    A basis is what is connected by errors with two detectors. Those that do the same as two smaller
+    errors do not count: a Y error in a corner flips one detector of each basis.
+    """
+    small = {d: {frozenset(o) for o in known} for d, known in errors.items() if len(d) in (1, 2)}
+    pairs = [
+        (a, b)
+        for a, b in (d for d in small if len(d) == 2)
+        if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())} >= small[a, b]
+    ]
+    return connected(np.array(pairs, int).reshape(-1, 2), detectors)
+
+
+def connected(pairs: np.ndarray, detectors: int) -> np.ndarray:
+    """A number for each detector, the same for those that these pairs connect."""
+    found: np.ndarray = connected_components(
+        coo_array((np.ones(len(pairs)), pairs.T), [detectors] * 2), directed=False
+    )[1]
+    return found
+
+
+def split_by_basis(
+    errors: Known, basis: np.ndarray
+) -> Callable[[tuple[int, ...], Iterable[int]], tuple[Part, ...] | None]:
+    """A function that splits an error into parts that flip at most two detectors of one basis and also
+    happen alone. It gives None if an error has no such parts.
+
+    In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not,
+    and many of its parts join detectors of both bases: matching then failed 1.4 times as often
+    (surface codes d = 3 and 5, p = 0.001). Here the most likely parts are taken: 0 to 6 % fewer
+    failures than with Stim's parts of the circuit.
+    """
+    small = {
+        detectors: {frozenset(o): -np.log(p or 1e-300) for o, p in known.items()}
+        for detectors, known in errors.items()
+        if 0 < len(detectors) <= 2 and basis[detectors[0]] == basis[detectors[-1]]
+    }
+
+    @cache
+    def likeliest(
+        fired: tuple[int, ...], observables: frozenset[int]
+    ) -> tuple[float, tuple[Part, ...]] | None:
+        """The most likely parts, and minus the logarithm of their probability."""
+        if not fired:
+            return None if observables else (0.0, ())
+        first, *rest = fired
+        ways = []
+        for part in ((first,), *((first, other) for other in rest)):
+            for flips, cost in small.get(part, {}).items():
+                left = tuple(d for d in rest if d not in part)
+                if more := likeliest(left, observables ^ flips):
+                    ways.append((cost + more[0], ((part, tuple(sorted(flips))), *more[1])))
+        return min(ways, default=None)
+
+    def parts(fired: tuple[int, ...], observables: Iterable[int]) -> tuple[Part, ...] | None:
+        found = likeliest(fired, frozenset(observables)) if 0 < len(fired) <= 12 else None
+        return found and found[1]
+
+    return parts
+
+
 class BpOsd:
     """Belief propagation with ordered statistics decoding, for a stim.DetectorErrorModel. It looks
     for the most likely set of errors that explains the detectors:
@@ -79,17 +186,27 @@ class BpOsd:
       0 means 1 - 2^-k in iteration k. (The same as ms_scaling_factor in the package ldpc.) Twice
       the six starts of the default gave up to 17 % fewer failures, most of all for large codes with
       much noise, and took up to 1.5 times as long.
-    * `order` of the search in step 2, as osd_order in the package ldpc for "osd_cs". But ldpc
-      makes one change at most, and here the search goes on from the improved solution, also with
-      order=0. So order=0 is not OSD-0: with the same settings, a color code of distance 5 had 40 %
-      fewer failures than with that of ldpc, and a few per cent fewer with order=7.
+    * `order` of the search in step 2, as osd_order in the package ldpc. The search goes on from the
+      improved solution, also with order=0. With the same settings, a color code of distance 5 had
+      40 % fewer failures than with the "osd_0" of ldpc, and with order=7 a few per cent fewer than
+      with its "osd_cs".
     * `schedule`: "serial" (the default) or "parallel". In the parallel schedule all detectors send
       their messages at once. It needs more iterations. Most publications use it, with a single
       start, and their numbers depend on it: for [[144,12,12]] at p = 0.004, BpOsd(dem,
       schedule="parallel", scale=0, iterations=10_000, order=7) fails like the decoder of
       arXiv:2308.07915, several times as often as the default.
 
+    * `osd`: what ordered statistics decoding does with its first solution. "search" (the default)
+      is the search of step 2. The others are those of publications and of the package ldpc. "osd_0"
+      changes nothing. "osd_cs" (combination sweep) makes one change, the best with any other error
+      or with two of the first `order` ones in the order of the beliefs. "osd_e" (exhaustive) takes
+      the best of all 2^order sets of these `order` errors, at most 20. With None there is only
+      belief propagation. It finds nothing for some shots. `decode_batch` refuses them, and as the
+      `decoder` of an estimator it fails in these shots.
+
     One number as `scale` gives BP+OSD with a single start, as in ldpc except for the longer search.
+    So the decoder of arXiv:2005.07016 is BpOsd(dem, schedule="parallel", scale=0, iterations=n,
+    osd="osd_cs", order=60), with n errors in the model.
 
     Errors that flip the same detectors count as one error, which flips the observables that are
     most likely then. The arithmetic is in integers, so the prediction depends on nothing but the
@@ -104,14 +221,35 @@ class BpOsd:
         scale: float | Sequence[float] = (0.6, 1.0, 0.8, 0.6, 1.0, 0.8),
         order: int = 20,
         schedule: str = "serial",
+        osd: str | None = "search",
     ):
         found = by_detectors(dem)
         self._arguments: tuple[stim.DetectorErrorModel, dict[str, Any]] = (
             dem,
-            {"iterations": iterations, "scale": scale, "order": order, "schedule": schedule},
+            {
+                "iterations": iterations,
+                "scale": scale,
+                "order": order,
+                "schedule": schedule,
+                "osd": osd,
+            },
         )
         if schedule not in ("serial", "parallel"):
             raise ValueError(f'schedule must be "serial" or "parallel", not {schedule!r}')
+        if osd not in OSD:
+            raise ValueError(
+                f'osd must be "search", "osd_0", "osd_cs", "osd_e" or None, not {osd!r}'
+            )
+        self.can_fail = osd is None  # then a shot may have no answer
+        if osd == "osd_0":
+            order = 0
+        self.name = {
+            "search": "BP+OSD",
+            "osd_0": "BP+OSD-0",
+            "osd_cs": f"BP+OSD-CS{order}",
+            "osd_e": f"BP+OSD-E{order}",
+            None: "BP alone",
+        }[osd]
         self.num_detectors: int = dem.num_detectors
         self.num_observables: int = dem.num_observables
         self.sees = np.zeros(self.num_detectors, bool)  # the detectors that some error flips
@@ -147,9 +285,11 @@ class BpOsd:
         further = 2**32 - 1 if len(scales) == 1 else size // 10 if size > 800 else 0
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
-        self._settings = counts, scales, order, further, schedule == "parallel"
+        # as the engine gets them; `CompiledBpOsd` makes the tables of its program from them
+        self.settings = counts, scales, order, further, schedule == "parallel", OSD[osd]
+        self.errors = start, bits, probability
         self._engine = _engine.BpOsd(
-            self.num_detectors, self.num_observables, start, bits, probability, *self._settings
+            self.num_detectors, self.num_observables, *self.errors, *self.settings
         )
         self._outcomes: _engine.BpOsd | None = None
 
@@ -176,7 +316,7 @@ class BpOsd:
             start,
             [b for flipped, _ in errors for b in flipped],
             [p for _, p in errors],
-            *self._settings,
+            *self.settings,
         )
 
     def decode_batch(
@@ -204,6 +344,13 @@ class BpOsd:
             else np.unpackbits(predicted, axis=1, count=self.num_observables, bitorder="little")
         )
 
+    def attempt(self, det: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The predictions for packed syndromes, packed, and which of them have no answer. Their
+        predictions are zero.
+        """
+        predicted, weight = self._engine.decode(det, weigh=True)
+        return predicted, weight < 0
+
     def gap(self, shots: np.ndarray) -> np.ndarray:
         """How sure the decoder is of each shot of a bool array with one column for each detector:
         by how many dB the most likely errors with another logical outcome are less likely than the
@@ -216,6 +363,10 @@ class BpOsd:
         observable, and 2^k with k of them. What it finds need not be the most likely errors: the
         gap is an estimate, mostly from above.
         """
+        if self.can_fail:
+            raise ValueError(
+                "osd=None finds no errors for some shots, so there is no gap: use another osd"
+            )
         shots = np.asarray(shots, bool)
         if self.num_observables > MOST:
             raise ValueError(

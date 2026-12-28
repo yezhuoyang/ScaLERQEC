@@ -21,8 +21,8 @@ to this module. In Python, the functions of the package itself are the better ch
   together, in a time step in which no other qubit has a gate. Noise in which the readout takes
   long, such as SI1000, needs it.
 * noise, p: a noise model and its strength, instead of the noise in the circuit.
-* decoder: "pymatching", "correlated", "bposd" or "separate_xz". By default the one that suits the
-  circuit.
+* decoder: "pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz" or
+  "certified". By default the one that suits the circuit.
 * postselect: numbers or tags of detectors that discard a shot when they fire ("detectors" means
   all), and names of observables, such as "L2", that discard it when they are wrong.
 
@@ -98,9 +98,13 @@ DECODERS = {
     "pymatching": "minimum-weight matching, the default if every error flips at most two detectors",
     "correlated": "matching in two passes, which uses that Y errors are seen by both kinds of "
     "checks: better and slower",
+    "correlated_by_basis": "the same, but every part of an error is seen by one kind of checks: "
+    "often better. It does not give the same numbers as sinter",
     "bposd": "belief propagation and ordered statistics, the default for color codes and quantum "
     "LDPC codes",
     "separate_xz": "BP+OSD on X checks and Z checks apart, as in many papers on quantum LDPC codes",
+    "certified": "a proved program checks that every answer has minimum weight: 2 to 10 times slower "
+    "than pymatching. For quantum LDPC codes an exact search, only for few qubits and little noise",
 }
 PER = ("auto", "shot", "round", "observable")
 OF_CODES = ("rounds", "basis", "common_readout")  # settings that a complete circuit cannot have
@@ -276,6 +280,7 @@ def _told(answer: Answer, case: _Case) -> dict[str, Any]:
         "high": _short(answer.high),
         "rel_err": _short(answer.rel_err),
         "trust": _trust(answer),
+        "event": answer.event,
         **(
             {
                 "per_round": _short(_scaled(answer.ler, case, "round")),
@@ -309,7 +314,7 @@ def _trust(answer: Answer) -> str:
     if not all(c.passed for c in answer.checks):
         return "check failed"
     if answer.ler == 0 and answer.high > 0:
-        return "upper limit only"
+        return "upper limit only"  # the word in the JSON answers since 1.2: the rate is probably below `high`
     return "good" if answer.ler == 0 or answer.rel_err <= ROUGH else "rough"
 
 
@@ -401,8 +406,8 @@ def ler(
     if below is not None:
         holds = True if answer.high < below else False if answer.low > below else None
         said = {
-            True: f"yes, below {below:g}",
-            False: f"no, not below {below:g}",
+            True: f"yes, measured below {below:g} (95 %)",
+            False: f"no, measured above {below:g} (95 %)",
             None: f"not decided whether it is below {below:g}: give more seconds",
         }[holds]
         result["below"] = {"limit": below, "holds": holds}
@@ -1091,7 +1096,7 @@ def _judged(
     """The verdict on variants whose rates are known."""
     pairs: list[dict[str, Any]] = []
     limit = float(ndtri(1 - LEVEL / 2 / (len(found) * (len(found) - 1) / 2)))
-    # of two without a failure, the one with the lower limit is first
+    # of two without a failure, the one with the smaller `high` is first
     order = sorted(found, key=lambda v: (v.seen.ler, v.seen.high))
     for a, b in combinations(order, 2):
         z, known = -_distance(a.seen, b.seen), a.seen.ler > 0
@@ -1138,8 +1143,8 @@ def _judged(
         verdict += ", and all others are worse, too." if len(found) > 2 else "."
     else:
         verdict = (
-            "No difference is proved between "
-            f"{' and '.join(left) if len(left) < 3 else ', '.join(left)}."
+            f"The measurements do not tell {' and '.join(left) if len(left) < 3 else ', '.join(left)} "
+            "apart."
         )
         verdict += (
             f" The estimates of {best.name} and {closest['worse']} differ by a factor of "
@@ -1209,8 +1214,8 @@ def _longer(pair: Mapping[str, Any], order: Sequence[_Variant], limit: float) ->
     spent = sum(v.answer.seconds for v in order)
     if z < 0.5:
         return (
-            " If there is one, it is too small for this kind of test. Take the simpler variant, or "
-            "the cheaper one."
+            " If there is a difference, it is too small for this kind of test. Take the simpler "
+            "variant, or the cheaper one."
         )
     return (
         f" If it is real, about {_duration(1.5 * spent * (limit / z) ** 2)} for all together would "
@@ -1735,9 +1740,7 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
         warnings.simplefilter("always", UserWarning)
         try:
             noisy = case.noisy()
-            e = experiment(
-                noisy, decoder=case.options["decoder"], postselect=case.options["postselect"]
-            )
+            e = experiment(case.circuit, **case.options)
         except ValueError as error:
             problems.append(f"It cannot be simulated: {str(error).rstrip('.')}.")
             return

@@ -369,9 +369,11 @@ class Counting:
             None  # whether decoders keep what they have said, see `Decoder`
         )
         self.judges: dict[bytes, Judge] = {}  # those used last
+        self.counts: Counter[str] = Counter()  # of all decoders, see `Decoder.counts`
         self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
         self.seconds = 0.0  # for making decoders
         self.inside: Judges | None = None  # the decoders, if the program asks them itself
+        self.quiet: Counter[str] = Counter()  # how the IDEAL shots end, in which no fault happens
         asks = False
         try:
             self.right, self.decodes = self._ideal(self.reading)
@@ -394,7 +396,10 @@ class Counting:
         decoder.
         """
         sampler = Sampler(reading, ideal=True)
-        ends = (end for run in sampler.batches(0, 0, IDEAL) for end in run.outcomes)
+        ends = [end for run in sampler.batches(0, 0, IDEAL) for end in run.outcomes]
+        self.quiet = Counter()
+        for how, *_, number in ends:
+            self.quiet[how.partition(" at ")[0]] += number
         right = right_values(
             values(there, ones) for how, _, there, ones, _ in ends if how == "return"
         )
@@ -405,7 +410,8 @@ class Counting:
         noise = self.reading.noise
         right, _ = self._ideal(inside(self.reading, Judges(noise, self.decoder, clean=True)))
         self.right = right and dict.fromkeys(right, 0)  # the others are wrong
-        self.inside, self.decodes = Judges(noise, self.decoder), False
+        self.counts.clear()  # the shots begin again
+        self.inside, self.decodes = Judges(noise, self.decoder, counts=self.counts), False
         self.sampler = Sampler(inside(self.reading, self.inside))
 
     def run(
@@ -495,7 +501,10 @@ class Counting:
         if judge is None:
             start = time.perf_counter()
             judge = Judge(
-                replayed(self.reading, map(bool, path)), self.decoder, remember=self.remember
+                replayed(self.reading, map(bool, path)),
+                self.decoder,
+                remember=self.remember,
+                counts=self.counts,
             )
             self.seconds += time.perf_counter() - start
             if len(self.judges) == KEPT:

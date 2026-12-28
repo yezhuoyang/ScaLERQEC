@@ -36,7 +36,7 @@ import numpy as np
 from .. import _engine
 from ..QEC.tracking import relations as _relations
 from .estimate import NOTHING_SEEN, Estimate, Share, divide, gamma_interval, sensible
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .orders import MOST, Plan, plan
 from .strata import TooLittleTime, imprecise
 
@@ -66,8 +66,8 @@ PAIRS = 1 << 11
 PILOT = 12
 # seconds for one draw, about: without and with classes that have an even number of faults
 DRAW = 5e-6, 5e-5
-# of the logical error rate: strata that are less likely than this, all together, only count in its
-# upper limit
+# of the logical error rate: strata that are less likely than this, all together, only count in
+# `high`
 IGNORED = 1e-4
 REPAIRS = 3  # at most so many times after every round, a stratum with too few draws gets more
 CHUNKS = 8  # the draws of the main run are evaluated in so many parts, so that it can end in time
@@ -574,6 +574,7 @@ def suits(experiment: Experiment) -> bool:
     )
 
 
+@tells_doubts
 def sectors(
     experiment: Experiment,
     *,
@@ -750,7 +751,7 @@ class _Sum:
 
     def repair(self, seconds: float, aim: float) -> list[Numbers | None]:
         """If the worst case is worse than the round had known, a stratum with few draws can
-        dominate the upper limit. Such a stratum gets new draws, and the old ones do not count.
+        dominate `high`. Such a stratum gets new draws, and the old ones do not count.
         """
         risks = np.array(
             [

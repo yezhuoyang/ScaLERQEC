@@ -43,6 +43,7 @@ answer.details["program"]["counts"]["attempts"]     # 1.014 on average
 
 ```text
 LER = 3.997e-05, 95 % interval [3.997e-05, 3.997e-05]
+  event: the program itself says so
   method: exact. The probabilities of all paths, results and faults were added up: there is no statistical error.
   noise: SD6NoiseModel, p = 0.001; decoder: none (the program corrects itself); 0.2 s
 ```
@@ -87,7 +88,8 @@ says how often this happened, and the answer has a warning if it is more than a 
 **Decisions take no time**, unless you write `@dynamic(wait=2)`: then all qubits wait for two time steps at every decision, with the idle
 noise of the noise model. With a noise model every `c(...)` ends a time step, as if a `TICK` stood behind it.
 
-**Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none.
+**Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none. If a noise model reports its
+erasures, the decoder sees the reports, and `c(...)` returns only the results of your text.
 
 ## Who corrects the errors?
 
@@ -139,8 +141,8 @@ LER = 5.243e-05, 95 % interval [4.76e-05, 5.78e-05]
   decoder: PyMatching (1 decoder in the program; a decoder of its own for each of 2 paths, with 17 detectors)
 ```
 
-Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one wrong result
-is no wrong answer.
+Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one flipped result
+does not change the answer.
 
 **What if the answer is wrong?** The program goes on with it, as a real machine would, and only the end decides whether the shot has
 failed. If the answer chose a Pauli operator, as here, little is lost: the decoder at the end knows what the program has done, and
@@ -247,7 +249,7 @@ report.what_if({"idle": 0.5})
 `diagnose` can also tell if a program is not fault-tolerant: "One fault alone can cause a logical error", with an example.
 
 The page is one file that needs nothing else. The JSON file has the format `"scalerqec program diagnosis 1"`. `ler`, `sample`, `findings`,
-`power`, `budget`, `selection`, `sizes`, `patterns` and `reweight` are as in [a diagnosis](diagnosis.md#the-json-files), and:
+`power`, `budget`, `selection`, `sizes`, `patterns` and `reweight` are as in [a diagnosis](diagnosis_reference.md#the-json-files), and:
 
 | Key | Content |
 |---|---|

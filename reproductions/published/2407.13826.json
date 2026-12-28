@@ -1,5 +1,5 @@
 {"paper": "2407.13826", "items": [
-  {"name": "Stability, noisy measurements", "source": "data/18_5_data_stability/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "points": [
+  {"name": "Stability, noisy measurements", "source": "data/18_5_data_stability/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"experiment": "stability", "ancillas": 1, "d": 4, "p": 0.0014, "bias": 1, "value": 0.003628323, "shots": 275885, "failures": 1001},
    {"experiment": "stability", "ancillas": 1, "d": 8, "p": 0.0014, "bias": 1, "value": 0.0001120753, "shots": 9440084, "failures": 1058},
    {"experiment": "stability", "ancillas": 1, "d": 12, "p": 0.0023, "bias": 1, "value": 0.0001443699, "shots": 6988991, "failures": 1009},
@@ -19,7 +19,7 @@
    {"experiment": "stability", "ancillas": 2, "d": 8, "p": 0.0014, "bias": 20, "value": 0.0005238887, "shots": 2048145, "failures": 1073},
    {"experiment": "stability", "ancillas": 2, "d": 12, "p": 0.0023, "bias": 20, "value": 0.002381305, "shots": 459412, "failures": 1094}
   ]},
-  {"name": "SI1000 noise", "source": "data/13_4_memory_data_new/*.csv and data/18_5_data_stability/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "points": [
+  {"name": "SI1000 noise", "source": "data/13_4_memory_data_new/*.csv and data/18_5_data_stability/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"experiment": "memory", "ancillas": 1, "d": 5, "p": 0.00095, "value": 0.0008302697, "shots": 1210450, "failures": 1005},
    {"experiment": "memory", "ancillas": 1, "d": 9, "p": 0.0014, "value": 0.0002945836, "shots": 3398017, "failures": 1001},
    {"experiment": "memory", "ancillas": 1, "d": 13, "p": 0.0023, "value": 0.0009616089, "shots": 1051363, "failures": 1011},

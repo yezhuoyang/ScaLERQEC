@@ -3,6 +3,7 @@
 `check` refuses a program unless
 
 * every operation is one that Stim or this package knows, with targets and numbers that fit to it,
+* a bit in a gate is the control: ``CX a 1`` and ``XCZ 1 a``, not ``CX 1 a``,
 * a measurement gives as many results as there are names for them,
 * a name that is read has a value on every way that leads there,
 * ``rec[-k]`` does not depend on how many results a decision has: it does not look back across an
@@ -52,6 +53,8 @@ from .source import LanguageError, Place
 from .tables import Table
 
 MOST_TIMES = 10**18
+# where a bit can stand in a pair of targets. In CZ: on both sides
+CONTROL = {"CX": 0, "CY": 0, "XCZ": 1, "YCZ": 1}
 
 
 class _Now(NamedTuple):
@@ -132,11 +135,12 @@ def _line(line: Line, now: _Now) -> tuple[_Now, int | None]:
 
 
 def _operation(line: Operation, now: _Now) -> tuple[_Now, int]:
-    words = []
+    words: list[str] = []
+    bits: dict[str, int] = {}
     for target in line.targets:
         if isinstance(target, (Record, Variable)):
             _read(target, now)
-            words.append("rec[-1]")
+            words.append(f"rec[-{bits.setdefault(str(target), len(bits) + 1)}]")
         elif isinstance(target, Qubit) and isinstance(target.number, Splice):
             raise LanguageError(f"{target} has no value yet", target.place)
         else:
@@ -148,6 +152,15 @@ def _operation(line: Operation, now: _Now) -> tuple[_Now, int]:
     number = _results(f"{text} {' '.join(words).replace(' * ', '*')}")
     if isinstance(number, str):
         raise LanguageError(f"'{line}' is not possible: {number}", line.place)
+    if line.name in CONTROL:
+        for target in line.targets[1 - CONTROL[line.name] :: 2]:
+            if not isinstance(target, Qubit):
+                order = ("a 1", "1 a")[CONTROL[line.name]]
+                raise LanguageError(
+                    f"{line.name} would change the bit {target}: a bit can only control a gate, as in "
+                    f"{line.name} {order}",
+                    target.place,
+                )
     if line.results and len(line.results) != number:
         raise LanguageError(
             f"{line.name} gives {_so_many(number, 'result')} here, but there "

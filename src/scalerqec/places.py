@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cache, cached_property
 from typing import Any
 
 import numpy as np
@@ -19,6 +19,7 @@ from .QEC.layout import draw, shelves
 from .rare.experiment import Experiment
 
 SILENT = {"DETECTOR", "OBSERVABLE_INCLUDE", "QUBIT_COORDS", "SHIFT_COORDS", "MPAD"}
+REPORTED = {"HERALDED_ERASE": "erasure", "HERALDED_PAULI_CHANNEL_1": "reported error"}
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,67 @@ def used_qubits(circuit: stim.Circuit) -> int:
                 if not (t.is_combiner or t.is_measurement_record_target or t.is_sweep_bit_target)
             }
     return len(found - {helper(circuit)})
+
+
+def _checked(ops: list[stim.CircuitInstruction], checks: set[int]) -> dict[int, str]:
+    """What each of these qubits measures: "X check" if it is a product of X operators of data qubits, "Z check", or "check".
+
+    This walks from the last readout of a qubit back to where it was prepared, and keeps the operator that has this result. If
+    no data qubit is in it, the readout before this one is tried, and one more.
+    """
+    now: dict[int, dict[int, str]] = {}  # for every qubit on the way: the letters of its operator
+    at: dict[int, set[int]] = defaultdict(set)  # and the other way round
+    found: dict[int, str] = {}
+    tries: Counter[int] = Counter()
+
+    def put(q: int, letters: dict[int, str]) -> None:
+        for place, letter in letters.items():
+            if letter == "_":
+                now[q].pop(place, None)
+                at[place].discard(q)
+            else:
+                now[q][place] = letter
+                at[place].add(q)
+
+    def done(q: int) -> None:
+        some = {letter for place, letter in now[q].items() if place not in checks}
+        tries[q] += 1
+        if some or tries[q] == 3:
+            found[q] = f"{min(some)} check" if some in ({"X"}, {"Z"}) else "check"
+        put(q, dict.fromkeys([*now[q]], "_"))
+        del now[q]
+
+    for op in reversed(ops):
+        if len(found) == len(checks):
+            break
+        data = stim.gate_data(op.name)
+        if data.is_unitary:
+            for group in op.target_groups():
+                on = [t.value for t in group if t.is_qubit_target]
+                for q in {*()}.union(*(at[place] for place in on)) if len(on) == len(group) else ():
+                    letters = "".join(now[q].get(place, "_") for place in on)
+                    put(q, dict(zip(on, _before(op.name, letters))))
+        elif (data.produces_measurements or data.is_reset) and not data.is_two_qubit_gate:
+            letter = op.name[-1] if op.name[-1] in "XY" else "Z"
+            for t in reversed(op.targets_copy()) if op.name != "MPP" else ():
+                if t.value in now:
+                    done(t.value)
+                elif data.is_reset:
+                    for q in [*at[t.value]]:
+                        put(q, {t.value: "_"})
+                if data.produces_measurements and t.value in checks - found.keys():
+                    now[t.value] = {}
+                    put(t.value, {t.value: letter})
+    for q in [*now]:
+        done(q)
+    return dict.fromkeys(checks, "check") | found
+
+
+@cache
+def _before(gate: str, letters: str) -> str:
+    """The operator before a gate that is `letters` after it, without its sign."""
+    circuit = stim.Circuit(f"{gate} {' '.join(map(str, range(len(letters))))}")
+    return str(stim.PauliString(letters).before(circuit))[1:]
 
 
 class Places:
@@ -209,10 +271,8 @@ class Places:
         tick_of = np.zeros(len(self.circuit), np.int64)
         # for every line with noise: the kinds on single qubits, and that of all others (None)
         kind_of: dict[int, dict[int | None, str]] = {}
-        # how often a qubit is measured, and is the first or the second one of a gate
-        measured: Counter[int] = Counter()
-        first: Counter[int] = Counter()
-        second: Counter[int] = Counter()
+        measured: Counter[int] = Counter()  # how often
+        joined: set[int] = set()  # the qubits of gates with two qubits
         # the qubits and the round of every measurement
         self.records: list[tuple[tuple[int, ...], int]] = []
         self.steps: list[str] = []
@@ -222,17 +282,18 @@ class Places:
         for tick, step in enumerate(steps):
             # what happens to every qubit
             busy: dict[int, list[tuple[int, str]]] = defaultdict(list)
-            measures: list[tuple[int, ...]] = []
+            measures: list[tuple[tuple[int, ...], bool]] = []  # and whether it is a readout
             for number, op in step:
                 tick_of[number], data = tick, stim.gate_data(op.name)
-                # perfect ends of an experiment are not part of the rounds
+                # perfect ends of an experiment are not part of the rounds, and a report of an error is no readout
                 if (
                     "ideal" in op.tag.split()
+                    or op.name in REPORTED
                     or data.is_noisy_gate
                     and not data.produces_measurements
                 ):
-                    self.records += [
-                        (tuple(t.value for t in group), now) for group in op.target_groups()
+                    measures += [
+                        (tuple(t.value for t in group), False) for group in op.target_groups()
                     ] * data.produces_measurements
                     continue
                 name = (
@@ -255,20 +316,20 @@ class Places:
                             or t.value == self._extra
                         )
                     )
-                    for i, q in enumerate(on):
+                    for q in on:
                         busy[q].append((number, name))
-                        if data.is_two_qubit_gate and not data.produces_measurements:
-                            (second if i else first)[q] += 1
+                    if data.is_two_qubit_gate and not data.produces_measurements:
+                        joined |= {*on}
                     if data.produces_measurements:
-                        measures.append(on)
+                        measures.append((on, True))
                         # a product of one factor is a check of a data qubit, not a readout
                         if len(on) == 1 and op.name != "MPP":
                             read[on[0]].append(tick)
             # a round begins when a qubit is used again after its readout
             now = max([now, *(measured[q] for q in busy)])
-            for on in measures:
+            for on, readout in measures:
                 self.records.append((on, now))
-                if len(on) == 1:
+                if readout and len(on) == 1:
                     measured[on[0]] += 1
             rounds.append(now)
             names = Counter(name for some in busy.values() for _, name in some)
@@ -287,6 +348,8 @@ class Places:
                     kind_of[number] = {None: f"noise on {seen or 'no'} detector{'s' * (seen > 1)}"}
                 elif op.tag:
                     kind_of[number] = {None: op.tag}
+                elif op.name in REPORTED:
+                    kind_of[number] = {None: REPORTED[op.name]}
                 elif data.produces_measurements or number in self._pairs:
                     kind_of[number] = {None: "readout"}
                 elif data.is_noisy_gate:
@@ -312,18 +375,10 @@ class Places:
                         pairs |= hit
         last = max((max(ticks) for ticks in read.values()), default=0)
         checks = {q for q, ticks in read.items() if len(ticks) > 1 or ticks[0] < last}
-        used = {*np.flatnonzero(self.qubits.sum(axis=0)).tolist(), *measured, *first, *second}
+        used = {*np.flatnonzero(self.qubits.sum(axis=0)).tolist(), *measured, *joined}
+        types = _checked([op for step in steps for _, op in step], checks)
         self.roles = [
-            "unused"
-            if q not in used
-            else "data"
-            if q not in checks
-            else "X check"
-            if first[q] and not second[q]
-            else "Z check"
-            if second[q] and not first[q]
-            else "check"
-            for q in range(self.number)
+            "unused" if q not in used else types.get(q, "data") for q in range(self.number)
         ]
         if self.model:
             self.roles = ["detector"] * self.circuit.num_detectors + [

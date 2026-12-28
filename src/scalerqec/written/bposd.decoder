@@ -1,0 +1,312 @@
+names i = x0, j = x1, k = x2, e = x3, v = x4, x = x5, y = x6, a = x7, b = x8, c = x9, found = x14, post = x10, updated = x11, t = x12, scale = x13, sign = x16, least = x17, other = x18, u = x19, o = x20, rows = x10, fresh = x11, used = x12, n = x13, m = x14, obs = x15, lo = x16, hi = x17, p = x18, q = x19, open = x20, go = x15 ;
+words checks = 0, columns = 1, starts = 2, order = 3, further = 4, parallel = 5, reached = 6, stride = 7, firstColumn = 8, columnsOf = 9, firstCheck = 10, checksOf = 11, prior = 12, limit = 13, weight = 14, flips = 15, firstStart = 16, syndrome = 17, places = 18, belief = 19, newBelief = 20, others = 21, fired = 22, dirty = 23, message = 24, sum = 25, row = 26, pivot = 27, chosen = 28, isPivot = 29, sorted = 30, spare = 31, count = 32, turn = 33, isOpen = 34, on = 35, comb = 36, cost = 37, candidate = 38, gainLow = 39, gainHigh = 40, best = 41, pairs = 42, size = 48, left = 49, start = 50, answer = 51, low = 52, high = 53, agreed = 54, waiting = 55, more = 56, half = 57, first = 58, second = 59, leastLow = 60, leastHigh = 61, kind = 62, wide = 63 ;
+sandbox low = 64, turns = 43, room = 44 ;
+
+-- The absolute value.
+def abs(d, s) ≔ {
+  v ← s >>± 31 ; d ← (s ⊕ v) - v
+}
+
+-- The messages of the check c. Each column gets the smallest reliability among the others, times
+-- the scale, and the sign with which the check is right if the others are as they look.
+def send ≔ {
+  e ← mem[firstColumn + c] ; k ← mem[firstColumn + c + 1] - e ;
+  least ← 32767 ; other ← 32767 ; sign ← mem[fired + c] ; y ← others ;
+  for j ← k down to 1 {
+    x ← mem[post + mem[columnsOf + e]] - mem[message + e] ;
+    mem[y] ← x ; sign ← sign ⊕ x ; abs(u, x) ;
+    if u < least { other ← least ; least ← u } else { if u < other { other ← u } } ;
+    e ← e + 1 ; y ← y + 1
+  } ;
+  e ← e - k ; y ← y - k ; a ← (least * scale) >> 15 ; b ← (other * scale) >> 15 ;
+  for j ← k down to 1 {
+    x ← mem[y] ; abs(u, x) ; if u ⊕ least { u ← a } else { u ← b } ;
+    v ← mem[columnsOf + e] ; o ← mem[limit + v] ; if o < u { u ← o } ;
+    if (x ⊕ sign) <± 0 { u ← 0 - u } ;
+    mem[message + e] ← u ;
+    if parallel { mem[updated + v] ← mem[updated + v] + u } else { mem[post + v] ← x + u } ;
+    e ← e + 1 ; y ← y + 1
+  }
+}
+
+-- Copy the priors.
+def copyPriors(to) ≔ {
+  for i ← columns down to 1 { v ← i - 1 ; mem[to + v] ← mem[prior + v] }
+}
+
+-- One iteration. With the parallel schedule, all checks see the old beliefs.
+def sweep ≔ {
+  half ← half >> 1 ; scale ← mem[start + 1] - half ; if parallel { copyPriors(updated) } ;
+  i ← 0 ; while i < checks { c ← mem[mem[start + 3] + i] ; send ; i ← i + 1 } ;
+  if parallel { v ← post ; post ← updated ; updated ← v } ;
+  if (16 < t) < (parallel ⊕ 1) {
+    for i ← columns down to 1 {
+      v ← i - 1 ; mem[sum + v] ← mem[sum + v] + (mem[post + v] >>± 4)
+    }
+  }
+}
+
+-- Whether the columns with a negative belief explain the syndrome.
+def look ≔ {
+  found ← 1 ; e ← 0 ; c ← 0 ;
+  for i ← checks down to 1 {
+    x ← mem[fired + c] ; c ← c + 1 ; k ← mem[firstColumn + c] ;
+    while e < k { x ← x ⊕ mem[post + mem[columnsOf + e]] ; e ← e + 1 } ;
+    if x <± 0 { found ← 0 ; i ← 1 }
+  }
+}
+
+-- Sort the columns by their beliefs, equal ones by number: four rounds with four bits each.
+def arrange ≔ {
+  k ← sum ; if parallel { k ← post } ; a ← sorted ; b ← spare ;
+  for i ← columns down to 1 { mem[a + (i - 1)] ← i - 1 } ;
+  e ← 0 ;
+  while e < 16 {
+    for i ← 16 down to 1 { mem[count + (i - 1)] ← 0 } ;
+    for i ← columns down to 1 {
+      y ← count + (((mem[k + (i - 1)] + 32768) >> e) & 15) ; mem[y] ← mem[y] + 1
+    } ;
+    x ← 0 ; y ← count ; for i ← 16 down to 1 { x ← x + mem[y] ; mem[y] ← x ; y ← y + 1 } ;
+    for i ← columns down to 1 {
+      v ← mem[a + (i - 1)] ; y ← count + (((mem[k + v] + 32768) >> e) & 15) ;
+      x ← mem[y] - 1 ; mem[y] ← x ; mem[b + x] ← v
+    } ;
+    v ← a ; a ← b ; b ← v ; e ← e + 4
+  }
+}
+
+-- Add the words at s to those at d.
+def addTo(d, s) ≔ {
+  for i ← used down to 1 { v ← i - 1 ; mem[d + v] ← mem[d + v] ⊕ mem[s + v] }
+}
+
+-- Write column j as a combination of pivots to d, with a bit for each row. Its other bits are in
+-- open rows.
+def combine(d) ≔ {
+  for i ← used down to 1 { mem[d + (i - 1)] ← 0 } ;
+  e ← mem[firstCheck + j] ; k ← mem[firstCheck + j + 1] ;
+  while e < k { y ← mem[row + mem[checksOf + e]] ; addTo(d, y) ; e ← e + 1 }
+}
+
+-- The row of the lowest bit b in the word a.
+def rowOf(a, b) ≔ (a << 5) + mem[places + ((b * 125613361) >> 27)]
+
+-- For all bits in the word y: p, with the bit in b.
+def eachBit(p) ≔ {
+  while y { b ← y & (0 - y) ; y ← y ⊕ b ; p }
+}
+
+-- Give the next row to the check c. The row is open: it has no pivot.
+def newRow ≔ {
+  mem[row + c] ← fresh ; for i ← stride down to 1 { mem[fresh + (i - 1)] ← 0 } ;
+  a ← rows >> 5 ; b ← 1 << rows ; mem[fresh + a] ← b ;
+  if (rows & 31) = 0 { used ← used + 1 ; mem[isOpen + a] ← 0 ; mem[on + a] ← 0 } ;
+  mem[isOpen + a] ← mem[isOpen + a] | b ;
+  if mem[fired + c] { mem[on + a] ← mem[on + a] | b ; waiting ← waiting - 1 } ;
+  fresh ← fresh + stride ; rows ← rows + 1
+}
+
+-- Make column j a pivot, if it is no combination of pivots.
+def join ≔ {
+  e ← mem[firstCheck + j] ; k ← mem[firstCheck + j + 1] ;
+  while e < k { c ← mem[checksOf + e] ; if mem[row + c] = 0 { newRow } ; e ← e + 1 } ;
+  combine(comb) ;
+  found ← 0 ; i ← used ;
+  while i {
+    i ← i - 1 ; y ← mem[comb + i] & mem[isOpen + i] ;
+    if y { b ← y & (0 - y) ; a ← i ; found ← 1 ; i ← 0 }
+  } ;
+  if found {
+    mem[comb + a] ← mem[comb + a] ⊕ b ; mem[isOpen + a] ← mem[isOpen + a] ⊕ b ;
+    if mem[on + a] & b { addTo(on, comb) } ;
+    y ← turn ; while y < fresh { if mem[y + a] & b { addTo(y, comb) } ; y ← y + stride } ;
+    mem[pivot + rowOf(a, b)] ← j + 1 ; mem[isPivot + j] ← 1 ;
+    if open = 0 { more ← more - 1 }
+  }
+}
+
+-- Take the columns in their order, until the pivots explain the syndrome, and some more.
+def eliminate ≔ {
+  rows ← 0 ; used ← 0 ; fresh ← turn ; waiting ← size ; more ← further ; p ← 0 ; go ← 1 ;
+  while go {
+    open ← waiting ; x ← rows < reached ;
+    for i ← used down to 1 {
+      y ← mem[isOpen + (i - 1)] ; open ← open | (mem[on + (i - 1)] & y) ; x ← x | y
+    } ;
+    if (open = 0) & ((x = 0) | (more = 0)) { go ← 0 } else {
+      if p < columns { j ← mem[sorted + p] ; p ← p + 1 ; join } else { require open = 0 ; go ← 0 }
+    }
+  }
+}
+
+-- The columns that the pivots span, and what it costs to flip the pivot of each row. `search` takes
+-- the columns by number, and the other kinds of ordered statistics decoding by their beliefs.
+def prepare ≔ {
+  for i ← rows down to 1 {
+    e ← i - 1 ; v ← mem[pivot + e] ;
+    if v {
+      y ← 0 - ((mem[on + (e >> 5)] >> e) & 1) ; mem[cost + e] ← (mem[(weight + v) - 1] ⊕ y) - y
+    }
+  } ;
+  n ← 0 ; p ← 0 ;
+  while p < columns {
+    j ← p ; if kind { j ← mem[sorted + p] } ; x ← mem[isPivot + j] = 0 ; e ← mem[firstCheck + j] ; k ← mem[firstCheck + j + 1] ;
+    while e < k { if mem[row + mem[checksOf + e]] = 0 { x ← 0 } ; e ← e + 1 } ;
+    if x {
+      combine(comb) ; x ← 0 ;
+      for i ← used down to 1 { x ← x | (mem[comb + (i - 1)] & mem[isOpen + (i - 1)]) } ;
+      if x = 0 { mem[candidate + n] ← j ; n ← n + 1 }
+    } ;
+    p ← p + 1
+  }
+}
+
+-- Add a number with a sign to hi * 2^32 + lo.
+def plus(d) ≔ {
+  lo ← lo + d ; hi ← hi + (lo < d) + (d >>± 31)
+}
+
+-- hi * 2^32 + lo is less than another number with a sign.
+def lessThan(low, high) ≔ (hi <± high) | ((hi = high) & (lo < low))
+
+-- What the flip of each candidate adds to the weight, and the list of the best ones.
+def gains ≔ {
+  m ← 0 ; c ← 0 ;
+  while c < n {
+    j ← mem[candidate + c] ; combine(comb) ;
+    lo ← mem[weight + j] ; if mem[chosen + j] { lo ← 0 - lo } ; hi ← lo >>± 31 ;
+    for a ← used down to 1 {
+      y ← mem[comb + (a - 1)] ; eachBit({ v ← mem[cost + rowOf(a - 1, b)] ; plus(v) })
+    } ;
+    mem[gainLow + c] ← lo ; mem[gainHigh + c] ← hi ;
+    p ← m ; i ← m ;
+    while i {
+      v ← mem[(best + p) - 1] ;
+      if lessThan(mem[gainLow + v], mem[gainHigh + v]) {
+        mem[best + p] ← v ; p ← p - 1 ; i ← p
+      } else { i ← 0 }
+    } ;
+    mem[best + p] ← c ; m ← m + (m < order) ; c ← c + 1
+  }
+}
+
+-- The best two candidates in the list to flip together, if this changes the weight by less than
+-- `least`. Pivots in both combinations stay as they are.
+def pair ≔ {
+  q ← 0 ;
+  while q < m {
+    c ← mem[best + q] ; j ← mem[candidate + c] ; go ← pairs + (q * stride) ; combine(go) ;
+    p ← 0 ;
+    while p < q {
+      x ← mem[best + p] ; lo ← mem[gainLow + x] ; hi ← mem[gainHigh + x] ;
+      v ← mem[gainLow + c] ; lo ← lo + v ; hi ← hi + mem[gainHigh + c] + (lo < v) ;
+      e ← pairs + (p * stride) ;
+      for a ← used down to 1 {
+        y ← mem[go + (a - 1)] & mem[e + (a - 1)] ;
+        eachBit({ v ← mem[cost + rowOf(a - 1, b)] ; v ← 0 - (v + v) ; plus(v) })
+      } ;
+      if lessThan(leastLow, leastHigh) {
+        leastLow ← lo ; leastHigh ← hi ; first ← mem[candidate + x] + 1 ; second ← j + 1
+      } ;
+      p ← p + 1
+    } ;
+    q ← q + 1
+  }
+}
+
+-- Flip column j and the pivots in its combination, and add to hi * 2^32 + lo what it changes.
+def flip ≔ {
+  combine(comb) ; addTo(on, comb) ;
+  v ← mem[weight + j] ; if mem[chosen + j] { v ← 0 - v } ; plus(v) ;
+  mem[chosen + j] ← mem[chosen + j] ⊕ 1 ;
+  for a ← used down to 1 {
+    y ← mem[comb + (a - 1)] ;
+    eachBit({ x ← cost + rowOf(a - 1, b) ; v ← mem[x] ; plus(v) ; mem[x] ← 0 - v })
+  }
+}
+
+-- One change that makes the solution lighter, as long as there is one: the best flip of one
+-- candidate, or else of two among the best ones. For `osd_cs` there is only one change, the best one
+-- of both kinds, with two among the first candidates.
+def change ≔ {
+  go ← 1 ;
+  while go {
+    gains ; first ← 0 ; second ← 0 ; leastLow ← 0 ; leastHigh ← 0 ;
+    if n {
+      v ← mem[best] ;
+      if mem[gainHigh + v] <± 0 {
+        first ← mem[candidate + v] + 1 ; leastLow ← mem[gainLow + v] ; leastHigh ← mem[gainHigh + v]
+      } ;
+      if kind { for i ← m down to 1 { mem[best + (i - 1)] ← i - 1 } } ;
+      if kind | (first = 0) { pair }
+    } ;
+    go ← first ; if kind { go ← 0 } ;
+    while first { j ← first - 1 ; first ← second ; second ← 0 ; flip }
+  }
+}
+
+-- Flip the candidate with the number of the lowest bit in the word y.
+def flipLowest(y) ≔ {
+  b ← y & (0 - y) ; q ← q ⊕ b ; j ← mem[candidate + rowOf(0, b)] ; flip
+}
+
+-- For `osd_e` and `osd_0`: the best set q of flips among the first candidates. Each set differs from
+-- the one before by one flip, and the best one is kept in m.
+def every ≔ {
+  lo ← 0 ; hi ← 0 ; leastLow ← 0 ; leastHigh ← 0 ; m ← 0 ; q ← 0 ; p ← 1 ;
+  v ← wide ; if n < v { v ← n } ; go ← 1 << v ;
+  while p < go {
+    flipLowest(p) ; p ← p + 1 ;
+    if lessThan(leastLow, leastHigh) { leastLow ← lo ; leastHigh ← hi ; m ← q }
+  } ;
+  p ← q ⊕ m ; while p { flipLowest(p) ; p ← q ⊕ m }
+}
+
+-- Make the solution lighter, and mark its columns.
+def improve ≔ {
+  if kind = 2 { every } else { change } ;
+  for i ← rows down to 1 {
+    e ← i - 1 ; v ← mem[pivot + e] ;
+    if v { mem[(chosen + v) - 1] ← (mem[on + (e >> 5)] >> e) & 1 }
+  }
+}
+
+-- Unpack the syndrome. size is the number of detectors that fired.
+def unpack ≔ {
+  size ← 0 ;
+  for i ← checks down to 1 {
+    v ← i - 1 ; x ← (mem[syndrome + (v >> 5)] >> v) & 1 ; size ← size + x ; mem[fired + v] ← 0 - x
+  }
+}
+
+-- Keep the solution if it is the lightest one so far, and count how many are like it.
+def record ≔ {
+  lo ← 0 ; hi ← 0 ; obs ← 0 ;
+  for i ← columns down to 1 {
+    v ← i - 1 ;
+    if mem[chosen + v] { x ← mem[weight + v] ; plus(x) ; obs ← obs ⊕ mem[flips + v] }
+  } ;
+  if lessThan(low, high) { low ← lo ; high ← hi ; answer ← obs ; agreed ← 0 } ;
+  agreed ← agreed + (((lo ⊕ low) | (hi ⊕ high) | (obs ⊕ answer)) = 0)
+}
+
+-- One start. Belief propagation alone (kind 3) may have no solution to record.
+def trial ≔ {
+  y ← message ; for i ← dirty down to 1 { mem[y] ← 0 ; y ← y + 1 } ;
+  post ← belief ; updated ← newBelief ; copyPriors(post) ; t ← mem[start] ; half ← mem[start + 2] ;
+  while t { sweep ; look ; if found { t ← 0 } else { t ← t - 1 } } ;
+  if found {
+    for i ← columns down to 1 { v ← i - 1 ; mem[chosen + v] ← mem[post + v] >> 31 }
+  } else { if kind < 3 { arrange ; eliminate ; prepare ; improve } ; found ← 0 } ;
+  if found | (kind < 3) { record } ;
+  if (agreed < 3) & ((found & (left = starts)) ⊕ 1) {
+    left ← left - 1 ; start ← start + 4
+  } else { left ← 0 }
+}
+
+decoder BpOsd (g : Graph, s : Syndrome, mem : Memory) ⊨ total ≔ {
+  unpack ; answer ← 0 ; low ← 4294967295 ; high ← 2147483647 ; agreed ← 0 ;
+  start ← firstStart ; if size { left ← starts ; while left { trial } ; require high < 2147483647 } ;
+  obs ← answer ;
+  return obs
+}

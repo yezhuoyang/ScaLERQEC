@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scalerqec"
-version = "1.4.2"
+version = "1.5.0"
 description = "Scalable, faster, and reliable testing of quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -45,10 +45,12 @@ dependencies = [
 [project.optional-dependencies]
 # only for comparisons: BP+OSD is part of the engine. stimbposd 0.2 cannot be imported with ldpc 3
 ldpc = ["stimbposd", "ldpc<3"]
+search = ["numba>=0.61"]  # scalerqec.decoders.search(): the lightest errors, however many detectors each one flips
+proofs = ["numba>=0.61"]  # new proofs about logical error rates: scalerqec.certify. Lean 4 is installed separately
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
 notebook = ["ipykernel", "mcp>=2,<3; python_version >= '3.11'"]  # your own AI agent in your notebook: %%ask
-docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
+docs = ["ldpc<3", "sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
     "pytest-cov",
@@ -60,6 +62,7 @@ dev = [
     "twine",
     "stimbposd",
     "ldpc<3",  # stimbposd and the scripts in reproductions/ need version 2
+    "numba>=0.61",  # scalerqec.decoders.search()
     "lark",  # the tests compare the parsers of scalerqec.language with their grammars
     "nbclient",  # runs notebooks for the tests of scalerqec.notebook
 ]
@@ -81,12 +84,13 @@ Paper = "https://doi.org/10.22331/q-2026-12-09-2292"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi", "language/*.lark", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+scalerqec = ["py.typed", "qepg.pyi", "written/*.decoder", "written/proofs.json", "written/lean/DecoderProof.lean", "written/lean/DecoderProof/*.lean", "written/lean/*.toml", "written/lean/*.json", "written/lean/lean-toolchain", "certify/records.json", "certify/lean/*.lean", "certify/lean/LerProof/*.lean", "certify/lean/*.toml", "certify/lean/*.json", "certify/lean/lean-toolchain", "language/*.lark", "language/*.lean", "logicalq/*.lark", "logicalq/proofs.json", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-extend-exclude = ["*.ipynb", "*.md"]  # these examples are set by hand
+extend-exclude = ["*.ipynb", "*.md", "*.json"]  # examples are set by hand, and JSON has no comma at the end of a list
+force-exclude = true  # also when such a file is named on the command line
 
 [tool.ruff.lint]
 select = [
@@ -112,8 +116,11 @@ ignore = [
 "QEPG/**" = ["D", "T20"]
 "setup.py" = ["D"]
 "docs/conf.py" = ["A001", "D103", "E402"]
+# this is how people write it: from scalerqec.logicalq import *
+"tests/{test_claims_theorem_python,test_logicalq/test_python}.py" = ["F403", "F405"]
 # these print on purpose: their methods show a result
 "src/scalerqec/{cli,interface,tasks}.py" = ["T20"]
+"src/scalerqec/certify/{__main__,_lean}.py" = ["T20"]
 "src/scalerqec/{Analysis,Clifford,Monte,QEC,Stratified,Symbolic}/**" = ["T20"]
 
 [tool.ruff.lint.pydocstyle]

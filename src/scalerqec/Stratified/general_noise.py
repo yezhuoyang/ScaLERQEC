@@ -541,6 +541,8 @@ class LinearNoiseModel:
                 raise ValueError(
                     "The Decoder was built for a circuit with other detectors or observables."
                 )
+            if decoder.doubt:  # these results do not name the decoder
+                warnings.warn(decoder.doubt, stacklevel=3)
             return decoder.failures(det, obs)
         if (
             isinstance(decoder, type)
@@ -921,7 +923,7 @@ class GeneralNoiseEstimate:
     `standard_error` is statistical: it does not know of failures that no sample has hit. Those can
     add up to about `unseen_failure_bound` (at 95 % confidence, for each of the classes "weight w
     and k faults" in which no failure was seen, or only such that count little at this p), and
-    weights that were not sampled up to `missing_probability_mass`. The bound also has 3 / n of
+    weights that were not sampled up to `missing_probability_mass`. The first number also has 3 / n of
     every weight whose n shots all failed, because some of its histories may not fail. The estimate
     is `reliable` if both together are at most a tenth of it, and if it is not above 1.1: no rate
     is. `GeneralNoiseProfile.confidence_bounds` gives an interval that includes all. `minimum_ess`
@@ -1030,7 +1032,7 @@ def estimates_at(
     """Calls `curve` for a few p at a time.
 
     It returns the estimates, their standard errors, the probabilities that were not sampled, the
-    bounds on failures that were not seen, and the effective numbers of samples.
+    what failures that were not seen can add, and the effective numbers of samples.
     """
     ps = points(probabilities)
     if ps.ndim != 1 or not np.isfinite(ps).all() or (ps < 0).any() or (ps > model.max_p).any():
@@ -1225,7 +1227,7 @@ class GeneralNoiseProfile:
         """The estimate as a function of p, without the errors.
 
         The result knows for which p the samples determine it (`covered`), and refuses other p
-        unless it is told to extrapolate. Use this profile for errors and bounds.
+        unless it is told to extrapolate. Use this profile for errors and intervals.
         """
         failed = self.failures > 0
         weights = self.keys[failed, 0]
@@ -1246,7 +1248,7 @@ class GeneralNoiseProfile:
             "max_pauli_weight": self.model.max_weight,
             "exact_up_to_faults": self.few.most,
             "meaning": "Estimated contribution of the histories that were judged; the profile "
-            "gives errors and bounds.",
+            "gives errors and intervals.",
         }
         return self.model._polynomial(keys, logs, ranges, metadata)
 

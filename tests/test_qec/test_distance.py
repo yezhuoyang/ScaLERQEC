@@ -162,6 +162,14 @@ def test_the_decoder_finds_light_logical_errors():
     assert sum(best) > 0.9 * len(best) > 60
 
 
+def test_a_polynomial_can_be_written_in_several_ways():
+    code = bicycle_code(6, 6, "x^3 + y + y^2", "y^3 + x + x^2")
+    same = bicycle_code(6, 6, "x³ + y⁰·y + y²", "y3 + x + x·x")
+    assert (code.hx == same.hx).all() and (code.hz == same.hz).all()
+    with pytest.raises(ValueError, match="cannot read the term 'z'"):
+        bicycle_code(6, 6, "x³ + z", "y")
+
+
 @pytest.mark.parametrize("basis", "ZX")
 def test_published_circuits_of_bicycle_codes(basis):
     """Bravyi et al. (arXiv:2308.07915) give 6 and 8 as upper bounds. The 6 is exact, and the

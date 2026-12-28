@@ -270,7 +270,7 @@ def test_sinter_gets_a_number_of_shots_that_does_not_depend_on_its_result(
     def collect(*, tasks, max_shots, **_):
         asked.append(max_shots)
         return [
-            SimpleNamespace(errors=int(rng.binomial(max_shots, exact)), shots=max_shots)
+            SimpleNamespace(errors=int(rng.binomial(max_shots, exact)), shots=max_shots, discards=0)
             for _ in tasks
         ]
 
@@ -414,7 +414,7 @@ def test_without_errors_there_is_an_upper_bound(file, capsys):
     )
     assert calc.calculate_standard_error() > 0
     assert (
-        "no logical error was seen: only the upper bound of the interval means something"
+        "no logical error was seen: the rate is probably below `high`, and more is not known"
         in calc.estimate.warnings
     )
     out = capsys.readouterr().out

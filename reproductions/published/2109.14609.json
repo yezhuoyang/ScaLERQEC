@@ -1,5 +1,5 @@
 {"paper": "2109.14609", "items": [
-  {"name": "Hypergraph product codes", "source": "Figure 3, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "points": [
+  {"name": "Hypergraph product codes", "source": "Figure 3, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "errors": "one standard deviation", "said": false, "about": "Nothing says what the bars are. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"code": "[[625,25]]", "p": 0.00025, "value": 0.001568, "shots": 251000, "failures": 3907},
    {"code": "[[625,25]]", "p": 0.0005, "value": 0.009386, "shots": 267000, "failures": 24027},
    {"code": "[[625,25]]", "p": 0.00075, "value": 0.02572, "shots": 295000, "failures": 67660},

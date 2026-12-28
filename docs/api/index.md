@@ -9,6 +9,9 @@ These names come with `import scalerqec`. The modules below have everything else
 
    scalerqec.auto.logical_error_rate
    scalerqec.auto.Answer
+   scalerqec.claims.theorem
+   scalerqec.claims.Test
+   scalerqec.certify.error_rate
    scalerqec.curves.sweep
    scalerqec.thresholds.threshold
    scalerqec.rare.cross_check
@@ -49,6 +52,10 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.sampling.FaultModel
    scalerqec.bp_osd.BpOsd
    scalerqec.decoding
+   scalerqec.decoders
+
+   scalerqec.decoder_language
+   scalerqec.decoder_python
 ```
 
 ## All modules

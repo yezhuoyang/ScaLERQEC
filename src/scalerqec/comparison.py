@@ -43,8 +43,9 @@ from scipy.special import ndtri
 from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
+from .event import together
 from .pages import Shown, opened, version
-from .rare.estimate import Z95
+from .rare.estimate import Z95, about_shots, in_short, not_proved
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
 FORMAT = "scalerqec comparison 1"
@@ -216,7 +217,20 @@ class Comparison(Shown):
             said.append(
                 f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
             )
-        return tuple(said)
+        return (*said, *self.warnings)
+
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """What is the matter with the decoders, in short: one had no answer for some shots, or is not
+        proved. They are the last of the `findings`.
+        """
+        answers = {name: self.designs[name].answer for name in self.ranking}
+        said = [
+            f"Decoder of {name}: {in_short(w)}."
+            for name, a in answers.items()
+            for w in about_shots(a)
+        ]
+        return (*said, *not_proved(answers.values()))
 
     def _cause(self, first: str, second: str) -> list[str]:
         """The kinds of noise to which most of the difference of two logical error rates belongs."""
@@ -277,10 +291,16 @@ class Comparison(Shown):
         return self._text
 
     @cached_property
+    def event(self) -> str:
+        """What the logical error rates are the probabilities of."""
+        return together([d.answer.event for d in self.designs.values()])
+
+    @cached_property
     def _text(self) -> str:
         width = max(6, *map(len, self.designs))
         lines = [
             *(f"* {x}" for x in self.findings),
+            *([f"event: {self.event}"] if self.event else []),
             "",
             f"{'design':{width}}  {'LER':>9}  {'95 % interval':>20}  {'kept':>6}  power  largest "
             "parts of the budget",
@@ -298,7 +318,7 @@ class Comparison(Shown):
     __repr__ = __str__
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         rows = [
             {
                 "name": name,
@@ -312,8 +332,10 @@ class Comparison(Shown):
             "format": FORMAT,
             "version": version(),
             "text": self._text,
+            "event": self.event,
             "clear": self.clear,
             "findings": [*self.findings],
+            "warnings": [*self.warnings],
             "kinds": self.kinds,
             "changes": [
                 {"noise": x.noise, "factor": _short(x.factor), "best": x.best} for x in self.changes
@@ -380,7 +402,7 @@ def compare(
             `Diagnosis`, or a dictionary with the arguments of `diagnose`, such as {"source":
             circuit, "decoder": "bposd"}, for what differs between the designs.
         p, noise, decoder, postselect, workers, options: As for `diagnose`, for all designs that do
-            not say it themselves.
+            not say it themselves, also with ``unproved=True``.
         per: Into how many parts a shot is divided, by name: rounds or logical qubits, for example.
             Then the logical error rates are per part, see `scalerqec.curves.per_round`.
         seconds: For each design, about.

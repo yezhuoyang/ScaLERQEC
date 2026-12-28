@@ -17,6 +17,8 @@ import pytest
 import stim
 
 from scalerqec.codes import surface_code
+from scalerqec.logicalq import noise
+from scalerqec.logicalq._walk import steps_on_purpose
 from scalerqec.QEC import (
     CustomNoiseModel,
     EM3NoiseModel,
@@ -856,6 +858,45 @@ def test_sid_puts_noise_in_front_of_every_gate_and_measurement():
         DEPOLARIZE1(0.1) 0
         M !0
         X_ERROR(0.5) 0""")
+
+
+def test_no_warning_for_qubits_that_have_no_noise_while_they_are_idle():
+    """Two operations in one time step matter only for a qubit with idle noise."""
+    model = noise("""
+        noise SomeWait (p : ℝ) (data : Set 𝒬) ≔
+          gate₁ ↦ depolarize(p) after ;
+          reset ↦ nothing ;
+          idle(q) if q ∈ data ↦ depolarize(p) ;
+          idle ↦ nothing""")
+    circuit = stim.Circuit("R 0\nH 0\nTICK\nH 1")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        noisy = model(p=0.01, data=[1]).apply(circuit)
+    noisy_steps = "R 0\nH 0\nDEPOLARIZE1(0.01) 0 1\nTICK\nH 1\nDEPOLARIZE1(0.01) 1"
+    assert noisy == stim.Circuit(noisy_steps)
+    with pytest.warns(UserWarning, match="1 qubits .for example 0. have several"):
+        model(p=0.01, data=[0, 1]).apply(circuit)
+
+
+def test_a_measurement_and_a_reset_in_one_time_step():
+    """In a circuit a TICK may be missing between them. A program of LogicalQ says what a time step is, so there they are one
+    operation, as in MR. Nothing else may be there, too.
+    """
+    noise, circuit = NoiseModel(0.001, p_idle=0.001), stim.Circuit("H 1\nTICK\nM 0\nR 0\nTICK\nH 0")
+    with pytest.warns(UserWarning, match="1 qubits .for example 0. have several"):
+        noise.apply(circuit)
+    with warnings.catch_warnings(), steps_on_purpose():
+        warnings.simplefilter("error")
+        apart = noise.apply(circuit)
+    once = noise.apply(stim.Circuit("H 1\nTICK\nMR 0\nTICK\nH 0"))
+    assert apart == stim.Circuit(str(once).replace("MR 0", "M 0\nR 0"))
+    assert str(apart).count("DEPOLARIZE1(0.001) 1") >= 2, "the other qubit waits"
+    for more in ("M 0\nR 0\nR 0", "H 0\nM 0\nR 0", "R 0\nM 0", "M 0\nR 0\nH 0", "M 0\nM 0\nR 0"):
+        with (
+            pytest.warns(UserWarning, match="1 qubits .for example 0. have several"),
+            steps_on_purpose(),
+        ):
+            noise.apply(stim.Circuit(f"H 1\nTICK\n{more}"))
 
 
 def test_sid_does_not_depend_on_how_a_gate_is_written():

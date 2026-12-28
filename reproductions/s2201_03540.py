@@ -11,14 +11,13 @@ logical one, makes both of them measurable in the same shot.
 Every gate has a flag, which is a detector. The decoder is the one of the paper, weighted
 union-find. The weight of an edge comes from the likeliest single error that causes it. All of these
 have probability p (1 - Re) / 15, so the weights are equal, and the edges that an erased gate can
-cause belong to a cluster from the beginning. The paper does not say in which order the clusters
-grow. Here all grow at the same time.
+cause belong to a cluster from the beginning.
 """
 
 from itertools import product
 
 import stim
-from compare import Item, Study
+from compare import Choice, Item, Study
 
 # the gate and its data qubit: below, left, right, above
 STEPS = [("CZ", 1, 0), ("CX", 0, -1), ("CX", 0, 1), ("CZ", -1, 0)]
@@ -209,6 +208,13 @@ study = Study(
     authors="Y. Wu, S. Kolkowitz, S. Puri, J. D. Thompson",
     journal="Nat. Commun. 13, 4657 (2022)",
     others=1,
+    choices=[
+        Choice(
+            "All clusters of the union-find decoder grow at the same time.",
+            "The paper does not say in which order they grow. We have no numbers for another order.",
+            looked=None,
+        )
+    ],
     items=[
         Item("Only erasures, d = 5", build=erasure_circuit, decoder=union_find),
         Item("98 % erasures", build=erasure_circuit, decoder=union_find),

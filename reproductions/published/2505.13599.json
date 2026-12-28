@@ -1,5 +1,5 @@
 {"paper": "2505.13599", "items": [
-  {"name": "Repeated transversal gates, phenomenological noise", "source": "repeated-gate_experiments_lom_decoder/data at github.com/MarcSerraPeralta/data-lom-decoders, MoMatching, frame post-gate", "points": [
+  {"name": "Repeated transversal gates, phenomenological noise", "source": "repeated-gate_experiments_lom_decoder/data at github.com/MarcSerraPeralta/data-lom-decoders, MoMatching, frame post-gate", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"gate": "I", "basis": "Z", "d": 3, "p": 0.005, "value": 0.01076479, "shots": 46575000, "failures": 501370},
    {"gate": "I", "basis": "Z", "d": 3, "p": 0.01, "value": 0.04055871, "shots": 12375000, "failures": 501914},
    {"gate": "I", "basis": "Z", "d": 5, "p": 0.005, "value": 0.001447909, "shots": 345450000, "failures": 500180},
@@ -25,7 +25,7 @@
    {"gate": "CNOT-alternating", "basis": "Z", "d": 7, "p": 0.005, "value": 0.0008043449, "shots": 359500000, "failures": 289162},
    {"gate": "CNOT-alternating", "basis": "Z", "d": 7, "p": 0.01, "value": 0.0231322, "shots": 22050000, "failures": 510065}
   ]},
-  {"name": "Repeated transversal gates, SI1000", "source": "repeated-gate_experiments_lom_decoder/data at github.com/MarcSerraPeralta/data-lom-decoders, MoMatching, frame pre-gate", "points": [
+  {"name": "Repeated transversal gates, SI1000", "source": "repeated-gate_experiments_lom_decoder/data at github.com/MarcSerraPeralta/data-lom-decoders, MoMatching, frame pre-gate", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"gate": "I", "basis": "Z", "d": 3, "p": 0.001, "value": 0.007640186, "shots": 65520000, "failures": 500585},
    {"gate": "I", "basis": "Z", "d": 5, "p": 0.001, "value": 0.001243755, "shots": 402240000, "failures": 500288},
    {"gate": "I", "basis": "Z", "d": 5, "p": 0.0005, "value": 0.0001428078, "shots": 350240000, "failures": 50017},

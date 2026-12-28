@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scalerqec import cli, tasks
+from scalerqec.language.python import run
 
 DOCUMENT = Path(__file__).parent.parent.parent / "docs" / "agents.md"
 FILES = [*cli.topics().values(), DOCUMENT]
@@ -26,7 +27,7 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
         r"^```(python|bash)\n(.*?)^```", file.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
     ):
         if language == "python":
-            exec(compile(block, file.name, "exec"), names)
+            run(block, file.name, names)
             continue
         for line in block.splitlines():
             words = shlex.split(SLOW.sub("--seconds 6", line), comments=True)
@@ -53,6 +54,18 @@ def test_the_front_matter_is_what_agents_need():
     assert {(cli.SKILL / link).stem for link in links} == {*cli.topics()} - {"start"} and all(
         (cli.SKILL / link).is_file() for link in links
     )
+
+
+def test_the_five_steps_are_those_of_the_documentation():
+    page = DOCUMENT.parent / "one_example.md"
+    if not page.exists():
+        pytest.skip("this copy has no docs folder")
+
+    def steps(text):
+        return re.findall(r"^\d\. \*\*.*(?:\n   .*)*", text, re.MULTILINE)
+
+    assert len(steps(cli.guide("proofs"))) == 5
+    assert steps(cli.guide("proofs")) == steps(page.read_text(encoding="utf-8"))
 
 
 def test_the_files_are_part_of_the_package():

@@ -97,6 +97,8 @@ def main() -> int:
         if part
     )
     os.environ["PYTHONUTF8"] = "1"
+    os.environ["SCALERQEC_LEAN"] = "off"  # proofs as people see them who have installed the package
+    os.environ["SCALERQEC_PROOFS"] = str(HERE / "no such folder")
     failed = {}
     with ProcessPoolExecutor(options.jobs) as pool:
         jobs = {pool.submit(store, path): path.relative_to(HERE).as_posix() for path in paths}

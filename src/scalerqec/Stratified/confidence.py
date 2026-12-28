@@ -2,10 +2,12 @@
 
 An observation is a likelihood ratio, or 0 if the decoder was right. The largest ratio that any
 history can have is computed exactly (`LinearNoiseModel._largest_ratio`), so an observation divided
-by it lies between 0 and 1. For such numbers two bounds hold without any assumption on their
+by it lies between 0 and 1. For such numbers two inequalities hold without any assumption on their
 distribution: Chernoff's, which is the better one if hardly any shot fails, and the empirical
-Bernstein bound of Maurer and Pontil (2009, theorem 4), which is the better one if all observations
-are alike.
+Bernstein inequality of Maurer and Pontil (2009, theorem 4), which is the better one if all
+observations are alike.
+
+What comes out is a measured rate with a confidence interval, and no proved bound.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ def bounded_empirical_interval(mean, variance, n, delta):
     """Two-sided empirical Bernstein interval for the mean of n independent numbers in [0, 1].
 
     `variance` is the unbiased sample variance. n must be chosen before looking at the numbers;
-    whoever looks several times, or at several bounds, has to divide delta among them.
+    whoever looks several times, or at several intervals, has to divide delta among them.
     """
     mean, variance = _checked(mean, n, delta, 2), np.asarray(variance, float)
     if not (np.isfinite(variance) & (variance >= 0)).all():

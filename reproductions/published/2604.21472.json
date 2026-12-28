@@ -1,5 +1,5 @@
 {"paper": "2604.21472", "items": [
-  {"name": "Memory of the surface code that is not rotated", "source": "paper_artifact/logical_ops/precomputed/fig6_memory.csv in the repository LightStim", "points": [
+  {"name": "Memory of the surface code that is not rotated", "source": "paper_artifact/logical_ops/precomputed/fig6_memory.csv in the repository LightStim", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"basis": "Z", "d": 3, "p": 0.001, "value": 0.0007751938, "shots": 129000, "failures": 100},
    {"basis": "Z", "d": 3, "p": 0.002, "value": 0.003090909, "shots": 33000, "failures": 102},
    {"basis": "Z", "d": 5, "p": 0.001, "value": 7.668945e-05, "shots": 1317000, "failures": 101},
@@ -13,7 +13,7 @@
    {"basis": "X", "d": 7, "p": 0.001, "value": 5.272593e-06, "shots": 18966000, "failures": 100},
    {"basis": "X", "d": 7, "p": 0.002, "value": 0.0001339402, "shots": 769000, "failures": 103}
   ]},
-  {"name": "Injection with post-selection", "source": "paper_artifact/state_injection/precomputed/state_injection.csv, full_postselection in the repository LightStim", "points": [
+  {"name": "Injection with post-selection", "source": "paper_artifact/state_injection/precomputed/state_injection.csv, full_postselection in the repository LightStim", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"place": "corner", "state": "Z", "d": 3, "p": 0.001, "value": 0.003894426, "shots": 54180, "failures": 211},
    {"place": "corner", "state": "Z", "d": 3, "p": 0.005, "value": 0.02208488, "shots": 12135, "failures": 268},
    {"place": "corner", "state": "Z", "d": 5, "p": 0.001, "value": 0.004059406, "shots": 50500, "failures": 205},
@@ -39,7 +39,7 @@
    {"place": "middle", "state": "X", "d": 7, "p": 0.001, "value": 0.002078832, "shots": 97651, "failures": 203},
    {"place": "middle", "state": "X", "d": 7, "p": 0.005, "value": 0.01105461, "shots": 18092, "failures": 200}
   ]},
-  {"name": "Injection, share of the shots that are kept", "source": "paper_artifact/state_injection/precomputed/state_injection.csv, full_postselection in the repository LightStim", "points": [
+  {"name": "Injection, share of the shots that are kept", "source": "paper_artifact/state_injection/precomputed/state_injection.csv, full_postselection in the repository LightStim", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"place": "corner", "state": "Z", "d": 3, "p": 0.001, "value": 0.903, "shots": 60000, "failures": 54180},
    {"place": "corner", "state": "Z", "d": 3, "p": 0.005, "value": 0.60675, "shots": 20000, "failures": 12135},
    {"place": "corner", "state": "Z", "d": 5, "p": 0.001, "value": 0.7214286, "shots": 70000, "failures": 50500},

@@ -1,5 +1,5 @@
 {"paper": "2308.08648", "items": [
-  {"name": "Hypergraph product codes", "source": "Supplement, figure of the memories without idle errors, left. The numbers are read from the vector graphics of figure 3a within 1 %, and the shots and failures follow from the values and their error bars", "points": [
+  {"name": "Hypergraph product codes", "source": "Supplement, figure of the memories without idle errors, left. The numbers are read from the vector graphics of figure 3a within 1 %, and the shots and failures follow from the values and their error bars", "errors": "one standard deviation", "said": true, "about": "The text says so.", "points": [
    {"code": "[[625,25,6]]", "p": 0.00201, "cycles": 42, "value": 0.004254, "shots": 1020, "failures": 168},
    {"code": "[[625,25,6]]", "p": 0.004, "cycles": 42, "value": 0.02942, "shots": 300, "failures": 215},
    {"code": "[[625,25,6]]", "p": 0.0047, "cycles": 12, "value": 0.06524, "shots": 313, "failures": 174},

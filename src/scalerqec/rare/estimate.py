@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from numbers import Real
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 # scipy.stats would take a second to load
 from scipy.special import betaincinv, gammaincinv, gammaln, ndtr, ndtri, pdtrc, stdtrit
 
+if TYPE_CHECKING:
+    from ..decoding import Decoder
+
 Z95 = float(ndtri(0.975))
-# of the logical error rate: so much of what was not measured can be in the upper limit alone. If it
-# can be more, a warning says so
+# of the logical error rate: so much of what was not measured can be in `high` alone. If it can be
+# more, a warning says so
 UNMEASURED = 0.1
-NOTHING_SEEN = "no failure was seen: only the upper limit means something"  # a warning
+# a warning
+NOTHING_SEEN = "no failure was seen: the rate is probably below `high`, and more is not known"
 # a tail of this shape (see `next_one`) makes the results of runs of the usual length unreliable
 HEAVY = 0.7
 # so many of the islands of the ladder should carry half of the result, see `carriers`
@@ -273,8 +278,8 @@ class Spectrum:
         return float(len(logs) * ndtr(-logs.std(ddof=1))) if len(logs) > 2 else 0.0
 
     def possible(self, scale: float = 1.0) -> float:
-        """What kinds of failure could add of which nothing is known (`hidden`): the upper limit if
-        one observation adds so much, and there was none.
+        """What kinds of failure could add of which nothing is known (`hidden`): `high` of the
+        interval if one observation adds so much, and there was none.
         """
         return (
             0.0
@@ -318,6 +323,111 @@ class Spectrum:
 
 class AtScale(str):
     """A warning that holds at certain noise scales only."""
+
+
+class Doubt(str):
+    """A warning about the decoder: it is not proved, or it had no answer for a shot, or one that breaks
+    a promise.
+    """
+
+
+def doubts(
+    decoder: Decoder, counts: Mapping[str, int], which: str, share: str = ""
+) -> tuple[Doubt, ...]:
+    """The warnings about the decoder, and about some shots or syndromes.
+
+    Args:
+        decoder: The decoder.
+        counts: How many of them have each mark, see `scalerqec.decoding.MARKS`.
+        which: Such as "of the 1,000 shots that it had to decode".
+        share: How probable those without an answer are together, if this is known, such as
+            "probability 0.1".
+    """
+    said = [Doubt(decoder.doubt)] if decoder.doubt else []
+    if n := counts["silent"]:
+        together = f" (together with {share})" if share else ""
+        # so nobody takes a decoder that was stopped for one that decides wrongly
+        said.append(
+            Doubt(
+                f"{decoder.name} had no answer for {n:,} {which}{together}, and these are counted as logical errors: "
+                f"{decoder.why_silent}"
+            )
+        )
+    if n := counts["nothing"]:
+        said.append(
+            Doubt(
+                f"{decoder.name} had no answer for {n:,} of the {counts['asked']:,} questions in the middle "
+                "of the program, which went on as if nothing had flipped"
+            )
+        )
+    if n := counts["broken"]:
+        said.append(
+            Doubt(
+                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count "
+                "like all others: as logical errors if the answer is not what the errors flip"
+            )
+        )
+    if n := counts["unchecked"]:
+        said.append(
+            Doubt(
+                f"nobody knows whether {decoder.name} kept its promises ({decoder.promised}) for {n:,} "
+                f"{which}: the search took too long"
+            )
+        )
+    return tuple(said)
+
+
+def not_proved(answers: Iterable[Estimate]) -> list[str]:
+    """What these results say about decoders without a proof, each sentence once."""
+    said = (w for a in answers for w in a.warnings if "NOT PROVED" in w)
+    return [*dict.fromkeys(said)]
+
+
+# the other warnings of `doubts`, and the same in short
+ABOUT_SHOTS = {
+    "had no answer": "no answer",
+    "BROKE A PROMISE": "BROKE A PROMISE",
+    "nobody knows whether": "promises not checked",
+}
+
+
+def about_shots(answer: Estimate) -> list[str]:
+    """What a result says about shots for which the decoder had no answer or broke a promise, also if the
+    result was read from a file.
+    """
+    return [str(w) for w in answer.warnings if any(said in w for said in ABOUT_SHOTS)]
+
+
+def in_short(warning: str) -> str:
+    """One of `about_shots` for a table, such as "no answer for 632 of the 1,744 shots", or for an exact
+    method "no answer for 2 of the 4 syndromes, probability 0.1".
+    """
+    kind = next(short for said, short in ABOUT_SHOTS.items() if said in warning)
+    many = re.search(r" for [\d,]+ of the [\d,]+ \w+", warning)
+    likely = re.search(r"together with (probability [-+.e\d]+)", warning)
+    return kind + (many[0] if many else "") + (f", {likely[1]}" if likely else "")
+
+
+def _share(short: str) -> float:
+    """Which part of the shots that is, to find the worst one."""
+    if likely := re.search(r"probability (.+)", short):
+        return float(likely[1])
+    some, every = (*(int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", short)), 0, 0)[:2]
+    return some / max(every, 1)
+
+
+def worst(doubts: Iterable[tuple[str, str]]) -> list[str]:
+    """One sentence for each kind of `in_short`, from pairs of such a text and where it is so."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for short, where in doubts:
+        found.setdefault(short.partition(" for ")[0], []).append((short, where))
+    said = []
+    for some in found.values():
+        short, where = max(some, key=lambda one: _share(one[0]))
+        said.append(
+            f"Decoder: {short} {where}{f', the worst of {len(some)} points' * (len(some) > 1)}."
+        )
+    return said
 
 
 def plain(x: Any) -> Any:
@@ -586,8 +696,8 @@ def unmeasured(
         said += (
             AtScale(
                 f"the run ended before all strata were measured: at noise scale {scale:g} the "
-                f"others can add up to {min(missing, 1):.1e}, which is in the upper limit but not "
-                "in the value"
+                f"others can add up to {min(missing, 1):.1e}, which is in the interval but not in "
+                "the value"
             ),
         )
     if doubtful := [
@@ -598,7 +708,7 @@ def unmeasured(
         said += (
             AtScale(
                 f"a few tries carry the result at noise scale {' and '.join(heavy)}, and larger "
-                "ones may have been missed: only the upper limit allows for them"
+                "ones may have been missed: only `high` allows for them"
             ),
         )
     if apart:
@@ -648,6 +758,6 @@ def not_met(scales: Sequence[float], errors: Sequence[float]) -> AtScale:
     """
     at, error = " and ".join(f"{s:g}" for s in scales), " and ".join(f"{x:.2g}" for x in errors)
     return AtScale(
-        f"kinds of failure that were not met may decide at noise scale {at}: only the upper limit "
-        f"allows for them. If there are none, the relative error is {error}"
+        f"kinds of failure that were not met may decide at noise scale {at}: only `high` allows "
+        f"for them. If there are none, the relative error is {error}"
     )

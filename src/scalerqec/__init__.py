@@ -11,6 +11,8 @@ rare to simulate.
 
 * :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and
   checks the result
+* :class:`Test`: the same with claims, such as ``P[fail] <= 1/100 by measure``, and one page about what was
+  tested and how each number is known
 * :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the
   patterns behind the failures, and what would help
 * :func:`compare`: which of several designs is best, by how much and why, with the noise for which
@@ -38,6 +40,9 @@ rare to simulate.
   a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
 * :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
+* :class:`CertifiedMatching`: matching in which a proved program checks every answer, and
+  :class:`CertifiedCorrelated` for matching in two passes, which uses that Y errors are seen by both
+  kinds of checks
 * :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
 * :class:`MonteLERcalc`: plain Monte Carlo
 * :class:`SymbolicLERcalc`: the exact error rate of a small circuit as a polynomial in p
@@ -63,6 +68,7 @@ if TYPE_CHECKING:
         Stratified,
         Symbolic,
         auto,
+        claims,
         codes,
         comparison,
         curves,
@@ -84,6 +90,8 @@ if TYPE_CHECKING:
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
+    from .certified import CertifiedCorrelated, CertifiedMatching
+    from .claims import Test, Theorem, test, theorem
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .comparison import Comparison, compare
     from .curves import Curves, sweep
@@ -127,6 +135,7 @@ _MODULES = (
     "Stratified",
     "Symbolic",
     "auto",
+    "claims",
     "codes",
     "comparison",
     "curves",
@@ -159,6 +168,8 @@ _HOME = {
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
+        "certified": "CertifiedCorrelated CertifiedMatching",
+        "claims": "Test Theorem test theorem",
         "comparison": "Comparison compare",
         "curves": "Curves sweep",
         "decoding": "Decoder",
@@ -232,6 +243,8 @@ __all__ = [
     "Answer",
     "BpOsd",
     "CategoryReport",
+    "CertifiedCorrelated",
+    "CertifiedMatching",
     "Clifford",
     "CliffordCircuit",
     "Comparison",
@@ -266,11 +279,14 @@ __all__ = [
     "SurfaceCode",
     "Symbolic",
     "SymbolicLERcalc",
+    "Test",
+    "Theorem",
     "Threshold",
     "Verdict",
     "auto",
     "auto_label_from_circuit",
     "auto_label_from_stabcode",
+    "claims",
     "codes",
     "compare",
     "comparison",
@@ -298,6 +314,8 @@ __all__ = [
     "sampling",
     "schemes",
     "sweep",
+    "test",
+    "theorem",
     "threshold",
     "util",
 ]

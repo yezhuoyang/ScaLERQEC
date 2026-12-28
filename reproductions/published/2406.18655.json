@@ -1,5 +1,5 @@
 {"paper": "2406.18655", "items": [
-  {"name": "Bicycle codes, BP+LSD, main figure", "source": "Authors' data (Zenodo): ibm_codes_bp_lsd.csv", "points": [
+  {"name": "Bicycle codes, BP+LSD, main figure", "source": "Authors' data (Zenodo): ibm_codes_bp_lsd.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": 72, "rounds": 6, "p": 0.0006, "value": 3.95e-05, "shots": 10000000, "failures": 395},
    {"code": 72, "rounds": 6, "p": 0.0008, "value": 0.000106253, "shots": 5279871, "failures": 561},
    {"code": 72, "rounds": 6, "p": 0.001, "value": 0.000203, "shots": 1000000, "failures": 203},
@@ -21,7 +21,7 @@
    {"code": 144, "rounds": 12, "p": 0.005, "value": 0.149613, "shots": 3362, "failures": 503},
    {"code": 144, "rounds": 12, "p": 0.006, "value": 0.37429, "shots": 1408, "failures": 527}
   ]},
-  {"name": "Bicycle codes, BP+LSD, 30 iterations", "source": "Authors' data (Zenodo): lsd_mu_ibm_72_12_6.csv, lsd_mu_ibm_144_12_12.csv", "points": [
+  {"name": "Bicycle codes, BP+LSD, 30 iterations", "source": "Authors' data (Zenodo): lsd_mu_ibm_72_12_6.csv, lsd_mu_ibm_144_12_12.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": 72, "rounds": 6, "order": 0, "p": 0.001, "value": 0.000240734, "shots": 2218213, "failures": 534},
    {"code": 72, "rounds": 6, "order": 0, "p": 0.002, "value": 0.00333591, "shots": 162774, "failures": 543},
    {"code": 72, "rounds": 6, "order": 0, "p": 0.003, "value": 0.0167285, "shots": 32340, "failures": 541},
@@ -38,7 +38,7 @@
    {"code": 144, "rounds": 12, "order": 0, "p": 0.005, "value": 0.135171, "shots": 3810, "failures": 515},
    {"code": 144, "rounds": 12, "order": 0, "p": 0.006, "value": 0.3701, "shots": 1505, "failures": 557}
   ]},
-  {"name": "Surface code, BP+OSD", "source": "Authors' data (Zenodo): sc_ckt_noise_bp_osd_lsd.csv", "points": [
+  {"name": "Surface code, BP+OSD", "source": "Authors' data (Zenodo): sc_ckt_noise_bp_osd_lsd.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"d": 5, "p": 0.0011401169068332693, "value": 0.000436, "shots": 1000000, "failures": 436},
    {"d": 5, "p": 0.002115601771740104, "value": 0.00188917, "shots": 582265, "failures": 1100},
    {"d": 5, "p": 0.0039257122052698415, "value": 0.00932424, "shots": 110572, "failures": 1031},
@@ -55,7 +55,7 @@
    {"d": 11, "p": 0.011, "value": 0.259777, "shots": 3938, "failures": 1023},
    {"d": 13, "p": 0.0072845544584360725, "value": 0.0552166, "shots": 19342, "failures": 1068}
   ]},
-  {"name": "Surface code, BP+LSD", "source": "Authors' data (Zenodo): sc_ckt_noise_bp_osd_lsd.csv", "points": [
+  {"name": "Surface code, BP+LSD", "source": "Authors' data (Zenodo): sc_ckt_noise_bp_osd_lsd.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"d": 5, "p": 0.0011401169068332693, "value": 0.000422, "shots": 1000000, "failures": 422},
    {"d": 5, "p": 0.002115601771740104, "value": 0.00185215, "shots": 543153, "failures": 1006},
    {"d": 5, "p": 0.0039257122052698415, "value": 0.00966549, "shots": 113600, "failures": 1098},
@@ -72,7 +72,7 @@
    {"d": 11, "p": 0.011, "value": 0.265153, "shots": 4009, "failures": 1063},
    {"d": 13, "p": 0.0072845544584360725, "value": 0.0636508, "shots": 16999, "failures": 1082}
   ]},
-  {"name": "[[882,48,16]], one layer of noise", "source": "Authors' data (Zenodo): panteleev_882_48_16.csv", "points": [
+  {"name": "[[882,48,16]], one layer of noise", "source": "Authors' data (Zenodo): panteleev_882_48_16.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"kind": "bposd", "order": 0, "p": 0.04999999999999999, "value": 0.00171428, "shots": 1064002, "failures": 1824},
    {"kind": "bposd", "order": 0, "p": 0.060056221699071585, "value": 0.005239, "shots": 151174, "failures": 792},
    {"kind": "bposd", "order": 0, "p": 0.07213499529536069, "value": 0.0174697, "shots": 28621, "failures": 500},

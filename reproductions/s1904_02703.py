@@ -7,66 +7,70 @@ follows its description: belief propagation with the Pauli errors I, X, Y, Z of 
 variable (normalized min-sum with the factor 0.625, check by check, at most 32 iterations) and, if
 that does not end with the right syndrome, ordered statistics decoding with order w.
 
-Three things are open in the text.
-
-* We read "min-sum" so that the smaller one of two weights also stands for "one of two errors". The
-  exact sum fails about 5 % less often.
-* The schedule is "layered (serial)". We update the checks in the order of the matrix, first those
-  of X and then those of Z. Other orders change the rate of belief propagation alone by up to 50 %.
-* The paper mentions no limit for the messages, and here it is 50. Without one, the messages grow in
-  every iteration if belief propagation does not converge, and after 32 iterations they say little
-  about the qubits. The post-processing suffers from this: for the code with 1024 qubits and p =
-  0.1, BP-OSD-0 then fails 3 to 12 times as often, depending on the order of the checks. The value
-  does not matter: with limits from 5 to 200 the rate is the same. We added the limit when the first
-  comparison, without one, had failed, and then measured all points again.
+The codes are texts in LogicalQ, and all checks are measured once. In the paper, B1 and B2 are 7 x 7 matrices whose rows
+are the shifts of the first one, with powers of x as entries. Here y shifts these rows.
 """
 
+from functools import lru_cache
+
 import numpy as np
-from compare import Item, Study
+from compare import Choice, Item, Study
+from noises import noise_of
 
-from scalerqec import codes
+from scalerqec.logicalq import Trial, code
+from scalerqec.logicalq.rounds import direct_round
 
-
-def generalized_bicycle(l, a, b):
-    """The polynomials are given by their exponents."""
-    (x,) = codes.cyclic(l).generators
-    a, b = (sum((x**k for k in exponents[1:]), x ** exponents[0]) for exponents in (a, b))
-    return codes.two_block_code(a, b)
-
-
-def generalized_product(row):
-    """A 7 x 7 matrix, whose rows are the shifts of the first one, times 1 + x + x^6.
-
-    The entries are exponents; None is 0.
-    """
-    (x,) = codes.cyclic(63).generators
-    matrix = [
-        [0 if row[(j - i) % 7] is None else x ** row[(j - i) % 7] for j in range(7)]
-        for i in range(7)
-    ]
-    return codes.lifted_product(matrix, [[1 + x + x**6]])
-
-
-def haah_code(l):
-    x, y, z = codes.direct_product(codes.cyclic(l), codes.cyclic(l), codes.cyclic(l)).generators
-    return codes.two_block_code(1 + x + y + z, 1 + x * y + y * z + x * z)
-
-
-def product_of_cyclic_code(l, exponents):
-    h = sum(np.roll(np.eye(l, dtype=int), k, axis=1) for k in exponents)
-    return codes.hypergraph_product(h, h)
+PAPER = "1904.02703"
 
 
 CODES = {
-    "A1 [[254,28]]": lambda: generalized_bicycle(127, (0, 15, 20, 28, 66), (0, 58, 59, 100, 121)),
-    "A2 [[126,28,8]]": lambda: generalized_bicycle(63, (0, 1, 14, 16, 22), (0, 3, 13, 20, 42)),
-    "A5 [[180,10]]": lambda: generalized_bicycle(90, (0, 28, 80, 89), (0, 2, 21, 25)),
-    "A6 [[900,50,15]]": lambda: generalized_bicycle(450, (0, 97, 372, 425), (0, 50, 265, 390)),
-    "B1 [[882,24]]": lambda: generalized_product((27, None, None, None, None, 0, 54)),
-    "B2 [[882,48,16]]": lambda: generalized_product((27, None, None, 0, 18, 27, 0)),
-    "C2 [[1922,50,16]]": lambda: product_of_cyclic_code(31, (0, 2, 5)),
-    "D [[1024,30]]": lambda: haah_code(8),
+    "A1 [[254,28]]": """
+        x ∈ ℤ₁₂₇, a = 1 + x¹⁵ + x²⁰ + x²⁸ + x⁶⁶, b = 1 + x⁵⁸ + x⁵⁹ + x¹⁰⁰ + x¹²¹""",
+    "A2 [[126,28,8]]": """
+        x ∈ ℤ₆₃, a = 1 + x + x¹⁴ + x¹⁶ + x²², b = 1 + x³ + x¹³ + x²⁰ + x⁴²""",
+    "A5 [[180,10]]": """
+        x ∈ ℤ₉₀, a = 1 + x²⁸ + x⁸⁰ + x⁸⁹, b = 1 + x² + x²¹ + x²⁵""",
+    "A6 [[900,50,15]]": """
+        x ∈ ℤ₄₅₀, a = 1 + x⁹⁷ + x³⁷² + x⁴²⁵, b = 1 + x⁵⁰ + x²⁶⁵ + x³⁹⁰""",
+    "B1 [[882,24]]": """
+        y, x ∈ ℤ₇ × ℤ₆₃, a = x²⁷ + y² + y·x⁵⁴, b = 1 + x + x⁶""",
+    "B2 [[882,48,16]]": """
+        y, x ∈ ℤ₇ × ℤ₆₃, a = x²⁷ + y + y²·x²⁷ + y³·x¹⁸ + y⁴, b = 1 + x + x⁶""",
+    "D [[1024,30]]": """
+        x, y, z ∈ ℤ₈ × ℤ₈ × ℤ₈, a = 1 + x + y + z, b = 1 + x·y + y·z + x·z""",
 }
+
+
+@lru_cache(maxsize=2)
+def code_of(name):
+    """The numbers of qubits are in the names. What the paper says about the distance is not repeated in the text, because
+    nobody proves it here.
+    """
+    title, size = name.split()
+    n, k = size.strip("[]").split(",")[:2]
+    if title == "C2":  # the product of a cyclic code with itself
+        return code(f"""
+            code C2 ⊨ ⟦{n}, {k}⟧, weight ≤ 6, CSS ≔
+              ⟨X: [h ⊗ 1[31] | 1[31] ⊗ hᵀ], Z: [1[31] ⊗ h | hᵀ ⊗ 1[31]]⟩
+              where x ∈ ℤ₃₁, h = 1 + x² + x⁵""")
+    return code(f"""
+            code {title} ⊨ ⟦{n}, {k}⟧, CSS ≔
+              ⟨X: [aᵀ | bᵀ], Z: [b | a]⟩
+              where {CODES[name].strip()}""")
+
+
+@lru_cache(maxsize=2)
+def checks_of(name):
+    return direct_round(code_of(name))
+
+
+def checks(code) -> Trial:
+    """All checks of a code, measured once."""
+    return checks_of(code).trial(unproved=True)
+
+
+def depolarized(p):
+    return noise_of(PAPER)(p=p)
 
 
 def layers(h):
@@ -83,18 +87,25 @@ def layers(h):
     return [found[key] for key in sorted(found)]
 
 
+def rows(operators, n):
+    """The matrix of operators with one letter, which are integers with one bit per qubit."""
+    return np.array([[r >> q & 1 for q in range(n)] for r in operators if r], np.float32)
+
+
 class PauliBpOsd:
     """BP with four values per qubit, then OSD of the given order.
 
-    Order None: no OSD, and the last observable reports a failure.
+    Order None: no OSD, and there is no answer if BP does not end with the right syndrome. Such a shot counts as a failure.
 
-    `decode_batch` gets the X checks and then the Z checks of every shot, and predicts the logical
-    X, then the logical Z.
+    `answers` gets the X checks and then the Z checks of every shot, and predicts the logical X, then the logical Z.
     """
 
+    can_fail = True
+
     def __init__(self, code, p, order):
-        self.hx, self.hz = (np.asarray(h, np.float32) for h in (code.hx, code.hz))
-        self.lx, self.lz = (np.asarray(l, np.float32) for l in code.logicals)
+        n, checks = code.sheet.n, code.sheet.checks
+        self.hx, self.lx = (rows([w.x for w in some], n) for some in (checks, code.sheet.X))
+        self.hz, self.lz = (rows([w.z for w in some], n) for some in (checks, code.sheet.Z))
         self.p, self.order = p, order
         # (0 for X checks, 1 for Z checks; the numbers of the checks among all; their qubits, one
         # column per check)
@@ -111,6 +122,18 @@ class PauliBpOsd:
         ]
 
     def decode_batch(self, shots):
+        """All checks are measured again after the errors have been found. These detectors see nothing."""
+        return self.answers(shots[:, : len(self.hx) + len(self.hz)])[0]
+
+    def attempt(self, packed):
+        """The predictions, and which shots have no answer. All bits are packed into bytes."""
+        checks = len(self.hx) + len(self.hz)
+        predicted, silent = self.answers(
+            np.unpackbits(packed, axis=1, bitorder="little", count=checks)
+        )
+        return np.packbits(predicted, axis=1, bitorder="little"), silent
+
+    def answers(self, shots):
         predicted = np.empty((len(shots), len(self.lx) + len(self.lz) + 1), bool)
         for start in range(0, len(shots), 500):
             syndromes = shots[start : start + 500].astype(np.uint8)
@@ -120,7 +143,7 @@ class PauliBpOsd:
                     x[i], z[i] = self.post_process(syndromes[i], x[i], z[i], sure[i])
                 solved[:] = True
             predicted[start : start + 500] = np.c_[odd(z, self.lx), odd(x, self.lz), ~solved]
-        return predicted
+        return predicted[:, :-1], predicted[:, -1]
 
     def propagate(self, syndromes):
         """The X and Z parts of the errors, ln(1/P(I)) of every qubit, and whether the syndrome is
@@ -238,32 +261,46 @@ def smallest_of_others(a):
     return np.where(a == first, second, first)
 
 
-def depolarized(code, p):
-    """The last observable is never flipped. The decoder uses it to say that it has no answer."""
-    circuit = CODES[code]().code_capacity(f"DEPOLARIZE1({p})", basis="XZ")
-    circuit.append("OBSERVABLE_INCLUDE", [], circuit.num_observables)
-    return circuit
-
-
 def decoder(code, p, osd=None):
     """Without `osd`: belief propagation alone."""
-    return PauliBpOsd(CODES[code](), p, osd)
+    return PauliBpOsd(code_of(code), p, osd)
 
 
 study = Study(
-    paper="1904.02703",
+    paper=PAPER,
     title="Degenerate quantum LDPC codes with good finite length performance",
     authors="P. Panteleev, G. Kalachev",
     journal="Quantum 5, 585 (2021)",
     others=1,
-    notes="Chosen after a look at the numbers: the messages of belief propagation are limited to 50. "
-    "The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code "
-    "with 1024 qubits at p = 0.1. The order in which the checks are updated is open, too: other "
-    "orders than ours change the rates of BP alone by up to 50 %.",
+    choices=[
+        Choice(
+            'We read "min-sum" so that the smaller one of two weights also stands for "one of two errors".',
+            "The exact sum fails about 5 % less often.",
+        ),
+        Choice(
+            'The schedule is "layered (serial)": the checks are updated in the order of the matrix, first those of X and then '
+            "those of Z.",
+            "Other orders change the rates of BP alone by up to 50 %.",
+        ),
+        Choice(
+            "The messages of belief propagation are limited to 50. The paper mentions no limit.",
+            "Without one, they grow in every iteration if belief propagation does not converge, and after 32 iterations they "
+            "say little about the qubits. Then BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1, "
+            "depending on the order of the checks. With limits from 5 to 200 the rate is the same. The limit came when the "
+            "first comparison, without one, had failed, and then all points were measured again.",
+            looked=True,
+            about=["rates with OSD"],
+        ),
+    ],
     items=[
-        Item("BP alone", build=depolarized, decoder=decoder),
-        Item("BP-OSD-0", build=depolarized, decoder=decoder),
-        Item("[[882,48,16]], order of the OSD", build=depolarized, decoder=decoder),
-        Item("Codes with 180, 900 and 1922 qubits, BP-OSD-10", build=depolarized, decoder=decoder),
+        Item("BP alone", build=checks, noise=depolarized, decoder=decoder),
+        Item("BP-OSD-0", build=checks, noise=depolarized, decoder=decoder),
+        Item("[[882,48,16]], order of the OSD", build=checks, noise=depolarized, decoder=decoder),
+        Item(
+            "Codes with 180, 900 and 1922 qubits, BP-OSD-10",
+            build=checks,
+            noise=depolarized,
+            decoder=decoder,
+        ),
     ],
 )
