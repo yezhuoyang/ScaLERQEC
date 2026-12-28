@@ -156,6 +156,10 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
 | `blossom()` | minimum-weight matching, all of it in [one program](#matching-as-one-program) | the same as `matching()` | 1,984 |
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
+| `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
+| `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |
+| `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 288 |
+| `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 323 |
 
 ## What a promise means
 
@@ -173,6 +177,9 @@ L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
 | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | `corrects T \| φ`, and `corrects(t)` if `φ` is `\|T\| ≤ t` | If just the errors `T` have happened, and `φ` is true for them, the program returns what they flip. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }` | `explains` | What the program returns is what some set `C` with this syndrome flips. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }` | `lightest`, and `within k` with `≤ weight(T) + k` | No other set with this syndrome weighs less, or it is lighter by at most `k`. `within k dB` is the same in dB. |
+| `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | `answers T \| φ` | If just the errors `T` have happened, and `φ` is true for them, the program returns something. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }` | `lowest` | Every other set with this syndrome has an edge that weighs at least as much as the heaviest one of `C`. |
+| `{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }` | `likeliest(k)` | No other answer is more likely for this syndrome, by more than `k/2³⁰`. |
 | `total` | | For every syndrome the program ends, and it never leaves its memory. |
 | `steps ≤ n` | | It ends after at most `n` instructions. |
 
@@ -354,6 +361,32 @@ and a proposal can be refused. Here the whole search is in the program.
 Jack Edmonds found the algorithm in 1965 (*Paths, trees, and flowers*). PyMatching has a fast form of it, the
 [sparse blossom](https://arxiv.org/abs/2303.15933) of Higgott and Gidney. The form here keeps no trees and no nested blossoms.
 
+## Four decoders with a proof on the whole program
+
+`elimination()`, `one_turn()`, `lightest()` and `likeliest()` have their invariants in the text, and `.derived` shows the derivation line by line:
+
+```python
+ours = decoders.lightest()
+print(ours)               # the program with its invariants
+print(ours.derived)       # { before } command { after } by H-rule, for each line
+```
+
+- **`lightest()`** takes edges with any number of detectors, so the promise about half of the distance holds for color codes and for errors
+  that both kinds of checks see, too.
+- **`likeliest()`** is the measure for all others. No decoder at all fails less often than it by more than `g.edges/2³⁰` for each syndrome.
+- **`elimination()`** uses the weights as the order. BP+OSD takes the order from belief propagation, and this order depends on the syndrome.
+- **`one_turn()`** does so, too, with one turn: an edge comes earlier if more of its checks have fired. If just the error `e` has happened, an
+  edge that does not come later than `e` has all the checks of `e` and no others. So if no two errors flip the same detectors, it is `e`. This is
+  the whole reason, for the five-qubit code as for a bicycle code. `bp_osd()` has more turns. For ⟦72, 12, 6⟧ with bit flips of 2 % and
+  perfect checks, `one_turn()` failed in 3,294 of 200,000 shots and `bp_osd()` in 1,834 of the same shots.
+
+The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
+`Likeliest.lean`, `Elimination.lean` and `OneTurn.lean`.
+
+*Which decoders have no such promise.* For matching in two passes, belief-matching, BP+OSD and relay BP we know of no condition on `T` that gives
+`c = L(T)` for every graph, because the weights of the last step depend on the syndrome. For one code and one noise model this can be a theorem
+of its own.
+
 ## A program that checks each answer
 
 `matching()` has two steps for each shot:
@@ -489,7 +522,9 @@ An error in the text has a message with its line and column.
 | `total` | The machine code ends, with the answer of the program or without one. | all, for every program |
 | `steps ≤ n` | It ends after at most `K · T + a` instructions, where `T` is a number in its memory. | all. `T` is chosen so that this is at most `n`, and a program that would need more has no answer. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, … }` | There is a set `C` behind each answer. | all, if the text has [invariants](#invariants) for it. Otherwise it is checked in every shot. |
-| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | The answer is `L(T)` for all these sets. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `union_find()`. Otherwise nothing is proved: it is checked once for each graph. |
+| `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | The answer is `L(T)` for all these sets. | all, if the text has [invariants](#invariants) that speak of `T`, as `Majority` and `Lookup` do, and for `union_find()`, `lightest()` and `one_turn()`. Otherwise nothing is proved: it is checked once for each graph. |
+| `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | There is an answer for all these sets. | all, for `elimination()`, `one_turn()`, `lightest()` and `likeliest()`. Otherwise it is checked once for each graph. |
+| `lowest`, `likeliest(k)` | see [What a promise means](#what-a-promise-means) | all, for `elimination()` and `likeliest()`. Another program with such a promise is `NOT PROVED`. |
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
 than `L(T)`, the error `PromiseBroken` names `T`. `decoder(model).proof` lets the kernel of Lean do the same, about 40,000 instructions in a second. This is no proof about the program, and it says so.
@@ -498,8 +533,8 @@ The condition `φ` has parts with `∧` between them, for example:
 
 | Part | What it is about |
 | --- | --- |
-| `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2` | the errors |
-| `g.edges = g.detectors + 1`, `g.edges < 1000` | the size of the graph |
+| `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2`, `weight(T) < 1000` | the errors |
+| `g.edges = g.detectors + 1`, `g.edges < 1000`, `g.detectors·g.edges < 2³⁰` | the size of the graph |
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
 | `∀ d < g.detectors, g.near[d] = {d, d + 1}`, `g.ends[e] ≠ ∅` | lists of the graph, as sets |
 

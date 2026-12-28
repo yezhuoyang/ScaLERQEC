@@ -138,11 +138,11 @@ def _needed(p: Block, wanted: frozenset[Name]) -> frozenset[Name]:
 
 
 def _about(facts: Iterable[Fact], wanted: frozenset[Name]) -> tuple[Fact, ...]:
-    """The facts that say something about these names, also through other ones of the facts."""
+    """The facts that say something about these names, also through other ones of the facts, or about the graph alone."""
     facts = list(facts)
     while more := [f for f in facts if reads(f) & wanted and not reads(f) <= wanted]:
         wanted = wanted.union(*map(reads, more))
-    return tuple(f for f in facts if reads(f) & wanted)
+    return tuple(f for f in facts if reads(f) & wanted or not reads(f))
 
 
 def _rest(f: Fact) -> bool:
@@ -167,13 +167,20 @@ def _counted(loop: n.Loop | n.Each, before: Block, always: bool = False) -> tupl
     return (Fact("not", (Fact("given", (n.Op("ltu", c.right, d),)),)),)
 
 
-def derive(p: Block, wanted: frozenset[Name], facts: tuple[Fact, ...] = ()) -> Proof:
+def derive(
+    p: Block,
+    wanted: frozenset[Name],
+    facts: tuple[Fact, ...] = (),
+    always: tuple[Fact, ...] = (),
+) -> Proof:
     """The derivation of a program with names.
 
     Args:
         p: The program.
         wanted: The names that what is claimed after the program reads.
         facts: What is known before it.
+        always: What is true before every statement, because the program does not write these names.
+            It stands in the invariants of the loops that need it.
 
     Raises:
         LanguageError: if a loop needs an invariant and has none.
@@ -195,20 +202,23 @@ def derive(p: Block, wanted: frozenset[Name], facts: tuple[Fact, ...] = ()) -> P
                     s.where,
                 )
             every = own + facts
+            names = frozenset().union(*map(reads, every))
+            more = tuple(f for f in always if reads(f) & _needed(s.body, names))
             turn = (Fact("given", (s.condition,)),) if isinstance(s, n.Loop) else ()
-            body = derive(s.body, frozenset().union(*map(reads, every)), every + turn)
-            out.append(Turns(s, own, facts, body))
+            body = derive(s.body, names.union(*map(reads, more)), every + more + turn, always)
+            out.append(Turns(s, own, facts + more, body))
             end = tuple(Fact("not", (f,)) for f in turn)
             facts = tuple(f for f in every if not _rest(f)) + end
             continue
         if isinstance(s, n.If) and changed & wanted and _loops((s,)):
             given = Fact("given", (s.condition,))
-            then = derive(s.then, wanted, (*facts, given))
-            other = derive(s.other, wanted, (*facts, Fact("not", (given,))))
+            then = derive(s.then, wanted, (*facts, given), always)
+            other = derive(s.other, wanted, (*facts, Fact("not", (given,))), always)
             out.append(Branch(s.condition, then, other, s.where))
         else:
-            matters = reads(s.condition) if isinstance(s, n.Check) and not s.known else changed
-            kind = Step if matters & wanted else Keep
+            check = s.condition if isinstance(s, n.Check) and not s.known else None
+            matters = changed if check is None else reads(check)
+            kind = Step if matters & wanted or (check is not None and not matters) else Keep
             if out and type(out[-1]) is kind:
                 out[-1] = kind(out[-1].of + (s,))
             else:

@@ -121,6 +121,14 @@ scalerqec.decoder\_lean
    :show-inheritance:
    :undoc-members:
 
+scalerqec.decoder\_library
+--------------------------
+
+.. automodule:: scalerqec.decoder_library
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_lines
 ------------------------
 

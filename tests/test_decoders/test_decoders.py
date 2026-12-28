@@ -104,7 +104,7 @@ def test_the_texts_give_the_proved_code(name):
 @pytest.mark.parametrize("ours", decoders.ours(), ids=lambda d: d.name)
 def test_all_have_the_same_attributes(ours):
     head = str(ours.spec).split("⊨")[0].strip()
-    graph = "Graph" if ours.name in ("Search", "BpOsd") else "Graph₂"
+    graph = "Graph₂" if ours.name in ("Matching", "TwoPass", "UnionFind", "Blossom") else "Graph"
     assert head.startswith(f"decoder {ours.name} (g : {graph}, s : Syndrome")
     assert head in ours.program and "≔" in ours.program
     assert (

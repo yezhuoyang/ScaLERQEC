@@ -26,6 +26,7 @@ from . import decoder_tree as tree
 from .certified import CompiledBpOsd, CompiledDecoder, digest
 from .corrects import Corrects, is_list
 from .decoder_language import WrittenDecoder, WrittenProgram, most_fired
+from .decoder_library import LIBRARY
 from .decoder_tree import Value, parts
 from .language.shown import Text
 from .promised import count, packed, try_few
@@ -89,6 +90,9 @@ def _whole(text: str, claims: Claims) -> str:
     more += "import DecoderProof.Corrected\n" if "corrects_errors" in claims else ""
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
     more += "import DecoderProof.LaidQuick\n" if "Named.tables_of" in text else ""
+    more += "".join(
+        f"import DecoderProof.{x.lean}\n" for x in LIBRARY if f" Named.{x.lean}.text" in text
+    )
     return "\n".join([f"{more}{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
 
 
@@ -106,6 +110,7 @@ def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
     corrected, right = _corrected(written)
     derived, certain = _derived(written)
     matched, best = _matched(written)
+    shipped, others = _by_hand(written)
     named = f"def text : Named.Cmd :=\n{names.lean(written.named)}"
     if written.derivation is not None:
         named = f"def text : Named.Proof :=\n{decoder_proof.lean(written.derivation)}"
@@ -158,7 +163,7 @@ theorem promises (tables : List Nat) (detectors : Nat) (h : (with_tables tables 
 
 /-- This is its machine code. The compiler is proved. -/
 theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.code.tolist()))}] := by decide +kernel
-{explained}{corrected}{derived}{matched}"""
+{explained}{corrected}{derived}{shipped}{matched}"""
     return text, {
         "text_named": f"the text of {written.name} means the program that is proved here",
         "source_named": f"the names in {written.name} have registers and addresses, and the program does the same with them",
@@ -168,8 +173,60 @@ theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.
         **more,
         **right,
         **certain,
+        **others,
         **best,
     }
+
+
+def _by_hand(written: WrittenDecoder) -> tuple[str, Claims]:
+    """The promises of a program whose derivation is in the library, for every graph."""
+    proved = {p: x for p in written.promises if (x := written.theorem(p)) is not None}
+    if written.by_hand is None or not proved:
+        return "", {}
+    program = f"Named.{written.by_hand.lean}.text"
+    tables = "(with_tables (Named.tables plan B turns) B.detectors)"
+    text = f"""
+/-- This is the program of `DecoderProof/{written.by_hand.lean}.lean`: `source` is what becomes of it. There its derivation is, with the rules of Hoare logic. -/
+theorem same_source : Named.Compiles plan {program}.cmd 0 source := by constructor <;> decide +kernel
+
+/-- How many turns the limits of its loops allow together. -/
+def most : Named.Size := ({program}.cmd.turning).getD (.num 0)
+
+theorem same_turns : {program}.cmd.turning = some most := by decide +kernel
+"""
+    claims = {}
+    for p, x in proved.items():
+        name, said = f"proved_{p.name}", f"{written.name} ⊨ {p}, for every graph"
+        head = f"theorem {name} {{B : Named.Board}} [B.Good] {{turns : Nat}}"
+        if not p.errors:
+            text += f"""
+/-- {said}. -/
+{head} (h : {tables}.sized = true) :
+    {tables}.promising.{x.says} :=
+  {x.name} same_source {x.premises} (source_sound _ _) h
+"""
+        else:
+            errors, fits = _condition(Corrects(p, written.graph_name))
+            place = written.promises.index(p)
+            part = ".2" if errors == "True" else ".1" if fits == "True" else ""
+            text += f"""
+/-- What the condition of this promise says about the errors, and what about the graph. -/
+def Errors_{p.name} ({"B" if "B." in errors else "_"} : Named.Board) ({"T" if " T" in errors else "_"} : Choice) : Prop := {errors}
+def Fits_{p.name} ({"B" if "B." in fits else "_"} : Named.Board) : Prop := {fits}
+instance {{B : Named.Board}} : Decidable (Fits_{p.name} B) := by unfold Fits_{p.name}; infer_instance
+
+/-- This is the condition in the text, node by node: see `Value.holds` in `Meant.lean`. -/
+theorem condition_{p.name} {{B : Named.Board}} {{T : Choice}} : written.corrected {place} B T ↔ Errors_{p.name} B T ∧ Fits_{p.name} B := by
+  conditions written Errors_{p.name} Fits_{p.name}
+
+/-- {said}, if its loops may take as many turns as they need. -/
+{head} (enough : most.val B ≤ turns) (h : {tables}.sized = true) :
+    {tables}.promising.{x.says} B.graph (written.corrected {place} B) := by
+  intro T few
+  exact {x.name} same_source {x.premises} same_turns enough (source_sound _ _) h T (condition_{p.name}.1 few){part}
+"""
+        claims[name] = said
+    return text, claims
 
 
 def _explained(written: WrittenDecoder) -> tuple[str, Claims]:
@@ -287,11 +344,9 @@ def _condition(which: Corrects) -> tuple[str, str]:
             return f"{number(e.of, names)} ^ {e.to}"
         if isinstance(e, tree.Binary):
             a, b = number(e.left, names), number(e.right, names)
-            return (
-                f"(if {a} = {b} then 1 else 0)"
-                if e.sign == "="
-                else f"({a} {'+' if e.sign == '+' else '*'} {b})"
-            )
+            if e.sign == "=":
+                return f"(if {a} = {b} then 1 else 0)"
+            return f"({a} {'*' if e.sign == '·' else e.sign} {b})"
         if isinstance(e, tree.Weight):
             return "B.graph.weight T"
         if isinstance(e, tree.Length):
@@ -411,11 +466,9 @@ theorem program_tables : (program : Tabled) = with_tables (Named.tables plan boa
   have same : Named.tables plan board {turns} = (program : Tabled).tables := {same}
   rw [same]; rfl
 """
-    if (
-        program.written.derivation is not None
-        or program.written.right is not None
-        or program.written.matched
-    ):
+    shipped = [p for p in program.written.promises if program.written.theorem(p) is not None]
+    proved = program.written.derivation is not None or program.written.right is not None
+    if proved or shipped or program.written.matched:
         text += """
 instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
 """
@@ -472,6 +525,29 @@ theorem program_corrects_half : (program : Tabled).promising.Right board.graph f
   have sized := program_sized
   rw [program_tables] at sized ⊢
   exact corrects_half program_pairs program_enough sized
+"""
+    for p in shipped:
+        x = program.written.theorem(p)
+        assert x is not None
+        name, said = (
+            f"program_{p.name}",
+            f"{program.written.name} ⊨ {p}, for the {len(g.edges)} edges of this circuit",
+        )
+        if not p.errors:
+            says, proof = x.says.replace("B.", "board."), f"proved_{p.name} sized"
+            says = says.replace("B.graph.length", "board.graph.length")
+        elif not program.written.enough(g) or Corrects(p, program.written.graph_name).false(g):
+            continue
+        else:
+            says = f"{x.says} board.graph (Errors_{p.name} board)"
+            proof = f"fun T few => proved_{p.name} (by decide +kernel) sized T (condition_{p.name}.2 ⟨few, by decide +kernel⟩)"
+        claims[name] = said
+        text += f"""
+/-- {said}. -/
+theorem {name} : (program : Tabled).promising.{says} := by
+  have sized := program_sized
+  rw [program_tables] at sized ⊢
+  exact {proof}
 """
     certain = program.written.certain
     if program.written.right is None or certain is None:
