@@ -1,6 +1,8 @@
 import BicycleSix.Upper
+import BicycleSix.Lower
 /-!
 # Six rounds of the bicycle code [[72,12,6]], with flipped results
 
-The numbers for an upper end of the logical error rate.  `BicycleSix/Graph.lean`, `Tree1.lean` to `Tree3.lean` and `Rounds.lean` are written by `verified/prob/bicycle_six.py`.
+The numbers for both ends of the logical error rate.  `BicycleSix/Graph.lean`, `Tree1.lean` to `Tree3.lean`, `Rounds.lean` and `Groups.lean` are written by
+`verified/prob/bicycle_six.py`.
 -/

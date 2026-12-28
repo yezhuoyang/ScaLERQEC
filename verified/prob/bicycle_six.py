@@ -1,6 +1,7 @@
-"""Writes the certificate in BicycleSix/: all unseen sets of six rounds of the bicycle code [[72,12,6]], also with flipped results.
+"""Writes the certificates in BicycleSix/ for six rounds of the bicycle code [[72,12,6]], also with flipped results: all unseen sets for
+the upper end, and for the lower end the groups of three errors with the same checks and different logical operators.
 
-    python verified/prob/bicycle_six.py        then `lake build BicycleSix` in verified/prob: about five minutes, 2.3 GB
+    python verified/prob/bicycle_six.py        then `lake build BicycleSix` in verified/prob: about six minutes, 2.3 GB
 
 The kernel of Lean searches the graph of ONE round, 72 errors and 36 checks, as a tree. `sum_rounds` (LogicalQ/RoundSets.lean) goes from
 one round to six. Python says only where the tree stops, and which numbers come out: this is a proposal, and the kernel counts again.
@@ -11,13 +12,15 @@ better upper end.
 """
 
 import sys
-from functools import lru_cache
-from itertools import pairwise
+from functools import lru_cache, reduce
+from itertools import combinations, pairwise
 from math import comb
+from operator import or_
 from pathlib import Path
 
 import bicycle72
 
+from scalerqec import decoders
 from scalerqec.claims.theorems import theorem
 
 FOLDER = Path(__file__).with_name("BicycleSix")
@@ -46,9 +49,49 @@ CLASSES = [
 ]
 """How many errors, and whether a logical operator has to change."""
 FILES = 3
+PART = 108
+"""So many groups of the lower end in one theorem."""
 
 Node = tuple[int, int, int, int, int]
 """Errors so far, what is flipped, lit checks, the numbers for `pick`, and the errors that are gone."""
+
+
+BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 5040·p³ + 207900·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
+"""Both ends. Their numbers are theorems (`lower_right`, `upper_right`); the derivation of the theorem in `text` is not written yet."""
+
+
+def text(ends: str = BOTH) -> str:
+    """The theorem with six rounds. ``E`` stands for the event: one of the 12 logical qubits has another sign than the decoder says."""
+    known = ", ".join(f"Z̄[{j}](q) = 1" for j in range(LOGICAL))
+    event = " ∨ ".join(f"Z̄[{j}](q) ≠ (−1)^c[{j}]" for j in range(LOGICAL))
+    ends = ends.replace("ℙ[ E ]", f"ℙ[ {event} ]")
+    each, last = f"i ∈ {{0..{CHECKS - 1}}}", ROUNDS - 1
+    keeps = f"Z̄[j](q) ↦ Z̄[j](q) | j ∈ {{0..{LOGICAL - 1}}}"
+    return f"""\
+{bicycle72.CODE}
+def Wait (q : Bicycle) : (q : Bicycle, a : 𝔹^{CHECKS}) ⊨ {keeps}, 1 ↦ (−1)^a[i] | {each} ≔
+  for {each} {{ a[i] ← M(S[{CHECKS} + i](q)) }} ;
+  return q, a
+
+-- What has changed since the round before, and the checks once more
+def Checks (q : Bicycle[?]) (a : 𝔹^({ROUNDS} × {CHECKS})) : (q : Bicycle[?], d : 𝔹^({ROUNDS + 1} × {CHECKS})) ⊨ {keeps} ≔
+  for {each} {{ b[i] ← M(S[{CHECKS} + i](q)) }} ;
+  for {each} {{ d[0, i] ← a[0, i] }} ;
+  for t ∈ {{1..{last}}}, {each} {{ d[t, i] ← a[t − 1, i] ⊕ a[t, i] }} ;
+  for {each} {{ d[{ROUNDS}, i] ← a[{last}, i] ⊕ b[i] }} ;
+  return q, d
+
+noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
+  at round ↦ {{X : p}} ; joint ↦ wrong(p)
+
+{decoders.fewest(MOST // 2, 8)}
+
+theorem BicycleSix (p : ℝ)
+  ⊨ 0 ≤ p ≤ 1/4, {{ q : Bicycle, {known} }} ↦ {{ {ends} }}
+  ≔ for t ∈ {{0..{last}}} {{ (q, a[t] ← Wait(q)) ∥ Flip(p) }} ;
+    (q, d ← Checks(q, a)) ∥ nothing ;
+    c ← Fewest(d)
+"""
 
 
 def half(size: int) -> int:
@@ -193,6 +236,38 @@ def all_rounds(a: list[int], e: list[int]) -> list[int]:
                 for size in range(LEAST * steps, MOST + 1):
                     result[size] += (ROUNDS - steps) * x * z[size - LEAST * steps]
     return result
+
+
+def groups(flips: list[int]) -> tuple[list[list[int]], list[int], list[tuple[int, ...]]]:
+    """The sets of three errors with the same checks and different logical operators, the kind of each group, and the numbers of the kinds.
+
+    A set of another group can only come in with errors far away if its places near a group are all in one set of the group. A kind says
+    how many sets a group has, and how many such sets of other groups have one, two and three errors outside of its places.
+    """
+    by_checks: dict[int, dict[int, list[int]]] = {}
+    for a, b, c in combinations(range(len(flips)), 3):
+        flip = flips[a] ^ flips[b] ^ flips[c]
+        by_checks.setdefault(flip >> LOGICAL, {}).setdefault(flip, []).append(
+            1 << a | 1 << b | 1 << c
+        )
+    found = [
+        sorted(sets[0] for sets in by.values())
+        for _, by in sorted(by_checks.items())
+        if len(by) > 1
+    ]
+    every = [h for group in found for h in group]
+    numbers = []
+    for group in found:
+        places = reduce(or_, group)
+        far = [0, 0, 0, 0]
+        for h in every:
+            inside = h & places
+            far[(h & ~places).bit_count()] += h not in group and any(
+                inside & k == inside for k in group
+            )
+        numbers.append((len(group), *far[1:]))
+    kinds = sorted(set(numbers))
+    return found, [kinds.index(x) for x in numbers], kinds
 
 
 def head(imports: str) -> str:
@@ -393,6 +468,46 @@ theorem six_rounds {{g : ℕ → ℝ}} (pos : ∀ N, 0 ≤ g N) (down : Antitone
       ∑ N ∈ range {MOST + 1}, allRounds {QUBITS} {ROUNDS} {LEAST} a e N * g N :=
   (sum_errors pos).trans (sum_all (r := {DEGREE}) (C := classes) (A := found) (δ := {SHORTEST}) pos down (sparse_right graph).1 (three_or_none relations) counts
     (by decide +kernel) (by decide))
+{END}"""
+    sets, kind, kinds = groups(flips)
+    parts = range((len(sets) + PART - 1) // PART)
+    lists = "".join(
+        f"""def g{i} : List (List ℕ) := [{", ".join("[" + ", ".join(map(hex, x)) + "]" for x in sets[i * PART : (i + 1) * PART])}]
+def k{i} : List ℕ := {numbers_(kind[i * PART : (i + 1) * PART])}
+"""
+        for i in parts
+    )
+    scans = "".join(
+        f"theorem scan{i} : scans kind flat g{i} k{i} = true := by decide +kernel\n" for i in parts
+    )
+    together = f"scan{parts[-1]}"
+    for i in reversed(parts[:-1]):
+        together = f"(scans_append (by decide +kernel) scan{i} {together})"
+    which = "".join(f"  | {i} => ({', '.join(map(str, x))})\n" for i, x in enumerate(kinds[:-1]))
+    files["Groups"] = f"""import BicycleSix.Graph
+import LogicalQ.FarGroups
+/-!
+# The groups for the lower end: [[72,12,6]]
+
+Written by `verified/prob/bicycle_six.py`.  Each number is a set of three errors of one round: bit `q` says that error `q` is in it.  The sets of a group have the same checks and
+different logical operators (`round`), so whatever a decoder answers, all of them but one end in the event.  `look` counts, for each group, the sets of other groups that can come
+in with errors far away.
+-/
+{head("").lstrip()}open Far
+{lists}/-- The groups of one round. -/
+def groups : List (List ℕ) := {" ++ (".join(f"g{i}" for i in parts)}{")" * (len(parts) - 1)}
+/-- The kind of each group. -/
+def kinds : List ℕ := {" ++ (".join(f"k{i}" for i in parts)}{")" * (len(parts) - 1)}
+/-- How many sets a group of this kind has, and how many sets of other groups have one, two and three errors outside of its places. -/
+def kind : ℕ → ℕ × ℕ × ℕ × ℕ
+{which}  | _ => ({", ".join(map(str, kinds[-1]))})
+/-- All sets. -/
+def flat : List ℕ := [{", ".join(hex(h) for x in sets for h in x)}]
+theorem flat_right : groups.flatten = flat := by decide +kernel
+theorem round : Round {QUBITS} {CHECKS} {LOGICAL} col groups := .of (by decide +kernel) (by decide +kernel) (by decide +kernel)
+{scans}theorem lengths : groups.length = kinds.length := by decide +kernel
+theorem look : scans kind groups.flatten groups kinds = true := by rw [flat_right]; exact {together}
+theorem how_many : flat.length = {sum(map(len, sets))} ∧ {" ∧ ".join(f"kinds.count {i} = {kind.count(i)}" for i in range(len(kinds)))} ∧ ∀ k ∈ kinds, k < {len(kinds)} := by decide +kernel
 {END}"""
     return files
 
