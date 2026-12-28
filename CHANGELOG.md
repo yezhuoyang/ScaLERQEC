@@ -56,6 +56,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   `diagnose`, `compare`, `sweep`, `threshold` and `Test`, as text, in the files (`event`) and on the pages. For a program of LogicalQ it names the lines of the specification.
 - The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first. Explanations are behind a question mark, and all other numbers are in "Details". The files keep their format,
   with the new keys `warnings` and `doubts`. [docs/diagnosis_reference.md](docs/diagnosis_reference.md)
+- What comes from samples is called "measured" everywhere, and only a proof gives a bound. If no failure was seen, a result says what its rate is probably below, and `compare` says that the measurements do not tell
+  two designs apart. Three names changed, and the older ones still work: `AccuracyControlledProfile` (`CertifiedProfile`), `accuracy_reached` (`accuracy_certified`) in the metadata of a polynomial,
+  and `never fail below` (`proven`) in the details of `rare.min_weight`.
 - A shot for which a decoder has no answer is counted as a logical error in every method, and every result and page says how many there were.
 - `SD6NoiseModel`, `SI1000NoiseModel` and the other noise models are written as texts now, with the same noise at the same places. If p is outside the range of their proof, they run as before, and the results say
   `SPECIFICATION NOT PROVED`.

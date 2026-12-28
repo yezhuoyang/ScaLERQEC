@@ -142,10 +142,12 @@ def min_weight(
     `Estimate.details` contains
 
       onset               the smallest number of faults for which a failure was found
-      proven              fewer faults than this never fail, if the decoder returns a lightest correction
+      never fail below    fewer faults than this never fail, if the decoder returns a lightest correction: found by a
+                          search over all sets of faults, and not proved in Lean
       failing sets        how many sets of `onset` faults fail (faults that flip the same detectors count as one)
       failing sets error  relative standard error of this number, 0 if they were counted one by one
       leading term        A, where A * scale**onset is the logical error rate for weak noise and the same decoder
+      proven              the older name of "never fail below"
 
     This needs minimum-weight matching. For other decoders all sets of faults are tried, smallest
     first, and ordinary shots do the rest; a ValueError is raised if there are too many sets before
@@ -335,7 +337,7 @@ def min_weight(
     begins = np.flatnonzero(np.nan_to_num(f) > 0)
     details: dict = {
         "onset": None,
-        "proven": int(np.argmax(exact > 0)) if exact.any() else len(exact),
+        "never fail below": int(np.argmax(exact > 0)) if exact.any() else len(exact),
     }
     if len(begins):
         i = int(begins[0])
@@ -353,6 +355,7 @@ def min_weight(
             "failing sets error": float(error),
             "leading term": float(f[i] * total_rate**i / factorial(i)),
         }
+    details["proven"] = details["never fail below"]  # the name before version 1.5
     result = run.finish(
         Spectrum(
             total_rate,

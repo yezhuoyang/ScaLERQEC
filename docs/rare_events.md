@@ -209,10 +209,11 @@ print(result.details)
 
 ```text
 min_weight: LER = 1.321e-04, 95 % interval [1.319e-04, 1.322e-04], 924763 decodes, 10.0 s
-{'onset': 3, 'proven': 3, 'failing sets': 27136, 'failing sets error': 0.0, 'leading term': 0.00013636793887641103}
+{'onset': 3, 'never fail below': 3, 'failing sets': 27136, 'failing sets error': 0.0, 'leading term': 0.00013636793887641103, 'proven': 3}
 ```
 
-* `onset`: the smallest number of faults for which a failure was found. `proven`: fewer than this never fail, if the decoder returns a lightest correction.
+* `onset`: the smallest number of faults for which a failure was found.
+* `never fail below`: fewer faults than this never fail, if the decoder returns a lightest correction. This is found by a search over all sets of faults, and not proved in Lean. (`proven` is the older name.)
 * `failing sets`: how many sets of `onset` faults fail (faults that flip the same detectors count as one), and `failing sets
   error`: the relative standard error of this number, 0 if they were counted one by one.
 * `leading term`: A, where A·s^onset is the LER in the limit of weak noise, with the same decoder.

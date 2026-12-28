@@ -250,7 +250,7 @@ def test_onset_and_number_of_failing_sets(circuit):
         len(failing_sets(experiment, onset)),
         0,
     )
-    assert details["proven"] == onset
+    assert details["never fail below"] == details["proven"] == onset  # and the older name
     assert details["leading term"] == pytest.approx(
         exact.f(onset)[onset] * experiment.total_rate**onset / factorial(onset), rel=1e-6
     )
@@ -285,7 +285,7 @@ def test_shots_around_chains_are_unbiased(circuit, first, nothing_enumerated):
         strata = {s.n: s for s in result.strata}
         assert (
             not result.warnings
-            and result.details["onset"] == first == result.details["proven"]
+            and result.details["onset"] == first == result.details["never fail below"]
             and strata[first].source == "chains"
         )
         z.append([(result.at(s).ler - exact.ler(s)) / result.at(s).std_err for s in (1.0, 0.1)])
@@ -968,7 +968,7 @@ def test_a_code_of_distance_5_at_low_noise():
     """
     result = min_weight(Experiment(surface(5, 5, 1e-3)), shots=30_000, scales=(1.0, 0.1))
     assert (
-        result.details["onset"] == result.details["proven"] == 3
+        result.details["onset"] == result.details["never fail below"] == 3
         and result.details["failing sets"] == 27136
     )
     assert result.at(0.1).ler == pytest.approx(1.358e-7, rel=0.02) and result.at(0.1).rel_err < 0.01
@@ -1581,7 +1581,7 @@ def test_what_is_proven_ends_where_failures_begin():
     details = min_weight(
         Experiment(codes.toric_code(4).code_capacity("Z_ERROR(0.01)", basis="X")), shots=20_000
     ).details
-    assert details["onset"] == details["proven"] == 2
+    assert details["onset"] == details["never fail below"] == 2
 
 
 def test_circuits_and_decoders_for_which_nothing_is_proven():
