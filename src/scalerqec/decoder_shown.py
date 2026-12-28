@@ -25,7 +25,7 @@ from . import decoder_names as n
 from . import decoder_tree as t
 from .corrects import Corrects
 from .decoder_names import Fact
-from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, reads, writes
+from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, one_more, reads, writes
 from .language.shown import Text, listed, pieces
 from .language.source import Place
 from .language.view import Tree
@@ -192,6 +192,10 @@ class Outline:
                     self.names[name] = str(text)
                     claim = Claim(name, reads(fact), _rest(fact), whole=text, own=True)
                     self._claims[_same(fact)] = claim
+                    if (its_turns := _left(part)) in claim.reads:  # in the loops of the body
+                        self._claims[_same(one_more(fact, its_turns[1]))] = claim.turn(
+                            "rest", _MORE
+                        )
             c, its = part.loop.condition if isinstance(part.loop, n.Loop) else None, around
             if isinstance(s, t.Count) and isinstance(c, n.Op) and isinstance(c.left, n.Var):
                 its |= {c.left.number}
@@ -237,6 +241,12 @@ class Outline:
                 "first": self._known(c, _side(s.condition)),
                 "end": Claim(f"¬ {_side(s.condition, 9)}"),
             }
+            turns_left = {"start": s.most, "first": _MORE}
+            if when in turns_left:
+                its = _left(turns)
+                found = tuple(
+                    c.turn("rest", turns_left[when]) if its in c.reads else c for c in found
+                )
             return (*found, more[when]) if when in more else found
         name, over = s.over.name, s.over
         if isinstance(over, t.Among):
@@ -410,6 +420,15 @@ class Outline:
         return name
 
 
+_MORE = t.Binary("+", t.Name("rest"), t.Number(1))
+
+
+def _left(turns: Turns) -> Name:
+    """The name of the variable that counts the turns that are left of a ``while``."""
+    left = turns.loop.left if isinstance(turns.loop, n.Loop) else None
+    return "var", -1 if left is None else left
+
+
 def _all(claims: Claims, known: Claims) -> bool:
     """Whether each of these is known as it stands there."""
     return {*map(str, claims)} <= {*map(str, known)}
@@ -567,6 +586,27 @@ def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:
     )
 
 
+def proved(program: t.Program, p: Proof, goal: str, correction: str) -> Derivation:
+    """The derivation of a program of :mod:`scalerqec.decoder_library` as people read it.
+
+    Args:
+        program: The text.
+        p: The program with its invariants.
+        goal: What holds at the end, with ``#`` for the correction and ``{g}`` and ``{s}`` for the graph and the syndrome.
+        correction: The name of the ghost with the edges of the correction, or "".
+    """
+    g, s, x = program.graph, program.syndrome, correction
+    signs = {
+        f"∂{x}": f"(∂{x})[v] = ⊕ e ∈ {g}.near[v], {x}[e]",
+        f"L({x})": f"⊕ e < {g}.edges, {x}[e]·{g}.flips[e]",
+        "c": str(program.answer),
+    }
+    signs = {k: v for k, v in signs.items() if x or k == "c"}
+    start = [(f"{x} = 0", "", None)] * bool(x) + [(f"{s} = old({s})", "", None)]
+    says = goal.replace("#", x).format(g=g, s=s)
+    return _derivation(Outline(program, whole=True), p, start, says, signs)
+
+
 def certainty(
     program: t.Program, p: Proof, which: Corrects, noise: tuple[str, Fact], where: str = ""
 ) -> Derivation:
@@ -604,4 +644,4 @@ def certainty(
     return _derivation(Outline(program, whole=True), p, start, goal, signs, always, tuple(notes))
 
 
-__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation"]
+__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation", "proved"]

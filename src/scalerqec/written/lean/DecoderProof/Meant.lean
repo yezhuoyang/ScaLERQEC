@@ -59,6 +59,8 @@ inductive Value where
   | name (x : String)
   /-- `a[i]` -/
   | item (a : String) (i : Value)
+  /-- `a[r, i]`, the entry `r·m + i` of an array with rows of `m` entries -/
+  | cell (a : String) (r i : Value)
   /-- `g.edges` -/
   | field (g what : String)
   /-- `g.weight[i]` -/
@@ -132,7 +134,7 @@ def comparisons : List String := ["<", "≤", ">", "≥", "=", "≠", "<±", "�
 
 /-- How strongly a sign binds. -/
 def level (sign : String) : Nat :=
-  if sign = "→" then 1 else if sign = "∨" then 2 else if sign = "∧" then 3 else if comparisons.contains sign then 5 else 6
+  if sign = "→" then 1 else if sign = "∨" then 2 else if sign = "∧" then 3 else if comparisons.contains sign then 5 else if sign = "^" then 7 else 6
 
 /-- `a + b + c` has no parentheses. -/
 def chains : List String := ["+", "·", "&", "|", "⊕", "∧", "∨"]
@@ -146,14 +148,16 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
   | .number n => if n < 2 ^ 24 then toString n else "0x" ++ String.ofList (Nat.toDigits 16 n)
   | .name x => x
   | .item a i => s!"{a}[{i.text}]"
+  | .cell a r i => s!"{a}[{r.text}, {i.text}]"
   | .field g what => s!"{g}.{what}"
   | .entry g what i => s!"{g}.{what}[{i.text}]"
   | .power a n => (match a with | .power .. => s!"({a.text})" | _ => a.text 9 false) ++ raised n
   | .no a => braced (4 < l) s!"¬ {a.text 9 false}"
+  | .binary "min" a b => s!"min({a.text}, {b.text})"
   | .binary sign a b =>
     let own := level sign
     let again := match a with | .binary s _ _ => s == sign && chains.contains sign | _ => false
-    let space := if sign = "·" then "" else " "
+    let space := if sign = "·" ∨ sign = "^" then "" else " "
     braced (own < l) (a.text (if again then own else own + 1) false ++ space ++ sign ++ space ++
       b.text (if sign = "→" then own else own + 1) (last || own < l))
   | .old a => s!"old({a.text})"
@@ -211,14 +215,18 @@ where of (ghost : Bool) : String := if ghost then "ghost " else ""
 
 def whole (body : Steps) (answer : Value) : String := block (body.texts ++ [s!"return {answer.text}"])
 
-/-- A promise, where `s` is the name of the syndrome. -/
-def Promise.text (s : String) (p : Promise) : String :=
+/-- A promise, where `g` is the name of the graph and `s` the one of the syndrome. -/
+def Promise.text (g s : String) (p : Promise) : String :=
   (if p.assumed then "assume " else "") ++ match p.name, p.number, p.set with
     | "steps", some n, _ => s!"steps ≤ {n.text}"
     | "corrects", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c = L({t}) }"
+    | "answers", some n, some t => s!"∀ {t}, {n.text}: \{ {s} = ∂{t} } ↦ \{ c ≠ ⊥ }"
     | "explains", _, _ => some' "}"
     | "lightest", _, _ => some' s!"{least} }"
     | "within", some n, _ => some' s!"{least} + {n.text} }"
+    | "fewest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → |C| ≤ |T| }"
+    | "lowest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → ∀ e ∈ C, ∃ i ∈ T, {g}.weight[e] ≤ {g}.weight[i] }"
+    | "likeliest", some n, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∀ o, ℙ[∂T = {s} ∧ L(T) = o] ≤ ℙ[∂T = {s} ∧ L(T) = c] + {n.text}/2³⁰ }"
     | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++
         s!"∀ T, ∂T = {s} → weight(C₁) ≤ weight(T) ∧ weight(C₂ | C₁) ≤ weight(T | C₁) }"
     | name, _, _ => name
@@ -237,7 +245,7 @@ def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.paramet
 /-- The whole text. -/
 def Decoder.text (d : Decoder) : String :=
   let head := s!"decoder {d.name} ({d.graph} : Graph{if d.pairs then "₂" else ""}, {d.detected} : Syndrome)"
-  let spec := specified head (d.promises.map (·.text d.detected))
+  let spec := specified head (d.promises.map (·.text d.graph d.detected))
   "\n\n".intercalate (d.parts.map (·.text) ++ [s!"{spec} ≔ {whole d.body d.answer}"])
 
 /-! ## What it means -/
@@ -247,8 +255,8 @@ inductive Meaning where
   | graph
   /-- A variable, and perhaps a number that it is always below. -/
   | var (x : Nat) (below : Option Size)
-  /-- An array with so many entries, which are words or bits. -/
-  | array (bits : Bool) (a : Nat) (n : Size)
+  /-- An array with so many entries, which are words or bits.  It can have rows, and then each of them has `width` entries. -/
+  | array (bits : Bool) (a : Nat) (n : Size) (width : Option Size)
 
 abbrev Names := List (String × Meaning)
 
@@ -326,15 +334,17 @@ def operation (sign : String) : Option Op := match sign with
   | "<<" => some .sll | ">>" => some .srl | ">>±" => some .sra
   | _ => none
 
-/-- `+`, `−` and `·` for what is known before the program starts. -/
-def fixed (sign : String) (a b : Size) : Option Got := match sign, a, b with
+/-- `+`, `−`, `·` and `^` for what is known before the program starts.  `n × m` is a product, too: it says that an array has rows. -/
+def fixed (sign : String) (a b : Size) : Option Got := match if sign = "×" then "·" else sign, a, b with
   | "+", .num a, .num b => some (number (a + b))
   | "·", .num a, .num b => some (number (a * b))
   | "−", .num a, .num b =>
     some (if b ≤ a then number (a - b) else { exp := .num (((a : Int) - b) % 2 ^ 32).toNat })
   | "+", a, b => some (ofSize (.add a b))
+  | "^", .num a, .num b => some (ofSize (.num (a ^ b)))
   | "·", a, b => some (ofSize (.mul a b))
   | "−", a, b => some (ofSize (.sub a b))
+  | "^", a, b => some (ofSize (.pow a b))
   | _, _, _ => none
 where number (n : Nat) : Got := { exp := .num (n % 2 ^ 32), truth := n < 2, size := some (.num n) }
 
@@ -345,6 +355,10 @@ def joined (sign : String) (a b : Got) : M Got := do
   else match (do fixed sign (← a.size) (← b.size)) with
     | some n => return { n with before }
     | none => return { exp := .op (← operation sign) a.exp b.exp, before, truth := a.truth && b.truth && ["&", "|", "⊕"].contains sign }
+
+/-- The place of `a[r, i]`. -/
+def inRow (n : Size) (width : Option Size) (r i : Got) : M Got := do
+  place n (← joined "+" (← joined "·" r (ofSize (← width))) i)
 
 def property (what : String) : Option Size := match what with
   | "edges" => some .edges | "detectors" => some .detectors | "observables" => some .observables
@@ -357,8 +371,13 @@ def Value.got (names : Names) : Value → M Got
     let some (.var x below) := names.lookup x | failure
     return { exp := .var x, below }
   | .item a i => do
-    let some (.array bits a n) := names.lookup a | failure
+    let some (.array bits a n _) := names.lookup a | failure
     let i ← place n (← i.got names)
+    return { exp := if bits then .bit a i.exp else .word a i.exp, before := i.before, truth := bits }
+  | .cell a r i => do
+    let some (.array bits a n width) := names.lookup a | failure
+    let r ← r.got names
+    let i ← inRow n width r (← i.got names)
     return { exp := if bits then .bit a i.exp else .word a i.exp, before := i.before, truth := bits }
   | .field g what => do
     let some .graph := names.lookup g | failure
@@ -367,7 +386,7 @@ def Value.got (names : Names) : Value → M Got
     let some .graph := names.lookup g | failure
     let i ← place .edges (← i.got names)
     match what with
-    | "weight" => return { exp := .weight i.exp, before := i.before }
+    | "weight" | "chance" => return { exp := .weight i.exp, before := i.before }
     | "flips" => return { exp := .flips i.exp, before := i.before }
     | _ => failure
   | .power a n => do
@@ -383,11 +402,16 @@ def Value.got (names : Names) : Value → M Got
     joined sign a (← b.got names)
   | .old _ | .big .. | .among .. | .size _ | .weight _ | .nothing | .with .. => failure
 
+/-- How many entries each row has, in an `array a[n × m]`. -/
+def Value.width (names : Names) : Value → M (Option Size)
+  | .binary "×" _ m => return (← m.got names).size
+  | _ => return none
+
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
   | .number _ | .name _ | .field .. | .nothing => 0
   | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
-  | .binary _ a b | .with a b => a.binds + b.binds
+  | .binary _ a b | .with a b | .cell _ a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
 
@@ -415,8 +439,15 @@ def write (names : Names) (to : Value) (given : M (List Cmd × Got)) (ghost : Bo
     | some (.var n _) => return (first ++ [last (.set n v.exp)], names)
     | some _ => failure
   | .item a i =>
-    let some (.array bits a n) := names.lookup a | failure
-    let i ← place n (← i.got names)
+    let some (.array bits a n _) := names.lookup a | failure
+    entry bits a (← place n (← i.got names)) last
+  | .cell a r i =>
+    let some (.array bits a n width) := names.lookup a | failure
+    let r ← r.got names
+    entry bits a (← inRow n width r (← i.got names)) last
+  | _ => failure
+where
+  entry (bits : Bool) (a : Nat) (i : Got) (last : Cmd → Cmd) : M (List Cmd × Names) := do
     let (first, v) ← given
     let first := i.before ++ first
     if bits then
@@ -424,17 +455,17 @@ def write (names : Names) (to : Value) (given : M (List Cmd × Got)) (ghost : Bo
       let old ← fresh
       return (first ++ [last (.bit address old a i.exp v.exp)], names)
     else return (first ++ [last (.word a i.exp v.exp)], names)
-  | _ => failure
 
 /-- What statements mean. -/
 def Steps.got (parts : Parts) (names : Names) : Steps → M (List Cmd × Names)
   | .done => return ([], names)
   | .array ghost kind a n next => do
+    let width ← n.width names
     let some n := (← n.got names).size | failure
     let bits := kind = "bits"
     let number ← modifyGet fun s =>
       if ghost then (s.ghost, { s with ghost := s.ghost + 1 }) else (s.arrays.length, { s with arrays := s.arrays ++ [(decide bits, n)] })
-    next.got parts ((a, .array bits number n) :: names)
+    next.got parts ((a, .array bits number n width) :: names)
   | .assign ghost to v next => do
     let (p, names) ← write names to (do let v ← v.got names; return (v.before, v)) ghost
     let (q, names) ← next.got parts names
@@ -521,7 +552,7 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
   let answer ← p.answer.got all
   return (first ++ body, answer)
 
-/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` -/
+/-! ## The condition `φ` in `∀ T, φ: { s = ∂T } ↦ { c = L(T) }`, or with `{ c ≠ ⊥ }` -/
 
 /-- The same numbers are in both lists.  A condition compares lists as sets. -/
 def Alike (l l' : List Nat) : Prop := ∀ v, v ∈ l ↔ v ∈ l'
@@ -536,13 +567,16 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .name i => names.lookup i
   | .field g' what => if g' = g then (property what).map (·.val B) else none
   | .entry g' what i =>
-    if g' = g ∧ what = "weight" then (i.number? names).map B.weight
+    if g' = g ∧ (what = "weight" ∨ what = "chance") then (i.number? names).map B.weight
     else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .item t' i => if t' = t then (i.number? names).map fun e => (x e).toNat else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
-  | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
+  | .size (.entry g' what i) =>
+    if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length
+    else if g' = g ∧ what = "near" then (i.number? names).map fun d => (B.near d).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)
+  | .binary "^" a b => return (← a.number? names) ^ (← b.number? names)
   | .binary "+" a b => return (← a.number? names) + (← b.number? names)
   | .binary "·" a b => return (← a.number? names) * (← b.number? names)
   | .binary "=" a b => return if (← a.number? names) = (← b.number? names) then 1 else 0
@@ -573,16 +607,16 @@ def Value.holds (names : List (String × Nat)) : Value → Prop
 
 end
 
-/-- The sets `T` of edges for which a decoder returns `L(T)` if it keeps its promise number `k`, counted from 0: those with its condition.  For
-any other promise these are all sets. -/
+/-- The sets `T` of edges for which a decoder returns `L(T)`, or anything, if it keeps its promise number `k`, counted from 0: those with its
+condition.  For any other promise these are all sets. -/
 def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop := match d.promises[k]? with
-  | some ⟨false, "corrects", some c, some t⟩ => c.holds B d.graph t x []
+  | some ⟨false, _, some c, some t⟩ => c.holds B d.graph t x []
   | _ => True
 
 /-- The program that the text means, and its arrays.  The first one is the syndrome, and the answer is the variable 0. -/
 def Decoder.named (d : Decoder) : Option (Cmd × List (Bool × Size)) :=
   let parts : Parts := d.parts.foldl (fun parts p => (p.name, p.got parts) :: parts) []
-  let names : Names := [(d.graph, .graph), (d.detected, .array true 0 .detectors)]
+  let names : Names := [(d.graph, .graph), (d.detected, .array true 0 .detectors none)]
   let start : Numbers := { arrays := [(true, .detectors)], next := 1, ghost := 1 + real d.body }
   let run : M Cmd := do
     let (body, names) ← d.body.got parts names

@@ -10,7 +10,7 @@ compared.  This page has to be read.
 * The program becomes a list of operations: `Circuit.ops`.  The bits that go in are known, so every decision about them is made.
 * Both lists have the same operations on every qubit, in the same order, and the same measurements in the same order (`sameOps`).  So one list becomes the
   other if operations without a common qubit change their places.
-* A sum of results becomes the numbers of the measurements in it: `numbersOf`.
+* A sum of results becomes the numbers of the measurements in it: `numbersOf`.  `onesOf m k` are the bits of `m` below `k` that are 1 (`onesOf_eq`).
 -/
 namespace LogicalQ
 open ScalerCore.Clifford (Op Factor)
@@ -117,13 +117,56 @@ def sameOps (n : ℕ) (l l' : List Op) : Bool :=
   l.length = l'.length && sameList (l.filter isMeasure) (l'.filter isMeasure) && ((l ++ l').all fun o => (qubitsOf o).all (· < n)) &&
   (List.range n).all fun q => sameList (l.filter fun o => (qubitsOf o).contains q) (l'.filter fun o => (qubitsOf o).contains q)
 
-/-- The numbers of the measurements in a sum of results, and the sum of its known values.  `none`: a result is in it that nobody sees. -/
-def numbersOf (m : ℕ) : List Result → Option (List ℕ × Bool)
-  | [] => some ([], false)
-  | r :: s => (numbersOf m s).bind fun x => if m.testBit s.length then match r with
-      | .value b => some (x.1, b ^^ x.2)
-      | .number i => some (x.1 ++ [i], x.2)
-      | .hidden => none
-    else some x
+/-- `f x`, where the kernel computes the number `x` first. -/
+def computed {α : Type} (x : ℕ) (f : ℕ → α) : α := match x with
+  | 0 => f 0
+  | n + 1 => f (n + 1)
+theorem computed_eq {α : Type} (x : ℕ) (f : ℕ → α) : computed x f = f x := by cases x <;> rfl
+
+/-- The bits that are 1 of a number with `2 ^ k` bits, from the lowest one on, and `a` more. -/
+def bitsFrom : ℕ → ℕ → ℕ → List ℕ
+  | 0, a, m => if m = 0 then [] else [a]
+  | k + 1, a, m => if m = 0 then [] else computed (m % 2 ^ 2 ^ k) fun low => computed (m / 2 ^ 2 ^ k) fun high => bitsFrom k a low ++ bitsFrom k (a + 2 ^ k) high
+
+/-- **The bits of `m` that are 1**, below `k`: this is `(List.range k).filter m.testBit` (`onesOf_eq`).  The kernel of Lean needs much time for many numbers with more than 64 bits,
+so this cuts the number in halves. -/
+def onesOf (m k : ℕ) : List ℕ := bitsFrom (k.log2 + 1) 0 (m % 2 ^ k)
+
+theorem bitsFrom_eq : ∀ k a m, m < 2 ^ 2 ^ k → bitsFrom k a m = ((List.range (2 ^ k)).filter m.testBit).map (a + ·)
+  | 0, a, m, h => by
+    have : m = 0 ∨ m = 1 := by have : m < 2 := by simpa using h
+                               omega
+    rcases this with rfl | rfl <;> simp [bitsFrom]
+  | k + 1, a, m, h => by
+    rw [bitsFrom, computed_eq, computed_eq]
+    split_ifs with z
+    · subst z; simp
+    · have two : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by ring
+      rw [bitsFrom_eq k _ _ (Nat.mod_lt _ (by positivity)), bitsFrom_eq k _ _ (Nat.div_lt_of_lt_mul (by rwa [← pow_add, ← two])), two, List.range_add, List.filter_append,
+        List.map_append, List.filter_map, List.map_map]
+      congr 1
+      · congr 1
+        exact List.filter_congr fun i hi => by rw [Nat.testBit_mod_two_pow, decide_eq_true (List.mem_range.1 hi), Bool.true_and]
+      · congr 1
+        · funext i; simp only [Function.comp_apply]; omega
+        · exact List.filter_congr fun i _ => by rw [Nat.testBit_div_two_pow, Function.comp_apply, Nat.add_comm]
+
+theorem onesOf_eq (m k : ℕ) : onesOf m k = (List.range k).filter m.testBit := by
+  have le : k ≤ 2 ^ (k.log2 + 1) := Nat.lt_log2_self.le
+  rw [onesOf, bitsFrom_eq _ _ _ ((Nat.mod_lt _ (by positivity)).trans_le (Nat.pow_le_pow_right (by norm_num) le)), ← Nat.add_sub_cancel' le, List.range_add, List.filter_append]
+  have none : ((List.range (2 ^ (k.log2 + 1) - k)).map (k + ·)).filter (m % 2 ^ k).testBit = [] := by
+    refine List.filter_eq_nil_iff.2 fun i hi => ?_
+    obtain ⟨j, -, rfl⟩ := List.mem_map.1 hi
+    simp [Nat.testBit_mod_two_pow]
+  rw [none, List.append_nil]
+  simp only [Nat.zero_add, List.map_id']
+  exact List.filter_congr fun i hi => by rw [Nat.testBit_mod_two_pow, decide_eq_true (List.mem_range.1 hi), Bool.true_and]
+
+/-- The numbers of the measurements in a sum of results, and the sum of its known values.  `none`: a result is in it that nobody sees.  The result 0 is the last one of `s`. -/
+def numbersOf (m : ℕ) (s : List Result) : Option (List ℕ × Bool) :=
+  (onesOf m s.length).foldlM (fun x i => match s.reverse[i]? with
+    | some (Result.value b) => some (x.1, x.2 ^^ b)
+    | some (Result.number j) => some (x.1 ++ [j], x.2)
+    | _ => none) ([], false)
 
 end LogicalQ

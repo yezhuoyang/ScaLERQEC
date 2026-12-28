@@ -7,7 +7,7 @@ Nobody has to trust this file. Lean computes the same numbers again, and refuses
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
@@ -18,37 +18,22 @@ import numpy as np
 import stim
 
 from ..language.expressions import Apply, Binary, Expression, Index, Name, Number, Unary
-from ..language.shown import listed, many
+from ..language.shown import listed
 from ..language.source import LanguageError
 from ..logicalq import Noise
 from ..logicalq import Program as Specified
 from ..logicalq._algebra import Sum, Word, bits
-from ..logicalq._meaning import (
-    Bits,
-    Block,
-    Meaning,
-    Measure,
-    Qubits,
-    Tick,
-    Value,
-    bit,
-    commands,
-    pauli,
-    placed,
-)
+from ..logicalq._meaning import Bits, Block, Measure, Qubits, Tick, Value, bit, pauli, placed
 from ..logicalq._noise_on import Line, NoisyCircuit
 from ..logicalq._noise_outcomes import Fault, Outcomes
 from .assertion import Assertion, comparisons
 from .ends import Places, places
+from .runs import Course, NoRule, Once, course
 
 CASES = 200_000
 """So many cases are looked at one by one."""
 VALUES = 1024
 """For so many values of the bits of a theorem, such as x, the probability is calculated."""
-
-
-class NoRule(ValueError):
-    """Something that the text can say, but for which there is no rule yet."""
 
 
 @dataclass(frozen=True)
@@ -117,17 +102,20 @@ def minus(word: Word) -> bool:
 
 
 class Experiment:
-    """A program with noise and a decoder, and an assertion about them.
+    """Programs with noise and a decoder, and an assertion about them.
 
     Raises:
         LanguageError: If a name in the text is not there, or is something else.
         NoRule: If there is no rule for something in it.
     """
 
-    def __init__(self, tree: Assertion, program: Specified, noise: Noise) -> None:
-        self.tree, self.program, self.noise = tree, program, noise
-        self.made: Meaning = program.cases[0]
-        self.qubits = len(self.made.qubits)
+    def __init__(self, tree: Assertion, programs: Mapping[str, Specified], noise: Noise) -> None:
+        self.tree, self.noise = tree, noise
+        self.programs = {(head := str(run.program.head)): programs[head] for run in tree.every}
+        self.program = programs[str(tree.every[0].program.head)]
+        self.title = self.program.title if tree.only else "one of the programs"
+        self.course: Course = course(tree, programs)
+        self.qubits = len(self.course.qubits)
         self._names()
         self._circuit()
         self.known = [self.compared(e, self.before) for e in tree.known]
@@ -137,32 +125,9 @@ class Experiment:
     # Names
 
     def _names(self) -> None:
-        tree, made = self.tree, self.made
-        goes_in = {n: v for n, v in made.inputs.items() if isinstance(v, (Qubits, Bits))}
-        head = str(tree.program.head)
-        named = [str(a) for a in tree.program.arguments]
-        for what, has, names in (
-            ("takes", [*goes_in], named),
-            ("returns", [*made.outputs], tree.results),
-        ):
-            if len(has) != len(names):
-                raise LanguageError(
-                    f"{head} {what} {listed(has)}, and here {'is' if len(names) == 1 else 'are'} {many(len(names), 'name')}",
-                    tree.program.place,
-                )
-        goes_in = dict(zip(named, goes_in.values()))
-        self.outputs: dict[str, Value] = dict(zip(tree.results, made.outputs.values()))
+        tree, goes_in = self.tree, self.course.inputs
+        self.outputs = self.course.outputs
         types = {n: typed for typed in tree.inputs for n in typed.names}
-        for name, value in goes_in.items():
-            if name not in types:
-                raise LanguageError(f"{{ … }} has to say what {name} is", tree.place)
-            if isinstance(value, Bits) or isinstance(value, Block) and value.signs:
-                raise NoRule(f"{name} brings bits into the program")
-            kind = value.code.name if isinstance(value, Block) else "𝒬"
-            if str(types[name].type) != kind:
-                raise LanguageError(
-                    f"{name} is {kind} in the program, not {types[name].type}", types[name].place
-                )
         self.apart = [n for typed in tree.inputs for n in typed.names if n not in goes_in]
         for name in self.apart:
             if str(types[name].type) != "𝒬":
@@ -171,13 +136,15 @@ class Experiment:
                     types[name].place,
                 )
         rest = {name: Qubits((self.qubits + i,)) for i, name in enumerate(self.apart)}
-        self.size = sum(c.size for c in commands(made.own))
+        self.size = self.course.size
         self.bits = tree.named("𝔹")
         self.reads = [str(a) for a in tree.decoder.arguments]
-        got = self.outputs.get(self.reads[0]) if len(self.reads) == 1 else None
-        if not isinstance(got, Bits):
-            has = [n for n, v in self.outputs.items() if isinstance(v, Bits)]
-            why = f"the bits of {head} are {', '.join(has)}" if has else f"{head} returns no bits"
+        got = self.course.read(tree.decoder.arguments[0]) if len(self.reads) == 1 else None
+        if got is None:
+            head = str(tree.only.program.head) if tree.only else "the programs"
+            has = [n for n in tree.results if self.course.read(Name(n))]
+            gives = "returns" if tree.only else "return"
+            why = f"the bits of {head} are {', '.join(has)}" if has else f"{head} {gives} no bits"
             raise LanguageError(
                 f"{tree.decoder.head} gets the bits of one result: {why}", tree.decoder.place
             )
@@ -220,14 +187,17 @@ class Experiment:
             raise NoRule(f"{c} has one bit for each comparison in the event: write {how}")
 
     def _circuit(self) -> None:
-        made = self.made
-        steps = [c for c in commands(made.own) if not isinstance(c, Tick)]
-        if made.known or not all(isinstance(c, Measure) for c in steps):
-            raise NoRule(f"{self.program.title} does more than to measure operators")
-        self.measured = [c.word for c in steps if isinstance(c, Measure)]
-        self.data = [q for v in made.inputs.values() if isinstance(v, Qubits) for q in v]
-        self.places = [*map(self._place, self.tree.on)] or self.data
-        self.circuit = self._with_noise_on(self.places)
+        self.measured: list[Word] = []
+        for once in self.course.every:
+            steps = [c for c in once.commands if not isinstance(c, Tick)]
+            if not all(isinstance(c, Measure) for c in steps):
+                raise NoRule(f"{self.title} does more than to measure operators")
+            self.measured += [c.word for c in steps if isinstance(c, Measure)]
+        self.circuit = self._with_noise_on(lambda once: once.on)
+        if other := next(
+            (r.noise for r in self.tree.every if r.noise not in (None, self.tree.noise)), None
+        ):
+            raise NoRule(f"{self.tree.noise} and {other} are two noise models")
         names = [n for typed in self.noise.parameters for n in typed.names]
         noise = self.tree.noise
         given = [str(a) for a in noise.arguments] if isinstance(noise, Apply) else []
@@ -240,23 +210,15 @@ class Experiment:
             raise NoRule(f"{self.noise.title} has {len(names)} parameters")
         self.parameter = names[0]
 
-    def _place(self, e: Expression) -> int:
-        """The number of a qubit such as ``q[0]``."""
-        name, at = (e.of, e.at) if isinstance(e, Index) else (e, None)
-        (value,) = (v for n, v in self.before.items() if n == str(name))
-        assert isinstance(value, Qubits)
-        number = at.value if isinstance(at, Number) else 0
-        if (at is None and len(value) > 1) or number not in range(len(value)):
-            there = listed(f"{name}[{i}]" for i in range(len(value)))
-            if len(value) > 3:
-                there = f"{name}[0] to {name}[{len(value) - 1}]"
-            raise LanguageError(f"{e} is no qubit of {name}, which has {there}", e.place)
-        return value[int(number)]
-
-    def _with_noise_on(self, qubits: Sequence[int]) -> stim.Circuit:
-        """The program, with the place ``at round`` on these qubits at its beginning."""
-        rows = ["I_ERROR[round] " + " ".join(map(str, qubits))]
-        rows += ["MPP " + "*".join(f"{p}{q}" for q, p in letters(w)) for w in self.measured]
+    def _with_noise_on(self, qubits: Callable[[Once], Sequence[int]]) -> stim.Circuit:
+        """The programs, with the place ``at round`` on these qubits at the beginning of each one that has noise."""
+        rows: list[str] = []
+        for once in self.course.every:
+            if once.noise:
+                rows.append("I_ERROR[round] " + " ".join(map(str, qubits(once))))
+            own = "MPP" if once.noise else "MPP[ideal]"
+            words = [c.word for c in once.commands if isinstance(c, Measure)]
+            rows += [f"{own} {'*'.join(f'{p}{q}' for q, p in letters(w))}" for w in words]
         return stim.Circuit("\n".join(rows))
 
     # What is known, and what is compared
@@ -297,7 +259,7 @@ class Experiment:
 
     def _start(self) -> None:
         """The values at the beginning: the checks of all blocks, and what the text says."""
-        blocks = [v for v in self.made.inputs.values() if isinstance(v, Block)]
+        blocks = [v for v in self.course.inputs.values() if isinstance(v, Block)]
         checks = [Compared(placed(w, b), 0, False) for b in blocks for w in b.code.checks]
         self.lines = [*(replace_sign(c) for c in checks), *self.known]
         self.values: dict[int, int] = {}
@@ -315,7 +277,7 @@ class Experiment:
         for word in self.measured:
             if (word.x, word.z) not in self._line:
                 raise NoRule(
-                    f"{self.program.title} measures {self._shown(word)}, and nothing says what its value is at the beginning"
+                    f"{self.title} measures {self._shown(word)}, and nothing says what its value is at the beginning"
                 )
 
     def state(self, values: int) -> stim.Tableau | None:
@@ -384,7 +346,7 @@ class Experiment:
     def _shown(self, word: Word) -> str:
         return (
             "".join(p for _, p in letters(word))
-            + f"({', '.join((*self.made.qubits, *self.apart)[q] for q, _ in letters(word))})"
+            + f"({', '.join((*self.course.qubits, *self.apart)[q] for q, _ in letters(word))})"
         )
 
     def _parts(self) -> None:
@@ -431,7 +393,7 @@ class Experiment:
         """
         if self.tree.on:
             # The place is on a qubit that is not there, so whatever happens elsewhere is not 'at round'.
-            rows = _Flips(self.noise.on(self._with_noise_on([self.qubits]))).rows
+            rows = _Flips(self.noise.on(self._with_noise_on(lambda _: [self.qubits]))).rows
             if any(row.place.split()[1:] != [str(self.qubits)] for row in rows):
                 raise NoRule(
                     f"{self.noise.title} has more than 'at round', and only this can be on some of the qubits"
@@ -442,7 +404,7 @@ class Experiment:
     @cached_property
     def everywhere(self) -> stim.Circuit:
         """The program with the place for the noise on all qubits."""
-        return self._with_noise_on(self.data)
+        return self._with_noise_on(lambda once: once.data)
 
     @cached_property
     def _all(self) -> tuple[Places, Sequence[Fault]]:
@@ -547,7 +509,7 @@ class Experiment:
         Raises:
             ValueError: If one of them is no error of this noise, or if two of them are at the same place.
         """
-        many, registers = self.errors.errors, [str(a) for a in self.tree.program.arguments]
+        many, registers = self.errors.errors, [str(a) for a in self.tree.every[0].program.arguments]
         known = {
             self._error(row, i): (place, i + 1)
             for place, row in enumerate(self._faults)
@@ -588,13 +550,29 @@ class Experiment:
 
     @cached_property
     def kinds(self) -> tuple[tuple[str, ...], tuple[int, ...]] | None:
-        """If at every place one of the same errors on one qubit can happen: these errors, and the qubits."""
+        """If at every place one of the same errors on one qubit can happen, and each qubit is there once: these errors, and the qubits."""
         assert self.errors.count == len(self._faults)
-        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
         words = {row.words for row in self._faults}
-        if len(words) > 1 or () in words or any(len(p) > 1 for p in places):
+        if len(words) > 1 or () in words:
+            return None
+        places = [tuple(map(int, row.place.split()[1:])) for row in self._faults]
+        if any(len(p) > 1 for p in places) or len({*places}) < len(places):
             return None
         return words.pop(), tuple(q for (q,) in places)
+
+    @cached_property
+    def sorts(self) -> str | None:
+        """If only one thing can happen at each place: ``6 times X on a qubit and 4 times a flipped result``."""
+        assert self.errors.count == len(self._faults)
+        found = []
+        for row in self._faults:
+            if row.place.startswith("result of "):
+                found.append("a flipped result")
+            elif len(row.words) == 1 and len(row.place.split()) == 2:
+                found.append(f"{row.words[0]} on a qubit")
+            else:
+                return None
+        return " and ".join(f"{found.count(x)} times {x}" for x in dict.fromkeys(found))
 
     @cached_property
     def together(self) -> str:

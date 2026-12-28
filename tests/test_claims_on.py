@@ -194,7 +194,7 @@ def test_two_qubits_of_the_five():
 
 def test_the_noise_on_all_qubits_has_the_lines_of_before():
     for text in (THREE, FIVE):
-        assert "⊆" not in str(theorem(text)) and " on :=" not in theorem(text).proof.lean
+        assert "⊆" not in str(theorem(text)) and ".only" not in theorem(text).proof.lean
 
 
 @pytest.mark.parametrize("ends", ["= 2·p²", RATE[:-2], "≤ p³"])
@@ -213,7 +213,7 @@ def test_the_measured_rate_is_with_the_same_noise():
     [
         ("{q[0], q[0]}", "q[0]}", "q[0] stands twice in the set"),
         ("{q[0], q[3]}", "q[3]", "q[3] is no qubit of q, which has q[0], q[1] and q[2]"),
-        ("{q}", "q}", "q is no qubit of q, which has q[0], q[1] and q[2]"),
+        ("{q}", "q}", "q is no qubit: write each one with its number, as in {q[0], q[1]}"),
         ("{X(q[0])}", "X(q[0])", "X(q[0]) is no qubit: write each one with its number"),
         ("{r[0]}", "r[0]", "r does not go into the program, so it has no noise"),
         ("{}", "}", "expected the qubits with this noise, such as {q[0], q[1]}"),

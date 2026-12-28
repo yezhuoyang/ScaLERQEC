@@ -153,6 +153,9 @@ jobs:
         run: |
           lake exe cache get
           lake build 2>&1 | tee build.log
+      - name: Prove both ends of the logical error rate for the code [[72,12,6]], with one round and with six
+        working-directory: verified/prob
+        run: lake build Bicycle72 BicycleSix 2>&1 | tee -a build.log
       - name: Prove what the decoders promise
         working-directory: src/scalerqec/written/lean
         run: lake build 2>&1 | tee build.log
@@ -171,7 +174,7 @@ jobs:
       - name: Check theorems about error rates with Lean, and refuse changed ones
         env:
           SCALERQEC_LEAN: ${{ github.workspace }}/verified/prob
-        run: python -m pytest tests/test_claims_theorem.py -rs
+        run: python -m pytest tests/test_claims_theorem.py tests/test_claims_rounds.py -rs
   package:
     name: Lean proofs from the package
     runs-on: ubuntu-latest

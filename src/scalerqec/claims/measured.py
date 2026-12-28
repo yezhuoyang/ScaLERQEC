@@ -242,7 +242,7 @@ def measured(
         seconds=time.monotonic() - start,
         warnings=tuple(warnings),
         reason="Each shot runs the program, the noise and the decoder of the theorem, and looks whether the event happens.",
-        noise=of.tree.errors,
+        noise=" and ".join(dict.fromkeys(x.errors for x in of.tree.every if x.noise)),
         decoder=str(of.tree.decoder),
         event=f"ℙ[ {of.tree.whole} ] for {' and '.join(given)}",
         says=says,

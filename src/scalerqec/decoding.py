@@ -43,7 +43,7 @@ from .certified import (
 )
 from .confidence import Gap
 from .corrects import Corrects, far
-from .decoder_language import Graph, HeraldedProgram, WrittenProgram
+from .decoder_language import Graph, HeraldedProgram, WrittenDecoder, WrittenProgram
 from .decoders import OurDecoder, OutsideDecoder
 from .language.shown import Text, listed
 from .promised import Checks, Run, try_sets
@@ -473,7 +473,7 @@ class Decoder:
         return model
 
     def _try_few(self) -> dict[Promise, str]:
-        """Tries the promises ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` for this circuit.
+        """Tries the promises ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` and ``… ↦ { c ≠ ⊥ }`` for this circuit.
 
         Returns:
             The promises that say nothing here, and those that were not tried, each with the reason.
@@ -488,13 +488,15 @@ class Decoder:
         left = {}
         for p in self.specified.promises:
             tried = self.specified.way(p) == EACH_GRAPH or bool(self.specified.doubt)
-            if p.name != "corrects" or not (tried or self.specified.way(p) == EVERY_GRAPH):
+            if not p.errors or not (tried or self.specified.way(p) == EVERY_GRAPH):
                 continue
             which, g = Corrects(p, self.specified.graph_name), self._graph
             if no := which.false(g):
                 left[p] = f"{NOT_THIS}, because '{no}' is not true."
                 continue
-            if p == getattr(self.specified, "certain", None) and not self.specified.enough(g):  # type: ignore[attr-defined]
+            known = self.specified if isinstance(self.specified, WrittenDecoder) else None
+            derived = known and known.way(p) == EVERY_GRAPH and p != known.half
+            if known and derived and not known.enough(g):
                 left[p] = (
                     "It is not known for this circuit: with the promised number of steps, the loops cannot take all their turns."
                 )
@@ -512,7 +514,7 @@ class Decoder:
                 )
                 continue
             run: Run = lambda det: (self._run(det), self._marked("silent", det))
-            try_sets(self.name, which.shown, g, sets, run)
+            try_sets(self.name, which.shown, g, sets, run, any_answer=p.name == "answers")
             self._tried[p] = which.tried(len(sets))
         return left
 

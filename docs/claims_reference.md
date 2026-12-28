@@ -27,6 +27,35 @@ def FirstOfTwo(g: Graph, s: Syndrome, T: Errors):
 The proof then has the line `∀ T: T[2] = 0`, which comes from the noise. With `Flip(p) on {q[0], q[1]}` the event never happens, `ℙ[E] = 0`. For `Majority` it is `p²`.
 With noise on `q[2]`, too, there is no proof.
 
+**Several rounds.** Programs can run one after the other. Each one stands with its own noise, or with `nothing`, so the text says where a round begins and what has no noise:
+
+```py
+@theorem
+def TwoRounds(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2, 2)                # two rounds with two results each
+    for t in range(2):
+        with Flip(p):             # a round: Flip acts at its beginning
+            q, a[t] = Wait(q)
+    with nothing:                 # the checks once more, without noise
+        q, d = Checks(q, a)       # d: what has changed from round to round
+    c = Lookup(d)                 # a table that knows each single error
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 15 * p**2)
+```
+
+The same as a text:
+
+```
+  ≔ for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
+    (q, d ← Checks(q, a)) ∥ nothing ;
+    c ← Lookup(d)
+```
+
+The event is about `q` at the end, after all runs. The derivation is the same as for one program, and by hand it is short: there are 6 places for an error, [`Lookup`](one_example.md) knows each
+single one, and two errors have the probability 15·p² at most. With results that are flipped, `joint ↦ wrong(p)`, there are 10 places, and 45·p².
+
+For many rounds, the kernel goes back through one round and then uses the loop: [verified/prob/BicycleSix.lean](../verified/prob/BicycleSix.lean) has six rounds of [[72,12,6]] with flipped results.
+
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
 

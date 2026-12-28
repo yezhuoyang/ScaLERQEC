@@ -9,6 +9,12 @@ what, and which bit of the answer belongs to it. Nothing about it is implicit.
 
 ``Flip(p) on {q[0], q[1]}`` is noise on these qubits only. The decoder is the one for ``Flip(p)`` on all of them: it does not know the set.
 
+There can be several programs, one after the other, each with its noise or with ``nothing``. A loop runs them again::
+
+      ≔ for t ∈ {0..2} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
+        (q, d ← Checks(q, a)) ∥ nothing ;
+        c ← Fewest(d)
+
 `Reader` makes the tree of a text. Whatever else makes such a tree gives it to `finished`, which has the checks.
 """
 
@@ -18,7 +24,8 @@ import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from typing import Any
+from itertools import chain
+from typing import Any, TypeAlias
 
 from ..language.expressions import (
     Apply,
@@ -28,6 +35,7 @@ from ..language.expressions import (
     Index,
     Name,
     Number,
+    Range,
     Typed,
     Unary,
 )
@@ -37,6 +45,56 @@ from .syntax import SIGNS, WIDTH, filled, joined
 
 LATER = "this kind of assertion has no proof rules yet"
 COMPARED = ("=", "≠")
+NOTHING = "nothing"
+
+
+@dataclass(frozen=True)
+class Run(Node):
+    """``(q, d ← Wait(q)) ∥ Flip(p)``: a program runs once, with this noise.
+
+    Attributes:
+        results: What comes out, such as ``q`` and ``a[t]``.
+        program: The program with what goes in, such as ``Wait(q)``.
+        noise: The noise, such as ``Flip(p)``, or None for ``nothing``.
+        on: The qubits that have the noise, such as ``q[0]``. Without a set in the text there are none, and the noise is on all qubits.
+    """
+
+    results: tuple[Name | Index, ...]
+    program: Apply
+    noise: Expression | None
+    on: tuple[Expression, ...] = ()
+
+    @property
+    def call(self) -> str:
+        """The program: ``q, d ← Wait(q)``."""
+        return f"{', '.join(map(str, self.results))} ← {self.program}"
+
+    @property
+    def errors(self) -> str:
+        """The noise and where it is: ``Flip(p)``, ``Flip(p) on {q[0], q[1]}``, or ``nothing``."""
+        return str(self.noise or NOTHING) + f" on {{{', '.join(map(str, self.on))}}}" * bool(
+            self.on
+        )
+
+    def __str__(self) -> str:
+        return f"({self.call}) ∥ {self.errors}"
+
+
+@dataclass(frozen=True)
+class Loop(Node):
+    """``for t ∈ {0..2} { (q, a[t] ← Wait(q)) ∥ Flip(p) }``: the same runs for each number."""
+
+    over: tuple[Range, ...]
+    body: tuple[Runs, ...]
+
+    def __str__(self) -> str:
+        head, inside = f"for {', '.join(map(str, self.over))} {{", " ;\n".join(map(str, self.body))
+        if len(self.body) == 1 and "\n" not in inside:
+            return f"{head} {inside} }}"
+        return "\n".join([head, *(f"  {line}" for line in inside.split("\n")), "}"])
+
+
+Runs: TypeAlias = Run | Loop
 
 
 @dataclass(frozen=True)
@@ -52,8 +110,8 @@ class Assertion(Node):
         known: What is known at the beginning, such as ``Z̄(q) = (−1)^x``.
         event: The event in ``ℙ[ … ]``, about the final state.
         low, value, high: ``low ≤ ℙ[ … ] ≤ high``, or ``ℙ[ … ] = value``.
-        results, program, noise, answer, decoder: What stands after ``≔``: ``q, d``, ``Wait(q)``, ``Flip(p)``, ``c`` and ``Majority(d)``.
-        on: The qubits that have the noise, such as ``q[0]``. Without a set in the text there are none, and the noise is on all qubits.
+        runs: The programs after ``≔``, each with its noise: ``q, d ← Wait(q) ∥ Flip(p)``.
+        answer, decoder: ``c`` and ``Majority(d)``.
     """
 
     name: str
@@ -66,12 +124,9 @@ class Assertion(Node):
     low: Expression | None
     value: Expression | None
     high: Expression | None
-    results: tuple[str, ...]
-    program: Apply
-    noise: Expression
+    runs: tuple[Runs, ...]
     answer: str
     decoder: Apply
-    on: tuple[Expression, ...] = ()
 
     def __str__(self) -> str:
         head = " ".join([f"theorem {self.name}", *(f"({typed})" for typed in self.parameters)])
@@ -81,7 +136,7 @@ class Assertion(Node):
         line = f"  ⊨ {front}{before} ↦ {after}"
         if len(line) > WIDTH:
             line = f"  ⊨ {front}{before}\n    ↦ {after}"
-        return f"{head}\n{line}\n  ≔ {body}"
+        return f"{head}\n{line}\n  ≔ " + body.replace("\n", "\n    ")
 
     @property
     def input(self) -> str:
@@ -90,18 +145,61 @@ class Assertion(Node):
 
     @property
     def body(self) -> str:
-        """The program, the noise and the decoder."""
-        return f"{self.call} ∥ {self.errors} ∥ {self.answer} ← {self.decoder}"
+        """The programs, the noise and the decoder."""
+        last = f"{self.answer} ← {self.decoder}"
+        if self.only:
+            return f"{self.only.call} ∥ {self.only.errors} ∥ {last}"
+        return " ;\n".join([*map(str, self.runs), last])
 
     @property
-    def errors(self) -> str:
-        """The noise and where it is: ``Flip(p)``, or ``Flip(p) on {q[0], q[1]}``."""
-        return str(self.noise) + f" on {{{', '.join(map(str, self.on))}}}" * bool(self.on)
+    def on(self) -> tuple[Expression, ...]:
+        """The qubits with noise, such as ``q[0]``, if the text names them."""
+        return tuple(dict.fromkeys(qubit for run in self.every for qubit in run.on))
 
     @property
-    def call(self) -> str:
-        """The program: ``q, d ← Wait(q)``."""
-        return f"{', '.join(self.results)} ← {self.program}"
+    def only(self) -> Run | None:
+        """The run, if there is one, and no loop."""
+        first, *more = self.runs
+        return first if isinstance(first, Run) and not more else None
+
+    @property
+    def one(self) -> Run:
+        """The only run, for what is about one program."""
+        assert self.only
+        return self.only
+
+    @property
+    def every(self) -> list[Run]:
+        """All runs in the text. One in a loop is here once."""
+        found, left = list[Run](), [*reversed(self.runs)]
+        while left:
+            if isinstance(one := left.pop(), Run):
+                found.append(one)
+            else:
+                left += reversed(one.body)
+        return found
+
+    @property
+    def noise(self) -> Expression:
+        """The noise of the first program that has one."""
+        return next(run.noise for run in self.every if run.noise)
+
+    @property
+    def everywhere(self) -> Assertion:
+        """The same with the noise on all qubits."""
+
+        def of(run: Runs) -> Runs:
+            if isinstance(run, Run):
+                return replace(run, on=())
+            return replace(run, body=tuple(map(of, run.body)))
+
+        return replace(self, runs=tuple(map(of, self.runs)))
+
+    @property
+    def results(self) -> tuple[str, ...]:
+        """The names of what comes out: ``q``, ``a`` for all ``a[t]``, and ``d``."""
+        parts = chain(*(run.results for run in self.every))
+        return tuple(dict.fromkeys((x.of if isinstance(x, Index) else x).text for x in parts))
 
     def says(self, event: Expression | str) -> str:
         """The assertion for this event."""
@@ -177,12 +275,7 @@ class Reader(Expressions):
         event, low, value, high = self.probability()
         self.need("}", "after what is said about the final state")
         self.need("≔", "and the program, such as q, d ← Wait(q)")
-        results = self.names()
-        program = self.call("the program with what goes in, such as Wait(q)")
-        self.need("|", "and the noise, such as Flip(p)")
-        noise = self.expression(5)
-        on = self.places() if self.take("on") else ()
-        self.need("|", "and the decoder, such as c ← Majority(d)")
+        runs = self.runs()
         answer = self.kind("word", "a name for the answer of the decoder, as in c ← Majority(d)")
         if self.now.text == ",":
             raise self.later("two answers")
@@ -191,7 +284,6 @@ class Reader(Expressions):
         if self.now.text == "|":
             raise self.later("more than one decoder, or a condition")
         self.end("the theorem")
-        parts = (results, program, noise, answer, decoder, on)
         return Assertion(
             name,
             parameters,
@@ -203,12 +295,50 @@ class Reader(Expressions):
             low,
             value,
             high,
-            *parts,
+            runs,
+            answer,
+            decoder,
             place=place,
         )
 
-    def places(self) -> tuple[Expression, ...]:
-        """``{q[0], q[1]}``"""
+    def runs(self) -> tuple[Runs, ...]:
+        """``q, d ← Wait(q) ∥ Flip(p) ∥``, or several programs, each in parentheses and with ``;`` behind its noise."""
+        if self.now.text not in ("(", "for"):
+            place, (results, program) = self.now.place, self.program()
+            self.need("|", "and the noise, such as Flip(p)")
+            noise, on = self.noise()
+            self.need("|", "and the decoder, such as c ← Majority(d)")
+            return (Run(results, program, noise, on, place=place),)
+        found: list[Runs] = []
+        while not found or self.now.text in ("(", "for"):
+            found.append(self.run())
+            self.need(";", "and the next program, or the decoder, such as c ← Majority(d)")
+        return tuple(found)
+
+    def run(self) -> Runs:
+        """``(q, d ← Wait(q)) ∥ Flip(p)``, or a loop."""
+        place = self.now.place
+        if self.take("for"):
+            over = self.ranges()
+            if some := next((r for r in over if r.where), None):
+                raise LanguageError(f"a loop with a condition: {LATER}", some.place)
+            self.need("{", "and what runs for each number")
+            body = self.nested(lambda: self.many(self.run, ";"))
+            self.need("}", "after what runs for each number")
+            return Loop(over, body, place=place)
+        self.need("(", "and a program with its noise, such as (q, d ← Wait(q)) ∥ Flip(p)")
+        results, program = self.program()
+        self.need(")", "after the program")
+        self.need("|", f"and the noise, such as Flip(p), or {NOTHING}")
+        return Run(results, program, *self.noise(), place=place)
+
+    def noise(self) -> tuple[Expression | None, tuple[Expression, ...]]:
+        """``Flip(p)``, ``Flip(p) on {q[0], q[1]}`` or ``nothing``"""
+        if self.take(NOTHING):
+            return None, ()
+        noise = self.expression(5)
+        if not self.take("on"):
+            return noise, ()
         what = "the qubits with this noise, such as {q[0], q[1]}"
         self.need("{", f"and {what}")
         if self.now.text == "}":
@@ -217,23 +347,25 @@ class Reader(Expressions):
         if self.now.text == "|":
             raise self.later("a set with a condition")
         self.need("}", f"after {what}")
-        return found
+        return noise, found
 
-    def names(self) -> tuple[str, ...]:
-        """``q, d ←``"""
-        found: list[str] = []
-        while True:
-            name = self.kind("word", "a name for each result of the program, as in q, d ← Wait(q)")
-            if self.now.text == "(":
-                raise LanguageError(
-                    f"write a name for each result of the program, as in q, d ← {name}(…)",
-                    self.now.place,
-                )
-            found.append(name)
-            if not self.take(","):
-                break
+    def program(self) -> tuple[tuple[Name | Index, ...], Apply]:
+        """``q, d ← Wait(q)``"""
+        found = self.many(self.result)
         self.need("←", "and the program, such as q, d ← Wait(q)")
-        return tuple(found)
+        return found, self.call("the program with what goes in, such as Wait(q)")
+
+    def result(self) -> Name | Index:
+        """``q``, or ``a[t]`` in a loop."""
+        if self.now.kind != "word":
+            raise self.expected("a name for each result of the program, as in q, d ← Wait(q)")
+        found = self.part()
+        if not isinstance(found, (Name, Index)):
+            head = found.head if isinstance(found, Apply) else "Wait"
+            raise LanguageError(
+                f"write a name for each result of the program, as in q, d ← {head}(…)", found.place
+            )
+        return found
 
     def beginning(self) -> tuple[tuple[Typed, ...], tuple[Expression, ...]]:
         """``{ q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }``"""
@@ -341,6 +473,30 @@ def used(of: Any) -> Iterator[Name]:
             yield from used(part)
 
 
+def ranges_of(runs: tuple[Runs, ...]) -> Iterator[Range]:
+    """The ranges of all loops."""
+    for one in runs:
+        if isinstance(one, Loop):
+            yield from one.over
+            yield from ranges_of(one.body)
+
+
+def _check_set(run: Run) -> None:
+    """Whether the set with the noise has only qubits that go into the program, each one once."""
+    for i, qubit in enumerate(run.on):
+        if not (isinstance(qubit, Index) and isinstance(qubit.at, Number)):
+            raise LanguageError(
+                f"{qubit} is no qubit: write each one with its number, as in {{q[0], q[1]}}",
+                qubit.place,
+            )
+        if qubit.of not in run.program.arguments:
+            raise LanguageError(
+                f"{qubit.of} does not go into the program, so it has no noise", qubit.place
+            )
+        if qubit in run.on[:i]:
+            raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
+
+
 def finished(of: Assertion) -> Assertion:
     """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it.
 
@@ -359,11 +515,21 @@ def finished(of: Assertion) -> Assertion:
             )
     start = [n for typed in (*of.parameters, *of.inputs) for n in typed.names]
     start += [name for name, _ in of.lets]
-    into = {str(a) for a in of.program.arguments}
+    into = {str(a) for run in of.every for a in run.program.arguments}
     stay = [n for n in start if n not in into]
-    for names in (start, [*stay, *of.results, of.answer]):
+    loops = [r.name for r in ranges_of(of.runs)]
+    each = ([str(x) for x in run.results] for run in of.every)
+    for names in (start, *each, [*stay, *loops, *of.results, of.answer], [*start, *loops]):
         if twice := next((n for i, n in enumerate(names) if n in names[:i]), None):
             raise LanguageError(f"two things have the name {twice}", of.place)
+    for x in of.only.results if of.only else ():
+        if isinstance(x, Index):
+            raise LanguageError(
+                f"{x} is a part, for a program that runs several times. Write a name such as d",
+                x.place,
+            )
+    if not any(run.noise for run in of.every):
+        raise LanguageError("no program of this theorem has noise", of.runs[0].place)
     for typed in of.parameters:
         if str(typed.type) not in ("ℝ", "𝔹"):
             raise LanguageError(
@@ -377,27 +543,16 @@ def finished(of: Assertion) -> Assertion:
                     f"{name} is no number: write ({name} : ℝ) after the name of the theorem",
                     name.place,
                 )
-    if other := next((n for n in used(of.noise) if n.text not in numbers), None):
+    rates = chain(*(used(run.noise) for run in of.every))
+    if other := next((n for n in rates if n.text not in numbers), None):
         raise LanguageError(
             f"{other} is no parameter: write ({other} : ℝ) after the name of the theorem",
             other.place,
         )
     for _ in comparisons(of.whole):
         pass
-    for i, qubit in enumerate(of.on):
-        numbered = isinstance(qubit, Index) and isinstance(qubit.at, Number)
-        if not (numbered or isinstance(qubit, Name)):
-            raise LanguageError(
-                f"{qubit} is no qubit: write each one with its number, as in {{q[0], q[1]}}",
-                qubit.place,
-            )
-        register = str(next(used(qubit)))
-        if register not in into:
-            raise LanguageError(
-                f"{register} does not go into the program, so it has no noise", qubit.place
-            )
-        if qubit in of.on[:i]:
-            raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
+    for run in of.every:
+        _check_set(run)
 
     def spelled(part: Expression) -> Binary:
         assert isinstance(part, Binary)
@@ -421,4 +576,4 @@ def read(text: str) -> Assertion:
     return finished(Reader(text).theorem())
 
 
-__all__ = ["Assertion", "Reader", "comparisons", "finished", "read", "used"]
+__all__ = ["Assertion", "Loop", "Reader", "Run", "Runs", "comparisons", "finished", "read", "used"]

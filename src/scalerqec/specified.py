@@ -48,7 +48,10 @@ FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
 RULES = Library(
     "DecoderProof",
-    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
+    files=(
+        *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
+        *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest", "TablesQuick"),
+    ),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
     sources=FOLDER / "lean",
@@ -151,6 +154,8 @@ def _meaning(p: Promise) -> str:
     if T:
         if str(n) == f"|{T}| ≤ 0":
             return "if there are no errors, the decoder returns 0"
+        if p.name == "answers":
+            return f"if just the errors of a set {T} with this condition have happened, the decoder returns something"
         said = f"if just the errors of a set {T} with this condition have happened, the decoder returns what {T} flips"
         if ".distance" not in str(n):
             return said
@@ -166,6 +171,12 @@ def _meaning(p: Promise) -> str:
         "explains": some,
         "lightest": f"{some}, and no other set with this syndrome weighs less",
         "within": f"{some}, and no other set with this syndrome is lighter by more than {n}",
+        "fewest": f"{some}, and every other set with this syndrome has at least as many edges as C",
+        "lowest": f"{some}, and every other set with this syndrome has an edge that weighs at least as much as the heaviest one of C",
+        "likeliest": (
+            f"no other answer is more likely for this syndrome than the one of the decoder, by more than {n}/2³⁰. So no "
+            "decoder at all is much better"
+        ),
         "two_passes": (
             "C₁ is a lightest set of errors with this syndrome, C₂ is one for the weights that C₁ has lowered, and the "
             "decoder returns what C₂ flips"
@@ -245,7 +256,7 @@ class Specified(Shown):
             return ASSUMED
         if promise.name in ("explains", "lightest", "within"):
             return EACH_SHOT
-        return EACH_GRAPH if promise.name == "corrects" else "NOT PROVED"
+        return EACH_GRAPH if promise.errors else "NOT PROVED"
 
     @property
     def opens(self) -> Iterable[str]:

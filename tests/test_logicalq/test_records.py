@@ -36,7 +36,9 @@ def records():
     """The script that writes the records."""
     spec = importlib.util.spec_from_file_location("records", SCRIPT)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(SCRIPT.parent)  # it imports the script beside it
+        spec.loader.exec_module(module)
     if not all(page.exists() for page in module.PAGES):
         pytest.skip("the documentation is not part of this copy")
     return module

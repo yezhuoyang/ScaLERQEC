@@ -14,6 +14,11 @@
 ``search()``      `CertifiedHypergraph`           the fewest errors, for errors of any size
 ``bp_osd()``      `CompiledBpOsd`                 belief propagation with ordered statistics
 ``union_find()``  a decoder from a text           clusters that grow, without search from outside
+``elimination()`` a decoder from a text           ordered statistics decoding of order 0
+``one_turn()``    a decoder from a text           BP+OSD with one turn
+``fewest()``      a decoder from a text           all sets of at most four errors, the small ones first
+``lightest()``    a decoder from a text           the lightest set of errors, from a table
+``likeliest()``   a decoder from a text           the most likely answer, from a table
 ================  ==============================  ================================================
 
 :func:`decoder` reads what is printed, and texts of your own in the language of
@@ -35,7 +40,16 @@ import stim
 
 from . import certified, specified
 from .decoder_ir import Reader
-from .decoder_language import HeraldedProgram, WrittenDecoder, union_find
+from .decoder_language import (
+    HeraldedProgram,
+    WrittenDecoder,
+    elimination,
+    fewest,
+    lightest,
+    likeliest,
+    one_turn,
+    union_find,
+)
 from .decoder_text import MemoryProgram, written
 from .decoder_tree import Trees
 from .language.shown import Text
@@ -312,7 +326,7 @@ class _Outside(Trees):
         start = self.now
         self.promises = self.read_promises()
         for p in self.promises:
-            if p.name in ("total", "steps") and not p.assumed:
+            if p.name in ("total", "steps", "fewest", "lowest", "likeliest") and not p.assumed:
                 self.fail(
                     f"nobody can prove or check {p} of a program outside: write 'assume {p}'", start
                 )
@@ -427,7 +441,8 @@ def decoder(text: str) -> Specified:
 
 def ours() -> tuple[Specified, ...]:
     """All of them."""
-    return matching(), two_passes(), search(), bp_osd(), union_find()
+    given = matching(), two_passes(), search(), bp_osd()
+    return *given, union_find(), elimination(), one_turn(), fewest(), lightest(), likeliest()
 
 
 __all__ = [
@@ -436,7 +451,12 @@ __all__ = [
     "WrittenDecoder",
     "bp_osd",
     "decoder",
+    "elimination",
+    "fewest",
+    "lightest",
+    "likeliest",
     "matching",
+    "one_turn",
     "ours",
     "outside",
     "search",

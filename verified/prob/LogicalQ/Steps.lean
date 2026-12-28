@@ -216,9 +216,9 @@ theorem H_twins_groups {few more m : ℕ} {q : Rate} (size : ∀ l ∈ f.places,
 
 /-- **H-weaken** -/
 theorem H_above {q r : Rate} (h : q.at V ≤ r.at V) (bound : (Fact.bound false .le q).Holds e f V) : (Fact.bound false .le r).Holds e f V :=
-  .upper (by simp) (fun _ h => h) bound h
+  .upper (s := .le) (by simp) (fun _ h => h) bound h
 theorem H_below {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound true .ge q).Holds e f V) : (Fact.bound true .ge r).Holds e f V :=
-  fun C words => .lower (by simp) (fun _ h => h) (bound C words) h
+  fun C words => .lower (s := .ge) (by simp) (fun _ h => h) (bound C words) h
 
 /-- What is true for every decoder is true for this one. -/
 theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : (Fact.bound false s q).Holds e f V := h _ _
@@ -278,11 +278,20 @@ def site (q : ℕ) : Option Place := e.inputs.zipIdx.findSome? fun x => match x.
 /-- `X(q[0])` -/
 def errorAt (l : Noise.Letter) (q : ℕ) : Option Term := (e.site q).map fun p => .on [l.name.2] [p]
 
-/-- If at every place one of the same errors on one qubit can happen: these errors, and the qubits. -/
+/-- If at every place one of the same errors on one qubit can happen, and each qubit is there once: these errors, and the qubits. -/
 def errors : Option (List Noise.Letter × List ℕ) := do
   let S ← (sources (unroll e.circuit)).mapM Source.errors
   let w ← (← S.head?).1.mapM fun | [l] => some l | _ => none
-  if S.all fun s => decide (s.1 = w.map ([·])) && decide (s.2.length = 1) then some (w, S.flatMap (·.2)) else none
+  if S.all fun s => decide (s.1 = w.map ([·])) && decide (s.2.length = 1) then (if (S.flatMap (·.2)).Nodup then some (w, S.flatMap (·.2)) else none) else none
+
+/-- What can happen at a place, if it is only one thing: an error on one qubit, or a flipped result. -/
+def _root_.LogicalQ.Noise.Source.only : Source → Option String
+  | .fault _ [_] _ [([l], _)] => some s!"{l.name.1} on a qubit"
+  | .wrong .. => some "a flipped result"
+  | _ => none
+/-- `432 times X on a qubit and 216 times a flipped result` -/
+def kinds : Option String := ((sources (unroll e.circuit)).mapM Source.only).map fun l =>
+  " and ".intercalate (l.eraseDups.map fun x => s!"{l.count x} times {x}")
 
 /-- `T ≔ …` -/
 def happening (f : Found) : String :=
@@ -291,7 +300,9 @@ def happening (f : Found) : String :=
   | some ([l], qs) => s!"out of {short ", " (qs.map fun q => ((e.errorAt l q).map fun t => (t.text e.before).text).getD "?")}, {rate}, independent"
   | some (ls, qs) => s!"at most one of {comma (ls.map (·.name.1))} on each of {short ", " (qs.map fun q => ((e.site q).map (·.text e.before)).getD "?")}, " ++
       s!"{rate}, independent on different qubits"
-  | none => s!"at each of {f.places.length} places at most one of {f.errors}, {rate}, independent at different places"
+  | none => match e.kinds with
+    | some l => s!"out of {l}, {rate}, independent"
+    | none => s!"at each of {f.places.length} places at most one of {f.errors}, {rate}, independent at different places"
 
 /-- The errors at all places together, and the logical operator that this is: `X(q[0])·X(q[1])·X(q[2]) = X̄(q)` -/
 def together : String := match e.errors with
@@ -347,7 +358,7 @@ def front (every : Bool) : String := if every then "for every decoder: " else ""
 def text : Fact → String
   | flow => let input := (e.text.drop 2).headD "?"
     if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
-      s!"{input} {e.call} with errors T \{ {Experiment.comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
+      s!"{input} {e.call} with errors T \{ {comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | sum A q => s!"ℙ[ {A.text} ] = {q.text}"

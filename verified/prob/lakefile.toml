@@ -20,6 +20,14 @@ name = "ScalerProb"
 [[lean_lib]]
 name = "LogicalQ"
 
+# Both ends of a logical error rate for the code [[72,12,6]], and the rules for it. It takes some minutes, so it is a target of its own.
+[[lean_lib]]
+name = "Bicycle72"
+
+# Both ends for six rounds of this code, with flipped results: also some minutes.
+[[lean_lib]]
+name = "BicycleSix"
+
 # The decoders. This package has Lean 4.33.1 of its own, but it compiles with this Lean, too.
 [[lean_lib]]
 name = "DecoderProof"
