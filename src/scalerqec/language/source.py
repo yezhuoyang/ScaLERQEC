@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import NamedTuple, TypeVar
@@ -78,9 +79,23 @@ class Node:
 
 def placed(part: T, place: Place) -> T:
     """The same part of a tree at another place."""
+    return _placed(part, lambda _: place)
+
+
+def moved(part: T, lines: int, columns: int) -> T:
+    """The same part of a tree, if so many lines and columns stand before the text from which it was read."""
+
+    def new(at: Place) -> Place:
+        return Place(at.line + lines, at.column + columns) if at.line else at
+
+    return _placed(part, new)
+
+
+def _placed(part: T, new: Callable[[Place], Place]) -> T:
+    if isinstance(part, Place):
+        return new(part)  # type: ignore[return-value]
     if isinstance(part, tuple):
-        return tuple(placed(inner, place) for inner in part)  # type: ignore[return-value]
+        return tuple(_placed(inner, new) for inner in part)  # type: ignore[return-value]
     if not isinstance(part, Node):
         return part
-    inside = {f.name: placed(getattr(part, f.name), place) for f in fields(part)}
-    return replace(part, **{**inside, "place": place})
+    return replace(part, **{f.name: _placed(getattr(part, f.name), new) for f in fields(part)})

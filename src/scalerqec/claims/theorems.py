@@ -30,7 +30,7 @@ from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
-from ..language.source import LanguageError, Place, PythonPlace
+from ..language.source import LanguageError, Place, PythonPlace, moved
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -542,11 +542,10 @@ def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
                 if kind == "def":
                     found[name] = program(logical, **names)
             else:
-                tree = read(part)
+                tree = moved(read(part), lines, indent)  # some mistakes are only found later
     if tree is None:
         raise LanguageError("there is no theorem in this text")
-    with _further(text.count("\n", 0, starts[-1]), indent):
-        return of_tree(tree, found)
+    return of_tree(tree, found)
 
 
 def _of_python(function: Callable[..., Any]) -> Theorem:
