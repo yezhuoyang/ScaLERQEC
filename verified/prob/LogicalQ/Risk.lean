@@ -1,23 +1,24 @@
 import LogicalQ.Twins
 import DecoderProof.Promises
 /-!
-# A logic for logical error rates
+# A logic for probabilities at the end of an experiment
 
-An experiment is a program with noise: `noise ; out ← D(syndrome)`.  Every source of errors has at most one of its errors, then the decoder `D`, a program in
-DecoderIR, answers.  The judgement `Derives W D C words B ⋈ q` says how likely it is that `B` holds at the end, and `Fails` is the assertion `L ≠ x`.
+An experiment is a program with noise: `noise ; c ← D(s)`.  Every source of errors has at most one of its errors, `T` are those that happen, `s = ∂T` is their
+syndrome, and the decoder `D`, a program in DecoderIR, answers `c`.  The judgement `Derives W D C words B ⋈ q` says how likely the event `B` about `T` and
+`c` is.  For example, `c ≠ L(T)`: the answer is not what the errors flip.  `Event.lean` says which events about a quantum state these are.
 
 | rule | says |
 | --- | --- |
 | H-sum | the probability of a set of errors is the sum over its members |
-| H-promise | the decoder is right for all `T` in `Good`, by its Hoare triples: then it fails at most as often as `T` is not in `Good` |
-| H-wrong | the decoder is wrong for all `T` in `Bad`, by its Hoare triples: then it fails at least as often as `T` is in `Bad` |
-| H-twins | errors with the same syndrome that differ in `L`: every decoder is wrong for one of them, whatever it answers |
+| H-promise | `{s = ∂T} D {not B}` for all `T` in `A`, triples about the program of the decoder: then `B` is at most as likely as `T` not in `A` |
+| H-differ | `{s = ∂T} D {B}` for all `T` in `A`: then `B` is at least as likely as `T` in `A` |
+| H-twins | two sets of errors with the same syndrome, and `B` holds for one of them whatever the answer is: a lower end for every decoder |
 | H-union | the probability of `A ∨ B` is at most the sum |
 | H-weaken | larger events, larger numbers |
 | H-both | an upper and a lower end that are equal |
 
-What is derived is true (`Derives.sound`), and by Born's rule it is true for the circuit (`Model.SeesWith.derived`).  For each decoder that always answers, everything
-true about its logical error rate can be derived (`Derives.complete`).
+What is derived is true (`Derives.sound`), and by Born's rule it is true for the final state of the circuit (`FinalState.lean`).  For each decoder that always
+answers, everything true about the probability of an event can be derived (`Derives.complete`).
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
@@ -78,9 +79,6 @@ open Classical in
 /-- **The risk**: the probability that the experiment ends with `B`, if it starts without errors. -/
 noncomputable def risk (W : Sources) (D : ℕ) (decoder : ℕ → Option ℕ) (B : Run → Prop) : ℝ :=
   (experiment W D decoder).E (fun r => if B r then 1 else 0) {}
-
-/-- `L ≠ x`: the answer is not what the errors flip, or there is none. -/
-def Fails (D : ℕ) (r : Run) : Prop := r.out ≠ some (r.errors.logical D)
 
 /-! ## All sets of errors -/
 
@@ -200,9 +198,9 @@ def Sign.Holds : Sign → ℝ → ℝ → Prop
   | .ge, r, q => q ≤ r
   | .eq, r, q => r = q
 
-/-- `{the syndrome is the one of T} C {the answer is good}`: a triple of the logic of DecoderIR. -/
-def Answer {X : Type} (D : ℕ) (C : DecoderProof.IR.Decoder X) (words : X) (T : Happened) (good : ℕ → Prop) : Prop :=
-  Triple (· = C.start (T.syndrome D) words) C.program.sure fun e => good (e.var 15)
+/-- `{s = ∂T} C {post c}`: a triple of the logic of DecoderIR. -/
+def Answer {X : Type} (D : ℕ) (C : DecoderProof.IR.Decoder X) (words : X) (T : Happened) (post : ℕ → Prop) : Prop :=
+  Triple (· = C.start (T.syndrome D) words) C.program.sure fun e => post (e.var 15)
 
 open Classical in
 /-- **Derivations** of how likely an assertion about the end of the experiment is. -/
@@ -210,16 +208,16 @@ inductive Derives (W : Sources) (D : ℕ) {X : Type} (C : DecoderProof.IR.Decode
   /-- H-sum -/
   | sum (A : Happened → Prop) : Derives W D C words (fun r => A r.errors) .eq (ℙ W A)
   /-- H-promise -/
-  | promise {Good : Happened → Prop} {q : ℝ} : (∀ T, Possible W T → Good T → Answer D C words T (· = T.logical D)) →
-      Derives W D C words (fun r => ¬ Good r.errors) .le q → Derives W D C words (Fails D) .le q
-  /-- H-wrong -/
-  | wrong {Bad : Happened → Prop} {q : ℝ} : (∀ T, Possible W T → Bad T → Answer D C words T (· ≠ T.logical D)) →
-      Derives W D C words (fun r => Bad r.errors) .ge q → Derives W D C words (Fails D) .ge q
+  | promise {A : Happened → Prop} {B : Run → Prop} {q : ℝ} : (∀ T, Possible W T → A T → Answer D C words T fun c => ¬ B ⟨T, some c⟩) →
+      Derives W D C words (fun r => ¬ A r.errors) .le q → Derives W D C words B .le q
+  /-- H-differ -/
+  | differ {A : Happened → Prop} {B : Run → Prop} {q : ℝ} : (∀ T, Possible W T → A T → Answer D C words T fun c => B ⟨T, some c⟩) →
+      Derives W D C words (fun r => A r.errors) .ge q → Derives W D C words B .ge q
   /-- H-twins: pairs of errors with a share of the probability.  No error gives away more than its own. -/
-  | twins (share : Happened → Happened → ℝ) : (∀ T S, 0 ≤ share T S) →
-      (∀ T S, share T S ≠ 0 → S.syndrome D = T.syndrome D ∧ S.logical D ≠ T.logical D) →
+  | twins {B : Run → Prop} (share : Happened → Happened → ℝ) : (∀ T S, 0 ≤ share T S) →
+      (∀ T S, share T S ≠ 0 → S.syndrome D = T.syndrome D ∧ ∀ c, B ⟨T, c⟩ ∨ B ⟨S, c⟩) →
       (∀ E, Possible W E → ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E ≤ ℙ W (· = E)) →
-      Derives W D C words (Fails D) .ge (∑ T ∈ possible W, ∑ S ∈ possible W, share T S)
+      Derives W D C words B .ge (∑ T ∈ possible W, ∑ S ∈ possible W, share T S)
   /-- H-union -/
   | union {A B : Run → Prop} {a b : ℝ} : Derives W D C words A .le a → Derives W D C words B .le b →
       Derives W D C words (fun r => A r ∨ B r) .le (a + b)
@@ -236,13 +234,13 @@ variable {W : Sources} {D : ℕ} {X : Type} {C : DecoderProof.IR.Decoder X} {wor
 /-- `decoder` is what the program answers. -/
 def Computes (C : DecoderProof.IR.Decoder X) (words : X) (decoder : ℕ → Option ℕ) : Prop := ∀ s o, C.Answers s words o ↔ decoder s = some o
 
-theorem Answer.is (is : Computes C words decoder) {T : Happened} {good : ℕ → Prop} (h : Answer D C words T good) :
-    ∃ o, decoder (T.syndrome D) = some o ∧ good o := by
+theorem Answer.is (is : Computes C words decoder) {T : Happened} {post : ℕ → Prop} (h : Answer D C words T post) :
+    ∃ o, decoder (T.syndrome D) = some o ∧ post o := by
   obtain ⟨t, e, g⟩ := DecoderProof.IR.ends_iff.2 h _ rfl
   exact ⟨_, (is _ _).1 ⟨t, e, rfl⟩, g⟩
 
-theorem Answer.of (is : Computes C words decoder) {T : Happened} {good : ℕ → Prop} {o : ℕ} (h : decoder (T.syndrome D) = some o) (g : good o) :
-    Answer D C words T good :=
+theorem Answer.of (is : Computes C words decoder) {T : Happened} {post : ℕ → Prop} {o : ℕ} (h : decoder (T.syndrome D) = some o) (g : post o) :
+    Answer D C words T post :=
   DecoderProof.IR.ends_iff.1 fun _ e => by
     obtain ⟨t, h, a⟩ := (is _ _).2 h
     exact ⟨t, e ▸ h, a ▸ g⟩
@@ -253,40 +251,39 @@ theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run �
   classical
   induction h with
   | sum A => rw [risk_sum]; rfl
-  | @promise Good q triple _ ih =>
+  | @promise A B q triple _ ih =>
     rw [risk_sum] at ih ⊢
     refine le_trans (prob_mono fair fun T hT f g => ?_) ih
-    obtain ⟨o, h, rfl⟩ := (triple T hT g).is is
-    exact f h
-  | @wrong Bad q triple _ ih =>
+    obtain ⟨o, h, no⟩ := (triple T hT g).is is
+    rw [h] at f; exact no f
+  | @differ A B q triple _ ih =>
     rw [risk_sum] at ih ⊢
     refine le_trans ih (prob_mono fair fun T hT b => ?_)
-    obtain ⟨o, h, no⟩ := (triple T hT b).is is
-    show decoder _ ≠ _
-    rw [h]; exact fun e => no (Option.some.inj e)
-  | twins share pos twin own =>
+    obtain ⟨o, h, yes⟩ := (triple T hT b).is is
+    rw [h]; exact yes
+  | @twins B share pos twin own =>
     rw [risk_sum]
-    show _ ≤ ℙ W fun T => Fails D ⟨T, decoder (T.syndrome D)⟩
-    set fail : Happened → Prop := fun T => Fails D ⟨T, decoder (T.syndrome D)⟩ with hf
-    rw [prob_finset fail]
-    -- one of two twins fails
-    have one (T S : Happened) : share T S ≤ (if fail T then share T S else 0) + if fail S then share T S else 0 := by
+    show _ ≤ ℙ W fun T => B ⟨T, decoder (T.syndrome D)⟩
+    set event : Happened → Prop := fun T => B ⟨T, decoder (T.syndrome D)⟩ with hf
+    rw [prob_finset event]
+    -- the event holds for one of two twins
+    have one (T S : Happened) : share T S ≤ (if event T then share T S else 0) + if event S then share T S else 0 := by
       by_cases z : share T S = 0
       · simp [z]
       obtain ⟨h3, h4⟩ := twin T S z
       have p := pos T S
-      by_cases f : fail T
+      by_cases f : event T
       · rw [if_pos f]; split_ifs <;> linarith
-      · have : fail S := by
-          simp only [hf, Fails, ne_eq, not_not] at f ⊢
-          rw [h3, f]; intro e; exact h4 (Option.some.inj e).symm
+      · have : event S := by
+          simp only [hf] at f ⊢
+          rw [h3]; exact (h4 _).resolve_left f
         rw [if_pos this]; split_ifs <;> linarith
     calc ∑ T ∈ possible W, ∑ S ∈ possible W, share T S
-        ≤ ∑ T ∈ possible W, ∑ S ∈ possible W, ((if fail T then share T S else 0) + if fail S then share T S else 0) :=
+        ≤ ∑ T ∈ possible W, ∑ S ∈ possible W, ((if event T then share T S else 0) + if event S then share T S else 0) :=
           Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun S _ => one T S
-      _ = ∑ E ∈ possible W, if fail E then ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E else 0 := by
+      _ = ∑ E ∈ possible W, if event E then ∑ S ∈ possible W, share E S + ∑ T ∈ possible W, share T E else 0 := by
           simp only [Finset.sum_add_distrib]
-          rw [Finset.sum_comm (f := fun T S => if fail S then share T S else 0), ← Finset.sum_add_distrib]
+          rw [Finset.sum_comm (f := fun T S => if event S then share T S else 0), ← Finset.sum_add_distrib]
           exact Finset.sum_congr rfl fun E _ => by split_ifs <;> simp
       _ ≤ _ := Finset.sum_le_sum fun E hE => by
           split_ifs
@@ -311,19 +308,22 @@ theorem Derives.sound (is : Computes C words decoder) (fair : Fair W) {B : Run �
     · exact ih.ge
   | both _ _ iha ihb => exact le_antisymm iha ihb
 
-/-- **What is true can be derived**, for every decoder that always answers: whatever its logical error rate is, and each bound for it. -/
-theorem Derives.complete (is : Computes C words decoder) (answers : ∀ s, ∃ o, decoder s = some o) {s : Sign} {q : ℝ}
-    (h : s.Holds (risk W D decoder (Fails D)) q) : Derives W D C words (Fails D) s q := by
+/-- **What is true can be derived**, for every decoder that always answers: the probability of each event, and each bound for it. -/
+theorem Derives.complete (is : Computes C words decoder) (answers : ∀ s, ∃ o, decoder s = some o) {B : Run → Prop} {s : Sign} {q : ℝ}
+    (h : s.Holds (risk W D decoder B) q) : Derives W D C words B s q := by
   rw [risk_sum] at h
-  set good : Happened → Prop := fun T => decoder (T.syndrome D) = some (T.logical D)
-  have value : ℙ W (fun T => Fails D ⟨T, decoder (T.syndrome D)⟩) = ℙ W fun T => ¬ good T := rfl
-  rw [value] at h
-  have most : Derives W D C words (Fails D) .le (ℙ W fun T => ¬ good T) :=
-    .promise (Good := good) (fun T _ g => .of is g rfl) (.upper (by simp) (fun _ => id) (.sum fun T => ¬ good T) le_rfl)
-  have least : Derives W D C words (Fails D) .ge (ℙ W fun T => ¬ good T) :=
-    .wrong (Bad := fun T => ¬ good T) (fun T _ g => by
+  set event : Happened → Prop := fun T => B ⟨T, decoder (T.syndrome D)⟩
+  have most : Derives W D C words B .le (ℙ W event) :=
+    .promise (A := fun T => ¬ event T) (fun T _ no => by
       obtain ⟨o, ho⟩ := answers (T.syndrome D)
-      exact .of is ho fun e => g (ho.trans (congrArg some e))) (.lower (by simp) (fun _ => id) (.sum fun T => ¬ good T) le_rfl)
+      exact .of is ho fun b => no (by show B _; rw [ho]; exact b))
+      (.upper (by simp) (fun _ => not_not.1) (.sum event) le_rfl)
+  have least : Derives W D C words B .ge (ℙ W event) :=
+    .differ (A := event) (fun T _ yes => by
+      obtain ⟨o, ho⟩ := answers (T.syndrome D)
+      have yes : B _ := yes
+      rw [ho] at yes
+      exact .of is ho yes) (.lower (by simp) (fun _ => id) (.sum event) le_rfl)
   cases s
   · exact .upper (by simp) (fun _ => id) most h
   · exact .lower (by simp) (fun _ => id) least h

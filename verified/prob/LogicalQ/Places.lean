@@ -7,7 +7,6 @@ The rules of `Risk.lean` for noise that is the same at `n` places: at each of th
 
 * `Answer.of_right`: the promise of a decoder about the errors of its graph gives the triples that H-promise asks for.
 * `Derives.partner`, `Derives.half`, `Derives.groups`: H-twins, if every error has one twin, such as the errors at all other places.
-* `Model.SeesWith.derived`: by Born's rule, what is derived is true for the logical error rate of the circuit.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
@@ -156,15 +155,15 @@ theorem Answer.of_right {G : Graph} {P : DecoderProof.Choice → Prop} (right : 
 /-! ## H-twins -/
 
 /-- H-twins, if every error in `A` has one twin, `π T`, which is not in `A`. -/
-theorem Derives.partner {W : Sources} (fair : Fair W) {A : Happened → Prop} (π : Happened → Happened)
-    (twin : ∀ T, Possible W T → A T → ¬ A (π T) ∧ Possible W (π T) ∧ (π T).syndrome D = T.syndrome D ∧ (π T).logical D ≠ T.logical D)
-    (own : ∀ S, Possible W S → ℙ W (fun T => A T ∧ π T = S) ≤ ℙ W (· = S)) : Derives W D C words (Fails D) .ge (ℙ W A) := by
+theorem Derives.partner {W : Sources} (fair : Fair W) {A : Happened → Prop} {B : Run → Prop} (π : Happened → Happened)
+    (twin : ∀ T, Possible W T → A T → ¬ A (π T) ∧ Possible W (π T) ∧ (π T).syndrome D = T.syndrome D ∧ ∀ c, B ⟨T, c⟩ ∨ B ⟨π T, c⟩)
+    (own : ∀ S, Possible W S → ℙ W (fun T => A T ∧ π T = S) ≤ ℙ W (· = S)) : Derives W D C words B .ge (ℙ W A) := by
   classical
   have nonneg : ∀ T, 0 ≤ ℙ W (· = T) := fun T => List.sum_nonneg fun x hx => by
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
     have := everyError_pos fair 0 c hc
     dsimp only; split_ifs <;> simp [this]
-  have rule := Derives.twins (D := D) (C := C) (words := words) (W := W) (fun T S => if Possible W T ∧ A T ∧ π T = S then ℙ W (· = T) else 0)
+  have rule := Derives.twins (D := D) (C := C) (words := words) (W := W) (B := B) (fun T S => if Possible W T ∧ A T ∧ π T = S then ℙ W (· = T) else 0)
     (fun T S => by dsimp only; split_ifs <;> simp [nonneg])
     (fun T S h => by
       have h := (ite_ne_right_iff.1 h).1
@@ -339,9 +338,10 @@ theorem single_size {V : List ℕ} : ∀ l ∈ single V, l.length = 1 := by simp
 theorem single_length {V : List ℕ} : (single V).length = V.length := by simp [single]
 
 /-- **H-twins, for a logical operator.**  Errors at all places flip an observable and no detector.  Then errors at more than half of the places, and the errors
-at all other places, are twins. -/
-theorem Derives.half {V : List ℕ} {o : ℕ} (logical : all V = 2 ^ D * o) (ne : o ≠ 0) {u : ℝ} (hu : 0 ≤ u) (less : u ≤ 1 / 2) :
-    Derives (same u (single V)) D C words (Fails D) .ge (ℙ (same u (single V)) fun T => V.length / 2 < T.count) := by
+at all other places, are twins, if the event `B` holds for one of them. -/
+theorem Derives.half {V : List ℕ} {o : ℕ} (logical : all V = 2 ^ D * o) {B : Run → Prop}
+    (one : ∀ T S : Happened, S.logical D = T.logical D ^^^ o → ∀ c, B ⟨T, c⟩ ∨ B ⟨S, c⟩) {u : ℝ} (hu : 0 ≤ u) (less : u ≤ 1 / 2) :
+    Derives (same u (single V)) D C words B .ge (ℙ (same u (single V)) fun T => V.length / 2 < T.count) := by
   have fair : Fair (same u (single V)) := same_fair single_size hu (by push_cast; linarith)
   have count {T : Happened} (h : Possible (same u (single V)) T) : T.count + (other V T).count = V.length := (others_right 0 T h).2.2
   have twice {T : Happened} (h : Possible (same u (single V)) T) : other V (other V T) = T :=
@@ -350,10 +350,9 @@ theorem Derives.half {V : List ℕ} {o : ℕ} (logical : all V = 2 ^ D * o) (ne 
   · have := count h; omega
   · show (T.flips ^^^ all V) % 2 ^ D = T.flips % 2 ^ D
     rw [logical, Nat.xor_mod_two_pow, Nat.mul_mod_right, Nat.xor_zero]
-  · show (T.flips ^^^ all V) / 2 ^ D ≠ T.flips / 2 ^ D
+  · refine one T _ ?_
+    show (T.flips ^^^ all V) / 2 ^ D = T.flips / 2 ^ D ^^^ o
     rw [logical, Nat.xor_div_two_pow, Nat.mul_div_cancel_left _ (by positivity)]
-    intro e
-    exact ne (by simpa [← Nat.xor_assoc] using congrArg (T.flips / 2 ^ D ^^^ ·) e)
   · have hO : Possible (same u (single V)) (other V S) := (others_right 0 S hS).1
     by_cases a : V.length / 2 < (other V S).count
     · refine (prob_mono fair (B := (· = other V S)) fun T hT h => by rw [← h.2, twice hT]).trans ?_
@@ -365,12 +364,12 @@ theorem Derives.half {V : List ℕ} {o : ℕ} (logical : all V = 2 ^ D * o) (ne 
       · rw [← h.2, twice hT]; exact h.1
       · rw [← zero]; exact prob_mono fair fun _ _ => False.elim
 
-/-- Each case with errors at `more` places has the syndrome of one with errors at `few` places that flips other observables, and at most `m` of them have the
-same syndrome. -/
-def inGroups (D few more m : ℕ) (C : List (ℕ × ℕ)) : Bool :=
+/-- Each case with errors at `more` places has the syndrome of one with errors at `few` places, so that the event holds for one of the two (`one`), and at most `m`
+of them have the same syndrome. -/
+def inGroups (one : ℕ → ℕ → Bool) (D few more m : ℕ) (C : List (ℕ × ℕ)) : Bool :=
   let A := C.filter fun c => decide (c.1 = more)
   let B := C.filter fun c => decide (c.1 = few)
-  A.all fun a => (B.any fun b => decide (b.2 % 2 ^ D = a.2 % 2 ^ D) && decide (b.2 / 2 ^ D ≠ a.2 / 2 ^ D)) &&
+  A.all fun a => (B.any fun b => decide (b.2 % 2 ^ D = a.2 % 2 ^ D) && one (a.2 / 2 ^ D) (b.2 / 2 ^ D)) &&
     decide ((A.countP fun c => decide (c.2 % 2 ^ D = a.2 % 2 ^ D)) ≤ m)
 
 open Classical in
@@ -386,22 +385,23 @@ theorem sum_same (f : ℕ → ℝ) (more s : ℕ) (g : ℕ → ℕ) (C : List (�
 open Classical in
 /-- **H-twins, for groups.**  `m` errors at `more` places share one twin with errors at `few` places, and it is as likely as all of them. -/
 theorem Derives.groups {u : ℝ} {e : ℕ} {U : List (List ℕ)} (size : ∀ l ∈ U, l.length = e) {few more m : ℕ}
-    (check : inGroups D few more m (everyCase U) = true) (ne : few ≠ more) (hu : 0 ≤ u) (hq : 0 ≤ 1 - e * u)
+    {one : ℕ → ℕ → Bool} (check : inGroups one D few more m (everyCase U) = true) {B : Run → Prop}
+    (event : ∀ T S : Happened, one (T.logical D) (S.logical D) = true → ∀ c, B ⟨T, c⟩ ∨ B ⟨S, c⟩) (ne : few ≠ more) (hu : 0 ≤ u) (hq : 0 ≤ 1 - e * u)
     (less : m * chance u (1 - e * u) U.length more ≤ chance u (1 - e * u) U.length few) :
-    Derives (same u U) D C words (Fails D) .ge (ℙ (same u U) fun T => T.count = more) := by
+    Derives (same u U) D C words B .ge (ℙ (same u U) fun T => T.count = more) := by
   have fair := same_fair size hu hq
   simp only [inGroups, List.all_eq_true, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true, and_imp] at check
-  let Twin (T S : Happened) : Prop := Possible (same u U) S ∧ S.count = few ∧ S.syndrome D = T.syndrome D ∧ S.logical D ≠ T.logical D
+  let Twin (T S : Happened) : Prop := Possible (same u U) S ∧ S.count = few ∧ S.syndrome D = T.syndrome D ∧ one (T.logical D) (S.logical D) = true
   let π (T : Happened) : Happened := if h : ∃ S, Twin T S then h.choose else T
   have twin (T : Happened) (h : Possible (same u U) T) (a : T.count = more) : Twin T (π T) := by
     obtain ⟨⟨b, ⟨hb, b1⟩, b2, b3⟩, -⟩ := check _ (h.case size) a
     obtain ⟨S, hS, h1, h2⟩ := possible_of size hb
-    have some : ∃ S, Twin T S := ⟨S, hS, h1.trans b1, by rw [Happened.syndrome, h2]; exact b2, by rw [Happened.logical, h2]; exact b3⟩
+    have some : ∃ S, Twin T S := ⟨S, hS, h1.trans b1, by rw [Happened.syndrome, h2]; exact b2, by unfold Happened.logical; rw [h2]; exact b3⟩
     show Twin T (if h : ∃ S, Twin T S then h.choose else T)
     rw [dif_pos some]; exact some.choose_spec
   refine .partner fair π (fun T h a => ?_) fun S hS => ?_
   · obtain ⟨h1, h2, h3, h4⟩ := twin T h a
-    exact ⟨fun e => ne (h2.symm.trans e), h1, h3, h4⟩
+    exact ⟨fun e => ne (h2.symm.trans e), h1, h3, event _ _ h4⟩
   · by_cases h : ∃ T, Possible (same u U) T ∧ T.count = more ∧ π T = S
     · obtain ⟨T, hT, a, rfl⟩ := h
       obtain ⟨-, h2, h3, -⟩ := twin T hT a
@@ -420,28 +420,5 @@ theorem Derives.groups {u : ℝ} {e : ℕ} {U : List (List ℕ)} (size : ∀ l �
     · have zero : ℙ (same u U) (fun _ => False) = 0 := by simp [ℙ]
       refine (prob_mono fair (B := fun _ => False) fun T hT a => h ⟨T, hT, a⟩).trans (zero.le.trans ?_)
       rw [← zero]; exact prob_mono fair fun _ _ => False.elim
-
-/-! ## For a circuit with noise -/
-
-open ScalerCore.Clifford (Op) in
-/-- **By Born's rule**, what is derived is true for the logical error rate of the circuit. -/
-theorem Model.SeesWith.derived {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
-    {set : List (ℕ × List Op)} {T : List Fault} (sees : M.SeesWith data resting n given circuit set T) {K : ℕ} {names : Terms} {L m α β : ℕ}
-    {U : List (List ℕ)} (is : alike given circuit set T D K names L m α β U = true) (computes : Computes C words decoder) {V : Values} (hV : data.Fits V)
-    {t : ℝ} (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) {s : Sign} {q : ℝ}
-    (derived : Derives (same (t / L) U) D C words (Fails D) s q) {r : ℝ} (rate : M.ErrorRate resting n given circuit set D K decoder V r) : s.Holds r q := by
-  classical
-  have cases := sees.rate_cases decoder is hV hn h0 h1
-  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at is
-  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, i6⟩ := is
-  obtain ⟨hu, hq⟩ := alike_pos hL hβ i4 h0 h1
-  have size : ∀ l ∈ U, l.length = m := fun l hl => (i6 l hl).1
-  have := derived.sound computes (same_fair size hu hq)
-  rw [risk_sum] at this
-  have value : ℙ (same (t / L) U) (fun T => Fails D ⟨T, decoder (T.syndrome D)⟩) =
-      ((everyCase U).map fun c => chance (t / L) (1 - m * (t / L)) U.length c.1 * if fails decoder D c.2 then 1 else 0).sum := by
-    refine (prob_same size fun c => decoder (c.2 % 2 ^ D) ≠ some (c.2 / 2 ^ D)).trans (congrArg List.sum (List.map_congr_left fun c _ => ?_))
-    by_cases h : decoder (c.2 % 2 ^ D) = some (c.2 / 2 ^ D) <;> simp [fails, h]
-  rw [rate.unique cases, ← value]; exact this
 end
 end LogicalQ.Noise
