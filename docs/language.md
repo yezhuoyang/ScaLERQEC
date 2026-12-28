@@ -9,37 +9,19 @@ This is the repetition code of three qubits, and the circuit that measures its f
 from scalerqec.logicalq import code, program
 
 rep3 = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩")
-text = """
-    def Check (q : Rep3) : (q : Rep3, s : 𝔹)
-      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^s ≔
+check = program("""
+    def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
       a ← |0⟩ ;
       CX(q[0], a) ;
       CX(q[1], a) ;
       s ← M(Z(a)) ;
       return q, s
-"""
-check = program(text, Rep3=rep3)
+""", Rep3=rep3)
 print(check.proof)
 ```
 
 ```text
 Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
-
-  X̄(q) ↦ X̄(q)
-  that is XXX(q) ↦ XXX(q)
-  1  { XXX(q) }        a ← |0⟩       { XXX(q) }        by H-init
-  2  { XXX(q) }        CX(q[0], a)   { XXX(q)·X(a) }   by H-gate
-  3  { XXX(q)·X(a) }   CX(q[1], a)   { XXX(q) }        by H-gate
-  4  { XXX(q) }        s ← M(Z(a))   { XXX(q) }        by H-meas, Z(a) commutes
-  ∴  { X̄(q) } Check { X̄(q) }   by H-seq, lines 1 to 4
-
-  Z̄(q) ↦ Z̄(q)
-  that is Z(q[0]) ↦ Z(q[0])
-  1  { Z(q[0]) }   a ← |0⟩       { Z(q[0]) }   by H-init
-  2  { Z(q[0]) }   CX(q[0], a)   { Z(q[0]) }   by H-gate
-  3  { Z(q[0]) }   CX(q[1], a)   { Z(q[0]) }   by H-gate
-  4  { Z(q[0]) }   s ← M(Z(a))   { Z(q[0]) }   by H-meas, Z(a) commutes
-  ∴  { Z̄(q) } Check { Z̄(q) }   by H-seq, lines 1 to 4
 
   1 ↦ (−1)^s
   0  { 1 }                            { ZZI(q) }         by H-weaken, S[0](q) = 1 for this input
@@ -54,15 +36,7 @@ Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line c
   ∴  { 1 } Check { S[1](q) }   by H-seq and H-weaken, S[1](q) = 1 for this input
 ```
 
-You can follow it by hand. The first part is about X̄, which is XXX. Line 2: a CX copies the X of qubit 0 to `a`. Line 3: the second CX copies the X of qubit 1 there, too, and X·X = 1, so `a` is free again. Line 4: the measurement of `a` says nothing about X̄. In the third part, Z of qubit 0 and Z of qubit 1 end in `a`. So `s` is the value of the check, and without an error it is 0. Leave out a line, and there is no proof:
-
-```python
-print(program(text.replace("CX(q[1], a) ;", ""), Rep3=rep3).proof.gap)
-```
-
-```text
-measuring Z(a) destroys XXX(q)·X(a); for s = 0: the value of X̄(q) is lost in the line 's ← M(Z(a))'
-```
+You can follow it by hand. `1 ↦ (−1)^s` says that `s` is always 0. The block `q` is a state of the code, so ZZI is 1, which is line 0. The new qubit `a` has Z(a) = 1. With each CX the Z of one qubit of `q` goes into `a`, and after line 3 only Z(a) is left. This is what is measured, so (−1)^s is 1.
 
 ○ in the first line of the proof says that Lean has accepted the proof of exactly this text, and that your computer has only the record of it. Here Python has checked every line again. If [Lean is on your computer](#with-and-without-lean), it checks the proof there, and you see ✓.
 
@@ -80,7 +54,7 @@ The specification stands between `⊨` and `≔`. It is a list of flows:
 | `Z(a) ↦ (−1)^m` | m is the value that Z(a) had |
 | `1 ↦ (−1)^(s ⊕ t)` | s ⊕ t is always 0, so the results s and t are equal. A detector is such a line |
 
-If X and Z of every qubit are in the list, nothing is open. `review` says what the specification leaves open, and whether shots are discarded:
+`review` says in words what a specification fixes, and what it leaves open:
 
 ```python
 print(check.review)
@@ -88,20 +62,38 @@ print(check.review)
 
 ```text
 Check (q : Rep3) : (q : Rep3, s : 𝔹)
-      ⊨ X̄(q) ↦ X̄(q),
-        Z̄(q) ↦ Z̄(q),
-        1 ↦ (−1)^s
+      ⊨ 1 ↦ (−1)^s
 ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • q is at the beginning a state of the code: all its checks are 1.
 • q is at the end a state of the code: all its checks are 1.
-• X̄(q) ↦ X̄(q): at the end, X̄(q) has the value that X̄(q) had.
-• Z̄(q) ↦ Z̄(q): at the end, Z̄(q) has the value that Z̄(q) had.
 • 1 ↦ (−1)^s: s is always 0.
 
-Nothing is open: the specification fixes what happens to every input.
+OPEN: 2 independent flows fix everything about 1 logical qubit before and 1 logical qubit after. Here are 0.
+    Not said, what becomes of: X̄(q), Z̄(q).
+    Not said, what these are at the end: X̄(q), Z̄(q).
 No shot is discarded.
 ```
+
+So with this specification, anything may happen to the logical qubit. It should stay as it is, and this has to be said:
+
+```python
+text = """
+    def Check (q : Rep3) : (q : Rep3, s : 𝔹)
+      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), 1 ↦ (−1)^s ≔
+      a ← |0⟩ ; CX(q[0], a) ; CX(q[1], a) ; s ← M(Z(a)) ; return q, s
+"""
+whole = program(text, Rep3=rep3)
+print(whole.proof.status)
+print(program(text.replace("CX(q[1], a) ;", ""), Rep3=rep3).proof.gap)
+```
+
+```text
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+measuring Z(a) destroys XXX(q)·X(a); for s = 0: the value of X̄(q) is lost in the line 's ← M(Z(a))'
+```
+
+Now nothing is open. For the last line the second CX was left out. The first one has copied the X of qubit 0 to `a`, so X̄ = XXX has become XXX·X(a), and the measurement of Z(a) destroys it. The second CX copies the X of qubit 1 there, too, and X·X = 1.
 
 A specification says nothing about shots that the program discards with `abort`. A program that discards every shot meets every specification, and then `review` and the status say so.
 
@@ -120,7 +112,7 @@ c.cx(q[1], a)
 s = c.measure(Z(a), name="s")       # without a name it is m1, m2, …
 c.returns(q, s)
 c.ensures(Xbar(q) >> Xbar(q), Zbar(q) >> Zbar(q), 1 >> (-1) ** s)  # the specification
-print(c == check)
+print(c == whole)
 print(c)
 ```
 
@@ -349,7 +341,6 @@ Surface(d = 3) ⊨ ⟦9, 1, 3⟧, X̄ = XXXIIIIII, Z̄ = ZIIZIIZII, weight ≤ 4
 ```python
 yoked = code("code Yoked (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS ≔ Iceberg(m) ∘ Surface(d)")
 print(yoked.proof)
-print(yoked(1, 3).proof)
 ```
 
 ```text
@@ -368,27 +359,6 @@ Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), no
 
   C-inside: a theorem for all codes C ∘ D. Here these are Iceberg(m) and Surface(d), and
   the library has theorems for every number about both of them.
-Yoked(m = 1, d = 3)   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
-
-  1  S[i]·S[j] = S[j]·S[i]                                by C-inside
-  2  34 checks are independent, n − k = 36 − 2            by C-inside
-  3  X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute   by C-inside
-  4  distance ≥ 6                                         by C-inside
-       an error on fewer than 3 qubits of a block that no check sees does nothing to this block.
-       So an error on fewer than 2·3 qubits changes fewer than 2 qubits of the outer code, and
-       this does nothing, either
-  5  distance ≤ 6                                         by C-operator
-       X[0]·X[1]·X[2]·X[9]·X[10]·X[11] is on 6 qubits. It commutes with every check, and it
-       anticommutes with Z̄[0]
-  6  CSS                                                  by C-CSS
-
-  ∴  Yoked(m = 1, d = 3) ⊨ ⟦36, 2, 6⟧, CSS
-       -- X̄ and Z̄ are not in the text. They follow from Iceberg(1) and Surface(3):
-       -- 4 operators, which .review shows
-     by lines 1 to 6
-
-  C-inside: a theorem for all codes C ∘ D. Here these are Iceberg(m) and Surface(d), and
-  their proofs are in the same text for Lean.
 ```
 
 This is the yoked surface code of [Gidney and others](https://arxiv.org/abs/2312.04522): two checks over all patches double the distance. It is in the library as `YokedSurface(m, d)`. The reason is one theorem in Lean for all pairs of codes: with distances of at least c and d, `Outer ∘ Inner` has at least the distance c·d. This is only the lower end. The specification may say `⟦n, k, c·d⟧` if there is a logical operator on so few qubits, and otherwise it says `≥`:

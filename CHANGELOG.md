@@ -14,7 +14,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - Rounds of checks as programs, such as `SurfaceRound`, `ToricRound`, `PlanarRound`, `ColorRound` and `bicycle_round`. One proof holds for any number of rounds. `memory_program` writes a whole memory as one program.
   [A round of all checks](docs/language.md#a-round-of-all-checks)
 - `logical_error_rate`, `diagnose`, `compare`, `sweep` and `threshold` take programs of LogicalQ. [How often a program fails](docs/language.md#how-often-a-program-fails)
-- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs. How often they fail is
+- **Decoders with promises**: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()` in `scalerqec.decoders`, proved for every graph, down to the machine code that runs (for `bp_osd()` only that it always stops). How often they fail is
   measured, as before. [docs/decoders.md](docs/decoders.md)
 - `union_find()` corrects every set of errors that weighs less than half of the distance, proved for matching graphs. [The exact promise](docs/decoders.md#errors-below-half-of-the-distance)
 - Decoders of your own are texts, too. What is derived in Hoare logic on the program is proved, and the rest is checked by running it. A decoder from outside can have promises that are checked in every shot. [A decoder of your own](docs/decoders.md#a-decoder-of-your-own)
