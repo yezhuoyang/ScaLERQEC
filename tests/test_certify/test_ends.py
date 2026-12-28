@@ -68,10 +68,10 @@ def test_an_end_for_a_circuit_with_other_gates(library, tmp_path):
     assert quantum.last_step(circuit).compared == "S"
     assert circuit.reference_sample()[-9:-6].sum() % 2 == 1  # the observable without noise
     found = prove_upper(tmp_path, circuit, tell=lambda m: None)["matching"]
-    assert found.value == Fraction(31542, 10**8)
-    assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+    assert found.value == Fraction(31540, 10**8)
+    assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
     rule, formula, because = found.steps[-1].rule, found.steps[-1].formula, found.steps[-1].because
-    assert (rule, formula) == ("H-born", "ℙ[c ≠ ⊥ ∧ x ⊕ c ≠ 0] ≤ 31542/100000000")
+    assert (rule, formula) == ("H-born", "ℙ[c ≠ ⊥ ∧ x ⊕ c ≠ 0] ≤ 31540/100000000")
     assert because.endswith("x are compared with a run without noise")
 
 

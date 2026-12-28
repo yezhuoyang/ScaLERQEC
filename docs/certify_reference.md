@@ -233,7 +233,14 @@ The number is an end for the probability of this event. The rules before H-born 
 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
 
-The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record. For d = 7 its lower end comes out about 0.6 % smaller than the recorded one, because the record was made with a finer search.
+The certificates are not in the package. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record. For d = 7 its lower end comes out about 0.6 % smaller than the recorded one, because the record was made with a finer search.
+
+A certificate is a small file. Lean computes the large tables from it, and nothing has to be trusted for that: the tables are data, and the kernel compares every number in them with those that it follows from. A memory with d = 7 and `SD6(1/1000)`:
+
+| end | file | what the kernel reads (`.olean`) | time of Lean |
+|---|---|---|---|
+| upper | 0.2 MB, `certificate.txt` | 120 MB | 1 minute |
+| lower | 2.0 MB, `ways.txt` | 664 MB | 26 minutes |
 
 ## Cross-check by measurement
 

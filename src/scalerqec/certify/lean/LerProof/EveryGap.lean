@@ -617,17 +617,31 @@ theorem rsum_filter_le' {α : Type} (l : List α) (p : α → Bool) {f : α → 
     have := h a
     cases c : p a <;> simp only [List.filter_cons, c, if_true, Bool.false_eq_true, if_false, rsum_cons] <;> grind
 
-/-- **The bound for every distance, with gaps.**  Let the places of the graph `N` be placed in space, with levels up to `d`
-and at most `W` places on each level, and let the numbers close at `p₀`.  Edge `i` has the price `price i`: any set of
-edges is hit with probability at most the product of its prices times `p`, for one `p ≤ p₀` (`cover`; the edges need not be
-independent).  Then the probability that a smallest set with the same ends differs from the errors at the near side is at
-most `W K (p / p₀) ^ k / μ ^ d`, where `2 k ≤ d + 1`. -/
-theorem every_gap {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
+/-- Does a list have at least `k` errors, and at most as many steps in gaps as errors? -/
+def enough (k : Nat) (w : List Nat × Nat) : Bool := decide (w.2 ≤ w.1.length) && decide (k ≤ w.1.length)
+
+/-- If a smallest set with the same ends differs from the errors at the near side, then the errors contain one of the lists with
+at least `k` errors. -/
+theorem Spaced.bad_listed {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
+    {side error : Rat} (S : Spaced N d A B W μ price side error) {k : Nat} (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {e : Choice}
+    (he : N.Bad 0 e) : ∃ F ∈ ((S.starts N.m).filter (enough k)).map (·.1), F.Nodup ∧ ∀ i ∈ F, e i = true := by
+  obtain ⟨T, hT, hn, hl, half⟩ := covers_half hN unit he
+  have long := S.length_ge_near hN hT
+  have len : (Net.edges T).length = T.length := List.length_map ..
+  have two := length_split e (Net.edges T)
+  rcases S.walk_starts hN e hT hl with none | ⟨w, hw, h₁, h₂⟩
+  · rw [none, List.length_nil] at half; omega
+  · refine ⟨w.1, List.mem_map.2 ⟨w, List.mem_filter.2 ⟨hw, ?_⟩, rfl⟩, h₁ ▸ hn.sublist List.filter_sublist,
+      fun i hi => (List.mem_filter.1 (h₁ ▸ hi)).2⟩
+    simp only [enough, Bool.and_eq_true, decide_eq_true_eq, h₁]
+    simp only [Spaced.rest] at h₂
+    omega
+
+/-- All lists with at least `k` errors, for any `k`. -/
+theorem Spaced.enough_le {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
     {side error : Rat} (S : Spaced N d A B W μ price side error) {x p₀ K : Rat} (H : Closes x μ p₀ side error K)
-    (hd : 2 ≤ d) {k : Nat} (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat}
-    (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop}, (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) →
-      Pr A ≤ rsum 𝓕 (wgt fun i => p * price i)) :
-    Pr (N.Bad 0) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
+    (hd : 2 ≤ d) (k : Nat) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) :
+    rsum ((S.starts N.m).filter (enough k)) (fun w => wgt (fun i => p * price i) w.1) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
   have x₀ : 0 < x := by have := H.x_large; grind
   have p₀' := H.p_pos
   have μ₀ := H.μ_pos
@@ -653,47 +667,48 @@ theorem every_gap {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W
   have pt : ∀ i, p * price i = p / p₀ * x⁻¹ * (p₀ * x * price i) := fun i => by rw [Rat.div_def]; grind
   have all := Spaced.starts_le (S := S) inv (Rat.le_of_lt μ₀) (Rat.le_of_lt ν₀) (Rat.le_of_lt y₀) y₁ (Rat.le_of_lt s₀) hs c₀
     H.error_nonneg z₁ z₂ H.close H.far hd N.m
-  let ok : List Nat × Nat → Bool := fun w => decide (w.2 ≤ w.1.length) && decide (k ≤ w.1.length)
-  refine Rat.le_trans (cover (((S.starts N.m).filter ok).map (·.1)) fun e he => ?_) ?_
-  · obtain ⟨T, hT, hn, hl, half⟩ := covers_half hN unit he
-    have long := S.length_ge_near hN hT
-    have len : (Net.edges T).length = T.length := List.length_map ..
-    have two := length_split e (Net.edges T)
-    rcases S.walk_starts hN e hT hl with none | ⟨w, hw, h₁, h₂⟩
-    · rw [none, List.length_nil] at half; omega
-    · refine ⟨w.1, List.mem_map.2 ⟨w, List.mem_filter.2 ⟨hw, ?_⟩, rfl⟩, h₁ ▸ hn.sublist List.filter_sublist,
-        fun i hi => (List.mem_filter.1 (h₁ ▸ hi)).2⟩
-      simp only [ok, Bool.and_eq_true, decide_eq_true_eq, h₁]
-      simp only [Spaced.rest] at h₂
-      omega
-  · have worth₀ : ∀ w, 0 ≤ Spaced.worth price (p₀ * x) x⁻¹ w := fun w =>
-      Rat.mul_nonneg (wgt_nonneg (fun i => Rat.mul_nonneg c₀ (S.price_nonneg i)) _) (Rat.pow_nonneg (Rat.le_of_lt y₀))
-    have tk : 0 ≤ (p / p₀) ^ k := Rat.pow_nonneg t₀
-    have each : ∀ w ∈ (S.starts N.m).filter ok, wgt (fun i => p * price i) w.1 ≤
-        (p / p₀) ^ k * Spaced.worth price (p₀ * x) x⁻¹ w := fun w hw => by
-      have hw := (List.mem_filter.1 hw).2
-      simp only [ok, Bool.and_eq_true, decide_eq_true_eq] at hw
-      rw [funext pt, wgt_scaled, mul_pow, Spaced.worth]
-      have a := pow_anti t₀ t₁ hw.2
-      have b := pow_anti (Rat.le_of_lt y₀) y₁ hw.1
-      have w₀ := wgt_nonneg (fun i => Rat.mul_nonneg c₀ (S.price_nonneg i)) w.1
-      have ab := Rat.le_trans (Rat.mul_le_mul_of_nonneg_right a (Rat.pow_nonneg (n := w.1.length) (Rat.le_of_lt y₀)))
-        (Rat.mul_le_mul_of_nonneg_left b tk)
-      have := Rat.mul_le_mul_of_nonneg_right ab w₀
-      grind
-    rw [rsum_map]
-    refine Rat.le_trans (rsum_le each) ?_
-    rw [rsum_mul]
-    have pow : 0 < μ ^ d := Rat.pow_pos μ₀
-    have minv : μ ^ d * (μ ^ d)⁻¹ = 1 := Rat.mul_inv_cancel _ (by grind)
-    have mi₀ : 0 ≤ (μ ^ d)⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 pow)
-    have W₀ : (0 : Rat) ≤ W := by exact_mod_cast Nat.zero_le W
-    have h₁ := Rat.le_trans (Rat.le_trans (Rat.mul_le_mul_of_nonneg_right
-      (rsum_filter_le' (S.starts N.m) ok worth₀) (Rat.le_of_lt pow)) all) (Rat.mul_le_mul_of_nonneg_left H.constant W₀)
-    have h₂ := Rat.mul_le_mul_of_nonneg_left (Rat.mul_le_mul_of_nonneg_right h₁ mi₀) tk
-    rw [Rat.mul_assoc _ (μ ^ d), minv, Rat.mul_one] at h₂
-    refine Rat.le_trans h₂ (le_of_same ?_)
-    rw [Rat.div_def (_ * _)]
-    rw [← Rat.mul_assoc, Rat.mul_comm (_ ^ k)]
+  have worth₀ : ∀ w, 0 ≤ Spaced.worth price (p₀ * x) x⁻¹ w := fun w =>
+    Rat.mul_nonneg (wgt_nonneg (fun i => Rat.mul_nonneg c₀ (S.price_nonneg i)) _) (Rat.pow_nonneg (Rat.le_of_lt y₀))
+  have tk : 0 ≤ (p / p₀) ^ k := Rat.pow_nonneg t₀
+  have each : ∀ w ∈ (S.starts N.m).filter (enough k), wgt (fun i => p * price i) w.1 ≤
+      (p / p₀) ^ k * Spaced.worth price (p₀ * x) x⁻¹ w := fun w hw => by
+    have hw := (List.mem_filter.1 hw).2
+    simp only [enough, Bool.and_eq_true, decide_eq_true_eq] at hw
+    rw [funext pt, wgt_scaled, mul_pow, Spaced.worth]
+    have a := pow_anti t₀ t₁ hw.2
+    have b := pow_anti (Rat.le_of_lt y₀) y₁ hw.1
+    have w₀ := wgt_nonneg (fun i => Rat.mul_nonneg c₀ (S.price_nonneg i)) w.1
+    have ab := Rat.le_trans (Rat.mul_le_mul_of_nonneg_right a (Rat.pow_nonneg (n := w.1.length) (Rat.le_of_lt y₀)))
+      (Rat.mul_le_mul_of_nonneg_left b tk)
+    have := Rat.mul_le_mul_of_nonneg_right ab w₀
+    grind
+  refine Rat.le_trans (rsum_le each) ?_
+  rw [rsum_mul]
+  have pow : 0 < μ ^ d := Rat.pow_pos μ₀
+  have minv : μ ^ d * (μ ^ d)⁻¹ = 1 := Rat.mul_inv_cancel _ (by grind)
+  have mi₀ : 0 ≤ (μ ^ d)⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 pow)
+  have W₀ : (0 : Rat) ≤ W := by exact_mod_cast Nat.zero_le W
+  have h₁ := Rat.le_trans (Rat.le_trans (Rat.mul_le_mul_of_nonneg_right
+    (rsum_filter_le' (S.starts N.m) (enough k) worth₀) (Rat.le_of_lt pow)) all) (Rat.mul_le_mul_of_nonneg_left H.constant W₀)
+  have h₂ := Rat.mul_le_mul_of_nonneg_left (Rat.mul_le_mul_of_nonneg_right h₁ mi₀) tk
+  rw [Rat.mul_assoc _ (μ ^ d), minv, Rat.mul_one] at h₂
+  refine Rat.le_trans h₂ (le_of_same ?_)
+  rw [Rat.div_def (_ * _)]
+  rw [← Rat.mul_assoc, Rat.mul_comm (_ ^ k)]
+
+/-- **The bound for every distance, with gaps.**  Let the places of the graph `N` be placed in space, with levels up to `d`
+and at most `W` places on each level, and let the numbers close at `p₀`.  Edge `i` has the price `price i`: any set of
+edges is hit with probability at most the product of its prices times `p`, for one `p ≤ p₀` (`cover`; the edges need not be
+independent).  Then the probability that a smallest set with the same ends differs from the errors at the near side is at
+most `W K (p / p₀) ^ k / μ ^ d`, where `2 k ≤ d + 1`. -/
+theorem every_gap {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
+    {side error : Rat} (S : Spaced N d A B W μ price side error) {x p₀ K : Rat} (H : Closes x μ p₀ side error K)
+    (hd : 2 ≤ d) {k : Nat} (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat}
+    (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop}, (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) →
+      Pr A ≤ rsum 𝓕 (wgt fun i => p * price i)) :
+    Pr (N.Bad 0) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
+  refine Rat.le_trans (cover _ fun e he => S.bad_listed hN unit k₁ hk he) ?_
+  rw [rsum_map]
+  exact S.enough_le H hd k p₁ p₂
 
 end LerProof

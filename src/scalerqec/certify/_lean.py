@@ -74,7 +74,7 @@ RULES = Library(
         "Blocks",
         "Shift",
         "Task",
-        "LoadTerms",
+        "LoadWays",
         "ShowDerivation",
         "LoadQuantum",
         "ShowBorn",

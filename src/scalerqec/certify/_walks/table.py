@@ -83,13 +83,16 @@ class Table:
         exponent is chosen such that the numbers fit into the lanes.
         """
         route, fine, mid = self.route, self.forms.fine, self.route.mid
-        ratio = route.ratio[0] / route.ratio[1]
         last = self.forms.gaps[self.forms.last]
         paid = [last.alone, *(sum(c for i, c in terms if i == ONE) for terms in last.steps)]
         most = max(paid) >> fine
         stop.exponent = route.bits - max(2, most.bit_length())
-        scale = 2**stop.exponent * (1 - 1e-12)
-        self.last = [int(ratio ** -abs(j - mid) * scale) for j in range(route.span)]
+        # a little less than one, times the power of the ratio
+        ratio, scale = (
+            Fraction(*route.ratio),
+            Fraction(2) ** stop.exponent * (1 - Fraction(1, 10**12)),
+        )
+        self.last = [int(scale / ratio ** abs(j - mid)) for j in range(route.span)]
         gap, own = pack(self.width, self.last), pack(self.width, reversed(self.last))
         self.own.append([own] + [0] * (1 + self.count + len(stop.ins)))
         rows = [gap, *(self._up(gap * c, fine) for c in paid), gap]
@@ -157,25 +160,13 @@ class Table:
             stop.exponent -= excess
         else:
             raise TooStrong(_TOO_LARGE)
-        self._append(stop, lots, copies, own, gap)
-
-    def _append(
-        self,
-        stop: Stop,
-        lots: list[tuple[Fan, Lot]],
-        copies: list[Copies],
-        own: list[int],
-        gap: list[int],
-    ) -> None:
-        """Keep the rows of a door, and what its walks weigh."""
-        base = self.route.base
         self.own.append(own)
         self.gap.append(gap)
         rest = sum(_spread(c, self.gap_weight[f.next]) for (f, _), c in zip(lots, copies))
-        self.own_weight.append(self._down(self._moved(True, rest), base))
-        others = ((f, self._copies(False, f.lots)) for f in stop.fans)
+        self.own_weight.append(self._down(self._moved(True, rest), route.base))
+        others = ((f, self._copies(False, f.lots)) for f in fans)
         rest = sum(_spread(c, self.own_weight[f.next]) for f, c in others)
-        self.gap_weight.append(self._down(self._moved(False, rest), base))
+        self.gap_weight.append(self._down(self._moved(False, rest), route.base))
 
     def _own_rows(
         self, i: int, stop: Stop, lots: list[tuple[Fan, Lot]], copies: list[Copies]

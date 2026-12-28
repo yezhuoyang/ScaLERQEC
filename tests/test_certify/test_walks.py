@@ -504,15 +504,15 @@ def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lean, "library", lambda: tmp_path)
     monkeypatch.setattr(lean, "compile_file", refuse)
-    monkeypatch.setattr("scalerqec.certify._walks.proof._FILE", 10_000_000)
+    monkeypatch.setattr("scalerqec.certify._walks.proof._ROWS", 3_000_000)
     with pytest.raises(lean.LeanError, match="refused"):
         prove_walks(tmp_path, surface(3, 2), workers=2)
-    rows = sorted(path.stem for path in tmp_path.glob("WalksRows*.lean"))
-    assert len(rows) > 1
-    assert sorted(seen[: len(rows)]) == rows and seen[len(rows)] == "WalksData"
-    assert "WalksProof" not in seen
-    data = (tmp_path / "WalksData.lean").read_text(encoding="utf8")
-    assert all(f"import {module}\n" in data for module in rows)
+    # the files with the tables go on from each other, also with two processes
+    rows = [f"WalksRows{i}" for i, _ in enumerate(tmp_path.glob("WalksRows*.lean"))]
+    first = ["WalksTables", *rows, "WalksData"]
+    assert len(rows) > 1 and seen[: len(first)] == first and "WalksProof" not in seen
+    for before, module in itertools.pairwise(first):
+        assert f"import {before}\n" in (tmp_path / f"{module}.lean").read_text(encoding="utf8")
     assert (tmp_path / "WalksDoors0.done").exists()
     assert not (tmp_path / "WalksTeams0.done").exists()
 
@@ -538,25 +538,38 @@ def stated(folder, walks) -> bool:
 
 
 def test_lean_accepts_and_refuses(tmp_path, library):
-    """The theorem has the bound of the search. A larger bound or another circuit is refused."""
+    """The theorem has the bound of the search. A larger bound or another circuit is refused, and so is
+    a table with a wrong number: nobody has to trust the program that computes it."""
     circuit = surface(3, 1)
     walks = find_walks(circuit)
     good = tmp_path / "good"
     assert prove_walks(good, circuit, walks, memory=4000).value == walks.bound
     assert stated(good, walks)
     x = walks.bound.numerator
-    rivals = walks.limits.reach.last[walks.table.route.grid.far]
+    lot = walks.table.route.stops[-1].fans[-1].lots[-1]
+    weight, rows = f":{lot.turn:x}.{lot.low:x}.", f"door_rows B 0 {len(walks.table.own)}"
+    refused = {
+        "bound": "WalksProof",
+        "noise": "WalksChecks",
+        "weight": "WalksDoors",
+        "row": "WalksDoors",
+    }
+    page = "".join(f"noncomputable abbrev B.{n}9 : Nat := B.{n}8\n" for n in ("page", "low"))
     for name, old, new in (
         ("bound", f" {x} * 2 ^ ", f" {x + x // 100} * 2 ^ "),
         ("noise", "DEPOLARIZE2(0.001)", "DEPOLARIZE2(0.0009)"),
-        ("rivals", f" Nat {rivals:x}\n", f" Nat {rivals - 1:x}\n"),
+        ("weight", weight, f":{lot.turn:x}.{lot.low * 9 // 8:x}."),
+        ("row", rows, f"door_rows B 0 9\n{page}{rows.replace(' 0 ', ' 10 ')}"),
     ):
         bad = tmp_path / name
         modules = write_walks(bad, walks)
-        for file in ("WalksProof.lean", "circuit.stim", "rows0.txt"):
-            text = (bad / file).read_text(encoding="utf8").replace(old, new)
-            (bad / file).write_text(text, encoding="utf8", newline="\n")
-        with pytest.raises(lean.LeanError):
+        count = 0
+        for file in ("WalksProof.lean", "circuit.stim", "ways.txt", "WalksRows0.lean"):
+            text = (bad / file).read_text(encoding="utf8")
+            count += text.count(old)
+            (bad / file).write_text(text.replace(old, new), encoding="utf8", newline="\n")
+        assert count
+        with pytest.raises(lean.LeanError, match=refused[name]):
             for module in itertools.chain(*modules):
                 lean.compile_file(bad, module, memory=4000)
 
@@ -605,7 +618,7 @@ def test_lean_accepts_the_bound_for_every_decoder(tmp_path, library, monkeypatch
     assert checked == ["WalksProof"]
     other = find_walks(circuit, every=True, loss=1e-4)
     assert prove_walks(tmp_path, circuit, other, memory=4000).value == other.bound < walks.bound
-    assert checked[1] == "WalksRows0" and checked[-1] == "WalksProof" and len(checked) > 6
+    assert checked[1] == "WalksTables" and checked[-1] == "WalksProof" and len(checked) > 6
 
 
 def test_lean_accepts_and_refuses_shares(tmp_path, library):

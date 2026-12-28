@@ -101,7 +101,7 @@ abbrev Shaken (ops : List Op) (F : Cell → Nat) (fs : List (Rat × Nat)) : Prop
 section
 variable {ops : List Op} {F : Cell → Nat} {fs : List (Rat × Nat)}
 
-private theorem Shaken.drop_flips (small : a ≤ b) {l : List Cell} (h : Shaken d r a b ops F fs) :
+theorem Shaken.drop_flips (small : a ≤ b) {l : List Cell} (h : Shaken d r a b ops F fs) :
     Shaken d r a b (l.map (fun q => .flipX (15 * a) (num d q)) ++ ops) F fs ∧ Shaken d r a b (l.map (fun q => .flipZ (15 * a) (num d q)) ++ ops) F fs := by
   constructor <;> refine h.drops (faults := fun q => _) fun q _ => ?_ <;>
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] <;> omega

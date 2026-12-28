@@ -77,6 +77,10 @@ and so less time.
 """
 PART_SECONDS = 300
 
+_LISTED = 400
+"""A table of so many megabytes is in the file for Lean, where each part reads what it needs. A smaller one is computed by Lean.
+"""
+
 
 def _write(folder: Path, name: str, text: str) -> None:
     (folder / name).write_text(text, encoding="utf8", newline="\n")
@@ -195,8 +199,9 @@ def prove_upper(
     )
     folder.mkdir(parents=True, exist_ok=True)
     _write(folder, "circuit.stim", circuit_text(circuit))
-    _write(folder, "certificate.txt", fewest.certificate_text(table))
-    result = _compile(folder, fewest.tables_megabytes(table))
+    megabytes = fewest.tables_megabytes(table)
+    _write(folder, "certificate.txt", fewest.certificate_text(table, listed=megabytes > _LISTED))
+    result = _compile(folder, megabytes)
     for m in result.messages:
         if found := re.match(r"logical error rate at most (\d+)/(\d+)", m):
             top, ten = found.groups()

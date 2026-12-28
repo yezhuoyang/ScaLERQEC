@@ -27,7 +27,7 @@ def options (X Z R : Nat → Nat) (den : Nat) : List Fault → Rat → List (Rat
 
 variable {d den view R} {ops : List Op} {F : Cell → Nat} {fs : List (Rat × Nat)}
 
-private theorem options_sum {V : PauliFrame → Nat} {X Z R : Nat → Nat} (tr : Tracks V X Z R) (h : Nat → Rat) (s : PauliFrame) (l : List Fault) (rest : Rat) :
+theorem options_sum {V : PauliFrame → Nat} {X Z R : Nat → Nat} (tr : Tracks V X Z R) (h : Nat → Rat) (s : PauliFrame) (l : List Fault) (rest : Rat) :
     oneOf den (fun s => h (V s)) s l rest = rsum (options X Z R den l rest) fun b => b.1 * h (V s ^^^ b.2) := by
   induction l generalizing rest with
   | nil => simp only [oneOf, options, rsum_cons, rsum_nil, Nat.xor_zero, Rat.add_zero]

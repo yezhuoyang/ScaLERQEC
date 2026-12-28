@@ -1,10 +1,10 @@
 import LerProof.Load
 /-!
-# Large values of any type from a file
+# Values of any type from a file
 
-The command `values name "file"` adds one definition for each line of a file.  A line has the name of the definition, its type, and
-its value.  The value is written by its type: a number in hexadecimal; a list or a tree with its length and the entries; for each other type
-the number of the constructor if it has more than one, and the fields.  `@a` stands for the value of the definition `a` of the same file.
+A line of a file has the name of a definition, its type, and its value.  The value is written by its type: a number in hexadecimal; a list
+or a tree with its length and the entries; for each other type the number of the constructor if it has more than one, and the fields.  `@a`
+stands for the value of the line `a`.
 
 The file is only data.  The kernel checks the types of the definitions, and all that is said about them is in the theorems that use them.
 -/
@@ -83,27 +83,21 @@ partial def typeOf : Words Expr := do
   if w = "Pairs" then return mkApp (mkConst ``List [0]) (mkApp2 (mkConst ``Prod [0, 0]) nat nat)
   return mkConst (`LerProof.Grid ++ w.toName)
 
-elab "values " name:ident path:str : command => atomically do
-  let base := (← getCurrNamespace) ++ name.getId
-  let mut known : Std.HashMap Expr Shaped := {}
-  -- one line at a time, because the file can be large
-  let file ← IO.FS.Handle.mk path.getString .read
-  while true do
-    let l ← file.getLine
-    if l.isEmpty then break
-    let words := ((l.trimAsciiEnd.toString.splitOn " ").filter (· ≠ "")).toArray
-    if words.isEmpty then continue
-    match typeOf.run 1 |>.run (base, words) with
+/-- Add the definition of one line.  `known` has the types of the lines before it. -/
+def addValue (base : Name) (known : Std.HashMap Expr Shaped) (line : String) : CommandElabM (Std.HashMap Expr Shaped) := do
+  let words := ((line.trimAsciiEnd.toString.splitOn " ").filter (· ≠ "")).toArray
+  if words.isEmpty then return known
+  match typeOf.run 1 |>.run (base, words) with
+  | .error e => throwError "{words[0]!}: {e}"
+  | .ok (ty, i) =>
+    let shape ← match known[ty]? with
+      | some s => pure s
+      | none => liftTermElabM (shapeOf ty)
+    match (filled shape (part := false)).run i |>.run (base, words) with
     | .error e => throwError "{words[0]!}: {e}"
-    | .ok (ty, i) =>
-      let shape ← match known[ty]? with
-        | some s => pure s
-        | none => liftTermElabM (shapeOf ty)
-      known := known.insert ty shape
-      match (filled shape (part := false)).run i |>.run (base, words) with
-      | .error e => throwError "{words[0]!}: {e}"
-      | .ok (e, i) =>
-        unless i = words.size do throwError "{words[0]!}: the line is too long"
-        define (base ++ words[0]!.toName) ty e
+    | .ok (e, i) =>
+      unless i = words.size do throwError "{words[0]!}: the line is too long"
+      define (base ++ words[0]!.toName) ty e
+    return known.insert ty shape
 
 end LerProof.Load

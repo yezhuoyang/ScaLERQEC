@@ -106,12 +106,12 @@
 "/-- The upper end for `matching`, about the errors `T`. `propose` can be any program that suggests",
 "corrections, and the order of the edges does not matter. -/",
 "theorem upper_errors {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl",
 "",
 "/-- The same, if it gets only the detectors in the mask. -/",
 "theorem upper_errors_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl",
 "",
 "circuit_quantum run \"circuit.stim\"",
@@ -128,13 +128,13 @@
 "/-- The upper end for `matching`: the probability of the results by Born's rule. -/",
 "theorem upper {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
 "    run.source.Rate run.qubits (matching G 8 16777216 propose)",
-"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31542 / 100000000) :=",
+"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31540 / 100000000) :=",
 "  (upper_errors order propose).born_other run.reduces run.fixed (Circuit.shows_all run.proper) run.zero run.names",
 "",
 "/-- The same, if it gets only the detectors in the mask. -/",
 "theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
 "    run.source.Rate run.qubits (fun d => matching G 8 16777216 propose (d &&& 255))",
-"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31542 / 100000000) :=",
+"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31540 / 100000000) :=",
 "  (upper_errors_one_basis order propose).born_other run.reduces run.fixed (Circuit.shows_only run.proper _) run.zero run.names",
 "",
 "#print axioms upper",
@@ -144,11 +144,11 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 242, comparison 232, fixed values 83\",\"endPos\":{\"column\":34,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 301, comparison 257, fixed values 87\",\"endPos\":{\"column\":34,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":52},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":52},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper_one_basis' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":53},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":53},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":27,\"line\":54},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":54},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":47,\"line\":55},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":55},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":27,\"line\":54},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":54},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":47,\"line\":55},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":55},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {
@@ -318,20 +318,20 @@
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000",
-"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000",
+"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
 ],
 "upper_one_basis.txt": [
 "program\tT ← noise ; s := ∂T &&& 255 ; c ← matching(s)",
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000",
-"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000",
+"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
 ]
 }
 },
@@ -346,7 +346,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"logical error rate at most 31542/100000000; at least 2 faults in a failure; milliseconds: files 135, tables 216, circuit 135, pass 37, neighbourhoods 134, nodes 137, count 22, claim 263; megabytes: 1 defined, 41 read, 48 needed; steps began at links 42, graph 241, stretches 362, tables 467, search 616, nodes 639, count 791, end 825\",\"endPos\":{\"column\":56,\"line\":5},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"logical error rate at most 31540/100000000; at least 2 faults in a failure; milliseconds: files 120, tables 197, circuit 162, pass 39, neighbourhoods 32, potentials 83, nodes 176, count 23, claim 254; megabytes: 1 defined, 41 read, 47 needed; steps began at links 32, graph 214, stretches 360, tables 486, search 619, nodes 643, count 829, end 865\",\"endPos\":{\"column\":56,\"line\":5},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"the theorems about `run` are about the circuit with the SHA-256 f8c8ddab9735cbee4fb4392c8bdcb0d2c5d56f2b1fb8df275da36cfc6ed0bcef\",\"endPos\":{\"column\":34,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"the theorems about `run` are about the graph with the SHA-256 74a8cd724eb2cc435de9567c422e2bea3912463b81b921fe3a128927628cf8fe\",\"endPos\":{\"column\":34,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
@@ -572,12 +572,12 @@
 "/-- The upper end for `matching`, about the errors `T`. `propose` can be any program that suggests",
 "corrections, and the order of the edges does not matter. -/",
 "theorem upper_errors {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy noisy.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl",
 "",
 "/-- The same, if it gets only the detectors in the mask. -/",
 "theorem upper_errors_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
-"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31542 / 100000000) :=",
+"    Derives (matching G 8 16777216 propose) noisy_one_basis noisy_one_basis.otherAnswer .le (31540 / 100000000) :=",
 "  upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl",
 "",
 "circuit_quantum run \"circuit.stim\"",
@@ -594,13 +594,13 @@
 "/-- The upper end for `matching`: the probability of the results by Born's rule. -/",
 "theorem upper {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
 "    run.source.Rate run.qubits (matching G 8 16777216 propose)",
-"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31542 / 100000000) :=",
+"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31540 / 100000000) :=",
 "  (upper_errors order propose).born_other run.reduces run.fixed (Circuit.shows_all run.proper) run.zero run.names",
 "",
 "/-- The same, if it gets only the detectors in the mask. -/",
 "theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :",
 "    run.source.Rate run.qubits (fun d => matching G 8 16777216 propose (d &&& 255))",
-"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31542 / 100000000) :=",
+"      (fun r c => ∃ a, c = some a ∧ run.source.m r 1 ^^^ run.source.m r 3 ^^^ run.source.m r 5 ^^^ a ≠ 0) .le (31540 / 100000000) :=",
 "  (upper_errors_one_basis order propose).born_other run.reduces run.fixed (Circuit.shows_only run.proper _) run.zero run.names",
 "",
 "#print axioms upper",
@@ -610,11 +610,11 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 278, comparison 180, fixed values 71\",\"endPos\":{\"column\":34,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 254, comparison 213, fixed values 83\",\"endPos\":{\"column\":34,\"line\":29},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":29},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":52},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":52},\"severity\":\"information\"}",
 "{\"caption\":\"\",\"data\":\"'upper_one_basis' depends on axioms: [propext, Classical.choice, Quot.sound]\",\"endPos\":{\"column\":6,\"line\":53},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":53},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":27,\"line\":54},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":54},\"severity\":\"information\"}",
-"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":47,\"line\":55},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":55},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"upper:\\nprogram\\u0009T ← noise ; s := ∂T ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":27,\"line\":54},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":54},\"severity\":\"information\"}",
+"{\"caption\":\"\",\"data\":\"upper_one_basis:\\nprogram\\u0009T ← noise ; s := ∂T &&& 255 ; c ← matching(s)\\nH-decoder\\u0009{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\\u0009proved about the program of the decoder, with invariants for its loops, for every s\\nH-sum\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\\u0009the union bound; p(e) is at least the probability of the faults that flip e\\nH-weaken\\u0009ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\\u0009the table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities\\nH-weaken\\u0009ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\\u0009if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain\\nH-promise\\u0009ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000\\nH-born\\u0009ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\\u0009Born's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise\",\"endPos\":{\"column\":47,\"line\":55},\"fileName\":\"Claim.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":55},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {
@@ -784,26 +784,26 @@
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000",
-"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000",
+"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
 ],
 "upper_one_basis.txt": [
 "program\tT ← noise ; s := ∂T &&& 255 ; c ← matching(s)",
 "H-decoder\t{s < 2 ^ 8} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}\tproved about the program of the decoder, with invariants for its loops, for every s",
 "H-sum\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
 "H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table\tthe union bound; p(e) is at least the probability of the faults that flip e",
-"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31542/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
-"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31542/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
-"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000",
-"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31542/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
+"H-weaken\tℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 31540/100000000\tthe table: one row of numbers for each of 10 places, 23 edges; the kernel has checked its inequalities",
+"H-weaken\tℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 31540/100000000\tif C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain",
+"H-promise\tℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000",
+"H-born\tℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 31540/100000000\tBorn's rule for the circuit in the file, on 26 qubits; all detectors and the observable are 0 without noise"
 ]
 }
 },
 "Proof": {
 "text": [
-"import ProofPart4",
+"import ProofPart3",
 "import LerProof.LoadFewest",
 "import LerProof.Show",
 "set_option Elab.async false",
@@ -812,7 +812,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"logical error rate at most 31542/100000000; at least 2 faults in a failure; milliseconds: files 17, claim 237; megabytes: 0 defined, 0 read, 0 needed; steps began at links 20, graph 22, tables 23, search 24, nodes 25, count 25, end 26\",\"endPos\":{\"column\":56,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"logical error rate at most 31540/100000000; at least 2 faults in a failure; milliseconds: files 25, claim 294; megabytes: 0 defined, 0 read, 0 needed; steps began at links 29, graph 32, tables 34, search 36, nodes 38, count 39, end 41\",\"endPos\":{\"column\":56,\"line\":6},\"fileName\":\"Proof.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -827,7 +827,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 103, tables 173, circuit 142, pass 39; megabytes: 0 defined, 0 read, 1 needed; steps began at links 19, graph 197, stretches 318, tables 441\",\"endPos\":{\"column\":62,\"line\":5},\"fileName\":\"ProofPart1.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 121, tables 183, circuit 158, pass 42, neighbourhoods 25, potentials 74; megabytes: 1 defined, 0 read, 5 needed; steps began at links 28, graph 216, stretches 359, tables 480\",\"endPos\":{\"column\":62,\"line\":5},\"fileName\":\"ProofPart1.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":5},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -843,7 +843,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 28, neighbourhoods 167, tables 3; megabytes: 1 defined, 0 read, 5 needed; steps began at links 32, graph 35, tables 37\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart2.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 24, neighbourhoods 26, potentials 87, tables 42, nodes 163, count 6; megabytes: 0 defined, 1 read, 2 needed; steps began at links 29, graph 32, tables 34, search 174, nodes 215, count 390\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart2.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -859,23 +859,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"certificate part: continue; milliseconds: files 29, neighbourhoods 50, tables 51, nodes 142, count 3; megabytes: 0 defined, 1 read, 2 needed; steps began at links 34, graph 37, tables 39, search 117, nodes 166, count 323\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart3.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
-],
-"error": "",
-"wrote": {}
-},
-"ProofPart4": {
-"text": [
-"import ProofPart3",
-"import LerProof.LoadFewest",
-"import LerProof.Show",
-"set_option Elab.async false",
-"set_option maxRecDepth 100000",
-"circuit_certificate run \"circuit.stim\" \"certificate.txt\" 6 300"
-],
-"exit": 0,
-"said": [
-"{\"caption\":\"\",\"data\":\"certificate part: complete; milliseconds: files 32, count 26; megabytes: 0 defined, 40 read, 40 needed; steps began at links 36, graph 39, tables 41, search 43, nodes 45, count 46, end 89\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart4.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"certificate part: complete; milliseconds: files 25, count 25; megabytes: 0 defined, 40 read, 40 needed; steps began at links 29, graph 32, tables 34, search 36, nodes 38, count 40, end 84\",\"endPos\":{\"column\":62,\"line\":6},\"fileName\":\"ProofPart3.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":6},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {}
@@ -1306,7 +1290,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 211, comparison 201, fixed values 82\",\"endPos\":{\"column\":34,\"line\":9},\"fileName\":\"WalksResults.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":9},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 317, comparison 262, fixed values 86\",\"endPos\":{\"column\":34,\"line\":9},\"fileName\":\"WalksResults.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":9},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {
@@ -1686,7 +1670,7 @@
 ],
 "exit": 0,
 "said": [
-"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 248, comparison 194, fixed values 55\",\"endPos\":{\"column\":34,\"line\":9},\"fileName\":\"WalksResults.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":9},\"severity\":\"information\"}"
+"{\"caption\":\"\",\"data\":\"the probabilities are those of quantum mechanics, for 26 qubits, 149 lines, 157 operations and 8 detectors; milliseconds: files 272, comparison 244, fixed values 81\",\"endPos\":{\"column\":34,\"line\":9},\"fileName\":\"WalksResults.lean\",\"isSilent\":false,\"keepFullRange\":false,\"kind\":\"[anonymous]\",\"pos\":{\"column\":0,\"line\":9},\"severity\":\"information\"}"
 ],
 "error": "",
 "wrote": {

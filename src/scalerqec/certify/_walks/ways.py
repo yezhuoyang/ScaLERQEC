@@ -1,27 +1,24 @@
-"""The certificate of a lower end in a small file: the ways through the strip with their weights.
+"""The certificate of a lower end as a small file: the ways through the strip with their weights.
 
 All other numbers follow from these with sums, products and comparisons of whole numbers: what the
-rivals of a window cost, the forms of the gaps, and the rows of the table. :func:`read_ways` computes
-them again, so it says exactly what a reader of the file has to do. No number in it is rounded
-by a floating-point operation, and none is chosen: the choices are all in the file.
+rivals of a window cost, the forms of the gaps, and the rows of the table. The commands in the Lean
+file ``LoadWays`` compute them when they read the file, and the kernel checks each of them.
 
 The head of the file says how it is written.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
-from fractions import Fraction
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from itertools import chain
+from typing import Any
 
-from .._strip import Strip
-from .doors import Door, Fan, Lot, Route, Step, Stop
-from .forms import Forms
-from .grid import Grid
-from .limits import Limits
-from .ruler import Ruler
+from .doors import Pick, Route, Stop
+from .numbers import pack
+from .shares import Shares
 from .table import Table
 
-HEADER = """\
+_HEAD = """\
 # A lower end of a logical error rate: all ways through the strip that count, with their weights.
 # In this file: places, edges with their probabilities, doors, and the runs between the doors.
 # Not in this file, because it follows: what the rivals cost, and the table with the sums.
@@ -31,9 +28,18 @@ HEADER = """\
 #   edges   place.place.probability for each edge
 #   lanes   the ratio of two lanes as two numbers, the lanes on each side of the middle one, and the
 #           bits of a weight, of a number in the table, of a price, and of a lane
+"""
+
+_DOORS = """\
 #   door    place.back.ahead.hold and its exponent, from the far side to the near side
 #   to      a door that comes next, the class of the gap there and here, and all runs to this door,
 #           each as edge.edge.edge:lane.weight.weight
+"""
+
+_SHARES = """\
+# This lower end is for every decoder. It also counts flips that other detectors see, so its doors
+# have more numbers. Each other line is a name, the name of a type in Lean, and a value: a list
+# starts with its length, and @a is the value of the line a.
 """
 
 
@@ -41,26 +47,21 @@ def _dots(*values: int) -> str:
     return ".".join(format(v, "x") for v in values)
 
 
-def _numbers(text: str) -> list[int]:
-    return [int(v, 16) for v in text.split(".")]
-
-
 def ways(table: Table) -> Iterator[str]:
     """The lines of the file."""
-    route = table.route
-    if not isinstance(route, Route):
-        raise ValueError("marks with shares are not in this file yet")
-    grid = route.grid
-    yield HEADER.rstrip("\n")
+    route, grid = table.route, table.route.grid
+    yield (_HEAD + (_DOORS if isinstance(route, Route) else _SHARES)).rstrip("\n")
     yield f"strip {grid.n:x} {grid.bits:x}"
     yield " ".join(["places", *(_dots(*p) for p in grid.places)])
     edges = zip(grid.ends, grid.price, strict=True)
     yield " ".join(["edges", *(_dots(a, b, q) for (a, b), q in edges)])
     sizes = *route.ratio, route.mid, route.base, route.bits, route.ruler.fine, table.width
     yield " ".join(["lanes", *(format(x, "x") for x in sizes)])
+    if isinstance(route, Shares):
+        yield from _values(table, route)
+        return
     for stop in route.stops:
         door = stop.door
-        # the exponent at the far side can be negative if the noise is strong
         yield f"door {_dots(door.place, door.back, door.ahead, door.hold)} {stop.exponent:x}"
         for fan in stop.fans:
             runs = (
@@ -70,100 +71,78 @@ def ways(table: Table) -> Iterator[str]:
             yield " ".join([f"to {fan.next:x} {fan.kin:x} {fan.kout:x}", *runs])
 
 
-class _Given(Route):
-    """The doors and the runs of a file."""
-
-    def __init__(self, grid: Grid, ruler: Ruler, sizes: list[int], lines: list[list[str]]) -> None:
-        self._lines = lines
-        num, den, mid, base, bits = sizes
-        super().__init__(grid, ruler, (num, den), mid, base, bits)
-        blocks = iter(self._blocks)
-        for stop in self.stops:
-            stop.exponent, fans = next(blocks)
-            for fan, (_, kin, kout, runs) in zip(stop.fans, fans, strict=True):
-                fan.kin, fan.kout = kin, kout
-                for lot, (path, weights) in zip(fan.lots, runs, strict=True):
-                    if [e for e, _, _ in lot.arcs] != path:
-                        raise ValueError("the runs are not in order")
-                    lot.turn, lot.low, lot.high = weights
-        self._classes()
-
-    def _find(self) -> dict[Door, list[Step]]:
-        """The doors and runs of the file in the form of the search."""
-        self._blocks: list[
-            tuple[int, list[tuple[int, int, int, list[tuple[list[int], list[int]]]]]]
-        ]
-        self._blocks = []
-        for word, *rest in self._lines:
-            if word == "door":
-                place, back, ahead, hold = _numbers(rest[0])
-                self.doors.append(Door(place, back, ahead, hold))
-                self._blocks.append((int(rest[1], 16), []))
-            else:
-                to, kin, kout = (int(x, 16) for x in rest[:3])
-                runs = [
-                    (_numbers(a), _numbers(b)) for a, _, b in (x.partition(":") for x in rest[3:])
-                ]
-                self._blocks[-1][1].append((to, kin, kout, runs))
-        steps: dict[Door, list[Step]] = {}
-        for door, (_, fans) in zip(self.doors, self._blocks, strict=True):
-            steps[door] = found = []
-            for to, _, _, runs in fans:
-                for path, _ in runs:
-                    arcs, x = [], door.place
-                    for e in path:
-                        a, b = self.grid.ends[e]
-                        arcs.append((e, x, b if x == a else a))
-                        x = arcs[-1][2]
-                    flat = sum(not self.grid.rises(arc) for arc in arcs)
-                    found.append((self.doors[to], tuple(arcs), flat))
-        return steps
-
-    def _classes(self) -> None:
-        """Put the gaps into the classes of the file."""
-
-        def grouped(of: Iterable[tuple[tuple[int, int], int]]) -> list[list[tuple[int, int]]]:
-            out: dict[int, list[tuple[int, int]]] = {}
-            for gap, k in dict(of).items():
-                out.setdefault(k, []).append(gap)
-            return [out[k] for k in range(len(out))]
-
-        leads: list[list[tuple[tuple[int, int], int]]] = [[] for _ in self.stops]
-        for stop in self.stops:
-            for fan in stop.fans:
-                leads[fan.next].append(((stop.door.place, stop.door.back), fan.kin))
-            if stop.fans:
-                ends = ((self.stops[f.next].door, f.kout) for f in stop.fans)
-                stop.outs = grouped(((d.place, d.ahead), k) for d, k in ends)
-        for stop, found in zip(self.stops[:-1], leads):
-            stop.ins = grouped(found)
-
-    def weigh(self, stop: Stop, fan: Fan, lot: Lot) -> None:
-        """The weights are in the file."""
+def _join(*parts: Any) -> str:
+    """Numbers in hexadecimal digits, and texts as they are."""
+    return " ".join(p if isinstance(p, str) else format(p, "x") for p in parts)
 
 
-class _Filled(Table):
-    """The rows for the exponents of the file."""
-
-    def _fill(self, i: int, stop: Stop) -> None:
-        lots = [(fan, lot) for fan in stop.fans for lot in fan.lots]
-        copies = [self._copies(True, [lot]) for _, lot in lots]
-        own = self._own_rows(i, stop, lots, copies)
-        gap = self._gap_rows(i, stop, [self._copies(False, fan.lots) for fan in stop.fans])
-        self._append(stop, lots, copies, own, gap)
+def _items(values: Sequence[Any], write: Callable[[Any], str] = _join) -> str:
+    return _join(len(values), *map(write, values))
 
 
-def read_ways(lines: Iterable[str]) -> tuple[Table, Limits]:
-    """The whole certificate from the lines of the file."""
-    words = [line.split() for line in lines if line.strip() and not line.startswith("#")]
-    (_, count, unit), (_, *places), (_, *edges), (_, *lanes), *doors = words
-    n, bits = int(count, 16), int(unit, 16)
-    ends = [_numbers(x) for x in edges]
-    links = [(a, b, 1) for a, b, _ in ends]
-    strip = Strip(list(range(n)), [], [], links, [0] * n, [0] * len(links))
-    spots = [(p[0], p[1], p[2]) for p in map(_numbers, places)]
-    grid = Grid(strip, [Fraction(q, 1 << bits) for _, _, q in ends], spots, bits)
-    *sizes, fine, width = (int(x, 16) for x in lanes)
-    route = _Given(grid, Ruler(grid, fine), sizes, doors)
-    limits = Limits(grid)
-    return _Filled(route, Forms(route, limits), width), limits
+def _tuple(values: Iterable[int]) -> str:
+    return _join(*values)
+
+
+def _named(stem: str, count: int) -> str:
+    return _join(count, *(f"@{stem}{i}" for i in range(count)))
+
+
+def _stop(stop: Stop, forms: list[tuple[int, int]]) -> str:
+    """A door with the numbers of the forms of its gaps and runs."""
+    fans = [
+        _join(
+            *(f.next, f.flat, f.norm, f.slot, *of, f.kin, f.kout),
+            _items(
+                f.lots,
+                lambda lot: _join(
+                    *(_items(lot.arcs, _tuple), lot.own, lot.turn, lot.low, lot.high, lot.tail)
+                ),
+            ),
+        )
+        for f, of in zip(stop.fans, forms, strict=True)
+    ]
+    ends = _join(
+        *(_items(gaps, lambda same: _items(same, _tuple)) for gaps in (stop.ins, stop.outs)),
+        *(_items(stop.tails, lambda arcs: _tuple(chain(*arcs))), len(stop.tails)),
+    )
+    door = stop.door.place, stop.door.back, stop.door.ahead, stop.door.hold
+    return _join(*door, stop.team, stop.exponent, _items(fans), ends)
+
+
+def _pick(pick: Pick) -> str:
+    other = [] if pick.other is None else [pick.other]
+    numbers = pick.own, pick.gap, pick.low, pick.high, pick.link, pick.kind
+    return _join(_items(pick.marks), _items(other), *numbers)
+
+
+def _values(table: Table, route: Shares) -> Iterator[str]:
+    """The doors, the marks and the shares. The last line is the Lean structure ``Pool``."""
+    for i, (stop, forms) in enumerate(zip(route.stops, table.forms.of, strict=True)):
+        yield f"stop{i} Stop {_stop(stop, forms)}"
+    marks, wide = route.marks, route.grid.bits + 1
+    yield f"out Tree Nat {_items(route.symptoms.events)}"
+    yield f"ks List Nat {_items(route.counts)}"
+    # a tree that has only some of the entries
+    yield f"parts Tree Nat * {_items(sorted(route.parts.items()), _tuple)}"
+    pairs = ((key, _items(partners, _tuple)) for key, partners in route.bonds)
+    yield f"bonds Tree Bond {_items([_join(*pair) for pair in pairs])}"
+    for i, crew in enumerate(route.crews):
+        nears = _items(
+            list(crew.nears.items()),
+            lambda near: _join(*near[0], _items(near[1].marks), near[1].toll),
+        )
+        door, kinds = (crew.place, crew.back, crew.hold, crew.held), _items(crew.kinds)
+        yield f"crew{i} Crew {_join(*door, _items(crew.members), nears, kinds, len(crew.kinds))}"
+    for i, stop in enumerate(route.stops):
+        picks = [_items(fan.lots, lambda lot: _items(lot.picks, _pick)) for fan in stop.fans]
+        yield f"pick{i} List List List Pick {_items(picks)}"
+    columns = (
+        pack(width, (getattr(mark, name) for mark in marks))
+        for name, width in (("edge", 20), ("event", 20), ("level", 20), ("rate", wide))
+    )
+    yield "pool Pool " + _join(
+        *("@route", len(marks), *columns, "@parts", "@bonds", len(route.bonds)),
+        *(_named("crew", len(route.crews)), len(route.crews)),
+        _named("pick", len(route.stops)),
+    )
