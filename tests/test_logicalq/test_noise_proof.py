@@ -352,7 +352,7 @@ def test_the_review_says_what_the_promises_mean():
 • independent: what happens at one place says nothing about the others, and does not depend on results.
 • local: what happens at a place acts only on the qubits of its operation.
 • each ≤ 5·p: at each operation, and at each qubit that rests in a time step, something happens with probability 5·p at most.
-• Pauli: whatever happens is a Pauli operator or a wrong result.
+• Pauli: whatever happens is a Pauli operator or a flipped result.
 • ideal if p = 0: then nothing happens anywhere.
 
 These promises are upper bounds: they do not say that there is enough noise.

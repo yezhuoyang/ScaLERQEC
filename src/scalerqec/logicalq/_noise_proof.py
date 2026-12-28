@@ -327,7 +327,7 @@ def _why(of: Expression | Ideal | Equal) -> str:
     return {
         "independent": "every channel belongs to one place, and no rule asks for results",
         "local": "every channel acts on qubits of its place only",
-        "Pauli": "every channel is made of Pauli operators, wrong results and reports",
+        "Pauli": "every channel is made of Pauli operators, flipped results and reports",
         "each": "none of the probabilities above is larger",
         "unreported": "without the erasures, none of the probabilities above is larger",
         "ideal": "then all probabilities above are 0",
