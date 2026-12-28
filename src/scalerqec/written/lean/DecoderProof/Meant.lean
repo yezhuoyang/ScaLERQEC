@@ -224,6 +224,7 @@ def Promise.text (g s : String) (p : Promise) : String :=
     | "explains", _, _ => some' "}"
     | "lightest", _, _ => some' s!"{least} }"
     | "within", some n, _ => some' s!"{least} + {n.text} }"
+    | "fewest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → |C| ≤ |T| }"
     | "lowest", _, _ => some' s!"∧ ∀ T, ∂T = {s} → ∀ e ∈ C, ∃ i ∈ T, {g}.weight[e] ≤ {g}.weight[i] }"
     | "likeliest", some n, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∀ o, ℙ[∂T = {s} ∧ L(T) = o] ≤ ℙ[∂T = {s} ∧ L(T) = c] + {n.text}/2³⁰ }"
     | "two_passes", _, _ => s!"\{ any {s} } ↦ \{ c = ⊥ ∨ ∃ C₁ C₂, ∂C₁ = {s} ∧ ∂C₂ = {s} ∧ c = L(C₂) ∧ " ++
@@ -569,7 +570,9 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
     if g' = g ∧ (what = "weight" ∨ what = "chance") then (i.number? names).map B.weight
     else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
-  | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
+  | .size (.entry g' what i) =>
+    if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length
+    else if g' = g ∧ what = "near" then (i.number? names).map fun d => (B.near d).length else none
   | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
   | .power a n => (a.number? names).map (· ^ n)
   | .binary "^" a b => return (← a.number? names) ^ (← b.number? names)

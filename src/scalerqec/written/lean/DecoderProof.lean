@@ -72,6 +72,11 @@ import DecoderProof.Elimination
 -- one turn of belief propagation, which gives another order
 import DecoderProof.OneTurnText
 import DecoderProof.OneTurn
+-- all sets with few edges, the small ones first
+import DecoderProof.Fewer
+import DecoderProof.Nodes
+import DecoderProof.FewestText
+import DecoderProof.Fewest
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

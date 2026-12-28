@@ -45,7 +45,7 @@ RULES = Library(
     "DecoderProof",
     files=(
         *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
-        *("Table", "Likeliest", "Elimination", "OneTurn"),
+        *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest"),
     ),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
@@ -166,6 +166,7 @@ def _meaning(p: Promise) -> str:
         "explains": some,
         "lightest": f"{some}, and no other set with this syndrome weighs less",
         "within": f"{some}, and no other set with this syndrome is lighter by more than {n}",
+        "fewest": f"{some}, and every other set with this syndrome has at least as many edges as C",
         "lowest": f"{some}, and every other set with this syndrome has an edge that weighs at least as much as the heaviest one of C",
         "likeliest": (
             f"no other answer is more likely for this syndrome than the one of the decoder, by more than {n}/2³⁰. So no "

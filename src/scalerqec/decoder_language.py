@@ -1343,7 +1343,7 @@ class WrittenDecoder(Specified):
     def opens(self) -> Iterable[str]:
         """What the specification leaves open."""
         names = {p.name for p in self.promises}
-        if not names & {"explains", "lightest", "within", "lowest", "likeliest"}:
+        if not names & {"explains", "lightest", "within", "fewest", "lowest", "likeliest"}:
             yield "whether c = L(C) for some set C of errors with ∂C = s, and how likely C is"
         if "answers" not in names:
             yield (
@@ -1713,6 +1713,14 @@ def one_turn() -> WrittenDecoder:
     detectors. With more turns belief propagation fails less often, but this is not proved: ``bp_osd()`` has them.
     """
     return WrittenDecoder(decoder_library.text("one_turn"))
+
+
+def fewest() -> WrittenDecoder:
+    """All sets of at most four errors, the small ones first: ``written/fewest.decoder``. It is proved that no other set of errors
+    with the syndrome has fewer errors than its correction, for errors that flip any number of detectors, and that there is an
+    answer if at most four errors have happened, for each graph with at most six errors at each detector.
+    """
+    return WrittenDecoder(decoder_library.text("fewest"))
 
 
 __all__ = [

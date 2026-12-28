@@ -28,6 +28,7 @@ The formula is what every print shows. A person who writes a text can use a shor
 ``lightest``        the third one
 ``within k``        the third one with ``weight(C) ≤ weight(T) + k``, in the units of the weights, or
                     ``within k dB``
+``fewest``          ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }``: no other set has fewer edges
 ``lowest``          ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤
                     g.weight[i] }``: no other set has a lighter heaviest edge
 ``likeliest(k)``    ``{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }``: no answer is more
@@ -64,9 +65,11 @@ from .language.source import Node, Place
 
 PROMISES = (
     *("total", "steps ≤ n", "explains", "lightest", "within k", "two_passes"),
-    *("lowest", "likeliest(k)", "answers T | …", "corrects T | …", "corrects(t)"),
+    *("fewest", "lowest", "likeliest(k)", "answers T | …", "corrects T | …", "corrects(t)"),
 )
-WITH_MEMORY = tuple(p for p in PROMISES if p not in ("lowest", "likeliest(k)", "answers T | …"))
+WITH_MEMORY = tuple(
+    p for p in PROMISES if p not in ("fewest", "lowest", "likeliest(k)", "answers T | …")
+)
 """Those that a program with a memory can have, where somebody proposes the correction."""
 
 MOST_SETS = 50_000
@@ -78,6 +81,7 @@ FORMULAS = {
     "explains": f"{_SOME} }}",
     "lightest": f"{_SOME}{_LEAST} }}",
     "within": f"{_SOME}{_LEAST} + # }}",
+    "fewest": f"{_SOME} ∧ ∀ T, ∂T = s → |C| ≤ |T| }}",
     "lowest": f"{_SOME} ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }}",
     "likeliest": "{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + #/2³⁰ }",
     "two_passes": (
@@ -350,6 +354,9 @@ class Heading(Reader):
         if self.now.text == "∀" and "lowest" in self.allowed:
             self.like("∀ e ∈ C , ∃ i ∈ T , g . weight [ e ] ≤ g . weight [ i ] }", names)
             return "lowest", None, ""
+        if self.now.text == "|" and "fewest" in self.allowed:
+            self.like("| C | ≤ | T | }", names)
+            return "fewest", None, ""
         self.like("weight ( C ) ≤ weight ( T )", names)
         more = self.more() if self.take("+") else None
         self.need("}", "after the formula")

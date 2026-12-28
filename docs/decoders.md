@@ -182,6 +182,7 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 763 |
 | `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
 | `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |
+| `fewest()` | all sets of at most four errors, the small ones first, for errors that flip any number of detectors | `total`, no set with this syndrome has fewer errors than `C`, and there is an answer for four errors or fewer, if no detector sees more than six | 386 |
 | `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 288 |
 | `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 323 |
 

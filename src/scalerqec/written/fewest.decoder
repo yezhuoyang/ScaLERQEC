@@ -1,0 +1,66 @@
+-- All sets of at most four edges, the small ones first. The sets are the nodes of a tree, numbered level by level: the first one is
+-- empty, and the node m has the children 6·m + 1, …, 6·m + 6. For each node that is there, t is what is left of the syndrome.
+-- If nothing is left, the set is the answer. If the detector v is lit, there is one child for each edge at v: the same set with this
+-- edge, too. A set T with this syndrome that has all edges of the node has one of these edges, too. So the search cannot miss T.
+decoder Fewest (g : Graph, s : Syndrome)
+    ⊨ total,
+      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| },
+      ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ } ≔ {
+  require g.edges < 2²⁰ ;
+  bits there[1555] ;
+  bits x[1555 × g.edges] ;
+  bits t[g.detectors] ;
+  at ← 1555 ;
+  there[0] ← 1 ;
+  for m < 1555
+      invariant ∀ b < 1555, there[b] = 1 → b < (6·m) + 1
+      invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
+      invariant at = 1555 → (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → ∃ b < 1555, m ≤ b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b)
+      invariant at ≠ 1555 → at < 1555 ∧ (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], x[at, i]) ∧ ((∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, x[at, i]) ≤ Σ i < g.edges, T[i]) {
+    if there[m] ∧ at = 1555 {
+      for d < g.detectors invariant ∀ v < d, t[v] = s[v] { t[d] ← s[d] } ;
+      for e < g.edges
+          invariant ∀ d < g.detectors, t[d] = s[d] ⊕ (⊕ i ∈ g.near[d], (i < e)·x[m, i]) {
+        if x[m, e] {
+          for d ∈ g.ends[e]
+              invariant x[m, e] = 1
+              invariant ∀ r < g.detectors, t[r] = s[r] ⊕ (⊕ i ∈ g.near[r], (i < e)·x[m, i]) ⊕ (⊕ v ∈ g.ends[e], (v = r)) ⊕ (⊕ v ∈ rest, (v = r)) { t[d] ← t[d] ⊕ 1 }
+        }
+      } ;
+      v ← g.detectors ;
+      for d < g.detectors
+          invariant v = g.detectors ∧ (∀ u < d, t[u] = 0) ∨ v < d ∧ t[v] = 1 { if t[d] { v ← d } } ;
+      if v = g.detectors { at ← m } else if m < 259 {
+        for j < g.edges
+            invariant v < g.detectors
+            invariant ∀ b < 1555, 6·m < b ∧ b < (6·m) + 7 → ∀ u < j, x[b, u] = x[m, u]
+            invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
+            invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ g.near[v], T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) {
+          for r < 6
+              invariant v < g.detectors
+              invariant ∀ b < 1555, 6·m < b ∧ b < (6·m) + 7 → (∀ u < j, x[b, u] = x[m, u]) ∧ (b < (6·m) + 1 + r → x[b, j] = x[m, j])
+              invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
+              invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ g.near[v], T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) { x[(6·m) + 1 + r, j] ← x[m, j] }
+        } ;
+        n ← (6·m) + 1 ;
+        for e ∈ g.near[v]
+            invariant 6·m < n ∧ n < (6·m) + 8 ∧ n + (Σ h ∈ rest, 1) = (6·m) + 1 + (Σ h ∈ g.near[v], 1)
+            invariant ∀ h ∈ rest, h < g.edges
+            invariant at = 1555 ∧ there[m] = 1 ∧ ∀ b < 1555, there[b] = 1 → b < n
+            invariant ∀ b < 1555, n ≤ b ∧ b < (6·m) + 7 → ∀ u < g.edges, x[b, u] = x[m, u]
+            invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
+            invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ rest, T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) {
+          require n < (6·m) + 7 ;
+          x[n, e] ← 1 ;
+          there[n] ← 1 ;
+          n ← n + 1
+        }
+      }
+    }
+  } ;
+  require at < 1555 ;
+  o ← 0 ;
+  for e < g.edges
+      invariant at < 1555 ∧ o = ⊕ i < e, x[at, i]·g.flips[i] { if x[at, e] { o ← o ⊕ g.flips[e] } } ;
+  return o
+}

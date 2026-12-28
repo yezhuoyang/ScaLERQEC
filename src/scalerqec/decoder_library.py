@@ -125,6 +125,19 @@ LIBRARY = (
         "∀ o, ℙ[∂T = old({s}) ∧ L(T) = o] ≤ ℙ[∂T = old({s}) ∧ L(T) = c] + {g}.edges/2³⁰",
     ),
     ByHand(
+        "fewest",
+        "Fewest",
+        _of(
+            "Fewest",
+            "(by decide)",
+            {
+                "fewest": ("fewest", "Fewest B.graph B.detectors"),
+                "answers": ("answered", "Answered"),
+            },
+        ),
+        _CORRECTION + "∀ T, ∂T = old({s}) → |#| ≤ |T|",
+    ),
+    ByHand(
         "elimination",
         "Elimination",
         _of(

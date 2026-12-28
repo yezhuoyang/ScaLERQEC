@@ -20,6 +20,7 @@ OURS = {
     "Likeliest": decoders.likeliest(),
     "Elimination": decoders.elimination(),
     "OneTurn": decoders.one_turn(),
+    "Fewest": decoders.fewest(),
 }
 
 
@@ -193,6 +194,22 @@ def test_one_turn_and_one_error():
         "R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"
     )
     assert "It says nothing for this circuit" in Decoder(stim.Circuit(twins), ours).review
+
+
+def test_fewest_on_random_graphs():
+    """The fewest edges for each syndrome. There is an answer up to four edges, if no detector has more than six."""
+    missed = 0
+    for g in graphs(60, 4, 6):
+        some: dict[int, list[tuple[int, int]]] = {}
+        for k, (s, o) in enumerate(flipped(g)):
+            some.setdefault(s, []).append((k.bit_count(), o))
+        wide = any(sum(d in e for e, *_ in g.edges) > 6 for d in range(g.detectors))
+        for s, c in enumerate(answers(OURS["Fewest"], g)):
+            least = min(some.get(s, [(5, 0)]))[0]
+            missed += c is None
+            assert (c is None) == (least > 4) or (c is None and wide), (g, s)
+            assert c is None or (least, c) in some[s], (g, s)
+    assert missed > 100
 
 
 def test_the_size_of_the_graph_is_a_condition():

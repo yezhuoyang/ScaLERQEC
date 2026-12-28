@@ -168,7 +168,8 @@ def _number(e: Value, g: Graph, names: dict[str, int]) -> int:
         return {"+": a + b, "·": a * b, "=": int(a == b)}[e.sign] if e.sign != "^" else a**b
     if isinstance(e, Length):
         assert isinstance(e.of, Field) and e.of.at is not None
-        return len(g.edges[_number(e.of.at, g, names)][0])
+        at = _number(e.of.at, g, names)
+        return len(g.near[at] if e.of.what == "near" else g.edges[at][0])
     assert isinstance(e, Field)
     if e.at is not None:
         _, flips, weight = g.edges[_number(e.at, g, names)]
@@ -297,7 +298,7 @@ class Corrects:
         if isinstance(e, Name):
             return e.text in names
         if isinstance(e, Length):
-            return self._entry(e.of, names, {"ends": "edges"})
+            return self._entry(e.of, names, LISTS)
         if isinstance(e, Field) and e.at is None:
             return e.graph == self.graph and e.what in SIZES
         return isinstance(e, Number) or self._entry(e, names, TABLES)

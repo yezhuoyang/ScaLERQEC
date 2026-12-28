@@ -17,6 +17,7 @@ FORMS = {
     "explains": _SOME.format(""),
     "lightest": _SOME.format(_LEAST.format("")),
     "within": _SOME.format(_LEAST.format(" + _k")),
+    "fewest": _SOME.format(" and all(size(_C) <= size(_T) for _T in Errors if boundary(_T) == _s)"),
     "lowest": _SOME.format(
         " and all(any(_g.weight[_e] <= _g.weight[_i] for _i in _T) "
         "for _T in Errors if boundary(_T) == _s for _e in _C)"
