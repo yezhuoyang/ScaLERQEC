@@ -247,6 +247,15 @@ LIKELIEST = (
             f"ensures({LEAST.format(' + dB(3)')})",
             "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) + 3 dB }",
         ),
+        (
+            f"ensures({LEAST.format('').replace('weight', 'size')})",
+            "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }",
+        ),
+        (
+            "requires(s == boundary(T), size(T) <= 4, all(size(g.near[d]) <= 6 for d in range(g.detectors)))\n"
+            "    ensures(answer is not None)",
+            "∀ T, |T| ≤ 4 ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ }",
+        ),
         ("ensures(assume(total))", "assume total"),
         (
             "requires(s == boundary(T), size(T) <= 1)\n    ensures(answer is not None)",
