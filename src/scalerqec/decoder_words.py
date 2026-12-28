@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from . import decoder_names as names
-from .language.words import Thing, bits, outside, total, weight, word
+from .language.words import N, P, Thing, bits, outside, total, weight, word
 
 if TYPE_CHECKING:
 
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         ends: Any
         flips: Any
         weight: Any
+        chance: Any
         distance: Any
 else:
     Graph = names.Graph
@@ -44,7 +45,8 @@ class _Sets(type):
 
 class Errors(metaclass=_Sets):
     """A set ``T`` of edges, which are the errors that have happened. It is no input of the decoder: a parameter ``T: Errors``
-    says that the promise is for every such set. ``T[e]`` is 1 if ``e`` is in it. ``any(... for C in Errors)`` is ``∃ C, …``.
+    says that the promise is for every such set. ``T[e]`` is 1 if ``e`` is in it. ``any(... for C in Errors)`` is ``∃ C, …``, and
+    ``ℙ(... for T in Errors)`` is the probability of an event about ``T``.
     """
 
     def __getitem__(self, at: int) -> int:
@@ -60,8 +62,10 @@ rest: Any = Thing("rest")
 
 
 @word
-def array(size: int) -> Any:
+def array(*size: int) -> Any:
     """Many words of 32 bits, all 0 at the start.
+
+    ``a = array(n, m)`` has n rows with m words, and ``a[i, j]`` is a word of the row ``i``.
 
     Example: ``parent = array(g.detectors + 1)``
     """
@@ -133,6 +137,8 @@ __all__ = [
     "Graph",
     "Graph2",
     "L",
+    "N",
+    "P",
     "Syndrome",
     "answer",
     "array",

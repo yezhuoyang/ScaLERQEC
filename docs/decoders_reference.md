@@ -138,7 +138,7 @@ a part changes nothing that matters.
   `{1, 2}`, … In `g : Graph₂` an edge has at most two detectors, as for matching: larger errors are split into such edges, and a circuit with
   an error that cannot be split is refused.
 - The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
-  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
+  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`, or in its place `g.chance[e]`, its probability in units of 2⁻³². `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
   each detector.
 - All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `signed(a) < signed(b)` compares them as numbers with a sign.
 - `array(g.detectors + 1)` has a word for each entry and `bits(g.edges)` a bit, all 0 at the start.
@@ -171,9 +171,13 @@ print(first.python)
 | `for d in range(n)`, `range(a, b)`, `g.ends[e]` | `for d < n`, `a ≤ d < b`, `d ∈ g.ends[e]` |
 | `while c:` with `at_most(n)` | `while c max n { … }` |
 | `a = array(n)`, `b = bits(n)`, `x = ghost(bits(n))` | `array a[n]`, `bits b[n]`, `ghost bits x[n]` |
+| `row = bits(n, m)` and `row[i, j]` | `bits row[n × m]` and `row[i, j]`: n rows with m bits. The same with `array` |
+| `2**g.detectors`, and in formulas `min(a, b)` | `2^g.detectors`, `min(a, b)` |
 | `all(p for i in r)`, `any`, `sum`, `xor`, `implies(p, q)` | `∀ i ∈ r, p`, `∃`, `Σ`, `⊕`, `p → q` |
 | `requires(s == boundary(T), φ)` and `ensures(answer == L(T))` | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` |
 | `ensures(answer == L(T), when=s == boundary(T) and φ)` | the same, if there are several promises |
+| the same with `ensures(answer is not None)` | `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` |
+| `any(… for C in Errors)`, `ℙ(… for T in Errors)`, `all(… for o in ℕ)` | `∃ C, …`, `ℙ[…]`, `∀ o, …` |
 | `answer is None`, `size(T)`, `set()` | `c = ⊥`, `\|T\|`, `∅` |
 
 In the text every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The [reference](api/scalerqec.rst) has the whole

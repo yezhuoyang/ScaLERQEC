@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ast
+import math
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -24,17 +25,26 @@ class _NoAnswer(Exception):
 class _Row:
     """Numbers with places from 0 on. At any other place there is no answer."""
 
-    def __init__(self, numbers: Sequence[Any], one_bit: bool = False, ghostly: bool = False):
+    def __init__(
+        self, numbers: Sequence[Any], one_bit: bool = False, ghostly: bool = False, width: int = 0
+    ):
         self.numbers, self.one_bit, self.ghostly = list(numbers), one_bit, ghostly
+        self.width = width
 
-    def __getitem__(self, at: int) -> Any:
+    def _place(self, at: int | tuple[int, int]) -> int:
+        """The rows stand one after the other."""
+        return (at[0] * self.width + at[1]) & _WORD if isinstance(at, tuple) else at
+
+    def __getitem__(self, at: int | tuple[int, int]) -> Any:
+        at = self._place(at)
         if at < len(self.numbers):
             return self.numbers[at]
         if self.ghostly:
             return 0
         raise _NoAnswer
 
-    def __setitem__(self, at: int, value: int) -> None:
+    def __setitem__(self, at: int | tuple[int, int], value: int) -> None:
+        at = self._place(at)
         if at < len(self.numbers):
             self.numbers[at] = value & 1 if self.one_bit else value
         elif not self.ghostly:
@@ -51,6 +61,9 @@ class _GraphOf:
         self.detectors, self.edges, self.observables = g.detectors, len(g.edges), g.observables
         self.ends, self.near = _Row(g.lists("ends")), _Row(g.near)
         self.flips, self.weight = _Row([e[1] for e in g.edges]), _Row([e[2] for e in g.edges])
+        self.chance = (
+            self.weight
+        )  # a decoder has one of them, and its graph has the numbers for this one
 
 
 class _Run:
@@ -71,12 +84,12 @@ class _Run:
             raise _NoAnswer
 
     @staticmethod
-    def array(size: int) -> _Row:
-        return _Row([0] * size)
+    def array(*size: int) -> _Row:
+        return _Row([0] * math.prod(size), width=size[-1])
 
     @staticmethod
-    def bits(size: int) -> _Row:
-        return _Row([0] * size, one_bit=True)
+    def bits(*size: int) -> _Row:
+        return _Row([0] * math.prod(size), one_bit=True, width=size[-1])
 
     @staticmethod
     def ghost(value: Any) -> Any:
