@@ -2,12 +2,16 @@
 build.
 """
 
+import _thread
 import json
 import os
 import shutil
+import subprocess
 import sys
+import time
 from importlib.util import find_spec
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
@@ -101,3 +105,34 @@ def stand_in(tmp_path_factory, monkeypatch):
     monkeypatch.delenv("LEAN_NAT_MAX_SIZE", raising=False)
     monkeypatch.setattr(lean, "require", REQUIRE)
     return StandIn(folder, real)
+
+
+@pytest.fixture
+def press_stop(stand_in, monkeypatch):
+    """Does some work until Lean reads a certain module, and presses the stop button of Jupyter then.
+
+    On Windows this button calls `interrupt_main`, and neither `subprocess.run` nor a wait for a thread sees it.
+    """
+    started, pressed = [], []
+
+    class Popen(subprocess.Popen):
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            started.append(self)
+
+    def press(module):
+        log = stand_in.folder / "asked.txt"
+        while not (log.exists() and f'"module": "{module}"' in log.read_text(encoding="utf8")):
+            time.sleep(0.01)
+        pressed.append(time.monotonic())
+        _thread.interrupt_main()
+
+    def work_until(module, work):
+        monkeypatch.setattr(subprocess, "Popen", Popen)
+        Thread(target=press, args=(module,), daemon=True).start()
+        with pytest.raises(KeyboardInterrupt):
+            work()
+        assert time.monotonic() - pressed[0] < 10  # it needs a tenth of a second
+        assert started and all(program.returncode is not None for program in started)
+
+    return work_until

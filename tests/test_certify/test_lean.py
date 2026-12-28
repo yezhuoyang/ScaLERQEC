@@ -50,8 +50,8 @@ def test_how_lean_is_called(tmp_path, stand_in):
     assert (tmp_path / "Plain.olean").exists()
     (call,) = stand_in.calls()
     version = (lean.SOURCES / "lean-toolchain").read_text().strip()
-    options = [f"+{version}", "--json", "-M", "1234", "--root=.", "-o", "Plain.olean"]
-    assert call["arguments"] == [*options, "Plain.lean"]
+    options = ["--json", "-M", "1234", "--root=.", "-o", "Plain.olean"]
+    assert call["arguments"] == [*options, "Plain.lean"] and call["ELAN_TOOLCHAIN"] == version
     # the compiled library, and the folder with the parts of the proof
     library = lean.SOURCES / ".lake" / "build" / "lib" / "lean"
     assert call["LEAN_PATH"].split(os.pathsep) == [str(library), str(tmp_path.resolve())]
@@ -104,6 +104,14 @@ def test_no_answer_in_time(tmp_path, stand_in):
     write(tmp_path, "Plain", SMALL["Plain"])
     with pytest.raises(LeanError, match="Plain.lean: no result within 0.5 seconds"):
         lean.compile_file(tmp_path, "Plain", timeout=0.5)
+
+
+def test_who_stops_waiting_stops_lean(tmp_path, stand_in, press_stop):
+    stand_in.answers["small"]["Plain"]["wait"] = 20
+    stand_in.gives("small")
+    write(tmp_path, "Plain", SMALL["Plain"])
+    press_stop("Plain", lambda: lean.compile_file(tmp_path, "Plain"))
+    assert not (tmp_path / "Plain.olean").exists()
 
 
 # --------------------------------------------------------------------- the axioms and the last line
