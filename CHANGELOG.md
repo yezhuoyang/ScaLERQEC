@@ -33,7 +33,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **`theorem`**: a logical error rate as an assertion about the final state, proved in Lean without a sample. For the three-qubit code, `{ q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }`
   is about a program, its noise and its decoder, and says which logical qubit and which basis. `print` shows the derivation, `.table` all cases, and `logical_error_rate(theorem, p=0.1)` measures the same event.
   It is a text or a Python function with `@theorem`. Small codes with one parameter for now.
-  [docs/claims.md](docs/claims.md#a-theorem-about-the-final-state)
+  [docs/claims.md](docs/claims.md#a-theorem)
 - **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
   a measurement of Z̄⊗Z̄ by lattice surgery. The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
   proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)

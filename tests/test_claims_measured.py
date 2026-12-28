@@ -2,7 +2,6 @@
 
 import re
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 
@@ -11,8 +10,8 @@ from scalerqec.claims.ends import at
 from scalerqec.claims.measured import CHANCE, Measured
 from scalerqec.rare.estimate import binomial_interval
 
-PAGE = Path(__file__).parents[1] / "docs/claims.md"
-THREE, FIVE = re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
+from .theorem_texts import FIVE, THREE
+
 RATE = "] = 3·p² − 2·p³"
 EVENT = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]"
 WORDS = re.compile(r"\b(wrong|correct|fail|accept|good|bad|success)", re.IGNORECASE)

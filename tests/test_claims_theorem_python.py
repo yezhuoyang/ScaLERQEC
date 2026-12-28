@@ -2,7 +2,6 @@
 
 import linecache
 import re
-from pathlib import Path
 
 import pytest
 
@@ -11,11 +10,9 @@ from scalerqec.language.source import LanguageError
 from scalerqec.language.words import ensures, requires
 from scalerqec.logicalq import P, X, Xbar, Z, Zbar, code
 
-PAGE = Path(__file__).parents[1] / "docs/claims.md"
-THREE, FIVE = (
-    theorem(text)
-    for text in re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
-)
+from . import theorem_texts
+
+THREE, FIVE = map(theorem, (theorem_texts.THREE, theorem_texts.FIVE))
 X̄, Z̄ = Xbar, Zbar  # noqa: PLC2401
 
 

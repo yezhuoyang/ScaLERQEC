@@ -1,7 +1,6 @@
 """Colors are only for people: with them, every text, every proof for Lean and every status is the same."""
 
 import re
-from pathlib import Path
 
 import pytest
 
@@ -9,8 +8,8 @@ from scalerqec import SI1000NoiseModel, Test, decoders, logical_error_rate, theo
 from scalerqec.logicalq import Surface, code, noise, program
 from scalerqec.logicalq.rounds import SurfaceRound
 
-PAGE = Path(__file__).parents[1] / "docs/claims.md"
-THREE, FIVE = re.findall(r'theorem\("""\n(.*?)"""\)', PAGE.read_text(encoding="utf-8"), re.DOTALL)
+from .theorem_texts import FIVE, THREE
+
 PARTS = re.split(r"\n\n(?=def|noise|--|theorem)", THREE)
 """The code, the program, the noise model, the decoder and the theorem."""
 
