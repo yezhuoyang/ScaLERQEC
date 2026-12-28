@@ -10,7 +10,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import reduce
-from itertools import count
+from itertools import count, islice
 from math import comb
 
 from ..decoder_language import WrittenProgram
@@ -649,7 +649,14 @@ def lean(d: Derivation) -> str:
     asked = [
         f"⟨{_numbers(p.operators)}, {_numbers(p.results)}, {_numbers(p.answer)}⟩" for p in e.parts
     ]
-    given = ["[]", *(f"[.measure false {_product(w)}]" for w in e.measured)]
+    measured = iter([f".measure false {_product(w)}" for w in e.measured])
+    # disjoint operators can stand in one line of the circuit
+    given = ["[]"] + [
+        row([*islice(measured, len(line.groups))])
+        for part in e.noisy.lines
+        for line in part.lines
+        if line.name == "MPP"
+    ]
     space = "LogicalQ.Stated"
     p = f"V.number {quoted(e.parameter)}"
     lines = [
