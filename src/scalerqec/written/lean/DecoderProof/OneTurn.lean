@@ -34,8 +34,20 @@ theorem either (b : Nat → Bool) : ∀ l : List Nat, sumAll l (fun d => (b d).t
     rw [sumAll_cons, sumAll_cons, List.length_cons]
     cases b d <;> simp only [Bool.toNat_true, Bool.toNat_false, if_true, Bool.true_eq_false, if_false] <;> omega
 
+/-- A list without a number twice is not longer than one that has all its numbers. -/
+theorem not_longer {l₁ l₂ : List Nat} (h : l₁.Nodup) (sub : ∀ x ∈ l₁, x ∈ l₂) : l₁.length ≤ l₂.length := by
+  induction l₁ generalizing l₂ with
+  | nil => exact Nat.zero_le _
+  | cons a l ih =>
+    have ⟨no, h⟩ := List.nodup_cons.1 h
+    have mem := sub a (.head l)
+    have less := ih h (l₂ := l₂.erase a) fun x hx => (List.mem_erase_of_ne fun e => no (by subst e; exact hx)).2 (sub x (.tail _ hx))
+    rw [List.length_erase_of_mem mem] at less
+    have := List.length_pos_of_mem mem
+    rw [List.length_cons]; omega
+
 theorem few_ends [good : B.Good] (e : Nat) : (B.ends e).length ≤ B.detectors := by
-  have := (good.nodup_ends e).length_le_of_subset (l₂ := List.range B.detectors) fun d h => List.mem_range.2 (good.ends_lt h)
+  have := not_longer (good.nodup_ends e) (l₂ := List.range B.detectors) fun d h => List.mem_range.2 (good.ends_lt h)
   rwa [List.length_range] at this
 
 variable {F Q f q D : Nat}
@@ -368,14 +380,14 @@ theorem same_ends [good : B.Good] (is : ∀ d, d ∈ B.ends e ↔ s.testBit d = 
   have few' := few_ends (B := B) i
   have inside : fired s (B.ends i) ≤ (B.ends e).length := by
     rw [fired_filter]
-    exact List.Nodup.length_le_of_subset (List.Pairwise.filter _ (good.nodup_ends i)) fun d m => (is d).2 (List.mem_filter.1 m).2
+    exact not_longer (List.Pairwise.filter _ (good.nodup_ends i)) fun d m => (is d).2 (List.mem_filter.1 m).2
   unfold key at le
   have full : (B.ends i).filter s.testBit = B.ends i := by
     refine List.filter_eq_self.2 (List.length_filter_eq_length_iff.1 ?_)
     rw [← fired_filter]; omega
   have sub : ∀ d ∈ B.ends i, d ∈ B.ends e := fun d m => (is d).2 (List.mem_filter.1 (full.symm ▸ m)).2
   refine fun d => ⟨sub d, fun m => Classical.byContradiction fun no => ?_⟩
-  have := (List.nodup_cons.2 ⟨no, good.nodup_ends i⟩).length_le_of_subset (l₂ := B.ends e) fun v m' => by
+  have := not_longer (List.nodup_cons.2 ⟨no, good.nodup_ends i⟩) (l₂ := B.ends e) fun v m' => by
     rcases List.mem_cons.1 m' with rfl | m'
     · exact m
     · exact sub v m'
