@@ -119,6 +119,13 @@ def test_nothing_is_lost_by_colors():
     assert ("keyword", "if") not in pieces(text, prose=True)
 
 
+def test_the_reason_of_a_line_has_only_words():
+    text = "for e if x   by H-for, with I1 for all\nfor e   by hand"
+    words = [t for kind, t in pieces(text) if kind == "keyword"]
+    assert words == ["for", "if", "by", "for", "by"]
+    assert [t for kind, t in pieces(text, program=False) if kind == "keyword"] == ["by", "by"]
+
+
 def test_words_about_numbers_have_colors_too():
     for word, kind in {"CONFIRMED": "good", "REFUTED": "bad", "OPEN": "note"}.items():
         assert (kind, word) in pieces(f"p   {word}: 1", prose=True)
