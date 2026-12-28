@@ -29,8 +29,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 | input | \|0̄⟩, prepared by a reset of all data qubits; nothing is proved here for \|1̄⟩ |
 | program | d rounds of all checks, then every data qubit is measured in Z, with the results m[i] |
 | noise | `SD6(1/1000)`: every gate, preparation, measurement and waiting step has an error with probability 1/1000, also the first reset and the last measurement |
-| lower ends | L ≤ ℙ[ c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0 ], where c is the answer of the decoder, and ⊥ if it has none |
-| upper end | ℙ[ c ≠ ⊥ ∧ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0 ] ≤ U |
+| event E | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
 
 <!-- rates: SD6 -->
 | d | L, any decoder that reads one basis | L, any decoder | *sampled* | U, `matching` | U / L | Lean, for U |
@@ -40,7 +39,11 @@ You need no Lean for this: the package has a record of each theorem in the table
 | 7 | 1.556e-5 |  | *2.46e-5* | 3.599e-5 | 2.31 | 37 s |
 <!-- end -->
 
-*Sampled* is no part of a proof. It shows how close the ends are.
+- **L, any decoder that reads one basis**: ℙ[ c = ⊥ ∨ E ] ≥ L if c is a function of the checks that see Z̄. `"matching on one basis"` is such a decoder.
+- **L, any decoder**: ℙ[ c = ⊥ ∨ E ] ≥ L if c is any function of all checks.
+- **U**: ℙ[ c ≠ ⊥ ∧ E ] ≤ U for `"matching"`, for `"matching on one basis"`, and for each decoder that always finds a lightest correction.
+- **Assumed** in all three: errors move through H, S, CX, CZ, reset and measurement as Pauli frames.
+- *Sampled* is no part of a proof. It shows how close the ends are.
 
 The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
@@ -62,6 +65,6 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 | **proved** | both numbers, for the operations, the error probabilities and the decoder in the theorem |
 | **tested** | the theorem has the circuit that Stim reads from your file |
 | **decided by a function** | without errors, every detector has a fixed value |
-| **assumed** | errors move through H, S, CX, CZ, reset and measurement as Pauli frames, and the noise model describes your device |
+| **assumed** | the rule for Pauli frames above, and that the noise model describes your device |
 
 [Other circuits, a check on your computer, and how the proof goes](certify_reference.md)

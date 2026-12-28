@@ -162,3 +162,5 @@ To judge them, read these definitions: `Circuit.ler` with the operations before 
 ## The records
 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
+
+The certificates are not in the package: for a memory with d = 7 they are 31 MB for the upper end and 1.3 GB for the lower one. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record.
