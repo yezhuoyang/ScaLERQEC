@@ -150,6 +150,8 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 | d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
 | --- | --- | --- | --- |
 | 3 | 1.029e-3 | 1.306e-3 | 1.27 |
+| 5 | 1.430e-4 | 2.396e-4 | 1.68 |
+| 7 | 1.556e-5 | 3.599e-5 | 2.31 |
 <!-- end -->
 
 One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)

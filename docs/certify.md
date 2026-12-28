@@ -35,8 +35,8 @@ You need no Lean for this: the package has a record of each theorem in the table
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
 |---|---|---|---|---|---|
 | 3 | 1.029e-3 | 6.659e-4 | 1.306e-3 | 1.27 | 5 s |
-| 5 | not proved | not proved | 2.396e-4 |  | 19 s |
-| 7 | not proved | not proved | 3.599e-5 |  | 60 s |
+| 5 | 1.430e-4 | not proved | 2.396e-4 | 1.68 | 19 s |
+| 7 | 1.556e-5 | not proved | 3.599e-5 | 2.31 | 60 s |
 <!-- end -->
 
 - **L, any decoder that reads one basis**: ℙ[ c = ⊥ ∨ E ] ≥ L for every function c of the detectors that see Z̄, so for every program, too. `"matching on one basis"` is such a program.

@@ -300,6 +300,44 @@
        ""
       ]
      ]
+    },
+    {
+     "sign": "≥",
+     "value": "35753399/250000000000",
+     "decoders": "one basis",
+     "seconds": 335,
+     "day": "2026-12-27",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 35753399/250000000000",
+       "the table: its walks lead through 583 doors at 72 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 35753399/250000000000",
+       "only the law of (s, L(T)) matters"
+      ]
+     ]
     }
    ],
    "measured": {
@@ -419,6 +457,44 @@
        "H-promise",
        "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 35986/1000000000",
        ""
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "77834031/5000000000000",
+     "decoders": "one basis",
+     "seconds": 1551,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 139984046386112265836633375521963517986917031990360247534400159877925238120262725139571971564918276095 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 77834031/5000000000000",
+       "the table: its walks lead through 1691 doors at 192 places, 883 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 77834031/5000000000000",
+       "only the law of (s, L(T)) matters"
       ]
      ]
     }
@@ -737,6 +813,44 @@
        "H-promise",
        "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 20916/100000000000",
        ""
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "86910191/500000000000000",
+     "decoders": "one basis",
+     "seconds": 300,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 86910191/500000000000000",
+       "the table: its walks lead through 583 doors at 72 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 86910191/500000000000000",
+       "only the law of (s, L(T)) matters"
       ]
      ]
     }
@@ -1178,6 +1292,44 @@
        ""
       ]
      ]
+    },
+    {
+     "sign": "≥",
+     "value": "144425401/1000000000000",
+     "decoders": "one basis",
+     "seconds": 315,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1328903556440081868541370202320797695 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 144425401/1000000000000",
+       "the table: its walks lead through 583 doors at 72 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 144425401/1000000000000",
+       "only the law of (s, L(T)) matters"
+      ]
+     ]
     }
    ],
    "measured": {
@@ -1617,6 +1769,44 @@
        ""
       ]
      ]
+    },
+    {
+     "sign": "≥",
+     "value": "60366097/200000000000",
+     "decoders": "one basis",
+     "seconds": 355,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1329227916576091450539460762219319295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 60366097/200000000000",
+       "the table: its walks lead through 583 doors at 72 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 60366097/200000000000",
+       "only the law of (s, L(T)) matters"
+      ]
+     ]
     }
    ],
    "measured": {
@@ -2054,6 +2244,44 @@
        "H-promise",
        "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 16617/100000000",
        ""
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "12634819/125000000000",
+     "decoders": "one basis",
+     "seconds": 419,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 1328958435969433578977301481986543615 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 12634819/125000000000",
+       "the table: its walks lead through 583 doors at 72 places, 301 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 12634819/125000000000",
+       "only the law of (s, L(T)) matters"
       ]
      ]
     }
@@ -2497,6 +2725,45 @@
        ""
       ]
      ]
+    },
+    {
+     "sign": "≥",
+     "value": "29108551/200000000000",
+     "decoders": "one basis",
+     "seconds": 588,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Shift",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "aaeed949cb6f13f2cb5dcd505e616a365e2ea7dbb20267fbaef20b797a2ef620",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 29108551/200000000000",
+       "the table: its walks lead through 940 doors at 145 places, 552 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 29108551/200000000000",
+       "only the law of (s, L(T)) matters"
+      ]
+     ]
     }
    ],
    "measured": {
@@ -2934,6 +3201,44 @@
        "H-promise",
        "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 23045/100000000",
        ""
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "56715631/500000000000",
+     "decoders": "one basis",
+     "seconds": 422,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "c11a6219e496f0b1353f61bcc84b8a0433088150f269d9d05d3ffd992445d412",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 56715631/500000000000",
+       "the table: its walks lead through 722 doors at 96 places, 406 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 56715631/500000000000",
+       "only the law of (s, L(T)) matters"
       ]
      ]
     }
@@ -3375,6 +3680,45 @@
        "H-promise",
        "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 22671/100000000",
        ""
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "111181663/1000000000000",
+     "decoders": "one basis",
+     "seconds": 381,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadTerms",
+      "LerProof.Shift",
+      "LerProof.ShowDerivation",
+      "LerProof.Task"
+     ],
+     "rules": "aaeed949cb6f13f2cb5dcd505e616a365e2ea7dbb20267fbaef20b797a2ef620",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 2348542582739665776977566448427486567674876854306149888986813012220464941218695567110174196044079067924791295 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 111181663/1000000000000",
+       "the table: its walks lead through 722 doors at 96 places, 406 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 111181663/1000000000000",
+       "only the law of (s, L(T)) matters"
       ]
      ]
     }
