@@ -23,10 +23,11 @@ from .classes import join_gaps
 from .doors import Doors, Route, Stop
 from .flips import Independent, independent
 from .forms import FIRST, Forms
-from .grid import Grid, part_of, places_of, spots
+from .grid import Grid, places_of, spots
 from .limits import Limits
 from .marks import Marks
 from .numbers import pack
+from .parts import parts_of, shifted
 from .ruler import Ruler
 from .shares import Shares
 from .table import Table
@@ -49,7 +50,9 @@ class Walks:
     """Whether the lower end holds for every decoder, or only for those that read only the strip."""
     strip: chain.Strip
     part: chain.Strip
-    """The part of the strip whose faults count, see :func:`.grid.part_of`. Usually it is all."""
+    """The part of the strip whose faults count, see :mod:`.parts`. Usually it is all."""
+    shift: list[int]
+    """The detectors that the observable is taken together with, see :func:`.parts.shifted`."""
     flips: Independent
     limits: Limits
     ruler: Ruler
@@ -149,14 +152,18 @@ def find_walks(
     strip = chain.find_strip(matching_graph(model))
     if shared and not every:
         raise ValueError("flips that other detectors see are of use only for every decoder")
+    asked, shift = circuit, [d for d, s in zip(strip.detectors, strip.side, strict=True) if s]
+    if shift:
+        asked = shifted(circuit, shift)
+        strip = chain.find_strip(matching_graph(error_model(asked)[0]))
     part, places = strip, places_of(strip, spots(circuit))
     if places is None:
-        part, places = part_of(strip, circuit, chain.edge_prices(strip, read_circuit(circuit)))
+        part, places = parts_of(strip, asked, chain.edge_prices(strip, read_circuit(asked)))
     if every:
-        flips = independent(circuit, part, every=True, shared=shared, most=most)
+        flips = independent(asked, part, every=True, shared=shared, most=most)
     else:
         only = None if part is strip else part
-        flips = independent(circuit, strip, most=most, within=only)
+        flips = independent(asked, strip, most=most, within=only)
     marks = Marks(part, flips.text, _BITS) if shared else None
     grid = Grid(part, marks.price if marks else flips.price, places, _BITS)
     limits, ruler = Limits(grid), Ruler(grid, fine)
@@ -172,7 +179,7 @@ def find_walks(
         join_gaps(route, loss)
         table = Table(route, Forms(route, limits), width)
         if not (isinstance(route, Shares) and route.trim()):
-            return Walks(circuit, every, strip, part, flips, limits, ruler, table)
+            return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
 
 
 def best_walks(circuit: stim.Circuit, *, every: bool = False, **options: Any) -> Walks:
@@ -233,16 +240,16 @@ set_option Elab.async false
 """
 
 _CHECKS = """
-theorem kinds_ok : ∀ K ∈ kinds, K.ok run.circuit.den flips.circuit.den = true := by
-  have : (kinds.all fun K => K.ok run.circuit.den flips.circuit.den) = true := by decide +kernel
+theorem kinds_ok : ∀ K ∈ kinds, K.ok {circuit}.den flips.circuit.den = true := by
+  have : (kinds.all fun K => K.ok {circuit}.den flips.circuit.den) = true := by decide +kernel
   exact List.all_eq_true.1 this
 theorem less_noise :
-    scatterOk run.circuit.den flips.circuit.den kinds run.circuit.ops flips.circuit.ops hints = true := by
+    scatterOk {circuit}.den flips.circuit.den kinds {circuit}.ops flips.circuit.ops hints = true := by
   decide +kernel
 theorem detectors : flips.circuit.detectors = {detectors} := by decide +kernel
-theorem observables : flips.circuit.observables = run.circuit.observables := by decide +kernel
+theorem observables : flips.circuit.observables = {circuit}.observables := by decide +kernel
 theorem single : flips.circuit.ops.all Op.single = true := by decide +kernel
-theorem dens : 0 < run.circuit.den ∧ 0 < flips.circuit.den := by decide +kernel
+theorem dens : 0 < {circuit}.den ∧ 0 < flips.circuit.den := by decide +kernel
 theorem grid : B.sheet.gridOk = true := by decide +kernel
 theorem ruler : B.ruler.allOk = true := by decide +kernel
 theorem shape : B.sheet.book.shapeOk = true := by decide +kernel
@@ -278,12 +285,19 @@ theorem covers : B.sheet.book.Covers B.sheet.grid B.sheet.π :=
 /-- {title} -/
 theorem {theorem} (D : Nat → Nat){reads} :
     (({x} : Nat) : Rat) / (({y} : Nat) : Rat) ≤ run.circuit.ler D :=
-  {floor}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
+  {shift}{floor}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
     flips.pass.accounts, flips.pass.stretches⟩ (scatter_sound dens.1 dens.2 kinds_ok less_noise) detectors
-    observables (by decide) value D{use}
+    observables (by decide) value D{use}{done}
 #print axioms {theorem}
 show_statement run "walksstatement.txt"
 """
+
+_SHIFT = {
+    True: "Circuit.floor_together_every one shift (fun D => ",
+    False: "Circuit.floor_together one (by_ := shift) (by decide +kernel) (fun D reads => ",
+}
+"""The step from the observable together with some detectors to the observable, for every decoder and
+for the readers of the strip."""
 
 _CHECKED = """theorem facts : B.balance.Checked :=
   Grid.Balance.facts grid ruler shape (fun j hj => upto levels j (Nat.lt_succ_of_le hj)) covers ring
@@ -475,6 +489,11 @@ def _modules(walks: Walks, rows: Iterable[str]) -> dict[str, str]:
     kinds = ", ".join(f"⟨{k.rates}, {k.flips}, {k.left}, {k.scale}⟩" for k in walks.flips.kinds)
     x, y = walks.bound.numerator, walks.bound.denominator
     first = "".join(f"import {module}\n" for module in rows)
+    shift = ""
+    if walks.shift:
+        first += "import LerProof.Shift\n"
+        shift = f"def shift : Nat := {sum(1 << d for d in walks.shift)}\n"
+        shift += "theorem one : run.circuit.observables.length = 1 := by decide +kernel\n"
     out = {
         "WalksData": f"""{first}import LerProof.Blocks
 import LerProof.LoadSymptoms
@@ -486,7 +505,7 @@ circuit_symptoms flips "flips.stim" "edges.txt"
 values B "walks.txt"
 def spots : Nat := {pack(20, grid.detectors)}
 def mask : Nat := {mask}
-def kinds : List AsFlips := [{kinds}]
+{shift}def kinds : List AsFlips := [{kinds}]
 def hints : List (Nat × Nat × Nat) := {walks.flips.hints}
 theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) (i : Nat) (hi : i < n) :
     p i = true :=
@@ -521,8 +540,10 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
             parts.append(f"Walks{name.capitalize()}{k}")
             out[parts[-1]] = text
         ends.append(theorem)
-    kept = "run.circuit.detectors" if walks.every else "(run.circuit.keep mask).detectors"
-    checks = _CHECKS.format(detectors=kept) + (_SHARED if shared else _ALONE)
+    asked = "(run.circuit.together shift)" if walks.shift else "run.circuit"
+    kept = asked if walks.every else f"({asked}.keep mask)"
+    checks = _CHECKS.format(detectors=f"{kept}.detectors", circuit=asked)
+    checks += _SHARED if shared else _ALONE
     out["WalksChecks"] = f"import WalksData\n{_HEADER}{checks}"
     imports = "".join(f"import {module}\n" for module in parts)
     who = (
@@ -539,6 +560,8 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
         if shared
         else f"facts.{'floor_every' if walks.every else 'floor'} ⟨named, prices",
         use="" if walks.every else " reads",
+        shift=_SHIFT[walks.every] if walks.shift else "",
+        done=f") D{'' if walks.every else ' reads'}" if walks.shift else "",
         x=x,
         y=y,
     )
