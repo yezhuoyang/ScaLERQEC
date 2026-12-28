@@ -174,7 +174,7 @@ def test_in_the_package():
     for other in (dict(threads=1), dict(threads=3)):
         assert (again.decode_batch(det, **options, **other) == ours(det)).all()
     assert decoder.replay(det[:5], bit_packed_shots=True) > 0
-    assert "a bound for the weight of the answer" in decoder.specified.review
+    assert "a bound for the weight of C₂" in decoder.specified.review
 
 
 @pytest.mark.parametrize("by_basis", [False, True])

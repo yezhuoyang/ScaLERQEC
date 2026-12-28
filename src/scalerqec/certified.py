@@ -196,7 +196,7 @@ class CompiledDecoder(_OnProcessor):
     The program puts its answer into the register ``x24``.
 
     Attributes:
-        can_fail: Whether a shot without an answer counts as wrong, instead of being an error.
+        can_fail: Whether a shot without an answer is counted as a logical error, instead of raising one.
     """
 
     can_fail = False

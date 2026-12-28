@@ -294,7 +294,7 @@ alone = partial(usual, osd=None)  # belief propagation alone
 print(logical_error_rate(circuit, decoder=combinations))
 ```
 
-Belief propagation alone finds nothing for some shots, and these count as wrong. Bit for bit the answers are not those of `ldpc`, because this
+Belief propagation alone finds nothing for some shots, and these are counted as logical errors, as if an observable differed from the answer. Bit for bit the answers are not those of `ldpc`, because this
 decoder computes with integers. On the same shots both fail equally often, up to chance. Failures with 30 iterations of min-sum in the
 parallel schedule, `BpOsd` and then `ldpc`:
 

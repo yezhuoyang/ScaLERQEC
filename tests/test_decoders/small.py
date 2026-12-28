@@ -14,6 +14,16 @@ def tried(text: str) -> WrittenDecoder:
     return decoder(text).compile(unproved=True)
 
 
+SOME = "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }"
+LIGHTEST = f"{SOME[:-2]} ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }}"
+"""What `explains` and `lightest` are short for."""
+
+
+def about(condition: str) -> str:
+    """What `corrects T | …` is short for."""
+    return f"∀ T, {condition}: {{ s = ∂T }} ↦ {{ c = L(T) }}"
+
+
 def surface(distance: int, rounds: int, p: float, **more: float) -> stim.Circuit:
     """A memory in the rotated surface code, with noise on gates and measurements."""
     return stim.Circuit.generated(

@@ -348,7 +348,7 @@ def doubts(
         # so nobody takes a decoder that was stopped for one that decides wrongly
         said.append(
             Doubt(
-                f"{decoder.name} had no answer for {n:,} {which}{together}, and these count as wrong: "
+                f"{decoder.name} had no answer for {n:,} {which}{together}, and these are counted as logical errors: "
                 f"{decoder.why_silent}"
             )
         )
@@ -362,8 +362,8 @@ def doubts(
     if n := counts["broken"]:
         said.append(
             Doubt(
-                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count as "
-                "what they are, right or wrong"
+                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count "
+                "like all others: as logical errors if the answer is not what the errors flip"
             )
         )
     if n := counts["unchecked"]:

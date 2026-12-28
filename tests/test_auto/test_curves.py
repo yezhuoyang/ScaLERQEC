@@ -74,7 +74,7 @@ def test_a_sweep_finds_the_rates_the_factor_and_the_size():
 
 
 AT_MOST_ONE = decoder("""
-decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
   n ← 0 ;
   for d < g.detectors { n ← n + s[d] } ;
   require n < 2 ;
@@ -84,7 +84,7 @@ decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
 
 
 def test_every_table_says_where_the_decoder_had_no_answer(tmp_path):
-    """The shot has one with the first error, and none with the second one, which counts as wrong."""
+    """The shot has one with the first error, and none with the second one, which is counted as a logical error."""
 
     def family(d, p):
         return stim.Circuit(

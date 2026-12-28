@@ -20,6 +20,7 @@ from typing import Any
 import stim
 
 from . import decoder_ir as ir
+from .bp_osd import by_detectors
 from .language.reader import RAISED
 from .language.source import NOWHERE, LanguageError, Place
 
@@ -87,6 +88,17 @@ class Graph:
             if p > 0 and ends
         ]
         return cls(model.num_detectors, model.num_observables, edges)
+
+    @classmethod
+    def whole(cls, model: stim.DetectorErrorModel) -> Graph:
+        """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it."""
+        edges = [
+            (ends, sum(1 << k for k in flips), weight_of(p))
+            for ends, patterns in by_detectors(model).items()
+            for flips, p in patterns.items()
+            if p > 0 and ends
+        ]
+        return cls(model.num_detectors, model.num_observables, sorted(edges))
 
     @cached_property
     def near(self) -> list[list[int]]:

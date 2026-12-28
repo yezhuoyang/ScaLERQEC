@@ -51,7 +51,7 @@ M 0
 OBSERVABLE_INCLUDE(0) rec[-1]
 """
 GUESS = decoder(
-    "decoder Guess (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
+    "decoder Guess (g : Graph₂, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
 )
 FUNCTIONS = {
     "experiment": experiment,

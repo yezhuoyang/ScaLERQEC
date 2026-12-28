@@ -1,4 +1,4 @@
-"""``corrects T | …``: what it says for a graph, how it is checked, and what is proved about union-find."""
+"""``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``: what it says for a graph, how it is checked, and what is proved about union-find."""
 
 import itertools
 import math
@@ -18,17 +18,15 @@ from scalerqec.promised import PromiseBroken
 from scalerqec.specified import EACH_GRAPH, EVERY_GRAPH
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface, tried
+from tests.test_decoders.small import about, surface, tried
 
-HALF = "corrects T | 2·weight(T) < g.distance"
+HALF = about("2·weight(T) < g.distance")
 INF = math.inf
 UNION_FIND = union_find()
 
 
 def corrects(condition: str) -> Corrects:
-    text = (
-        f"decoder Some (g : Graph, s : Syndrome) ⊨ corrects T | {condition} ≔ {{ return s[0] & 0 }}"
-    )
+    text = f"decoder Some (g : Graph₂, s : Syndrome) ⊨ corrects T | {condition} ≔ {{ return s[0] & 0 }}"
     return Corrects(decoder(text).promises[0])
 
 
@@ -82,11 +80,11 @@ def test_the_text():
         "∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹"
     )
     found = corrects(text)
-    assert str(found.promise) == f"corrects T | {text}" and found.times == 2
+    assert str(found.promise) == about(text) and found.times == 2
     assert UNION_FIND.half == found.promise
-    assert str(corrects("|T| ≤ 3").promise) == "corrects T | |T| ≤ 3"
+    assert str(corrects("|T| ≤ 3").promise) == about("|T| ≤ 3")
     same = decoder(
-        "decoder A (g : Graph, s : Syndrome) |= corrects T | |T| <= 3 := { return s[0] & 0 }"
+        "decoder A (g : Graph₂, s : Syndrome) |= corrects T | |T| <= 3 := { return s[0] & 0 }"
     )
     assert same.promises[0] == corrects("|T| ≤ 3").promise
 
@@ -99,8 +97,9 @@ def test_the_text():
         "g.distance < 2·weight(T)",
         "g.edges·weight(T) < g.distance",
         "weight(T) < 7",
-        "|T| < 3",
-        "|T| ≤ g.edges",
+        "|T| < 2·|T|",
+        "g.edges < |T|",
+        "0·|T| < 3",
         "|T| ≤ 2 ∨ g.edges < 3",
         "g.weight[0] < 3",
         "g.flips < 3",
@@ -108,6 +107,11 @@ def test_the_text():
         "∀ e < g.edges, |g.near[e]| ≤ 3",
         "∀ e < g.edges, g.weight[e] − 1 < 3",
         "∃ e < g.edges, g.weight[e] < 3",
+        "g.near[0] = {1}",
+        "∀ e < g.edges, g.near[e] = ∅",
+        "∀ e < g.edges, g.ends[e] < 3",
+        "∀ e < g.edges, g.ends[e] = 3",
+        "∀ e < g.edges, g.ends[e] = {T}",
         "h.edges < 3",
     ],
 )
@@ -117,8 +121,43 @@ def test_a_condition_without_a_meaning(condition):
         corrects(condition)
 
 
+CHAIN = Graph(2, 1, [((0,), 1, 5), ((0, 1), 0, 6), ((1,), 0, 5)])
+
+
+@pytest.mark.parametrize(
+    ("condition", "true"),
+    [
+        ("∀ d < g.detectors, g.near[d] = {d, d + 1}", True),
+        ("∀ d < g.detectors, g.near[d] = {d + 1, d}", True),
+        ("∀ d < g.detectors, g.near[d] = {d}", False),
+        ("∀ e < g.edges, g.ends[e] ≠ ∅", True),
+        ("∀ e < g.edges, g.ends[e] = ∅", False),
+        ("∀ e < g.edges, ∀ f < e, g.ends[e] ≠ g.ends[f]", True),
+        ("∀ e < g.edges, g.flips[e] = (e = 0)", True),
+        ("∀ e < g.edges, g.flips[e] = (e = 1)", False),
+        ("∀ 1 ≤ e < g.edges, g.flips[e] = 0", True),
+        ("g.edges = g.detectors + 1", True),
+    ],
+)  # fmt: skip
+def test_conditions_about_the_graph(condition, true):
+    """Lists are compared as sets, and a comparison in parentheses is 0 or 1."""
+    found = corrects(f"|T| ≤ 1 ∧ {condition}")
+    assert (found.false(CHAIN) == "") == true
+    assert found.few == "|T| ≤ 1" and [*map(str, found.about)] == [condition]
+
+
+def test_how_many_errors_a_condition_allows():
+    for condition, most in {
+        "2·|T| < g.edges": 1, "2·|T| ≤ g.edges + 1": 2, "|T| ≤ 7": 3, "|T| < 0": -1,
+        "|T| ≤ 1 ∧ g.edges < 3": -1, "|T| ≤ 1 ∧ 2·weight(T) < g.distance": None,
+    }.items():  # fmt: skip
+        assert corrects(condition).most(CHAIN) == most
+    assert len(corrects("2·|T| < g.edges").sets(CHAIN, 100)) == 4
+    assert corrects("|T| < 0").sets(CHAIN, 100) == []
+
+
 def test_what_is_wrong_in_the_text():
-    text = "decoder A (g : Graph, s : Syndrome) ⊨ corrects {} ≔ {{ return 0 }}"
+    text = "decoder A (g : Graph₂, s : Syndrome) ⊨ corrects {} ≔ {{ return 0 }}"
     for part, said in {
         "T": "which sets of edges are meant",
         "g | |g| ≤ 1": "'g' has a meaning here already",
@@ -262,7 +301,7 @@ def test_the_limit_for_the_turns_is_enough():
 
 
 def outside(promise: str, given: str = "pymatching") -> decoders.OutsideDecoder:
-    text = f"decoder Theirs (g : Graph, s : Syndrome) ⊨ {promise} ≔ outside"
+    text = f"decoder Theirs (g : Graph₂, s : Syndrome) ⊨ {promise} ≔ outside"
     return decoders.outside(text, given)
 
 
@@ -272,17 +311,14 @@ def test_every_set_is_tried_once():
     assert not built.warnings
     g = Graph.of(circuit.detector_error_model(decompose_errors=True))
     sets = Corrects(built.specified.promises[0]).sets(g, 10**6)
-    assert f"{HALF}: true for all {len(sets):,} sets of edges with this condition" in built.review
+    assert f"{HALF}: true for all {len(sets):,} sets T" in built.review
     assert f"g.distance = {distance(g):,}, in the units of g.weight" in built.review
     assert "64·ln((1 − p)/p), rounded" in outside(HALF).review
-    with pytest.raises(PromiseBroken, match=r"promises corrects T \| \|T\| ≤ 2, but it answers"):
+    with pytest.raises(PromiseBroken, match=r"promises ∀ T, \|T\| ≤ 2: .*, but for the set T of"):
         Decoder(circuit, outside("corrects T | |T| ≤ 2"))
-    assert (
-        "(1): true for all sets of at most 1 edge"
-        in Decoder(circuit, outside("corrects(1)")).review
-    )
-    nothing = tried(f"decoder Zero (g : Graph, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
-    with pytest.raises(PromiseBroken, match="Zero promises corrects T .*, but it answers 0 for"):
+    assert f"{about('|T| ≤ 1')}: true for all " in Decoder(circuit, outside("corrects(1)")).review
+    nothing = tried(f"decoder Zero (g : Graph₂, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
+    with pytest.raises(PromiseBroken, match="Zero promises ∀ T, .*, but for .* it returns c = 0"):
         Decoder(circuit, nothing)
 
 
@@ -309,7 +345,7 @@ def test_what_is_not_tried(monkeypatch):
 def test_the_distance_of_a_circuit():
     """It is in the review if a promise is about it."""
     built = Decoder(surface(3, 2, 0.001), UNION_FIND)
-    assert not [w for w in built.warnings if "corrects" in w]
+    assert not [w for w in built.warnings if "promises" in w]
     g = built._decoder.graph
     weights = sorted(w for _, _, w in g.edges)
     line = next(line for line in built.review.split("\n") if "g.distance = " in line)
@@ -337,7 +373,7 @@ def test_where_the_proof_is_used():
         ("2·weight(T)", "weight(T)"),
         ("65526", "65527"),
         ("300·", "3·"),
-        ("explains, ", ""),
+        ("      { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) },\n", ""),
         ("link[a] ⊕ e", "link[a] | e"),
     ]:
         assert old in text

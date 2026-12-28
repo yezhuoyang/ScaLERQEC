@@ -1,5 +1,5 @@
-"""Asks Lean about all decoders of `scalerqec.decoders`, and about the example in docs/decoders.md, and writes the
-answers into the package, for people who do not have Lean.
+"""Asks Lean about all decoders of `scalerqec.decoders`, and about the examples in docs/decoders.md and in the
+description of `scalerqec.decoder_language`, and writes the answers into the package, for people who do not have Lean.
 
     python verified/decoders/records.py    a few minutes, after `scalerqec lean --build decoders`
 
@@ -10,11 +10,13 @@ import json
 import re
 from pathlib import Path
 
-from scalerqec import decoders
+import stim
+
+from scalerqec import decoder_language, decoders
 from scalerqec.decoder_language import WrittenDecoder, decoder
 from scalerqec.language import check_all
 from scalerqec.language.lean import fingerprint
-from scalerqec.specified import RULES
+from scalerqec.specified import RULES, AboutDecoders
 
 PAGE = Path(__file__).parents[2] / "docs/decoders.md"
 
@@ -28,14 +30,44 @@ def documented() -> list[WrittenDecoder]:
     ]
 
 
+def described() -> WrittenDecoder:
+    """The decoder at the top of the module `scalerqec.decoder_language`."""
+    text = re.search(r"decoder\('''\n(.*?)'''\)", decoder_language.__doc__ or "", re.DOTALL)
+    assert text is not None
+    return decoder(text[1])
+
+
+def circuits() -> list[stim.Circuit]:
+    """The circuits for the first two decoders of the page: three qubits, and the five-qubit code."""
+    text = PAGE.read_text(encoding="utf-8")
+    look = re.search(r'^look = "(.*?)"', text, re.MULTILINE)
+    assert look is not None
+    made = r'^\w+ = stim\.Circuit\(f?"""\n(.*?)"""\)'
+    found = re.findall(made, text, re.MULTILINE | re.DOTALL)
+    return [stim.Circuit(x.replace("{look}", look[1])) for x in found]
+
+
+def shown() -> list[AboutDecoders]:
+    """What is proved about these decoders for these circuits."""
+    return [
+        x.compile(unproved=True)(c.detector_error_model()).proof
+        for x, c in zip(documented(), circuits(), strict=False)
+    ]
+
+
+def proofs() -> list[AboutDecoders]:
+    """All that have a record."""
+    return [*(x.proof for x in [*decoders.ours(), *documented(), described()]), *shown()]
+
+
 def main() -> None:
     """Writes ``proofs.json``."""
-    found, proved, ours = [], {}, [*decoders.ours(), *documented()]
-    check_all((x.proof for x in ours), again=True)
+    found, proved, ours = [], {}, proofs()
+    check_all(ours, again=True)
     for x in ours:
-        answer = x.proof.answer
+        answer = x.answer
         if answer is None or not answer.good or not answer.here:
-            raise SystemExit(f"Lean does not accept {x.name}: {answer and answer.text}")
+            raise SystemExit(f"Lean does not accept {x._subject}: {answer and answer.text}")
         found.append(answer)
         proved[fingerprint(x.lean)] = answer.rules
         print(x.text, flush=True)

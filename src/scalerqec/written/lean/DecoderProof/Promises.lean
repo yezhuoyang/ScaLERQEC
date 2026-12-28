@@ -154,20 +154,19 @@ def Total (n : Nat) : Prop := ∀ s < 2 ^ n, ∀ words, (∃ o, D.Answers s word
 /-- Every answer has this property. -/
 def Every (n : Nat) (good : Nat → Nat → Prop) : Prop := ∀ s < 2 ^ n, ∀ words o, D.Answers s words o → good s o
 
-/-- `explains`: every answer belongs to a correction that has the syndrome. -/
+/-- `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }`. -/
 def Explains (G : Graph) (n : Nat) : Prop := D.Every n fun s o => ∃ x, G.syndrome x = s ∧ G.observables x = o
 
-/-- `within κ`: every answer belongs to a correction that has the syndrome, and no other one is lighter by more than `κ`. -/
+/-- `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) + κ }`. -/
 def Within (G : Graph) (n κ : Nat) : Prop := D.Every n fun s o => ∃ x, G.Best s x κ ∧ G.observables x = o
 
-/-- `lightest`: every answer belongs to a correction of minimum weight. -/
+/-- `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }`. -/
 def Lightest (G : Graph) (n : Nat) : Prop := D.Within G n 0
 
-/-- `corrects T | P T`: if the edges that have happened satisfy `P`, the program has an answer, and it is right. -/
+/-- `∀ T, P T: { s = ∂T } ↦ { c = L(T) }`: for the syndrome of `T` the program ends, and it returns what `T` flips. -/
 def Right (G : Graph) (P : Choice → Prop) : Prop := ∀ x, P x → ∀ words, D.Answers (G.syndrome x) words (G.observables x)
 
-/-- `corrects(t)`, which is short for `corrects T | |T| ≤ t`: if at most `t` edges have happened, the program has an answer, and it is
-right. -/
+/-- `∀ T, |T| ≤ t: { s = ∂T } ↦ { c = L(T) }`. -/
 def Corrects (G : Graph) (t : Nat) : Prop := D.Right G fun x => G.count x ≤ t
 
 theorem Within.mono {D : Decoder W} {G : Graph} {n κ κ' : Nat} (h : D.Within G n κ) (le : κ ≤ κ') : D.Within G n κ' :=
@@ -195,7 +194,7 @@ theorem proved_iff {n : Nat} {good : Nat → Nat → Prop} : D.Total n ∧ D.Eve
       · exact absurd e (no t)
       · exact a ▸ e.unique e' ▸ q
 
-/-- **`corrects T | P T` is true exactly if the rules prove it**, for the program that must not refuse. -/
+/-- **`∀ T, P T: { s = ∂T } ↦ { c = L(T) }` is true exactly if the rules prove it**, for the program that must not refuse. -/
 theorem right_iff {G : Graph} {P : Choice → Prop} : D.Right G P ↔
     ∀ x, P x → ∀ words, Triple (· = D.start (G.syndrome x) words) D.program.sure fun e => e.var 15 = G.observables x := by
   constructor
