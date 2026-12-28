@@ -592,14 +592,17 @@ def _compare(ends: Iterable[tuple[str, Fraction]], measured: Measured | None) ->
 
 def _classes(decoder: Any) -> tuple[str, ...]:
     """The classes that a decoder is in. A name proves nothing: the package means its own program only
-    by two texts and by the object :func:`scalerqec.decoders.matching`. Everything else, such as
+    by two texts and by what :func:`scalerqec.decoders.matching` returns. Everything else, such as
     ``pymatching.Matching``, is some decoder.
     """
     from ..decoders import matching
+    from ..decoding import known
 
+    if isinstance(decoder, str):
+        known(decoder)
     if decoder is matching() or isinstance(decoder, str) and decoder == PROGRAM:
         return PROGRAM, EVERY
-    if isinstance(decoder, str) and decoder == GIVEN:
+    if decoder is matching(one_basis=True) or isinstance(decoder, str) and decoder == GIVEN:
         return GIVEN, BASIS, EVERY
     return (EVERY,)
 
@@ -677,9 +680,10 @@ def error_rate(
     Args:
         circuit: A noisy Stim circuit with detectors and observables, or its file or text.
         decoder: ``"matching"``, or ``"matching on one basis"``, which has the closest ends: see
-            :attr:`End.decoders`. The object :func:`scalerqec.decoders.matching` is the first one. All
-            others have only a lower end, whatever their names are, because no derivation starts from
-            a proof about their programs.
+            :attr:`End.decoders`. ``scalerqec.decoders.matching()`` is the first one, and
+            ``matching(one_basis=True)`` the second. The other names are those of
+            :func:`scalerqec.logical_error_rate`. All others have only a lower end, whatever their
+            names are, because no derivation starts from a proof about their programs.
         at_most: A claim, as an exact fraction: the rate is at most this. For ``matching`` this is
             the probability that it has an answer, and another one than the errors ask for: see
             :attr:`End.event`. For another decoder, a shot without an answer counts, too.
@@ -829,12 +833,13 @@ def record(
     about: Mapping[str, str],
     imports: list[str],
     day: str,
-    file: Path = RECORDS,
+    file: Path | None = None,
 ) -> None:
     """Add a theorem that Lean has just checked to the records of the package. ``about`` has the names
     of the circuit, its input, its noise, the logical operator and the basis, as in ``GENERAL``.
-    ``imports`` are the modules of the library that its files use.
+    ``imports`` are the modules of the library that its files use. ``file`` is another file for a trial.
     """
+    file = file or RECORDS
     if decoders not in CLASSES or sign not in ("≤", "≥"):
         raise ValueError("a record needs a class of decoders and one of the signs ≤ and ≥")
     data = json.loads(file.read_text(encoding="utf8")) if file.exists() else {}

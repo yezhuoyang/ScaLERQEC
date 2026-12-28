@@ -31,6 +31,10 @@
   [Proved error rates](docs/certify.md)
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
 
+### Changed
+
+- `logical_error_rate` and `error_rate` know the same names of decoders. `decoder="matching"` and `decoder="matching on one basis"`, which have proved error rates, can be measured, too. `error_rate` refuses a name that it does not know.
+
 ## 1.5.0
 
 Codes, logical operations, noise models and decoders are short texts that say what they promise. Lean proves it, and each text says what is only checked by running.

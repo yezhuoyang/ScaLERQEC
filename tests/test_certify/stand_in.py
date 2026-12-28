@@ -56,8 +56,11 @@ def main() -> int:
     text, stored = file.read_text(encoding="utf8"), answers / f"{file.stem}.json"
     names = ("LEAN_PATH", "LEAN_NAT_MAX_SIZE", "ELAN_TOOLCHAIN")
     call = {"module": file.stem, "arguments": arguments} | {n: os.environ.get(n) for n in names}
-    with (answers / "asked.txt").open("a", encoding="utf8") as log:
-        log.write(json.dumps(call) + "\n")
+    # a file for each call: on Windows, programs that write at the end of one file at the same time
+    # overwrite each other
+    log = answers / "asked" / f"{time.time_ns()}-{os.getpid()}.part"
+    log.write_text(json.dumps(call), encoding="utf8")
+    log.rename(log.with_suffix(".json"))  # nobody reads half of it
     if real := os.environ.get("STAND_IN_LEAN"):
         answer = {"text": text.splitlines(), **ask([real, *arguments])}
         stored.write_text(json.dumps(answer), encoding="utf8")

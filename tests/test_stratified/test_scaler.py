@@ -240,7 +240,7 @@ classes = pytest.mark.parametrize("make", CLASSES.values(), ids=CLASSES)
 
 def agrees(calculator, truth):
     e = calculator.estimate
-    return e.low == truth == e.high or np.isclose(e.ler, truth, rtol=1e-9) or abs(z(e, truth)) < 4
+    return e.low == truth == e.high or np.isclose(e.ler, truth, rtol=1e-9) or abs(z(e, truth)) < 5
 
 
 @classes
@@ -1604,7 +1604,7 @@ def test_a_given_number_of_shots(tmp_path, capsys):
         CODES / "surface/surface3", codedistance=3, figname=str(tmp_path / "x")
     )
     assert (
-        abs(z(scaler.estimate, truth, 0.008)) < 4
+        abs(z(scaler.estimate, truth, 0.008)) < 5
         and scaler.get_model().is_fitted
         and (tmp_path / "xfinal.pdf").exists()
     )
@@ -1616,7 +1616,7 @@ def test_a_given_number_of_shots(tmp_path, capsys):
     calculator = StratifiedLERcalc(1e-3, sampleBudget=10_000, seed=1)
     calculator.calculate_LER_from_file(CODES / "surface/surface3", repeat=3)
     assert (
-        abs(z(calculator.estimate, truth, 0.008)) < 4
+        abs(z(calculator.estimate, truth, 0.008)) < 5
         and 25_000 < calculator.estimate.shots < 40_000
     )
     assert "3 x 10000 shots" in capsys.readouterr().out

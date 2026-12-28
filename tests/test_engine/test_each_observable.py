@@ -54,7 +54,7 @@ def test_each_observable_by_itself():
     assert "g.distance = " not in union_find.review
     det, obs = FaultModel(c).sample(20_000, seed=11)
     assert matching.failures(det, obs).sum() < 0.6 * plain.failures(det, obs).sum()
-    answer = logical_error_rate(c, decoder=each, rel_err=0.1, workers=2, seconds=60, seed=1)
+    answer = logical_error_rate(c, decoder=each, rel_err=0.05, workers=2, seconds=60, seed=1)
     assert answer.ler == pytest.approx(matching.failures(det, obs).mean(), rel=0.35)
 
 

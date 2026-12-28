@@ -258,12 +258,20 @@ end Text
 
 
 @cache
-def matching() -> OurDecoder:
-    """Minimum-weight matching with a check of every answer. ``"certified"`` is the same for circuits
-    that suit matching. This one is only matching: like ``"pymatching"``, it ignores a part of an
-    error that flips an observable and no detector.
+def _matching(one_basis: bool) -> OurDecoder:
+    given = certified.CertifiedOneBasis if one_basis else certified.CertifiedMatching
+    return OurDecoder("Matching", given)
+
+
+def matching(one_basis: bool = False) -> OurDecoder:
+    """Minimum-weight matching with a check of every answer. ``decoder="matching"`` is the same.
+    ``"certified"``, too, for circuits that suit matching. This one is only matching: like
+    ``"pymatching"``, it ignores a part of an error that flips an observable and no detector.
+
+    With ``one_basis``, or ``decoder="matching on one basis"``, the program gets only the detectors
+    that the matching graph connects with an observable, such as those of the Z checks for Z̄.
     """
-    return OurDecoder("Matching", certified.CertifiedMatching)
+    return _matching(one_basis)
 
 
 @cache

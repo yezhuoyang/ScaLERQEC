@@ -210,7 +210,7 @@ def test_results_can_be_compared(results):
     circuit = memory(3, 0.02)
     e = Experiment(circuit)
     a, b, c = (ladder(e, seed=seed, rel_err=0.2) for seed in (1, 1, 2))
-    assert a == b and a.seconds != b.seconds and a != c and a != "a ladder"
+    assert a == b == replace(b, seconds=b.seconds + 1) and a != c and a != "a ladder"
     assert isinstance(a, Estimate)
     assert a in [c, b]
     one, two = (cross_check(e, ["exact", "ladder"], seconds=0.5, seed=seed) for seed in (1, 2))

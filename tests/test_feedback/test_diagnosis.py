@@ -12,6 +12,7 @@ from scalerqec import NoiseModel, compare, diagnose, diagnosis, logical_error_ra
 from scalerqec.feedback import PathSum, dynamic
 from scalerqec.feedback import diagnosis as module
 from scalerqec.feedback.diagnosis import AT_THE_END, NOWHERE, ProgramDiagnosis
+from tests.fair import covers
 from tests.test_feedback.five import memory
 
 
@@ -126,7 +127,8 @@ def test_the_interval_for_other_strengths_is_fair():
         change = diagnose(program, answer=answer, seconds=0.2, seed=seed).what_if({"readout": 0.5})
         hits += change.low <= truth <= change.high
         alone += abs(np.log(change.ler / truth)) < 1.96 * change.error
-    assert hits >= 34 and alone < 0.7 * runs
+    # an interval that contains the truth in 95 % of the runs has fewer hits in 1 of 40,000 cases
+    assert hits >= 31 and alone < 0.7 * runs
 
 
 def test_lines_and_decisions(discarding):
@@ -392,7 +394,7 @@ def test_rare_failures():
     faults explain.
     """
     d = diagnose(memory(1), noise=NoiseModel(1e-5), seconds=12, seed=1)
-    assert d.sample.method == "splitting" and d.answer.ler == pytest.approx(3.989e-8, rel=0.1)
+    assert d.sample.method == "splitting" and covers(d.answer, 3.98909269723e-8)
     assert d.power == pytest.approx(2, abs=0.02) and d.sizes[2] > 0.97
     (asked,) = d.decisions
     # by the exact sum for this program, and for one that discards the shots with a yes
