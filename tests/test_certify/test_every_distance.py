@@ -61,7 +61,8 @@ def edges_of(circuit: stim.Circuit, d: int, r: int) -> set[frozenset[int]]:
 
 def test_every_distance(library, tmp_path):
     said = compiled(tmp_path, TEXT)
-    assert lean.axioms_of(said, "every") <= lean.AXIOMS
+    for name in ("every", "program", "LerProof.repetition_matching"):
+        assert lean.axioms_of(said, name) <= lean.AXIOMS
     graphs = [json.loads(m) for m in said if m.startswith("[")]
     for (d, r), (places, *ends) in zip([(3, 2), (5, 3)], graphs, strict=True):
         assert places == (d * d - 1) // 2 * (r + 1)
@@ -75,14 +76,14 @@ def test_every_distance(library, tmp_path):
     "old, new",
     [
         pytest.param("* r * d * (169", "* r * (169", id="smaller"),
-        pytest.param("(d % 2 = 1)", "(d % 2 = 0)", id="even"),
-        pytest.param("((d + 1) / 2) / 2 ^ d", "((d + 3) / 2) / 2 ^ d", id="one error more"),
-        pytest.param("≤ 1 / 1000) :", "≤ 1 / 100) :", id="more noise"),
+        pytest.param("(d r : Nat) (odd : d % 2 = 1)", "(d r : Nat) (odd : d % 2 = 0)", id="even"),
+        pytest.param("/ 1000) ^ ((d + 1) / 2)", "/ 1000) ^ ((d + 3) / 2)", id="one error more"),
+        pytest.param("≤ 1 / 1000) :\n    Pr", "≤ 1 / 100) :\n    Pr", id="more noise"),
         pytest.param("    (promise : (surface (d / 2) r).Fewest D) ", "    ", id="no promise"),
+        pytest.param("(hd : 2 ≤ d)", "(hd : 1 ≤ d)", id="one qubit"),
     ],
 )
 def test_lean_refuses_what_does_not_follow(library, tmp_path, old, new):
-    text = TEXT.replace("(odd : d % 2 = 1)", "(odd : (d % 2 = 1))")
-    assert text.count(old) == 1
+    assert TEXT.count(old) == 1
     with pytest.raises(LeanError):
-        compiled(tmp_path, text.replace(old, new))
+        compiled(tmp_path, TEXT.replace(old, new))

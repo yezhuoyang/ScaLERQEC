@@ -15,7 +15,8 @@ Nothing in Lean says yet
 * that a program which prepares the code, waits `r` rounds with these flips and measures the checks has the changes
   `Net.changes` and flips `Z̄` as `Net.odd e near` says.  A test compares both graphs with circuits of Stim, for
   `(d, r) = (3, 2)` and `(5, 3)`;
-* that a program of a decoder, such as `matching`, keeps the promise `Net.Fewest` on these graphs.  It is a premise.
+* that a program of a decoder keeps the promise `Net.Fewest` on these graphs.  Here it is a premise.  For the program
+  `matching` the next file proves what is needed (`EveryMatching`).
 
 The noise of a circuit, with errors of the gates, gives another graph with more edges.
 -/
@@ -222,6 +223,16 @@ def repetitionLevels (e r : Nat) : Leveled (repetition e r) (e + 1) 1 2 1 r wher
         rw [block_mod _ (by omega), block_div _ (by omega), if_pos (Nat.succ_pos t), List.mem_singleton, ← h₂,
           if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
 
+/-- How likely the flips are for which some smallest set with the same changes flips another value. -/
+theorem repetition_bad (d r k : Nat) (hd : 1 ≤ d) (hk : 2 * k ≤ d + 1) {p : Rat} (hp : 0 ≤ p) (small : 100 * p ≤ 1)
+    {ps : List Rat} (law : Law ps) (hps : ∀ i, ps.getD i 0 ≤ p) :
+    Pr ps ((repetition (d - 1) r).Bad 0) ≤ 3 / 5 * r * (100 * p) ^ k / 3 ^ d := by
+  have := every_distance (repetition_ok (d - 1) r) (fun _ _ => rfl) (repetitionLevels (d - 1) r) (μ := 3) (m := 5)
+    (p := p) (by decide) (by decide) (by decide) (by grind) hp
+    (by rw [show (4 : Rat) * 5 ^ 2 = 100 by grind]; exact small) (k := k) (by omega) law hps
+  rw [show (4 : Rat) * 5 ^ 2 = 100 by grind, show d - 1 + 1 = d by omega, Rat.mul_comm (r : Rat)] at this
+  exact this
+
 /-- **The repetition code with `d` qubits and `r` rounds**, each qubit and each result flipped with probability at most
 `p ≤ 1 / 100`.  A decoder whose answer comes from a smallest set of flips with the same changes gives another value for the
 flip of `Z̄` with probability at most `3/5 r (100 p) ^ k / 3 ^ d`, where `2 k ≤ d + 1`. -/
@@ -229,13 +240,8 @@ theorem repetition_every_distance (d r k : Nat) (hd : 1 ≤ d) (hk : 2 * k ≤ d
     (small : 100 * p ≤ 1) {ps : List Rat} (law : Law ps) (hps : ∀ i, ps.getD i 0 ≤ p) {D : Choice → Option Bool}
     (promise : (repetition (d - 1) r).Fewest D) :
     Pr ps (fun e => ∃ c, D ((repetition (d - 1) r).changes e) = some c ∧
-      c ≠ (repetition (d - 1) r).odd e (repetition (d - 1) r).near) ≤ 3 / 5 * r * (100 * p) ^ k / 3 ^ d := by
-  refine Rat.le_trans (promise.le law) ?_
-  have := every_distance (repetition_ok (d - 1) r) (fun _ _ => rfl) (repetitionLevels (d - 1) r) (μ := 3) (m := 5)
-    (p := p) (by decide) (by decide) (by decide) (by grind) hp
-    (by rw [show (4 : Rat) * 5 ^ 2 = 100 by grind]; exact small) (k := k) (by omega) law hps
-  rw [show (4 : Rat) * 5 ^ 2 = 100 by grind, show d - 1 + 1 = d by omega, Rat.mul_comm (r : Rat)] at this
-  exact this
+      c ≠ (repetition (d - 1) r).odd e (repetition (d - 1) r).near) ≤ 3 / 5 * r * (100 * p) ^ k / 3 ^ d :=
+  Rat.le_trans (promise.le law) (repetition_bad d r k hd hk hp small law hps)
 
 /-! ## The rotated surface code -/
 
@@ -571,6 +577,16 @@ def surfaceLevels (h r : Nat) : Leveled (surface h r) (2 * h + 1) 2 2 2 (r * (2 
         simp only [roundOf, block_div (t + 1) hz, block_mod (t + 1) hz, if_pos (Nat.succ_pos t), List.mem_singleton,
           Nat.add_sub_cancel]
 
+/-- How likely the flips are for which some smallest set with the same changes flips another value. -/
+theorem surface_bad (d r k : Nat) (odd : d % 2 = 1) (hk : 2 * k ≤ d + 1) {p : Rat} (hp : 0 ≤ p) (small : 169 * p ≤ 1)
+    {ps : List Rat} (law : Law ps) (hps : ∀ i, ps.getD i 0 ≤ p) :
+    Pr ps ((surface (d / 2) r).Bad 0) ≤ 4 / 13 * r * d * (169 * p) ^ k / 2 ^ d := by
+  have := every_distance (surface_ok (d / 2) r) (fun _ _ => rfl) (surfaceLevels (d / 2) r) (μ := 2) (m := 13 / 2)
+    (p := p) (by decide) (by decide) (by decide) (by grind) hp
+    (by rw [show (4 : Rat) * (13 / 2) ^ 2 = 169 by grind]; exact small) (k := k) (by omega) law hps
+  rw [show (4 : Rat) * (13 / 2) ^ 2 = 169 by grind, show 2 * (d / 2) + 1 = d by omega, Rat.natCast_mul] at this
+  rwa [show (r : Rat) * d * (2 / (13 / 2)) = 4 / 13 * r * d by grind] at this
+
 /-- **The rotated surface code with odd `d` and `r` rounds**, each data qubit flipped by `X` before each round and each
 result of a check `Z` flipped, with probability at most `p ≤ 1 / 169`.  A decoder whose answer comes from a smallest set of
 flips with the same changes gives another value for the flip of `Z̄` with probability at most
@@ -579,12 +595,7 @@ theorem surface_every_distance (d r k : Nat) (odd : d % 2 = 1) (hk : 2 * k ≤ d
     (small : 169 * p ≤ 1) {ps : List Rat} (law : Law ps) (hps : ∀ i, ps.getD i 0 ≤ p) {D : Choice → Option Bool}
     (promise : (surface (d / 2) r).Fewest D) :
     Pr ps (fun e => ∃ c, D ((surface (d / 2) r).changes e) = some c ∧
-      c ≠ (surface (d / 2) r).odd e (surface (d / 2) r).near) ≤ 4 / 13 * r * d * (169 * p) ^ k / 2 ^ d := by
-  refine Rat.le_trans (promise.le law) ?_
-  have := every_distance (surface_ok (d / 2) r) (fun _ _ => rfl) (surfaceLevels (d / 2) r) (μ := 2) (m := 13 / 2)
-    (p := p) (by decide) (by decide) (by decide) (by grind) hp
-    (by rw [show (4 : Rat) * (13 / 2) ^ 2 = 169 by grind]; exact small) (k := k) (by omega) law hps
-  rw [show (4 : Rat) * (13 / 2) ^ 2 = 169 by grind, show 2 * (d / 2) + 1 = d by omega, Rat.natCast_mul] at this
-  rwa [show (r : Rat) * d * (2 / (13 / 2)) = 4 / 13 * r * d by grind] at this
+      c ≠ (surface (d / 2) r).odd e (surface (d / 2) r).near) ≤ 4 / 13 * r * d * (169 * p) ^ k / 2 ^ d :=
+  Rat.le_trans (promise.le law) (surface_bad d r k odd hk hp small law hps)
 
 end LerProof

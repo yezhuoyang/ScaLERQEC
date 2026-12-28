@@ -157,4 +157,5 @@ import LerProof.ShowDerivation
 -- every distance: one bound, and which errors change a check
 import LerProof.EveryCheck
 import LerProof.EveryDistance
+import LerProof.EveryMatching
 import LerProof.EveryStrip
