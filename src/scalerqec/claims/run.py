@@ -386,8 +386,8 @@ class Test(Shown):
         wanted, where = claim.crosses, claim.at
 
         def ratio(x: float, part: float, **more: Any) -> tuple[float, float]:
-            """The logarithm of the ratio, and its standard error. Without a failure, it comes from the largest value of the
-            interval, and the error is infinite.
+            """The logarithm of the ratio, and its standard error. Without a failure, it is that of `high`, and the error is
+            infinite.
             """
             here = {where: numeral(float(np.exp(x)))}
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)

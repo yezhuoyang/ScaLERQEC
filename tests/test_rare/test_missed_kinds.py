@@ -170,7 +170,7 @@ def test_a_kind_of_failure_that_is_hardly_ever_met(method, case, shots):
             assert (
                 here.ler > 0.7 * truth
                 or more
-                or any("only the upper limit" in warning for warning in here.warnings)
+                or any("`high`" in warning for warning in here.warnings)
             )
     assert wrong <= 1 and refused <= (3 if method is ladder else 0)
 
@@ -211,7 +211,7 @@ def quiet_truth(scale):
 
 def test_importance_sampling_allows_for_quiet_codes():
     """Failures of the small codes do occur at the strong noise, but there always together with so
-    many other faults that they count for nothing at the noise that is wanted. The upper limit took
+    many other faults that they count for nothing at the noise that is wanted. `high` took
     them for seen, and was too low in all of 12 runs.
     """
     result = importance(Experiment(quiet_codes()), shots=1_000_000, seed=15)

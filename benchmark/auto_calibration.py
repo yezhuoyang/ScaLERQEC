@@ -237,10 +237,10 @@ def z(exact: float, ler: float, low: float, high: float, error: float) -> float:
     """
     if abs(ler - exact) < 1e-6 * exact:  # some methods can be exact, too
         return 0.0
-    # nothing was found where `exact` / one count were expected; the upper limit is 3.69 counts
+    # nothing was found where `exact` / one count were expected; `high` is 3.69 counts
     if ler == 0:
         return -np.sqrt(3.69 * exact / high)
-    if ler == 1:  # all n shots of Monte Carlo failed; the lower limit is 0.025^(1 / n)
+    if ler == 1:  # all n shots of Monte Carlo failed; `low` is 0.025^(1 / n)
         return np.sqrt(np.log(0.025) / np.log(low) * (1 - exact) / exact)
     return (ler - exact) / (error * np.sqrt(exact / ler))
 
@@ -251,9 +251,9 @@ def summary(lines: list[dict]) -> None:
     for x in errors:
         print(f"problem {x['i']} ({x['name']}): {x['error']}")
     exact = np.array([x["exact"][0] for x in lines])
-    limits = sum(any("only the upper limit" in w for w in x["warnings"]) for x in lines)
+    vague = sum(any("probably below `high`" in w for w in x["warnings"]) for x in lines)
     print(
-        f"{len(lines)} answers ({limits} of them only upper limits), {len(errors)} exceptions, "
+        f"{len(lines)} answers ({vague} of them say only what the rate is probably below), {len(errors)} exceptions, "
         f"exact values from {exact.min():.1e} to {exact.max():.2g}"
     )
     over = np.array([x["used"] - x["seconds"] for x in lines])

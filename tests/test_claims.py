@@ -81,7 +81,7 @@ def test_several_claims_in_one_text():
         ("P[fail] = 1/100", "expected '±' and how far from it"),
         ("P[fail] = 1/100 +- -1", "no number is between the limits"),
         ("2/100 <= P[fail] <= 1/100", "no number is between the limits"),
-        ("1/100 <= P[fail]", "expected '≤' and the upper limit"),
+        ("1/100 <= P[fail]", "expected '≤' and the largest number that is claimed"),
         ("1/100 <= 2/100", r"expected ℙ\[fail\], ℙ\[accept\]"),
         ("P[fail] <= 1/100 by hand", "only 'by measure' or 'by paper"),
         ("P[fail] <= 1/100 for d = 3", "d is no parameter: this test has none"),
@@ -159,7 +159,7 @@ def test_an_error_that_comes_from_few_numbers():
 
 
 def test_a_mean_of_which_nothing_was_seen():
-    """Then the upper limit is the one of Poisson's law, also for a mean."""
+    """Then `high` is the one of Poisson's law, also for a mean."""
     high = binomial_interval(0, 10**6)[1]
     assert surely(Share(0, -high, high), TAIL, 31, share=False)[1] == pytest.approx(
         -np.log(TAIL) / 1e6, rel=1e-4
@@ -195,7 +195,7 @@ def test_what_was_computed_is_sure():
         (Share(0.99996, 0.99996, 0.99996), "= 0.999960"),
         (Share(1, 1, 1), "= 1"),
         (Share(0, 0, 0), "= 0"),
-        (Share(0, 0, 1.8e-6), "≈ 0: nothing was seen, so it is below 1.80·10⁻⁶"),
+        (Share(0, 0, 1.8e-6), "≈ 0: nothing was seen, so it is probably below 1.80·10⁻⁶"),
         (Share(0, 0, 1), "is unknown: no shot was kept"),
         (Share(-2.5, -2.6, -2.4), "≈ -2.50 (-2.60 to -2.40)"),
         (Share(2.5e7, 2.4e7, 2.6e7), "≈ 2.50·10⁷ (2.40 to 2.60)"),
@@ -244,7 +244,10 @@ def test_before_and_after(test):
     answer = test.answer
     assert answer.method == "exact" and test.runs == 0
     ler = answer.ler
-    assert test.confirmed and f" by measure   -- CONFIRMED: = {1000 * ler:.2f}·10⁻³" in repr(test)
+    assert (
+        test.confirmed
+        and f" by measure   -- CONFIRMED: computed = {1000 * ler:.2f}·10⁻³" in repr(test)
+    )
     assert answer.diagnose(seconds=1).answer.ler == ler  # the test keeps the circuit for it
     assert test.claim(f"P[fail] <= {ler / 2} by measure").word == REFUTED
     assert test.claim(f"P[fail] = {ler} +- 1%").why.endswith("the claim does not say 'by measure'")
@@ -254,14 +257,14 @@ def test_before_and_after(test):
     assert "\n  {\n    R 0" in str(test) and "\n  }\n  |  SD6(0.01)" in str(test)
     page = test._repr_html_()  # the word has its color, and what is found is a note behind it
     assert (
-        '<span class="note">--</span> <span class="good">CONFIRMED</span><span class="note">: = '
+        '<span class="note">--</span> <span class="good">CONFIRMED</span><span class="note">: computed = '
         in page
     )
     assert (
-        '<span class="note">--</span> <span class="bad">REFUTED</span><span class="note">: = '
+        '<span class="note">--</span> <span class="bad">REFUTED</span><span class="note">: computed = '
         in page
     )
-    assert '<span class="note">-- OPEN: = ' in page
+    assert '<span class="note">-- OPEN: computed = ' in page
 
 
 def test_a_test_has_one_noise(test):

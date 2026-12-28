@@ -415,7 +415,7 @@ class Scaler:
         ):
             run.warnings += (
                 "the time was over before all strata were measured: the others can add up to "
-                f"{missing:.1e}, which is in the upper limit but not in the value",
+                f"{missing:.1e}, which is in the interval but not in the value",
             )
         self._log.append(
             {

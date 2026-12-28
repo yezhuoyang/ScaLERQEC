@@ -29,7 +29,7 @@ from are in [reproductions/published/](../reproductions/published), and what Sca
 **[Every paper has a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**: its curves with our points, every number with both errors, and the program that was
 run for it. `python reproductions/papers.py --show` opens the same pages from here.
 
-**The verdicts follow from the numbers** ([compare.py](../reproductions/compare.py)):
+**The verdicts follow from the measured numbers** ([compare.py](../reproductions/compare.py)). None of them is a proof:
 
 * **reproduced**: the differences are no larger than chance explains. Neither their sum of squares, nor the largest one, nor the
   average ratio has a probability below {SURE}.

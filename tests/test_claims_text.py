@@ -105,7 +105,7 @@ MEMORY = "memory(surface_code(d), d)  |  SI1000(p)  |  pymatching"
 )
 def test_the_text_gives_the_tree_and_the_tree_the_text(text, printed):
     if printed is None:
-        with pytest.raises(LanguageError, match="and the upper limit"):
+        with pytest.raises(LanguageError, match="and the largest number that is claimed"):
             Reader(text).test()
         return
     tree = Reader(text).test()
@@ -403,10 +403,10 @@ def test_a_family():
     outcomes = family.outcomes
     assert [x.word for x in outcomes] == [CONFIRMED, REFUTED, OPEN, OPEN, REFUTED]
     assert (
-        outcomes[0].why.startswith("for d = 3, p = 1/100: = ")
-        and "; for d = 5, p = 1/100: = " in outcomes[0].why
+        outcomes[0].why.startswith("for d = 3, p = 1/100: computed = ")
+        and "; for d = 5, p = 1/100: computed = " in outcomes[0].why
     )
-    assert outcomes[1].why == f"for d = 3, p = 1/100: = {1000 * exact(3, 0.01):.2f}·10⁻³"
+    assert outcomes[1].why == f"for d = 3, p = 1/100: computed = {1000 * exact(3, 0.01):.2f}·10⁻³"
     assert outcomes[2].why == outcomes[3].why == "only a proof can say it for all these numbers"
     assert family.answer is None and family.found == {}
     review = str(family.review)
@@ -582,7 +582,7 @@ def test_no_such_place():
 
 
 def test_a_search_without_failures(monkeypatch):
-    """A run without a failure gives only an upper limit. If the rate that is wanted is above it, the search goes on from
+    """A run without a failure only says what the rate is probably below. If the rate that is wanted is above it, the search goes on from
     there, and else the next run gets more time.
     """
     runs, rate = [], Test._rate

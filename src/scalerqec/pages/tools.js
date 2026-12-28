@@ -150,7 +150,7 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
       if (curve.length > 1) svg.append(s("path", { d: curve.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(""), fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": one.dash ? "5 5" : null }));
       for (const p of points) {
         if (good(p.y)) { if (p.high > p.low) svg.append(s("line", { x1: X(p.x), x2: X(p.x), y1: Y(Math.min(yb, p.high)), y2: good(p.low) ? Y(Math.max(ya, p.low)) : B, stroke: one.colour, "stroke-width": 1.5 })); if (inside(p)) svg.append(s("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: one.colour, stroke: "var(--surface)", "stroke-width": 1.5 })); }
-        else if (good(p.high) && p.high <= yb) { const x = X(p.x), y = Y(p.high); svg.append(s("path", { d: `M${x - 5} ${y}h10l-5 8z`, fill: "none", stroke: one.colour, "stroke-width": 1.5 })); } // only an upper limit
+        else if (good(p.high) && p.high <= yb) { const x = X(p.x), y = Y(p.high); svg.append(s("path", { d: `M${x - 5} ${y}h10l-5 8z`, fill: "none", stroke: one.colour, "stroke-width": 1.5 })); } // no failure was seen: probably below this
       }
       const last = [...curve, ...points.filter(inside)].sort((a, b) => b.x - a.x)[0];
       if (names && last) tails.push({ one, y: Y(last.y) });

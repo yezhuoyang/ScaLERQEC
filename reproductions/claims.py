@@ -1,4 +1,5 @@
-"""A paper as claims: every published number is measured again, and gets one of the words CONFIRMED, REFUTED and OPEN.
+"""A paper as claims: every published number is measured again, and gets one of the words CONFIRMED, REFUTED and OPEN. They
+say what the measurement found, and none of them is a proof.
 
     python reproductions/claims.py 2208.05601                 # the page, with what was measured so far
     python reproductions/claims.py 2208.05601 --show          # a page with plots in the browser; --save page.html keeps it
@@ -248,20 +249,20 @@ class Paper(Shown):
 
     @property
     def counts(self) -> str:
-        """``72 published numbers: 71 CONFIRMED (12 with *), 1 REFUTED, 0 OPEN``."""
+        """``72 published numbers, measured again: 71 CONFIRMED (12 with *), 1 REFUTED, 0 OPEN``."""
         rows = self.rows
         words, marked = Counter(row.outcome.word for row in rows), sum(row.marked for row in rows)
-        return f"{len(rows)} published number{'s' * (len(rows) > 1)}: {counted(words, marked)}"
+        return f"{len(rows)} published number{'s' * (len(rows) > 1)}, measured again: {counted(words, marked)}"
 
     @property
     def wholes(self) -> str:
-        """The same for all numbers of a kind together: ``2 curves and tables, each as a whole: 2 CONFIRMED, …``."""
+        """The same for all numbers of a kind together: ``2 curves and tables, each measured as a whole: 2 CONFIRMED, …``."""
         words = Counter(x.word for x in self.averages)
         one, many = "curve or table", "curves and tables"
         if self.tests and not self.rest:
             one, many = "kind of numbers", "kinds of numbers"
         n = words.total()
-        return f"{n} {one if n == 1 else many}, each as a whole: {counted(words)}"
+        return f"{n} {one if n == 1 else many}, each measured as a whole: {counted(words)}"
 
     @property
     def assumed(self) -> dict[str, str]:
@@ -469,7 +470,8 @@ class Paper(Shown):
             else "test"
         )
         yield (
-            f"{self.measured}. The intervals shown are those of 95 %. The words follow from wider ones: in 999 of 1000 cases, "
+            f"{self.measured}. The words come from these measurements, and none of them is a proof. The intervals shown are "
+            "those of 95 %. The words follow from wider ones: in 999 of 1000 cases, "
             f"all intervals of a {of} contain the truth. REFUTED says that two numbers differ by "
             "more than both errors explain, and not who is right: the paper may have used another circuit."
         )

@@ -15,6 +15,8 @@ from benchmark.general_noise_oracles import FAMILIES, LookupDecoder, circuit_at,
 from scalerqec.decoding import Decoder
 from scalerqec.QEC.noisemodel import NoiseModel, SI1000NoiseModel
 from scalerqec.Stratified import (
+    AccuracyControlledProfile,
+    CertifiedProfile,
     GeneralNoiseProfile,
     LERPolynomial,
     LinearNoiseModel,
@@ -523,6 +525,7 @@ def test_the_polynomial_of_a_run(tmp_path):
         seed=17,
     )
     assert run.converged and run.shots and run.exact_faults == 3
+    assert type(run) is AccuracyControlledProfile is CertifiedProfile  # which is the older name
     polynomial = run.to_polynomial()
     assert polynomial.degree == 8
     np.testing.assert_allclose(polynomial(grid), (1 - (1 - 2 * grid) ** 8) / 2, atol=0.035)
@@ -539,9 +542,11 @@ def test_the_polynomial_of_a_run(tmp_path):
     assert parts[3](0.1) == pytest.approx(math.comb(8, 3) * 0.1**3 * 0.9**5, rel=1e-12)
     assert (
         parts[1].metadata["pauli_weight"] == 1
-        and not parts[1].metadata["accuracy_certified"]
-        and polynomial.metadata["accuracy_certified"]
+        and not parts[1].metadata["accuracy_reached"]
+        and polynomial.metadata["accuracy_reached"]
     )
+    for one in (parts[1], polynomial):  # the older names of the same
+        assert one.metadata["accuracy_certified"] == one.metadata["accuracy_reached"]
     polynomial.save(tmp_path / "polynomial")
     loaded = LERPolynomial.load(tmp_path / "polynomial")
     np.testing.assert_array_equal(loaded(grid), polynomial(grid))
@@ -611,7 +616,7 @@ def test_failures_that_were_not_seen_do_not_certify_zero():
     polynomial = run.to_polynomial(allow_unconverged=True)
     assert (
         polynomial.metadata["accuracy_control"]["certified_p_values"] == []
-        and not polynomial.metadata["accuracy_certified"]
+        and not polynomial.metadata["accuracy_reached"]
     )
     with pytest.raises(ValueError, match="do not determine"):
         polynomial(1e-8)

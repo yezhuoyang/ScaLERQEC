@@ -177,7 +177,7 @@ class ScurveModel:
         For w <= t the curve is zero, but this is only an assumption. A few special sets of fewer
         faults can fail, too: matching trusts likely faults more than rare ones, and is misled. In
         16 of 22 circuits with d up to 13 there were such sets with one fault less, and f was then
-        smaller by a factor of 15 to 1800. The upper end allows for a factor of n0 = t + 1 per
+        smaller by a factor of 15 to 1800. The interval allows for a factor of n0 = t + 1 per
         missing fault, as if failures began there.
 
         For w > t, the interval was tested with fits to the strata where at least 1 % of the shots

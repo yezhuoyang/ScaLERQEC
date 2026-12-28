@@ -463,7 +463,7 @@ class Reader(Expressions):
             what["low"] = self.expression(5)
             self.need("≤", "and what is claimed, such as ℙ[fail]")
             of = self.quantity()
-            self.need("≤", "and the upper limit")
+            self.need("≤", "and the largest number that is claimed")
             what["high"] = self.expression(5)
         if self.take("for"):
             what["over"] = self.over()

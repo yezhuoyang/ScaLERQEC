@@ -1,6 +1,6 @@
 # Claims about a logical error rate
 
-A number can be **proved**, without a single sample, or **measured** and compared with a claim. Both say what the number is about: which program, which noise, which decoder, and which event.
+A number can be **proved**, without a single sample, or **measured** and compared with a claim. Only a proof gives a bound. Both say what the number is about: which program, which noise, which decoder, and which event.
 
 ## A theorem
 
@@ -48,7 +48,7 @@ print(test.brief)
 ```
 
 ```text
-test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: measured ≈ 8.5·10⁻⁶ (7.7 to 9.4)
 -- fail ≔ L ≠ c: the observable L0 is not what the decoder answers, c
 -- .review says what was tested, print(…) shows the program
 ```
@@ -58,11 +58,13 @@ test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: ≈ 8.5·10⁻
 **`test.review`** is [one page](claims_reference.md#the-review) for a person who has to decide whether to believe the number: what was tested, how the number was found and checked, what is proved
 about it, and what is assumed.
 
-| Word | When |
+| Word | What was measured |
 |---|---|
-| CONFIRMED | the 99.9 % interval is inside of the limits, or the computed number is |
-| REFUTED | it is outside of the limits |
+| CONFIRMED | the claim is true for every number in the 99.9 % interval, or for the computed number |
+| REFUTED | it is true for none of them |
 | OPEN | everything else, and the text says why |
+
+These words are not about a proof. A proved number has ✓ or ○, as above.
 
 ```python
 print(test.claim("P[fail] <= 5e-6 by measure"))
@@ -70,15 +72,15 @@ print(test.claim("P[fail] <= 9e-6 by measure"))
 ```
 
 ```text
-ℙ[fail] ≤ 5·10⁻⁶ by measure   REFUTED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
-ℙ[fail] ≤ 9·10⁻⁶ by measure   OPEN: ≈ 8.5·10⁻⁶ (7.7 to 9.4). The interval that decides is wider, (7.2 to 10.0): about 10 times more shots can decide it
+ℙ[fail] ≤ 5·10⁻⁶ by measure   REFUTED: measured ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+ℙ[fail] ≤ 9·10⁻⁶ by measure   OPEN: measured ≈ 8.5·10⁻⁶ (7.7 to 9.4). The interval that decides is wider, (7.2 to 10.0): about 10 times more shots can decide it
 ```
 
 `by measure` says that a measurement is enough for this claim. Without it only a proof is, and the claim stays OPEN. `assert test.confirmed` is a line for a test suite.
 
 ## More
 
-- [Everything that can be claimed](claims_reference.md#what-can-be-claimed): limits, a value with an error, a pseudothreshold, discarded shots, a mean
+- [Everything that can be claimed](claims_reference.md#what-can-be-claimed): `≤` and `≥`, a value with an error, a pseudothreshold, discarded shots, a mean
 - [Many distances and rates](claims_reference.md#many-distances-and-rates) in one test
 - [The number of a paper](claims_reference.md#the-number-of-a-paper), and whether yours agrees with it
 - [Programs with `if` and `while`](claims_reference.md#programs-with-if-and-while)

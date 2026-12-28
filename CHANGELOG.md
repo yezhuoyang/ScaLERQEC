@@ -37,7 +37,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - **Proved error rates for surface codes**: `scalerqec.certify.error_rate(circuit, "matching on one basis")` gives a lower and an upper end that Lean has checked, for a memory with d rounds and for
   a measurement of Z̄⊗Z̄ by lattice surgery (there, for d = 5 and 7 only the upper end). The lower end holds for every decoder that reads one basis, the upper end for `matching`. The package has the records of the circuits in the tables. For new
   proofs you need Lean and the extra `proofs`. [docs/certify.md](docs/certify.md)
-- **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. Each one is CONFIRMED, REFUTED or OPEN, and `test.review` is one page
+- **`Test`**: claims such as `ℙ[fail] ≤ 1/100` about a program, its noise and its decoder, also about many distances or a published number. A measurement says CONFIRMED, REFUTED or OPEN, which is no proof, and `test.review` is one page
   about how each number is known. [docs/claims.md](docs/claims.md)
 - The published results that we measured again have pages with their curves and our points: `python reproductions/papers.py --show`. Under "Details" they say
   what is proved about the programs. Five large ones are NOT PROVED or ASSUMED: three color codes, a toric color code and a bicycle code. [docs/reproductions.md](docs/reproductions.md)
@@ -56,6 +56,9 @@ Codes, logical operations, noise models and decoders are short texts that say wh
   `diagnose`, `compare`, `sweep`, `threshold` and `Test`, as text, in the files (`event`) and on the pages. For a program of LogicalQ it names the lines of the specification.
 - The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first. Explanations are behind a question mark, and all other numbers are in "Details". The files keep their format,
   with the new keys `warnings` and `doubts`. [docs/diagnosis_reference.md](docs/diagnosis_reference.md)
+- What comes from samples is called "measured" everywhere, and only a proof gives a bound. If no failure was seen, a result says what its rate is probably below, and `compare` says that the measurements do not tell
+  two designs apart. Three names changed, and the older ones still work: `AccuracyControlledProfile` (`CertifiedProfile`), `accuracy_reached` (`accuracy_certified`) in the metadata of a polynomial,
+  and `never fail below` (`proven`) in the details of `rare.min_weight`.
 - A shot for which a decoder has no answer is counted as a logical error in every method, and every result and page says how many there were.
 - `SD6NoiseModel`, `SI1000NoiseModel` and the other noise models are written as texts now, with the same noise at the same places. If p is outside the range of their proof, they run as before, and the results say
   `SPECIFICATION NOT PROVED`.

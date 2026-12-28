@@ -8,7 +8,7 @@ result is the logical error rate as a function of p, with error bars.
 | | `sample_until_accuracy` | `sample_profile` |
 |---|---|---|
 | You choose | the values of p, the accuracy, the confidence | the number of shots for each number of errors |
-| You get | intervals that are guaranteed, at these p | estimates with standard errors at every p, and a warning where they are not reliable |
+| You get | measured intervals that hold together with this confidence, at these p | estimates with standard errors at every p, and a warning where they are not reliable |
 | It ends | when the accuracy is reached, or at a limit | after the shots that you ordered |
 
 ## An example
@@ -42,12 +42,12 @@ stands for (q / `reference_p`) * p. So pass the p for which you wrote the circui
 
 **Read the status first.** `accuracy_met` means that all intervals hold together with 99 % probability, and that every estimate is within 10 % of
 the logical error rate. `budget_exhausted` means that a limit was reached before: the intervals still hold, but they are wider. Then allow more time (`max_seconds`, `max_shots`), ask for fewer p
-or a larger `relative_error`, or name an `absolute_error` that is small enough for you. What exactly is guaranteed is written in [accuracy control](accuracy_control.md).
+or a larger `relative_error`, or name an `absolute_error` that is small enough for you. What exactly the intervals say is written in [accuracy control](accuracy_control.md).
 
 Quote the intervals. `e.standard_error` exists as well, but it does not know of failures that no shot has hit. Where those could add more than a tenth, it is `nan`: a rate without a single failure would have the standard error 0. It is also `nan` if no random shots were needed, unless the rate is exact.
 The same `seed` gives the same numbers again if the time was long enough. `max_seconds=None` means no limit; then it is always so.
 
-The same shots give estimates for all other p. They have standard errors, but no guarantee:
+The same shots give estimates for all other p. They have standard errors, but the confidence does not hold for them:
 
 ```python
 for e in result.curve(np.geomspace(1e-5, 0.03, 6)):
@@ -92,8 +92,8 @@ profile = model.sample_profile(decoder, shots_per_weight=2000, max_weight=25, se
 for e in profile.curve([1e-4, 1e-3, 1e-2, 5e-2]):
     note = "" if e.reliable else f"  not reliable: {e.unseen_failure_bound:.0e} may be unseen, {e.missing_probability_mass:.0e} was not sampled"
     print(f"p = {e.p:<7g} {e.ler:.3e} +- {e.standard_error:.1e}{note}")
-bounds = profile.confidence_bounds(1e-3, confidence=0.95)
-print(f"with 95 % confidence between {bounds.lower:.3e} and {bounds.upper:.3e}")
+interval = profile.confidence_bounds(1e-3, confidence=0.95)
+print(f"with 95 % confidence between {interval.lower:.3e} and {interval.upper:.3e}")
 profile.save("profile.npz")             # GeneralNoiseProfile.load reads it
 ```
 
@@ -162,4 +162,4 @@ The counts are those of the random shots, which were drawn from a mixture of the
 * **Large codes at low p** need too many shots. The [validation](general_noise_validation.md#cost) has numbers. Use the methods for [rare events](rare_events.md) there.
 * **High rates** are better done by plain Monte Carlo with Stim. If all logical error rates are above about 1e-4, it is several times faster, for several p, too.
 
-More: [a complete example with 5p for the measurements](gate_scaled_noise_example.md), [the math](general_noise_math.md), [the guarantee and its proof](accuracy_control.md), [comparison with exact answers](general_noise_validation.md).
+More: [a complete example with 5p for the measurements](gate_scaled_noise_example.md), [the math](general_noise_math.md), [what the intervals say, and why](accuracy_control.md), [comparison with exact answers](general_noise_validation.md).

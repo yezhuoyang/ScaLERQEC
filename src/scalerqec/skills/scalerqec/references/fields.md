@@ -4,7 +4,7 @@ Every command prints JSON with `--json`, and the MCP tools return the same objec
 another meaning. New fields can come at any time, so ignore what you do not know. Paths are absolute. Rates are per shot if nothing else is said, and `null` means "not known"
 or "does not apply".
 
-Exit codes: **0** done. **1** the answer is no: `check` found a problem, or `ler --below` is not shown to hold. **2** the input is wrong. **3** too little time for a result.
+Exit codes: **0** done. **1** the answer is no: `check` found a problem, or the measured interval is not below the number after `ler --below`. **2** the input is wrong. **3** too little time for a result.
 In the cases 2 and 3 there is no answer on the standard output (except for a `threshold` that was stopped, which prints the points so far), but one sentence on the error output that says what to do, or with `--json`
 `{"error": "...", "too_little_time": false}`. The MCP tools give the sentence as an error of the tool.
 
@@ -12,9 +12,9 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 
 | Field | Meaning |
 |---|---|
-| `ler`, `low`, `high` | the logical error rate and its 95 % interval |
+| `ler`, `low`, `high` | the measured logical error rate and its 95 % interval. No proof, and no bounds |
 | `rel_err` | the relative standard error |
-| `trust` | "good", "rough" (`rel_err` above 0.3), "upper limit only" (no failure was seen, only `high` counts), or "check failed" |
+| `trust` | "good", "rough" (`rel_err` above 0.3), "upper limit only" (no failure was seen: the rate is probably below `high`), or "check failed" |
 | `event` | what `ler` is the probability of, as a formula and in words. Tell it together with the number |
 | `per_round`, `per_round_per_observable` | the same for one round, and for one round and one observable. Only if the source is a code |
 | `kept` | with post-selection: the part of the shots that is kept |
@@ -24,7 +24,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `experiment` | `source`, `rounds`, `common_readout`, `qubits` (all that have a gate, a reset or a measurement; some may be free while others are in use: `diagnose` also gives `qubits_at_once`), `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
 | `program` | for a circuit with `IF` and `WHILE`: `counts`, the means of what it counts, and `ends`: which part of the shots ended by `fail`, with a `wrong` observable, by `discard`, or at the `limit` of a loop. `detectors` and `observables` are null, because they depend on the path |
 | `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
-| `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
+| `below` | with `--below`: `limit`, and `holds`: true if the measured interval is below it, false if it is above, or null if it is not decided |
 | `seconds`, `seed` | the time that it took, and the start of the random numbers |
 
 ## `scalerqec diagnose`: "scalerqec diagnosis summary 1"
@@ -77,7 +77,7 @@ The files themselves are described in docs/diagnosis_reference.md of the reposit
 | Field | Meaning |
 |---|---|
 | `verdict` | the answer in a sentence |
-| `best`, `significant` | the name of the best variant and true, or null and false if this is not proved |
+| `best`, `significant` | the name of the best variant and true, or null and false if the measurements do not tell |
 | `candidates` | the variants that can still be the best, the one with the lowest estimate first |
 | `per` | which rates were compared: "shot", "round" or "observable" (per round and observable) |
 | `variants` | `name`, `compared` (the rate that was compared), and the fields of `ler`; `checks_passed` instead of `checks` |
@@ -115,7 +115,7 @@ The files themselves are described in docs/diagnosis_reference.md of the reposit
 | `circuit` | as `experiment` above, with `measurements`, `time_steps` and `operations` (how many of each) |
 | `noise` | `faults_per_shot`, and `kinds`: the same for each kind. Without the faults that this decoder never looks at, such as Z errors if a matching decoder predicts logical Z |
 | `decoder` | `name`, `reason`, `warnings` |
-| `distance` | `circuit`: the smallest number of faults that make a logical error, as [lower limit, upper limit]; `code`: the same for the errors of data qubits alone |
+| `distance` | `circuit`: the smallest number of faults that make a logical error, as [at least, at most]: a search has excluded fewer, and has found so many; `code`: the same for the errors of data qubits alone |
 | `smallest_error` | such a set of faults, in words. Only if it can be found by matching |
 | `hooks` | only if there are any: the faults of `smallest_error` on an `ancilla` that the gates after them take to several data qubits (`spreads_to`), and the `order` in which this ancilla meets its data qubits |
 | `missing_detectors` | only if there are any: `DETECTOR` lines for the end of the circuit. These sums of outcomes are certain without noise, faults can flip them, and no detector compares them. They are a problem if fewer faults make a logical error without them, else a note |
@@ -125,8 +125,8 @@ The files themselves are described in docs/diagnosis_reference.md of the reposit
 
 "scalerqec circuit 1": `source`, `rounds`, `common_readout`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
 
-"scalerqec codes 1": `codes`, `circuits`, `program`, `noise` with `call` and `about` each, and `decoders`. "scalerqec code 1": `code`, `n`, `k`, `distance` as [lower limit, upper
-limit], `x_checks`, `z_checks`, `largest_check` (qubits in it), `steps_with_gates`, and with `--matrices` `hx`, `hz` and `schedule`.
+"scalerqec codes 1": `codes`, `circuits`, `program`, `noise` with `call` and `about` each, and `decoders`. "scalerqec code 1": `code`, `n`, `k`, `distance` as [at least, at
+most], `x_checks`, `z_checks`, `largest_check` (qubits in it), `steps_with_gates`, and with `--matrices` `hx`, `hz` and `schedule`.
 
 ## Only from the MCP tools
 

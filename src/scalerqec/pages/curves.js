@@ -22,7 +22,7 @@ VIEWS.curves = (DATA, root) => {
       const mine = DATA.points.filter((p) => p.size === d).map(shown), a = ps[0], b = ps.at(-1);
       return { name: name(d), colour: colour(d), points: mine, curve: T ? Array.from({ length: 60 }, (_, i) => a + ((b - a) * i) / 59).map((p) => ({ x: p, y: fitted(d, p) })) : mine.filter((p) => p.y > 0) };
     });
-    return [h("div", { class: "card" }, h("div", { class: "bar" }, named("Logical error rates", `Each point has its 95 % interval${T ? ", and the curves are fitted. Below the crossing, larger codes are better" : ""}. An open triangle is an upper limit: no failure was seen.`), choice("Axes", { log: "Logarithmic", linear: "Linear in p" }, state.axes, (x) => { state.axes = x; draw("rates"); })),
+    return [h("div", { class: "card" }, h("div", { class: "bar" }, named("Logical error rates", `Each point has its 95 % interval${T ? ", and the curves are fitted. Below the crossing, larger codes are better" : ""}. An open triangle: no failure was seen, and the rate is probably below it.`), choice("Axes", { log: "Logarithmic", linear: "Linear in p" }, state.axes, (x) => { state.axes = x; draw("rates"); })),
         lines(series, { height: 460, xlog: !linear, ylog: !linear || !T, xname: "strength of the noise p", yname: per, marks: T ? [{ x: T.p, wide: T.error, text: "threshold" }] : [], label: per }))];
   }
 
