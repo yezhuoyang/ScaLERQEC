@@ -374,6 +374,10 @@ theorem tally_all (p : Fin k → Prop) : tally p ≤ k := by
   have := List.countP_le_length (l := List.finRange k) (p := fun v => decide (p v))
   rwa [List.length_finRange] at this
 
+theorem tally_pos {p : Fin k → Prop} {a : Fin k} (pa : p a) : 0 < tally p := by
+  unfold tally
+  exact List.countP_pos_iff.2 ⟨a, List.mem_finRange a, by simp only [decide_eq_true_eq]; exact pa⟩
+
 theorem tally_lt {p q : Fin k → Prop} (h : ∀ v, p v → q v) {a : Fin k} (qa : q a) (pa : ¬ p a) : tally p < tally q := by
   classical
   have all : ∀ l : List (Fin k), a ∈ l → l.countP (fun v => decide (p v)) < l.countP fun v => decide (q v) := by

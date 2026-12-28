@@ -134,4 +134,27 @@ theorem rank_less (even : 0 < k) : rank h U < k := by
     fun ⟨_, w, lt, _⟩ => Nat.not_lt_zero _ (show w.val < 0 from lt)
   exact Nat.lt_of_lt_of_le this (tally_all _)
 
+/-- How many nodes have no partner. -/
+noncomputable def loose (M : Map k) : Nat := tally fun v => M v = v
+
+theorem loose_even (even : k % 2 = 0) (twice : ∀ v, M (M v) = v) : loose M % 2 = 0 := by
+  have mem (v : Fin k) : v ∈ (List.finRange k).filter (fun v => !decide (M v = v)) ↔ M v ≠ v := by simp
+  have := even_of_pairs twice _ _ rfl ((List.nodup_finRange k).filter _) (fun v i => (mem _).2 fun e => (mem v).1 i (by rw [twice] at e; exact e.symm))
+    fun v i => (mem v).1 i
+  have all := List.length_eq_countP_add_countP (fun v => decide (M v = v)) (l := List.finRange k)
+  rw [List.length_finRange, List.countP_eq_length_filter (p := fun v => decide ¬ _)] at all
+  have same : (fun v => decide ¬ decide (M v = v) = true) = fun v => !decide (M v = v) := by funext v; by_cases h : M v = v <;> simp [h]
+  rw [same] at all
+  have : loose M = (List.finRange k).countP fun v => decide (M v = v) := by
+    unfold loose tally; congr 1; funext v; exact decide_eq_decide.2 .rfl
+  omega
+
+/-- **Each search takes two nodes away**, because the number of nodes without a partner stays even. -/
+theorem loose_less (even : k % 2 = 0) (twice : ∀ v, M (M v) = v) {M' : Map k} (twice' : ∀ v, M' (M' v) = v) (more : ∀ v, M' v = v → M v = v) (own : M r = r)
+    (now : M' r ≠ r) : loose M' + 2 ≤ loose M := by
+  have a : loose M' < loose M := tally_lt more (a := r) own now
+  have b := loose_even even twice
+  have c := loose_even even twice'
+  omega
+
 end DecoderProof.Rows

@@ -224,25 +224,34 @@ theorem bound (pairs : B.Pairs) {s W : Nat} {node C O S H R M : Nat → Nat} {c 
 
 /-! ## The program as a whole -/
 
-theorem lap_le (hk : k ≤ 64) : lap k ≤ lap 64 := by
+theorem lap_le {K : Nat} (hk : k ≤ K) : lap k ≤ lap K := by
   unfold lap; have := Nat.mul_le_mul hk (Nat.succ_le_succ hk); simp only [Nat.succ_eq_add_one] at this; omega
-theorem beat_le (hk : k ≤ 64) : beat k ≤ beat 64 := by
+theorem beat_le {K : Nat} (hk : k ≤ K) : beat k ≤ beat K := by
   unfold beat; have := lap_le hk; have := Nat.mul_le_mul hk (Nat.succ_le_succ hk); simp only [Nat.succ_eq_add_one] at this; omega
-theorem reach_le (hk : k ≤ 64) : reach k ≤ reach 64 := by
+theorem reach_le {K : Nat} (hk : k ≤ K) : reach k ≤ reach K := by
   unfold reach; have := Nat.mul_le_mul hk (beat_le hk); have := Nat.mul_le_mul hk (Nat.succ_le_succ hk); simp only [Nat.succ_eq_add_one] at this; omega
 
-/-- The loops take at most so many turns together. -/
-def needs (B : Board) : Nat := B.graph.length * 3 + B.detectors + 64 * (sweep B 64 + 1) + 64 * (64 * reach 64 + 1) + 64
+/-- All loops after the nodes are known take at most so many turns together, for `K` nodes: the shortest paths, the searches, and the answer.  Each
+search gives two nodes a partner, so there are at most `K / 2` of them. -/
+def work (B : Board) (K : Nat) : Nat := K * (sweep B K + 1) + (K / 2 * (K * reach K) + K) + K
+
+omit good in
+theorem work_le {K : Nat} (hk : k ≤ K) : work B k ≤ work B K := by
+  have a : k * (sweep B k + 1) ≤ K * (sweep B K + 1) := Nat.mul_le_mul hk (by unfold sweep; omega)
+  have b : k / 2 * (k * reach k) ≤ K / 2 * (K * reach K) := Nat.mul_le_mul (Nat.div_le_div_right hk) (Nat.mul_le_mul hk (reach_le hk))
+  unfold work; omega
+
+/-- **How many turns the loops take together at most**, if at most `K` detectors fired and `K` is even. -/
+def needs (B : Board) (K : Nat) : Nat := B.graph.length * 3 + B.detectors + work B K
 
 /-- **The part after the nodes are known.** -/
 theorem rest_right {sure : Bool} {s : Nat} (suits : Suits B) (small : s < 2 ^ B.detectors) (vk : σ.var 5 = k) (nodes : Nodes B s k (σ.word 3))
     (w12 : ∀ e < B.graph.length, σ.word 1 e = B.one e ∧ σ.word 2 e = B.two e) (none : ∀ i, σ.word 8 i = 0 ∧ σ.word 9 i = 0 ∧ σ.word 10 i = 0)
     (few : sure = true → ∃ T, B.graph.syndrome T = s ∧ B.graph.weight T < 8388608)
-    (enough : sure = true → 64 * (sweep B 64 + 1) + 64 * (64 * reach 64 + 1) + 64 ≤ σ.turns) :
+    (enough : sure = true → work B k ≤ σ.turns) :
     wlp B sure (seqs (cmd.body.drop 6)) (fun τ => ∃ x, B.graph.Best s x ∧ B.graph.observables x = τ.var 0) σ := by
   have hk := nodes.few
-  have le1 : k * (sweep B k + 1) ≤ 64 * (sweep B 64 + 1) := Nat.mul_le_mul hk (by unfold sweep; omega)
-  have le2 : k * (k * reach k + 1) ≤ 64 * (64 * reach 64 + 1) := Nat.mul_le_mul hk (Nat.succ_le_succ (Nat.mul_le_mul hk (reach_le hk)))
+  unfold work at enough
   simp only [cmd.body, List.drop]
   refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (part (need := k * (sweep B k + 1))
     (fun τ => Priced B k k (σ.word 3) (τ.word 6) (τ.word 7) (τ.word 8) (τ.word 9) (τ.word 10) (τ.word 11)) (fun _ _ h => h)
@@ -251,14 +260,14 @@ theorem rest_right {sure : Bool} {s : Nat} (suits : Suits B) (small : s < 2 ^ B.
   have x5 : σ1.var 5 = k := (s1.var 5 (by decide)).trans vk
   have l1 : sure = true → σ.turns ≤ σ1.turns + k * (sweep B k + 1) := l1
   have P : Priced B k k (σ.word 3) (σ1.word 6) (σ1.word 7) (σ1.word 8) (σ1.word 9) (σ1.word 10) (σ1.word 11) := P
-  refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (part (need := k * (k * reach k + 1))
+  refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (part (need := k / 2 * (k * reach k) + k)
     (fun τ => (∀ x < k, τ.word 11 x < k) ∧ (∃ W c h P Y, Rest 8388608 W (prices k (σ1.word 6)) c h P (dest k (τ.word 11)) Y) ∧ ∀ v, dest k (τ.word 11) v ≠ v)
     (fun _ _ h => h)
     (fun n hn => stages_right hk nodes.even prices_sym P.le (Nat.le_refl _) rfl x5 rfl x5 (fun x hx => by show σ1.word 11 x < k; rw [P.mate x hx]; exact hx)
       (fun u v hu hv => by show σ1.word 10 _ < k; rw [P.row u v hu hv]; split <;> omega) ⟨_, P.rest⟩ hn fun τ _ low R moved l => ⟨⟨low, R, moved⟩, l⟩)
     (fun h => by have := enough h; have := l1 h; show _ ≤ σ1.turns; omega) fun σ2 s2 ⟨low, ⟨W, c, h, P', Y, R⟩, moved⟩ l2 => ?_)))))))
   have x5 : σ2.var 5 = k := (s2.var 5 (by decide)).trans x5
-  have l2 : sure = true → σ1.turns ≤ σ2.turns + k * (k * reach k + 1) := l2
+  have l2 : sure = true → σ1.turns ≤ σ2.turns + (k / 2 * (k * reach k) + k) := l2
   have w6 : σ2.word 6 = σ1.word 6 := s2.word 6 (by decide)
   have w7 : σ2.word 7 = σ1.word 7 := s2.word 7 (by decide)
   rw [← w6] at R
@@ -288,10 +297,10 @@ theorem rest_right {sure : Bool} {s : Nat} (suits : Suits B) (small : s < 2 ^ B.
 def ones (B : Board) (s : Nat) : Nat := tot B.detectors fun v => (s.testBit v).toNat
 
 /-- **The whole program**, for a graph with at most two ends at each edge.  With each answer there are edges with this syndrome that flip just these
-observables, and no edges with this syndrome are lighter.  With `sure` there is an answer: at most 64 detectors fired, and some correction is lighter
-than 2²³. -/
-theorem right {sure : Bool} {s turns : Nat} (suits : Suits B) (small : s < 2 ^ B.detectors)
-    (few : sure = true → ones B s ≤ 64 ∧ ∃ T, B.graph.syndrome T = s ∧ B.graph.weight T < 8388608) (enough : sure = true → needs B ≤ turns) :
+observables, and no edges with this syndrome are lighter.  With `sure` there is an answer: at most `K` detectors fired, and some correction is lighter
+than 2²³.  `K` is even and at most 64. -/
+theorem right {sure : Bool} {s turns K : Nat} (most : K ≤ 64) (pair : K % 2 = 0) (suits : Suits B) (small : s < 2 ^ B.detectors)
+    (few : sure = true → ones B s ≤ K ∧ ∃ T, B.graph.syndrome T = s ∧ B.graph.weight T < 8388608) (enough : sure = true → needs B K ≤ turns) :
     wlp B sure cmd (fun τ => ∃ x, B.graph.Best s x ∧ B.graph.observables x = τ.var 0) (start s turns) := by
   unfold needs at enough
   have bits : (start s turns).bit 0 = s.testBit := funext fun i => by simp [start]
@@ -302,7 +311,7 @@ theorem right {sure : Bool} {s turns : Nat} (suits : Suits B) (small : s < 2 ^ B
   refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (fired_right suits rfl rfl (fun h => ?_)
     (fun h => by have := enough h; have := l1 h; show _ ≤ σ1.turns; omega) fun σ2 s2 L k64 l2 => ?_)))))
   · show (tot B.detectors fun v => (σ1.bit 0 v).toNat) ≤ 64
-    rw [b0]; exact (few h).1
+    rw [b0]; exact Nat.le_trans (few h).1 most
   have L : Listed s.testBit B.detectors (σ2.var 5) (σ2.word 3) := by rw [← b0]; exact L
   have l2 : sure = true → σ1.turns ≤ σ2.turns + B.detectors := l2
   have w12 : ∀ e < B.graph.length, σ2.word 1 e = B.one e ∧ σ2.word 2 e = B.two e := by
@@ -314,20 +323,22 @@ theorem right {sure : Bool} {s turns : Nat} (suits : Suits B) (small : s < 2 ^ B
   have val : (Val.op .and (.var 5) (.num 1)).val B σ2 = σ2.var 5 % 2 := by
     show Op.eval .and (σ2.var 5) 1 = _
     rw [op_and, Nat.and_one_is_mod]
-  have turns' : sure = true → 64 * (sweep B 64 + 1) + 64 * (64 * reach 64 + 1) + 64 ≤ σ2.turns := fun h => by
-    have := enough h; have := l1 h; have := l2 h; omega
+  have fired : sure = true → σ2.var 5 ≤ K := fun h => by rw [L.count]; exact (few h).1
+  have turns' {n : Nat} (le : sure = true → n ≤ K) (h : sure = true) : work B n ≤ σ2.turns := by
+    have := enough h; have := l1 h; have := l2 h; have := work_le (B := B) (le h); omega
   refine step_seqs.2 (step_ite.2 ⟨fun is => ?_, fun even => ?_⟩)
   · rw [val] at is
     have is : σ2.var 5 % 2 = 1 := by omega
     have next : (σ2.var 5 + 1) % size = σ2.var 5 + 1 := Nat.mod_eq_of_lt (by rw [show size = 4294967296 from rfl]; omega)
     refine step_seqs.2 (step_check_if.2 ⟨fun _ => yes.2 (show σ2.var 5 < 64 by omega), fun _ => step_seqs.2 (step_word.2 (step_one.2 (step_set.2 ?_)))⟩)
-    refine rest_right (k := σ2.var 5 + 1) suits small ?_ (Nodes.rim L k64 is fun i => ?_) w12 none (fun h => (few h).2) turns'
+    refine rest_right (k := σ2.var 5 + 1) suits small ?_ (Nodes.rim L k64 is fun i => ?_) w12 none (fun h => (few h).2)
+      (turns' fun h => by have := fired h; omega)
     · show Op.eval .add (σ2.var 5) 1 = _
       rw [op_add]; exact next
     · show put σ2.word 3 (σ2.var 5) B.detectors 3 i = _
       simp only [put, true_and]
   · rw [val] at even
-    exact step_skip.2 (rest_right (k := σ2.var 5) suits small rfl (Nodes.of L k64 even) w12 none (fun h => (few h).2) turns')
+    exact step_skip.2 (rest_right (k := σ2.var 5) suits small rfl (Nodes.of L k64 even) w12 none (fun h => (few h).2) (turns' fired))
 
 end Blossom
 end DecoderProof.IR.Named

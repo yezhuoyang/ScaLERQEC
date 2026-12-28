@@ -416,14 +416,15 @@ theorem phases_right {Y : Fin k → Int} (hk : k ≤ 64) (even : k % 2 = 0) (dsy
 /-- **Each node gets a partner.** -/
 theorem stages_right (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v = d v u) (dle : ∀ u v, d u v ≤ D)
     (Ds : D ≤ 8388608) (zero : σ.var 30 = 0) (to : σ.var 31 = k) (has : σ.var 32 = 64) (vk : σ.var 5 = k) (low : ∀ x < k, σ.word 11 x < k) (rows : Low k (σ.word 10))
-    (R : ∃ Y, Rest D 0 d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) (enough : k * (k * reach k + 1) ≤ σ.turns)
+    (R : ∃ Y, Rest D 0 d (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) (enough : k / 2 * (k * reach k) + k ≤ σ.turns)
     (h : ∀ τ, But stages.writes σ τ → (∀ x < k, τ.word 11 x < k) →
-      (∃ W c h P Y, Rest D W d c h P (dest k (τ.word 11)) Y) → (∀ v, dest k (τ.word 11) v ≠ v) → σ.turns ≤ τ.turns + k * (k * reach k + 1) → Q τ) :
+      (∃ W c h P Y, Rest D W d c h P (dest k (τ.word 11)) Y) → (∀ v, dest k (τ.word 11) v ≠ v) → σ.turns ≤ τ.turns + (k / 2 * (k * reach k) + k) → Q τ) :
     wlp B true stages Q σ := by
-  refine fors (fun j τ => (∀ x < k, τ.word 11 x < k) ∧ Low k (τ.word 10) ∧ (∃ Y, Rest D (j * (2 * D)) d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10))
-      (dest k (τ.word 11)) Y) ∧ ∀ v : Fin k, v < j → dest k (τ.word 11) v ≠ v) (k * reach k)
-    zero to has hk (by decide) enough ⟨low, rows, by rw [Nat.zero_mul]; exact R, fun v l => absurd l (Nat.not_lt_zero _)⟩ (fun j τ hj same eq ⟨i1, i2, ⟨Y, i3⟩, i4⟩ more => ?_)
-    fun τ same ⟨i1, i2, ⟨Y, i3⟩, i4⟩ left => h τ same i1 ⟨_, _, _, _, Y, i3⟩ (fun v => i4 v v.isLt) left
+  refine fors_pay (fun j n τ => (∀ x < k, τ.word 11 x < k) ∧ Low k (τ.word 10) ∧ (∃ Y, Rest D (j * (2 * D)) d (tab k (τ.word 8)) (tab k (τ.word 9)) (lines k (τ.word 10))
+      (dest k (τ.word 11)) Y) ∧ (∀ v : Fin k, v < j → dest k (τ.word 11) v ≠ v) ∧ ∃ c, n = c * (k * reach k) ∧ loose (dest k (τ.word 11)) ≤ 2 * c) (k / 2 * (k * reach k))
+    zero to has hk (by decide) enough ⟨low, rows, by rw [Nat.zero_mul]; exact R, fun v l => absurd l (Nat.not_lt_zero _), _, rfl, Nat.le_trans (tally_all _) (by omega)⟩
+    (fun j n τ hj same eq ⟨i1, i2, ⟨Y, i3⟩, i4, c, i5, i6⟩ more => ?_)
+    fun n τ same ⟨i1, i2, ⟨Y, i3⟩, i4, _⟩ left => h τ same i1 ⟨_, _, _, _, Y, i3⟩ (fun v => i4 v v.isLt) (by omega)
   have e1 := (same.var 5 (by decide)).trans vk
   obtain ⟨r, er⟩ : ∃ r : Fin k, j = r := ⟨⟨j, hj⟩, rfl⟩
   have val := dest_low i1 r
@@ -434,17 +435,28 @@ theorem stages_right (hk : k ≤ 64) (even : k % 2 = 0) (dsym : ∀ u v, d u v =
   by_cases own : dest k (τ.word 11) r = r
   · have wr : τ.word 11 r = r := by rw [← val, own]
     rw [if_pos wr]
-    refine phases_right (D := D) (W := j * (2 * D)) (d := d) (r := r) hk even dsym dle Ds (Nat.mul_le_mul_right _ (by omega)) e1 (eq.trans er) i1 rfl rfl rfl i2 (i3.head own) more
-      fun υ s4 F left => ⟨⟨F.mate, F.low, ?_, fun v l e => ?_⟩, left⟩
+    refine phases_right (D := D) (W := j * (2 * D)) (d := d) (r := r) hk even dsym dle Ds (Nat.mul_le_mul_right _ (by omega)) e1 (eq.trans er) i1 rfl rfl rfl i2 (i3.head own) ?_
+      fun υ s4 F left => ?_
+    · have := tally_pos (p := fun v => dest k (τ.word 11) v = v) (a := r) own
+      have := Nat.mul_le_mul_right (k * reach k) (show 1 ≤ c by unfold loose at i6; omega)
+      show _ ≤ τ.turns
+      omega
+    obtain ⟨_, R⟩ := F.rest
+    have fewer := loose_less even i3.row.twice R.row.twice F.more own F.now
+    have part : (c - 1) * (k * reach k) + k * reach k = c * (k * reach k) := by
+      rw [← Nat.succ_mul]; congr 1; omega
+    refine ⟨_, ⟨F.mate, F.low, ?_, fun v l e => ?_, c - 1, rfl, by omega⟩, ?_⟩
     · rw [← er, Nat.add_mul, Nat.one_mul]; exact F.rest
     · by_cases q : v < j
       · exact i4 v q (F.more v e)
       · have : v = r := Fin.ext (by omega)
         subst this; exact F.now e
+    · have left : τ.turns ≤ υ.turns + k * reach k := left
+      omega
   · rw [if_neg fun q => own (dest_eq q)]
     refine whiles (fun υ => υ = _) rfl (fun υ s e go => absurd (by subst e; rfl) go) fun υ s e _ => ?_
     subst e
-    refine ⟨⟨i1, i2, ⟨Y, ?_⟩, fun v l e => ?_⟩, by show _ ≤ τ.turns + _; omega⟩
+    refine ⟨n, ⟨i1, i2, ⟨Y, ?_⟩, fun v l e => ?_, c, i5, i6⟩, Nat.le_refl _⟩
     · rw [← er, Nat.add_mul, Nat.one_mul]
       exact { i3 with high := fun u v => Nat.le_trans (i3.high u v) (by omega), slack := fun u v => Nat.le_trans (i3.slack u v) (by omega) }
     · by_cases q : v < j

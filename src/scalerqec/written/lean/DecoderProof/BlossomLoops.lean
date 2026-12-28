@@ -152,6 +152,64 @@ theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop
   fors_if I a zero to has le small (fun _ => enough) first (fun j τ hj same eq inv left => wlp_mono (fun _ h => ⟨h.1, fun _ => h.2⟩) (turn j τ hj same eq inv (left rfl)))
     (fun τ same inv left => last τ same inv (left rfl)) fix apart keep keep'
 
+/-- The same rule, where the turns of the body do not need the same bound each time: `n` is what the other loops may still take together, and each
+turn pays its part of it. -/
+theorem fors_pay {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → Nat → State → Prop) (N : Nat) (zero : σ.var x = 0) (to : σ.var lim = k) (has : σ.var cnt = K)
+    (le : k ≤ K) (small : K < size) (enough : N + k ≤ σ.turns) (first : I 0 N σ)
+    (turn : ∀ j n τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j n τ → n ≤ τ.turns →
+      wlp B true (seqs body) (fun υ => ∃ m, I (j + 1) m υ ∧ τ.turns + m ≤ υ.turns + n) τ)
+    (last : ∀ n τ, But (upTo x lim cnt body).writes σ τ → I k n τ → σ.turns + n ≤ τ.turns + N + k → Q τ)
+    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
+    (keep : ∀ j n τ t v, I j n τ → I j n ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ _ h => h)
+    (keep' : ∀ j n τ v, I j n τ → I j n (τ.set x v) := by exact fun _ _ _ _ h => h) :
+    wlp B true (upTo x lim cnt body) Q σ := by
+  have cond (τ : State) : (Val.op .ltu (.var x) (.var lim)).val B τ = if τ.var x < τ.var lim then 1 else 0 := rfl
+  refine whiles_if (fun τ => τ.var lim = k ∧ ∃ j ≤ k, ∃ n, τ.var x = j ∧ I j n τ ∧ τ.var cnt + j = K ∧ σ.turns + n ≤ τ.turns + N + j)
+    ⟨to, 0, Nat.zero_le _, N, zero, first, by omega, by omega⟩ (fun τ same ⟨lims, j, le', n, eq, inv, cnts, left⟩ go => ?_)
+    fun τ same ⟨lims, j, le', n, eq, inv, cnts, left⟩ stop => ?_
+  · rw [cond, yes, eq, lims] at go
+    refine ⟨fun _ => by omega, ?_⟩
+    let υ : State := { τ with turns := τ.turns - 1 }.set cnt (τ.var cnt - 1)
+    have step : wlp B true (seqs (body ++ [.set x (.op .add (.var x) (.num 1))]))
+        (fun τ => τ.var lim = k ∧ ∃ j ≤ k, ∃ n, τ.var x = j ∧ I j n τ ∧ τ.var cnt + j = K ∧ σ.turns + n ≤ τ.turns + N + j) υ := by
+      have xυ : υ.var x = j := (if_neg apart.1).trans eq
+      have lυ : υ.var lim = k := (if_neg (Ne.symm apart.2.2)).trans lims
+      have cυ : υ.var cnt = τ.var cnt - 1 := if_pos rfl
+      have tυ : υ.turns = τ.turns - 1 := rfl
+      refine wlp_last (wlp_mono (fun ω h => ?_) (wlp_frame (turn j n υ go ?_ xυ (keep _ _ _ _ _ inv) (by omega))))
+      · have x' := h.2.var x (fix x (.head _))
+        have l' := h.2.var lim (fix lim (.tail _ (.head _)))
+        have c' := h.2.var cnt (fix cnt (.tail _ (.tail _ (.head _))))
+        have val : (Val.op .add (.var x) (.num 1)).val B ω = j + 1 := by
+          show Op.eval .add (ω.var x) 1 = _
+          rw [op_add, x', xυ]; exact Nat.mod_eq_of_lt (by omega)
+        obtain ⟨m, inv', t⟩ := h.1
+        refine (show ∀ {v : Val} {R : State → Prop}, R (ω.set x (v.val B ω)) → wlp B true (.set x v) R ω from fun h => h)
+          ⟨(if_neg (Ne.symm apart.2.1)).trans (l'.trans lυ), j + 1, go, m, ?_, keep' _ _ _ _ inv', ?_, ?_⟩
+        · exact (if_pos rfl).trans val
+        · show write _ _ _ _ + _ = _
+          rw [show write ω.var x _ cnt = ω.var cnt from if_neg (Ne.symm apart.1), c', cυ]; omega
+        · show _ ≤ ω.turns + _ + _
+          omega
+      · refine same.trans (l' := (upTo x lim cnt body).writes) ⟨fun y o => ?_, fun _ _ => rfl, fun _ _ => rfl, rfl, fun o => absurd (.head _) o⟩ (fun _ m => m)
+          fun _ m => m
+        refine if_neg fun e => o ?_
+        subst e; exact .tail _ (.head _)
+    refine ⟨fun _ => show τ.var cnt ≠ 0 by omega, fun _ => ?_⟩
+    show wlp B true (seqs (body ++ [.set x (.op .add (.var x) (.num 1))])) _ (τ.tick.set cnt ((Val.op .sub (.var cnt) (.num 1)).val B τ.tick))
+    have : (Val.op .sub (.var cnt) (.num 1)).val B τ.tick = τ.var cnt - 1 := by
+      show Op.eval .sub (τ.var cnt) 1 = _
+      rw [op_sub, show τ.var cnt + (size - 1) = (τ.var cnt - 1) + size by have : 0 < size := by decide
+                                                                          omega, Nat.add_mod_right]
+      exact Nat.mod_eq_of_lt (by omega)
+    rw [this]; exact step
+  · rw [cond] at stop
+    have : j = k := by
+      have : ¬ τ.var x < τ.var lim := fun lt => by rw [if_pos lt] at stop; cases stop
+      omega
+    subst this
+    exact last n τ same inv left
+
 /-- Words that are small enough are numbers. -/
 macro "small" : tactic => `(tactic| simp (disch := first | omega | assumption) only [show size = 4294967296 from rfl, Nat.mod_eq_of_lt])
 
@@ -522,7 +580,7 @@ theorem spread_right {k c : Nat} (hk : k ≤ 64) (hc : c < k) (zero : σ.var 88 
   refine ⟨by omega, fun z => ?_, fun z => ⟨fun u y hy => ?_, by omega⟩⟩
   · refine spreadRow_right hk hc hj rfl rfl rfl e1 eq more fun υ same' c1 left => ⟨fun u y hy => ?_, left⟩
     have := inv u y hy; have := c1 u y hy
-    simp only [put, e3, e4] at this; grind
+    simp only [e3, e4] at this; grind
   · have := inv u y hy; grind
 
 theorem take_right {k c : Nat} (hk : k ≤ 64) (hc : c < k) (zero : σ.var 97 = 0) (to : σ.var 98 = k) (has : σ.var 99 = 64) (vc : σ.var 78 = c)

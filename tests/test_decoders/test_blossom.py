@@ -15,7 +15,7 @@ from scalerqec.decoder_language import (
     WrittenDecoder,
     WrittenProgram,
     decoder,
-    matching_turns,
+    most_fired,
 )
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.specified import EVERY_GRAPH
@@ -143,14 +143,25 @@ def test_one_circuit_has_enough_turns():
     built = matching()(circuit.detector_error_model(decompose_errors=True))
     claims = CircuitProof(built).claims
     assert {"program_lightest", "program_answers", "program_corrects_half"} <= {*claims}
-    assert matching_turns(built.graph) <= matching().turns(built.graph)
+    turns = matching().turns(built.graph)
+    assert most_fired(built.graph, turns) == 64
+    assert "at most 64 detectors fired" in claims["program_answers"]
     # the arrays are not written out
     assert len(str(CircuitProof(built).lean)) < 150_000
 
 
-def test_a_large_graph_has_no_promise_of_an_answer():
-    n = 5000
+def test_in_a_large_graph_fewer_detectors_may_fire():
+    n = 9000
     g = Graph(n, 1, [((d, d + 1), 0, 1) for d in range(n - 1)])
+    k = most_fired(g, matching().turns(g))
+    assert 40 <= k < 64
     claims = CircuitProof(WrittenProgram(matching(), g)).claims
-    assert "program_lightest" in claims
-    assert "program_answers" not in claims
+    assert f"at most {k} detectors fired" in claims["program_answers"]
+
+
+@pytest.mark.parametrize("d", [3, 17])
+def test_one_basis_of_a_surface_code_fits(d):
+    # the numbers of detectors and edges for d rounds with circuit-level noise
+    detectors, edges = {3: (16, 55), 17: (2592, 13873)}[d]
+    g = Graph(detectors, 1, [((0, 1), 0, 1)] * edges)
+    assert most_fired(g, matching().turns(g)) == 64

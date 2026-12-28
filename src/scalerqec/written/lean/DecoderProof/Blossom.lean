@@ -8,7 +8,8 @@ import DecoderProof.Answered
 the memory, for every graph whose edges have at most two detectors:
 
 * `lightest`: every answer belongs to a set of edges with this syndrome, and no other set with this syndrome is lighter;
-* `answered`: there is an answer if at most 64 detectors fired, and some set of edges that weighs less than 2²³ has this syndrome;
+* `answered`: there is an answer if at most `K` detectors fired, and the edges that happened weigh less than 2²³.  `K` is 64 if the loops may take
+  as many turns as 64 nodes need, `needs B 64`; for larger graphs `K` is less;
 * `corrects`: below half of the distance the answer is right.
 -/
 namespace DecoderProof.IR.Named.Blossom
@@ -54,10 +55,18 @@ theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B 
 theorem lightest [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Lightest B.graph B.detectors :=
   every P.compiles good.inside sound sized (good := fun s o => ∃ x, B.graph.Best s x ∧ B.graph.observables x = o) fun _ low =>
-    right (suits P pairs sized) low (fun h => nomatch h) fun h => nomatch h
+    right (K := 0) (Nat.zero_le _) rfl (suits P pairs sized) low (fun h => nomatch h) fun h => nomatch h
 
-/-- What is asked of the edges that happened: at most 64 detectors fired, and together these edges weigh less than 2²³. -/
-def Few (B : Board) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ 64 ∧ B.graph.weight T < 8388608
+/-- What is asked of the edges `T` that happened, and of nothing else: at most `K` detectors fired, and together the edges weigh less than 2²³. -/
+def Few (B : Board) (K : Nat) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ K ∧ B.graph.weight T < 8388608
+
+/-- What the kernel decides for a graph: `K` is even and at most 64, and for `K` fired detectors the turns are enough. -/
+structure Enough (B : Board) (turns K : Nat) : Prop where
+  most : K ≤ 64
+  pair : K % 2 = 0
+  turns : needs B K ≤ turns
+
+instance {K : Nat} : Decidable (Enough B turns K) := decidable_of_iff (K ≤ 64 ∧ K % 2 = 0 ∧ needs B K ≤ turns) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.detectors := by
   refine Nat.lt_pow_two_of_testBit _ fun v hv => ?_
@@ -72,17 +81,17 @@ theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.d
       exact fun q => Nat.not_lt.2 hv (good.ends_lt q)
     rw [this, Bool.and_false]
 
-/-- **`Blossom` has an answer** for all these edges, if its loops may take as many turns as they need. -/
-theorem answered [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (enough : needs B ≤ turns) (sound : (tabled M B turns p).sound = true)
-    (sized : (tabled M B turns p).sized = true) : (tabled M B turns p).promising.Answered B.graph (Few B) := fun T few _ => by
+/-- **`Blossom` has an answer** for all these edges. -/
+theorem answered [good : B.Good] {K : Nat} (P : Planned M p) (pairs : B.Pairs) (enough : Enough B turns K) (sound : (tabled M B turns p).sound = true)
+    (sized : (tabled M B turns p).sized = true) : (tabled M B turns p).promising.Answered B.graph (Few B K) := fun T few _ => by
   obtain ⟨o, a, _⟩ := answers P.compiles good.inside sound sized (good := fun o => ∃ x, B.graph.Best (B.graph.syndrome T) x ∧ B.graph.observables x = o)
-    (right (suits P pairs sized) (syndrome_low T) (fun _ => ⟨few.1, T, rfl, few.2⟩) fun _ => enough)
+    (right enough.most enough.pair (suits P pairs sized) (syndrome_low T) (fun _ => ⟨few.1, T, rfl, few.2⟩) fun _ => enough.turns)
   exact ⟨o, a⟩
 
 /-- **Below half of the distance the answer is right.** -/
-theorem corrects [B.Good] (P : Planned M p) (pairs : B.Pairs) (enough : needs B ≤ turns) (sound : (tabled M B turns p).sound = true)
+theorem corrects [B.Good] {K : Nat} (P : Planned M p) (pairs : B.Pairs) (enough : Enough B turns K) (sound : (tabled M B turns p).sound = true)
     (sized : (tabled M B turns p).sized = true) :
-    (tabled M B turns p).promising.Right B.graph fun T => B.graph.BelowDistance (2 * B.graph.weight T) ∧ Few B T :=
+    (tabled M B turns p).promising.Right B.graph fun T => B.graph.BelowDistance (2 * B.graph.weight T) ∧ Few B K T :=
   ((answered P pairs enough sound sized).mono fun _ h => h.2).right (lightest P pairs sound sized) syndrome_low fun _ h => h.1
 
 end DecoderProof.IR.Named.Blossom

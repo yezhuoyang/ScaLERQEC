@@ -873,16 +873,20 @@ def _fits(a: Size, b: Size) -> bool:
 # ---------------------------------------------------------------- decoders
 
 
-def matching_turns(g: Graph) -> int:
-    """How many turns the loops of :func:`blossom` take together at most, for 64 detectors that fired. This is proved in Lean:
-    ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
+def matching_turns(g: Graph, k: int) -> int:
+    """How many turns the loops of the matching decoder take together at most, if at most ``k`` detectors fired and ``k`` is even. This is
+    proved in Lean: ``Blossom.needs`` in ``BlossomAnswer.lean`` is the same number.
     """
-    k = 64
     lap = k * (k + 1) + 5 * k + 1
     beat = 2 * k * (k + 1) + k + 1 + lap
     reach = k * beat + k * (k + 1) + 1
     sweep = g.detectors + 1 + (g.detectors + 2) * (len(g.edges) + 1) + k
-    return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k * (k * reach + 1) + k
+    return len(g.edges) * 3 + g.detectors + k * (sweep + 1) + k // 2 * k * reach + 2 * k
+
+
+def most_fired(g: Graph, turns: int) -> int:
+    """For how many fired detectors the matching decoder has an answer, if its loops may take so many turns: at most 64."""
+    return max((k for k in range(0, 65, 2) if matching_turns(g, k) <= turns), default=0)
 
 
 class WrittenDecoder(Specified):
