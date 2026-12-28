@@ -20,6 +20,16 @@
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
 - Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
 - Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
+- **A proved error rate is about the results of your circuit.** Each theorem of `error_rate` now begins with the state vector and has the matrix of each gate and the sign of each measurement. It ends with a probability by Born's
+  rule. For the surface code with d = 3 and `SD6(1/1000)`, where `m[i]` is the last result of data qubit `i`, and `c` the answer of `matching`:
+
+  ```text
+  ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 13051/10000000
+  ```
+
+  In 1.5.0 it was assumed that errors move through the gates as Pauli frames. Now this is proved. Still assumed is that the noise model describes your device: `rate.assumed` and `rate.tested` say what is not proved.
+  [Proved error rates](docs/certify.md)
+- For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
 
 ## 1.5.0
 
