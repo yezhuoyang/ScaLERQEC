@@ -7,7 +7,8 @@ people who do not have Lean.
     python verified/rates/records.py --tables README.md   the same in another page
 
 A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
-all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so.
+all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
+has only both ends and the sampled rate.
 
 It needs `scalerqec lean --build rates`, and up to 5 GB of memory. If it is stopped, it goes on where it was; the proofs are
 kept in the folder SCALERQEC_RATES. A test tells when this has to run again.
@@ -227,6 +228,14 @@ def table(kind: str) -> str:
     return "\n".join([head, line, *(rows[x] for x in sorted(rows))])
 
 
+def short(text: str) -> str:
+    """Only the distance, both ends with the sampled rate between them, and how far they are apart."""
+    rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
+    lines = [["d", "L", "*sampled*", "U", "U / L"], ["---"] * 5]
+    lines += [[row[k].strip() for k in (0, 1, 3, 4, 5)] for row in rows if row[1].strip()]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
 def full_table(names: list[str]) -> str:
     """A table in which each row says all of its case, for the cases with both ends whose names begin so."""
     heads = ("block, logical qubit", "operator", "input", "rounds", "noise", "E, the event for c")
@@ -266,6 +275,8 @@ def tables(pages: list[Path]) -> None:
         for kind in re.findall(r"<!-- rates: (.+?) -->", text):
             start, (first, *names) = f"<!-- rates: {kind} -->", kind.split()
             found = full_table(names) if first == "all" else table(first)
+            if first != "all" and names == ["short"]:
+                found = short(found)
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
             text = pattern.sub(lambda _: f"{start}\n{found}\n<!-- end -->", text)
         page.write_text(text, encoding="utf-8", newline="\n")
