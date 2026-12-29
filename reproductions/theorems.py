@@ -37,6 +37,7 @@ from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import at  # noqa: E402
 from scalerqec.claims.schemes.curved import At  # noqa: E402
 from scalerqec.claims.schemes.form import AtP, Form  # noqa: E402
+from scalerqec.claims.schemes.least import LeastAt  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, Near  # noqa: E402
 from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
 from scalerqec.claims.schemes.whole import Stated  # noqa: E402
@@ -55,7 +56,7 @@ def _names() -> Mapping[str, list[str]]:
     """The files of each paper that have an `ABOUT`: {"2502.07150": ["p2502_07150"]}"""
     found: dict[str, list[str]] = {}
     for file in sorted(HERE.glob("p[0-9]*.py")):
-        if "\nABOUT = About(" in file.read_text(encoding="utf-8"):
+        if "\nABOUT = " in file.read_text(encoding="utf-8"):
             found.setdefault(file.stem[1:11].rstrip("_").replace("_", "."), []).append(file.stem)
     return found
 
@@ -127,7 +128,7 @@ def _said(about: About, item: str, known: Known) -> Said | None:
             return Said(of, *form.often, f"how often a shot counts {form.how}")
         if isinstance(form, Near) and p != form.p:
             return None
-        shot = (form.low, form.high) if isinstance(form, (Near, At)) else None
+        shot = (form.low, form.high) if isinstance(form, (Near, At, LeastAt)) else None
         return Said(of, *form.printed, form.how, shot, form.often)
     low, high = of.ends
     what = "polynomial" if low == high else "polynomials"
@@ -175,7 +176,7 @@ def check(of: Whole) -> str:
         return answer.text if answer else "there is no Lean here"
     found = {
         "says": of.says,
-        "text": fingerprint(text),
+        "text": fingerprint(of.record_text),
         "imports": imports(text),
         "rules": answer.rules,
         "lean": answer.lean,
@@ -185,11 +186,28 @@ def check(of: Whole) -> str:
     }
     if large:
         found["parts"] = len(divided(text, name, fine=True))
+    _keep(of, found)
+    return ""
+
+
+def copied(of: Whole) -> bool:
+    """Whether another paper has the same theorem, with a record for the rules of today. Then this is a record of this one, too."""
+    text = fingerprint(of.record_text)
+    for name, found in read().items():
+        if name != of.name and (found["text"], found["rules"]) == (
+            text,
+            _rules(tuple(found["imports"])),
+        ):
+            _keep(of, {**found, "says": of.says})
+            return True
+    return False
+
+
+def _keep(of: Whole, found: dict[str, Any]) -> None:
     every = dict(sorted({**read(), of.name: found}.items()))
     RECORDS.write_text(
         json.dumps(every, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    return ""
 
 
 def names(paper: str) -> str:
@@ -272,7 +290,8 @@ def main() -> None:
     for of in every():
         if given.only not in of.name:
             continue
-        why = check(of) if given.again or (given.check and not record(of)) else ""
+        ask_now = given.again or (given.check and not record(of) and not copied(of))
+        why = check(of) if ask_now else ""
         if why and given.again:
             print(f"{of.name}: NOT PROVED this time: {why}", flush=True)
             continue

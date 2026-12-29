@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
@@ -456,37 +456,13 @@ c ← D(d), for Blossom and every other decoder D with
   c = L(C){self._only}, where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
   an edge with the probability P under {noise} weighs ln((1 − P)/P){end}"""
 
-    @cached_property
+    @property
     def _block(self) -> list[tuple[int, str]]:
-        """The qubits of the code in the order of the code, each with its name ``q[i]``."""
-        case = self.trial.program.cases[0]
-        names = {q: case.qubits[q] for q in sorted(case.data)}
-        every = [f"q[{i}]" for i in range(len(names))]
-        # a qubit that goes in has another name in the preparation, and in the block it is the one that is left
-        left = [x for x in every if x not in names.values()]
-        for q, name in names.items():
-            if name not in every:
-                names[q] = left.pop()
-        return sorted(names.items(), key=lambda x: every.index(x[1]))
+        return block_names(self.trial)
 
     @property
     def _noise(self) -> list[str]:
-        """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``: ``{q[i] | i ∈ {0..12}}``, or qubit by qubit."""
-        given = self.noise.definition.parameters
-        names = [n for typed in given for n in typed.names]
-        rows, block = [], dict(self._block)
-        for typed in given:
-            if str(typed.type).startswith("Set"):
-                for name in typed.names:
-                    some = [block[q] for q in sorted(self.noise.numbers[name])]
-                    first = some[0].partition("[")[2].rstrip("]") if some else ""
-                    last = f"{{{first}..{int(first or 0) + len(some) - 1}}}"
-                    if len(some) > 1 and some == [f"q[{int(first) + j}]" for j in range(len(some))]:
-                        rows.append(f"  {name} ≔ {{q[i] | i ∈ {last}}}")
-                        continue
-                    rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
-                    rows[-1] += "}"
-        return [f"{self.noise.name.partition('(')[0]}({', '.join(names)})", *rows]
+        return noise_text(self.noise, dict(self._block))
 
     @property
     def _only(self) -> str:
@@ -1152,6 +1128,38 @@ def _set(some: list[int]) -> str:
     if len(some) > 1 and len(_runs(some)) == 1:
         return f"{{{some[0]}..{some[-1]}}}"
     return f"{{{', '.join(map(str, some))}}}"
+
+
+def block_names(trial: Trial) -> list[tuple[int, str]]:
+    """The qubits of the code in the order of the code, each with its name ``q[i]``."""
+    case = trial.program.cases[0]
+    names = {q: case.qubits[q] for q in sorted(case.data)}
+    every = [f"q[{i}]" for i in range(len(names))]
+    # a qubit that goes in has another name in the preparation, and in the block it is the one that is left
+    left = [x for x in every if x not in names.values()]
+    for q, name in names.items():
+        if name not in every:
+            names[q] = left.pop()
+    return sorted(names.items(), key=lambda x: every.index(x[1]))
+
+
+def noise_text(noise: Noise, block: Mapping[int, str]) -> list[str]:
+    """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``: ``{q[i] | i ∈ {0..12}}``, or qubit by qubit. `block` has the names."""
+    given = noise.definition.parameters
+    names = [n for typed in given for n in typed.names]
+    rows = []
+    for typed in given:
+        if str(typed.type).startswith("Set"):
+            for name in typed.names:
+                some = [block[q] for q in sorted(noise.numbers[name])]
+                first = some[0].partition("[")[2].rstrip("]") if some else ""
+                last = f"{{{first}..{int(first or 0) + len(some) - 1}}}"
+                if len(some) > 1 and some == [f"q[{int(first) + j}]" for j in range(len(some))]:
+                    rows.append(f"  {name} ≔ {{q[i] | i ∈ {last}}}")
+                    continue
+                rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
+                rows[-1] += "}"
+    return [f"{noise.name.partition('(')[0]}({', '.join(names)})", *rows]
 
 
 def _commas(first: str, some: list[str]) -> str:

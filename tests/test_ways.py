@@ -1,29 +1,18 @@
 """A lower end for every decoder with noise at every operation: the search for families of three errors, and what the bound says."""
 
-import sys
 from collections import defaultdict
 from fractions import Fraction
+from importlib.util import find_spec
 from itertools import product
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from scalerqec.claims.ends import Places, at, merged
+from scalerqec.claims.schemes import ways
 from scalerqec.language.expressions import Name
 
-FOLDER = Path(__file__).parents[1] / "verified/prob"
-DETECTORS, OBSERVABLES = 5, 1
-
-
-@pytest.fixture(scope="module")
-def ways():
-    path = list(sys.path)
-    sys.path.insert(0, str(FOLDER))
-    import ways
-
-    yield ways
-    sys.path[:] = path
+searched = pytest.mark.skipif(not find_spec("numba"), reason="the search needs numba")
 
 
 def best(places: Places, p: Fraction) -> Fraction:
@@ -43,47 +32,79 @@ def best(places: Places, p: Fraction) -> Fraction:
 
 
 def repetition(gates: bool = True) -> Places:
-    """Six qubits in a row: any three errors have the same syndrome as the other three. With `gates`, two places have three errors."""
-    top = 1 << DETECTORS  # the observable is the first qubit
-    one = [1 | top, *(3 << i for i in range(4)), 16]
-    two = [(one[i], one[i + 1], one[i] ^ one[i + 1]) for i in (0, 3)] * gates
-    shares = (15, 10, 8, 15, 10, 8, 4, 4)
+    """Qubits in a row, and the observable is the first one. Of six, any three errors have the same syndrome as the other three. `gates` adds two places with three
+    errors on two neighbours, and two more qubits. So six errors are still the fewest that nobody sees.
+    """
+    n = 6 + 2 * gates
+    top = 1 << n - 1
+    one = [1 | top, *(3 << i for i in range(n - 2)), 1 << n - 2]
+    two = [(one[i], one[i + 1], one[i] ^ one[i + 1]) for i in (0, 4)] * gates
+    shares = (*(15, 10, 8, 15, 10, 8, 4, 4)[:n], 4, 4)
     flips = (*((x,) for x in one), *two)
-    return Places(flips, 15, DETECTORS, OBSERVABLES, shares[: len(flips)])
+    return Places(flips, 15, n - 1, 1, shares[: len(flips)])
 
 
-def test_all_families_are_found(ways):
+@searched
+def test_all_families_are_found():
     places = repetition()
-    of = ways.search(places, say=lambda _: None)
-    low = (1 << DETECTORS) - 1
+    of = ways.search(places)
+    low = (1 << places.detectors) - 1
     n, every = len(of.values), defaultdict(lambda: defaultdict(set))
     for a, b, c in product(range(n), repeat=3):
         if a < b < c:
             x = of.flips((a, b, c))
-            every[x & low][x >> DETECTORS].add((a, b, c))
+            every[x & low][x >> places.detectors].add((a, b, c))
     wanted = [[every[s][o] for o in sorted(every[s])] for s in sorted(every) if len(every[s]) > 1]
     assert [[set(part) for part in group] for group in of.groups] == wanted
     assert wanted
 
 
+@searched
 @pytest.mark.parametrize("gates", [False, True])
 @pytest.mark.parametrize("p", [Fraction(1, 10_000), Fraction(1, 1000), Fraction(1, 100)])
-def test_the_best_decoder_is_not_below_the_end(ways, p, gates):
+def test_the_best_decoder_is_not_below_the_end(p, gates):
     places = repetition(gates)
-    of = ways.search(places, say=lambda _: None)
+    of = ways.search(places)
     end = at(of.twice_least, p / places.parts) / 2
     assert end <= best(places, p)
 
 
-def test_the_first_term_is_that_of_the_best_decoder(ways):
+@searched
+def test_the_first_term_is_that_of_the_best_decoder():
     """If no two errors are a way to lose, both ends begin with the same term."""
     places, p = repetition(gates=False), Fraction(1, 100_000)
-    of = ways.search(places, say=lambda _: None)
+    of = ways.search(places)
     first = of.totals[0] * (p / places.parts) ** 3
     assert first * Fraction(999, 1000) < best(places, p) < first
 
 
-def test_packed_numbers_have_all_digits(ways):
+@searched
+def test_a_smaller_set_is_refused():
+    """Two gates on six qubits in a row: then four errors are enough."""
+    one = [33, 3, 6, 12, 24, 16]
+    two = [(one[i], one[i + 1], one[i] ^ one[i + 1]) for i in (0, 3)]
+    with pytest.raises(ValueError, match="4 errors flip an observable and no detector"):
+        ways.search(Places((*((x,) for x in one), *two), 15, 5, 1, (15,) * 6 + (4, 4)))
+
+
+def test_the_end_is_not_above_the_sums():
+    """The short numbers of a theorem are below the polynomial of the families, for every p of the theorem."""
+
+    class Found:
+        twice_least = tuple(
+            map(Fraction, (0, 0, 0, 2 * 15**3 * 1000, -(10**10), -(10**13), -(10**16)))
+        )
+
+    top = Fraction(1, 100)
+    of = ways.end(Found, 15, top)
+    assert of.terms[0] == 999  # 1000 leaves no room
+    for k in range(101):
+        p = top * k / 100
+        assert of.at(p) <= at(Found.twice_least, p / 15) / 2
+        assert of.at(p) == at(of.shares(15), p / 15)
+
+
+def test_packed_numbers_have_all_digits():
     digits = [int(x) for x in np.random.default_rng(1).integers(1 << 38, size=100)]
     number = int(ways.packed(38, digits), 16)
     assert [number >> 38 * i & (1 << 38) - 1 for i in range(100)] == digits
