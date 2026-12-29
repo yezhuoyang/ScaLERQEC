@@ -2,6 +2,7 @@ import LogicalQ.RepeatCalls
 import LogicalQ.RoundMeans
 import LogicalQ.CurveShare
 import LogicalQ.EachRound
+import LogicalQ.BackwardsFast
 /-!
 # From a loop beside its noise to the mean over its rounds
 
@@ -162,7 +163,7 @@ noncomputable def flows (e : RepeatCalls m) (turn : Straight) (start : SignSums)
   let all := (turn.times (M - 1)).tick
   let A := Until.asked (start.at 0 []).length reads M
   ((allOps turn.does).all fun op => decide (op.isFault = false ∧ op.physical m)) && decide ((after (allOps turn.does) {}).recs = reads.1) && (reads.2.all fun x => x.all (Nat.blt · reads.1)) && decide (turn.adds = 1) &&
-    e.call.noise.fits e.call.data (List.range m) all.circuit && (A.settledAll start all.does [] || A.known start all.does []) &&
+    e.call.noise.fits e.call.data (List.range m) all.circuit && (A.walk start all.does [] || A.settledAll start all.does []) &&
     ((A.quick m (start.at 0 []) all.given all.circuit []).bind fun T => sharesOf T (A.bits.length + A.parts.length) [(x, 1, 1, 1)] L c α β).elim false fun W => decide (W = RoundMeans.rounds reads.2.length R M)
 
 /-- **How likely something about `δ` is**, after `M` calls without a decision -/
@@ -191,8 +192,8 @@ theorem chance_rounds (h : e.flows turn start reads R x L c α β M = true) (fit
   obtain ⟨c', hc', -, told⟩ := Model.ends_told (Model.fits_right noise) table (fun c' hc => by
       obtain rfl := Option.some.inj ((turn.times (M - 1)).tick.is.symm.trans hc)
       rcases Bool.or_eq_true_iff.1 quiet with h | h
-      · exact Asked.quiet (Asked.settledAll_right h _ _) _
-      · exact Asked.known_right table hc h) small φ fits fine (s := .eq) (q := likely (fun v => (Until.asked z₀ reads M).reads φ v) (V.number x / L) (RoundMeans.rounds reads.2.length R M) 0) (by
+      · exact Asked.known_right table hc (Asked.known_of h)
+      · exact Asked.quiet (Asked.settledAll_right h _ _) _) small φ fits fine (s := .eq) (q := likely (fun v => (Until.asked z₀ reads M).reads φ v) (V.number x / L) (RoundMeans.rounds reads.2.length R M) 0) (by
     rw [likely_eq low]
     refine ((prob_flips (N := (Until.asked z₀ reads M).bits.length + (Until.asked z₀ reads M).parts.length) (fun l hl a ha => ?_) ((Until.asked z₀ reads M).reads φ)).trans ?_).symm
     · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hl

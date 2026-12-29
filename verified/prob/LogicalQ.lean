@@ -71,6 +71,7 @@ import LogicalQ.library.SurfaceWords
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
+import LogicalQ.RepeatLines
 /-!
 # LogicalQ: circuits with a specification
 
@@ -225,5 +226,8 @@ import LogicalQ.CurveRoundsExample
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
 | `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
+| `RoundMeans`, `RepeatRounds`, `RepeatRules` | the mean number of rounds if a rule about equal results ends them: for each word of comparisons the counter is between two sums, and runs of equal results with a comparison between them are independent, so the number of rounds makes no table larger |
+| `RepeatOne` | an upper end for a run at `p = 1`, from the same places with less noise |
+| `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `Audit` | the axioms of the theorems |
 -/

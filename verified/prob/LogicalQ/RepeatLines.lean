@@ -1,4 +1,4 @@
-import LogicalQ.RepeatRules
+import LogicalQ.RepeatOne
 /-!
 # The lines of a derivation about a repeated round
 
@@ -10,7 +10,7 @@ import LogicalQ.RepeatRules
     𝔼[ rounds ] ≤ 5 − a₁ + 2·b₁² − 3·a₂
 
 The first line is a check of the kernel, for all errors of some calls without a decision.  The second one is about the rule of the loop.  Then each `Eₖ` has two ends for every p, and the last line puts them in.
-`RepeatCalls.holds` makes the assertion of the last line, and `Runs.at_point` gives the numbers for one value of p.
+`RepeatCalls.Once.holds` makes the assertion of the last line, `Runs.at_point` gives the numbers for one value of p, and `RepeatCalls.Once.says` the theorem about them.
 -/
 namespace LogicalQ
 open Noise Noise.Spectrum Noise.Curves Noise.RoundMeans
@@ -36,6 +36,8 @@ inductive RepeatFact
   | words (s : Sign) (q : Runs)
   /-- A line about one of the `Eₖ`, which has a table of its own -/
   | run (k : Bool × ℕ) (c : Curved) (f : CurveFact)
+  /-- `E₁ ≤ 0.0000043  for p = 1` -/
+  | one (k : Bool × ℕ) (x : String) (q : ℕ × ℕ)
   /-- the mean -/
   | mean (ends : List (Sign × Rate))
 
@@ -51,6 +53,7 @@ def fact (o : RoundFound) (V : Values) : RepeatFact → Prop
   | .flow => e.flows o.turn o.start o.reads o.shares o.x o.L o.L 1 o.P (e.most - 1) = true
   | .words s q => ∀ ψ, (o.start.at 0 []).Of m ψ → s.Holds (e.mean o V ψ) (q.value (RoundMeans.P o.D o.shares (V.number o.x / o.L)))
   | .run k c f => (c.shares = runTable o.D o.shares k ∧ c.x = o.x ∧ c.L = o.L) ∧ f.Holds e.call.one (runFound (o.D * k.2)) c V
+  | .one k x q => x = o.x ∧ RoundMeans.P o.D o.shares (1 / o.L) k ≤ (q.1 / 10 ^ q.2 : ℚ)
   | .mean ends => ∀ ψ, (o.start.at 0 []).Of m ψ → ∀ b ∈ ends, b.1.Holds (e.mean o V ψ) ((e.whole b.2).at V)
 
 /-- The text of a line -/
@@ -58,6 +61,7 @@ def line : RepeatFact → String
   | .flow => s!"\{ {comma (e.call.one.inputs.map Experiment.kind)}, any state of the code } {e.call.block}, {e.call.results}[r] ← {e.call.round}({e.call.block}) for r = 0, 1, … with errors T \{ {e.call.results}[r] ⊕ {e.call.results}[r − 1] = ∂T[r] }"
   | .words s q => s!"{e.call.asks} {Fact.sign s} {q.text}"
   | .run k c f => ((f.text e.call.one c).replace "ℙ[ ∂T = 0 ]" (runName k)).replace "P₀" (Rate.none c.x c.kinds).text
+  | .one k x q => s!"{runName k} ≤ {(Rate.num q.1 q.2).text}  for {x} = 1"
   | .mean ends => Experiment.endsOf e.call.asks ends
 /-- What the names stand for: `E₁ ≔ ℙ[ s[0] = s[1] ]` -/
 def about (l : List (Bool × ℕ)) : List String :=
@@ -102,25 +106,35 @@ theorem between_run {low high : List (ℕ × ℕ)} (fine : (Nat.blt 0 c.L && kin
   rw [← x, ← l]
   exact run_between run fine.1.1 fine.1.2 fine.2 inside ⟨h, ends.2.2⟩
 
+theorem run_nonneg (fair : o.shares.fair o.D o.L 1 o.P = true) (inside : 0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P) : 0 ≤ RoundMeans.P o.D o.shares (V.number o.x / o.L) k := by
+  simp only [Noise.Shares.fair, Bool.and_eq_true, Nat.blt_eq, List.all_eq_true, Nat.ble_eq] at fair
+  obtain ⟨⟨L₀, β₀⟩, fair⟩ := fair
+  have L' : (0 : ℝ) < o.L := Nat.cast_pos.2 L₀
+  have β' : (0 : ℝ) < o.P := Nat.cast_pos.2 β₀
+  have x0 := inside.1
+  rw [RoundMeans.P, RoundMeans.V]
+  refine (G_const (0 : ℝ) _ _).symm.le.trans (G_mono (by positivity) (fun r hr => ?_) fun z _ => by split_ifs <;> simp)
+  have h : (Curves.rate r : ℝ) * 1 ≤ o.L * o.P := by exact_mod_cast (fair r hr).2
+  calc (Curves.rate r : ℝ) * (V.number o.x / o.L) ≤ Curves.rate r * (1 / o.P / o.L) := by gcongr; exact inside.2
+    _ = Curves.rate r * 1 / (o.L * o.P) := by field_simp
+    _ ≤ 1 := (div_le_one (by positivity)).2 h
+
 /-- **One end is enough at `p = 1/P`**: each `Eₖ` is at least 0. -/
 theorem top_run {q : ℕ × ℕ} (fair : o.shares.fair o.D o.L 1 o.P = true) (value : V.number o.x = 1 / c.P) (inside : V.number o.x ≤ 1 / o.P) (top : e.fact o V (.run k c (.top (.num q.1 q.2)))) :
     0 ≤ ((0 : ℚ) : ℝ) ∧ ((0 : ℚ) : ℝ) ≤ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ∧ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ≤ ((q.1 / 10 ^ q.2 : ℚ) : ℝ) := by
   obtain ⟨⟨run, -, l⟩, h⟩ := top
-  refine ⟨by simp, ?_, ?_⟩
-  · simp only [Noise.Shares.fair, Bool.and_eq_true, Nat.blt_eq, List.all_eq_true, Nat.ble_eq] at fair
-    obtain ⟨⟨L₀, β₀⟩, fair⟩ := fair
-    have L' : (0 : ℝ) < o.L := Nat.cast_pos.2 L₀
-    have β' : (0 : ℝ) < o.P := Nat.cast_pos.2 β₀
-    have x0 : 0 ≤ V.number o.x := by rw [value]; positivity
-    rw [Rat.cast_zero, RoundMeans.P, RoundMeans.V]
-    refine (G_const (0 : ℝ) _ _).symm.le.trans (G_mono (by positivity) (fun r hr => ?_) fun z _ => by split_ifs <;> simp)
-    have h : (Curves.rate r : ℝ) * 1 ≤ o.L * o.P := by exact_mod_cast (fair r hr).2
-    calc (Curves.rate r : ℝ) * (V.number o.x / o.L) ≤ Curves.rate r * (1 / o.P / o.L) := by gcongr
-      _ = Curves.rate r * 1 / (o.L * o.P) := by field_simp
-      _ ≤ 1 := (div_le_one (by positivity)).2 h
-  · have h : c.zeros (runFound (o.D * k.2)).asked.bits.length (1 / c.P) ≤ (q.1 : ℝ) / 10 ^ q.2 := h
-    rw [show (runFound (o.D * k.2)).asked.bits.length = o.D * k.2 from List.length_replicate, ← run_zeros run, l] at h
-    rw [value]; push_cast; exact h
+  refine ⟨by simp, Rat.cast_zero.le.trans (run_nonneg fair ⟨by rw [value]; positivity, inside⟩), ?_⟩
+  have h : c.zeros (runFound (o.D * k.2)).asked.bits.length (1 / c.P) ≤ (q.1 : ℝ) / 10 ^ q.2 := h
+  rw [show (runFound (o.D * k.2)).asked.bits.length = o.D * k.2 from List.length_replicate, ← run_zeros run, l] at h
+  rw [value]; push_cast; exact h
+
+/-- **H-one** for `Eₖ`, by the kernel: at `p = 1` it is at most what it is with less noise. -/
+theorem H_one_run {L' : ℕ} {W' : Shares} {kinds : List OnePlace} (fits : kinds.all (·.fits o.L L') = true) (less : lessNoise kinds (runTable o.D o.shares k) = some W') (places : matched W' steps ms = true)
+    (numbers : (Nat.blt (Nat.add s t) w && Nat.ble s t && Nat.blt 0 t && Nat.blt 0 L' && fitsAll (o.D * k.2) L' t steps 0) = true) (value : Leads w t steps 0 (2 ^ s) 0 y) {q : ℕ × ℕ}
+    (le : Nat.ble (Nat.mul (Nat.add y (Nat.mul 2 steps.length)) (Nat.pow 10 q.2)) (Nat.mul q.1 (Nat.pow 2 s)) = true) : e.fact o V (.one k o.x q) := ⟨rfl, H_run_one fits less places numbers value le⟩
+theorem one_run {x : String} {q : ℕ × ℕ} (fair : o.shares.fair o.D o.L 1 o.P = true) (value : V.number o.x = 1) (inside : V.number o.x ≤ 1 / o.P) (one : e.fact o V (.one k x q)) :
+    0 ≤ ((0 : ℚ) : ℝ) ∧ ((0 : ℚ) : ℝ) ≤ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ∧ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ≤ ((q.1 / 10 ^ q.2 : ℚ) : ℝ) :=
+  ⟨by simp, Rat.cast_zero.le.trans (run_nonneg fair ⟨by rw [value]; norm_num, inside⟩), by rw [value]; exact one.2⟩
 
 /-- **From the ends of all `Eₖ` to those of the mean**: a positive multiple takes the end on its side, and a negative one the other end. -/
 theorem H_least {q : Runs} (words : e.fact o V (.words .ge q)) {lo hi : Bool × ℕ → ℝ} {ks : List (Bool × ℕ)}
@@ -132,10 +146,23 @@ theorem H_most {q : Runs} (words : e.fact o V (.words .le q)) {lo hi : Bool × �
     (all : (q.all fun a => a.2.all fun k => ks.contains k) = true) {ψ : ScalerCore.Clifford.State} (hψ : (o.start.at 0 []).Of m ψ) : e.mean o V ψ ≤ q.least hi lo :=
   (words ψ hψ).trans (Runs.least_le fun a ha k hk => known k (by simpa using List.all_eq_true.1 (List.all_eq_true.1 all a ha) k hk)).2
 
+/-- **What the kernel has to check only once** for a program: the turn is a call that does what it promises, with this beginning and these results.  The values of p and the ends of a theorem do not matter for it. -/
+structure Once (e : RepeatCalls m) (o : RoundFound) : Prop where
+  right : e.call.right = true
+  meets : e.call.body.Meets e.call.spec
+  turns : e.call.turns = [o.turn]
+  begins : e.call.one.start [] = some (o.start.at 0 [])
+  gives : e.call.reads = some o.reads
 /-- **From the last line to the assertion** -/
-theorem holds (o : RoundFound) (right : e.call.right = true) (meets : e.call.body.Meets e.call.spec) (allows : ∀ V, e.call.InRange V → e.call.noise.InRange V) (some' : e.call.ends ≠ [])
-    (turns : e.call.turns = [o.turn]) (begins : e.call.one.start [] = some (o.start.at 0 [])) (gives : e.call.reads = some o.reads) (last : ∀ V, e.call.InRange V → e.fact o V (.mean e.call.ends)) : e.Holds :=
-  ⟨right, meets, allows, some', o.turn, _, o.reads, turns, begins, gives, last⟩
+theorem Once.holds (h : e.Once o) (allows : ∀ V, e.call.InRange V → e.call.noise.InRange V) (some' : e.call.ends ≠ []) (last : ∀ V, e.call.InRange V → e.fact o V (.mean e.call.ends)) : e.Holds :=
+  ⟨h.right, h.meets, allows, some', o.turn, _, o.reads, h.turns, h.begins, h.gives, last⟩
+
+/-- The same program beside the same noise, with a name, values of p and ends of its own -/
+def saying (e : RepeatCalls m) (name : String) (range : List (List Rate)) (ends : List (Sign × Rate)) : RepeatCalls m := ⟨{ e.call with name, range, ends }, [], e.rule, e.most⟩
+/-- **From one program to another theorem about it** -/
+theorem Once.says (h : e.Once o) {name : String} {range : List (List Rate)} {ends : List (Sign × Rate)} (allows : ∀ V, (e.saying name range ends).call.InRange V → e.call.noise.InRange V) (some' : ends ≠ [])
+    (last : ∀ V, (e.saying name range ends).call.InRange V → ∀ ψ, (o.start.at 0 []).Of m ψ → ∀ b ∈ ends, b.1.Holds (e.mean o V ψ) (b.2.at V)) : (e.saying name range ends).Holds :=
+  ⟨h.right, h.meets, allows, some', o.turn, _, o.reads, h.turns, h.begins, h.gives, last⟩
 end RepeatCalls
 
 /-! ## The ends, as they are written -/
@@ -247,6 +274,11 @@ theorem Experiment.value_is {n : ℕ} {e : Experiment n} {x : String} {a b : ℕ
   simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Rate.at_div, Rate.at_num, Rate.at_name] at this
   rw [Rat.cast_div, Rat.cast_natCast, Rat.cast_natCast]
   exact le_antisymm this.2.1 this.1.1
+
+theorem Experiment.value_one {n : ℕ} {e : Experiment n} {x : String} (range : e.range = [[.num 1 0, .name x, .num 1 0]]) {V : Values} (h : e.InRange V) : V.number x = 1 := by
+  have := h _ (range ▸ List.mem_singleton.2 rfl)
+  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Rate.at_num, Rate.at_name] at this
+  exact le_antisymm (by simpa using this.2.1) (by simpa using this.1.1)
 
 /-- **The numbers at one value of p**: the best of these ends -/
 def RepeatCalls.point (table : Bool × ℕ → RunEnds) (L P a b : ℕ) (lows highs : List Runs) (few many : ℕ × ℕ) : Bool :=

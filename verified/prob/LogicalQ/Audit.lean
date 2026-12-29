@@ -80,6 +80,7 @@ import LogicalQ.EveryRate
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
+import LogicalQ.RepeatLines
 /-!
 # The axioms behind LogicalQ
 
@@ -178,4 +179,7 @@ namespace LogicalQ
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
+#audit Noise.RoundMeans.over_rounds Noise.RoundMeans.allZero_runs Noise.RoundMeans.P_table RepeatCalls.chance_rounds RepeatCalls.rounds_mean Runs.value_same RepeatCalls.mean_words
+#audit RepeatCalls.H_words RepeatCalls.H_digits_run RepeatCalls.H_top_run RepeatCalls.H_curve_run RepeatCalls.H_one_run RepeatCalls.H_least RepeatCalls.H_most RepeatCalls.Once.holds RepeatCalls.Once.says
+#audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
 end LogicalQ
