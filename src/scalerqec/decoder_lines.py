@@ -133,7 +133,11 @@ def _rule(s: t.Step) -> str:
 
 
 def lines(
-    program: t.Program, file: str, signs: dict[str, str], notes: tuple[str, ...]
+    program: t.Program,
+    file: str,
+    signs: dict[str, str],
+    notes: tuple[str, ...],
+    numbers: dict[str, str],
 ) -> Derivation:
     """The derivation in a file of ``written/lean/DecoderProof``.
 
@@ -142,13 +146,17 @@ def lines(
         file: The name of the files, without ``Says.lean`` and ``Derived.lean``.
         signs: What the signs in the formulas mean.
         notes: What is said below it.
+        numbers: The numbers in this program for names in the formulas.
     """
     folder = FOLDER / "lean" / "DecoderProof"
     says, derived = (
         (folder / f"{file}{which}.lean").read_text(encoding="utf-8")
         for which in ("Says", "Derived")
     )
-    named = {m[4]: (m[2] or "", m[3]) for m in _NAMED.finditer(says)}
+    words = re.compile("|".join(rf"\b{re.escape(n)}\b" for n in numbers))
+    named = {
+        m[4]: (m[2] or "", words.sub(lambda n: numbers[n[0]], m[3])) for m in _NAMED.finditer(says)
+    }
     said = {}
     for m in _LINE.finditer(derived):
         holds = re.sub(r"\s+", " ", m[2]).partition(" : Holds B ")[2]

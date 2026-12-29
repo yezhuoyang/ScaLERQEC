@@ -10,7 +10,7 @@ from collections.abc import Iterator, Mapping
 from fractions import Fraction
 from typing import Any
 
-from .python import Function, decimal, is_helper, loaded
+from .python import Function, Keywords, decimal, is_helper, loaded
 from .words import spelled
 
 
@@ -324,7 +324,7 @@ def compare(of: Function, written: str, normal: type[Normal] = Normal) -> None:
     Raises:
         LanguageError: if they are not. The message has the first part that differs, as it stands in both.
     """
-    *helpers, back = ast.parse(written).body
+    *helpers, back = Keywords().visit(ast.parse(written)).body
     assert isinstance(back, ast.FunctionDef)
     known = {h.name: h for h in helpers if isinstance(h, ast.FunctionDef)}
     own = normal(of).function(of.parsed())

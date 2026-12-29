@@ -91,6 +91,7 @@ import DecoderProof.RowsStages
 import DecoderProof.Ways
 import DecoderProof.Pairing
 import DecoderProof.Loosely
+import DecoderProof.Names
 import DecoderProof.BlossomText
 import DecoderProof.BlossomLoops
 import DecoderProof.BlossomSearch

@@ -794,6 +794,8 @@ def _solve(f: Fewest, plain: Plain) -> None:
     q, wq, wl = _rounded(f)
     nodes = f.strip.n + 2
     loads = np.bincount(f.links.begin, q, nodes) + np.bincount(f.walks.begin, wq + wl, nodes)
+    # no chain leaves the far side, but Lean adds up its links as well
+    loads[far] = q[f.links.end == far].sum()
     f.load = math.ceil(np.max(loads))
     q, wq, wl = (x * 2.0**-f.price_bits for x in (q, wq, wl))
     at = f.at

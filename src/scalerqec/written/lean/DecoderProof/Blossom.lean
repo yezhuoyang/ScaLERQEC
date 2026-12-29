@@ -9,12 +9,27 @@ import DecoderProof.AllSets
 the memory, for every graph whose edges have at most two detectors:
 
 * `lightest`: every answer belongs to a set of edges with this syndrome, and no other set with this syndrome is lighter;
-* `answered`: there is an answer if at most 64 detectors fired, and the edges that happened weigh less than 2²³;
+* `answered`: there is an answer if at most `cap` detectors fired, and the edges that happened weigh less than `long`;
 * `corrects`: below half of the distance the answer is right.
+
+All of it holds for every `Limits`.  Those of `blossom()` are `usual`: 64 detectors and 2²³.
 -/
-namespace DecoderProof.IR.Named.Blossom
+namespace DecoderProof.IR.Named
+
+/-- The limits of `blossom()`. -/
+instance (priority := low) usual : Limits where
+  cap := 64
+  long := 8388608
+  some_cap := by decide
+  even_cap := by decide
+  cells := by decide
+  heights := by decide
+
+namespace Blossom
+variable [Limits]
 variable {B : Board} {M : Plan} {turns : Nat} {p : Stmt}
 
+omit [Limits] in
 /-- The condition on the edges, as the kernel can decide it for one graph. -/
 theorem pairs (all : (B.graph.all fun g => decide (g.D.length ≤ 2)) = true) : B.Pairs := fun e => by
   show ((B.graph[e]?.map Edge.D).getD []).length ≤ 2
@@ -30,6 +45,7 @@ structure Planned (M : Plan) (p : Stmt) : Prop where
   has_one : .of 1 ∈ M.keys
   has_far : .of 4 ∈ M.keys
 
+omit [Limits] in
 /-- An array that is in the memory is smaller than the memory. -/
 private theorem below [good : B.Good] (first : M.arrays[0]? = some (true, .detectors)) (sized : (tabled M B turns p).sized = true) {a : Nat} {e : Size}
     (eq : M.arrays[a]? = some (false, e)) (h : .of a ∈ M.keys) : e.val B < 1073741824 := by
@@ -39,7 +55,7 @@ private theorem below [good : B.Good] (first : M.arrays[0]? = some (true, .detec
   have small : (tables M B turns).length + (B.detectors + 31) / 32 ≤ 1073741824 := sized.1.1.2
   have fine : Fine M B := ⟨first, good.inside, by
     rw [← memory_length (turns := turns) (s := 0), length]
-    exact Nat.lt_of_le_of_lt small (by decide)⟩
+    exact Nat.lt_of_le_of_lt small (by free)⟩
   have ⟨before, after⟩ := (laid (turns := turns) (s := 0) fine).after a false e eq h
   have := List.length_pos_of_mem h
   have : words B false e = e.val B := rfl
@@ -49,8 +65,9 @@ private theorem below [good : B.Good] (first : M.arrays[0]? = some (true, .detec
 theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B turns p).sized = true) : Suits B := by
   have one : B.graph.length < 1073741824 := below P.compiles.first sized P.one P.has_one
   have far : B.detectors + 1 < 1073741824 := below P.compiles.first sized P.far P.has_far
-  refine ⟨?_, ?_, pairs⟩ <;> · rw [show size = 4294967296 from rfl]; omega
+  refine ⟨?_, ?_, pairs⟩ <;> · rw [show size = 4294967296 from rfl]; fit
 
+omit [Limits] in
 /-- What is given is true at the start. -/
 theorem start_given (s : Nat) : Given s (start s turns) := ⟨funext fun i => by simp [start], fun _ => ⟨rfl, rfl, rfl⟩⟩
 
@@ -60,9 +77,11 @@ theorem lightest [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (sound : (t
   every P.compiles good.inside sound sized (good := fun s o => ∃ x, B.graph.Best s x ∧ B.graph.observables x = o) fun s low =>
     derivation s (suits P pairs sized) low _ (start_given s)
 
-/-- What is asked of the edges `T` that happened, and of nothing else: at most 64 detectors fired, and together the edges weigh less than 2²³. -/
-def Few (B : Board) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ 64 ∧ B.graph.weight T < 8388608
+/-- What is asked of the edges `T` that happened, and of nothing else: at most `cap` detectors fired, and together the edges weigh less
+than `long`. -/
+def Few (B : Board) (T : Choice) : Prop := ones B (B.graph.syndrome T) ≤ cap ∧ B.graph.weight T < long
 
+omit [Limits] in
 theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.detectors := by
   refine Nat.lt_pow_two_of_testBit _ fun v hv => ?_
   have := syndrome_sum (v := v) B.graph T good.once
@@ -78,8 +97,8 @@ theorem syndrome_low [good : B.Good] (T : Choice) : B.graph.syndrome T < 2 ^ B.d
 
 /-- The program without its turns: no check fails, and the answer belongs to a lightest set. -/
 theorem sure [B.Good] (S : Suits B) {T : Choice} (few : Few B T) : does B true cmd (Lightest B (B.graph.syndrome T)) (start (B.graph.syndrome T)) :=
-  does_mono (p := cmd) (fun _ ⟨_, h⟩ => h.1) (wlp_does (counted _ S (syndrome_low T) (K := 64) (by decide) (by decide) (fun _ => few.1) (fun _ => ⟨T, rfl, few.2⟩) _
-    (start_given (turns := needs B 64) _) fun _ => Nat.le_refl _))
+  does_mono (p := cmd) (fun _ ⟨_, h⟩ => h.1) (wlp_does (counted _ S (syndrome_low T) (K := cap) (by free) (by free) (fun _ => few.1) (fun _ => ⟨T, rfl, few.2⟩) _
+    (start_given (turns := needs B cap) _) fun _ => Nat.le_refl _))
 
 /-- **`Blossom` has an answer** for all these edges, if the loops may take as many turns as their limits allow. -/
 theorem answered [good : B.Good] (P : Planned M p) (pairs : B.Pairs) {n : Size} (turning : cmd.turning = some n) (enough : n.val B ≤ turns)
@@ -98,4 +117,5 @@ theorem corrects [B.Good] (P : Planned M p) (pairs : B.Pairs) {n : Size} (turnin
     (tabled M B turns p).promising.Right B.graph fun T => B.graph.BelowDistance (2 * B.graph.weight T) ∧ Few B T :=
   ((answered P pairs turning enough sound sized).mono fun _ h => h.2).right (lightest P pairs sound sized) syndrome_low fun _ h => h.1
 
-end DecoderProof.IR.Named.Blossom
+end Blossom
+end DecoderProof.IR.Named

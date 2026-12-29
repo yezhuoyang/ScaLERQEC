@@ -18,7 +18,7 @@ import stim
 import scalerqec
 from scalerqec import certify, codes, decoders, decoding
 from scalerqec.certified import CertifiedMatching
-from scalerqec.certify import Contradiction, Unsupported
+from scalerqec.certify import Contradiction, Unsupported, _decoders
 from scalerqec.certify import _lean as lean
 from scalerqec.certify import _rates as rates
 from scalerqec.certify.__main__ import main
@@ -388,7 +388,7 @@ def test_which_program_is_blossom(one_event, monkeypatch):
     other = decoders.decoder(text.replace("return out", "return out ⊕ 1"))
     assert other.name == "Blossom" and not rates.error_rate(surface(), other).upper
     # a record for another program, or for another graph, says nothing about this one
-    monkeypatch.setattr(rates, "_words_of", lambda model: "another program")
+    monkeypatch.setattr(rates, "_words_of", lambda model, most, scale: "another program")
     r = rates.error_rate(surface(), "blossom")
     assert r.upper is None and r.lower and rates.error_rate(surface()).upper
 
@@ -399,7 +399,44 @@ def test_blossom_with_many_detectors(records, monkeypatch, tmp_path):
     monkeypatch.setattr(lean, "require", lambda: None)
     r = rates.error_rate(surface(5), "blossom", at_most="1/100", check=True, directory=tmp_path)
     assert (r.claim, r.upper) == ("open", None)
-    assert "here are 120: only `blossom on one basis` has an upper end" in r.why
+    assert "here are 120: `blossom on one basis` has an upper end, and blossom(most=120)" in r.why
+
+
+def test_blossom_with_another_limit_is_another_decoder(one_event):
+    """An end for 64 detectors says nothing about the program for 256, and its name has the number."""
+    made = decoders.blossom(one_basis=True, most=256)
+    assert rates._classes(made) == ("blossom(most=256) on one basis", "one basis", "every")
+    fine = decoders.blossom(most=96, scale=128)
+    assert rates._classes(fine) == ("blossom(most=96,scale=128)", "every")
+    assert rates._classes(decoders.blossom(scale=9))[0] == "blossom(scale=9)"
+    assert rates._classes(decoders.blossom(most=64, scale=64))[0] == "blossom"
+    assert rates.error_rate(surface(), made).upper is None
+    names = ("blossom", "blossom(most=256)", "blossom(scale=9)", "blossom(most=256,scale=9)")
+    assert len({rates._program_of(surface(), x) for x in names}) == 4
+    with pytest.raises(ValueError, match="has the options most and scale"):
+        _decoders.options("blossom(least=3)")
+
+
+def test_a_record_for_another_limit(records):
+    name = "blossom(most=256) on one basis"
+    end = found("≤", "9/10000", RESULTS, silent=True)
+    rates.record(surface(), "d3", "≤", name, end, file=records, **MORE)
+    r = rates.error_rate(surface(), decoders.blossom(one_basis=True, most=256))
+    assert r.upper.decoders == name and f"proved, for {name}" in str(r)
+    assert "∥ c ← blossom(most=256)(∂T on " in r.upper.statement
+    assert rates.error_rate(surface(), "blossom on one basis").upper is None
+
+
+def test_a_larger_limit_is_named_if_it_helps():
+    """Where more errors happen than the program has room for."""
+    model = surface(5, p=0.02).detector_error_model(decompose_errors=True)
+    few = [_decoders.proved_decoder(x, model).few for x in ("blossom", "blossom(most=120)")]
+    assert few == [32, 0]
+    assert _decoders.rare(Fraction(40), 33) == 1 and _decoders.rare(Fraction(40), 129) < 1e-9
+    enough = _decoders.helps(64, Fraction(40), Fraction(1, 1000))
+    before, after = (_decoders.rare(Fraction(40), m // 2 + 1) for m in (enough - 2, enough))
+    assert 64 < enough < 256 and after <= Fraction(1, 100_000) < before
+    assert _decoders.helps(64, Fraction(500), Fraction(1, 1000)) is None
 
 
 def test_one_basis_has_the_closest_ends(records):
@@ -572,8 +609,8 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
             assert rule != rates.BORN or formula.startswith(event), name
             if e["decoders"].endswith("one basis"):
                 assert str(mask) in " ".join(formula for _, formula, *_ in e["steps"]), name
-            if e["decoders"] in rates.BLOSSOM:
-                assert rates._program_of(circuit) == e["program"], name
+            if e["decoders"].startswith("blossom"):
+                assert rates._program_of(circuit, e["decoders"]) == e["program"], name
 
 
 def test_a_trial_leaves_the_package_as_it_is(script, monkeypatch, tmp_path):

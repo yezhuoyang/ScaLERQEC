@@ -8,7 +8,7 @@ import re
 import textwrap
 from collections.abc import Iterable, Iterator, Sequence
 
-from .python import SPELLED
+from .python import SPELLED, Keywords
 
 WIDE = 88
 """How long a line can be that `function` writes."""
@@ -146,7 +146,8 @@ def function(
     doc: str = "",
 ) -> str:
     """The text of a function. A parameter has a name and a type, or "" for none."""
-    inside = [f"{n}: {t}" if t else n for n, t in parameters]
+    allowed = Keywords(back=True)
+    inside = [f"{allowed.name(n)}: {t}" if t else allowed.name(n) for n, t in parameters]
     head = f"def {name}({', '.join(inside)}):"
     if len(head) > WIDE:
         head = f"def {name}(\n" + "".join(f"    {p},\n" for p in inside) + "):"
@@ -156,7 +157,7 @@ def function(
         said = doc.replace("\\", "\\\\").replace('"""', "'''").split("\n")
         end = '"""' if len(said) == 1 else '\n"""'
         lines.append(textwrap.indent('"""' + "\n".join(said) + end, "    "))
-    rows = [text for node in body for text in _statement(node, "    ")]
+    rows = [text for node in body for text in _statement(allowed.visit(node), "    ")]
     lines += rows or ([] if doc else ["    pass"])
     return "\n".join(lines) + "\n"
 

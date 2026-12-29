@@ -10,7 +10,7 @@ The faults of a circuit flip edges of the matching graph, and each edge `e` has 
 | H-union | an event that needs all edges of a set `F` of a list `𝓕` has at most the probability `Σ F, ∏ e ∈ F, p(e)` (`Derives.union_sets`) |
 
 With it, two events are bounded: that the edges contain a chain of a table (`LerProof.Ends`), and that many detectors fire: an edge has at most two
-detectors, so more than `2·k` of them need `k + 1` edges (`exists_set`), and the sum over all sets of so many edges is at most `(Σ e, p(e))^(k + 1) / (k + 1)!`
+detectors, so more than `2·k` of them need `k + 1` edges (`fired_edges`, `enough_edges`), and the sum over all sets of so many edges is at most `(Σ e, p(e))^(k + 1) / (k + 1)!`
 (`sets_sum`).
 -/
 namespace LerProof
@@ -156,13 +156,10 @@ theorem fired_edges {G : Graph} (two : ∀ g ∈ G, g.D.length ≤ 2) (n : Nat) 
     rw [count, Graph.syndrome]
     split at this <;> simp only [*, if_true, if_false, Edge.dets, fired_none, Bool.false_eq_true] at * <;> omega
 
-/-- **More than `2·k` detectors need `k + 1` edges.** -/
-theorem exists_set {G : Graph} (two : ∀ g ∈ G, g.D.length ≤ 2) {n k : Nat} {E : Choice} (many : 2 * k < fired n (G.syndrome E)) :
+/-- More than `k` edges contain one of the sets of `k + 1` edges. -/
+theorem enough_edges {G : Graph} {k : Nat} {E : Choice} (many : k < Graph.count G E) :
     ∃ F ∈ sets (k + 1) (List.range G.length), F.Nodup ∧ ∀ i ∈ F, E i = true := by
-  have enough : k + 1 ≤ ((List.range G.length).filter E).length := by
-    have := fired_edges two n E
-    unfold Graph.count at this
-    omega
+  have enough : k + 1 ≤ ((List.range G.length).filter E).length := many
   have part : (((List.range G.length).filter E).take (k + 1)).Sublist (List.range G.length) := (List.take_sublist _ _).trans List.filter_sublist
   refine ⟨_, ?_, part.nodup List.nodup_range, fun i hi => (List.mem_filter.1 (List.mem_of_mem_take hi)).2⟩
   have := mem_sets part
