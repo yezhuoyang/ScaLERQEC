@@ -135,6 +135,36 @@ with the same ∂T are a family, and a decoder has one answer for a family: E ha
 | toric code, d = 6 | 12 of 6 errors | 120 with 2 sets | ℙ[ E \| \|T\| = 3 ] = 120/59640 |
 | ⟦72, 12, 6⟧ | 84 of 6 errors | 648, with 1392 sets together | ℙ[ E \| \|T\| = 3 ] = 744/59640 |
 
+For more errors than the first k, the kernel lists the small sets z of errors that no check sees and that flip a logical operator. If E happens, at least half of some z is in T. So the sets T can be counted by hand, for z with 2h of the n places:
+
+| T has k errors | sets T | how many of them count |
+|---|---|---|
+| half of z | C(2h, h)·C(n − 2h, k − h) | one of T and T ⊕ z: half of them |
+| more than half of z | the sum of C(2h, j)·C(n − 2h, k − j) over j > h | all |
+
+The sum over all z is an upper end. If some of the smallest z have no place in common, T has half of at most one of them, and the first row alone is a lower end for every decoder. The toric code with d = 6 has 72 qubits, and 12 z with 6 errors, no
+two of them with a place in common, 360 with 8 and 2880 with 10:
+
+| k | at least | at most | sets of k errors |
+|---|---|---|---|
+| 3 | 12·10 = 120 | 12·10 = 120 | 59640 |
+| 4 | 12·10·66 = 7920 | 12·(10·66 + 15) + 360·35 = 20700 | 1028790 |
+| 5 | 12·10·C(66, 2) = 257400 | 1458792 | 13991544 |
+
+The same numbers are the ends of the rate: 120·p³·(1 − p)⁶⁹ + 7920·p⁴·(1 − p)⁶⁸ + 257400·p⁵·(1 − p)⁶⁷ ≤ ℙ[E] ≤ 120·p³·(1 − p)⁶⁹ + 20700·p⁴·(1 − p)⁶⁸ + 1458792·p⁵·(1 − p)⁶⁷ + 156238908·p⁶. In Python, `Toric6.proof.given[4]` has
+both ends for k = 4.
+
+**X, Y and Z.** Let each qubit have X, Y or Z, with probability p/3 each. A decoder that reads only the Z checks sees no difference between X and Y, and nothing of a Z, and the same is true for Z̄. So for them each qubit has one error, with
+probability u = 2·p/3. The lines of the derivation are about u, and the last one, H-noise, says this about the noise.
+
+| code, 0 ≤ p ≤ 1/2 | E | proved for a decoder that takes a smallest set |
+|---|---|---|
+| seven qubits, d = 3 | Z̄ has another sign than the decoder says | ℙ[E] = 21·u²·(1 − u)⁵ + 7·u³·(1 − u)⁴ + 28·u⁴·(1 − u)³ + 7·u⁶·(1 − u) + u⁷ |
+| a bicycle code with 30 qubits, d = 5 | one of four Z̄[i], or more of them, has another sign | 1240·u³·(1 − u)²⁷ + 19900·u⁴·(1 − u)²⁶ + 127110·u⁵·(1 − u)²⁵ ≤ ℙ[E] ≤ 1240·u³·(1 − u)²⁷ + 20880·u⁴·(1 − u)²⁶ + 133885·u⁵·(1 − u)²⁵ + 593775·u⁶ |
+
+By hand, for seven qubits: the three Z checks say the number of one qubit, and the decoder flips it. Two flips look like a third one, so all 21 pairs count. With three flips, only the 7 sets that are a line of the code count.
+For the code with 30 qubits, the ends are 3.647·10⁻⁷ and 3.649·10⁻⁷ at p = 0.001, and 3.41·10⁻⁴ and 3.43·10⁻⁴ at p = 0.01.
+
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than
 the decoder says.
 
@@ -196,7 +226,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 |---|---|
 | `P[fail] <= 1/100 by measure` | the probability that a shot fails, among those that are not discarded: the logical error rate |
 | `P[L != x] <= 1/100 by measure` | the same for a [program with a specification](language.md) in which `(−1)^x ↦ (−1)^L` is the only line that can fail: the result L, after the correction, is not the bit x that went in |
-| `P[accept] >= 1/2 by measure` | the share of the shots that are not discarded |
+| `P[kept] >= 1/2 by measure` | the share of the shots that are not discarded |
 | `P[given up] <= 1e-6 by measure` | the share of the shots in which a `while` has reached its limit |
 | `E[attempts] <= 1.02 by measure` | the mean of what the program counts with `c.count("attempts")`, over all shots, also the discarded ones |
 | `1e-3 <= P[fail] <= 2e-3 by measure` | between two numbers |
@@ -229,7 +259,7 @@ Memory
                     specification yet
 5. A failure is     L ≠ c: the observable L0 is not what the decoder answers, c. Nobody has proved that this is what
                     the program is for
-6. ℙ[accept]        = 1: nothing is discarded
+6. ℙ[kept]        = 1: nothing is discarded
 7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27
                     04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
                     ≈ 9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 7.7·10⁻⁶ (6.6 to 9.0). Checked by Monte Carlo

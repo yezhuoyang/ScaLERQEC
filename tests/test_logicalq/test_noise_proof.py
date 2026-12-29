@@ -105,18 +105,18 @@ def test_a_name_of_a_measure_reset_has_two_lines():
         (
             "p ≤ 1/5, each ≤ 4·p",
             "measure ↦ flip(5·p) before",
-            "each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
+            "each ≤ 4·p does not hold: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
         ),
         (
             "p ≤ 1/5, each ≤ 2·p",
             "measure ↦ nothing ; idle ↦ depolarize(p/10) ; wait ↦ depolarize(2·p)",
-            "each ≤ 2·p is wrong: for p = 1/5, something happens with probability 103/250 at qubit 0 "
+            "each ≤ 2·p does not hold: for p = 1/5, something happens with probability 103/250 at qubit 0 "
             "during M 1, and 2·p is 2/5",
         ),
         (
             "p ≤ 1/2, each ≤ p",
             "gate₁, gate₂ ↦ depolarize(p) after",
-            "each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2",
+            "each ≤ p does not hold: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2",
         ),
         (
             "p ≤ 1, independent",
@@ -137,12 +137,12 @@ def test_a_name_of_a_measure_reset_has_two_lines():
         (
             "p ≤ 1/2, ideal if p = 0",
             "gate₁ ↦ {X : p + 0.001} after ; idle ↦ {Z : p}",
-            "ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at H 0, and it should be 0",
+            "ideal if p = 0 does not hold: for p = 0, something happens with probability 1/1000 at H 0, and it should be 0",
         ),
         (
             "p ≤ 1/2, each ≤ p",
             "gate₁(q) if q = 7 ↦ {X : 2·p} after ; gate₁ ↦ {X : p} after",
-            "each ≤ p is wrong: for p = 1/2, something happens with probability 1 at H 7, and p is 1/2",
+            "each ≤ p does not hold: for p = 1/2, something happens with probability 1 at H 7, and p is 1/2",
         ),
         (
             "p ≤ 0 − 1, each ≤ p",
@@ -255,7 +255,7 @@ def test_examples_have_tables_and_sets():
         "M(q) if q ∈ bad ↦ flip_result(2·h(q)) ; M(q) ↦ flip_result(h(q))"
     )
     assert model.proof.mistake.text == (
-        "each ≤ 1/50 is wrong: for h = 1/50 everywhere and bad = all, something happens with "
+        "each ≤ 1/50 does not hold: for h = 1/50 everywhere and bad = all, something happens with "
         "probability 1/25 at M 0, and 1/50 is 1/50"
     )
     lean = model.proof.counterexample.lean
@@ -472,7 +472,9 @@ def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
 
 def test_a_model_with_a_wrong_promise_is_refused():
     model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 3·p"))(p=0.01)
-    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 3·p is wrong: for p = 1/5"):
+    with pytest.raises(
+        Unproved, match="Lean has not checked it: each ≤ 3·p does not hold: for p = 1/5"
+    ):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
 

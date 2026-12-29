@@ -203,7 +203,9 @@ def build(name: str, tell: Callable[[str], None] = print) -> Path:
     used = {m for text in library.texts.values() for m in IMPORT.findall(text.decode())}
     if parts := sorted(m for m in used if m.startswith("Mathlib.")):
         run(lake, "exe", "cache", "get", *parts)
-    run(lake, "build", library.name)
+    # a text can also import the rules of another library that is in the same folder, and not all of these stand behind the first file
+    others = {file.partition("/")[0] for file in library.others}
+    run(lake, "build", library.name, *sorted(x for x in others if f"{x}.lean" in library.texts))
     return folder
 
 

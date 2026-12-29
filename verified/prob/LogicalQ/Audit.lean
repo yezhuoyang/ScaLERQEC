@@ -51,6 +51,12 @@ import LogicalQ.NearLines
 import LogicalQ.StepsGroups
 import LogicalQ.AverageExample
 import LogicalQ.CounterText
+import LogicalQ.ForSmallest
+import LogicalQ.StepsFlips
+import LogicalQ.ForFewest
+import LogicalQ.KeptExactly
+import LogicalQ.Distillation
+import LogicalQ.ColorLines
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -116,6 +122,13 @@ namespace LogicalQ
 #audit Counted.of_plain Counted.between
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
+#audit Colored.smallest_iff Experiment.HoldsForColors.smallest
+#audit Noise.Cycles.of_search Noise.Derives.cycles_least Noise.Derives.cycles_most H_search_cycles H_search_apart H_fewest_cycles H_ties_cycles H_union_cycles H_cycles_few H_cycles_many H_cycles_union H_twins_cycles H_cycles_least Experiment.holds_cycles
+#audit Found.seen_rate Found.flips_sources H_noise Found.One.last H_flow_flips
+#audit Derives.by_count Experiment.holds_for_fewest Experiment.holds_for_cycles Experiment.holds_for_counts
+#audit Noise.Characters.prob_zero Noise.Characters.prob_tallied H_values H_words H_sum_words H_minus_kept Found.tells Experiment.holds_exactly KeptExactly.kept_exactly KeptExactly.not_two KeptExactly.not_there
+#audit Distillation.Protocol.error_eq Distillation.zErrors_like Distillation.pauliErrors_like Distillation.one_error Distillation.not_prepares
+#audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
 #audit Checked.H_lines Checked.H_short AverageCalls.H_way AverageCalls.H_way_plan AverageCalls.H_calls AverageCalls.H_mean AverageCalls.H_mean_plan AverageCalls.holds
 #audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
 #audit LerProof.sameLaw_scaled Noise.Asked.sameAs_every

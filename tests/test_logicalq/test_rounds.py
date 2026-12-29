@@ -439,6 +439,36 @@ def test_a_memory_begins_with_the_injection_of_a_state():
         memory_program(SurfaceRound, begin=program(BEGIN.replace("LINE", ""), Surface=Surface))
 
 
+@pytest.mark.parametrize("basis", "XZ")
+def test_the_injection_has_one_proof_for_every_number_of_rounds(basis):
+    """The checks that are known after the injection are those of Z. For a memory of Z̄ these are the ones that the last results give, too."""
+    row = program(BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), "), Surface=Surface)
+    of = memory_program(SurfaceRound, basis, begin=row)
+    for many in (2, 5):
+        q = of(3, many)
+        assert not q.proof._open and not q.proof.again
+        text = str(q.proof._written)
+        assert "basis := [4, 5, 6, 7]" in text if basis == "Z" else "basis := [0, 1, 2, 3]" in text
+        assert ("known := [4, 5, 6, 7]" in text) == (basis == "X")
+
+
+def test_the_injection_goes_into_a_block_with_the_same_checks():
+    text = BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), ").replace("Surface", "Color")
+    with pytest.raises(ValueError, match=r"Color\(d\) has other checks than Surface\(d\)"):
+        memory_program(SurfaceRound, begin=program(text, Color=Color))
+
+
+def test_a_program_on_other_qubits():
+    row = program(BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), "), Surface=Surface)(3)
+    to, old = [8, 0, 1, 2, 3, 4, 5, 6, 7], in_stim(row)
+    (own,) = row.cases
+    row.__dict__["cases"] = (own.moved(to),)
+    moved = stim.Circuit()
+    for ins in old:
+        moved.append(ins.name, [to[t.value] for t in ins.targets_copy()], ins.gate_args_copy())
+    assert steps(in_stim(row)) == steps(moved) != steps(old)
+
+
 @pytest.mark.parametrize("schedule", [True, False])
 def test_a_round_for_any_schedule(schedule):
     old = codes.surface_code(3)

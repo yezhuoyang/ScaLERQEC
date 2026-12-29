@@ -38,7 +38,7 @@ _COMMAND = 'circuit_certificate run "circuit.stim" "certificate.txt"'
 _STATEMENT = 'show_statement run "statement.txt"\n'
 
 _CLAIM = """import Proof
-{imports}import LerProof.LoadQuantum
+{imports}import LerProof.{module}
 import LerProof.ShowBorn
 open DecoderProof LerProof
 
@@ -189,6 +189,7 @@ def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[i
         checks += [f"#print axioms {name}", f'show_born {name} "{name}.txt"']
     return _CLAIM.format(
         imports="import Decoder\n" * bool(ours.decoder),
+        module=step.module,
         before=before,
         mask=mask,
         theorems="\n".join(theorems),

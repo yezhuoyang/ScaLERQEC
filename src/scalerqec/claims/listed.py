@@ -16,7 +16,9 @@ from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
+from .alike import alike
 from .counted import CountedDerivation
+from .cycles import CyclesDerivation
 from .derived import ONE, SIGNS, Derivation, _power, _times
 from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, finds, has
 from .first import FirstDerivation, finds_first
@@ -272,13 +274,33 @@ def derivation(of: Experiment, decoder: WrittenProgram, every: bool = False) -> 
     Raises:
         NoRule: If there is none.
     """
+    try:
+        return _derivation(of, decoder, every)
+    except NoRule:
+        if not finds(decoder) or (one := alike(of)) is None:
+            raise
+    try:
+        return _derivation(one, decoder, every)
+    except NoRule as why:
+        raise type(why)(f"with {one.parameter} ≔ {one.means}: {why}") from None
+
+
+def _derivation(of: Experiment, decoder: WrittenProgram, every: bool) -> Derivation:
+    """The same without an attempt to put errors together."""
     if every:
         try:
             return Derivation(of, decoder, every=True)
         except NoRule:
             if not finds(decoder):
                 raise
-            return FewestDerivation(of, decoder)  # its lower end is one for every decoder
+            # the lower ends of these are for every decoder
+            try:
+                return FewestDerivation(of, decoder)
+            except NoRule as why:
+                try:
+                    return CyclesDerivation(of, decoder)
+                except NoRule:
+                    raise why from None
     if not finds(decoder):
         weights = sorted({w for _, _, w in decoder.graph.edges})
         if decoder.written.matched and len(weights) > 1:
@@ -293,8 +315,8 @@ def derivation(of: Experiment, decoder: WrittenProgram, every: bool = False) -> 
     if exact:
         ways = [*ways[: small and first], CountedDerivation]
     else:
-        # the first of them knows the smallest sets that flip a logical operator, and the last one has one answer for each ∂T
-        ways += [FewestDerivation, CountedDerivation, SharesDerivation]
+        # The first and the last of them know the small sets that no check sees. The others have one answer for each ∂T, if there are not too many.
+        ways += [FewestDerivation, CountedDerivation, SharesDerivation, CyclesDerivation]
     other, reasons = None, list[NoRule]()
     for way in ways:
         try:

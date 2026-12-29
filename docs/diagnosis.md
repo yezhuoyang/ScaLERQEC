@@ -16,7 +16,7 @@ report.save("report.html")             # the page as one file, for any browser
 |---|---|
 | **What matters** | Which noise causes the logical errors? Move a slider to see what better hardware would bring. |
 | **Where** | Which qubits, pairs and rounds matter most? |
-| **How it fails** | Which few faults make the decoder wrong, and what do they look like on the chip? |
+| **How it fails** | Which few faults make the answer of the decoder differ from the measured value, and what do they look like on the chip? |
 
 The same from Python:
 

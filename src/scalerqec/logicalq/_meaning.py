@@ -597,6 +597,45 @@ class Meaning:
 
         return replace(self, rows=tuple(every(self.rows)))
 
+    def moved(self, to: Sequence[int], names: Sequence[str] | None = None) -> Meaning:
+        """The same program on other qubits: qubit i is now `to[i]`. `names` are those of all qubits, if there are more of them."""
+
+        def command(c: Command) -> Command:
+            if isinstance(c, Gate):
+                return replace(c, qubits=tuple(to[q] for q in c.qubits))
+            if isinstance(c, (Prepare, Plus)):
+                return replace(c, qubit=to[c.qubit])
+            if isinstance(c, (Pauli, Measure)):
+                return replace(c, word=placed(c.word, to))
+            if isinstance(c, Decide):
+                return replace(c, yes=tuple(map(command, c.yes)), no=tuple(map(command, c.no)))
+            return c
+
+        def row(r: Row) -> Row:
+            if isinstance(r, Fork):
+                return replace(r, yes=tuple(map(row, r.yes)), no=tuple(map(row, r.no)))
+            return replace(r, commands=tuple(map(command, r.commands)))
+
+        def value(v: Value) -> Value:
+            if isinstance(v, Block):
+                return Block([to[q] for q in v], v.code, v.signs, v.bits)
+            return Qubits(to[q] for q in v) if isinstance(v, Qubits) else v
+
+        own = [*(names or self.qubits)]
+        for q, name in zip(to, self.qubits, strict=True):
+            own[q] = name
+        return replace(
+            self,
+            rows=tuple(map(row, self.rows)),
+            timed=tuple(map(row, self.timed)),
+            qubits=own,
+            inputs={name: value(v) for name, v in self.inputs.items()},
+            outputs={name: value(v) for name, v in self.outputs.items()},
+            given=[(name, placed(p, to)) for name, p in self.given],
+            wanted=[c._replace(word=placed(c.word, to)) for c in self.wanted],
+            data={to[q] for q in self.data},
+        )
+
 
 def wrong(reason: str, node: Node) -> LanguageError:
     return LanguageError(reason, node.place)

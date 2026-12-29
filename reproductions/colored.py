@@ -27,6 +27,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+from near import _number
 
 from scalerqec import decoder_lean, decoders
 from scalerqec.claims import derived
@@ -316,6 +317,11 @@ class Colored:
         """The two ends are whole numbers divided by this."""
         return 10 ** (6 - math.floor(math.log10(self.ends[0])))
 
+    @property
+    def decoders(self) -> str:
+        """The decoders that it is about."""
+        return "ColorMatching, and every other one that answers by smallest sets on each lattice, however it breaks ties"
+
     @cached_property
     def low(self) -> Fraction:
         return Fraction(math.floor(self.ends[0] * (1 - CLOSE) * self.unit), self.unit)
@@ -326,10 +332,19 @@ class Colored:
 
     # ---- the text ----
 
+    def _said(self, says: list[str]) -> list[str]:
+        """The assertion without the decoder."""
+        return [f"p = {self.p}" if x.startswith(f"{self.p} ≤ p") else x for x in says[:-1]]
+
     @cached_property
-    def lean(self) -> str:
-        """The programs with their triples, the decoder with its derivation, the noise, and the rate."""
-        made = _Stated(
+    def spec(self) -> str:
+        """The assertion as people read it. Lean compares this text with the one that it writes itself."""
+        says = self._said(derived.says(self._made))
+        return "\n".join([*says, *self.fill(PROMISE).strip("\n").split("\n")])
+
+    @cached_property
+    def _made(self) -> _Stated:
+        return _Stated(
             self.stated(self.low, self.high).experiment,
             SimpleNamespace(
                 name="ColorMatching",
@@ -337,12 +352,17 @@ class Colored:
                 graph=self.graph,
             ),
         )
+
+    @cached_property
+    def lean(self) -> str:
+        """The programs with their triples, the decoder with its derivation, the noise, and the rate."""
+        made = self._made
         text = derived.lean(made)
         text = text[: text.index("/-- The circuit is the program, the errors flip what")]
         options = "set_option autoImplicit false\n"
         text = text.replace("import LogicalQ.Steps\n", "")
-        text = text.replace(options, "import LogicalQ.StepsColors\n" + options, 1)
-        return text + self.link(derived.says(made))
+        text = text.replace(options, "import LogicalQ.ColorLines\n" + options, 1)
+        return text + self.link()
 
     def whole(self) -> str:
         """The proof of the code, `lean`, and the theorem about all layers."""
@@ -426,7 +446,61 @@ class Colored:
             proof = f"LerProof.Color.every_append (by decide +kernel) every{k}_{j} ({proof})"
         return text + f"theorem every{k} : {said(f'which{k}', f'hints{k}', 0)} := {proof}\n"
 
-    def link(self, says: list[str]) -> str:
+    @cached_property
+    def _words(self) -> tuple[str, list[str]]:
+        """What Lean prints for the program with the errors T, and what the names in the derivation mean."""
+        made = self._made
+        tree = made.of.tree
+        ends = ", ".join([f"{tree.decoder.arguments[0]} = ∂T", *made._equations()])
+        errors = ["T ≔ the errors that happen", "∂T ≔ the bits of d that T flips"]
+        answers = "answers(s) ≔ the values c = L(V[a]) for d = s: one for each choice among equally small sets"
+        return (
+            f"{{ {tree.input} }} {derived.calls(made.of)} with errors T {{ {ends} }}",
+            [f"E ≔ {made.event}", *errors, *derived._changes(made), answers],
+        )
+
+    @property
+    def _lines(self) -> str:
+        """The derivation: what each line says, and its proof."""
+        low, high = _number(self.low), _number(self.high)
+        ends = [f"≥ {_decimal(self.low)}", f"≤ {_decimal(self.high)}"]
+        table = "(S := S) even allowed (by decide +kernel) rated (by decide +kernel) (by norm_num [Rate.at])"
+        last = "(S := S) (f := found) (by decide +kernel) rfl proper small le_rfl (line2 V)"
+        some = [
+            (".flow", self._words[0], "H_flow_known (V := V) known shared"),
+            (".takes", "∀ s: { s = d } D { c ∈ answers(s) }", "H_class_smallest"),
+            (
+                ".own",
+                "∀ s: { s = d } ColorMatching { c ∈ answers(s) }",
+                "H_decoder_smallest even keeps",
+            ),
+            (
+                f".every {low}",
+                f"ℙ[ c ≠ L(T) for every c ∈ answers(∂T) ] {ends[0]}",
+                f"H_sum_answers_every {table}",
+            ),
+            (
+                f".some {high}",
+                f"ℙ[ c ≠ L(T) for a value c ∈ answers(∂T) ] {ends[1]}",
+                f"H_sum_answers_some {table}",
+            ),
+            (f".bound .ge {low}", f"ℙ[E] {ends[0]}", f"H_weaken_answers_every {last} (line4 V)"),
+            (f".bound .le {high}", f"ℙ[E] {ends[1]}", f"H_weaken_answers_some {last} (line5 V)"),
+        ]
+        facts = [f"def fact{i} : ColorFact := {x}" for i, (x, _, _) in enumerate(some, 1)]
+        printed = ", ".join(f"fact{i}.text assertion found" for i in range(1, len(some) + 1))
+        said = ",\n  ".join(derived.quoted(x) for _, x, _ in some)
+        small = (
+            "theorem small : ∀ s < 2 ^ found.asked.bits.length, ∀ c, S.Answer found s c → c < 2 := "
+            "fun _ hs _ h => (Drawn.Answer.listed (S := S) (f := found) even allowed hs h).1"
+        )
+        proofs = [
+            f"theorem line{i} (V : Values) : fact{i}.Holds assertion found S V :=\n  {x}\n"
+            for i, (_, _, x) in enumerate(some, 1)
+        ]
+        return "\n".join([*facts, f"#guard [{printed}] = [\n  {said}]", "", small, "", *proofs])
+
+    def link(self) -> str:
         """From the programs and the decoder to the assertion."""
         num, den = self.p.numerator, self.p.denominator
         number = {v: 1 << k for k, v in enumerate(self.errors)}
@@ -440,8 +514,7 @@ class Colored:
             where = " ".join(f"(cut {x} {y - x})" for x, y in cuts)
             parts.append(self.fill(DRAWING, a=a, cuts=where))
             begin = j + size
-        said = [f"p = {self.p}" if x.startswith(f"{self.p} ≤ p") else x for x in says[:-1]]
-        said += self.fill(PROMISE, scale=SCALE).strip("\n").split("\n")
+        (one,), (part,) = {*self.errors.values()}, {w for left in self.pairs for w in left.values()}
         pairs = [
             _parted(left, [_place(left, self.without(v, a)) for v in self.outcomes], self.m)
             for a, left in enumerate(self.pairs)
@@ -453,7 +526,11 @@ class Colored:
             pairs0=pairs[0],
             pairs1=pairs[1],
             pairs2=pairs[2],
-            said=",\n  ".join(derived.quoted(x) for x in said),
+            said=",\n  ".join(map(derived.quoted, self.spec.split("\n"))),
+            about=",\n  ".join(map(derived.quoted, self._words[1])),
+            lines=self._lines,
+            one=one,
+            part=part,
             shares=", ".join(f"[({v}, {num})]" for v in self.outcomes),
             num=num,
             den=den,
@@ -528,14 +605,12 @@ def _parted(weights: dict[int, int], split: list[int], m: int) -> str:
 
 PROMISE = """
 c ← D(d), for ColorMatching and every other decoder D with
-  c = L(V[a]) for a color a with the least weight(V[a]) of the three colors
-  V[a] ≔ a lightest set of errors with ∂V[a] = d and V[a] without a = E[a]
-  E[a] ≔ a lightest set of parts e without a of errors e, with ∂E[a] = d without a
+  c = L(V[a]) for a color a with the least |V[a]| of the three colors
+  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]
+  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a
   V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count
   d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3
-  an error e with the probability P under Flip(p) weighs round(«scale»·ln((1 − P)/P)); so does a part, if an odd number of errors with it has the probability P
 """
-
 DECODER = """
 theorem same_text : text = Named.Color.cmd := by decide +kernel
 
@@ -659,7 +734,7 @@ def colored : Colored where
     | 1 => «pairs1»
     | _ => «pairs2»
 
-#guard assertion.textForColors colored = [
+#guard assertion.textForSmallest = [
   «said»]
 
 /-! ## The link: the errors and their probabilities are those of the programs with their noise -/
@@ -718,11 +793,21 @@ theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = «num» / 
   values
   exact fun a b => le_antisymm b a
 
-/-- **«name»**, for ColorMatching and every other decoder with its promise -/
-theorem «name» : assertion.HoldsForColors colored :=
-  assertion.holds_colored colored found (den := «den») (t := «num» / «den») same known shared Noise.Checked.fits (by decide +kernel) rfl keeps weights_of_errors weights_of_pairs
-    allowed (by decide +kernel) rated (by decide +kernel) (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (fun V _ => by
-      exact List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩)
+/-- **All errors are equally likely, and so are all their parts without a color.** So a set is a lightest one if and only if it has the fewest elements. -/
+theorem even : colored.even «one» «part» = true := by decide +kernel
+
+/-! ## The derivation -/
+
+/-- What the kernel has to know about the errors. -/
+def S : Drawn := { rule := colored, names := names, L := «num», m := «num», α := «num», β := «den», den := «den», shares := shares }
+#guard Drawn.text assertion = [
+  «about»]
+«lines»
+/-- **«name»**, from these lines, by Born's rule, for ColorMatching and every other decoder that answers by smallest sets -/
+theorem «name» : assertion.HoldsForSmallest colored :=
+  assertion.holds_color_lines found S (t := «num» / «den») same known shared Noise.Checked.fits weights_of_errors weights_of_pairs (by norm_num) (by norm_num [S]) (by norm_num [S])
+    (fun V h => by simpa [S, names, Terms.Right] using value V h) (fun V _ => line3 V)
+    (fun V _ => List.forall_mem_cons.2 ⟨line6 V, List.forall_mem_cons.2 ⟨line7 V, List.forall_mem_nil _⟩⟩)
 
 #print axioms «name»
 end LogicalQ.Stated
@@ -736,8 +821,8 @@ theorem same_code : rows = Checked.Checks.code1 ∧ rows = Checked.Changes.code1
 and the rate. -/
 theorem layers : (listed.words _ = Checked.Checks.code1.words ∧ ∀ c ∈ spec, code.Has c) ∧ Checked.Checks.program.Meets Checked.Checks.spec ∧
     Checked.Changes.program.Meets Checked.Changes.spec ∧ Stated.assertion.noise.IsNoiseOf Stated.assertion.data Stated.assertion.resting (Noise.unroll Stated.assertion.circuit) ∧
-    Stated.colored.About «m» ColorMatching.program.decoder ∧ Stated.assertion.HoldsForColors Stated.colored :=
-  ⟨⟨same_code.1 ▸ rows_right, meets⟩, Checked.Checks.meets, Checked.Changes.meets, Noise.Checked.fits, Stated.keeps, Stated.«name»⟩
+    Stated.colored.Smallest «m» ColorMatching.program.decoder ∧ Stated.assertion.HoldsForSmallest Stated.colored :=
+  ⟨⟨same_code.1 ▸ rows_right, meets⟩, Checked.Checks.meets, Checked.Changes.meets, Noise.Checked.fits, (Colored.smallest_iff Stated.even _ _).2 Stated.keeps, Stated.«name»⟩
 #print axioms layers
 end LogicalQ.Paper
 """

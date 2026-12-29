@@ -43,6 +43,29 @@ def test_an_edge_flips_if_an_odd_number_of_its_errors_happen():
     assert str(found.model()).splitlines()[1] == "error(0.2) D1"
 
 
+def test_an_error_that_no_detector_sees():
+    """A flipped result of qubit 0 changes only L, one of qubit 1 only the detector, and X on qubit 1 before the CNOT both."""
+    circuit = stim.Circuit("""
+        R 0 1
+        TICK
+        H 1
+        TICK
+        H 1
+        TICK
+        CX 1 0
+        TICK
+        M 0 1
+        DETECTOR rec[-1]
+        OBSERVABLE_INCLUDE(0) rec[-2]
+    """)
+    found = edges_of(Little(p=Fraction(1, 10)).on(circuit))
+    assert dict(zip(found.ends, found.chances, strict=True)) == {
+        ((), 1): Fraction(2, 10),
+        ((0,), 0): Fraction(2, 10),
+        ((0,), 1): Fraction(1, 10),
+    }
+
+
 def test_a_circuit_that_has_no_table():
     with pytest.raises(ValueError):
         edges_of(Little(p=Fraction(1, 10)).on(stim.Circuit("H 0\nCX rec[-1] 0")))

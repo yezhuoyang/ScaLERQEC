@@ -212,7 +212,7 @@ A text can have the formula or the short word, and `print` shows the formula. A 
 
 Each promise says how it is known: *proved for every graph*, *checked once for each graph*, *checked in every shot*, or `ASSUMED`,
 if the word `assume` stands before it. "Proved" means derived with the rules of Hoare logic on the program, or, for `total` and `steps`, a
-theorem about every program. A program that was only run on all errors of a circuit is *checked*. It says "proved" only if Lean has accepted the proof on this computer or in a record that comes
+theorem about every program. A program that was only run on all errors of a circuit is *checked*. It says "proved" only if Lean has checked the proof on this computer or in a record that comes
 with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](decoders.md#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
@@ -584,7 +584,7 @@ shots that it had to decode`.
 
 ## Checking the proofs yourself
 
-The proofs of our decoders come with a record that Lean has accepted them, so `print(ours)` says "proof recorded". To check them here, or to
+The proofs of our decoders come with a record that Lean has checked them, so `print(ours)` says "proof recorded". To check them here, or to
 prove a decoder of your own, Lean has to be on this computer, and the library `DecoderProof` has to be compiled once:
 
 ```bash

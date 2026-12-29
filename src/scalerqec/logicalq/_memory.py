@@ -22,7 +22,7 @@ from ..language.shown import Text, listed
 from ._algebra import Condition, Not, Sum
 from ._check import Refused
 from ._compiled import names, with_time
-from ._meaning import Command, Decide, Pauli, Plus, Tick, commands, size
+from ._meaning import Block, Command, Decide, Pauli, Plus, Tick, commands, size
 from ._program import Program, Proof
 from ._recorded import instead
 from ._statement import body, column, named, quoted, written
@@ -106,14 +106,17 @@ class Parts:
     rounds: str = "n"
 
     def at(self, numbers: Mapping[str, int]) -> tuple[Program, Program, Program]:
-        """The three parts for this size, all with the qubits of the round."""
+        """The three parts for this size, all with the qubits of the round, where the preparation puts the block."""
         start, round_, finish = (
             p._with({k: v for k, v in numbers.items() if k != self.rounds})
             for p in (self.start, self.round, self.finish)
         )
         every = round_.cases[0].qubits
-        for p in (start, finish):
+        (block,) = (v for v in start.cases[0].outputs.values() if isinstance(v, Block))
+        for p in (start, round_, finish):
             (own,) = p.cases
+            if p is not start and block != (*range(len(block)),):
+                own = own.moved([*block, *range(len(block), len(own.qubits))])
             p.__dict__["cases"] = (replace(own, qubits=[*own.qubits, *every[len(own.qubits) :]]),)
         return start, round_, finish
 
@@ -237,12 +240,13 @@ class RoundsProof(Proof):
     # The text for Lean
 
     @cached_property
-    def _checks(self) -> tuple[list[int], list[int]]:
-        """The checks of the basis in the order of their last values, and those that are compared from round to round."""
-        start, round_, _ = self.pieces
-        basis = [_number(f.after) for f in start.instances if _is_check(f.after)]
+    def _checks(self) -> tuple[list[int], list[int], list[int]]:
+        """The checks of the basis in the order of their last values, those that are known at the beginning, and those that are compared from round to round."""
+        start, round_, finish = self.pieces
+        known = [_number(f.after) for f in start.instances if _is_check(f.after)]
+        basis = [_number(f.before) for f in finish.instances if _is_check(f.before)]
         many = sum(_is_check(f.before) for f in round_.instances)
-        return basis, [*range(many)] if self.parts.every else basis
+        return basis, known, [*range(many)] if self.parts.every else basis
 
     @cached_property
     def _logical(self) -> int | None:
@@ -262,7 +266,7 @@ class RoundsProof(Proof):
             time = _TIME.format(n=len(made.qubits), rows=column(_time(made)))
             parts.append(f"namespace {name}\n{own}{time}end {name}\n")
         two: Meaning = (some := self.of.rounds(GUARD)).cases[0]  # type: ignore[attr-defined]
-        basis, compared = self._checks
+        basis, begins, compared = self._checks
         ins, outs = (f"[{', '.join(map(quoted, side))}]" for side in named(two))
         memory = _MEMORY.format(
             n=len(two.qubits),
@@ -270,7 +274,7 @@ class RoundsProof(Proof):
             logical="[none]"
             if self._logical is None
             else f"[{', '.join(f'some {i}' for i in range(self._logical))}]",
-            basis=basis,
+            basis=f"{basis}\n  known := {begins}" * (begins != basis) or basis,
             compared=compared,
             guard=GUARD,
             names=", ".join(f"({i}, {quoted(name)})" for i, name in names(two).items()),
@@ -365,10 +369,12 @@ class RoundsProof(Proof):
         bar, x = self._bar
         start, round_, finish = (p.title for p in self.pieces)
         n, L = self.parts.rounds, x.replace("x", "L")
+        basis, begins, _ = self._checks
+        those = "of the basis" if begins == basis else "that are known"
         whole = f"{self.of.title}({n})"
         rows = [
             ("1", f"{{ (−1)^{x} }}", start, f"{{ {bar}(q) }}", ""),
-            ("2", "{ 1 }", start, "{ S[i](q) }", "for the checks i of the basis"),
+            ("2", "{ 1 }", start, "{ S[i](q) }", f"for the checks i {those}"),
             ("3", f"{{ {bar}(q) }}", round_, f"{{ {bar}(q) }}", ""),
             ("4", "{ S[i](q) }", round_, "{ (−1)^s[i] }", "and then S[i](q) = (−1)^s[i]"),
             ("5", f"{{ {bar}(q) }}", finish, f"{{ (−1)^{L} }}", ""),

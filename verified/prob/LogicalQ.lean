@@ -42,6 +42,12 @@ import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 import LogicalQ.CounterText
+import LogicalQ.ForSmallest
+import LogicalQ.StepsFlips
+import LogicalQ.ForFewest
+import LogicalQ.KeptExactly
+import LogicalQ.Distillation
+import LogicalQ.ColorLines
 import LogicalQ.CondSums
 import LogicalQ.AverageCalls
 import LogicalQ.AverageCallsExample
@@ -137,6 +143,11 @@ import LogicalQ.EveryRate
 | `RangeExample` | an assertion for `0 ≤ p ≤ 1` with a noise model for `p ≤ 1/2`: it does not hold, and what this comparison does not see |
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
+| `ForSmallest` | the same assertion with smallest sets in the place of lightest ones, where all errors are equally likely. **To be read** up to `Experiment.HoldsForSmallest` |
+| `ColorLines` | its derivation, as lines with rules that people read |
+| `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
+| `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
+| `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
@@ -162,5 +173,7 @@ import LogicalQ.EveryRate
 | `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
 | `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
+| `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
+| `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `Audit` | the axioms of the theorems |
 -/

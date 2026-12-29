@@ -657,3 +657,15 @@ def test_every_study_has_a_page(paper):
     assert bool(one.programs) == any(row.group.written == "program" for row in whole.rows)
     assert len({x["program"] + x["spec"] for x in one.programs}) == len(one.programs)
     assert one.to_json()
+
+
+def test_the_count_is_the_same_everywhere():
+    """The README and the change log say how many numbers are reproduced by a proof, as the page does."""
+    here = Path(__file__).parents[1]
+    texts = {x: (here / x).read_text(encoding="utf-8") for x in ("README.md", "CHANGELOG.md")}
+    page = (here / "docs" / "reproductions.md").read_text(encoding="utf-8")
+    count = re.search(r"## Reproduced by a proof: (\d+) of [\d,]+, and (\d+) statements", page)
+    assert count
+    assert f"so far {count[1]} numbers from" in texts["README.md"]
+    assert f"{count[1]} numbers from" in texts["CHANGELOG.md"]
+    assert f"and {count[2]} statements about codes" in texts["CHANGELOG.md"]

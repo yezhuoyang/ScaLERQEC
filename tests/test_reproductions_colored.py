@@ -171,3 +171,26 @@ def test_the_published_numbers(labels):
     of = THEOREMS[labels]
     assert point["low"] < of.high and of.low < point["high"]
     assert (of.d, float(of.p)) == labels
+
+
+@pytest.mark.parametrize("labels", THEOREMS)
+def test_all_errors_weigh_the_same(labels):
+    """So a lightest set is a smallest one. The file has the proof of it, and the theorem says it with smallest sets."""
+    of = THEOREMS[labels]
+    (one,), (part,) = {*of.errors.values()}, {w for pairs in of.pairs for w in pairs.values()}
+    text = of.whole()
+    assert f"theorem even : colored.even {one} {part} = true" in text
+    assert "with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors" in of.spec
+    assert "weigh" not in of.spec and "HoldsForSmallest" in text
+
+
+def test_how_far_the_samples_are_from_the_ends():
+    """What the page says about the published numbers: all three are a little below the lower end, and their own error is larger."""
+    file = json.loads((FOLDER / "published" / "2404.07482.json").read_text(encoding="utf-8"))
+    points = {
+        (x["d"], x["p"]): x for i in file["items"] if i["name"] == "Bit flips" for x in i["points"]
+    }
+    some = [(points[labels], float(of.low)) for labels, of in THEOREMS.items()]
+    assert [round(100 * (1 - x["value"] / low), 2) for x, low in some] == [0.08, 0.29, 0.13]
+    assert [round(100 * (1 - x["low"] / x["value"]), 1) for x, _ in some] == [0.5, 3.8, 3.8]
+    assert "0.08, 0.3 and 0.13 % below the lower ends" in SAYS and "±0.5, ±3.8 and ±3.8 %" in SAYS

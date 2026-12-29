@@ -50,6 +50,10 @@ _PRODUCTS = {
 """The instructions about Pauli products: the name in ``show_source``, and the Pauli operators if the
 targets do not name them."""
 _ANNOTATIONS = {"TICK", "QUBIT_COORDS", "SHIFT_COORDS", "I_ERROR", "II_ERROR"}
+LARGE = 100_000
+"""If the number of detectors times the number of qubits is larger, the kernel takes 128 detectors at a time (``LerProof/LoadWindows.lean``).
+With all of them, it has a number with so many bits after each operation, and 1.5 million bits need more than 6 gigabytes.
+"""
 
 
 def source_lines(circuit: stim.Circuit, den: int) -> list[str]:
@@ -178,11 +182,13 @@ class LastStep:
         head: Lean text that must come before :meth:`theorem`. It reads ``circuit.stim``.
         flips: The observable as Lean text, with the results ``r``.
         compared: What the circuit has, if the observable is compared with a run without noise and is not written with results, or "".
+        module: The module of ``LerProof`` with the command that reads the circuit.
     """
 
     head: str
     flips: str
     compared: str
+    module: str = "LoadQuantum"
 
     def theorem(
         self,
@@ -223,26 +229,38 @@ class LastStep:
 
 def last_step(circuit: stim.Circuit) -> LastStep:
     """The last step for this circuit, with names for the results if the observable is an XOR of last results of qubits."""
-    head = 'circuit_quantum run "circuit.stim"\nshow_source run "source.txt"\n'
+    large = circuit.num_detectors * circuit.num_qubits > LARGE
+    module = "LoadWindows" if large else "LoadQuantum"
+    head = (
+        f'circuit_quantum{"_by_windows" * large} run "circuit.stim"\nshow_source run "source.txt"\n'
+    )
     if why := _not_zero(circuit) or "several observables" * (circuit.num_observables > 1):
-        return LastStep(head, "x", why)
+        return LastStep(head, "x", why, module)
     chosen, qubits = _names(circuit)
     if qubits:
         shown = sorted(qubits)
         flips = " ^^^ ".join(f"run.source.m r {q}" for q in shown)
-        proof = f"Source.last_results {min(chosen)} {qubits} {shown} rfl (by decide +kernel) (by decide) r"
+        find = "last_results_to" if large else "last_results"
+        proof = (
+            f"Source.{find} {min(chosen)} {qubits} {shown} rfl (by decide +kernel) (by decide) r"
+        )
         says = "the XOR of the last results of these qubits"
     else:
         flips = " ^^^ ".join(f"(r {k}).toNat" for k in chosen)
         proof = f"Source.numbered_results (S := run.source) {chosen} rfl r"
         says = "the XOR of the results with these numbers"
     head += (
-        "\n/-- Without noise, all detectors and the observable are 0. -/\n"
+        "\n-- Without noise, all detectors and the observable are 0: `run.zero`.\n"
+        'circuit_zero_by_windows run "circuit.stim"\n\n'
+        if large
+        else "\n/-- Without noise, all detectors and the observable are 0. -/\n"
         "theorem run.zero : run.source.valuesOk = true := by decide +kernel\n\n"
+    )
+    head += (
         f"/-- The observable is {says}. -/\n"
         f"theorem run.names (r : Nat → Bool) : parities r run.source.observables =\n    {flips} :=\n  {proof}\n"
     )
-    return LastStep(head, flips, "")
+    return LastStep(head, flips, "", module)
 
 
 def compare(folder: Path, circuit: stim.Circuit) -> None:

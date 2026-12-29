@@ -179,7 +179,7 @@ def test_what_cannot_be_read(text, why):
 def test_a_distance_that_does_not_follow():
     text = "code C ⊨ ⟦{}⟧ ≔ Iceberg(1) ∘ Surface({})"
     assert not code(text.format("16, 2, 4", 2)).proof.gap
-    assert "so distance ≥ 5 is wrong" in code(text.format("16, 2, ≥ 5", 2)).proof.gap
+    assert "so distance ≥ 5 does not hold" in code(text.format("16, 2, ≥ 5", 2)).proof.gap
     assert "distance is larger than 3" in code(text.format("16, 2, ≤ 3", 2)).proof.gap
     assert "is on 18 qubits" in code(text.format("324, 2, ≥ 19", 9)).proof.gap
     # this is true, but it does not follow
