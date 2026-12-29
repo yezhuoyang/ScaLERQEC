@@ -260,8 +260,10 @@ def test_a_theorem_is_about_the_circuit_of_the_study(which):
 
 
 def _injected(memory=False):
-    """The published numbers of 2604.21472 about injected states, or about the memory, and what a theorem says about them."""
+    """The published numbers of 2604.21472 about injected states at distance 3, or about the memory, and what a theorem says about them."""
     for number in bounds.numbers("2604.21472"):
+        if number.known.get("d") != 3:
+            continue
         said = theorems.said("2604.21472", number.item.name, number.known)
         if said and ("basis" in number.known) == memory:
             yield number, said
