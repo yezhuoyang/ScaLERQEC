@@ -61,10 +61,14 @@ class Forecast(Shown):
         p: The noise that was sampled.
         measured: The error rate and its 95 % interval, with all details of the run.
         within: How far apart the ends may be.
+        named: Whether somebody gave the decoder.
     """
 
-    def __init__(self, name: str, p: Fraction, measured: Any, within: float) -> None:
+    def __init__(
+        self, name: str, p: Fraction, measured: Any, within: float, named: bool = True
+    ) -> None:
         self.name, self.p, self.measured, self.within = name, p, measured, within
+        self.named = named
         self._fails = np.asarray(measured.spectrum.f, dtype=float)
         self._mean = measured.scale * measured.spectrum.total_rate
 
@@ -99,6 +103,7 @@ class Forecast(Shown):
         return {
             "name": self.name,
             "p": str(self.p),
+            "decoder": str(said.decoder),
             "measured": {k: float(getattr(said, k)) for k in ("ler", "low", "high")},
             "within": self.within,
             "rows": [{**asdict(x), "apart": x.apart if x.low else None} for x in self.rows()],
@@ -157,6 +162,8 @@ class Forecast(Shown):
             "-- a forecast from samples, for a proof that puts every case it has not counted into the upper end. "
             "It is no part of a proof. Theorems that count chains, as `surface_memory`, can do with fewer errors"
         )
+        if not self.named:
+            head += ', the decoder that suits this circuit. For a paper name its own: decoder="pymatching"'
         return "\n".join([head, "", *table, "", *(f"→ {x}" for x in self.says), after])
 
     def plot(self, axes: Any = None) -> Any:
@@ -248,6 +255,7 @@ def forecast(
     *,
     within: float = 2,
     seconds: float = 5,
+    decoder: Any = None,
     **more: Any,
 ) -> Forecast:
     """What a proof of both ends has to count, and how close they can be. Ask this before you look for a proof.
@@ -265,17 +273,19 @@ def forecast(
         p: The largest p that you want to know about. The noise has to be small if p is.
         within: How far apart the ends may be.
         seconds: How long the sampler may take.
-        more: Other arguments for `logical_error_rate`, such as `decoder` or `seed`.
+        decoder: The decoder, such as "pymatching". For a published number give the one of the paper: without a name it is the best one that suits the circuit, and that can
+            have a lower rate.
+        more: Other arguments for `logical_error_rate`, such as `seed`.
     """
     trial = memory if isinstance(memory, Trial) else memory.trial(unproved=True)
     here = p if isinstance(p, Fraction) else Fraction(str(p))
     said = logical_error_rate(
-        trial, noise=noise(p=here), method="stratified", seconds=seconds, **more
+        trial, noise=noise(p=here), method="stratified", seconds=seconds, decoder=decoder, **more
     )
     program = trial.program
     values = ", ".join(map(str, program.numbers.values()))
     name = f"{program.definition.name}({values})" if values else program.definition.name
-    return Forecast(name, here, said, float(within))
+    return Forecast(name, here, said, float(within), decoder is not None)
 
 
 def _times(x: float) -> str:

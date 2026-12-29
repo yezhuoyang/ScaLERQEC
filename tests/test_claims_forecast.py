@@ -58,6 +58,14 @@ def test_more_noise_than_a_proof_can_count():
     assert "is at least a factor of" in said and "need all cases with up to" in said
 
 
+def test_the_decoder_has_a_name(small):
+    """Without a name the text says who chose it."""
+    assert "the decoder that suits this circuit" in small.text
+    named = forecast(Memory(3, 3), SD6, p="1/1000", seed=5, seconds=1, decoder="pymatching")
+    assert named.to_dict()["decoder"] == "PyMatching"
+    assert "with PyMatching in" in named.text and "suits" not in named.text
+
+
 def test_what_is_shown(small):
     text = small.text
     assert text.startswith("Memory(3, 3) at p = 1/1000: ℙ[ c ≠ L ] ≈ 0.0015")
