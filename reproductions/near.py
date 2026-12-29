@@ -24,7 +24,7 @@ from scalerqec.certify import _model, _strip, _syndromes
 from scalerqec.claims.edges import Edges, edges_of
 from scalerqec.claims.ends import ended
 from scalerqec.decoder_lean import CircuitProof
-from scalerqec.decoder_names import Graph
+from scalerqec.decoder_names import Graph, weight_of
 from scalerqec.language.expressions import Number
 from scalerqec.logicalq import Noise, Trial
 from scalerqec.logicalq._noise_on import NoisyCircuit
@@ -103,8 +103,24 @@ class Near:
         return Graph.of(noisy.detector_error_model(decompose_errors=True))
 
     @cached_property
+    def unseen(self) -> list[Edge]:
+        """The errors that flip L and no detector, together as an edge without ends. The graph of `Blossom` does not have it, because it is in no lightest set."""
+        return [
+            ([], flips, weight_of(float(p)))
+            for (at, flips), p in zip(self._errors.ends, self._errors.chances, strict=True)
+            if not at
+        ]
+
+    @cached_property
     def edges(self) -> list[Edge]:
-        return [(list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges]
+        return self.unseen + [
+            (list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges
+        ]
+
+    @property
+    def _graph(self) -> str:
+        """The name of these edges in Lean."""
+        return "graph" if self.unseen else "Blossom.board.graph"
 
     @cached_property
     def _errors(self) -> Edges:
@@ -178,7 +194,7 @@ class Near:
     def halves(self) -> list[tuple[list[int], int]]:
         """The detectors that count for L and the others, if no edge has some of both. With each half, how much its lightest set for the
         weights of `Blossom` weighs more than a lightest one for `fine`, at most. These two numbers have to be `delta` or less together."""
-        order = list(self.found[0].detectors)
+        order = self._side
         parts = [order, [d for d in range(self.graph.detectors) if d not in order]]
         found = [(part, self._excess(part)) for part in parts if part]
         if (excess := sum(x for _, x in found)) > self.tolerance[1]:
@@ -269,7 +285,7 @@ class Near:
     def forest(self) -> tuple[list[Edge], list[int]]:
         """The edges in another order: each of the first ones brings one new detector, whose number (from 1 on) stands in the list, and 0 for the others.
         So every pattern of detectors is that of some errors."""
-        left, order, new, reached = list(self.edges), [], [], set[int]()
+        left, order, new, reached = self.edges[len(self.unseen) :], [], [], set[int]()
         while (
             k := next((i for i, e in enumerate(left) if len({*e[0]} - reached) == 1), None)
         ) is not None:
@@ -294,22 +310,23 @@ class Near:
         return detectors, logical
 
     @cached_property
-    def seen(self) -> tuple[int, int, int, int]:
-        """The detectors are the checks of the first round that are known, the sums of two rounds, and those of the last measurements. Here are the number
-        of the first check that is known, how many there are, how many checks a round has, and how many there are at the end."""
-        single = sorted(b[0] - 1 for b in self.bits[0] if len(b) == 1)
-        m = self._checks
-        first = [x for x in single if x < m]
-        assert first == list(range(first[0], first[0] + len(first)))
-        ends = len(self.bits[0]) - (self.rounds - 1) * m - len(first)
-        assert len(first) == ends
-        return first[0], len(first), m, ends
+    def seen(self) -> tuple[list[int], int, list[int]]:
+        """The detectors are the checks of the first round that are known, the sums of two rounds, and those of the last measurements. Here are the
+        checks that are known, how many checks a round has, and those that the last measurements read."""
+        m, detectors = self._checks, self.bits[0]
+        known = [b[0] - 1 for b in detectors if len(b) == 1]
+        last = [
+            min(b) - 1 - (self.rounds - 1) * m
+            for b in detectors[len(known) + (self.rounds - 1) * m :]
+        ]
+        assert all(0 <= x < m for x in known) and last == [*range(last[0], last[0] + len(last))]
+        return known, m, last
 
     @property
     def spec(self) -> str:
         """The assertion as people read it. Lean compares this text with the one that it writes itself."""
-        a, b = (_tenths(x) for x in (self.low, self.high))
-        first, known, m, _ = self.seen
+        known, m, last_ = self.seen
+        first = last_[0]
         sums = f"s[0, i] ⊕ s[1, i] | i ∈ {{0..{m - 1}}}"
         if self.rounds > 2:
             sums = f"s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{self.rounds - 2}}}, i ∈ {{0..{m - 1}}}"
@@ -317,25 +334,37 @@ class Near:
         state, last = ("X̄", "") if first == 0 else ("Z̄", f" + {first}")
         delta, noise = str(self.delta), self.noise.name.partition("(")[0] + "(p)"
         gets = [
-            f"s[0, i] | i ∈ {{{first}..{first + known - 1}}}",
+            *(f"s[0, i] | i ∈ {{{a}..{b}}}" if a < b else f"s[0, {a}]" for a, b in _runs(known)),
             sums,
-            f"e[i] | i ∈ {{0..{known - 1}}}",
+            f"e[i] | i ∈ {{0..{len(last_) - 1}}}",
         ]
+        begins = "" if known == last_ else f" and S[i](q) = 1 | i ∈ {_set(known)}"
+        event, end = self._says
         return f"""\
 theorem {self.name} (p : ℝ)
 p = {self.p}
 {{ any state }}
-{{ {a} ≤ ℙ[ c ≠ L ] ≤ {b} }}
+{event}
 L, s, e ← {self.title}(0)
-  q : {memory}, one logical qubit, prepared with {state}(q) = 1
+  q : {memory}, one logical qubit, prepared with {state}(q) = 1{begins}
   (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {{0..{self.rounds - 1}}}, i ∈ {{0..{m - 1}}}
   (−1)^L ≔ {state}(q), measured at the end
-  (−1)^e[i] ≔ (−1)^s[{self.rounds - 1}, i{last}] · S[i{last}](q), measured at the end | i ∈ {{0..{known - 1}}}
+  (−1)^e[i] ≔ (−1)^s[{self.rounds - 1}, i{last}] · S[i{last}](q), measured at the end | i ∈ {{0..{len(last_) - 1}}}
 {noise}
 {_commas("d ≔ ", gets)}
 c ← D(d), for Blossom and every other decoder D with
-  c = L(C), where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
-  an edge with the probability P under {noise} weighs ln((1 − P)/P)"""
+  c = L(C){self._only}, where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
+  an edge with the probability P under {noise} weighs ln((1 − P)/P){end}"""
+
+    @property
+    def _only(self) -> str:
+        """For which `d` this is said, if not for all."""
+        return ""
+
+    @property
+    def _says(self) -> tuple[str, str]:
+        """The event with both ends, and what stands behind the decoder."""
+        return f"{{ {_tenths(self.low)} ≤ ℙ[ c ≠ L ] ≤ {_tenths(self.high)} }}", ""
 
     @property
     def _memory(self) -> str:
@@ -344,14 +373,19 @@ c ← D(d), for Blossom and every other decoder D with
     @property
     def reads(self) -> str:
         """The detectors for Lean."""
-        first, known, m, ends = self.seen
+        known, m, last = self.seen
         sums = f'.all "i" 0 {m - 1} fun i => .xor (.is (.part 1 i)) (.is (.part 1 ({m} + i)))'
         if self.rounds > 2:
             sums = f'.each "r" 0 {self.rounds - 2} "i" 0 {m - 1} fun r i => .xor (.is (.part 1 ({m} * r + i))) (.is (.part 1 ({m} * (r + 1) + i)))'
         rows = [
-            f'.all "i" {first} {known - 1} fun i => .is (.part 1 i)',
+            *(
+                f'.all "i" {a} {b - a} fun i => .is (.part 1 i)'
+                if a < b
+                else f".one (.is (.part 1 {a}))"
+                for a, b in _runs(known)
+            ),
             sums,
-            f'.all "i" 0 {ends - 1} fun i => .is (.part 2 i)',
+            f'.all "i" 0 {len(last) - 1} fun i => .is (.part 2 i)',
         ]
         return f'.rows "d" [{", ".join(rows)}]'
 
@@ -388,20 +422,19 @@ c ← D(d), for Blossom and every other decoder D with
             for text in parts
         )
         resting, detectors = len(noisy.resting), self.graph.detectors
-        total, strip = self.found
-        order, sizes, hints = (list(x) for x in (total.detectors, total.sizes, total.hints))
-        low, high, unit = total.low, total.high, total.unit
         up, down = self.tolerance
-        assert total.near == up
         others, reached = self.forest
         results, logical = self.bits
         p, delta = _rate(self.p), _rate(self.delta)
         given = f"({self.p.numerator}, {self.p.denominator})"
-        weighs = f"⟨Blossom.board.graph, split, .near {delta}⟩"
+        weighs, graph = f"⟨{self._graph}, split, .near {delta}⟩", self._graph
+        board, inside = "", "dets"
+        if self.unseen:
+            board, inside = ".unseen rfl <| ", "fun g h => dets g (List.mem_cons_of_mem _ h)"
         value = f"{self.p.numerator} / {self.p.denominator}"
         lines = [
             *imports,
-            "import LogicalQ.NearLines",
+            f"import LogicalQ.{self._rules}",
             *["import LerProof.SyndromesHalves"] * (len(self.halves) > 1),
             "set_option autoImplicit false",
             "set_option Elab.async false",
@@ -419,6 +452,10 @@ c ← D(d), for Blossom and every other decoder D with
             "open Noise",
             "/-- Which edges an error is. -/",
             f"def split : List (List ℕ) := {self.split}",
+            *(
+                f"/-- With the errors on the state that goes in: they flip L and nothing of `d`. -/\ndef graph : DecoderProof.Graph := {_edge(*e)} :: Blossom.board.graph"
+                for e in self.unseen
+            ),
             "/-- The assertion. -/",
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
@@ -435,7 +472,7 @@ c ← D(d), for Blossom and every other decoder D with
             "  circuit := Noise.Checked.circuit",
             '  decoded := "Blossom"',
             "  decoder := Blossom.program",
-            f"  whose := .sets {weighs}",
+            f"  whose := {self._whose(weighs)}",
             f"  reads := {self.reads}",
             '  answer := ("c", 1)',
             "",
@@ -449,7 +486,7 @@ c ← D(d), for Blossom and every other decoder D with
             "  parts := 1",
             '  parameter := "p"',
             f"  most := {given}",
-            "  graph := Blossom.board.graph",
+            f"  graph := {graph}",
             "",
             "-- This text is the one that people read.",
             f"#guard assertion.text = {_strings(self.spec.splitlines())}",
@@ -460,22 +497,21 @@ c ← D(d), for Blossom and every other decoder D with
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
             f"theorem shared : found.shared assertion names {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel",
             f"def circuit : LerProof.Circuit := asCircuit {self.unit} {detectors} 1 shares",
-            f"def edges : DecoderProof.Graph := {_lines([_edge(list(e.detectors), sum(1 << o for o in e.observables), e.weight) for e in (*strip.edges, *strip.rest)])}",
+            *self._sum[0],
             "/-- 2^20·ln((1 − P)/P) for each edge, rounded -/",
             f"def fine : List ℕ := {self.fine}",
-            "theorem order : (refined Blossom.board.graph fine).Perm edges := by decide +kernel",
+            *self._sum[1],
             f"def forest : DecoderProof.Graph := {_lines([_edge(*e) for e in others])}",
             "theorem order' : Blossom.board.graph.Perm forest := by decide +kernel",
             f"theorem reaches : ∀ s < 2 ^ {detectors}, ∃ T, Blossom.board.graph.syndrome T = s := reached (forest := {reached}) order' (by decide +kernel)",
             "theorem proper : circuit.Proper := LerProof.Circuit.proper_of_all (by decide +kernel)",
-            f"theorem summed : LerProof.Syndromes.close {up} ⟨{', '.join(map(str, sizes))}⟩ circuit {hints} {order} edges {low} {high} {unit} = true := by decide +kernel",
-            f"theorem sum : LerProof.Syndromes.Near circuit {order} (refined Blossom.board.graph fine) {up} ({low} / {unit}) ({high} / {unit}) := .perm order (LerProof.Syndromes.close_sound proper summed)",
+            *self._sum[2],
             "/-- What is lightest for Blossom is close to a lightest one for these weights. -/",
-            f"theorem close : ∀ s x, Blossom.board.graph.Best s x 0 → (refined Blossom.board.graph fine).Best s x {down} :=",
+            f"theorem close : ∀ s x, {graph}.Best s x 0 → (refined {graph} fine).Best s x {down} :=",
             f"  {self._close}",
-            f"theorem dets : ∀ g ∈ Blossom.board.graph, g.dets < 2 ^ {detectors} := by decide +kernel",
-            "theorem lightest : assertion.Lightest Blossom.board.graph Blossom.board.detectors :=",
-            "  assertion.lightest_blossom Blossom.program_lightest Blossom.program_answers Blossom.program_sound Blossom.program_sized reaches (by decide) dets",
+            f"theorem dets : ∀ g ∈ {graph}, g.dets < 2 ^ {detectors} := by decide +kernel",
+            f"theorem lightest : assertion.Lightest {graph} Blossom.board.detectors := {board}".rstrip(),
+            f"  assertion.lightest_blossom Blossom.program_lightest Blossom.program_answers Blossom.program_sound Blossom.program_sized reaches (by decide) {inside}",
             f"    (top := {max(w for _, _, w in self.edges)}) (by decide +kernel) (by decide +kernel)",
             f'theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = {value} := by',
             "  have h := h _ (List.mem_singleton.2 rfl)",
@@ -490,19 +526,190 @@ c ← D(d), for Blossom and every other decoder D with
             f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := by decide +kernel",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
             f"theorem sharp : Weighs.sharp {self.unit} within ({_SCALE}) fine = true := by decide +kernel",
-            *_derivation(
-                self,
-                self.unit,
+            *self._derived(
                 f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}",
                 ["E ≔ c ≠ L", *_ERRORS, "L(T) ≔ 1 if T changes whether c = L, otherwise 0"],
-                _EACH,
-                right=" right",
             ),
             f"#print axioms {self.name}",
             "end LogicalQ.Stated",
             "",
         ]
         return "\n".join(lines)
+
+    # What is different if only some shots count
+
+    @property
+    def _side(self) -> list[int]:
+        """The detectors that count for L."""
+        return list(self.found[0].detectors)
+
+    _rules = "NearLines"
+
+    def _whose(self, weighs: str) -> str:
+        return f".sets {weighs}"
+
+    @cached_property
+    def _sum(self) -> tuple[list[str], list[str], list[str]]:
+        """The sum, for Lean: what stands before the weights, behind them, and the theorems."""
+        total, strip = self.found
+        order, sizes, hints = (list(x) for x in (total.detectors, total.sizes, total.hints))
+        low, high, unit, up = total.low, total.high, total.unit, self.tolerance[0]
+        assert total.near == up
+        edges = [
+            _edge(list(e.detectors), sum(1 << o for o in e.observables), e.weight)
+            for e in (*strip.edges, *strip.rest)
+        ]
+        return (
+            [f"def edges : DecoderProof.Graph := {_lines(edges)}"],
+            ["theorem order : (refined Blossom.board.graph fine).Perm edges := by decide +kernel"],
+            [
+                f"theorem summed : LerProof.Syndromes.close {up} ⟨{', '.join(map(str, sizes))}⟩ circuit {hints} {order} edges {low} {high} {unit} = true := by decide +kernel",
+                f"theorem sum : LerProof.Syndromes.Near circuit {order} (refined Blossom.board.graph fine) {up} ({low} / {unit}) ({high} / {unit}) := .perm order (LerProof.Syndromes.close_sound proper summed)",
+            ],
+        )
+
+    def _derived(self, flow: str, about: list[str]) -> list[str]:
+        return _derivation(self, self.unit, flow, about, _EACH, right=" right")
+
+
+@dataclass(frozen=True)
+class NearKept(Near):
+    """The same if a shot counts only when the first bits of d are 0, and with both ends of how often this is.
+
+    The decoder gets all of d, and its edges are light among all sets with ∂C = d: it does not know that some shots don't count.
+
+    Attributes:
+        first: How many of the first bits have to be 0.
+    """
+
+    first: int = 0
+
+    @cached_property
+    def sums(self) -> _syndromes.ExactKept:
+        noisy = self.trial.circuit(noise=self.noise)
+        edges = [
+            _model.Edge(weight, tuple(at), (0,) * (flips & 1))
+            for (at, flips, _), weight in zip(self.edges, self.fine)
+        ]
+        program = _model.read_circuit(noisy)
+        return _syndromes.search_kept(edges, program, self.unit, self.first, self.tolerance[0])
+
+    @property
+    def _side(self) -> list[int]:
+        side = {d for at, flips, _ in self.edges if flips for d in at}
+        while more := {d for at, _, _ in self.edges if side & {*at} for d in at} - side:
+            side |= more
+        return sorted(side)
+
+    @cached_property
+    def often(self) -> tuple[Fraction, Fraction]:
+        """Both ends of the probability that a shot counts."""
+        s = self.sums
+        return _rounded((Fraction(s.few, s.unit), Fraction(s.many, s.unit)), 8)
+
+    @cached_property
+    def rate(self) -> tuple[Fraction, Fraction]:
+        """Both ends of the rate of the shots that count."""
+        return _rounded(
+            (Fraction(self.sums.low, self.sums.many), Fraction(self.sums.high, self.sums.few)), 8
+        )
+
+    @property
+    def low(self) -> Fraction:
+        return self.rate[0]
+
+    @property
+    def high(self) -> Fraction:
+        return self.rate[1]
+
+    @property
+    def zero(self) -> str:
+        """``d[0..11] = 0``"""
+        return f"d[0..{self.first - 1}] = 0"
+
+    @property
+    def what(self) -> str:
+        return f"ℙ[ c ≠ L | {self.zero} ]"
+
+    @property
+    def _says(self) -> tuple[str, str]:
+        (few, many), (low, high) = (map(_tenths, x) for x in (self.often, self.rate))
+        event = f"{{ {few} ≤ ℙ[ {self.zero} ] ≤ {many},\n  {low} ≤ {self.what} ≤ {high} }}"
+        return event, f"\nonly the shots with {self.zero} count"
+
+    @property
+    def _only(self) -> str:
+        return f" if {self.zero}"
+
+    _rules = "StepsKeptNear"
+
+    @property
+    def _often(self) -> str:
+        few, many = map(_number, self.often)
+        return f"[(.ge, {few}), (.le, {many})]"
+
+    def _whose(self, weighs: str) -> str:
+        return f".keptSets {weighs} {self.first} {self._often}"
+
+    @cached_property
+    def _sum(self) -> tuple[list[str], list[str], list[str]]:
+        s, up = self.sums, self.tolerance[0]
+        graph = f"(refined {self._graph} fine)"
+        ends = " ".join(f"({x} / {s.unit})" for x in (s.few, s.many, s.low, s.high))
+        return (
+            [],
+            [],
+            [
+                f"theorem summed : LerProof.Syndromes.kept {up} ⟨{', '.join(map(str, s.sizes))}⟩ circuit {s.hints} {s.detectors} {s.rest} {graph} {s.few} {s.many} {s.low} {s.high} {s.unit} = true := by decide +kernel",
+                f"theorem sum : LerProof.Syndromes.Kept circuit {self.first} {graph} {up} {ends} := LerProof.Syndromes.kept_sound proper rfl summed",
+            ],
+        )
+
+    def _derived(self, flow: str, about: list[str]) -> list[str]:
+        """The lines of the derivation, as Lean prints them, each with its proof, and then the theorem."""
+        few, many, low, high = map(_number, (*self.often, *self.rate))
+        zero, last = f"∂T{self.zero.removeprefix('d')}", f"found S {self.first}"
+        near = [(f".near {fact}", *line) for _, fact, *line in _near_lines(self, flow, "")]
+        near[1] = (
+            ".takes",
+            f"∀ s with s{self.zero.removeprefix('d')}: {{ s = d }} D {{ c = L(C) for a C ∈ near(s) }}",
+            f"H_kept_class (first := {self.first}) (often := {self._often}) rfl rfl",
+        )
+        rate = [f"{sign} {_tenths(x)}" for sign, x in zip("≥≤≥≤", (*self.often, *self.rate))]
+        some = "sum (by norm_num) (by norm_num) (whole V h) heavy (by norm_num [S, Rate.at, found]) (by norm_num [Rate.at])"
+        weak = "(by decide +kernel) rfl fair (by decide +kernel) le_rfl (line2 V)"
+        lines = [
+            *near,
+            (f".often .ge {few}", f"ℙ[ {zero} ] {rate[0]}", "H_kept_often sum (.inl ⟨rfl, by norm_num [Rate.at]⟩)"),
+            (f".often .le {many}", f"ℙ[ {zero} ] {rate[1]}", "H_kept_often sum (.inr ⟨rfl, by norm_num [Rate.at]⟩)"),
+            (f".every {low}", f"ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) | {zero} ] {rate[2]}", f"H_kept_every {some}"),
+            (f".some {high}", f"ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) | {zero} ] {rate[3]}", f"H_kept_some {some}"),
+            (f".bound .ge {low}", f"ℙ[ E | {zero} ] {rate[2]}", f"H_kept_weaken_every {weak} (line6 V h)"),
+            (f".bound .le {high}", f"ℙ[ E | {zero} ] {rate[3]}", f"H_kept_weaken_some {weak} (line7 V h)"),
+        ]  # fmt: skip
+        value = f"{self.p.numerator} / {self.p.denominator}"
+        names = ", ".join(f"fact{i}" for i in range(1, len(lines) + 1))
+        return [
+            *_priced(self, self.unit),
+            *(f"def fact{i} : KeptNearFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
+            f"#guard S.text assertion = {_strings(_about(self, about))}",
+            f"#guard [{names}].map (·.text assertion found {self.first}) = {_strings([text for _, text, _ in lines])}",
+            "",
+            *_whole(value),
+            "theorem fair : (S.circuit found).Proper := proper",
+            "",
+            *_proved(
+                [(proof, i not in (0, 1, 3, 4)) for i, (*_, proof) in enumerate(lines)],
+                f"assertion {last}",
+            ),
+            f"/-- **{self.name}**, from these lines, by Born's rule -/",
+            f"theorem {self.name} : assertion.Holds :=",
+            f"  assertion.holds_kept_lines {last} (t := {value}) rfl rfl (by decide) (by simp) same known shared Noise.Checked.fits fitted (by norm_num) (by norm_num [S]) (by norm_num [S])",
+            "    (fun V h => by simpa [S, names, Terms.Right] using value V h) (fun V h => line3 V h)",
+            f"    (fun V _ => {_each('line4 V', 'line5 V')})",
+            f"    (fun V h => {_each('line8 V h', 'line9 V h')}) right",
+            "",
+        ]
 
 
 _ERRORS = ("T ≔ the errors that happen", "∂T ≔ the bits of d that T flips")
@@ -554,24 +761,8 @@ def _derivation(
 ) -> list[str]:
     """The lines of an assertion about every decoder close to a lightest set, as Lean prints them, each with its proof, and then the theorem."""
     low, high = _number(of.low), _number(of.high)
-    (up, down), value = of.tolerance, f"1 / {of.p.denominator}"  # t, where p is a·t
-    one, most, a, b = _limits(of.shares, unit, of.p).split()
-    delta = _rate(of.delta)
-    lines = [
-        ("NearFact", ".flow", flow, "H_flow_known (V := V) known shared"),
-        (
-            "NearFact",
-            ".takes",
-            "∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }",
-            "H_class rfl rfl",
-        ),
-        (
-            "NearFact",
-            ".own",
-            "∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }",
-            f"H_decoder_near lightest rfl close (whole V h) (fun a h => lt_trans (by norm_num : {down} < {up}) (heavy a h)) (by norm_num [S, Rate.at, found])",
-        ),
-    ]
+    value = f"1 / {of.p.denominator}"  # t, where p is a·t
+    lines = _near_lines(of, flow, "H_class rfl rfl")
     ends = ((low, "≥", of.low), (high, "≤", of.high))
     for name, what, rule, (lean, sign, end) in zip(
         sums.facts, sums.texts, sums.sums, ends, strict=True
@@ -582,19 +773,55 @@ def _derivation(
         lines.append(("NearFact", f".bound {side} {lean}", f"ℙ[E] {sign} {_tenths(end)}", rule))
     behind = [" assertion found" if kind == "NearFact" else sums.extra for kind, *_ in lines]
     return [
-        "/-- What the kernel has to know about the edges and the errors. -/",
-        f"def S : Priced := {{ weighs := ⟨Blossom.board.graph, split, .near {delta}⟩, δ := {delta}, names := names, L := {one}, m := {most}, α := {a}, β := {b}, den := {unit}, shares := shares }}",
+        *_priced(of, unit),
         *(f"def fact{i} : {kind} := {fact}" for i, (kind, fact, _, _) in enumerate(lines, 1)),
-        "#guard S.text assertion = "
-        + _strings(
-            [
-                *about,
-                "C ≔ a set of edges; ∂C and L(C) are what its edges flip together",
-                f"near(s) ≔ the sets C with ∂C = s that are at most {of.delta} heavier than any other such set",
-            ]
-        ),
+        f"#guard S.text assertion = {_strings(_about(of, about))}",
         f"#guard [{', '.join(f'fact{i}.text{x}' for i, x in enumerate(behind, 1))}] = {_strings([text for _, _, text, _ in lines])}",
         "",
+        *_whole(value),
+        *sums.before,
+        "",
+        *_proved([(proof, i > 1) for i, (*_, proof) in enumerate(lines)], "assertion found S"),
+        f"/-- **{of.name}**, from these lines, by Born's rule -/",
+        f"theorem {of.name} : assertion.Holds :=",
+        f"  assertion.holds_lines found S (t := {value}) rfl rfl same known shared Noise.Checked.fits fitted (by norm_num) (by norm_num [S]) (by norm_num [S])",
+        "    (fun V h => by simpa [S, names, Terms.Right] using value V h) (fun V h => line3 V h)",
+        f"    (fun V h => {_each('line6 V h', 'line7 V h')}){right}",
+        "",
+    ]
+
+
+def _near_lines(of: Any, flow: str, takes: str) -> list[tuple[str, str, str, str]]:
+    """The first three lines: what the memory does, what `D` is, and that the decoder that the assertion names is one of them."""
+    up, down = of.tolerance
+    own = f"H_decoder_near lightest rfl close (whole V h) (fun a h => lt_trans (by norm_num : {down} < {up}) (heavy a h)) (by norm_num [S, Rate.at, found])"
+    return [
+        ("NearFact", ".flow", flow, "H_flow_known (V := V) known shared"),
+        ("NearFact", ".takes", "∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }", takes),
+        ("NearFact", ".own", "∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }", own),
+    ]
+
+
+def _priced(of: Any, unit: int) -> list[str]:
+    one, most, a, b = _limits(of.shares, unit, of.p).split()
+    delta = _rate(of.delta)
+    return [
+        "/-- What the kernel has to know about the edges and the errors. -/",
+        f"def S : Priced := {{ weighs := ⟨{of._graph}, split, .near {delta}⟩, δ := {delta}, names := names, L := {one}, m := {most}, α := {a}, β := {b}, den := {unit}, shares := shares }}",
+    ]
+
+
+def _about(of: Any, about: list[str]) -> list[str]:
+    """What the names in the derivation mean."""
+    return [
+        *about,
+        "C ≔ a set of edges; ∂C and L(C) are what its edges flip together",
+        f"near(s) ≔ the sets C with ∂C = s that are at most {of.delta} heavier than any other such set",
+    ]
+
+
+def _whole(value: str) -> list[str]:
+    return [
         "/-- The weights as whole numbers -/",
         f"theorem whole (V : Values) (h : assertion.InRange V) : S.Rounded assertion found V ({_SCALE}) fine ({value}) where",
         "  fitted := ⟨within, fitted, sharp⟩",
@@ -605,15 +832,6 @@ def _derivation(
         "  low := by norm_num",
         "  high := by norm_num [S]",
         "  unit := by norm_num [S]",
-        *sums.before,
-        "",
-        *_proved([(proof, i > 1) for i, (*_, proof) in enumerate(lines)], "assertion found S"),
-        f"/-- **{of.name}**, from these lines, by Born's rule -/",
-        f"theorem {of.name} : assertion.Holds :=",
-        f"  assertion.holds_lines found S (t := {value}) rfl rfl same known shared Noise.Checked.fits fitted (by norm_num) (by norm_num [S]) (by norm_num [S])",
-        "    (fun V h => by simpa [S, names, Terms.Right] using value V h) (fun V h => line3 V h)",
-        f"    (fun V h => {_each('line6 V h', 'line7 V h')}){right}",
-        "",
     ]
 
 
@@ -658,6 +876,32 @@ def _tenths(x: Fraction) -> str:
     out = f"{x.numerator * 10**digits // x.denominator:0{digits + 1}d}"
     assert x == Fraction(int(out), 10**digits)
     return f"{out[:-digits]}.{out[-digits:]}".rstrip("0")
+
+
+def _rounded(ends: tuple[Fraction, Fraction], digits: int) -> tuple[Fraction, Fraction]:
+    """The first number rounded down and the second one up, so that both have so many digits."""
+    out = []
+    for end, up in zip(ends, (False, True), strict=True):
+        ten = 1
+        while end * ten < 10 ** (digits - 1):
+            ten *= 10
+        out.append(Fraction(-(-end * ten // 1) if up else end * ten // 1, ten))
+    return out[0], out[1]
+
+
+def _runs(some: list[int]) -> list[tuple[int, int]]:
+    """The first and the last of the numbers that follow each other."""
+    out: list[tuple[int, int]] = []
+    for x in some:
+        out[-1:] = [(out[-1][0], x)] if out and x == out[-1][1] + 1 else [*out[-1:], (x, x)]
+    return out
+
+
+def _set(some: list[int]) -> str:
+    """``{4..7}`` or ``{1, 3, 7}``"""
+    if len(some) > 1 and len(_runs(some)) == 1:
+        return f"{{{some[0]}..{some[-1]}}}"
+    return f"{{{', '.join(map(str, some))}}}"
 
 
 def _commas(first: str, some: list[str]) -> str:

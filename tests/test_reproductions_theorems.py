@@ -237,6 +237,76 @@ def test_a_theorem_is_about_the_circuit_of_the_study(which):
     assert float(of.often[0]) == pytest.approx(found.kept, rel=1e-6)
 
 
+def _injected():
+    """The published numbers of 2604.21472 with a theorem, and what it says."""
+    for number in bounds.numbers("2604.21472"):
+        if said := theorems.said("2604.21472", number.item.name, number.known):
+            yield number, said
+
+
+def test_the_numbers_of_injected_states(recorded):
+    """For each of the eight theorems the paper has two numbers: how many shots count, and their error rate."""
+    some = [*_injected()]
+    assert len(some) == 16 and len({said.by.name for _, said in some}) == 8
+    for number, _ in some:
+        line, share = bounds.line(number, {}), number.item.name == theorems.SHARE
+        assert line["kind"] == "both ends" and ("kept" in line) == (not share)
+        words = {layer: word for layer, (word, _) in line["layers"].items()}
+        assert words.pop("decoder") == (bounds.NEEDLESS if share else bounds.PROVED)
+        assert {*words.values()} == {bounds.PROVED}
+        low, high = bounds.shots(line).values()
+        assert low < high < low * (1 + Fraction(1, 10**7))
+        count, tries = number.point["failures"], number.point["shots"]
+        assert abs(count - low * tries) < 3 * (float(low * (1 - low)) * tries) ** 0.5
+        assert ("kept shots of" in bounds.shown(number, line)) == share
+
+
+@pytest.mark.parametrize(
+    "labels", theorems.theorems("2604.21472"), ids=lambda x: "-".join(map(str, x))
+)
+def test_pymatching_is_lightest_for_the_shots_that_count(labels):
+    """The theorem is about decoders that are close to a lightest set if no check of the two rounds fires. This leaves 16 patterns. For some of the
+    others PyMatching is further away: it takes two edges with the same detectors for one, also if only one of them flips L."""
+    of = theorems.theorems("2604.21472")[labels].of
+    count = 1 << of.graph.detectors
+    lightest, index = np.full((2, count), np.inf), np.arange(count)
+    lightest[0, 0] = 0
+    for (at, flips, _), weight in zip(of.edges, of.fine, strict=True):
+        other = index ^ sum(1 << d for d in at)
+        step = weight / near.SCALE
+        lightest = np.minimum(
+            lightest, np.stack([lightest[flips][other], lightest[1 - flips][other]]) + step
+        )
+    kept = index[index % (1 << of.first) == 0]
+    model = of.trial.circuit(noise=of.noise).detector_error_model(decompose_errors=True)
+    patterns = (kept[:, None] >> np.arange(of.graph.detectors) & 1).astype(np.uint8)
+    answers = pymatching.Matching.from_detector_error_model(model).decode_batch(patterns)[:, 0]
+    assert len(kept) == 16
+    assert (lightest[answers, kept] - lightest[:, kept].min(axis=0)).max() <= of.delta
+
+
+def test_the_text_of_an_injected_state():
+    of = theorems.theorems("2604.21472")["middle", "X", 3, 0.001].of
+    assert of.spec.splitlines() == [
+        "theorem MiddleX_0_001 (p : ℝ)",
+        "p = 1/1000",
+        "{ any state }",
+        "{ 0.90163768 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.90163769,",
+        "  0.0021843021 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.0021843022 }",
+        "L, s, e ← InjectX(3, 2)(0)",
+        "  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}",
+        "  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}",
+        "  (−1)^L ≔ X̄(q), measured at the end",
+        "  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}",
+        "TurnedBases(p)",
+        "d ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}",
+        "c ← D(d), for Blossom and every other decoder D with",
+        "  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges",
+        "  an edge with the probability P under TurnedBases(p) weighs ln((1 − P)/P)",
+        "only the shots with d[0..11] = 0 count",
+    ]
+
+
 def test_the_text_of_a_rate_of_the_shots_that_are_kept():
     of = theorems.theorems("2409.17595")[0, "bell", 3, 0.0005].of
     assert of.spec.splitlines() == [

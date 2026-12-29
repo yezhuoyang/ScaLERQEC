@@ -62,6 +62,8 @@ class Ties:
     many: int
     delta: Fraction = Fraction(1, 100)
 
+    _graph = "Blossom.board.graph"
+
     @property
     def shares(self) -> Shares:
         """What the error at each place flips: the checks that the decoder gets, and then the parts of the event."""
