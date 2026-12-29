@@ -75,6 +75,8 @@ import DecoderProof.OneTurnText
 import DecoderProof.OneTurn
 -- the fewest edges, by a search with a stack, for every number of edges
 import DecoderProof.Fewer
+import DecoderProof.First
+import DecoderProof.Order
 import DecoderProof.Levels
 import DecoderProof.Steps
 import DecoderProof.FewestText

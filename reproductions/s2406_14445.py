@@ -1,7 +1,7 @@
 """Radial codes (Scruby, Hillmann and Roffe, arXiv:2406.14445): lifted products that can be decoded
 in windows of three rounds.
 
-Reproduced: the numbers of failures that the authors have published, for circuit noise and the
+Measured again: the numbers of failures that the authors have published, for circuit noise and the
 logical Z operators, against the noise and the number of rounds.
 
 The X checks begin half a round after the Z checks, and in every round the ancillas of one kind are

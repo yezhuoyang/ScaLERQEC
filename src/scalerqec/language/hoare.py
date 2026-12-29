@@ -13,10 +13,10 @@ them. ``print(hoare.TABLE["H-while"])`` shows one.
 all             H-weaken
 both programs   H-skip, H-seq, H-if
 programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
-                H-repeat
+                H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
-                H-union, H-both, H-noise
+                H-union, H-both, H-noise, H-unit
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
@@ -162,6 +162,13 @@ RULES = (
         QUBITS,
     ),
     Rule(
+        "H-loop",
+        ("{ A } b { I(0) }", "{ I(r) } c { I(r + 1) }", "{ I(n) } d { B }"),
+        "{ A } b ; repeat n { c } ; d { B }",
+        "I is the invariant: it is true after b, every turn of the loop keeps it, and d turns it into B. It is true for every n.",
+        QUBITS,
+    ),
+    Rule(
         "H-assign",
         (),
         "{ Q[x := e] } x ← e { Q }",
@@ -273,6 +280,13 @@ RULES = (
         ("(∂T, L(T)) has the same law in both descriptions of the noise",),
         "ℙ[E] is the same number for both",
         "For E it does not matter which error it was, only what it flips.",
+        RATES,
+    ),
+    Rule(
+        "H-unit",
+        ("ℙ[E] ≤ v", "f(x) ≤ f(y) for x ≤ y"),
+        "f(ℙ[E]) ≤ f(v)",
+        "f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies.",
         RATES,
     ),
 )

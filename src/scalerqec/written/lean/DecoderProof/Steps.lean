@@ -1,4 +1,4 @@
-import DecoderProof.Levels
+import DecoderProof.Order
 /-!
 # One turn of the search, in the registers of the program
 
@@ -6,7 +6,7 @@ The lemmas of `Levels` in the form in which the derivation of `Fewest(K, q)` ask
 below (`J = p + 1`).
 -/
 namespace DecoderProof.IR.Named.Levels
-open Table BitRows Eliminate
+open Table BitRows Eliminate Order
 
 variable {B : Board} {x t s a z : Nat → Bool} {e v nx todo list : Nat → Nat} {T : Choice} {at' b c d f h i j k m n p r r' u w q J K E D W most off on : Nat}
   {l rest : List Nat} {P : Prop}
@@ -62,10 +62,26 @@ theorem lit_next (count : c = sumAll (between 0 d) fun u => (t u).toNat) (yes : 
 theorem lit_stay (count : c = sumAll (between 0 d) fun u => (t u).toNat) (no : t d = false) (hd : d < D) (low : D < 1048576) :
     c = sumAll (between 0 ((d + 1) % 4294967296)) fun u => (t u).toNat := by
   rw [up (by omega)]; exact lit_same count no
-theorem lit_there (some : c = 0 ∨ d < D ∧ t d = true) (pos : 1 ≤ c) : d < D ∧ t d = true := by
-  rcases some with zero | is
+/-- The first lit detector, as the scan says it. -/
+abbrev Scanned (B : Board) (t : Nat → Bool) (c d w : Nat) : Prop :=
+  c = 0 ∨ ((w < B.detectors ∧ w < d) ∧ t w = true) ∧ ∀ u, u < B.detectors → u < w → t u = false
+theorem lit_new (count : c = sumAll (between 0 d) fun u => (t u).toNat) (zero : c < 1) (yes : t d = true) (hd : d < B.detectors) (low : B.detectors < 1048576) :
+    Scanned B t n ((d + 1) % 4294967296) d := by
+  refine .inr ⟨⟨⟨hd, by omega⟩, yes⟩, fun u _ lt => ?_⟩
+  have := sum_has (f := fun u => (t u).toNat) (mem_between.2 ⟨Nat.zero_le u, lt⟩)
+  cases o : t u with
+  | false => rfl
+  | true => simp only [o, Bool.toNat_true] at this; omega
+theorem lit_kept (scan : Scanned B t c d w) (pos : ¬c < 1) (hd : d < B.detectors) (low : B.detectors < 1048576) : Scanned B t n ((d + 1) % 4294967296) w := by
+  rcases scan with zero | ⟨⟨⟨hw, lt⟩, yes⟩, first⟩
   · omega
-  · exact is
+  · exact .inr ⟨⟨⟨hw, by omega⟩, yes⟩, first⟩
+theorem lit_skip (scan : Scanned B t c d w) (hd : d < B.detectors) (low : B.detectors < 1048576) : Scanned B t c ((d + 1) % 4294967296) w :=
+  scan.imp_right fun ⟨⟨⟨hw, lt⟩, yes⟩, first⟩ => ⟨⟨⟨hw, by omega⟩, yes⟩, first⟩
+theorem lit_there (scan : Scanned B t c d w) (pos : 1 ≤ c) : Lit B t w := by
+  rcases scan with zero | ⟨⟨⟨hw, _⟩, yes⟩, first⟩
+  · omega
+  · exact ⟨⟨hw, yes⟩, fun d lt => first d (by omega) lt⟩
 theorem none_lit (left : ∀ d, d < D → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat) (count : c = sumAll (between 0 n) fun u => (t u).toNat)
     (zero : c < 1) (le : n ≤ D) (ge : D ≤ n) (hd : d < D) : (s d).toNat = xorAll (B.near d) fun i => (x i).toNat := by
   obtain rfl : n = D := Nat.le_antisymm le ge
@@ -73,11 +89,6 @@ theorem none_lit (left : ∀ d, d < D → (t d).toNat = (s d).toNat ^^^ xorAll (
 
 /-! ## The list of edges to try -/
 
-theorem level_there (count : (∀ d, d < B.detectors → (sumAll (B.near d) fun _ => 1) ≤ W) → Counted B todo nx v W k j m)
-    (few : ∀ d, d < B.detectors → (B.near d).length ≤ W) (hj : j < k) (jm : j ≤ m) (some : 0 < nx j) : v j < B.detectors := by
-  rcases (count (near_few few) j hj (Nat.le_refl j) jm).2 with ⟨zero, _⟩ | ⟨⟨_, low⟩, _⟩
-  · omega
-  · exact low
 theorem list_room (count : n + (1 + r) ≤ sumAll (B.near h) fun _ => 1) (hh : h < B.detectors) (few : ∀ d, d < B.detectors → (B.near d).length ≤ W) : n < W := by
   have := near_few few h hh; omega
 theorem list_more (count : n + (1 + r) ≤ sumAll (B.near h) fun _ => 1) : (n + 1) % 4294967296 + r ≤ sumAll (B.near h) fun _ => 1 := by
@@ -169,36 +180,65 @@ theorem push_last [B.Good] (js : J = p + 1) (is : w = p) (ended : ¬f = 0 ∨ w 
   subst js; subst count
   exact last_explains left hh no test hd
 
-/-- What is known of a set `T` with this syndrome and at most `m` edges, when the list of the edges to try is done. -/
-theorem search_goes [B.Good] (come : Coming B T e v nx k j m) (on : Listed x e B.graph.length k j m) (small : ∀ i, i < B.graph.length → (sumAll (B.ends i) fun _ => 1) ≤ most)
+/-- What is known of a set `T` when the list of the edges to try is done: it comes at a level above, or it goes on here, and none of its edges comes before `p`. -/
+abbrev Goes (B : Board) (T x : Choice) (e v nx : Nat → Nat) (k j m w p : Nat) : Prop :=
+  Comes B T e v nx k (j + 1) m ∨ ((Above T e B.graph.length k j m ∧ ∀ b, b < k → j < b → b ≤ m → ∀ h, h ∈ B.near (v b) → T h = true → New e k b m h → e b ≤ h) ∧
+    ∃ h, h ∈ B.near w ∧ T h = true ∧ x h = false) ∧ ∀ h, h ∈ B.near w → T h = true → x h = false → p ≤ h
+theorem search_goes [B.Good] (said : Said B T e v nx k j m) (firsts : Firsts B s e v nx k j m) (on : Listed x e B.graph.length k j m) (apart : Apart x e B.graph.length k j m)
+    (small : ∀ i, i < B.graph.length → (sumAll (B.ends i) fun _ => 1) ≤ most)
     (left : ∀ d, d < B.detectors → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat) (happened : Happened B s T)
     (few : (sumAll (between 0 B.graph.length) fun i => (T i).toNat) ≤ m) (size : (sumAll (between 0 B.graph.length) fun i => (x i).toNat) + j = m)
-    (count : c = sumAll (between 0 u) fun d => (t d).toNat) (hu : u ≤ B.detectors) (all : B.detectors ≤ u)
-    (hat : at' < B.detectors) (here : nx j = 0 ∧ t at' = true ∨ ¬nx j = 0 ∧ at' = v j)
-    (whole : ∀ h, h ∈ B.near at' → nx j ≤ h → x h = false → ∃ i, i < W ∧ i < n ∧ list i = h)
-    (tried : First B t list most j c n b p) (hb : W ≤ b) :
-    Coming B T e v nx k (j + 1) m ∨ Above T e B.graph.length k j m ∧ 0 < j ∧ ∃ h, h ∈ B.near at' ∧ T h = true ∧ x h = false ∧ p ≤ h := by
+    (count : c = sumAll (between 0 u) fun d => (t d).toNat) (hu : u ≤ B.detectors) (all : B.detectors ≤ u) (scan : Scanned B t c u w) (pos : 1 ≤ c)
+    (jk : j < k) (jm : j ≤ m) (same : r = nx j) (whole : ∀ h, h ∈ B.near w → r ≤ h → x h = false → ∃ i, i < W ∧ i < n ∧ list i = h)
+    (tried : First B t list most j c n b p) (hb : W ≤ b) : Goes B T x e v nx k j m w p := by
   obtain rfl : u = B.detectors := Nat.le_antisymm hu all
-  rcases now_or_later come on left happened hat here with later | ⟨above, some⟩
+  subst same
+  rcases now_or_above (comes_of said) firsts on apart left happened (lit_there scan pos) jk jm with later | ⟨_, above, least, ⟨h, mem, _, yes, no⟩, all⟩
   · exact .inl later
-  · exact .inr ⟨above, chosen small left happened on above few size count whole (fun i hi lt pos => tried i (by omega) lt pos) some⟩
+  · exact .inr ⟨⟨⟨above, least⟩, h, mem, yes, no⟩, fun h mem yes no =>
+      (chosen small left happened on above few size count whole (fun i hi lt pos => tried i (by omega) lt pos) mem (all h mem yes no) yes no).2⟩
 
-theorem push_come [B.Good] (js : J = p + 1) (goes : Coming B T e v nx k (J + 1) m ∨ Above T e B.graph.length k J m ∧ 0 < J ∧ ∃ i, i ∈ B.near at' ∧ T i = true ∧ x i = false ∧ h ≤ i)
-    (apart : Apart x e B.graph.length k J m) (jk : J < k) (jm : J ≤ m) (hat : at' < B.detectors) (hh : h < B.graph.length) (low : B.graph.length < 1048576) :
-    Coming B T (fun a => if a = J then h else e a) (fun a => if a = J then at' else v a) (fun a => if a = p then 0 else if a = J then (h + 1) % 4294967296 else nx a) k p m := by
+theorem push_first [B.Good] (js : J = p + 1) (firsts : Firsts B s e v nx k J m) (left : ∀ d, d < B.detectors → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat)
+    (on : Listed x e B.graph.length k J m) (apart : Apart x e B.graph.length k J m) (scan : Scanned B t c u w) (pos : 1 ≤ c) (jm : J ≤ m) (hh : h < B.graph.length)
+    (low : B.graph.length < 1048576) :
+    Firsts B s (fun a => if a = J then h else e a) (fun a => if a = J then w else v a) (fun a => if a = p then 0 else if a = J then (h + 1) % 4294967296 else nx a) k p m := by
   subst js
   rw [up (by omega)]
-  rcases goes with later | ⟨above, _, i, mem, yes, no, le⟩
-  · exact push_later later fun a gt => ⟨if_neg (by omega), if_neg (by omega), by rw [if_neg (by omega), if_neg (by omega)]⟩
-  · exact push_first above apart jk jm hat mem yes no le
+  exact push_firsts firsts (fun d hd => left_now left on apart hd) (lit_there scan pos) jm
+theorem push_last_one [B.Good] (js : J = p + 1) (stacked : Stacked B e v nx k J m) (scan : Scanned B t c u w) (pos : 1 ≤ c) (mem : h ∈ B.near w) (low : B.graph.length < 1048576) :
+    Stacked B (fun a => if a = J then h else e a) (fun a => if a = J then w else v a) (fun a => if a = p then 0 else if a = J then (h + 1) % 4294967296 else nx a) k p m := by
+  subst js
+  have := (Board.mem_near.1 mem).1
+  rw [up (by omega)]
+  exact push_stacked stacked mem (lit_there scan pos).1.1
+theorem push_come [B.Good] (js : J = p + 1) (goes : Goes B T x e v nx k J m w h) (firsts : Firsts B s e v nx k J m) (stacked : Stacked B e v nx k J m)
+    (left : ∀ d, d < B.detectors → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat)
+    (on : Listed x e B.graph.length k J m) (apart : Apart x e B.graph.length k J m) (scan : Scanned B t c u w) (pos : 1 ≤ c) (jk : J < k) (jm : J ≤ m) (mem : h ∈ B.near w)
+    (low : B.graph.length < 1048576) :
+    Said B T (fun a => if a = J then h else e a) (fun a => if a = J then w else v a) (fun a => if a = p then 0 else if a = J then (h + 1) % 4294967296 else nx a) k p m := by
+  have hh := (Board.mem_near.1 mem).1
+  refine said_of (push_last_one js stacked scan pos mem low) (push_first js firsts left on apart scan pos jm hh low) ?_
+  subst js
+  rw [up (by omega)]
+  rcases goes with later | ⟨⟨⟨above, least⟩, _⟩, first⟩
+  · exact push_above later fun a gt => ⟨if_neg (by omega), if_neg (by omega), by rw [if_neg (by omega), if_neg (by omega)]⟩
+  · exact push above least on jk jm mem first
+
+/-- The edges that have been tried at this level are at the same detector. -/
+theorem same_place [B.Good] (firsts : Firsts B s e v nx k j m) (left : ∀ d, d < B.detectors → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat)
+    (on : Listed x e B.graph.length k j m) (apart : Apart x e B.graph.length k j m) (scan : Scanned B t c u w) (pos : 1 ≤ c) (jk : j < k) (jm : j ≤ m) :
+    nx j = 0 ∧ t w = true ∨ ¬nx j = 0 ∧ w = v j := by
+  by_cases zero : nx j = 0
+  · exact .inl ⟨zero, (lit_there scan pos).1.2⟩
+  · exact .inr ⟨zero, same_check firsts (fun d hd => left_now left on apart hd) (lit_there scan pos) jk jm zero⟩
 
 theorem push_tried [B.Good] (few : ∀ d, d < B.detectors → (sumAll (B.near d) fun _ => 1) ≤ W) (count : Counted B todo nx v W k J m) (jk : J < k) (jm : J ≤ m)
-    (hat : at' < B.detectors) (here : nx J = 0 ∧ t at' = true ∨ ¬nx J = 0 ∧ at' = v J) (mem : h ∈ B.near at') (le : nx J ≤ h) :
+    (hat : at' < B.detectors) (here : nx J = 0 ∧ t at' = true ∨ ¬nx J = 0 ∧ at' = v J) (mem : h ∈ B.near at') (le : r ≤ h) (same : r = nx J) :
     (sumAll (B.near at') fun i => if h + 1 < i + 1 then 1 else 0) + 1 ≤ todo J :=
-  tried_one few hat (count J jk (Nat.le_refl J) jm) (here.imp (·.1) (·.2)) mem le
+  tried_one few hat (count J jk (Nat.le_refl J) jm) (here.imp (·.1) (·.2)) mem (same ▸ le)
 
 theorem push_counted [B.Good] (js : J = p + 1) (few : ∀ d, d < B.detectors → (sumAll (B.near d) fun _ => 1) ≤ W) (count : Counted B todo nx v W k J m) (jk : J < k) (jm : J ≤ m)
-    (hat : at' < B.detectors) (here : nx J = 0 ∧ t at' = true ∨ ¬nx J = 0 ∧ at' = v J) (mem : h ∈ B.near at') (le : nx J ≤ h) (hh : h < B.graph.length)
+    (hat : at' < B.detectors) (here : nx J = 0 ∧ t at' = true ∨ ¬nx J = 0 ∧ at' = v J) (mem : h ∈ B.near at') (le : r ≤ h) (same : r = nx J) (hh : h < B.graph.length)
     (low : B.graph.length < 1048576) (small : W < 1048576) :
     Counted B (fun a => if a = p then W else if a = J then (todo J + (4294967296 - 1)) % 4294967296 else todo a)
       (fun a => if a = p then 0 else if a = J then (h + 1) % 4294967296 else nx a) (fun a => if a = J then at' else v a) W k p m := by
@@ -208,7 +248,7 @@ theorem push_counted [B.Good] (js : J = p + 1) (few : ∀ d, d < B.detectors →
   · simp only [if_pos o]; exact ⟨Nat.le_refl W, .inl (by simp)⟩
   · simp only [if_neg o]
     by_cases l : a = J
-    · have one := push_tried few count jk jm hat here mem le
+    · have one := push_tried few count jk jm hat here mem le same
       have most := (count J jk (Nat.le_refl J) jm).1
       simp only [if_pos l]; rw [up (J := h) (by omega)]
       exact ⟨by omega, .inr ⟨⟨by omega, hat⟩, by omega⟩⟩
@@ -242,11 +282,14 @@ theorem push_goes (js : J = p + 1) (hq : 2 ≤ q) (jm : J ≤ m) (mK : m ≤ K) 
 theorem top (apart : Apart x e E k j m) (hk : j + 1 < k) (jm : j + 1 ≤ m) : e (j + 1) < E ∧ x (e (j + 1)) = true := (apart (j + 1) hk (Nat.lt_succ_self j) jm).1
 theorem pop_size (size : (sumAll (between 0 E) fun i => (x i).toNat) + j = m) (hh : h < E) (yes : x h = true) :
     (sumAll (between 0 E) fun i => (if i = h then false else x i).toNat) + (j + 1) = m := by have := size_out hh yes; omega
-theorem no_choice (goes : Coming B T e v nx k (j + 1) m ∨ Above T e B.graph.length k j m ∧ 0 < j ∧ ∃ i, i ∈ B.near at' ∧ T i = true ∧ x i = false ∧ p ≤ i)
-    (none : B.graph.length ≤ p) : Coming B T e v nx k (j + 1) m := by
-  rcases goes with later | ⟨_, _, i, mem, _, _, le⟩
+theorem no_choice (goes : Goes B T x e v nx k j m w p) (none : B.graph.length ≤ p) : Comes B T e v nx k (j + 1) m := by
+  rcases goes with later | ⟨⟨_, i, mem, yes, no⟩, first⟩
   · exact later
-  · have := (Board.mem_near.1 mem).1; omega
+  · have := (Board.mem_near.1 mem).1; have := first i mem yes no; omega
+theorem pop_first (firsts : Firsts B s e v nx k j m) : Firsts B s e v nx k (j + 1) m := fun b hb ge le => firsts b hb (by omega) le
+theorem pop_last (stacked : Stacked B e v nx k j m) : Stacked B e v nx k (j + 1) m := fun b hb gt le => stacked b hb (by omega) le
+theorem pop_come (stacked : Stacked B e v nx k j m) (firsts : Firsts B s e v nx k j m) (goes : Goes B T x e v nx k j m w p) (none : B.graph.length ≤ p) :
+    Said B T e v nx k (j + 1) m := said_of (pop_last stacked) (pop_first firsts) (no_choice goes none)
 theorem pop_goes (jm : j + 1 ≤ m) (mK : m ≤ K) (turns : opened todo q j m K + passes (2 ^ q) q m K < w + 1) :
     P ∨ opened todo q (j + 1) m K + passes (2 ^ q) q m K < w := .inr (by have := pop_turns (q := q) (todo := todo) jm mK; omega)
 
@@ -255,9 +298,11 @@ theorem pop_goes (jm : j + 1 ≤ m) (mK : m ≤ K) (turns : opened todo q j m K 
 theorem empty (list : Listed x e E k j m) (out : m ≤ j) (hi : i < E) (one : x i = true) : P := by
   obtain ⟨_, _, ⟨_, _⟩, _⟩ := list i hi one
   omega
-theorem too_late' (come : Coming B T e v nx k (j + 1) m) (out : m ≤ j) : P := by
-  obtain ⟨_, _, ⟨⟨_, _⟩, _⟩, _⟩ := come
+theorem too_late (goes : Goes B T x e v nx k j m w p) (none : B.graph.length ≤ p) (out : m ≤ j) : P := by
+  obtain ⟨_, _, ⟨⟨_, _⟩, _⟩, _⟩ := no_choice goes none
   omega
+theorem pass_come (hk : m < k) (zero : nx m = 0) : Said B T e v nx k m m :=
+  ⟨m, hk, ⟨⟨Nat.le_refl m, Nat.le_refl m⟩, fun b _ gt le => by omega⟩, .inl zero⟩
 theorem pass_goes (is : j = m) (mK : m ≤ K) (turns : opened todo q j m K + passes (2 ^ q) q m K < w + 1) :
     P ∨ opened (fun a => if a = m + 1 then 2 ^ q else todo a) q (m + 1) (m + 1) K + passes (2 ^ q) q (m + 1) K < w := by
   subst is; exact .inr (by have := pass_turns (q := q) (todo := todo) mK; omega)

@@ -3,9 +3,9 @@
 Each line of a proof names the rule that it follows by, and the lines that the rule uses:
 
 ```text
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }               by H-decoder, the proof of Majority
-  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                      by H-promise, lines 1, 2 and 3
+  4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                     by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1
+  5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
+  6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³                            by H-promise, lines 4 and 5
 ```
 
 `print(hoare.TABLE["H-promise"])`, after `from scalerqec.language import hoare`, shows a rule with all that it needs.
@@ -27,6 +27,7 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | H-minus | `ℙ[A ∧ B] ≤ a − b` | What A has without B is missing in A ∧ B. | **basic** |
 | H-groups | `ℙ[E] ≥ k·w, if each T ∈ F has ℙ[T] ≥ w, and the sum of these over many families F` | The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones. | **basic** |
 | H-noise | `ℙ[E] is the same number for both` | For E it does not matter which error it was, only what it flips. | what the noise is, not which errors are named |
+| H-unit | `f(ℙ[E]) ≤ f(v)` | f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies. | what `≤` means |
 | Born's rule | `{ input } ↦ { ℙ[φ] ≤ v }` | The probability of φ in the final state is that of the event E about the errors and the answer. | what a state and a measurement are |
 | by the kernel | such as `∀ T, \|T\| = 2: ∃ T', …` | No rule, but a fact about the errors and what each of them flips: for example, X and Y on a qubit flip the same results, so they are one error with probability 2·p/3. No decoder runs there. | the table of the errors, computed by Lean |
 
@@ -54,6 +55,7 @@ The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v
 | H-never | `{ A } c { e = 1 → B }` | The sum e is always 0. So nothing has to be known for e = 1. |
 | H-rec | `{ A } c(n) { B }` | The program calls itself with the number before, and what is said of it can be used for this call. |
 | H-repeat | `{ A } repeat n { c } { (−1)^(e[0] ⊕ … ⊕ e[n − 1]) A }` | The same commands n times, each time with their own results: e[r] is the sum e of round r. It is true for every n. |
+| H-loop | `{ A } b ; repeat n { c } ; d { B }` | I is the invariant: it is true after b, every turn of the loop keeps it, and d turns it into B. It is true for every n. |
 
 **Only decoders.** P and Q are formulas about the variables.
 

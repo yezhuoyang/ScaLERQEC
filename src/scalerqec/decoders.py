@@ -336,7 +336,10 @@ class _Outside(Trees):
         start = self.now
         self.promises = self.read_promises()
         for p in self.promises:
-            if p.name in ("total", "steps", "fewest", "lowest", "likeliest") and not p.assumed:
+            if (
+                p.name in ("total", "steps", "fewest", "first", "lowest", "likeliest")
+                and not p.assumed
+            ):
                 self.fail(
                     f"nobody can prove or check {p} of a program outside: write 'assume {p}'", start
                 )

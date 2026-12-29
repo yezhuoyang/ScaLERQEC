@@ -124,16 +124,17 @@ def test_the_lower_end_is_the_promise_of_the_decoder():
     """
     assert lines_of(two(ends="= p²"))[1:] == [
         "2 ∀ T ⊆ g, |T| ≤ 1: { s = ∂T } Majority { c = L(T) } by H-decoder, the proof of Majority",
-        "3 ℙ[ |T| > 1 ] = p² by H-sum",
-        "4 ℙ[E] ≤ ℙ[ |T| > 1 ] = p² by H-promise, lines 1, 2 and 3",
-        "5 ∀ T, |T| > 1: ∃ T' ⊆ g, |T'| ≤ 1, ∂T' = ∂T, L(T') ≠ L(T) by the kernel",
-        "6 ℙ[E] ≥ ℙ[ |T| > 1 ] = p² by H-promise, lines 1, 2, 3 and 5: c = L(T')",
-        "7 ℙ[E] = p² by H-both, lines 4 and 6",
-        "∴ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = p² } by Born's rule, line 7",
+        "3 ∀ T, |T| > 1: ∃ T' ⊆ g, |T'| ≤ 1, ∂T' = ∂T, L(T') ≠ L(T) by the kernel",
+        "4 ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 } by H-weaken, lines 1, 2 and 3",
+        "5 ℙ[ |T| > 1 ] = p² by H-sum",
+        "6 ℙ[E] = ℙ[ |T| > 1 ] = p² by H-promise, lines 4 and 5",
+        "∴ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = p² } by Born's rule, line 6",
     ]
-    assert lines_of(two(ends="≥ p²/2"))[4:6] == [
-        "5 ℙ[E] ≥ ℙ[ |T| > 1 ] = p² by H-promise, lines 1 to 4: c = L(T')",
-        "6 ℙ[E] ≥ p²/2 by H-weaken, line 5",
+    assert lines_of(two(ends="≥ p²/2"))[3:7] == [
+        "4 ∀ T, |T| > 1: { s = ∂T } Majority { E } by H-weaken, lines 1, 2 and 3",
+        "5 ℙ[ |T| > 1 ] = p² by H-sum",
+        "6 ℙ[E] ≥ ℙ[ |T| > 1 ] = p² by H-promise, lines 4 and 5",
+        "7 ℙ[E] ≥ p²/2 by H-weaken, line 6",
     ]
 
 
@@ -191,7 +192,7 @@ def test_two_qubits_of_the_five():
     """The four bits have one syndrome for each error on one qubit, so two errors look like one error, and this holds for each letter."""
     five = FIVE.replace("∥ Depolarize(p) ∥", "∥ Depolarize(p) on {q[0], q[3]} ∥")
     five = five.replace("10·p²·(1 − p)³ ≤ ℙ", "ℙ").replace("≤ 10·p² }", "= p² }")
-    assert lines_of(five)[-2] == "7 ℙ[E] = p² by H-both, lines 4 and 6"
+    assert lines_of(five)[-2] == "6 ℙ[E] = ℙ[ |T| > 1 ] = p² by H-promise, lines 4 and 5"
 
 
 def test_the_noise_on_all_qubits_has_the_lines_of_before():

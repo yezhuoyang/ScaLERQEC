@@ -12,7 +12,7 @@ are those of these programs. After the first round the ancillas are reset twice,
 wait for two more time steps. And at the end the data are compared with the last readout of the
 first ancilla in a memory experiment, but of the second one in a stability experiment.
 
-Reproduced: the stability experiments with noisy measurements, and both experiments with SI1000
+Measured again: the stability experiments with noisy measurements, and both experiments with SI1000
 noise.
 """
 

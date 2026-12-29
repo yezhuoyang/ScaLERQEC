@@ -1,6 +1,6 @@
 """Batched high-rate logical operations for quantum LDPC codes: the memories (Xu et al. 2025).
 
-Reproduced: the self-dual bivariate bicycle codes [[42,6,6]] and [[66,6,8]], in which magic states
+Measured again: the self-dual bivariate bicycle codes [[42,6,6]] and [[66,6,8]], in which magic states
     are cultivated, for three cycles.
 
 The noise is "circuit-level depolarizing noise, excluding idling errors". Whether preparations and

@@ -12,6 +12,14 @@ scalerqec.claims.assertion
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.counted
+------------------------
+
+.. automodule:: scalerqec.claims.counted
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.derived
 ------------------------
 
@@ -28,6 +36,14 @@ scalerqec.claims.each
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.edges
+----------------------
+
+.. automodule:: scalerqec.claims.edges
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.ends
 ---------------------
 
@@ -40,6 +56,14 @@ scalerqec.claims.fewest
 -----------------------
 
 .. automodule:: scalerqec.claims.fewest
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.first
+----------------------
+
+.. automodule:: scalerqec.claims.first
    :members:
    :show-inheritance:
    :undoc-members:

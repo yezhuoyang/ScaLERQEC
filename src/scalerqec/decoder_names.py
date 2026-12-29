@@ -100,10 +100,14 @@ class Graph:
 
     @classmethod
     def whole(
-        cls, model: stim.DetectorErrorModel, weigh: Callable[[float], int] = weight_of
+        cls,
+        model: stim.DetectorErrorModel,
+        weigh: Callable[[float], int] = weight_of,
+        in_order: bool = False,
     ) -> Graph:
         """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it.
-        ``weigh`` makes a number of the probability of an edge.
+        ``weigh`` makes a number of the probability of an edge. The edges are sorted by their detectors, or they have the order
+        of the errors in the model, ``in_order``.
         """
         edges = [
             (ends, sum(1 << k for k in flips), weigh(p))
@@ -111,7 +115,7 @@ class Graph:
             for flips, p in patterns.items()
             if p > 0 and ends
         ]
-        return cls(model.num_detectors, model.num_observables, sorted(edges))
+        return cls(model.num_detectors, model.num_observables, edges if in_order else sorted(edges))
 
     @cached_property
     def near(self) -> list[list[int]]:

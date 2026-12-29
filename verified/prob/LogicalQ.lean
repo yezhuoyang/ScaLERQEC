@@ -10,7 +10,16 @@ import DecoderProof.Likeliest
 import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
+import LogicalQ.StepsFirst
+import LogicalQ.StepsExact
+import LogicalQ.StepsSum
+import LogicalQ.StepsNear
+import LogicalQ.StepsKept
+import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
+import LogicalQ.DecisionsExample
+import LogicalQ.Crossing
+import LogicalQ.Counter
 /-!
 # LogicalQ: circuits with a specification
 
@@ -29,6 +38,7 @@ import LogicalQ.PieceSame
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Repeat` | the same program again and again: one round is proved, and then every number of rounds is |
 | `Rounds` | the same as `Repeat`, computed quickly: for programs with many checks |
+| `Memory` | a preparation, any number of rounds, and the last measurements: a loop with an invariant |
 | `Example` | right and wrong derivations |
 | `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
 | `Certificate` | one rule for each of these promises, for a code that is written down |
@@ -54,6 +64,10 @@ import LogicalQ.PieceSame
 | `NoiseFast` | a check for the same that is fast in the kernel |
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
+| `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
+| `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-loop as theorems about it. Its first part is **to be read** |
+| `DecisionsExample` | repeat until a check is 1, at most three times: the mean number of rounds for every rate `p` |
+| `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
 | `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
 | `SameNoise` | circuits with less noise than the text says, or with noise somewhere else: Lean refuses them |
@@ -68,6 +82,14 @@ import LogicalQ.PieceSame
 | `Leading` | the halves of the smallest sets in groups with one syndrome: the same first term for the upper end and for the lower one |
 | `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
 | `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
+| `FirstSets`, `StepsFirst` | the exact rate for a small code, if the decoder promises the first smallest set: then the errors decide whether the event happens |
+| `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
+| `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
+| `StepsNear` | the same for every decoder whose set of edges is close to a lightest one |
+| `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
+| `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
+| `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
+| `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
 | `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |

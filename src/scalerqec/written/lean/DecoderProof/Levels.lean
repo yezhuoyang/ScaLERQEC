@@ -367,96 +367,15 @@ theorem size_out {x : Nat → Bool} (hh : h < E) (yes : x h = true) :
   have now := sum_change (f := fun i => (x i).toNat) (g := fun i => (if i = h then false else x i).toNat) hh fun d _ ne => by simp only [if_neg ne]
   simpa [yes] using now
 
-/-! ## `T` is still to come -/
+/-! ## A set `T` that has the chosen edges -/
 
 /-- All edges on the stack above `a` are in `T`. -/
 abbrev Above (T : Choice) (e : Nat → Nat) (E k a m : Nat) : Prop := ∀ b, b < k → a < b → b ≤ m → e b < E ∧ T (e b) = true
-
-/-- At some level all edges above are in `T`, and an edge of `T` has not been tried there. -/
-abbrev Coming (B : Board) (T : Choice) (e v nx : Nat → Nat) (k j m : Nat) : Prop :=
-  ∃ a, a < k ∧ ((j ≤ a ∧ a ≤ m) ∧ Above T e B.graph.length k a m) ∧
-    (nx a = 0 ∨ v a < B.detectors ∧ ∃ h, h ∈ B.near (v a) ∧ (nx a ≤ h ∧ T h = true) ∧ ∀ b, b < k → a < b → b ≤ m → ¬e b = h)
-
-/-- An edge of `T` that can be tried now. -/
-abbrev Candidate (B : Board) (T : Choice) (x : Nat → Bool) (nx : Nat → Nat) (j at' : Nat) : Prop :=
-  ∃ h, h ∈ B.near at' ∧ nx j ≤ h ∧ T h = true ∧ x h = false
 
 /-- The chosen edges are in `T`, if those on the stack are. -/
 theorem inside (list : Listed x e E k j m) (above : Above T e E k j m) (hi : i < E) (one : x i = true) : T i = true := by
   obtain ⟨a, ha, ⟨gt, le⟩, is⟩ := list i hi one
   rw [← is]; exact (above a ha gt le).2
-
-/-- Either `T` comes at a level above, or an edge of it can be tried now. -/
-theorem now_or_later [B.Good] (come : Coming B T e v nx k j m) (list : Listed x e B.graph.length k j m) 
-    (left : ∀ d, d < B.detectors → (t d).toNat = (s d).toNat ^^^ xorAll (B.near d) fun i => (x i).toNat) (happened : Happened B s T)
-    (hat : at' < B.detectors) (here : nx j = 0 ∧ t at' = true ∨ ¬nx j = 0 ∧ at' = v j) :
-    Coming B T e v nx k (j + 1) m ∨ Above T e B.graph.length k j m ∧ Candidate B T x nx j at' := by
-  obtain ⟨a, ha, ⟨⟨ge, le⟩, above⟩, some⟩ := come
-  rcases Nat.lt_or_eq_of_le ge with l | rfl
-  · exact .inl ⟨a, ha, ⟨⟨l, le⟩, above⟩, some⟩
-  refine .inr ⟨above, ?_⟩
-  rcases here with ⟨zero, one⟩ | ⟨some', is⟩
-  · -- the detector is lit: `T` has an edge there that is not chosen
-    apply Classical.byContradiction
-    intro no
-    have same : ∀ i ∈ B.near at', (T i).toNat = (x i).toNat := fun i mem => by
-      cases l : x i with
-      | true => rw [inside list above (Board.mem_near.1 mem).1 l]
-      | false => cases o : T i with
-        | false => rfl
-        | true => exact absurd ⟨i, mem, by omega, o, l⟩ no
-    have now := left at' hat
-    rw [happened at' hat, xorAll_congr same, Nat.xor_self, one] at now
-    cases now
-  · rcases some with zero | ⟨_, h, mem, ⟨first, yes⟩, new⟩
-    · exact absurd zero some'
-    · subst is
-      refine ⟨h, mem, first, yes, ?_⟩
-      cases o : x h with
-      | false => rfl
-      | true =>
-        obtain ⟨b, hb, ⟨gt, le⟩, is⟩ := list h (Board.mem_near.1 mem).1 o
-        exact absurd is (new b hb gt le)
-
-/-- **An edge `p` is put in**, and `h` is in `T` with `p ≤ h`.  If it is `h`, then `T` comes below, and otherwise later at this level. -/
-theorem push_first (above : Above T e B.graph.length k (j + 1) m) (apart : Apart x e B.graph.length k (j + 1) m) (jk : j + 1 < k) (jm : j + 1 ≤ m)
-    (hat : at' < B.detectors) (mem : h ∈ B.near at') (yes : T h = true) (no : x h = false) (le : p ≤ h) :
-    Coming B T (fun a => if a = j + 1 then p else e a) (fun a => if a = j + 1 then at' else v a) (fun a => if a = j then 0 else if a = j + 1 then p + 1 else nx a) k j m := by
-  have hh := (Board.mem_near.1 mem).1
-  rcases Nat.lt_or_eq_of_le le with l | rfl
-  · refine ⟨j + 1, jk, ⟨⟨by omega, jm⟩, fun b hb gt le => ?_⟩, .inr ⟨?_, h, ?_, ⟨?_, yes⟩, fun b hb gt le => ?_⟩⟩
-    · dsimp only; rw [if_neg (by omega)]; exact above b hb gt le
-    · dsimp only; rw [if_pos rfl]; exact hat
-    · dsimp only; rw [if_pos rfl]; exact mem
-    · dsimp only; rw [if_neg (by omega), if_pos rfl]; exact l
-    · dsimp only; rw [if_neg (by omega)]; intro is
-      have := (apart b hb gt le).1.2
-      rw [is, no] at this; cases this
-  · refine ⟨j, by omega, ⟨⟨Nat.le_refl j, by omega⟩, fun b hb gt le => ?_⟩, .inl (if_pos rfl)⟩
-    dsimp only; by_cases o : b = j + 1
-    · rw [if_pos o]; exact ⟨hh, yes⟩
-    · rw [if_neg o]; exact above b hb (by omega) le
-
-/-- `T` comes at a level above: what is written at this level and below does not matter. -/
-theorem push_later {e' v' nx' : Nat → Nat} (come : Coming B T e v nx k (j + 2) m) (same : ∀ a, j + 1 < a → e' a = e a ∧ v' a = v a ∧ nx' a = nx a) :
-    Coming B T e' v' nx' k j m := by
-  obtain ⟨a, ha, ⟨⟨ge, le⟩, above⟩, some⟩ := come
-  have ⟨_, is, is'⟩ := same a (by omega)
-  refine ⟨a, ha, ⟨⟨by omega, le⟩, fun b hb gt le => ?_⟩, ?_⟩
-  · rw [(same b (by omega)).1]; exact above b hb gt le
-  · rw [is, is']
-    rcases some with zero | ⟨low, h, mem, first, new⟩
-    · exact .inl zero
-    · exact .inr ⟨low, h, mem, first, fun b hb gt le => by rw [(same b (by omega)).1]; exact new b hb gt le⟩
-
-/-- `T` cannot come above the last level. -/
-theorem too_late (come : Coming B T e v nx k (m + 1) m) : False := by
-  obtain ⟨a, _, ⟨⟨ge, le⟩, _⟩, _⟩ := come
-  omega
-
-/-- A new pass: `T` can come at its first level. -/
-theorem pass_coming (hk : m < k) (zero : nx m = 0) : Coming B T e v nx k m m :=
-  ⟨m, hk, ⟨⟨Nat.le_refl m, Nat.le_refl m⟩, fun b _ gt le => by omega⟩, .inl zero⟩
 
 /-! ## The list of edges to try, and the choice -/
 
@@ -472,12 +391,11 @@ theorem chosen [B.Good] {list : Nat → Nat} (small : ∀ i, i < B.graph.length 
     (count : c = sumAll (between 0 B.detectors) fun d => (t d).toNat)
     (whole : ∀ h ∈ B.near at', nx j ≤ h → x h = false → ∃ i, i < W ∧ i < n ∧ list i = h)
     (tried : ∀ b, b < W → b < n → 0 < j → list b < B.graph.length ∧ (Passes B t most j c (list b) → p ≤ list b))
-    (some : Candidate B T x nx j at') : 0 < j ∧ ∃ h, h ∈ B.near at' ∧ T h = true ∧ x h = false ∧ p ≤ h := by
-  obtain ⟨h, mem, first, yes, no⟩ := some
+    (mem : h ∈ B.near at') (first : nx j ≤ h) (yes : T h = true) (no : x h = false) : 0 < j ∧ p ≤ h := by
   have ⟨pos, test⟩ := enough small left happened (fun i => inside on above) few size (Board.mem_near.1 mem).1 yes no
   obtain ⟨i, hi, lt, is⟩ := whole h mem first no
   have := (tried i hi lt pos).2 (by rw [is, count]; exact test)
-  exact ⟨pos, h, mem, yes, no, by rw [← is]; exact this⟩
+  exact ⟨pos, by rw [← is]; exact this⟩
 
 /-! ## The turns -/
 
@@ -732,22 +650,18 @@ theorem sure_found {found : Nat} (least : Happened B s T → m ≤ sumAll (betwe
   have : ((List.range B.graph.length).filter T).length ≤ K := few
   omega
 
-/-- **At the end** the chosen edges have the syndrome, the answer is what they flip, and no other set with this syndrome has fewer edges. -/
+/-- **At the end** the chosen edges have the syndrome, and the answer is what they flip. -/
 theorem finished [good : B.Good] {z out : Nat} {x : Choice} (known : z < 2 ^ B.detectors) (same : ∀ d, d < B.detectors → s d = z.testBit d)
     (explains : ∀ r, r < B.detectors → (s r).toNat = xorAll (B.near r) fun i => (x i).toNat)
-    (size : (sumAll (between 0 B.graph.length) fun i => (x i).toNat) + j = m)
-    (least : Happened B s T → m ≤ sumAll (between 0 B.graph.length) fun i => (T i).toNat)
     (flips : out = xorAll (between 0 h) fun d => (x d).toNat * B.flips d) (le : h ≤ B.graph.length) (ge : B.graph.length ≤ h) :
-    B.graph.syndrome x = z ∧ B.graph.observables x = out ∧ (B.graph.syndrome T = z → B.graph.count x ≤ B.graph.count T) := by
+    B.graph.syndrome x = z ∧ B.graph.observables x = out := by
   obtain rfl : h = B.graph.length := Nat.le_antisymm le ge
-  refine ⟨Nat.eq_of_testBit_eq fun r => ?_, by rw [flips_sum, flips], fun is => ?_⟩
-  · have bit := good.syndrome x r
-    by_cases hr : r < B.detectors
-    · rw [← explains r hr, same r hr] at bit
-      revert bit; cases (B.graph.syndrome x).testBit r <;> cases z.testBit r <;> simp
-    · have pos : 2 ^ B.detectors ≤ 2 ^ r := Nat.pow_le_pow_right (by decide) (by omega)
-      rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (syndrome_low x) pos), Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le known pos)]
-  · have := Nat.le_trans (Nat.le.intro size) (least (bits_near same is))
-    rwa [count_sum, count_sum] at this
+  refine ⟨Nat.eq_of_testBit_eq fun r => ?_, by rw [flips_sum, flips]⟩
+  have bit := good.syndrome x r
+  by_cases hr : r < B.detectors
+  · rw [← explains r hr, same r hr] at bit
+    revert bit; cases (B.graph.syndrome x).testBit r <;> cases z.testBit r <;> simp
+  · have pos : 2 ^ B.detectors ≤ 2 ^ r := Nat.pow_le_pow_right (by decide) (by omega)
+    rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (syndrome_low x) pos), Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le known pos)]
 
 end DecoderProof.IR.Named.Levels

@@ -177,6 +177,7 @@ from .decoder_words import (
     array,
     bits,
     boundary,
+    comes_before,
     dB,
     ghost,
     invariant,
@@ -1486,7 +1487,10 @@ class WrittenDecoder(Specified):
     def opens(self) -> Iterable[str]:
         """What the specification leaves open."""
         names = {p.name for p in self.promises}
-        if not names & {"explains", "lightest", "within", "fewest", "lowest", "likeliest"}:
+        if not names & {
+            *("explains", "lightest", "within"),
+            *("fewest", "first", "lowest", "likeliest"),
+        }:
             yield "whether c = L(C) for some set C of errors with ∂C = s, and how likely C is"
         if "answers" not in names:
             yield (
@@ -1578,7 +1582,8 @@ class WrittenDecoder(Specified):
 
     def graph(self, model: stim.DetectorErrorModel) -> Graph:
         """The graph that the text asks for. ``Graph`` has each error of the model as one edge, also if Stim
-        has decomposed it. For ``Graph₂`` its parts are the edges.
+        has decomposed it. For ``Graph₂`` its parts are the edges. The edges are sorted by their detectors. Only for a decoder that
+        promises ``first``, the first one of several smallest sets, they have the order of the errors in the model.
 
         Raises:
             ValueError: if the text says ``Graph₂``, and an edge has more than two detectors, or if the weights are too large for
@@ -1586,7 +1591,8 @@ class WrittenDecoder(Specified):
         """
         if not self.pairs:
             weigh = chance_of if self.weighs == "chance" else partial(weight_of, scale=self.scale)
-            return cast(Graph, Graph.whole(model, weigh))
+            first = any(p.name == "first" for p in self.promises)
+            return cast(Graph, Graph.whole(model, weigh, in_order=first))
         if self.weighs == "chance":
             raise ValueError(
                 f"{self.name} has g.chance[e], and this is only possible for a Graph, not a Graph₂"
@@ -1808,7 +1814,7 @@ class HeraldedProgram(WrittenProgram):
             )
             for h, known in both.items()
         }
-        self._place = self._start[written.plan.keys.index(("table", "weight"))]
+        self._place = int(self._start[written.plan.keys.index(("table", "weight"))])
 
     @property
     def proof(self) -> CircuitProof:
@@ -1985,6 +1991,7 @@ __all__ = [
     "at_most",
     "bits",
     "boundary",
+    "comes_before",
     "dB",
     "decoder",
     "ensures",

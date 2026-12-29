@@ -16,10 +16,12 @@ from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
+from .counted import CountedDerivation
 from .derived import ONE, SIGNS, Derivation, _power, _times
 from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, finds, has
+from .first import FirstDerivation, finds_first
 from .rates import Experiment
-from .runs import NoRule
+from .runs import NoRule, OtherEnd
 
 MANY = 1 << 12
 """So many sets of errors can stand in a text."""
@@ -258,12 +260,24 @@ class ListedDerivation(Derivation):
         ]
 
 
-def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
+def derivation(of: Experiment, decoder: WrittenProgram, every: bool = False) -> Derivation:
     """A derivation of the theorem, with the rules for what this decoder promises.
+
+    Args:
+        of: The theorem.
+        decoder: The decoder for the graph of its errors.
+        every: Whether the lower end has to be one for every decoder that reads the same bits.
 
     Raises:
         NoRule: If there is none.
     """
+    if every:
+        try:
+            return Derivation(of, decoder, every=True)
+        except NoRule:
+            if not finds(decoder):
+                raise
+            return FewestDerivation(of, decoder)  # its lower end is one for every decoder
     if not finds(decoder):
         weights = sorted({w for _, _, w in decoder.graph.edges})
         if decoder.written.matched and len(weights) > 1:
@@ -272,13 +286,28 @@ def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
                 f"weigh the same, but here they weigh {weights[0]} to {weights[-1]}"
             )
         return Derivation(of, decoder)
-    try:
-        return ListedDerivation(of, decoder)
-    except NoRule as small:
+    small, first = 1 << of.errors.count <= MANY, finds_first(decoder)
+    exact = CountedDerivation.decides(of, decoder)
+    ways: list[type[Derivation]] = [FirstDerivation] if small and first else [ListedDerivation]
+    if exact:
+        ways = [*ways[: small and first], CountedDerivation]
+    else:
+        ways += [FewestDerivation, CountedDerivation]  # the first of them knows more about ties
+    other, reasons = None, list[NoRule]()
+    for way in ways:
         try:
-            return FewestDerivation(of, decoder)
-        except NoRule as large:
-            raise small if 1 << of.errors.count <= MANY else large from None
+            made = way(of, decoder)
+        except NoRule as why:
+            reasons.append(why)
+            continue
+        if not (exact and isinstance(made, FirstDerivation) and made.odd is None):
+            return made
+        other = made  # it is enough that the answer is that of a smallest set, not of the first one
+    if other:
+        return other
+    if small:
+        raise reasons[0]
+    raise next((x for x in reasons if isinstance(x, OtherEnd)), reasons[:2][-1])
 
 
 __all__ = ["ListedDerivation", "Row", "derivation"]

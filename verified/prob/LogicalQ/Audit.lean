@@ -7,6 +7,7 @@ import LogicalQ.Hoare
 import LogicalQ.Loop
 import LogicalQ.Many
 import LogicalQ.Matrices
+import LogicalQ.Memory
 import LogicalQ.Steps
 import LogicalQ.NoiseEquations
 import LogicalQ.NoiseExample
@@ -21,6 +22,8 @@ import LogicalQ.TableProof
 import LogicalQ.SameCircuit
 import LogicalQ.EachQubit
 import LogicalQ.SameNoise
+import LogicalQ.KeptShots
+import LogicalQ.WeighsFast
 import LogicalQ.Seen
 import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
@@ -32,6 +35,8 @@ import LogicalQ.library.Toric
 import LogicalQ.Source
 import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
+import LogicalQ.StepsSum
+import LogicalQ.StepsNear
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -46,7 +51,8 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
-#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat Many.repeat
+#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat Many.repeat Memory.meets
+  Memory.steps_right
 #audit Derived.right complete Program.complete Source.complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Surface.rectangle_valid Surface.rectangle_weight Surface.rectangle_css
@@ -70,12 +76,14 @@ namespace LogicalQ
 #audit Noise.unreported_iff Noise.Does.loud_right
 #audit Noise.Model.equal_right Noise.Model.unequal_right Noise.Model.loose_right
 #audit Noise.Derives.sound Noise.Derives.complete Experiment.holds
-#audit H_flow H_decoder H_more H_just H_promise H_opposite H_twins H_groups H_twins_groups H_above H_below H_every H_both
+#audit H_flow H_decoder H_more H_just H_promise H_opposite H_twins H_groups H_twins_groups H_lighter H_weaken_opposite H_weaken_lighter H_weaken_others Fact.Holds.decided Fact.Holds.decided_on H_promise_happens H_promise_decided Fact.Holds.same H_above H_below H_every H_both
 #audit H_flow_fewest H_decoder_fewest H_search H_decoder_answers H_ties H_union_ties H_fewest H_many H_promise_rest H_union H_halves
 #audit H_twins_alike H_groups_alike H_ties_outside H_union_others H_union_first
 #audit H_for H_decoder_least H_decoder_some H_one H_rounds H_groups_search H_tie H_first H_two H_either H_many_places H_upper H_alone H_lower Found.checked_rounds
 #audit Event.at_any Event.at_all EachQubit.same_start EachQubit.same_event EachQubit.too_long EachQubit.too_long' EachQubit.not_one EachQubit.not_all EachQubit.not_all'
 #audit H_table Noise.sureIn_le H_conseq_smallest H_groups_least H_groups_few H_groups_most H_sum_many H_union_many
-#audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round
+#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near
+#audit Noise.every_of Noise.Model.ends_if Experiment.told Experiment.holds_kept KeptShots.kept_shots KeptShots.minus_same KeptShots.minus_one KeptShots.no_answer Weighs.fits_of Weighs.sharp_of
+#audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

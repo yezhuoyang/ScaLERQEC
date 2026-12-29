@@ -541,7 +541,7 @@ end
 /-! ## What Lean computes before -/
 
 /-- **H-for**: Lean goes back through one round, and this gives the table of the whole circuit. -/
-theorem Found.checked_rounds {e : Experiment n} {f : Found} {T : Turn} {s : Start} {N : ℕ} {given more : List (List Op)} {round rest : List Noisy} (same : f.same e = true)
+theorem Found.checked_rounds {e : Experiment n} {f : Found} {T : Noise.Turn} {s : Start} {N : ℕ} {given more : List (List Op)} {round rest : List Noisy} (same : f.same e = true)
     (quiet : f.quiet e = true) (circuit : unroll e.circuit = (List.replicate N round).flatten ++ rest) (lines : f.given = (List.replicate N given).flatten ++ more)
     (start : e.start [] = some s) (flow : (T.flow f.asked (n + e.apart.length) s N given round more rest f.operators).isSome = true)
     (table : f.placed (T.tables N) = true) : f.checked e = true := by

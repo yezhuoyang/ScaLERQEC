@@ -1,4 +1,4 @@
-"""The noise models of the reproduced papers, each written as a text with a specification.
+"""The noise models of the papers, each written as a text with a specification.
 
     from noises import noise_of
     print(noise_of("2505.23567"))            # the text, and what stands behind it

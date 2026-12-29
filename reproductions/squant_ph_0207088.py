@@ -1,7 +1,7 @@
 """The threshold of the toric code with minimum-weight matching (Wang, Harrington and Preskill
 2003).
 
-Reproduced: the failure probabilities behind the 10.31 % (perfect syndromes) and the 2.93 %
+Measured again: the failure probabilities behind the 10.31 % (perfect syndromes) and the 2.93 %
 (syndromes as noisy as the data). A failure is a logical error of either of the two logical qubits,
 and in the second case also an error chain around the time direction, which is periodic in this
 paper: the experiment has neither a beginning nor an end.

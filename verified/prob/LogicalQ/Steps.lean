@@ -80,6 +80,10 @@ flip, the event happens for `T`. -/
 def others (t : ℕ) : Bool := let S := small t (f.graph.map fun g => (g.dets, g.obs))
   (everyCase f.places).all fun c => decide (c.1 ≤ t) ||
     S.any fun x => decide (x.1 = c.2 % 2 ^ f.bits) && f.asked.at (c.2 / 2 ^ f.bits) (some x.2)
+/-- The same with errors that can happen themselves, for those `T` where `some'` holds for the number of errors. -/
+def lighter (some' : ℕ → Bool) (t : ℕ) : Bool := let S := (everyCase f.places).filter fun c => decide (c.1 ≤ t)
+  (everyCase f.places).all fun c => !some' c.1 ||
+    S.any fun x => decide (x.2 % 2 ^ f.bits = c.2 % 2 ^ f.bits) && f.asked.at (c.2 / 2 ^ f.bits) (some (x.2 / 2 ^ f.bits))
 /-- All vectors of `k` bits. -/
 def vectors : ℕ → List (List Bool)
   | 0 => [[]]
@@ -129,6 +133,10 @@ inductive Many
 def Many.Holds (T : Happened) : Many → Prop
   | more t => t < T.count
   | just t => T.count = t
+def Many.test : Many → ℕ → Bool
+  | more t, k => decide (t < k)
+  | just t, k => decide (k = t)
+theorem Many.test_right {A : Many} {T : Happened} (h : A.Holds T) : A.test T.count = true := by cases A <;> simpa [Many.test, Many.Holds] using h
 def Many.text : Many → String
   | more t => s!"|T| > {t}"
   | just t => s!"|T| = {t}"
@@ -145,6 +153,12 @@ inductive Fact
   | absent (Z : List ℕ)
   /-- For each `T` with `|T| > t` there is a `T' ⊆ g` with `|T'| ≤ t` and the same syndrome, and the event happens for `T` with the answer `L(T')`. -/
   | others (t : ℕ)
+  /-- For each of these `T` there is a `T'` with `|T'| ≤ t` and the same syndrome, and the event happens for `T` with the answer `L(T')`. -/
+  | lighter (A : Many) (t : ℕ)
+  /-- `∀ T, |T| = k: { s = ∂T } decoder { E }` -/
+  | happens (A : Many)
+  /-- `∀ T: { s = ∂T } decoder { E ⇔ |T| > t }` -/
+  | decided (A : Many)
   /-- `ℙ[ |T| > t ] = q` -/
   | sum (A : Many) (q : Rate)
   /-- `A` are the errors at all places together.  They flip nothing that the decoder gets, and the logical operators `o`.  So `T·A` has the syndrome of `T`. -/
@@ -176,6 +190,10 @@ def Fact.Holds (V : Values) : Fact → Prop
       f.graph.syndrome x = T.syndrome f.bits ∧ f.graph.observables x = T.logical f.bits
   | others t => ∀ T, Possible (f.sources V) T → t < T.count → ∃ x, f.graph.count x ≤ t ∧ f.graph.syndrome x = T.syndrome f.bits ∧
       f.asked.at (T.logical f.bits) (some (f.graph.observables x)) = true
+  | lighter A t => ∀ T, Possible (f.sources V) T → A.Holds T → ∃ S, Possible (f.sources V) S ∧ S.count ≤ t ∧ S.syndrome f.bits = T.syndrome f.bits ∧
+      f.asked.run ⟨T, some (S.logical f.bits)⟩
+  | happens A => ∀ T, Possible (f.sources V) T → A.Holds T → Answer f.bits e.decoder.promising () T fun c => f.asked.run ⟨T, some c⟩
+  | decided A => ∀ T, Possible (f.sources V) T → Answer f.bits e.decoder.promising () T fun c => f.asked.run ⟨T, some c⟩ ↔ A.Holds T
   | sum A q => ℙ (f.sources V) (A.Holds ·) = q.at V
   | opposite o => (∃ l, f.places = single l ∧ all l = 2 ^ f.bits * o ∧ ∀ T, Possible (f.sources V) T → Possible (f.sources V) (other l T) ∧
         (other l T).syndrome f.bits = T.syndrome f.bits ∧ (other l T).logical f.bits = T.logical f.bits ^^^ o ∧ T.count + (other l T).count = f.places.length) ∧
@@ -294,6 +312,18 @@ theorem H_others {t : ℕ} (size : ∀ l ∈ f.places, l.length = f.errors) (tab
   subst h2
   exact ⟨x, by omega, a, b⟩
 
+/-- The table of errors: `T'` can happen, too. -/
+theorem H_lighter {A : Many} {t : ℕ} (size : ∀ l ∈ f.places, l.length = f.errors) (table : f.lighter A.test t = true) (plain : f.shares = [] := by rfl) :
+    (Fact.lighter A t).Holds e f V := by
+  intro T hT more
+  rw [Found.sources_plain plain] at hT ⊢
+  simp only [Found.lighter, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.any_eq_true, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at table
+  obtain ⟨x, ⟨hx, few⟩, a, b⟩ := (table _ (hT.case size)).resolve_left (by simp [Many.test_right more])
+  obtain ⟨S, hS, h1, h2⟩ := possible_of size hx
+  refine ⟨S, hS, h1.trans_le few, ?_, ?_⟩
+  · simpa only [Happened.syndrome, h2] using a
+  · simpa only [Asked.run, Happened.logical, h2] using b
+
 /-- **H-sum** -/
 theorem H_more {t : ℕ} {q : Rate} (size : ∀ l ∈ f.places, l.length = f.errors) (h : ∑ k ∈ Finset.Icc (t + 1) f.places.length,
     f.places.length.choose k * (f.errors * (V.number f.parameter / f.parts)) ^ k * (1 - f.errors * (V.number f.parameter / f.parts)) ^ (f.places.length - k) = q.at V) (plain : f.shares = [] := by rfl) :
@@ -338,12 +368,53 @@ theorem H_promise_always {t : Option ℕ} {Z : List ℕ} {s : Sign} {q : Rate} (
   | ge => exact least
   | eq => exact .both most least
 
-/-- **H-differ**: the answer is `L(T')`, and for `T` this is another one than `L(T)`. -/
-theorem H_differ {t : ℕ} {q : Rate} (_ : Fact.flow.Holds e f V) (promise : (Fact.given (some t) []).Holds e f V) (others : (Fact.others t).Holds e f V)
-    (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over false .ge (.more t) q).Holds e f V := by
-  refine ⟨.differ (A := fun T => t < T.count) (fun T h more => ?_) (.lower (by simp) (fun _ h => h) (.sum fun T => t < T.count) (ge_of_eq sum)), sum⟩
+/-- Errors with the same syndrome have the same answer. -/
+theorem Answer.other {X : Type} {D : ℕ} {C : DecoderProof.IR.Decoder X} {words : X} {S T : Happened} {post : ℕ → Prop} (same : S.syndrome D = T.syndrome D)
+    (h : Answer D C words S post) : Answer D C words T post := by unfold Answer at h ⊢; rwa [← same]
+
+/-- **H-weaken**: the answer for `T` is the one for `T·A`, which has few errors. -/
+theorem H_weaken_opposite {o s t : ℕ} (never : f.asked.never = true) (few : f.places.length ≤ s + t + 1) (_ : Fact.flow.Holds e f V)
+    (promise : (Fact.answers t).Holds e f V) (opposite : (Fact.opposite o).Holds e f V) : (Fact.happens (.more s)).Holds e f V := by
+  intro T hT more
+  obtain ⟨⟨l, -, -, all⟩, one⟩ := opposite
+  obtain ⟨can, same, differ, count⟩ := all T hT
+  have more : s < T.count := more
+  exact (Answer.other same (promise _ can (by omega))).weaken fun c hc => (one T _ differ (some c)).resolve_right (Asked.never_right never hc)
+/-- **H-weaken**: the answer for `T` is the one for `T'`, which has few errors. -/
+theorem H_weaken_lighter {A : Many} {t : ℕ} (_ : Fact.flow.Holds e f V) (promise : (Fact.answers t).Holds e f V) (lighter : (Fact.lighter A t).Holds e f V) :
+    (Fact.happens A).Holds e f V := by
+  intro T hT more
+  obtain ⟨S, can, few, same, differ⟩ := lighter T hT more
+  exact (Answer.other same (promise S can few)).weaken fun c hc => by rw [hc]; exact differ
+/-- The same if `T'` is a set of edges of the graph. -/
+theorem H_weaken_others {t : ℕ} (_ : Fact.flow.Holds e f V) (promise : (Fact.given (some t) []).Holds e f V) (others : (Fact.others t).Holds e f V) :
+    (Fact.happens (.more t)).Holds e f V := by
+  intro T h more
   obtain ⟨x, few, h1, h2⟩ := others T h more
   exact (answer_of promise ⟨fun k hk => by cases hk; exact few, fun _ h => by cases h⟩ h1).weaken fun _ c => by rw [c]; exact h2
+/-- If the answer is `L(T)` for all other `T`, the event happens exactly for these. -/
+theorem Fact.Holds.decided {t : ℕ} (more : (Fact.happens (.more t)).Holds e f V) (never : f.asked.never = true) (promise : (Fact.answers t).Holds e f V) :
+    (Fact.decided (.more t)).Holds e f V := fun T hT => by
+  by_cases h : t < T.count
+  · exact (more T hT h).weaken fun _ b => ⟨fun _ => h, fun _ => b⟩
+  · exact (promise T hT (Nat.not_lt.1 h)).weaken fun _ c => ⟨fun b => absurd b (Asked.never_right never c), fun b => absurd b h⟩
+theorem Fact.Holds.decided_on {t : ℕ} {Z : List ℕ} (more : (Fact.happens (.more t)).Holds e f V) (never : f.asked.never = true)
+    (promise : (Fact.given (some t) Z).Holds e f V) (absent : (Fact.absent Z).Holds e f V) : (Fact.decided (.more t)).Holds e f V :=
+  more.decided never fun T h few => by
+    obtain ⟨x, hx, le, h1, h2⟩ := absent T h
+    exact (answer_of promise ⟨fun k hk => by cases hk; exact le.trans few, hx⟩ h1).weaken fun _ c => c.trans h2
+
+/-- **H-promise** for errors after which the event happens. -/
+theorem H_promise_happens {A : Many} {q : Rate} (happens : (Fact.happens A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) : (Fact.over false .ge A q).Holds e f V :=
+  ⟨.differ (A := A.Holds) happens (.lower (by simp) (fun _ h => h) (.sum A.Holds) (ge_of_eq sum)), sum⟩
+/-- **H-promise** in both directions. -/
+theorem H_promise_decided {A : Many} {q : Rate} (decided : (Fact.decided A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) :
+    (Fact.over false .eq A q).Holds e f V := ⟨.decided decided sum, sum⟩
+
+/-- The same number, written as in the theorem. -/
+theorem Fact.Holds.same {every : Bool} {s : Sign} {A : Many} {q r : Rate} (over : (Fact.over every s A q).Holds e f V) (value : q.at V = r.at V) :
+    (Fact.over every s A r).Holds e f V := by
+  simpa only [Fact.Holds, Bound, value] using over
 
 /-- The table of errors: all of them together. -/
 theorem H_opposite {o : ℕ} {l : List ℕ} (h : f.places = single l) (all : all l = 2 ^ f.bits * o) (one : f.asked.oneOf f.asked.parts.length o = true) (plain : f.shares = [] := by rfl) :
@@ -395,32 +466,35 @@ theorem H_below {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound true .
 /-- What is true for every decoder is true for this one. -/
 theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : (Fact.bound false s q).Holds e f V := h _ _
 
-/-- **H-both** -/
-theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound true .ge b).Holds e f V) :
-    (Fact.bound false .eq q).Holds e f V := by
-  simp only [Fact.Holds, Bound, ha] at above
-  simp only [Fact.Holds, Bound, hb] at below
-  exact .both above (below _ _)
-
 /-- **H-weaken** for a lower end of this decoder -/
 theorem H_below_own {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound false .ge q).Holds e f V) : (Fact.bound false .ge r).Holds e f V :=
   .lower (s := .ge) (by simp) (fun _ h => h) bound h
 
-/-- **H-both** for two ends of this decoder -/
-theorem H_both_own {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
+/-- **H-both** -/
+theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
     (Fact.bound false .eq q).Holds e f V := by
   simp only [Fact.Holds, Bound, ha] at above
   simp only [Fact.Holds, Bound, hb] at below
   exact .both above below
 
+/-- **Each function is what some program answers**: the answer is there before the program begins, and it only says `⊥` if there is none.  So a bound for all programs and all their
+inputs is a bound for all functions. -/
+theorem every_function (decoder : ℕ → Option ℕ) : ∃ C : DecoderProof.IR.Decoder Unit, Computes C () decoder := by
+  let C : DecoderProof.IR.Decoder Unit := ⟨.check (.var 0), fun s _ => ⟨fun x => if x = 0 then (decoder s).isSome.toNat else (decoder s).getD 0, fun _ => 0, 0⟩⟩
+  refine ⟨C, fun s o => ?_⟩
+  unfold DecoderProof.IR.Decoder.Answers DecoderProof.IR.Ends
+  simp only [C, DecoderProof.IR.run, DecoderProof.IR.Exp.ok, DecoderProof.IR.Exp.val, if_true]
+  cases decoder s <;> simp
+
 /-- **From the last lines to the assertion**, by Born's rule. -/
 theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
-    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V) : e.Holds := by
+    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
+    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.whose = .own := by rfl) : e.Holds := by
   have all := checked
   simp only [Found.checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at all
-  refine ⟨f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
+  refine ⟨right, f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
   have h := all.2 x (Found.mem_vectors hx)
   split at h
   · rename_i start c h1 h2
@@ -428,7 +502,10 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
     obtain ⟨h3, h4⟩ := h
     split at h4
     · rename_i T h5
-      refine ⟨start, h1, fun b hb => ?_⟩
+      refine ⟨start, h1, ?_⟩
+      dsimp only
+      rw [plain]
+      intro b hb
       obtain ⟨h0, h6⟩ := range V inside
       have line := lines V inside b hb
       simp only [Fact.Holds, Bound, Found.sources] at line
@@ -618,17 +695,20 @@ def sign : Sign → String
   | .le => "≤"
   | .ge => "≥"
 /-- A line about all decoders is about those that get the same bits as this one: what else has been measured, they do not know. -/
-def everyOne : String := s!"for every decoder that reads {(port e.outputs e.reads).name}"
+def everyOne : String := s!"for every decoder that reads {e.gets}"
 def front (every : Bool) : String := if every then s!"{everyOne e}: " else ""
 def text : Fact → String
   | flow => let input := (e.text.drop 2).headD "?"
     if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
-      s!"{input} {e.call} with errors T \{ {comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
+      s!"{input} {e.call} with errors T \{ {comma (s!"{e.gets} = ∂T" :: equations e (effect e) e.event)} }"
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | given t Z => s!"∀ T ⊆ g{if t.isNone && Z.isEmpty then "" else ", "}{" ∧ ".intercalate ((t.map (s!"|T| ≤ {·}")).toList ++ Z.map (s!"T[{·}] = 0"))}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | absent Z => s!"∀ T: {" ∧ ".intercalate (Z.map (s!"T[{·}] = 0"))}"
   | others t => s!"∀ T, |T| > {t}: ∃ T' ⊆ g, |T'| ≤ {t}, ∂T' = ∂T, {if f.full then "L(T') ≠ L(T)" else "E for T with c = L(T')"}"
+  | lighter A t => s!"∀ T, {A.text}: ∃ T', |T'| ≤ {t}, ∂T' = ∂T, {if f.full then "L(T') ≠ L(T)" else "E for T with c = L(T')"}"
+  | happens A => s!"∀ T, {A.text}: \{ s = ∂T } {e.decoded} \{ E }"
+  | decided A => s!"∀ T: \{ s = ∂T } {e.decoded} \{ E ⇔ {A.text} }"
   | sum A q => s!"ℙ[ {A.text} ] = {q.text}"
   | opposite _ => s!"A ≔ {e.together}; for every T: ∂(T·A) = ∂T, {apart f "T·A"}, |T·A| = {f.places.length} − |T|"
   | groups few more m => s!"∀ T, |T| = {more}: ∃ T', |T'| = {few}, ∂T' = ∂T, {apart f "T'"}; at most {m} such T have the same ∂T"
@@ -638,7 +718,7 @@ end Fact
 
 /-- The lines above a derivation: what `E`, `T`, `|T|`, `∂T`, `L(T)` and `g` are. -/
 def Found.text (e : Experiment n) (f : Found) : List String :=
-  let d := (port e.outputs e.reads).name
+  let d := e.gets
   [s!"E ≔ {(e.event.text e.after).text}",
     s!"T ≔ the errors that happen, {e.happening f}",
     "|T| ≔ the number of errors in T",

@@ -254,6 +254,38 @@ def test_fewest_on_random_graphs(most):
     assert missed > 100
 
 
+def taken(ends: list[tuple[int, ...]], s: int, C: int) -> list[int]:
+    """The edges of `C` in the order of a search: at the first detector that is still lit, the edge with the smallest number."""
+    order = []
+    while s:
+        d = (s & -s).bit_length() - 1
+        a = next(i for i, e in enumerate(ends) if C >> i & 1 and d in e)
+        order.append(a)
+        C ^= 1 << a
+        s ^= sum(1 << d for d in ends[a])
+    return order
+
+
+def test_fewest_finds_the_first_smallest_set():
+    """Here each edge has an observable of its own, so the answer says which set it is: `C ≼ T` compares the lists of `taken`."""
+    several = 0
+    ours = decoders.fewest(4, 8).compile(unproved=True)
+    for g in graphs(160, 7, 6):
+        ends = [e for e, *_ in g.edges]
+        own = Graph(g.detectors, len(ends) or 1, [(e, 1 << i, 1) for i, e in enumerate(ends)])
+        some: dict[int, list[int]] = {}
+        for T, (s, _) in enumerate(flipped(own)):
+            some.setdefault(s, []).append(T)
+        for s, c in enumerate(answers(ours, own)):
+            sets = some.get(s, [])
+            sets = [T for T in sets if T.bit_count() == min(map(int.bit_count, sets))]
+            if c is not None:
+                several += len(sets) > 1
+                assert taken(ends, s, c) == min(taken(ends, s, T) for T in sets), (own, s)
+                assert c in sets
+    assert several > 100
+
+
 def test_the_size_of_the_graph_is_a_condition():
     """Elimination gives no answer for a graph whose rows are too long, and says so."""
     g = Graph(1, 1, [((0,), 0, 1)] * 3)

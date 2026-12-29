@@ -172,7 +172,7 @@ def _names(circuit: stim.Circuit) -> tuple[list[int], list[int] | None]:
 
 @dataclass(frozen=True)
 class LastStep:
-    """The last step of a derivation about a circuit with one observable: from the errors to the results, by Born's rule.
+    """The last step of a derivation about a circuit: from the errors to the results, by Born's rule.
 
     Attributes:
         head: Lean text that must come before :meth:`theorem`. It reads ``circuit.stim``.
@@ -224,7 +224,7 @@ class LastStep:
 def last_step(circuit: stim.Circuit) -> LastStep:
     """The last step for this circuit, with names for the results if the observable is an XOR of last results of qubits."""
     head = 'circuit_quantum run "circuit.stim"\nshow_source run "source.txt"\n'
-    if why := _not_zero(circuit):
+    if why := _not_zero(circuit) or "several observables" * (circuit.num_observables > 1):
         return LastStep(head, "x", why)
     chosen, qubits = _names(circuit)
     if qubits:

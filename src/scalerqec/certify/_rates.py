@@ -31,6 +31,7 @@ import json
 import re
 import textwrap
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
 from fractions import Fraction
@@ -51,6 +52,7 @@ from . import _quantum as quantum
 from ._decoders import MOST, named, options
 from ._lean import Step
 from ._model import (
+    Edge,
     Program,
     Unsupported,
     effects,
@@ -60,6 +62,7 @@ from ._model import (
     read_circuit,
 )
 from ._strip import find_strip
+from ._unit import UNIT
 
 RECORDS = Path(__file__).with_name("records.json")
 """The theorems that Lean has checked before, by the fingerprints of their circuits."""
@@ -79,6 +82,7 @@ BORN = "H-born"
 FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
 ERRORS = "the errors in the theorem, and what they flip, are those of the circuit that Stim reads"
 DEVICE = "the noise model describes the device"
+COPIES = "rounds and copies fail independently and equally often. Only the formula in the last line needs this"
 SOURCE = (
     "the theorem has the circuit that Stim reads from the file: Lean prints the source it has stored, "
     "and Python compares it line by line with what Stim reads"
@@ -126,6 +130,17 @@ class End:
     seconds: float | None = None
     day: str = ""
     lean: str = ""
+
+    @property
+    def born(self) -> bool:
+        """Whether Lean has gone from the errors to the results of the circuit."""
+        return any(s.rule == BORN for s in self.steps)
+
+    @property
+    def quantity(self) -> str:
+        """What the value is an end of: the probability of the event, or a formula with it."""
+        last = self.steps[-1]
+        return _left(last) if last.rule == UNIT else f"ℙ[{self.event}]"
 
 
 @dataclass(frozen=True)
@@ -189,7 +204,7 @@ class RateBounds:
         for sign, end in (("≥", self.lower), ("≤", self.upper)):
             if end:
                 lines.append(
-                    f"ℙ[{end.event}] {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES.get(end.decoders, end.decoders)}"
+                    f"{end.quantity} {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES.get(end.decoders, end.decoders)}"
                 )
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
@@ -227,11 +242,8 @@ class RateBounds:
             before = len(lines)
             for s, uses in zip(end.steps[1:], _uses(end.steps)[1:], strict=True):
                 kernel = f", computed {KERNEL}" * ("the kernel has checked" in s.because)
-                text = (
-                    s.formula.replace(bound, near)
-                    if s.formula == end.steps[-1].formula
-                    else s.formula
-                )
+                rounded = f" ({sign} {digits(end.value, sign, self._places)})"
+                text = s.formula + rounded * (s.formula == end.steps[-1].formula)
                 by = f"by {SAME.get(s.rule, s.rule)}{LINES}{kernel}"
                 row = Row(text, KERNEL if s.rule == FACT else by, s.because)
                 names = tuple(str(before + k) for k in uses)
@@ -240,7 +252,7 @@ class RateBounds:
                     size = int(found[1])
         both = len({*hows}) == 1 < len(hows)
         known = [hows[0].replace("proof ", "both proofs ")] if both else hows
-        if any(end.steps[-1].rule != BORN for end in (self.lower, self.upper) if end):
+        if not all(end.born for end in (self.lower, self.upper) if end):
             known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
         if "x" in self.about:  # the results are compared with a run without noise
             known += [f"  x {self.about['x']}"]
@@ -284,6 +296,7 @@ class RateBounds:
             "F": "ranges over the chains of edges in the table",
             "G": f"ranges over all sets of {size} edges",
             "C is lightest": f"∀ E, ∂E = ∂C → weight(C) ≤ weight(E). An edge weighs {weighs}, p its rate",
+            "o": "a value of L(T)",
             "p(e)": "a number that is at least the probability of the faults that flip e",
             "share(E, E')": "what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table",
         }
@@ -294,7 +307,7 @@ class RateBounds:
             "L(T), L(C), L(E)": f"{flips}, and 0 if not, and so for sets of edges",
             "s": f"what the decoder gets: {got}",
             "C, E": f"sets of edges e of the matching graph for circuit ∥ {self.about['noise']}. An edge is what some faults flip",
-            **{k: v for k, v in others.items() if re.search(rf"(?<!\w){re.escape(k)}", said)},
+            **{k: v for k, v in others.items() if re.search(rf"(?<!\w){re.escape(k)}(?!\w)", said)},
             **{k: v[8:] for k, v in self.about.items() if v.startswith("the sum ")},
         }
 
@@ -421,10 +434,12 @@ FACT = "kernel"
 PREMISES = {
     "H-decoder": 0,
     "H-sum": 0,
+    "H-groups": 0,
     "H-twins": 0,
     "H-weaken": 1,
     "H-noise": 1,
     BORN: 1,
+    UNIT: 1,
     "H-promise": 2,
     "H-differ": 2,
     "H-union": 2,
@@ -467,18 +482,25 @@ def _event(differs: str, silent: bool) -> str:
     return f"c ≠ ⊥ ∧ ({differs})" if "∨" in differs else f"c ≠ ⊥ ∧ {differs}"
 
 
+def _left(step: Step) -> str:
+    """The left side of a line ``quantity ≤ number``."""
+    return re.sub(r" [≤≥] \S+$", "", step.formula)
+
+
 def _end(
     differs: str, names: Mapping[str, str], sign: str, decoders: str, **more: Any
 ) -> tuple[str, End]:
     """An end with its sign. ``more`` are the value, the steps, the source and the seconds."""
     event, last = _event(differs, sign == "≥" or decoders.startswith("blossom")), more["steps"][-1]
-    if last.rule == BORN:
-        event = last.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
+    for step in more["steps"]:
+        if step.rule == BORN:
+            event = step.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
+    quantity = _left(last) if last.rule == UNIT else f"ℙ[{event}]"
     decoder = "D" if decoders in (BASIS, EVERY) else decoders.split(maxsplit=1)[0]
     gets = f"∂T on {names['basis']}" if decoders.endswith("one basis") else "∂T"
     who, block = "∀ D: " * (decoder == "D"), names["block"] and f"{names['block']}, "
     said = (
-        f"{who}{{{block}{names['input']}}} ↦ {{ℙ[{event}] {sign} {more['value']}}} "
+        f"{who}{{{block}{names['input']}}} ↦ {{{quantity} {sign} {more['value']}}} "
         f"≔ circuit ∥ {names['noise']} ∥ c ← {decoder}({gets})"
     )
     return sign, End(status="proved", decoders=decoders, event=event, statement=said, **more)
@@ -533,25 +555,22 @@ def _about(
         "input": names["input"] + (", as in Stim" if names["input"] == GENERAL["input"] else ""),
         "noise": names["noise"],
         "T": "the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip",
-        "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not"
+        "L(T)": (
+            f"1 if the errors flip {names['operator']}, and 0 if not"
+            if len(program.observables) == 1
+            else "for each observable: 1 if the errors flip it, and 0 if not"
+        )
         + (f". So c ≠ L(T) means {differs}" if differs else ""),
         **({"x": f"the logical value. It {compared}"} if compared else {}),
         **({names["operator"]: f"the sum {sums}"} if sums and names["block"] else {}),
         "s": "what the decoder gets of ∂T",
+        "o": "a value of L(T)",
     }
     try:
-        keep = find_strip(matching_graph(error_model(circuit)[0])).detectors
+        graph = matching_graph(error_model(circuit)[0])
     except Unsupported:
         return out
-    who = (
-        "those that the matching graph connects with the logical value"
-        if names["basis"] == "one basis"
-        else f"the detectors of the {names['basis']}"
-    )
-    mask = sum(1 << d for d in keep)
-    out["s"] += (
-        f". On one basis it gets {len(keep)} of the {n} detectors, {who}: {_listed(keep)} (the mask {mask})"
-    )
+    out["s"] += _on_one_basis(graph, names, n)
     return out | {
         "e": f"an edge of the matching graph for {names['noise']}: one or two detectors that some faults flip, and whether "
         "these faults flip the logical value",
@@ -560,6 +579,21 @@ def _about(
         "lightest": "no set of edges with the same ∂C weighs less than C. An edge weighs round(k·ln((1 − p)/p)), with k = 64 for `blossom` or the scale in its name, "
         f"where p is the probability for {names['noise']} that its faults flip it",
     }
+
+
+def _on_one_basis(graph: list[Edge], names: Mapping[str, str], n: int) -> str:
+    """What the decoder gets on one basis, or "" if this makes no difference."""
+    try:
+        keep = find_strip(graph).detectors
+    except Unsupported:
+        return ""
+    who = (
+        "those that the matching graph connects with the logical value"
+        if names["basis"] == "one basis"
+        else f"the detectors of the {names['basis']}"
+    )
+    mask = sum(1 << d for d in keep)
+    return f". On one basis it gets {len(keep)} of the {n} detectors, {who}: {_listed(keep)} (the mask {mask})"
 
 
 def _listed(numbers: Iterable[int]) -> str:
@@ -778,6 +812,8 @@ def error_rate(
     at_most: Fraction | str | None = None,
     at_least: Fraction | str | None = None,
     observable: int | None = None,
+    rounds: int = 1,
+    copies: int = 1,
     check: bool = False,
     directory: str | Path | None = None,
     tell: Callable[[str], None] = lean.say,
@@ -797,6 +833,12 @@ def error_rate(
         at_least: A claim: the rate is at least this. A shot without an answer counts.
         observable: Which observable the question is about, if the circuit has several, such as the
             values of two blocks and the outcome of a lattice surgery. Each one has its own ends.
+        rounds: Papers often print the rate for one of several rounds. With this number, and with
+            ``copies``, both ends are about ``1 - ((1 + (1 - 2 P) ** (1 / rounds)) / 2) ** copies``, where
+            P is the probability of the event. The formula assumes that rounds and copies fail
+            independently and equally often. It needs ``check``, and a circuit whose observable is
+            connected with at most 18 detectors.
+        copies: The formula is about one of so many copies that fail.
         check: Look for what the records do not have, and let Lean check it. This takes from a minute
             to hours. The first time, the library has to be compiled, which takes about ten
             minutes; a message says so before it starts.
@@ -823,19 +865,25 @@ def error_rate(
     ends, measured, names = _recorded(circuit, program, differs)
     _compare(((s, e.value, e.decoders) for s, e in ends), measured)
     missing: list[str] = []
-    ours = classes != (EVERY,)
+    ours, unit = classes != (EVERY,), (rounds, copies)
+    if unit != (1, 1):
+        if min(unit) < 1 or not (check and ours):
+            raise ValueError("`rounds` and `copies` need check=True, and `matching` or `blossom`")
+        ends = []
 
     def answer() -> tuple[End | None, End | None, str, str]:
         upper, lower = _best(ends, "≤", classes), _best(ends, "≥", classes)
         claim, why = _verdict(classes[0], upper, lower, most, least)
         if many > 1 and claim == "open":
             why = (
-                f"the theorems are about one observable: choose it with observable=0 to {many - 1}"
+                f"for {many} observables together only `blossom` has ends, for few detectors and with check=True. "
+                f"For one of them, choose it with observable=0 to {many - 1}"
             )
         return upper, lower, claim, "; ".join([why, *missing] if claim == "open" else [])
 
     upper, lower, claim, why = answer()
-    if check and claim == "open" and many == 1:
+    whole = many > 1 and classes[0] == "blossom" and unit == (1, 1)  # all observables together
+    if check and claim == "open" and (many == 1 or whole):
         lean.require()  # before the searches
         folder = (
             Path(directory)
@@ -865,8 +913,14 @@ def error_rate(
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
 
         basis, name = BASIS in classes, classes[0].split()[0]
-        summed = ours and _sum(circuit, name, folder, tell, compare, keep)
-        if summed:
+        summed = ours and _sum(circuit, classes[0], folder, tell, compare, keep, unit)
+        if whole:
+            if not summed:
+                missing.append("for all observables together there are too many detectors")
+        elif unit != (1, 1):
+            if not summed:
+                missing.append("`rounds` and `copies` need the sum over all syndromes")
+        elif summed:
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
         # no search can help a claim on the other side of the end that is there
         elif ours and (both or most is not None and _between(lower, most, upper)):
@@ -882,11 +936,15 @@ def error_rate(
             else:
                 where = folder / ("upper" if name == PROGRAM else _folder(name))
                 add("≤", lambda: _search().prove_upper(where, circuit, name, tell=tell))
-        if not summed and (both or least is not None and _between(lower, least, upper)):
+        if (
+            not summed
+            and unit == (1, 1)
+            and (both or least is not None and _between(lower, least, upper))
+        ):
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
     sums = f"{differs.rpartition(' ⊕ c ')[0]}. {letters.partition('; c is')[0]}" * (many == 1)
-    born = [e for _, e in ends if e.steps[-1].rule == BORN]
+    born = [e for _, e in ends if e.born]
     all_born, compared = 0 < len(born) == len(ends), ""
     if any("x ⊕ c" in e.event for e in born):
         compared = (
@@ -903,7 +961,7 @@ def error_rate(
         why,
         tuple(e for _, e in ends),
         _about(circuit, program, "" if all_born else differs, names, compared, sums),
-        (DEVICE,) if all_born else (FRAMES,),
+        ((DEVICE,) if all_born else (FRAMES,)) + (COPIES,) * (unit != (1, 1)),
         (SOURCE, MATRICES) if all_born else (ERRORS,),
         measured,
         _rows(program),
@@ -922,17 +980,30 @@ def _sum(
     tell: Callable[[str], None],
     compare: Callable[[Fraction, Fraction, str], None],
     keep: Callable[[str, str, lean.Proved], None],
+    unit: tuple[int, int],
 ) -> bool:
     """Both ends for the program of ``matching`` or ``blossom`` from the sum over all syndromes, if they are few enough."""
+    from ._groups import prove_groups
     from ._syndromes import prove_sum
 
+    name = decoder.split(maxsplit=1)[0]
+    found = None
+    if decoder == "blossom" and unit == (1, 1):  # closer if many corrections weigh the same
+        with suppress(Unsupported):
+            found = prove_groups(
+                folder / "blossom groups",
+                circuit,
+                tell=tell,
+                compare=lambda low, high: compare(low, high, name),
+            )
     try:
-        found = prove_sum(
-            folder / ("sum" if decoder == PROGRAM else f"{_folder(decoder)} sum"),
+        found = found or prove_sum(
+            folder / ("sum" if name == PROGRAM else f"{_folder(name)} sum"),
             circuit,
-            decoder,
+            name,
+            unit=unit,
             tell=tell,
-            compare=lambda low, high: compare(low, high, decoder),
+            compare=lambda low, high: compare(low, high, name),
         )
     except Unsupported:
         return False  # the tables of chains and of walks may do it

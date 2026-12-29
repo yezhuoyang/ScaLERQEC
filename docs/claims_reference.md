@@ -8,7 +8,7 @@ The first steps are on [the page about claims](claims.md).
 and for the two ends. The proof is the derivation, and nothing in it comes from a run or from a search.
 
 **What else a text can say.** `ℙ[ … ] ≤ …`, `≥ …`, or both. An event compares operators or bits with `=` and `≠`, and joins such comparisons with ∧, ∨ and ¬. `let E ≔ …`
-gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
+gives it a short name, and `let u ≔ 2·p·(1 − p)` gives one to a number. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
 the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
 
 **Many logical qubits.** `{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }` says what each of them is at the beginning, and the event `∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]` is that
@@ -64,11 +64,43 @@ others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this 
 | two rounds of three qubits, 0 ≤ p ≤ 1/2 | places | proved for `Fewest` |
 |---|---|---|
 | only qubits flip | 6 | ℙ = 6p²(1 − p)⁴ + 20p³(1 − p)³ + 6p⁴(1 − p)² = 2u(1 − u) |
-| results flip, too: `joint ↦ flip_result(p)` | 10 | 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³ |
+| results flip, too: `joint ↦ flip_result(p)` | 10 | ℙ = 3u² − 2u³ with u = 2p(1 − p) |
 
-In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises one of them, but not which one, so there are two ends.
-With `Blossom = decoders.blossom()`, minimum-weight matching, both lines are proved, too: if all errors weigh the same, the lightest errors are the fewest.
+In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises which one it takes: the first one, and flipped results come before errors on qubits. So Z̄ changes its sign
+if two or three of the three qubits have an odd number of flips, and u is the probability of this for one qubit. The theorem gives this number a name, in the text and in Python:
+
+```
+  ⊨ 0 ≤ p ≤ 1/2, let u ≔ 2·p·(1 − p), { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·u² − 2·u³ }
+```
+
+```py
+    u = 2 * p * (1 - p)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * u**2 - 2 * u**3)
+```
+
+`Blossom = decoders.blossom()`, minimum-weight matching, does not promise which one. If all errors weigh the same, the lightest errors are the fewest, so it has the same rate in the first case, and two ends
+in the second: 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³.
 `Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
+
+**Codes with few checks.** The checks are measured once, and each qubit flips with probability p. The kernel holds what all sets of flips do in one long number, with a place for each syndrome. So it knows what the smallest sets
+with each syndrome flip, and counts for how many sets of 0, 1, 2, … flips this is something else. If two smallest sets with one syndrome always flip the same, the rate is a polynomial:
+
+| one round, 0 ≤ p ≤ 1/2 | qubits | proved for `Fewest` |
+|---|---|---|
+| [color code on squares and octagons, d = 3](../reproductions/p1108_5738.py) | 7 | ℙ = p⁷ + 7p⁶(1 − p) + 28p⁴(1 − p)³ + 7p³(1 − p)⁴ + 21p²(1 − p)⁵ |
+| the same, d = 5 | 17 | a polynomial with 15 terms: 332p³ + … for small p |
+| the same, d = 7 | 31 | a polynomial with 28 terms: 5807p⁴ + … for small p |
+| toric code, d = 3, one of the 2 logical qubits or both, p ≤ 1/100 | 18 | 18p² + 100p³ ≤ ℙ ≤ 18p² + 700p³ |
+
+The first three are the polynomials that [arXiv:1108.5738](https://arxiv.org/abs/1108.5738) prints, coefficient by coefficient. On the torus two smallest sets can flip another logical qubit, and then there are two ends.
+
+**Sets of errors that no decoder can correct.** On the torus with d = 4 there are 24 sets of two flips that are lost for every decoder, and with d = 6 there are 120 sets of three: two halves of the same loop have the same
+syndrome. These are the numbers of table 2 in [arXiv:2511.15177](https://arxiv.org/abs/2511.15177), and the first terms of both ends:
+
+| [toric code, one round, 0 ≤ p ≤ 1/2](../reproductions/p2511_15177.py) | every decoder | `Fewest` |
+|---|---|---|
+| d = 4 | ℙ ≥ 24p²(1 − p)³⁰ | ℙ ≤ 24p² + 960p³ + 35960p⁴ |
+| d = 6 | ℙ ≥ 120p³(1 − p)⁶⁹ | ℙ ≤ 120p³ + 12600p⁴ + 13991544p⁵ |
 
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than
 the decoder says.
@@ -87,6 +119,9 @@ The lower ends hold for every decoder that reads d, the changes of 36 checks. A 
 |---|---|
 | reads 36 checks | 1322.7·p³ (proved, 3968/3) |
 | reads all 72 checks | 192·p³ (counted by a search, not proved) |
+
+**Every decoder.** A theorem is about its own decoder, and both ends can use what it promises. `Rep3Memory.proof.every_decoder` is another proof, of the lower end alone. It uses no promise:
+`for every decoder that reads d: ℙ[E] ≥ …`. No decoder that reads d gets below this end.
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.

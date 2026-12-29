@@ -1,7 +1,7 @@
 """Rare failures of quantum error correction, "Fail fast" (Beverland, Carroll, Cross and Yoder,
 arXiv:2511.15177).
 
-Reproduced: the logical error rate P(p) per shot, and the failure spectrum f(w), the fraction of
+Measured again: the logical error rate P(p) per shot, and the failure spectrum f(w), the fraction of
 failures among all sets of exactly w faults, for toric codes with bit flips and for surface codes
 with circuit noise.
 

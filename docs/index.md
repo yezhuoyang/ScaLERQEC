@@ -67,7 +67,7 @@ Seventeen short notebooks with pictures, from one surface code to a magic state 
 :::{grid-item-card} Repeat a paper
 :link: reproductions
 :link-type: doc
-Published logical error rates, measured again, and twenty notebooks that show how.
+Published logical error rates: which have a proof, which are measured, and twenty notebooks that show how.
 :::
 
 :::{grid-item-card} See why it fails

@@ -9,15 +9,17 @@ measures it, and `compare` puts the two numbers next to each other.
 
 The verdict on an item follows from the numbers alone:
 
-* "reproduced": the differences are no larger than chance explains. Neither the sum of all squared
+* "measured, agrees": the differences are no larger than chance explains. Neither the sum of all squared
   deviations, nor the largest one, nor the average ratio of the two has a probability below 0.001.
-* "reproduced within 10 %" (or another number up to 25 %): the study says beforehand that a small
-  difference is expected, and why, such as another version of the decoder. The average ratio must be
+* "measured, agrees within 10 %" (or another number up to 25 %): the study says beforehand that a
+  small difference is expected, and why, such as another version of the decoder. The average ratio must be
   within this tolerance, a factor of 1.1 up or down. So must be all points, up to chance: what is
   beyond the tolerance, for all points together, must have a probability of at least 0.01.
-* "too weak": one of the above, but the average ratio is not known to 10 % or better. Such a
+* "measured, too weak": one of the above, but the average ratio is not known to 10 % or better. Such a
   comparison could not have found a difference that matters.
-* "not reproduced": everything else. The study must then explain it.
+* "measured, does not agree": everything else. The study must then explain it.
+
+None of them is about a proof. Which numbers are reproduced by one is in bounds.py.
 
 If a paper gives the number of failures, the probability is that of its count under the rate that
 ScaLERQEC finds, and with the error of that rate. If it has only values, the errors of both and the
@@ -338,6 +340,9 @@ def _log_error(low: float | None, high: float | None, value: float) -> float:
     return math.log(high / low) / (2 * Z95)
 
 
+AGREES, DIFFERS, WEAK = "measured, agrees", "measured, does not agree", "measured, too weak"
+
+
 @dataclass(frozen=True)
 class Verdict:
     text: str
@@ -350,7 +355,7 @@ class Verdict:
 
     @property
     def good(self) -> bool:
-        return self.text.startswith("reproduced")
+        return self.text.startswith(AGREES)
 
 
 def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.0) -> Verdict:
@@ -383,7 +388,7 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
     chance = float(stats.chi2.sf((z**2).sum(), len(z))) if len(z) else 0.0
     single = 1 - (1 - 2 * stats.norm.sf(abs(worst))) ** len(z) if len(z) else 0.0
     if not logs:  # no point has a failure on both sides, so there is no ratio
-        text = "not reproduced" if len(z) and min(chance, single) < SURE else "too weak"
+        text = DIFFERS if len(z) and min(chance, single) < SURE else WEAK
         return Verdict(text, len(pairs), *(math.nan,) * 3, worst, chance if len(z) else math.nan)
     logs, errors = np.array(logs), np.array(errors)
     weights = errors**-2 / (errors**-2).sum()
@@ -391,13 +396,13 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
     average = 2 * stats.norm.sf(abs(mean) * Z95 / wide)
     limit = math.log(1 + tolerance)
     if min(chance, single, average) >= SURE:
-        text = "reproduced"
+        text = AGREES
     elif tolerance and abs(mean) <= limit and _beyond(pairs, limit) >= BEYOND:
-        text = f"reproduced within {100 * tolerance:.0f} %"
+        text = f"{AGREES} within {100 * tolerance:.0f} %"
     else:
-        text = "not reproduced"
-    if text != "not reproduced" and wide > math.log(SHARP):
-        text = "too weak"
+        text = DIFFERS
+    if text != DIFFERS and wide > math.log(SHARP):
+        text = WEAK
     return Verdict(
         text,
         len(pairs),

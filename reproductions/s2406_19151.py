@@ -1,6 +1,6 @@
 """Multivariate bicycle codes (Voss, Sim, Haug and Bharti, arXiv:2406.19151).
 
-Reproduced: the logical error rates of seven codes with errors of the data qubits, and the
+Measured again: the logical error rates of seven codes with errors of the data qubits, and the
 pseudo-thresholds of all 14 codes in the table.
 
 A code counts as failed if any logical X or Z operator is wrong. The depolarizing noise p is an X, Y

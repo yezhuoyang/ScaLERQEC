@@ -171,7 +171,7 @@ For SD6 at p = 0.001, the whole way from the physical S gate through the color c
 Where no interval is given, the error is below 10 %. The way out spoils the state far more often than the stage with d = 3 does (1.6e-6 with S gates), and this is why the decoder must be so sure. Growing keeps more shots than
 surgery at the same confidence, and needs no second code: 73 qubits against 79.
 
-Two chapters of the [course](../tutorials/README.md) reproduce the published curves step by step: [Magic state cultivation](../tutorials/papers/06_magic_state_cultivation.ipynb) and
+Two chapters of the [course](../tutorials/README.md) measure the published curves again, step by step: [Magic state cultivation](../tutorials/papers/06_magic_state_cultivation.ipynb) and
 [Exact cultivation](../tutorials/papers/19_exact_cultivation.ipynb).
 
 ## How it is calculated

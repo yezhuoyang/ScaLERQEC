@@ -23,7 +23,7 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, Derivation, _power, _times
-from .runs import NoRule
+from .runs import NoRule, OtherEnd
 
 NODES = 2500
 """One theorem is about so many nodes of the search, for the memory of the kernel."""
@@ -167,7 +167,21 @@ class Unseen:
             raise NoRule(
                 f"the sets of errors that no check sees, but the event, have the sizes {', '.join(map(str, self.many)) or 'of no set'}: the rule is for two even sizes"
             )
+        if self.harmless <= self.most and 2 * self.most >= self.harmless + found[0][0]:
+            raise NoRule(
+                f"{self.harmless} errors flip nothing, and {found[0][0]} flip only the event: the rule is for sets that do not fall apart into two of these"
+            )
         return found[0], found[1]
+
+    @cached_property
+    def harmless(self) -> int:
+        """The size of the smallest sets that flip nothing, such as a check of a toric code, or one more than half of all errors.
+
+        A set can fall apart into parts that no check sees. If each part has more than half of the errors, this is no question. If smaller
+        parts flip nothing, there has to be no room for one of them and one that flips something.
+        """
+        total = sum((found for found, *_ in self.rows), Counter[tuple[int, bool]]())
+        return min((size for size, flips in total if not flips and size), default=self.most + 1)
 
     @property
     def smaller(self) -> Unseen:
@@ -256,6 +270,14 @@ class Unseen:
         left, right = self._tree(lo, middle - 1), self._tree(middle, hi)
         return f".at {1 << self.count + middle} ({left}) ({right})"
 
+    def _kinds(self, size1: int, size2: int) -> tuple[str, str, str]:
+        """How Lean names the kind of a set, the premise that no set is missed, and the rule. See `harmless`."""
+        half, D, least = self.most + 1, self.detectors, self.harmless
+        if least >= half:
+            return f"kindOf outs {D} {half} {size1 // 2} {size2 // 2}", "(by decide)", "small"
+        of = f"kindIn outs {D} {least} {size1} {size1 // 2} {size2 // 2}"
+        return of, "(by decide) (by decide)", "small_in"
+
     def lean(self, halves: bool) -> list[str]:
         """The search in Lean. The last theorem is `small`: these are all sets, and they are counted. With `halves` the smallest ones stand in the text."""
         n, D, k = self.count, self.detectors, 2 * self.most - 1
@@ -265,9 +287,9 @@ class Unseen:
             f"⟨1, {row([*map(str, e)])}, {row([*map(str, _bits(v // many))])}⟩"
             for e, v in zip(self.ends, self.flips, strict=True)
         ]
-        kinds = f"kindOf outs {D} {self.most + 1} {size1 // 2} {size2 // 2}"
+        kinds, room, how = self._kinds(size1, size2)
         of = f"(closedSets near errors errors.length {k}).filter fun y => {kinds} y == {{}}"
-        small = "counted.small outs_eq dets table (by decide) (by decide)"
+        small = f"counted.{how} outs_eq dets table (by decide) {room}"
         if halves:
             small = f"({small}).given (by decide +kernel) (by decide +kernel) (by decide) (by decide) (by decide +kernel)"
         joined = f"part{self.parts[0][0]}"
@@ -438,7 +460,7 @@ class FewestDerivation(Derivation):
     def _above(self, wanted: Expression, both: bool) -> int:
         """``ℙ[E] ≤ …``"""
         if both:
-            raise NoRule(f"what {self.name} promises gives an upper end, and no exact rate")
+            raise OtherEnd(f"what {self.name} promises gives an upper end, and no exact rate")
         why, lines, rates = NoRule(""), len(self.lines), len(self.rates)
         ways: tuple[Callable[[], tuple[Expression, int]], ...] = (self._ties, self._same_first)
         for way in ways:
@@ -611,7 +633,8 @@ def finds(decoder: WrittenProgram) -> bool:
     errors of its graph weigh the same.
     """
     promises = {p.name for p in decoder.written.promises}
-    return {"fewest", "answers"} <= promises or decoder.written.alike(decoder.graph) is not None
+    some = {"fewest", "first"} & promises and "answers" in promises
+    return bool(some) or decoder.written.alike(decoder.graph) is not None
 
 
 def has(decoder: WrittenProgram) -> str:

@@ -13,6 +13,7 @@ proof is a theorem here.  `Derivation.triple` says that the lines of a proof, wh
 | H-cases, H-never | `Triple.cases`, `.never`; with the checks of blocks `H_cases`, `H_never` in `Block.lean` |
 | H-rec | `Triple.again`; for a program as it is written `H_rec` in `Loop.lean` |
 | H-repeat | `Triple.repeat` in `Repeat.lean`; for a program with a specification `Program.Meets.repeat` |
+| H-loop | `Circuit.times_right` in `Repeat.lean`; for a memory experiment `Memory.meets` in `Memory.lean` |
 -/
 namespace LogicalQ
 variable {n N : ℕ}

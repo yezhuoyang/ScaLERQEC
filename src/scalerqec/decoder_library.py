@@ -112,11 +112,11 @@ def _fewest(K: int, q: int) -> ByHand:
             "Fewest",
             "(by decide) (by decide) (by decide) (by decide +kernel) (by decide)",
             {
-                "fewest": ("fewest", "Fewest B.graph B.detectors"),
+                "first": ("first", "First B.graph B.detectors"),
                 "answers": ("answered", "Answered"),
             },
         ),
-        _CORRECTION + "∀ T, ∂T = old({s}) → |#| ≤ |T|",
+        _CORRECTION + "∀ T, ∂T = old({s}) → |#| < |T| ∨ (|#| = |T| ∧ # ≼ T)",
         (K, q),
     )
 

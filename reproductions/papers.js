@@ -10,12 +10,13 @@ VIEWS.papers = (DATA, root) => {
 
   const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
-  const header = () => [heading(DATA.title, "papers.json", () => draw(), `ScaLERQEC ${DATA.version}`),
+  const header = () => [heading(DATA.title, "papers.json", () => draw(), `ScaLERQEC ${DATA.version}`), counted(DATA.proved, total)];
+  const measured = () => [h("div", { style: "margin-top:32px" }, named("Cross-check by measurement", "These words and ratios come from samples. None of them is a proof.")),
     h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: "Curves and tables that agree" }), h("div", { class: "big", text: `${good} of ${compared}` }), h("div", { class: "soft", text: `from ${plural(all.length + DATA.further.papers, "paper")}` })),
       h("div", {}, h("div", { class: "headline" }, `Half of the curves here are within ${number(100 * middle(wholes.map((x) => Math.abs(x.y - 1))), 2)} % of the paper`, missing ? why("Only counted", DATA.why) : null), h("div", { class: "soft" }, `${total.toLocaleString("en")} numbers, each measured alone: ${WORDS.filter(word).map((w) => `${word(w).toLocaleString("en")} ${w}`).join(", ")}`, why("The words", MEANING)))),
     DATA.alerts.length ? h("ul", { class: "alerts" }, DATA.alerts.map((text) => h("li", { text }))) : null];
 
-  const together = () => h("div", { class: "card" }, named("Ours / published", "One stroke for each curve and each table: the average of its numbers, divided by the published ones."),
+  const together = () => h("div", { class: "card" }, named("Measured / published", "One stroke for each curve and each table: the average of its numbers, divided by the published ones."),
     strips([{ name: "", base: "the published numbers", note: "", points: wholes }], scale, "Ours divided by the published numbers, for all curves and tables"), key(strokes(WORDS.filter((w) => wholes.some((x) => x.word === w)))));
 
   /* The curves of one paper on the axis of all */
@@ -30,10 +31,10 @@ VIEWS.papers = (DATA, root) => {
     return h("div", {}, h("div", { style: "font-weight:600" }, icon(agree === n ? "CONFIRMED" : p.averages.some((v) => v.word === "REFUTED") ? "REFUTED" : "OPEN"), `${agree} of ${n} agree${n === 1 && agree ? "s" : ""}`),
       h("div", { class: "facts", style: "margin:2px 0 0 20px;font-size:12px" }, `${plural(p.total, "number")}, measured: `, WORDS.filter((w) => p.words[w]).map((w) => `${p.words[w]}\u00a0${w}`).join(", "))); };
   const line = (p) => h("a", { href: `${p.page}#all`, class: "paper" }, h("div", { class: "drawn" }, p.picture ? small(p.picture) : null), h("div", {}, h("div", { style: "font-weight:600", text: p.title }), h("div", { class: "facts", text: `${by(p.authors)}, ${p.journal}` }),
-      h("div", { class: "chips", style: "margin-top:5px" }, h("span", { class: "chip", text: p.paper }), p.others ? h("span", { class: "chip", title: "Curves and tables of this paper that do not agree so far", text: `not here: ${p.others}` }) : null, p.looked ? h("span", { class: "chip", title: "Something was chosen after a look at the numbers of this paper", text: "choice after a look" }) : null,
+      h("div", { class: "chips", style: "margin-top:5px" }, h("span", { class: "chip", text: p.paper }), ends_of(p.proved) ? h("span", { class: "chip", title: "Lean has checked these ends for the circuit of the script", text: `proved: ${ends_of(p.proved)}` }) : null, p.others ? h("span", { class: "chip", title: "Curves and tables of this paper that do not agree so far", text: `not here: ${p.others}` }) : null, p.looked ? h("span", { class: "chip", title: "Something was chosen after a look at the numbers of this paper", text: "choice after a look" }) : null,
         p.assumed ? h("span", { class: "chip", title: "The paper does not say what its errors are", text: "errors assumed" }) : null, p.specified ? h("span", { class: "chip", title: DATA.written.program, text: "specified" }) : null)), ratios(p), verdict(p));
 
-  const FILTERS = { all: ["All", () => true], partly: ["Not all here", (p) => p.others], looked: ["Choice after a look", (p) => p.looked], refuted: ["REFUTED", (p) => p.words.REFUTED || p.averages.some((v) => v.word === "REFUTED")], specified: ["Specified", (p) => p.specified] };
+  const FILTERS = { all: ["All", () => true], proved: ["With proved ends", (p) => ends_of(p.proved)], partly: ["Not all here", (p) => p.others], looked: ["Choice after a look", (p) => p.looked], refuted: ["REFUTED", (p) => p.words.REFUTED || p.averages.some((v) => v.word === "REFUTED")], specified: ["Specified", (p) => p.specified] };
   const ORDERS = { new: ["Newest", (a, b) => when(b) - when(a)], far: ["Largest difference", (a, b) => b.far - a.far], many: ["Most numbers", (a, b) => b.total - a.total] };
   const find = () => [h("div", { class: "bar", style: "margin:20px 0 0" }, named("The papers", "Each line opens the page of its paper: every number with its source and its error, and the program that was run. Search for a title, an author, a code, a decoder or a number of the arXiv."),
       h("input", { type: "search", placeholder: "Search", "aria-label": "Search the papers", value: state.find, style: "font:inherit;color:inherit;background:var(--surface);border:0;box-shadow:inset 0 0 0 1px var(--ring);border-radius:8px;padding:5px 11px;width:min(100%,220px)", oninput: (e) => { state.find = e.target.value; draw("list"); } }),
@@ -48,9 +49,9 @@ VIEWS.papers = (DATA, root) => {
   const details = () => more(h("div", { class: "card", style: "margin-top:12px" }, h("h3", { text: "In words" }), h("ul", { class: "findings" }, DATA.limits.map((text) => h("li", { text })))),
     h("div", { class: "card", style: "margin-top:16px" }, table("All curves and tables", ["Paper", "Curve or table", "Word", "Numbers", "Ours / published", "95 % interval"], all.flatMap((p) => p.averages.map((v) => [p.paper, v.what, v.word, v.count, number(v.ratio, 4), v.chance === null ? "–" : `${number(v.low, 4)} to ${number(v.high, 4)}`])))));
 
-  document.title = `${DATA.title}: ${good} of ${compared} curves and tables`;
+  document.title = DATA.title;
   root.classList.add("stacked");
-  const draw = parts(root, { header, together, find, list, details });
+  const draw = parts(root, { header, measured, together, find, list, details });
   draw();
   return draw;
 };
