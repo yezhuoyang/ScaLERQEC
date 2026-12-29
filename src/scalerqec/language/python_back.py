@@ -228,21 +228,15 @@ class Normal(ast.NodeTransformer):
             inner = _at(ast.Call(func, [_at(ast.GeneratorExp(inner, [g]), of)], []), node)
         return inner
 
-    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> ast.expr:
-        """The names after ``for`` belong to it."""
+    def visit_GeneratorExp(self, node: ast.GeneratorExp | ast.ListComp | ast.SetComp) -> ast.expr:
+        """The names after ``for`` belong to it. The same for a list and for a set."""
         kept, self.bound = self.bound, self.bound + tuple(_stored_in(node))
         try:
             return self._parts(node)
         finally:
             self.bound = kept
 
-    def visit_ListComp(self, node: ast.ListComp) -> ast.expr:
-        """The same for a list."""
-        kept, self.bound = self.bound, self.bound + tuple(_stored_in(node))
-        try:
-            return self._parts(node)
-        finally:
-            self.bound = kept
+    visit_ListComp = visit_SetComp = visit_GeneratorExp
 
     def _helper(self, node: ast.Call) -> ast.expr | None:
         """What a function returns that is only ``return``, with the values for its parameters."""
@@ -262,7 +256,7 @@ class Normal(ast.NodeTransformer):
         return None if result is None else _at(same.visit(result), node)
 
 
-def _stored_in(of: ast.GeneratorExp | ast.ListComp) -> Iterator[str]:
+def _stored_in(of: ast.GeneratorExp | ast.ListComp | ast.SetComp) -> Iterator[str]:
     """The names after ``for`` in a comprehension."""
     for g in of.generators:
         yield from (n.id for n in ast.walk(g.target) if isinstance(n, ast.Name))

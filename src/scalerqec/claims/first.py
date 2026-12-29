@@ -88,6 +88,7 @@ class FirstDerivation(Derivation):
             "c = ⊥ if the decoder has no answer, and then E happens",
             "first smallest set C ≔ |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) for each T with ∂T = ∂C",
             f"C ≼ T ≔ at the first bit of {self.of.reads[0]} that is 1, C has the edge with the smaller number, or both have the same edge and C ≼ T without it",
+            self.numbers,
         ]
         if self.odd:
             found += [
@@ -95,6 +96,18 @@ class FirstDerivation(Derivation):
                 f"{self.odd.name} ≔ {self.odd.chance}",
             ]
         return tuple(found)
+
+    @cached_property
+    def numbers(self) -> str:
+        """Which numbers the edges of g have. It depends on them which smallest set is the first one."""
+        errors = [*zip(self.of.errors.flips, self.of._faults, strict=True)]
+        results, others = (
+            [v for (v,), row in errors if _is_result(row) == yes] for yes in (True, False)
+        )
+        if results + others != [self._flipped(i) for i in range(len(self.decoder.graph.edges))]:
+            raise NoRule("the edges of g are in another order than the errors")
+        first = "first the flipped results, then the errors on qubits, each " if results else ""
+        return f"numbers of the edges of g ≔ {first}in the order of the program"
 
     @cached_property
     def flips(self) -> list[int]:

@@ -486,12 +486,14 @@ theorem every_function (decoder : ℕ → Option ℕ) : ∃ C : DecoderProof.IR.
   simp only [C, DecoderProof.IR.run, DecoderProof.IR.Exp.ok, DecoderProof.IR.Exp.val, if_true]
   cases decoder s <;> simp
 
-/-- **From the last lines to the assertion**, by Born's rule. -/
-theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
-    (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
+/-- **From the last lines to the assertion**, by Born's rule: for each decoder that it is about there is a program with these lines. -/
+theorem Experiment.holds_by (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
+    (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
-    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
-    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.whose = .own := by rfl) : e.Holds := by
+    (whose : e.whose = .own ∨ e.whose = .every ∧ ∀ b ∈ e.ends, b.1 = .ge)
+    (lines : ∀ V, e.InRange V → ∀ decoder, (e.whose = .own → decoder = e.decoder.decoder) → ∃ C : DecoderProof.IR.Decoder Unit, Computes C () decoder ∧
+      ∀ b ∈ e.ends, Derives (f.sources V) f.bits C () f.asked.run b.1 (b.2.at V))
+    (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   have all := checked
   simp only [Found.checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at all
   refine ⟨right, f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
@@ -504,23 +506,42 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
     · rename_i T h5
       refine ⟨start, h1, ?_⟩
       dsimp only
-      rw [plain]
-      intro b hb
-      obtain ⟨h0, h6⟩ := range V inside
-      have line := lines V inside b hb
-      simp only [Fact.Holds, Bound, Found.sources] at line
-      unfold Found.placed at h4
-      split at h4
-      · rename_i none
-        rw [none] at line
-        exact line.ends (fun s o => DecoderProof.IR.Tabled.answers_iff sound sized) fits h5
-          (fun c' hc => by rw [h2] at hc; exact Option.some.inj hc ▸ h3) h4 fits_V (by simp [Terms.Right, named]) h0 h6
-      · split at line
-        · contradiction
-        · exact line.ends_shared (fun s o => DecoderProof.IR.Tabled.answers_iff sound sized) fits h5
-            (fun c' hc => by rw [h2] at hc; exact Option.some.inj hc ▸ h3) h4 fits_V (by simp [Terms.Right, named]) h0 h6
+      have all : ∀ decoder, (e.whose = .own → decoder = e.decoder.decoder) → ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) start f.given
+          (unroll e.circuit) V f.operators (f.asked.holds decoder) b.1 (b.2.at V) := fun decoder own b hb => by
+        obtain ⟨h0, h6⟩ := range V inside
+        obtain ⟨C, computes, line⟩ := lines V inside decoder own
+        have line := line b hb
+        simp only [Found.sources] at line
+        unfold Found.placed at h4
+        split at h4
+        · rename_i none
+          rw [none] at line
+          exact line.ends computes fits h5 (fun c' hc => by rw [h2] at hc; exact Option.some.inj hc ▸ h3) h4 fits_V (by simp [Terms.Right, named]) h0 h6
+        · split at line
+          · contradiction
+          · exact line.ends_shared computes fits h5 (fun c' hc => by rw [h2] at hc; exact Option.some.inj hc ▸ h3) h4 fits_V (by simp [Terms.Right, named]) h0 h6
+      rcases whose with own | ⟨every, lower⟩
+      · rw [own]; exact all _ fun _ => rfl
+      · rw [every]; exact ⟨lower, fun decoder => all decoder fun own => by rw [every] at own; cases own⟩
     · simp at h4
   · simp at h
+
+/-- The same for the decoder that the assertion names. -/
+theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
+    (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
+    (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
+    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
+    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.whose = .own := by rfl) : e.Holds :=
+  e.holds_by f checked fits named range (.inl plain) (fun V h decoder own => ⟨e.decoder.promising, by
+    rw [own plain]; exact fun s o => DecoderProof.IR.Tabled.answers_iff sound sized, lines V h⟩) right
+
+/-- **The same for every decoder**, from lower ends that use no promise. -/
+theorem Experiment.holds_lower (e : Experiment n) (f : Found) (every : e.whose = .every) (lower : ∀ b ∈ e.ends, b.1 = .ge) (checked : f.checked e = true)
+    (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit)) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
+    (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
+    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound true b.1 b.2).Holds e f V)
+    (right : e.Right := by exact Experiment.right_none rfl) : e.Holds :=
+  e.holds_by f checked fits named range (.inr ⟨every, lower⟩) (fun V h decoder _ => (every_function decoder).imp fun C computes => ⟨computes, fun b hb => lines V h b hb C ()⟩) right
 end
 
 /-! ## The names of the errors -/

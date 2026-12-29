@@ -184,7 +184,7 @@ structure Experiment (n : ℕ) where
   bits : List String := []
   /-- `0 ≤ p ≤ 1/2`, and `1/1000 ≤ p ≤ 1/1000` is `p = 1/1000` -/
   range : List (List Rate) := []
-  /-- qubits of a reference: neither the program nor the noise knows them -/
+  /-- qubits of a reference: neither the program nor the noise knows them.  For `r : 𝒬^12` the name `r` is there twelve times, once for each qubit -/
   apart : List String := []
   /-- what is known at the beginning -/
   input : List Input
@@ -340,7 +340,8 @@ def inputs : List (Port n) := match e.runs.flatMap (·.calls) with
 def course : Option (Course n) := e.runs.foldlM (fun w r => r.go w) { known := (e.inputs.filter fun p => !p.qubits.isEmpty).map fun p => { name := p.name, port := p } }
 /-- How many measurements there are. -/
 def size : ℕ := (e.course.map (·.size)).getD 0
-def references : List (Port (n + e.apart.length)) := (List.finRange e.apart.length).map fun i => { name := e.apart.get i, qubits := [Fin.natAdd n i] }
+def references : List (Port (n + e.apart.length)) := e.apart.eraseDups.map fun x =>
+  { name := x, qubits := ((List.finRange e.apart.length).filter (e.apart.get · = x)).map (Fin.natAdd n) }
 /-- The bits `x`, or `x[0]`, `x[1]`, ….  Their numbers come after those of the results. -/
 def known (first : ℕ) : List (Port (n + e.apart.length)) := e.bits.eraseDups.map fun x =>
   { name := x, bits := (e.bits.zipIdx.filter (·.1 = x)).map fun y => .sum (2 ^ (first + y.2)) }
@@ -561,10 +562,17 @@ def rests : Bool := e.noise.rules.any fun r => match r.spot with
 def partly : Bool := e.runs.any fun r => r.calls.any fun c => match c.noise with
   | .only _ => true
   | _ => false
+/-- The sets of qubits and the tables of qubits that the noise model names. -/
+def asksFor (table : Bool) : List String := (e.noise.parameters.filter fun x => decide (x.2 ∈ if table then [.turn] else [.set, .set₂])).flatMap (·.1)
+/-- **Each of them is there**, and each name and each entry of a table is there once.  So there are such sets, and the text says which ones. -/
+def complete : Bool :=
+  let once (l : List String) := decide l.Nodup
+  once (e.data.sets.map (·.1)) && once (e.data.turns.map (·.1)) && (e.data.turns.all fun x => decide (x.2.map (·.1)).Nodup) &&
+  (e.asksFor false).all (e.data.sets.map (·.1)).contains && (e.asksFor true).all (e.data.turns.map (·.1)).contains
 /-- **The circuit with noise is that of the calls.**  Every name has one meaning.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.named && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
+  e.named && e.complete && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
   | some w, some s => fits (n := n) e.marks w.done (c.zip s) && (!e.rests || sameTime (n := n) w.done (c.zip s))
   | _, _ => false
 
@@ -727,6 +735,23 @@ def noiseOf : Beside → String
   | .all => e.noiseText
   | .only l => s!"{e.noiseText} on \{{comma (l.map fun x => s!"{x.1}[{x.2}]")}}"
   | .nothing => "nothing"
+/-- **The sets and the tables of qubits that the noise has**: `left ≔ {q[i] | i ∈ {0..35}}`, or one qubit after the other.  `qubit 40` is one that no block has. -/
+def sets : List String :=
+  let ports := e.outputs ++ e.inputs ++ e.memories.map fun c => port c.2.1.round.inputs 0
+  let place (q : ℕ) : String × ℕ := (ports.findSome? fun p => (p.qubits.findIdx? (·.val = q)).map (p.name, ·)).getD ("qubits", q)
+  let name (x : String × ℕ) : String := s!"{x.1}[{x.2}]"
+  let row (x : String) (l : List String) : List String := (match l.getLast? with
+    | none => [s!"{x} ≔ \{}"]
+    | some last => commas s!"{x} ≔ \{" (l.dropLast ++ [last ++ "}"])).map ("  " ++ ·)
+  let set (x : String) (l : List (List ℕ)) : List String :=
+    let one := l.flatMap (·.map place)
+    let (p, a) := one.headD ("", 0)
+    if l.all (·.length = 1) && one.length > 1 && one = (List.range one.length).map fun j => (p, a + j) then [s!"  {x} ≔ \{{p}[i] | {Event.over "i" a (one.length - 1)}}"]
+    else row x (l.map fun g => match g with
+      | [q] => name (place q)
+      | _ => s!"({comma (g.map fun q => name (place q))})")
+  ((e.asksFor false).flatMap fun x => ((e.data.sets.lookup x).map (set x)).getD ["  ?"]) ++
+  (e.asksFor true).flatMap fun x => ((e.data.turns.lookup x).map fun l => row x (l.map fun y => s!"{name (place y.1)} ↦ {name (place y.2)}")).getD ["  ?"]
 /-- `{0..7}`, or `{1, 3}` -/
 def setText : List ℕ → String
   | [] => "{}"
@@ -809,14 +834,14 @@ def programs : List String :=
       | .kept _ => [s!"no decoder: only the shots with {e.gets} = 0 count"]
   let below := (e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2) ++ e.blocks
   match e.runs with
-  | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ last
-  | runs => runs.map (·.text fun c => s!"({c.text}) ∥ {e.noiseOf c.noise}") ++ below ++ last
+  | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ e.sets ++ last
+  | runs => runs.map (·.text fun c => s!"({c.text}) ∥ {e.noiseOf c.noise}") ++ below ++ e.sets ++ last
 /-- `(x : 𝔹)`, or `(x : 𝔹^12)` -/
 def bitsText (x : String) : String := match e.bits.count x with
   | 1 => s!"({x} : 𝔹)"
   | k => s!"({x} : 𝔹^{k})"
 /-- `{ q : Rep3, Z̄(q) = 1 }`, or `{ any state }` if nothing is known -/
-def inputText : String := match e.inputs.map kind ++ e.apart.map (s!"{·} : 𝒬") ++ e.input.map (·.text e.before) with
+def inputText : String := match e.inputs.map kind ++ e.references.map kind ++ e.input.map (·.text e.before) with
   | [] => "{ any state }"
   | l => s!"\{ {comma l} }"
 /-- **The assertion that people read**: the name and the parameters, the range, the input, the event with its probability, the program, the noise and the decoder. -/

@@ -32,7 +32,7 @@ from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
-from .each import all_folded, instance, numbers, plain
+from .each import Members, all_folded, instance, numbers, plain
 from .ends import Places, Polynomial, ended, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, parts_of, short
 from .runs import NoRule, OtherEnd
@@ -1169,6 +1169,40 @@ def _blocks(e: Experiment) -> list[str]:
     return list(found.values())
 
 
+def _commas(first: str, of: Sequence[str]) -> list[str]:
+    """Several parts in lines of at most 100 letters, if there is a comma to end them."""
+    rows = [first]
+    for x in of:
+        if rows == [first]:
+            rows[-1] += x
+        elif len(rows[-1]) + len(x) + 2 > 100:
+            rows[-1] += ","
+            rows.append(f"  {x}")
+        else:
+            rows[-1] += f", {x}"
+    return rows
+
+
+def _sets(e: Experiment) -> list[str]:
+    """The sets of qubits of the noise, as Lean prints them below it: ``left ≔ {q[i] | i ∈ {0..35}}``."""
+    registers = [
+        (Name(n), v)
+        for n, v in chain(_outputs(e).items(), e.before.items())
+        if isinstance(v, Qubits)
+    ]
+
+    def qubit(wire: int) -> Expression:
+        return next(Index(n, Number(v.index(wire))) for n, v in registers if wire in v)
+
+    found = []
+    for name in (n for n in e.noise.types if n in e.sets):
+        of = Members(tuple(map(qubit, sorted(e.sets[name])))).folded("i")
+        *others, last = [""] if of.over else [*map(str, of.parts)] or [""]
+        rows = [f"{name} ≔ {of}"] if of.over else _commas(f"{name} ≔ {{", [*others, f"{last}}}"])
+        found += [f"  {x}" for x in rows]
+    return found
+
+
 def says(d: Derivation) -> list[str]:
     """The parts of the assertion, as Lean prints them."""
     e, tree = d.of, d.of.tree
@@ -1184,9 +1218,9 @@ def says(d: Derivation) -> list[str]:
     inputs = [f"{n} : {types[n]}" for n in [*first, *e.apart]]
     known = map(str, _known(e))
     if tree.only:
-        programs = [tree.one.call, *_blocks(e), tree.one.errors]
+        programs = [tree.one.call, *_blocks(e), tree.one.errors, *_sets(e)]
     else:
-        programs = [*(_printed(run, str) for run in tree.runs), *_blocks(e)]
+        programs = [*(_printed(run, str) for run in tree.runs), *_blocks(e), *_sets(e)]
     return [
         head,
         ", ".join(map(str, tree.range)),

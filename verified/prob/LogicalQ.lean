@@ -101,6 +101,7 @@ import LogicalQ.Counter
 | `StepsGroups` | the same for several observables at once, where lightest sets with one syndrome can flip different ones, as on a torus |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
+| `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |

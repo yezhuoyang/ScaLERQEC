@@ -23,6 +23,8 @@ many results it keeps::
             q, d = Checks(q, a)
         c = Fewest(d)
 
+The sets of qubits of a noise model stand above it: ``left = {q[i] for i in range(36)}`` or ``left = {q[0], q[2]}``, and ``with IdleOnce(p, left):``.
+
 ``all(Z̄[i](q) == 1 for i in range(12))`` is ``∀ i ∈ {0..11}, Z̄[i](q) = 1``, and ``any(...)`` is ``∃ i ∈ {0..11}, …``.
 """
 
@@ -56,6 +58,7 @@ from ..language.words import spelled
 from ..logicalq import Code, Letters, Noise, P, bits, nothing
 from ..logicalq import Program as Specified
 from .assertion import LATER, NOTHING, Assertion, Loop, Run, Runs, finished
+from .each import Members
 
 EACH = {"∀": "all", "∃": "any"}
 NUMBERS = {"ℝ": ("float", "R"), "𝔹": ("bool", "B"), "𝒬": ("Q",)}
@@ -132,13 +135,17 @@ class Reader(Expressions[Expression]):
         of = node.args[0] if len(node.args) == 1 else None
         if not isinstance(of, ast.GeneratorExp):
             self.of.fail(f"write {EACH[sign]}(... for i in range(12))", node)
+        return Quantified(sign, *self._each_one(of), place=self.of.place(node))
+
+    def _each_one(self, of: ast.GeneratorExp | ast.SetComp) -> tuple[Range, Expression]:
+        """``… for i in range(12)``"""
         first, *more = of.generators
         if more or first.ifs or not isinstance(first.target, ast.Name):
-            self.of.fail("write one for with one name, and no if", node)
+            self.of.fail("write one for with one name, and no if", of)
         over, kept = self._range(first.target.id, first.iter), self.bound
         self.bound = (*kept, over.name)
         try:
-            return Quantified(sign, over, self.read(of.elt), place=self.of.place(node))
+            return over, self.read(of.elt)
         finally:
             self.bound = kept
 
@@ -176,6 +183,7 @@ class Reader(Expressions[Expression]):
             says = self._condition(condition)
             (ranges if says.sign in ("≤", "≥") else known).append(says)
         lets: list[tuple[str, Expression]] = []
+        sets: list[tuple[str, Members]] = []
         runs: list[Runs] = []
         decoded: tuple[str, Apply] | None = None
         for node in of.body:
@@ -190,6 +198,11 @@ class Reader(Expressions[Expression]):
             called = of.called(value)
             if called is bits and not runs:
                 self._table(to, value)
+                continue
+            if isinstance(value, (ast.Set, ast.SetComp)) or called is set:
+                if runs:
+                    of.fail("write the sets of qubits above the first with", node)
+                sets.append((self._one_name(to, "a set of qubits"), self._members(value)))
                 continue
             if not runs:
                 break
@@ -219,10 +232,24 @@ class Reader(Expressions[Expression]):
                 *self._ensured(),
                 tuple(runs),
                 *decoded,
+                tuple(sets),
                 place=of.place(of.tree),
             ),
             self.names,
         )
+
+    def _members(self, node: ast.expr) -> Members:
+        """``{q[0], q[2]}``, ``{q[i] for i in range(36)}`` or ``set()``"""
+        place = self.of.place(node)
+        if isinstance(node, ast.Set):
+            return Members(tuple(map(self.read, node.elts)), place=place)
+        if isinstance(node, ast.Call):
+            if node.args or node.keywords:
+                self.of.fail("write set(), {q[0], q[2]} or {q[i] for i in range(36)}", node)
+            return Members((), place=place)
+        assert isinstance(node, ast.SetComp)
+        over, of = self._each_one(node)
+        return Members((of,), over, place=place)
 
     def _typed(self, name: str, node: ast.expr | None, at: ast.AST) -> Typed:
         """``p: ℝ``, ``x: 𝔹``, ``x: 𝔹**12``, ``r: 𝒬`` or ``q: Rep3``."""
@@ -496,6 +523,16 @@ def _over(r: Range) -> ast.expr:
     return text.call("range", *map(_node, ends))
 
 
+def _set(of: Members) -> ast.expr:
+    """``{q[0], q[2]}``, ``{q[i] for i in range(36)}`` or ``set()``"""
+    parts = [*map(_node, of.parts)]
+    if of.over:
+        return ast.SetComp(
+            parts[0], [ast.comprehension(text.raw(of.over.name), _over(of.over), [], 0)]
+        )
+    return ast.Set(parts) if parts else text.call("set")
+
+
 def _assign(names: Iterator[str] | tuple[str, ...], value: ast.expr) -> ast.stmt:
     to = [text.raw(n) for n in names]
     return ast.Assign([to[0] if len(to) == 1 else ast.Tuple([*to], ast.Store())], value)
@@ -545,6 +582,7 @@ def as_python(tree: Assertion, tables: Mapping[str, Sequence[int]] | None = None
             _assign((name,), text.call("bits", *(text.raw(str(n)) for n in sizes)))
             for name, sizes in (tables or {}).items()
         ),
+        *(_assign((name,), _set(of)) for name, of in tree.sets),
         *_runs(tree.runs),
         _assign((tree.answer,), _node(tree.decoder)),
         *(_assign((name,), _node(event)) for name, event in tree.lets),

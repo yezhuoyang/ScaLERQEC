@@ -18,6 +18,8 @@ There can be several programs, one after the other, each with its noise or with 
 A block can have many logical qubits. ``{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }`` says something about each of them, and
 ``ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`` that it is so for one or more. The same written out, with ∨ between the numbers, is the same theorem.
 
+If the noise model has sets of qubits, the theorem says which ones they are: ``let left ≔ {q[i] | i ∈ {0..35}}, let right ≔ {q[36], q[40]}``.
+
 `Reader` makes the tree of a text. Whatever else makes such a tree gives it to `finished`, which has the checks.
 """
 
@@ -25,7 +27,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain, count
 from typing import Any, TypeAlias
@@ -46,7 +48,7 @@ from ..language.expressions import (
 )
 from ..language.reader import _COLORS
 from ..language.source import LanguageError, Node, Place
-from .each import LETTERS, all_folded, all_plain, folded, plain, ranges
+from .each import LETTERS, Members, all_folded, all_plain, folded, plain, ranges
 from .ends import decimal, ended
 from .syntax import SIGNS, WIDTH, filled, joined
 
@@ -120,6 +122,7 @@ class Assertion(Node):
         low, value, high: ``low ≤ ℙ[ … ] ≤ high``, or ``ℙ[ … ] = value``.
         runs: The programs after ``≔``, each with its noise: ``q, d ← Wait(q) ∥ Flip(p)``.
         answer, decoder: ``c`` and ``Majority(d)``.
+        sets: The sets of qubits that the noise model has, such as ``{q[i] | i ∈ {0..35}}`` for ``left``.
     """
 
     name: str
@@ -135,6 +138,7 @@ class Assertion(Node):
     runs: tuple[Runs, ...]
     answer: str
     decoder: Apply
+    sets: tuple[tuple[str, Members], ...] = ()
 
     def __post_init__(self) -> None:
         for end in ("low", "value", "high"):
@@ -143,7 +147,8 @@ class Assertion(Node):
 
     def __str__(self) -> str:
         head = " ".join([f"theorem {self.name}", *(f"({typed})" for typed in self.parameters)])
-        given = [*map(str, self.range), *(f"let {name} ≔ {of}" for name, of in self.lets)]
+        lets = (*self.sets, *self.lets)
+        given = [*map(str, self.range), *(f"let {name} ≔ {of}" for name, of in lets)]
         front = "".join(f"{part}, " for part in given)
         before, after, body = f"{{ {self.input} }}", f"{{ {self.says(self.event)} }}", self.body
         line = f"  ⊨ {front}{before} ↦ {after}"
@@ -257,7 +262,8 @@ class Assertion(Node):
         """All names that the text gives to something, each as often as it does."""
         typed = chain(*(t.names for t in (*self.parameters, *self.inputs)))
         loops = (r.name for r in ranges_of(self.runs))
-        return [*typed, *(name for name, _ in self.lets), *loops, *self.results, self.answer]
+        lets = (name for name, _ in (*self.sets, *self.lets))
+        return [*typed, *lets, *loops, *self.results, self.answer]
 
     @property
     def letter(self) -> str:
@@ -313,13 +319,17 @@ class Reader(Expressions):
         )
         given: list[Expression] = []
         lets: list[tuple[str, Expression]] = []
+        sets: list[tuple[str, Members]] = []
         while self.now.text != "{":
             if self.take("let"):
                 short = self.kind("word", "a short name for an event or a number")
                 if self.now.text == "(":
                     raise self.later(f"{short}(…), an event with a number")
                 self.need("≔", "and the event, or a number such as 2·p·(1 − p)")
-                lets.append((short, self.event()))
+                if self.now.text == "{":
+                    sets.append((short, self.members()))
+                else:
+                    lets.append((short, self.event()))
             else:
                 given.append(self.expression(4))
             self.need(",", "and what is at the beginning, such as { q : Five, Z̄(q) = (−1)^x }")
@@ -357,8 +367,21 @@ class Reader(Expressions):
             runs,
             answer,
             decoder,
+            tuple(sets),
             place=place,
         )
+
+    def members(self) -> Members:
+        """``{q[0], q[2]}``, ``{q[i] | i ∈ {0..35}}`` or ``{}``"""
+        place, over = self.now.place, None
+        self.need("{", "and the qubits of the set, such as {q[0], q[2]}")
+        found = () if self.now.text == "}" else self.many(lambda: self.expression(5))
+        if self.take("|"):
+            over = self.range()
+            if over.where:
+                raise self.later("a set with a condition")
+        self.need("}", "after the qubits of the set, such as {q[0], q[2]}")
+        return Members(found, over, place=place)
 
     def every(self, decoder: str, high: Expression | None) -> None:
         """``, for every decoder D`` behind ``c ← D(d)``"""
@@ -577,19 +600,19 @@ def ranges_of(runs: tuple[Runs, ...]) -> Iterator[Range]:
             yield from ranges_of(one.body)
 
 
-def _check_set(run: Run) -> None:
-    """Whether the set with the noise has only qubits that go into the program, each one once."""
-    for i, qubit in enumerate(run.on):
+def _check_set(qubits: Sequence[Expression], into: Collection[Expression]) -> None:
+    """Whether a set for the noise has only qubits that go into the program, each one once."""
+    for i, qubit in enumerate(qubits):
         if not (isinstance(qubit, Index) and isinstance(qubit.at, Number)):
             raise LanguageError(
                 f"{qubit} is no qubit: write each one with its number, as in {{q[0], q[1]}}",
                 qubit.place,
             )
-        if qubit.of not in run.program.arguments:
+        if qubit.of not in into:
             raise LanguageError(
                 f"{qubit.of} does not go into the program, so it has no noise", qubit.place
             )
-        if qubit in run.on[:i]:
+        if qubit in qubits[:i]:
             raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
 
 
@@ -633,7 +656,7 @@ def finished(of: Assertion) -> Assertion:
                 f"{part} says not what is at the beginning, as Z̄(q) = (−1)^x does", part.place
             )
     start = [n for typed in (*of.parameters, *of.inputs) for n in typed.names]
-    start += [name for name, _ in of.lets]
+    start += [name for name, _ in (*of.sets, *of.lets)]
     into = {str(a) for run in of.every for a in run.program.arguments}
     stay = [n for n in start if n not in into]
     loops = [r.name for r in ranges_of(of.runs)]
@@ -663,16 +686,29 @@ def finished(of: Assertion) -> Assertion:
                     f"{name} is no number: write ({name} : ℝ) after the name of the theorem",
                     name.place,
                 )
-    rates = chain(*(used(run.noise) for run in of.every))
-    if other := next((n for n in rates if n.text not in numbers), None):
+    given_to = [*chain(*(used(run.noise) for run in of.every))]
+    sets = {short: qubits.plain for short, qubits in of.sets}
+    if other := next((n for n in given_to if n.text not in numbers and n.text not in sets), None):
         raise LanguageError(
-            f"{other} is no parameter: write ({other} : ℝ) after the name of the theorem",
+            f"{other} is no parameter: write ({other} : ℝ) after the name of the theorem, or, if it is a set of qubits, let {other} ≔ {{q[0], q[1]}}",
             other.place,
         )
+    if left := next((n for n in sets if n not in map(str, given_to)), None):
+        raise LanguageError(f"no noise of this theorem has the set {left}", sets[left].place)
     for _ in comparisons(of.plain):
         pass
     for run in of.every:
-        _check_set(run)
+        _check_set(run.on, run.program.arguments)
+    registers = [Name(n) for typed in of.inputs for n in typed.names if n in into]
+    for short, qubits in sets.items():
+        _check_set(qubits.parts, registers)
+        ordered = [
+            x
+            for r in registers
+            for x in sorted(qubits.parts, key=lambda x: x.at.value)  # type: ignore[union-attr]
+            if isinstance(x, Index) and x.of == r
+        ]
+        sets[short] = replace(qubits, parts=tuple(ordered)).folded(of.letter)
 
     def spelled(part: Expression) -> Binary:
         assert isinstance(part, Binary)
@@ -693,6 +729,7 @@ def finished(of: Assertion) -> Assertion:
             (name, folded(plain(event), of.letter) if name in events else event)
             for name, event in of.lets
         ),
+        sets=tuple(sets.items()),
     )
 
 
