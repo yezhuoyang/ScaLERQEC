@@ -115,7 +115,7 @@ theorem SmallSets.counts_iff (h : S.counts f = true) : (∀ v ∈ outputs S.grap
 
 /-- **H-search** -/
 theorem H_search_cycles (found : Cycles S.graph S.most S.first S.many S.sets) : CycleFact.cycles.Holds e f S V := found
-theorem H_search_apart (h : S.unseen.fits f = true) (found : Noise.apart (outputs S.graph f.bits) f.bits S.first S.apart = true) : CycleFact.apart.Holds e f S V :=
+theorem H_search_apart (h : S.unseen.fits f = true) (found : Noise.disjoint (outputs S.graph f.bits) f.bits S.first S.apart = true) : CycleFact.apart.Holds e f S V :=
   Apart.of (Unseen.fits_iff h).2.2.1 found
 
 /-- Both promises of the decoder together -/
@@ -150,11 +150,11 @@ theorem H_union_cycles (counts : S.counts f = true) (cycles : CycleFact.cycles.H
   have outside : Derives (f.sources V) f.bits e.decoder.promising () (fun r => r.errors.count = k ∧ ¬ (¬ f.asked.run r ∨ ∃ z ∈ S.sets, Noise.Tie S.graph f.bits z r)) .le 0 :=
     .sure (A := fun T => T.count = k) (B := fun r => ¬ f.asked.run r ∨ ∃ z ∈ S.sets, Noise.Tie S.graph f.bits z r) fun T hT size => either T hT (size.trans_le hk)
   have all := Derives.any (l := S.sets) (E := fun z r => Noise.Tie S.graph f.bits z r ∧ r.errors.count = k) fun z hz => tie z hz k e.decoder.promising ()
-  refine .upper (by simp) (fun r ⟨b, size⟩ => ?_) (.union all outside) (le_of_eq ?_)
+  refine .upper (by simp) (fun r ⟨b, size⟩ => ?_) (.union all outside) ?_
+  · rw [add_zero, ((SmallSets.counts_iff counts).2.2 k hk).2, ← cycles.sizes fun h => ways S.graph.length h k, Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_right]; exact le_rfl
   · by_cases t : ∃ z ∈ S.sets, Noise.Tie S.graph f.bits z r
     · obtain ⟨z, hz, t⟩ := t; exact .inl ⟨z, hz, t, size⟩
     · exact .inr ⟨size, fun h => h.elim (· b) t⟩
-  · rw [add_zero, ((SmallSets.counts_iff counts).2.2 k hk).2, ← cycles.sizes fun h => ways S.graph.length h k, Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_right]; rfl
 
 /-- **H-union** over the number of errors -/
 theorem H_cycles_few {q : Rate} (upper : CycleFact.upper.Holds e f S V) (value : S.sum f V S.high = q.at V) : (CycleFact.few q).Holds e f S V :=
@@ -202,7 +202,7 @@ theorem Experiment.holds_cycles (e : Experiment n) (f : Found) (S : SmallSets) (
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (simple : e.range = [[.num 0 0, .name f.parameter, .div (.num f.most.1 0) (.num f.most.2 0)]]) (most : (Nat.blt 0 f.most.1 && Nat.blt f.most.1 f.most.2) = true)
     (parameter : f.parameter ∈ e.numbers) (parts : f.parts = 1) (fitting : S.unseen.fits f = true)
-    (kinds : e.noise.oneKind f.parameter (Placed.sites (placed e.resting (clean (unroll e.circuit)))) f.places.length = true) (counts : S.counts f = true)
+    (kinds : e.noise.oneKind f.parameter (Placed.sites (Noise.placed e.resting (clean (unroll e.circuit)))) f.places.length = true) (counts : S.counts f = true)
     (small : (Nat.ble g.errors f.places.length && Nat.blt 0 g.sets) = true) (each : f.asked.each = true)
     (exactly : (Nat.ble g.errors S.most && (Nat.beq (S.low.getD g.errors 0) g.low && (Nat.beq (S.high.getD g.errors 0) g.high && Nat.beq (quotient S.graph.length g.errors) g.sets))) = true)
     (least : ∀ V, e.InRange V → (CycleFact.fewest .fewest).Holds e f S V)
@@ -227,6 +227,7 @@ theorem Experiment.holds_cycles (e : Experiment n) (f : Found) (S : SmallSets) (
     rw [fromBits_count, manyBits_eq, Noise.outputs, List.length_map, ← count_size] at size
     obtain ⟨o, a, b⟩ := is y size
     have same : (fromBits (Noise.outputs S.graph f.bits) y).syndrome f.bits = S.graph.syndrome y.testBit := (number_flips dets y).1
+    have a : decoder (S.graph.syndrome y.testBit) = some o := a
     rw [← same] at a
     have b : Smallest S.graph ((fromBits (Noise.outputs S.graph f.bits) y).syndrome f.bits) o := by rw [same]; exact b
     exact Answer.of (told_computes decoder) a b
@@ -235,7 +236,7 @@ theorem Experiment.holds_cycles (e : Experiment n) (f : Found) (S : SmallSets) (
   · rw [Unseen.fits_sources fitting]
     show ℙ (Noise.same (f.rate V) (single (Noise.outputs S.graph f.bits))) _ = _
     rw [prob_at single_size, single_length, len, count, Nat.cast_one, one_mul, mul_assoc]; rfl
-  · have rule := H_twins_cycles (e := e) (V := V) fitting each counts r0.le r1.le (H_flow_fewest checked) apart g.errors hk (told decoder) ()
+  · have rule := H_twins_cycles (e := e) (V := V) fitting each counts r0.le r1.le (H_flow_fewest (S := S.unseen) (V := V) checked) apart g.errors hk (told decoder) ()
     rw [ha] at rule
     exact rule.sound (told_computes decoder) fair
   · have rule := Derives.cycles_most (words := ()) answer dets cycles hk r0.le r1.le (B := f.asked.run) fun T c h => Asked.each_same each h
