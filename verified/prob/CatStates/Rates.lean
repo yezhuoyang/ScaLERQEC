@@ -1,8 +1,5 @@
 import CatStates.Averages
 import CatStates.Lookup
-import CatStates.WaysStrong
-import CatStates.WaysWeak
-import CatStates.WaysShor
 /-!
 # From the sums of the kernel to the logical error rate
 
@@ -41,15 +38,55 @@ theorem happens_is (D : ℕ → Option ℕ) (x : Bool) (b v : List Bool) : RateC
     | none => simp
     | some g => simp; cases v[0]?.getD false <;> cases x <;> cases f.testBit 0 <;> cases g.testBit 0 <;> simp
 
+/-- **What the decoder answers** for each of the eight syndromes, from its promise `{ s = ∂T } ↦ { c = L(T) }` for T with at most one error: 100, 010 and 110 are those of the errors that change `Z̄(q)`. -/
+theorem lookup_table : ∀ x ∈ ([0, 1, 1, 1, 0, 0, 0, 0] : List ℕ).zipIdx, Checked.Lookup.tabled.decoder x.2 = some x.1 := by
+  have h := Checked.Lookup.answers
+  intro x hx
+  simp only [List.zipIdx_cons, List.zipIdx_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  exacts [h false false false, h true false false, h false true false, h true true false, h false false true, h true false true, h false true true, h true true true]
+
+/-- The decoder in DecoderIR keeps its promise for this code: `∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(T) }`. -/
+def Lookup : Prop := Checked.Lookup.tabled.promising.Right Checked.Lookup.board.graph (Checked.Lookup.written.corrected 1 Checked.Lookup.board)
+theorem lookup : Lookup := Checked.Lookup.corrects_errors (B := Checked.Lookup.board) (turns := 22) (by decide +kernel) (by decide +kernel) Checked.Lookup.sized
+
+/-- The checks at the end measure the six checks of the block. -/
+def FinalChecks : Prop := Checked.Checks.program.Meets Checked.Checks.spec
+theorem finalChecks : FinalChecks := Checked.Checks.meets
+
+/-- Conditions in another order -/
+theorem within_order {C : LerProof.Circuit} {T T' : List Factors.Test} {low high : ℚ} (h : Conditions.sameAll T T' = true) (w : Factors.Within C T low high) : Factors.Within C T' low high := by
+  have e : LerProof.Factors.chance C T = LerProof.Factors.chance C T' := by
+    unfold LerProof.Factors.chance
+    congr 1; funext s l
+    have : (T.all fun a => a.at_ (s + 2 ^ C.detectors.length * l)) = T'.all fun a => a.at_ (s + 2 ^ C.detectors.length * l) := by
+      simp only [at_eq]; exact Conditions.sameAll_holds _ h
+    rw [this]
+  exact ⟨e ▸ w.low, e ▸ w.high⟩
+
+/-- **The way number `i` through the program**: after `k` rounds it is at the end, its circuit is `way`, and `tests` say for the kernel that a run takes this way and that the event happens. -/
+structure OnWay (n : ℕ) (tree : Calls) (P : Plan) (i k : ℕ) (way : Straight) (tests : List Factors.Test) : Prop where
+  is : ∃ o K w, RateCalls.agrees o 7 roundReads lastReads tree [] [] = true ∧ (P.followed checks).paths[i]? = some (way, K) ∧ isWay o K k w tests = true
+  few : k ≤ 4
+  block : 3 ≤ n
+  fits : Checked k n way
+
 /-- **H-sum** for one way: from the sum of the kernel to the line of the derivation -/
-theorem way_line {n : ℕ} {e : RateCalls 31 7 n} (noise : e.noise = gates) (names : (e.answers, e.gives, e.left) = (lookups, "u", "s")) (hD : Answers e.decoder.decoder) {P : Plan} {i : ℕ} {way : Straight} {K : List (List Factors.Test × Bool)}
-    (is : (P.followed checks).paths[i]? = some (way, K)) {o : Outs} (agree : RateCalls.agrees o 7 roundReads lastReads e.tree [] [] = true) {k a b : ℕ} (hk : k ≤ 4) (hb : 0 < b) (hn : 3 ≤ n) (T : Checked k n way)
-    {C : LerProof.Circuit} (table : isTableZ k n way a b C = true) {w tests : List Factors.Test} {low high : ℚ} (h : isWay o K k w tests = true) (ends : Factors.Within C tests low high) {V : Values} (hV : at_ a b V)
-    {low' high' : Rate} (least : low'.at V ≤ (low : ℝ)) (most : (high : ℝ) ≤ high'.at V) :
+theorem H_way_sum {n : ℕ} {e : RateCalls 31 7 n} {P : Plan} {i k : ℕ} {way : Straight} {tests : List Factors.Test} {V : Values} (on : OnWay n e.tree P i k way tests) (told : e.fact roundReads lastReads comparison startZ ((P.followed checks).run (sums 4)) V (.answers 3 [0, 1, 1, 1, 0, 0, 0, 0]))
+    {a b : ℕ} (hb : 0 < b) {C : LerProof.Circuit} (table : isTableZ k n way a b C = true) {low high : ℚ} (sum : Factors.Within C tests low high) (hV : at_ a b V) {low' high' : Rate} (least : low'.at V ≤ (low : ℝ)) (most : (high : ℝ) ≤ high'.at V)
+    (noise : e.noise = gates := by rfl) (names : (e.answers, e.gives, e.left) = (lookups, "u", "s") := by rfl) :
     e.fact roundReads lastReads comparison startZ ((P.followed checks).run (sums 4)) V (.way i [(.ge, low'), (.le, high')]) := by
+  obtain ⟨⟨o, K, w, agree, is, h⟩, hk, hn, T⟩ := on
+  have hD : Answers e.decoder.decoder := by
+    intro a b c
+    have := told.2
+    simp only [List.zipIdx_cons, List.zipIdx_nil, List.forall_mem_cons] at this
+    obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, -⟩ := this
+    cases a <;> cases b <;> cases c
+    exacts [h0, h4, h2, h6, h1, h5, h3, h7]
   simp only [Prod.mk.injEq] at names
   refine RateCalls.H_way (way := (way, Plan.decided (sums 4) K)) (by rw [Plan.paths_run, List.getElem?_map, is]; rfl) least most fun x ψ hψ => ?_
-  have := way_ends hD hk hb hn T table h ends hV (x := x) hψ
+  have := way_ends hD hk hb hn T table h sum hV (x := x) hψ
   have same : (fun (r : ℕ → Bool) (v : List Bool) => Plan.decided (sums 4) K r = true ∧ e.Fails roundReads lastReads comparison (startZ x).length x r v) =
       fun r v => Plan.decided (sums 4) K r = true ∧ fails e.decoder.decoder x (o.at r) v := by
     funext r v
@@ -57,5 +94,10 @@ theorem way_line {n : ℕ} {e : RateCalls 31 7 n} (noise : e.noise = gates) (nam
     exact propext (and_congr_right fun _ => happens_is ..)
   rw [RateCalls.chance, noise, same]
   exact this
+
+/-- `Z̄(q)` is about the block. -/
+theorem comparison_small {n : ℕ} (h : 3 ≤ n) : ∀ a ∈ comparison.operator, a.qubit < n := by
+  have : ∀ a ∈ comparison.operator, a.qubit < 3 := by decide
+  exact fun a ha => (this a ha).trans_le h
 
 end LogicalQ.Noise.CatStates

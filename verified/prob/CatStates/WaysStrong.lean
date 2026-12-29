@@ -1,5 +1,5 @@
-import CatStates.AdaptiveStrong
-import CatStates.Event
+import CatStates.RunsStrong
+import CatStates.Rates
 /-!
 # What the program returns, and each way through it
 
@@ -31,5 +31,61 @@ theorem right : ∃ o, (Counted.seq Checked.AdaptiveStrong.counted (.run (Checke
   obtain ⟨o, ho, h⟩ := Option.any_eq_true _ _ |>.1 h
   simp only [Bool.and_eq_true, and_assoc] at h
   exact ⟨o, ho, h⟩
+
+theorem on0 : OnWay 79 tree (strong usual) 0 3 way0 tests0 := by
+  obtain ⟨o, ho, agree, w0, w1⟩ := right
+  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w0⟩, by decide, by decide, checked0⟩
+
+theorem on1 : OnWay 79 tree (strong usual) 1 2 way1 tests1 := by
+  obtain ⟨o, ho, agree, w0, w1⟩ := right
+  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w1⟩, by decide, by decide, checked1⟩
+
+/-! ## The assertion -/
+
+/-- **The assertion about the rate**, for one value `p` and with these ends.  `#guard` compares its text in each file with a number. -/
+def asks (name : String) (p : Rate) (ends : List (Sign × Rate)) : RateCalls 31 7 79 where
+  name
+  numbers := ["p"]
+  range := [[p, .name "p", p]]
+  ends
+  calls := "AdaptiveStrong"
+  program := Checked.AdaptiveStrong.counted
+  round := "ShorRound"
+  body := Checked.ShorRound.program
+  spec := Checked.ShorRound.spec
+  tree
+  noise := usual.model
+  data := data
+  turns := [r₀ usual, r₁ usual, r₂ usual]
+  gives := "u"
+  returned := u
+  after := "Checks"
+  left := "s"
+  check := Checked.Checks.program
+  checkSpec := Checked.Checks.spec
+  placed := Checked.Checks.on 79
+  ending := checks
+  bit := "x"
+  input := .is (.zbar none 0) (.sign (.is (.all 1)))
+  decoded := "Lookup"
+  decoder := Checked.Lookup.tabled
+  answers := lookups
+  event := (.zbar none 0, .sign (.xor (.xor (.is (.all 1)) (.is (.all 2))) (.is (.all 3))))
+/-- The program beside its noise -/
+def R : Deciding := ((strong usual).followed checks).run (sums 4)
+theorem fine (x : Bool) : R.Right 79 { recs := (startZ x).length } := Plan.fine_right fine_strong
+theorem size : Circuit.size Checked.AdaptiveStrong.counted.plain = 144 := by decide +kernel
+/-- **From the last line to the assertion**: what does not depend on `p` -/
+theorem holds {name : String} {p : Rate} {ends : List (Sign × Rate)} (fits : (asks name p ends).fits = true) (allows : ∀ V, (asks name p ends).InRange V → gates.InRange V) (some' : ends ≠ [])
+    (line : ∀ V, (asks name p ends).InRange V → (asks name p ends).fact roundReads lastReads comparison startZ R V (.rate ends)) : (asks name p ends).Holds := by
+  obtain ⟨o, outs, agree, _⟩ := right
+  have begins : ∀ x, (asks "" (.num 0 0) []).alone.start [x] = some (startZ x) ∧ (startZ x).length = 7 := by intro x; cases x <;> decide +kernel
+  have gives : (asks "" (.num 0 0) []).reads = some roundReads := by decide +kernel
+  have gives' : (asks "" (.num 0 0) []).checkReads = some lastReads := by decide +kernel
+  have differ : (asks "" (.num 0 0) []).differ = some comparison := by decide +kernel
+  have table : AverageCalls.bits 7 roundReads 4 = sums 4 := by decide +kernel
+  refine (asks name p ends).holds fits Checked.ShorRound.meets Checked.Checks.meets allows some' (start := startZ) (z := 7) (reads := roundReads) (last := lastReads) (c := comparison) begins gives gives' differ (j := 4) (P := strong usual) rfl table (o := o) ?_ agree runs line
+  show (Counted.seq Checked.AdaptiveStrong.counted (.run (Checked.Checks.on _))).returnsOuts 7 (u ++ Checked.Checks.s.map (·.later (Circuit.size Checked.AdaptiveStrong.counted.plain))) = some o
+  rw [size]; exact outs
 end strongWays
 end LogicalQ.Noise.CatStates

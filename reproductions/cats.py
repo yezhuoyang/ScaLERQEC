@@ -1,12 +1,13 @@
 """Numbers about syndrome measurement with cat states, d = 3 (arXiv:2208.05601), as files for Lean.
 
-`Mean` is the mean number of rounds of a program with `if`. Each file has the assertion that people read, its derivation line by line, and at last a
+`Mean` is the mean number of rounds of a program with `if`, `Rate` is its logical error rate, and `Crossing` is a pseudothreshold. Each file has the assertion that people read, its derivation line by line, and at last a
 theorem with all layers: the code, the programs with their triples, the noise, and the assertion.
 
 What does not depend on p stands once in the library `verified/prob/CatStates`: the programs, the order in which the kernel adds up the errors, and the steps
 from its sums to the assertions. So a file has only the sums for its p. Python finds these numbers, and Lean checks all of them. Nothing is sampled.
 
-    python reproductions/cats.py       # writes the modules of the library that come from Python: the code, the programs, and the order of the sums
+    python reproductions/cats.py            # writes the modules of the library that come from Python: the code, the programs, and the order of the sums
+    python reproductions/cats.py --check    # says whether they are still the same
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import cache, cached_property
+from itertools import count
+from math import lcm
 from pathlib import Path
 
 import stim
@@ -24,8 +27,10 @@ import stim
 from scalerqec.certify import _factors
 from scalerqec.certify._factors import Chance, Test, bit, every
 from scalerqec.certify._kept import Table, table_of
-from scalerqec.claims.averages import Average, between, tree
+from scalerqec.claims.averages import Average, between
 from scalerqec.claims.averages import _expression as expression
+from scalerqec.claims.call_rates import Answer, CallRate, answers
+from scalerqec.language import LanguageError
 from scalerqec.logicalq import Program
 from scalerqec.logicalq._noise_lean import Writer, row
 from scalerqec.logicalq._noise_lean import text as quoted
@@ -164,7 +169,7 @@ class Sum:
     def theorem(self, name: str, a: int, b: int) -> tuple[list[str], Fraction, Fraction]:
         """The theorem that the kernel adds up, and its two ends."""
         found, shifts = self.at(a, b)
-        size = max(found.low.denominator, found.high.denominator)
+        size = lcm(found.low.denominator, found.high.denominator)
         ends = [f"({int(x * size)} / {size})" for x in (found.low, found.high)]
         lines = [
             f"theorem {name} : LerProof.Factors.Within (after{self.k} {a} {b}) {self.lean} {' '.join(ends)} :=",
@@ -196,19 +201,84 @@ class Rule:
     """the most rounds"""
     means: tuple[Sum, ...]
     """how likely each further round is"""
+    ways: tuple[tuple[Sum, ...], ...]
+    """how likely each way through the program is together with the event. If there are two sums, the second one is taken away from the first one: it is the
+    part that goes another way."""
 
 
+def _ways(plan: str, *ways: tuple[tuple[str, int, tuple[Test, ...]], ...]) -> tuple:
+    return tuple(
+        tuple(
+            Sum(f"{plan}{i}" + "both" * j, k, tests, f"{plan}Ways.{name}")
+            for j, (name, k, tests) in enumerate(way)
+        )
+        for i, way in enumerate(ways)
+    )
+
+
+nonzero = ~every(zero)
 RULES = {
-    "Shor": Rule("shor", 103, 4, (AB, BC)),
-    "AdaptiveStrong": Rule("strong", 79, 3, (AB,)),
-    "AdaptiveWeak": Rule("weak", 55, 2, (A0,)),
+    "Shor": Rule(
+        "shor",
+        103,
+        4,
+        (AB, BC),
+        _ways(
+            "shor",
+            (
+                ("tests0'", 4, (differ, fails(4, 3))),
+                ("both0", 4, (differ, *same(1, 2), fails(4, 3))),
+            ),
+            (("tests1", 3, (differ, *same(1, 2), fails(3, 2))),),
+            (("tests2", 2, (*same(0, 1), fails(2, 1))),),
+        ),
+    ),
+    "AdaptiveStrong": Rule(
+        "strong",
+        79,
+        3,
+        (AB,),
+        _ways(
+            "strong",
+            (("tests0", 3, (differ, fails(3, 2))),),
+            (("tests1", 2, (*same(0, 1), fails(2, 1))),),
+        ),
+    ),
+    "AdaptiveWeak": Rule(
+        "weak",
+        55,
+        2,
+        (A0,),
+        _ways(
+            "weak",
+            (
+                ("tests0'", 2, (nonzero, fails(2, None))),
+                ("both0", 2, (nonzero, *same(0, 1), fails(2, None))),
+            ),
+            (("tests1", 2, (nonzero, *same(0, 1), fails(2, 1))),),
+            (("tests2", 1, (*zero, fails(1, None))),),
+        ),
+    ),
 }
 """By the names of the programs"""
+PROVED = {
+    "Shor": "shorRule",
+    "AdaptiveStrong": "adaptiveStrong",
+    "AdaptiveWeak": "adaptiveWeak",
+}
+"""The theorem in the library that a program keeps its specification"""
 SUMS = (AB, BC, A0)
+RATE_SUMS = tuple(x for rule in RULES.values() for way in rule.ways for x in way)
 
 
 def fraction(p: str) -> tuple[int, int]:
-    """``0.001`` is 1/1000, with a power of ten below the line."""
+    """``0.001`` is 1/1000, with a power of ten below the line.
+
+    Raises:
+        LanguageError: If the noise model has no such p.
+    """
+    if not 0 < Decimal(p) <= Decimal("0.75"):
+        raise LanguageError(f"`CatGates` is for p ≤ 3/4, and p is {p}")
     exponent = -int(Decimal(p).as_tuple().exponent)
     return int(Decimal(p).scaleb(exponent)), 10**exponent
 
@@ -232,6 +302,16 @@ class Mean:
     what = "𝔼[ rounds ]"
 
     @property
+    def title(self) -> str:
+        """The name of the file and of its namespace: the theorem and p."""
+        return f"{self.name}_{self.p.replace('.', '_')}"
+
+    @property
+    def at(self) -> tuple[int, int]:
+        """The numbers a and b with p = a/b."""
+        return (1, 1) if self.p == "1" else fraction(self.p)
+
+    @property
     def rule(self) -> Rule:
         return RULES[self.program.definition.name]
 
@@ -241,9 +321,7 @@ class Mean:
 
     @cached_property
     def _sums(self) -> list[tuple[list[str], Fraction, Fraction]]:
-        return [
-            x.theorem(f"sum{i}", *fraction(self.p)) for i, x in enumerate(self.rule.means, 1)
-        ]
+        return [x.theorem(f"sum{i}", *self.at) for i, x in enumerate(self.rule.means, 1)]
 
     @cached_property
     def _ways(self) -> list:
@@ -280,7 +358,7 @@ class Mean:
     @cached_property
     def lean(self) -> str:
         """The file, with all layers."""
-        rule, (a, b), of = self.rule, fraction(self.p), self.assertion
+        rule, (a, b), of = self.rule, self.at, self.assertion
         noise, program = "upTo1" if self.p == "1" else "usual", self.program.definition.name
         limit = "one_allowed" if self.p == "1" else "gates_allowed"
         both, plan = "(by simp [both])", f"{rule.plan} {noise}"
@@ -292,7 +370,7 @@ class Mean:
             "set_option maxRecDepth 1000000",
             "set_option maxHeartbeats 0",
             "set_option linter.dupNamespace false",
-            f"namespace LogicalQ.Noise.CatStates.{self.name}_{self.p.replace('.', '_')}",
+            f"namespace LogicalQ.Noise.CatStates.{self.title}",
             "open AverageCalls",
             "",
             "/-! ## The sums of the kernel -/",
@@ -372,15 +450,261 @@ class Mean:
             "",
             "/-- **All layers**: the code, the program that is called, the program with its counter, the noise, and the assertion. -/",
             f"theorem layers : Code ∧ ShorRound ∧ {program} ∧ {noise}.model.Promised ∧ assertion.Holds :=",
-            f"  ⟨code, shorRound, {program[0].lower() + program[1:]}, {'gatesTo1' if self.p == '1' else 'gates'}_promised, {self.name}⟩",
+            f"  ⟨code, shorRound, {PROVED[program]}, {'gatesTo1' if self.p == '1' else 'gates'}_promised, {self.name}⟩",
             "#print axioms layers",
-            f"end LogicalQ.Noise.CatStates.{self.name}_{self.p.replace('.', '_')}",
+            f"end LogicalQ.Noise.CatStates.{self.title}",
             "",
         ]
         return "\n".join(out)
 
 
 SIGNS = {"≥": "ge", "≤": "le", "=": "eq"}
+LOOKUP = (0, 1, 1, 1, 0, 0, 0, 0)
+"""What the decoder answers for the eight syndromes 000, 100, 010, 110, …"""
+
+
+@dataclass(frozen=True)
+class Rate:
+    """The logical error rate of a program at one value of p: `Z̄` after the program, the perfect checks at the end, and the corrections of `Lookup`.
+
+    Attributes:
+        name: The name of the theorem.
+        program: `Shor`, `AdaptiveStrong` or `AdaptiveWeak`.
+        p: A decimal up to 0.75.
+        digits: The rate has so many digits.
+        limit: What the ends are compared with, for a point beside a pseudothreshold: ``("≤", "2/3·p")``. Then this is the only end.
+    """
+
+    name: str
+    program: Program
+    p: str
+    digits: int = 6
+    limit: tuple[str, str] | None = None
+
+    what = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ]"
+
+    @property
+    def title(self) -> str:
+        """The name of the file and of its namespace: the theorem and p."""
+        return f"{self.name}_{self.p.replace('.', '_')}"
+
+    @property
+    def at(self) -> tuple[int, int]:
+        """The numbers a and b with p = a/b."""
+        return fraction(self.p)
+
+    @property
+    def rule(self) -> Rule:
+        return RULES[self.program.definition.name]
+
+    @cached_property
+    def _sums(self) -> list[list[tuple[list[str], Fraction, Fraction]]]:
+        names = (f"sum{i}" for i in count(1))
+        return [[x.theorem(next(names), *self.at) for x in way] for way in self.rule.ways]
+
+    @cached_property
+    def _ways(self) -> list:
+        """The ends of each way, and at last those of the rate, as the text has them."""
+        found = []
+        for way in self._sums:
+            (_, low, high), *less = way
+            for _, few, many in less:
+                low, high = low - many, high - few
+            found.append((low, high))
+        total = sum(low for low, _ in found)
+        digits = self.digits - 1
+        while total * 10 ** (digits - self.digits + 1) < 1:
+            digits += 1
+        return self._open.added(found, digits)
+
+    @cached_property
+    def _open(self) -> CallRate:
+        """The assertion without its ends."""
+        from p2208_05601 import Checks
+
+        return CallRate.of(
+            self.name,
+            self.program,
+            Checks,
+            "Lookup",
+            range=[f"p = {self.p}"],
+            noise="CatGates(p, data)",
+            sets=["data ≔ {q[i] | i ∈ {0..6}}"],
+            known="Z̄(q) = (−1)^x",
+            gives="u",
+            answers=[Answer("f", ("u",), 3, 5), Answer("g", ("u", "s"), 3, 5)],
+            event="Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g)",
+        )
+
+    @cached_property
+    def assertion(self) -> CallRate:
+        """What people read."""
+        return replace(self._open, ends=(self.limit,) if self.limit else self._ways[-1])
+
+    @property
+    def spec(self) -> str:
+        return str(self.assertion)
+
+    @property
+    def ends(self) -> tuple[Fraction, Fraction]:
+        """Both ends, with all digits that are added up."""
+        (_, low), (_, high) = self._ways[-1]
+        return Fraction(low), Fraction(high)
+
+    @cached_property
+    def lean(self) -> str:
+        """The file, with all layers."""
+        rule, (a, b), of = self.rule, self.at, self.assertion
+        program = self.program.definition.name
+        write = Writer({"p": "ℝ"})
+
+        def ends(some: Sequence[tuple[str, str]]) -> str:
+            return row([f"(.{SIGNS[s]}, {write.rate(expression(x))})" for s, x in some])
+
+        def each(some: Sequence[str]) -> str:
+            return (
+                "".join(f"List.forall_mem_cons.2 ⟨{x}, " for x in some)
+                + "List.forall_mem_nil _"
+                + "⟩" * len(some)
+            )
+
+        out = [
+            "import CatStates.RateSums",
+            f"import CatStates.Ways{rule.plan.title()}",
+            f"/-! {program}, p = {self.p}: `reproductions/p2208_05601.py` writes this file. -/",
+            "set_option maxRecDepth 1000000",
+            "set_option maxHeartbeats 0",
+            "set_option linter.dupNamespace false",
+            f"namespace LogicalQ.Noise.CatStates.{self.title}",
+            f"open RateCalls {rule.plan}Ways",
+            "",
+            "/-! ## The sums of the kernel -/",
+        ]
+        for i, way in enumerate(rule.ways):
+            k = way[0].k
+            out += [
+                f"theorem table{i} : isTableZ {k} {rule.qubits} way{i} {a} {b} (after{k} {a} {b}) = true := by decide +kernel"
+            ]
+        out += [line for way in self._sums for lines, _, _ in way for line in lines]
+        ways = self._ways[:-1]
+        out += [
+            "",
+            "/-- The assertion. -/",
+            f"def assertion : RateCalls 31 7 {rule.qubits} := asks {quoted(self.name)} {write.rate(expression(self.p))} {ends(of.ends)}",
+            "",
+            "#guard assertion.text = [",
+            f"  {f',{NEW}'.join(map(quoted, of.lines))}]",
+            "",
+            "/-! ## The derivation -/",
+        ]
+        facts = [f".answers 3 {[*LOOKUP]}", *(f".way {i} {ends(e)}" for i, e in enumerate(ways))]
+        facts += [f".rate {ends(of.ends)}"]
+        says = [answers(3, LOOKUP, "Lookup")]
+        says += [between(x, e) for x, e in zip(of.ways, ways, strict=True)]
+        says += [between(of.asks, of.ends)]
+        out += [f"def fact{i} : RateCalls.Fact := {x}" for i, x in enumerate(facts, 1)]
+        names = ", ".join(f"fact{i}" for i in range(1, len(facts) + 1))
+        out += [f"#guard [{names}].map assertion.line = ["]
+        out += [f"  {f',{NEW}'.join(map(quoted, says))}]", ""]
+        about = "assertion.fact roundReads lastReads comparison startZ R V"
+        out += [
+            f"/-- `p = {self.p}` -/",
+            f"theorem value {{V : Values}} (h : assertion.InRange V) : at_ {a} {b} V := at_right h.1 h.2 (by norm_num [Rate.at])",
+            "",
+            f"theorem line1 (V : Values) : {about} fact1 :=",
+            "  H_decoder rfl lookup_table",
+            "",
+        ]
+        number = count(1)
+        for i, way in enumerate(rule.ways):
+            some = [f"sum{next(number)}" for _ in way]
+            sum_ = f"(rest {' '.join(some)})" if len(some) > 1 else some[0]
+            out += [
+                f"theorem line{i + 2} (V : Values) (h : assertion.InRange V) : {about} fact{i + 2} :=",
+                f"  H_way_sum on{i} (line1 V) (by decide) table{i} {sum_} (value h) (by norm_num [Rate.at]) (by norm_num [Rate.at])",
+                "",
+            ]
+        last = len(facts)
+        pairs = [", ".join(write.rate(expression(x)) for _, x in e) for e in ways]
+        sign = "by constructor <;> norm_num [Rate.at, Sign.Holds]"
+        if self.limit:
+            sign = "by constructor <;> norm_num [Rate.at, Sign.Holds, (value h).2]"
+        out += [
+            f"theorem line{last} (V : Values) (h : assertion.InRange V) : {about} fact{last} :=",
+            f"  H_ways_lines fine (comparison_small (by decide)) (rs := [{', '.join(f'({x})' for x in pairs)}]) rfl",
+            f"    ({each([f'(line{i + 2} V h)' for i in range(len(ways))])})",
+            f"    ({each([sign] * len(of.ends))})",
+            "",
+            "/-- **The assertion**, from the last line -/",
+            f"theorem {self.name} : assertion.Holds :=",
+            f"  holds (by decide +kernel) (fun V h => gates_allowed (value h).2 (by norm_num)) (by simp) (fun V h => line{last} V h)",
+            "",
+            "/-- **All layers**: the code, the program that is called, the program with its counter, the checks at the end, the noise, the decoder, and the assertion. -/",
+            f"theorem layers : Code ∧ ShorRound ∧ {program} ∧ FinalChecks ∧ usual.model.Promised ∧ Lookup ∧ assertion.Holds :=",
+            f"  ⟨code, shorRound, {PROVED[program]}, finalChecks, gates_promised, lookup, {self.name}⟩",
+            "#print axioms layers",
+            f"end LogicalQ.Noise.CatStates.{self.title}",
+            "",
+        ]
+        return "\n".join(out)
+
+
+@dataclass(frozen=True)
+class Crossing:
+    """A pseudothreshold: at one point the rate is at most 2/3·p, and at the next one it is at least 2/3·p. A search has found the two points.
+
+    Attributes:
+        name: The name of the theorem.
+        below: The assertion ``ℙ[ … ] ≤ 2/3·p`` for the first point.
+        above: The assertion ``ℙ[ … ] ≥ 2/3·p`` for the second one.
+    """
+
+    name: str
+    below: Rate
+    above: Rate
+
+    what = "p with ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] = 2/3·p"
+
+    @classmethod
+    def of(cls, name: str, program: Program, below: str, above: str) -> Crossing:
+        return cls(
+            f"{name}Pseudothreshold",
+            Rate(f"{name}Below", program, below, limit=("≤", "2/3·p")),
+            Rate(f"{name}Above", program, above, limit=("≥", "2/3·p")),
+        )
+
+    @property
+    def title(self) -> str:
+        return self.name
+
+    @property
+    def ends(self) -> tuple[Fraction, Fraction]:
+        """The two points."""
+        return Fraction(self.below.p), Fraction(self.above.p)
+
+    @property
+    def spec(self) -> str:
+        return f"{self.below.spec}\n\n{self.above.spec}"
+
+    @cached_property
+    def lean(self) -> str:
+        """The file: both assertions with their derivations, and then the theorem that has both."""
+        first, second = (x.lean for x in (self.below, self.above))
+        imports = "".join(x for x in second.splitlines(True) if x.startswith("import "))
+        both = " ∧ ".join(f"{x.title}.assertion.Holds" for x in (self.below, self.above))
+        proof = ", ".join(f"{x.title}.{x.name}" for x in (self.below, self.above))
+        return "\n".join(
+            [
+                first,
+                second.removeprefix(imports),
+                "namespace LogicalQ.Noise.CatStates",
+                f"/-- **Between p = {self.below.p} and p = {self.above.p}** the rate goes from below 2/3·p to above 2/3·p. -/",
+                f"theorem {self.name} : {both} := ⟨{proof}⟩",
+                f"#print axioms {self.name}",
+                "end LogicalQ.Noise.CatStates",
+                "",
+            ]
+        )
 
 
 # The library
@@ -413,13 +737,17 @@ def library() -> dict[str, str]:
     ):
         name = program.definition.name
         out[name] = _module(name, title, str(program.proof.lean))
-    return {**out, "Sums": sums()}
+    return {
+        **out,
+        "Sums": sums(SUMS, (1, 2, 3), SUMS_HEAD),
+        "RateSums": sums(RATE_SUMS, (4,), RATE_SUMS_HEAD),
+    }
 
 
-def sums() -> str:
-    """What each error flips, and the order of the sums."""
-    out = [SUMS_HEAD]
-    for k in sorted({x.k for x in SUMS}):
+def sums(some: Sequence[Sum], rounds: Sequence[int], head: str) -> str:
+    """What each error flips after so many rounds, and the order of these sums."""
+    out = [head]
+    for k in rounds:
         found = table(k)
         rows = f",{NEW}".join(str([*places]) for places in found.rows)
         out += [
@@ -428,10 +756,19 @@ def sums() -> str:
             f"def after{k} : ℕ → ℕ → LerProof.Circuit := after {found.detectors} rows{k}",
             "",
         ]
-    out += [x.order + "\n" for x in SUMS]
+    out += [x.order + "\n" for x in some]
     return "\n".join([*out, "end LogicalQ.Noise.CatStates", ""])
 
 
+RATE_SUMS_HEAD = """import CatStates.Sums
+/-!
+# The order in which the kernel adds up the errors for the logical error rates
+
+Python writes this file: `python reproductions/cats.py`.  See `Sums.lean`.
+-/
+set_option maxRecDepth 1000000
+namespace LogicalQ.Noise.CatStates
+"""
 SUMS_HEAD = """import LerProof.Factors
 import Mathlib.Data.Nat.Notation
 /-!
@@ -468,10 +805,13 @@ def steps (a b shifts : ℕ) (l : List Line) : List Factors.Step := l.map fun
 
 
 def main() -> None:
-    LIBRARY.mkdir(exist_ok=True)
+    only_look = "--check" in sys.argv[1:]
     for name, text in library().items():
-        (LIBRARY / f"{name}.lean").write_text(text, encoding="utf-8", newline="\n")
-        print(name, len(text.splitlines()), "lines")
+        file = LIBRARY / f"{name}.lean"
+        same = file.exists() and file.read_text(encoding="utf-8") == text
+        if not (same or only_look):
+            file.write_text(text, encoding="utf-8", newline="\n")
+        print(name, len(text.splitlines()), "lines", "as before" if same else "other text")
 
 
 if __name__ == "__main__":

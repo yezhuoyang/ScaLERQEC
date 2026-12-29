@@ -42,6 +42,10 @@ import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 import LogicalQ.CounterText
+import LogicalQ.CondSums
+import LogicalQ.AverageCalls
+import LogicalQ.AverageCallsExample
+import LogicalQ.RateCalls
 /-!
 # LogicalQ: circuits with a specification
 
@@ -99,6 +103,10 @@ import LogicalQ.CounterText
 | `DecisionRates` | `Counted.Rate`: the same for the probability of an event about the final state and the bits that the program returns. Its first part is **to be read** |
 | `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
 | `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
+| `AverageCalls` | the same for the mean number of calls of a program with `if`: which calls there are after each decision. **To be read** up to its text |
+| `AverageCallsExample` | the smallest one: a third round of the repetition code if the first two differ, line by line |
+| `RateCalls` | the text of an assertion about an error rate for such a program, a last program without noise and a decoder, and the rule H-ways. **To be read** up to its text |
+| `CondSums` | an XOR of results in an `if` is one sum: then the kernel needs little memory for such programs |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
 | `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |

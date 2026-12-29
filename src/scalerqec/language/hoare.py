@@ -18,6 +18,7 @@ decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
                 H-union, H-both, H-noise, H-unit, H-share
 how many        H-turns, H-calls, H-mean
+which way       H-ways
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
@@ -315,6 +316,16 @@ RULES = (
         ),
         "𝔼[ rounds ] = k + ℙ[ W₁ ] + ℙ[ W₂ ] + …",
         "The mean number of calls: those that are always there, and each other one with the probability that a run takes its way. For example, 𝔼[ rounds ] = 2 + ℙ[ a ≠ b ] + ℙ[ a ≠ b ∧ b ≠ c ].",
+        RATES,
+    ),
+    Rule(
+        "H-ways",
+        (
+            "each run takes exactly one of the ways W₁, …, W_k through the decisions",
+            "ℙ[ W_i ∧ E ] ≤ v_i for each of them",
+        ),
+        "ℙ[E] ≤ v₁ + … + v_k",
+        "A program with decisions has several ways to its end, and each of them is a circuit without decisions. With ≥ for all of them it is ≥ for the sum. For example, ℙ[E] = ℙ[ a ≠ b ∧ E ] + ℙ[ a = b ∧ E ].",
         RATES,
     ),
     Rule(

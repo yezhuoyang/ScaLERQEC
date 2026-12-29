@@ -297,6 +297,19 @@ theorem H_ways (fine : ∀ x, R.Right n { recs := (start x).length }) (small : �
   obtain ⟨s, q⟩ := b
   cases s <;> simp only [Sign.Holds] at low high ⊢ <;> linarith [h.1, h.2]
 
+/-- **H-decoder**: what the decoder answers for each number, from its promise -/
+theorem H_decoder {size : ℕ} {l : List ℕ} (all : l.length = 2 ^ size) (h : ∀ x ∈ l.zipIdx, e.decoder.decoder x.2 = some x.1) : e.fact reads last c start R V (.answers size l) := ⟨all, h⟩
+
+/-- **H-ways**, from one line for each way: `rs` are their ends. -/
+theorem H_ways_lines (fine : ∀ x, R.Right n { recs := (start x).length }) (small : ∀ a ∈ c.operator, a.qubit < n) {rs : List (Rate × Rate)} (all : R.paths.length = rs.length)
+    (ways : ∀ x ∈ rs.zipIdx, e.fact reads last c start R V (.way x.2 [(.ge, x.1.1), (.le, x.1.2)]))
+    (value : ∀ b ∈ ends, b.1.Holds (rs.map (·.1.at V)).sum (b.2.at V) ∧ b.1.Holds (rs.map (·.2.at V)).sum (b.2.at V)) : e.fact reads last c start R V (.rate ends) := by
+  refine H_ways fine small (qs := rs.map fun x => (x.1.at V, x.2.at V)) (fun x ψ hψ => ?_) (by simpa [Function.comp_def] using value)
+  refine List.forall₂_iff_get.2 ⟨by simpa using all, fun i h h' => ?_⟩
+  have hi : i < rs.length := by simpa using h'
+  have line := ways (rs[i], i) (List.mem_iff_getElem.2 ⟨i, by simpa using hi, by simp⟩)
+  simpa using between line (List.getElem?_eq_getElem h) hψ
+
 /-- **From the last line to the assertion.**  `P` is the program as a plan, about the bits `B`. -/
 theorem holds (e : RateCalls m k n) (fits : e.fits = true) (meets : e.body.Meets e.spec) (check : e.check.Meets e.checkSpec) (allows : ∀ V, e.InRange V → e.noise.InRange V) (some' : e.ends ≠ []) {z : ℕ}
     (begins : ∀ x, e.alone.start [x] = some (start x) ∧ (start x).length = z) (gives : e.reads = some reads) (gives' : e.checkReads = some last) (differ : e.differ = some c)

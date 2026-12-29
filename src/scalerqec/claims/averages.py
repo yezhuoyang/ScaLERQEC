@@ -125,7 +125,12 @@ def calls(of: Program, gives: str = "") -> tuple[Program, Calls]:
                 source = known.get(str(value.of), "") if isinstance(value, Index) else ""
                 whole = not more and str(to.at) == one.name and str(one.first) == "0"
                 whole = whole and one.where is None and int(str(one.last)) + 1 == bits("")
-                if whole and isinstance(value, Index) and str(value.at) == str(to.at) and source in fresh:
+                if (
+                    whole
+                    and isinstance(value, Index)
+                    and str(value.at) == str(to.at)
+                    and source in fresh
+                ):
                     out[str(to.of)] = source
                 else:
                     zero = whole and str(value) == "0"

@@ -52,6 +52,9 @@ import LogicalQ.StepsGroups
 import LogicalQ.AverageExample
 import LogicalQ.CounterText
 import ScalerCore.Audit
+import LogicalQ.CondSums
+import LogicalQ.AverageCallsExample
+import LogicalQ.RateCalls
 /-!
 # The axioms behind LogicalQ
 
@@ -112,4 +115,6 @@ namespace LogicalQ
 #audit Counted.of_plain Counted.between
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
+#audit Checked.H_lines Checked.H_short AverageCalls.H_way AverageCalls.H_way_plan AverageCalls.H_calls AverageCalls.H_mean AverageCalls.H_mean_plan AverageCalls.holds
+#audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
 end LogicalQ

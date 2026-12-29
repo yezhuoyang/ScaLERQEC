@@ -893,7 +893,8 @@ _RULES = {
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
     **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
-    **dict.fromkeys(("way", "way_between", "way_plan"), "sum"),
+    **dict.fromkeys(("way", "way_between", "way_plan", "way_sum"), "sum"),
+    "ways_lines": "ways",
     "mean_plan": "mean",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
@@ -986,6 +987,8 @@ _WHY = {
     ),
     "calls": "the calls that are always there, and each other one as often as a run comes to it",
     "mean_plan": "the lower ends added, and the upper ones",
+    "way_sum": "the kernel adds up the errors of the calls on this way",
+    "ways_lines": "each run takes one of these ways",
 }
 
 
@@ -1034,7 +1037,7 @@ def read_back(text: str) -> Read:
             assert few and many
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
-    last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
+    last = text[[*re.finditer(r"^  (?:assertion\.)?holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(
         int("".join(x))
         for x in re.findall(r"line(\d+) V b|⟨line(\d+) V|fun V h => line(\d+) V h\)", last)
