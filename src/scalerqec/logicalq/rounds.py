@@ -456,7 +456,7 @@ def bicycle_round(
     name = name or f"{code.title}Round"
     if steps == 8:
         half, checks = l * m, len(code.sheet.checks)
-        layers[0] = layers[0].replace("{ CX", "{ x[i, j] ← |+⟩ ; CX", 1)
+        layers[0] = f"for {every} {{ x[i, j] ← |+⟩ }} ;\n  {layers[0]}"
         layers[-1] += f" ;\n  t ← ⟨M(Z(z[{m}·i + j])) | {every}⟩"
         body = " ;\n  tick ;\n  ".join(layers).replace("z[i, j]", f"z[{m}·i + j]")
         return program(

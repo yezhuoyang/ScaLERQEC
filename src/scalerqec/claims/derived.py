@@ -314,6 +314,11 @@ class Derivation:
         return []
 
     @property
+    def after(self) -> list[str]:
+        """What stands after the theorem, such as others from the same lines."""
+        return []
+
+    @property
     def data(self) -> list[str]:
         """What stands before `found` in the text for Lean."""
         return []
@@ -855,6 +860,11 @@ _RULES = {
     "groups_few": "groups",
     "groups_most": "groups",
     "sum_many": "sum",
+    "conseq_shares": "weaken",
+    "shares_least": "groups",
+    "shares_few": "groups",
+    "shares_many": "sum",
+    "shares_union": "union",
     "union_many": "union",
     "weaken_odd": "weaken",
     "sum_odd": "sum",
@@ -890,6 +900,7 @@ _FACTS = (
         "reaches",
         "unique",
         "flipped",
+        "counted",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
@@ -918,9 +929,13 @@ _WHY = {
     "table": "the sets stand in the text in rows, one for each ∂T",
     "conseq_smallest": "a smallest C has few enough errors for an answer",
     **dict.fromkeys(
-        ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
+        ("groups_least", "groups_few", "groups_most", "shares_least", "shares_few"),
+        "one answer for all T with the same ∂T",
     ),
     "union_many": "few errors, or more",
+    "conseq_shares": "a smallest C has few enough errors for an answer",
+    "counted": "for each ∂T, the largest and the smallest class of T with the same L(T)",
+    "shares_union": "few errors, or more",
     "weaken_odd": "the kernel compares each T with the first smallest set for ∂T",
     "sum_odd": "each qubit has the same number of places",
     "promise_odd": "with the answer of the decoder, E is this statement about T",
@@ -947,15 +962,33 @@ _WHY = {
 }
 
 
+def _printed_by_lean(text: str, given: bool = False) -> list[list[str]]:
+    """The strings that Lean compares with what it prints. `given`: those of the theorems about exactly so many errors."""
+    guards = re.findall(r"^#guard ([^\n]*) = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
+    return [
+        [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
+        for what, body in guards
+        if ("textGiven" in what) == given
+    ]
+
+
+def exactly_so_many(text: str) -> list[str]:
+    """The theorems about exactly so many errors in the text for Lean, each with the lines that it uses."""
+    uses = re.findall(
+        r"^/-- \*\*(H-share)\*\*, .* from the lines (\d+) and (\d+) -/$", text, re.MULTILINE
+    )
+    able = re.search(r'^#guard assertion\.placesGiven .* = "(.*)"$', text, re.MULTILINE)
+    return [
+        "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {a} and {b}"])
+        for says, (rule, a, b) in zip(_printed_by_lean(text, given=True), uses, strict=True)
+    ]
+
+
 def read_back(text: str) -> Read:
     """The derivation from the text for Lean. The strings are those that Lean compares with what it prints, and each rule is the theorem
     that stands in the proof of its line.
     """
-    prints = [
-        [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
-        for body in re.findall(r"^#guard [^\n]* = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
-    ]
-    assertion, *about, says = prints[-3:]  # a mean has no E and no T
+    assertion, *about, says = _printed_by_lean(text)[-3:]  # a mean has no E and no T
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
@@ -1453,6 +1486,7 @@ def lean(d: Derivation) -> str:
         f"    fun V h => let b := range V h; {members}",
         "",
         f"#print axioms {tree.name}",
+        *d.after,
         f"end {space}",
         "",
     ]

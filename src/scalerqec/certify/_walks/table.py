@@ -70,6 +70,34 @@ class Table:
             else:
                 self._finish(stop)
 
+    @property
+    def needs(self) -> int:
+        """The bits that a lane must have for the checks of Lean. It replaces each number in the rows
+        by the largest one there can be, so this may be more than what the sums need.
+        """
+        route, forms = self.route, self.forms
+        unit, cap = 1 << forms.fine, (1 << route.bits) - 1
+        # the prices of all edges together, because the lanes add up modulo all ones
+        rivals = route.ruler.cost % ((1 << route.ruler.wide) - 1)
+
+        def total(terms: Terms) -> int:
+            return sum(c for _, c in terms)
+
+        gaps = [
+            max(row.alone + row.weight + unit, *map(total, row.steps), unit) for row in forms.gaps
+        ]
+        runs = [max(unit + total(row.middle), *map(total, row.steps), unit) for row in forms.runs]
+        most = 0
+        for stop, numbers in zip(route.stops, forms.of, strict=True):
+            own = gap = single = 0
+            for fan, (g, r) in zip(stop.fans, numbers, strict=True):
+                share = cap * sum(lot.low + lot.high for lot in fan.lots)
+                own += share * (runs[r] + unit + rivals)
+                gap += share * (gaps[g] + unit)
+                single += share * (len(route.stops[fan.next].outs) + 1) * rivals
+            most = max(most, own, gap, single, cap * len(stop.outs) * rivals)
+        return most.bit_length()
+
     def _up(self, x: int, bits: int) -> int:
         """Each lane divided by ``2 ** bits`` and rounded up."""
         high = self._ones * ((1 << self.width - bits) - 1)

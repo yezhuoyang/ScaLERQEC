@@ -37,7 +37,7 @@ from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
 from .assertion import Assertion, read
-from .derived import Derivation, lean, read_back
+from .derived import Derivation, exactly_so_many, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .listed import derivation
 from .rates import CASES, Experiment
@@ -280,7 +280,8 @@ class TheoremProof(Proved):
         parts = [f"{self.of.tree}", f"  {self.status}"]
         if self.gap:
             return "\n".join(parts)
-        return "\n".join([*parts, "", self.derived.text, "", *self.of.used])
+        given = [x for each in exactly_so_many(self.lean) for x in (each, "")]
+        return "\n".join([*parts, "", self.derived.text, "", *given, *self.of.used])
 
 
 class _Derived(Text):

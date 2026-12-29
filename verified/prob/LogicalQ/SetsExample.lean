@@ -218,7 +218,9 @@ theorem not_twice : ¬({ assertion with data := { sets := [("left", [[0], [1]]),
   have : ({ assertion with data := { sets := [("left", [[0], [1]]), ("right", [[2]]), ("right", [])] } } : Experiment 3).complete = false := by decide +kernel
   simp [Experiment.same, this] at same
 
-/-! ## Other sets, and tables -/
+/-! ## Other sets, and tables
+
+A table needs no entry for each qubit. For a qubit without one, the theorem holds for every value of it, and the printed text does not say so. -/
 
 def printed (sets : List (String × List (List ℕ))) (turns : List (String × List (ℕ × ℕ)) := []) : List String :=
   ({ assertion with noise := { flips with parameters := [(["left", "right"], .set), (["near"], .set₂), (["twin"], .turn)] }, data := { sets, turns } } : Experiment 3).sets

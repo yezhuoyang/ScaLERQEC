@@ -31,6 +31,8 @@
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
 - **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
   and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
+- **Noise at every operation of six rounds of [[72,12,6]]**: `ℙ[E] ≥ 113334·p³ − 11000000·p⁴ − …` with gates, preparations, measurements and resting qubits that have errors, for every decoder that reads the 252 bits
+  of the X checks. The program stands in the derivation with its time steps. [Noise at every operation](docs/claims_reference.md#noise-at-every-operation)
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
@@ -43,6 +45,8 @@
   decoder: [reproductions/p1108_5738.py](reproductions/p1108_5738.py). If smallest sets differ, as on the torus with d = 3, there are two ends.
 - **Sets of errors that no decoder can correct**: 24 sets of two flips on the torus with d = 4, and 120 sets of three with d = 6, as in [arXiv:2511.15177](https://arxiv.org/abs/2511.15177), are the first terms of a lower end for
   every decoder and of an upper end for `fewest()`: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
+- **Given that there are exactly k errors**: `729/7140 ≤ ℙ[ E | |T| = 3 ] ≤ 873/7140` says how often three flips on the 36 qubits of a rotated toric code with d = 6 are too many. T is the set of places where the noise puts an error. The theorem is about every
+  decoder that takes a smallest set of errors, and the value is the same for every p. The numbers come from counting, in the kernel of Lean. [Given k errors](docs/claims_reference.md#given-k-errors)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
@@ -89,6 +93,8 @@
 
 - For some large circuits, `error_rate` found an upper end whose certificate Lean refused: there was too little room for the edges at the boundary.
 - For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
+- `error_rate(circuit, check=True)` could fail for a large patch, because Lean refused the certificate of the lower end: a sum could need one bit more than the certificate had room for. No bound was affected.
+  Now the certificate has as much room as Lean asks for.
 
 ## 1.5.0
 

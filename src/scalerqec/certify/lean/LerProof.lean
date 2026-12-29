@@ -223,3 +223,5 @@ import LerProof.ColorRate
 import LerProof.SameLaw
 -- shots that are kept only if no detector fires
 import LerProof.Kept
+-- how likely it is that several conditions on the results hold
+import LerProof.Factors

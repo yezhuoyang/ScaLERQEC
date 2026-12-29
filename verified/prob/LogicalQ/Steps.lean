@@ -642,7 +642,9 @@ def namesOf (f : Found) (i : ℕ) : List String := match { e with circuit := f.w
 /-- `T ≔ …` -/
 def happening (f : Found) : String :=
   let rate := s!"each with probability {f.parameter}{if f.parts = 1 then "" else s!"/{f.parts}"}"
-  if !f.shares.isEmpty then s!"out of {(e.ownKinds f).getD "?"}, independent" else
+  if !f.shares.isEmpty then match e.ownKinds f with
+    | some l => s!"out of {l}, independent"
+    | none => s!"at most one at each of {f.places.length} places, independent at different places" else
   match e.errors with
   | some ([l], qs) => s!"out of {short ", " (qs.map fun q => ((e.errorAt l q).map fun t => (t.text e.before).text).getD "?")}, {rate}, independent"
   | some (ls, qs) => s!"at most one of {comma (ls.map (·.name.1))} on each of {short ", " (qs.map fun q => ((e.site q).map (·.text e.before)).getD "?")}, " ++
@@ -746,6 +748,8 @@ def Found.text (e : Experiment n) (f : Found) : List String :=
     s!"∂T ≔ the bits of {d} that T flips"] ++
   e.event.rows e.after (e.event.count = 1) 0 ++
   let edges := s!"a vertex for each bit of {d}, an edge for each error that flips something"
+  -- A derivation from families of sets has no graph.
+  if f.graph.isEmpty && !f.places.isEmpty then [] else
   [if !e.partly then (if f.drawn then s!"g ≔ the graph of these errors: {edges}" else "?") else match e.on, e.everywhere f with
     | some l, true => s!"g ≔ the graph of {e.noiseText} on all qubits of {comma (e.inputs.map (·.name))}: {edges}; the errors happen only on {
         comma (l.map fun x => s!"{x.1}[{x.2}]")}"
