@@ -11,6 +11,8 @@
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Error rates of programs that decide by their results**: `logical_error_rate(program, noise=...)` takes programs with `if m { ... }`, such as teleportation with its corrections, or a round that is repeated if a check fails. A returned bit that says which way it was is counted: `𝔼[more]`.
+- **Injection of a state**: `memory_program(SurfaceRound, begin=Corner)`, where `Corner` takes a qubit in any state, `X(a) ↦ X̄(q), Z(a) ↦ Z̄(q)`. The step `q[0] ← a` makes a qubit a part of a block.
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
