@@ -77,6 +77,8 @@ scalerqec lean
 * `x.proof.status` begins with ✓ (your Lean has checked it), ○ (Lean has checked this very text before, and the record came with the package), ✗ (NOT PROVED or REFUTED, with the reason) or
   ⚠ (it rests on an assumption). Only ✓ and ○ mean proved. Tell the user this line, and not only "verified".
 * A changed text has no record. Then Lean is needed: `scalerqec lean` says whether this computer has it, and how to get it.
+* You try many proofs? `scalerqec lean --stay` in the background keeps a Lean with loaded rules, and every program asks it. This saves 10 to 20 seconds for each proof. It takes 1 to 3 GB of memory and ends by
+  itself. Ask the user first. `scalerqec lean --check mine.lean` says what Lean thinks of a file that you wrote.
 * A program without a proof does not run, unless you say `unproved=True`. The result says so.
 * If a proof stops, `x.proof.gap` names the first line that does not follow. Change the program or its specification, and say to the user which one. A weaker specification needs their yes.
 * Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
