@@ -4,7 +4,7 @@
 has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
 and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
-## Reproduced by a proof: 168 of 1,825, and 8 statements about codes
+## Reproduced by a proof: 169 of 1,825, and 8 statements about codes
 
 A number is **reproduced** if Lean has checked a derivation for both ends of it, or for its exact value, and also everything that
 this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
@@ -18,12 +18,13 @@ Samples do not count.
 | [2307.10147](../reproductions/s2307_10147.py) | 2 of 14 | 2 rates of the patches from 3 × 3 to 7 × 3 at p = 0.001 | less than 1.0001 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
+| [2408.00758](../reproductions/s2408_00758.py) | 1 of 30 | 1 rates of the stability experiments, with and without a reset | 2.24 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2409.17595](../reproductions/s2409_17595.py) | 17 of 28 | 17 rates of a Clifford state at distance 3 | less than 1.0001 | none: only the shots with d = 0 count |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 of 11 | 11 rates of nine surface codes of distance 3 | 1.01 | every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2511.15177](../reproductions/s2511_15177.py) | 17 of 93 | the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail | 5.67 | every one with a set of the fewest flips; that the paper's is one is not proved |
 | [2604.21472](../reproductions/s2604_21472.py) | 20 of 60 | 20 numbers of injected states and of a memory, all at distance 3 | 7.52 | every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none |
 
-<details><summary>The 172 numbers, each with its ends</summary>
+<details><summary>The 173 numbers, each with its ends</summary>
 
 | paper | number | published | proved | the published value is |
 |---|---|---|---|---|
@@ -134,6 +135,7 @@ Samples do not count.
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 3, p = 0.08 | 0.167 | 1.6714190e-01 to 1.6714200e-01 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.02 | 0.003949 | 3.9604650e-03 to 4.0652640e-03 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.05 | 0.04768 | 4.7739830e-02 to 4.9200660e-02 | below the end, within one standard deviation |
+| [2408.00758](../reproductions/s2408_00758.py) | Stability experiment, rounds = 5, p = 0.001, reset = True | 0.0005632 | 3.4450000e-04 to 7.7080000e-04 | between the ends |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.0005 | 4.000e-08 | 4.1255934e-08 to 4.1256066e-08 | a sample of the proved rate, within one standard deviation |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.001 | 3.423e-07 | 3.4166229e-07 to 3.4166341e-07 | a sample of the proved rate, within one standard deviation |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.002 | 2.846e-06 | 2.9326076e-06 to 2.9326176e-06 | a sample of the proved rate, within one standard deviation |
@@ -455,6 +457,50 @@ The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of 
 
 </details>
 
+<details><summary>2408.00758: what the theorems say and a derivation</summary>
+
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best decoder loses in regions of the detectors. L is the product of all Z checks in the first round, which is 1 without errors. The X checks are measured, too, but the Z part of an error flips only them and never L, so matching does not use them for L. The rates of qubits that wait are those of the paper, rounded to 12 digits after the point. `3.4450000e-04 ≤ ℙ[ c ≠ L ] ≤ 7.7080000e-04`
+
+The derivation of Stability5_0_001, line by line:
+
+```text
+theorem Stability5_0_001 (p : ℝ)
+p = 1/1000
+{ any state }
+{ 3.445·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.708·10⁻⁴ }
+L, d, e ← Stability(5, 1)()
+Durations(p)
+c ← D(d), for Blossom and every other decoder D with
+  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges
+  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)
+
+where
+  E ≔ c ≠ L
+  T ≔ the errors that happen
+  ∂T ≔ the bits of d that T flips
+  L(T) ≔ 1 if T changes whether c = L, otherwise 0
+  C ≔ a set of edges; ∂C and L(C) are what its edges flip together
+  near(s) ≔ the sets C with ∂C = s that are at most 1/100 heavier than any other such set
+
+  1  { any state } L, d, e ← Stability(5, 1)() with errors T { d = ∂T, L(T) = L }
+       by H-flow
+  2  ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
+       by H-decoder: the theorem asks this of D
+  3  ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }
+       by H-decoder
+  4  for every decoder that reads d: ℙ[E] ≥ 3.445·10⁻⁴
+       by H-sum: the kernel adds up a lower end for each value of ∂T
+  5  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ 7.708·10⁻⁴
+       by H-sum: the kernel adds up all values of ∂T
+  6  ℙ[E] ≥ 3.445·10⁻⁴
+       by H-weaken, line 4
+  7  ℙ[E] ≤ 7.708·10⁻⁴
+       by H-weaken, lines 2 and 5: c = L(C) for one such C
+  ∴  the theorem, by Born's rule, lines 6 and 7
+```
+
+</details>
+
 <details><summary>2409.17595: what the theorems say and a derivation</summary>
 
 No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the program has T gates there, and no theorem is about them yet. `(318.957·p³ + 21674·p⁴ + 1242030·p⁵ + 53124900·p⁶ + 2145450000·p⁷ + 77817600000·p⁸ + 2635720000000·p⁹ + 83156300000000·p¹⁰)/(1 + 768.165·p² + 10100·p³ + 514219·p⁴ + 13125200·p⁵ + 423144000·p⁶ + 12337300000·p⁷ + 362461000000·p⁸ + 10321900000000·p⁹ + 285557000000000·p¹⁰ + 10197200000000000·p¹¹) ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ (318.958·p³ + 21674.1·p⁴ + 1242040·p⁵ + 53125000·p⁶ + 2145460000·p⁷ + 77817700000·p⁸ + 2635730000000·p⁹ + 83156400000000·p¹⁰ + 10197200000000000·p¹¹)/(1 + 768.164·p² + 10099.9·p³ + 514218·p⁴ + 13125100·p⁵ + 423143000·p⁶ + 12337200000·p⁷ + 362460000000·p⁸ + 10321800000000·p⁹ + 285556000000000·p¹⁰) for all p ≤ 1/100`
@@ -678,12 +724,14 @@ We keep the statement and its derivation, line by line, and not the long proof b
 | [1905.06903](../reproductions/s1905_06903.py) | 23 | 3 |  | 20 |  |  |
 | [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 4 | 146 |  |  |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 |  | 12 |  |  |
+| [2308.07915](../reproductions/s2308_07915.py) | 24 | 0 |  | 24 |  | 3 |
 | [2404.07482](../reproductions/s2404_07482.py) | 46 | 3 |  | 43 |  |  |
+| [2408.00758](../reproductions/s2408_00758.py) | 30 | 1 |  | 29 |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 17 |  | 76 |  |  |
 | [2604.21472](../reproductions/s2604_21472.py) | 60 | 20 |  | 40 |  |  |
-| the other 41 papers | 1,290 | 0 | | 1,290 | | |
+| the other 39 papers | 1,236 | 0 | | 1,236 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 
