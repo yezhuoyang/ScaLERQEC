@@ -3,7 +3,7 @@ import LogicalQ.Text
 /-!
 # H-loop: a memory with any number of rounds, and a loop invariant
 
-    { (−1)^x }  start    { Z̄ }          { 1 }     start    { S[i] }                                     for the checks i of the basis
+    { (−1)^x }  start    { Z̄ }          { 1 }     start    { S[i] }                                     for the checks i that are known
     { Z̄ }       round    { Z̄ }          { S[i] }  round    { (−1)^s[i] }      after it, S[i] = (−1)^s[i]
     { Z̄ }       read out { (−1)^L }     { S[i] }  read out { (−1)^c[i] }                                 for the checks i of the basis
     ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -38,8 +38,10 @@ structure Memory (q : ℕ) where
   X : Bool
   /-- The logical qubits: `none` for `Z̄(q)`, if there is only one, and `some j` for `Z̄[j](q)` -/
   logical : List (Option ℕ)
-  /-- The checks that have a value after the preparation -/
+  /-- The checks that the last measurements read -/
   basis : List ℕ
+  /-- The checks that have a value after the preparation.  They are the same ones if all qubits begin in the basis of the last measurements.  If a state is injected, they are others. -/
+  known : List ℕ := basis
   /-- The checks whose results are compared from round to round -/
   compared : List ℕ
   /-- The three parts once more, in time: some commands, or `none` for a `tick` -/
@@ -88,7 +90,7 @@ def zero (e : Bit) : Term × Term := (.one, .sign e)
 /-- What the program promises for `n` rounds -/
 def spec (n : ℕ) : List (Term × Term) :=
   (m.logical.map fun j => (.sign (.is (.of 0 j)), .sign (.is (.of 0 j)))) ++
-  (m.basis.map fun i => zero (.is (.part 1 i))) ++
+  (m.known.map fun i => zero (.is (.part 1 i))) ++
   ((List.range (n - 1)).flatMap fun r => m.compared.map fun i =>
     zero (.xor (.is (.part 1 (r * m.checks + i))) (.is (.part 1 ((r + 1) * m.checks + i))))) ++
   (List.range m.basis.length).map fun j => zero (.is (.part 2 j))
@@ -137,7 +139,7 @@ def timed : Bool :=
 /-! ## What the parts promise -/
 
 def begins : List (Term × Term) :=
-  (m.logical.map fun j => (.sign (.is (.of 0 j)), m.bar j)) ++ m.basis.map fun i => (.one, .check i 0)
+  (m.logical.map fun j => (.sign (.is (.of 0 j)), m.bar j)) ++ m.known.map fun i => (.one, .check i 0)
 def keeps : List (Term × Term) :=
   (m.logical.map fun j => (m.bar j, m.bar j)) ++ (List.range m.checks).map fun i => (.check i 0, .sign (.is (.part 1 i)))
 def ends : List (Term × Term) :=
@@ -157,7 +159,7 @@ def fits : Bool :=
   (port m.round.outputs 1).bits.all (·.low m.round.circuit.size) &&
   (port m.finish.outputs 0).bits.all (·.low m.finish.circuit.size) && (port m.finish.outputs 1).bits.all (·.low m.finish.circuit.size) &&
   (port m.finish.outputs 1).bits.length = m.basis.length &&
-  m.basis.all (· < m.checks) && m.compared.all (· < m.checks)
+  m.basis.all (· < m.checks) && m.compared.all (· < m.checks) && m.known.all (· < m.checks)
 
 /-! ## Why -/
 
@@ -241,9 +243,9 @@ variable {m}
 /-- `K` does the first `k` rounds to the state `φ`, and `vs r` are the results of round `r`: **the invariant**, and what is known about the results. -/
 structure Inv (m : Memory q) (x : Option ℕ → Bool) (φ : State q) (vs : ℕ → Record) (k : ℕ) (K : Oper q) : Prop where
   logical : ∀ j ∈ m.logical, m.B (port m.round.inputs 0) j (K φ) = sg (x j) • K φ
-  first : k = 0 → ∀ i ∈ m.basis, C (port m.round.inputs 0) i (K φ) = K φ
+  first : k = 0 → ∀ i ∈ m.known, C (port m.round.inputs 0) i (K φ) = K φ
   now : ∀ r, r + 1 = k → ∀ i < m.checks, C (port m.round.inputs 0) i (K φ) = sg ((m.result i).at (vs r)) • K φ
-  zero : 0 < k → ∀ i ∈ m.basis, sg ((m.result i).at (vs 0)) • K φ = K φ
+  zero : 0 < k → ∀ i ∈ m.known, sg ((m.result i).at (vs 0)) • K φ = K φ
   two : ∀ r, r + 1 < k → ∀ i < m.checks, sg ((m.result i).at (vs r) ^^ (m.result i).at (vs (r + 1))) • K φ = K φ
 
 theorem result_bits {i : ℕ} (h : i < m.checks) (v : Record) :
@@ -255,7 +257,7 @@ theorem result_bits {i : ℕ} (h : i < m.checks) (v : Record) :
 theorem Inv.step (hr : m.round.Meets m.keeps) (ok : m.fits = true) {x φ vs k K} (h : m.Inv x φ vs k K) {v : Record} {L : Oper q}
     (run : Run m.round.circuit.prog [] v L) : m.Inv x φ (Function.update vs k v) (k + 1) (L * K) := by
   simp only [fits, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at ok
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨known, -⟩, none⟩, -⟩, -⟩, same⟩, -⟩, signs⟩, there⟩, size⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, basis⟩, -⟩ := ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨known, -⟩, none⟩, -⟩, -⟩, same⟩, -⟩, signs⟩, there⟩, size⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, first⟩ := ok
   obtain ⟨out, lines⟩ := hr [] known.symm (K φ) (by simp [none]) v L run
   -- what the round says about each check: before it, and after it
   have old : ∀ i < m.checks, sg ((m.result i).at v) • L (K φ) = L (C (port m.round.inputs 0) i (K φ)) := fun i hi => by
@@ -284,7 +286,7 @@ theorem Inv.step (hr : m.round.Meets m.keeps) (ok : m.fits = true) {x φ vs k K}
     obtain rfl : r = k := by omega
     rw [here]; exact new i hi
   · intro _ i hi
-    have hi' : i < m.checks := by simpa using List.all_eq_true.1 basis i hi
+    have hi' : i < m.checks := by simpa using List.all_eq_true.1 first i hi
     rcases Nat.eq_zero_or_pos k with rfl | pos
     · rw [here, Module.End.mul_apply, old i hi', h.first rfl i hi]
     · rw [there 0 pos, Module.End.mul_apply, ← map_smul, h.zero pos i hi]
@@ -315,8 +317,9 @@ theorem meets (hs : m.start.Meets m.begins) (hr : m.round.Meets m.keeps) (hf : m
     (pos : 0 < n) : (m.program n).Meets (m.spec n) := by
   have ok' := ok
   simp only [fits, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at ok'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, known⟩, -⟩, none⟩, same₀⟩, -⟩, same₁⟩, -⟩, -⟩, -⟩, near⟩, near'⟩, low⟩, lowL⟩, lowe⟩, size⟩, basis⟩, compared⟩ := ok'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, known⟩, -⟩, none⟩, same₀⟩, -⟩, same₁⟩, -⟩, -⟩, -⟩, near⟩, near'⟩, low⟩, lowL⟩, lowe⟩, size⟩, basis⟩, compared⟩, first⟩ := ok'
   have basis' : ∀ i ∈ m.basis, i < m.checks := fun i hi => by simpa using List.all_eq_true.1 basis i hi
+  have first' : ∀ i ∈ m.known, i < m.checks := fun i hi => by simpa using List.all_eq_true.1 first i hi
   have compared' : ∀ i ∈ m.compared, i < m.checks := fun i hi => by simpa using List.all_eq_true.1 compared i hi
   intro r₀ hr₀ ψ good t K run
   cases run with | seq r₁ run =>
@@ -397,7 +400,7 @@ theorem meets (hs : m.start.Meets m.begins) (hr : m.round.Meets m.keeps) (hf : m
     exact this
   · -- the first round
     have := inv.zero pos i hi
-    have e := ss 0 pos i (basis' i hi)
+    have e := ss 0 pos i (first' i hi)
     rw [Nat.zero_mul, Nat.zero_add] at e
     simp only [op_sign, e]
     change _ • K₂ (K₁ (K₀ ψ)) = K₂ (K₁ (K₀ ψ))
