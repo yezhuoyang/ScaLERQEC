@@ -31,6 +31,7 @@ from scalerqec.claims.schemes import (  # noqa: E402
 )
 from scalerqec.claims.schemes.form import ONE_PROGRAM  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
+from scalerqec.logicalq import _files  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 3}
 """For so many published numbers, the theorems give the exact value."""
@@ -440,6 +441,17 @@ def test_a_record_is_about_the_text_of_today(name):
     if found := theorems.read().get(name):
         (of,) = (x for x in theorems.every() if x.name == name)
         assert fingerprint(of.text) == found["text"]
+
+
+def test_an_installation_has_every_file_that_a_theorem_imports():
+    """``scalerqec lean --build logicalq`` puts these files on the disk, and Lean checks a theorem with them."""
+    verified = FOLDER.parent / "verified"
+    if not verified.exists():
+        pytest.skip("this copy has no folder verified")
+    found = {name.removesuffix(".lean").replace("/", ".") for name in _files.gather(verified)}
+    used = {x for one in theorems.read().values() for x in one["imports"]}
+    assert "LerProof.ToldCircuit" in used
+    assert {x for x in used - found if not x.startswith(("Mathlib.", "Lean"))} == set()
 
 
 def test_an_old_record_does_not_count(monkeypatch, tmp_path):
