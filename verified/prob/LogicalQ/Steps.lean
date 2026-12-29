@@ -477,12 +477,21 @@ theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (abo
   simp only [Fact.Holds, Bound, hb] at below
   exact .both above below
 
+/-- **Each function is what some program answers**: the answer is there before the program begins, and it only says `⊥` if there is none.  So a bound for all programs and all their
+inputs is a bound for all functions. -/
+theorem every_function (decoder : ℕ → Option ℕ) : ∃ C : DecoderProof.IR.Decoder Unit, Computes C () decoder := by
+  let C : DecoderProof.IR.Decoder Unit := ⟨.check (.var 0), fun s _ => ⟨fun x => if x = 0 then (decoder s).isSome.toNat else (decoder s).getD 0, fun _ => 0, 0⟩⟩
+  refine ⟨C, fun s o => ?_⟩
+  unfold DecoderProof.IR.Decoder.Answers DecoderProof.IR.Ends
+  simp only [C, DecoderProof.IR.run, DecoderProof.IR.Exp.ok, DecoderProof.IR.Exp.val, if_true]
+  cases decoder s <;> simp
+
 /-- **From the last lines to the assertion**, by Born's rule. -/
 theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
     (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
-    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.weighs = none := by rfl) : e.Holds := by
+    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.whose = .own := by rfl) : e.Holds := by
   have all := checked
   simp only [Found.checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at all
   refine ⟨right, f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
