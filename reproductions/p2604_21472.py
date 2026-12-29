@@ -6,8 +6,8 @@ corner and in four for the middle. Two rounds follow. The checks that lie in one
 The paper has two states: a = |0⟩, where Z̄(q) is read at the end, and a = |+⟩, where X̄(q) is. Only the shots in which no detector of the two rounds fires count,
 and the detectors of the last measurements go into the decoder.
 
-Each theorem has both numbers for d = 3: how often a shot counts, and the rate of a wrong logical qubit among those that do. The paper decodes with PyMatching. So they
-are about every decoder whose set of edges is at most 1/50 heavier than a lightest one. For d = 5 and d = 7 the theorems are only about how often a shot counts, and
+Each theorem has both numbers for d = 3 and every p ≤ 1/50: how often a shot counts, and the rate of a wrong logical qubit among those that do. The paper decodes with
+PyMatching. So they are about every decoder whose set of edges weighs at most 1 more than a lightest one. For d = 5 and d = 7 the theorems are only about how often a shot counts, and
 there is no decoder.
 
     python reproductions/p2604_21472.py          # both ends of each number
@@ -20,6 +20,7 @@ from functools import lru_cache
 from about import About, main
 from noises import noise_of
 
+from scalerqec.claims.schemes.kept_range import KeptRange
 from scalerqec.claims.schemes.near import NearKept
 from scalerqec.claims.schemes.share import Share
 from scalerqec.logicalq import *
@@ -165,27 +166,53 @@ def discarded(circuit, d):
     return range(circuit.num_detectors - (d * d - 1) // 2)
 
 
-def _theorem(place, state, p):
+def _given(place, state, p):
+    """What both kinds of theorems need."""
     trial = injection(place, state, 3)
-    return NearKept(
-        f"{place.title()}{state}_{str(float(p)).replace('.', '_')}",
-        trial,
-        noise(3, p),
-        p,
-        rounds=2,
-        unit=15 * p.denominator,
-        delta=Fraction(1, 50),
-        first=len(discarded(trial.circuit(), 3)),
+    count = len(discarded(trial.circuit(), 3))
+    return dict(trial=trial, noise=noise(3, p), p=p, rounds=2, unit=15 * p.denominator), count
+
+
+def _name(place, state, p):
+    return f"{place.title()}{state}_{float(p)}".replace(".", "_")
+
+
+CLOSE = 1
+"""How much heavier than a lightest set the edges of a decoder may be. An edge weighs ln((1 − P)/P), so such a set is at most e times less likely."""
+TOP = Fraction(1, 50)
+"""The theorems are about all p up to this one."""
+
+
+def _alone(place, state, p):
+    given, count = _given(place, state, p)
+    return NearKept(_name(place, state, p), **given, delta=Fraction(CLOSE), first=count)
+
+
+def _curve(place, state):
+    """One theorem for all p up to `TOP`, and the published values from it."""
+    given, count = _given(place, state, max(POINTS))
+    published = {_name(place, state, p): p for p in POINTS}
+    return KeptRange(
+        f"{place.title()}{state}",
+        **given,
+        delta=Fraction(CLOSE),
+        top=TOP,
+        published=published,
+        selected=count,
     )
 
 
-THEOREMS = {
-    (place, state, 3, float(p)): _theorem(place, state, p)
-    for place in ("corner", "middle")
-    for state in "ZX"
-    for p in (Fraction(1, 1000), Fraction(1, 200))
+POINTS = Fraction(1, 1000), Fraction(1, 200)
+INJECTED = {
+    (place, state, 3): _curve(place, state) for place in ("corner", "middle") for state in "ZX"
 }
-"""The theorems by the labels of the published numbers."""
+"""Both numbers for d = 3 and every p ≤ 1/50, for every decoder that is close to a lightest set of edges"""
+ON_CURVES = {
+    (*labels, float(p)): x for labels, of in INJECTED.items() for p, x in of.points.items()
+}
+"""The published values from them, by the labels of the published numbers"""
+ALONE = {(*labels, float(p)): _alone(*labels[:2], p) for labels in INJECTED for p in POINTS}
+"""A theorem for each published value alone. The four curves say the same, so these are only for the tests."""
 
 
 def _share(place, state, d):
@@ -201,7 +228,6 @@ def _share(place, state, d):
     )
 
 
-POINTS = Fraction(1, 1000), Fraction(1, 200)
 CURVES = {
     (place, state, d): _share(place, state, d)
     for d in (5, 7)
@@ -220,15 +246,16 @@ def code(labels):
 ABOUT = About(
     "2604.21472",
     code,
-    THEOREMS,
+    {},
+    ON_CURVES,
     labels=("place", "state", "d", "p"),
     what="{n} numbers of injected states and of a memory, all at distance 3",
-    says="Only the shots in which no check of the two rounds fires count. Each theorem has both numbers: how many shots these are, and their error rate. The "
-    "paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges at most 1/50 heavier than a "
+    says="Only the shots in which no check of the two rounds fires count. Each theorem is about every p ≤ 1/50, and has both numbers: how many shots these are, "
+    "and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges that weighs at most 1 more than a "
     "lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published "
     "numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of "
     "the 16 by less than one.",
-    decoders="every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    decoders="every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved",
 )
 
 if __name__ == "__main__":

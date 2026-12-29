@@ -56,7 +56,7 @@ def published(paper):
 
 
 def test_every_published_share_has_a_theorem():
-    assert {*published("2604.21472")} == {*injected.THEOREMS, *injected.SHARES}
+    assert {*published("2604.21472")} == {*injected.ON_CURVES, *injected.SHARES}
     assert {*published("2302.12292")} == {*hooked.SHARES}
 
 
