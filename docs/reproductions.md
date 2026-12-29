@@ -4,13 +4,15 @@
 has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
 and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
-## Reproduced by a proof: 26 of 1,825
+## Reproduced by a proof: 28 of 1,825
 
 A number is **reproduced** if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and also
 everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
 theorem is this program with this noise. Samples do not count.
 
 * [1108.5738](../reproductions/s1108_5738.py): 24 numbers of 3 polynomials. Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials. `ℙ[E] = p⁷ + 7·p⁶·(1 − p) + 28·p⁴·(1 − p)³ + 7·p³·(1 − p)⁴ + 21·p²·(1 − p)⁵`
+
+* [2307.10147](../reproductions/s2307_10147.py): the 3 × 3 patch at p = 0.001 in both bases. The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and its basis Z the memory of X̄. basis X: `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`, basis Z: `3.6508180e-04 ≤ ℙ[ c ≠ L ] ≤ 3.6510760e-04`
 
 * [2511.15177](../reproductions/s2511_15177.py): the counts 24 and 120. Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. `24·p²·(1 − p)³⁰ ≤ ℙ[E] ≤ 24·p² + 960·p³ + 35960·p⁴`, `120·p³·(1 − p)⁶⁹ ≤ ℙ[E] ≤ 120·p³ + 12600·p⁴ + 13991544·p⁵`
 
@@ -19,8 +21,7 @@ theorem is this program with this noise. Samples do not count.
 | paper | numbers | reproduced | both ends for the circuit | one end for the circuit |
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  |  |
-| [2307.10147](../reproductions/s2307_10147.py) | 14 |  | 2 |  |
-| [2502.07150](../reproductions/s2502_07150.py) | 11 |  | 11 |  |
+| [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 2 |  |  |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open

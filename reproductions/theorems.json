@@ -15,10 +15,10 @@
    "LogicalQ.StepsExact",
    "LogicalQ.Text"
   ],
-  "rules": "3ac328b937e37b7d",
+  "rules": "ccd077ffafe1d3c2",
   "lean": "v4.29.1",
   "day": "2026-12-28",
-  "seconds": 36
+  "seconds": 37
  },
  "1108.5738 Perfect5": {
   "says": "theorem Perfect5 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(5), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p¹⁷ + 17·p¹⁶·(1 − p) + 136·p¹⁵·(1 − p)² + 348·p¹⁴·(1 − p)³ + 725·p¹³·(1 − p)⁴ + 3861·p¹²·(1 − p)⁵ + 4764·p¹¹·(1 − p)⁶ + 12136·p¹⁰·(1 − p)⁷ + 9747·p⁹·(1 − p)⁸ + 14563·p⁸·(1 − p)⁹ + 7312·p⁷·(1 − p)¹⁰ + 7612·p⁶·(1 − p)¹¹ + 2327·p⁵·(1 − p)¹² + 1655·p⁴·(1 − p)¹³ + 332·p³·(1 − p)¹⁴ }",
@@ -36,10 +36,10 @@
    "LogicalQ.StepsExact",
    "LogicalQ.Text"
   ],
-  "rules": "3ac328b937e37b7d",
+  "rules": "ccd077ffafe1d3c2",
   "lean": "v4.29.1",
   "day": "2026-12-28",
-  "seconds": 44
+  "seconds": 38
  },
  "1108.5738 Perfect7": {
   "says": "theorem Perfect7 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(7), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p³¹ + 31·p³⁰·(1 − p) + 465·p²⁹·(1 − p)² + 4495·p²⁸·(1 − p)³ + 25658·p²⁷·(1 − p)⁴ + 96790·p²⁶·(1 − p)⁵ + 344858·p²⁵·(1 − p)⁶ + 1288630·p²⁴·(1 − p)⁷ + 3742943·p²³·(1 − p)⁸ + 10488241·p²²·(1 − p)⁹ + 21436239·p²¹·(1 − p)¹⁰ + 44259329·p²⁰·(1 − p)¹¹ + 67781868·p¹⁹·(1 − p)¹² + 106951476·p¹⁸·(1 − p)¹³ + 127137964·p¹⁷·(1 − p)¹⁴ + 155845748·p¹⁶·(1 − p)¹⁵ + 144694447·p¹⁵·(1 − p)¹⁶ + 138044561·p¹⁴·(1 − p)¹⁷ + 99301599·p¹³·(1 − p)¹⁸ + 73338657·p¹²·(1 − p)¹⁹ + 40412986·p¹¹·(1 − p)²⁰ + 22915926·p¹⁰·(1 − p)²¹ + 9671834·p⁹·(1 − p)²² + 4145782·p⁸·(1 − p)²³ + 1340945·p⁷·(1 − p)²⁴ + 391423·p⁶·(1 − p)²⁵ + 73121·p⁵·(1 − p)²⁶ + 5807·p⁴·(1 − p)²⁷ }",
@@ -57,10 +57,60 @@
    "LogicalQ.StepsExact",
    "LogicalQ.Text"
   ],
-  "rules": "e43cb64e47a58539",
+  "rules": "83651c0e5ebd3d48",
   "lean": "v4.29.1",
   "day": "2026-12-28",
-  "seconds": 73
+  "seconds": 66
+ },
+ "2307.10147 Memory33X": {
+  "says": "theorem Memory33X (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.0003650818 ≤ ℙ[ c ≠ L ] ≤ 0.0003651076 }\nL, s, e ← Memory(3, 3, 2)(0)\n  q : SurfaceRectangle(3, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "text": "dbb8a5105e46a2a479e6aa69",
+  "imports": [
+   "DecoderProof.Blossom",
+   "DecoderProof.Corrected",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "DecoderProof.Sized",
+   "DecoderProof.TablesQuick",
+   "LogicalQ.Block",
+   "LogicalQ.Many",
+   "LogicalQ.Memory",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsNear",
+   "LogicalQ.Text",
+   "LogicalQ.library.Surface"
+  ],
+  "rules": "79604c0851e0b713",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 97
+ },
+ "2307.10147 Memory33Z": {
+  "says": "theorem Memory33Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.0003521261 ≤ ℙ[ c ≠ L ] ≤ 0.0003521263 }\nL, s, e ← Memory(3, 3, 2)(0)\n  q : SurfaceRectangle(3, 3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "text": "15f23c9d497666e0b0bc7296",
+  "imports": [
+   "DecoderProof.Blossom",
+   "DecoderProof.Corrected",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "DecoderProof.Sized",
+   "DecoderProof.TablesQuick",
+   "LogicalQ.Block",
+   "LogicalQ.Many",
+   "LogicalQ.Memory",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsNear",
+   "LogicalQ.Text",
+   "LogicalQ.library.Surface"
+  ],
+  "rules": "79604c0851e0b713",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 102
  },
  "2511.15177 Toric4": {
   "says": "theorem Toric4 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(4), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 24·p²·(1 − p)³⁰ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 24·p² + 960·p³ + 35960·p⁴ }",
@@ -78,10 +128,10 @@
    "LogicalQ.Text",
    "LogicalQ.library.Toric"
   ],
-  "rules": "e34cfbb32aa505ff",
+  "rules": "46a53b2bfc342e2a",
   "lean": "v4.29.1",
   "day": "2026-12-28",
-  "seconds": 53
+  "seconds": 40
  },
  "2511.15177 Toric6": {
   "says": "theorem Toric6 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 120·p³·(1 − p)⁶⁹ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 120·p³ + 12600·p⁴ + 13991544·p⁵ }",
@@ -99,9 +149,9 @@
    "LogicalQ.Text",
    "LogicalQ.library.Toric"
   ],
-  "rules": "e34cfbb32aa505ff",
+  "rules": "46a53b2bfc342e2a",
   "lean": "v4.29.1",
   "day": "2026-12-28",
-  "seconds": 110
+  "seconds": 85
  }
 }

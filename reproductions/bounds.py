@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE))
 import programs  # noqa: E402
 import theorems  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
+from near import Near  # noqa: E402
 from run import load, studies  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
@@ -53,6 +54,7 @@ from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
 from scalerqec.language.shown import listed  # noqa: E402
+from scalerqec.logicalq import Code  # noqa: E402
 
 FOLDER = HERE / "bounds"
 MATCHING, OTHER = "matching", "another decoder"
@@ -74,10 +76,13 @@ KINDS = (
     "one end",
     "proved for the circuit",
     "one end for the circuit",
+    "about the code",
     "not yet",
 )
 REPRODUCED = KINDS[:2]
 """Only these count: Lean has accepted both ends, and every layer is proved."""
+ABOUT_CODE = KINDS[5]
+"""Numbers such as a distance, with a proof. They are no error rates, and they are counted apart."""
 FAR = 5
 """An end that is further from the published number than this factor says little, so Lean is not asked for it."""
 SUM = "the rate itself"
@@ -86,6 +91,7 @@ LARGE = {SUM: 1500, rates.GIVEN: 1500, rates.BASIS: 300, rates.EVERY: 100}
 """Detectors: for more, the search needs gigabytes of memory, and is only made if --large asks for it."""
 NO_RATE = "this number is not the logical error rate of one circuit"
 NO_DECODER = "the number is about the program and its noise alone"
+NO_PROGRAM_AT_ALL = "the number is about the code alone"
 NO_ALARM = "a shot counts only if no detector fires, so there is nothing to decode"
 UNIT = "Lean has the rate of a shot, and Python computes the unit of the paper from it"
 TWO_EVENTS = (
@@ -451,23 +457,29 @@ def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str,
 
 
 def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> dict[str, Any]:
-    """The same as `line`, if one theorem has the layers of this number: the rate and the link are in it. What is open stands in `said.open`."""
+    """The same as `line`, if one theorem has all layers of this number."""
     one = said.by.of
+    alone = isinstance(one, Code)
+    decoders = (
+        "" if isinstance(one, Code) else one.decoders if isinstance(one, Near) else one.decoder.name
+    )
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
-            "shot": str(value),
-            "decoders": one.decoder.name,
+            "shot": str(shot),
+            "decoders": decoders,
             "theorem": record["says"],
             "seconds": record["seconds"],
         }
-        for word, value in (("lower", said.low), ("upper", said.high))
+        for word, value, shot in zip(
+            ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
+        )
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
-    on = {
-        layer: [MISSING, said.open[layer]] if layer in said.open else [PROVED, with_all]
-        for layer in LAYERS
-    }
+    on = {layer: [PROVED, with_all] for layer in LAYERS}
+    if alone:
+        on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
+        on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
     return {
         "item": number.item.name,
         "labels": number.known,
@@ -476,9 +488,9 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
         **ends,
         "how": said.how,
         "layers": on,
-        "kind": kind_of(
-            {"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on
-        ),
+        "kind": ABOUT_CODE
+        if alone
+        else kind_of({"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on),
     }
 
 
@@ -723,9 +735,9 @@ def beyond(number: Number, shot: dict[Sign, Fraction]) -> float:
     return 0.0 if found is None else max(0.0, float(stats.norm.isf(found)))
 
 
-def itself(shot: dict[Sign, Fraction]) -> float | None:
-    """The logical error rate of a shot itself, if both ends agree in six digits."""
-    if len(shot) == 2 and shot["≤"] - shot["≥"] <= shot["≥"] / 10**6:
+def itself(shot: dict[Sign, Fraction], digits: int = 6) -> float | None:
+    """The logical error rate of a shot itself, if both ends agree in so many digits. For a sample of the paper, 3 are enough."""
+    if len(shot) == 2 and shot["≤"] - shot["≥"] <= shot["≥"] / 10**digits:
         return float(shot["≤"] + shot["≥"]) / 2
     return None
 
@@ -737,7 +749,7 @@ def where(number: Number, shot: dict[Sign, Fraction]) -> str:
         if abs(value - p) <= number.point.get("reading", 0) * value:
             return "the proved value" if value == p else "the proved value, rounded"
     far = NEAR[min(math.ceil(beyond(number, shot)), RARE + 1)]
-    if itself(shot) and number.point.get("shots"):
+    if itself(shot, 3) and number.point.get("shots"):
         return f"a sample of the proved rate, {far}"
     if chance(number, shot) is None:
         return "between the ends" if len(shot) == 2 else "on the right side of the end"
@@ -761,15 +773,20 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
 
     if where(number, shot).startswith("the proved value"):
         return ""
-    if (p := itself(shot)) and (sample := counted(number)):
+    if (p := itself(shot, 3)) and (sample := counted(number)):
         failures, tries = sample
         more = failures > p * tries
         found = (
             stats.binom.sf(failures - 1, tries, p) if more else stats.binom.cdf(failures, tries, p)
         )
         assumed = "" if number.said else ", a number of shots that we assume"
+        rate = (
+            f"exact: {p:.5e}"
+            if itself(shot)
+            else f"{float(shot['≥']):.5e} to {float(shot['≤']):.5e}"
+        )
         return (
-            f"exact: {p:.5e} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
+            f"{rate} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
             f"probability of so {'many or more' if more else 'few or fewer'} {found:.2g}"
         )
     if (found := chance(number, shot)) is None:
@@ -800,7 +817,7 @@ def together(samples: Sequence[tuple[Number, dict[Sign, Fraction]]]) -> str:
     """For all samples of one item whose rates are known: chi², and how likely one so large is."""
     parts = []
     for number, shot in samples:
-        if (p := itself(shot)) and (sample := counted(number)):
+        if (p := itself(shot, 3)) and (sample := counted(number)):
             failures, tries = sample
             parts.append((failures - p * tries) ** 2 / (p * (1 - p) * tries))
     if len(parts) < 2:
@@ -842,9 +859,11 @@ def scoreboard(paper: str, study: Study | None = None) -> tuple[Counter[str], in
 
 def bare(study: Study) -> int:
     """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit."""
-    published = study.published() if study.items else {}
+    published, codes = study.published() if study.items else {}, theorems.CODES.get(study.paper, {})
     return sum(
-        len(published[x.name]["points"]) for x in study.items if written(study, x) != "program"
+        len(published[x.name]["points"])
+        for x in study.items
+        if written(study, x) != "program" and x.name not in codes
     )
 
 
@@ -883,6 +902,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
             "reproduced": 0,
             "what": "",
             "says": "",
+            "codes": 0,
             "both": 0,
             "one": 0,
             "waits": "nobody has looked for a proof yet",
@@ -921,8 +941,9 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
         "bare": count,
         "closed": never,
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
+        "codes": (codes := kinds[ABOUT_CODE]),
         "what": theorems.names(paper).format(n=done),
-        "says": theorems.SAYS.get(paper, "") if done else "",
+        "says": theorems.SAYS.get(paper, "") if done or codes else "",
         "both": kinds[KINDS[3]],
         "one": kinds[KINDS[2]] + kinds[KINDS[4]],
         "waits": waits([paper]),
@@ -935,12 +956,15 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
 def told(found: dict[str, Any], count: int) -> str:
     """A `summary` as a sentence or two."""
     text = f"Reproduced by a proof: {found['reproduced']} of {count:,} number{'s' * (count > 1)}"
-    text += f": {found['what']}. {found['says']}".rstrip() if found["reproduced"] else "."
+    if found["codes"]:
+        text += f", and {found['codes']} statement{'s' * (found['codes'] > 1)} about codes"
+    done = found["reproduced"] or found["codes"]
+    text += f": {found['what']}. {found['says']}".rstrip() if done else "."
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:
-        text += f" For the circuit, {listed(ends)} {'is' if found['both'] + found['one'] == 1 else 'are'} proved."
-    if not found["reproduced"]:
+        text += f" For the circuit, {listed(ends)} {'is' if not found['both'] and found['one'] == 1 else 'are'} proved."
+    if not done:
         text += f" {found['waits'][0].upper()}{found['waits'][1:]}."
     more = [programless(found["bare"], count)] * (found["bare"] > 0) + shut(found["closed"], count)
     return " ".join([text, *more])
@@ -1039,6 +1063,7 @@ def main() -> None:
             lean.say(f"{paper:17} {count:4} numbers: {said or 'not looked at'}")
         lean.say(f"{'all':17} {total:4} numbers: " + ", ".join(f"{every[k]} {k}" for k in KINDS))
         lean.say(f"{'reproduced':17} {sum(every[k] for k in REPRODUCED):4}")
+        lean.say(f"{'about codes':17} {every[ABOUT_CODE]:4}")
         for place, count in everywhere.most_common():
             lean.say(f"{'':17} {count:4} {place}")
 

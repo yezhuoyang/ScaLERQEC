@@ -297,17 +297,28 @@ def test_a_record_for_other_rules_does_not_count(monkeypatch):
     assert after["program"][0] == bounds.MISSING
 
 
-def test_the_summary_for_the_page():
+def test_the_summary_for_the_page(monkeypatch):
     found = bounds.summary("2307.10147")
-    assert found["reproduced"] == 0 and len(found["rows"]) == found["both"] + found["one"]
-    assert found["waits"].startswith("each number with both ends waits for a proof ")
-    assert set(found["layers"]) == set(bounds.LAYERS) and found["layers"]["link"] == 0
-    assert "that both ends are about one event" in found["waits"]
-    one = next(x for x in found["rows"] if None not in x["ends"])
-    assert float(one["ends"][0]) <= float(one["ends"][1])
-    assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
+    assert len(found["rows"]) == found["reproduced"] == 2
+    assert found["layers"] == dict.fromkeys(bounds.LAYERS, 2)
+    for one in found["rows"]:
+        assert float(one["ends"][0]) <= float(one["ends"][1])
+        assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
     text = bounds.told(found, 14)
-    assert text.startswith("Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of ")
+    assert text.startswith(
+        "Reproduced by a proof: 2 of 14 numbers: the 3 × 3 patch at p = 0.001 in both bases. "
+    )
+    # both ends, and no proof yet that the circuit is that of the program
+    layers = {k: ["missing" if k == "link" else "proved", ""] for k in bounds.LAYERS}
+    points = [{"kind": bounds.KINDS[3], "layers": layers}]
+    monkeypatch.setattr(bounds, "read", lambda paper: {"points": points})
+    waits = bounds.waits(["2307.10147"])
+    assert waits == f"each number with both ends waits for a proof {bounds.OPEN['link']}"
+    text = bounds.told({**found, "reproduced": 0, "both": 1, "waits": waits}, 14)
+    assert text.startswith(
+        "Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of 1 are proved. Each number "
+    )
+    monkeypatch.undo()
     nothing = bounds.summary("1905.06903")
     assert nothing["rows"] == [] and nothing["waits"] == "nobody has looked for a proof yet"
     assert bounds.told(nothing, 1).startswith(

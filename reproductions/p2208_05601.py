@@ -124,6 +124,21 @@ def ShorRound(q: Color(3)):
 
 
 @program
+def Rounds(n: ℕ, q: Color(3)):
+    # What a rule has done after n rounds, whatever it decides then.
+    s = bits(n, 6)
+    for r in range(n):
+        q, s[r] = ShorRound(q)
+    ensures(
+        q in Color(3),
+        X̄(q) >> X̄(q),
+        Z̄(q) >> Z̄(q),
+        all(S[i](q) >> (-1) ** s[r, i] for r in range(n) for i in range(6)),
+    )
+    return q, s
+
+
+@program
 def Shor(q: Color(3)):
     # Until two syndromes in a row are equal, or four rounds are over. The last one counts.
     u = bits(6)

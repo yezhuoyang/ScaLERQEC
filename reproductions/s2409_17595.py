@@ -194,5 +194,9 @@ study = Study(
         Item("Idling surface code", build=idling, noise=strength, decoder="pymatching"),
     ],
     differs="At distance 5 the paper counts 0, 50 and 263 failures. ScaLERQEC adds up all faults and expects 3.6, 44.3 and 220.5. "
-    "Chance makes a difference as large in 0.4 % of all cases. The reason is not known.\n",
+    "Chance makes a difference as large in 0.4 % of all cases. The reason is not known.\n"
+    "All papers together have about 200 such comparisons, and among so many chance alone gives about one like this. The share of shots without an "
+    "alarm is the same as ours in six digits.\n",
+    notes="The authors have two programs that take shots of the states S and Z, perfectionist and twirl_intercept. Both keep a shot if no "
+    "detector fires, and nothing is corrected.",
 )

@@ -4,7 +4,7 @@
     python reproductions/theorems.py --check    # Lean checks those without such a record
     python reproductions/theorems.py --check "d = 3"    # only those whose name has this in it
 
-They are in p<paper>.py, as Python functions with @theorem. `whole.py` writes the file: the code with its specification, the program
+They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
 records are in theorems.json.
 """
@@ -15,7 +15,7 @@ import argparse
 import json
 import sys
 from collections.abc import Hashable, Iterator, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
 from functools import cache
@@ -26,6 +26,7 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+from near import Near  # noqa: E402
 from whole import whole  # noqa: E402
 
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
@@ -36,28 +37,35 @@ from scalerqec.logicalq._lean import RULES  # noqa: E402
 
 RECORDS = HERE / "theorems.json"
 LARGE = replace(RULES, memory=8000)
-"""One file has all layers, and for d = 7 the kernel adds up 2³¹ sets of flips in it. The usual limit of 3500 MB ends this run. This is only a limit:
-the process had at most 2.7 GB in use."""
-PAPERS = {"1108.5738": ("p1108_5738", "SquareOctagon"), "2511.15177": ("p2511_15177", "Toric")}
+"""One file has all layers. For d = 7 of 1108.5738 the kernel adds up 2³¹ sets of flips in it, and for 2307.10147 all 2¹⁶ patterns of detectors. The
+usual limit of 3500 MB ends these runs. This is only a limit: the process had at most 2.7 GB and 4.4 GB in use."""
+PAPERS = {
+    "1108.5738": ("p1108_5738", "SquareOctagon"),
+    "2307.10147": ("p2307_10147", "code"),
+    "2407.18490": ("p2407_18490", "Product"),
+    "2511.15177": ("p2511_15177", "Toric"),
+}
 """The file with the theorems of a paper, and their code."""
 WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
+    "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2407.18490": "k and the distance of the four codes",
     "2511.15177": "the counts 24 and 120",
 }
 """How a page says what is reproduced."""
 SAYS = {
     "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
+    "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
+    "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
+    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and "
+    "its basis Z the memory of X̄.",
     "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`.",
 }
 """What the theorems say about these numbers."""
-KEYS = {"2307.10147": ("basis", "h", "w")}
+CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
+"""Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
+KEYS = {"2307.10147": ("basis", "h", "w"), "2407.18490": ("code",)}
 """The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
-ROUNDING = (
-    "the theorem is about blossom() with weights that are whole numbers. PyMatching, the decoder of the paper, rounds the weights in "
-    "another way, and the theorem for every matching decoder within the rounding is not there yet"
-)
-OPEN: dict[str, dict[str, str]] = {"2307.10147": {"decoder": ROUNDING}}
-"""Layers that the theorems about a paper do not have yet, and why. As long as one is open, no number counts as reproduced."""
 POLYNOMIALS = "Perfect syndromes, exact polynomials"
 COUNTS = "Sets of d/2 faults that cannot be corrected"
 
@@ -67,10 +75,13 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem
+    of: Theorem | Near | Code
     code: Code
-    at: Fraction | None = None
-    """The only p that it is about, or None if it is about a range."""
+
+    @property
+    def says(self) -> str:
+        """What Lean is asked, as people read it."""
+        return str(self.of).partition(" ≔")[0] if isinstance(self.of, Code) else str(self.of.spec)
 
     @property
     def name(self) -> str:
@@ -84,6 +95,10 @@ class Whole:
     @property
     def ends(self) -> tuple[Polynomial, Polynomial]:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
+        if isinstance(self.of, Near):
+            low, high = self.of.printed
+            return [low], [high]
+        assert not isinstance(self.of, Code)
         tree = self.of.tree
         low, high = (tree.value or x for x in (tree.low, tree.high))
         assert low is not None and high is not None
@@ -101,13 +116,14 @@ def theorems(paper: str) -> Mapping[Hashable, Whole]:
 
 @dataclass(frozen=True)
 class Said:
-    """What a theorem says about a published number: both ends of it, in words how they follow, and which layers it does not have yet."""
+    """What a theorem says about a published number: both ends of it, and in words how they follow."""
 
     by: Whole
     low: Fraction
     high: Fraction
     how: str
-    open: Mapping[str, str] = field(default_factory=dict)
+    shot: tuple[Fraction, Fraction] | None = None
+    """Both ends for a shot, if the paper has another unit."""
 
 
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
@@ -116,11 +132,15 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
     if of is None:
         return None
+    if isinstance(of.of, Code):
+        what = CODES[paper].get(item)
+        value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
+        return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
     low, high = of.ends
-    if of.at is not None:
-        if Fraction(str(known["p"])) != of.at:
-            return None
-        return Said(of, at(low, of.at), at(high, of.at), f"at p = {of.at}", OPEN.get(paper, {}))
+    if isinstance(of.of, Near):
+        same = Fraction(str(known["p"])) == of.of.p
+        shot = (of.of.low, of.of.high)
+        return Said(of, *of.of.printed, f"at p = {of.of.p}", shot) if same else None
     if (paper, item) == ("1108.5738", POLYNOMIALS):
         p = Fraction(str(known["p"]))
         return Said(of, at(low, p), at(high, p), f"the polynomial for d = {known['d']} at p = {p}")
@@ -131,6 +151,13 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
                 of, first[0][1], first[1][1], f"the first term of both ends, · p^{first[0][0]}"
             )
     return None
+
+
+def _distance(code: Code) -> int:
+    """The distance, if the code promises that it is at least and at most this."""
+    ends = {x.sign: x.value for x in code.claims if x.what == "distance"}
+    exact = ends.get("=") or (ends.get("≥") if ends.get("≥") == ends.get("≤") else 0)
+    return exact or 0
 
 
 def read() -> dict[str, dict[str, Any]]:
@@ -166,7 +193,7 @@ def check(of: Whole) -> str:
         return answer.text if answer else "there is no Lean here"
     imports = [x.split()[1] for x in text.splitlines() if x.startswith("import ")]
     found = {
-        "says": str(of.of.spec),
+        "says": of.says,
         "text": fingerprint(text),
         "imports": imports,
         "rules": answer.rules,
@@ -188,13 +215,23 @@ def names(paper: str) -> str:
 
 def shown(paper: str) -> str:
     """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
-    some = [x for x in theorems(paper).values() if record(x)]
+    some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
     some = some[:1] if paper == "1108.5738" else some
-    return ", ".join(f"`{_formula(x.of)}`" for x in some)
+    return ", ".join(
+        f"basis {labels[0]}: `{_formula(x.of)}`"
+        if isinstance(labels, tuple)
+        else f"`{_formula(x.of)}`"
+        for labels, x in some
+    )
 
 
-def _formula(of: Theorem) -> str:
+def _formula(of: Theorem | Near | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
+    if isinstance(of, Code):
+        return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
+    if isinstance(of, Near):
+        low, high = map(float, of.printed)
+        return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")
     return f"{before}ℙ[E]{rest[rest.rindex(' ]') + 2 :]}"

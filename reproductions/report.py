@@ -61,11 +61,12 @@ published numbers, the note about the paper below the table says so, and what th
 there is a reasonable reading of the paper that leads to its numbers. It is no independent test of this reading.
 
 """
-PROOFS = """## Reproduced by a proof: {reproduced} of {every:,}
+PROOFS = """## Reproduced by a proof: {reproduced} of {every:,}{codes}
 
 A number is **reproduced** if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and also
 everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
-theorem is this program with this noise. Samples do not count.{why}
+theorem is this program with this noise. Samples do not count. A number that is only about a code, such as its distance, is no
+error rate, and is counted apart.{why}
 
 {bare}
 
@@ -79,7 +80,17 @@ theorem is this program with this noise. Samples do not count.{why}
 
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
-    from bounds import KINDS, REPRODUCED, all_closed, bare, programless, scoreboard, shut, waits
+    from bounds import (
+        ABOUT_CODE,
+        KINDS,
+        REPRODUCED,
+        all_closed,
+        bare,
+        programless,
+        scoreboard,
+        shut,
+        waits,
+    )
     from theorems import SAYS, names, shown
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
@@ -88,18 +99,26 @@ def proofs(studies: dict[str, Study]) -> str:
         f"| [{paper}](../reproductions/{script_of(paper).name}) | {count} | "
         f"{sum(kinds[k] for k in REPRODUCED) or ''} | {kinds[KINDS[3]] or ''} | {kinds[KINDS[2]] + kinds[KINDS[4]] or ''} |"
         for paper, (kinds, count, _) in found.items()
-        if any(kinds[k] for k in KINDS[:-1])
+        if any(kinds[k] for k in KINDS[:5])
     ]
     why = "" if done else f" So far there is none: {waits([*studies])}."
     for paper, (kinds, _, _) in found.items():
-        if n := sum(kinds[k] for k in REPRODUCED):
+        if n := sum(kinds[k] for k in (*REPRODUCED, ABOUT_CODE)):
             what = names(paper).format(n=n)
             about = " ".join(filter(None, [f"{what}.", SAYS.get(paper), shown(paper)]))
             why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {about}"
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
     less = " ".join([less, *shut(all_closed(studies.values()), every)])
-    return PROOFS.format(reproduced=done, every=every, why=why, bare=less, rows="\n".join(rows))
+    codes = sum(kinds[ABOUT_CODE] for kinds, _, _ in found.values())
+    return PROOFS.format(
+        reproduced=done,
+        codes=f", and {codes} statements about codes" if codes else "",
+        every=every,
+        why=why,
+        bare=less,
+        rows="\n".join(rows),
+    )
 
 
 def counts(refuted: Sequence[tuple[Study, Sequence[float]]]) -> dict[str, int]:
