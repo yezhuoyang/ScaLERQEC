@@ -22,7 +22,7 @@ const ratesOf = (DATA) => {
       const X = (x) => L + (Math.log(x / xa) / Math.log(xb / xa)) * (R - L), Y = (y) => B - (Math.log(y / ya) / Math.log(yb / ya)) * (B - T), svg = s("svg", { viewBox: `0 0 ${width} ${tall}`, role: "img", "aria-label": `${DATA.title}: ${DATA.rate}` });
       svg.append(s("text", { x: 0, y: 11, text: DATA.rate }), s("text", { x: (L + R) / 2, y: tall - 3, "text-anchor": "middle", text: DATA.x }));
       for (const [y, text] of up) svg.append(s("line", { x1: L, x2: R, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text }));
-      for (const x of ticks(xa, xb, true, Math.floor((R - L) / 62))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: power(exactly(x)) }));
+      for (const x of places(xs, X, ticks(xa, xb, true, Math.floor((R - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: power(exactly(x)) }));
       const over = [], tails = [];
       for (const name of names) {
         const mine = DATA.ends.filter((e) => e.name === name), band = mine.filter((e) => e.every && e.low > 0 && e.high > 0).sort((a, b) => a.x - b.x), c = colour(name);

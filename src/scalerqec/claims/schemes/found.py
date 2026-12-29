@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
+from pathlib import Path
 from typing import Generic, TypeVar
 
 from ...language.checked import Checked
@@ -17,7 +18,9 @@ from .form import EveryP, Form
 from .parts import ask
 from .whole import whole
 
-LARGE = replace(RULES, memory=8000)
+RECORDS = Path(__file__).with_name("proofs.json")
+"""The theorems of this folder that Lean has checked, for people without Lean. ``verified/prob/large_records.py`` writes this file."""
+LARGE = replace(RULES, memory=8000, more=(RECORDS,))
 """A file with all layers needs up to 5 GB. This is only a limit."""
 
 Of = TypeVar("Of", bound=Form)

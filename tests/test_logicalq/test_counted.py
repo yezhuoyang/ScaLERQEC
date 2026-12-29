@@ -36,6 +36,7 @@ def test_a_loop_and_its_counter_have_a_proof():
     assert "1 ≤ rounds ≤ 3\n  …\n  rounds ← rounds + 1\n  if … {" in made.proof.text
     lean = str(made.proof.lean)
     assert "theorem bound1 : counted.Between 1 3" in lean and "#print axioms bound1" in lean
+    assert agree().proof.theorems == lean.count("#print axioms ") == 2
     assert "theorem counted_right : counted.plain = circuit" in lean
     # the circuit has no counter: two rounds of ZZ in each of three turns
     assert (
