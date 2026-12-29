@@ -2,81 +2,107 @@
 
 import json
 import math
+import re
 import sys
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import replace
 from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
 import pytest
+import stim
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "reproductions"))
 
+import p2302_12292 as hooked  # noqa: E402
 import p2604_21472 as injected  # noqa: E402
 
-THEOREMS = [*injected.SHARES.items()]
-IDS = [of.name for _, of in THEOREMS]
-SMALL = [(k, of) for k, of in THEOREMS if k[2] == 5]
+PAPERS = {"2302.12292": hooked, "2604.21472": injected}
+THEOREMS = [(paper, k, of) for paper, module in PAPERS.items() for k, of in module.SHARES.items()]
+FAST = [
+    (paper, k, of) for paper, k, of in THEOREMS if len(of.detectors) < (40 if k[-1] is True else 60)
+]
+"""Those for which the sum is found in a few seconds."""
+
+
+def named(some):
+    return pytest.mark.parametrize("paper, labels, of", some, ids=[of.name for *_, of in some])
 
 
 @cache
-def published():
-    """The numbers of 2604.21472: each is a share of so many shots."""
-    path = ROOT / "reproductions/published/2604.21472.json"
+def published(paper):
+    """The published numbers by their labels: each is a share of so many shots."""
+    path = ROOT / f"reproductions/published/{paper}.json"
     items = json.loads(path.read_text(encoding="utf-8"))["items"]
-    (points,) = (x["points"] for x in items if x["name"].endswith("shots that are kept"))
-    return {(x["place"], x["state"], x["d"], x["p"]): x for x in points}
+    (points,) = (
+        x["points"] for x in items if x["name"].lower().endswith("share of the shots that are kept")
+    )
+    keys = {
+        "2302.12292": ("state", "small", "checked", "p", "grown"),
+        "2604.21472": ("place", "state", "d", "p"),
+    }[paper]
+    return {tuple(x[k] for k in keys): x for x in points}
 
 
 def test_every_published_share_has_a_theorem():
-    assert {*published()} == {*injected.THEOREMS, *injected.SHARES}
+    assert {*published("2604.21472")} == {*injected.THEOREMS, *injected.SHARES}
+    assert {*published("2302.12292")} == {*hooked.SHARES}
 
 
-@pytest.mark.parametrize("labels, of", SMALL, ids=[of.name for _, of in SMALL])
-def test_the_ends_and_the_published_number(labels, of):
-    point = published()[labels]
+@named(FAST)
+def test_the_ends_and_the_published_number(paper, labels, of):
+    point = published(paper)[labels]
     assert 0 < of.low < of.high <= of.low + Fraction(3, 10**10)
     sigma = math.sqrt(of.low * (1 - of.low) / point["shots"])
     assert abs(point["value"] - of.low) < 4 * sigma
 
 
-@pytest.mark.parametrize("labels, of", THEOREMS, ids=IDS)
-def test_the_errors_are_those_of_the_script(labels, of):
-    """The script has the whole circuit. Its first detectors are those that discard a shot."""
-    import s2604_21472 as script
+@cache
+def of_script(paper, labels):
+    """The whole noisy circuit of the script, and the detectors that discard a shot."""
+    if paper == "2604.21472":
+        import s2604_21472
 
-    place, state, d, p = labels
-    circuit, discard = script.noisy_injection(place, state, d, p)
-    model = circuit.detector_error_model(flatten_loops=True)
-    count = len(of.detectors)
-    assert [*discard] == [*range(count)]
+        return s2604_21472.noisy_injection(*labels)
+    from s2302_12292 import hook
+
+    state, small, rounds, p, grown = labels
+    return hook(state, published(paper)[labels]["end"], small, rounds, 15, p, grown)
+
+
+def both(x: float, y: float) -> float:
+    """That one of two independent errors happens, and not the other one."""
+    return x * (1 - y) + y * (1 - x)
+
+
+@named(THEOREMS)
+def test_the_errors_are_those_of_the_script(paper, labels, of):
+    """The script has the whole experiment, and stim says what its errors flip. In both, the detectors of the first rounds have the same order."""
+    circuit, discard = of_script(paper, labels)
+    number = {k: 1 << i for i, k in enumerate(discard)}
+    assert len(number) == len(of.detectors)
     theirs: dict[int, float] = {}
-    for error in model:
+    for error in circuit.detector_error_model(flatten_loops=True):
         if error.type == "error":
             v = sum(
-                1 << x.val
-                for x in error.targets_copy()
-                if x.is_relative_detector_id() and x.val < count
+                number.get(x.val, 0) for x in error.targets_copy() if x.is_relative_detector_id()
             )
             if v:
-                x, y = theirs.get(v, 0), error.args_copy()[0]
-                theirs[v] = x * (1 - y) + y * (1 - x)
+                theirs[v] = both(theirs.get(v, 0), error.args_copy()[0])
     ours: dict[int, float] = {}
-    for row in of.shares:
-        # the products of the errors at a place are equally likely: so each of them happens or not, independently of the others
-        flips = [(v, k) for v, k in row if v]
-        if not flips:
-            continue
-        for v, x in independent(flips, of.unit).items():
-            y = ours.get(v, 0)
-            ours[v] = x * (1 - y) + y * (1 - x)
+    for row, times in Counter(map(tuple, of.shares)).items():
+        for v, x in independent(row, of.unit).items():
+            # an odd number of these places have this error
+            ours[v] = both(ours.get(v, 0), (1 - (1 - 2 * x) ** times) / 2)
     assert ours == pytest.approx(theirs, rel=1e-9)
 
 
-def independent(row, unit):
+def independent(row: Sequence[tuple[int, int]], unit: int) -> dict[int, float]:
     """Independent errors with the same law as one error of this row, by the characters."""
-    basis = []
+    basis: list[int] = []
     for v, _ in row:
         for b in basis:
             v = min(v, v ^ b)
@@ -85,36 +111,104 @@ def independent(row, unit):
     products = [0]
     for b in basis:
         products += [x ^ b for x in products]
-    chance = dict.fromkeys(products, 0.0)
+    law = dict.fromkeys(products, 0.0)
     for v, k in row:
-        chance[v] += k / unit
-    chance[0] += 1 - sum(k for _, k in row) / unit
-    # which generators are in each product
-    index = {v: i for i, v in enumerate(products)}
-    law = [0.0] * len(products)
-    for v, x in chance.items():
-        law[index[v]] = x
-    sign = [[1 - 2 * ((i & j).bit_count() % 2) for j in range(len(law))] for i in range(len(law))]
-    logs = [math.log(sum(s * x for s, x in zip(line, law, strict=True))) for line in sign]
-    out = {}
-    for i in range(1, len(law)):
-        total = sum(s * x for s, x in zip(sign[i], logs, strict=True))
-        out[products[i]] = (1 - math.exp(-2 * total / len(law))) / 2
-    return out
+        law[v] += k / unit
+    law[0] += 1 - sum(k for _, k in row) / unit
+    size = range(len(products))
+    sign = [[1 - 2 * ((i & j).bit_count() % 2) for j in size] for i in size]
+    logs = [math.log(sum(s * law[v] for s, v in zip(line, products, strict=True))) for line in sign]
+    return {
+        products[i]: (
+            1 - math.exp(-2 * sum(map(float.__mul__, map(float, sign[i]), logs)) / len(law))
+        )
+        / 2
+        for i in size[1:]
+    }
 
 
-def test_the_assertion_as_people_read_it():
-    assert SMALL[0][1].spec.splitlines()[:5] == [
-        "theorem CornerZ5_0_001 (p : ℝ)",
+def layers(circuit: stim.Circuit, places: Sequence, count: int) -> list[set]:
+    """The gates of the first time steps, with the places of their qubits. Qubits without a place are left out."""
+    steps = [set()]
+    for op in circuit.flattened():
+        if op.name == "TICK":
+            steps.append(set())
+            if len(steps) > count:
+                return steps[:count]
+        elif op.name in ("H", "S", "SQRT_X", "CZ", "R", "M"):
+            for group in (
+                op.target_groups() if op.name == "CZ" else [[x] for x in op.targets_copy()]
+            ):
+                on = frozenset(places[x.value] for x in group if x.value < len(places))
+                if len(on) == len(group):
+                    steps[-1].add((op.name, on))
+    raise AssertionError("the circuit is shorter")
+
+
+@pytest.mark.parametrize(
+    "labels", [k for k in hooked.SHARES if k[3] == 0.001], ids=lambda k: hooked.SHARES[k].name
+)
+def test_the_program_is_the_first_rounds_of_the_script(labels):
+    """The same gates in the same time steps on the same qubits."""
+    import s2302_12292 as script
+
+    state, small, rounds, _, grown = labels
+    d = 15 if grown else small
+    checks, inside = script.patch(d), script.data(d)
+    # the script numbers the qubits in the order of their first use
+    theirs = [q for q in checks if checks[q] == "X"] + [
+        q for q in inside if script.start(*q) == "X"
+    ]
+    theirs += [q for q in checks if checks[q] == "Z"] + [
+        q for q in inside if script.start(*q) == "Z"
+    ]
+    program = hooked.SHARES[labels].program
+    ours = []
+    for name in program.cases[0].qubits:
+        letter, *at = re.fullmatch(r"(?:\w+\.)*([qxz])\[(\d+)(?:, (\d+))?\]", name).groups()
+        i, j = divmod(int(at[0]), d) if letter == "q" else map(int, at)
+        ours.append((2 * i, 2 * j) if letter == "q" else (2 * i - 1, 2 * j - 1))
+    plain = hooked.SHARES[labels].plain
+    count = plain.num_ticks
+    assert count == 10 * rounds + (state == "i")
+    circuit = of_script("2302.12292", labels)[0].without_noise()
+    assert layers(plain, ours, count) == layers(circuit, theirs, count)
+
+
+def test_the_assertions_as_people_read_them():
+    assert (
+        injected.SHARES["corner", "Z", 5, 0.001].spec.splitlines()
+        == [
+            "theorem CornerZ5_0_001 (p : ℝ)",
+            "p = 1/1000",
+            "{ any state }",
+            "{ 0.7222009453 ≤ ℙ[ d = 0 ] ≤ 0.7222009454 }",
+            "L, s, e ← InjectZ(5, 2)(0)",
+        ]
+        + injected.SHARES["corner", "Z", 5, 0.001].spec.splitlines()[5:]
+    )
+    assert hooked.SHARES["i", 3, 2, 0.001, False].spec.splitlines() == [
+        "theorem HookY3_2_0_001 (p : ℝ)",
         "p = 1/1000",
         "{ any state }",
-        "{ 0.7222009453 ≤ ℙ[ d = 0 ] ≤ 0.7222009454 }",
-        "L, s, e ← InjectZ(5, 2)(0)",
+        "{ 0.8039122663 ≤ ℙ[ d = 0 ] ≤ 0.8039122664 }",
+        "q, s ← Hook(3, 2, 1)()",
+        "  q : Surface(3), one logical qubit",
+        "SI1000M(p)",
+        "d ≔ s[0, i] | i ∈ {0..1}, s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}",
+        "no decoder",
     ]
-    assert SMALL[0][1].spec.endswith("no decoder")
 
 
 def test_more_noise_gives_another_number():
-    of = SMALL[0][1]
-    more = replace(of, p=2 * of.p, noise=injected.noise(5, 2 * of.p))
+    of = injected.SHARES["corner", "Z", 5, 0.001]
+    assert replace(of, p=2 * of.p, noise=injected.noise(5, 2 * of.p)).high < of.low
+    of = hooked.SHARES["i", 3, 2, 0.001, False]
+    more = replace(of, p=2 * of.p, noise=hooked.noise_of(hooked.PAPER)(p=2 * of.p))
     assert more.high < of.low
+
+
+def test_only_the_checks_in_the_corner_count():
+    all_, some = hooked.SHARES["i", 3, 2, 0.001, False], hooked.SHARES["i", 3, 2, 0.001, True]
+    assert (len(all_.detectors), len(some.detectors)) == (12, 16)
+    assert all(b <= 2 * 224 for bits in some.detectors for b in bits)
