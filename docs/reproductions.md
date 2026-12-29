@@ -14,7 +14,7 @@ Samples do not count.
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
-| [2208.05601](../reproductions/s2208_05601.py) | 71 of 221; 3 proved; the published value is outside the proved ends | 71 averages of rounds at distances 3 and 5, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
+| [2208.05601](../reproductions/s2208_05601.py) | 71 of 221; 4 proved; the published value is outside the proved ends | 71 averages of rounds at distances 3 and 5, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
 | [2307.10147](../reproductions/s2307_10147.py) | 2 of 14 | 2 rates of the patches from 3 × 3 to 7 × 3 at p = 0.001 | less than 1.0001 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
@@ -23,7 +23,7 @@ Samples do not count.
 | [2511.15177](../reproductions/s2511_15177.py) | 17 of 93 | the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail | 5.67 | every one with a set of the fewest flips; that the paper's is one is not proved |
 | [2604.21472](../reproductions/s2604_21472.py) | 20 of 60 | 20 numbers of injected states and of a memory, all at distance 3 | 7.52 | every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none |
 
-<details><summary>The 171 numbers, each with its ends</summary>
+<details><summary>The 172 numbers, each with its ends</summary>
 
 | paper | number | published | proved | the published value is |
 |---|---|---|---|---|
@@ -79,6 +79,7 @@ Samples do not count.
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 1.0 | 9 | 8.9999000e+00 to 9 | between the ends |
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.0001 | 3.07 | 3.0680000e+00 to 3.0736000e+00 | between the ends |
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.001 | 3.64 | 3.6197000e+00 to 3.6750000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.01 | 4.96 | 4.9656000e+00 to 4.9802000e+00 | below the end, and no error is given |
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.1 | 5 | 4.9999000e+00 to 5 | between the ends |
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 1.0 | 5 | 4.9999000e+00 to 5 | between the ends |
 | [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 0.0001 | 2.05 | 2.0489000e+00 to 2.0516000e+00 | between the ends |
@@ -289,7 +290,7 @@ where
 
 <details><summary>2208.05601: what the theorems say and a derivation</summary>
 
-Proved; the published value is outside the proved ends: d = 3, Shor, p = 0.01: published 3.24, proved 3.2168; d = 3, Shor, p = 1.0: published 3.96, proved 3.9534; d = 3, adaptive weak, p = 1.0: published 1.99, proved 1.9844. The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to p = 0.01 at least this. A search has found the two. For the averages at distance 5 to 9 the mean has two proved ends, for every p up to 0.01 at distance 5 and for large p at each distance. `L(p) ≤ ℙ[E] ≤ L(p) + 1.00·10¹⁷·p⁹ for all p ≤ 0.01, where L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + …`, `2.017702367 ≤ 𝔼[ rounds ] ≤ 2.017702369 at p = 0.0001`, `8.9732 ≤ 𝔼[ rounds ] ≤ 8.9814 at p = 1/100, and for every p ≤ 1/100 by a formula`, `8.9999 ≤ 𝔼[ rounds ] ≤ 9 for 1/10 ≤ p ≤ 1`
+Proved; the published value is outside the proved ends: d = 3, Shor, p = 0.01: published 3.24, proved 3.2168; d = 3, Shor, p = 1.0: published 3.96, proved 3.9534; d = 3, adaptive weak, p = 1.0: published 1.99, proved 1.9844; d = 5, adaptive strong, p = 0.01: published 4.96, proved 4.9656 to 4.9802. The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to p = 0.01 at least this. A search has found the two. For the averages at distance 5 to 9 the mean has two proved ends, for every p up to 0.01 at distance 5 and for large p at each distance. `L(p) ≤ ℙ[E] ≤ L(p) + 1.00·10¹⁷·p⁹ for all p ≤ 0.01, where L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + …`, `2.017702367 ≤ 𝔼[ rounds ] ≤ 2.017702369 at p = 0.0001`, `8.9732 ≤ 𝔼[ rounds ] ≤ 8.9814 at p = 1/100, and for every p ≤ 1/100 by a formula`, `8.9999 ≤ 𝔼[ rounds ] ≤ 9 for 1/10 ≤ p ≤ 1`
 
 The derivation of ShorRate, line by line:
 
@@ -675,7 +676,7 @@ We keep the statement and its derivation, line by line, and not the long proof b
 |---|---|---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  | 15 |  |  |
 | [1905.06903](../reproductions/s1905_06903.py) | 23 | 3 |  | 20 |  |  |
-| [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 3 | 147 |  |  |
+| [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 4 | 146 |  |  |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 |  | 12 |  |  |
 | [2404.07482](../reproductions/s2404_07482.py) | 46 | 3 |  | 43 |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |

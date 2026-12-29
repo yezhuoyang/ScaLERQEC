@@ -128,7 +128,14 @@ def test_the_small_circuits_are_those_of_today(paper):
                     assert said == found[word]["theorem"]
 
 
-OUTSIDE = {"2208.05601": {("Shor", 0.01, 3.24), ("Shor", 1.0, 3.96), ("adaptive weak", 1.0, 1.99)}}
+OUTSIDE = {
+    "2208.05601": {
+        ("Shor", 0.01, 3.24),
+        ("Shor", 1.0, 3.96),
+        ("adaptive weak", 1.0, 1.99),
+        ("adaptive strong", 0.01, 4.96),  # for d = 5, and the others for d = 3
+    }
+}
 """Averages of rounds that were looked at. The paper gives no error for them, and its page says that they are outside."""
 
 
