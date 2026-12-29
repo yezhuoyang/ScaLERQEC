@@ -932,9 +932,9 @@ def _each(first: str, second: str) -> str:
 def _limits(shares: Shares, unit: int, p: Fraction) -> str:
     """For `Found.shared`, where p is a·t with t = 1/b: how many of the shares are t, how many the errors of one place have together at most, and t."""
     one = unit // p.denominator
-    most = one * p.numerator
-    if any(sum(k for _, k in row) > most for row in shares):
-        raise ValueError(f"the errors of one place have more than the probability {p} together")
+    most = max(one * p.numerator, *(sum(k for _, k in row) for row in shares))
+    if most > unit:
+        raise ValueError("the errors of one place have more than the probability 1 together")
     return f"{one} {most} 1 {p.denominator}"
 
 
