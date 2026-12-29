@@ -86,7 +86,6 @@ def promiseOf (C S spec : Expr) : MetaM String := do
     let pre := (mkApp S s).headBeta
     let pre ← match_expr pre with
       | ofLight _ _ k w _ => light k w
-      | ofErrors _ _ k _ => pure s!"(∃ E, ∂E = s) ∧ |s| ≤ {← sizeOf k}"
       -- a syndrome is a number with one bit for each detector
       | LT.lt _ _ a b => if a == s && b.isAppOf ``HPow.hPow then pure "any s" else pure (toString (← ppExpr pre))
       | _ => pure (toString (← ppExpr pre))
@@ -235,7 +234,7 @@ partial def stepsOf (e stated : Expr) (out : Array String) : MetaM (Array String
       uses := uses.push (out.size - 1)
     else if t.isAppOf ``Promises then
       let #[_, C, S, spec] := t.getAppArgs | throwError "not a triple: {t}"
-      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always, ``blossom_closed, ``Syndromes.blossom_near]
+      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always, ``Syndromes.blossom_near]
       let loops := if (a.find? fun e => named.any e.isConstOf).isSome then ", with invariants for its loops" else ""
       uses := uses.push out.size
       out := out.push (lineOf "H-decoder" (← promiseOf C S spec) s!"one derivation about its program, for all s at once{loops}" #[])

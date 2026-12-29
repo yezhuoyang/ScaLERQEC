@@ -842,31 +842,32 @@ private theorem fired_mono {n s t : Nat} (h : s &&& t = s) : fired n s ≤ fired
   simp only [Nat.testBit_and] at this
   cases a : s.testBit i <;> cases b : t.testBit i <;> simp_all
 
-variable {L : Sizes} {C : Circuit} {hints : List (List Nat)} {sel part sel' : List Nat} {ring : Bool} {G' G : Graph} {K low high unit : Nat}
-  {M : Plan} {B : Board} {turns : Nat} {p : Stmt} (order : B.graph.Perm G) (closed : ClosedBlossoms M B turns p)
+variable [Named.Limits] {L : Sizes} {C : Circuit} {hints : List (List Nat)} {sel part sel' : List Nat} {ring : Bool} {G' G : Graph} {K low high unit : Nat}
+  {M : Plan} {B : Board} {turns : Nat} {p : Stmt} (order : B.graph.Perm G) (fits : Blossoms M B turns p) (light : (B.graph.map Edge.w).sum < long)
 
-include order closed in
+include order fits in
 /-- The promise of `blossom`, for the edges in another order. -/
-theorem blossom_near : Promises (blossomProgram M B turns p) (ofErrors B.graph B.detectors 64) (nearAnswer G 0) := fun s hs words =>
-  (blossom_closed closed s hs words).weaken fun _ ⟨_, best, e⟩ => have ⟨y, best, e'⟩ := best_perm order best; ⟨y, best, e.trans (congrArg some e')⟩
+theorem blossom_near : Promises (blossomProgram M B turns p) (ofLight B.graph B.detectors cap long) (nearAnswer G 0) := fun s hs words =>
+  (blossom_spec fits s hs words).weaken fun _ ⟨_, best, e⟩ => have ⟨y, best, e'⟩ := best_perm order best; ⟨y, best, e.trans (congrArg some e')⟩
 
-include order in
-theorem few_fired (setting : Setting C K sel part ring sel' G' G) (few : fired B.detectors (scope part) ≤ 64) (x : Choice) :
-    ofErrors B.graph B.detectors 64 (G.syndrome x) :=
-  ⟨.of_mem (fun _ => order.mem_iff.2) ⟨x, rfl⟩, Nat.le_trans (fired_mono (told_sound setting.graphs x).2.2.1.1) few⟩
+include order light in
+theorem few_fired (setting : Setting C K sel part ring sel' G' G) (few : fired B.detectors (scope part) ≤ cap) (x : Choice) :
+    ofLight B.graph B.detectors cap long (G.syndrome x) :=
+  have ⟨T, same⟩ := Reaches.of_mem (fun _ => order.mem_iff.2) ⟨x, rfl⟩
+  ⟨T, same, Nat.lt_of_le_of_lt (weight_le _ T) light, Nat.le_trans (fired_mono (told_sound setting.graphs x).2.2.1.1) few⟩
 
 variable (setting : Setting C K sel part ring sel' G' G) (h : groups 0 L C.first hints sel' G' K low high unit = true)
-  {X : Experiment} (shows : C.Shows X (· &&& scope part)) (few : fired B.detectors (scope part) ≤ 64)
-include order closed setting h shows few
+  {X : Experiment} (shows : C.Shows X (· &&& scope part)) (few : fired B.detectors (scope part) ≤ cap)
+include order fits light setting h shows few
 
 /-- **The lower end for `blossom`** on what it sees of the detectors in `part`: `low / unit ≤ ℙ[c = ⊥ ∨ c ≠ L(T)]`. -/
 theorem blossom_groups_lower : Derives (blossom M B turns p) X X.noneOrOther .ge (low / unit) :=
-  groups_other (blossom_computes closed) (blossom_near order closed) setting h shows (few_fired order setting few)
+  groups_other (blossom_computes fits) (blossom_near order fits) setting h shows (few_fired order light setting few)
 
 /-- **The upper end**, about the same event: `ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ high / unit`. -/
 theorem blossom_groups_upper : Derives (blossom M B turns p) X X.noneOrOther .le (high / unit) :=
-  .rest (groups_same (blossom_computes closed) (blossom_near order closed) setting h shows (few_fired order setting few))
-    (groups_left (blossom_computes closed) (blossom_near order closed) setting h shows (few_fired order setting few))
+  .rest (groups_same (blossom_computes fits) (blossom_near order fits) setting h shows (few_fired order light setting few))
+    (groups_left (blossom_computes fits) (blossom_near order fits) setting h shows (few_fired order light setting few))
 end
 end Syndromes
 end LerProof
