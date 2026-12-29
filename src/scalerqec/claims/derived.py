@@ -808,6 +808,8 @@ class Read:
 
 
 _RULES = {
+    "still": "sum",
+    "split": "turns",
     "flow_fewest": "flow",
     "for": "flow",
     "decoder_fewest": "decoder",
@@ -940,6 +942,8 @@ _WHY = {
     "weaken_every": "c = L(C) for one such C",
     "weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
+    "still": "the sum over the errors of these turns",
+    "split": "one turn, and one more for each time that again = 1",
 }
 
 
@@ -951,13 +955,13 @@ def read_back(text: str) -> Read:
         [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
         for body in re.findall(r"^#guard [^\n]* = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
     ]
-    assertion, about, says = prints[-3:]
+    assertion, *about, says = prints[-3:]  # a mean has no E and no T
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
         rule = re.match(r"\s*H_(\w+)", proof)
         assert rule
-        uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)\)", proof)))
+        uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
         name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
         if rule[1] == "weaken_opposite":  # the promise is the second line that it uses
             few, many = (re.search(r"\|T\| [≤>] (\d+)", y) for y in (says[uses[1] - 1], x))
@@ -965,9 +969,9 @@ def read_back(text: str) -> Read:
             why = why.format(few=few[1], many=many[1])
         name = "" if rule[1] in _FACTS else f"H-{name}"
         lines.append(Step(x, name, uses, rule[1] in _COMPUTED, why))
-    last = text[[*re.finditer(r"^  assertion\.holds\w* found", text, re.MULTILINE)][-1].start() :]
+    last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) V b|⟨line(\d+) V", last))
-    return Read(tuple(assertion), tuple(about), tuple(lines), ends)
+    return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
 
 
 # The text for Lean

@@ -140,7 +140,7 @@ def Turn : Counted 2 := .seq (.add 1) (.run (.prepare 0 ;; .prepare 1 ;; .meas (
 def Pair : Counted 2 := .turns (fun _ => Turn) (fun _ => .back 0) 0 2
 
 /-- The same with its time steps -/
-def loop : Loop := ⟨turn, again, 3⟩
+def loop : While := ⟨turn, again, 3⟩
 def beside : Setting := ⟨flip, [0, 1], 2, start⟩
 
 omit h0 h1 in

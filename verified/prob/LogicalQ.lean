@@ -22,6 +22,8 @@ import LogicalQ.DecisionPaths
 import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
 import LogicalQ.DecisionsExample
+import LogicalQ.Average
+import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 /-!
@@ -72,8 +74,10 @@ import LogicalQ.Counter
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
-| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `Loop.Mean` is the theorem, **to be read** |
+| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `While.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
+| `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
+| `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
 | `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
