@@ -45,7 +45,7 @@ def test_the_assertion_is_the_same_but_for_its_ends(walked):
 
 def test_the_text_has_the_files_of_both_tables_behind_it(walked):
     text = whole(walked, code(LABELS))
-    by = {x.name or "layers": x for x in parts.divided(text, walked.name)}
+    by = {x.name or "layers": x for x in parts.divided(text, walked.name, fine=True)}
     assert {"Above", "WalksProof", "Sum", "Lines", "layers"} <= {*by}
     assert {"Above", "WalksProof"} <= {*by["Sum"].needs}
     assert [x for x, _ in by["Above"].reads] == ["certificate.txt", "circuit.stim"]
