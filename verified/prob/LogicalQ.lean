@@ -65,6 +65,7 @@ import LogicalQ.RangeWeights
 import LogicalQ.RangeCurve
 import LogicalQ.RangeLines
 import LogicalQ.PerRound
+import LogicalQ.CurveRate
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 /-!
@@ -215,5 +216,6 @@ import LogicalQ.library.SurfaceWords
 | `CurveFew` | from both of them two ends for all `p ≤ p₀`, with `p²` and `p³`, from the cases with two errors |
 | `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
 | `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
+| `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `Audit` | the axioms of the theorems |
 -/

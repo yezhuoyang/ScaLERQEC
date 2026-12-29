@@ -57,6 +57,7 @@ from scalerqec.claims.schemes.curved import At  # noqa: E402
 from scalerqec.claims.schemes.kept import Kept  # noqa: E402
 from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
+from scalerqec.claims.schemes.rated import KeptAt  # noqa: E402
 from scalerqec.claims.schemes.ties import Ties  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
@@ -472,7 +473,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     one = said.by.of
     alone = isinstance(one, Code)
     share = isinstance(one, NearKept) and not said.often
-    if share or isinstance(one, (Code, Kept, KeptExactly, Mean)):
+    if share or isinstance(one, (Code, Kept, KeptAt, KeptExactly, Mean)):
         decoders = ""
     elif isinstance(one, (Rate, Crossing)):
         decoders = "Lookup"
@@ -492,7 +493,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
-    if isinstance(one, (Kept, KeptExactly)):
+    if isinstance(one, (Kept, KeptAt, KeptExactly)):
         on["decoder"] = [NEEDLESS, NO_ALARM]
     if isinstance(one, Mean):
         on["decoder"] = [NEEDLESS, NO_DECODER]

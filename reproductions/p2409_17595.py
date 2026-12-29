@@ -4,8 +4,9 @@ A state is brought into the Steane code, all checks are measured once, and then 
 A shot counts only if every result is 0. The state is S|+⟩ for z = 0, and Z|+⟩ for z = 1: these are the two of the paper that need no T
 gate. The time steps are those of the paper: a qubit without a gate waits, and has an error.
 
-Each theorem in `THEOREMS` is about one published number. It has all layers: the Steane code, the program, the perfect checks at the end, the noise at this p,
-how often a shot is kept, and the rate of the shots that are kept. There is no decoder.
+Each theorem in `CURVES` is about one program and all p up to 1/100 or 1/500, and the published numbers are short theorems from it. It has all layers: the Steane
+code, the program, the perfect checks at the end, the noise, how often a shot is kept, and the rate of the shots that are kept, both with formulas in p as their ends.
+There is no decoder. The older theorems in `THEOREMS` have one value of p each.
 
     python reproductions/p2409_17595.py          # both ends of each number
     python reproductions/p2409_17595.py folder   # writes a file with all layers for each of them
@@ -18,6 +19,7 @@ from pathlib import Path
 from noises import noise_of
 
 from scalerqec.claims.schemes.kept import Kept
+from scalerqec.claims.schemes.rated import Rated
 from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
@@ -593,9 +595,24 @@ def FinalChecks(q: Color(3)[...]):
     return q, e
 
 
-def _kept(name, program, event, p):
-    noise = noise_of("2409.17595", "uniform")(p=p)
-    return Kept(f"{name}_{float(p)}".replace(".", "_"), program, FinalChecks(), event, noise, p)
+def _noise(p):
+    return noise_of("2409.17595", "uniform")(p=p)
+
+
+def _name(title, p):
+    return f"{title}_{float(p)}".replace(".", "_")
+
+
+def _kept(title, program, event, p):
+    return Kept(_name(title, p), program, FinalChecks(), event, _noise(p), p)
+
+
+def _rated(title, program, event, some, top, count):
+    """One theorem for all p up to this one, and the published values from it."""
+    published = {_name(title, p): Fraction(str(p)) for p in some}
+    return Rated(
+        title, program, FinalChecks(), event, _noise(top), top, published=published, count=count
+    )
 
 
 Y, X_MINUS = "Y" * 7, "−" + "X" * 7
@@ -616,6 +633,19 @@ THEOREMS = {
     for p in WEAK
 }
 """The theorems by the labels of the published numbers: the state, or how it is brought in and the distance, and p."""
+CURVES = {
+    ("S", 0, 0): _rated("StateS", Cultivation(0), Y, (*WEAK, *STRONG), Fraction(1, 100), 11),
+    ("Z", 0, 0): _rated(
+        "StateZ", Cultivation(1), X_MINUS, (*WEAK[1:], *STRONG), Fraction(1, 100), 11
+    ),
+    (0, "bell", 3): _rated("BellPairs", CultivationBell(), Y, WEAK, Fraction(1, 500), 6),
+    (0, "teleport", 3): _rated(
+        "Teleportation", CultivationTeleport(), Y, WEAK, Fraction(1, 500), 6
+    ),
+}
+"""One theorem for each of the programs, for all p up to 1/100 or 1/500"""
+ON_CURVES = {(*labels, float(p)): x for labels, of in CURVES.items() for p, x in of.points.items()}
+"""The published values from them"""
 
 
 def code(labels):
@@ -623,9 +653,10 @@ def code(labels):
 
 
 if __name__ == "__main__":
-    for labels, of in THEOREMS.items():
-        for folder in sys.argv[1:]:
-            text = whole(of, code(labels))
-            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
+    for of in (*THEOREMS.values(), *ON_CURVES.values()):
         few, many, low, high = map(float, (*of.often, *of.ends))
         print(f"{of.name}: {few:.9f} ≤ ℙ[ d = 0 ] ≤ {many:.9f}, {low:.9e} ≤ {of.what} ≤ {high:.9e}")
+    for of in (*THEOREMS.values(), *CURVES.values()):
+        for folder in sys.argv[1:]:
+            text = whole(of, code(0))
+            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")

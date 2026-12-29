@@ -274,16 +274,18 @@ theorem Experiment.holds_range (e : Experiment n) (f : Found) (S : Priced) (like
 /-! ## The text of the lines -/
 namespace RangeFact
 variable (e : Experiment n) (f : Found) (S : Priced)
-/-- `a(p)` for a series, and a number as it stands -/
-def endText (name : String) (q : Rate) : String := (e.endNamed name q).1
+/-- An end of the assertion has the name that it has there, and another one stands as it is. -/
+def endText (q : Rate) : String := match e.ends with
+  | [(_, a), (_, b)] => if q = a then (e.endNamed "a" a).1 else if q = b then (e.endNamed "b" b).1 else q.text
+  | _ => q.text
 def text : RangeFact → String
   | flow => Fact.flow.text e f
   | takes => s!"for one p′, ∀ s: \{ s = {e.gets} } D \{ {e.answer.1} = L(C) for a C ∈ near(s, p′) }"
   | own => s!"for one p′, ∀ s: \{ s = {e.gets} } {e.decoded} \{ {e.answer.1} = L(C) for a C ∈ near(s, p′) }"
-  | every q => s!"ℙ[ L(C) ≠ L(T) for every p′ and every C ∈ near(∂T, p′) ] ≥ {endText e "a" q}"
-  | some q => s!"ℙ[ L(C) ≠ L(T) for a p′ and a C ∈ near(∂T, p′) ] ≤ {endText e "b" q}"
-  | bound .ge q => s!"ℙ[E] ≥ {endText e "a" q}"
-  | bound .le q => s!"ℙ[E] ≤ {endText e "b" q}"
+  | every q => s!"ℙ[ L(C) ≠ L(T) for every p′ and every C ∈ near(∂T, p′) ] ≥ {endText e q}"
+  | some q => s!"ℙ[ L(C) ≠ L(T) for a p′ and a C ∈ near(∂T, p′) ] ≤ {endText e q}"
+  | bound .ge q => s!"ℙ[E] ≥ {endText e q}"
+  | bound .le q => s!"ℙ[E] ≤ {endText e q}"
   | bound .eq q => s!"ℙ[E] = {q.short}"
 end RangeFact
 

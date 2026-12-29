@@ -17,6 +17,7 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 import bounds  # noqa: E402
+import p2307_10147 as patches  # noqa: E402
 import p2502_07150 as nine  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
@@ -132,14 +133,30 @@ def test_a_sample_a_little_outside_of_narrow_ends(basis, recorded):
     assert f"{failures} failures of {shots:,}, a number of shots that we assume" in text
     assert 0.4 < float(text.rpartition(" ")[2]) < 0.6  # the probability of so few failures
     assert failures**-0.5 == pytest.approx(0.14, abs=0.003)
-    assert "0.3 and 0.4 % below the lower end" in theorems.SAYS["2307.10147"]
 
 
-def test_other_numbers_of_2307_10147_have_no_theorem_yet():
-    some = [
-        x for x in bounds.numbers("2307.10147") if theorems.said("2307.10147", x.item.name, x.known)
-    ]
-    assert {x.known["basis"] for x in some} == {"X", "Z"} and len(some) == 2
+def test_the_ends_of_all_patches_of_2307_10147():
+    """The samples lie between the ends, if these come from tables, and a little outside of the narrow ones. The page says so."""
+    apart, factors, none = {}, {}, set()
+    for number in bounds.numbers("2307.10147"):
+        labels = tuple(number.known[x] for x in ("basis", "h", "w"))
+        if not (said := theorems.said("2307.10147", number.item.name, number.known)):
+            none.add(labels)
+            continue
+        low, high, value = float(said.low), float(said.high), number.point["value"]
+        near_to = min(max(value, low), high)
+        if labels in patches.SUMS:
+            apart[labels] = round(100 * (value / near_to - 1), 2)
+            assert high < 1.005 * low
+        else:
+            assert value == near_to
+            factors[labels] = high / low
+    assert none == {("X", 7, 7), ("Z", 7, 7)}
+    assert [apart[x] for x in patches.SUMS] == [-0.35, -0.43, 0.09, 0.05]
+    assert 1.95 < min(factors.values()) < max(factors.values()) < 3.6
+    text = theorems.SAYS["2307.10147"]
+    assert "0.3 and 0.4 % below, and 0.09 and 0.05 % above" in text
+    assert "a factor of 2 to 3.6 apart" in text
 
 
 @pytest.mark.parametrize(
@@ -379,12 +396,11 @@ def test_the_text_for_lean_has_the_published_p_at_every_place(paper, number, p):
 @pytest.mark.parametrize("p", [Fraction(1, 1000), Fraction(3, 1000)], ids=str)
 def test_the_limits_for_a_p_that_is_not_one_over_a_number(p):
     """What Lean asks of the shares: those of one place are together at most the second number, and this is at most 1 for the largest p."""
-    import p2307_10147 as memory
     import p2409_17595 as kept
 
     from scalerqec.claims.schemes.near import _limits
 
-    near = replace(memory.THEOREMS["X", 3, 3], noise=memory.noise(p), p=p)
+    near = replace(patches.THEOREMS["X", 3, 3], noise=patches.noise(p), p=p)
     state = next(x for x in kept.THEOREMS.values() if x.p == p)
     for shares, unit in ((near.shares, near.unit), reversed(state.shares)):
         one, most, a, b = map(int, _limits(shares, unit, p).split())

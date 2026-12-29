@@ -32,6 +32,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
 from cats import Crossing, Mean, Rate  # noqa: E402
+from p2307_10147 import SAYS as PATCHES  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
 
 from scalerqec.claims.derived import read_back  # noqa: E402
@@ -42,6 +43,8 @@ from scalerqec.claims.schemes.kept import Kept  # noqa: E402
 from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
 from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
+from scalerqec.claims.schemes.rated import KeptAt, Rated  # noqa: E402
+from scalerqec.claims.schemes.share import sum_text  # noqa: E402
 from scalerqec.claims.schemes.ties import Ties  # noqa: E402
 from scalerqec.claims.schemes.whole import Stated, whole  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
@@ -70,7 +73,7 @@ WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
     "1905.06903": "all {n} output errors with perfect logical gates",
     "2208.05601": "{n} averages of rounds, error rates and pseudothresholds at distance 3",
-    "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2307.10147": "{n} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001",
     "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
@@ -84,11 +87,7 @@ SAYS = {
     "1905.06903": "No decoder: only the shots with d = 0 count. The equations hold for 0 ≤ p ≤ 1, and each published number is their value at p = 10⁻⁴, rounded. The noise is that of "
     "the paper: after each π/8 rotation a Pauli error with probability p. LogicalQ has no T gates, so the program has a qubit for each rotation. Each file also has the paper's "
     "own definition with density matrices, and the proof that its output error is the rate in the assertion.",
-    "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
-    "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
-    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
-    "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
-    "detectors with the same probability as in the circuits of the authors.",
+    "2307.10147": PATCHES,
     "2208.05601": "The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. "
     "A pseudothreshold is where the error rate is 2/3·p: it is at most this at the first of two values of p and at least this at the second one. A search has found the two. "
     "That there is only one such p is not proved.",
@@ -162,7 +161,7 @@ class Whole:
     @property
     def file(self) -> str:
         """The name of its record. The theorem for all p and those for the published p are in one file."""
-        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, At) else self.name
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, (At, KeptAt)) else self.name
 
     @property
     def text(self) -> str:
@@ -180,7 +179,7 @@ class Whole:
             return [low], [high]
         if isinstance(self.of, KeptExactly):
             return [self.of.value], [self.of.value]
-        if isinstance(self.of, (Kept, Mean, Rate, Crossing)):
+        if isinstance(self.of, (Kept, KeptAt, Mean, Rate, Crossing)):
             low, high = self.of.ends
             return [low], [high]
         if isinstance(self.of, (Ties, Colored)):
@@ -248,6 +247,9 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     if isinstance(of.of, At):
         how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.top}"
         return Said(of, *of.of.printed, how, of.of.ends)
+    if isinstance(of.of, KeptAt):
+        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.p}"
+        return Said(of, *of.of.ends, how, often=of.of.often)
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
@@ -346,7 +348,7 @@ def record(of: Whole) -> dict[str, Any] | None:
     found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return {**found, "says": of.says} if isinstance(of.of, At) else found
+    return {**found, "says": of.says} if isinstance(of.of, (At, KeptAt)) else found
 
 
 def check(of: Whole) -> str:
@@ -436,6 +438,9 @@ def _formula(of: Stated) -> str:
     if isinstance(of, Curved):
         low, high = of.formulas
         return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
+    if isinstance(of, Rated):
+        k, K, f, F = map(sum_text, of.polynomials)
+        return f"({f})/({K}) ≤ {of.what} ≤ ({F})/({k}) for all p ≤ {of.p}"
     if isinstance(of, Crossing):
         return f"ℙ[E] ≤ 2/3·p at p = {of.below.p} and ℙ[E] ≥ 2/3·p at p = {of.above.p}"
     if isinstance(of, (Mean, Rate)):
