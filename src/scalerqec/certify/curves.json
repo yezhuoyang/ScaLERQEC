@@ -1,0 +1,408 @@
+{
+ "lean": "4.33.1",
+ "surface_memory": {
+  "3": {
+   "limit": "1/1000",
+   "coefficients": [
+    "3079/5",
+    "100800"
+   ],
+   "reach": [
+    12,
+    12,
+    12
+   ],
+   "upper": [
+    [
+     "program",
+     "T ← noise ; s := ∂T ; c ← matching(s)",
+     "",
+     ""
+    ],
+    [
+     "H-decoder",
+     "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+     "one derivation about its program, for all s at once, with invariants for its loops",
+     ""
+    ],
+    [
+     "H-sum",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+     "",
+     ""
+    ],
+    [
+     "H-weaken",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ (r + 1) · p² · (615.8 + 1.008·10⁵ p)",
+     "only the law of (s, L(T)) matters",
+     "2"
+    ],
+    [
+     "H-promise",
+     "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ (r + 1) · p² · (615.8 + 1.008·10⁵ p)",
+     "",
+     "1 3"
+    ]
+   ],
+   "lower": {
+    "window": 3,
+    "four": 144,
+    "ten": 75,
+    "first": "3061/5",
+    "second": "2408",
+    "steps": [
+     [
+      "program",
+      "T ← noise ; s := ∂T ; c ← D(s) for every function D : s ↦ c, so for every program",
+      "",
+      ""
+     ],
+     [
+      "H-twins",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')",
+      "",
+      ""
+     ],
+     [
+      "H-weaken",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "1"
+     ],
+     [
+      "H-noise",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "2"
+     ]
+    ]
+   },
+   "seconds": 4.5,
+   "day": "2026-12-29"
+  },
+  "5": {
+   "limit": "1/1000",
+   "coefficients": [
+    "66520",
+    "27910000",
+    "11660000000"
+   ],
+   "reach": [
+    16,
+    12,
+    12
+   ],
+   "upper": [
+    [
+     "program",
+     "T ← noise ; s := ∂T ; c ← matching(s)",
+     "",
+     ""
+    ],
+    [
+     "H-decoder",
+     "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+     "one derivation about its program, for all s at once, with invariants for its loops",
+     ""
+    ],
+    [
+     "H-sum",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+     "",
+     ""
+    ],
+    [
+     "H-weaken",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ (r + 1) · p³ · (6.652·10⁴ + 2.791·10⁷ p + 1.166·10¹⁰ p²)",
+     "only the law of (s, L(T)) matters",
+     "2"
+    ],
+    [
+     "H-promise",
+     "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ (r + 1) · p³ · (6.652·10⁴ + 2.791·10⁷ p + 1.166·10¹⁰ p²)",
+     "",
+     "1 3"
+    ]
+   ],
+   "lower": {
+    "window": 5,
+    "four": 800,
+    "ten": 260,
+    "first": "71870",
+    "second": "774900",
+    "steps": [
+     [
+      "program",
+      "T ← noise ; s := ∂T ; c ← D(s) for every function D : s ↦ c, so for every program",
+      "",
+      ""
+     ],
+     [
+      "H-twins",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')",
+      "",
+      ""
+     ],
+     [
+      "H-weaken",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/6⌋)",
+      "",
+      "1"
+     ],
+     [
+      "H-noise",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/6⌋)",
+      "",
+      "2"
+     ]
+    ]
+   },
+   "seconds": 6.0,
+   "day": "2026-12-29"
+  },
+  "7": {
+   "limit": "1/1000",
+   "coefficients": [
+    "6571000",
+    "5030000000",
+    "2381000000000",
+    "1505000000000000"
+   ],
+   "reach": [
+    20,
+    24,
+    12
+   ],
+   "upper": [
+    [
+     "program",
+     "T ← noise ; s := ∂T ; c ← matching(s)",
+     "",
+     ""
+    ],
+    [
+     "H-decoder",
+     "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+     "one derivation about its program, for all s at once, with invariants for its loops",
+     ""
+    ],
+    [
+     "H-sum",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+     "",
+     ""
+    ],
+    [
+     "H-weaken",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ (r + 1) · p⁴ · (6.571·10⁶ + 5.03·10⁹ p + 2.381·10¹² p² + 1.505·10¹⁵ p³)",
+     "only the law of (s, L(T)) matters",
+     "2"
+    ],
+    [
+     "H-promise",
+     "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ (r + 1) · p⁴ · (6.571·10⁶ + 5.03·10⁹ p + 2.381·10¹² p² + 1.505·10¹⁵ p³)",
+     "",
+     "1 3"
+    ]
+   ],
+   "lower": {
+    "window": 3,
+    "four": 1008,
+    "ten": 289,
+    "first": "2177000",
+    "second": "37810000",
+    "steps": [
+     [
+      "program",
+      "T ← noise ; s := ∂T ; c ← D(s) for every function D : s ↦ c, so for every program",
+      "",
+      ""
+     ],
+     [
+      "H-twins",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')",
+      "",
+      ""
+     ],
+     [
+      "H-weaken",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "1"
+     ],
+     [
+      "H-noise",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "2"
+     ]
+    ]
+   },
+   "seconds": 10.7,
+   "day": "2026-12-29"
+  },
+  "9": {
+   "limit": "1/1000",
+   "coefficients": [
+    "604400000",
+    "707900000000",
+    "465900000000000",
+    "438100000000000000"
+   ],
+   "reach": [
+    24,
+    24,
+    12
+   ],
+   "upper": [
+    [
+     "program",
+     "T ← noise ; s := ∂T ; c ← matching(s)",
+     "",
+     ""
+    ],
+    [
+     "H-decoder",
+     "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+     "one derivation about its program, for all s at once, with invariants for its loops",
+     ""
+    ],
+    [
+     "H-sum",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+     "",
+     ""
+    ],
+    [
+     "H-weaken",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ (r + 1) · p⁵ · (6.044·10⁸ + 7.079·10¹¹ p + 4.659·10¹⁴ p² + 4.381·10¹⁷ p³)",
+     "only the law of (s, L(T)) matters",
+     "2"
+    ],
+    [
+     "H-promise",
+     "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ (r + 1) · p⁵ · (6.044·10⁸ + 7.079·10¹¹ p + 4.659·10¹⁴ p² + 4.381·10¹⁷ p³)",
+     "",
+     "1 3"
+    ]
+   ],
+   "lower": {
+    "window": 4,
+    "four": 2304,
+    "ten": 565,
+    "first": "218700000",
+    "second": "9835000000",
+    "steps": [
+     [
+      "program",
+      "T ← noise ; s := ∂T ; c ← D(s) for every function D : s ↦ c, so for every program",
+      "",
+      ""
+     ],
+     [
+      "H-twins",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')",
+      "",
+      ""
+     ],
+     [
+      "H-weaken",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/5⌋)",
+      "",
+      "1"
+     ],
+     [
+      "H-noise",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/5⌋)",
+      "",
+      "2"
+     ]
+    ]
+   },
+   "seconds": 24.5,
+   "day": "2026-12-29"
+  },
+  "11": {
+   "limit": "1/1000",
+   "coefficients": [
+    "52780000000",
+    "86240000000000",
+    "73990000000000000",
+    "47820000000000000000",
+    "51570000000000000000000"
+   ],
+   "reach": [
+    28,
+    24,
+    12
+   ],
+   "upper": [
+    [
+     "program",
+     "T ← noise ; s := ∂T ; c ← matching(s)",
+     "",
+     ""
+    ],
+    [
+     "H-decoder",
+     "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+     "one derivation about its program, for all s at once, with invariants for its loops",
+     ""
+    ],
+    [
+     "H-sum",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+     "",
+     ""
+    ],
+    [
+     "H-weaken",
+     "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ (r + 1) · p⁶ · (5.278·10¹⁰ + 8.624·10¹³ p + 7.399·10¹⁶ p² + 4.782·10¹⁹ p³ + 5.157·10²² p⁴)",
+     "only the law of (s, L(T)) matters",
+     "2"
+    ],
+    [
+     "H-promise",
+     "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ (r + 1) · p⁶ · (5.278·10¹⁰ + 8.624·10¹³ p + 7.399·10¹⁶ p² + 4.782·10¹⁹ p³ + 5.157·10²² p⁴)",
+     "",
+     "1 3"
+    ]
+   ],
+   "lower": {
+    "window": 3,
+    "four": 2640,
+    "ten": 631,
+    "first": "7234000000",
+    "second": "433600000000",
+    "steps": [
+     [
+      "program",
+      "T ← noise ; s := ∂T ; c ← D(s) for every function D : s ↦ c, so for every program",
+      "",
+      ""
+     ],
+     [
+      "H-twins",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')",
+      "",
+      ""
+     ],
+     [
+      "H-weaken",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "1"
+     ],
+     [
+      "H-noise",
+      "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋)",
+      "",
+      "2"
+     ]
+    ]
+   },
+   "seconds": 39.6,
+   "day": "2026-12-29"
+  }
+ }
+}

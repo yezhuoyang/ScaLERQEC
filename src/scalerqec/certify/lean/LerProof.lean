@@ -233,3 +233,6 @@ import LerProof.SourceWindows
 import LerProof.ValuesWindows
 import LerProof.NamesWindows
 import LerProof.LoadWindows
+-- one curve for each distance of a memory: every `p` and every number of rounds in one theorem
+import LerProof.EveryCurve
+import LerProof.ShowNumbers

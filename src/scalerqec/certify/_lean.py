@@ -80,6 +80,8 @@ RULES = Library(
         "LoadQuantum",
         "LoadWindows",
         "ShowBorn",
+        "EveryCurve",
+        "ShowNumbers",
     ),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",

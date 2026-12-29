@@ -4,6 +4,11 @@
 
 ### New
 
+- **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
+  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.16e-26 and 6.35e-25. The upper end is about the program `matching`, and the lower end holds for every decoder that reads the Z checks. Lean needs 4 to 40 seconds for each one.
+  [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **All results in one picture**: `Summary` puts published numbers, each method of sampling, Monte Carlo and the proved ends together, and says which numbers do not fit. A green check mark in a circle stands at an end that Lean has checked,
+  and nowhere else.
 - **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
   `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
   On a torus and for even distances, where a lightest correction is often not unique, it proves both ends for all observables together, with at most 19 bits for detectors and observables.

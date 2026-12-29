@@ -46,6 +46,57 @@ You need no Lean for this: the package has a record of each theorem in the table
 
 The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
+## One theorem for every p
+
+For the distances 3, 5, 7, 9 and 11, one theorem is about every p up to 1/1000 and each number of rounds. Both ends are formulas:
+
+```python
+from scalerqec.certify import surface_memory
+
+memory = surface_memory(7)
+print(memory)
+low, high = memory.at(1e-6, rounds=1000)  # fractions
+```
+
+```text
+theorem SurfaceMemory(7)   for every p ≤ 1/1000
+  { |0̄⟩ }  Memory(7, r) ∥ SD6(p) ;  c ← matching(s)     for 1 ≤ r ≤ 100000
+      { ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ (r + 1) · p⁴ · (6.571·10⁶ + 5.03·10⁹ p + 2.381·10¹² p² + 1.505·10¹⁵ p³) }
+  { |0̄⟩ }  Memory(7, r) ∥ SD6(p) ;  c ← D(s)     for every r ≥ 1 and every decoder D
+      { ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋) }
+      A = (1 − 4p/15)¹⁰⁰⁸ · (1 − 10p/15)²⁸⁹ · p⁴ · (2.177·10⁶ − 3.781·10⁷ p)
+  ○ proof recorded (Lean 4.33.1, 2026-12-29), not checked here
+  T: the errors.  s: the checks that they flip.  L(T) = 1 if they flip Z̄, and 0 if not.
+  matching: a lightest set of errors, with the weights 5 for a step to another level, 6 for one in a level, 4 for one in time or at a side.
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/surface_memory-dark.svg">
+    <img src="images/surface_memory-light.svg" alt="Logical error rate of the rotated surface code against p, for the distances 3 to 11: the two proved ends for every p up to 1/1000, and samples between them." width="760">
+  </picture>
+</p>
+
+With d rounds the ends are
+
+<!-- curves -->
+| d | p = 1/1000 | p = 1/10000 | p = 1/1000000 | Lean |
+|---|---|---|---|---|
+| 3 | 5.58e-4 … 2.87e-3 | 6.06e-6 … 2.51e-5 | 6.12e-10 … 2.47e-9 | 4 s |
+| 5 | 4.82e-5 … 6.37e-4 | 6.90e-8 … 4.17e-7 | 7.18e-14 … 4.00e-13 | 6 s |
+| 7 | 2.69e-6 … 1.24e-4 | 4.15e-10 … 5.68e-9 | 4.35e-18 … 5.27e-17 | 11 s |
+| 9 | 1.55e-7 … 2.22e-5 | 3.94e-12 … 6.81e-11 | 4.36e-22 … 6.06e-21 | 24 s |
+| 11 | 6.62e-9 … 3.75e-6 | 1.92e-14 … 7.47e-13 | 2.16e-26 … 6.35e-25 | 40 s |
+<!-- end -->
+
+- **The upper end** is about the program `matching` with these three weights. **The lower end** is about every decoder that reads the Z checks, so it cannot be close to the rate of one of them: they are a factor 4 to 40 apart for
+  p ≤ 1/10000. At p = 1/1000 the table above has closer ends.
+- **Lean** adds up all ways from side to side in a window of the code once, with p left open. So the time does not depend on p or on the number of rounds, and the package keeps 9 kB for all five theorems instead of their proofs.
+  `memory.check()` makes the proof again.
+- **The samples** in the picture are no part of a proof. They have the weights of the theorem, and [the script](https://github.com/yezhuoyang/ScaLERQEC/blob/main/verified/rates/picture.py) draws nothing if one of them does not fit.
+
+`memory.summary(rounds=9)` is a picture for one number of rounds, and `.measured(...)` adds your own numbers to it.
+
 ## How it is derived
 
 | | Rules | What the decoder has to do with it |

@@ -28,6 +28,7 @@ import numpy as np
 from .pages import Shown, version
 
 if TYPE_CHECKING:
+    from .certify import RateCurve
     from .curves import Curves
     from .rare.cross_check import Report
     from .rare.estimate import Estimate
@@ -171,7 +172,7 @@ class Summary(Shown):
     def proved(
         self,
         name: str,
-        ends: Mapping[float, Pair] | Callable[[float], Pair],
+        ends: RateCurve | Mapping[float, Pair] | Callable[[float], Pair],
         *,
         upto: float | None = None,
         says: str = "",
@@ -180,20 +181,23 @@ class Summary(Shown):
 
         Args:
             name: Which rate this is.
-            ends: For each x the lower and the upper end, or None for an end that is not proved. A function if the theorem
-                is about every x.
+            ends: A theorem of `certify.surface_memory`. Or for each x the lower and the upper end, or None for an end that is
+                not proved. A function if another theorem is about every x.
             upto: With a function, the largest x of the theorem.
             says: The theorem.
         """
-        if callable(ends):
+        if isinstance(ends, Mapping):
+            found = [Ends(name, float(x), *pair) for x, pair in ends.items()]
+        else:
+            says = says or getattr(ends, "says", "")
+            upto = getattr(ends, "limit", None) if upto is None else upto
             if upto is None:
                 raise TypeError("say up to which x the theorem holds, such as upto=0.001")
+            upto = float(upto)
             known = {v.x for v in self.values if v.name == name and v.x <= upto * (1 + 1e-9)}
             start = min(known, default=upto / 100)
             places = sorted({*np.geomspace(min(start, upto / 10), upto, 61).tolist(), *known})
             found = [Ends(name, x, *ends(x), every=True) for x in places]
-        else:
-            found = [Ends(name, float(x), *pair) for x, pair in ends.items()]
         for one in found:
             if one.low is not None and one.high is not None and one.low > one.high:
                 raise ValueError(f"{name}, {one.x:g}: the lower end is above the upper one")
