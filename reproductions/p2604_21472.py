@@ -7,7 +7,8 @@ The paper has two states: a = |0⟩, where Z̄(q) is read at the end, and a = |+
 and the detectors of the last measurements go into the decoder.
 
 Each theorem has both numbers for d = 3: how often a shot counts, and the rate of a wrong logical qubit among those that do. The paper decodes with PyMatching. So they
-are about every decoder whose set of edges is at most 1/50 heavier than a lightest one.
+are about every decoder whose set of edges is at most 1/50 heavier than a lightest one. For d = 5 and d = 7 the theorems are only about how often a shot counts, and
+there is no decoder.
 
     python reproductions/p2604_21472.py          # both ends of each number
     python reproductions/p2604_21472.py folder   # writes a file with all layers for each of them
@@ -20,6 +21,7 @@ from pathlib import Path
 
 from near import NearKept
 from noises import noise_of
+from share import Share
 from whole import whole
 
 from scalerqec.logicalq import *
@@ -188,11 +190,34 @@ THEOREMS = {
 """The theorems by the labels of the published numbers."""
 
 
+def _share(place, state, d, p):
+    return Share(
+        f"{place.title()}{state}{d}_{str(float(p)).replace('.', '_')}",
+        injection(place, state, d),
+        noise(d, p),
+        p,
+        rounds=2,
+        unit=15 * p.denominator,
+    )
+
+
+SHARES = {
+    (place, state, d, float(p)): _share(place, state, d, p)
+    for d in (5, 7)
+    for place in ("corner", "middle")
+    for state in "ZX"
+    for p in (Fraction(1, 1000), Fraction(1, 200))
+}
+"""For larger patches only how often a shot counts. No decoder is needed for this number."""
+
+
 def code(labels):
     return {"corner": Surface, "middle": Centered}[labels[0]](labels[2])
 
 
 if __name__ == "__main__":
+    for of in SHARES.values():
+        print(f"{of.name}: {float(of.low):.10f} ≤ {of.what} ≤ {float(of.high):.10f}")
     for labels, of in THEOREMS.items():
         few, many = map(float, of.often)
         print(

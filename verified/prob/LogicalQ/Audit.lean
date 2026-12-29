@@ -59,6 +59,16 @@ import LogicalQ.Distillation
 import LogicalQ.ColorLines
 import LogicalQ.ToricText
 import LogicalQ.Digits
+import LogicalQ.ToricText
+import LogicalQ.KeptExactly
+import LogicalQ.Distillation
+import LogicalQ.ColorLines
+import LogicalQ.KeptShare
+import LogicalQ.SpectrumRun
+import LogicalQ.Digits
+import LogicalQ.Curve
+import LogicalQ.FewErrors
+import LogicalQ.CurveFew
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -138,4 +148,16 @@ namespace LogicalQ
 #audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
 #audit LerProof.sameLaw_scaled Noise.Asked.sameAs_every
 #audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
+#audit measured_ops Rows.checking_meets good_words places_word seen_iff Noise.OneLayer.noise_right Noise.OneLayer.ends Noise.OneLayer.exists_smallest
+#audit Layers.Far.turns_le Layers.Far.rings_least Layers.Far.loop Layers.Far.half_loop Layers.Far.half_le Layers.Far.loops_most Torus.far Torus.lost_every Torus.lost_smallest
+#audit Torus.rows_code Torus.program_meets Torus.layers Torus.every_decoder Torus.smallest_set Torus.goes_to_zero Torus.to_zero Torus.F_is Torus.lower_lines Torus.upper_lines Torus.toric_every Torus.toric_smallest
+#audit Noise.Characters.prob_zero Noise.Characters.prob_tallied H_values H_words H_sum_words H_minus_kept Found.tells Experiment.holds_exactly KeptExactly.kept_exactly KeptExactly.not_two KeptExactly.not_there
+#audit Distillation.Protocol.error_eq Distillation.zErrors_like Distillation.pauliErrors_like Distillation.one_error Distillation.not_prepares
+#audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
+#audit H_sum_zeros Experiment.holds_share KeptShare.holds
+#audit Noise.Spectrum.mean_none Noise.Spectrum.total_exact Noise.Spectrum.Holds.all Noise.Spectrum.zeros_ends Noise.Spectrum.Example.sum Noise.Spectrum.Example.not_larger Noise.Spectrum.Example.not_two Noise.Spectrum.Example.not_dealt
+#audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
+#audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
+#audit Few.lightest_sound Few.judge_sound Few.odds_fair Few.pairs_sound Few.few_sound
+#audit Noise.Shares.curve Noise.Shares.least Noise.Shares.dense Noise.Model.told_at Few.only Few.priced Few.judges_sound Few.two_errors
 end LogicalQ

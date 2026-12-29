@@ -923,7 +923,9 @@ _RULES = {
     **dict.fromkeys(("decoder_smallest", "class_smallest"), "decoder"),
     **dict.fromkeys(("sum_answers_every", "sum_answers_some"), "sum"),
     **dict.fromkeys(("weaken_answers_every", "weaken_answers_some"), "weaken"),
-    **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(
+        ("sum_every", "sum_some", "sum_any", "sum_often", "sum_zeros", "sum_given"), "sum"
+    ),
     **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
     "kept_class": "decoder",
@@ -1007,6 +1009,7 @@ _WHY = {
     "sum_some": "the kernel adds up all values of ∂T",
     "sum_any": "the kernel adds up a lower end for each value of ∂T",
     "sum_often": "the kernel adds up the errors with ∂T = 0",
+    "sum_zeros": "ℙ[ ∂T = 0 ] is the mean over all χ of 𝔼[ (−1)^(χ·∂T) ], a product over the places",
     "sum_given": "the kernel adds up the errors with ∂T = 0",
     "sum_least": "the kernel adds up all values of ∂T",
     "sum_most": "the kernel adds up all values of ∂T",

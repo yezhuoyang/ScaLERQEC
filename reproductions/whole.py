@@ -14,6 +14,7 @@ from colored import Colored
 from kept import Kept
 from kept_exactly import KeptExactly
 from near import Near
+from share import Prepared
 from ties import Ties
 from walked import Walked
 
@@ -117,6 +118,7 @@ def linked(link: str, theorem: str, name: str) -> str:
 def whole(
     of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Mean | Rate | Crossing | Code,
     code: Code,
+    of: Theorem | Near | Prepared | Ties | Kept | KeptExactly | Colored | Code, code: Code
 ) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
@@ -133,7 +135,10 @@ def whole(
         theorem, link = (
             (of.lean, MEMORY)
             if isinstance(of, Near)
-            else (of.lean if isinstance(of, (Ties, KeptExactly)) else str(of.proof.lean), LINK)
+            else (
+                of.lean if isinstance(of, (Ties, KeptExactly, Prepared)) else str(of.proof.lean),
+                LINK,
+            )
         )
     if isinstance(of, KeptExactly) and of.figure:
         link = link.replace(
