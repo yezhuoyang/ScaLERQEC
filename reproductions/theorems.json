@@ -1,0 +1,107 @@
+{
+ "1108.5738 Perfect3": {
+  "says": "theorem Perfect3 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(3), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p⁷ + 7·p⁶·(1 − p) + 28·p⁴·(1 − p)³ + 7·p³·(1 − p)⁴ + 21·p²·(1 − p)⁵ }",
+  "text": "8205cc0ae8372f0fb8682ae8",
+  "imports": [
+   "DecoderProof.Corrected",
+   "DecoderProof.Fewest",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "LogicalQ.Block",
+   "LogicalQ.Certificate",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsExact",
+   "LogicalQ.Text"
+  ],
+  "rules": "3ac328b937e37b7d",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 36
+ },
+ "1108.5738 Perfect5": {
+  "says": "theorem Perfect5 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(5), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p¹⁷ + 17·p¹⁶·(1 − p) + 136·p¹⁵·(1 − p)² + 348·p¹⁴·(1 − p)³ + 725·p¹³·(1 − p)⁴ + 3861·p¹²·(1 − p)⁵ + 4764·p¹¹·(1 − p)⁶ + 12136·p¹⁰·(1 − p)⁷ + 9747·p⁹·(1 − p)⁸ + 14563·p⁸·(1 − p)⁹ + 7312·p⁷·(1 − p)¹⁰ + 7612·p⁶·(1 − p)¹¹ + 2327·p⁵·(1 − p)¹² + 1655·p⁴·(1 − p)¹³ + 332·p³·(1 − p)¹⁴ }",
+  "text": "cdc742993c9c2bb838a52893",
+  "imports": [
+   "DecoderProof.Corrected",
+   "DecoderProof.Fewest",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "LogicalQ.Block",
+   "LogicalQ.Certificate",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsExact",
+   "LogicalQ.Text"
+  ],
+  "rules": "3ac328b937e37b7d",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 44
+ },
+ "1108.5738 Perfect7": {
+  "says": "theorem Perfect7 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(7), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p³¹ + 31·p³⁰·(1 − p) + 465·p²⁹·(1 − p)² + 4495·p²⁸·(1 − p)³ + 25658·p²⁷·(1 − p)⁴ + 96790·p²⁶·(1 − p)⁵ + 344858·p²⁵·(1 − p)⁶ + 1288630·p²⁴·(1 − p)⁷ + 3742943·p²³·(1 − p)⁸ + 10488241·p²²·(1 − p)⁹ + 21436239·p²¹·(1 − p)¹⁰ + 44259329·p²⁰·(1 − p)¹¹ + 67781868·p¹⁹·(1 − p)¹² + 106951476·p¹⁸·(1 − p)¹³ + 127137964·p¹⁷·(1 − p)¹⁴ + 155845748·p¹⁶·(1 − p)¹⁵ + 144694447·p¹⁵·(1 − p)¹⁶ + 138044561·p¹⁴·(1 − p)¹⁷ + 99301599·p¹³·(1 − p)¹⁸ + 73338657·p¹²·(1 − p)¹⁹ + 40412986·p¹¹·(1 − p)²⁰ + 22915926·p¹⁰·(1 − p)²¹ + 9671834·p⁹·(1 − p)²² + 4145782·p⁸·(1 − p)²³ + 1340945·p⁷·(1 − p)²⁴ + 391423·p⁶·(1 − p)²⁵ + 73121·p⁵·(1 − p)²⁶ + 5807·p⁴·(1 − p)²⁷ }",
+  "text": "283c0474b4a3f21a9f218b77",
+  "imports": [
+   "DecoderProof.Corrected",
+   "DecoderProof.Fewest",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "LogicalQ.Certificate",
+   "LogicalQ.Many",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsExact",
+   "LogicalQ.Text"
+  ],
+  "rules": "e43cb64e47a58539",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 73
+ },
+ "2511.15177 Toric4": {
+  "says": "theorem Toric4 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(4), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 24·p²·(1 − p)³⁰ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 24·p² + 960·p³ + 35960·p⁴ }",
+  "text": "445aeebec9e9fa1168207334",
+  "imports": [
+   "DecoderProof.Corrected",
+   "DecoderProof.Fewest",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "LogicalQ.Many",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsFewest",
+   "LogicalQ.Text",
+   "LogicalQ.library.Toric"
+  ],
+  "rules": "e34cfbb32aa505ff",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 53
+ },
+ "2511.15177 Toric6": {
+  "says": "theorem Toric6 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 120·p³·(1 − p)⁶⁹ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 120·p³ + 12600·p⁴ + 13991544·p⁵ }",
+  "text": "cd468cd7e58cd34c9cff53bd",
+  "imports": [
+   "DecoderProof.Corrected",
+   "DecoderProof.Fewest",
+   "DecoderProof.LoadQuick",
+   "DecoderProof.Meant",
+   "DecoderProof.Settled",
+   "LogicalQ.Many",
+   "LogicalQ.NoiseLoops",
+   "LogicalQ.NoiseText",
+   "LogicalQ.StepsFewest",
+   "LogicalQ.Text",
+   "LogicalQ.library.Toric"
+  ],
+  "rules": "e34cfbb32aa505ff",
+  "lean": "v4.29.1",
+  "day": "2026-12-28",
+  "seconds": 110
+ }
+}

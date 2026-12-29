@@ -47,7 +47,7 @@ agree so far. The average ratio is less than 10 % off in {{near}} of them (there
 points are further away), 10 to 35 % in {{far}}, and more in {{most}}, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
 detail of our circuits. These comparisons are not in the table until the reason is known. {{refuted}} of them are on the page of their
-paper, as REFUTED, with all their numbers.
+paper, with all their numbers.
 
 **Errors.** For every curve and table, [published/](../reproductions/published) says what the errors in the paper are, such as 95 %
 intervals or one standard deviation. Where a paper does not say what its error bars mean, we say what we assumed, and what would
@@ -80,7 +80,7 @@ theorem is this program with this noise. Samples do not count.{why}
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
     from bounds import KINDS, REPRODUCED, all_closed, bare, programless, scoreboard, shut, waits
-    from theorems import names, shown
+    from theorems import SAYS, names, shown
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
@@ -94,7 +94,8 @@ def proofs(studies: dict[str, Study]) -> str:
     for paper, (kinds, _, _) in found.items():
         if n := sum(kinds[k] for k in REPRODUCED):
             what = names(paper).format(n=n)
-            why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {what} numbers. {shown(paper)}"
+            about = " ".join(filter(None, [f"{what}.", SAYS.get(paper), shown(paper)]))
+            why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {about}"
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
     less = " ".join([less, *shut(all_closed(studies.values()), every)])

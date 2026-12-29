@@ -2,6 +2,7 @@
 
     python reproductions/theorems.py            # each theorem, and whether Lean has accepted its file with the rules of today
     python reproductions/theorems.py --check    # Lean checks those without such a record
+    python reproductions/theorems.py --check "d = 3"    # only those whose name has this in it
 
 They are in p<paper>.py, as Python functions with @theorem. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
@@ -13,8 +14,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from collections.abc import Hashable, Iterator, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date
 from fractions import Fraction
 from functools import cache
@@ -34,13 +35,29 @@ from scalerqec.logicalq import Code  # noqa: E402
 from scalerqec.logicalq._lean import RULES  # noqa: E402
 
 RECORDS = HERE / "theorems.json"
+LARGE = replace(RULES, memory=8000)
+"""One file has all layers, and for d = 7 the kernel adds up 2³¹ sets of flips in it. The usual limit of 3500 MB ends this run. This is only a limit:
+the process had at most 2.7 GB in use."""
 PAPERS = {"1108.5738": ("p1108_5738", "SquareOctagon"), "2511.15177": ("p2511_15177", "Toric")}
 """The file with the theorems of a paper, and their code."""
 WHAT = {
-    "1108.5738": "3 polynomials, with them {n}",
-    "2511.15177": "the counts 24 and 120, {n}",
+    "1108.5738": "{n} numbers of 3 polynomials",
+    "2511.15177": "the counts 24 and 120",
 }
-"""How a page says what is reproduced: the paper prints the polynomials, and the numbers are their values."""
+"""How a page says what is reproduced."""
+SAYS = {
+    "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
+    "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`.",
+}
+"""What the theorems say about these numbers."""
+KEYS = {"2307.10147": ("basis", "h", "w")}
+"""The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
+ROUNDING = (
+    "the theorem is about blossom() with weights that are whole numbers. PyMatching, the decoder of the paper, rounds the weights in "
+    "another way, and the theorem for every matching decoder within the rounding is not there yet"
+)
+OPEN: dict[str, dict[str, str]] = {"2307.10147": {"decoder": ROUNDING}}
+"""Layers that the theorems about a paper do not have yet, and why. As long as one is open, no number counts as reproduced."""
 POLYNOMIALS = "Perfect syndromes, exact polynomials"
 COUNTS = "Sets of d/2 faults that cannot be corrected"
 
@@ -52,6 +69,8 @@ class Whole:
     paper: str
     of: Theorem
     code: Code
+    at: Fraction | None = None
+    """The only p that it is about, or None if it is about a range."""
 
     @property
     def name(self) -> str:
@@ -72,8 +91,8 @@ class Whole:
 
 
 @cache
-def theorems(paper: str) -> dict[int, Whole]:
-    """The theorems about a paper, by their distance."""
+def theorems(paper: str) -> Mapping[Hashable, Whole]:
+    """The theorems about a paper, by their distance, or by the labels in `KEYS`."""
     if paper not in PAPERS:
         return {}
     module, code = (import_module(PAPERS[paper][0]), PAPERS[paper][1])
@@ -82,20 +101,26 @@ def theorems(paper: str) -> dict[int, Whole]:
 
 @dataclass(frozen=True)
 class Said:
-    """What a theorem says about a published number: both ends of it, and in words how they follow."""
+    """What a theorem says about a published number: both ends of it, in words how they follow, and which layers it does not have yet."""
 
     by: Whole
     low: Fraction
     high: Fraction
     how: str
+    open: Mapping[str, str] = field(default_factory=dict)
 
 
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     """The theorem about a published number, or None if there is none yet."""
-    of = theorems(paper).get(known.get("d", 0))
+    labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
+    of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
     if of is None:
         return None
     low, high = of.ends
+    if of.at is not None:
+        if Fraction(str(known["p"])) != of.at:
+            return None
+        return Said(of, at(low, of.at), at(high, of.at), f"at p = {of.at}", OPEN.get(paper, {}))
     if (paper, item) == ("1108.5738", POLYNOMIALS):
         p = Fraction(str(known["p"]))
         return Said(of, at(low, p), at(high, p), f"the polynomial for d = {known['d']} at p = {p}")
@@ -136,7 +161,7 @@ def record(of: Whole) -> dict[str, Any] | None:
 def check(of: Whole) -> str:
     """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
     text = of.text
-    answer = RULES.ask(text, text.count("#print axioms "), again=True, name=of.name)
+    answer = LARGE.ask(text, text.count("#print axioms "), again=True, name=of.name)
     if answer is None or not (answer.good and answer.here):
         return answer.text if answer else "there is no Lean here"
     imports = [x.split()[1] for x in text.splitlines() if x.startswith("import ")]
@@ -157,8 +182,8 @@ def check(of: Whole) -> str:
 
 
 def names(paper: str) -> str:
-    """The word for what is reproduced of a paper, with the place {n} for how many numbers."""
-    return WHAT.get(paper, "{n}")
+    """The words for what is reproduced of a paper, with the place {n} for how many numbers."""
+    return WHAT.get(paper, "{n} numbers")
 
 
 def shown(paper: str) -> str:
@@ -183,9 +208,12 @@ def every() -> Iterator[Whole]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("only", nargs="?", default="", help="a part of the name")
     parser.add_argument("--check", action="store_true", help="let Lean check what has no record")
     given = parser.parse_args()
     for of in every():
+        if given.only not in of.name:
+            continue
         why = check(of) if given.check and not record(of) else ""
         if found := record(of):
             print(

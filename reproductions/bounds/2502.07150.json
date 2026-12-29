@@ -1,0 +1,2196 @@
+{
+ "circuits": {
+  "cfcb6c9a435aff0284f4dccf2fbdafceaf7dabd62d0937ca5273174207b8aefc": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "7891937/1000000000000",
+     "decoders": "matching",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7891937/1000000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11965740, with L(C) = 0 it weighs 25587236, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7891937/1000000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7891937/1000000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "394597/50000000000",
+     "decoders": "matching",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7891940/1000000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11965740, with L(C) = 0 it weighs 25587236, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7891940/1000000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7891940/1000000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "7891937/1000000000000",
+     "decoders": "matching on one basis",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7891937/1000000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11965740, with L(C) = 0 it weighs 25587236, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7891937/1000000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7891937/1000000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "394597/50000000000",
+     "decoders": "matching on one basis",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7891940/1000000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11965740, with L(C) = 0 it weighs 25587236, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7891940/1000000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7891940/1000000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.0001, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "56d249d6bd2b526ca433f91258adf2b865f489f484fd2f9227e1b95ba0f29131",
+   "graph": "d615c42795adda392e6686ebf9f1778b3e69a6e11789308643e6233448647370"
+  },
+  "3442f10b042478d771816f3767f7893d11004ea748014c3d1fb240f87d0ec0c2": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "2996377/1000000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 2996377/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10051469, with L(C) = 0 it weighs 22416744, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 2996377/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 2996377/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1498189/500000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 2996378/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10051469, with L(C) = 0 it weighs 22416744, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 2996378/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 2996378/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "2996377/1000000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 2996377/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10051469, with L(C) = 0 it weighs 22416744, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 2996377/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 2996377/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1498189/500000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 2996378/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10051469, with L(C) = 0 it weighs 22416744, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 2996378/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 2996378/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.002, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "07a35664f7287ddf11cddc37d56d2dadd9a4b3b690c3ab11c39ab9113b93e5c4",
+   "graph": "771afd2c31049876f979e951be8e5d586b3cbcf5b6957c2b45940ec5097bd92b"
+  },
+  "34376a9682a5657e5f4b917462ac40a71151c16bede2cb007ee2b375a9251972": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "358441/10000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 3584410/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8615249, with L(C) = 0 it weighs 20035324, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 3584410/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3584410/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "896103/25000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 3584412/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8615249, with L(C) = 0 it weighs 20035324, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 3584412/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 3584412/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "358441/10000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 3584410/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8615249, with L(C) = 0 it weighs 20035324, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 3584410/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3584410/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "896103/25000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 3584412/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8615249, with L(C) = 0 it weighs 20035324, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 3584412/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 3584412/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.0075, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "70e6fa66e0025473e528fc8d3b652c18988a4266830c89954b716f9d5b891a97",
+   "graph": "96967c0f4467a53dbdc9ba66fe91130063d16074062ce273e3bd8d5d446b20fa"
+  },
+  "92a66fccd21f5b6fd0af8059d6a1775521b22356beb4faf51b52946f51193882": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "7064107/100000000000",
+     "decoders": "matching",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7064107/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11405267, with L(C) = 0 it weighs 24659108, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7064107/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7064107/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "7064109/100000000000",
+     "decoders": "matching",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7064109/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11405267, with L(C) = 0 it weighs 24659108, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7064109/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7064109/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "7064107/100000000000",
+     "decoders": "matching on one basis",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7064107/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11405267, with L(C) = 0 it weighs 24659108, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7064107/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7064107/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "7064109/100000000000",
+     "decoders": "matching on one basis",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7064109/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11405267, with L(C) = 0 it weighs 24659108, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7064109/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7064109/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.0003, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "9c73d7bceffbd2a68cf101a8252a78b6b747900ac247bd975dba8f4d2c95c9dd",
+   "graph": "3640d9893d06db6ffc0fdf50cb12197e3fcfacf6469e738c88ca60f61f8a52cc"
+  },
+  "9707674b4c0ec8e01e0a9bd5acb485c13d72cc6fe1a717d80459672cf800ff18": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "2180427/5000000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 4360854/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10826996, with L(C) = 0 it weighs 23701416, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 4360854/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 4360854/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "545107/1250000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 4360856/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10826996, with L(C) = 0 it weighs 23701416, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 4360856/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 4360856/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "2180427/5000000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 4360854/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10826996, with L(C) = 0 it weighs 23701416, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 4360854/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 4360854/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "545107/1250000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 4360856/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10826996, with L(C) = 0 it weighs 23701416, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 4360856/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 4360856/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.00075, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "a2533579e8b38dc2bb97966e907e19c8aed4c089eee693da8c17785fe23b52eb",
+   "graph": "283f0113045caf542bb8bb23018ca813c6efbc33041b2561d3acb0959880c720"
+  },
+  "5d4fd645f30e317b3de5cfc57b792ab986d88b6761095d20e6594fd48a18731b": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "3849613/5000000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7699226/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10618787, with L(C) = 0 it weighs 23356558, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7699226/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7699226/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1924807/2500000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7699228/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10618787, with L(C) = 0 it weighs 23356558, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7699228/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7699228/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "3849613/5000000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 7699226/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10618787, with L(C) = 0 it weighs 23356558, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 7699226/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7699226/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1924807/2500000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 7699228/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 10618787, with L(C) = 0 it weighs 23356558, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 7699228/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7699228/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.001, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "9dc55285a9ab76f74b0db021655c5ac3a3c171d97fe851d35686e37363842db4",
+   "graph": "27308685b4cb5c1a3a009881e7fd6c4ee4a5aaa58c8192ae84512ce4b1520cb9"
+  },
+  "b6f9b8a915ce29b89d0eb2e4d691ed132308f87d28af8b2e73ebddbb48384518": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "3277783/500000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 6555566/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9668087, with L(C) = 0 it weighs 21781445, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 6555566/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 6555566/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "409723/62500000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 6555568/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9668087, with L(C) = 0 it weighs 21781445, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 6555568/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 6555568/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "3277783/500000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 6555566/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9668087, with L(C) = 0 it weighs 21781445, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 6555566/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 6555566/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "409723/62500000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 6555568/1000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9668087, with L(C) = 0 it weighs 21781445, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 6555568/1000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 6555568/1000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.003, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "baf8381ae9b396fc47973800029d3bb7d9fe92f58f1ed322dd1bb3f7b28c8b2c",
+   "graph": "4b012bdc3a506986213aca725c7ae6fd2c188c34a33f4ebe8eed0b62551f42db"
+  },
+  "15f12c0bfc2e2b395226746e099be26e6a473c0aa4a20e82e4243f286a349711": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "1717511/100000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 1717511/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9117519, with L(C) = 0 it weighs 20868677, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 1717511/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1717511/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1717513/100000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 1717513/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9117519, with L(C) = 0 it weighs 20868677, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 1717513/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1717513/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "1717511/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 1717511/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9117519, with L(C) = 0 it weighs 20868677, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 1717511/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1717511/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "1717513/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 1717513/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 9117519, with L(C) = 0 it weighs 20868677, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 1717513/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1717513/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.005, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "1f6a821e2f039d6f0cc01f28ce997b5e32a770ded0121e4fb4daa2d2899a4557",
+   "graph": "fd84069d25e4785ac259131c2b0bf341caf1e023f4dde929e46652ddbf1349e8"
+  },
+  "94d1b872180a6eacbebb3fa29502a8bda0d5cb62f9839ad68686b7d66cc810d1": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "1574093/50000000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 3148186/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11626711, with L(C) = 0 it weighs 25025820, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 3148186/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3148186/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "787047/25000000000",
+     "decoders": "matching",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 3148188/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11626711, with L(C) = 0 it weighs 25025820, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 3148188/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 3148188/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "1574093/50000000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 3148186/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11626711, with L(C) = 0 it weighs 25025820, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 3148186/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3148186/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "787047/25000000000",
+     "decoders": "matching on one basis",
+     "seconds": 13,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 3148188/100000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11626711, with L(C) = 0 it weighs 25025820, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 3148188/100000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 3148188/100000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.0002, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "52b06038e17bedf617593ed6b018b1bbb88951205061b4900bfb51032432ee9f",
+   "graph": "d57f59804b236e24df404b9deb64e6b43a1c4c99ac64affe974f39eac3525caf"
+  },
+  "ec01f5d78f7735d0b7cd05fbca1e1e6cdccb471407854732d3187f71db3d382f": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "1951533/10000000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 1951533/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11097574, with L(C) = 0 it weighs 24149544, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 1951533/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1951533/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "390307/2000000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 1951535/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11097574, with L(C) = 0 it weighs 24149544, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 1951535/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1951535/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "1951533/10000000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 1951533/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11097574, with L(C) = 0 it weighs 24149544, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 1951533/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1951533/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "390307/2000000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 1951535/10000000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 11097574, with L(C) = 0 it weighs 24149544, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 1951535/10000000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1951535/10000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.0005, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "f1d000fee27656b8fb21647275bfb5cfa58a81798e433954d9a654957fd9da73",
+   "graph": "8911d91137dbaa1b9e87be3529ded38dac73d7a44f49865c21895b0e9f90225a"
+  },
+  "d83db96ec5ef04b3f5b9d056ab319fa89a72808483e9d40c6097f6920cf88dfb": {
+   "name": "2502.07150, Nine surface codes of distance 3",
+   "ends": [
+    {
+     "sign": "≥",
+     "value": "5918147/100000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 5918147/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8216654, with L(C) = 0 it weighs 19373326, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 5918147/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 5918147/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "5918149/100000000",
+     "decoders": "matching",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 5918149/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8216654, with L(C) = 0 it weighs 19373326, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 5918149/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 5918149/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "5918147/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ 5918147/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8216654, with L(C) = 0 it weighs 19373326, so c = 1"
+      ],
+      [
+       "H-differ",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 5918147/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 5918147/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "5918149/100000000",
+     "decoders": "matching on one basis",
+     "seconds": 12,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSyndromes",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "a2d269d46fa55199381fe01634e2ab1386fa3b706c5c2fc11b2be7dc79c9a16b",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 5918149/100000000",
+       "for each of the 65,536 values of s on 16 detectors the promise fixes c, by the kernel. For example s = {1}: the lightest C with L(C) = 1 weighs 8216654, with L(C) = 0 it weighs 19373326, so c = 1"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 5918149/100000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 5918149/100000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2502.07150, Nine surface codes of distance 3, p = 0.01, d = 3, copies = 9",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "5a8784d0466737d145b0d92255b09e1bdde9cf58a3401d7a3968e5d542634fd2",
+   "graph": "0d33a6b64cfd96b432104ea50136f3e10b4de0e4c1bb1a7763404a3e33cf2b8b"
+  }
+ },
+ "lean": "v4.33.1",
+ "points": [
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.0001, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "cfcb6c9a435aff0284f4dccf2fbdafceaf7dabd62d0937ca5273174207b8aefc", "lower": {"value": "2.367e-5", "shot": "7891937/1000000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7891937/1000000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 14}, "upper": {"value": "2.368e-5", "shot": "394597/50000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 394597/50000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 14}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.0001): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.0002, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "94d1b872180a6eacbebb3fa29502a8bda0d5cb62f9839ad68686b7d66cc810d1", "lower": {"value": "9.444e-5", "shot": "1574093/50000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1574093/50000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "upper": {"value": "9.445e-5", "shot": "787047/25000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 787047/25000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.0002): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.0003, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "92a66fccd21f5b6fd0af8059d6a1775521b22356beb4faf51b52946f51193882", "lower": {"value": "2.119e-4", "shot": "7064107/100000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 7064107/100000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 14}, "upper": {"value": "2.120e-4", "shot": "7064109/100000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 7064109/100000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 14}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.0003): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.0005, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "ec01f5d78f7735d0b7cd05fbca1e1e6cdccb471407854732d3187f71db3d382f", "lower": {"value": "5.853e-4", "shot": "1951533/10000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1951533/10000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "upper": {"value": "5.854e-4", "shot": "390307/2000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 390307/2000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.0005): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.00075, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "9707674b4c0ec8e01e0a9bd5acb485c13d72cc6fe1a717d80459672cf800ff18", "lower": {"value": "1.307e-3", "shot": "2180427/5000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 2180427/5000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "upper": {"value": "1.308e-3", "shot": "545107/1250000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 545107/1250000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.00075): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.001, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "5d4fd645f30e317b3de5cfc57b792ab986d88b6761095d20e6594fd48a18731b", "lower": {"value": "2.308e-3", "shot": "3849613/5000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3849613/5000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "upper": {"value": "2.309e-3", "shot": "1924807/2500000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1924807/2500000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.001): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.002, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "3442f10b042478d771816f3767f7893d11004ea748014c3d1fb240f87d0ec0c2", "lower": {"value": "8.971e-3", "shot": "2996377/1000000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 2996377/1000000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "upper": {"value": "8.972e-3", "shot": "1498189/500000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1498189/500000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.002): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.003, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "b6f9b8a915ce29b89d0eb2e4d691ed132308f87d28af8b2e73ebddbb48384518", "lower": {"value": "1.958e-2", "shot": "3277783/500000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 3277783/500000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "upper": {"value": "1.959e-2", "shot": "409723/62500000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 409723/62500000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.003): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.005, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "15f12c0bfc2e2b395226746e099be26e6a473c0aa4a20e82e4243f286a349711", "lower": {"value": "5.093e-2", "shot": "1717511/100000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1717511/100000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "upper": {"value": "5.094e-2", "shot": "1717513/100000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1717513/100000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.005): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.0075, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "34376a9682a5657e5f4b917462ac40a71151c16bede2cb007ee2b375a9251972", "lower": {"value": "1.049e-1", "shot": "358441/10000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 358441/10000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "upper": {"value": "1.050e-1", "shot": "896103/25000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 896103/25000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 13}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.0075): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"},
+  {"item": "Nine surface codes of distance 3", "labels": {"p": 0.01, "d": 3, "copies": 9}, "decoder": "matching", "circuit": "d83db96ec5ef04b3f5b9d056ab319fa89a72808483e9d40c6097f6920cf88dfb", "lower": {"value": "1.705e-1", "shot": "5918147/100000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 5918147/100000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "upper": {"value": "1.706e-1", "shot": "5918149/100000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 5918149/100000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 12}, "layers": {"code": ["proved", "Surface(3): checked by Lean v4.29.1"], "program": ["missing", "Memory(d = 3, n = 3): the proof is written down, and there is no record that Lean has checked it"], "noise": ["proved", "FourRates(p = 0.01): checked by Lean v4.29.1"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "Lean has the rate of a shot, and Python computes the unit of the paper from it"], "link": ["tested", "Python makes the circuit from the program, and tests compare them"]}, "kind": "proved for the circuit"}
+ ]
+}

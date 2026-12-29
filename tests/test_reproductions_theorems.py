@@ -1,5 +1,6 @@
 """The theorems with all layers are about the published numbers, and their records are for the files of today."""
 
+import dataclasses
 import json
 import sys
 from fractions import Fraction
@@ -48,6 +49,24 @@ def test_a_number_with_all_layers_is_reproduced(paper, recorded):
     for line in done:
         assert line["kind"] == "exact" and line["lower"]["shot"] == line["upper"]["shot"]
         assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
+
+
+def test_a_theorem_with_an_open_layer_does_not_count(recorded, monkeypatch):
+    """Both ends at one p stand on the page, but what is open keeps the number from counting as reproduced."""
+    (of,) = (x for x in theorems.every() if x.name == "1108.5738 Perfect3")
+    one = dataclasses.replace(of, paper="2307.10147", at=Fraction(1, 1000))
+    monkeypatch.setattr(theorems, "theorems", lambda paper: {("X", 3, 3): one})
+    (number,) = bounds.numbers("2307.10147", ["basis = X, h = 3, w = 3, p = 0.001"])
+    said = theorems.said("2307.10147", number.item.name, number.known)
+    assert said.low == said.high and said.how == "at p = 1/1000"
+    line = bounds.line(number, {})
+    assert line["layers"]["decoder"] == [bounds.MISSING, theorems.ROUNDING]
+    assert line["layers"]["rate"][0] == line["layers"]["link"][0] == bounds.PROVED
+    assert line["kind"] == "proved for the circuit"
+    monkeypatch.setattr(theorems, "OPEN", {})
+    assert bounds.line(number, {})["kind"] == "exact"
+    other = {**number.known, "p": 0.002}
+    assert theorems.said("2307.10147", number.item.name, other) is None
 
 
 def test_the_words_for_a_proved_value(recorded):

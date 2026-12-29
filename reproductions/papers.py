@@ -29,7 +29,7 @@ from report import counts as counted_all
 from rows import Average, Row, counted, wrapped
 
 from scalerqec.claims.words import REFUTED
-from scalerqec.language.shown import Text
+from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
 
 FORMAT = "scalerqec papers 1"
@@ -63,12 +63,10 @@ class Papers(Shown):
 
         found = [x.proved for x in self.papers]
         all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "both", "one")}
-        done = [x["what"] for x in found if x["reproduced"]]
-        what = f"{all_['reproduced']}"
-        what += f" ({'; '.join(done)})" if done else ""
         out = {
             **all_,
-            "what": what,
+            "what": listed([x["what"] for x in found if x["reproduced"]]),
+            "says": "",
             "closed": all_closed(x.study for x in self.papers),
             "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]]),
         }

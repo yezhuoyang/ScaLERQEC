@@ -1,9 +1,10 @@
-"""Rare failures of quantum error correction (Beverland, Carroll, Cross and Yoder 2025), table 2: sets of d/2 faults that no decoder can correct.
+"""Rare failures of quantum error correction (Beverland, Carroll, Cross and Yoder 2025), table 2: how many sets of d/2 faults cannot be corrected.
 
 For the toric code with bit flips the paper has d·binomial(d, d/2) such sets: 24 for d = 4 and 120 for d = 6. Two sets with d/2 flips and one syndrome
 can flip another logical qubit, and a decoder has only one answer for them. The kernel of Lean finds these families and adds up how many sets are lost.
 
-So ℙ[E] ≥ 24·p²·(1 − p)³⁰ for every decoder, and `Fewest` has ℙ[E] ≤ 24·p² + 960·p³ + 35960·p⁴: the number of the paper is the first term of both ends.
+So `Fewest` has 24·p²·(1 − p)³⁰ ≤ ℙ[E] ≤ 24·p² + 960·p³ + 35960·p⁴. The number of the paper is the first term of both ends: exactly so many sets of d/2
+flips are lost by this decoder.
 
     python reproductions/p2511_15177.py          # the theorems, and whether they are proved
     python reproductions/p2511_15177.py folder   # writes a file with all layers for each of them
