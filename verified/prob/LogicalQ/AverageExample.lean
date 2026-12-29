@@ -6,7 +6,7 @@ import LogicalQ.DecisionsExample
     @program
     def Pair(q):
         rounds, again ← 0, 1
-        while again max 3 {
+        while again = 1 max 3 then go on {
           rounds ← rounds + 1
           q[0], q[1] ← |0⟩, |0⟩
           again ← M(Z(q[0])·Z(q[1]))

@@ -35,6 +35,10 @@ def review(of: Theorem) -> Text:
         *head,
         f"• At the beginning: {'; '.join(_beginning(e))}. The theorem is about every such state.",
         *_runs(e, qubits),
+        *(
+            f"• The noise has these sets of qubits: {', '.join(f'{name} ≔ {x}' for name, x in tree.sets)}."
+            for _ in range(bool(tree.sets))
+        ),
         f"• The event is about {_time(e)}, when {c} is known: {tree.whole}. Its operators are measured there without noise.",
         *(
             f"• {tree.decoder.head} reads weights: {of.weighs}, whatever {e.parameter} is."

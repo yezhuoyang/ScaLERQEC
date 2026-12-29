@@ -105,10 +105,10 @@ def _data(values: Sequence[Value]) -> tuple[int, ...]:
     return tuple(q for v in values if isinstance(v, Qubits) for q in v)
 
 
-def _on(run: Run, names: Mapping[str, Value]) -> tuple[int, ...]:
-    """The numbers of the qubits in the set with the noise, such as ``{q[0], q[1]}``."""
+def wires(of: Sequence[Expression], names: Mapping[str, Value]) -> tuple[int, ...]:
+    """The numbers of the qubits in a set for the noise, such as ``{q[0], q[1]}``."""
     found = []
-    for e in run.on:
+    for e in of:
         assert isinstance(e, Index) and isinstance(e.at, Number)
         qubits, number = names[str(e.of)], int(e.at.value)
         many = len(qubits) if isinstance(qubits, Qubits) else 0
@@ -140,7 +140,7 @@ def _one(tree: Assertion, run: Run, program: Specified) -> Course:
     if made.known:
         raise NoRule(f"{program.title} does more than to measure operators")
     data = _data([*made.inputs.values()])
-    once = Once(commands(made.own), data, run.noise, _on(run, inputs) or data)
+    once = Once(commands(made.own), data, run.noise, wires(run.on, inputs) or data)
     outputs = dict(zip(map(str, run.results), made.outputs.values()))
     return Course(tuple(made.qubits), inputs, outputs, (once,))
 
@@ -179,7 +179,7 @@ def _several(tree: Assertion, programs: Mapping[str, Specified]) -> Course:
     every, first = list[Once](), 0
     for run in _unrolled(tree.runs, names):
         goes_in = [look(a, names) for a in run.program.arguments if isinstance(a, (Name, Index))]
-        data, on = _data(goes_in), _on(run, names)
+        data, on = _data(goes_in), wires(run.on, names)
         rows = builder.body([Bind(run.results, run.program, place=run.place)], names, first, "")
         once = Once(commands(rows), data, run.noise, on or data)
         for part in run.results:
