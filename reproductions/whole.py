@@ -11,6 +11,7 @@ from fractions import Fraction
 
 from cats import Crossing, Mean, Rate
 from colored import Colored
+from curved import At, Curved
 from kept import Kept
 from kept_exactly import KeptExactly
 from near import Near
@@ -20,6 +21,22 @@ from walked import Walked
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
+
+Stated = (
+    Theorem
+    | Near
+    | At
+    | Prepared
+    | Ties
+    | Kept
+    | KeptExactly
+    | Colored
+    | Mean
+    | Rate
+    | Crossing
+    | Code
+)
+"""Every kind of statement about a paper."""
 
 LINK = """
 namespace LogicalQ.Paper
@@ -115,12 +132,10 @@ def linked(link: str, theorem: str, name: str) -> str:
     return link.replace("Stated.NAME", ", ".join(names))
 
 
-def whole(
-    of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Mean | Rate | Crossing | Code,
-    code: Code,
-    of: Theorem | Near | Prepared | Ties | Kept | KeptExactly | Colored | Code, code: Code
-) -> str:
+def whole(of: Stated, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
+    if isinstance(of, At):
+        of = of.of
     if isinstance(of, Code):
         return str(of.proof.lean)
     if isinstance(of, (Mean, Rate, Crossing)):
@@ -146,7 +161,18 @@ def whole(
         )
         link = link.replace("Stated.NAME⟩", "Stated.NAME, Stated.density⟩")
     layer, unit = str(code.proof.lean), ""
-    if isinstance(of, Near) and of.copies is not None:
+    if isinstance(of, Curved):
+        # the theorem for every p, and those for the published ones
+        points = list(of.points.values())
+        says = ["Stated.assertion.HoldsForRange Stated.assertion.range"]
+        says += [x for one in points for x in one.says]
+        names = [f"Stated.{of.name}", *(x for one in points for x in one.names)]
+        link = link.replace("Stated.assertion.Holds", " ∧\n    ".join(says))
+        link = link.replace("Stated.NAME", ", ".join(names))
+        theorem += of.more
+        if of.copies is not None:
+            layer = "import LogicalQ.PerRound\n" + layer
+    elif isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer
         unit = _unit(of)
         link = link.replace("Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ InUnit :=")

@@ -54,21 +54,21 @@ import LogicalQ.CounterText
 import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
+import LogicalQ.ColorLines
 import LogicalQ.KeptExactly
 import LogicalQ.Distillation
-import LogicalQ.ColorLines
 import LogicalQ.ToricText
 import LogicalQ.Digits
-import LogicalQ.ToricText
-import LogicalQ.KeptExactly
-import LogicalQ.Distillation
-import LogicalQ.ColorLines
 import LogicalQ.KeptShare
 import LogicalQ.SpectrumRun
-import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.FewErrors
 import LogicalQ.CurveFew
+import LogicalQ.CurveTables
+import LogicalQ.RangeWeights
+import LogicalQ.RangeCurve
+import LogicalQ.RangeLines
+import LogicalQ.PerRound
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -138,6 +138,7 @@ namespace LogicalQ
 #audit Noise.Cycles.of_search Noise.Derives.cycles_least Noise.Derives.cycles_most H_search_cycles H_search_apart H_fewest_cycles H_ties_cycles H_union_cycles H_cycles_few H_cycles_many H_cycles_union H_twins_cycles H_cycles_least Experiment.holds_cycles
 #audit Found.seen_rate Found.flips_sources H_noise Found.One.last H_flow_flips
 #audit Derives.by_count Experiment.holds_for_fewest Experiment.holds_for_cycles Experiment.holds_for_counts
+#audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
 #audit Noise.Characters.prob_zero Noise.Characters.prob_tallied H_values H_words H_sum_words H_minus_kept Found.tells Experiment.holds_exactly KeptExactly.kept_exactly KeptExactly.not_two KeptExactly.not_there
 #audit Distillation.Protocol.error_eq Distillation.zErrors_like Distillation.pauliErrors_like Distillation.one_error Distillation.not_prepares
 #audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
@@ -160,4 +161,8 @@ namespace LogicalQ
 #audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
 #audit Few.lightest_sound Few.judge_sound Few.odds_fair Few.pairs_sound Few.few_sound
 #audit Noise.Shares.curve Noise.Shares.least Noise.Shares.dense Noise.Model.told_at Few.only Few.priced Few.judges_sound Few.two_errors
+#audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
+#audit Digits.sure Digits.sums_sound Weighs.ranged_right Digits.seen_curve Digits.curves_sound
+#audit Digits.lowEnds_right Digits.highEnds_right Priced.counted H_range_class H_range_own H_range_every H_range_some H_range_weaken_every H_range_weaken_some
+#audit Experiment.holds_range Experiment.HoldsForRange.at Experiment.HoldsForRange.point perRound_between perRound_one
 end LogicalQ

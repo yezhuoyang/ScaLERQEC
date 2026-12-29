@@ -277,29 +277,12 @@ class Near:
         """Both ends in the unit of the paper, with eight digits."""
         if self.copies is None:
             return self.low, self.high
-        n = self.copies
-        low, high = (1 - (1 - x) ** n for x in self.round_)
-        digits = 10 ** (7 - math.floor(math.log10(low)))
-        return Fraction(math.floor(low * digits), digits), Fraction(
-            math.ceil(high * digits), digits
-        )
+        return per_round(self.round_, self.copies)
 
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
-        """Fractions close to (1 − (1 − 2·P)^(1/rounds))/2, for the lower end P and for the upper one: the first is not larger, and the second not smaller."""
-        digits, out = 10**15, []
-        for end, more in ((self.low, 0), (self.high, 1)):
-            q = Fraction(
-                round((1 - (1 - 2 * float(end)) ** (1 / self.rounds)) / 2 * digits), digits
-            )
-            while (
-                ((1 - 2 * q) ** self.rounds > 1 - 2 * end)
-                if more
-                else ((1 - 2 * q) ** self.rounds < 1 - 2 * end)
-            ):
-                q += Fraction(2 * more - 1, digits)
-            out.append(q)
-        return out[0], out[1]
+        """Both ends for one round and one copy."""
+        return one_round(self.low, self.high, self.rounds)
 
     @property
     def _close(self) -> str:
@@ -496,18 +479,15 @@ c ← D(d), for Blossom and every other decoder D with
         up, down = self.tolerance
         others, reached = self.forest
         results, logical = self.bits
-        p, delta = _rate(self.p), _rate(self.delta)
-        given = f"({self.p.numerator}, {self.p.denominator})"
+        delta = _rate(self.delta)
+        most = self._most
         weighs, graph = f"⟨{self._graph}, split, .near {delta}⟩", self._graph
         board, inside = "", "dets"
         if self.unseen:
             board, inside = ".unseen rfl <| ", "(fun g h => dets g (List.mem_cons_of_mem _ h))"
-        value = f"{self.p.numerator} / {self.p.denominator}"
-        fits = sharp = "by decide +kernel"
-        if (
-            self.large
-        ):  # then the kernel looks only at the errors of each edge, and at the edges of each error
-            fits, sharp = f"Weighs.fits_of {detectors + 1} ({fits})", f"Weighs.sharp_of 3 ({sharp})"
+        sharp = "by decide +kernel"
+        if self.large:  # then the kernel looks only at the errors of each edge
+            sharp = f"Weighs.sharp_of 3 ({sharp})"
         lines = [
             *imports,
             f"import LogicalQ.{self._rules}",
@@ -536,10 +516,10 @@ c ← D(d), for Blossom and every other decoder D with
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
             '  numbers := ["p"]',
-            f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
+            f"  range := {self._range}",
             "  input := []",
             "  event := .unequal (.is (.all 3)) (.is (.all 0))",
-            f"  ends := [(.ge, {_number(self.low)}), (.le, {_number(self.high)})]",
+            f"  ends := {self._ends}",
             f'  runs := [{{ calls := [{{ returns := [⟨"L", none⟩, ⟨"s", none⟩, ⟨"e", none⟩], calls := "{self.title}", takes := ["0"], '
             f"program := .memory LogicalQ.Checked.memory {self.rounds} }}] }}]",
             "  noise := Noise.Checked.model",
@@ -561,18 +541,17 @@ c ← D(d), for Blossom and every other decoder D with
             "  errors := 1",
             "  parts := 1",
             '  parameter := "p"',
-            f"  most := {given}",
+            f"  most := ({most.numerator}, {most.denominator})",
             f"  graph := {graph}",
             "",
             "-- This text is the one that people read.",
-            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
+            f"#guard {self._text} = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
             f"def shares : Shares := {_table(self.shares)}",
-            f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
-            f"theorem shared : found.shared assertion names {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel",
-            f"def circuit : LerProof.Circuit := asCircuit {self.unit} {detectors} 1 shares",
+            f'def names : Terms := [("p", {most.numerator}, 1, 1)]',
+            f"theorem shared : found.shared assertion names {self._limits} shares = true := by decide +kernel",
             *self._sum[0],
             f"/-- {self._unit[1].replace(' ', '')}·ln((1 − P)/P) for each edge, rounded -/",
             f"def fine : List ℕ := {self.fine}",
@@ -580,7 +559,6 @@ c ← D(d), for Blossom and every other decoder D with
             f"def forest : DecoderProof.Graph := {_lines([_edge(*e) for e in others])}",
             "theorem order' : Blossom.board.graph.Perm forest := by decide +kernel",
             f"theorem reaches : ∀ s < 2 ^ {detectors}, ∃ T, Blossom.board.graph.syndrome T = s := reached (forest := {reached}) order' (by decide +kernel)",
-            "theorem proper : circuit.Proper := LerProof.Circuit.proper_of_all (by decide +kernel)",
             *self._sum[2],
             "/-- What is lightest for Blossom is close to a lightest one for these weights. -/",
             f"theorem close : ∀ s x, {graph}.Best s x 0 → (refined {graph} fine).Best s x {down} :=",
@@ -589,17 +567,17 @@ c ← D(d), for Blossom and every other decoder D with
             f"theorem lightest : assertion.Lightest {graph} Blossom.board.detectors := {board}".rstrip(),
             f"  assertion.lightest_blossom Blossom.program_lightest Blossom.program_answers Blossom.program_sound Blossom.program_sized reaches (by decide) {inside}",
             f"    (top := {max(w for _, _, w in self.edges)}) (by decide +kernel) (by decide +kernel)",
-            f'theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = {value} := by',
+            f"theorem value (V : Values) (h : assertion.InRange V) : {self._value[0]} := by",
             "  have h := h _ (List.mem_singleton.2 rfl)",
             "  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h",
             "  obtain ⟨⟨a, -⟩, b, -⟩ := h",
             "  revert a b",
             "  values",
-            "  exact fun a b => le_antisymm b a",
+            f"  exact fun a b => {self._value[1]}",
             "",
             "theorem right : assertion.Right := Experiment.right_one rfl LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel)",
             f"def within : Shares := {_table(self.within)}",
-            f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := {fits}",
+            f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := {self._fits}",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
             f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := {sharp}",
             *self._derived(
@@ -611,6 +589,46 @@ c ← D(d), for Blossom and every other decoder D with
             "",
         ]
         return "\n".join(lines)
+
+    @property
+    def _fits(self) -> str:
+        """The proof that the errors are their edges. For many detectors the kernel looks only at the edges of each error."""
+        proof = "by decide +kernel"
+        return f"Weighs.fits_of {self.graph.detectors + 1} ({proof})" if self.large else proof
+
+    # What is different for all small p
+
+    @property
+    def _most(self) -> Fraction:
+        """The largest p of the theorem."""
+        return self.p
+
+    @property
+    def _range(self) -> str:
+        p = _rate(self.p)[1:-1]
+        return f'[[{p}, .name "p", {p}]]'
+
+    @property
+    def _ends(self) -> str:
+        return f"[(.ge, {_number(self.low)}), (.le, {_number(self.high)})]"
+
+    _text = "assertion.text"
+    """What Lean prints for people."""
+
+    @property
+    def _limits(self) -> str:
+        return _limits(self.shares, self.unit, self.p)
+
+    @property
+    def _value(self) -> tuple[str, str]:
+        """What the range says about p, and how this follows from both of its parts."""
+        value = f"{self.p.numerator} / {self.p.denominator}"
+        return f'V.number "p" = {value}', "le_antisymm b a"
+
+    @property
+    def _circuit(self) -> str:
+        """The table of the errors as a circuit, for the sum."""
+        return f"def circuit : LerProof.Circuit := asCircuit {self.unit} {self.graph.detectors} 1 shares"
 
     # What is different if only some shots count
 
@@ -636,9 +654,10 @@ c ← D(d), for Blossom and every other decoder D with
             for e in (*strip.edges, *strip.rest)
         ]
         return (
-            [f"def edges : DecoderProof.Graph := {_lines(edges)}"],
+            [self._circuit, f"def edges : DecoderProof.Graph := {_lines(edges)}"],
             ["theorem order : (refined Blossom.board.graph fine).Perm edges := by decide +kernel"],
             [
+                _PROPER,
                 f"theorem summed : LerProof.Syndromes.close {up} ⟨{', '.join(map(str, sizes))}⟩ circuit {hints} {order} edges {low} {high} {unit} = true := by decide +kernel",
                 f"theorem sum : LerProof.Syndromes.Near circuit {order} (refined Blossom.board.graph fine) {up} ({low} / {unit}) ({high} / {unit}) := .perm order (LerProof.Syndromes.close_sound proper summed)",
             ],
@@ -737,9 +756,10 @@ class NearKept(Near):
         graph = f"(refined {self._graph} fine)"
         ends = " ".join(f"({x} / {s.unit})" for x in (s.few, s.many, s.low, s.high))
         return (
-            [],
+            [self._circuit],
             [],
             [
+                _PROPER,
                 f"theorem summed : LerProof.Syndromes.kept {up} ⟨{', '.join(map(str, s.sizes))}⟩ circuit {s.hints} {s.detectors} {s.rest} {graph} {s.few} {s.many} {s.low} {s.high} {s.unit} = true := by decide +kernel",
                 f"theorem sum : LerProof.Syndromes.Kept circuit {self.first} {graph} {up} {ends} := LerProof.Syndromes.kept_sound proper rfl summed",
             ],
@@ -792,6 +812,7 @@ class NearKept(Near):
         ]
 
 
+_PROPER = "theorem proper : circuit.Proper := LerProof.Circuit.proper_of_all (by decide +kernel)"
 _ERRORS = ("T ≔ the errors that happen", "∂T ≔ the bits of d that T flips")
 
 
@@ -940,6 +961,26 @@ def _limits(shares: Shares, unit: int, p: Fraction) -> str:
 
 def _rate(x: Fraction) -> str:
     return f"(.div (.num {x.numerator} 0) (.num {x.denominator} 0))"
+
+
+def one_round(low: Fraction, high: Fraction, rounds: int) -> tuple[Fraction, Fraction]:
+    """Fractions close to (1 − (1 − 2·P)^(1/rounds))/2, for the lower end P and for the upper one: the first is not larger, and the second not smaller."""
+    digits, out = 10**15, []
+    for end, more in ((low, 0), (high, 1)):
+        q = Fraction(round((1 - (1 - 2 * float(end)) ** (1 / rounds)) / 2 * digits), digits)
+        while (
+            ((1 - 2 * q) ** rounds > 1 - 2 * end) if more else ((1 - 2 * q) ** rounds < 1 - 2 * end)
+        ):
+            q += Fraction(2 * more - 1, digits)
+        out.append(q)
+    return out[0], out[1]
+
+
+def per_round(ends: tuple[Fraction, Fraction], copies: int) -> tuple[Fraction, Fraction]:
+    """Both ends of the rate at which any of so many copies fails in one round, with eight digits."""
+    low, high = (1 - (1 - x) ** copies for x in ends)
+    digits = 10 ** (7 - math.floor(math.log10(low)))
+    return Fraction(math.floor(low * digits), digits), Fraction(math.ceil(high * digits), digits)
 
 
 def _number(x: Fraction) -> str:
