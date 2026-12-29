@@ -165,13 +165,15 @@ THEOREMS = {
     },
 }
 """The theorems by the labels of the published numbers: the code, the distance and p."""
-RATES = {("UT", 6, p): UT6 for p in (0.003, 0.004, 0.01)}
-"""More of them. The ends of `UT6` are polynomials, and they say something about each p."""
+MORE = {("UT", 6, "p"): UT6, ("RT", 6, "p"): RT6}
+"""These two are about every p, and say something about f(w), too."""
+RATES = {("UT", 6, p): ("UT", 6, "p") for p in (0.003, 0.004, 0.01)}
+"""The published rates that a theorem about every p is for."""
 SHARES = {
-    **{("UT", 6, w): UT6 for w in (3, 4, 5)},
-    **{("RT", 6, w): RT6 for w in (3, 4, 5, 8)},
+    **{("UT", 6, w): ("UT", 6, "p") for w in (3, 4, 5)},
+    **{("RT", 6, w): ("RT", 6, "p") for w in (3, 4, 5, 8)},
 }
-"""The theorems by the labels of the published f(w): the code, the distance and w. Both ends are `.proof.given[w]`."""
+"""The same for the published f(w), by the code, the distance and w. Both ends are `.proof.given[w]`."""
 
 
 def code(labels):
@@ -180,7 +182,7 @@ def code(labels):
 
 
 if __name__ == "__main__":
-    for labels, of in {**THEOREMS, ("UT", 6, 0): UT6, ("RT", 6, 0): RT6}.items():
+    for labels, of in {**THEOREMS, **MORE}.items():
         print(of.spec, "\n")
         if folder := sys.argv[1:]:
             to = Path(folder[0], f"{of.name}.lean")
