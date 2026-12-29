@@ -157,7 +157,14 @@ def whole(of: Stated, code: Code) -> str:
             )
         )
     if isinstance(of, Near):
-        link = link.replace("Stated.assertion.Holds", of.claim)
+        # for a curve: the theorem for every p, and those for the published ones
+        points: list[At | RangedAt] = []
+        if isinstance(of, (Curved, Ranged)):
+            points.extend(of.points.values())
+        says = [of.claim, *(x for one in points for x in one.says)]
+        names = ["Stated.NAME", *(x for one in points for x in one.names)]
+        link = link.replace("Stated.assertion.Holds", " ∧\n    ".join(says))
+        link = link.replace("Stated.NAME", ", ".join(names))
     if isinstance(of, KeptExactly) and of.figure:
         link = link.replace(
             "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
@@ -169,23 +176,9 @@ def whole(of: Stated, code: Code) -> str:
         says = ["Stated.assertion.Holds", *(f"Stated.at_{name}.Holds" for name in names)]
         link = link.replace("Stated.assertion.Holds", " ∧ ".join(says))
         link = link.replace("Stated.NAME", ", ".join(f"Stated.{x}" for x in ("NAME", *names)))
-    if isinstance(of, Ranged):
-        # the theorem for every p, and those for the published ones
-        ranged = list(of.points.values())
-        says = [of.claim, *(x for one in ranged for x in one.says)]
-        names = [f"Stated.{of.name}", *(x for one in ranged for x in one.names)]
-        link = link.replace(of.claim, " ∧\n    ".join(says))
-        link = link.replace("Stated.NAME", ", ".join(names))
     layer, unit = str(code.proof.lean), ""
-    if isinstance(of, Curved):
-        # the theorem for every p, and those for the published ones
-        points = list(of.points.values())
-        says = ["Stated.assertion.HoldsForRange Stated.assertion.range"]
-        says += [x for one in points for x in one.says]
-        names = [f"Stated.{of.name}", *(x for one in points for x in one.names)]
-        link = link.replace("Stated.assertion.Holds", " ∧\n    ".join(says))
-        link = link.replace("Stated.NAME", ", ".join(names))
-        theorem += of.more
+    if isinstance(of, (Curved, Ranged)):
+        theorem += of.more if isinstance(of, Curved) else ""
         if of.copies is not None:
             layer = "import LogicalQ.PerRound\n" + layer
     elif isinstance(of, Near) and of.copies is not None:

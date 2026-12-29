@@ -18,13 +18,29 @@ from functools import cached_property
 
 import stim
 
+from .curved import _fraction
 from .few import _lightest, _rows
-from .near import _ERRORS, Near, _about, _edge, _lines, _number, _rate, _strings, _table, _tenths
+from .near import (
+    _ERRORS,
+    Near,
+    _about,
+    _edge,
+    _lines,
+    _number,
+    _rate,
+    _strings,
+    _table,
+    _tenths,
+    one_round,
+    per_round,
+)
 
 Kind = list[tuple[int, int]]
 Entry = tuple[int, int, int]
 UNIT = 1000
 """A factor of two in the odds of an edge has this weight."""
+FEWEST = 4
+"""Two errors are often fatal only if so many edges can flip the observable alone."""
 PAIRS = 4_000
 """Lean looks at so many pairs in one computation. There is no room for a much longer one."""
 
@@ -89,24 +105,29 @@ class RangedAt:
         ten = 10 ** (6 - math.floor(math.log10(low)))
         return Fraction(math.floor(low * ten), ten), Fraction(math.ceil(high * ten), ten)
 
-    @property
+    @cached_property
+    def round_(self) -> tuple[Fraction, Fraction]:
+        """Both ends for one round and one copy."""
+        return one_round(*self.ends, self.of.rounds)
+
+    @cached_property
     def printed(self) -> tuple[Fraction, Fraction]:
-        """Both ends in the unit of the paper, which is a shot."""
-        return self.ends
+        """Both ends in the unit of the paper."""
+        return self.ends if self.of.copies is None else per_round(self.round_, self.of.copies)
 
     @property
     def low(self) -> Fraction:
-        """The lower end."""
+        """The lower end for a shot."""
         return self.ends[0]
 
     @property
     def high(self) -> Fraction:
-        """The upper end."""
+        """The upper end for a shot."""
         return self.ends[1]
 
     @property
     def what(self) -> str:
-        """What both ends are about."""
+        """What both ends of `printed` are about, in the unit of the paper."""
         return self.of.what
 
     @property
@@ -125,13 +146,16 @@ class RangedAt:
 
     @property
     def says(self) -> list[str]:
-        """The statement for Lean."""
-        return [f"Stated.at{self.name}.HoldsForNear Stated.S.weighs Stated.S.δ"]
+        """The statements for Lean, and next to each one the name of its theorem."""
+        out = [f"Stated.at{self.name}.HoldsForNear Stated.S.weighs Stated.S.δ"]
+        if self.of.copies is not None:
+            out.append(f"Stated.InUnit{self.name}")
+        return out
 
     @property
     def names(self) -> list[str]:
-        """The name of the theorem in Lean."""
-        return [f"Stated.{self.name}"]
+        """The names of the theorems."""
+        return [f"Stated.{self.name}", f"Stated.unit_{self.name}"][: len(self.says)]
 
     @property
     def lean(self) -> list[str]:
@@ -140,7 +164,7 @@ class RangedAt:
         x, value = _rate(p), f"{p.numerator} / {p.denominator}"
         given = f'[[{x}, .name "p", {x}]]'
         ends = f"[(.ge, {_number(self.low)}), (.le, {_number(self.high)})]"
-        return [
+        lines = [
             "",
             f'def at{name} : Experiment {self.of._qubits} := {{ assertion with range := {given}, ends := {ends}, name := "{name}" }}',
             f"#guard at{name}.textForNear {_rate(self.of.delta)} = {_strings(self.spec.splitlines())}",
@@ -163,6 +187,16 @@ class RangedAt:
             f"    have := value{name} V h",
             "    refine List.forall_mem_cons.2 ⟨⟨_, .head _, .inl ⟨rfl, rfl, ?_⟩⟩, List.forall_mem_cons.2 ⟨⟨_, .tail _ (.head _), .inr ⟨rfl, rfl, ?_⟩⟩, List.forall_mem_nil _⟩⟩ <;>",
             "      (values; simp only [decimal, this]; norm_num)",
+        ]
+        if self.of.copies is None:
+            return lines
+        less, more = map(_fraction, self.round_)
+        both = " ".join(map(_fraction, (*self.ends, *self.printed)))
+        return [
+            *lines,
+            "/-- The same in the unit of the paper -/",
+            f"def InUnit{name} : Prop := PerRound {self.of.rounds} {self.of.copies} {both}",
+            f"theorem unit_{name} : InUnit{name} := perRound_between (less := {less}) (more := {more}) (by decide +kernel)",
         ]
 
 
@@ -247,7 +281,14 @@ class Ranged(Near):
             [(1, e) for *_, e in kinds],
         )
         found = Pairs(order, prices, lists, [_squeezed(r, seen) for r in self.shares if any(seen(v) for v, _ in r)], [], 0, 0)  # fmt: skip
+        if _cut(Fraction(found.total, self.parts), 1, up=True) * self.p >= 1:
+            raise ValueError(f"with p = {self.p} there are too many errors, so take a smaller p")
         above, below, ones = found.tables
+        fewest = _lightest(ones, 1, FEWEST + 1)
+        if fewest > FEWEST:
+            raise ValueError(
+                f"{FEWEST} edges are not enough to flip L and no detector, so it is for smaller patches"
+            )
         near = self.tolerance[0]
         known: dict[int, str] = {}
 

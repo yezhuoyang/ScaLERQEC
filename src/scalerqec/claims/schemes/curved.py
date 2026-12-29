@@ -143,6 +143,8 @@ class Curved(Near):
     published: dict[str, Fraction] = field(default_factory=dict, hash=False)
     terms: int = 6
 
+    claim = "Stated.assertion.HoldsForRange Stated.assertion.range"
+
     @cached_property
     def points(self) -> dict[Fraction, At]:
         """The theorems with numbers, by the value of p."""

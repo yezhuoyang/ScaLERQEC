@@ -5,6 +5,7 @@ the same and count in different ways, so each one is good for other sizes. `memo
 
 * `Near` adds up all patterns of the detectors. Both ends are nearly the same, for any p, and it is for small codes.
 * `Curved` is one theorem for every p up to a limit, for the same sizes.
+* `Ranged` is one, too, for more detectors: it adds up all cases with two errors at most, so it is good for distance 3.
 * `Few` adds up all cases with two errors at most. It has no limit for the detectors, and is good for little noise and distance 3.
 * `Walked` adds up chains of errors, for larger patches. The ends are a factor of 2 to 4 apart, and the search needs the extra "proofs".
 """
@@ -27,9 +28,12 @@ from .curved import At, Curved
 from .few import Few
 from .near import Near
 from .parts import ask
+from .ranged import Ranged, RangedAt
 from .walked import Walked
 from .whole import whole
 
+CURVES = (Curved, Ranged)
+"""The forms for every p"""
 LARGE = replace(RULES, memory=8000)
 """A file with all layers needs up to 5 GB. This is only a limit."""
 ALL = 18
@@ -58,7 +62,7 @@ class Way:
     def ends(self) -> tuple[Fraction, Fraction] | None:
         """Both ends for one shot, if they are numbers."""
         return (
-            None if self.of is None or isinstance(self.of, Curved) else (self.of.low, self.of.high)
+            None if self.of is None or isinstance(self.of, CURVES) else (self.of.low, self.of.high)
         )
 
     def __str__(self) -> str:
@@ -139,16 +143,16 @@ class MemoryRate(Shown):
     def at(self, p: float | Fraction | str | None = None) -> tuple[Fraction, Fraction]:
         """Both ends at one p. A theorem for every p has them for those of `at`, and the others are calculated from its formulas."""
         of = self.by
-        if not isinstance(of, Curved):
+        if not isinstance(of, (Curved, Ranged)):
             if p is not None and _exact(p) != of.p:
                 raise ValueError(f"the theorem is about p = {of.p}. `up_to` gives one for every p")
             return of.printed
         if p is None:
             raise ValueError("the theorem is about every p, so `at` needs one")
-        x = _exact(p)
-        if not 0 < x <= of.top:
-            raise ValueError(f"the theorem is about 0 ≤ p ≤ {of.top}, and not about {x}")
-        return At("here", of, x).printed
+        x, least = _exact(p), of.least if isinstance(of, Ranged) else Fraction(0)
+        if not (0 < x and least <= x <= of.top):
+            raise ValueError(f"the theorem is about {least} ≤ p ≤ {of.top}, and not about {x}")
+        return (RangedAt if isinstance(of, Ranged) else At)("here", of, x).printed  # type: ignore[arg-type]
 
     @property
     def text(self) -> str:
@@ -219,7 +223,7 @@ def memory_rate(
     base = replace(
         base, unit=math.lcm(*(x.denominator for row in base._errors.shares for _, x in row))
     )
-    ways = list(_ways(base) if up_to is None else _curve(base, top, [_exact(x) for x in at]))
+    ways = list(_ways(base) if up_to is None else _curve(base, top, [_exact(x) for x in at], noise))
     ways.sort(key=lambda way: (way.of is None, way.ends is not None and _apart(*way.ends)))
     if ways[0].of is None:
         raise ValueError(f"no form of theorem is for {base.name}: " + "; ".join(map(str, ways)))
@@ -271,15 +275,22 @@ def _ways(base: Near) -> Iterator[Way]:
         yield _tried("Walked", "chains of errors", lambda: Walked.of(Near(**shared)))
 
 
-def _curve(base: Near, top: Fraction, at: list[Fraction]) -> Iterator[Way]:
+def _curve(
+    base: Near, top: Fraction, at: list[Fraction], noise: Callable[..., Noise]
+) -> Iterator[Way]:
     """The form for every p up to `top`."""
-    side = _side(base)
-    says = f"for every p up to {top}, from the sum over all 2^{side} patterns of the detectors that count for L"
-    if side > ALL:
-        yield Way("Curved", says, why=f"{side} detectors count for L, and {ALL} are the most")
-        return
     if off := [str(x) for x in at if not 0 < x <= top]:
         raise ValueError(f"{', '.join(off)}: this is not between 0 and {top}")
     shared: dict[str, Any] = {f: getattr(base, f) for f in base.__dataclass_fields__}
     names = {f"{base.name}_at_{x.numerator}_{x.denominator}": x for x in at}
+    side = _side(base)
+    says = f"for every p up to {top}, from the sum over all 2^{side} patterns of the detectors that count for L"
+    if side > ALL:
+        yield Way("Curved", says, why=f"{side} detectors count for L, and {ALL} are the most")
+        says = f"for every p up to {top}, from all cases with two errors at most"
+        # the shares of the errors are multiples of p/parts
+        parts = math.lcm(*((x / base.p).denominator for row in base._errors.shares for _, x in row))
+        shared |= {"noise": noise(p=top), "p": top, "unit": parts * top.denominator}
+        yield _tried("Ranged", says, lambda: Ranged(**shared, published=names, parts=parts))
+        return
     yield _tried("Curved", says, lambda: Curved(**shared, top=top, published=names, terms=7))

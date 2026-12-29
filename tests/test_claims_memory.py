@@ -81,6 +81,26 @@ def test_more_rounds_need_another_form():
     assert low > memory_rate(Memory(3, 3), SD6, p="1/10000").at()[1]
 
 
+def test_one_theorem_for_every_p_with_more_detectors():
+    curve = memory_rate(Memory(3, 4), SD6, up_to="1/500", at=["1/1000", "1/10000"], copies=2)
+    assert [way.form for way in curve.ways] == ["Ranged", "Curved"]
+    assert "1/1000000000 ≤ p ≤ 1/500" in curve.spec and "for every decoder D with" in curve.spec
+    # the ends for one p come from another count of the same errors
+    one = memory_rate(Memory(3, 4), SD6, p="1/10000", copies=2).at()
+    low, high = curve.at("1/10000")
+    assert 0.9 * high < low <= one[1] and one[0] <= high
+    assert curve.at("1/500")[1] < 5 * curve.at("1/500")[0]
+    lean = curve.proof.lean
+    assert "theorem unit_Memory_3_4_at_1_1000 : InUnitMemory_3_4_at_1_1000" in lean
+    assert "Stated.unit_Memory_3_4_at_1_10000⟩" in lean
+    with pytest.raises(ValueError, match="about 1/1000000000 ≤ p ≤ 1/500, and not about 1/400"):
+        curve.at("1/400")
+    with pytest.raises(ValueError, match="Ranged: with p = 1/100 there are too many errors"):
+        memory_rate(Memory(3, 4), SD6, up_to="1/100")
+    with pytest.raises(ValueError, match="Ranged: 4 edges are not enough to flip L"):
+        memory_rate(Memory(5, 2), SD6, up_to="1/2000")
+
+
 def test_the_file_has_all_layers(exact):
     lean = exact.proof.lean
     assert exact.proof.theorems == lean.count("#print axioms ") > 10
