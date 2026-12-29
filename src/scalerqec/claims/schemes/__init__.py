@@ -2,16 +2,22 @@
 
 FORMS = {
     "memory_rate": (
-        "both ends of the error rate of a memory with your own round of checks and your own noise, for one p or every p",
+        "both ends of the error rate of a memory with your own round of checks and your own noise, for one p or every p, also if only the quiet shots count",
         "{ L } L, s, e ← Memory(d, r)(L) ∥ noise(p) ∥ c ← D(d) { low ≤ ℙ[ c ≠ L ] ≤ high }",
         "memories with two rounds or more. The decoder D is Blossom, or any other one that stays close to a lightest set of edges",
-        'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000")',
+        'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000"), or up_to="1/200", keep="rounds"',
     ),
     "memory_curve": (
         "both ends of the error rate of a memory of the rotated surface code, as one theorem for every number of rounds n and every p ≤ 1/1000",
         "{ any state } L, s, e ← Memory(d, n)(0) ∥ SD6(p) ∥ c ← D(d) { low(n, p) ≤ ℙ[ c ≠ L ] ≤ high(n, p) }",
         "distance 3 and 5. The decoder D is every one that answers with a lightest set of edges, for whole numbers as weights",
         "from scalerqec.claims import memory_curve; memory_curve(3)",
+    ),
+    "least_rate": (
+        "a lower end of the error rate of a memory, for every decoder that reads the results of the checks, and for every p up to a limit",
+        "{ ∀ i, X̄[i](q) = 1 } for t ∈ {0..5} { (q, s[t] ← Round(q)) ∥ noise(p) } ; c ← D(d) { ℙ[ ∃ i, X̄[i](q) ≠ (−1)^c[i] ] ≥ a·p³ − b·p⁴ − c·p⁵ − d·p⁶ }",
+        "several rounds of any code of which some six errors flip a logical operator unseen, and four or fewer never do. So it is also about BP+OSD. There is no upper end",
+        'from scalerqec.claims import least_rate; least_rate(Round.memory(6, "X", detectors="X"), SD6, at=["1/1000"])',
     ),
     "kept_rate": (
         "the error rate of the shots that are kept, by post-selection, of your own circuit that prepares a state, with your own noise, for one p or every p",

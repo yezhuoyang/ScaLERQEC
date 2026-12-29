@@ -53,6 +53,7 @@ from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
 from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
 from scalerqec.claims.schemes.form import Form  # noqa: E402
+from scalerqec.claims.schemes.kept_range import KeptRangeAt  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, NearKept  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
@@ -470,7 +471,7 @@ def by_theorem(
     record, names = records[0], " and ".join(x.of.name for x in (said.by, *said.also))
     one = said.by.of
     alone = isinstance(one, Code)
-    share = isinstance(one, NearKept) and not said.often
+    share = isinstance(one, (NearKept, KeptRangeAt)) and not said.often
     decoders = "" if share or alone else one.decoders if isinstance(one, Form) else one.decoder.name
     ends = {
         word: {
@@ -484,6 +485,8 @@ def by_theorem(
             ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
         )
     }
+    if isinstance(one, Form) and not one.upper:
+        del ends["upper"]
     with_all = f"in the theorem layers about {names}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
     if not (alone or decoders):
@@ -493,6 +496,9 @@ def by_theorem(
     if alone:
         on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
         on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
+    shot = dict(zip("≥≤", said.shot or (said.low, said.high)))
+    if "upper" not in ends:
+        del shot["≤"]
     return {
         "item": number.item.name,
         "labels": number.known,
@@ -505,8 +511,9 @@ def by_theorem(
         "kind": ABOUT_CODE
         if alone
         else OUTSIDE
-        if outside(number, dict(zip("≥≤", said.shot or (said.low, said.high))))
-        else kind_of({"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on),
+        if outside(number, shot)
+        else kind_of(dict.fromkeys(shot, ""), {k: {"value": x} for k, x in shot.items()}, on),
+        **({} if "upper" in ends else {"why": NO_PROGRAM}),
     }
 
 
@@ -994,7 +1001,7 @@ def waits(papers: Sequence[str]) -> str:
 def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
     """What is proved about the numbers of a paper, for its page: how many are reproduced, why the others are not, and those with an end.
 
-    ``bare`` counts the numbers without a program, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
+    ``bare`` counts the numbers without a program, ``least`` those with one end and with a proof of every layer, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
     """
     study = study or load(paper)
     count, never = bare(study), all_closed([study])
@@ -1008,6 +1015,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
             "codes": 0,
             "both": 0,
             "one": 0,
+            "least": 0,
             "outside": 0,
             "waits": "nobody has looked for a proof yet",
             "rows": [],
@@ -1050,9 +1058,10 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
         "codes": (codes := kinds[ABOUT_CODE]),
         "what": theorems.names(paper).format(n=done),
-        "says": theorems.says(paper) if done or codes or kinds[OUTSIDE] else "",
+        "says": theorems.says(paper) if done or codes or kinds[OUTSIDE] or kinds[KINDS[2]] else "",
         "both": kinds[KINDS[3]],
-        "one": kinds[KINDS[2]] + kinds[KINDS[4]],
+        "one": kinds[KINDS[4]],
+        "least": kinds[KINDS[2]],
         "outside": kinds[OUTSIDE],
         "waits": waits([paper]),
         "rows": rows,
@@ -1070,6 +1079,8 @@ def told(found: dict[str, Any], count: int) -> str:
     text += f": {found['what']}. {found['says']}".rstrip() if done else "."
     if n := found["outside"]:
         text += f" {n} more {'are' if n > 1 else 'is'} {OUTSIDE}."
+    if n := found["least"]:
+        text += f" One end of {n}{' more' * bool(done)}, with every layer proved.{'' if done else ' ' + found['says']}"
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:

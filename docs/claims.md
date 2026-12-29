@@ -68,6 +68,7 @@ c ← D(d), for Blossom and every other decoder D with
 - **`rate.proof.check()`** asks the Lean of your computer. Until then `print(rate)` says that nothing is proved. The file has everything: the code, the program, the noise, the decoder and the rate. Lean needed 131 seconds for the theorem about every p below.
 - **Your own case** is another round, [another noise model](noise.md#models-that-many-papers-share), or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
 - **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`. With more than 18 detectors the formulas are simpler, for example `(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³` for `Memory(3, 5)` and p ≤ 1/500.
+- **Only the quiet shots**: `keep="rounds"` is post-selection. A shot counts if no detector of the rounds fires, and the decoder gets those of the last measurements. `rate.often(p)` has both ends of how often this is, and `rate.at(p)` those of the error rate of these shots. `keep=12` says how many of the detectors have to be 0, and then the decoder gets the others.
 - **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors. For chains, `d` has only the checks of the same kind as L:
 
 | | detectors for L | p | both ends | found in |
@@ -130,6 +131,37 @@ c ← D(d), for every decoder D with
 - It is there for the distances 3 and 5. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas up to distance 11. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.
 - **Your own round** can take the place of `SurfaceRound`, as `memory_curve(3, memory=Memory)`, if its circuit has the same errors.
+
+### A lower end for every decoder
+
+Is nothing proved about your decoder, as for BP+OSD? Then `least_rate` still finds a lower end. If two sets of three errors change the same bits of d and other logical qubits, then every decoder fails for one of them, whatever it answers.
+A search of some seconds finds all such sets, and Lean checks them in the circuit of all rounds:
+
+```python
+from scalerqec.claims import least_rate
+from scalerqec.logicalq.noises import SD6
+from scalerqec.logicalq.rounds import bicycle_round
+
+cycle = bicycle_round("[[72,12,6]]", "Cycle", steps=8)
+rate = least_rate(cycle.memory(6, "X", detectors="X", unproved=True), SD6, at=["1/1000"])
+print(rate.spec)
+low, _ = rate.at("1/1000")  # 1.009e-4, for all six rounds
+```
+
+```text
+theorem Least_Cycle_6_X (p : ℝ)
+0 ≤ p ≤ 1/100
+{ q : Bicycle, z : Zeros(36), ∀ i ∈ {0..11}, X̄[i](q) = 1 }
+{ ℙ[ ∃ i ∈ {0..11}, X̄[i](q) ≠ (−1)^c[i] ] ≥ 113334·p³ − 11000000·p⁴ − 1380000000·p⁵ − 36200000000·p⁶ }
+for t ∈ {0..5} { (q, z, s[t] ← Cycle(q, z)) ∥ SD6(p) }
+(q, d ← Checks(q, s)) ∥ nothing
+c ← D(d), for every decoder D
+```
+
+- **One end only.** A decoder can be as bad as it likes, so there is no upper end, and `rate.at` has 1 in its place.
+- **What it covers:** one round that is repeated, or a memory of `memory_program`, with the checks of one kind. Four errors or fewer must never change a logical qubit unseen, and some six do. If this is not so, an error says it.
+- **The unit of a paper:** with `each=True` there is a second statement about 1 − (1 − ℙ[E])^(1/n), the rate of one of n rounds. The formula is the paper's. It assumes that all rounds are equally good and independent.
+- The search needs the extra "search". To read a record, or the statement, give the four numbers as `terms`: then nothing is searched.
 
 ### Before the proof: a forecast
 

@@ -66,6 +66,35 @@ def test_one_theorem_for_every_p(exact):
         memory_rate(Memory(3, 3), SD6, up_to="1/100", at=["1/50"])
 
 
+def test_only_the_quiet_shots_count():
+    """The theorem for every p, the one for p = 1/100, and samples say the same."""
+    curve = memory_rate(Memory(3, 2), SD6, up_to="1/100", at=["1/1000"], keep="rounds")
+    one = memory_rate(Memory(3, 2), SD6, p="1/100", keep=12)
+    assert [x.ways[0].form for x in (curve, one)] == ["KeptRange", "NearKept"]
+    assert "only the shots with d[0..11] = 0 count" in curve.spec and "0 ≤ p ≤ 1/100" in curve.spec
+    for wide, narrow in ((curve.often(0.01), one.often()), (curve.at(0.01), one.at())):
+        assert wide[0] <= narrow[0] <= narrow[1] <= wide[1] < 1.001 * wide[0]
+    circuit = Memory(3, 2).trial(unproved=True).circuit(noise=SD6(p=Fraction(1, 100)))
+    d, flips = circuit.compile_detector_sampler(seed=3).sample(1_000_000, separate_observables=True)
+    kept = ~d[:, :12].any(axis=1)
+    graph = pymatching.Matching(circuit.detector_error_model(decompose_errors=True))
+    rate = np.mean(graph.decode_batch(d[kept]) != flips[kept])
+    assert abs(kept.mean() - float(one.often()[0])) < 5 * 0.0005
+    assert abs(rate - float(one.at()[0])) < 5 * (rate / kept.sum()) ** 0.5
+
+
+def test_fewer_bits_to_keep():
+    """More bits are left for the decoder. If two answers are possible for some of them, the ends are further apart."""
+    some = [memory_rate(Memory(3, 2), SD6, up_to="1/100", keep=k) for k in (12, 10, 8)]
+    apart = [float(high / low) for low, high in (x.at("1/1000") for x in some)]
+    assert 1 < apart[0] < 1.0001 < 1.01 < min(apart[1:]) < max(apart[1:]) < 1.5
+    with pytest.raises(ValueError, match="there are 16 detectors"):
+        memory_rate(Memory(3, 2), SD6, p="1/100", keep=17)
+    with pytest.raises(ValueError, match="copies and keep"):
+        memory_rate(Memory(3, 2), SD6, p="1/100", keep=12, copies=2)
+    assert memory_rate(Memory(3, 2), SD6, p="1/100").often() == (1, 1)
+
+
 def test_few_errors_say_less_and_nothing_else():
     """The two forms count in other ways, so one is a check of the other one."""
     near = memory_rate(Memory(3, 3), SD6, p="1/2000").by

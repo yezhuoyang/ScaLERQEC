@@ -128,7 +128,14 @@ def test_the_small_circuits_are_those_of_today(paper):
                     assert said == found[word]["theorem"]
 
 
-OUTSIDE = {"2208.05601": {("Shor", 0.01, 3.24), ("Shor", 1.0, 3.96), ("adaptive weak", 1.0, 1.99)}}
+OUTSIDE = {
+    "2208.05601": {
+        ("Shor", 0.01, 3.24),
+        ("Shor", 1.0, 3.96),
+        ("adaptive weak", 1.0, 1.99),
+        ("adaptive strong", 0.01, 4.96),  # for d = 5, and the others for d = 3
+    }
+}
 """Averages of rounds that were looked at. The paper gives no error for them, and its page says that they are outside."""
 
 
@@ -271,6 +278,7 @@ def test_a_published_value_outside_of_the_proved_ends():
 def test_no_other_number_is_outside():
     """If the rule finds another one, somebody looks at it before a page says so."""
     seen = {("Average number of rounds, d = 3", *x) for x in OFF}
+    seen.add(("Average number of rounds, d = 5 to 9", "adaptive strong", 0.01))
     for paper in bounds.theorems.PAPERS:
         for x in bounds.read(paper)["points"]:
             if x["kind"] == bounds.OUTSIDE:
@@ -372,7 +380,7 @@ def test_the_summary_for_the_page(monkeypatch, tmp_path):
         assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
     text = bounds.told(found, 14)
     assert text.startswith(
-        f"Reproduced by a proof: {done} of 14 numbers: {done} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001. "
+        f"Reproduced by a proof: {done} of 14 numbers: {done} rates of the patches from 3 × 3 to 7 × 7 at p = 0.001. "
     )
     # both ends, and no proof yet that the circuit is that of the program
     layers = {k: ["missing" if k == "link" else "proved", ""] for k in bounds.LAYERS}

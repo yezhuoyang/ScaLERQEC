@@ -23,6 +23,8 @@ from ...certify import _model, _strip
 from .near import _EACH, _PROPER, Near, _derivation
 
 W = TypeVar("W", bound="Walked")
+MANY = 1500
+"""With more places than this, Lean sorts both lists of errors before it compares them."""
 LOWER, UPPER = "WalksProof", "Above"
 """The last file of each table."""
 _ABOVE = """\
@@ -147,7 +149,10 @@ class Walked(Near):
 
     def _law(self, name: str, table: str) -> str:
         """That the errors of the circuit in a table flip the same as those of the program"""
-        return f"theorem {name} : LerProof.sameLaw {table} circuit = true := by decide +kernel"
+        proof = "by decide +kernel"
+        if self._many:
+            proof = f"LerProof.sameQuick_right ({proof})"
+        return f"theorem {name} : LerProof.sameLaw {table} circuit = true := {proof}"
 
     @property
     def _low_lines(self) -> tuple[list[str], list[str]]:
@@ -164,7 +169,11 @@ class Walked(Near):
 
     @property
     def _also(self) -> list[str]:
-        return ["LerProof.SameLaw", *super()._also]
+        return ["LerProof.SameQuick" if self._many else "LerProof.SameLaw", *super()._also]
+
+    @property
+    def _many(self) -> bool:
+        return len(self.shares) > MANY
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:

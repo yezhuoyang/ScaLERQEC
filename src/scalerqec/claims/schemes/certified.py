@@ -179,6 +179,7 @@ class Certified(Walked):
 
     # The table of the program has its rows in the order of the circuit, so Lean compares both in one walk. To sort the errors would need 4 GB for 1500 places.
     _linked = "table"
+    _many = False
 
     def _law(self, name: str, table: str) -> str:
         return f"theorem {name} : LerProof.sameTable {table} {self.unit} {self.graph.detectors} 1 shares = true := by decide +kernel"
