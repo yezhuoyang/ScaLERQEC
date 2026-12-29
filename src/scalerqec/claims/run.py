@@ -32,9 +32,9 @@ from ..rare.experiment import Experiment
 from ..sampling import circuit_text
 from .parts import GIVEN, Parts, condition, numeral, unknown, value
 from .syntax import (
-    ACCEPT,
     FAIL,
     GIVEN_UP,
+    KEPT,
     Block,
     Claim,
     Numbers,
@@ -144,7 +144,7 @@ class Test(Shown):
         self.answer: Answer | None = None
         """What the last measurement has found, with its checks and its `diagnose`. None for a family."""
         self.found: dict[str, Share] = {}
-        """The numbers that it has found: "ℙ[fail]", "ℙ[accept]", and so on. Empty for a family."""
+        """The numbers that it has found: "ℙ[fail]", "ℙ[kept]", and so on. Empty for a family."""
         self.runs = 0
         """How often it was measured. The more often, the surer a claim must be before it gets its word."""
         self.how: dict[str, str] = {}
@@ -329,7 +329,7 @@ class Test(Shown):
                         or program.means((seconds or answer.seconds) / 10, seed)
                     )
                 elif answer.kept is not None:
-                    found[ACCEPT] = answer.kept
+                    found[KEPT] = answer.kept
             else:
                 all_ = program.exact((seconds or 60.0) / 10, False)
                 exact = all_ is not None
@@ -714,7 +714,7 @@ def _exact(details: dict[str, Any]) -> dict[str, Share]:
     # paths that are too unlikely were not followed: they may give up
     limit, counts = program["ends"]["limit"] or program["lost"], program["counts"]
     means = {f"𝔼[{name}]": Share(x, x, x) for name, x in counts.items()}
-    return {ACCEPT: details["kept"], GIVEN_UP: Share(limit, limit, limit), **means}
+    return {KEPT: details["kept"], GIVEN_UP: Share(limit, limit, limit), **means}
 
 
 def test(text: str, *, unproved: bool = False, **names: Any) -> Test:

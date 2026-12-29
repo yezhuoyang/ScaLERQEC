@@ -4,6 +4,17 @@
 
 ### New
 
+- **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
+  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.16e-26 and 6.35e-25. The upper end is about the program `matching`, and the lower end holds for every decoder that reads the Z checks. Lean needs 4 to 40 seconds for each one.
+  [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
+  checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)
+- **Lean stays**: in a notebook only the first proof waits until the rules are loaded. In one run a small code took 24 seconds at first and 3 seconds after it, and most of an answer is now the proof itself. `scalerqec lean --stay` does the
+  same for several programs, such as AI agents, and `scalerqec lean --check FILE.lean` reads a file of your own. [With and without Lean](docs/language.md#with-and-without-lean)
+- **All results in one picture**: `Summary` puts published numbers, each method of sampling, Monte Carlo and the proved ends together, and says which numbers do not fit. A green check mark in a circle stands at an end that Lean has checked,
+  and nowhere else.
+- **The page of each paper begins with its curves**: the published numbers, what every method of ScaLERQEC finds for them, Monte Carlo and the proved ends, in one picture. `python reproductions/methods.py 2204.13834` measures numbers of a paper
+  with all methods.
 - **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
   `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
   On a torus and for even distances, where a lightest correction is often not unique, it proves both ends for all observables together, with at most 19 bits for detectors and observables.
@@ -28,6 +39,9 @@
 - **Four more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; the same if only `d[0]` has to be 0 and a decoder gets `d`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
   one; and a mean, `𝔼[ rounds ] = 1 + u + u²`, for a loop that ends when a check is 1, or after three turns. Each one is derived line by line. Theorems in Python do not have them yet.
   [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [KeptDecoded.lean](verified/prob/LogicalQ/KeptDecoded.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
+- **The mean number of rounds of a program with `if`**, for the program itself: `{ any state of the code } rounds ← Shor(q) ∥ CatGates(0.001, data) { 2.171755431 ≤ 𝔼[ rounds ] ≤ 2.171755433 }`. H-if at every decision
+  leaves circuits without decisions, and the kernel adds up their probabilities. For three rules of measuring the checks of the Steane code with cat states, and every p that is a decimal up to 0.75.
+  [CatStates.lean](verified/prob/CatStates.lean), [p2208_05601.py](reproductions/p2208_05601.py)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)
@@ -89,8 +103,8 @@
   event of a proved rate. `blossom(scale=1024)` has finer weights. [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
 - `blossom().python` works, too.
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
-- **Published numbers between proved ends**: `python reproductions/bounds.py` counts how many of the 1,825 published numbers are reproduced by a proof, and `--prove` lets Lean check both ends of one. None counts yet: the ends
-  are proved for the circuit of the script, and that this circuit is the program with its noise is only tested. The [pages of the papers](https://yezhuoyang.github.io/ScaLERQEC/papers/) show each number between its ends.
+- **Published numbers between proved ends**: `python reproductions/bounds.py` counts how many of the 1,825 published numbers are reproduced by a proof: 93 numbers from eight papers, and 8 statements about codes. A number
+  counts if Lean has checked both ends of it, and also the code, the program, the noise and the decoder. `--prove` lets Lean check the ends for the circuit of a script alone, and these do not count. The [pages of the papers](https://yezhuoyang.github.io/ScaLERQEC/papers/) show each number between its ends.
   [Published results](docs/reproductions.md)
 
 ### Changed
@@ -98,6 +112,7 @@
 - "Reproduced" is now said only of a published number with a proof. What agrees with a measurement is "measured, agrees", and stands below the proofs as a cross-check, on the page of
   [published results](docs/reproductions.md) and on that of each paper.
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
+- The share of the shots that are not discarded is `ℙ[kept]` in a claim, where 1.5.0 said `ℙ[accept]`. Texts with `P[accept]` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `"matching"` and `"blossom"`, each also with `" on one basis"`, have proved error rates and can be measured, too. `error_rate` refuses a name that it does not know.
 - The circuits of arXiv:2403.18901 and arXiv:2406.18655 have one idle error for each data qubit and round, and none for the right block in the last round, as the program of the authors of the first article has it. The article itself
   says that all idle qubits have noise. All 65 values are counted again, and they agree with the published ones as before: [the script](reproductions/s2403_18901.py) has the numbers before and after.

@@ -200,7 +200,7 @@ class CodeProof(Proved):
                     return f"{x} and {y} contradict each other", ""
         for claim in self.of.claims:
             if why := self._false(c, claim):
-                return f"{'the assumption is wrong: ' * claim.assumed}{why}", ""
+                return f"{'the assumption does not hold: ' * claim.assumed}{why}", ""
         return "", ""
 
     def _open(self) -> str:
@@ -222,10 +222,14 @@ class CodeProof(Proved):
             i = max(range(len(every)), key=lambda i: algebra.weight(every[i]), default=0)
             size = algebra.weight(every[i]) if every else 0
             what = f"the check S[{i}] is on {many(size, 'qubit')}"
-            return f"{what}, so {claim} is wrong" if size > own else ""
+            return f"{what}, so {claim} does not hold" if size > own else ""
         if claim.what == "degree":
             size, q = max((sum(p.qubits >> q & 1 for p in every), -q) for q in range(c.n))
-            return f"the qubit {-q} is in {size} checks, so {claim} is wrong" if size > own else ""
+            return (
+                f"the qubit {-q} is in {size} checks, so {claim} does not hold"
+                if size > own
+                else ""
+            )
         if claim.what == "CSS":
             mixed = [p for p in every if p.x and p.z]
             return f"the check {c.text(mixed[0])} has X and Z" if mixed else ""
@@ -260,7 +264,7 @@ class CodeProof(Proved):
         if isinstance(found, Word):
             return (
                 f"the error {c.text(found)} is on {many(algebra.weight(found), 'qubit')}, no check sees it, "
-                f"and it changes a logical qubit, so {claim} is wrong"
+                f"and it changes a logical qubit, so {claim} does not hold"
             )
         if found is None and not claim.assumed:
             return (

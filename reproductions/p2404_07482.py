@@ -15,8 +15,7 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from colored import Colored
-
+from scalerqec.claims.schemes.colored import Colored
 from scalerqec.logicalq.library import Color
 
 THEOREMS = {

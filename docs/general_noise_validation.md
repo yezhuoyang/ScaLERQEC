@@ -38,7 +38,7 @@ commute, without any simulator. The decoder is a table with the more likely logi
 | biased_two_qubit | `DEPOLARIZE1(p/5)` on every qubit, and on pairs errors of total 1.5p or p/2, 66 % of them ZZ and 21 % XX |
 | correlated_else | `DEPOLARIZE1(p/5)` on every qubit, and on pairs a chain of XX, ZY and IZ with `ELSE_CORRELATED_ERROR` |
 | heralded_pauli | I, X, Y and Z with the shares 0.3, 0.1, 0.2 and 0.4, with total p/4, p or 2p. The decoder does not see the heralds |
-| readout | no error on the data; the measurements are wrong with p/2, p or 1.5p |
+| readout | no error on the data; the results are flipped with p/2, p or 1.5p |
 
 Every circuit was calculated twice: at five p from 1e-4 to 0.15 with 100,000 decoder calls for the histories with few faults, and at three p from 0.01 to 0.15 with only 100, so that random shots are needed.
 

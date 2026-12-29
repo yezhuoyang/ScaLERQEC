@@ -68,6 +68,13 @@ scalerqec.claims.ends
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.every
+----------------------
+
+.. automodule:: scalerqec.claims.every
+   :members:
+   :show-inheritance:
+
 scalerqec.claims.fewest
 -----------------------
 

@@ -13,11 +13,11 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-import colored  # noqa: E402
 import s2404_07482 as study  # noqa: E402
 from p2404_07482 import SAYS, THEOREMS  # noqa: E402
 
 from scalerqec import decoders  # noqa: E402
+from scalerqec.claims.schemes import colored  # noqa: E402
 from scalerqec.decoder_language import WrittenProgram  # noqa: E402
 
 
@@ -73,7 +73,7 @@ def likely(of):
 
 def answers(of, shots):
     """What the program answers for these d."""
-    text = (FOLDER / "color_matching.decoder").read_text(encoding="utf-8")
+    text = Path(colored.__file__).with_name("color_matching.decoder").read_text(encoding="utf-8")
     program = WrittenProgram(decoders.decoder(text).compile(unproved=True), of.graph)
     bits = np.zeros((len(shots), of.graph.detectors), np.uint8)
     bits[:, : of.m] = np.asarray(shots)[:, None] >> np.arange(of.m) & 1
@@ -178,7 +178,7 @@ def test_all_errors_weigh_the_same(labels):
     """So a lightest set is a smallest one. The file has the proof of it, and the theorem says it with smallest sets."""
     of = THEOREMS[labels]
     (one,), (part,) = {*of.errors.values()}, {w for pairs in of.pairs for w in pairs.values()}
-    text = of.whole()
+    text = of.whole(of.code)
     assert f"theorem even : colored.even {one} {part} = true" in text
     assert "with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors" in of.spec
     assert "weigh" not in of.spec and "HoldsForSmallest" in text

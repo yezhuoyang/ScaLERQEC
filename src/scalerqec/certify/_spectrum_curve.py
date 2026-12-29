@@ -76,7 +76,9 @@ class Curve:
     def at(self, p: Fraction, numbers: tuple[Decimal, ...]) -> Fraction:
         """One end at this p."""
         none = math.prod((1 - Fraction(rate, self.unit) * p) ** many for rate, many in self.units)
-        return none * sum(Fraction(n, 10**d) * p**k for k, (n, d) in enumerate(numbers))
+        return none * sum(
+            (Fraction(n, 10**d) * p**k for k, (n, d) in enumerate(numbers)), Fraction()
+        )
 
     def ends(self, p: Fraction, digits: int) -> tuple[Fraction, Fraction]:
         """Both ends at this p, rounded outward to so many digits after the point."""

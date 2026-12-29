@@ -226,7 +226,7 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 |---|---|
 | `P[fail] <= 1/100 by measure` | the probability that a shot fails, among those that are not discarded: the logical error rate |
 | `P[L != x] <= 1/100 by measure` | the same for a [program with a specification](language.md) in which `(−1)^x ↦ (−1)^L` is the only line that can fail: the result L, after the correction, is not the bit x that went in |
-| `P[accept] >= 1/2 by measure` | the share of the shots that are not discarded |
+| `P[kept] >= 1/2 by measure` | the share of the shots that are not discarded |
 | `P[given up] <= 1e-6 by measure` | the share of the shots in which a `while` has reached its limit |
 | `E[attempts] <= 1.02 by measure` | the mean of what the program counts with `c.count("attempts")`, over all shots, also the discarded ones |
 | `1e-3 <= P[fail] <= 2e-3 by measure` | between two numbers |
@@ -259,7 +259,7 @@ Memory
                     specification yet
 5. A failure is     L ≠ c: the observable L0 is not what the decoder answers, c. Nobody has proved that this is what
                     the program is for
-6. ℙ[accept]        = 1: nothing is discarded
+6. ℙ[kept]        = 1: nothing is discarded
 7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27
                     04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
                     ≈ 9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 7.7·10⁻⁶ (6.6 to 9.0). Checked by Monte Carlo

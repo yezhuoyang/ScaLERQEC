@@ -38,7 +38,8 @@ def read(text):
     "ascii, text, limits",
     [
         ("P[fail] <= 1/100", "ℙ[fail] ≤ 1/100", (-np.inf, 0.01)),
-        ("P[accept] >= 1 - 10^-3", "ℙ[accept] ≥ 1 − 10⁻³", (0.999, np.inf)),
+        ("P[kept] >= 1 - 10^-3", "ℙ[kept] ≥ 1 − 10⁻³", (0.999, np.inf)),
+        ("P[accept] >= 1 - 10^-3", "ℙ[kept] ≥ 1 − 10⁻³", (0.999, np.inf)),  # as in 1.5
         ("1e-3 <= P[given up] <= 0.002", "10⁻³ ≤ ℙ[given up] ≤ 0.002", (0.001, 0.002)),
         ("P[fail] = 4e-5 +- 5%", "ℙ[fail] = 4·10⁻⁵ ± 5 %", (3.8e-5, 4.2e-5)),
         ("P[fail] = 4.0*10^-5 +- 2/10^6", "ℙ[fail] = 4.0·10⁻⁵ ± 2/10⁶", (3.8e-5, 4.2e-5)),
@@ -69,7 +70,7 @@ def test_several_claims_in_one_text():
         ("P[fail] < 1/100", "line 1, column 9: expected ≤, ≥ or =, but there is '⟨'"),
         (
             "P[loss] <= 1/100",
-            r"ℙ\[loss\] is not known: there are ℙ\[fail\], ℙ\[accept\], ℙ\[given up\]",
+            r"ℙ\[loss\] is not known: there are ℙ\[fail\], ℙ\[kept\], ℙ\[given up\]",
         ),
         ("P[] <= 1/100", "expected what it is about"),
         ("P[fail <= 1/100", r"expected '\]' after ℙ\[ and a name"),
@@ -82,7 +83,7 @@ def test_several_claims_in_one_text():
         ("P[fail] = 1/100 +- -1", "no number is between the limits"),
         ("2/100 <= P[fail] <= 1/100", "no number is between the limits"),
         ("1/100 <= P[fail]", "expected '≤' and the largest number that is claimed"),
-        ("1/100 <= 2/100", r"expected ℙ\[fail\], ℙ\[accept\]"),
+        ("1/100 <= 2/100", r"expected ℙ\[fail\], ℙ\[kept\]"),
         ("P[fail] <= 1/100 by hand", "only 'by measure' or 'by paper"),
         ("P[fail] <= 1/100 for d = 3", "d is no parameter: this test has none"),
         ("P[fail] <= 1/100, P[fail] >= 0)", "expected the end of the claim"),
@@ -337,14 +338,14 @@ def test_discarded_shots(memory):
         memory,
         p=0.01,
         postselect="detectors",
-        claims="P[accept] >= 1/2 by measure",
+        claims="P[kept] >= 1/2 by measure",
     )
-    assert "nobody has measured it yet. Without noise it is 1" in rows(test)["ℙ[accept]"]
+    assert "nobody has measured it yet. Without noise it is 1" in rows(test)["ℙ[kept]"]
     test.measure(seconds=5)
-    assert test.confirmed and rows(test)["ℙ[accept]"].startswith("= 0.")
+    assert test.confirmed and rows(test)["ℙ[kept]"].startswith("= 0.")
     assert "sum over the faults" in rows(test)["Proved in Lean"]
     everything = Test("Nothing", memory, p=0.01, postselect=lambda events: ~events.any(axis=1))
-    assert "⚠ A test that discards everything can claim anything" in rows(everything)["ℙ[accept]"]
+    assert "⚠ A test that discards everything can claim anything" in rows(everything)["ℙ[kept]"]
 
 
 def test_the_remarks_are_at_the_end(memory):
@@ -425,7 +426,7 @@ def cat(c):
     c.fail(when=c("MPP[ideal] Z0*Z1"))
 
 
-CLAIMS = "E[attempts] >= 1 by measure, P[given up] <= 1/1000 by measure, E[turns] <= 1, P[accept] >= 1 by measure"
+CLAIMS = "E[attempts] >= 1 by measure, P[given up] <= 1/1000 by measure, E[turns] <= 1, P[kept] >= 1 by measure"
 
 
 def test_a_program():
@@ -484,13 +485,13 @@ def test_the_text_of_a_program(tmp_path):
         test = Test(
             "Text",
             source,
-            claims="P[accept] = 0.999 +- 0 by measure, P[given up] = 1e-3 +- 1% by measure",
+            claims="P[kept] = 0.999 +- 0 by measure, P[given up] = 1e-3 +- 1% by measure",
         )
         assert test.program.strip() == TEXT.strip()
         test.measure(seconds=5)
         assert test.confirmed
         assert "Every WHILE says itself when it gives up" in rows(test)["A failure is"]
-        assert "= 0.9990. Without noise it is 1" in rows(test)["ℙ[accept]"]
+        assert "= 0.9990. Without noise it is 1" in rows(test)["ℙ[kept]"]
     assert Test("Tree", dynamic(parse(TEXT))).program == str(parse(TEXT)).rstrip()
 
 
@@ -503,8 +504,8 @@ def test_what_a_circuit_cannot_tell(test):
     test.measure(seconds=5)
     assert test.claim("P[given up] <= 1").why == "without if and while, nothing can give up"
     assert test.claim("E[turns] <= 1").why == "the program counts nothing"
-    del test.found["ℙ[accept]"]
-    assert test.claim("P[accept] >= 0").why == "exact does not tell this"
+    del test.found["ℙ[kept]"]
+    assert test.claim("P[kept] >= 0").why == "exact does not tell this"
     test.answer = None
     assert test.outcomes[-1].why == "the measurement does not tell this"
 

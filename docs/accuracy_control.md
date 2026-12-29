@@ -31,7 +31,7 @@ p = 0.001: 2.474e-03, between 2.322e-03 and 2.683e-03
 ## What the result says
 
 Let p_1, ..., p_M be the values that you asked for, and L(p) the logical error rate of this circuit with this decoder:
-the probability that the decoder gets at least one observable wrong. The noise is the p-family of the circuit: every
+the probability that the answer of the decoder differs from the measured value for at least one observable. The noise is the p-family of the circuit: every
 probability in it is multiplied by p / `reference_p`.
 
 1. **All intervals hold together.** With probability at least `confidence`, L(p_j) lies between `lower` and `upper` for
@@ -70,8 +70,8 @@ distribution, or about failures that no shot has hit.
 
 A *history* h says what happened at every noise location of the circuit: nothing, or one of the possible errors, a
 *fault*. K(h) is the number of faults. The circuit consists of Clifford operations and its detectors and observables are
-fixed without noise. So the history determines which of them are flipped, and also F(h), which is 1 if the decoder gets
-an observable wrong and 0 if not. With P_p(h) for the probability of the history at p,
+fixed without noise. So the history determines which of them are flipped, and also F(h), which is 1 if the answer of
+the decoder differs from the measured value for an observable, and 0 if not. With P_p(h) for the probability of the history at p,
 
 ```math
 L(p) = \sum_h F(h)\,P_p(h).
@@ -96,7 +96,7 @@ to be necessary, but not many more than 10,000, and not longer than a tenth of t
 fixed before the first shot that counts below, and the shots of the pilot are thrown away. Everything that follows is true for any fixed k₀.
 
 Here the decoder is asked only once for all histories in which the same effects come together. So it must always give the same answer to the same syndrome. As a test, up to 64 failures of every step are judged a second time, and another answer ends the run
-with an error. With `exact_budget=0` this part is left out (k₀ = -1), and the proof also holds for a decoder that guesses: F(h) is then the probability that it is wrong.
+with an error. With `exact_budget=0` this part is left out (k₀ = -1), and the proof also holds for a decoder that guesses: F(h) is then the probability that its answer differs from the measured value.
 
 ### Step 2: draw the other histories from one distribution for all p
 

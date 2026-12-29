@@ -20,7 +20,7 @@ A claim is about one of these:
   ``if`` and ``while`` can also say it itself. Shots that are discarded do not count;
 * ``ℙ[L ≠ x]``: another name for ``ℙ[fail]``, for a program with a specification in which ``(−1)^x ↦ (−1)^L`` is the only
   line that can fail. L is the result after the correction. It is refused for every other program;
-* ``ℙ[accept]``: the share of the shots that are not discarded;
+* ``ℙ[kept]``: the share of the shots that are not discarded;
 * ``ℙ[given up]``: the share of the shots in which a loop has reached its limit;
 * ``𝔼[attempts]``: the mean of what the program counts with this name, over all shots, also the discarded ones;
 * the value of a parameter at which ``ℙ[fail]`` is as large as something else, such as a pseudothreshold:

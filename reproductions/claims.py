@@ -63,7 +63,7 @@ from rows import (
     wrapped,
 )
 
-from scalerqec import Test
+from scalerqec import Summary, Test
 from scalerqec.claims.parts import value as valued
 from scalerqec.claims.review import INDENT
 from scalerqec.claims.syntax import FAIL, Claim, fraction
@@ -108,7 +108,7 @@ class Paper(Shown):
     instead_of: Sequence[str] = ()
 
     _view: ClassVar[str] = str(HERE / "claims")
-    _needs: ClassVar[tuple[str, ...]] = (str(HERE / "words"), str(HERE / "proved"))
+    _needs: ClassVar[tuple[str, ...]] = ("rates", str(HERE / "words"), str(HERE / "proved"))
     _title: ClassVar[str] = "A paper"
 
     def __post_init__(self) -> None:
@@ -255,6 +255,13 @@ class Paper(Shown):
 
         found = summary(self.study.paper, self.study)
         return {**found, "text": told(found, len(self.rows))}
+
+    @cached_property
+    def pictures(self) -> dict[str, list[Summary]]:
+        """Each curve or table with all that is known about it: the published numbers, those of each method, and the proved ends."""
+        from pictures import pictures
+
+        return pictures(self.study, self.rows, self.proved)
 
     @property
     def counts(self) -> str:
@@ -559,6 +566,9 @@ class Paper(Shown):
             "averages": [x.to_dict() for x in self.averages],
             "written": WRITTEN,
             "programs": self.programs,
+            "charts": {
+                what: [chart.to_dict() for chart in some] for what, some in self.pictures.items()
+            },
             "groups": [
                 {
                     "name": x.name,

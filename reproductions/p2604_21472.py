@@ -19,11 +19,11 @@ from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
-from near import NearKept
 from noises import noise_of
-from share import Share
-from whole import whole
 
+from scalerqec.claims.schemes.near import NearKept
+from scalerqec.claims.schemes.share import Share
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.library import Surface

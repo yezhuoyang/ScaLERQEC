@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from . import stay
 from .lean import IMPORT, Library, builds, tool
 
 INSTALL = "https://lean-lang.org/install"
@@ -123,9 +124,34 @@ def report() -> dict[str, object]:
     """What is here, for all libraries, and what is left of other versions of this package."""
     used = {kind.library.place for kind in kinds().values()}
     folder = builds()
-    old = [str(p) for p in folder.iterdir() if p not in used] if folder.exists() else []
+    old = (
+        [str(p) for p in folder.iterdir() if p.is_dir() and p not in used]
+        if folder.exists()
+        else []
+    )
     states = [asdict(state(name)) for name in kinds()]
     return {"lean": tool("lean"), "libraries": states, "old": sorted(old)}
+
+
+def check(files: list[Path]) -> dict[str, object]:
+    """What Lean says about files in Lean, which can import the rules of one library each. ``good`` needs that every theorem has its
+    ``#print axioms``, with the three standard axioms only.
+    """
+    found: list[dict[str, object]] = []
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        imports = {name.split(".")[0] for name in IMPORT.findall(text)}
+        fit = [k.library for k in kinds().values() if k.library.name in imports]
+        library = next((x for x in fit if x.name != "DecoderProof"), None) or next(iter(fit), None)
+        if library is None:
+            raise ValueError(f"{file} imports no rules of ScaLERQEC, such as LogicalQ.Text")
+        lean = library.look()
+        if isinstance(lean, str):
+            raise ValueError(lean)
+        ((_, said),) = lean.judge_all({file.absolute(): text.count("#print axioms")})
+        found.append({"file": str(file), "good": said.good, "said": said.text})
+    lines = [f"{'✓' if x['good'] else '✗'} {x['file']}\n{x['said']}".rstrip() for x in found]
+    return {"ok": all(x["good"] for x in found), "files": found, "text": "\n".join(lines)}
 
 
 def shown(report: dict[str, object]) -> str:
@@ -172,6 +198,8 @@ def build(name: str, tell: Callable[[str], None] = print) -> Path:
         raise ValueError(
             f"there is no Lean on this computer. Install elan, which brings Lean, from {INSTALL}, and run this again"
         )
+    stay.OWN.close()  # on Windows, nobody can write a file that Lean has loaded
+    stay.leave()
     folder = library.place
     tell(f"Compiling the rules for {name} in {folder}. {plan(kind)}")
     for file, text in library.texts.items():
@@ -203,7 +231,9 @@ def build(name: str, tell: Callable[[str], None] = print) -> Path:
     used = {m for text in library.texts.values() for m in IMPORT.findall(text.decode())}
     if parts := sorted(m for m in used if m.startswith("Mathlib.")):
         run(lake, "exe", "cache", "get", *parts)
-    run(lake, "build", library.name)
+    # a text can also import the rules of another library that is in the same folder, and not all of these stand behind the first file
+    others = {file.partition("/")[0] for file in library.others}
+    run(lake, "build", library.name, *sorted(x for x in others if f"{x}.lean" in library.texts))
     return folder
 
 

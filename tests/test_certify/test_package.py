@@ -19,7 +19,9 @@ CIRCUIT = stim.Circuit.generated(
 
 def test_the_public_names():
     """Each end that these names give is the last line of a derivation."""
-    names = ["Contradiction", "End", "LeanError", "RateBounds", "Step", "Unsupported", "error_rate"]
+    names = [
+        "Contradiction", "End", "LeanError", "RateBounds", "RateCurve", "Step", "Unsupported", "error_rate", "surface_memory",
+    ]  # fmt: skip
     assert sorted(scalerqec.certify.__all__) == names
 
 

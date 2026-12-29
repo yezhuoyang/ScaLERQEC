@@ -659,7 +659,7 @@ def mistake(model: NoiseDef) -> Mistake | None:
                     some, should = wrong[1:]
                     is_number = isinstance(equation.right, Number)
                     text = (
-                        f"{equation} is wrong: {given}something happens with probability {_short(some)} at {look.example.where}, "
+                        f"{equation} does not hold: {given}something happens with probability {_short(some)} at {look.example.where}, "
                         f"and {'it should be' if is_number else f'{equation.right} is'} {_short(should)}"
                     )
                     if len(row.asks) > len(equation.parts):  # people think of qubits that only rest
@@ -677,7 +677,7 @@ def mistake(model: NoiseDef) -> Mistake | None:
                         most = f"{bound} is {_short(wrong[2])}"
                     silent = " without a report" * (kind == "unreported")
                     text = (
-                        f"{promise} is wrong: {given}something happens{silent} with probability {_short(some)} "
+                        f"{promise} does not hold: {given}something happens{silent} with probability {_short(some)} "
                         f"at {look.example.where}, and {most}"
                     )
             if wrong:

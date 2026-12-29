@@ -13,18 +13,21 @@ Several such sets can flip different logical operators, and the decoders differ 
 every p. `UT6` and `RT6` have these theorems, too, for every decoder that answers with a set of the fewest flips. Both are written as in the paper: Z errors
 and X checks. The older theorems have X errors and Z checks, and the toric code is the same after this exchange.
 
+**Every distance.** `ends_for_every_distance` has two ends for the toric code with any d ≥ 2, one for every decoder and one for every decoder that answers
+with a set of the fewest flips. Lean has a proof of both for an open d. The upper one goes to 0 when d grows, for each p ≤ 0.0285.
+
     python reproductions/p2511_15177.py          # the theorems, and whether they are proved
     python reproductions/p2511_15177.py folder   # writes a file with all layers for each of them
 """
 
 import sys
 from fractions import Fraction
+from math import comb, sqrt
 from pathlib import Path
 
-from ties import Ties
-from whole import whole
-
 from scalerqec import decoders
+from scalerqec.claims.schemes.ties import Ties
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.rounds import direct_round
 
@@ -179,6 +182,24 @@ SHARES = {
 def code(labels):
     kind, d, _ = labels
     return Toric(d) if kind == "UT" else RotatedToric(d)
+
+
+def ends_for_every_distance(d: int, p: float) -> tuple[float, float | None]:
+    """Both ends of ℙ[ ∃ i, X̄[i](q) ≠ (−1)^c[i] ] for `Toric(d)` with `PhaseFlip(p)`, for d ≥ 2 and p ≤ 1/2.
+
+    The lower one is for every decoder: `1 − ((1 + (1 − 2·F)^d)/2)²`, where F is the chance that more than half of d qubits have an error, and just half of
+    them counts ½. The upper one is for every decoder that answers with a smallest set: `2·d/3·t^d/(1 − t)` with `t = 6·√(p·(1 − p))`. For p > 0.0285 there is
+    none (`None`).
+    """
+    if d < 2 or not 0 <= p <= 1 / 2:
+        raise ValueError("the theorems are about d ≥ 2 and 0 ≤ p ≤ 1/2")
+    more = sum(
+        (0.5 if 2 * k == d else 2 * k > d) * comb(d, k) * p**k * (1 - p) ** (d - k)
+        for k in range(d + 1)
+    )
+    low = 1 - ((1 + (1 - 2 * more) ** d) / 2) ** 2
+    t = 6 * sqrt(p * (1 - p))
+    return low, 2 * d / 3 * t**d / (1 - t) if p <= 0.0285 else None
 
 
 if __name__ == "__main__":

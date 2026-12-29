@@ -22,6 +22,7 @@ from threading import Event
 
 from ..language.build import build
 from ..language.lean import AXIOMS, Library, itself, run_lean, tool
+from ..specified import RULES as DECODER_RULES
 from ._model import Edge, Program
 
 SOURCES = Path(__file__).with_name("lean")
@@ -79,11 +80,14 @@ RULES = Library(
         "LoadQuantum",
         "LoadWindows",
         "ShowBorn",
+        "EveryCurve",
+        "ShowNumbers",
     ),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",
     sources=_files,
     memory=6000,
+    others=tuple(f"{DECODER_RULES.name}/{f}" for f in DECODER_RULES.files),
 )
 """The theorems about logical error rates, in Lean."""
 

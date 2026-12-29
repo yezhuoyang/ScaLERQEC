@@ -377,6 +377,14 @@ scalerqec.promises
    :show-inheritance:
    :undoc-members:
 
+scalerqec.proved
+----------------
+
+.. automodule:: scalerqec.proved
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.qepg
 --------------
 
@@ -421,6 +429,14 @@ scalerqec.specified
 -------------------
 
 .. automodule:: scalerqec.specified
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.summary
+-----------------
+
+.. automodule:: scalerqec.summary
    :members:
    :show-inheritance:
    :undoc-members:

@@ -49,7 +49,7 @@ FOLDER = Path(__file__).with_name("written")
 RULES = Library(
     "DecoderProof",
     files=(
-        *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
+        *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected", "Blossom", "Sized"),
         *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest", "TablesQuick", "Uniform"),
     ),
     records=FOLDER / "proofs.json",

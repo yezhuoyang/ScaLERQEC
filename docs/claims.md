@@ -20,7 +20,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 theorem Rep3Memory (p : ℝ) (x : 𝔹)
   ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
-  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-29), not checked here
 ```
 
 | It names | |

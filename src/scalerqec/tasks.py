@@ -2200,6 +2200,40 @@ def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
     }
 
 
+def proved(
+    what: str = "", *, kind: str | None = None, name: str | None = None, most: int = 8
+) -> dict[str, Any]:
+    """What is proved already: decoders, codes, programs, error rates, theorems about papers and rules.
+
+    Args:
+        what: Words to look for. Without them, all entries of this kind.
+        kind: One of the kinds in `scalerqec.proved`.
+        name: The name of one entry, for its whole statement.
+        most: At most so many different lines, if there are words.
+    """
+    from . import proved as catalogue
+
+    if name is not None:
+        try:
+            entry = catalogue.of(name)
+        except KeyError as error:
+            raise ValueError(error.args[0]) from None
+        return {"format": "scalerqec proved 1", "entry": entry.to_dict(), "text": str(entry)}
+    found = catalogue.find(what, kind=kind, most=most)
+    shown = str(found.text).replace(
+        "print(proved.of(name)) shows the statement.",
+        'With the name, as in name="Blossom", there is the whole statement.',
+    )
+    return {
+        "format": "scalerqec proved 1",
+        "entries": [
+            {key: value for key, value in x.to_dict().items() if key != "says"} for x in found
+        ],
+        "unknown": [*found.unknown],
+        "text": shown,
+    }
+
+
 def _about(what: Any) -> str:
     """The first sentence of a docstring."""
     first = " ".join((what.__doc__ or "").split("\n\n")[0].replace("::", "").split())
@@ -2222,6 +2256,7 @@ TASKS: dict[str, Callable[..., dict[str, Any]]] = {
     "check": check,
     "circuit": circuit,
     "codes": codes,
+    "proved": proved,
 }
 
 
