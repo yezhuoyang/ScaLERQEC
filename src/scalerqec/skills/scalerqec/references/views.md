@@ -26,13 +26,13 @@ In a notebook, `first` as the last line of a cell is a page, and a click on ▸ 
 
 Your words belong into the proof, below the line that they explain. So the answer to a question about a proof is a cell with `@view`. A text cell is only for what belongs to no line.
 
-**One line.** "Why does line 6 hold for every decoder?" Read the line and those that it names, then write one or two sentences.
+**One line.** "Why does line 4 hold?" Read the line and those that it names, then write one or two sentences.
 
 ```python
 @view(Rep3Memory)
 def why(p):
-    say(6, "T and T·A give the same d, so a decoder answers both alike. It can fit only one of them.")
-    example(6, T={X[0]})
+    say(4, "T and T·A give the same d. If two or three qubits flip, Majority answers for T·A, and that is the other sign.")
+    example(4, T={X[0], X[1]})
 
 print(why.python)
 ```
@@ -43,17 +43,19 @@ sentences below the theorem. Add one `example` where a number helps most.
 ```python
 @view(Rep3Memory)
 def explained(p):
-    say("One flip is found. Two flips look like one flip of the third qubit, to every decoder.")
+    say("One flip is found. Two flips look like one flip of the third qubit.")
     say(1, "The checks compare neighbors, and only a flip of qubit 0 changes Z̄.")
     say(2, "After at most one flip, the majority vote says whether qubit 0 has flipped.")
-    say(3, "Two flips, in three ways, or all three.")
-    say(4, "So only two or more flips can make the answer differ from the sign.")
-    say(5, "Flipping exactly the other qubits gives the same checks and the opposite sign.")
-    say(6, "Every decoder sees the same d for both. It fits only one, at most the likelier.")
-    example(6, T={X[0]})
-    say(7, "From above and from below it is the same number.")
+    say(3, "Flipping exactly the other qubits gives the same checks and the opposite sign.")
+    say(4, "So Majority answers for the smaller one of the two sets of flips.")
+    example(4, T={X[0], X[1]})
+    say(5, "Two flips, in three ways, or all three.")
+    say(6, "The sign differs after exactly these flips, so this is how often.")
     say("∴", "So often, the sign of the stored Z̄ is not what the decoder says.")
 ```
+
+**"Can another decoder do better?"** `Rep3Memory.proof.every_decoder` is a proof of its own, with a view. Its line `for every decoder that reads d: ℙ[E] ≥ …` uses no promise of `Majority`: every decoder answers T and T·A
+alike, and it fits only one of them.
 
 **A long proof.** The automatic view has put equal lines into one, such as `for each i ∈ {0..7}`. Explain only what is open, and call each line by the number that stands there. This proof has 106 lines:
 
@@ -90,7 +92,7 @@ Close the steps that only compute, and name what stands there more than once.
 def short(p):
     """The proof on one screen."""
     u = 3 * p**2 * (1 - p) + p**3
-    fold(3, 5, 7)
+    fold(2, 3)
 
 short
 ```

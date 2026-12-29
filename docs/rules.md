@@ -3,9 +3,9 @@
 Each line of a proof names the rule that it follows by, and the lines that the rule uses:
 
 ```text
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }               by H-decoder, the proof of Majority
-  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                      by H-promise, lines 1, 2 and 3
+  4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                     by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1
+  5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                             by H-sum
+  6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³                            by H-promise, lines 4 and 5
 ```
 
 `print(hoare.TABLE["H-promise"])`, after `from scalerqec.language import hoare`, shows a rule with all that it needs.

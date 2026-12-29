@@ -225,35 +225,6 @@ end Experiment
 
 /-! ## What a comparison is -/
 
-section There
-variable (ports : List (Port n))
-/-- The block has this operator: `Z̄[i](q)`, or `Z̄(q)` if there is only one. -/
-def Port.has (p : Port n) (row : (c : Rows) → List (Word c.k)) (i : Option ℕ) : Bool := match p.code, i with
-  | some c, some i => i < (row c).length
-  | some c, none => (row c).length = 1
-  | none, _ => false
-/-- There is such a qubit or bit. -/
-def Place.there : Place → Bool
-  | all p => p < ports.length
-  | part p i => i < (port ports p).qubits.length || i < (port ports p).bits.length
-def Bit.there : Bit → Bool
-  | const _ => true
-  | is p => p.there ports
-  | not e => e.there
-  | and e f | or e f | xor e f | eq e f | ne e f => e.there && f.there
-/-- **There are such operators.**  A logical qubit that a block does not have would have the operator 1. -/
-def Term.there : Term → Bool
-  | one => true
-  | on letters places => places.all (·.there ports) && (places.flatMap (·.qubits ports)).length = letters.length
-  | xbar i p => (port ports p).has Rows.X i
-  | zbar i p => (port ports p).has Rows.Z i
-  | ybar i p => (port ports p).has Rows.X i && (port ports p).has Rows.Z i
-  | check i p => (port ports p).has Rows.S (some i)
-  | neg t => t.there
-  | mul s t => s.there && t.there
-  | sign e => e.there ports
-end There
-
 /-- `P = (−1)^(the bits of this number)` -/
 structure Compared where
   operator : Product

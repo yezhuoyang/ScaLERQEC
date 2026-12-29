@@ -98,12 +98,13 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/layer_theorem-dark.png">
-    <img src="docs/images/layer_theorem-light.png" alt="The theorem Rep3Memory in mathematical notation: if p is at most 1/2 and Z̄ has the sign (−1)^x before, then after Wait, Flip and Majority the probability that Z̄ is not (−1)^(x ⊕ c) is 3p² − 2p³. Below it the derivation in seven lines, each with its rule: H-flow, H-decoder, H-sum, H-promise, H-opposite, H-twins, H-both, and Born's rule" width="860">
+    <img src="docs/images/layer_theorem-light.png" alt="The theorem Rep3Memory in mathematical notation: if p is at most 1/2 and Z̄ has the sign (−1)^x before, then after Wait, Flip and Majority the probability that Z̄ is not (−1)^(x ⊕ c) is 3p² − 2p³. Below it the derivation in six lines, each with its rule: H-flow, H-decoder, a line by the kernel, H-weaken, H-sum, H-promise, and Born's rule" width="860">
   </picture>
 </p>
 
 * **The proof uses what the decoder promises, not how it works** (line 2). With another decoder that promises the same, it stays as it is.
-* **Line 6 holds for every decoder that reads d.** Two sets of errors with the same syndrome get the same answer, and it fits only one of them. So none of them has a lower rate.
+* **The sign changes exactly if two or three qubits flip** (line 4). The other qubits together have the same syndrome, and Majority answers for them.
+* **No decoder that reads d has a lower rate.** `print(Rep3Memory.proof.every_decoder)` shows this proof: both sets get the same answer, and it fits only one of them.
 * **Counting agrees.** `logical_error_rate(Rep3Memory, p=0.1)` samples the event in ℙ: 0.028, with a 95 % interval from 0.026 to 0.031. The theorem says 0.028.
 
 **The decoder has a proof of its own**, about its program, for every number of qubits:

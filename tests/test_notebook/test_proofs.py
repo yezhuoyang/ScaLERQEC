@@ -13,8 +13,8 @@ WHY = f"""\
 
 @view(Rep3Memory)
 def why(p):
-    say(6, "T and T·A give the same d, so a decoder answers both alike. It can fit only one of them.")
-    example(6, T={{X[0]}})
+    say(4, "T and T·A give the same d. If two or three qubits flip, Majority answers for T·A, and that is the other sign.")
+    example(4, T={{X[0], X[1]}})
 """
 
 
@@ -25,7 +25,7 @@ def test_a_question_about_a_line(person, agent):
     marked = names["why"].python
     person.run(THEOREM).raise_error()
     person.ask(
-        ["question", "Why does line 6 hold for every decoder?"],
+        ["question", "Why does line 4 hold?"],
         ["guide", {"topic": "views"}],
         ["add_cell", {"code": "Rep3Memory.proof.view()"}],
         ["add_cell", {"code": f"{WHY}\nprint(why.python)"}],
@@ -34,15 +34,15 @@ def test_a_question_about_a_line(person, agent):
     )
     rules, first, second, page = agent.got()["results"]
     assert "Words only in `say`" in rules
-    assert "6  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ]" in first
+    assert "4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }" in first
     assert "○ proof for every x and every p" in first
     # it gets the function with the marks, and writes it into its cell
-    assert re.match(r'@view\(Rep3Memory, of="6:[0-9a-f]{6}"\)\n', marked) and marked in second
+    assert re.match(r'@view\(Rep3Memory, of="4:[0-9a-f]{6}"\)\n', marked) and marked in second
     # everybody sees what is proved, and that the words are not
     assert "○ proof for every x and every p" in page
     assert "“ ” are not from the proof" in page
-    line, words = page.split("  6  for every decoder")[1].split("\n")[:2]
-    assert "by H-twins" in line and words.strip().startswith("“T and T·A give the same d")
+    line, words = page.split("  4  ∀ T: { s = ∂T } Majority")[1].split("\n")[:2]
+    assert "by H-weaken" in line and words.strip().startswith("“T and T·A give the same d")
     assert "which is no proof" in page
     # and the person can run the cell again without the agent
     assert person.run(f"{marked}\n\nwhy").result.gone == []
@@ -66,7 +66,7 @@ def test_the_whole_proof(person, agent):
         r"⊨.*○ proof.*“ ” are not from the proof\n  “One flip is found", head, re.DOTALL
     )
     numbers = re.findall(r"^  (\d|∴)  ", first, re.MULTILINE)
-    assert numbers == [*"1234567∴"] == re.findall(r"^  (\d|∴)  ", lines, re.MULTILINE)
+    assert numbers == [*"123456∴"] == re.findall(r"^  (\d|∴)  ", lines, re.MULTILINE)
     told = re.split(r"^  [\d∴]  ", lines, flags=re.MULTILINE)[1:]
     for one in told:
         words = re.findall("“(.*?)”", one, re.DOTALL)
@@ -82,9 +82,9 @@ def test_the_noise_has_changed(person, agent):
         ["question", "I have changed the noise. What is still true?"],
         ["add_cell", {"code": "now = why.changes(Rep3Memory)\nnow"}],
         ["add_cell", {"code": "print(now.python)"}],
-        ["answer", "Line 5 is new."],
+        ["answer", "Line 3 is new."],
     )
     changes, code = agent.got()["results"]
     assert "The words are the same, but about another Flip" in changes
-    assert "NOT PROVED" in changes and "what has changed: 1, 2, 3, 4, 6, 7 and ∴" in changes
-    assert "# write again: say(6, " in code
+    assert "NOT PROVED" in changes and "what has changed: 1, 2, 4, 5, 6 and ∴" in changes
+    assert "# write again: say(4, " in code

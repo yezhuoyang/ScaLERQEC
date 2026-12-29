@@ -11,7 +11,7 @@ import pytest
 from scalerqec import theorem
 from scalerqec.certify._rates import PREMISES, SAME
 from scalerqec.claims.assertion import LATER, finished, read
-from scalerqec.claims.derived import Derivation, about, read_back, says
+from scalerqec.claims.derived import Derivation, NoRule, about, read_back, says
 from scalerqec.claims.ends import at
 from scalerqec.claims.theorems import about as number
 from scalerqec.claims.theorems import sum_of
@@ -26,6 +26,8 @@ from .theorems import FIVE, THREE
 PAGE = Path(__file__).parents[1] / "docs/one_example.md"
 ENDS = "10·p²·(1 − p)³ ≤ ℙ["
 RATE = "] = 3·p² − 2·p³"
+EXACT = "10·p²·(1 − p)³ + 70/9·p³·(1 − p)² + 10/3·p⁴·(1 − p) + 22/27·p⁵"
+"""For five qubits: E happens after all 90 errors on two qubits, 210 of 270 on three, 270 of 405 on four and 198 of 243 on five."""
 LEAN = RULES.find()
 
 
@@ -294,24 +296,65 @@ def test_the_review_says_what_is_not_said(no_lean):
 
 
 def test_another_decoder_with_the_same_promise():
-    """Only the line about the decoder is new. The proof of the rate does not change."""
+    """Only the lines about the decoder are new. The proof of the rate does not change."""
     other = changed(
         THREE, ("decoder Majority", "decoder Counting"), ("← Majority(d)", "← Counting(d)")
     )
     a, b = (read_back(theorem(t).proof.lean).lines for t in (THREE, other))
-    assert [i for i, (x, y) in enumerate(zip(a, b, strict=True), 1) if x != y] == [2]
+    assert [i for i, (x, y) in enumerate(zip(a, b, strict=True), 1) if x != y] == [2, 4]
+
+
+def test_the_promise_says_for_all_errors_whether_the_event_happens():
+    """It holds for every p. For every decoder there is only a lower end, up to p = 1/2: above it, T·A with more errors is more likely."""
+    always = theorem(THREE.replace("p ≤ 1/2, { q", "p ≤ 1, { q"))
+    assert [*map(str.strip, always.proof.derived.split("\n"))][-4:] == [
+        "4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                   by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1",
+        "5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                           by H-sum",
+        "6  ℙ[E] = ℙ[ |T| > 1 ] = 3·p² − 2·p³                          by H-promise, lines 4 and 5",
+        "∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                 by Born's rule, line 6",
+    ]
+    assert "H-twins found no lower end for p ≤ 1:" in always.proof.every_decoder.gap
+
+
+def test_the_lines_do_not_give_another_number():
+    found = theorem(changed(THREE, (RATE, "] = 3·p² − 3·p³")))
+    says = "the rules give ℙ[E] = 3·p²·(1 − p) + p³, and this is not 3·p² − 3·p³"
+    with pytest.raises(NoRule, match=re.escape(says)):
+        Derivation(found.experiment, found.built)
+
+
+def test_every_decoder():
+    """A proof of its own, for the lower end alone, without a promise of the decoder."""
+    three, five = theorem(THREE), theorem(FIVE)
+    for of, line, low in (
+        (three, "ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p² − 2·p³", "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³"),
+        (five, "ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³", "≥ 10·p²·(1 − p)³"),
+    ):
+        proof = of.proof.every_decoder
+        assert f"  for every decoder that reads d: {line}" in proof.derived
+        assert low in str(proof.of.tree) and proof.of.proof is proof
+        assert "H_decoder" not in proof.lean and "H_decoder" in of.proof.lean
+        assert "   not used: total, ∀ T, " in proof.of.used[-1]
+        assert proof.every_decoder.lean == proof.lean
+    above = theorem(THREE.replace("= 3·p² − 2·p³ }", "≤ 3·p² }"))
+    with pytest.raises(ValueError, match="Rep3Memory has no lower end"):
+        _ = above.proof.every_decoder
 
 
 @pytest.mark.parametrize(
     ("text", "swaps", "says"),
     [
-        (THREE, [("p ≤ 1/2, { q", "p ≤ 1, { q")], "H-twins found no lower end for p ≤ 1"),
         (THREE, [("⊨ 0 ≤ p ≤ 1/2, { q", "⊨ { q")], "it has to say for which p it is"),
         (THREE, [("ℙ[ Z̄(q)", "ℙ[ X̄(q)")], "nothing says what the value of this operator is"),
         (
             FIVE,
             [(ENDS, "ℙ["), ("≤ 10·p² }", "≤ 10·p² − 22·p³ + 18·p⁴ }")],
             "this does not prove ≤ 10·p² − 22·p³ + 18·p⁴",
+        ),
+        (  # this is the rate, but the promise is about at most one error
+            FIVE,
+            [(ENDS, "ℙ["), ("≤ 10·p² }", f"= {EXACT} }}")],
+            "and this is not " + EXACT,
         ),
         (
             FIVE,
@@ -390,8 +433,9 @@ def test_the_page_can_be_read_without_lean(text, no_lean):
 @pytest.mark.parametrize("text", [THREE, FIVE])
 def test_sentences_have_no_keywords(text, no_lean):
     proof = theorem(text).proof
-    assert "each with probability" in proof.text and "for every decoder" in proof.text
-    for of, first in ((proof, ["theorem"]), (proof.derived, [])):
+    every = proof.every_decoder
+    assert "each with probability" in proof.text and "for every decoder" in every.text
+    for of, first in ((proof, ["theorem"]), (proof.derived, []), (every, ["theorem"])):
         parts = [*of._pieces(of.text)]
         assert "".join(t for _, t in parts) == of.text
         # the program runs with errors, and then there is one "by" for each line

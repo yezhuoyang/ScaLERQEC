@@ -88,6 +88,9 @@ The lower ends hold for every decoder that reads d, the changes of 36 checks. A 
 | reads 36 checks | 1322.7·p³ (proved, 3968/3) |
 | reads all 72 checks | 192·p³ (counted by a search, not proved) |
 
+**Every decoder.** A theorem is about its own decoder, and both ends can use what it promises. `Rep3Memory.proof.every_decoder` is another proof, of the lower end alone. It uses no promise:
+`for every decoder that reads d: ℙ[E] ≥ …`. No decoder that reads d gets below this end.
+
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
 

@@ -3,19 +3,19 @@
     @view(Rep3Memory)
     def short(p):
         u = 3 * p**2 * (1 - p) + p**3
-        fold(3, 5, 7)
-        say(6, "The decoder sees the same d for T and for T·A, so it gives one answer. It fits only one of them.")
-        example(6, T={X[0]})
+        fold(2, 3)
+        say(4, "The decoder sees the same d for T and for T·A, so it gives one answer. It fits only one of them.")
+        example(4, T={X[0]})
 
 * ``u = …`` is a short name for an expression in the lines;
 * ``fold(3, 5)`` closes lines;
-* ``say(6, "…")`` puts words below a line, in “ ”, and ``say("…")`` below the theorem. Nobody checks them;
-* ``example(6, T={X[0]})`` runs the case with these errors, for a line of a theorem.
+* ``say(4, "…")`` puts words below a line, in “ ”, and ``say("…")`` below the theorem. Nobody checks them;
+* ``example(4, T={X[0]})`` runs the case with these errors, for a line of a theorem.
 
 A view changes how a proof looks, and never what is proved. The theorem and its status always stand above it, and a line that is not proved
 cannot be closed. ``short.python`` is the same function with a mark for each line that it speaks about::
 
-    @view(Rep3Memory, of="3:6b1f0c 5:0a9d3e 6:c41d77 7:58be02")
+    @view(Rep3Memory, of="u:6b1f0c 2:0a9d3e 3:c41d77 4:58be02")
 
 If one of these lines later says something else, the view names it, and leaves out what it said about it.
 """

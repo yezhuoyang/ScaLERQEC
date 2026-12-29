@@ -50,10 +50,10 @@ def numbers(lines):
 def test_another_statement():
     found = changed({"= 3·p² − 2·p³ }": "≤ 3·p² }"})
     assert found.text.startswith(
-        "8 lines → 6 lines. The new one says something else\n  ✗ NOT PROVED"
+        "7 lines → 6 lines. The new one says something else\n  ✗ NOT PROVED"
     )
-    assert found.same == {n: n for n in "1234"} and not found.again
-    assert numbers(found.gone) == ["5", "6", "7", "∴"] and numbers(found.added) == ["5", "∴"]
+    assert found.same == {"1": "1", "2": "2", "5": "3"} and not found.again
+    assert numbers(found.gone) == ["3", "4", "6", "∴"] and numbers(found.added) == ["4", "5", "∴"]
     was = "    was  ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }"
     assert f"  the statement\n{was}\n    is   ⊨" in found.text
     assert "\n    5  ℙ[E] ≤ 3·p² " in found.text and "by H-weaken, line 4" in found.text
@@ -64,26 +64,26 @@ def test_another_noise():
     found = changed({"{X : p}": "{Y : p}"})
     assert found.old.head == found.new.head and not found.says
     assert (found.parts, found.letters) == (["Flip"], ["T"])
-    assert not found.same and [*found.again] == ["1", "2", "3", "4", "6", "7", "∴"]
+    assert not found.same and [*found.again] == ["1", "2", "4", "5", "6", "∴"]
     assert "    was  at round ↦ {X : p} ;\n    is   at round ↦ {Y : p} ;\n" in found.text
-    assert "what has changed: 1, 2, 3, 4, 6, 7 and ∴" in found.text
+    assert "what has changed: 1, 2, 4, 5, 6 and ∴" in found.text
 
 
 def test_another_decoder_with_the_same_promise():
-    """What is only about the errors, or about every decoder, stays the same."""
+    """What is only about the errors stays the same."""
     found = changed(OTHER)
     assert (found.parts, found.letters) == (["Majority"], [])
     assert found.text.startswith(
-        "8 lines → 8 lines. The words are the same, but about another Majority\n"
+        "7 lines → 7 lines. The words are the same, but about another Majority\n"
     )
-    assert [*found.same] == ["1", "3", "5", "6"] and [*found.again] == ["2", "4", "7", "∴"]
+    assert [*found.same] == ["1", "3", "5"] and [*found.again] == ["2", "4", "6", "∴"]
     assert not found.gone and not found.added
 
 
 def test_a_theorem_without_a_proof():
     found = changed({"{X : p}": "depolarize(p)"})
     assert found.text.startswith(
-        "8 lines → no proof. The words are the same, but about another Flip\n  ✗ REFUTED"
+        "7 lines → no proof. The words are the same, but about another Flip\n  ✗ REFUTED"
     )
     assert "gone" not in found.text
 
@@ -159,12 +159,12 @@ def test_the_view_for_the_new_proof():
 def short(p):
     \"\"\"The proof on one screen.\"\"\"
     u = 3 * p**2 * (1 - p) + p**3
-    fold(3)
-    # write again: fold(5, 7)
-    # write again: say(6, "The decoder sees the same d for T and for T·A.")
-    # write again: example(6, T={X[0]})"""
+    fold(2)
+    # write again: fold(3)
+    # write again: say(4, "The decoder sees the same d for T and for T·A.")
+    # write again: example(4, T={X[0]})"""
     )
-    marks = {k: v for k, v in short.marks.items() if k in ("u", "3")}
+    marks = {k: v for k, v in short.marks.items() if k in ("u", "2")}
     assert f'of="{" ".join(f"{k}:{v}" for k, v in marks.items())}"' in found.python
     assert "  .python is the view for the new proof" in found.text
 
