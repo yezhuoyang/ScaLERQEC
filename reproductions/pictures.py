@@ -32,6 +32,11 @@ def _labels(row: Row) -> dict[str, Any]:
     return {x.name: _value(x) for x in row.claim.over if isinstance(x, Values)}
 
 
+def _text(x: Any) -> str:
+    """``9`` and not ``9.0``."""
+    return str(int(x)) if isinstance(x, float) and x.is_integer() else str(x)
+
+
 def _method(how: str) -> str:
     """The name of the method at the beginning of ``monte_carlo, 1000 shots``."""
     word = how.replace(",", " ").split()[0] if how.strip() else ""
@@ -72,7 +77,7 @@ def _places(rows: Sequence[Row], labels: Sequence[dict[str, Any]]) -> tuple[str,
     """Which label is the horizontal axis, and which others tell the curves apart."""
     if not rows:
         return None
-    different = {k: {str(x.get(k)) for x in labels} for k in labels[0]}
+    different = {k: {_text(x.get(k)) for x in labels} for k in labels[0]}
     keys = [k for k, x in different.items() if len(x) > 1]
     numbers = [
         k
@@ -99,12 +104,12 @@ def _charts(
     if places is None:
         return []
     along, others = places
-    names = [", ".join(f"{k} = {x.get(k)}" for k in others) for x in labels]
+    names = [", ".join(f"{k} = {_text(x.get(k))}" for k in others) for x in labels]
     if len(set(names)) > MANY:
         by = max(others, key=lambda k: len({str(x.get(k)) for x in labels}))
         parts: dict[str, list[Row]] = defaultdict(list)
         for row, x in zip(rows, labels, strict=True):
-            parts[str(x.get(by))].append(row)
+            parts[_text(x.get(by))].append(row)
         some = [
             _charts(part, ", ".join(filter(None, (title, f"{by} = {value}"))), known, ends, says)
             for value, part in parts.items()

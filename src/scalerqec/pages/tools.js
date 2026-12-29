@@ -86,6 +86,8 @@ function ticks(low, high, log, most = 6) {
   for (let i = Math.ceil(low / step - 1e-6); i * step <= high + 1e-6 * step; i++) out.push(Number((i * step).toPrecision(12)));
   return out;
 }
+/* The values themselves if they are a few whole numbers with room for their texts, and else the round numbers. */
+const places = (xs, X, round) => { const own = [...new Set(xs)].sort((a, b) => a - b); return own.length > 2 && own.length < 9 && own.every((x, i) => Number.isInteger(x) && (!i || X(x) - X(own[i - 1]) > wide(exactly(x)) + 8)) ? own : round; };
 const power = (text) => text.replace(/^1\s×\s/, ""); // 10⁻³ and not 1 × 10⁻³
 const wide = (text) => 6.3 * [...text].length; // about how many pixels it needs
 const short = (text, most) => ([...text].length > most ? [...text].slice(0, Math.max(1, most - 1)).join("").trimEnd() + "…" : text);
@@ -138,8 +140,7 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
     if (yname) svg.append(s("text", { x: 0, y: 11, text: yname }));
     for (const [y, text] of up) svg.append(s("line", { x1: L, x2: right, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text }));
     svg.append(s("line", { x1: L, x2: right, y1: B, y2: B, stroke: "var(--axis)" }));
-    const own = [...stops].sort((a, b) => a - b), few = own.length > 2 && own.length < 9 && own.every((x, i) => Number.isInteger(x) && (!i || X(x) - X(own[i - 1]) > wide(exactly(x)) + 8));
-    for (const x of few ? own : ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: (xtext === plain ? exactly : xtext)(x) }));
+    for (const x of places(stops, X, ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62))))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: (xtext === plain ? exactly : xtext)(x) }));
     if (xname) svg.append(s("text", { x: (L + right) / 2, y: tall - 3, "text-anchor": "middle", text: xname }));
     for (const m of marks) {
       if (m.wide) svg.append(s("rect", { x: X(Math.max(xa, m.x - m.wide)), width: Math.max(1, X(Math.min(xb, m.x + m.wide)) - X(Math.max(xa, m.x - m.wide))), y: T, height: B - T, fill: "var(--wash)" }));
