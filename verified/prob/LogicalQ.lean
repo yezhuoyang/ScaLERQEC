@@ -27,6 +27,7 @@ import LogicalQ.StepsStretch
 import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
+import LogicalQ.Least
 import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths

@@ -16,7 +16,7 @@ from ...logicalq import Code
 from ...logicalq._lean import RULES
 from .form import EveryP, Form
 from .parts import ask
-from .whole import whole
+from .whole import record_text, whole
 
 RECORDS = Path(__file__).with_name("proofs.json")
 """The theorems of this folder that Lean has checked, for people without Lean. ``verified/prob/large_records.py`` writes this file."""
@@ -67,6 +67,11 @@ class RateProof(Checked):
         """What Lean checks: these lines, and nothing else."""
         return Text(whole(self.by, self.code))
 
+    @cached_property
+    def record_text(self) -> Text:
+        """What its record is about, see `Form.record_text`."""
+        return Text(record_text(self.by, self.code)) if self.by.searches else self.lean
+
     @property
     def theorems(self) -> int:
         """How many theorems are in this text."""
@@ -77,17 +82,22 @@ class RateProof(Checked):
         """What Lean says. A file that is too large for one run is checked in parts."""
         if not self.by.large:
             return super().answer
-        self._answer = (
-            self._answer
-            or self.library.record(self.lean)
-            or ask(LARGE, self.lean, self.by.name, fine=True)
-        )
+        self._answer = self._answer or self.library.record(self.record_text)
+        if (
+            self._answer is None and LARGE.find()
+        ):  # the text can need a search, so it is only written for Lean
+            self._answer = ask(LARGE, self.lean, self.by.name, fine=True)
         return self._answer
 
     @property
     def text(self) -> str:
         """The status, and what the file has."""
-        return f"{self.status}\n-- {self.theorems} theorems, {len(self.lean) // 1000} kB: .lean shows the file, .check() asks the Lean of this computer"
+        size = (
+            "" if self.by.searches else f"{self.theorems} theorems, {len(self.lean) // 1000} kB: "
+        )
+        return (
+            f"{self.status}\n-- {size}.lean shows the file, .check() asks the Lean of this computer"
+        )
 
 
 class FoundRate(Shown, Generic[Of]):

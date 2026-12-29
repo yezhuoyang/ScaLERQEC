@@ -26,7 +26,7 @@ from typing import Any
 
 from scalerqec.claims.ends import Polynomial, polynomial
 from scalerqec.claims.schemes.form import AtP, Form
-from scalerqec.claims.schemes.whole import Stated, whole
+from scalerqec.claims.schemes.whole import Stated, record_text, whole
 from scalerqec.logicalq import Code
 
 Known = Mapping[str, Any]
@@ -59,6 +59,11 @@ class Whole:
     def text(self) -> str:
         """The file for Lean. To write it takes some seconds."""
         return whole(self.of, self.code)
+
+    @property
+    def record_text(self) -> str:
+        """What its record is about: this file, or only what it says if the rest needs a search."""
+        return record_text(self.of, self.code)
 
     @property
     def ends(self) -> tuple[Polynomial, Polynomial]:

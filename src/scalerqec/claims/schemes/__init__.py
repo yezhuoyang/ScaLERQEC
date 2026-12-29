@@ -13,6 +13,12 @@ FORMS = {
         "distance 3 and 5. The decoder D is every one that answers with a lightest set of edges, for whole numbers as weights",
         "from scalerqec.claims import memory_curve; memory_curve(3)",
     ),
+    "least_rate": (
+        "a lower end of the error rate of a memory, for every decoder that reads the results of the checks, and for every p up to a limit",
+        "{ ∀ i, X̄[i](q) = 1 } for t ∈ {0..5} { (q, s[t] ← Round(q)) ∥ noise(p) } ; c ← D(d) { ℙ[ ∃ i, X̄[i](q) ≠ (−1)^c[i] ] ≥ a·p³ − b·p⁴ − c·p⁵ − d·p⁶ }",
+        "several rounds of any code of which some six errors flip a logical operator unseen, and four or fewer never do. So it is also about BP+OSD. There is no upper end",
+        'from scalerqec.claims import least_rate; least_rate(Round.memory(6, "X", detectors="X"), SD6, at=["1/1000"])',
+    ),
     "kept_rate": (
         "the error rate of the shots that are kept, by post-selection, of your own circuit that prepares a state, with your own noise, for one p or every p",
         "{ any state } q, s ← Prepare() ∥ noise(p) { low ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ high }, and both ends of ℙ[ d = 0 ]",

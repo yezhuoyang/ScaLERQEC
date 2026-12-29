@@ -68,6 +68,14 @@ scalerqec.claims.schemes.kept\_exactly
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.least
+------------------------------
+
+.. automodule:: scalerqec.claims.schemes.least
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.memory
 -------------------------------
 
@@ -124,6 +132,14 @@ scalerqec.claims.schemes.rated
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.runs
+-----------------------------
+
+.. automodule:: scalerqec.claims.schemes.runs
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.share
 ------------------------------
 
@@ -144,6 +160,22 @@ scalerqec.claims.schemes.walked
 -------------------------------
 
 .. automodule:: scalerqec.claims.schemes.walked
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.schemes.unseen
+-------------------------------
+
+.. automodule:: scalerqec.claims.schemes.unseen
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.schemes.ways
+-----------------------------
+
+.. automodule:: scalerqec.claims.schemes.ways
    :members:
    :show-inheritance:
    :undoc-members:

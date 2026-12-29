@@ -12,6 +12,8 @@
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
 - **One theorem for every number of rounds**: `memory_curve(3)` and `memory_curve(5)` have both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
   set of edges. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
+- **A lower end for every decoder**, also for BP+OSD, of which nothing is proved: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
+  circuit. [A lower end for every decoder](docs/claims.md#a-lower-end-for-every-decoder)
 - **Noise models that many papers share**, with proved promises: `from scalerqec.logicalq.noises import SD6, SI1000`, and eight more. [Models that many papers share](docs/noise.md#models-that-many-papers-share)
 - **A forecast before the proof**: `forecast(Memory(5, 3), SD6, p="1/1000")` measures for each number of errors how often c ≠ L, and says in seconds how many errors a proof has to count, how close both ends will be, and for which p fewer are
   enough. [Before the proof](docs/claims.md#before-the-proof-a-forecast)

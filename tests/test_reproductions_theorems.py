@@ -470,7 +470,7 @@ def test_a_record_is_for_the_rules_of_today():
 def test_a_record_is_about_the_text_of_today(name):
     if found := theorems.read().get(name):
         (of,) = (x for x in theorems.every() if x.name == name)
-        assert fingerprint(of.text) == found["text"]
+        assert fingerprint(of.record_text) == found["text"]
 
 
 def test_an_installation_has_every_file_that_a_theorem_imports():

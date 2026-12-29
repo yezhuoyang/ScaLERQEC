@@ -67,6 +67,10 @@ class Form:
 
     name: str
     p: Any
+    searches: ClassVar[bool] = False
+    """Whether the file needs a search, and the statement does not. See `record_text`."""
+    upper: ClassVar[bool] = True
+    """Whether there is an upper end. If not, `high` is 1."""
     joint: ClassVar[str] = " ∧ "
     """What stands between two of the `claims`."""
 
@@ -159,6 +163,11 @@ class Form:
         return ""
 
     @property
+    def others(self) -> Sequence[Code]:
+        """The other codes of the program, such as those of its ancillas."""
+        return ()
+
+    @property
     def needs(self) -> Sequence[str]:
         """Modules that the file imports, and that neither the proof of the code nor `lean` names."""
         return ()
@@ -179,15 +188,19 @@ class Form:
         return [f"Stated.{self.name}"]
 
     def whole(self, code: Code) -> str:
-        """The file for Lean with all layers. `code` is the only code of the statement."""
+        """The file for Lean with all layers. `code` is the code of the statement, and `others` has more of them."""
+        return self._with(code, self.lean + self.more, self.files)
+
+    def record_text(self, code: Code) -> str:
+        """What a record of Lean's answer is about: the whole file. A form that needs a long search for its tables has only the programs and the statements here, with all
+        numbers in them. So nothing is searched when a record is read.
+        """
+        return self.whole(code)
+
+    def _with(self, code: Code, theorem: str, files: Mapping[str, str]) -> str:
         link = self.link.replace(HOLDS, self.joint.join(self.claims))
-        return joined(
-            code,
-            self.lean + self.more,
-            link.replace("Stated.NAME", ", ".join(self.proofs)),
-            self.needs,
-            self.files,
-        )
+        link = link.replace("Stated.NAME", ", ".join(self.proofs))
+        return joined(code, theorem, link, self.needs, files, self.others)
 
 
 class EveryP(Form):
@@ -313,21 +326,42 @@ class AtP(Form):
         """The same file with all layers."""
         return str(self.of.whole(code))
 
+    def record_text(self, code: Code) -> str:
+        """The same record."""
+        return str(self.of.record_text(code))
+
+
+def space(code: Code) -> str:
+    """The name of another code of a statement: the word before its numbers."""
+    return code.sheet.name.partition("(")[0]
+
 
 def joined(
-    code: Code, theorem: str, link: str, needs: Sequence[str] = (), files: Mapping[str, str] = {}
+    code: Code,
+    theorem: str,
+    link: str,
+    needs: Sequence[str] = (),
+    files: Mapping[str, str] = {},
+    others: Sequence[Code] = (),
 ) -> str:
-    """One text for Lean: the imports, the proof of the code, the theorem, what joins them, and the tables that Lean reads."""
-    if "def code2 " in theorem:
+    """One text for Lean: the imports, the proof of the code, the theorem, what joins them, and the tables that Lean reads. The proofs of other codes stand behind the first one."""
+    if not others and "def code2 " in theorem:
         raise ValueError("this theorem is about several codes")
-    layer = str(code.proof.lean)
+    layers = []
+    for x in (code, *others):
+        text = str(x.proof.lean)
+        more = "" if x is code else f".{space(x)}"
+        for word in ("namespace", "end"):
+            text = text.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper{more}")
+        layers.append(text)
+    # a code whose operators are given by a table has another name for them
+    (words,) = re.findall(r"^theorem rows_right : (.+) \d+ = rows\.words", layers[0], re.MULTILINE)
+    link = link.replace("(listed.words _ =", f"({words} _ =")
     imports = {f"import {x}" for x in needs}
-    for text in (layer, theorem):
+    for text in (*layers, theorem):
         imports |= {*re.findall(r"^import .+$", text, re.MULTILINE)}
-    layer, theorem = (
-        re.sub(r"^import .+\n", "", text, flags=re.MULTILINE) for text in (layer, theorem)
+    *layers, theorem = (
+        re.sub(r"^import .+\n", "", text, flags=re.MULTILINE) for text in (*layers, theorem)
     )
-    for word in ("namespace", "end"):
-        layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
     tables = "".join(f"-- file {name}\n{text}" for name, text in files.items())
-    return "\n".join(sorted(imports)) + "\n" + layer + theorem + link + tables
+    return "\n".join(sorted(imports)) + "\n" + "".join(layers) + theorem + link + tables
