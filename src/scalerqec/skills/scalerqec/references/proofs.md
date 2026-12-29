@@ -140,7 +140,7 @@ rate.proof.check()  # only now they are proved: Lean needs two minutes or more, 
 * `scalerqec.logicalq.noises` has the models that many papers share, with proved promises: SD6, SI1000, bit and phase flips, and others. Import one before you write it again.
 * `up_to="1/200", at=[...]` instead of `p` gives one theorem for a whole curve. This costs about as much as one p, so do not prove the points one by one.
 * The ends are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
-* Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 2.5e-5 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 2.45e-4.
+* Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 1.2e-4 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 1.88e-4.
 * More than 18 detectors that count for L need `pip install "scalerqec[proofs]"` for a good search. If no form is for this memory, there is an error with the reason: say that no bound is known.
 * **A circuit that prepares a state, with post-selection**: `kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])`. The program gives back a block `q`, its specification says which results are 0 and what the logical operator is (`1 >> Z̄(q)`), and `tick()` stands between its time steps. `rate.at(p)` has both ends of the error rate of the kept shots, `rate.often(p)` those of how often a shot is kept. Lean needs about a minute.
 * More forms, for color codes and for two or more logical qubits: `scalerqec.claims.schemes`.

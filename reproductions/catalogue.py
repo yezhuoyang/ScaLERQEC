@@ -18,7 +18,7 @@ CATALOGUE = HERE.parent / "src" / "scalerqec" / "proved.json"
 sys.path.insert(0, str(HERE))
 
 from run import load, studies  # noqa: E402
-from theorems import DECODERS  # noqa: E402
+from theorems import decoders  # noqa: E402
 
 from scalerqec.logicalq import library  # noqa: E402
 from scalerqec.logicalq.rounds import bicycle_round  # noqa: E402
@@ -39,7 +39,7 @@ def _theorems(titles: dict[str, str]) -> list[dict[str, Any]]:
     for title, record in _read("theorems.json").items():
         paper, _, name = title.partition(" ")
         code = record["says"].startswith("code ")
-        covers = f"the circuit and the p in the statement; decoder: {DECODERS.get(paper)}"
+        covers = f"the circuit and the p in the statement; decoder: {decoders(paper)}"
         found.append(
             {
                 "kind": "code" if code else "paper",

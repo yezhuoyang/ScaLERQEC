@@ -11,14 +11,11 @@ rate. `whole.py` writes them into one file for Lean, with the theorem that they 
     python reproductions/p1108_5738.py folder   # writes folder/Whole3.lean, Whole5.lean and Whole7.lean
 """
 
-import sys
-from pathlib import Path
-
+from about import About, main
 from s1108_5738 import SQUARE_OCTAGON as SquareOctagon
 from s1108_5738 import checks_of
 
 from scalerqec import decoders
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 
 Checks3, Checks5, Checks7 = checks_of(3), checks_of(5), checks_of(7)
@@ -116,11 +113,15 @@ def Perfect7(p: ℝ, q: SquareOctagon(7)):
 THEOREMS = {3: Perfect3, 5: Perfect5, 7: Perfect7}
 
 
+ABOUT = About(
+    "1108.5738",
+    SquareOctagon,
+    THEOREMS,
+    items=("Perfect syndromes, exact polynomials",),
+    what="{n} numbers of 3 polynomials",
+    says="Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
+    decoders="`Fewest`: a smallest set of errors",
+)
+
 if __name__ == "__main__":
-    for d, of in THEOREMS.items():
-        if folder := sys.argv[1:]:
-            to = Path(folder[0], f"Whole{d}.lean")
-            to.parent.mkdir(exist_ok=True)
-            to.write_text(whole(of, SquareOctagon(d)), encoding="utf-8", newline="\n")
-        else:
-            print(of, "\n")
+    main(ABOUT)

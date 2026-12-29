@@ -73,11 +73,11 @@ c ← D(d), for Blossom and every other decoder D with
 | | detectors for L | p | both ends | found in |
 |---|---|---|---|---|
 | `Memory(3, 3)` | 16 | 1/1000 | 1.517578e-3 … 1.517718e-3 | 1 s |
-| `Memory(3, 5)` | 24 | 1/1000 | 1.98e-3 … 4.50e-3 | 6 s |
-| `Memory(3, 5)` | 24 | 1/10000 | 2.46e-5 … 3.43e-5 | 1 s |
-| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 1.11e-4 | 43 s |
-| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 2.45e-4 | 70 s |
-| `Memory(5, 3)` | 48 | 1/100 | 2.49e-5 … 0.777: this says nothing | 10 s |
+| `Memory(3, 5)` | 24 | 1/1000 | 2.25e-3 … 4.19e-3 | 1 s |
+| `Memory(3, 5)` | 24 | 1/10000 | 2.80e-5 … 3.03e-5 | 1 s |
+| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 9.21e-5 | 29 s |
+| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 1.88e-4 | 53 s |
+| `Memory(5, 3)` | 48 | 1/100 | 1.21e-4 … 0.777: this says nothing | 5 s |
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
 

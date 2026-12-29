@@ -71,6 +71,11 @@ class Form:
     """What stands between two of the `claims`."""
 
     @property
+    def file(self) -> str:
+        """The name of its record."""
+        return self.name
+
+    @property
     def large(self) -> bool:
         """Whether Lean checks the file in parts, see `parts.py`. One run would need too much memory."""
         return False
@@ -127,6 +132,21 @@ class Form:
     def lean(self) -> str:
         """The program, the noise, the decoder and the rate for Lean."""
         raise NotImplementedError
+
+    @property
+    def derived(self) -> str:
+        """The part of `lean` with the derivation, which a page shows."""
+        return self.lean
+
+    @property
+    def spelled(self) -> Sequence[str]:
+        """What the names in the statement mean, line by line, if the file does not say it."""
+        return ()
+
+    @property
+    def after(self) -> Sequence[str]:
+        """What follows from the theorem by arithmetic, line by line."""
+        return ()
 
     @property
     def link(self) -> str:

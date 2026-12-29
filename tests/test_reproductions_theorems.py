@@ -91,7 +91,7 @@ def test_the_rates_of_a_torus(recorded):
     point = some[0].point
     assert point["value"] / ends[0][1] - 1 == pytest.approx(0.03, abs=0.005)
     assert np.log(point["high"] / point["low"]) / 3.92 == pytest.approx(0.13, abs=0.005)
-    says = theorems.SAYS["2511.15177"]
+    says = theorems.says("2511.15177")
     assert all(x in says for x in ("by 21 to 31 %", "3 % above the upper end", "own error is 13 %"))
 
 
@@ -154,7 +154,7 @@ def test_the_ends_of_all_patches_of_2307_10147():
     assert {*apart, *factors} == {*patches.THEOREMS}
     assert [apart[x] for x in patches.SUMS] == [-0.35, -0.43, 0.09, 0.05]
     assert 1.95 < min(factors.values()) < max(factors.values()) < 5.5
-    text = theorems.SAYS["2307.10147"]
+    text = theorems.says("2307.10147")
     assert "0.3 and 0.4 % below, and 0.09 and 0.05 % above" in text
     assert "a factor of 2 to 5.5 apart" in text
 
@@ -255,11 +255,38 @@ def test_a_theorem_is_about_the_circuit_of_the_study(which):
     assert float(of.often[0]) == pytest.approx(found.kept, rel=1e-6)
 
 
-def _injected():
-    """The published numbers of 2604.21472 with a theorem, and what it says."""
+def _injected(memory=False):
+    """The published numbers of 2604.21472 about injected states, or about the memory, and what a theorem says about them."""
     for number in bounds.numbers("2604.21472"):
-        if said := theorems.said("2604.21472", number.item.name, number.known):
+        said = theorems.said("2604.21472", number.item.name, number.known)
+        if said and ("basis" in number.known) == memory:
             yield number, said
+
+
+def test_a_second_file_about_a_paper():
+    """The memory of 2604.21472 has its own file with an `ABOUT`. Its four samples lie between the ends, and nobody has to add it to a list."""
+    some = [*_injected(memory=True)]
+    assert [x.known for x, _ in some] == [
+        {"basis": basis, "d": 3, "p": p} for basis in "ZX" for p in (0.001, 0.002)
+    ]
+    assert all(said.low <= number.point["value"] <= said.high for number, said in some)
+    assert {said.by.file for _, said in some} == {"2604.21472 Planar3Z", "2604.21472 Planar3X"}
+    assert "every p ≤ 1/500" in theorems.says("2604.21472")
+    assert theorems.decoders("2604.21472").count("lightest set") == 2
+
+
+@pytest.mark.parametrize("paper", theorems.PAPERS)
+def test_what_a_file_says_about_its_theorems(paper):
+    for one in theorems.groups(paper):
+        assert one.paper == paper
+        assert one.theorems or one.curves
+        # both have the same labels, and a function for them can be about more
+        assert callable(one.labels) or {
+            len(x) if isinstance(x, tuple) else 1 for x in (*one.theorems, *one.curves)
+        } == {len(one.labels)}
+    assert "{n}" in theorems.names(paper) or theorems.facts(paper) or paper == "2511.15177"
+    files = [x.file for one in theorems.groups(paper) for x in one.files]
+    assert len({*files}) == len(files)
 
 
 def test_the_numbers_of_injected_states(recorded):
@@ -289,7 +316,7 @@ def test_how_far_the_samples_of_injected_states_are_from_the_ends():
         own = (value * (1 - value) / tries) ** 0.5
         apart.append(min(abs(value - float(end)) for end in (said.low, said.high)) / own)
     assert round(max(apart), 1) == 2.1 and sum(x < 1 for x in apart) == 9
-    text = theorems.SAYS["2604.21472"]
+    text = theorems.says("2604.21472")
     assert "outside of the ends" in text
     assert "2.1 standard deviations of the paper's own counts, and 9 of the 16 by less" in text
 
@@ -414,7 +441,7 @@ def test_the_words_for_a_proved_value(recorded):
     (number,) = bounds.numbers("1108.5738", ["exact", "d = 3", "p = 0.02"])
     line = bounds.line(number, {})
     assert line["lower"]["value"] == "7.6488043e-03"
-    assert line["how"] == "the polynomial for d = 3 at p = 1/50"
+    assert line["how"] == "the polynomial at p = 1/50"
     assert bounds.where(number, bounds.shots(line)) == "the proved value, rounded"
     (number,) = bounds.numbers("2511.15177", ["code = UT, d = 6, noise = bit flips"])
     line = bounds.line(number, {})
@@ -449,9 +476,11 @@ def test_an_installation_has_every_file_that_a_theorem_imports():
     if not verified.exists():
         pytest.skip("this copy has no folder verified")
     found = {name.removesuffix(".lean").replace("/", ".") for name in _files.gather(verified)}
-    used = {x for one in theorems.read().values() for x in one["imports"]}
-    assert "LerProof.ToldCircuit" in used
-    assert {x for x in used - found if not x.startswith(("Mathlib.", "Lean"))} == set()
+    used = {name: {*one["imports"]} for name, one in theorems.read().items()}
+    assert "LerProof.ToldCircuit" in set().union(*used.values())
+    for name, some in used.items():  # for this paper `lake build CatStates` in a checkout is needed
+        own = ("CatStates.", "LogicalQ.CurveCrossing") if name.startswith("2208.05601 ") else ()
+        assert not [x for x in some - found if not x.startswith(("Mathlib.", "Lean", *own))], name
 
 
 def test_an_old_record_does_not_count(monkeypatch, tmp_path):
@@ -503,6 +532,13 @@ def test_each_theorem_is_a_derivation(paper, number):
         # a fact that is only looked up has no rule, but a reason
         assert x.rule in {"H-flow", "H-decoder", "H-sum", "H-weaken"} or (not x.rule and x.why)
         assert all(j < i for j in x.uses)
+
+
+@pytest.mark.parametrize("name", ["1108.5738 Perfect3", "2511.15177 Toric4"])
+def test_the_derivation_in_a_record(name):
+    """These theorems are Python functions and no general form. A page shows the derivation of both."""
+    (of,) = (x for x in theorems.every() if x.name == name)
+    assert theorems.derivation(of) == theorems.read()[name]["derivation"]
 
 
 def test_a_file_with_several_theorems_about_one_assertion():

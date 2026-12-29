@@ -15,12 +15,12 @@ and the assertion. A rate has the perfect checks and `Lookup` with their promise
     python reproductions/p2208_05601.py FOLDER rounds Shor    # only those whose labels have these words
 """
 
-import sys
+import re
 from decimal import Decimal
-from pathlib import Path
 
 import cats
 import stim
+from about import About, main
 from cat_curves import CatCurve
 
 from scalerqec.logicalq import *
@@ -283,11 +283,25 @@ def code(labels):
     return Color(3)
 
 
+def _labels(item, known):
+    """The labels of a published number: what it is, the distance, the rule, and p."""
+    begins = {"Average": "rounds", "Figure": "rate", "Pseudothresholds": "pseudothreshold"}
+    first = begins[re.split(r"[ ,]", item)[0]]
+    return (first, *(known[x] for x in ("d", "rule", "p") if x in known))
+
+
+ABOUT = About(
+    "2208.05601",
+    code,
+    THEOREMS,
+    ON_CURVES,
+    labels=_labels,
+    what="{n} averages of rounds, error rates and pseudothresholds at distance 3",
+    says="The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the "
+    "paper draws. A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to "
+    "p = 0.01 at least this. A search has found the two.",
+    decoders="`Lookup`: a table with one error for each syndrome; the averages need none",
+)
+
 if __name__ == "__main__":
-    folder, *words = sys.argv[1:]
-    every = {**{("rate", 3, rule): of for rule, of in CURVES.items()}, **THEOREMS}
-    for labels, of in every.items():
-        if all(x in map(str, labels) for x in words):
-            name = of.title if isinstance(of, cats.Mean) else of.name
-            (Path(folder) / f"{name}.lean").write_text(of.lean, encoding="utf-8", newline="\n")
-            print(name)
+    main(ABOUT)

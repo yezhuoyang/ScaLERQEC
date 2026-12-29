@@ -1,5 +1,6 @@
 """`memory_rate`: the form of theorem for a memory is chosen, and its ends hold for what is sampled."""
 
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -81,6 +82,14 @@ def test_more_rounds_need_another_form():
     assert low > memory_rate(Memory(3, 3), SD6, p="1/10000").at()[1]
 
 
+def test_the_weights_are_fine_enough_for_the_decoders():
+    """If their rounding were larger than `within`, the theorem could not be about these decoders, and Lean would say no after some minutes."""
+    few = memory_rate(Memory(3, 5), SD6, p="1/10000").by
+    assert few.graph.detectors == 40 and few.tolerance[1] >= 0
+    with pytest.raises(ValueError, match="with 40 detectors .* they need the scale 800"):
+        assert replace(few, scale=100).tolerance
+
+
 def test_one_theorem_for_every_p_with_more_detectors():
     curve = memory_rate(Memory(3, 4), SD6, up_to="1/500", at=["1/1000", "1/10000"], copies=2)
     assert [way.form for way in curve.ways] == ["Ranged", "Curved"]
@@ -124,8 +133,6 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(Memory(3, 1), SD6, p=0.001)
     with pytest.raises(ValueError, match="no memory of one code with two rounds or more"):
         memory_rate(direct_round(Surface(3)), SD6, p=0.001)
-    with pytest.raises(ValueError, match="24 detectors count for L, and 18 are the most"):
-        memory_rate(Memory(3, 5), SD6, up_to="1/200")
     # the search for larger patches needs the extra "proofs"
     monkeypatch.setattr(
         module.Walked, "of", lambda base: (_ for _ in ()).throw(ImportError("no numba"))

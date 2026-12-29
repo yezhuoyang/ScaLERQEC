@@ -294,7 +294,12 @@ class Near(Form):
         1/10000. Both are true.
         """
         exactly, most = self._unit[0] * self.delta, self.graph.detectors
-        return math.ceil(exactly) + most, math.floor(exactly) - most
+        up, down = math.ceil(exactly) + most, math.floor(exactly) - most
+        if down < 0:
+            raise ValueError(
+                f"{self.name}: with {most} detectors and `within` = {self.delta} the weights are rounded too much: they need the scale {math.ceil(most / self.delta)}"
+            )
+        return up, down
 
     @cached_property
     def halves(self) -> list[tuple[list[int], int]]:

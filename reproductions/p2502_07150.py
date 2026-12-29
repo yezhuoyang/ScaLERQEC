@@ -14,15 +14,13 @@ That rounds and codes are independent is an assumption of the paper.
     python reproductions/p2502_07150.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from s2502_07150 import noise, surface_code
 
 from scalerqec.claims.schemes.curved import Curved
 from scalerqec.claims.schemes.near import Near
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import Surface
 
 VALUES = (0.0001, 0.0002, 0.0003, 0.0005, 0.00075, 0.001, 0.002, 0.003, 0.005, 0.0075, 0.01)
@@ -66,12 +64,18 @@ def code(p):
     return Surface(3)
 
 
+ABOUT = About(
+    "2502.07150",
+    code,
+    THEOREMS,
+    ON_CURVES,
+    labels=("p",),
+    what="{n} rates of nine surface codes of distance 3",
+    says="The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. Blossom is "
+    "proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an assumption "
+    "of the paper, and its formula is a part of the theorem.",
+    decoders="every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+)
+
 if __name__ == "__main__":
-    for of in (*THEOREMS.values(), *ON_CURVES.values()):
-        low, high = map(float, of.printed)
-        print(f"{of.name}: {low:.7e} ≤ {of.what} ≤ {high:.7e}")
-    for of in (*THEOREMS.values(), CURVE):
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(0)), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)

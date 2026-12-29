@@ -12,15 +12,13 @@ There is no decoder. The older theorems in `THEOREMS` have one value of p each.
     python reproductions/p2409_17595.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from noises import noise_of
 
 from scalerqec.claims.schemes.kept import Kept
 from scalerqec.claims.schemes.rated import Rated
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
 
@@ -652,11 +650,17 @@ def code(labels):
     return Color(3)
 
 
+ABOUT = About(
+    "2409.17595",
+    code,
+    THEOREMS,
+    ON_CURVES,
+    labels=("state", "injection", "d", "p"),
+    what="{n} rates of a Clifford state at distance 3",
+    says="No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: "
+    "the program has T gates there, and no theorem is about them yet.",
+    decoders="none: only the shots with d = 0 count",
+)
+
 if __name__ == "__main__":
-    for of in (*THEOREMS.values(), *ON_CURVES.values()):
-        few, many, low, high = map(float, (*of.often, *of.ends))
-        print(f"{of.name}: {few:.9f} ≤ ℙ[ d = 0 ] ≤ {many:.9f}, {low:.9e} ≤ {of.what} ≤ {high:.9e}")
-    for of in (*THEOREMS.values(), *CURVES.values()):
-        for folder in sys.argv[1:]:
-            text = whole(of, code(0))
-            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
+    main(ABOUT)

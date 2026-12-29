@@ -12,7 +12,7 @@ One script per paper: `s<arXiv number>.py`. It builds the circuits of the paper 
 
 ## Which numbers are reproduced?
 
-Those with a proof. `bounds.py` counts them, and `bounds/<arXiv number>.json` has the theorems. Lean has to accept both ends of the
+Those with a proof. `bounds.py` counts them, and `bounds/<arXiv number>.json` has the theorems. Lean has to check both ends of the
 logical error rate, or its exact value, as the last line of a derivation, and all that this line rests on: the code, the program of the
 experiment, the noise, the decoder, and that the circuit in the theorem is this program with this noise. No end comes from samples.
 
@@ -54,6 +54,33 @@ then at the error of the number.
    item out, and count it in `others` of the study. Then the page says that something of this paper is missing.
 
 6. Write the page with `python reproductions/run.py --report`.
+
+## How to add a proof about a paper
+
+One file, `p<arXiv number>.py`. Nothing else has a list of the theorems.
+
+1. Ask [`forecast`](../docs/claims.md#before-the-proof-a-forecast) first. In seconds it says how many errors the proof has to count, and how close both ends will be.
+
+2. Take a general form, if there is one. Then the program and the noise are all that you write, and Python finds the numbers and the file for Lean:
+
+   | the number is about | form in `scalerqec.claims.schemes` | example |
+   |---|---|---|
+   | a memory with at most 18 detectors for L | `Near`, and `Curved` for every p | [p2502_07150.py](p2502_07150.py) |
+   | a memory with more detectors, distance 3 | `Few`, and `Ranged` for every p | [p2604_21472_memory.py](p2604_21472_memory.py) |
+   | a memory of a larger patch | `Walked` | [p2307_10147.py](p2307_10147.py) |
+   | shots that are kept if no check fires | `Kept`, and `Rated` for every p | [p2409_17595.py](p2409_17595.py) |
+   | only how often a shot is kept | `Share` | [p2302_12292.py](p2302_12292.py) |
+   | flips on a color code | `Colored` | [p2404_07482.py](p2404_07482.py) |
+   | a code where several lightest sets differ | `Ties` | [p2511_15177.py](p2511_15177.py) |
+   | another experiment | a function with `@theorem`, or a new form: one subclass of [`Form`](../src/scalerqec/claims/schemes/form.py) | [p1108_5738.py](p1108_5738.py) |
+
+3. Say with `ABOUT = About(...)` which labels of a published number belong to which theorem, and what the page says. [about.py](about.py) has an example.
+
+4. `python reproductions/theorems.py --check <name>` asks Lean, and writes the statement and its derivation to `theorems.json`. The proof itself is not kept.
+
+5. `python reproductions/bounds.py <arXiv number>` counts again, and `python reproductions/run.py --report` writes the page.
+
+If a published number is not between the ends, first look at our own reading of the paper, and then at the error of the number. Do not change the theorem until it fits.
 
 ## Does a script still build what was counted?
 

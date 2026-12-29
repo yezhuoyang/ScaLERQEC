@@ -29,8 +29,9 @@ from .walked import Walked
 
 ALL = 18
 """So many detectors that count for L can have all their patterns added up."""
-SCALE = 100
-"""With more than 20 detectors, `Blossom` and the sum have the same weights: 100·ln((1 − P)/P), rounded."""
+SCALE = 10_000
+"""With more than 20 detectors, `Blossom` and the sum have the same weights: this number times ln((1 − P)/P), rounded. The rounding has to be
+finer than `within`, see `Near.tolerance`."""
 
 
 class MemoryRate(FoundRate[Near]):
@@ -122,12 +123,12 @@ def _tried(form: str, says: str, make: Callable[[], Near]) -> Way[Near]:
     """This form, if its search ends well."""
     try:
         of = make()
-        if not isinstance(of, EveryP) and not 0 < of.low <= of.high:
+        here = of.single(of.top) if isinstance(of, EveryP) else of
+        if not 0 < here.low <= here.high:
             return Way(form, says, why="it finds no lower end")
     except (ValueError, ArithmeticError, ImportError) as error:
         return Way(form, says, why=str(error))
-    ends = None if isinstance(of, EveryP) else (of.low, of.high)
-    return Way(form, says, of, ends=ends)
+    return Way(form, says, of, ends=(of.low, of.high) if here is of else None)
 
 
 def _ways(base: Near) -> Iterator[Way[Near]]:
