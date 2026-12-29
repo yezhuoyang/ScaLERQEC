@@ -64,7 +64,7 @@ class Papers(Shown):
         found = [x.proved for x in self.papers]
         all_ = {
             k: sum(x[k] for x in found)
-            for k in ("bare", "reproduced", "codes", "both", "one", "outside")
+            for k in ("bare", "reproduced", "codes", "both", "one", "least", "outside")
         }
         out = {
             **all_,
