@@ -68,6 +68,10 @@ A number is **reproduced** if Lean has checked a derivation for both ends of it,
 this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
 Samples do not count.{why}
 
+We keep the statement and its derivation, line by line, and not the long proof behind them: Lean can make it again on your computer.
+
+    python reproductions/theorems.py --again ColorFlips3    # about two minutes, with Lean 4
+
 {bare}
 
 | paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |

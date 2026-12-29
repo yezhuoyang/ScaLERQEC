@@ -1,12 +1,13 @@
 """The theorems about papers that have all layers in one file for Lean, and what each of them says about the published numbers.
 
-    python reproductions/theorems.py            # each theorem, and whether Lean has accepted its file with the rules of today
+    python reproductions/theorems.py            # each theorem, and whether there is a record that Lean has checked it with the rules of today
     python reproductions/theorems.py --check    # Lean checks those without such a record
     python reproductions/theorems.py --check "d = 3"    # only those whose name has this in it
+    python reproductions/theorems.py --again Shor       # Lean makes the proof again, although there is a record
 
 They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
-records are in theorems.json.
+records are in theorems.json: the statement, its derivation line by line, and which Lean has checked it. The proof itself is not kept, because it is long, mechanical, and can be made again at any time.
 
 The theorems about 2208.05601 import `CatStates`. In a checkout, `lake build CatStates` in verified/prob compiles it.
 """
@@ -466,12 +467,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("only", nargs="?", default="", help="a part of the name")
     parser.add_argument("--check", action="store_true", help="let Lean check what has no record")
+    parser.add_argument("--again", action="store_true", help="let Lean check all of them")
     given = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     for of in every():
         if given.only not in of.name:
             continue
-        why = check(of) if given.check and not record(of) else ""
+        why = check(of) if given.again or (given.check and not record(of)) else ""
+        if why and given.again:
+            print(f"{of.name}: NOT PROVED this time: {why}", flush=True)
+            continue
         if found := record(of):
             print(
                 f"{of.name}: all layers checked by Lean {found['lean']}, {found['seconds']} s",

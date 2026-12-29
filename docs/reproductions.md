@@ -516,6 +516,10 @@ where
 
 </details>
 
+We keep the statement and its derivation, line by line, and not the long proof behind them: Lean can make it again on your computer.
+
+    python reproductions/theorems.py --again ColorFlips3    # about two minutes, with Lean 4
+
 773 of the 1,825 numbers have no program in LogicalQ yet: nothing says what the code and the circuit promise. 179 of the 1,825 numbers: the paper's decoder is not public. 116 of the 1,825 numbers: the paper does not say what its decoder does after more than t errors.
 
 | paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |
