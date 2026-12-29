@@ -69,7 +69,7 @@ FILES = (
         "CurveShare",
         "RangedLines",
         *("CurveRate", "CurveUnits"),
-        *("BridgeQuick", "BridgeEdges"),
+        *("BridgeQuick", "BridgeEdges", "BridgeNear"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

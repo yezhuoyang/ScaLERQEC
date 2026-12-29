@@ -9,7 +9,7 @@ Lean looks at three parts of the memory, its start, a round and its end, and at 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
@@ -18,12 +18,13 @@ from typing import Any
 import stim
 
 from ...certified import CertifiedOneBasis
-from ...certify._curves import WEIGHTS, RateCurve, _reach, _weighted, surface_memory
+from ...certify._curves import WEIGHTS, RateCurve, _reach, _weighted, kinds, surface_memory
 from ...language.reader import RAISED
 from ...logicalq import Code, Noise, Program, Trial
 from ...logicalq import noises as shared
 from ...logicalq._noise_lean import bare, written
 from ...logicalq._noise_on import Line, NoisyCircuit
+from ...matching import Unsupported
 from .form import MEMORY, EveryP
 from .found import FoundRate, Way, exact
 
@@ -44,6 +45,28 @@ _KNOWN = {
     x: f"(Stored.found_parts isIn).{i}"
     for x, i in (("first", "1"), ("round", "2.1"), ("last", "2.2"))
 }
+_HALF, _P0 = "(every.ends.distance + 1) / 2", "((every.ends.top.1 : ℚ) / every.ends.top.2)"
+_LEFT = f"({_HALF} - 1 + every.ends.leaving.length)"
+_COUNTS = {
+    "upper": f"LerProof.Memory.Counted every.weights every.ends.distance reach (LerProof.Memory.Curve reach.errors ({_HALF}) (((reach.den : ℚ) / reach.num) ^ every.weights.top) {_P0} (every.ends.coefficients.map Short.value))",
+    "left": f"LerProof.Memory.Counted every.weights every.ends.distance {{ reach with errors := {_LEFT} }} (fun N _ _ => LerProof.Memory.Fewer every.weights every.ends.distance every.ends.short {_LEFT} (every.ends.leaving.map Short.value) N)",
+    "sure": "LerProof.Memory.Ways.Meets every.weights every.ends.distance (every.ends.distance - 1) SPARE every.ends.sets.1.value every.ends.sets.2.value",
+    "lower": f"LerProof.Memory.Ways.Windowed every.ends.distance every.ends.window (LerProof.Memory.Ways.Least every.ends.distance every.ends.four every.ends.ten every.ends.first.value every.ends.second.value {_P0})",
+}
+"""What Lean computes for the ends, each by itself for a large distance: see `Every.Counts` in Lean."""
+_LAPS = "every.stored.laps"
+_RUNS = {"right": f"{_LAPS}.right SIZE = true"}
+for _lap, _part in (("first", "a"), ("round", "b"), ("last", "c")):
+    _ops = f"every.stored.found.{_part}.ops.map LogicalQ.joined"
+    _RUNS |= {
+        f"{_lap}_ops": f"LogicalQ.sameOps SIZE ({_ops}).flatten (Noise.allOps {_LAPS}.{_lap}.does) = true",
+        f"{_lap}_time": f"LogicalQ.Experiment.sameTime (n := SIZE) [⟨{_ops}, none, none⟩] ((Noise.clean {_LAPS}.{_lap}.lines).zip {_LAPS}.{_lap}.does) = true",
+    }
+_RUNS |= {
+    "model": "((every.stored.at_ 0).complete && ((every.stored.at_ 0).allowed && !(every.stored.at_ 0).marks)) = true",
+    "resting": "every.stored.resting = List.range SIZE",
+}
+"""The parts of the circuit are those of the program, each by itself for a large distance: see `Stored.Runs` in Lean."""
 
 
 @dataclass(frozen=True)
@@ -99,7 +122,17 @@ class EveryRound(EveryP):
     @property
     def decoders(self) -> str:
         """The decoders that it is about, in words."""
-        return f"every decoder that answers with a lightest set of edges: {WEIGHTS[self.curve.weights].says}"
+        return f"every decoder that answers with a lightest set of edges: {self._weigh}"
+
+    @property
+    def _weigh(self) -> str:
+        """The weights in words."""
+        return WEIGHTS[self.curve.weights].says
+
+    def covers(self, weights: Iterable[tuple[str, int]]) -> bool:
+        """Whether the theorem is about a decoder with these weights. Each edge has its kind, one of ``across``, ``side``, ``level`` and ``time``."""
+        of = WEIGHTS[self.curve.weights]
+        return _between(weights, lambda kind: (getattr(of, kind),) * 2)
 
     @property
     def how(self) -> str:
@@ -166,7 +199,6 @@ class EveryRound(EveryP):
     @property
     def spec(self) -> str:
         """The theorem as people read it. Lean writes the same lines, and compares them."""
-        w = WEIGHTS[self.curve.weights]
         return "\n".join(
             [
                 f"theorem {self.name} (n : ℕ) (p : ℝ)",
@@ -177,12 +209,24 @@ class EveryRound(EveryP):
                 "c ← D(d), for every decoder D with",
                 "  c = L(C), where ∂C = d, and C is a lightest such set of edges",
                 f"  an edge is what one error of {self._model.name}(p) flips: one or two bits of d, and maybe L",
-                f"  it weighs {w.across} from a level to the next one, {w.level} in a level, {w.time} in time, and {w.side} if it flips one bit alone",
+                *self._weights,
                 "  a check on the columns l − 1 and l of the qubits has the level l",
             ]
         )
 
+    @property
+    def _weights(self) -> list[str]:
+        """What an edge weighs."""
+        w = WEIGHTS[self.curve.weights]
+        return [
+            f"  it weighs {w.across} from a level to the next one, {w.level} in a level, {w.time} in time, and {w.side} if it flips one bit alone"
+        ]
+
     # What Lean reads
+
+    _table, _said, _by = "", "said", ("holds", "edges_are counts")
+    _needs: tuple[str, ...] = ("BridgeQuick", "BridgeEdges")
+    """The rules in Lean that it needs."""
 
     @property
     def _first(self) -> int:
@@ -272,7 +316,11 @@ class EveryRound(EveryP):
     @property
     def claim(self) -> str:
         """The statement for Lean, for every k: the assertion about k + 1 rounds holds, and the edges of its graph are what single errors flip."""
-        return "(∀ k, (Stated.every.stored.at_ k).HoldsForLightest (Stated.every.graph k) ∧ Stated.every.EdgesAre k)"
+        return f"(∀ k, {self._holds('Stated.')} ∧ Stated.every.EdgesAre k)"
+
+    def _holds(self, at: str = "") -> str:
+        """The assertion about ``k + 1`` rounds, for Lean."""
+        return f"({at}every.stored.at_ k).HoldsForLightest ({at}every.graph k)"
 
     @cached_property
     def lean(self) -> str:
@@ -283,8 +331,7 @@ class EveryRound(EveryP):
         lines = [
             *needs,
             "import LogicalQ.NoiseText",
-            "import LogicalQ.BridgeQuick",
-            "import LogicalQ.BridgeEdges",
+            *(f"import LogicalQ.{x}" for x in self._needs),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -337,14 +384,14 @@ class EveryRound(EveryP):
             "  laps := ⟨lap start, lap round, lap finish⟩",
             f"  first := {m}",
             f"  more := {m - 1}",
-            f"  weights := LerProof.Memory.{c.weights}",
+            f"  weights := {self._table or f'LerProof.Memory.{c.weights}'}",
             f"  order := {self._order}",
             "  ends := {",
             f"    distance := {d}, top := ({c.limit.numerator}, {c.limit.denominator}), coefficients := [{', '.join(map(_short, c.coefficients))}],",
             f"    leaving := [{', '.join(map(_short, c.leaving))}], short := {c.short},",
             f"    sets := ({first}, {less}), window := {c.window}, four := {c.four}, ten := {c.ten}, first := {_short(c.first)}, second := {_short(c.second)} }}",
             "-- This is the theorem, and for 3 and 4 rounds it is what the assertion says about itself.",
-            f"#guard every.said = [\n  {text}]",
+            f"#guard every.{self._said} = [\n  {text}]",
             "#guard every.programs (.num 3) = every.linesAt 2 && every.programs (.num 4) = every.linesAt 3",
             "",
             "/-- The qubits and the results in the circuit of the theorem -/",
@@ -362,11 +409,27 @@ class EveryRound(EveryP):
         """The numbers in both ends."""
         c = self.curve
         of = WEIGHTS[c.weights]
+        reach = _reach(c.reach, of)
+        what = "/-- **The numbers in both ends** -/"
+        if self.distance <= MIDDLE:
+            five = ", ".join(["by decide +kernel"] * 5)
+            return [
+                "-- part Counts",
+                what,
+                f"theorem counts : every.Counts {reach} {of.spare} :=",
+                f"  ⟨{five}⟩",
+                "",
+            ]
+        out = ["-- part Counts", f"def reach : LerProof.Memory.Reach := {reach}"]
+        for name, about in _COUNTS.items():
+            out += [
+                *(self._apart("Counts") if name != "upper" else []),
+                f"theorem {name} : {about.replace('SPARE', str(of.spare))} = true := by decide +kernel",
+            ]
         return [
-            "-- part Counts",
-            "/-- **The numbers in both ends** -/",
-            f"theorem counts : every.Counts {_reach(c.reach, of)} {of.spare} :=",
-            "  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩",
+            *out,
+            what,
+            f"theorem counts : every.Counts reach {of.spare} := ⟨by decide +kernel, {', '.join(_COUNTS)}⟩",
             "",
         ]
 
@@ -374,6 +437,15 @@ class EveryRound(EveryP):
     def _computed(self) -> list[str]:
         """What the three parts do, and what the decoder gets."""
         five, six = (", ".join(["by decide +kernel"] * k) for k in (5, 6))
+        runs: list[str] = []
+        if self.distance > MIDDLE:
+            each = (f"⟨{x}_ops, by decide +kernel, {x}_time, by decide +kernel⟩" for x in _KNOWN)
+            six = ", ".join(["right", *each, "model", "resting"])
+            for name, about in _RUNS.items():
+                runs += [
+                    *(self._apart("Fits") if runs else []),
+                    f"theorem {name} : {about.replace('SIZE', str(self.qubits))} := by decide +kernel",
+                ]
         return [
             "-- part Fits",
             "/-- **What the three parts do**, and what the decoder gets from them -/",
@@ -385,6 +457,7 @@ class EveryRound(EveryP):
             *self._apart("Fits"),
             f"theorem gets : every.stored.Gets every.stored.found := ⟨{five}⟩",
             *self._apart("Fits"),
+            *runs,
             f"theorem runs : every.stored.Runs every.stored.found := ⟨{six}⟩",
             "",
         ]
@@ -474,8 +547,8 @@ class EveryRound(EveryP):
             "/-- The levels are what the text says. -/",
             "theorem levels : every.Levels Checked.Round.code1 = true := by decide +kernel",
             "/-- **The theorem**, for every `k`: the assertion about `k + 1` rounds holds, and the edges of the graph are what single errors flip. -/",
-            f"theorem {self.name} : ∀ k, (every.stored.at_ k).HoldsForLightest (every.graph k) ∧ every.EdgesAre k := fun k =>",
-            "  ⟨every.holds counts links LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel) k, every.edges_are counts links k⟩",
+            f"theorem {self.name} : ∀ k, {self._holds()} ∧ every.EdgesAre k := fun k =>",
+            f"  ⟨every.{self._by[0]} counts links LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel) k, every.{self._by[1]} links k⟩",
             f"#print axioms {self.name}",
         ]
 
@@ -485,7 +558,13 @@ class MemoryCurve(FoundRate[EveryRound]):
 
     @property
     def curve(self) -> RateCurve:
-        """The same numbers for the circuit, with the program `matching`, which is one of these decoders."""
+        """The same numbers for the circuit, with the program `matching`, which is one of these decoders.
+
+        Raises:
+            ValueError: If there is no theorem about the circuit alone, as for ``weights="near"``.
+        """
+        if self.by.curve.weights not in WEIGHTS:
+            raise ValueError(f"there is no theorem about the circuit alone for {self.name}")
         return self.by.curve
 
     def at(
@@ -494,10 +573,10 @@ class MemoryCurve(FoundRate[EveryRound]):
         """Both ends at one p for so many rounds, as many as the distance if this is not given. They are calculated from the formulas."""
         if p is None:
             raise ValueError("the theorem is about every p, so this needs one")
-        return self.curve.at(exact(p), rounds)
+        return self.by.curve.at(exact(p), rounds)
 
     def decoder(self, model: stim.DetectorErrorModel) -> CertifiedOneBasis:
-        """One of these decoders: the program `matching` with these weights, for a circuit of the memory.
+        """One of these decoders: the program `matching` with these weights, for a circuit of the memory. For ``weights="near"`` it has those of PyMatching.
 
         ::
 
@@ -505,15 +584,36 @@ class MemoryCurve(FoundRate[EveryRound]):
             logical_error_rate(circuit, decoder=memory_curve(3).decoder)
 
         Raises:
+            Unsupported: If this is not a circuit of this memory, or if the theorem is not about these weights.
+        """
+        if self.by.curve.weights in WEIGHTS:
+            return CertifiedOneBasis(model, edges=_weighted(self.curve, model, self._check(model)))
+        if not self.covers(model):
+            raise Unsupported(f"the weights of PyMatching are not in the ranges of {self.name}")
+        return CertifiedOneBasis(
+            model, edges=[e for _, e in kinds(self.by.distance, model, self._check(model))]
+        )
+
+    def covers(self, model: stim.DetectorErrorModel) -> bool:
+        """Whether the theorem is about the weights that PyMatching uses for this circuit of the memory. They are whole numbers, after its rounding.
+
+        This is calculated for one circuit, and it is no proof. It is also only tested that PyMatching finds a lightest set.
+
+        Raises:
             Unsupported: If this is not a circuit of this memory.
         """
+        found = kinds(self.by.distance, model, self._check(model))
+        return self.by.covers((kind, e.weight) for kind, e in found)
+
+    def _check(self, model: stim.DetectorErrorModel) -> Callable[[int], int]:
+        """From which check of the code each detector is."""
         first, all_ = self.by._first, self.by.distance**2 - 1
         end = model.num_detectors - (all_ - first)
 
         def check(v: int) -> int:
             return first + v - end if v >= end else (first + v) % all_
 
-        return CertifiedOneBasis(model, edges=_weighted(self.curve, model, check))
+        return check
 
 
 def memory_curve(
@@ -539,7 +639,8 @@ def memory_curve(
         distance: An odd number for which `scalerqec.certify.surface_memory` has a record.
         noise: The noise, `noises.SD6` if it is not given.
         memory: A program of `memory_program` with open numbers. If it is not given, ``memory_program(SurfaceRound, tick=False)``. Another one has to have the same errors.
-        weights: ``"uneven"`` or ``"balanced"``, see `scalerqec.certify.surface_memory`.
+        weights: ``"uneven"`` or ``"balanced"``, see `scalerqec.certify.surface_memory`. With ``"near"`` the theorem is about many weights at once, also
+            those that PyMatching calculates from the noise: for distance 3 and p ≤ 1/1000, and for distance 5 and p ≤ 1/10000.
         name: The name of the theorem.
 
     Raises:
@@ -547,16 +648,29 @@ def memory_curve(
         ValueError: If the program has other time steps or other gates.
     """
     from ...logicalq.rounds import SurfaceRound, memory_program
+    from .every_weight import EveryWeight, near
 
-    of = EveryRound(
-        name or f"SurfaceMemory_{distance}",
+    form, curve = (
+        (EveryWeight, near(distance))
+        if weights == "near"
+        else (EveryRound, surface_memory(distance, weights=weights))
+    )
+    of = form(
+        name or f"SurfaceMemory_{distance}" + "_near" * (weights == "near"),
         memory or memory_program(SurfaceRound, tick=False),
         noise or shared.SD6,
-        surface_memory(distance, weights=weights),
+        curve,
     )
     return MemoryCurve(
         [Way("EveryRound", f"three parts of the memory and three counts, {of.how}", of)], of.code
     )
+
+
+def _between(weights: Iterable[tuple[str, int]], range_: Callable[[str], tuple[int, int]]) -> bool:
+    """Whether there is one whole number ``a`` with which each weight is from ``a`` times the first number of its kind to ``a`` times the second one."""
+    all_ = {(w, *range_(kind)) for kind, w in weights}
+    least, most = max(-(-w // high) for w, _, high in all_), min(w // low for w, low, _ in all_)
+    return max(least, 1) <= most
 
 
 def _raised(n: int) -> str:

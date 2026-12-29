@@ -382,11 +382,23 @@ def _sets_text(c: RateCurve) -> list[str]:
 def _weighted(
     c: RateCurve, model: stim.DetectorErrorModel, check: Callable[[int], object] | None = None
 ) -> list[Edge]:
-    """The matching graph of the Z checks with the weights of the theorem. Level l is l steps away from the side at which Z̄ is flipped.
+    """The matching graph of the Z checks with the weights of the theorem."""
+    of = WEIGHTS[c.weights]
+    return [
+        Edge(getattr(of, kind), e.detectors, e.observables)
+        for kind, e in kinds(c.distance, model, check)
+    ]
 
-    ``check`` says from which check of the code a detector is. If it is not given, their coordinates say it.
+
+def kinds(
+    distance: int, model: stim.DetectorErrorModel, check: Callable[[int], object] | None = None
+) -> list[tuple[str, Edge]]:
+    """The matching graph of the Z checks, and for each edge its kind, a name in `Weights`. Its weight is the whole number that PyMatching uses.
+
+    Level l is l steps away from the side at which Z̄ is flipped. ``check`` says from which check of the code a detector is. If it is not given,
+    their coordinates say it.
     """
-    edges, of = matching_graph(model), WEIGHTS[c.weights]
+    edges = matching_graph(model)
     beside: dict[int, set[int]] = {}
     level = {e.detectors[0]: 1 for e in edges if len(e.detectors) == 1 and e.observables}
     for e in edges:
@@ -399,9 +411,9 @@ def _weighted(
             if v not in level:
                 level[v] = level[u] + 1
                 todo.append(v)
-    if set(level.values()) != {*range(1, c.distance)}:
+    if set(level.values()) != {*range(1, distance)}:
         raise Unsupported(
-            f"the theorem is about the memory of a surface code with distance {c.distance}, and not about this circuit"
+            f"the theorem is about the memory of a surface code with distance {distance}, and not about this circuit"
         )
     if check is None:
         at = model.get_detector_coordinates()
@@ -409,19 +421,15 @@ def _weighted(
     else:
         place = {v: check(v) for v in range(model.num_detectors)}
 
-    def weight(ends: tuple[int, ...]) -> int:
+    def kind(ends: tuple[int, ...]) -> str:
         if len(ends) == 1:
-            return of.side
+            return "side"
         u, v = ends
         if level[u] != level[v]:
-            return of.across
-        return of.time if place[u] == place[v] else of.level
+            return "across"
+        return "time" if place[u] == place[v] else "level"
 
-    return [
-        Edge(weight(e.detectors), e.detectors, e.observables)
-        for e in edges
-        if e.detectors[0] in level
-    ]
+    return [(kind(e.detectors), e) for e in edges if e.detectors[0] in level]
 
 
 def _upper(h: int, coefficients: Iterable[Fraction], p: Fraction) -> Fraction:

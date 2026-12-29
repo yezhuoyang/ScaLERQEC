@@ -130,6 +130,36 @@ c ← D(d), for every decoder D with
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.
 - **Your own round** can take the place of `SurfaceRound`, as `memory_curve(3, memory=Memory)`, if its circuit has the same errors.
 
+#### With the weights of PyMatching
+
+PyMatching calculates its weights from the noise, so they are others for each p. With `weights="near"` one theorem is about all of them:
+
+```python
+curve = memory_curve(3, weights="near")
+circuit = curve.by.memory(3, 9).trial(unproved=True).circuit(noise=SD6(p="1/1000"))
+model = circuit.detector_error_model(decompose_errors=True)
+curve.covers(model)  # True
+```
+
+```text
+c ← D(d), for every decoder D with
+  c = L(C), where ∂C = d, and C is a lightest such set of edges
+  an edge is what one error of SD6(p) flips: one or two bits of d, and maybe L
+  its weights can be any numbers in these ranges, all times one factor:
+  11 to 15 from a level to the next one, 11 to 16 in a level, 10 to 12 in time, and 9 to 13 if it flips one bit alone
+  a check on the columns l − 1 and l of the qubits has the level l
+```
+
+| d | n | p = 1/1000 | p = 1/10000 | p = 1/1000000 |
+|---|---|---|---|---|
+| 3 | 3 | 5.58e-4 … 5.55e-3 | 6.06e-6 … 4.82e-5 | 6.12e-10 … 4.72e-9 |
+| 3 | 100 | 1.37e-2 … 2.14e-1 | 1.54e-4 … 1.73e-3 | 2.33e-8 … 1.69e-7 |
+| 5 | 5 | | 6.90e-8 … 1.17e-6 | 7.18e-14 … 1.10e-12 |
+| 5 | 100 | | 1.10e-6 … 2.76e-5 | 1.72e-12 … 2.59e-11 |
+
+- **`curve.covers(model)`** calculates the whole numbers with which PyMatching works, and compares them with the ranges. This is no proof. It is also only tested that PyMatching finds a lightest set.
+- For distance 5 it is about p ≤ 1/10000.
+
 ### Before the proof: a forecast
 
 How close can both ends be, and what does a proof have to count for it? The sampler knows this in seconds:
