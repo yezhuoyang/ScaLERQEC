@@ -342,7 +342,7 @@ theorem curve_high {p b c M A L : ℝ} (h0 : 0 ≤ p) (hL : 0 < L) (two : A ≤ 
   · rw [div_pow, ← mul_div_assoc, div_le_iff₀ (by positivity)]; nlinarith [mul_le_mul_of_nonneg_right three (pow_nonneg h0 3)]
 
 /-- **Born's rule**: from the lines to the assertion about the final state, for every `p` of the range. -/
-theorem Experiment.holds_curve (e : Experiment n) (f : Found) (S : Ranged) {den : ℕ} {M : Shares} (same : f.same e = true) (known : f.known e = true)
+theorem Experiment.holds_ranged (e : Experiment n) (f : Found) (S : Ranged) {den : ℕ} {M : Shares} (same : f.same e = true) (known : f.known e = true)
     (shared : f.shared e S.names S.L S.m S.α S.β S.shares = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (fitted : S.weighs.fits den f.asked.bits.length S.shares M = true) (range : S.α * den ≤ S.β * S.L) (reaches : ∀ s < 2 ^ f.asked.bits.length, ∃ C, S.weighs.graph.syndrome C = s)
     (inside : ∀ V, e.InRange V → S.Inside e V) (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, (RangedFact.bound b.1 b.2).Holds e f S V)

@@ -67,6 +67,7 @@ FILES = (
         *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
+        "RangedLines",
         *("CurveRate", "CurveUnits"),
     ),
 )
