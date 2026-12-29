@@ -113,6 +113,7 @@ import LogicalQ.Counter
 | `StepsKeptNear`, `KeptDecoded` | the same if only the first bits have to be 0 and a decoder gets all of them: again both numbers in one theorem, with the smallest example |
 | `InjectedExample` | the smallest memory with an injected state: one check is known after the preparation, two are read at the end, and Lean refuses the other one as known |
 | `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
+| `RangeExample` | an assertion for `0 ≤ p ≤ 1` with a noise model for `p ≤ 1/2`: it does not hold, and what this comparison does not see |
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |

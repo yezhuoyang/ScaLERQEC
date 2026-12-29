@@ -573,15 +573,70 @@ def complete : Bool :=
   let once (l : List String) := decide l.Nodup
   once (e.data.sets.map (·.1)) && once (e.data.turns.map (·.1)) && (e.data.turns.all fun x => decide (x.2.map (·.1)).Nodup) &&
   (e.asksFor false).all (e.data.sets.map (·.1)).contains && (e.asksFor true).all (e.data.turns.map (·.1)).contains
-/-- **The circuit with noise is that of the calls.**  Every name has one meaning.  `given` are the operators that the lines `MPP` measure. -/
+/-- The text shows that a ≤ b: they are the same, or both are numbers such as `1/1000`. -/
+def atMost (a b : Rate) : Bool := a = b || match a.term [], b.term [] with
+  | some x, some y => Nat.ble (x.1 * y.2.1) (y.1 * x.2.1)
+  | _, _ => false
+/-- The same from one range, such as `0 ≤ p ≤ 1/2`: `a` is at most one of its parts, and this one or a later one is at most `b`. -/
+def atMostIn (a b : Rate) : List Rate → Bool
+  | [] => false
+  | x :: l => (atMost a x && (x :: l).any (atMost · b)) || atMostIn a b l
+/-- **The noise model allows every value that the text allows**: its numbers are at least 0, and as the model says, for example `p ≤ 3/4`.  No text gives the entries of a table of
+rates, so a model that has one is refused. -/
+def allowed : Bool :=
+  let says (a b : Rate) : Bool := atMost a b || e.range.any (atMostIn a b)
+  e.noise.tables.isEmpty && e.noise.numbers.all (fun x => says (.num 0 0) (.name x)) && e.noise.promises.all fun
+    | .range a b => says a b
+    | _ => true
+/-- **The circuit with noise is that of the calls.**  Every name has one meaning, and the noise model allows the range.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.named && e.complete && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
+  e.named && e.complete && e.allowed && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
   | some w, some s => fits (n := n) e.marks w.done (c.zip s) && (!e.rests || sameTime (n := n) w.done (c.zip s))
   | _, _ => false
 
 /-- The parameters have values in their range. -/
 def InRange (V : Values) : Prop := ∀ r ∈ e.range, (r.map (·.at V)).Pairwise (· ≤ ·)
+
+theorem atMost_right {V : Values} {a b : Rate} (h : atMost a b = true) : a.at V ≤ b.at V := by
+  simp only [atMost, Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with rfl | h
+  · exact le_rfl
+  split at h
+  · rename_i x y hx hy
+    have none : Noise.Terms.Right [] V 1 := fun _ h => absurd h List.not_mem_nil
+    obtain ⟨x0, hx⟩ := Rate.term_right none hx
+    obtain ⟨y0, hy⟩ := Rate.term_right none hy
+    rw [hx, hy, one_pow, one_pow, mul_one, mul_one, div_le_div_iff₀ (by exact_mod_cast x0) (by exact_mod_cast y0)]
+    exact_mod_cast Nat.le_of_ble_eq_true h
+  · cases h
+theorem atMostIn_right {V : Values} {a b : Rate} : ∀ {l : List Rate}, (l.map (·.at V)).Pairwise (· ≤ ·) → atMostIn a b l = true → a.at V ≤ b.at V
+  | [], _, h => by cases h
+  | x :: l, sorted, h => by
+    rw [List.map_cons, List.pairwise_cons] at sorted
+    simp only [atMostIn, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true] at h
+    rcases h with ⟨h1, y, hy, h2⟩ | h
+    · refine (atMost_right h1).trans (le_trans ?_ (atMost_right h2))
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact le_rfl
+      · exact sorted.1 _ (List.mem_map_of_mem hy)
+    · exact atMostIn_right sorted.2 h
+/-- **What `allowed` says**: the noise model allows all values of the parameters in the range. -/
+theorem allowed_right {e : Experiment n} (h : e.allowed = true) {V : Values} (inside : e.InRange V) : e.noise.InRange V := by
+  simp only [allowed, Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff] at h
+  obtain ⟨⟨none, numbers⟩, promises⟩ := h
+  have says {a b : Rate} (h : (atMost a b || e.range.any (atMostIn a b)) = true) : a.at V ≤ b.at V := by
+    rcases (Bool.or_eq_true _ _).1 h with h | h
+    · exact atMost_right h
+    · obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
+      exact atMostIn_right (inside r hr) h
+  refine ⟨fun x hx => by simpa [Rate.at] using says (numbers x hx), fun x hx => by simp [none] at hx, fun p hp => ?_⟩
+  have this := promises p hp
+  cases p with
+  | range a b =>
+    have same (qs : List ℕ) : ({ V with number := fun x => if x ∈ e.noise.tables then V.table x qs else V.number x } : Values) = V := by simp [none]
+    exact fun qs => (congrArg a.at (same qs)).le.trans (says this)
+  | _ => trivial
 
 /-- The memories in the text. -/
 def memories : List (Call n × Memory n × ℕ) := (e.runs.flatMap (·.calls)).filterMap fun c => match c.program with
@@ -598,6 +653,8 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
 
 /-- **What the assertion means.**  The memories are right.  For all values of the parameters in the range, for all bits `x`, and for every state in which the operators have the
 values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit.
+`same` says that the noise model allows this range.  A model can also say no range, or one with p > 1.  Numbers that are no probabilities mean no error (`Choice.law`), so whoever writes
+a model has to prove that all its numbers are probabilities: `Model.Promised`.
 With `keptSets`, a decoder agrees with one of the class for each `d` that counts.  It may answer anything for the others, because those shots are not counted. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧

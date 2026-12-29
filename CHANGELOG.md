@@ -91,8 +91,9 @@
 
 ### Fixed
 
-- A theorem about an error rate could have a range of p that its noise model does not allow, such as `0 ≤ p ≤ 1` with `noise Flip (p : ℝ) ⊨ p ≤ 1/2`. Now it is not proved,
-  and the status says why.
+- Until 1.5.0 an assertion about an error rate could have a range of p that its noise model does not allow, such as `0 ≤ p ≤ 1` with `noise Flip (p : ℝ) ⊨ p ≤ 1/2`. No theorem
+  in the repository had one. Now such an assertion does not hold in Lean, and in Python its status says why it is not proved.
+  [RangeExample.lean](verified/prob/LogicalQ/RangeExample.lean)
 - For some large circuits, `error_rate` found an upper end whose certificate Lean refused: there was too little room for the edges at the boundary.
 - For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
 - `error_rate(circuit, check=True)` could fail for a large patch, because Lean refused the certificate of the lower end: a sum could need one bit more than the certificate had room for. No bound was affected.
