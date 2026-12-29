@@ -65,6 +65,8 @@ SAYS = {
     "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
     "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and "
     "its basis Z the memory of X̄.",
+    "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
+    "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
     "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
     "program has T gates there, and no theorem is about them yet.",
     "2502.07150": "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. "
@@ -246,7 +248,7 @@ def names(paper: str) -> str:
 def shown(paper: str) -> str:
     """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
     some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-    some = some[:1] if paper in ("1108.5738", "2409.17595") else some
+    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150") else some
     return ", ".join(
         f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
         for labels, x in some
