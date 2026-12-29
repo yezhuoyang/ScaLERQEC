@@ -31,6 +31,7 @@ THEOREMS = [
     "memory_curve(3)",
     'memory_curve(3, weights="balanced")',
     "memory_curve(5)",
+    "memory_curve(7)",
     'memory_curve(3, weights="near")',
     'memory_curve(5, weights="near")',
     'memory_rate(Memory(3, 5), SD6, up_to="1/500", at=["1/1000", "1/10000"])',

@@ -10,13 +10,14 @@ import pytest
 import stim
 
 from scalerqec import SD6NoiseModel, codes
+from scalerqec.certified import CertifiedOneBasis
 from scalerqec.certify._curves import kinds
 from scalerqec.certify._rates import digits
 from scalerqec.claims import memory_curve
 from scalerqec.claims.schemes.parts import divided
 from scalerqec.logicalq.noises import SD6
 from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, memory_program
-from scalerqec.matching import Unsupported
+from scalerqec.matching import Edge, Unsupported
 
 
 @pytest.fixture(scope="module")
@@ -165,13 +166,23 @@ def test_which_weights_a_theorem_is_about(weights):
     assert not curve.by.covers(zip(names, [w + 1 for w in own]))
 
 
-def test_pymatching_fails_as_often_as_the_theorem_says():
+def test_a_decoder_with_weights_in_the_ranges_fails_as_often_as_the_theorem_says():
+    """PyMatching, the program `matching` with the same weights, and with weights drawn from the ranges."""
     curve = memory_curve(3, weights="near")
     circuit, shots = noisy_memory(curve, 3, "1/1000"), 400_000
     model = circuit.detector_error_model(decompose_errors=True)
     seen, flips = circuit.compile_detector_sampler(seed=5).sample(shots, separate_observables=True)
     low, high = map(float, curve.at("1/1000", 3))
-    for decoder in (pymatching.Matching.from_detector_error_model(model), curve.decoder(model)):
+    named, draw = kinds(3, model, curve._check(model)), np.random.default_rng(7)
+    ends = [getattr(curve.by.ranges, kind) for kind, _ in named]
+    some = [int(draw.integers(1000 * a, 1000 * b, endpoint=True)) for a, b in ends]
+    assert curve.by.covers(zip([kind for kind, _ in named], some))
+    drawn = [Edge(w, e.detectors, e.observables) for w, (_, e) in zip(some, named)]
+    for decoder in (
+        pymatching.Matching.from_detector_error_model(model),
+        curve.decoder(model),
+        CertifiedOneBasis(model, edges=drawn),
+    ):
         rate, error = np.mean(decoder.decode_batch(seen) != flips), 5 * (high / shots) ** 0.5
         assert low - error < rate < high + error
 

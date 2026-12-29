@@ -69,7 +69,7 @@ FILES = (
         "CurveShare",
         "RangedLines",
         *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
-        *("BridgeQuick", "BridgeEdges", "BridgeNear"),
+        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
         *("WeighsShort", "SameTable", "Least"),
     ),
 )

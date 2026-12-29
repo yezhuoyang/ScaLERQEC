@@ -55,14 +55,12 @@ _COUNTS = {
 }
 """What Lean computes for the ends, each by itself for a large distance: see `Every.Counts` in Lean."""
 _LAPS = "every.stored.laps"
-_RUNS = {"right": f"{_LAPS}.right SIZE = true"}
-for _lap, _part in (("first", "a"), ("round", "b"), ("last", "c")):
-    _ops = f"every.stored.found.{_part}.ops.map LogicalQ.joined"
-    _RUNS |= {
-        f"{_lap}_ops": f"LogicalQ.sameOps SIZE ({_ops}).flatten (Noise.allOps {_LAPS}.{_lap}.does) = true",
-        f"{_lap}_time": f"LogicalQ.Experiment.sameTime (n := SIZE) [⟨{_ops}, none, none⟩] ((Noise.clean {_LAPS}.{_lap}.lines).zip {_LAPS}.{_lap}.does) = true",
-    }
-_RUNS |= {
+_RUNS = {
+    "right": f"{_LAPS}.right SIZE = true",
+    **{
+        f"{x}_time": f"LogicalQ.Experiment.sameTime (n := SIZE) [⟨every.stored.found.{y}.ops.map LogicalQ.joined, none, none⟩] ((Noise.clean {_LAPS}.{x}.lines).zip {_LAPS}.{x}.does) = true"
+        for x, y in (("first", "a"), ("round", "b"), ("last", "c"))
+    },
     "model": "((every.stored.at_ 0).complete && ((every.stored.at_ 0).allowed && !(every.stored.at_ 0).marks)) = true",
     "resting": "every.stored.resting = List.range SIZE",
 }
@@ -332,6 +330,7 @@ class EveryRound(EveryP):
             *needs,
             "import LogicalQ.NoiseText",
             *(f"import LogicalQ.{x}" for x in self._needs),
+            *(["import LogicalQ.BridgeTime"] if self.distance > MIDDLE else []),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -439,7 +438,7 @@ class EveryRound(EveryP):
         five, six = (", ".join(["by decide +kernel"] * k) for k in (5, 6))
         runs: list[str] = []
         if self.distance > MIDDLE:
-            each = (f"⟨{x}_ops, by decide +kernel, {x}_time, by decide +kernel⟩" for x in _KNOWN)
+            each = (f".of_time {x}_time (by decide +kernel)" for x in _KNOWN)
             six = ", ".join(["right", *each, "model", "resting"])
             for name, about in _RUNS.items():
                 runs += [
