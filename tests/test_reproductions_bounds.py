@@ -356,14 +356,15 @@ def test_a_record_for_other_rules_does_not_count(monkeypatch):
 
 def test_the_summary_for_the_page(monkeypatch, tmp_path):
     found = bounds.summary("2307.10147")
-    assert len(found["rows"]) == found["reproduced"] == 2
-    assert found["layers"] == dict.fromkeys(bounds.LAYERS, 2)
+    done = found["reproduced"]  # each patch with a record
+    assert len(found["rows"]) == done >= 2
+    assert found["layers"] == dict.fromkeys(bounds.LAYERS, done)
     for one in found["rows"]:
         assert float(one["ends"][0]) <= float(one["ends"][1])
         assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
     text = bounds.told(found, 14)
     assert text.startswith(
-        "Reproduced by a proof: 2 of 14 numbers: the 3 × 3 patch at p = 0.001 in both bases. "
+        f"Reproduced by a proof: {done} of 14 numbers: {done} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001. "
     )
     # both ends, and no proof yet that the circuit is that of the program
     layers = {k: ["missing" if k == "link" else "proved", ""] for k in bounds.LAYERS}

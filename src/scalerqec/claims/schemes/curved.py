@@ -117,11 +117,7 @@ class Curved(EveryP, Near):
     published: dict[str, Fraction] = field(default_factory=dict, hash=False)
     terms: int = 6
 
-    @cached_property
-    def points(self) -> dict[Fraction, At]:
-        """The theorems with numbers, by the value of p."""
-        return {p: At(name, self, p) for name, p in self.published.items()}
-
+    at_one = At
     claim = "Stated.assertion.HoldsForRange Stated.assertion.range"
 
     @property
@@ -140,7 +136,7 @@ class Curved(EveryP, Near):
         """The theorems for the published values of p."""
         return "\n".join(
             ["", "namespace LogicalQ.Stated", "open Noise"]
-            + [line for one in self.points.values() for line in one.rows]
+            + self.singles
             + ["end LogicalQ.Stated", ""]
         )
 

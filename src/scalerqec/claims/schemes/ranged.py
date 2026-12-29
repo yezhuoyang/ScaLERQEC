@@ -187,6 +187,7 @@ class Ranged(EveryP, Near):
     published: dict[str, Fraction] = field(default_factory=dict, hash=False)
     parts: int = 15
 
+    at_one = RangedAt
     large = True
     claim = "Stated.assertion.HoldsForNear Stated.S.weighs Stated.S.δ"
     more = ""
@@ -201,11 +202,6 @@ class Ranged(EveryP, Near):
         """The statement in one line, without its parts."""
         low, high = self.formulas
         return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {self.top}"
-
-    @cached_property
-    def points(self) -> dict[Fraction, RangedAt]:
-        """The theorems with numbers, by the value of p."""
-        return {p: RangedAt(name, self, p) for name, p in self.published.items()}
 
     @cached_property
     def shares(self) -> list[Kind]:
@@ -521,7 +517,7 @@ class Ranged(EveryP, Near):
             f"theorem {self.name} : assertion.HoldsForNear S.weighs S.δ :=",
             "  assertion.holds_ranged found S same known shared Noise.Checked.fits fitted (by decide) reaches inside",
             "    (fun V h => List.forall_mem_cons.2 ⟨line5 V h, List.forall_mem_cons.2 ⟨line6 V h, List.forall_mem_nil _⟩⟩) right",
-            *(line for one in self.points.values() for line in one.rows),
+            *self.singles,
             "",
         ]
 

@@ -231,7 +231,7 @@ class Mean(Form):
     what = "𝔼[ rounds ]"
 
     @property
-    def title(self) -> str:
+    def file(self) -> str:
         """The name of the file and of its namespace: the theorem and p."""
         return f"{self.name}_{self.p.replace('.', '_')}"
 
@@ -319,7 +319,7 @@ class Mean(Form):
             "set_option maxRecDepth 1000000",
             "set_option maxHeartbeats 0",
             "set_option linter.dupNamespace false",
-            f"namespace LogicalQ.Noise.CatStates.{self.title}",
+            f"namespace LogicalQ.Noise.CatStates.{self.file}",
             "open AverageCalls",
             "",
             "/-! ## The sums of the kernel -/",
@@ -401,7 +401,7 @@ class Mean(Form):
             f"theorem layers : Code ∧ ShorRound ∧ {program} ∧ {noise}.model.Promised ∧ assertion.Holds :=",
             f"  ⟨code, shorRound, {PROVED[program]}, {'gatesTo1' if self.p == '1' else 'gates'}_promised, {self.name}⟩",
             "#print axioms layers",
-            f"end LogicalQ.Noise.CatStates.{self.title}",
+            f"end LogicalQ.Noise.CatStates.{self.file}",
             "",
         ]
         return "\n".join(out)

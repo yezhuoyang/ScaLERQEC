@@ -940,7 +940,7 @@ _RULES = {
     **dict.fromkeys(("range_every", "range_some", "pairs_every", "pairs_some"), "sum"),
     **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
     **dict.fromkeys(("weaken_curve_every", "weaken_curve_some"), "weaken"),
-    **dict.fromkeys(("numbers", "most"), "sum"),
+    **dict.fromkeys(("numbers", "numbers_changed", "most"), "sum"),
     **dict.fromkeys(("often_low", "often_high", "given_low", "given_high"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""

@@ -14,7 +14,7 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 import theorems  # noqa: E402
-from p2604_21472_memory import CURVES, THEOREMS, code  # noqa: E402
+from p2604_21472_memory import CURVES, FEW, code  # noqa: E402
 from s2604_21472 import noise  # noqa: E402
 
 from scalerqec.claims.schemes import parts  # noqa: E402
@@ -49,7 +49,7 @@ def test_every_published_number_is_between_the_ends(labels):
 
 
 def test_the_ends_for_one_value_are_inside_those_of_the_curve(one):
-    of = THEOREMS["Z", 3, 0.002]
+    of = FEW["Z", 3, 0.002]
     low, high = one.ends(of.p)
     assert low <= of.low <= of.high <= high
 

@@ -959,7 +959,7 @@ def scoreboard(paper: str, study: Study | None = None) -> tuple[Counter[str], in
 
 def bare(study: Study) -> int:
     """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit."""
-    published, codes = study.published() if study.items else {}, theorems.CODES.get(study.paper, {})
+    published, codes = study.published() if study.items else {}, theorems.facts(study.paper)
     return sum(
         len(published[x.name]["points"])
         for x in study.items
@@ -1047,7 +1047,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
         "codes": (codes := kinds[ABOUT_CODE]),
         "what": theorems.names(paper).format(n=done),
-        "says": theorems.SAYS.get(paper, "") if done or codes or kinds[OUTSIDE] else "",
+        "says": theorems.says(paper) if done or codes or kinds[OUTSIDE] else "",
         "both": kinds[KINDS[3]],
         "one": kinds[KINDS[2]] + kinds[KINDS[4]],
         "outside": kinds[OUTSIDE],

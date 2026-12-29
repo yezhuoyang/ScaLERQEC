@@ -85,7 +85,7 @@ We keep the statement and its derivation, line by line, and not the long proof b
 def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
     """A row for each paper, and closed: each number between its ends, and for each paper what its theorems say with a derivation."""
     from bounds import ABOUT_CODE, OUTSIDE, REPRODUCED, _key, beside, numbers, read, shots, where
-    from theorems import DECODERS, SAYS, closed, names, shown
+    from theorems import closed, decoders, names, says, shown
 
     first, each, texts = list[str](), list[str](), list[str]()
     for paper, (kinds, count, _) in found.items():
@@ -113,12 +113,12 @@ def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
         share = f"{codes} statements about codes" if codes else f"{done} of {count}"
         if kinds[OUTSIDE]:
             share += f"; {kinds[OUTSIDE]} {OUTSIDE}"
-        first.append(f"| {link} | {share} | {what} | {far} | {DECODERS.get(paper, '')} |")
+        first.append(f"| {link} | {share} | {what} | {far} | {decoders(paper)} |")
         name, rows = closed(paper)
         off = ""
         if kinds[OUTSIDE]:
             off = f"{OUTSIDE[0].upper()}{OUTSIDE[1:]}: {'; '.join(beside(paper, studies[paper]))}."
-        about = " ".join(filter(None, [off, SAYS.get(paper), shown(paper)]))
+        about = " ".join(filter(None, [off, says(paper), shown(paper)]))
         lines = (
             f"\n\nThe derivation of {name}, line by line:\n\n```text\n{rows}\n```" if rows else ""
         )
