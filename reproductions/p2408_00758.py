@@ -356,6 +356,7 @@ def durations(p):
 
 ENDS = {
     (0.001, 5, True): ("0.0003445", "0.0007708", 0),
+    (0.003162, 5, False): ("0.01672", "0.05829", 16),
 }
 """Both ends of the theorems, as the search finds them, by p, the rounds, and whether the ancillas are reset, and for a memory by its basis, too. The last number is the
 largest number of detectors in a region of the lower end, or 0 if it is from pairs of sets of errors."""
@@ -391,9 +392,7 @@ def _said(item, known):
     if not x or not z:
         return None
     low, high = (1 - (1 - a[0]) * (1 - b[0]) for a, b in zip(x.ends, z.ends))
-    return Said(
-        x, low, high, "calculated from two proved ends each: 1 − (1 − P_X)·(1 − P_Z)", also=(z,)
-    )
+    return Said(x, low, high, "calculated from two proved ends each: 1 − (1 − P_X)·(1 − P_Z)", also=(z,))
 
 
 SAYS = (
