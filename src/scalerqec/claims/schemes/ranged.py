@@ -474,7 +474,7 @@ class Ranged(EveryP, Near):
         (low, high), (low_text, high_text) = self._both, self.formulas
         small, large = _rate(self.least), _rate(self.p)
         sums = "checked (inside V h) (room V) rfl"
-        weak = "(by decide +kernel) rfl small (inside V h) fair (H_class_curve)"
+        weak = "(by decide +kernel) rfl small (inside V h) fair (line2 V)"
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".takes", "∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }", "H_class_curve"),

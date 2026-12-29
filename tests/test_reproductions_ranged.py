@@ -13,6 +13,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
+import theorems  # noqa: E402
 from p2604_21472_memory import CURVES, THEOREMS, code  # noqa: E402
 from s2604_21472 import noise  # noqa: E402
 
@@ -59,6 +60,15 @@ def test_with_less_noise_no_pair_changes_its_side(one):
     less = replace(one, p=p, noise=noise(3, p), unit=15 * p.denominator)
     assert less.pairs.total == one.pairs.total
     assert one.pairs.other <= less.pairs.other <= less.pairs.some <= one.pairs.some
+
+
+def test_the_derivation_is_the_one_for_every_p(one):
+    """The theorems about single values of p stand behind it in the same text, and none of their lines is in it."""
+    rows = theorems.derivation(theorems.Whole("2604.21472", one, code(LABELS)))
+    assert rows[0] == f"theorem {one.name} (p : ℝ)"
+    assert "  5  ℙ[E] ≥ (1 − 174.4·p)·783.8·p²" in rows
+    assert "       by H-weaken, lines 2 and 3: c = L(C) for one such C" in rows
+    assert rows[-1] == "  ∴  the theorem, by Born's rule, lines 5 and 6"
 
 
 def test_the_text_has_all_layers_and_nothing_without_a_proof(one):
