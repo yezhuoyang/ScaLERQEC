@@ -86,6 +86,7 @@ import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LerProof.Regions
+import LogicalQ.RepeatLines
 /-!
 # The axioms behind LogicalQ
 
@@ -194,4 +195,8 @@ namespace LogicalQ
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 #audit rounded_short Weighs.sharp_short LerProof.Circuit.every_regions
+#audit Noise.RoundMeans.over_rounds Noise.RoundMeans.allZero_runs Noise.RoundMeans.P_table RepeatCalls.chance_rounds Runs.value_same
+#audit RepeatCalls.H_words RepeatCalls.H_digits_run RepeatCalls.H_top_run RepeatCalls.H_curve_run RepeatCalls.H_large_run RepeatCalls.large_both RepeatCalls.H_least RepeatCalls.H_most RepeatCalls.Once.holds RepeatCalls.Once.says RepeatCalls.Once.limit
+#audit Noise.Model.after_signed RepeatCalls.chance_block RepeatCalls.chance_parts RepeatCalls.chance_from RepeatCalls.mean_blocks Until.singles_right OnePlace.under likely_under H_run_large
+#audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
 end LogicalQ
