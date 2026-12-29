@@ -1,14 +1,14 @@
 """The edges below the noise of a circuit, for a decoder that matches.
 
-An error of a circuit is some edges together. Stim says which ones, for each place of an error alone. An edge flips if an odd number
-of errors with it happen, so its probability is exact.
+An error of a circuit is some edges together. Stim says which ones, and it looks at the whole circuit for that: two errors that flip the
+same at different places can be different edges. An edge flips if an odd number of errors with it happen, so its probability is exact.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -95,28 +95,26 @@ def edges_of(circuit: NoisyCircuit) -> Edges:
         ValueError: if there is no table of its errors, or if Stim cannot write one of them as edges.
     """
     shares, size = shares_of(circuit), circuit.without.num_detectors
-    whole = circuit.circuit.detector_error_model(decompose_errors=True)
-    parts = {part for error in _errors(whole) for part in error if any(part)}
-    ends = tuple(sorted(parts))
-    numbers = {end: 1 << i for i, end in enumerate(ends)}
-    split = []
-    places = [*_alone(circuit.circuit)]
-    if len(places) != len(shares):
+    named, places = _named(circuit.circuit)
+    if places != len(shares):
         raise ValueError(
-            f"the circuit has {len(places)} places with an error and its table has {len(shares)}"
+            f"the circuit has {places} places with an error and its table has {len(shares)}"
         )
-    for alone, errors in zip(places, shares, strict=True):
-        masks = {0: 0}
-        for error in _errors(alone.detector_error_model(decompose_errors=True)):
-            flipped = mask = 0
-            for dets, flips in error:
-                flipped ^= sum(1 << d for d in dets) | flips << size
-                if (dets, flips) not in numbers:
-                    raise ValueError(f"an error alone has an edge {dets} that the circuit has not")
-                mask ^= numbers[dets, flips]
-            masks[flipped] = mask
-        # Stim divides errors with the same detectors in the same way, also if only one of them flips L
-        unseen = [(flips << size, edge) for (dets, flips), edge in numbers.items() if not dets]
+    whole = [*_errors(named.detector_error_model(decompose_errors=True))]
+    ends = tuple(sorted({part for _, error in whole for part in error if any(part)}))
+    numbers = {end: 1 << i for i, end in enumerate(ends)}
+    found: list[dict[int, int]] = [{0: 0} for _ in shares]
+    for place, error in whole:
+        flipped = mask = 0
+        for dets, flips in filter(any, error):
+            flipped ^= sum(1 << d for d in dets) | flips << size
+            mask ^= numbers[dets, flips]
+        if found[place].setdefault(flipped, mask) != mask:
+            raise ValueError(f"Stim divides two errors of place {place} that flip the same")
+    # Stim divides errors with the same detectors in the same way, also if only one of them flips L
+    unseen = [(flips << size, edge) for (dets, flips), edge in numbers.items() if not dets]
+    split = []
+    for masks, errors in zip(found, shares, strict=True):
         for (v, _), (flips, edge) in itertools.product(errors, unseen):
             if v not in masks and v ^ flips in masks:
                 masks[v] = masks[v ^ flips] ^ edge
@@ -126,8 +124,8 @@ def edges_of(circuit: NoisyCircuit) -> Edges:
     return Edges(ends, shares, tuple(split), size)
 
 
-def _errors(model: stim.DetectorErrorModel) -> Iterator[list[Edge]]:
-    """The parts of each error."""
+def _errors(model: stim.DetectorErrorModel) -> Iterator[tuple[int, list[Edge]]]:
+    """The place of each error, which is its tag, and its parts."""
     for error in model.flattened():
         if error.type != "error":
             continue
@@ -140,28 +138,21 @@ def _errors(model: stim.DetectorErrorModel) -> Iterator[list[Edge]]:
                 dets.append(target.val)
             else:
                 parts[-1] = dets, flips ^ 1 << target.val
-        yield [(tuple(sorted(dets)), flips) for dets, flips in parts]
+        yield int(error.tag), [(tuple(sorted(dets)), flips) for dets, flips in parts]
 
 
-def _alone(circuit: stim.Circuit) -> Iterator[stim.Circuit]:
-    """The circuit with only one place of an error, for each of them."""
-    parts: list[tuple[str, Sequence[stim.GateTarget], list[float]]] = []
-    noisy = []
+def _named(circuit: stim.Circuit) -> tuple[stim.Circuit, int]:
+    """The circuit where each place of an error has its number as a tag, and how many there are.
+
+    Stim then keeps the errors of different places apart, but still divides them as in the whole circuit.
+    """
+    out, places = stim.Circuit(), 0
     for line in circuit.flattened():
         name, rates = line.name, line.gate_args_copy()
         if name in NOISE or (name in RESULTS and rates):
             for group in line.target_groups():
-                noisy.append(len(parts))
-                parts.append((name, group, rates))
+                out.append(name, group, rates, tag=str(places))
+                places += 1
         else:
-            parts.append((name, line.targets_copy(), rates))
-    places = set(noisy)
-    for own in noisy:
-        out = stim.Circuit()
-        for i, (name, targets, rates) in enumerate(parts):
-            if i in places and i != own:
-                if name in RESULTS:
-                    out.append(name, targets, [])
-            else:
-                out.append(name, targets, rates)
-        yield out
+            out.append(line)
+    return out, places
