@@ -40,6 +40,7 @@ from ._model import (
     read_circuit,
 )
 from ._strip import Strip, find_strip
+from ._unit import in_unit
 
 MOST = 18
 """So many detectors are practical: each one more doubles the memory of Lean. 16 need 1.6 gigabytes and
@@ -302,6 +303,7 @@ def prove_sum(
     circuit: stim.Circuit,
     decoder: str = "matching",
     *,
+    unit: tuple[int, int] = (1, 1),
     tell: Callable[[str], None] = lean.say,
     compare: Callable[[Fraction, Fraction], None] = lambda low, high: None,
 ) -> dict[tuple[str, str], lean.Proved]:
@@ -313,6 +315,7 @@ def prove_sum(
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
         decoder: ``"matching"`` or ``"blossom"``, whose two ends are about one event.
+        unit: The rounds and the copies of the formula in :mod:`._unit`, if the ends are to be about it.
         tell: Gets a message before Lean starts.
         compare: Gets both ends before Lean starts.
 
@@ -348,10 +351,11 @@ def prove_sum(
     said = lean.compile_file(folder, "Claim")
     quantum.compare(folder, circuit)
     seconds = time.time() - start
-    return {
-        (sign, decoder + kind.replace("_", " ").replace(" one", " on one")): lean.proved(
-            folder, end + kind, said, seconds
-        )
-        for kind in ("", "_one_basis")
-        for sign, end in (("≥", "lower"), ("≤", "upper"))
+    found = {
+        (sign, name): (theorem, lean.proved(folder, theorem, said, seconds))
+        for name, kind in ((decoder, ""), (f"{decoder} on one basis", "_one_basis"))
+        for sign, theorem in (("≥", f"lower{kind}"), ("≤", f"upper{kind}"))
     }
+    if unit != (1, 1):
+        return in_unit(folder, found, *unit)
+    return {key: proof for key, (_, proof) in found.items()}

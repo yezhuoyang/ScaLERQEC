@@ -59,6 +59,7 @@ from ._model import (
     read_circuit,
 )
 from ._strip import find_strip
+from ._unit import UNIT
 
 RECORDS = Path(__file__).with_name("records.json")
 """The theorems that Lean has checked before, by the fingerprints of their circuits."""
@@ -79,6 +80,7 @@ BORN = "H-born"
 FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
 ERRORS = "the errors in the theorem, and what they flip, are those of the circuit that Stim reads"
 DEVICE = "the noise model describes the device"
+COPIES = "rounds and copies fail independently and equally often. Only the formula in the last line needs this"
 SOURCE = (
     "the theorem has the circuit that Stim reads from the file: Lean prints the source it has stored, "
     "and Python compares it line by line with what Stim reads"
@@ -125,6 +127,17 @@ class End:
     seconds: float | None = None
     day: str = ""
     lean: str = ""
+
+    @property
+    def born(self) -> bool:
+        """Whether Lean has gone from the errors to the results of the circuit."""
+        return any(s.rule == BORN for s in self.steps)
+
+    @property
+    def quantity(self) -> str:
+        """What the value is an end of: the probability of the event, or a formula with it."""
+        last = self.steps[-1]
+        return _left(last) if last.rule == UNIT else f"ℙ[{self.event}]"
 
 
 @dataclass(frozen=True)
@@ -188,7 +201,7 @@ class RateBounds:
         for sign, end in (("≥", self.lower), ("≤", self.upper)):
             if end:
                 lines.append(
-                    f"ℙ[{end.event}] {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES[end.decoders]}"
+                    f"{end.quantity} {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES[end.decoders]}"
                 )
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
@@ -226,11 +239,8 @@ class RateBounds:
             before = len(lines)
             for s, uses in zip(end.steps[1:], _uses(end.steps)[1:], strict=True):
                 kernel = f", computed {KERNEL}" * ("the kernel has checked" in s.because)
-                text = (
-                    s.formula.replace(bound, near)
-                    if s.formula == end.steps[-1].formula
-                    else s.formula
-                )
+                rounded = f" ({sign} {digits(end.value, sign, self._places)})"
+                text = s.formula + rounded * (s.formula == end.steps[-1].formula)
                 by = f"by {SAME.get(s.rule, s.rule)}{LINES}{kernel}"
                 row = Row(text, KERNEL if s.rule == FACT else by, s.because)
                 names = tuple(str(before + k) for k in uses)
@@ -239,7 +249,7 @@ class RateBounds:
                     size = int(found[1])
         both = len({*hows}) == 1 < len(hows)
         known = [hows[0].replace("proof ", "both proofs ")] if both else hows
-        if any(end.steps[-1].rule != BORN for end in (self.lower, self.upper) if end):
+        if not all(end.born for end in (self.lower, self.upper) if end):
             known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
         if "x" in self.about:  # the results are compared with a run without noise
             known += [f"  x {self.about['x']}"]
@@ -417,6 +427,7 @@ PREMISES = {
     "H-weaken": 1,
     "H-noise": 1,
     BORN: 1,
+    UNIT: 1,
     "H-promise": 2,
     "H-differ": 2,
     "H-union": 2,
@@ -459,18 +470,25 @@ def _event(differs: str, silent: bool) -> str:
     return f"c ≠ ⊥ ∧ ({differs})" if "∨" in differs else f"c ≠ ⊥ ∧ {differs}"
 
 
+def _left(step: Step) -> str:
+    """The left side of a line ``quantity ≤ number``."""
+    return re.sub(r" [≤≥] \S+$", "", step.formula)
+
+
 def _end(
     differs: str, names: Mapping[str, str], sign: str, decoders: str, **more: Any
 ) -> tuple[str, End]:
     """An end with its sign. ``more`` are the value, the steps, the source and the seconds."""
     event, last = _event(differs, sign == "≥" or decoders in BLOSSOM), more["steps"][-1]
-    if last.rule == BORN:
-        event = last.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
+    for step in more["steps"]:
+        if step.rule == BORN:
+            event = step.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
+    quantity = _left(last) if last.rule == UNIT else f"ℙ[{event}]"
     decoder = "D" if decoders in (BASIS, EVERY) else decoders.split(maxsplit=1)[0]
     gets = f"∂T on {names['basis']}" if decoders.endswith("one basis") else "∂T"
     who, block = "∀ D: " * (decoder == "D"), names["block"] and f"{names['block']}, "
     said = (
-        f"{who}{{{block}{names['input']}}} ↦ {{ℙ[{event}] {sign} {more['value']}}} "
+        f"{who}{{{block}{names['input']}}} ↦ {{{quantity} {sign} {more['value']}}} "
         f"≔ circuit ∥ {names['noise']} ∥ c ← {decoder}({gets})"
     )
     return sign, End(status="proved", decoders=decoders, event=event, statement=said, **more)
@@ -764,6 +782,8 @@ def error_rate(
     at_most: Fraction | str | None = None,
     at_least: Fraction | str | None = None,
     observable: int | None = None,
+    rounds: int = 1,
+    copies: int = 1,
     check: bool = False,
     directory: str | Path | None = None,
     tell: Callable[[str], None] = lean.say,
@@ -783,6 +803,12 @@ def error_rate(
         at_least: A claim: the rate is at least this. A shot without an answer counts.
         observable: Which observable the question is about, if the circuit has several, such as the
             values of two blocks and the outcome of a lattice surgery. Each one has its own ends.
+        rounds: Papers often print the rate for one of several rounds. With this number, and with
+            ``copies``, both ends are about ``1 - ((1 + (1 - 2 P) ** (1 / rounds)) / 2) ** copies``, where
+            P is the probability of the event. The formula assumes that rounds and copies fail
+            independently and equally often. It needs ``check``, and a circuit whose observable is
+            connected with at most 18 detectors.
+        copies: The formula is about one of so many copies that fail.
         check: Look for what the records do not have, and let Lean check it. This takes from a minute
             to hours. The first time, the library has to be compiled, which takes about ten
             minutes; a message says so before it starts.
@@ -809,7 +835,11 @@ def error_rate(
     ends, measured, names = _recorded(circuit, program, differs)
     _compare(((s, e.value, e.decoders) for s, e in ends), measured)
     missing: list[str] = []
-    ours = classes != (EVERY,)
+    ours, unit = classes != (EVERY,), (rounds, copies)
+    if unit != (1, 1):
+        if min(unit) < 1 or not (check and ours):
+            raise ValueError("`rounds` and `copies` need check=True, and `matching` or `blossom`")
+        ends = []
 
     def answer() -> tuple[End | None, End | None, str, str]:
         upper, lower = _best(ends, "≤", classes), _best(ends, "≥", classes)
@@ -850,8 +880,11 @@ def error_rate(
                 keep(sign, kind, p)
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
 
-        summed = ours and _sum(circuit, classes[0].split()[0], folder, tell, compare, keep)
-        if summed:
+        summed = ours and _sum(circuit, classes[0].split()[0], folder, tell, compare, keep, unit)
+        if unit != (1, 1):
+            if not summed:
+                missing.append("`rounds` and `copies` need the sum over all syndromes")
+        elif summed:
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
         # no search can help a claim on the other side of the end that is there
         elif ours and (both or most is not None and _between(lower, most, upper)):
@@ -864,12 +897,16 @@ def error_rate(
             else:
                 where = folder / ("upper" if name == PROGRAM else name)
                 add("≤", lambda: _search().prove_upper(where, circuit, name, tell=tell))
-        if not summed and (both or least is not None and _between(lower, least, upper)):
+        if (
+            not summed
+            and unit == (1, 1)
+            and (both or least is not None and _between(lower, least, upper))
+        ):
             basis = BASIS in classes
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
     sums = f"{differs.rpartition(' ⊕ c ')[0]}. {letters.partition('; c is')[0]}" * (many == 1)
-    born = [e for _, e in ends if e.steps[-1].rule == BORN]
+    born = [e for _, e in ends if e.born]
     all_born, compared = 0 < len(born) == len(ends), ""
     if any("x ⊕ c" in e.event for e in born):
         compared = (
@@ -886,7 +923,7 @@ def error_rate(
         why,
         tuple(e for _, e in ends),
         _about(circuit, program, "" if all_born else differs, names, compared, sums),
-        (DEVICE,) if all_born else (FRAMES,),
+        ((DEVICE,) if all_born else (FRAMES,)) + (COPIES,) * (unit != (1, 1)),
         (SOURCE, MATRICES) if all_born else (ERRORS,),
         measured,
         _rows(program),
@@ -900,6 +937,7 @@ def _sum(
     tell: Callable[[str], None],
     compare: Callable[[Fraction, Fraction, str], None],
     keep: Callable[[str, str, lean.Proved], None],
+    unit: tuple[int, int],
 ) -> bool:
     """Both ends for the program of ``matching`` or ``blossom`` from the sum over all syndromes, if they are few enough."""
     from ._syndromes import prove_sum
@@ -909,6 +947,7 @@ def _sum(
             folder / ("sum" if decoder == PROGRAM else f"{decoder} sum"),
             circuit,
             decoder,
+            unit=unit,
             tell=tell,
             compare=lambda low, high: compare(low, high, decoder),
         )

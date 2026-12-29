@@ -50,30 +50,32 @@ def resultOf (B : Expr) : MetaM String := lambdaTelescope B fun xs b => do
     isAnswer (← inferType h) a
     return s!"c = ⊥ ∨ {← oddOf a p}"
 
+/-- The lines of the proof `b` of a judgement `stated` about a circuit in a file. Its last rule is H-born. -/
+def bornSteps (b stated : Expr) : MetaM (Array String) := do
+  let (n, B, s, q, zero) ← match_expr stated with
+    | Source.Rate _ n _ B s q => pure (n, B, s, q, true)
+    | Source.RateCompared _ n _ B s q => pure (n, B, s, q, false)
+    | _ => throwError "not a judgement about a circuit in a file: {stated}"
+  let rules := [``Derives.born_other, ``Derives.born_none_or_other, ``Derives.compared_other, ``Derives.compared_none_or_other]
+  let b := b.consumeMData
+  unless rules.any (b.isAppOf ·) do throwError "the last rule is not H-born: {b.getAppFn}"
+  let some h := b.getAppArgs.back? | throwError "no premise"
+  let premise ← instantiateMVars (← inferType h)
+  let #[D, X, _, _, _] := premise.getAppArgs | throwError "not a judgement: {premise}"
+  let steps ← stepsOf h premise #[lineOf "program" (← experimentOf X D) "" #[]]
+  let some qubits ← (evalNat (← whnf n)).run | throwError "not a number: {n}"
+  let values := if zero then "all detectors and the observable are 0 without noise"
+    else "all detectors and the observable x are compared with a run without noise"
+  return steps.push (lineOf "H-born" s!"ℙ[{← resultOf B}] {← boundOf s q}" s!"Born's rule for the circuit in the file, on {qubits} qubits; {values}"
+    #[steps.size - 1])
+
 /-- Write the steps of a derivation that ends with Born's rule to a file, and show them. -/
 elab "show_born " name:ident path:str : command => atomically do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo name
   let lines ← liftTermElabM do
     let info ← getConstInfo c
     let some v := info.value? (allowOpaque := true) | throwError "{c} has no proof"
-    lambdaTelescope v fun xs b => do
-      let stated ← instantiateForall info.type xs
-      let (n, B, s, q, zero) ← match_expr stated with
-        | Source.Rate _ n _ B s q => pure (n, B, s, q, true)
-        | Source.RateCompared _ n _ B s q => pure (n, B, s, q, false)
-        | _ => throwError "not a judgement about a circuit in a file: {stated}"
-      let rules := [``Derives.born_other, ``Derives.born_none_or_other, ``Derives.compared_other, ``Derives.compared_none_or_other]
-      let b := b.consumeMData
-      unless rules.any (b.isAppOf ·) do throwError "the last rule is not H-born: {b.getAppFn}"
-      let some h := b.getAppArgs.back? | throwError "no premise"
-      let premise ← instantiateMVars (← inferType h)
-      let #[D, X, _, _, _] := premise.getAppArgs | throwError "not a judgement: {premise}"
-      let steps ← stepsOf h premise #[lineOf "program" (← experimentOf X D) "" #[]]
-      let some qubits ← (evalNat (← whnf n)).run | throwError "not a number: {n}"
-      let values := if zero then "all detectors and the observable are 0 without noise"
-        else "all detectors and the observable x are compared with a run without noise"
-      return steps.push (lineOf "H-born" s!"ℙ[{← resultOf B}] {← boundOf s q}" s!"Born's rule for the circuit in the file, on {qubits} qubits; {values}"
-        #[steps.size - 1])
+    lambdaTelescope v fun xs b => do bornSteps b (← instantiateForall info.type xs)
   IO.FS.writeFile path.getString (linesOf lines)
   logInfo m!"{c}:\n{"\n".intercalate lines.toList}"
 

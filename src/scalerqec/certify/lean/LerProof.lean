@@ -174,6 +174,7 @@ import LerProof.SourceRead
 import LerProof.Values
 import LerProof.DerivesQuantum
 import LerProof.ShowBorn
+import LerProof.ShowUnit
 -- every distance: one bound for a graph, and for the circuits of the surface code
 import LerProof.EveryDistance
 import LerProof.EveryErrors
