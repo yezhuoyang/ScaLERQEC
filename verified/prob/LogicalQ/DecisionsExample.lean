@@ -63,7 +63,7 @@ theorem fine {T : List Fault} (h : ∀ r ∈ T, ∃ v, r = ⟨[(v, .name "p")], 
 include h0 h1
 
 /-- After one turn, the probability of `q = −1` is `2·p·(1 − p)`, from each state. -/
-theorem once : flip.Ends [] 2 start turn.tick.given turn.tick.circuit V [] (one.tells fun d _ => decide (d = 1)) .eq (2 * V.number "p" * (1 - V.number "p")) := by
+theorem once : flip.Ends [0, 1] 2 start turn.tick.given turn.tick.circuit V [] (one.tells fun d _ => decide (d = 1)) .eq (2 * V.number "p" * (1 - V.number "p")) := by
   have table : one.table 2 start turn.tick.given turn.tick.circuit [] = some [⟨[(1, .name "p")], (1, 1)⟩, ⟨[(1, .name "p")], (1, 1)⟩] := by decide +kernel
   refine Model.ends_told (Model.fits_right (by decide +kernel)) table
     (fun c hc => Asked.known_right (start := [([], ⟨0, false⟩)]) (k := 0) (x := []) table hc ?_) (by decide) _ (data := {}) ⟨by simp, by simp⟩ (fine (by simp) h0 h1) ?_
@@ -74,7 +74,7 @@ theorem once : flip.Ends [] 2 start turn.tick.given turn.tick.circuit V [] (one.
     ring
 
 /-- After two turns, the probability that it was `−1` both times is the square of it. -/
-theorem twice : flip.Ends [] 2 start (turn.times 1).tick.given (turn.times 1).tick.circuit V [] (two.tells fun d _ => decide (d = 3)) .eq
+theorem twice : flip.Ends [0, 1] 2 start (turn.times 1).tick.given (turn.times 1).tick.circuit V [] (two.tells fun d _ => decide (d = 3)) .eq
     ((2 * V.number "p" * (1 - V.number "p")) ^ 2) := by
   have table : two.table 2 start (turn.times 1).tick.given (turn.times 1).tick.circuit [] =
       some [⟨[(1, .name "p")], (1, 1)⟩, ⟨[(1, .name "p")], (1, 1)⟩, ⟨[(2, .name "p")], (1, 1)⟩, ⟨[(2, .name "p")], (1, 1)⟩] := by decide +kernel
@@ -111,9 +111,9 @@ theorem right : (Deciding.turns turn again 0 2).Right 2 { recs := start.length }
   exact ⟨all, reads _ _ (by decide), ⟨all, reads _ _ (by decide), all, none⟩, none⟩
 
 /-- **The mean of `rounds` is `1 + u + u²`**, where `u ≔ 2·p·(1 − p)`.  After the third turn the loop ends, whatever `q` is. -/
-theorem mean_turns {ψ : Clifford.State} (hψ : norm 2 ψ ≠ 0) : (Deciding.turns turn again 0 2).expect flip V [] 2 start ψ (Deciding.turns turn again 0 2).counter =
+theorem mean_turns {ψ : Clifford.State} (hψ : norm 2 ψ ≠ 0) : (Deciding.turns turn again 0 2).expect flip V [0, 1] 2 start ψ (Deciding.turns turn again 0 2).counter =
     1 + 2 * V.number "p" * (1 - V.number "p") + (2 * V.number "p" * (1 - V.number "p")) ^ 2 := by
-  rw [Deciding.H_loop rfl hψ right, Finset.sum_range_succ, Finset.sum_range_one, ← add_assoc]
+  rw [Deciding.H_turns rfl hψ right, Finset.sum_range_succ, Finset.sum_range_one, ← add_assoc]
   congr 1
   · congr 1
     rw [Deciding.chance_ends (by simp) _ []]
@@ -141,7 +141,7 @@ def Pair : Counted 2 := .turns (fun _ => Turn) (fun _ => .back 0) 0 2
 
 /-- The same with its time steps -/
 def loop : Loop := ⟨turn, again, 3⟩
-def beside : Setting := ⟨flip, [], 2, start⟩
+def beside : Setting := ⟨flip, [0, 1], 2, start⟩
 
 omit h0 h1 in
 /-- Beside its noise, it is the same program. -/
@@ -160,8 +160,8 @@ def u : Rate := .mul (.mul (.num 2 0) (.name "p")) (.sub (.num 1 0) (.name "p"))
 def mean : Rate := .add (.add (.num 1 0) u) (.pow u (.num 2 0))
 
 omit h0 h1 in
-/-- **`(p : ℝ), 0 ≤ p ≤ 1 : { any state } rounds ← Pair(q) ∥ FlipPrepared(p) { 𝔼[ rounds ] = 1 + u + u² }`**, by H-sum, H-sum, H-loop and H-mean -/
-theorem PairRounds : loop.Mean Pair beside (fun V => 0 ≤ V.number "p" ∧ V.number "p" ≤ 1) .eq mean.at := .of rfl pair_loop fun V _ ⟨h0, h1⟩ => by
+/-- **`(p : ℝ), 0 ≤ p ≤ 1 : { any state } rounds ← Pair(q) ∥ FlipPrepared(p) { 𝔼[ rounds ] = 1 + u + u² }`**, by H-sum, H-sum, H-turns and H-mean -/
+theorem PairRounds : loop.Mean Pair beside (fun V => 0 ≤ V.number "p" ∧ V.number "p" ≤ 1) .eq mean.at := .of rfl rfl pair_loop fun V _ ⟨h0, h1⟩ => by
   have line1 : (LoopFact.still 0 .eq u).Holds beside loop V := H_still (φ := one.tells fun d _ => decide (d = 1))
     (fun r _ => by simp [Asked.tells, Deciding.still, loop, again, word_one])
     (by simpa [u, Rate.at] using once h0 h1)
