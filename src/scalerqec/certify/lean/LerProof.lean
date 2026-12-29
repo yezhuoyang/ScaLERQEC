@@ -213,3 +213,7 @@ import LerProof.SyndromesBlossom
 import LerProof.SyndromesNear
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes
+-- an end for a circuit is an end for each table of the same errors
+import LerProof.SameLaw
+-- shots that are kept only if no detector fires
+import LerProof.Kept

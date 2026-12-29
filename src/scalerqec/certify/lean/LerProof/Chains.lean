@@ -22,8 +22,8 @@ def marked (edges : Graph) (chains : List (List Nat)) (s l : Nat) : Prop :=
   ∀ E, edges.syndrome E = s → edges.observables E = l → contains chains E
 
 /-- A table of chains for the circuit `C` and corrections on the graph `G`, with the total `U`.  Only the detectors in `part` are connected with the
-observable. -/
-structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) where
+observable.  With `κ` the table is for all corrections that weigh at most `κ` more than a lightest one. -/
+structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) (κ : Nat := 0) where
   /-- The edges that flip detectors of the part. -/
   edges : Graph
   /-- The chains, as lists of numbers of edges. -/
@@ -37,7 +37,7 @@ structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) where
   price : Nat → Rat
   noise : C.Coupling Shows price
   shows : ∀ {s l E}, Shows s l E → edges.syndrome E = s &&& part ∧ edges.observables E = l
-  covers : ∀ {s x E}, G.Best s x 0 → edges.syndrome E = s &&& part → edges.observables E ≠ G.observables x → contains chains E
+  covers : ∀ {s x E}, G.Best s x κ → edges.syndrome E = s &&& part → edges.observables E ≠ G.observables x → contains chains E
   table : rsum chains (wgt price) ≤ U
 
 /-! ## The order of the edges -/
