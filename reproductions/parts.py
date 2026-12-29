@@ -11,7 +11,12 @@ of them needs is for the part `Sum`.
     python reproductions/parts.py folder/Memory35X.lean            # writes folder/Memory35X/Code.lean, …, and folder/Memory35X.lean stays
     python reproductions/parts.py folder/Memory35X.lean --check    # and Lean checks them, those without a common part side by side
 
-A part that Lean has accepted is not checked again as long as its text, the parts that it uses and the rules are the same.
+A part that Lean has checked is not checked again as long as its text, the parts that it uses and the rules are the same. The code, the program, the noise, the
+decoder and the decoder on one graph are modules for all theorems: their name is the fingerprint of their text. So the proof of a decoder is checked once, and not
+again for each number and each paper. When the last theorem has its record, the compiled modules that only it uses are deleted: they can be made again.
+
+Each run of Lean first reads mathlib, which takes about 15 seconds. So what only one theorem uses is one module, and only `--fine` cuts it further, for a theorem
+that one run cannot hold in memory.
 """
 
 from __future__ import annotations
@@ -22,27 +27,44 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any
 
 from scalerqec.language.lean import AXIOMS, Answer, Installation, Library, folder, run_lean
 from scalerqec.logicalq._lean import RULES
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 HEADS = {
     "LogicalQ.Paper": "Code",
     "LogicalQ.Checked": "Program",
     "Blossom": "Decoder",
     "ColorMatching": "Decoder",
+    "Fewest": "Decoder",
     "LogicalQ.Noise.Checked": "Noise",
     "LogicalQ.Stated": "Assertion",
 }
 """The names of the parts by the namespace in which they stand. The first four do not need each other."""
 FREE = ("Code", "Program", "Decoder", "Noise")
+GRAPH = ("words_0", "board")
+"""In the namespace of a decoder, what it does on one graph begins with the first of these."""
+SHARED = {
+    "Code": r"LogicalQ\.(?:Text|Block|Certificate|Many|library\.\w+)",
+    "Program": r"LogicalQ\.(?:Text|Block|Certificate|Many|Loop|Memory|CounterText|library\.\w+)",
+    "Decoder": r"DecoderProof\.\w+",
+    "Graph": r"(?:DecoderProof|LerProof)\.\w+",
+    "Noise": r"LogicalQ\.(?:Text|Block|Many|Noise\w*|library\.\w+)",
+}
+"""The kinds of parts that several theorems can use, and what each of them imports of that which the whole text does."""
 CUTS = {
     "same": "Same",
     "shares": "Shares",
@@ -71,6 +93,7 @@ class Part:
         body: What it has of the text.
         needs: The parts that it can use.
         text: The file for Lean.
+        module: Its name in Lean.
         reads: The files that Lean reads for it, with what is in them.
         beside: Whether it is one of the files behind the text. Its name in Lean is the name of its file.
     """
@@ -79,8 +102,14 @@ class Part:
     body: str
     needs: tuple[str, ...]
     text: str
+    module: str
     reads: tuple[tuple[str, str], ...] = ()
     beside: bool = False
+
+    @property
+    def shared(self) -> bool:
+        """Whether other theorems can use the same module."""
+        return self.module.startswith("Shared.")
 
 
 def commands(text: str) -> list[str]:
@@ -128,7 +157,7 @@ def _behind(text: str) -> list[Part]:
         for x in ready:
             body = left.pop(x)
             reads = tuple((y, files[y]) for y in files if f'"{y}"' in body)
-            out.append(Part(x, body, tuple(needs[x]), body, reads, beside=True))
+            out.append(Part(x, body, tuple(needs[x]), body, x, reads, beside=True))
     return out
 
 
@@ -138,23 +167,36 @@ def imports(text: str) -> list[str]:
     return [x for x in dict.fromkeys(_IMPORT.findall(text)) if x not in behind]
 
 
-def divided(text: str, name: str) -> list[Part]:
-    """The parts of a text, in their order. `name` is the name of the whole. The modules behind it come first."""
+def divided(text: str, name: str, fine: bool = False) -> list[Part]:
+    """The parts of a text, in their order. The modules behind it come first.
+
+    Args:
+        text: The whole text.
+        name: The name of the theorem.
+        fine: Also the rate is cut into parts, for a text that is too large for one run of Lean. Else all that no other theorem can use stays together: each
+            run of Lean needs 10 to 20 seconds for what it imports.
+    """
     text, behind = text[: at.start()] if (at := FILE.search(text)) else text, _behind(text)
     used = {y for x in behind for y in x.needs}
     last = tuple(x.name for x in behind if x.name not in used)
     imports = "".join(re.findall(r"^import .+\n", text, re.MULTILINE))
     given = commands(re.sub(r"^import .+\n", "", text, flags=re.MULTILINE))
     rows: list[tuple[str, str, str, str]] = []  # the name, what is repeated, the body, the end
-    scopes: list[tuple[str, list[str]]] = [("", [])]
+    scopes: list[tuple[str, list[str]]] = [
+        ("", [])
+    ]  # a section without a name has the name "section"
     now, before, body, seen = "", "", "", set[str]()
 
     def ends() -> str:
-        return "".join(f"end {scope}\n" for scope, _ in reversed(scopes[1:]))
+        return "".join(
+            "end\n" if scope == "section" else f"end {scope}\n" for scope, _ in reversed(scopes[1:])
+        )
 
     def begins() -> str:
         return "".join(
-            (f"namespace {scope}\n" if scope else "") + "".join(some) for scope, some in scopes
+            (scope and ("section\n" if scope == "section" else f"namespace {scope}\n"))
+            + "".join(some)
+            for scope, some in scopes
         )
 
     def cut(new: str) -> None:
@@ -179,36 +221,54 @@ def divided(text: str, name: str) -> list[Part]:
                 head = "Last"
             if now != head:
                 cut(head)
+        elif now.startswith("Decoder") and word in ("def", "abbrev") and what in GRAPH:
+            cut("Graph")
         elif scopes[-1][0] == "LogicalQ.Stated" and what in CUTS and word in ("def", "theorem"):
             cut(CUTS[what])
         elif word == "#guard" and what.startswith("assertion.text"):
             cut("Text")
         body += command
         if word in ("namespace", "section"):
-            if word == "section":
-                raise ValueError("a section has no name to repeat")
-            scopes.append((what, []))
+            if word == "section" and what:
+                raise ValueError("a section with a name")
+            scopes.append((what or "section", []))
         elif word == "end" and len(scopes) > 1:
             scopes.pop()
         elif any(command.lstrip().startswith(x) for x in SCOPES):
             scopes[-1][1].append(command.strip("\n") + "\n")
     rows.append((now, before, body, ends()))
     out: list[Part] = []
-    for i, (part, first, middle, end) in enumerate(rows):
-        free = part.rstrip("0123456789") in FREE
-        needs = tuple(
-            x.name for x in out if not free or x.name.startswith(part.rstrip("0123456789"))
-        )
+    pieces = [(part, first + middle + end, middle) for part, first, middle, end in rows]
+    common = [i for i, (part, *_) in enumerate(pieces) if part.rstrip("0123456789") in SHARED]
+    rest = pieces[max(common, default=-1) + 1 :]
+    if not fine and len(rest) > 1:
+        whole = "Sum" if any(part == "Sum" for part, *_ in rest) else "Rest"
+        pieces = pieces[: -len(rest)]
+        pieces.append((whole, "".join(x for _, x, _ in rest), "".join(x for _, _, x in rest)))
+    for i, (part, piece, middle) in enumerate(pieces):
+        kind = part.rstrip("0123456789")
+        # the decoder on a graph needs the decoder, and else these parts only those of their own kind
+        wanted = {"Graph": ("Decoder", "Graph")}.get(kind, (kind,) if kind in FREE else ())
+        some = [x for x in out if not wanted or x.name.rstrip("0123456789") in wanted]
         mine = last if part == "Sum" else ()
-        some = "".join(f"import {x}\n" for x in mine)
-        some += "".join(f"import {name}.{x}\n" for x in needs)
-        whole = imports + some + first + middle + end
-        out.append(Part("" if i == len(rows) - 1 else part, middle, (*mine, *needs), whole))
+        own = imports
+        if kind in SHARED:
+            own = "".join(re.findall(rf"^import {SHARED[kind]}\n", imports, re.MULTILINE))
+        own += "".join(f"import {x}\n" for x in (*mine, *(x.module for x in some)))
+        whole, needs = own + piece, (*mine, *(x.name for x in some))
+        if i == len(pieces) - 1:
+            part, module = "", f"{name}_layers"
+        elif kind in SHARED:
+            module = f"Shared.{kind}_{hashlib.sha256(whole.encode()).hexdigest()[:16]}"
+        else:
+            module = f"{name}.{part}"
+        out.append(Part(part, middle, needs, whole, module))
     if last and not any(set(last) <= {*x.needs} for x in out):
         raise ValueError(f"no part uses {', '.join(last)}")
     return behind + out
 
 
+ENDINGS = (".lean", ".olean", ".log", ".key")
 Run = Callable[[Path, str, Path, tuple[Path, ...]], tuple[int, str]]
 """Lean for one file: the folder in which it runs, the name of the file in it, where the compiled module goes, and the folders with the other parts. The exit
 code, and what Lean says."""
@@ -228,13 +288,30 @@ def lean_of(project: Installation, compiled: str = "") -> Run:
 
 def place_of(folder: Path, name: str, part: Part) -> Path:
     """The file of a part, without its ending. The module with the last theorem stands beside the folder with the others."""
-    return folder / name / part.name if part.name else folder / f"{name}_layers"
+    return folder / name / part.name if part.beside else folder.joinpath(*part.module.split("."))
 
 
 def write(part: Part, at: Path) -> None:
     """The file of a part, and those that Lean reads for it."""
     for file, text in ((f"{at.name}.lean", part.text), *part.reads):
         (at.parent / file).write_text(text, encoding="utf-8", newline="\n")
+
+
+@contextmanager
+def alone(at: Path) -> Iterator[None]:
+    """Only one process at a time is in here for this part. The others wait: what they need is ready then. If a process ends, its lock ends, too."""
+    with open(at.with_suffix(".lock"), "a+b") as file:
+        while True:
+            try:
+                if sys.platform == "win32":
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                sleep(1)
+        yield
 
 
 def kept(at: Path) -> dict[str, Any]:
@@ -246,8 +323,10 @@ def kept(at: Path) -> dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
-def ask(library: Library, text: str, name: str, workers: int = 2) -> Answer | None:
-    """Lean's answer about a text that is checked in parts, in the form in which `Library.ask` answers for one run. None if there is no Lean here.
+def ask(
+    library: Library, text: str, name: str, workers: int = 2, fine: bool = False
+) -> Answer | None:
+    """Lean's answer about a text that is checked in parts, in the form in which `Library.ask` answers for one run. None if there is no Lean here. See `divided`.
 
     The answer is about the whole text: a record has its fingerprint, and the same rules. The seconds are those of all parts together, also of those that Lean
     has checked before.
@@ -256,13 +335,42 @@ def ask(library: Library, text: str, name: str, workers: int = 2) -> Answer | No
     if lean is None:
         return None
     rules, place = lean.rules(text), folder() / "parts"
-    why = check(text, name, place, lean_of(lean), rules, workers)
-    every = [kept(place_of(place, name, part)) for part in divided(text, name)]
+    why = check(text, name, place, lean_of(lean), lean.rules, workers, fine)
+    every = [kept(place_of(place, name, part)) for part in divided(text, name, fine)]
     seconds = sum(x.get("seconds", 0) for x in every)
+    if not why:
+        forget(text, name, place, fine)
     return Answer(not why, why, True, lean.version, rules, str(date.today()), seconds=seconds)
 
 
-def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers: int = 2) -> str:
+def forget(text: str, name: str, folder: Path, fine: bool = False) -> None:
+    """Deletes what Lean has made for this theorem alone. The statement, the way to make its proof again and the record stay elsewhere, and so do the parts that
+    other theorems can use."""
+    for part in divided(text, name, fine):
+        if not part.shared:
+            at = place_of(folder, name, part)
+            for file in (
+                *(at.with_suffix(x) for x in ENDINGS),
+                *(at.parent / x for x, _ in part.reads),
+            ):
+                file.unlink(missing_ok=True)
+    if (folder / name).exists() and not any((folder / name).iterdir()):
+        (folder / name).rmdir()
+
+
+def _same(_: str) -> str:
+    return ""
+
+
+def check(
+    text: str,
+    name: str,
+    folder: Path,
+    run: Run,
+    rules: Callable[[str], str] = _same,
+    workers: int = 2,
+    fine: bool = False,
+) -> str:
     """Lean checks all parts of a text. The answer is an error, or nothing.
 
     Args:
@@ -270,25 +378,39 @@ def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers
         name: The name of the theorem.
         folder: The parts, what Lean says about them, and the compiled modules go there.
         run: Lean for one file.
-        rules: What names the rules. If this or a part has changed, a part is checked again.
+        rules: For the text of a part, what names the rules that it imports. If this or a part has changed, a part is checked again.
         workers: How many parts may be checked at the same time.
+        fine: See `divided`.
     """
-    parts = divided(text, name)
+    parts = divided(text, name, fine)
     asked = text.count("#print axioms ")
     keys: dict[str, str] = {}
     for part in parts:
         before = "".join(keys[x] for x in part.needs) + "".join(y for x in part.reads for y in x)
-        keys[part.name] = hashlib.sha256((rules + before + part.text).encode()).hexdigest()
-    (folder / name).mkdir(parents=True, exist_ok=True)
+        keys[part.name] = hashlib.sha256(
+            (rules(part.text) + before + part.text).encode()
+        ).hexdigest()
+    for part in parts:
+        place_of(folder, name, part).parent.mkdir(parents=True, exist_ok=True)
 
     def place(part: Part) -> str:
         return place_of(Path(), name, part).as_posix()
 
     def one(part: Part) -> tuple[bool, str]:
         at = place_of(folder, name, part)
-        log, key = at.with_suffix(".log"), at.with_suffix(".key")
-        if kept(at).get("key") == keys[part.name] and at.with_suffix(".olean").exists():
+        log = at.with_suffix(".log")
+
+        def known() -> bool:
+            return kept(at).get("key") == keys[part.name] and at.with_suffix(".olean").exists()
+
+        if known():
             return True, log.read_text(encoding="utf-8")
+        with alone(at) if part.shared else nullcontext():
+            # another process can have checked it in the meantime
+            return (True, log.read_text(encoding="utf-8")) if known() else now(part, at)
+
+    def now(part: Part, at: Path) -> tuple[bool, str]:
+        log, key = at.with_suffix(".log"), at.with_suffix(".key")
         key.unlink(missing_ok=True)
         write(part, at)
         place_, file = (
@@ -342,18 +464,27 @@ def main() -> None:
     )
     parser.add_argument("--memory", type=int, default=8000, help="how many MB one run may use")
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--fine", action="store_true", help="cut the rate, too, to save memory")
     given = parser.parse_args()
     text, name, folder = given.file.read_text(encoding="utf-8"), given.file.stem, given.file.parent
+    parts = divided(text, name, given.fine)
     if given.check:
         project = Installation(
             Path(__file__).parents[1] / RULES.project, replace(RULES, memory=given.memory)
         )
-        rules = json.dumps([project.rules(text), given.compiled])
         run = lean_of(project, given.compiled)
-        why = check(text, name, folder, run, rules, given.workers)
-        print(why or f"{name}: Lean has checked all {len(divided(text, name))} parts")
+        why = check(
+            text,
+            name,
+            folder,
+            run,
+            lambda x: project.rules(x) + given.compiled,
+            given.workers,
+            given.fine,
+        )
+        print(why or f"{name}: Lean has checked all {len(parts)} parts")
         sys.exit(bool(why))
-    for part in divided(text, name):
+    for part in parts:
         at = place_of(folder, name, part)
         at.parent.mkdir(parents=True, exist_ok=True)
         write(part, at)

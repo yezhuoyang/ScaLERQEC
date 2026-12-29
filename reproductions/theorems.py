@@ -292,10 +292,7 @@ def record(of: Whole) -> dict[str, Any] | None:
 def check(of: Whole) -> str:
     """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
     text, large = of.text, isinstance(of.of, Near) and of.of.large
-    if large:
-        answer = ask(LARGE, text, of.of.name)
-    else:
-        answer = LARGE.ask(text, text.count("#print axioms "), again=True, name=of.name)
+    answer = ask(LARGE, text, of.of.name, fine=large)
     if answer is None or not (answer.good and answer.here):
         return answer.text if answer else "there is no Lean here"
     found = {
@@ -309,7 +306,7 @@ def check(of: Whole) -> str:
         "derivation": derivation(of),
     }
     if large:
-        found["parts"] = len(divided(text, of.of.name))
+        found["parts"] = len(divided(text, of.of.name, fine=True))
     every = dict(sorted({**read(), of.name: found}.items()))
     RECORDS.write_text(
         json.dumps(every, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
