@@ -7,6 +7,7 @@
 - **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
   `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
   On a torus and for even distances, where a lightest correction is often not unique, it proves both ends for all observables together, with at most 19 bits for detectors and observables.
+  In LogicalQ the same is `group_ends`: five published rates of the rotated toric code with d = 6, for every decoder that answers with a set of the fewest flips: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
 - **The rate in the unit of a paper**: `error_rate(circuit, rounds=3, copies=9, check=True)` proves both ends of `1 − ((1 + (1 − 2·ℙ[E])^(1/3))/2)^9`, and says what this formula assumes.
   [In the unit of a paper](docs/certify_reference.md#in-the-unit-of-a-paper)
 - **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved
@@ -14,23 +15,33 @@
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Error rates of programs that decide by their results**: `logical_error_rate(program, noise=...)` takes programs with `if m { ... }`, such as teleportation with its corrections, or a round that is repeated if a check fails. A returned bit that says which way it was is counted: `𝔼[more]`.
+- **Loops that end by their results** in LogicalQ: `while again:` with `@program(most=3)`, in a text `while again = 1 max 3 then go on { … }`. The program can count its turns, `rounds = rounds + 1`, and `1 <= rounds <= 3`
+  is a line of the specification with a proof of its own. [A loop that ends by its results](docs/language.md#a-loop-that-ends-by-its-results)
+- **`@dynamic(most=20, then="go on")`**: a shot that reaches the limit of a loop leaves it and goes on, in a text `WHILE bad MAX 20 THEN GO ON {`. The default is still that it is a failure. [Dynamic circuits](docs/dynamic.md)
+- **Injection of a state**: `memory_program(SurfaceRound, begin=Corner)`, where `Corner` takes a qubit in any state, `X(a) ↦ X̄(q), Z(a) ↦ Z̄(q)`. The step `q[0] ← a` makes a qubit a part of a block.
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Small ends that can be read**: `ℙ[ … ] ≤ 4.1·10⁻⁸` in a theorem, and `0.000000041` is printed like this. A block that begins in the program has a line of its own: `r : Rep3, one logical qubit`.
-- **Three more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
+- **Four more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; the same if only `d[0]` has to be 0 and a decoder gets `d`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
   one; and a mean, `𝔼[ rounds ] = 1 + u + u²`, for a loop that ends when a check is 1, or after three turns. Each one is derived line by line. Theorems in Python do not have them yet.
-  [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
+  [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [KeptDecoded.lean](verified/prob/LogicalQ/KeptDecoded.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
 - **The mean number of rounds of a program with `if`**, for the program itself: `{ any state of the code } rounds ← Shor(q) ∥ CatGates(0.001, data) { 2.171755431 ≤ 𝔼[ rounds ] ≤ 2.171755433 }`. H-if at every decision
   leaves circuits without decisions, and the kernel adds up their probabilities. For three rules of measuring the checks of the Steane code with cat states, and every p that is a decimal up to 0.75.
   [CatStates.lean](verified/prob/CatStates.lean), [cat_states.py](verified/rates/cat_states.py)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)
+- **A matching decoder for color codes**, the concatenated matching of [arXiv:2404.07482](https://arxiv.org/abs/2404.07482), as a program in DecoderIR with its derivation. Three rates of the paper under bit flips are
+  theorems for it and for every other way to break ties: `0.1671419 ≤ ℙ[E] ≤ 0.167142` for d = 3 and p = 0.08, and both ends for d = 5 at p = 0.02 and 0.05, with the code, the programs, the noise and the decoder in
+  one file each: [reproductions/p2404_07482.py](reproductions/p2404_07482.py)
 - **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
   12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`. The lower end holds for every decoder that reads the changes of the Z checks.
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
 - **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
   and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
+- **Noise at every operation of six rounds of [[72,12,6]]**: `ℙ[E] ≥ 113334·p³ − 11000000·p⁴ − …` with gates, preparations, measurements and resting qubits that have errors, for every decoder that reads the 252 bits
+  of the X checks. The program stands in the derivation with its time steps. [Noise at every operation](docs/claims_reference.md#noise-at-every-operation)
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
@@ -43,6 +54,9 @@
   decoder: [reproductions/p1108_5738.py](reproductions/p1108_5738.py). If smallest sets differ, as on the torus with d = 3, there are two ends.
 - **Sets of errors that no decoder can correct**: 24 sets of two flips on the torus with d = 4, and 120 sets of three with d = 6, as in [arXiv:2511.15177](https://arxiv.org/abs/2511.15177), are the first terms of a lower end for
   every decoder and of an upper end for `fewest()`: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
+- **Given that there are exactly k errors**: `729/7140 ≤ ℙ[ E | |T| = 3 ] ≤ 873/7140` says how often three flips on the 36 qubits of a rotated toric code with d = 6 are too many. T is the set of places where the noise puts an error. The theorem is about every
+  decoder that takes a smallest set of errors, and the value is the same for every p. The numbers come from counting, in the kernel of Lean. For larger codes there is the first k that is too many: 744 of the 59640 sets of three flips for ⟦72, 12, 6⟧, and 120 for the toric code with d = 6.
+  [Given k errors](docs/claims_reference.md#given-k-errors)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
@@ -84,9 +98,14 @@
   [published results](docs/reproductions.md) and on that of each paper.
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `"matching"` and `"blossom"`, each also with `" on one basis"`, have proved error rates and can be measured, too. `error_rate` refuses a name that it does not know.
+- The circuits of arXiv:2403.18901 and arXiv:2406.18655 have one idle error for each data qubit and round, and none for the right block in the last round, as the program of the authors of the first article has it. The article itself
+  says that all idle qubits have noise. All 65 values are counted again, and they agree with the published ones as before: [the script](reproductions/s2403_18901.py) has the numbers before and after.
 
 ### Fixed
 
+- Until 1.5.0 an assertion about an error rate could have a range of p that its noise model does not allow, such as `0 ≤ p ≤ 1` with `noise Flip (p : ℝ) ⊨ p ≤ 1/2`. No theorem
+  in the repository had one. Now such an assertion does not hold in Lean, and in Python its status says why it is not proved.
+  [RangeExample.lean](verified/prob/LogicalQ/RangeExample.lean)
 - For some large circuits, `error_rate` found an upper end whose certificate Lean refused: there was too little room for the edges at the boundary.
 - For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
 - `error_rate(circuit, check=True)` could fail for a large patch, because Lean refused the certificate of the lower end: a sum could need one bit more than the certificate had room for. No bound was affected.

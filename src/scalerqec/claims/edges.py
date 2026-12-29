@@ -71,20 +71,29 @@ class Edges:
         return out
 
 
+def shares_of(circuit: NoisyCircuit) -> tuple[tuple[tuple[int, Fraction], ...], ...]:
+    """For each place of an error: what its errors flip, and their probabilities, as in `Edges.shares`.
+
+    Raises:
+        ValueError: if there is no table of its errors.
+    """
+    found = _Flips(circuit)
+    if found.why:
+        raise ValueError(found.why)
+    scope = circuit.noise.rules.scope
+    return tuple(
+        tuple((v, Fraction(exact(number(p.of, scope))) / p.parts) for v, p in row.sets)
+        for row in found.rows
+    )
+
+
 def edges_of(circuit: NoisyCircuit) -> Edges:
     """The edges of a circuit with the noise of a model, where every parameter has a value.
 
     Raises:
         ValueError: if there is no table of its errors, or if Stim cannot write one of them as edges.
     """
-    found = _Flips(circuit)
-    if found.why:
-        raise ValueError(found.why)
-    scope, size = circuit.noise.rules.scope, circuit.without.num_detectors
-    shares = tuple(
-        tuple((v, Fraction(exact(number(p.of, scope))) / p.parts) for v, p in row.sets)
-        for row in found.rows
-    )
+    shares, size = shares_of(circuit), circuit.without.num_detectors
     whole = circuit.circuit.detector_error_model(decompose_errors=True)
     parts = {part for error in _errors(whole) for part in error if part[0]}
     ends = tuple(sorted(parts))

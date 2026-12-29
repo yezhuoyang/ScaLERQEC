@@ -282,6 +282,19 @@ def test_most_turns(then):
     assert found["n"] == pytest.approx(1 + 1 / 2 + 1 / 4)
 
 
+def test_a_loop_that_goes_on():
+    """After the last turn the program has the last result, and nobody asks for it."""
+    text = "R 0\nLET a = 1\nWHILE a MAX 3 THEN GO ON {\nCOUNT n\nX_ERROR(0.5) 0\na = MR 0\n}\nIF a {\nX 0\n}\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    walk = Walk(Reading(dynamic(text)))
+    found = law(walk)
+    assert found["fail"] == found["discard"] == found["limit"] == 0
+    assert found["n"] == pytest.approx(1 + 1 / 2 + 1 / 4)
+    assert PathSum(dynamic(text)).ler == pytest.approx(1 / 8)
+    assert "WHILE a MAX 3 THEN GO ON {" in str(parse(text)) and parse(str(parse(text))) == parse(
+        text
+    )
+
+
 def test_a_decoder_in_the_loop():
     """It says what a random result would be without errors, as far as it can know then."""
     text = """

@@ -15,9 +15,20 @@ import LogicalQ.StepsExact
 import LogicalQ.StepsSum
 import LogicalQ.StepsNear
 import LogicalQ.NearLines
+import LogicalQ.StepsGroups
 import LogicalQ.StepsKept
+import LogicalQ.StepsTable
+import LogicalQ.ForColors
+import LogicalQ.StepsColors
+import LogicalQ.StepsKeptNear
 import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
+import LogicalQ.StepsStretch
+import LogicalQ.StepsSame
+import LogicalQ.StretchExample
+import LogicalQ.StepsWays
+import LogicalQ.StepsGiven
+import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
 import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
@@ -107,9 +118,15 @@ import LogicalQ.CounterText
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
 | `StepsNear`, `NearLines` | the same for every decoder whose set of edges is close to a lightest one, and its derivation line by line |
+| `StepsGroups` | the same for several observables at once, where lightest sets with one syndrome can flip different ones, as on a torus |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
+| `StepsKeptNear`, `KeptDecoded` | the same if only the first bits have to be 0 and a decoder gets all of them: again both numbers in one theorem, with the smallest example |
+| `InjectedExample` | the smallest memory with an injected state: one check is known after the preparation, two are read at the end, and Lean refuses the other one as known |
 | `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
+| `RangeExample` | an assertion for `0 ≤ p ≤ 1` with a noise model for `p ≤ 1/2`: it does not hold, and what this comparison does not see |
+| `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
+| `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
@@ -122,5 +139,18 @@ import LogicalQ.CounterText
 | `RoundNumbers`, `Polys` | both ends as polynomials, and the kernel compares them |
 | `Together` | outcomes with the same effect, such as X and Y in front of a Z check, are one error with the sum of their probabilities |
 | `StepsRounds` | the lines of a derivation with a loop of rounds |
+| `Independent`, `OwnRates` | the errors at one gate, of which at most one happens, have the same law as independent errors, if `p` is small |
+| `Every` | what is true for every table of answers can be derived for every decoder, with the rule H-groups |
+| `Overlaps`, `Near`, `Sharing` | a lower end for the probability that one of many sets of errors happens, if the sets have errors in common |
+| `Ways`, `WaysLost`, `WaysShared`, `WaysTable`, `WaysPacked` | families of sets of three errors with one syndrome, and what flips what: the checks for the kernel |
+| `WaysLower`, `WaysRule` | a lower end for every decoder from these families |
+| `StepsStretch` | the table of errors, one round after the other, for circuits with gates |
+| `StepsSame` | a quick check that a long circuit is the one of the text, if its operations are in the order of the program |
+| `StretchExample` | an example by hand: two rounds of three qubits with flipped results |
+| `StepsWays` | the lines of a derivation with noise at every operation |
+| `SyndromeCounts`, `SyndromeEnds`, `StepsShares` | both ends for a code with few checks, for every decoder that takes a smallest set: for each syndrome the kernel counts the sets of `k` errors |
+| `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
+| `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
+| `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
 | `Audit` | the axioms of the theorems |
 -/

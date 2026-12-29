@@ -43,12 +43,12 @@ theorem Counted.weaken {B : Board} (h : Counted B sure n P p Q) (before : ∀ σ
 
 variable {k K : Nat}
 
-omit [Limits] good in
+omit good in
 theorem counted_1 (suits : Suits B) : Counted B sure (B.graph.length * 3) (Given s) part_1 (Given s & Ends B) := by
   intro σ ⟨b, empty⟩ enough
   refine step_seqs.2 (step_set.2 (step_one.2 (part (need := B.graph.length * 3) (Ends B) (fun _ _ h => h)
-    (fun n hn => ends_right suits rfl hn fun τ _ w l => ⟨w, l⟩) enough fun τ same w l => ⟨⟨⟨(same.bit 0 (by free)).trans b, fun i => ?_⟩, w⟩, l⟩)))
-  rw [same.word 8 (by free), same.word 9 (by free), same.word 10 (by free)]; exact empty i
+    (fun n hn => ends_right suits rfl hn fun τ _ w l => ⟨w, l⟩) enough fun τ same w l => ⟨⟨⟨(same.bit 0 (by free)).trans b, fun i hi => ?_⟩, w⟩, l⟩)))
+  rw [same.word 8 (by free), same.word 9 (by free), same.word 10 (by free)]; exact empty i hi
 
 omit good in
 theorem counted_2 (suits : Suits B) (even : K % 2 = 0) (most : K ≤ cap) (few : sure = true → ones B s ≤ K) :
@@ -59,8 +59,8 @@ theorem counted_2 (suits : Suits B) (even : K % 2 = 0) (most : K ≤ cap) (few :
     rw [b]; exact Nat.le_trans (few h) most
   have L : Listed s.testBit B.detectors (τ.var 5) (τ.word 3) := by rw [← b]; exact L
   have l : sure = true → σ.turns ≤ τ.turns + B.detectors := l
-  have given : Given s τ := ⟨(same.bit 0 (by free)).trans b, fun i => by
-    rw [same.word 8 (by free), same.word 9 (by free), same.word 10 (by free)]; exact empty i⟩
+  have given : Given s τ := ⟨(same.bit 0 (by free)).trans b, fun i hi => by
+    rw [same.word 8 (by free), same.word 9 (by free), same.word 10 (by free)]; exact empty i hi⟩
   have ends : Ends B τ := by unfold Ends; rw [same.word 1 (by free), same.word 2 (by free)]; exact ends
   have fired : sure = true → τ.var 5 ≤ K := fun h => by rw [L.count]; exact few h
   have val : (Val.op .and (.var 5) (.num 1)).val B τ = τ.var 5 % 2 := by

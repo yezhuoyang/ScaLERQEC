@@ -240,6 +240,9 @@ class Derivation:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
+        for end in (Fraction(0), found):
+            if outside := e.noise(**{e.parameter: end}).outside:
+                raise NoRule(f"{e.noise.name} does not allow this range: {outside}")
         return found
 
     def poly(self, of: Expression) -> Polynomial:
@@ -311,6 +314,11 @@ class Derivation:
     @property
     def before(self) -> list[str]:
         """What stands before the lines in the text for Lean."""
+        return []
+
+    @property
+    def after(self) -> list[str]:
+        """What stands after the theorem, such as others from the same lines."""
         return []
 
     @property
@@ -855,6 +863,11 @@ _RULES = {
     "groups_few": "groups",
     "groups_most": "groups",
     "sum_many": "sum",
+    "conseq_shares": "weaken",
+    "shares_least": "groups",
+    "shares_few": "groups",
+    "shares_many": "sum",
+    "shares_union": "union",
     "union_many": "union",
     "weaken_odd": "weaken",
     "sum_odd": "sum",
@@ -874,7 +887,12 @@ _RULES = {
     "flow_known": "flow",
     **dict.fromkeys(("decoder_near", "class"), "decoder"),
     **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
+    "kept_class": "decoder",
+    **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
+    **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
+    **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -890,6 +908,7 @@ _FACTS = (
         "reaches",
         "unique",
         "flipped",
+        "counted",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
@@ -918,9 +937,13 @@ _WHY = {
     "table": "the sets stand in the text in rows, one for each ∂T",
     "conseq_smallest": "a smallest C has few enough errors for an answer",
     **dict.fromkeys(
-        ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
+        ("groups_least", "groups_few", "groups_most", "shares_least", "shares_few"),
+        "one answer for all T with the same ∂T",
     ),
     "union_many": "few errors, or more",
+    "conseq_shares": "a smallest C has few enough errors for an answer",
+    "counted": "for each ∂T, the largest and the smallest class of T with the same L(T)",
+    "shares_union": "few errors, or more",
     "weaken_odd": "the kernel compares each T with the first smallest set for ∂T",
     "sum_odd": "each qubit has the same number of places",
     "promise_odd": "with the answer of the decoder, E is this statement about T",
@@ -939,36 +962,69 @@ _WHY = {
     "sum_any": "the kernel adds up a lower end for each value of ∂T",
     "sum_often": "the kernel adds up the errors with ∂T = 0",
     "sum_given": "the kernel adds up the errors with ∂T = 0",
+    "sum_least": "the kernel adds up all values of ∂T",
+    "sum_most": "the kernel adds up all values of ∂T",
     "weaken_every": "c = L(C) for one such C",
     "weaken_some": "c = L(C) for one such C",
+    "kept_class": "the theorem asks this of D",
+    "kept_often": "the kernel adds up the errors that flip none of these bits",
+    "kept_every": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_some": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_weaken_every": "c = L(C) for one such C",
+    "kept_weaken_some": "c = L(C) for one such C",
+    "weaken_least": "for each s, c = L(C) for one such C",
+    "weaken_most": "for each s, c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",
 }
 
 
+def _printed_by_lean(text: str, given: bool = False) -> list[list[str]]:
+    """The strings that Lean compares with what it prints. `given`: those of the theorems about exactly so many errors."""
+    guards = re.findall(r"^#guard ([^\n]*) = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
+    return [
+        [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
+        for what, body in guards
+        if ("textGiven" in what) == given
+    ]
+
+
+def exactly_so_many(text: str) -> list[str]:
+    """The theorems about exactly so many errors in the text for Lean, each with the lines that it uses."""
+    uses = re.findall(
+        r"^/-- \*\*(H-share)\*\*, .* from the lines ([\d, ]+ and \d+) -/$", text, re.MULTILINE
+    )
+    able = re.search(r'^#guard assertion\.placesGiven .* = "(.*)"$', text, re.MULTILINE)
+    return [
+        "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {used}"])
+        for says, (rule, used) in zip(_printed_by_lean(text, given=True), uses, strict=True)
+    ]
+
+
+def rule_of(theorem: str) -> str:
+    """The rule that people read for the theorem ``H_…`` of a line, or "" for a fact that the kernel computes."""
+    name = theorem.removeprefix("H_")
+    return "" if name in _FACTS else f"H-{_RULES.get(name, name)}"
+
+
 def read_back(text: str) -> Read:
     """The derivation from the text for Lean. The strings are those that Lean compares with what it prints, and each rule is the theorem
     that stands in the proof of its line.
     """
-    prints = [
-        [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
-        for body in re.findall(r"^#guard [^\n]* = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
-    ]
-    assertion, *about, says = prints[-3:]  # a mean has no E and no T
+    assertion, *about, says = _printed_by_lean(text)[-3:]  # a mean has no E and no T
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
         rule = re.match(r"\s*H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
-        name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
+        why = _WHY.get(rule[1], "")
         if rule[1] == "weaken_opposite":  # the promise is the second line that it uses
             few, many = (re.search(r"\|T\| [≤>] (\d+)", y) for y in (says[uses[1] - 1], x))
             assert few and many
             why = why.format(few=few[1], many=many[1])
-        name = "" if rule[1] in _FACTS else f"H-{name}"
-        lines.append(Step(x, name, uses, rule[1] in _COMPUTED, why))
+        lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
     last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) V b|⟨line(\d+) V", last))
     return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
@@ -1453,6 +1509,7 @@ def lean(d: Derivation) -> str:
         f"    fun V h => let b := range V h; {members}",
         "",
         f"#print axioms {tree.name}",
+        *d.after,
         f"end {space}",
         "",
     ]

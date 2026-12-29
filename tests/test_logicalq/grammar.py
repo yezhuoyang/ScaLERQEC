@@ -27,13 +27,16 @@ def parser(**options):
 
 
 class Words:
-    """In a noise model, and only there, some words are no names."""
+    """In a noise model, and only there, some words are no names. The same is true for others in the head of a while."""
 
     always_accept = ()
 
     def process(self, tokens):
-        inside = False
+        inside = head = False
         for token in tokens:
+            head = token.type == "WHILE" or head and token != "{"
+            if head and token in ("max", "then", "go", "on", "discard"):
+                token = lark.Token.new_borrow_pos(token.upper(), token, token)
             inside = token.type == "NOISE" or inside and token.type not in ("DEF", "CODE")
             if inside and token.type == "NAME" and token in n.SIGNS:
                 token = lark.Token.new_borrow_pos(token.upper(), token, token)
@@ -157,6 +160,16 @@ class Build(lark.Transformer):
     def for_(self, parts):
         return s.For(parts[0], parts[1][0])
 
+    def while_(self, parts):
+        condition, _, most, *then, (body,) = parts
+        return s.While(condition, most, body, " ".join(map(str, then[1:])) or "go on")
+
+    def counted(self, parts):
+        (of,) = parts
+        if not (isinstance(of, s.Binary) and of.sign in "≤="):
+            raise ValueError(of)
+        return of
+
     def match(self, parts):
         name, _, zero, again, _, _, more = parts
         assert name == again
@@ -205,9 +218,10 @@ class Build(lark.Transformer):
     def program(self, parts):
         name, *more, steps = parts
         flows = [p for p in more if isinstance(p, s.Flow)]
-        *given, results = more[: len(more) - len(flows)]
+        bounds = [p for p in more if isinstance(p, s.Binary)]
+        *given, results = more[: len(more) - len(flows) - len(bounds)]
         given = tuple(t for row in given for t in row)
-        return s.Def(str(name), given, results, tuple(flows), steps)
+        return s.Def(str(name), given, results, tuple(flows), steps, tuple(bounds))
 
     def each(self, parts):
         of, *over = parts

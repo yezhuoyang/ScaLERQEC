@@ -169,7 +169,7 @@ theorem Experiment.holds_lines (e : Experiment n) (f : Found) (S : Priced) {t : 
     (own : ∀ V, e.InRange V → NearFact.own.Holds e f S V) (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, (NearFact.bound b.1 b.2).Holds e f S V)
     (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T is decoder about b hb => ends V inside b hb T is decoder about)
-    (weighs := fun w hw V inside T is => ?_) (lower := fun h => by rw [weighs] at h; cases h) (some := fun l h => by rw [weighs] at h; cases h)
+    (weighs := fun w hw V inside T is => ?_) (lower := fun h => by rw [weighs] at h; cases h) (some := fun l h => by rw [weighs] at h; cases h) (all := fun w k l h => by rw [weighs] at h; cases h)
   obtain rfl : S.weighs = w := Whose.sets.inj (weighs.symm.trans hw)
   rw [Weighs.Right, near]
   refine ⟨(Weighs.fitted fitted is (value V inside) h0 h1 unit).1, fun s hs => ?_⟩

@@ -167,6 +167,8 @@ def programs():
         "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
         "def A : () |= X(a[i, j]) |-> 1 | i in {0..1}, j in {0..i} with i = j, Z(a) |-> 1 := tick",
         "def A : () ≔ for r ∈ {0..2} with r ≠ 1, c ∈ {0..r} { q[r, 2c] <- |0> ; tick } ; s ← ⟨⟩",
+        "def A : ℕ ⊨ X(a) ↦ 1, 1 ≤ rounds ≤ 2n, k = 3 ≔ rounds <- 0 ; while u ≠ v max 2n then discard { rounds <- rounds + 1 } ; "
+        "while a = 1 max 3 { while b max 2 then go on { b <- M(Z(q)) } } ; return rounds",
         "def A : 𝔹^4 ≔ s ← ⟨M(X(q[i, 0])) | i ∈ {0..1}, M(Y(q)), M(Z(q₀)) | i ∈ {0..2} with i % 2 = 0⟩",
         "def A (n : ℕ) (s : 𝔹^(n × 2n + 1)) : 𝔹^(n − 1) ≔ q <- B ; s₀, L ← C(q) ; m ← B.X̄[1](s₀) xor A(n, 2).S₂(L)",
     ]

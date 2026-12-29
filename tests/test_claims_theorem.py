@@ -10,6 +10,7 @@ import pytest
 
 from scalerqec import theorem
 from scalerqec.certify._rates import PREMISES, SAME
+from scalerqec.claims import derived
 from scalerqec.claims.assertion import LATER, finished, read
 from scalerqec.claims.derived import Derivation, NoRule, about, read_back, says
 from scalerqec.claims.ends import at
@@ -377,7 +378,7 @@ def test_another_decoder_with_the_same_promise():
 
 def test_the_promise_says_for_all_errors_whether_the_event_happens():
     """It holds for every p. For every decoder there is only a lower end, up to p = 1/2: above it, T·A with more errors is more likely."""
-    always = theorem(THREE.replace("p ≤ 1/2, { q", "p ≤ 1, { q"))
+    always = theorem(changed(THREE, ("p ≤ 1/2, { q", "p ≤ 1, { q"), ("⊨ p ≤ 1/2,", "⊨ p ≤ 1,")))
     assert [*map(str.strip, always.proof.derived.split("\n"))][-4:] == [
         "4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                   by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1",
         "5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                           by H-sum",
@@ -385,6 +386,24 @@ def test_the_promise_says_for_all_errors_whether_the_event_happens():
         "∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                 by Born's rule, line 6",
     ]
     assert "H-twins found no lower end for p ≤ 1:" in always.proof.every_decoder.gap
+
+
+@pytest.mark.parametrize(
+    ("allows", "most", "says"),
+    [
+        ("p ≤ 1/2, ", "1", "Flip does not allow this range: p = 1 is not in the range p ≤ 1/2"),
+        ("1/10 ≤ p, ", "1/2", "Flip does not allow this range: p = 0 is not in the range 1/10 ≤ p"),
+        ("p ≤ 3, ", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+        ("", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+    ],
+)
+def test_a_range_that_the_noise_does_not_allow(allows, most, says):
+    """The rate is about the noise as its text says it, so for each p of the theorem there has to be such noise."""
+    found = theorem(
+        changed(THREE, ("p ≤ 1/2, { q", f"p ≤ {most}, {{ q"), ("⊨ p ≤ 1/2, ind", f"⊨ {allows}ind"))
+    )
+    assert says in found.proof.gap
+    assert str(found.proof.status).startswith(f"✗ NOT PROVED: {says}")
 
 
 def test_the_lines_do_not_give_another_number():
@@ -594,6 +613,21 @@ def test_the_page_of_the_rules_has_every_name():
     for proof in (*proofs, *(x.read_text(encoding="utf-8") for x in large)):
         assert {x.rule for x in read_back(proof).lines} - {""} <= likely
     assert {SAME.get(n, n) for n in PREMISES} <= likely | {"Born's rule"} <= {*says}
+    assert every_name() <= likely
+
+
+def every_name():
+    """All names of rules that a derivation can print: those of the theorems ``H_…`` in the texts for Lean, and those that stand in the program itself."""
+    texts = [x.read_text(encoding="utf-8") for x in Path(derived.__file__).parent.glob("*.py")]
+    theorems = {x for text in texts for x in re.findall(r"\bH_[a-z_]*[a-z]\b", text)}
+    theorems -= {"H_every"}  # the step from every decoder to this one has no line
+    written = {x for text in texts for x in re.findall(r"\bH-[a-z]+\b", text)}
+    return {derived.rule_of(x) for x in theorems | {*derived._RULES}} - {""} | written
+
+
+def test_the_names_that_are_looked_for():
+    """Also the name of a rule that stands below the derivation, for exactly k errors."""
+    assert {"H-share", "H-flow", "H-twins", "H-turns"} <= every_name()
 
 
 def test_a_fact_about_the_errors_has_no_rule():

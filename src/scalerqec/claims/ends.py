@@ -214,9 +214,15 @@ def merged(
     name: str,
     detectors: int,
     observables: int,
+    several: bool = False,
 ) -> Places | str:
     """The same, if each place has a probability of its own: outcomes with the same effect are one error, with the sum of their
     probabilities. A place whose outcomes flip nothing is left out.
+
+    Args:
+        rows, name, detectors, observables: As for `places`.
+        several: A place can have several errors, if they have the same probability, as after a gate on two qubits. They
+            are in the order in which Lean finds them: from the last outcome to the first.
     """
     table: list[list[tuple[int, Fraction]]] = []
     for row in rows:
@@ -229,14 +235,16 @@ def merged(
     parts, flips, shares = lcm(*(x.denominator for row in table for _, x in row)), [], []
     for every in table:
         found: dict[int, Fraction] = {}
-        for v, x in every:
+        for v, x in reversed(every):
             if v:
                 found[v] = found.get(v, Fraction(0)) + x
-        if len(found) > 1:
+        if len(found) > 1 and not several:
             return "the noise is not the same at every place"
-        for v, x in found.items():
-            flips.append((v,))
-            shares.append(int(x * parts))
+        if len({*found.values()}) > 1:
+            return "the errors at one place do not have the same probability"
+        if found:
+            flips.append((*found,))
+            shares.append(int(next(iter(found.values())) * parts))
     if not flips:
         return "the noise does nothing"
     return Places(tuple(flips), parts, detectors, observables, tuple(shares))

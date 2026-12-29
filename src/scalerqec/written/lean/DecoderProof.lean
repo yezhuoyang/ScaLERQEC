@@ -36,6 +36,7 @@ import DecoderProof.Formula
 import DecoderProof.GraphSums
 import DecoderProof.Derived
 import DecoderProof.Placed
+import DecoderProof.PlacedExample
 import DecoderProof.Simulated
 import DecoderProof.Laid
 import DecoderProof.Promised
@@ -103,6 +104,23 @@ import DecoderProof.BlossomTurns
 import DecoderProof.BlossomDerived
 import DecoderProof.Blossom
 import DecoderProof.Uniform
+-- the decoder for color codes: six matchings, each with the text and the proof of the one above under other names; its derivation, and all answers for a syndrome
+import DecoderProof.Renamed
+import DecoderProof.ColorText
+import DecoderProof.ColorPaths
+import DecoderProof.ColorLoops
+import DecoderProof.ColorWalks
+import DecoderProof.ColorSums
+import DecoderProof.ColorRight
+import DecoderProof.Color
+import DecoderProof.ColorSays
+import DecoderProof.ColorDerived
+import DecoderProof.Cover
+import DecoderProof.ColorAnswers
+import DecoderProof.ColorLayers
+-- the same promise, said with the errors in the place of the nodes
+import DecoderProof.ByColor
+import DecoderProof.ColorSteps
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

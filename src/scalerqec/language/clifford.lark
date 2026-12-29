@@ -12,7 +12,7 @@ names     : TO ("," TO)*
 for_      : _FOR PLAIN _IN SPAN _block                              // unrolled before anything runs
 if_       : _IF condition block (_ELIF condition block)* (_ELSE block)?
 block     : _block
-while_    : _WHILE condition _MAX number (_THEN END)? _block       // after MAX turns the shot fails (FAIL, if nothing is said) or is discarded
+while_    : _WHILE condition _MAX number (_THEN (END | GO_ON))? _block  // after MAX turns the shot fails (FAIL, if nothing is said), is discarded, or goes on
 stop      : END _IF condition _NL
 let       : _LET TO "=" condition _NL                              // a classical bit
 decode    : names "=" _DECODE DECODER? RESULT+ _NL                 // the value that the sum of these results would have without faults
@@ -36,6 +36,7 @@ _WHILE.5  : /WHILE(?!\w)/
 _MAX.5    : /MAX(?!\w)/
 _THEN.5   : /THEN(?!\w)/
 END.5     : /(FAIL|DISCARD)(?!\w)/
+GO_ON.5   : /GO[ \t]+ON(?!\w)/
 _FOR.5    : /FOR(?!\w)/
 _IN.5     : /in(?!\w)/
 _LET.5    : /LET(?!\w)/
@@ -65,6 +66,6 @@ _NL       : /[ \t]*(#[^\n]*)?(\r?\n[ \t]*(#[^\n]*)?)+/
 %ignore /[ \t]+/
 // The four abbreviations above; whoever loads this file puts them in:
 //   _ARG_    = [ \t]*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|_SPLICE_)?[ \t]*        (nothing means 0, as in Stim)
-//   _SPLICE_ = \$(\w+|\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))
+//   _SPLICE_ = \$(\w+|\((?![ \t]*\))(?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))
 //   _NAME_   = (?!(?:[xyz]\d+|rec|sweep)(?!\w))[a-z_][A-Za-z0-9_]*                  (x1 is a Pauli in Stim, so it is no name)
 //   _INDEX_  = \[(?:\d+|_SPLICE_)\]                                (s[0] and s[$i]: names with an index)

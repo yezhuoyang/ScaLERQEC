@@ -23,14 +23,16 @@ The letters (written by ScaLERQEC, and not part of what Lean has checked):
   Z̄(q)     the sum m[0] ⊕ m[3] ⊕ m[6]. m[i] is the last result of qubit i, measured in Z
   s         what the decoder gets of ∂T. On one basis it gets 16 of the 24 detectors, the detectors of the Z
             checks: 0-3, 8-11, 16-23 (the mask 16715535)
+  o         a value of L(T)
   e         an edge of the matching graph for SD6(1/1000): one or two detectors that some faults flip, and
             whether these faults flip the logical value
   C, E, E'  sets of edges, and so is F. ∂C are the detectors that C flips, and L(C) is 1 if C flips the
             logical value
   share     share(E, E') is what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table. No E
             gives more than ℙ[E]
-  lightest  no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units,
-            where p is the probability for SD6(1/1000) that its faults flip it
+  lightest  no set of edges with the same ∂C weighs less than C. An edge weighs round(k·ln((1 − p)/p)), with k
+            = 64 for `blossom` or the scale in its name, where p is the probability for SD6(1/1000) that its
+            faults flip it
 
 The lower end, as Lean has checked it:
      program   T ← noise ; s := ∂T &&& 16715535 ; c ← D(s)   for every function D : s ↦ c, so for every program

@@ -192,7 +192,7 @@ def test_parts_of_a_function():
 def test_statements_that_are_refused():
     def f(a):
         a = b = 1
-        a, b = 1, 2
+        a, b = b, a
         a, b = f(a)
         a: int
         return a, b

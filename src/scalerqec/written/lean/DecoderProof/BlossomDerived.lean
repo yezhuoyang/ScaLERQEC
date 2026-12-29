@@ -83,7 +83,7 @@ end
 
 variable {B : Board} [good : B.Good] (s : Nat) {k i r : Nat}
 
-omit good [Limits] in
+omit good in
 theorem line_1 (suits : Suits B) : Holds B (Given s) part_1 (Given s & Ends B) := leaf (counted_1 s suits) (by kept) (by kept)
 
 omit good in
@@ -134,9 +134,9 @@ theorem line_3 (suits : Suits B) : Holds B (Given s & Ends B & Listing B s k) pa
   refine H_weaken (H_for (I := fun i => Ends B & Listing B s k & Costs B k i & Alone k i) turn (fun σ ⟨_, l, _⟩ => ⟨l.1, l.2.few⟩) fun _ => by kept)
     (fun σ ⟨⟨_, z⟩, e, l⟩ => ⟨e, l, ?_, ?_, ?_, ?_, ?_⟩) fun σ ⟨_, l, c, a⟩ => ⟨l, c, a.matched c⟩
   · exact fun _ _ h => absurd h (Nat.not_lt_zero _)
-  · exact fun u v _ _ => by simp [z]
-  · exact fun u v _ _ => by simp [z]
-  · exact fun u v _ _ => by simp [z]
+  · exact fun u v hu hv => by simp [(z _ (cell_lt (Nat.lt_of_lt_of_le hu l.2.few) (Nat.lt_of_lt_of_le hv l.2.few))).1]
+  · exact fun u v hu hv => by simp [(z _ (cell_lt (Nat.lt_of_lt_of_le hu l.2.few) (Nat.lt_of_lt_of_le hv l.2.few))).2.1]
+  · exact fun u v hu hv => by simp [(z _ (cell_lt (Nat.lt_of_lt_of_le hu l.2.few) (Nat.lt_of_lt_of_le hv l.2.few))).2.2]
   · exact fun _ h => absurd h (Nat.not_lt_zero _)
 
 omit good in

@@ -125,7 +125,7 @@ def test_sets_that_no_decoder_corrects(paper, d):
     )
     sets = next(x for x in published["items"] if x["name"].startswith("Sets of d/2 faults"))
     (many,) = (x["value"] for x in sets["points"] if (x["code"], x["d"]) == ("UT", d))
-    proof = rare.THEOREMS[d].proof
+    proof = rare.THEOREMS["UT", d, 0].proof
     assert not proof.gap
     text = proof.view().all.text
     h, n = d // 2, 2 * d * d

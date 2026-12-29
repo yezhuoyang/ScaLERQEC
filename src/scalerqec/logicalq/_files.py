@@ -14,6 +14,7 @@ FILES = (
     *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
     *("Hoare", "Repeat", "Rounds", "Memory"),
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
+    *("Counter", "CounterText"),
     "Complete",  # for a proof about a code that somebody else writes
     *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
@@ -32,10 +33,18 @@ FILES = (
         "LongSum",
         "Losing",
         "StepsExact",
+        "StepsStretch",
+        "StepsSame",
+        "StepsWays",
         "StepsSum",
         "StepsNear",
+        "StepsGiven",
+        "StepsHalves",
         "NearLines",
+        "StepsGroups",
         "StepsKept",
+        *("StepsTable", "ForColors", "StepsColors"),
+        "StepsKeptNear",
         "WeighsFast",
     ),
 )
@@ -44,7 +53,7 @@ DECODERS = tuple(
     f"DecoderProof/{f}"
     for f in (
         *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
-        *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform"),
+        *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform", "ColorDerived"),
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""

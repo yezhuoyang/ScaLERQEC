@@ -82,8 +82,17 @@ number 0 are not the same: if one branch measures something and the other does n
 is always 0. Paths only join inside of functions with `@dynamic`, so give it to your helper functions that decide, too.
 
 **Loops end.** `most` in `@dynamic(most=20)` is how often a `while` may run its body, counted anew each time that the program comes to
-it. The default is 100. A shot that needs more is a failure, or is discarded with `then="discard"`. `answer.details["program"]["ends"]`
-says how often this happened, and the answer has a warning if it is more than a tenth of the logical error rate.
+it. The default is 100. `then` says what happens to a shot that needs more, and the text form says the same:
+
+| `@dynamic(most=20, …)` | in a text | a shot that needs more |
+|---|---|---|
+| `then="fail"`, the default | `WHILE bad MAX 20 THEN FAIL {` | is a failure |
+| `then="discard"` | `WHILE bad MAX 20 THEN DISCARD {` | does not count |
+| `then="go on"` | `WHILE bad MAX 20 THEN GO ON {` | leaves the loop, and goes on with what it has |
+
+`answer.details["program"]["ends"]` says how often a shot has failed or was discarded for this reason, and the answer has a warning if it
+is more than a tenth of the logical error rate. With `then="go on"`, nobody asks for the condition after the last turn. This is the
+default of `@program(most=3)` in [LogicalQ](language.md), where the promise has to hold for these shots, too.
 
 **Decisions take no time**, unless you write `@dynamic(wait=2)`: then all qubits wait for two time steps at every decision, with the idle
 noise of the noise model. With a noise model every `c(...)` ends a time step, as if a `TICK` stood behind it.

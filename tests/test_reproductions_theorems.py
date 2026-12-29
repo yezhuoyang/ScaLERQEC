@@ -1,0 +1,387 @@
+"""The theorems with all layers are about the published numbers, and their records are for the files of today."""
+
+import json
+import re
+import sys
+from dataclasses import replace
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import pymatching
+import pytest
+
+FOLDER = Path(__file__).parents[1] / "reproductions"
+if not FOLDER.exists():
+    pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
+sys.path.insert(0, str(FOLDER))
+
+import bounds  # noqa: E402
+import near  # noqa: E402
+import p2502_07150 as nine  # noqa: E402
+import s2409_17595 as study  # noqa: E402
+import theorems  # noqa: E402
+import whole  # noqa: E402
+from ties import Ties  # noqa: E402
+
+from scalerqec import logical_error_rate  # noqa: E402
+from scalerqec.certify import _decoders  # noqa: E402
+from scalerqec.claims.derived import read_back  # noqa: E402
+from scalerqec.language.lean import fingerprint  # noqa: E402
+
+ABOUT = {"1108.5738": 24, "2511.15177": 2}
+"""So many published numbers are the exact values in the theorems."""
+
+
+@pytest.fixture
+def recorded(monkeypatch):
+    """As if Lean had accepted all of them with the rules of today."""
+    some = {"says": "a theorem", "lean": "v0", "seconds": 1}
+    monkeypatch.setattr(theorems, "record", lambda of: some)
+
+
+@pytest.mark.parametrize("paper", ABOUT)
+def test_what_a_theorem_says_is_the_published_number(paper):
+    found = 0
+    for number in bounds.numbers(paper):
+        said = theorems.said(paper, number.item.name, number.known)
+        if said and not isinstance(said.by.of, Ties):
+            found += 1
+            value = number.point["value"]
+            assert said.low == said.high
+            assert float(said.low) == pytest.approx(value, rel=1.01 * number.point["reading"])
+    assert found == ABOUT[paper]
+
+
+@pytest.mark.parametrize("paper", ABOUT)
+def test_a_number_with_all_layers_is_reproduced(paper, recorded):
+    some = [(x, theorems.said(paper, x.item.name, x.known)) for x in bounds.numbers(paper)]
+    done = [bounds.line(x, {}) for x, s in some if s and not isinstance(s.by.of, Ties)]
+    assert len(done) == ABOUT[paper]
+    for line in done:
+        assert line["kind"] == "exact" and line["lower"]["shot"] == line["upper"]["shot"]
+        assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
+
+
+def test_the_rates_of_a_torus(recorded):
+    """Several sets of the fewest flips can flip different logical operators, so the ends are not the same."""
+    some = list(bounds.numbers("2511.15177", ["code = RT, d = 6, p"]))
+    assert [x.known["p"] for x in some] == [0.002, 0.004, 0.01, 0.03, 0.08]
+    for number in some:
+        line, value = bounds.line(number, {}), number.point["value"]
+        low, high = bounds.shots(line).values()
+        assert line["kind"] == "both ends" and 1.2 < high / low < 1.31
+        assert low < value < high or bounds.beyond(number, bounds.shots(line)) < 1
+        assert f"The upper end is {float(high / low):.3g} times the lower one" in bounds.shown(
+            number, line
+        )
+        assert (
+            "every decoder that answers with a set of the fewest errors"
+            in line["lower"]["decoders"]
+        )
+    ends = [[*map(float, bounds.shots(bounds.line(x, {})).values())] for x in some]
+    apart = [high / low - 1 for low, high in ends]
+    assert (round(min(apart), 2), round(max(apart), 2)) == (0.21, 0.31)
+    point = some[0].point
+    assert point["value"] / ends[0][1] - 1 == pytest.approx(0.03, abs=0.005)
+    assert np.log(point["high"] / point["low"]) / 3.92 == pytest.approx(0.13, abs=0.005)
+    says = theorems.SAYS["2511.15177"]
+    assert all(
+        x in says for x in ("21 to 31 % apart", "3 % above the upper end", "own error is 13 %")
+    )
+
+
+def test_the_torus_of_the_theorem_is_the_torus_of_the_study():
+    """The theorem has X errors and Z checks, the study has Z errors and X checks. Both ends are the same for the circuit of the study."""
+    import s2511_15177 as rare
+
+    from scalerqec.certify import _groups
+    from scalerqec.certify._model import read_circuit
+
+    of = theorems.theorems("2511.15177")["RT", 6, 0.01].of
+    trial = rare.bit_flips("RT", 6)
+    circuit = trial.circuit(noise=rare.flips(0.01))
+    model = circuit.detector_error_model()
+    graph = [e._replace(weight=of.fine[0]) for e in _decoders.blossom_graph(model)]
+    found = _groups.search(graph, read_circuit(circuit), 100, near=of.tolerance[0])
+    assert (found.lower, found.upper) == (of.low, of.high)
+
+
+SAMPLES = {"X": ("Memory33Z", 53, 152_134, 0.0035), "Z": ("Memory33X", 52, 144_292, 0.0043)}
+"""The numbers of 2307.10147 with a theorem, by the basis of the paper: its name, the failures and the shots, and how far the published value is below."""
+
+
+@pytest.mark.parametrize("basis", SAMPLES)
+def test_a_sample_a_little_outside_of_narrow_ends(basis, recorded):
+    """It is reproduced, and the scoreboard says where the sample is and how large its own error is."""
+    name, failures, shots, below = SAMPLES[basis]
+    (number,) = bounds.numbers("2307.10147", [f"basis = {basis}, h = 3, w = 3, p = 0.001"])
+    said = theorems.said("2307.10147", number.item.name, number.known)
+    assert said.by.of.name == name and said.low < said.high < said.low * 1.0001
+    assert 1 - number.point["value"] / float(said.low) == pytest.approx(below, abs=1e-4)
+    assert (number.point["failures"], number.point["shots"]) == (failures, shots)
+    line = bounds.line(number, {})
+    assert line["kind"] == "both ends"
+    assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
+    shot = bounds.shots(line)
+    assert (
+        bounds.where(number, shot) == "a sample of the proved rate, within one standard deviation"
+    )
+    text = bounds.facts(number, shot)
+    assert f"{failures} failures of {shots:,}, a number of shots that we assume" in text
+    assert 0.4 < float(text.rpartition(" ")[2]) < 0.6  # the probability of so few failures
+    assert failures**-0.5 == pytest.approx(0.14, abs=0.003)
+    assert "0.3 and 0.4 % below the lower end" in theorems.SAYS["2307.10147"]
+
+
+def test_other_numbers_of_2307_10147_have_no_theorem_yet():
+    some = [
+        x for x in bounds.numbers("2307.10147") if theorems.said("2307.10147", x.item.name, x.known)
+    ]
+    assert {x.known["basis"] for x in some} == {"X", "Z"} and len(some) == 2
+
+
+@pytest.mark.parametrize(
+    "paper, number",
+    [*(("2307.10147", (b, 3, 3)) for b in "XZ"), *(("2502.07150", p) for p in nine.VALUES)],
+)
+def test_pymatching_is_close_to_a_lightest_set(paper, number):
+    """For each pattern of the detectors that count for L, and each one of the others: the edges of PyMatching weigh at most `delta` more than the
+    lightest ones with the exact weights, and its answer is what they flip. The papers decode with PyMatching."""
+    of = theorems.theorems(paper)[number].of
+    weights = [x / near.SCALE for x in of.fine]
+    number_of = {tuple(sorted(at)): i for i, (at, _, _) in enumerate(of.edges)}
+    assert len(number_of) == len(of.edges)
+    matching = pymatching.Matching(
+        of.trial.circuit(noise=of.noise).detector_error_model(decompose_errors=True)
+    )
+    heavier, parts = 0.0, [part for part, _ in of.halves]
+    assert sorted(d for part in parts for d in part) == [*range(of.graph.detectors)]
+    for part in parts:
+        bit = {d: 1 << i for i, d in enumerate(part)}
+        count = 1 << len(part)
+        lightest = np.full(count, np.inf)
+        lightest[0] = 0
+        for (at, _, _), weight in zip(of.edges, weights):
+            assert {*at} <= bit.keys() or not {*at} & bit.keys()
+            if {*at} <= bit.keys():
+                other = np.arange(count) ^ sum(bit[d] for d in at)
+                lightest = np.minimum(lightest, lightest[other] + weight)
+        patterns = np.zeros((count, of.graph.detectors), np.uint8)
+        patterns[:, part] = np.arange(count)[:, None] >> np.arange(len(part)) & 1
+        answers, most = matching.decode_batch(patterns)[:, 0], 0.0
+        for s, pattern in enumerate(patterns):
+            pairs = matching.decode_to_edges_array(pattern)
+            chosen = [number_of[tuple(sorted(int(d) for d in pair if d >= 0))] for pair in pairs]
+            assert sum(of.edges[i][1] for i in chosen) % 2 == answers[s]
+            most = max(most, sum(weights[i] for i in chosen) - lightest[s])
+        heavier += most
+    assert heavier <= of.delta
+
+
+def test_blossom_has_to_be_close_enough():
+    """The weights of `Blossom` are whole numbers, 100·ln((1 − P)/P) rounded. For p = 0.005 this is not within 1/100."""
+    of = nine.THEOREMS[0.005]
+    assert [len(part) for part, _ in of.halves] == [16, 8] and of.delta == Fraction(1, 20)
+    assert "LerProof.Syndromes.near_halves" in of._close
+    with pytest.raises(ValueError, match="Blossom is only within 0.041"):
+        _ = replace(of, delta=Fraction(1, 100)).halves
+
+
+def _cultivated():
+    """The published numbers of 2409.17595 with a theorem, and what it says."""
+    for number in bounds.numbers("2409.17595"):
+        if said := theorems.said("2409.17595", number.item.name, number.known):
+            yield number, said
+
+
+def test_the_rates_of_the_shots_that_are_kept(recorded):
+    """Each theorem has both numbers, and the counts of the paper are close to them."""
+    some = [*_cultivated()]
+    assert len(some) == 17
+    assert {x.known.get("state") for x, _ in some} == {"S", "Z", None}
+    for number, said in some:
+        assert said.by.of.p == Fraction(str(number.known["p"]))
+        line = bounds.line(number, {})
+        assert line["kind"] == "both ends"
+        words = {layer: word for layer, (word, _) in line["layers"].items()}
+        assert words.pop("decoder") == bounds.NEEDLESS and {*words.values()} == {bounds.PROVED}
+        for low, high in (map(Fraction, line["kept"]), bounds.shots(line).values()):
+            assert low < high < low * (1 + Fraction(1, 10**8))
+        p, count, taken = float(said.often[0]), number.point["shots"], number.point["taken"]
+        assert abs(count - p * taken) < 3 * (p * (1 - p) * taken) ** 0.5
+        assert (
+            abs(number.point["failures"] - float(said.low) * count)
+            < 3 * number.point["failures"] ** 0.5
+        )
+        text = bounds.keeps(number, line)
+        assert text.startswith(
+            f"A shot is kept with the probability {p:.6g}; the paper kept {count:,}"
+        )
+        assert text in bounds.shown(number, line)
+
+
+@pytest.mark.parametrize(
+    "which",
+    [("S", 0, 0, 0.001), ("Z", 0, 0, 0.001), (0, "bell", 3, 0.001), (0, "teleport", 3, 0.001)],
+)
+def test_a_theorem_is_about_the_circuit_of_the_study(which):
+    """The study has the perfect measurements of its own trial. Its rate and the share of its shots are those of the theorem."""
+    state, injection, _, p = which
+    trial = study.cultivated(state) if state else study.injected(injection)
+    found = logical_error_rate(
+        trial, noise=study.strength(p), postselect="detectors", method="exact"
+    )
+    of = theorems.theorems("2409.17595")[which].of
+    assert float(of.ends[0]) == pytest.approx(found.ler, rel=1e-6)
+    assert float(of.often[0]) == pytest.approx(found.kept, rel=1e-6)
+
+
+def test_the_text_of_a_rate_of_the_shots_that_are_kept():
+    of = theorems.theorems("2409.17595")[0, "bell", 3, 0.0005].of
+    assert of.spec.splitlines() == [
+        "theorem BellPairs_0_0005 (p : ℝ)",
+        "p = 1/2000",
+        "{ any state }",
+        "{ 0.8462679561 ≤ ℙ[ d = 0 ] ≤ 0.8462679562,",
+        "  4.892961018·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.892961019·10⁻⁸ }",
+        "(q, m, s, c ← CultivationBell()) ∥ Uniform(p)",
+        "(q, e ← FinalChecks(q)) ∥ nothing",
+        "  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)",
+        "d ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6},",
+        "  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]",
+        "no decoder: only the shots with d = 0 count",
+    ]
+    assert f"#guard assertion.text = {near._strings(of.spec.splitlines())}" in of.lean
+
+
+@pytest.mark.parametrize(
+    "paper, number, p",
+    [
+        ("2409.17595", ("S", 0, 0, 0.003), Fraction(3, 1000)),
+        ("2502.07150", 0.0003, Fraction(3, 10000)),
+        ("2511.15177", ("RT", 6, 0.08), Fraction(2, 25)),
+    ],
+)
+def test_the_text_for_lean_has_the_published_p_at_every_place(paper, number, p):
+    """Lean gets p as a·t with t = 1/b. The two are different places in the text, and a = 1 for most numbers."""
+    text = theorems.theorems(paper)[number].of.lean
+    assert f'def names : Terms := [("p", {p.numerator}, 1, 1)]' in text
+    at = f".div (.num {p.numerator} 0) (.num {p.denominator} 0)"
+    assert f'range := [[{at}, .name "p", {at}]]' in text
+    assert f'V.number "p" = {p.numerator} / {p.denominator} := by' in text
+    turns = re.findall(r"\(t := (.*?)\)", text)
+    turns += re.findall(r"S\.Rounded assertion found V \(.*?\) fine \((.*?)\)", text)
+    assert turns and {*turns} == {f"1 / {p.denominator}"}
+
+
+@pytest.mark.parametrize("p", [Fraction(1, 1000), Fraction(3, 1000)], ids=str)
+def test_the_limits_for_a_p_that_is_not_one_over_a_number(p):
+    """What Lean asks of the shares: those of one place are together at most the second number, and this is at most 1 for the largest p."""
+    import p2307_10147 as memory
+    import p2409_17595 as kept
+    from near import _limits
+
+    near = replace(memory.THEOREMS["X", 3, 3], noise=memory.noise(p), p=p)
+    state = next(x for x in kept.THEOREMS.values() if x.p == p)
+    for shares, unit in ((near.shares, near.unit), reversed(state.shares)):
+        one, most, a, b = map(int, _limits(shares, unit, p).split())
+        assert (a, b, one * b) == (1, 1000, unit)
+        assert most * a <= b * one
+        assert max(sum(k for _, k in row) for row in shares) == most == one * p.numerator
+    assert f" names {_limits(shares, unit, p)} shares = true" in state.lean
+
+
+def test_the_words_for_a_proved_value(recorded):
+    (number,) = bounds.numbers("1108.5738", ["exact", "d = 3", "p = 0.02"])
+    line = bounds.line(number, {})
+    assert line["lower"]["value"] == "7.6488043e-03"
+    assert line["how"] == "the polynomial for d = 3 at p = 1/50"
+    assert bounds.where(number, bounds.shots(line)) == "the proved value, rounded"
+    (number,) = bounds.numbers("2511.15177", ["code = UT, d = 6, noise = bit flips"])
+    line = bounds.line(number, {})
+    assert (line["lower"]["value"], line["how"]) == ("120", "the first term of both ends, · p^3")
+    assert bounds.where(number, bounds.shots(line)) == "the proved value"
+
+
+def test_the_formula_on_the_page():
+    count = theorems.theorems("2511.15177")["UT", 4, 0]
+    said = "24·p²·(1 − p)³⁰ ≤ ℙ[E] ≤ 24·p² + 960·p³ + 35960·p⁴"
+    assert theorems._formula(count.of) == said
+
+
+def test_a_record_is_for_the_rules_of_today():
+    """If this fails, a Lean file has changed: run `python reproductions/theorems.py --check`."""
+    known = {of.name: of for of in theorems.every()}
+    for name, found in theorems.read().items():
+        assert theorems.record(known[name]), name
+        assert found["says"] == known[name].says
+
+
+@pytest.mark.parametrize("name", ["1108.5738 Perfect3", "2511.15177 Toric4"])
+def test_a_record_is_about_the_text_of_today(name):
+    if found := theorems.read().get(name):
+        (of,) = (x for x in theorems.every() if x.name == name)
+        assert fingerprint(of.text) == found["text"]
+
+
+def test_an_old_record_does_not_count(monkeypatch, tmp_path):
+    (of, *_) = theorems.every()
+    file = tmp_path / "theorems.json"
+    file.write_text(json.dumps({of.name: {"imports": ["LogicalQ.Text"], "rules": "older"}}))
+    monkeypatch.setattr(theorems, "RECORDS", file)
+    assert theorems.record(of) is None
+    assert theorems.said("1108.5738", "another item", {"d": 3}) is None
+    assert Fraction(1, 2) not in of.ends[0]
+
+
+DERIVATIONS = {
+    ("2409.17595", ("S", 0, 0, 0.0005)): (
+        "∀ T: E ⇔ L(T) = 1",
+        ["ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 4.125597691·10⁻⁸", "ℙ[ L(T) = 1 | ∂T = 0 ] ≤ 4.125597692·10⁻⁸"],
+    ),
+    ("2307.10147", ("X", 3, 3)): (
+        "ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥",
+        ["ℙ[E] ≥", "ℙ[E] ≤"],
+    ),
+    ("2511.15177", ("RT", 6, 0.01)): (
+        "∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ 6.609137·10⁻⁴",
+        ["ℙ[E] ≥ 6.609137·10⁻⁴", "ℙ[E] ≤ 8.250006·10⁻⁴"],
+    ),
+}
+"""For one theorem of each kind: a line of it, and the two lines that Born's rule needs."""
+
+
+@pytest.mark.parametrize("paper, number", DERIVATIONS)
+def test_each_theorem_is_a_derivation(paper, number):
+    """People can read it line by line: every line has a rule, and uses only lines above it."""
+    line, last = DERIVATIONS[paper, number]
+    of = theorems.theorems(paper)[number]
+    found = read_back(of.of.lean)
+    assert found.assertion == tuple(of.of.spec.splitlines())
+    says = [x.text for x in found.lines]
+    assert any(x.startswith(line) for x in says)
+    assert says[0].startswith("{ ") and " with errors T { d = ∂T, " in says[0]
+    # if only some shots count, both ends of how often this is come first
+    assert len(found.ends) == (4 if of.of.name.startswith("State") else 2)
+    for i, end in zip(found.ends[-2:], last, strict=True):
+        assert says[i - 1].startswith(end)
+    for i, x in enumerate(found.lines, 1):
+        # a fact that is only looked up has no rule, but a reason
+        assert x.rule in {"H-flow", "H-decoder", "H-sum", "H-weaken"} or (not x.rule and x.why)
+        assert all(j < i for j in x.uses)
+
+
+def test_a_file_with_several_theorems_about_one_assertion():
+    """The last theorem has all of them, each for its number of errors, and the file has one record."""
+    file = "\n".join(
+        f"theorem Ring{k} : assertion.HoldsGiven given{k} :=\n  proof{k}\n" for k in (3, 4)
+    )
+    link = whole.linked(whole.LINK, file, "Ring")
+    assert (
+        "Meets Checked.spec ∧ Stated.assertion.HoldsGiven Stated.given3 ∧ Stated.assertion.HoldsGiven Stated.given4 :="
+        in link
+    )
+    assert "Checked.meets, Stated.Ring3, Stated.Ring4⟩" in link
+    one = whole.linked(whole.LINK, "theorem Ring : assertion.Holds :=\n  proof\n", "Ring")
+    assert "Stated.assertion.Holds :=" in one and "Checked.meets, Stated.Ring⟩" in one

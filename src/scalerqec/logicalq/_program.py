@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache as cached
 from functools import cached_property
-from typing import Any, cast
+from typing import Any, cast, overload
 
 import numpy as np
 
@@ -25,11 +25,13 @@ from . import _algebra as algebra
 from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from ._algebra import FALSE, Assertion, Crossings, Is, Word, negated, xor
+from ._algebra import FALSE, Assertion, Condition, Crossings, Is, Word, negated, xor
 from ._built import Builder, used
 from ._check import Goal, Refused, check
 from ._code import Code
 from ._compiled import Compiled, compiled
+from ._counted import Bound, bounds, shown
+from ._counted import lean as counted
 from ._course import Counterexample, holds, search
 from ._lean import Proved
 from ._meaning import (
@@ -55,7 +57,7 @@ from ._python.programs import ProgramReader
 from ._recorded import instead
 from ._repeat import Repeated
 from ._review import review
-from ._syntax import CodeDef, Def, Flow, Match, claims, parse
+from ._syntax import LIMITS, CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
 from ._view import Part, Section, alone, cells, compare, latex, proved, tree, tried, written
 from .library import LIBRARY
@@ -117,7 +119,7 @@ class Program(Builder, Numbered):
         )
         self._set(tree, ended=not new)
         self.title, self.parameters = tree.name, tree.parameters
-        self.library = {**LIBRARY, **(library or {}), tree.name: self}
+        self.library = {**LIBRARY, **_with_theirs(library or {}, tree), tree.name: self}
         self.numbers = dict(numbers or {})
 
     @property
@@ -165,7 +167,17 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "instances", "flows", "results", "found", "given", "repeated")
+            for k in (
+                "cases",
+                "instances",
+                "flows",
+                "bounds",
+                "_lines",
+                "results",
+                "found",
+                "given",
+                "repeated",
+            )
             if k in self.__dict__
         }
         if proof := made.get("found"):  # it stays the proof of what was there
@@ -228,6 +240,11 @@ class Program(Builder, Numbered):
 
         If bits go in, they can change the sign of the left side. Then this is a part of the right side.
         """
+        return tuple((before, signed(after, sign)) for before, after, sign in self._lines)
+
+    @cached_property
+    def _lines(self) -> tuple[tuple[Word, Word, Condition], ...]:
+        """The same with the sign as a condition: what is measured before, what afterwards, and the sign."""
         made, found = self.cases[0], []
         late = dict.fromkeys(made.outputs, Lost("it comes out, so it can stand only after ↦"))
         early = dict.fromkeys(made.inputs, Lost("it goes in, so it can stand only before ↦"))
@@ -259,10 +276,13 @@ class Program(Builder, Numbered):
                     f"With the type {code}[?] it says nothing about the checks",
                     flow.place,
                 )
-            found.append(
-                (before, signed(after, xor(sign, own)))
-            )  # bits that go in stay as they are
+            found.append((before, after, xor(sign, own)))  # bits that go in stay as they are
         return tuple(found)
+
+    @cached_property
+    def bounds(self) -> tuple[Bound, ...]:
+        """The lines of the specification about what the program counts, such as ``2 ≤ rounds ≤ 4``."""
+        return bounds(self.definition, self.cases[0])
 
     @property
     def spec(self) -> Text:
@@ -380,6 +400,9 @@ class Program(Builder, Numbered):
         are entangled with qubits without noise, so X̄ and Z̄ are tested in the same shot.
 
         A program alone, as in ``logical_error_rate(program, noise=...)``, is short for ``program.trial()``.
+
+        If the program decides something by its results, it begins with checks that have the values of its specification,
+        and every way through the program has a decoder of its own, see `scalerqec.dynamic`.
 
         Args:
             repeat: How often the program runs, one after the other. It has to give back what it gets.
@@ -567,8 +590,13 @@ class Proof(Proved):
                 for case in (*self.derivations, *self.checks)
             ]
             return Text(proof_.recursive(cases, flows, every, title))
+        return Text(counted(self._circuit, cases[0], self.of.bounds))
+
+    @cached_property
+    def _circuit(self) -> str:
+        """The text for Lean about the circuit of a program without open numbers. A counter is no part of it."""
         trees = [d for (d,) in (*self.derivations, *self.checks)]
-        return Text(proof_.lean(cases[0], flows, self._wanted, trees, title))
+        return proof_.lean(self.cases[0], self.of.instances, self._wanted, trees, self._title)
 
     @cached_property
     def wrong(self) -> tuple[int, proof_.Derivation] | None:
@@ -636,7 +664,7 @@ class Proof(Proved):
                 else f"the check {name} of the result is not certain: {d.wrong}"
             )
             return f"{what}; {found}" if (found := self.against(number)) else what
-        return ""
+        return next((b.wrong for b in self.of.bounds if b.wrong), "")
 
     def against(self, number: int) -> str:
         """What is known about a flow without a derivation: a course in which it is not true, or that there is none."""
@@ -683,7 +711,7 @@ class Proof(Proved):
             Unread: If there is something in the text that nobody knows.
             Refused: If something is not right.
         """
-        found = proof_text.read(self._written)
+        found = proof_text.read(self._circuit if self.of.bounds else self._written)
         goals = check(found)
         compare(found, goals, self.cases, self.of.flows)
         return found, goals
@@ -703,13 +731,17 @@ class Proof(Proved):
         of, cases = self.of, self.cases
         sides = [(str(f.before), str(f.after)) for f in of.instances]
         if not self._open and not self.again:
-            return tuple(proved(of.name, cases, sides, "".join(of.missing), *self._checked))
+            shown = proved(of.name, cases, sides, "".join(of.missing), *self._checked)
+            return *shown, *(self._counted(b) for b in of.bounds)
         names = [f"{a} ↦ {b}" for a, b in sides] + [f"1 ↦ {c.name}" for c in cases[0].wanted]
         over = "".join(of.missing)
         titles = (
             [f"for {over} = 0:", f"for {over} + 1, if it is right for {over}:"] if over else [""]
         )
-        found, good = list[Section](), list[Part]()
+        found, good = (
+            [Section(str(b.says), (f"✗ {b.wrong}",)) for b in of.bounds if b.wrong],
+            list[Part](),
+        )
         for i, (name, derived) in enumerate(zip(names, (*self.derivations, *self.checks))):
             parts: list[Part] = []
             for made, d, title in zip(cases, derived, titles):
@@ -722,6 +754,10 @@ class Proof(Proved):
             else:
                 good.append(name)
         return *found, *([Section("A derivation was found", tuple(good))] * bool(good))
+
+    def _counted(self, of: Bound) -> Section:
+        """What the program does to its counter."""
+        return Section(str(of.says), ("\n".join(shown(self.cases[0].own, of.name)),))
 
     @cached_property
     def tree(self) -> Tree:
@@ -779,6 +815,25 @@ class Proof(Proved):
         return page("".join(rows))
 
 
+def _with_theirs(library: Mapping[str, Any], tree: Def) -> dict[str, Any]:
+    """These programs and codes, and all that those of them use themselves that the program `tree` uses."""
+    found, todo, done = dict(library), used(tree) - {tree.name}, set[str]()
+    while todo:
+        name = todo.pop()
+        done.add(name)
+        x = found.get(name)
+        for other in used(getattr(x, "definition", None)) - {name}:
+            theirs = x.library.get(other)  # type: ignore[union-attr]
+            if theirs is None:  # a variable, or a type such as 𝔹
+                continue
+            if other == tree.name or found.get(other, LIBRARY.get(other, theirs)) != theirs:
+                raise ValueError(f"{name} uses another {other}: give one of the two a new name")
+            if other not in LIBRARY or other in found:
+                found[other] = theirs
+                todo |= {other} - done
+    return found
+
+
 def _read(text: str, library: Mapping[str, Any]) -> Any:
     """Reads programs, codes and noise models. The last one is returned, and it can use the others."""
     known: dict[str, Any] = {**LIBRARY, **library}
@@ -798,7 +853,9 @@ def _read(text: str, library: Mapping[str, Any]) -> Any:
     return found
 
 
-def _function(of: Callable[..., Any], what: str) -> Any:
+def _function(
+    of: Callable[..., Any], what: str, most: int | None = None, then: str = LIMITS[0]
+) -> Any:
     """What a function with ``@program``, ``@code`` or ``@noise`` describes."""
     read = Function(of)
     if what == "noise":
@@ -811,7 +868,7 @@ def _function(of: Callable[..., Any], what: str) -> Any:
         again(tree, read)
         there_and_back(read, in_python(tree, codes.library), CodeNormal)
         return Code(tree, library={**LIBRARY, **codes.library})
-    programs = ProgramReader(read)
+    programs = ProgramReader(read, most, then)
     made = programs.definition()
     again(made, read)
     normal = type("Normal", (LogicalNormal,), {"blocks": programs.blocks})
@@ -819,7 +876,19 @@ def _function(of: Callable[..., Any], what: str) -> Any:
     return Program(made, {**LIBRARY, **programs.library})
 
 
-def program(text: str | Callable[..., Any], **library: Any) -> Program:
+@overload
+def program(
+    text: None = None, *, most: int, then: str = LIMITS[0]
+) -> Callable[[Callable[..., Any]], Program]: ...
+
+
+@overload
+def program(text: str | Callable[..., Any], **library: Any) -> Program: ...
+
+
+def program(
+    text: str | Callable[..., Any] | None = None, *, most: int | None = None, then: str = LIMITS[0], **library: Any
+) -> Program | Callable[[Callable[..., Any]], Program]:  # fmt: skip
     """Reads a program: a Python function, or a text. If the text has several, the last one is returned, and it can use the
     others.
 
@@ -835,12 +904,37 @@ def program(text: str | Callable[..., Any], **library: Any) -> Program:
             ensures(X(a) >> X(b), Z(a) >> Z(b))
             return b
 
+    A program with a loop says how often it runs at most, as ``@program(most=3)``:
+
+    .. code-block:: python
+
+        @program(most=3)
+        def Agree(q: 𝒬**2):
+            rounds, again = 0, 1
+            while again:
+                q, a = ZZ(q)
+                q, b = ZZ(q)
+                rounds = rounds + 1
+                again = a != b
+            ensures(Z(q[0]) * Z(q[1]) >> (-1) ** a, 1 <= rounds <= 3)
+            return q, a, rounds
+
     Args:
         text: The function, see `scalerqec.logicalq._python`, or the text, see `scalerqec.logicalq._syntax`.
+        most: For a function: so often each `while` in it runs its body, at most.
+        then: What happens if the condition still holds then: "go on" with the next step, or "discard" the shot.
         library: Other programs and codes that a text can use, by name. A function names them itself.
     """
+    if most is not None and (type(most) is not int or most < 1):
+        raise ValueError(f"most is how often a loop runs its body, at least 1, not {most!r}")
+    if then not in LIMITS:
+        raise ValueError(f'then must be "go on" or "discard", not {then!r}')
+    if text is None:
+        return lambda of: quietly(_function, of, "program", most, then)
     if not isinstance(text, str):
-        return quietly(_function, text, "program")
+        return quietly(_function, text, "program", most, then)
+    if most is not None:
+        raise ValueError("in a text, every loop says it itself: while again = 1 max 3 { ... }")
     found = _read(text, library)
     if not isinstance(found, Program):
         raise TypeError(_other(found))
