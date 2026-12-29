@@ -50,7 +50,13 @@ FILES = (
         *("StepsTable", "ForColors", "ForSmallest", "StepsColors", "ColorLines"),
         "StepsKeptNear",
         "WeighsFast",
+        "StepsKeptExact",
+        "StepsShare",
+        "SpectrumRun",
+        "Distillation",
         "Digits",
+        "Curve",
+        "CurveTables",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

@@ -55,7 +55,13 @@ import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
 import LogicalQ.ColorLines
+import LogicalQ.KeptExactly
+import LogicalQ.Distillation
+import LogicalQ.KeptShare
+import LogicalQ.SpectrumRun
 import LogicalQ.Digits
+import LogicalQ.Curve
+import LogicalQ.CurveTables
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -122,5 +128,11 @@ namespace LogicalQ
 #audit Found.seen_rate Found.flips_sources H_noise Found.One.last H_flow_flips
 #audit Derives.by_count Experiment.holds_for_fewest Experiment.holds_for_cycles Experiment.holds_for_counts
 #audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
+#audit Noise.Characters.prob_zero Noise.Characters.prob_tallied H_values H_words H_sum_words H_minus_kept Found.tells Experiment.holds_exactly KeptExactly.kept_exactly KeptExactly.not_two KeptExactly.not_there
+#audit H_sum_zeros Experiment.holds_share KeptShare.holds
+#audit Noise.Spectrum.mean_none Noise.Spectrum.total_exact Noise.Spectrum.Holds.all Noise.Spectrum.zeros_ends Noise.Spectrum.Example.sum Noise.Spectrum.Example.not_larger Noise.Spectrum.Example.not_two Noise.Spectrum.Example.not_dealt
+#audit Distillation.Protocol.error_eq Distillation.zErrors_like Distillation.pauliErrors_like Distillation.one_error Distillation.not_prepares
 #audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
+#audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
+#audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
 end LogicalQ

@@ -11,7 +11,9 @@ from fractions import Fraction
 
 from colored import Colored
 from kept import Kept
+from kept_exactly import KeptExactly
 from near import Near
+from share import Prepared
 from ties import Ties
 from walked import Walked
 
@@ -112,7 +114,9 @@ def linked(link: str, theorem: str, name: str) -> str:
     return link.replace("Stated.NAME", ", ".join(names))
 
 
-def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
+def whole(
+    of: Theorem | Near | Prepared | Ties | Kept | KeptExactly | Colored | Code, code: Code
+) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -126,8 +130,16 @@ def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
         theorem, link = (
             (of.lean, MEMORY)
             if isinstance(of, Near)
-            else (of.lean if isinstance(of, Ties) else str(of.proof.lean), LINK)
+            else (
+                of.lean if isinstance(of, (Ties, KeptExactly, Prepared)) else str(of.proof.lean),
+                LINK,
+            )
         )
+    if isinstance(of, KeptExactly) and of.figure:
+        link = link.replace(
+            "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
+        )
+        link = link.replace("Stated.NAME⟩", "Stated.NAME, Stated.density⟩")
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer
