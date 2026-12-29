@@ -15,7 +15,7 @@ pymatching = pytest.importorskip("pymatching")
 sys.path.insert(0, str(FOLDER))
 
 import s2408_00758 as script  # noqa: E402
-from p2408_00758 import THEOREMS, Stability, durations  # noqa: E402
+from p2408_00758 import THEOREMS, Memory, Stability, durations  # noqa: E402
 
 from .lightest import heavier  # noqa: E402
 
@@ -41,6 +41,23 @@ def test_the_program_has_the_errors_of_the_script(rounds, reset):
     # first the Z checks of each round, where L is, and then the X checks
     names = [(1, t, i) for t in range(1, rounds) for i in range(12)]
     names += [(0, t, i) for t in range(rounds + 1) for i in range(5)]
+    _the_same(mine, theirs, names)
+
+
+@pytest.mark.parametrize("basis", "ZX")
+@pytest.mark.parametrize("d, reset", [(3, True), (3, False), (5, True), (5, False)])
+def test_the_memory_has_the_errors_of_the_script(d, reset, basis):
+    p, kind = Fraction("0.001"), "XZ".index(basis)
+    program = Memory(d, d, 1 if reset else 2, 1 - kind).trial(observables=["L"], unproved=True)
+    checks = range((d**2 - 1) // 2)
+    names = [(kind, t, i) for t in range(d + 1) for i in checks]
+    names += [(1 - kind, t, i) for t in range(1, d) for i in checks]
+    _the_same(
+        program.circuit(noise=durations(p)), script.one_memory(basis, d, float(p), reset), names
+    )
+
+
+def _the_same(mine, theirs, names):
     at = theirs.get_detector_coordinates()
     a = _errors(mine, names)
     b = _errors(theirs, {d: (int(z), int(t), int(i)) for d, (i, t, z) in at.items()})
