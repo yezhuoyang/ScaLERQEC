@@ -1,5 +1,8 @@
 """Minimum-weight matching as one program (``written/blossom.decoder``) against all sets of edges and PyMatching."""
 
+import hashlib
+import math
+import pickle
 import random
 import re
 from functools import cache
@@ -29,19 +32,20 @@ SUM = ("out ← out ⊕ flips[(64·i) + j]", "out ← out + cost[(64·i) + j] + 
 
 
 @cache
-def matching(weight: bool = False) -> WrittenDecoder:
+def matching(weight: bool = False, most: int = 64) -> WrittenDecoder:
     """The decoder, or a copy whose answer is the weight of its correction."""
-    text = TEXT.read_text(encoding="utf-8")
+    text = str.__str__(decoders.blossom(most=most).program)
     if weight:
-        assert SUM[0] in text
-        text = re.sub(r"⊨ total,.*?≔", "⊨ total ≔", text.replace(*SUM), flags=re.DOTALL)
+        old, new = (x.replace("64", str(most)) for x in SUM)
+        assert old in text
+        text = re.sub(r"⊨ total,.*?≔", "⊨ total ≔", text.replace(old, new), flags=re.DOTALL)
     return decoder(text).compile(unproved=True)
 
 
-def answers(g: Graph, shots: np.ndarray, weight: bool = False) -> list[int | None]:
+def answers(g: Graph, shots: np.ndarray, weight: bool = False, most: int = 64) -> list[int | None]:
     """The answer for each syndrome as a number, or None."""
     packed = np.packbits(shots, axis=1, bitorder="little")
-    out, refused, _ = WrittenProgram(matching(weight), g)._run(packed, 1)
+    out, refused, _ = WrittenProgram(matching(weight, most), g)._run(packed, 1)
     return [
         None if no else int.from_bytes(row.tobytes(), "little")
         for row, no in zip(out, refused, strict=True)
@@ -127,6 +131,102 @@ def test_more_than_63_fired_detectors_have_no_answer():
     assert answers(g, shots) == [0, 1, 0, None]
 
 
+def test_the_program_for_64_detectors_is_the_one_in_the_records():
+    """Each record of a proof is about these machine words. With another limit it is another program."""
+    d = decoders.blossom()
+    assert d.program == TEXT.read_text(encoding="utf-8") == decoders.blossom(most=64).program
+    words = hashlib.sha256(d.code.astype("<u4").tobytes()).hexdigest()
+    assert words == "151d3bf41914dcde280a2156e19d985d7398eb410defe9853e5f88d6a93c7c44"
+    assert decoders.blossom(most=66).program != d.program
+
+
+@pytest.mark.parametrize("most", [2, 96, 256, 1024])
+def test_a_larger_limit_is_the_same_program_with_other_numbers(most):
+    """And the same proof is for it."""
+    d, long = decoders.blossom(most=most), language.longest(most)
+    assert d.limits == (most, long) and d.matched and d != decoders.blossom()
+    assert (4 * most + 2) * long < 2**32 <= (4 * most + 2) * 2 * long
+    assert {str(d.way(p)) for p in d.promises} == {EVERY_GRAPH}
+    lean = str(d.lean)
+    assert f"instance limits : Named.Limits := ⟨{most}, {long}, " in lean
+    assert "Named.Limits" not in str(decoders.blossom().lean)
+    assert f"more than {most} detectors" in str(d.review)
+    derived = str.__str__(d.derived)
+    assert f"for r < k max {most}" in derived and "cap" not in derived and "long" not in derived
+    unlike = str(d.program).replace(f"[{most}²]", f"[{most + 1}²]", 1)
+    assert not decoder(unlike).matched
+
+
+@pytest.mark.parametrize("most", [0, 63, 1026, 2**20])
+def test_other_limits_are_refused(most):
+    with pytest.raises(ValueError, match=f"an even number from 2 to 1024, not {most}"):
+        decoders.blossom(most=most)
+
+
+def rare(p: float) -> stim.DetectorErrorModel:
+    """Three detectors in a row. One error has the probability ``p``."""
+    return stim.DetectorErrorModel(
+        f"error({p}) D0 D1\nerror(0.01) D1 D2\nerror(0.01) D0\nerror(0.01) D2 L0"
+    )
+
+
+def test_the_scale_of_the_weights():
+    """64 is the usual one, and then nothing changes. The program is always the same."""
+    usual, fine = decoders.blossom(), decoders.blossom(scale=1024)
+    assert decoders.blossom(scale=64) == usual != fine and fine.program == usual.program
+    assert (fine.code == usual.code).all() and str(fine.lean) == str(usual.lean)
+    graphs = [d.graph(rare(1e-4)) for d in (usual, fine)]
+    odds = [math.log((1 - p) / p) for p in (0.01, 1e-4, 0.01, 0.01)]
+    assert [w for _, _, w in graphs[0].edges] == [round(64 * x) for x in odds]
+    assert [w for _, _, w in graphs[1].edges] == [round(1024 * x) for x in odds]
+    assert pickle.loads(pickle.dumps(fine)).scale == 1024
+    assert "has 1024·ln((1 − p)/p)" in str(fine.review) and "has 64·ln(" in str(usual.review)
+    with pytest.raises(ValueError, match="scale has to be a whole number from 1 on, not 0"):
+        decoders.blossom(scale=0)
+
+
+def test_the_scale_and_the_limit_have_to_fit():
+    """At p = 1e-4, the rarest edge of a surface code has the probability 8p/15 or so: it weighs 674 with the usual scale.
+    128 errors weigh less than 2²¹ with 16 times this scale, and 256 errors weigh more than 2²⁰."""
+    model = rare(2.67e-5)
+    assert max(w for _, _, w in decoders.blossom().graph(model).edges) == 674
+    heavy = max(w for _, _, w in decoders.blossom(most=256, scale=1024).graph(model).edges)
+    assert 128 * heavy < 2**21
+    with pytest.raises(ValueError, match="256 errors, .* less than 2²⁰ together") as problem:
+        decoders.blossom(most=512, scale=1024).compile(unproved=True)(model)
+    largest = int(re.search(r"take scale=(\d+) or less", str(problem.value))[1])
+    assert 64 < largest < 1024
+    decoders.blossom(most=512, scale=largest).graph(model)
+    with pytest.raises(ValueError, match=f"take scale={largest} or less"):
+        decoders.blossom(most=512, scale=largest + 1).graph(model)
+
+
+def test_more_fired_detectors_with_a_larger_limit():
+    g = Graph(130, 1, [((d,), 1, 1) for d in range(130)])
+    shots = np.array([[d < k for d in range(130)] for k in (64, 65, 127, 128, 129)], np.uint8)
+    assert answers(g, shots) == [0, None, None, None, None]
+    assert answers(g, shots, most=128) == [0, 1, 1, 0, None]
+
+
+def test_the_weight_for_more_than_64_detectors():
+    """The surface code of distance 7 with much noise, against PyMatching."""
+    circuit = stim.Circuit.generated(
+        "surface_code:rotated_memory_z",
+        distance=7,
+        rounds=7,
+        after_clifford_depolarization=0.03,
+        before_measure_flip_probability=0.03,
+    )
+    g = Graph.of(circuit.detector_error_model(decompose_errors=True))
+    g = Graph(g.detectors, 32, g.edges)
+    fired = circuit.compile_detector_sampler(seed=5).sample(16)
+    fired = fired[fired.sum(1) > 64]
+    assert len(fired) > 8 and fired.sum(1).max() <= 256
+    found = [round(reference(g).decode(s, return_weight=True)[1]) for s in fired]
+    assert answers(g, fired, weight=True, most=256) == found
+    assert answers(g, fired, weight=True) == [None] * len(fired)
+
+
 def test_it_is_the_program_with_the_proof():
     d = matching()
     assert d.matched
@@ -179,9 +279,10 @@ def test_the_number_of_turns_has_two_words(n):
     assert 2**32 < d.turns(g) == d.turning(g) < 2**64 and d.enough(g)
     low, high, *_ = WrittenProgram(d, g)._tables.tolist()
     assert high * 2**32 + low == d.turns(g) and high > 0
-    assert (
-        "at most 64 detectors fired" in CircuitProof(WrittenProgram(d, g)).claims["program_answers"]
-    )
+    proof = CircuitProof(WrittenProgram(d, g))
+    assert "at most 64 detectors fired" in proof.claims["program_answers"]
+    # Lean looks up the longest list of edges at a detector once and not for each edge
+    assert ("Named.Size.val_direct" in str(proof.lean)) == (n > 5000)
 
 
 def test_limits_that_allow_too_many_turns_are_refused():

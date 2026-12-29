@@ -17,7 +17,7 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, Derivation, _power, _times, below
-from .ends import plus
+from .ends import ended, plus
 from .fewest import _bits, _lines, _sum, _unequal, answered, has
 from .rates import Experiment
 from .runs import NoRule, OtherEnd
@@ -283,7 +283,7 @@ class CountedDerivation(Derivation):
             uses = f"H_ties_{rule} ({proof}) line{promised} line{self._size(all_, of)}"
         return self.add(
             self.whole.format(f"(.bound false .{fact} {self.rate(wanted)})"),
-            f"ℙ[E] {how} {wanted}",
+            f"ℙ[E] {how} {ended(wanted)}",
             uses,
         )
 

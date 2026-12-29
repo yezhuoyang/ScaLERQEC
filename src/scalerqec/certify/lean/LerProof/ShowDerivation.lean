@@ -29,6 +29,9 @@ partial def maskOf (X : Expr) : MetaM (Option Expr) := do
     | some X => maskOf X
     | none => throwError "not a circuit with its noise: {X}"
 
+/-- For which syndromes `blossom` has a triple. -/
+def light (k w : Expr) : MetaM String := return s!"∃ C, ∂C = s ∧ weight(C) < {← sizeOf w} ∧ |s| ≤ {← sizeOf k}"
+
 /-- An event as a formula. -/
 partial def eventOf (X B : Expr) : MetaM String :=
   withLocalDeclD `T (mkApp (mkConst ``Experiment.Error) X) fun T => withLocalDeclD `c (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) fun c =>
@@ -42,9 +45,10 @@ where
     | some ``Experiment.sameAnswer, _ => return "c = L(T)"
     | some ``Experiment.disagree, _ => return other
     | some ``Experiment.apart, _ => return "∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)"
-    | some ``Experiment.many, #[_, _, k, _, _] => return s!"|s| > {← sizeOf k}"
+    | some ``Experiment.beyond, #[_, _, _, k, w, _, _] => return s!"¬ ({← light k w})"
+    | some ``ofLight, #[_, _, k, w, _] => light k w
     | some ``LT.lt, #[_, _, k, m] => if m.isAppOf ``fired then return s!"|s| > {← sizeOf k}" else return toString (← ppExpr b)
-    | some ``Not, #[a] => if a.isAppOf ``Experiment.agree then return other else return toString (← ppExpr b)
+    | some ``Not, #[a] => if a.isAppOf ``Experiment.agree then return other else if a.isAppOf ``ofLight then return s!"¬ ({← go a})" else return toString (← ppExpr b)
     | some ``Or, #[a, b] => return s!"({← go a}) ∨ {← go b}"
     | some ``Circuit.Chains.within, #[_, _, part, _, _, X, _] =>
       let whole ← match ← maskOf X with
@@ -81,8 +85,7 @@ def promiseOf (C S spec : Expr) : MetaM String := do
       | _ => pure (toString (← ppExpr post))
     let pre := (mkApp S s).headBeta
     let pre ← match_expr pre with
-      | atMost _ k _ => pure s!"|s| ≤ {← sizeOf k}"
-      | ofErrors _ _ k _ => pure s!"(∃ E, ∂E = s) ∧ |s| ≤ {← sizeOf k}"
+      | ofLight _ _ k w _ => light k w
       -- a syndrome is a number with one bit for each detector
       | LT.lt _ _ a b => if a == s && b.isAppOf ``HPow.hPow then pure "any s" else pure (toString (← ppExpr pre))
       | _ => pure (toString (← ppExpr pre))
@@ -176,9 +179,9 @@ def factsOf (p : Expr) : MetaM (Array (String × String)) := do
     let edges ← sizeOf (← mkAppM ``Circuit.Chains.count #[t])
     let #[_, _, _, U, _] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
     out := out.push (s!"Σ F, ∏ e ∈ F, p(e) ≤ {← printed U}", s!"from the inequalities of the table, one row of numbers for each of {places} places, {edges} edges")
-  if let some e := usesOf p [``exists_set] then
-    let k ← sizeOf (← argument e `k)
-    out := out.push (s!"|∂E| > {2 * k} → ∃ G ⊆ E, |G| = {k + 1}", "an edge has at most two detectors")
+  if let some e := usesOf p [``beyond_edges] then
+    let (k, w) := (← sizeOf (← argument e `k), ← sizeOf (← argument e `w))
+    out := out.push (s!"|∂E| > {2 * k} ∨ weight(E) > {k * w} → ∃ G ⊆ E, |G| = {k + 1}", s!"an edge has at most two detectors and weighs at most {w}")
   if let some e := usesOf p [``Circuit.Chains.sets_le] then
     let (k, r, ε) := (← sizeOf (← argument e `k), ← argument e `r, ← argument e `ε)
     out := out.push (s!"Σ G, ∏ e ∈ G, p(e) ≤ (Σ e, p(e))^{k} / {k}! ≤ {← printed ε}", s!"Σ e, p(e) ≤ {← printed r}")
@@ -231,7 +234,7 @@ partial def stepsOf (e stated : Expr) (out : Array String) : MetaM (Array String
       uses := uses.push (out.size - 1)
     else if t.isAppOf ``Promises then
       let #[_, C, S, spec] := t.getAppArgs | throwError "not a triple: {t}"
-      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always, ``blossom_closed, ``Syndromes.blossom_near]
+      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always, ``Syndromes.blossom_near]
       let loops := if (a.find? fun e => named.any e.isConstOf).isSome then ", with invariants for its loops" else ""
       uses := uses.push out.size
       out := out.push (lineOf "H-decoder" (← promiseOf C S spec) s!"one derivation about its program, for all s at once{loops}" #[])

@@ -8,6 +8,7 @@ the theorem `line_4_1` is the line 4.1 of the derivation that Python prints from
 put together from just these lines, by the rule for its command.  `derivation` is the whole program.
 -/
 namespace DecoderProof.IR.Named.Blossom
+variable [Limits]
 open Rows Net
 local infixr:35 " & " => Also
 local infixr:30 " | " => Either
@@ -22,38 +23,44 @@ variable {B : Board} {P P' Q Q' R : State → Prop} {p q : List Cmd} {l : List N
 
 /-! ## The rules -/
 
+omit [Limits] in
 /-- **H-seq** -/
 theorem H_seq (h : Holds B P p R) (h' : Holds B R q Q) : Holds B P (p ++ q) Q := fun σ i => wlp_seqs.2 (wlp_mono h' (h σ i))
 
+omit [Limits] in
 /-- **H-weaken** -/
 theorem H_weaken (h : Holds B P p Q) (before : ∀ σ, P' σ → P σ) (after : ∀ σ, Q σ → Q' σ) : Holds B P' p Q' := fun σ i => wlp_mono after (h σ (before σ i))
 
+omit [Limits] in
 /-- **H-exists**: for each `k` alone.  A variable of the program is such a `k`. -/
 theorem H_some {P : Nat → State → Prop} (h : ∀ k, Holds B (P k) p Q) : Holds B (fun σ => ∃ k, P k σ) p Q := fun σ ⟨k, i⟩ => h k σ i
 
+omit [Limits] in
 /-- **H-frame**: what `p` does not write stays as it is. -/
 theorem H_frame (h : Holds B P p Q) (keep : Keep (seqs p).writes R) : Holds B (P & R) p (Q & R) := fun σ i =>
   wlp_mono (fun τ h => ⟨h.1, keep σ τ h.2 i.2⟩) (wlp_frame (h σ i.1))
 
+omit [Limits] in
 /-- **H-if**, with nothing to do if the condition is false. -/
 theorem H_if {v : Val} (yes : Holds B (fun σ => P σ ∧ v.val B σ ≠ 0) p Q) (no : ∀ σ, P σ → v.val B σ = 0 → Q σ) : Holds B P [.ite v (seqs p) .skip] Q :=
   fun σ i => step_one.2 (step_ite.2 ⟨fun h => yes σ ⟨i, h⟩, fun h => step_skip.2 (no σ i h)⟩)
 
+omit [Limits] in
 /-- **H-while**: `b` is the condition, and `cnt` counts the turns that are left. -/
-theorem H_while {b cnt : Nat} {I : State → Prop} (turn : Holds B (fun σ => I σ ∧ σ.var b ≠ 0) p I) (keep : Keep [.turns, .var cnt] I) (apart : b ≠ cnt := by decide) :
+theorem H_while {b cnt : Nat} {I : State → Prop} (turn : Holds B (fun σ => I σ ∧ σ.var b ≠ 0) p I) (keep : Keep [.turns, .var cnt] I) (apart : b ≠ cnt := by free) :
     Holds B I [.loop (.var b) (seqs ([.check (.var cnt), .set cnt (.op .sub (.var cnt) (.num 1))] ++ p))] (fun σ => I σ ∧ σ.var b = 0) := fun σ i =>
   step_one.2 (whiles_if I i (fun τ _ i go => ⟨nofun, wlp_seqs.2 (step_seqs.2 (step_check_if.2 ⟨nofun, fun _ => step_one.2 (step_set.2 (turn _
     ⟨keep τ _ ⟨fun x o => if_neg fun e => o (by simp [e]), fun _ _ => rfl, fun _ _ => rfl, rfl, fun o => absurd (.head _) o⟩ i,
       fun z => go ((if_neg apart).symm.trans z)⟩))⟩))⟩) fun _ _ i z => ⟨i, z⟩)
 
-/-- **H-for**: `for x < k max 64`. -/
-theorem H_for {x lim cnt k : Nat} {I : Nat → State → Prop} (turn : ∀ i, Holds B (I i & Is x i & Below i k) p (I (i + 1))) (most : ∀ σ, I 0 σ → σ.var 5 = k ∧ k ≤ 64)
-    (keep : ∀ i, Keep [.turns, .var x, .var lim, .var cnt] (I i)) (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs p).writes := by decide)
-    (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide) :
-    Holds B (I 0) [.set lim (.var 5), .set x (.num 0), .set cnt (.num 64), upTo x lim cnt p] (I k) := by
+/-- **H-for**: `for x < k max cap`. -/
+theorem H_for {x lim cnt k : Nat} {I : Nat → State → Prop} (turn : ∀ i, Holds B (I i & Is x i & Below i k) p (I (i + 1))) (most : ∀ σ, I 0 σ → σ.var 5 = k ∧ k ≤ cap)
+    (keep : ∀ i, Keep [.turns, .var x, .var lim, .var cnt] (I i)) (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs p).writes := by free)
+    (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by free) :
+    Holds B (I 0) [.set lim (.var 5), .set x (.num 0), .set cnt (.num cap), upTo x lim cnt p] (I k) := by
   intro σ i
   obtain ⟨v, le⟩ := most σ i
-  refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_one.2 (fors_if (K := 64) I 0 ?_ ?_ (if_pos rfl) le (by decide) nofun ?_
+  refine step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_one.2 (fors_if (K := cap) I 0 ?_ ?_ (if_pos rfl) le (by free) nofun ?_
     (fun j τ lt _ eq inv _ => wlp_mono (fun _ q => ⟨q, nofun⟩) (turn j τ ⟨inv, eq, lt⟩)) (fun _ _ h _ => h) fix apart (fun j τ t v => keep j _ _ ?_) fun j τ v => keep j _ _ ?_)))))))
   · exact (if_neg apart.1).trans (if_pos rfl)
   · exact (if_neg (Ne.symm apart.2.2)).trans ((if_neg (Ne.symm apart.2.1)).trans ((if_pos rfl).trans v))
@@ -62,6 +69,7 @@ theorem H_for {x lim cnt k : Nat} {I : Nat → State → Prop} (turn : ∀ i, Ho
   · exact ⟨fun y o => if_neg fun e => o (by simp [e]), fun _ _ => rfl, fun _ _ => rfl, rfl, fun o => absurd (.head _) o⟩
   · exact ⟨fun y o => if_neg fun e => o (by simp [e]), fun _ _ => rfl, fun _ _ => rfl, rfl, fun _ => rfl⟩
 
+omit [Limits] in
 /-- A line without other lines in it.  Its loops were counted, but the turns do not matter here. -/
 theorem leaf {n : Nat} (h : Counted B true n P p Q) (before : Keep [.turns] P) (after : Keep [.turns] Q) : Holds B P p Q := fun σ i =>
   have t (τ : State) (m : Nat) : But [.turns] τ { τ with turns := m } := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, fun o => absurd (.head _) o⟩
@@ -75,12 +83,12 @@ end
 
 variable {B : Board} [good : B.Good] (s : Nat) {k i r : Nat}
 
-omit good in
+omit good [Limits] in
 theorem line_1 (suits : Suits B) : Holds B (Given s) part_1 (Given s & Ends B) := leaf (counted_1 s suits) (by kept) (by kept)
 
 omit good in
 theorem line_2 (suits : Suits B) : Holds B (Given s & Ends B) part_2 fun σ => ∃ k, (Given s & Ends B & Listing B s k) σ := fun σ i =>
-  wlp_mono (fun _ ⟨⟨k, _, h⟩, _⟩ => ⟨k, h⟩) (counted_2 (sure := false) (K := 0) s suits rfl (by decide) nofun σ i nofun)
+  wlp_mono (fun _ ⟨⟨k, _, h⟩, _⟩ => ⟨k, h⟩) (counted_2 (sure := false) (K := 0) s suits rfl (by free) nofun σ i nofun)
 
 omit good in
 theorem line_3_1 (suits : Suits B) : Holds B (Listing B s k & Is 7 i & Below i k) (paths.body.take 8) (Cleared B & From i) :=
@@ -98,11 +106,11 @@ theorem line_3_2 (suits : Suits B) : Holds B (Ends B & Cleared B) ((paths.body.d
     by_cases q : v = σ.var 10
     · rw [q, z4]; exact Nat.zero_le _
     · rw [top v hv q]; exact Nat.le_refl _
-  · have lt : σ.word 4 v < 8388608 := lt
+  · have lt : σ.word 4 v < long := lt
     show B.Way (σ.var 10) v (σ.word 4 v) (σ.word 5 v)
     by_cases q : v = σ.var 10
     · rw [q, z4, z5]; exact .none
-    · rw [top v hv q] at lt; omega
+    · rw [top v hv q] at lt; fit
 
 theorem line_3_3 (suits : Suits B) : Holds B (Listing B s k & Costs B k i & Alone k i & Reached B & Settled B & Is 7 i & From i & Below i k)
     (paths.body.drop 11) (Costs B k (i + 1) & Alone k (i + 1)) :=
@@ -158,7 +166,7 @@ theorem line_4_1_2_3_2 : Holds B (Listing B s k & Costs B k k & Searching k r & 
   have start : Holds B (fun _ => True) ((used.drop 6).take 2) (Is 77 1) := fun σ _ => step_seqs.2 (step_set.2 (step_one.2 (step_set.2 rfl)))
   exact H_weaken (H_seq (H_frame (R := (Listing B s k & Costs B k k) & Searching k r & Joined k & Around k r) start (by kept))
     (H_weaken (P' := Is 77 1 & (Listing B s k & Costs B k k) & Searching k r & Joined k & Around k r) loop (fun σ ⟨o, w, h⟩ => ⟨w, .inl ⟨o, h⟩⟩) fun _ h => h))
-    (fun σ ⟨l, c, h, j, d⟩ => ⟨trivial, ⟨l, c⟩, h, j, d.around h j⟩) fun σ ⟨⟨_, h⟩, z⟩ => h.elim (fun ⟨o, _⟩ => absurd (o.symm.trans z) (by decide)) (·.2)
+    (fun σ ⟨l, c, h, j, d⟩ => ⟨trivial, ⟨l, c⟩, h, j, d.around h j⟩) fun σ ⟨⟨_, h⟩, z⟩ => h.elim (fun ⟨o, _⟩ => absurd (o.symm.trans z) (by free)) (·.2)
 
 theorem line_4_1_2_3 : Holds B (Listing B s k & Costs B k k & ((Is 42 0 & Searching k r & Joined k) | (Is 42 1 & Free k r))) ((search.body.drop 11).take 1)
     ((Is 42 0 & (Matched k (r + 1) | Searching k r)) | (Is 42 1 & Free k r)) := by
@@ -167,9 +175,9 @@ theorem line_4_1_2_3 : Holds B (Listing B s k & Costs B k k & ((Is 42 0 & Search
     (H_weaken (H_frame (R := Is 42 0) (line_4_1_2_3_2 s) (by kept)) (fun σ ⟨d, l, c, o, s, j⟩ => ⟨⟨l, c, s, j, d⟩, o⟩) fun _ h => h))
     (fun σ ⟨⟨l, c, h⟩, z⟩ => ?_) fun σ ⟨h, o⟩ => .inl ⟨o, h⟩) fun σ ⟨_, _, h⟩ z => ?_
   · rw [cond, yes] at z
-    exact h.elim (fun ⟨o, s, j⟩ => ⟨⟨l, j⟩, l, c, o, s, j⟩) fun ⟨o, _⟩ => absurd z (by rw [show σ.var 42 = 1 from o]; decide)
+    exact h.elim (fun ⟨o, s, j⟩ => ⟨⟨l, j⟩, l, c, o, s, j⟩) fun ⟨o, _⟩ => absurd z (by rw [show σ.var 42 = 1 from o]; free)
   · rw [cond, no] at z
-    exact h.elim (fun ⟨o, _⟩ => absurd (show σ.var 42 < 1 by rw [show σ.var 42 = 0 from o]; decide) z) .inr
+    exact h.elim (fun ⟨o, _⟩ => absurd (show σ.var 42 < 1 by rw [show σ.var 42 = 0 from o]; free) z) .inr
 
 omit good in
 theorem Free.own {σ : State} (h : Free k r σ) : σ.word 11 r = r := by
@@ -186,7 +194,7 @@ theorem Matched.next {σ : State} (h : Matched k r σ) (l : r < k) (other : σ.w
   refine ⟨low, rows, ⟨Y, R.more (Nat.mul_le_mul_right _ (Nat.le_succ _))⟩, fun v lt e => ?_⟩
   by_cases q : v.val < r
   · exact moved v q e
-  · have : v = ⟨r, l⟩ := Fin.ext (by show v.val = r; omega)
+  · have : v = ⟨r, l⟩ := Fin.ext (by show v.val = r; fit)
     subst this; exact other (by have := dest_low low ⟨r, l⟩; rw [e] at this; exact this.symm)
 
 omit good in
@@ -213,7 +221,7 @@ theorem line_4_1_2 : Holds B (Listing B s k & Costs B k k & Searching k r & Is 3
     rcases h with ⟨o, h | h⟩ | ⟨o, h⟩
     · exact .inr ⟨v.trans (if_neg fun h' => h.other w.2.2.2 h'.1), .inl h⟩
     · exact .inl ⟨o, h⟩
-    · exact .inr ⟨v.trans (if_neg fun h' => absurd h'.2 (by rw [show σ.var 42 = 1 from o]; decide)), .inr h⟩
+    · exact .inr ⟨v.trans (if_neg fun h' => absurd h'.2 (by rw [show σ.var 42 = 1 from o]; free)), .inr h⟩
   have start : Holds B (fun _ => True) ((phases.body.drop 6).take 4) (Is 42 0) := fun σ _ =>
     step_seqs.2 (step_set.2 (step_seqs.2 (step_set.2 (step_seqs.2 (step_known.2 fun _ => step_one.2 (step_set.2 rfl))))))
   exact H_weaken (H_seq (H_frame (R := K & Searching k r) start (by kept)) (H_weaken (P' := Is 42 0 & K & Searching k r) (H_while turn (by kept)) (fun σ ⟨o, w, h⟩ => ⟨w, .inl ⟨o, h⟩⟩) fun _ h => h))
@@ -239,7 +247,7 @@ theorem line_4_1 : Holds B (Listing B s k & Costs B k k & Matched k r & Is 30 r 
     by_cases own : σ.word 11 r = r
     · exact .inl ⟨v.trans (if_pos own), h.free w.2.2.2 own⟩
     · exact .inr ⟨v.trans (if_neg own), h.next w.2.2.2 own⟩
-  · exact h.elim (fun ⟨o, _⟩ => absurd (o.symm.trans z) (by decide)) (·.2)
+  · exact h.elim (fun ⟨o, _⟩ => absurd (o.symm.trans z) (by free)) (·.2)
 
 theorem line_4 : Holds B (Listing B s k & Costs B k k & Matched k 0) part_4 (Listing B s k & Costs B k k & Matched k k) :=
   H_for (I := fun r => Listing B s k & Costs B k k & Matched k r) (fun r => H_weaken (H_frame (R := Listing B s k & Costs B k k) (line_4_1 s) (by kept))

@@ -14,6 +14,7 @@ import LogicalQ.StepsFirst
 import LogicalQ.StepsExact
 import LogicalQ.StepsSum
 import LogicalQ.StepsNear
+import LogicalQ.NearLines
 import LogicalQ.StepsKept
 import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
@@ -22,6 +23,8 @@ import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
 import LogicalQ.DecisionsExample
 import LogicalQ.DecisionNumbers
+import LogicalQ.Average
+import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 /-!
@@ -72,9 +75,11 @@ import LogicalQ.Counter
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
-| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `Loop.Mean` is the theorem, **to be read** |
+| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `While.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
 | `DecisionNumbers` | from a sum of the kernel (`LerProof.Factors`) to the probability that a run takes a way through the program: `Model.ends_within` |
+| `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
+| `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
 | `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
@@ -93,9 +98,10 @@ import LogicalQ.Counter
 | `FirstSets`, `StepsFirst` | the exact rate for a small code, if the decoder promises the first smallest set: then the errors decide whether the event happens |
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
-| `StepsNear` | the same for every decoder whose set of edges is close to a lightest one |
+| `StepsNear`, `NearLines` | the same for every decoder whose set of edges is close to a lightest one, and its derivation line by line |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
+| `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |

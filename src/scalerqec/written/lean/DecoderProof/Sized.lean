@@ -165,4 +165,29 @@ theorem sized_of {p : Stmt} (R : Roomy M B turns) (inside : ∀ g ∈ B.graph, �
       List.getElem_zipWith, (List.getElem?_eq_some_iff.1 R.total).2]
     rfl
 
+/-- `Size.val`, but the kernel goes only once through the graph for its longest list of ends. -/
+def Size.direct (B : Board) : Size → Nat
+  | .longest false => (B.graph.map fun g => g.D.length).foldl max 0
+  | .add a b => a.direct B + b.direct B
+  | .sub a b | .over a b => a.direct B - b.direct B
+  | .mul a b => a.direct B * b.direct B
+  | .pow a b => a.direct B ^ b.direct B
+  | .longest true => (Size.longest true).val B
+  | .num n => n
+  | .edges => B.graph.length
+  | .detectors => B.detectors
+  | .observables => B.observables
+
+theorem Size.val_direct : ∀ s : Size, s.val B = s.direct B
+  | .longest false => by
+    show ((List.range B.graph.length).map fun i => (B.ends i).length).foldl max 0 = (B.graph.map fun g => g.D.length).foldl max 0
+    congr 1
+    exact List.ext_getElem (by simp) fun i h h' => by simp only [List.length_map] at h'; simp [Board.ends, h']
+  | .longest true | .num _ | .edges | .detectors | .observables => rfl
+  | .add a b => by rw [Size.val, Size.direct, a.val_direct, b.val_direct]
+  | .sub a b => by rw [Size.val, Size.direct, a.val_direct, b.val_direct]
+  | .over a b => by rw [Size.val, Size.direct, a.val_direct, b.val_direct]
+  | .mul a b => by rw [Size.val, Size.direct, a.val_direct, b.val_direct]
+  | .pow a b => by rw [Size.val, Size.direct, a.val_direct, b.val_direct]
+
 end DecoderProof.IR.Named

@@ -8,7 +8,7 @@ import re
 import textwrap
 from collections.abc import Iterable, Iterator, Sequence
 
-from .python import SPELLED
+from .python import SPELLED, Keywords
 
 WIDE = 88
 """How long a line can be that `function` writes."""
@@ -112,9 +112,10 @@ def _text(node: ast.expr, level: int) -> str:
             + ", ".join(f"{line(k)}: {line(v)}" for k, v in zip(node.keys, node.values) if k)
             + "}"
         )
-    elif isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+    elif isinstance(node, (ast.GeneratorExp, ast.ListComp, ast.SetComp)):
         text = " ".join([line(node.elt), *(x for g in node.generators for x in _over(g))])
-        text = f"[{text}]" if isinstance(node, ast.ListComp) else f"({text})"
+        around = {ast.GeneratorExp: "()", ast.ListComp: "[]", ast.SetComp: "{}"}[type(node)]
+        text = f"{around[0]}{text}{around[1]}"
     elif isinstance(node, ast.Starred):
         text = f"*{_text(node.value, 7)}"
     else:
@@ -146,7 +147,8 @@ def function(
     doc: str = "",
 ) -> str:
     """The text of a function. A parameter has a name and a type, or "" for none."""
-    inside = [f"{n}: {t}" if t else n for n, t in parameters]
+    allowed = Keywords(back=True)
+    inside = [f"{allowed.name(n)}: {t}" if t else allowed.name(n) for n, t in parameters]
     head = f"def {name}({', '.join(inside)}):"
     if len(head) > WIDE:
         head = f"def {name}(\n" + "".join(f"    {p},\n" for p in inside) + "):"
@@ -156,7 +158,7 @@ def function(
         said = doc.replace("\\", "\\\\").replace('"""', "'''").split("\n")
         end = '"""' if len(said) == 1 else '\n"""'
         lines.append(textwrap.indent('"""' + "\n".join(said) + end, "    "))
-    rows = [text for node in body for text in _statement(node, "    ")]
+    rows = [text for node in body for text in _statement(allowed.visit(node), "    ")]
     lines += rows or ([] if doc else ["    pass"])
     return "\n".join(lines) + "\n"
 

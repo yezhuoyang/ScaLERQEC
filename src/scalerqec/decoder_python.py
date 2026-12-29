@@ -260,8 +260,11 @@ class _Reader(p.Reader[t.Value]):
             a, b = map(self.read, self.values(node, 2, "a", "b"))
             return t.Binary("min", a, b, place=place)
         if self.condition and called in (size, weight):
-            kind = t.Length if called is size else t.Weight
-            return kind(self.read(self.one(node)), place=place)
+            of = self.one(node)
+            fired = self.of.argument(of, boundary) if called is size else None
+            if fired is not None:
+                return t.Length(t.Flipped(self.read(fired), place=self.of.place(of)), place=place)
+            return (t.Length if called is size else t.Weight)(self.read(of), place=place)
         if self.condition and called is set and not node.args:
             return t.Braces(place=place)
         if called in _BIG or called in (implies, min, old, size, weight, boundary, L, P):

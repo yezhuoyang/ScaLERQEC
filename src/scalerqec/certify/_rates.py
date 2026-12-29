@@ -49,6 +49,7 @@ from ..language.shown import listed
 from ..language.view import Tree, View
 from . import _lean as lean
 from . import _quantum as quantum
+from ._decoders import MOST, named, options
 from ._lean import Step
 from ._model import (
     Edge,
@@ -68,6 +69,7 @@ RECORDS = Path(__file__).with_name("records.json")
 
 PROGRAM, GIVEN, BASIS, EVERY = "matching", "matching on one basis", "one basis", "every"
 BLOSSOM = ("blossom", "blossom on one basis")
+"""With other options it is ``"blossom(most=256,scale=1024)"``, and the same with ``" on one basis"``."""
 CLASSES = {
     **{x: x for x in (*BLOSSOM, PROGRAM, GIVEN)},
     BASIS: "every decoder that gets the detectors of one basis",
@@ -75,8 +77,6 @@ CLASSES = {
 }
 """The classes of decoders in words."""
 
-ALWAYS = 64
-"""``blossom`` has an answer for each syndrome with at most so many detectors that fire."""
 BORN = "H-born"
 """The last rule of an end that is about the results of the circuit, and not only about its errors."""
 FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
@@ -103,7 +103,8 @@ class End:
     Attributes:
         value: The bound, as an exact fraction.
         status: Always ``"proved"``: Lean has checked it. Other numbers are no ends.
-        decoders: The class of decoders for which it holds: ``"blossom"``, ``"matching"``, the same with
+        decoders: The class of decoders for which it holds: ``"blossom"``, or ``"blossom(most=256)"`` if up to 256
+            detectors may fire, ``"matching"``, the same with
             ``" on one basis"`` (the program gets only the detectors that are connected with the
             logical value), ``"one basis"`` (every decoder that gets only these) or ``"every"``.
         event: What the value is the probability of, such as ``"c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0"``. An
@@ -203,7 +204,7 @@ class RateBounds:
         for sign, end in (("≥", self.lower), ("≤", self.upper)):
             if end:
                 lines.append(
-                    f"{end.quantity} {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES[end.decoders]}"
+                    f"{end.quantity} {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES.get(end.decoders, end.decoders)}"
                 )
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
@@ -284,10 +285,17 @@ class RateBounds:
             self.about["L(T)"].partition(", and 0 if not")[0].replace("the errors flip", "T flips")
         )
         said = " ".join(s.formula for end in ends.values() if end for s in end.steps)
+        names = [e.decoders for e in ends.values() if e and e.decoders.startswith("blossom")]
+        scales = {options(name)["scale"] for name in names}
+        weighs = (
+            f"round({scales.pop()}·ln((1 − p)/p))"
+            if len(scales) == 1
+            else "ln((1 − p)/p) in whole units"
+        )
         others = {
             "F": "ranges over the chains of edges in the table",
             "G": f"ranges over all sets of {size} edges",
-            "C is lightest": "∀ E, ∂E = ∂C → weight(C) ≤ weight(E). An edge weighs ln((1 − p)/p) in whole units, p its rate",
+            "C is lightest": f"∀ E, ∂E = ∂C → weight(C) ≤ weight(E). An edge weighs {weighs}, p its rate",
             "o": "a value of L(T)",
             "p(e)": "a number that is at least the probability of the faults that flip e",
             "share(E, E')": "what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table",
@@ -483,7 +491,7 @@ def _end(
     differs: str, names: Mapping[str, str], sign: str, decoders: str, **more: Any
 ) -> tuple[str, End]:
     """An end with its sign. ``more`` are the value, the steps, the source and the seconds."""
-    event, last = _event(differs, sign == "≥" or decoders in BLOSSOM), more["steps"][-1]
+    event, last = _event(differs, sign == "≥" or decoders.startswith("blossom")), more["steps"][-1]
     for step in more["steps"]:
         if step.rule == BORN:
             event = step.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
@@ -568,7 +576,7 @@ def _about(
         "these faults flip the logical value",
         "C, E, E'": "sets of edges, and so is F. ∂C are the detectors that C flips, and L(C) is 1 if C flips the logical value",
         "share": "share(E, E') is what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table. No E gives more than ℙ[E]",
-        "lightest": "no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units, "
+        "lightest": "no set of edges with the same ∂C weighs less than C. An edge weighs round(k·ln((1 − p)/p)), with k = 64 for `blossom` or the scale in its name, "
         f"where p is the probability for {names['noise']} that its faults flip it",
     }
 
@@ -608,19 +616,19 @@ def _graph_of(circuit: stim.Circuit, program: Program) -> str | None:
 
 
 @cache
-def _words_of(model: str) -> str:
+def _words_of(model: str, most: int, scale: int) -> str:
     """The SHA-256 of what ``blossom`` is for the errors of a circuit: its machine code, and the graph and the limits in its memory."""
     from ..decoders import blossom
 
-    made = blossom()
+    made = blossom(most=most, scale=scale)
     words = [*made.code, *made.tables(made.graph(stim.DetectorErrorModel(model)))]
     return hashlib.sha256(np.array(words, "<u4").tobytes()).hexdigest()
 
 
-def _program_of(circuit: stim.Circuit) -> str | None:
-    """The same, or None if it is no decoder for this circuit."""
+def _program_of(circuit: stim.Circuit, decoder: str) -> str | None:
+    """The same for the name of the decoder, or None if it is no decoder for this circuit."""
     try:
-        return _words_of(str(error_model(circuit)[0]))
+        return _words_of(str(error_model(circuit)[0]), **options(decoder))
     except (Unsupported, ValueError):
         return None
 
@@ -646,8 +654,8 @@ def _recorded(
     graph = _graph_of(circuit, program) == found["graph"]
 
     def same_decoder(r: dict[str, Any]) -> bool:
-        if r["decoders"] in BLOSSOM:
-            return r["program"] == _program_of(circuit)
+        if r["decoders"].startswith("blossom"):
+            return r["program"] == _program_of(circuit, r["decoders"])
         return graph or r["decoders"] == EVERY
 
     ends = [
@@ -677,7 +685,8 @@ def _compare(ends: Iterable[tuple[str, Fraction, str]], measured: Measured | Non
     rate is one for the weights of ``matching``.
     """
     ends, said = list(ends), []
-    for name in (PROGRAM, BLOSSOM[0]):
+    names = [who.split()[0] for _, _, who in ends if who not in (EVERY, BASIS)]
+    for name in dict.fromkeys((PROGRAM, *names)):
         own = [
             (sign, v) for sign, v, who in ends if who in (EVERY, BASIS) or who.split()[0] == name
         ]
@@ -721,7 +730,9 @@ def _classes(decoder: Any) -> tuple[str, ...]:
         known(decoder)
         name = decoder if decoder in own else ""
     elif isinstance(decoder, WrittenDecoder):
-        name = BLOSSOM[decoder.one_basis] if decoder.program == blossom().program else ""
+        most = decoder.limits[0] if decoder.limits else 64
+        name = BLOSSOM[decoder.one_basis] if decoder.program == blossom(most=most).program else ""
+        name = name.replace("blossom", named(most, decoder.scale))
     else:
         name = next((x for x in (PROGRAM, GIVEN) if decoder is matching(x == GIVEN)), "")
     if not name:
@@ -740,7 +751,10 @@ def _best(ends: list[tuple[str, End]], sign: str, classes: Iterable[str]) -> End
     order = (EVERY, BASIS, *BLOSSOM, PROGRAM, GIVEN)
     best = min if sign == "≤" else max
     value = best(e.value for e in found)
-    return min((e for e in found if e.value == value), key=lambda e: order.index(e.decoders))
+    return min(
+        (e for e in found if e.value == value),
+        key=lambda e: order.index(e.decoders) if e.decoders in order else len(order),
+    )
 
 
 def _verdict(
@@ -811,7 +825,7 @@ def error_rate(
         decoder: ``"blossom"``, whose two ends are about one event, or ``"matching"``, which is faster. With
             ``" on one basis"`` the ends are closest: see :attr:`End.decoders`.
             ``scalerqec.decoders.blossom()`` and ``blossom(one_basis=True)`` are the same, and so for
-            ``matching``. The other names are those of :func:`scalerqec.logical_error_rate`. All others
+            ``matching``. For a large code, ``blossom(one_basis=True, most=256)`` has an answer more often. The other names are those of :func:`scalerqec.logical_error_rate`. All others
             have only a lower end, whatever their names are, because no derivation starts from a proof
             about their programs.
         at_most: A claim, as an exact fraction: the rate is at most this. A shot without an answer
@@ -898,6 +912,7 @@ def error_rate(
                 keep(sign, kind, p)
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
 
+        basis, name = BASIS in classes, classes[0].split()[0]
         summed = ours and _sum(circuit, classes[0], folder, tell, compare, keep, unit)
         if whole:
             if not summed:
@@ -909,21 +924,23 @@ def error_rate(
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
         # no search can help a claim on the other side of the end that is there
         elif ours and (both or most is not None and _between(lower, most, upper)):
-            name = classes[0].split()[0]
-            if classes[0] == "blossom" and circuit.num_detectors > ALWAYS:
+            room = circuit.num_detectors if name == PROGRAM else options(name)["most"]
+            even = circuit.num_detectors + circuit.num_detectors % 2
+            if not basis and circuit.num_detectors > room:
                 missing.append(
-                    f"`blossom` always has an answer if there are at most {ALWAYS} detectors, and here are {circuit.num_detectors}: only "
-                    "`blossom on one basis` has an upper end"
+                    f"`{name}` always has an answer if there are at most {room} detectors, and here are {circuit.num_detectors}: "
+                    f"`{name} on one basis` has an upper end"
+                    + f", and blossom(most={even})"
+                    * (even <= MOST[-1])
                 )
             else:
-                where = folder / ("upper" if name == PROGRAM else name)
+                where = folder / ("upper" if name == PROGRAM else _folder(name))
                 add("≤", lambda: _search().prove_upper(where, circuit, name, tell=tell))
         if (
             not summed
             and unit == (1, 1)
             and (both or least is not None and _between(lower, least, upper))
         ):
-            basis = BASIS in classes
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
     sums = f"{differs.rpartition(' ⊕ c ')[0]}. {letters.partition('; c is')[0]}" * (many == 1)
@@ -951,6 +968,11 @@ def error_rate(
     )
 
 
+def _folder(decoder: str) -> str:
+    """The name of its folder: without parentheses."""
+    return re.sub(r"\W+", " ", decoder).strip()
+
+
 def _sum(
     circuit: stim.Circuit,
     decoder: str,
@@ -976,7 +998,7 @@ def _sum(
             )
     try:
         found = found or prove_sum(
-            folder / ("sum" if name == PROGRAM else f"{name} sum"),
+            folder / ("sum" if name == PROGRAM else f"{_folder(name)} sum"),
             circuit,
             name,
             unit=unit,
@@ -1046,7 +1068,8 @@ def record(
     ``imports`` are the modules of the library that its files use. ``file`` is another file for a trial.
     """
     file = file or RECORDS
-    if decoders not in CLASSES or sign not in ("≤", "≥"):
+    ours = decoders.startswith("blossom")
+    if not (ours or decoders in CLASSES) or sign not in ("≤", "≥"):
         raise ValueError("a record needs a class of decoders and one of the signs ≤ and ≥")
     data = json.loads(file.read_text(encoding="utf8")) if file.exists() else {}
     data.setdefault("lean", lean._version().split(":")[-1])
@@ -1056,7 +1079,7 @@ def record(
     entry["about"], entry["text"] = dict(about), text_of(circuit)
     entry["graph"] = _graph_of(circuit, read_circuit(circuit))
     entry["ends"] = [e for e in entry["ends"] if (e["sign"], e["decoders"]) != (sign, decoders)]
-    own = {"program": _program_of(circuit)} if decoders in BLOSSOM else {}
+    own = {"program": _program_of(circuit, decoders)} if ours else {}
     entry["ends"].append(
         dict(
             **own,

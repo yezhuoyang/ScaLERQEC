@@ -38,12 +38,14 @@ theorem IR.Decoder.Lightest.fewest {W : Type} {D : IR.Decoder W} {n : Nat} (h : 
     exact Nat.le_of_mul_le_mul_left this pos
 
 namespace IR.Named.Blossom
-variable {B : Board}
+variable [Limits] {B : Board}
 
+omit [Limits] in
 private theorem ones_xor (a b : Nat) : ones B (a ^^^ b) ≤ ones B a + ones B b := by
   unfold ones; rw [← tot_add]
   exact tot_le_tot fun i _ => by rw [Nat.testBit_xor]; cases a.testBit i <;> cases b.testBit i <;> decide
 
+omit [Limits] in
 private theorem ones_bit (i : Nat) : ones B (2 ^ i) ≤ 1 := by
   unfold ones
   have all : ∀ n, tot n (fun v => ((2 ^ i).testBit v).toNat) ≤ if i < n then 1 else 0 := by
@@ -62,15 +64,18 @@ private theorem ones_bit (i : Nat) : ones B (2 ^ i) ≤ 1 := by
         · rw [if_neg l]; exact Nat.zero_le _
   exact Nat.le_trans (all _) (by split <;> decide)
 
+omit [Limits] in
 private theorem ones_none : ones B 0 = 0 := by
   unfold ones; rw [tot_congr (g := fun _ => 0) fun i _ => by rw [Nat.zero_testBit]; rfl]; exact tot_none
 
+omit [Limits] in
 private theorem ones_flips : ∀ l : List Nat, ones B (flips l) ≤ l.length
   | [] => by rw [flips, ones_none]; exact Nat.le_refl _
   | i :: l => by
     have := ones_xor (B := B) (2 ^ i) (flips l); have := ones_bit (B := B) i; have := ones_flips l
     rw [flips, List.length_cons]; omega
 
+omit [Limits] in
 private theorem ones_syndrome : ∀ (G : Graph) (T : Choice), (∀ g ∈ G, g.D.length ≤ 2) → ones B (G.syndrome T) ≤ 2 * G.count T
   | [], _, _ => by rw [Graph.syndrome, ones_none]; exact Nat.zero_le _
   | g :: G, T, two => by
@@ -83,8 +88,8 @@ private theorem ones_syndrome : ∀ (G : Graph) (T : Choice), (∀ g ∈ G, g.D.
     · rw [if_pos rfl, Bool.toNat_true]; show ones B (flips g.D) + _ ≤ _; omega
 
 /-- **With equal weights, `blossom()` has an answer after few errors.** -/
-theorem few_of_count {k : Nat} (two : (B.graph.all fun g => decide (g.D.length ≤ 2)) = true) (all : B.graph.Uniform w) (many : k ≤ 32)
-    (light : w * k < 8388608) {T : Choice} (h : B.graph.count T ≤ k) : Few B T := by
+theorem few_of_count {k : Nat} (two : (B.graph.all fun g => decide (g.D.length ≤ 2)) = true) (all : B.graph.Uniform w) (many : 2 * k ≤ cap)
+    (light : w * k < long) {T : Choice} (h : B.graph.count T ≤ k) : Few B T := by
   have := ones_syndrome (B := B) B.graph T fun g i => of_decide_eq_true (List.all_eq_true.1 two g i)
   have le := Nat.mul_le_mul_left w h
   exact ⟨by omega, by rw [Graph.weight_uniform all]; omega⟩

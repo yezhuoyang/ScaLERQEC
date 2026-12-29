@@ -13,12 +13,12 @@ def lnTerms (z : ℚ) : ℕ → ℚ
   | 0 => 0
   | n + 1 => lnTerms z n + z ^ (2 * n + 1) / (2 * n + 1)
 
-/-- Two numbers with `ln((b − a)/a)` between them.  `0.6931471803 < ln 2 < 0.6931471808`. -/
+/-- Two numbers with `ln((b − a)/a)` between them.  `ln 2 = 0.693147180559945…` -/
 def lnEnds (a b : ℕ) : ℚ × ℚ :=
   let j := ((b - a) / a).log2
   let z : ℚ := (((b - a : ℕ) : ℚ) / a - 2 ^ j) / (((b - a : ℕ) : ℚ) / a + 2 ^ j)
   let s := lnTerms z 12
-  (j * (6931471803 / 10000000000) + 2 * s, j * (6931471808 / 10000000000) + 2 * (s + z ^ 25 / (1 - z ^ 2)))
+  (j * (693147180559 / 1000000000000) + 2 * s, j * (693147180560 / 1000000000000) + 2 * (s + z ^ 25 / (1 - z ^ 2)))
 
 /-- `|w − k·ln((b − a)/a)| ≤ 1/2` -/
 def rounded (k w a b : ℕ) : Bool :=
@@ -29,6 +29,13 @@ theorem lnTerms_cast (z : ℚ) (n : ℕ) : ((lnTerms z n : ℚ) : ℝ) = ∑ i �
   induction n with
   | zero => simp [lnTerms]
   | succ n ih => rw [lnTerms, Finset.sum_range_succ, ← ih]; push_cast; rfl
+
+/-- `ln 2` with twelve digits, from the same series for `z = 1/3` -/
+theorem ln_two : (693147180559 / 1000000000000 : ℝ) ≤ Real.log 2 ∧ Real.log 2 ≤ 693147180560 / 1000000000000 := by
+  have l1 := Real.sum_range_le_log_div (x := 1 / 3) (by norm_num) (by norm_num) 15
+  have l2 := Real.log_div_le_sum_range_add (x := 1 / 3) (by norm_num) (by norm_num) 15
+  norm_num [Finset.sum_range_succ] at l1 l2
+  constructor <;> linarith
 
 theorem lnEnds_right {a b : ℕ} (ha : 0 < a) (large : a ≤ b - a) :
     ((lnEnds a b).1 : ℝ) ≤ Real.log (((b - a : ℕ) : ℝ) / a) ∧ Real.log (((b - a : ℕ) : ℝ) / a) ≤ (lnEnds a b).2 := by
@@ -55,13 +62,13 @@ theorem lnEnds_right {a b : ℕ} (ha : 0 < a) (large : a ≤ b - a) :
     rw [Real.log_mul two.ne' (div_pos (by linarith) (by linarith)).ne', Real.log_pow]
   have l1 := Real.sum_range_le_log_div z0 z1 12
   have l2 := Real.log_div_le_sum_range_add z0 z1 12
-  have t1 := mul_le_mul_of_nonneg_left Real.log_two_gt_d9.le (Nat.cast_nonneg (α := ℝ) j)
-  have t2 := mul_le_mul_of_nonneg_left Real.log_two_lt_d9.le (Nat.cast_nonneg (α := ℝ) j)
+  have t1 := mul_le_mul_of_nonneg_left ln_two.1 (Nat.cast_nonneg (α := ℝ) j)
+  have t2 := mul_le_mul_of_nonneg_left ln_two.2 (Nat.cast_nonneg (α := ℝ) j)
   constructor
-  · have : ((lnEnds a b).1 : ℝ) = j * (6931471803 / 10000000000) + 2 * ∑ i ∈ Finset.range 12, z ^ (2 * i + 1) / (2 * i + 1) := by
+  · have : ((lnEnds a b).1 : ℝ) = j * (693147180559 / 1000000000000) + 2 * ∑ i ∈ Finset.range 12, z ^ (2 * i + 1) / (2 * i + 1) := by
       rw [← cast, ← lnTerms_cast]; simp only [lnEnds]; push_cast; rfl
     rw [this, log]; norm_num at t1 ⊢; linarith
-  · have : ((lnEnds a b).2 : ℝ) = j * (6931471808 / 10000000000) + 2 * (∑ i ∈ Finset.range 12, z ^ (2 * i + 1) / (2 * i + 1) + z ^ 25 / (1 - z ^ 2)) := by
+  · have : ((lnEnds a b).2 : ℝ) = j * (693147180560 / 1000000000000) + 2 * (∑ i ∈ Finset.range 12, z ^ (2 * i + 1) / (2 * i + 1) + z ^ 25 / (1 - z ^ 2)) := by
       rw [← cast, ← lnTerms_cast]; simp only [lnEnds]; push_cast; rfl
     rw [this, log]; norm_num at t2 l2 ⊢; linarith
 
@@ -83,4 +90,6 @@ theorem rounded_right {k w a b : ℕ} (h : rounded k w a b = true) : |(w : ℝ) 
 /-- `64·ln 999 = 442.03…` -/
 example : (rounded 64 442 1 1000, rounded 64 441 1 1000, rounded 64 443 1 1000) = (true, false, false) := by decide +kernel
 example : rounded 1048576 7242257 1 1000 = true := by decide +kernel
+/-- Here the logarithm times `2^20` is `8799585.498919`, so nine digits of `ln 2` are too few. -/
+example : rounded 1048576 8799585 212471251 937500000000 = true := by decide +kernel
 end LogicalQ
