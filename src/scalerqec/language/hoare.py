@@ -16,7 +16,7 @@ programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-re
                 H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
-                H-union, H-both, H-noise, H-unit
+                H-union, H-both, H-noise, H-unit, H-share
 how many        H-turns, H-mean
 ==============  ===================================================================================
 
@@ -288,6 +288,16 @@ RULES = (
         ("ℙ[E] ≤ v", "f(x) ≤ f(y) for x ≤ y"),
         "f(ℙ[E]) ≤ f(v)",
         "f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies. For 3 rounds, ℙ[E] ≤ 0.01 gives (1 − 0.98^(1/3))/2 ≤ 0.00336 for one.",
+        RATES,
+    ),
+    Rule(
+        "H-share",
+        (
+            "each of the n places has one kind of error, with probability p",
+            "E happens for at least a and at most b of the sets T with |T| = k",
+        ),
+        "a/C(n, k) ≤ ℙ[ E | |T| = k ] ≤ b/C(n, k)",
+        "If all errors have one kind and one probability p, all sets with k errors are equally likely. So the value is the share of the sets for which E happens, and it is the same for every p.",
         RATES,
     ),
     Rule(
