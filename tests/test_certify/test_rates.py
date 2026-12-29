@@ -554,7 +554,9 @@ def test_the_records_of_the_package():
         value = results.rpartition(" ")[2]
         by, says = last.get(decoder, lower)
         assert (rule, formula) == (by, says + value)
-        assert Fraction(value) == Fraction(e["value"])
+        above, _, below = value.partition("/")
+        ten, _, zeros = (below or "1").partition("^")  # 26429/10^13
+        assert Fraction(int(above), int(ten) ** int(zeros or 1)) == Fraction(e["value"])
 
 
 def test_the_cross_check_lies_between_the_ends():

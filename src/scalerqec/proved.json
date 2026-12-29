@@ -1001,6 +1001,56 @@
  },
  {
   "kind": "program",
+  "name": "Cultivation(z = 0)",
+  "about": "Cultivation at distance 3, states S and Z, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Cultivation(z = 1)",
+  "about": "Cultivation at distance 3, states S and Z, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "CultivationBell",
+  "about": "Bell pairs and teleportation at distance 3, state S, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "CultivationBell : (q : Color(3)[?], m : 𝔹^5, s : 𝔹^6, c : 𝔹^7)\n                ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                  1 ↦ (−1)^m[4]·S[i](q) | i ∈ {0..1},\n                  1 ↦ S[2](q),\n                  1 ↦ (−1)^m[3]·S[i](q) | i ∈ {3..4},\n                  1 ↦ S[5](q),\n                  1 ↦ (−1)^m[i] | i ∈ {0..2},\n                  1 ↦ (−1)^s[0],\n                  1 ↦ (−1)^(m[4] ⊕ s[1]),\n                  1 ↦ (−1)^s[2],\n                  1 ↦ (−1)^(m[3] ⊕ s[i]) | i ∈ {3..4},\n                  1 ↦ (−1)^s[5],\n                  1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "CultivationTeleport",
+  "about": "Bell pairs and teleportation at distance 3, state S, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "CultivationTeleport : (q : Color(3)[?], m : 𝔹^8, n : 𝔹^10, s : 𝔹^6, c : 𝔹^7)\n                    ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                      1 ↦ (−1)^(c[0] ⊕ s[1])·S[0](q),\n                      1 ↦ (−1)^(c[0] ⊕ s[0] ⊕ s[1])·S[1](q),\n                      1 ↦ (−1)^c[0]·S[2](q),\n                      1 ↦ S[i](q) | i ∈ {3..5},\n                      1 ↦ (−1)^m[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[5],\n                      1 ↦ (−1)^(m[4] ⊕ n[8]),\n                      1 ↦ (−1)^(m[5] ⊕ n[7]),\n                      1 ↦ (−1)^(m[6] ⊕ n[4]),\n                      1 ↦ (−1)^(m[7] ⊕ n[9]),\n                      1 ↦ (−1)^(n[8] ⊕ s[0]),\n                      1 ↦ (−1)^(n[7] ⊕ s[1]),\n                      1 ↦ (−1)^(n[4] ⊕ s[2]),\n                      1 ↦ (−1)^s[i] | i ∈ {3..5},\n                      1 ↦ (−1)^(n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0]),\n                      1 ↦ (−1)^(c[0] ⊕ c[3]),\n                      1 ↦ (−1)^c[i] | i ∈ {1..6} with i ≠ 3",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 3)",
+  "about": "Nine surface codes of distance 3, in Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
   "name": "RT(d = 6)",
   "about": "Toric codes, bit flips, P(p), in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
   "says": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
@@ -1036,6 +1086,46 @@
   "says": "UT (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
   "covers": "one run, ends perfect",
   "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 3)",
+  "about": "Memory of the surface code that is not rotated, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 5, n = 5)",
+  "about": "Memory of the surface code that is not rotated, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "InjectZ(d = 3, n = 2)",
+  "about": "Injection with post-selection, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "InjectZ (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | r ∈ {1..d − 1}, c ∈ {r + 1..d} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {3..d}, c ∈ {1..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "InjectX(d = 7, n = 2)",
+  "about": "Injection with post-selection, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "InjectX (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {0..(d − 1)/2 − 1}, r ∈ {c + 1..d − 1 − c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {(d + 3)/2..d}, r ∈ {d + 2 − c..c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {0..(d − 1)/2 − 1}, c ∈ {r + 2..d − r − 1} with (r + c) % 2 = 0,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {(d + 3)/2..d}, c ∈ {d + 1 − r..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  }

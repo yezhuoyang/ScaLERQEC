@@ -32,11 +32,15 @@ You need no Lean for this: the package has a record of each theorem in the table
 | event E | c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
 
 <!-- rates: SD6 -->
-| d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
-|---|---|---|---|---|---|
-| 3 | 1.029e-3 | 6.659e-4 | 1.306e-3 | 1.27 | 5 s |
-| 5 | 1.430e-4 | not proved | 2.396e-4 | 1.68 | 19 s |
-| 7 | 1.556e-5 | not proved | 3.599e-5 | 2.31 | 60 s |
+| d | c reads | L ≤ ℙ[E], any decoder | ℙ[E] ≤ U, `blossom` | U / L | ℙ[c ≠ ⊥ ∧ E] ≤ U, `matching` | Lean, for `blossom` |
+|---|---|---|---|---|---|---|
+| 3 | Z checks | 1.029e-3 | 1.305e-3 | 1.27 | 1.305e-3 | 34 s |
+| 3 | all checks | 6.659e-4 | 1.305e-3 | 1.96 | 1.305e-3 | 34 s |
+| 5 | Z checks | 1.430e-4 | 2.377e-4 | 1.66 | 2.396e-4 | 55 s |
+| 7 | Z checks | 1.556e-5 | 3.514e-5 | 2.26 | 3.599e-5 | 5 min |
+| 9 | Z checks | not proved | not proved |  | 4.949e-6 |  |
+| 13 | Z checks | not proved | not proved |  | 8.368e-8 |  |
+| 17 | Z checks | not proved | not proved |  | 1.256e-9 |  |
 <!-- end -->
 
 - **c reads** the detectors of the Z checks, which see Z̄, or those of all checks. `"blossom on one basis"` reads the first ones, and `"blossom"` all. More detectors can help a decoder, so L is smaller for all checks.
