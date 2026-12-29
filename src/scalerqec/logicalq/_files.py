@@ -23,7 +23,16 @@ FILES = (
     *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
     *("Risk", "Places", "FinalState", "Experiment", "Steps"),
     *("Ties", "Closed", "Counts", "Fewest", "Leading", "StepsFast", "StepsFewest"),
-    *("StepsRounds", "AllSets", "StepsSets", "FirstSets", "StepsFirst"),
+    *(
+        "StepsRounds",
+        "AllSets",
+        "StepsSets",
+        "FirstSets",
+        "StepsFirst",
+        "LongSum",
+        "Losing",
+        "StepsExact",
+    ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 DECODERS = tuple(
@@ -51,7 +60,12 @@ def gather(verified: Path) -> dict[str, bytes]:
         verified: The folder ``verified`` of the repository.
     """
     prob = verified / "prob"
-    folders = (prob, verified / "core", verified.parent / "src/scalerqec/written/lean")
+    folders = (
+        prob,
+        verified / "core",
+        verified.parent / "src/scalerqec/written/lean",
+        verified.parent / "src/scalerqec/certify/lean",
+    )
     own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS)]
     texts, options, new = dict[str, bytes](), dict[str, str](), [*own, "LogicalQ.Given"]
     while new:
@@ -59,7 +73,8 @@ def gather(verified: Path) -> dict[str, bytes]:
         folder = next((f for f in folders if (f / name).exists()), None)
         if folder and name not in texts:  # the others are from mathlib or from Lean
             texts[name] = (folder / name).read_bytes().replace(b"\r\n", b"\n")
-            found = _OPTIONS.findall((folder / "lakefile.toml").read_text(encoding="utf-8"))
+            at = folder if folder == verified / "core" else prob  # this is where they are compiled
+            found = _OPTIONS.findall((at / "lakefile.toml").read_text(encoding="utf-8"))
             options[name.split("/")[0]] = ", ".join("".join(found).splitlines())
             new += _IMPORT.findall(texts[name].decode())
 

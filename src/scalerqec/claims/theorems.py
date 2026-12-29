@@ -414,6 +414,8 @@ class Theorem(Shown):
         found = self.proof._found
         own, promises = found.own if isinstance(found, Derivation) else (), self.decoder.promises
         certain = None if self.proof.every else self.decoder.certain
+        if "fewest" in own and "fewest" not in {p.name for p in promises}:
+            own = (*own, "first")  # the first of the smallest sets is a smallest set
         uses = [p for p in promises if p == certain or p.name in own]
         rest = [p for p in promises if p not in uses]
         said = [f"used: {' and '.join(map(self.decoder.said, uses))}"] * bool(uses)
