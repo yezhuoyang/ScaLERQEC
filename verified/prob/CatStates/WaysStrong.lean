@@ -1,5 +1,6 @@
 import CatStates.RunsStrong
 import CatStates.Rates
+import LogicalQ.QuickTable
 /-!
 # What the program returns, and each way through it
 
@@ -16,11 +17,11 @@ namespace strongWays
 def tests0 : List Factors.Test := [(.not (.and (.not (.bit [0, 6])) (.and (.not (.bit [1, 7])) (.and (.not (.bit [2, 8])) (.and (.not (.bit [3, 9])) (.and (.not (.bit [4, 10])) (.not (.bit [5, 11])))))))), (.xor (.xor (.bit [24]) (.xor (.not (.and (.not (.not (.and (.not (.bit [15])) (.not (.bit [16]))))) (.not (.bit [17])))) (.bit [17]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [21])) (.not (.bit [22]))))) (.not (.bit [23])))) (.bit [23])))]
 def way0 : Straight := ((r₀ usual).then (r₁ usual)).then ((r₂ usual).then checks)
 theorem checked0 : Checked 3 79 way0 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way0.does, op.isFault = false ∧ op.physical 79 from by decide +kernel⟩
-theorem table0 : isTableZ 3 79 way0 1 2 (after3 1 2) = true := by decide +kernel
+theorem table0 : isTableZ 3 79 way0 1 2 (after3 1 2) = true := Asked.quickAs_right (by decide +kernel)
 def tests1 : List Factors.Test := [(.not (.bit [0, 6])), (.not (.bit [1, 7])), (.not (.bit [2, 8])), (.not (.bit [3, 9])), (.not (.bit [4, 10])), (.not (.bit [5, 11])), (.xor (.xor (.bit [18]) (.xor (.not (.and (.not (.not (.and (.not (.bit [9])) (.not (.bit [10]))))) (.not (.bit [11])))) (.bit [11]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [15])) (.not (.bit [16]))))) (.not (.bit [17])))) (.bit [17])))]
 def way1 : Straight := ((r₀ usual).then (r₁ usual)).then (nothing.then checks)
 theorem checked1 : Checked 2 79 way1 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way1.does, op.isFault = false ∧ op.physical 79 from by decide +kernel⟩
-theorem table1 : isTableZ 2 79 way1 1 2 (after2 1 2) = true := by decide +kernel
+theorem table1 : isTableZ 2 79 way1 1 2 (after2 1 2) = true := Asked.quickAs_right (by decide +kernel)
 theorem paths : ((strong usual).followed checks).paths = [(way0, [([differs 0 1], true)]), (way1, [([differs 0 1], false)])] := rfl
 theorem runs : (Counted.seq Checked.AdaptiveStrong.counted (.run (Checked.Checks.on 79))).Runs 7 (((strong usual).followed checks).run (sums 4)) := Plan.isOfFast_right (by decide +kernel)
 /-- The bits `u` that the program returns -/

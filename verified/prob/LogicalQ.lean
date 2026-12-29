@@ -65,10 +65,14 @@ import LogicalQ.RangeWeights
 import LogicalQ.RangeCurve
 import LogicalQ.RangeLines
 import LogicalQ.PerRound
+import LogicalQ.CurveRate
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
 import LogicalQ.BridgeCalls
+import LogicalQ.QuickTable
+import LogicalQ.CurveCrossing
+import LogicalQ.CurveRoundsExample
 /-!
 # LogicalQ: circuits with a specification
 
@@ -223,5 +227,11 @@ import LogicalQ.BridgeCalls
 | `Bridge`, `BridgeSame` | the probability of an event in a program with noise is the one in a circuit of LerProof, for every `p`; two circuits with other names and another order have the same law |
 | `BridgeLaps`, `BridgeMemory` | the same for a program with any number of rounds: its table, its noise, and its law, which is that of the rotated memory of LerProof if three parts match |
 | `BridgeSteps`, `BridgeStored`, `BridgeAsked`, `BridgeCalls` | an assertion about a memory for every number of rounds: its operations, the bits that the decoder gets, and that the circuit is that of the memory. The kernel looks at three parts |
+| `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
+| `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
+| `CurveRounds` | the same for rounds with the same noise: one matrix for a round, so that the work grows with the number of rounds. Its header says how to use it, and `CurveRoundsExample` is the smallest example |
+| `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
+| `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
+| `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
 | `Audit` | the axioms of the theorems |
 -/

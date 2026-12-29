@@ -23,6 +23,7 @@ from ...decoder_lean import CircuitProof
 from ...decoder_names import Graph
 from ..derived import Derivation, _changes, _event, _numbers, _product, calls
 from ..theorems import Theorem
+from .form import Form
 from .near import (
     _ERRORS,
     _SCALE,
@@ -43,7 +44,7 @@ from .near import (
 
 
 @dataclass(frozen=True)
-class Ties:
+class Ties(Form):
     """An assertion about one program with noise, for every decoder that is at most `delta` heavier than a lightest set of errors.
 
     Attributes:
@@ -157,6 +158,11 @@ class Ties:
     def what(self) -> str:
         """What both ends are about."""
         return f"ℙ[ {self.of.experiment.says} ]"
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, with a short name for the event."""
+        return f"{float(self.low):.6e} ≤ ℙ[E] ≤ {float(self.high):.6e} at p = {self.p}"
 
     @property
     def low(self) -> Fraction:

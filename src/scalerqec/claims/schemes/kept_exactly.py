@@ -26,6 +26,7 @@ from ...logicalq._noise_lean import Writer
 from ...logicalq._noise_on import NoisyCircuit
 from ..syntax import Reader
 from . import outputs
+from .form import HOLDS, Form
 from .kept import _rounded
 from .near import _strings
 
@@ -34,7 +35,7 @@ Powers = Mapping[int, int]
 
 
 @dataclass(frozen=True)
-class KeptExactly:
+class KeptExactly(Form):
     """An assertion about a program ``q, d ← Program(q)``, for the shots with d = 0.
 
     At the beginning all X̄(q) are 1, and the event is that one of them is not.
@@ -283,6 +284,37 @@ no decoder: only the shots with d = 0 count"""
             for words in (self.words(False), self.words(True))
         )
         return Fraction(1 - both / silent) / self.each
+
+    @property
+    def low(self) -> Fraction:
+        """The published number."""
+        return self.value
+
+    @property
+    def high(self) -> Fraction:
+        """The same."""
+        return self.value
+
+    @property
+    def how(self) -> str:
+        """How the number follows, in words."""
+        each = f", divided by the {self.each} logical qubits" if self.each > 1 else ""
+        return f"the formula at p = {self.p}{each}"
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        return f"ℙ[E | d = 0] = {self.shown_rate}"
+
+    @property
+    def claims(self) -> list[str]:
+        """The rate, and that it is the output error of the paper, as it is defined there."""
+        return [HOLDS, "Stated.Density"][: 1 + bool(self.figure)]
+
+    @property
+    def proofs(self) -> list[str]:
+        """The names of the proofs."""
+        return [f"Stated.{self.name}", "Stated.density"][: len(self.claims)]
 
     @property
     def ends(self) -> tuple[Fraction, Fraction]:

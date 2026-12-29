@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
@@ -20,6 +20,7 @@ import stim
 
 from .curved import _fraction
 from .few import _lightest, _rows
+from .form import AtP, EveryP
 from .near import (
     _ERRORS,
     Near,
@@ -85,18 +86,10 @@ class Pairs:
 
 
 @dataclass(frozen=True)
-class RangedAt:
-    """A published value of p, with the ends that the curve has there. It is a theorem in the file of the curve.
+class RangedAt(AtP):
+    """A published value of p, with the ends that the curve has there. It is a theorem in the file of the curve."""
 
-    Attributes:
-        name: The name of the theorem.
-        of: The theorem for all p.
-        p: This value.
-    """
-
-    name: str
     of: Ranged
-    p: Fraction
 
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:
@@ -116,26 +109,6 @@ class RangedAt:
         return self.ends if self.of.copies is None else per_round(self.round_, self.of.copies)
 
     @property
-    def low(self) -> Fraction:
-        """The lower end for a shot."""
-        return self.ends[0]
-
-    @property
-    def high(self) -> Fraction:
-        """The upper end for a shot."""
-        return self.ends[1]
-
-    @property
-    def what(self) -> str:
-        """What both ends of `printed` are about, in the unit of the paper."""
-        return self.of.what
-
-    @property
-    def decoders(self) -> str:
-        """The decoders that it is about."""
-        return self.of.decoders
-
-    @property
     def spec(self) -> str:
         """The assertion as people read it."""
         return self.of._spec(self.name, f"p = {self.p}", self._says)
@@ -145,20 +118,20 @@ class RangedAt:
         return f"{{ {_tenths(self.low)} ≤ ℙ[ c ≠ L ] ≤ {_tenths(self.high)} }}"
 
     @property
-    def says(self) -> list[str]:
-        """The statements for Lean, and next to each one the name of its theorem."""
+    def claims(self) -> list[str]:
+        """The statement for Lean, and with another unit a second one."""
         out = [f"Stated.at{self.name}.HoldsForNear Stated.S.weighs Stated.S.δ"]
         if self.of.copies is not None:
             out.append(f"Stated.InUnit{self.name}")
         return out
 
     @property
-    def names(self) -> list[str]:
+    def proofs(self) -> list[str]:
         """The names of the theorems."""
-        return [f"Stated.{self.name}", f"Stated.unit_{self.name}"][: len(self.says)]
+        return [f"Stated.{self.name}", f"Stated.unit_{self.name}"][: len(self.claims)]
 
     @property
-    def lean(self) -> list[str]:
+    def rows(self) -> list[str]:
         """The theorem, with numbers as ends. It follows from the one for every p."""
         name, p = self.name, self.p
         x, value = _rate(p), f"{p.numerator} / {p.denominator}"
@@ -201,7 +174,7 @@ class RangedAt:
 
 
 @dataclass(frozen=True)
-class Ranged(Near):
+class Ranged(EveryP, Near):
     """The assertion for every value from `least` to `p`, which is the end of the range.
 
     Attributes:
@@ -216,16 +189,23 @@ class Ranged(Near):
 
     large = True
     claim = "Stated.assertion.HoldsForNear Stated.S.weighs Stated.S.δ"
+    more = ""
+
+    @property
+    def needs(self) -> Sequence[str]:
+        """For the unit of the paper there is a module."""
+        return () if self.copies is None else ("LogicalQ.PerRound",)
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        low, high = self.formulas
+        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {self.top}"
 
     @cached_property
     def points(self) -> dict[Fraction, RangedAt]:
         """The theorems with numbers, by the value of p."""
         return {p: RangedAt(name, self, p) for name, p in self.published.items()}
-
-    @property
-    def top(self) -> Fraction:
-        """The largest p."""
-        return self.p
 
     @cached_property
     def shares(self) -> list[Kind]:
@@ -541,7 +521,7 @@ class Ranged(Near):
             f"theorem {self.name} : assertion.HoldsForNear S.weighs S.δ :=",
             "  assertion.holds_ranged found S same known shared Noise.Checked.fits fitted (by decide) reaches inside",
             "    (fun V h => List.forall_mem_cons.2 ⟨line5 V h, List.forall_mem_cons.2 ⟨line6 V h, List.forall_mem_nil _⟩⟩) right",
-            *(line for one in self.points.values() for line in one.lean),
+            *(line for one in self.points.values() for line in one.rows),
             "",
         ]
 

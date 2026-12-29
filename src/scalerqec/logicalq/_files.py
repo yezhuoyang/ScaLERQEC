@@ -68,6 +68,7 @@ FILES = (
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
         "RangedLines",
+        "CurveRate",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

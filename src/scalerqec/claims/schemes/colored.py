@@ -37,6 +37,7 @@ from ...logicalq.library import Color
 from .. import derived
 from ..ends import polynomial
 from ..theorems import Theorem, theorem
+from .form import Form, joined
 from .near import _number
 
 SCALE, MOST, LONG = 64, 64, 1 << 23
@@ -119,7 +120,7 @@ def possible(one: Kind, two: Kind) -> set[int]:
 
 
 @dataclass(frozen=True)
-class Colored:
+class Colored(Form):
     """The rate of two rounds on `Color(d)`, for one value of p.
 
     Attributes:
@@ -374,16 +375,11 @@ class Colored:
         options = "set_option autoImplicit false\n"
         text = text.replace("import LogicalQ.Steps\n", "")
         text = text.replace(options, "import LogicalQ.ColorLines\n" + options, 1)
-        return text + self.link()
+        return text + self._links()
 
     def whole(self, code: Code) -> str:
         """The proof of the code, `lean`, and the theorem about all layers."""
-        layer, rate = str(code.proof.lean), self.lean
-        imports = {x for t in (layer, rate) for x in re.findall(r"^import .+$", t, re.MULTILINE)}
-        layer, rate = (re.sub(r"^import .+\n", "", t, flags=re.MULTILINE) for t in (layer, rate))
-        for word in ("namespace", "end"):
-            layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-        return "\n".join(sorted(imports)) + "\n" + layer + rate + self.fill(WHOLE)
+        return joined(code, self.lean, self.fill(WHOLE))
 
     @cached_property
     def decoder(self) -> str:
@@ -513,7 +509,7 @@ class Colored:
         ]
         return "\n".join([*facts, f"#guard [{printed}] = [\n  {said}]", "", small, "", *proofs])
 
-    def link(self) -> str:
+    def _links(self) -> str:
         """From the programs and the decoder to the assertion."""
         num, den = self.p.numerator, self.p.denominator
         number = {v: 1 << k for k, v in enumerate(self.errors)}
