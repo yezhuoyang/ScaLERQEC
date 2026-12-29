@@ -3,10 +3,55 @@
 A round measures the six checks of the Steane code one after the other, the Z checks first, each with four qubits in a
 cat state. There is one program for each of the three rules of the paper. It returns the results `u` that the decoder
 gets, and `more`: whether another round was needed.
+
+The decoder is a table: each error on one qubit has a syndrome of its own. It is used twice, for the results `u` and then for the
+perfect checks after them, as the paper does.
 """
+
+import stim
 
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
+
+
+def G(g):
+    return g.detectors <= 32 and all(
+        g.ends[e] != set() and all(g.ends[e] != g.ends[f] for f in range(e)) for e in range(g.edges)
+    )
+
+
+@decoder
+def Lookup(g: Graph, s: Syndrome, T: Errors):
+    requires(s == boundary(T), size(T) <= 1, G(g))
+    ensures(total, answer == L(T))
+    out = 0
+    seen = 0
+    for d in range(g.detectors):
+        invariant(seen == sum(s[i] << i for i in range(d)))
+        seen += s[d] << d
+    for e in range(g.edges):
+        invariant(out == xor(T[f] * g.flips[f] for f in range(e)))
+        own = 0
+        for d in g.ends[e]:
+            invariant(own + sum(1 << i for i in rest) == sum(1 << i for i in g.ends[e]))
+            own += 1 << d
+        if own == seen:
+            out = g.flips[e]
+    return out
+
+
+def flips(code):
+    """X on each qubit of a code, with the Z checks that see it, and whether it flips Z̄: the graph for `Lookup`."""
+    made = code.check_matrices(unproved=True)
+    (logical,) = made.logicals[1]
+    return stim.DetectorErrorModel(
+        "\n".join(
+            "error(0.01) "
+            + " ".join(f"D{i}" for i, sees in enumerate(column) if sees)
+            + " L0" * int(own)
+            for column, own in zip(made.hz.T, logical)
+        )
+    )
 
 
 @program

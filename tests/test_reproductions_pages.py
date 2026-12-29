@@ -621,8 +621,10 @@ def test_every_study_has_a_page(paper):
     one = Paper(study)
     assert len(one.rows) == sum(len(run.verdict(study, item)[1]) for item in study.items)
     words = [x.word for x in one.averages]
-    assert words.count(REFUTED) == sum(not item.agrees for item in study.items)
-    assert set(words) <= {CONFIRMED, REFUTED}
+    differ = [run.verdict(study, item)[0].text for item in study.items if not item.agrees]
+    assert words.count(OPEN) == differ.count(compare.WEAK)  # too few failures to say more
+    assert words.count(REFUTED) == len(differ) - differ.count(compare.WEAK)
+    assert set(words) <= {CONFIRMED, REFUTED, OPEN}
     if REFUTED in words:
         assert one.differs  # what is known about the reason
     else:

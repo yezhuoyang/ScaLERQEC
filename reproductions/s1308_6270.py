@@ -203,6 +203,14 @@ def per_repetition(rate, r):
     return rate / (4 * r)
 
 
+def perfect_paths(r) -> Trial:
+    return perfect_syndromes(r, "paths")
+
+
+def perfect_loops(r) -> Trial:
+    return perfect_syndromes(r, "loops")
+
+
 study = Study(
     paper=PAPER,
     title="Simulation of rare events in quantum error correction",
@@ -215,13 +223,13 @@ study = Study(
     items=[
         Item(
             "Perfect syndromes, paths",
-            build=lambda r: perfect_syndromes(r, "paths"),
+            build=perfect_paths,
             noise=lambda r, p: flips(r, "paths", p),
             decoder="pymatching",
         ),
         Item(
             "Perfect syndromes, loops",
-            build=lambda r: perfect_syndromes(r, "loops"),
+            build=perfect_loops,
             noise=lambda r, p: flips(r, "loops", p),
             decoder="pymatching",
         ),

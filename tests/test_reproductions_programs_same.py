@@ -1,11 +1,12 @@
 """An experiment that was a circuit in Python, and is now a program in LogicalQ, still has the same faults.
 
-Here are the circuits as they were before. Each fault of the program flips the same detectors and the same observable, with the same
+The circuits as they were before are in old_reproductions. Each fault of the program flips the same detectors and the same observable, with the same
 probability. So a published number is compared with the same experiment as before.
 """
 
 import re
 import sys
+from collections.abc import Iterable
 from importlib import import_module
 from pathlib import Path
 
@@ -18,128 +19,17 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "reproductions"))
 from noises import noise_of
 from run import load
 
-from scalerqec import (
-    CustomNoiseModel,
-    NoiseModel,
-    SD6NoiseModel,
-    SI1000NoiseModel,
-    codes,
-    logical_error_rate,
+from scalerqec import codes, logical_error_rate
+from scalerqec.inputs import experiment
+
+from .old_reproductions import (
+    s2108_10457,
+    s2302_02192,
+    s2302_07395,
+    s2312_11605,
+    s2409_17595,
+    s2604_21472,
 )
-from scalerqec.feedback.text import from_text
-
-
-def surface_2108_10457(noise, d, basis, p):
-    """The time steps of a round are the reset (0), four gates, and the measurement (5)."""
-    waits, model = ((0, 4), SD6NoiseModel) if noise == "SD6" else ((0, 1, 3, 4), SI1000NoiseModel)
-    start, circuit = stim.Circuit(), stim.Circuit("TICK\nTICK")
-    for t, step in enumerate(
-        str(
-            codes.surface_code(d).memory(3 * d, basis, common_readout="two steps").flattened()
-        ).split("TICK\n")
-    ):
-        if t:
-            circuit += stim.Circuit("TICK\nTICK" if (t - 1) % 6 in waits else "TICK")
-        for op in stim.Circuit(step):
-            if op.name not in ("R", "RX", "M", "MX"):
-                circuit.append(op)
-                continue
-            data, ancillas = (
-                [q for q in op.targets_copy() if (q.value < d * d) == x] for x in (True, False)
-            )
-            if ancillas:
-                circuit.append(op.name, ancillas)
-            if data and op.name[0] == "R":
-                start.append(op.name, data)
-            elif data:
-                circuit += stim.Circuit("TICK\nTICK")
-                circuit.append(op.name, data)
-    return model(p).apply(start + circuit)
-
-
-def mirrored(d):
-    """The surface code, with the gates of the checks in the order of the library, but with left and right exchanged."""
-    code = codes.surface_code(d)
-    order = (
-        np.array([0, 3, 4, 1, 2])[code.schedule[0]],
-        np.array([0, 2, 1, 4, 3])[code.schedule[1]],
-    )
-    return codes.CheckMatrices(code.hx, code.hz, order)
-
-
-def waiting(circuit, some):
-    """One more time step after some of a round: the reset (0), four gates, and the measurement (5)."""
-    result, step = stim.Circuit(), 0
-    for operation in circuit:
-        result.append(operation)
-        if operation.name == "TICK":
-            if step in some:
-                result.append("TICK")
-            step = (step + 1) % 6
-    return result
-
-
-def square_grid_2302_02192(noise, basis, d, p):
-    """The data are measured after the ancillas."""
-    circuit = mirrored(d).memory(4 * d, basis, common_readout="two steps").flattened()
-    pause = noise == "SI1000"
-    result = stim.Circuit()
-    for op in waiting(circuit, (0, 1, 3, 4) if pause else ()):
-        targets = [target.value for target in op.targets_copy()]
-        if op.name in ("M", "MX") and min(targets) < d * d:
-            result.append(op.name, [q for q in targets if q >= d * d])
-            result += stim.Circuit("TICK\n" * (1 + pause))
-            result.append(op.name, [q for q in targets if q < d * d])
-        else:
-            result.append(op)
-    return (SI1000NoiseModel if pause else SD6NoiseModel)(p).apply(result)
-
-
-def memory_2302_07395(basis, d, p):
-    circuit = mirrored(d).memory(d, basis, common_readout="two steps").flattened()
-    return SI1000NoiseModel(p).apply(waiting(circuit, (0, 1, 3, 4)))
-
-
-def between_perfect(code, basis, rounds, noise, layers):
-    """Rounds between perfect measurements of all checks and of a logical operator. Each round has these layers after the reset:
-    the gates with a number, or a time step in which all qubits wait."""
-    steps, checks = np.vstack(code.schedule), len(code.hx) + len(code.hz)
-    of_x, data = np.arange(checks) < len(code.hx), steps.shape[1]
-    ancillas, ((x,), (z,)) = data + np.arange(checks), code.logicals
-    x, z = x * (basis != "Z"), z * (basis != "X")
-    logical = "*".join(f"{'.XZY'[a + 2 * b]}{q}" for q, (a, b) in enumerate(zip(x, z)) if a or b)
-    products = [
-        "*".join(f"{'X' if kind else 'Z'}{q}" for q in np.flatnonzero(row))
-        for kind, row in zip(of_x, steps)
-    ]
-    perfect = stim.Circuit(f"MPP {' '.join(products)}")
-    ends = stim.Circuit(f"MPP {logical}\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    unchanged = stim.Circuit(
-        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + checks}]" for i in range(checks, 0, -1))
-    )
-
-    one = stim.Circuit()
-    one.append("RX", ancillas[of_x])
-    one.append("R", ancillas[~of_x])
-    one.append("TICK")
-    for layer in layers:
-        for check, qubit in np.argwhere(steps == int(layer)) if layer != "-" else ():
-            one.append("CX", [ancillas[check], qubit] if of_x[check] else [qubit, ancillas[check]])
-        one.append("TICK")
-    one.append("MX", ancillas[of_x])
-    one.append("M", ancillas[~of_x])
-    one += unchanged
-    one.append("TICK")
-    return ends + perfect + noise.apply(one * rounds) + perfect + unchanged + ends
-
-
-def three_rounds_2302_07395(basis, d, p):
-    return between_perfect(mirrored(d), basis, 3, SI1000NoiseModel(p), "-1-23-4-")
-
-
-def idling_2409_17595(d, p):
-    noise = NoiseModel(p, p_idle=p, p_after_meas=p)
-    return between_perfect(codes.surface_code(d), "Y", 3 * d, noise, "1234")
 
 
 def one_patch_2312_04522(d, compare):
@@ -147,17 +37,9 @@ def one_patch_2312_04522(d, compare):
     return import_module("s2312_04522").yoked(1, 0, d, 4 * d, compare)
 
 
-def memory_2312_11605(experiment, d, rounds, p):
-    circuit = codes.surface_code(d).memory(rounds, experiment[0], common_readout="two steps")
-    wait = f"DEPOLARIZE1({p / 10})"
-    after = {"two-qubit gate": f"DEPOLARIZE2({p})", "reset": wait, "measurement": wait}
-    noise = CustomNoiseModel(after, wrong={"measurement": p}, idle=wait)
-    return noise.apply(waiting(circuit.flattened(), (0, 1, 3, 4)))
-
-
 BEFORE = {
     ("2302.02192", "Square grid"): (
-        square_grid_2302_02192,
+        s2302_02192.square_grid,
         [
             {"noise": noise, "basis": basis, "d": d, "p": 0.001}
             for noise in ("uniform", "SI1000")
@@ -166,11 +48,11 @@ BEFORE = {
         ],
     ),
     ("2302.07395", "Memory of logical X and Z"): (
-        memory_2302_07395,
+        s2302_07395.memory,
         [{"basis": basis, "d": d, "p": 0.001} for basis in "XZ" for d in (3, 5)],
     ),
     ("2302.07395", "Three rounds between perfect measurements"): (
-        three_rounds_2302_07395,
+        s2302_07395.three_rounds,
         [{"basis": basis, "d": d, "p": 0.001} for basis in "XYZ" for d in (3, 5)],
     ),
     ("2312.04522", "Logical errors of one patch, plain matching"): (
@@ -178,12 +60,12 @@ BEFORE = {
         [{"d": 3, "compare": compare} for compare in ("X", "Z", "XZ")],
     ),
     ("2312.11605", "Quantum memory"): (
-        memory_2312_11605,
+        s2312_11605.memory,
         [{"experiment": e, "d": d, "rounds": d + 1, "p": 0.003} for e in "XZ" for d in (3, 5)],
     ),
-    ("2409.17595", "Idling surface code"): (idling_2409_17595, [{"d": 3, "p": 0.001}]),
+    ("2409.17595", "Idling surface code"): (s2409_17595.idling, [{"d": 3, "p": 0.001}]),
     ("2108.10457", "Surface code, SD6 and SI1000, matching"): (
-        surface_2108_10457,
+        s2108_10457.surface,
         [
             {"noise": noise, "d": d, "basis": basis, "p": p}
             for noise in ("SD6", "SI1000")
@@ -192,6 +74,20 @@ BEFORE = {
         ],
     ),
 }
+
+ALSO = [
+    *BEFORE,
+    *(("1308.6270", f"Perfect syndromes, {kind}") for kind in ("paths", "loops")),
+    *(
+        ("2208.05601", f"Figure 3, {x}, d = 3")
+        for x in ("Shor", "adaptive strong", "adaptive weak")
+    ),
+    *(("2208.05601", f"{x}, d = 3") for x in ("Pseudothresholds", "Average number of rounds")),
+    ("2604.21472", "Injection with post-selection"),
+    ("2409.17595", "Cultivation at distance 3, states S and Z"),
+    ("2409.17595", "Bell pairs and teleportation at distance 3, state S"),
+]
+"""The items that are compared here, by the paper and the name."""
 
 
 def faults(circuit: stim.Circuit) -> dict[tuple[str, ...], float]:
@@ -244,6 +140,142 @@ def test_the_codes_with_holes_have_the_graph_of_1308_6270(kind, r):
     assert len(old) > 100
 
 
+@pytest.mark.parametrize("state", "SZ")
+def test_the_cultivation_is_that_of_2409_17595(state, monkeypatch):
+    """Every fault has the same detectors and the same probability, if the old circuit has one detector for each result and for
+    each check at the end. It had sums of them, but a shot counts only if all are 0, and then this is the same."""
+    study, p = import_module("s2409_17595"), 0.001
+    now = next(x for x in load("2409.17595").items if x.build is study.cultivated)
+    made = now.circuit({"state": state, "p": p})
+    each = [[i] for i in (*range(14), *range(15, 21))]
+    before = study.DETECTORS
+    assert rank(before) == rank(each) == rank([*before, *each]) == len(before) == 20
+    sums = [{*study.LOGICAL} ^ {14}, *map(set, before)]
+    assert rank(sums) == 20  # the operator at the end, up to detectors
+    monkeypatch.setattr(study, "DETECTORS", each)
+    monkeypatch.setattr(study, "LOGICAL", [14])
+    # the first and the second check stand the other way round, and the three of Z come after those of X
+    name = {f"D{14 + i}": f"D{14 + j}" for i, j in enumerate((1, 4, 0, 3, 2, 5))}
+    old = faults(stim.Circuit(study.cultivation(state, p)))
+    old = {tuple(sorted(name.get(x, x) for x in k)): v for k, v in old.items()}
+    assert len(old) > 300
+    assert faults(made) == pytest.approx(old, rel=1e-9)
+
+
+def rank(some: Iterable[Iterable[int]]) -> int:
+    """How many of these sums are independent."""
+    found: dict[int, int] = {}
+    for one in some:
+        x = sum(1 << i for i in one)
+        while x and x.bit_length() in found:
+            x ^= found[x.bit_length()]
+        if x:
+            found[x.bit_length()] = x
+    return len(found)
+
+
+def marked(circuit: stim.Circuit) -> tuple[stim.Circuit, list[frozenset[int]], frozenset[int]]:
+    """The circuit without its detectors, the results whose sum is each of them, and those whose sum is the observable."""
+    bare, seen, logical, count = stim.Circuit(), [], frozenset[int](), 0
+    for op in circuit.flattened():
+        if op.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+            of = frozenset(count + t.value for t in op.targets_copy())
+            if op.name == "DETECTOR":
+                seen.append(of)
+            else:
+                logical ^= of
+        else:
+            bare.append(op)
+            count += stim.Circuit(str(op)).num_measurements
+    return bare, seen, logical
+
+
+@pytest.mark.parametrize("injection", ["bell", "teleport"])
+def test_the_other_cultivations_are_the_circuits_of_the_authors(injection):
+    """With the detectors of the authors, every fault flips the same ones with the same probability. The detectors of the program are 0
+    exactly if those of the authors are, and then both have the same observable."""
+    study, p = import_module("s2409_17595"), 0.001
+    item = next(x for x in load("2409.17595").items if x.build is study.injected)
+    made, seen, logical = marked(item.circuit({"injection": injection, "d": 3, "p": p}))
+    theirs, detectors, observable = marked(study.original(injection, 3, p))
+    count = made.num_measurements
+    assert count == theirs.num_measurements and made.num_ticks == theirs.num_ticks
+    # the tree of the last check, and the perfect measurements at the end, are written in another order
+    to = [
+        *range(count - 13),
+        *(count - 13 + i for i in (5, 4, 2, 1, 3, 0)),
+        *(count - 7 + i for i in (6, 1, 4, 0, 3, 2, 5)),
+    ]
+    frame = {
+        3
+    }  # for this result, the authors flip two qubits, and the program says it in its signs
+    most = rank(seen)
+
+    def said(of: frozenset[int], up_to: frozenset[int] = frozenset()) -> frozenset[int]:
+        there = frozenset(to[i] for i in of)
+        return next(x for x in (there, there ^ frame) if rank([*seen, x ^ up_to]) == most)
+
+    wanted = [said(x) for x in detectors]
+    assert rank(wanted) == most == len(seen) == len(detectors)
+    for circuit, some, last in (
+        (made, wanted, said(observable, logical)),
+        (theirs, detectors, observable),
+    ):
+        for of in some:
+            circuit.append("DETECTOR", [stim.target_rec(i - count) for i in sorted(of)])
+        circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(i - count) for i in sorted(last)], 0)
+    old, new = faults(theirs), faults(made)
+    assert len(old) == {"bell": 370, "teleport": 540}[injection]
+    assert new == pytest.approx(old, rel=1e-9)
+
+
+def shifted(new: dict[frozenset[str], float], old: dict[frozenset[str], float]) -> set[str]:
+    """Detectors whose sum is the difference of the observable L0 in two lists of faults."""
+    rows = dict[
+        int, int
+    ]()  # equations over the bits "this detector is in the sum": the last bit is the right side
+    for flips in new:
+        same, other = flips in old, flips ^ {"L0"} in old
+        assert same or other
+        if same != other:
+            row = sum(2 << int(x[1:]) for x in flips if x[0] == "D") | other
+            while row > 1 and (first := row.bit_length()) in rows:
+                row ^= rows[first]
+            assert row != 1, "no such detectors"
+            if row:
+                rows[row.bit_length()] = row
+    found = 1
+    for first in sorted(rows):
+        rest = rows[first] & found
+        if rest.bit_count() % 2:
+            found |= 1 << first - 1
+    return {f"D{k}" for k in range(found.bit_length() - 1) if found >> k + 1 & 1}
+
+
+@pytest.mark.parametrize("d", [3, 5])
+@pytest.mark.parametrize("state", "XZ")
+@pytest.mark.parametrize("place", ["corner", "middle"])
+def test_the_injection_has_the_faults_of_the_circuit_of_2604_21472(place, state, d):
+    """The checks of the first round stand in the order of the program. In the middle, L is the line of qubits through the injected one, and before it
+    was the first line, corrected by results of the first round. So the two differ by detectors.
+    """
+    load("2604.21472")
+    script = sys.modules["s2604_21472"]
+    before, of_rounds = s2604_21472.injection(place, state, d, 0.001)
+    now, discard = script.noisy_injection(place, state, d, 0.001)
+    assert [*discard] == of_rounds and before.num_detectors == now.num_detectors
+    assert before.num_observables == now.num_observables == 1
+    lines = map(str, script.INJECTION[place, state](d, 2).instances)
+    known = [int(x[1]) for y in lines if (x := re.search(r"↦ \(−1\)\^s\[0, (\d+)\]$", y))]
+    order = {f"D{k}": f"D{sorted(known).index(i)}" for k, i in enumerate(known)}
+    old = {frozenset(x): p for x, p in faults(before).items()}
+    new = {frozenset(order.get(x, x) for x in flips): p for flips, p in faults(now).items()}
+    difference = shifted(new, old)
+    assert bool(difference) == (place == "middle")
+    same = {x ^ {"L0"} if len(x & difference) % 2 else x: p for x, p in new.items()}
+    assert same == pytest.approx(old, rel=1e-9) and len(old) > 100
+
+
 STEANE = [(0, 1, 3, 5), (1, 2, 3, 4), (3, 4, 5, 6)]
 """The checks as `p2208_05601` measures them: they are the numbers 1, 0 and 2 of `Color(3)`, and 3 more for Z."""
 
@@ -272,34 +304,45 @@ def test_the_round_with_cat_states_is_that_of_2208_05601(basis):
     assert new == pytest.approx(old, rel=1e-9)
 
 
-def fails(bits):
-    """Whether two corrections of at most one qubit, by the results of the program and then by the checks of the state, flip
-    an odd number of qubits."""
-    used, now = bits[:, :3], bits[:, 3:]
-    return used.any(axis=1) ^ (used != now).any(axis=1)
-
-
+@pytest.mark.filterwarnings("ignore:.*NOT PROVED", "ignore:.*is not proved")
 @pytest.mark.parametrize(
-    "rule, exact", [("AdaptiveWeak", 4.17511e-4), ("AdaptiveStrong", 1.66242e-3)]
+    "rule, exact", [("adaptive weak", 4.17511e-4), ("adaptive strong", 1.66242e-3)]
 )
 def test_the_rules_of_2208_05601_have_their_rates(rule, exact):
-    """The program with its decisions runs as a dynamic circuit, with the noise of the paper. The exact rate is from the distribution
-    of the error on the data and of the last syndrome, round by round, for p = 0.001. The circuits of the study have it, too."""
-    p, made = 0.001, getattr(import_module("p2208_05601"), rule).compile(unproved=True)
-    text = str(made.program)
-    for old, new in (
-        (r"^( *)H (\d+)$", rf"\1H \2\n\1DEPOLARIZE1({p}) \2"),
-        (r"^( *)(C[XZ]) (\d+) ([0-6])$", rf"\1\2 \3 \4\n\1DEPOLARIZE2({p}) \3 \4"),
-        (r"= MX (\d+)$", rf"= MX({p}) \1"),
-    ):
-        text, n = re.subn(old, new, text, flags=re.MULTILINE)
-        assert n % 24 == 0 < n
-    checks = ["*".join(f"{b}{q}" for q in face) for b in "ZX" for face in STEANE]
-    logical = "*".join(f"Z{q}" for q in range(7))
-    zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*checks, logical])).to_circuit()
-    ends = [f"LET u{i} = {made.bits['u'][k]}" for i, k in enumerate((4, 3, 5))]
-    ends += [f"w{i} = MPP {check}" for i, check in enumerate(checks[:3])]
-    ends += [f"l = MPP {logical}", "f = CALL fails u0 u1 u2 w0 w1 w2", "OBSERVABLE_INCLUDE(0) l f"]
-    of = from_text("\n".join([str(zero), text, *ends]), {"fails": fails})
-    found = logical_error_rate(of, rel_err=0.03, seconds=30, seed=1)
+    """The program with the noise and the decoder of the paper. The exact rate is from the distribution of the error on the data and of
+    the last syndrome, round by round, for p = 0.001. The circuits of the study have it, too."""
+    study = import_module("s2208_05601")
+    trial, noise = study.by_program(rule), study.cats(0.001)
+    found = logical_error_rate(
+        trial, noise=noise, decoder=study.Twice, unproved=True, rel_err=0.03, seconds=30, seed=1
+    )
     assert found.ler == pytest.approx(exact, rel=0.08)
+
+
+@pytest.mark.filterwarnings("ignore:.*NOT PROVED", "ignore:.*is not proved")
+@pytest.mark.parametrize("rule", ["Shor", "adaptive strong", "adaptive weak"])
+def test_the_programs_have_the_average_number_of_rounds_of_2208_05601(rule):
+    """`more` says how many rounds came after those that every shot has. The study counts them with its own circuits."""
+    study, p = import_module("s2208_05601"), 0.01
+    each = dict(noise=study.cats(p), decoder=study.Twice, unproved=True, workers=2)
+    more = experiment(study.by_program(rule), **each).means(2, 0)["𝔼[more]"]
+    theirs = study.rounds(3, rule, p, 2, 2, 1)
+    first = 1 if rule == "adaptive weak" else 2
+    assert first + float(more) == pytest.approx(theirs.value, rel=0.004)
+
+
+def test_the_table_of_2208_05601():
+    """For every pair of errors on one qubit, or none: the table for the first, and then for both together after a correction."""
+    study = import_module("s2208_05601")
+    code = study.Color(3).check_matrices(unproved=True)
+    errors = np.vstack([np.zeros(7, int), np.eye(7, dtype=int)])
+    syndromes, flipped = errors @ code.hz.T % 2, errors @ code.logicals[1][0] % 2
+    model = stim.DetectorErrorModel(
+        "\n".join(f"detector({3 + i}, {t}) D{3 * t + i}" for t in (0, 1) for i in range(3))
+        + "\nerror(0.1) D0 L0"
+    )
+    first, then = (part.ravel() for part in np.mgrid[:8, :8])
+    answers = study.Twice(model).decode_batch(
+        np.hstack([syndromes[first], syndromes[then]]).astype(bool)
+    )
+    assert (answers.ravel() == flipped[first] ^ flipped[then]).all()

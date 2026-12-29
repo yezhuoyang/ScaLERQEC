@@ -18,13 +18,14 @@
    {"state": "T", "p": 0.005, "value": 8.752118e-05, "shots": 11425806, "failures": 1000},
    {"state": "T", "p": 0.007, "value": 0.0002599475, "shots": 3846930, "failures": 1000},
    {"state": "T", "p": 0.01, "value": 0.0009100307, "shots": 1098864, "failures": 1000}]},
-  {"name": "The circuits of the authors, distance 3 and 5, state S", "source": "assets/stats.csv at zenodo.org/records/13777072, as in stimprograms/cultivation/counts.csv. Shots are those without an alarm", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
+  {"name": "Bell pairs and teleportation at distance 3, state S", "source": "assets/stats.csv at zenodo.org/records/13777072, as in stimprograms/cultivation/counts.csv. Shots are those without an alarm", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"injection": "bell", "d": 3, "p": 0.0005, "value": 4.913031e-08, "shots": 20516865759, "failures": 1008},
    {"injection": "bell", "d": 3, "p": 0.001, "value": 3.920206e-07, "shots": 2946273442, "failures": 1155},
    {"injection": "bell", "d": 3, "p": 0.002, "value": 3.253949e-06, "shots": 307318877, "failures": 1000},
    {"injection": "teleport", "d": 3, "p": 0.0005, "value": 7.27606e-08, "shots": 13977345247, "failures": 1017},
    {"injection": "teleport", "d": 3, "p": 0.001, "value": 5.791884e-07, "shots": 1800795754, "failures": 1043},
-   {"injection": "teleport", "d": 3, "p": 0.002, "value": 4.810154e-06, "shots": 207893565, "failures": 1000},
+   {"injection": "teleport", "d": 3, "p": 0.002, "value": 4.810154e-06, "shots": 207893565, "failures": 1000}]},
+  {"name": "The circuit of the authors, distance 5, state S", "source": "assets/stats.csv at zenodo.org/records/13777072, as in stimprograms/cultivation/counts.csv. Shots are those without an alarm", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"injection": "unitary", "d": 5, "p": 0.0005, "value": 0.0, "shots": 379188308301, "failures": 0},
    {"injection": "unitary", "d": 5, "p": 0.001, "value": 3.473117e-10, "shots": 143962902536, "failures": 50},
    {"injection": "unitary", "d": 5, "p": 0.002, "value": 1.262556e-08, "shots": 20830759097, "failures": 263}]},

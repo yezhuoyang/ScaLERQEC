@@ -20,6 +20,7 @@ from scalerqec import codes
 from scalerqec.logicalq import Noise, Trial
 
 from .test_logicalq.test_trial import stim_places
+from .test_reproductions_programs_same import ALSO
 
 FOLDER = Path(__file__).parents[1] / "reproductions"
 if not FOLDER.exists():
@@ -430,6 +431,8 @@ def test_how_every_paper_is_written():
     compared = {functions(paper, number)[0] for paper, number, *_ in CASES}
     compared.add(functions("2403.03272", 1)[0])
     compared.add(functions("2406.18655", 0)[0])  # see the test of the idle noise
+    for paper, name in ALSO:
+        compared.add(next(item.build or item.of for item in load(paper).items if item.name == name))
     assert {of for (_, _, of), how in found.items() if how == "program"} == compared
 
 
