@@ -53,7 +53,8 @@ from .near import (
 )
 
 Bit = tuple[tuple[str, int], ...]
-"""An XOR of results, each with its name and its number, such as ``m[4] ⊕ s[1]``."""
+"""An XOR of results, each with its name and its number, such as ``m[4] ⊕ s[1]``. A result ``s`` that is one bit has the number `ALONE`."""
+ALONE = -1
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,8 @@ class Kept(Form):
         name: The name of the theorem.
         program: The program. Its last output but the bits is a block `q` of `code`. A result has to be 0 if its specification says so.
         checks: A program that measures all checks of the code, ``q, e ← FinalChecks(q)``. It runs beside `nothing`.
-        event: An operator, with one letter for each qubit of the block. Its value without errors is 1, or −1 if there is a minus in front, as in ``−XXX``.
+        event: An operator: one letter for each qubit of the block, or ``X̄``, ``Ȳ`` or ``Z̄``. Its value without errors is 1, or −1 if there is a minus in front, as in
+            ``−XXX``.
         noise: The noise. The value of p is in it.
         p: The same value.
         digits: Both ends have so many digits.
@@ -85,8 +87,29 @@ class Kept(Form):
 
     @property
     def letters(self) -> str:
-        """The letter for each qubit of the block."""
+        """The letter for each qubit of the block, or ``X̄``, ``Ȳ`` or ``Z̄``."""
         return self.event.removeprefix("−")
+
+    @cached_property
+    def _on(self) -> list[tuple[int, str]]:
+        """The letters of the operator, each with the number of its qubit in the block."""
+        if self.letters not in BARS:
+            found = [(i, a) for i, a in enumerate(self.letters) if a != "I"]
+        else:
+            code = self._block.code
+            some = {"X̄": code.X[:1], "Ȳ": code.X[:1] + code.Z[:1], "Z̄": code.Z[:1]}[self.letters]
+            word = reduce(mul, some)
+            pairs = ((i, (word.x >> i & 1) + 2 * (word.z >> i & 1)) for i in range(code.n))
+            found = [(i, "IXZY"[k]) for i, k in pairs if k]
+        return found
+
+    @cached_property
+    def operator(self) -> str:
+        """The operator as people read it: ``YYYYYYY(q)``, ``ZZZ(q[0], q[1], q[6])`` or ``Z̄(q)``."""
+        if self.letters in BARS or "I" not in self.letters:
+            return f"{self.letters}(q)"
+        letters = "".join(a for _, a in self._on)
+        return f"{letters}({', '.join(f'q[{i}]' for i, _ in self._on)})"
 
     @property
     def minus(self) -> bool:
@@ -111,13 +134,19 @@ class Kept(Form):
         """The results that have to be 0, and the results whose XOR is the sign of each check of the block."""
         zero, signs = [], {}
         for line in self.program.instances:
-            if str(line.before) != "1" or not (found := SIGN.fullmatch(str(line.after))):
+            if "(−1)^" not in str(line.after):
                 continue
-            bit = tuple((name, int(i)) for name, i in BIT.findall(found[1]))
-            if not found[2]:
-                zero.append(bit)
-            elif check := re.fullmatch(r"S\[(\d+)\]\(q\)", found[2]):
+            found = str(line.before) == "1" and SIGN.fullmatch(str(line.after))
+            check = found and re.fullmatch(r"S\[(\d+)\]\(q\)", found[2] or "")
+            if not found or (found[2] and not check):
+                raise ValueError(
+                    f"{self.heads[0]}: the line {line} is neither about a result that is 0 without errors nor about the sign of a check"
+                )
+            bit = tuple((name, int(i) if i else ALONE) for name, i in BIT.findall(found[1]))
+            if check:
                 signs[int(check[1])] = bit
+            else:
+                zero.append(bit)
         return zero, signs
 
     @cached_property
@@ -153,6 +182,7 @@ class Kept(Form):
             if isinstance(given[name], Bits)
             for i, number in enumerate(outputs.numbers(self.program, name))
         }
+        out |= {(name, ALONE): number for (name, i), number in out.items() if i == 0}
         for i in range(len(self.bits) - len(self._zero[0])):
             out[self._names[-1], i] = size + i
         return out
@@ -197,7 +227,7 @@ class Kept(Form):
         """
         circuit = stim.Circuit(str(self.noisy.without))
         q = self._block
-        letters = "*".join(f"{a}{i}" for a, i in zip(self.letters, q, strict=True))
+        letters = "*".join(f"{a}{q[i]}" for i, a in self._on)
         circuit.append_from_stim_program_text(f"MPP[ideal] {letters}")
         count = circuit.num_measurements
         for bit in self.bits:
@@ -221,7 +251,7 @@ class Kept(Form):
     @property
     def what(self) -> str:
         """What the second pair of ends is about."""
-        return f"ℙ[ {self.letters}(q) ≠ {'−1' if self.minus else '1'} | d = 0 ]"
+        return f"ℙ[ {self.operator} ≠ {'−1' if self.minus else '1'} | d = 0 ]"
 
     @cached_property
     def often(self) -> tuple[Fraction, Fraction]:
@@ -255,13 +285,17 @@ class Kept(Form):
         """Both ends of the rate of the shots that are kept, rounded outward."""
         return _rounded(self.found.rate, self.digits)
 
+    @staticmethod
+    def _written(bit: Bit) -> str:
+        return " ⊕ ".join(name if i == ALONE else f"{name}[{i}]" for name, i in bit)
+
     @property
     def gets(self) -> list[str]:
         """``s[i] | i ∈ {0..6}`` and so on: the bits that have to be 0."""
         return [
             f"{bit[0][0]}[i] | i ∈ {{{bit[0][1]}..{bit[0][1] + more}}}"
             if more
-            else " ⊕ ".join(f"{name}[{i}]" for name, i in bit)
+            else self._written(bit)
             for bit, more in self.rows
         ]
 
@@ -293,7 +327,7 @@ class Kept(Form):
             if (row := without(bits(check), 1 << i))[0]:
                 rows.append(row)
         (x,), (z,) = code.X, code.Z
-        whole = reduce(mul, (at(LETTERS[a], i) for i, a in enumerate(self.letters)))
+        whole = reduce(mul, (at(LETTERS[a], i) for i, a in self._on))
         for name, logical in ("X̄", x), ("Ȳ", (x * z).times(1)), ("Z̄", z):
             left, used = without(bits(whole) ^ bits(logical), 0)
             if not left:
@@ -302,14 +336,14 @@ class Kept(Form):
                 assert whole in (found, -found)
                 named = [(f"{name}(q)", logical), *((f"S[{i}](q)", code.checks[i]) for i in some)]
                 parts = "·".join(x for x, _ in named)
-                return f"{self.letters}(q) = {'−' * (whole != found)}{parts}", named
+                return f"{self.operator} = {'−' * (whole != found)}{parts}", named
         raise ValueError(f"{self.letters} is no logical operator of {code.name}")
 
     @property
     def spelled(self) -> list[str]:
         """These operators qubit by qubit: ``S[2](q) = XXXX(q[3], q[4], q[5], q[6])``."""
-        out = []
-        for name, word in self._logical[1]:
+        out: list[str] = []
+        for name, word in () if self.letters in BARS else self._logical[1]:
             on = [i for i in range(self._block.code.n) if (word.x | word.z) >> i & 1]
             letters = "".join("IXZY"[(word.x >> i & 1) + 2 * (word.z >> i & 1)] for i in on)
             plain = reduce(mul, (at(LETTERS[a], i) for a, i in zip(letters, on, strict=True)))
@@ -324,6 +358,7 @@ class Kept(Form):
         noise = self.noise.name.partition("(")[0] + "(p)"
         given = self.program.cases[0].returned
         names = ", ".join(n for typed in given for n in typed.names)
+        equal = "" if self.letters in BARS else f", {self._logical[0]}"
         return f"""\
 theorem {self.name} (p : ℝ)
 {self._says[0]}
@@ -331,7 +366,7 @@ theorem {self.name} (p : ℝ)
 {self._says[1]}
 ({names} ← {self.title}()) ∥ {noise}
 (q, {self._names[-1]} ← {self.heads[1]}(q)) ∥ nothing
-  q : {self._block.code.name}, one logical qubit, {self._logical[0]}
+  q : {self._block.code.name}, one logical qubit{equal}
 {_commas("d ≔ ", self.gets)}
 no decoder: only the shots with d = 0 count"""
 
@@ -353,7 +388,7 @@ no decoder: only the shots with d = 0 count"""
     @property
     def _about(self) -> list[str]:
         """The names in the lines of the derivation."""
-        operator = f"{self.letters}(q)"
+        operator = self.operator
         return [
             f"E ≔ {operator} ≠ {'−1' if self.minus else '1'}",
             "T ≔ the errors that happen",
@@ -365,7 +400,7 @@ no decoder: only the shots with d = 0 count"""
     def _derivation(self) -> list[str]:
         """The lines that the theorem follows from, as Lean prints them, each with its proof."""
         few, many, low, high = (*self.often, *self.ends)
-        operator, sign = f"{self.letters}(q)", "−" if self.minus else ""
+        operator, sign = self.operator, "−" if self.minus else ""
         flow = (
             f"{{ any state }} {self._both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
         )
@@ -417,7 +452,12 @@ no decoder: only the shots with d = 0 count"""
                 ((name, start),) = bit
                 rows.append(f'.all "i" {start} {more} fun i => .is (.part {place[name]} i)')
             else:
-                one = [f"(.is (.part {place[name]} {i}))" for name, i in bit]
+                one = [
+                    f"(.is (.all {place[name]}))"
+                    if i == ALONE
+                    else f"(.is (.part {place[name]} {i}))"
+                    for name, i in bit
+                ]
                 tree = one[0]
                 for x in one[1:]:
                     tree = f"(.xor {tree} {x})"
@@ -429,8 +469,11 @@ no decoder: only the shots with d = 0 count"""
             "[.measure false [" + ", ".join(f"⟨{i}, {factors[a]}⟩" for a, i in one) + "]]"
             for one in self.measured
         ]
-        event = sorted(zip(q, self.letters, strict=True))
-        letters = ", ".join(f".{a}" for a in self.letters)
+        event = sorted((q[i], a) for i, a in self._on)
+        letters = ", ".join(f".{a}" for _, a in self._on)
+        whole = len(self._on) == len(q)
+        places = ".all 0" if whole else ", ".join(f".part 0 {i}" for i, _ in self._on)
+        operator = BARS.get(self.letters, f"(.on [{letters}] [{places}])")
         results = [sorted(1 + self._numbers[x] for x in bit) for bit in self.bits]
         lines = [
             *imports,
@@ -454,7 +497,7 @@ no decoder: only the shots with d = 0 count"""
             '  numbers := ["p"]',
             f"  range := [[{range_}]]",
             "  input := []",
-            f"  event := .differ (.on [{letters}] [.all 0]) {'(.neg .one)' if self.minus else '.one'}",
+            f"  event := .differ {operator} {'(.neg .one)' if self.minus else '.one'}",
             f"  ends := [{event_ends}]",
             "  runs := [",
             f'    {{ calls := [{{ returns := [{given}], calls := "{self.title}", takes := [], program := .timed Checked.{head}.program Checked.{head}.steps }}] }},',
@@ -493,8 +536,12 @@ no decoder: only the shots with d = 0 count"""
 
     # What a theorem for all p says and proves in another way
 
-    _rules = "StepsKept"
     _text = "text"
+
+    @property
+    def _rules(self) -> str:
+        """The rules of the derivation, as a module for Lean."""
+        return "StepsKept"
 
     @property
     def _says(self) -> tuple[str, str]:
@@ -550,9 +597,11 @@ no decoder: only the shots with d = 0 count"""
         ]
 
 
+BARS = {"X̄": "(.xbar none 0)", "Ȳ": "(.ybar none 0)", "Z̄": "(.zbar none 0)"}
+"""The operators of the logical qubit, and how they stand in the assertion for Lean."""
 NOTES = ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS")
-SIGN = re.compile(r"\(−1\)\^(\w+\[\d+\]|\([^()]*\))(?:·(.*))?")
-BIT = re.compile(r"(\w+)\[(\d+)\]")
+SIGN = re.compile(r"\(−1\)\^(\w+(?:\[\d+\])?|\(\w+(?:\[\d+\])?(?: ⊕ \w+(?:\[\d+\])?)*\))(?:·(.*))?")
+BIT = re.compile(r"(\w+)(?:\[(\d+)\])?")
 
 
 def timed(program: Program) -> str:

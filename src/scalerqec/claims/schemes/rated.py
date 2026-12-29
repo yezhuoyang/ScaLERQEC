@@ -124,19 +124,19 @@ class Rated(EveryP, Kept):
             _spectrum_curve.kept_curve(_kept.Table(unit, n, rows), one, self.count, exact=True)
             for n in (bits, bits + 1)
         )
-        if first.units != second.units:
-            raise ValueError(f"{self.name}: some errors flip only the event")
         return first, second
 
-    @property
+    @cached_property
     def curve(self) -> _spectrum_curve.Curve:
-        """The sum for d alone."""
-        return self.curves[0]
+        """The sum for d alone. If some errors flip only the event, its numbers are changed, so that P₀ is the one of both sums."""
+        first, second = self.curves
+        same = first.units == second.units
+        return first if same else _spectrum_curve.with_units(first, second.units)
 
     @cached_property
     def happens(self) -> list[int]:
         """The numbers that belong to the shots with d = 0 and the event."""
-        return [a - b for a, b in zip(*(x.numbers for x in self.curves), strict=True)]
+        return [a - b for a, b in zip(self.curve.numbers, self.curves[1].numbers, strict=True)]
 
     @cached_property
     def polynomials(self) -> tuple[tuple[Decimal, ...], ...]:
@@ -171,8 +171,11 @@ class Rated(EveryP, Kept):
 
     # The file for Lean
 
-    _rules = "CurveRate"
     _text = "rateText"
+
+    @property
+    def _rules(self) -> str:
+        return "CurveRate" if self.curve == self.curves[0] else "CurveUnits"
 
     @property
     def _numbers_of_the_ends(self) -> list[str]:
@@ -197,7 +200,7 @@ class Rated(EveryP, Kept):
 
     def _sums(self) -> list[str]:
         """The three sums, for Lean."""
-        of, _ = self.curves
+        of = self.curve
         out = []
         steps = []
         for name, one in zip(("steps", "more"), self.curves, strict=True):
@@ -231,9 +234,9 @@ class Rated(EveryP, Kept):
 
     @property
     def _derivation(self) -> list[str]:
-        of, both = self.curves
+        (alone, both), of = self.curves, self.curve
         kernel = "(by decide +kernel)"
-        operator, sign = f"{self.letters}(q)", "−" if self.minus else ""
+        operator, sign = self.operator, "−" if self.minus else ""
         flow = (
             f"{{ any state }} {self._both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
         )
@@ -247,6 +250,10 @@ class Rated(EveryP, Kept):
         def digits(one: _spectrum_curve.Curve, places: str, name: str) -> str:
             return f"    (Noise.Spectrum.zeros_numbers (X := {one.unit * one.largest}) (t := {_spectrum.BITS}) (b := {one.digit}) {places} {kernel} {kernel} rfl {kernel} {name} {kernel})"
 
+        rule, changes = "H_numbers (c := curve)", ""
+        if of != alone:
+            rule = f"H_numbers_changed (c := curve) (kinds := {[*alone.units]}) (T := {[*alone.numbers]}) (b := {of.digit})"
+            changes = f"{kernel} "
         less = [a - b for a, b in zip(of.numbers, self.happens, strict=True)]
         assert less == [*both.numbers]
         ends = f"(top := ({of.top[0]}, {of.top[1]})) (line3 V) (line4 V) numbers (inside V h)"
@@ -258,10 +265,10 @@ class Rated(EveryP, Kept):
                 f"ℙ[ ∂T = 0 ] = P₀(p)·Σ Nₖ·{y}ᵏ,  ℙ[ ∂T = 0, L(T) = 1 ] = P₀(p)·Σ Aₖ·{y}ᵏ,  0 ≤ Aₖ ≤ Nₖ,  {',  '.join(named)}",
                 "\n".join(
                     [
-                        f"H_numbers (c := curve) (U := {less}) shared",
-                        digits(of, "places", "alone"),
+                        f"{rule} (U := {less}) shared",
+                        digits(alone, "places", "alone"),
                         digits(both, "places'", "both"),
-                        f"    {kernel} {kernel} {kernel} rfl {kernel}",
+                        f"    {kernel} {kernel} {changes}{kernel} rfl {kernel}",
                     ]
                 ),
             ),

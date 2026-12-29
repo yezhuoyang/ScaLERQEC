@@ -36,6 +36,14 @@ scalerqec.claims.schemes.form
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.found
+------------------------------
+
+.. automodule:: scalerqec.claims.schemes.found
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.kept
 -----------------------------
 
@@ -80,6 +88,14 @@ scalerqec.claims.schemes.parts
 ------------------------------
 
 .. automodule:: scalerqec.claims.schemes.parts
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.schemes.preparation
+------------------------------------
+
+.. automodule:: scalerqec.claims.schemes.preparation
    :members:
    :show-inheritance:
    :undoc-members:
