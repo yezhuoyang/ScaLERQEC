@@ -233,6 +233,8 @@ class Expressions(Reader):
     """Whether numbers can have a point, as in 0.001."""
     sets = False
     """Whether ``q ∈ S`` can be an expression."""
+    behind: tuple[str, ...] = ()
+    """Words that can stand behind a number and are no factor, as in ``again = 1 max 3``."""
     codes = False
     """Whether ``Five.S[0](m)`` can be an expression."""
 
@@ -323,6 +325,7 @@ class Expressions(Reader):
             level <= 7
             and isinstance(left, Number)
             and self.now.kind == "word"
+            and self.now.text not in self.behind
             and self.all[self.at - 1].kind == "number"
         ):
             left = Binary("·", (left, self.expression(8)), place=place)  # 2m is 2·m

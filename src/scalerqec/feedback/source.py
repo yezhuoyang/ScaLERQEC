@@ -68,6 +68,11 @@ class Places:
         """The program comes to a `while`."""
         self.calls[-1].turns[loop] = 0
 
+    def more(self, loop: int) -> bool:
+        """Whether a `while` may ask for its condition. After the last turn, a program that goes on does not ask."""
+        call = self.calls[-1]
+        return call.then != "go on" or call.turns[loop] < call.most
+
     def turn(self, loop: int) -> None:
         """The body of a `while` begins."""
         call = self.calls[-1]
@@ -297,6 +302,8 @@ class Source:
             self.block(s.orelse, hidden)
         if isinstance(s, ast.While):
             s.body.insert(0, self.call(s, "turn", number))
+            more = self.call(s, "more", number).value
+            s.test = ast.copy_location(ast.BoolOp(ast.And(), [more, s.test]), s.test)
             return [self.call(s, "enter", number), s]
         s.iter = self.call(s, "each", number, s.iter).value
         return out

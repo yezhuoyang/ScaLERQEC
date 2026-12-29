@@ -72,6 +72,8 @@ class Interpreter:
                     turns = 0
                     while self.value(line.condition):
                         turns += 1
+                        if turns > line.most and line.then == "GO ON":
+                            break
                         if turns > line.most:
                             raise Stop(line.then.lower(), True)
                         self.lines(line.body)
@@ -226,7 +228,7 @@ class Maker:
             case "while":
                 condition = self.bit(names, 0)
                 body, *_ = self.block(names, 0, depth - 1)
-                then = r.choice(["", " THEN FAIL", " THEN DISCARD"])
+                then = r.choice(["", " THEN FAIL", " THEN DISCARD", " THEN GO ON"])
                 out = [f"WHILE {condition} MAX {r.randint(1, 2)}{then} {{", *body, "}"]
                 return out, names, 0, None
             case "repeat":

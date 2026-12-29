@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import EM3NoiseModel, NoiseModel
+from scalerqec import EM3NoiseModel, NoiseModel, logical_error_rate
 from scalerqec.feedback import PathSum, dynamic, run
 from scalerqec.feedback.program import MOST_ASKED, Used, read
 from scalerqec.feedback.reading import Reading
@@ -331,6 +331,37 @@ def test_loops_inherit_and_nest():
     assert exact.counts["inner"] == pytest.approx(1 / 2 + 1 / 4)
     exact = PathSum(dynamic(inner.function, most=1))
     assert exact.failed == pytest.approx(1 / 4)
+
+
+def test_a_loop_that_goes_on():
+    """With "go on", a shot that reaches the limit leaves the loop with what it has. Inner loops do the same."""
+
+    @dynamic(most=3, then="go on")
+    def f(c):
+        again = True
+        while again:
+            c.count("turns")
+            again = c("R 0\nX_ERROR(0.5) 0\nM 0")
+        c.observable(0, again)
+
+    exact = PathSum(f)
+    assert exact.failed == exact.discarded == exact.limit == 0
+    assert exact.ler == pytest.approx(1 / 8)
+    assert exact.counts["turns"] == pytest.approx(1 + 1 / 2 + 1 / 4)
+    answer = logical_error_rate(f, method="monte_carlo", rel_err=0.05, seed=1)
+    assert answer.ler == pytest.approx(1 / 8, rel=0.15)
+
+    @dynamic(most=2, then="go on")
+    def outer(c):
+        f(c)
+        while c(COIN):
+            c.count("outer")
+        c.observable(0, False)
+
+    exact = PathSum(outer)
+    assert exact.limit == 0 and exact.counts["outer"] == pytest.approx(3 / 4)
+    with pytest.raises(ValueError, match='then must be "fail", "discard" or "go on"'):
+        dynamic(then="stop")
 
 
 def test_loops_without_a_known_source():
