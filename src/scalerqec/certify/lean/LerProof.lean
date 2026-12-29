@@ -157,6 +157,7 @@ import LerProof.LoadWays
 import LerProof.Twins
 import LerProof.Chains
 import LerProof.Ends
+import LerProof.OneEvent
 import LerProof.ShowDerivation
 -- the probabilities are those of quantum mechanics
 import LerProof.Born
@@ -207,5 +208,6 @@ import LerProof.SyndromesTables
 import LerProof.SyndromesLeast
 import LerProof.SyndromesShort
 import LerProof.SyndromesEnds
+import LerProof.SyndromesBlossom
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes

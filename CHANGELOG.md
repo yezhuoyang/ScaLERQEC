@@ -4,8 +4,8 @@
 
 ### New
 
-- **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, check=True)` proves
-  `7.699226e-4 ≤ ℙ[E] ≤ 7.699228e-4` for `matching`. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
+- **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
+  `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
 - **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved
   error rates have views. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
@@ -41,12 +41,19 @@
 
   In 1.5.0 it was assumed that errors move through the gates as Pauli frames. Now this is proved. Still assumed is that the noise model describes your device: `rate.assumed` and `rate.tested` say what is not proved.
   [Proved error rates](docs/certify.md)
+- **Both ends about one event**: `error_rate(circuit, "blossom on one basis")` has an upper end for `c = ⊥ ∨ …`, the event of the lower end, because `blossom()` is proved to have an answer. For the surface code with d = 3:
+
+  ```text
+  1.029e-3 ≤ ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1.305e-3
+  ```
+
+  Each line of `rate.derivation()` names the lines that it uses, and what the kernel of Lean computes stands in lines of its own, `by the kernel`.
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
 
 ### Changed
 
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
-- `logical_error_rate` and `error_rate` know the same names of decoders. `decoder="matching"` and `decoder="matching on one basis"`, which have proved error rates, can be measured, too. `error_rate` refuses a name that it does not know.
+- `logical_error_rate` and `error_rate` know the same names of decoders. `"matching"` and `"blossom"`, each also with `" on one basis"`, have proved error rates and can be measured, too. `error_rate` refuses a name that it does not know.
 
 ## 1.5.0
 

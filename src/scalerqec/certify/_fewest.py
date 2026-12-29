@@ -956,10 +956,12 @@ def _cap(f: Fewest) -> int:
 
 
 def _widths(f: Fewest) -> tuple[int, int, int]:
-    """The bits of a lane for a distance, a price and a potential: they must not overflow."""
+    """The bits of a lane for a distance, a price and a potential: they must not overflow. ``sizesOk``
+    in Lean asks for 16 bits or more for a distance, which small weights would not need.
+    """
     farthest, degree = int(f.height.max()), max(len(a) for a in f.strip.ends())
     return (
-        (2 * (f.radius + farthest) + f.heaviest + 1).bit_length() + 1,
+        max(16, (2 * (f.radius + farthest) + f.heaviest + 1).bit_length() + 1),
         ((degree + 1) << (2 * f.price_bits + 2)).bit_length() + 1,
         _cap(f)
         + max(

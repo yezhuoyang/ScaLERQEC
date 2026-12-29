@@ -2,6 +2,8 @@
 
 import math
 import re
+import subprocess
+import sys
 
 import pytest
 import stim
@@ -109,10 +111,10 @@ def test_lean_proves_both_ends(library, tmp_path):
     assert matching_rate(circuit) <= upper.value * (1 + 1e-9)
     for end, rule in ((lower, "H-differ"), (upper, "H-promise")):
         assert sorted(s.rule for s in end.steps) == sorted(
-            ["program", "H-sum", "H-weaken", "H-decoder", rule, "H-born"]
+            ["program", "kernel", "H-sum", "H-weaken", "H-decoder", rule, "H-born"]
         )
-        (why,) = (s.because for s in end.steps if s.rule == "H-weaken")
-        assert "the promise fixes c, by the kernel. For example s = {" in why
+        (why,) = (s.because for s in end.steps if s.rule == "kernel")
+        assert "the promise fixes c. For example s = {" in why
         (triple,) = (s for s in end.steps if s.rule == "H-decoder")
         assert "with invariants for its loops" in triple.because
     # both ends have their last digits
@@ -124,10 +126,28 @@ def test_lean_proves_both_ends(library, tmp_path):
     assert one.lower.value == lower.value and one.upper.value == upper.value
 
 
+def test_lean_proves_the_rate_of_blossom(library, tmp_path):
+    """``blossom`` always has an answer here, so both ends are about one event."""
+    found = error_rate(surface(2), "blossom", check=True, directory=tmp_path, tell=lambda m: None)
+    lower, upper = found.lower, found.upper
+    assert lower.decoders == upper.decoders == "blossom"
+    assert lower.event == upper.event and lower.event.startswith("c = ⊥ ∨ ")
+    assert lower.value < upper.value < lower.value * 1.000001
+    for end in (lower, upper):
+        (triple,) = (s for s in end.steps if s.rule == "H-decoder")
+        assert "{ any s } blossom { " in triple.formula
+
+
+def test_the_sum_does_not_need_the_extra():
+    """Whoever has Lean gets the rate itself without numba."""
+    code = "import sys; sys.modules['numba'] = None; from scalerqec.certify import _syndromes"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=100)
+
+
 def test_the_print_says_how_many_ties(library, tmp_path):
     found = syndromes.prove_sum(tmp_path, four(), tell=lambda m: None)
     for sign, word in (("≥", "do not count"), ("≤", "count")):
-        (why,) = (s.because for s in found[sign, "matching"].steps if s.rule == "H-weaken")
+        (why,) = (s.because for s in found[sign, "matching"].steps if s.rule == "kernel")
         assert "for 5 of the 8 values of s on 3 detectors" in why
         assert f"two lightest C differ in L(C), and they {word} here" in why
 

@@ -68,8 +68,8 @@ def sumReason (sel G : Expr) (counts : Bool) : MetaM String := do
   let at_ (v : Nat) : Nat := lane LightTable.width W v
   let all := 2 ^ names.length
   let ties := LightTable.ties n W / 2
-  let fixes := if ties = 0 then s!"for each of the {commas all} values of s on {names.length} detectors the promise fixes c, by the kernel"
-    else s!"for {commas (all - ties)} of the {commas all} values of s on {names.length} detectors the promise fixes c, by the kernel. For the others " ++
+  let fixes := if ties = 0 then s!"for each of the {commas all} values of s on {names.length} detectors the promise fixes c"
+    else s!"for {commas (all - ties)} of the {commas all} values of s on {names.length} detectors the promise fixes c. For the others " ++
       s!"two lightest C differ in L(C), and they {if counts then "count" else "do not count"} here"
   -- an edge that flips the observable is a good example
   let some (_, v) := edges.find? fun (_, e) => e % 2 = 1 && e != 1 && at_ e < Syndromes.far && at_ (e ^^^ 1) < Syndromes.far && at_ e != at_ (e ^^^ 1) | return fixes

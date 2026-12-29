@@ -309,7 +309,7 @@ def _parser() -> argparse.ArgumentParser:
             to.add_argument(
                 "--decoder",
                 help="pymatching, correlated, correlated_by_basis, bposd, separate_xz, certified, "
-                "matching or matching on one basis (default: what suits the circuit)",
+                'matching or blossom, each also with " on one basis" (default: what suits the circuit)',
             )
             to.add_argument(
                 "--postselect",

@@ -27,16 +27,15 @@ from pathlib import Path
 import numpy as np
 import stim
 
-from ..certified import CertifiedMatching
 from . import _lean as lean
 from . import _quantum as quantum
+from ._decoders import OURS, Ours
 from ._model import (
     Program,
     Unsupported,
     circuit_text,
     denominator,
     error_model,
-    matching_graph,
     noisy_operations,
     read_circuit,
 )
@@ -56,7 +55,7 @@ exact_rate run "circuit.stim" "sum.txt"
 show_statement run "statement.txt"
 """
 _CLAIM = """import Proof
-import LerProof.LoadQuantum
+{imports}import LerProof.LoadQuantum
 import LerProof.ShowBorn
 open DecoderProof LerProof
 
@@ -64,11 +63,10 @@ set_option Elab.async false
 set_option maxHeartbeats 0
 set_option maxRecDepth 100000
 
-theorem ready : Checker.ready run.graph {sizes} = true := by decide +kernel
+{before}
 
 {last}
 """
-_BINDERS = "{G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat)"
 _FAR = 1 << 40  # as `far` in LerProof.Syndromes
 _CLOSE = 1e-7  # the ends for Lean are wider by this part of them
 
@@ -263,44 +261,53 @@ def sum_text(exact: Exact, strip: Strip) -> str:
     return "syndromes 2\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
 
 
-def _claim(circuit: stim.Circuit, exact: Exact, sizes: str, mask: int) -> str:
+def _claim(circuit: stim.Circuit, ours: Ours, exact: Exact, mask: int) -> str:
     """The four theorems about the results: both ends, for all detectors and for those in the mask."""
     step = quantum.last_step(circuit)
-    matching = f"matching G {sizes} propose"
     seen = {
-        "": (f"({matching})", "(Circuit.shows_all run.proper)", "(fun _ => rfl)"),
+        "": (f"({ours.answers})", "(Circuit.shows_all run.proper)", "(fun _ => rfl)"),
         "_one_basis": (
-            f"(fun d => {matching} (d &&& {mask}))",
+            f"(fun d => {ours.answers} (d &&& {mask}))",
             f"(Circuit.shows_only run.proper {mask})",
             "(Syndromes.select_mask (by decide +kernel))",
         ),
     }
     text = [step.head]
     for name, (decoder, shows, same) in seen.items():
-        for end, bound in (
-            ("lower", f".ge ({exact.low} / {exact.unit})"),
-            ("upper", f".le ({exact.high} / {exact.unit})"),
+        for end, bound, silent in (
+            ("lower", f".ge ({exact.low} / {exact.unit})", True),
+            ("upper", f".le ({exact.high} / {exact.unit})", ours.silent),
         ):
-            premise = f"Syndromes.matching_sum_{end} (propose := propose) run.sum {shows} {same} order ready rfl"
-            text.append(step.theorem(end + name, premise, _BINDERS, decoder, shows, bound))
+            premise = f"{ours.sums}_{end} {'(propose := propose) ' * bool(ours.names)}run.sum {shows} {same} {ours.given}"
+            text.append(
+                step.theorem(
+                    end + name, premise, ours.binders, decoder, shows, bound, silent=silent
+                )
+            )
             text.append(f'#print axioms {end}{name}\nshow_born {end}{name} "{end}{name}.txt"\n')
-    return "\n".join(text)
+    return _CLAIM.format(
+        imports="import Decoder\nimport LerProof.SyndromesBlossom\n" * bool(ours.decoder),
+        before=ours.before,
+        last="\n".join(text),
+    )
 
 
 def prove_sum(
     folder: Path,
     circuit: stim.Circuit,
+    decoder: str = "matching",
     *,
     tell: Callable[[str], None] = lean.say,
     compare: Callable[[Fraction, Fraction], None] = lambda low, high: None,
 ) -> dict[tuple[str, str], lean.Proved]:
-    """Have Lean check both ends for ``matching`` from the sum over all syndromes, and both for
-    ``matching`` that gets only the detectors on the side of the observable. The keys of the answer are
-    the sign and this name.
+    """Have Lean check both ends for ``matching`` or ``blossom`` from the sum over all syndromes, and
+    both for the same decoder if it gets only the detectors on the side of the observable. The keys of
+    the answer are the sign and this name.
 
     Args:
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
+        decoder: ``"matching"`` or ``"blossom"``, whose two ends are about one event.
         tell: Gets a message before Lean starts.
         compare: Gets both ends before Lean starts.
 
@@ -310,33 +317,36 @@ def prove_sum(
             circuit.
     """
     program, model = read_circuit(circuit), error_model(circuit)[0]
-    graph = matching_graph(model)
-    strip = find_strip(graph)
+    ours = OURS[decoder](model)
+    if ours.few:
+        raise Unsupported("with more than 64 detectors `blossom` does not promise an answer")
+    strip = find_strip(ours.graph)
     exact = search(strip, program, denominator(circuit))
     compare(exact.lower, exact.upper)
     lean.require()
     start = time.time()
     tell(f"the sum over all syndromes gives {float(exact.lower):.6g}, and now Lean checks it")
     folder.mkdir(parents=True, exist_ok=True)
-    decoder = CertifiedMatching(model, edges=graph)
     mask = sum(1 << d for d in strip.detectors)
-    sizes = f"{decoder.num_detectors} {decoder.longest}"
     files = {
         "circuit.stim": circuit_text(circuit),
         "sum.txt": sum_text(exact, strip),
         "Proof.lean": _PROOF,
-        "Claim.lean": _CLAIM.format(sizes=sizes, last=_claim(circuit, exact, sizes, mask)),
-    }
+        "Claim.lean": _claim(circuit, ours, exact, mask),
+    } | ({"Decoder.lean": ours.decoder} if ours.decoder else {})
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf8", newline="\n")
     lean.compile_file(folder, "Proof")
-    lean.compare(folder / "statement.txt", program, graph)
+    lean.compare(folder / "statement.txt", program, ours.graph)
+    if ours.decoder:
+        lean.compile_file(folder, "Decoder")
     said = lean.compile_file(folder, "Claim")
     quantum.compare(folder, circuit)
     seconds = time.time() - start
-    names = {"matching": "", "matching on one basis": "_one_basis"}
     return {
-        (sign, kind): lean.proved(folder, end + name, said, seconds)
-        for kind, name in names.items()
+        (sign, decoder + kind.replace("_", " ").replace(" one", " on one")): lean.proved(
+            folder, end + kind, said, seconds
+        )
+        for kind in ("", "_one_basis")
         for sign, end in (("≥", "lower"), ("≤", "upper"))
     }

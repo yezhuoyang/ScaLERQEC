@@ -68,11 +68,12 @@ elab "show_born " name:ident path:str : command => atomically do
       let some h := b.getAppArgs.back? | throwError "no premise"
       let premise ← instantiateMVars (← inferType h)
       let #[D, X, _, _, _] := premise.getAppArgs | throwError "not a judgement: {premise}"
-      let steps ← stepsOf h premise #[s!"program\t{← experimentOf X D}"]
+      let steps ← stepsOf h premise #[lineOf "program" (← experimentOf X D) "" #[]]
       let some qubits ← (evalNat (← whnf n)).run | throwError "not a number: {n}"
       let values := if zero then "all detectors and the observable are 0 without noise"
         else "all detectors and the observable x are compared with a run without noise"
-      return steps.push s!"H-born\tℙ[{← resultOf B}] {← boundOf s q}\tBorn's rule for the circuit in the file, on {qubits} qubits; {values}"
+      return steps.push (lineOf "H-born" s!"ℙ[{← resultOf B}] {← boundOf s q}" s!"Born's rule for the circuit in the file, on {qubits} qubits; {values}"
+        #[steps.size - 1])
   IO.FS.writeFile path.getString (linesOf lines)
   logInfo m!"{c}:\n{"\n".intercalate lines.toList}"
 

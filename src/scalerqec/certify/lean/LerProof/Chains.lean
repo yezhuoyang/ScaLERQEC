@@ -5,7 +5,7 @@ import LerProof.Couple
 A chain is a set of edges of the matching graph.  Its price is the product of the prices of its edges, and no edge has a lower price than the
 faults that flip it have probability.  A table of chains gives an upper end for `matching` in three steps:
 
-1. `marked_le`, the union bound: how likely it is that the edges which the errors flip contain a chain is at most the sum of the prices.
+1. H-union (`chain_step`): how likely it is that the edges which the errors flip contain a chain is at most the sum of the prices.
 2. `table`: that sum is at most a number.  The kernel has checked this with one row of numbers for each place of the graph.
 3. `covers`: if two sets of edges flip the same detectors, a lightest one and one that flips other observables, then the second one contains a chain.
 
@@ -39,16 +39,6 @@ structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) where
   shows : ∀ {s l E}, Shows s l E → edges.syndrome E = s &&& part ∧ edges.observables E = l
   covers : ∀ {s x E}, G.Best s x 0 → edges.syndrome E = s &&& part → edges.observables E ≠ G.observables x → contains chains E
   table : rsum chains (wgt price) ≤ U
-
-namespace Circuit.Chains
-variable {C : Circuit} {G : Graph} {part : Nat} {U : Rat} (t : C.Chains G part U)
-
-/-- **The union bound**: a chain of the table is flipped with at most the probability `Σ F, ∏ i ∈ F, price i`. -/
-theorem marked_le : C.expect (fun s l => ind (marked t.edges t.chains (s &&& part) l)) ≤ rsum t.chains (wgt t.price) :=
-  Rat.le_trans (t.noise.event_le (B := contains t.chains) fun _ _ E shows all => all E (t.shows shows).1 (t.shows shows).2)
-    (t.noise.cover t.chains fun _ h => h)
-
-end Circuit.Chains
 
 /-! ## The order of the edges -/
 

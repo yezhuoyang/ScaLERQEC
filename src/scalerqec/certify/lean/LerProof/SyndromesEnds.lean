@@ -296,20 +296,23 @@ theorem sum_upper (sum : Sum C sel G low high) (shows : C.Shows X part) (same : 
     (fun _ agree _ is ⟨answer, other⟩ => is.elim answer fun ⟨x, best, e⟩ => other (e.trans (congrArg _ (agree x best))))
     (sum_disagree sum shows same)
 
-/-- **The lower end** for a program that promises an answer: `ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≥ low`. -/
-theorem sum_lower_answer (sum : Sum C sel G low high) (shows : C.Shows X part) (same : ∀ s, select sel (part s) = select sel s)
-    (is : Computes P words D) (promises : Promises P S (lightestAnswer G)) (inside : ∀ T, S (X.seen T)) : Derives D X X.otherAnswer .ge low :=
+/-- **The lower end** for a program that promises an answer: `ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ low`. -/
+theorem answer_lower (sum : Sum C sel G low high) (shows : C.Shows X part) (same : ∀ s, select sel (part s) = select sel s)
+    (is : Computes P words D) (promises : Promises P S (lightestAnswer G)) (inside : ∀ T, S (X.seen T)) : Derives D X X.noneOrOther .ge low :=
   .differ_spec (A := X.apart G) is promises (fun T _ => inside T)
-    (fun _ apart _ ⟨x, best, is⟩ => ⟨fun none => (nomatch none.symm.trans is), fun e => apart x best (Option.some.inj (is.symm.trans e))⟩)
-    (sum_apart sum shows same)
+    (fun _ apart _ ⟨x, best, is⟩ e => apart x best (Option.some.inj (is.symm.trans e))) (sum_apart sum shows same)
 
-/-- **Both ends for a program that always answers**, about one event: `low ≤ ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ high`. -/
+/-- **The upper end** for a program that promises an answer: `ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ high`. -/
+theorem answer_upper (sum : Sum C sel G low high) (shows : C.Shows X part) (same : ∀ s, select sel (part s) = select sel s)
+    (is : Computes P words D) (promises : Promises P S (lightestAnswer G)) (inside : ∀ T, S (X.seen T)) : Derives D X X.noneOrOther .le high :=
+  .promise_spec (A := X.agree G) is promises (fun T _ => inside T)
+    (fun _ agree _ ⟨x, best, e⟩ other => other (e.trans (congrArg _ (agree x best)))) (sum_disagree sum shows same)
+
+/-- **Both ends for a program that always answers**, about one event: `low ≤ ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ high`. -/
 theorem answer_sum (sum : Sum C sel G low high) (shows : C.Shows X part) (same : ∀ s, select sel (part s) = select sel s)
     (is : Computes P words D) (promises : Promises P S (lightestAnswer G)) (inside : ∀ T, S (X.seen T)) :
-    Derives D X X.otherAnswer .ge low ∧ Derives D X X.otherAnswer .le high :=
-  ⟨sum_lower_answer sum shows same is promises inside,
-    .promise_spec (A := X.agree G) is promises (fun T _ => inside T)
-      (fun _ agree _ ⟨x, best, e⟩ ⟨_, other⟩ => other (e.trans (congrArg _ (agree x best)))) (sum_disagree sum shows same)⟩
+    Derives D X X.noneOrOther .ge low ∧ Derives D X X.noneOrOther .le high :=
+  ⟨answer_lower sum shows same is promises inside, answer_upper sum shows same is promises inside⟩
 
 /-- **The lower end for `matching`** on what it sees of the detectors.  `G'` has the edges of `G` in the order of the table. -/
 theorem matching_sum_lower {G' : Graph} {n long : Nat} {propose : Nat → List Nat} (sum : Sum C sel G' low high) (shows : C.Shows X part)
