@@ -61,6 +61,7 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.KeptCurve
+import LogicalQ.library.SurfaceWords
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -134,4 +135,5 @@ namespace LogicalQ
 #audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
 #audit Noise.Spectrum.shareP_right Noise.Spectrum.likely_steps Noise.Spectrum.Has.all Noise.Spectrum.zeros_at Noise.Spectrum.zeros_numbers Noise.Spectrum.zeros_series Noise.Spectrum.zeros_ends_for Noise.Spectrum.Example.curve Noise.Spectrum.Example.not_two_there Noise.Spectrum.Example.not_less
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
+#audit Surface.tile_word Surface.words_code Surface.code_of_words
 end LogicalQ

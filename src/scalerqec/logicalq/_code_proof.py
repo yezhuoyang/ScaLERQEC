@@ -46,6 +46,8 @@ MEANS = {
 SIZE = ("commute", "count", "logical")
 """The three theorems for ⟦n, k⟧ with X̄ and Z̄."""
 KERNEL = "(by decide +kernel)"
+LARGE = 100
+"""A surface code with more qubits is compared with the family by ``Surface.code_of_words``."""
 SHORT = 200
 """So many rounds are used to look for an error that shows that an assumption about the distance is wrong."""
 
@@ -401,7 +403,19 @@ class CodeProof(Proved):
     @cached_property
     def lean(self) -> Text:
         steps, theorem = self.steps, self.of.theorem
-        out = self._head([theorem.module] if theorem else self._modules)
+        # with many qubits, it takes too long to compare each qubit of each check
+        large = (
+            theorem is not None
+            and theorem.family == "Surface.code"
+            and not self.of.missing
+            and self.of.sheet.n > LARGE
+        )
+        modules = (
+            [theorem.module, *["LogicalQ.library.SurfaceWords"] * large]
+            if theorem
+            else self._modules
+        )
+        out = self._head(modules)
         about, given = "code", ""
         if self.of.missing and self.of.inside:
             every = inside.Every(self.of)
@@ -426,7 +440,11 @@ class CodeProof(Proved):
             ]
             if theorem:
                 family = " ".join([theorem.family, *self._given])
-                out.append(f"theorem member : sheet.code = {family} := {KERNEL[1:-1]}")
+                proof = KERNEL[1:-1]
+                if large:
+                    (d,) = self._given
+                    proof = f"Surface.code_of_words (d := {d}) (c := sheet) {KERNEL}"
+                out.append(f"theorem member : sheet.code = {family} := {proof}")
             if self.blocks:
                 out += inside.member(*(p.of.sheet for p in self.blocks))
         for s in steps:

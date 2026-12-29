@@ -417,7 +417,9 @@ def file(n: int, kind: str) -> Form:
     operators = row(forms(n).word, ",\n    ")
     others = one_of({tuple: form(None, "  T := ‹of›\n", of=operators), str: leaf("", str, str)})
     given = _until("\n/-- The operators, part by part")
-    member = leaf("(?:theorem member : sheet[.]code = [^\n]* := by decide [+]kernel\n)?", str, str)
+    words = r"Surface[.]code_of_words \(d := \d+\) \(c := sheet\) \(by decide [+]kernel\)"
+    proofs = f"(?:by decide [+]kernel|{words})"
+    member = leaf(f"(?:theorem member : sheet[.]code = [^\n]* := {proofs}\n)?", str, str)
     make: Callable[..., CodeProof] = CodeProof
     if kind == "blocks":
         member = leaf(re.escape(_TWO).replace("‹n›", "[0-9]+"), str, str)

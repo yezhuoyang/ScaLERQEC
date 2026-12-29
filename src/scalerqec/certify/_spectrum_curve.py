@@ -199,6 +199,8 @@ def kept_curve(table: Table, unit: int, count: int = NUMBERS, digits: int = 6) -
     lost = Fraction(2 * len(steps) + 2, 1 << _spectrum.BITS) + Fraction(1, 10**13)
     value = Fraction(_spectrum._sum(steps)) + lost
     top = math.ceil(value * 10**11), 11
+    while top[0] % 10 == 0:
+        top = top[0] // 10, top[1] - 1
     none = math.prod((1 - Fraction(rate, X)) ** many for rate, many in units)
     known = sum(Fraction(n, X**k) for k, n in enumerate(numbers))
     last = math.ceil((Fraction(top[0], 10 ** top[1]) / none - known) * X**count)

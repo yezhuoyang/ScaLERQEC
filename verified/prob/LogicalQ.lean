@@ -49,6 +49,7 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.KeptCurve
+import LogicalQ.library.SurfaceWords
 /-!
 # LogicalQ: circuits with a specification
 
