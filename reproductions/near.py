@@ -448,6 +448,11 @@ c ← D(d), for Blossom and every other decoder D with
         return f'.rows "d" [{", ".join(rows)}]'
 
     @property
+    def _also(self) -> list[str]:
+        """The Lean modules that only some theorems need."""
+        return ["LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1)
+
+    @property
     def _checks(self) -> int:
         """How many checks a round has."""
         return max(b - a for a, b in (x for x in self.bits[0] if len(x) == 2 and x[0] <= x[1]))
@@ -492,7 +497,7 @@ c ← D(d), for Blossom and every other decoder D with
         lines = [
             *imports,
             f"import LogicalQ.{self._rules}",
-            *["import LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1),
+            *(f"import {x}" for x in self._also),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
