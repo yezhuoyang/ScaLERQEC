@@ -48,6 +48,7 @@ from compare import Item, Study, call, decoder_of, labels, name_of, written  # n
 from kept import Kept  # noqa: E402
 from near import Near  # noqa: E402
 from run import load, studies  # noqa: E402
+from ties import Ties  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
@@ -464,7 +465,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     if isinstance(one, (Code, Kept)):
         decoders = ""
     else:
-        decoders = one.decoders if isinstance(one, Near) else one.decoder.name
+        decoders = one.decoders if isinstance(one, (Near, Ties)) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
@@ -853,6 +854,12 @@ def keeps(number: Number, found: dict[str, Any]) -> str:
     return text
 
 
+def apart(found: dict[str, Any]) -> str:
+    """How far the two ends are from each other in the unit of the paper, or nothing if they agree in two digits."""
+    low, high = (float(found.get(word, {}).get("value", 0)) for word in ("lower", "upper"))
+    return f"The upper end is {high / low:.3g} times the lower one" if high > 1.01 * low > 0 else ""
+
+
 def shots(found: dict[str, Any]) -> dict[Sign, Fraction]:
     """The ends for a shot, from bounds/<paper>.json."""
     return {sign: Fraction(found[word]["shot"]) for sign, word in WORDS.items() if word in found}
@@ -864,7 +871,7 @@ def shown(number: Number, found: dict[str, Any]) -> str:
     row = f"{number}: {ends[0]} ≤ {number.point['value']:.3e} ≤ {ends[1]}"
     shot = shots(found)
     said = f", {where(number, shot)}" if shot else ""
-    about = [x for x in (facts(number, shot), keeps(number, found)) if x] if shot else []
+    about = [x for x in (facts(number, shot), apart(found), keeps(number, found)) if x]
     said += f" ({'. '.join(about)})" if about else ""
     why = f"  ({found['why']})" if "why" in found else ""
     return f"{row}  {found['kind']}{said}{why}"
@@ -960,7 +967,9 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
                 ],
                 "kind": found["kind"],
                 "where": where(number, shot),
-                "facts": ". ".join(x for x in (facts(number, shot), keeps(number, found)) if x),
+                "facts": ". ".join(
+                    x for x in (facts(number, shot), apart(found), keeps(number, found)) if x
+                ),
                 "layers": found["layers"],
             }
         )

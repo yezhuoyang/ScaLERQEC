@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE))
 
 from kept import Kept  # noqa: E402
 from near import Near  # noqa: E402
+from ties import Ties  # noqa: E402
 from whole import whole  # noqa: E402
 
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
@@ -45,7 +46,7 @@ PAPERS = {
     "2307.10147": ("p2307_10147", "code"),
     "2407.18490": ("p2407_18490", "Product"),
     "2409.17595": ("p2409_17595", "code"),
-    "2511.15177": ("p2511_15177", "Toric"),
+    "2511.15177": ("p2511_15177", "code"),
 }
 """The file with the theorems of a paper, and their code."""
 WHAT = {
@@ -53,7 +54,7 @@ WHAT = {
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
-    "2511.15177": "the counts 24 and 120",
+    "2511.15177": "the counts 24 and 120, and the five rates of the rotated torus with d = 6",
 }
 """How a page says what is reproduced."""
 SAYS = {
@@ -62,9 +63,11 @@ SAYS = {
     "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
     "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and "
     "its basis Z the memory of X̄.",
-    "2409.17595": "A shot counts only if d = 0. So each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
+    "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
     "program has T gates there, and no theorem is about them yet.",
-    "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`.",
+    "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
+    "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Some checks have several such sets, which flip different "
+    "logical operators. So the upper end is 1.21 to 1.31 times the lower one. The paper decodes with matching. That its program is such a decoder is not proved.",
 }
 """What the theorems say about these numbers."""
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
@@ -73,6 +76,7 @@ KEYS = {
     "2307.10147": ("basis", "h", "w"),
     "2407.18490": ("code",),
     "2409.17595": ("state", "injection", "d", "p"),
+    "2511.15177": ("code", "d", "p"),
 }
 """The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
 POLYNOMIALS = "Perfect syndromes, exact polynomials"
@@ -84,7 +88,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Kept | Code
+    of: Theorem | Near | Ties | Kept | Code
     code: Code
 
     @property
@@ -110,6 +114,8 @@ class Whole:
         if isinstance(self.of, Kept):
             low, high = self.of.ends
             return [low], [high]
+        if isinstance(self.of, Ties):
+            return [self.of.low], [self.of.high]
         assert not isinstance(self.of, Code)
         tree = self.of.tree
         low, high = (tree.value or x for x in (tree.low, tree.high))
@@ -152,6 +158,8 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
     if isinstance(of.of, Kept):
         return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
+    if isinstance(of.of, Ties):
+        return Said(of, of.of.low, of.of.high, f"at p = {of.of.p}")
     low, high = of.ends
     if isinstance(of.of, Near):
         same = Fraction(str(known["p"])) == of.of.p
@@ -239,13 +247,15 @@ def shown(paper: str) -> str:
     )
 
 
-def _formula(of: Theorem | Near | Kept | Code) -> str:
+def _formula(of: Theorem | Near | Ties | Kept | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
     if isinstance(of, (Near, Kept)):
         low, high = map(float, of.printed if isinstance(of, Near) else of.ends)
         return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
+    if isinstance(of, Ties):
+        return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")
     return f"{before}ℙ[E]{rest[rest.rindex(' ]') + 2 :]}"

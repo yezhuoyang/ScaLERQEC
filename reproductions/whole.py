@@ -11,6 +11,7 @@ from fractions import Fraction
 
 from kept import Kept
 from near import Near
+from ties import Ties
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
@@ -92,7 +93,7 @@ def _fraction(x: Fraction | int) -> str:
     return str(x) if x == int(x) else f"({x})".replace("/", " / ")
 
 
-def whole(of: Theorem | Near | Kept | Code, code: Code) -> str:
+def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -101,7 +102,11 @@ def whole(of: Theorem | Near | Kept | Code, code: Code) -> str:
         for name, head in zip(("first", "last"), of.heads, strict=True):
             link = link.replace(f"«{name}»", head)
     else:
-        theorem, link = (of.lean, MEMORY) if isinstance(of, Near) else (str(of.proof.lean), LINK)
+        theorem, link = (
+            (of.lean, MEMORY)
+            if isinstance(of, Near)
+            else (of.lean if isinstance(of, Ties) else str(of.proof.lean), LINK)
+        )
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer

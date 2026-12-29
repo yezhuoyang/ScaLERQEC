@@ -2,6 +2,7 @@
 
 import json
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -18,12 +19,14 @@ import bounds  # noqa: E402
 import near  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
+from ties import Ties  # noqa: E402
 
 from scalerqec import logical_error_rate  # noqa: E402
+from scalerqec.certify import _decoders  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 2}
-"""So many published numbers follow from the theorems."""
+"""So many published numbers are the exact values in the theorems."""
 
 
 @pytest.fixture
@@ -37,7 +40,8 @@ def recorded(monkeypatch):
 def test_what_a_theorem_says_is_the_published_number(paper):
     found = 0
     for number in bounds.numbers(paper):
-        if said := theorems.said(paper, number.item.name, number.known):
+        said = theorems.said(paper, number.item.name, number.known)
+        if said and not isinstance(said.by.of, Ties):
             found += 1
             value = number.point["value"]
             assert said.low == said.high
@@ -47,12 +51,46 @@ def test_what_a_theorem_says_is_the_published_number(paper):
 
 @pytest.mark.parametrize("paper", ABOUT)
 def test_a_number_with_all_layers_is_reproduced(paper, recorded):
-    some = [x for x in bounds.numbers(paper) if theorems.said(paper, x.item.name, x.known)]
-    done = [bounds.line(x, {}) for x in some]
+    some = [(x, theorems.said(paper, x.item.name, x.known)) for x in bounds.numbers(paper)]
+    done = [bounds.line(x, {}) for x, s in some if s and not isinstance(s.by.of, Ties)]
     assert len(done) == ABOUT[paper]
     for line in done:
         assert line["kind"] == "exact" and line["lower"]["shot"] == line["upper"]["shot"]
         assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
+
+
+def test_the_rates_of_a_torus(recorded):
+    """Several sets of the fewest flips can flip different logical operators, so the ends are not the same."""
+    some = list(bounds.numbers("2511.15177", ["code = RT, d = 6, p"]))
+    assert [x.known["p"] for x in some] == [0.002, 0.004, 0.01, 0.03, 0.08]
+    for number in some:
+        line, value = bounds.line(number, {}), number.point["value"]
+        low, high = bounds.shots(line).values()
+        assert line["kind"] == "both ends" and 1.2 < high / low < 1.31
+        assert low < value < high or bounds.beyond(number, bounds.shots(line)) < 1
+        assert f"The upper end is {float(high / low):.3g} times the lower one" in bounds.shown(
+            number, line
+        )
+        assert (
+            "every decoder that answers with a set of the fewest errors"
+            in line["lower"]["decoders"]
+        )
+
+
+def test_the_torus_of_the_theorem_is_the_torus_of_the_study():
+    """The theorem has X errors and Z checks, the study has Z errors and X checks. Both ends are the same for the circuit of the study."""
+    import s2511_15177 as rare
+
+    from scalerqec.certify import _groups
+    from scalerqec.certify._model import read_circuit
+
+    of = theorems.theorems("2511.15177")["RT", 6, 0.01].of
+    trial = rare.bit_flips("RT", 6)
+    circuit = trial.circuit(noise=rare.flips(0.01))
+    model = circuit.detector_error_model()
+    graph = [e._replace(weight=of.fine[0]) for e in _decoders.blossom_graph(model)]
+    found = _groups.search(graph, read_circuit(circuit), 100, near=of.tolerance[0])
+    assert (found.lower, found.upper) == (of.low, of.high)
 
 
 SAMPLES = {"X": ("Memory33Z", 53, 152_134, 0.0035), "Z": ("Memory33X", 52, 144_292, 0.0043)}
@@ -181,6 +219,23 @@ def test_the_text_of_a_rate_of_the_shots_that_are_kept():
     assert f"#guard assertion.text == {near._strings(of.spec.splitlines())}" in of.lean
 
 
+@pytest.mark.parametrize("p", [Fraction(1, 1000), Fraction(3, 1000)], ids=str)
+def test_the_limits_for_a_p_that_is_not_one_over_a_number(p):
+    """What Lean asks of the shares: those of one place are together at most the second number, and this is at most 1 for the largest p."""
+    import p2307_10147 as memory
+    import p2409_17595 as kept
+    from near import _limits
+
+    near = replace(memory.THEOREMS["X", 3, 3], noise=memory.noise(p), p=p)
+    state = next(x for x in kept.THEOREMS.values() if x.p == p)
+    for shares, unit in ((near.shares, near.unit), reversed(state.shares)):
+        one, most, a, b = map(int, _limits(shares, unit, p).split())
+        assert (a, b, one * b) == (1, 1000, unit)
+        assert most * a <= b * one
+        assert max(sum(k for _, k in row) for row in shares) == most == one * p.numerator
+    assert f" names {_limits(shares, unit, p)} shares = true" in state.lean
+
+
 def test_the_words_for_a_proved_value(recorded):
     (number,) = bounds.numbers("1108.5738", ["exact", "d = 3", "p = 0.02"])
     line = bounds.line(number, {})
@@ -194,7 +249,7 @@ def test_the_words_for_a_proved_value(recorded):
 
 
 def test_the_formula_on_the_page():
-    count = theorems.theorems("2511.15177")[4]
+    count = theorems.theorems("2511.15177")["UT", 4, 0]
     said = "24·p²·(1 − p)³⁰ ≤ ℙ[E] ≤ 24·p² + 960·p³ + 35960·p⁴"
     assert theorems._formula(count.of) == said
 

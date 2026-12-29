@@ -18,7 +18,7 @@ from functools import cached_property
 from typing import Any
 
 import stim
-from near import _lines, _number, _rate, _strings, _table, _tenths
+from near import _limits, _lines, _number, _rate, _strings, _table, _tenths
 
 from scalerqec.certify import _kept
 from scalerqec.claims.edges import shares_of
@@ -362,7 +362,7 @@ no decoder: only the shots with d = 0 count"""
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{unit}. -/",
             f"def shares : Shares := {_table(shares)}",
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
-            f"theorem shared : found.shared assertion names {unit // self.p.denominator} {unit // self.p.denominator} 1 {self.p.denominator} shares = true := by decide +kernel",
+            f"theorem shared : found.shared assertion names {_limits(shares, unit, self.p)} shares = true := by decide +kernel",
             f"def steps : List LerProof.Kept.Step := {_kept.steps_text(found)}",
             _kept.theorem_text(
                 found, "rate", f"(asCircuit {unit} {len(self.bits)} 1 shares)", "steps"

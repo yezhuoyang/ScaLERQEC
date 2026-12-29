@@ -34,6 +34,7 @@ FILES = (
         "StepsExact",
         "StepsSum",
         "StepsNear",
+        "StepsGroups",
         "StepsKept",
         "WeighsFast",
     ),

@@ -388,7 +388,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
             f"def shares : Shares := {_table(self.shares)}",
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
-            f"theorem shared : found.shared assertion names {self._scale} {self._scale} 1 {self.p.denominator} shares = true := by decide +kernel",
+            f"theorem shared : found.shared assertion names {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel",
             f"def circuit : LerProof.Circuit := asCircuit {self.unit} {detectors} 1 shares",
             f"def edges : DecoderProof.Graph := {_lines([_edge(list(e.detectors), sum(1 << o for o in e.observables), e.weight) for e in (*strip.edges, *strip.rest)])}",
             "/-- 2^20·ln((1 − P)/P) for each edge, rounded -/",
@@ -436,10 +436,14 @@ c ← D(d), for Blossom and every other decoder D with
         ]
         return "\n".join(lines)
 
-    @property
-    def _scale(self) -> int:
-        """The unit of the shares as a multiple of that of p."""
-        return self.unit // self.p.denominator
+
+def _limits(shares: Shares, unit: int, p: Fraction) -> str:
+    """For `Found.shared`, where p is a·t with t = 1/b: how many of the shares are t, how many the errors of one place have together at most, and t."""
+    one = unit // p.denominator
+    most = one * p.numerator
+    if any(sum(k for _, k in row) > most for row in shares):
+        raise ValueError(f"the errors of one place have more than the probability {p} together")
+    return f"{one} {most} 1 {p.denominator}"
 
 
 def _rate(x: Fraction) -> str:
@@ -465,7 +469,8 @@ def _strings(some: list[str]) -> str:
 
 
 def _edge(at: list[int], flips: int, weight: int) -> str:
-    return f"⟨{weight}, [{', '.join(map(str, at))}], [{'0' if flips else ''}]⟩"
+    bits = [str(k) for k in range(flips.bit_length()) if flips >> k & 1]
+    return f"⟨{weight}, [{', '.join(map(str, at))}], [{', '.join(bits)}]⟩"
 
 
 def _lines(some: list[str]) -> str:
