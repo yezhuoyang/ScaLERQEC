@@ -25,7 +25,7 @@ from . import decoder_proof, decoder_tree
 from . import decoder_tree as tree
 from .certified import CompiledBpOsd, CompiledDecoder, digest
 from .corrects import Corrects, is_list
-from .decoder_language import WrittenDecoder, WrittenProgram
+from .decoder_language import WrittenDecoder, WrittenProgram, power
 from .decoder_library import LIBRARY
 from .decoder_tree import Value, parts
 from .language.shown import Text
@@ -303,12 +303,12 @@ theorem corrects_half {{B : Named.Board}} [B.Good] (h : {tables}.sized = true) :
 
 def _matched(written: WrittenDecoder) -> tuple[str, Claims]:
     """For the program of ``blossom()``: every answer is a lightest one, and when there is an answer."""
-    if not written.matched:
+    if not written.limits:
         return "", {}
-    name = written.name
+    name, (most, long) = written.name, written.limits
     claims = {
         "gives_lightest": f"{name} ⊨ lightest, for every graph whose edges have at most two detectors, as `Promises.lean` defines it",
-        "gives_answer": f"{name} has an answer if at most 64 detectors fired and the errors that happened weigh less than 2²³ together, if "
+        "gives_answer": f"{name} has an answer if at most {most} detectors fired and the errors that happened weigh less than {power(long)} together, if "
         "its loops may take as many turns as their limits allow",
         "corrects_half": f"in this case the answer of {name} is right if the errors weigh less than half of the distance",
     }
@@ -318,7 +318,12 @@ def _matched(written: WrittenDecoder) -> tuple[str, Claims]:
         f"(h : {tables}.sized = true)",
     )
     enough = "(enough : most.val B ≤ turns)"
-    text = f"""
+    usual = most == 64  # `Blossom.lean` has these limits
+    limits = f"""
+/-- What the program has room for: at most {most} nodes, and paths that are shorter than {power(long)}. -/
+instance limits : Named.Limits := ⟨{most}, {long}, by decide, by decide, by decide, by decide⟩
+"""
+    text = f"""{limits * (not usual)}
 /-- The program with names is the one in `BlossomText.lean`, and two of its arrays stand in the memory where the proof looks for them. -/
 theorem planned : Named.Blossom.Planned plan source := by
   have compiled := source_named
@@ -361,7 +366,7 @@ theorem corrects_half {{B : Named.Board}} {given[0]} {enough} {given[1]} :
             )
             text += f"""{says}
 /-- {claims[name]}. -/
-theorem {name} {{B : Named.Board}} {given[0]} {enough.replace(" K", " 64")} {given[1]} :
+theorem {name} {{B : Named.Board}} {given[0]} {enough} {given[1]} :
     {tables}.promising.{what} B.graph (written.corrected {written.promises.index(p)} B) :=
   fun T few => {proof} T (condition_{p.name}.1 few){part}
 """
@@ -550,11 +555,13 @@ theorem program_lightest : (program : Tabled).promising.Lightest board.graph boa
   exact gives_lightest program_pairs sized
 """
     if program.written.matched and program.written.enough(g):
-        said = f"{name} has an answer for this circuit if at most 64 detectors fired and the errors weigh less than 2²³ together"
+        most, reach = program.written.limits or (0, 0)
+        said = f"{name} has an answer for this circuit if at most {most} detectors fired and the errors weigh less than {power(reach)} together"
         below = "in this case its answer is right if the errors in this circuit weigh less than half of the distance"
         claims |= {"program_answers": said, "program_corrects_half": below}
+        direct = "rw [Named.Size.val_direct]; " if len(g.edges) > _LARGE else ""
         text += f"""
-theorem program_enough : most.val board ≤ {turns} := by {quick * long}decide +kernel
+theorem program_enough : most.val board ≤ {turns} := by {direct or quick * long}decide +kernel
 
 /-- {said}. -/
 theorem program_answers : (program : Tabled).promising.Answered board.graph (Named.Blossom.Few board) := by

@@ -114,9 +114,10 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from functools import cache, cached_property
+from functools import cache, cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -135,6 +136,7 @@ from .decoder_names import (
     ANSWER,
     BOUNDS,
     ONE,
+    SCALE,
     SYNDROME,
     ZERO,
     Check,
@@ -188,6 +190,7 @@ from .decoder_words import (
     weight,
 )
 from .language.python import quietly
+from .language.reader import RAISED
 from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
 from .language.words import assume, at_most, ensures, implies, requires, xor
@@ -201,6 +204,8 @@ T = TypeVar("T")
 _TURNS, _TOTAL = 0, 2  # cells for `ir.sandbox`; the number of turns has two of them
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
 _BLOSSOM = Path(__file__).with_name("written") / "blossom.decoder"
+MOST = range(2, 1025, 2)
+"""How many detectors may fire for :func:`blossom`, with a boundary for an odd number of them."""
 
 
 # ---------------------------------------------------------------- from the tree to names and DecoderIR
@@ -1064,6 +1069,40 @@ def _shipped(path: Path) -> t.Program:
     return t.tree(path.read_text(encoding="utf-8"))
 
 
+def longest(most: int) -> int:
+    """The length that the paths of :func:`blossom` may not reach, if ``most`` detectors may fire. It is the largest power of two for
+    which all numbers of the program are smaller than ``2^32``: twice the cost of each pair, and what is added in ``most`` rounds.
+    """
+    return 1 << ((ir.SIZE - 1) // (4 * most + 2)).bit_length() - 1
+
+
+def _blossom_text(most: int) -> str:
+    """The text of :func:`blossom` for at most so many detectors that fire."""
+    text = _BLOSSOM.read_text(encoding="utf-8")
+    if most == 64:
+        return text
+    if most not in MOST:
+        raise ValueError(f"most has to be an even number from {MOST[0]} to {MOST[-1]}, not {most}")
+    head, program = text.split("def shortest", 1)
+    about = head.rindex("-- A path is shorter than")
+    long = power(longest(most))
+    program = re.sub(
+        r"(?<!\d)6[45](?!\d)", lambda m: str(most + int(m[0]) - 64), program.replace("2²³", long)
+    )
+    return f"{head[:about]}-- A path is shorter than {long}.\ndef shortest{program}"
+
+
+def power(n: int) -> str:
+    """A power of two as one."""
+    return f"2{str(n.bit_length() - 1).translate(RAISED)}"
+
+
+@cache
+def _blossom(most: int) -> t.Program:
+    """The program of :func:`blossom` for this limit."""
+    return t.tree(_blossom_text(most))
+
+
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -1090,10 +1129,12 @@ class WrittenDecoder(Specified):
         addresses: How many words the numbers and addresses at the start of its memory take.
         source: The function that it was read from, or "".
         one_basis: Whether it gets only the detectors that the graph connects with an observable.
+        scale: An edge with the probability ``p`` weighs ``round(scale·ln((1 - p)/p))``, and at least 1.
     """
 
     TURNS, TOTAL = _TURNS, _TOTAL
     one_basis = False
+    scale = SCALE
     _read: Read | None = None
 
     def __init__(self, text: str):
@@ -1154,7 +1195,8 @@ class WrittenDecoder(Specified):
             return _in_python(make, _Translator(self._read.tree).named)
 
     def __reduce__(self) -> tuple:
-        return type(self), (self._text,), {"doubt": self.doubt, "one_basis": self.one_basis}
+        others = {"doubt": self.doubt, "one_basis": self.one_basis, "scale": self.scale}
+        return type(self), (self._text,), others
 
     @property
     def program(self) -> Text:
@@ -1163,8 +1205,8 @@ class WrittenDecoder(Specified):
 
     @property
     def _what(self) -> object:
-        """The tree: parentheses that change nothing do not matter, either."""
-        return self.tree
+        """The tree: parentheses that change nothing do not matter, either. And the scale of its weights."""
+        return self.tree if self.scale == SCALE else (self.tree, self.scale)
 
     @property
     def source(self) -> Text:
@@ -1309,14 +1351,16 @@ class WrittenDecoder(Specified):
             "path": "a set of edges, with an odd number of them just at its two ends",
             "c": str(self.tree.answer),
         }
+        most, long = self.limits or (0, 0)
         notes = (
             "A line has what its own commands need. What they do not write stays as it is (H-frame).",
-            f"If |{s}| ≤ 64 and weight(T) < 2²³ for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
+            f"If |{s}| ≤ {most} and weight(T) < {power(long)} for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
             "so c ≠ ⊥.",
             f"If also 2·weight(T) < {g}.distance, then c = L(T): C ⊕ T flips no detector and weighs at most 2·weight(T), so it",
             "flips no observable.",
         )
-        return lines(self.tree, "Blossom", signs, notes)
+        numbers = {"cap": f"{most}", "2·long": power(2 * long), "long": power(long)}
+        return lines(self.tree, "Blossom", signs, notes, numbers)
 
     @property
     def _edges(self) -> str:
@@ -1366,26 +1410,34 @@ class WrittenDecoder(Specified):
         return next(p for p in theirs.promises if p.errors)
 
     @cached_property
+    def limits(self) -> tuple[int, int] | None:
+        """If this is the program of :func:`blossom`: how many detectors may fire, and which length its paths may not reach."""
+        sizes = [str(s.size) for s in self.tree.body if isinstance(s, t.Array) and s.name == "node"]
+        most = next((n for n in MOST if str(n) in sizes), 0) if self.pairs else 0
+        return (most, longest(most)) if most and self._same(_blossom(most)) else None
+
+    @property
     def matched(self) -> bool:
         """Whether this is the program of :func:`blossom`. For this program there is a proof in Lean that was written by hand:
         each answer belongs to a lightest set of errors with this syndrome.
         """
-        return self._same(_shipped(_BLOSSOM))
+        return self.limits is not None
 
     def alike(self, g: Graph) -> tuple[int, int] | None:
         """For the program of :func:`blossom` and a graph whose edges all weigh the same: this weight, and for how many errors an
         answer is proved. A lightest set of edges has the fewest edges then.
         """
         weights = {w for _, _, w in g.edges}
-        if not self.matched or len(weights) != 1 or not self.enough(g) or not (w := min(weights)):
+        if not self.limits or len(weights) != 1 or not self.enough(g) or not (w := min(weights)):
             return None
-        return w, min(32, (2**23 - 1) // w, len(g.edges))
+        most, long = self.limits
+        return w, min(most // 2, (long - 1) // w, len(g.edges))
 
     def matches(self, promise: Promise) -> bool:
         """Whether this is the program of :func:`blossom`, and the promise one of its promises, or ``explains``."""
-        if not self.matched or promise.assumed:
+        if not self.limits or promise.assumed:
             return False
-        theirs = _shipped(_BLOSSOM).promises
+        theirs = _blossom(self.limits[0]).promises
         return promise.name == "explains" or str(promise) in map(str, theirs)
 
     def _same(self, theirs: t.Program) -> bool:
@@ -1441,9 +1493,10 @@ class WrittenDecoder(Specified):
                 "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
                 "have. These shots count as logical errors, and every method says how many there are"
             )
-        if self.matched:
+        if self.limits:
+            most, long = self.limits
             yield (
-                "how often more than 64 detectors fire, or errors happen that weigh 2²³ or more together"
+                f"how often more than {most} detectors fire, or errors happen that weigh {power(long)} or more together"
             )
         if "steps" in names:
             yield (
@@ -1528,24 +1581,50 @@ class WrittenDecoder(Specified):
         has decomposed it. For ``Graph₂`` its parts are the edges.
 
         Raises:
-            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
+            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors, or if the weights are too large for
+                :func:`blossom`.
         """
         if not self.pairs:
-            return cast(
-                Graph, Graph.whole(model, chance_of if self.weighs == "chance" else weight_of)
-            )
+            weigh = chance_of if self.weighs == "chance" else partial(weight_of, scale=self.scale)
+            return cast(Graph, Graph.whole(model, weigh))
         if self.weighs == "chance":
             raise ValueError(
                 f"{self.name} has g.chance[e], and this is only possible for a Graph, not a Graph₂"
             )
-        g = cast(Graph, Graph.of(model))
+        g = cast(Graph, Graph.of(model, self.scale))
         if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
             raise ValueError(
                 f"{self.name} takes a Graph₂, where each edge has at most two detectors, but an error of this model "
                 f"flips the detectors {listed(large)}. Write circuit.detector_error_model(decompose_errors=True), or, "
                 "if Stim cannot split this error, take a decoder for a Graph"
             )
+        self._room(model, g)
         return g
+
+    def _room(self, model: stim.DetectorErrorModel, g: Graph) -> None:
+        """For :func:`blossom`: whether ``most/2`` errors always weigh less than its paths may. More errors can flip more than
+        ``most`` detectors.
+
+        Raises:
+            ValueError: if not. The message has the largest scale for which they do.
+        """
+        if self.limits is None or not g.edges:
+            return
+        most, long = self.limits
+        errors, heavy = most // 2, max(w for _, _, w in g.edges)
+        if errors * heavy < long:
+            return
+
+        def fits(scale: int) -> bool:
+            return errors * max(w for _, _, w in Graph.of(model, scale).edges) < long
+
+        scale = (long - 1) // errors * self.scale // (heavy + 1)
+        while fits(scale + 1):
+            scale += 1
+        raise ValueError(
+            f"with scale={self.scale} one error of this circuit weighs {heavy}, and {errors} errors, which can flip {most} detectors, "
+            f"have to weigh less than {power(long)} together: take scale={scale} or less, or a smaller number for most"
+        )
 
     def __call__(self, model: stim.DetectorErrorModel) -> WrittenProgram:
         """The decoder for a circuit, with the methods of ``pymatching.Matching``."""
@@ -1706,7 +1785,7 @@ class HeraldedProgram(WrittenProgram):
                 edges[key] = edges.get(key, 0.0) * (1 - 2 * p) + p
             rows.append((p, mine, keys))
         number = {key: i for i, key in enumerate(sorted(edges))}
-        graph = [(*key, weight_of(edges[key])) for key in number]
+        graph = [(*key, weight_of(edges[key], written.scale)) for key in number]
         super().__init__(written, Graph(model.num_detectors, model.num_observables, graph))
         self.heralds = np.array(sorted(told))
         # log(1 - 2p) of every edge: for independent errors with this edge, these are added
@@ -1747,12 +1826,12 @@ class HeraldedProgram(WrittenProgram):
 
     def weights(self, fired: Iterable[int]) -> np.ndarray:
         """The weights of all edges in a shot in which these heralds fire, as `Graph` has them."""
-        logs = self._usual.copy()
+        logs, scale = self._usual.copy(), self.written.scale
         for h in fired:
             edges, more = self._more[h]
             logs[edges] += more
         p = np.maximum(-np.expm1(logs) / 2, _RARE)
-        weights: np.ndarray = np.maximum(1, np.round(64 * (np.log1p(-p) - np.log(p))))
+        weights: np.ndarray = np.maximum(1, np.round(scale * (np.log1p(-p) - np.log(p))))
         return weights.astype(np.uint32)
 
     def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -1797,7 +1876,7 @@ def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
     )
 
 
-def blossom(one_basis: bool = False) -> WrittenDecoder:
+def blossom(one_basis: bool = False, most: int = 64, scale: int = SCALE) -> WrittenDecoder:
     """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
     lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
     together, and it is ``L(T)`` if they also weigh less than half of the distance.
@@ -1807,9 +1886,22 @@ def blossom(one_basis: bool = False) -> WrittenDecoder:
 
     ``decoder="blossom"`` is the same. With ``one_basis``, or ``decoder="blossom on one basis"``, the program gets only the detectors
     that the graph connects with an observable, such as those of the Z checks for Z̄.
+
+    ``most`` is how many detectors may fire, an even number up to 1024. If more of them fire, the answer is ⊥, and every method
+    counts this as a logical error. One proof is for all these limits. The errors have to weigh less than `longest` together: 2²³ for
+    64 detectors, and 2²¹ for 256.
+
+    An error with the probability ``p`` weighs ``round(scale·ln((1 - p)/p))``. With a larger ``scale``, the correction is closer to the
+    lightest one for the logarithms themselves. The program and its proof are the same: they hold for any weights.
+
+    Raises:
+        ValueError: if ``most`` or ``scale`` is no such number. The decoder for one circuit has the same error if the weights are too
+            large for ``most`` detectors, with the largest scale that fits.
     """
-    made = WrittenDecoder(_BLOSSOM.read_text(encoding="utf-8"))
-    made.one_basis = one_basis
+    made = WrittenDecoder(_blossom_text(most))
+    if scale < 1:
+        raise ValueError(f"scale has to be a whole number from 1 on, not {scale}")
+    made.one_basis, made.scale = one_basis, scale
     return made
 
 

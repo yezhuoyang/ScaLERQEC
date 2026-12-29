@@ -59,7 +59,8 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 | `"matching"`, `"matching on one basis"` | yes, for c ≠ ⊥. It decodes hundreds of times faster | yes |
 | PyMatching, union-find, BP+OSD, correlated matching and all others | no: about the program of PyMatching nothing is proved, and no derivation starts from the proofs of the others yet | yes, the one for any decoder |
 
-For more than 64 detectors, `"blossom"` has an upper end only on one basis.
+If more than 64 detectors fire, `"blossom"` has no answer: c = ⊥, and this is inside the event E. For a large code or much noise take `blossom(one_basis=True, most=256)` from `scalerqec.decoders`, with any even
+number up to 1024. `error_rate` names the number that is enough. If a circuit has more detectors than this number, there is an upper end only on one basis.
 
 ## What you have to trust
 

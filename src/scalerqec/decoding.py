@@ -563,7 +563,9 @@ class Decoder:
         if isinstance(self._decoder, WrittenProgram):
             return self._decoder.graph
         whole = self.specified is not None and not self.specified.pairs
-        return (Graph.whole if whole else Graph.of)(self._its_model())
+        return (Graph.whole if whole else Graph.of)(
+            self._its_model()
+        )  # only a `WrittenProgram` has another scale
 
     @cached_property
     def _far(self) -> str:

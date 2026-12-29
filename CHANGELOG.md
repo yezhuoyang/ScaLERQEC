@@ -48,12 +48,20 @@
   ```
 
   Each line of `rate.derivation()` names the lines that it uses, and what the kernel of Lean computes stands in lines of its own, `by the kernel`.
+- **`blossom(most=256)`**, and any even number up to 1024: so many detectors may fire, where it was 64. One proof is for all these programs, and the one for 64 is as before. If more of them fire, c = ⊥, and this is inside the
+  event of a proved rate. `blossom(scale=1024)` has finer weights. [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
+- `blossom().python` works, too.
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
 
 ### Changed
 
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `"matching"` and `"blossom"`, each also with `" on one basis"`, have proved error rates and can be measured, too. `error_rate` refuses a name that it does not know.
+
+### Fixed
+
+- For some large circuits, `error_rate` found an upper end whose certificate Lean refused: there was too little room for the edges at the boundary.
+- For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
 
 ## 1.5.0
 

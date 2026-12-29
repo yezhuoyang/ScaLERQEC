@@ -47,11 +47,15 @@ def parts_of(error: stim.DemInstruction) -> list[tuple[tuple[int, ...], int]]:
     return out
 
 
-def weight_of(p: float) -> int:
-    """The weight of an edge with this probability: 64 times the logarithm of the odds against it,
+SCALE = 64
+"""How much an edge weighs for each unit of ``ln((1 - p)/p)``, if nothing else is said."""
+
+
+def weight_of(p: float, scale: int = SCALE) -> int:
+    """The weight of an edge with this probability: ``scale`` times the logarithm of the odds against it,
     rounded, and at least 1.
     """
-    return max(1, round(64 * math.log((1 - p) / p))) if p < 1 else 1
+    return max(1, round(scale * math.log((1 - p) / p))) if p < 1 else 1
 
 
 def chance_of(p: float) -> int:
@@ -75,9 +79,9 @@ class Graph:
     edges: list[tuple[tuple[int, ...], int, int]]
 
     @classmethod
-    def of(cls, model: stim.DetectorErrorModel) -> Graph:
+    def of(cls, model: stim.DetectorErrorModel, scale: int = SCALE) -> Graph:
         """The graph of a detector error model. Errors that flip the same become one edge. If Stim
-        has decomposed an error, each of its parts is an edge.
+        has decomposed an error, each of its parts is an edge. ``scale`` is the one of `weight_of`.
         """
         found: dict[tuple[tuple[int, ...], int], float] = {}
         for error in model.flattened():
@@ -88,7 +92,7 @@ class Graph:
                 p = found.get(key, 0.0)
                 found[key] = p * (1 - q) + q * (1 - p)
         edges = [
-            (ends, flips, weight_of(p))
+            (ends, flips, weight_of(p, scale))
             for (ends, flips), p in sorted(found.items())
             if p > 0 and ends
         ]

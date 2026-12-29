@@ -66,6 +66,8 @@ def expression(e: t.Value) -> ast.expr:
         return call("old", expression(e.of))
     if isinstance(e, t.Length):
         return call("size", expression(e.of))
+    if isinstance(e, t.Flipped):
+        return call("boundary", expression(e.of))
     if isinstance(e, t.Weight):
         return call("weight", expression(e.of))
     if isinstance(e, t.Braces):

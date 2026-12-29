@@ -5,6 +5,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+import stim
 
 from scalerqec.certify import LeanError, Unsupported
 from scalerqec.certify import _fewest as fewest
@@ -20,6 +21,7 @@ from .circuits import (
     capacity,
     correlated,
     matching_rate,
+    memory,
     strip_of,
     surface,
 )
@@ -180,6 +182,22 @@ def test_a_long_boundary(tmp_path):
     assert np.bincount(f.links.begin, f.links.price).max() > 2.3
     assert f.load.bit_length() == f.price_bits + 2
     assert prove(tmp_path, circuit, 60) < 0.5
+
+
+def test_a_loud_far_side():
+    """Lean adds up the prices at each node in a lane, also at the far side, which no chain leaves."""
+    circuit = stim.Circuit()
+    noise = {"before_round_data_depolarization": 1e-3, "before_measure_flip_probability": 1e-3}
+    for ins in memory(3, 60, **noise).flattened():
+        if ins.name == "DEPOLARIZE1":
+            circuit.append("X_ERROR", [15, 17, 19], 0.012)
+        circuit.append(ins)
+    f = table(circuit, resolution=60, classes=1, groups=1)
+    q, _, _ = fewest._rounded(f)
+    near, far = (q[x].sum() for x in (f.links.begin == f.strip.near, f.links.end == f.strip.far))
+    assert near < 2**f.price_bits and 2 * 2**f.price_bits < far
+    *_, width = fewest._widths(f)
+    assert far * 2 ** fewest._cap(f) < 2 ** (width - 1)
 
 
 def number(line, word, by):

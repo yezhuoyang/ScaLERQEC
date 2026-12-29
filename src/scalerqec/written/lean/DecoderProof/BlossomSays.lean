@@ -6,6 +6,7 @@ The assertions of the derivation in `BlossomDerived.lean`.  The description of e
 `Matched.means` and the theorems like it write the longest ones out in Lean.
 -/
 namespace DecoderProof.IR.Named.Blossom
+variable [Limits]
 open Rows Net
 
 section
@@ -18,30 +19,30 @@ def Given (σ : State) : Prop := σ.bit 0 = s.testBit ∧ ∀ i, σ.word 8 i = 0
 def Ends (σ : State) : Prop := ∀ e < B.graph.length, σ.word 1 e = B.one e ∧ σ.word 2 e = B.two e
 
 /-- Listing: node[0], …, node[k − 1] are the detectors d with s[d] = 1, each of them once,
-and the boundary if their number is odd; k ≤ 64 -/
+and the boundary if their number is odd; k ≤ cap -/
 def Listing (k : Nat) (σ : State) : Prop := σ.var 5 = k ∧ Nodes B s k (σ.word 3)
 
-/-- Cleared: far[from] = 0, way[from] = 0, and far[v] = 2²³ for all other nodes v -/
-def Cleared (σ : State) : Prop := σ.var 10 ≤ B.detectors ∧ σ.word 4 (σ.var 10) = 0 ∧ σ.word 5 (σ.var 10) = 0 ∧ ∀ v ≤ B.detectors, v ≠ σ.var 10 → σ.word 4 v = 8388608
+/-- Cleared: far[from] = 0, way[from] = 0, and far[v] = long for all other nodes v -/
+def Cleared (σ : State) : Prop := σ.var 10 ≤ B.detectors ∧ σ.word 4 (σ.var 10) = 0 ∧ σ.word 5 (σ.var 10) = 0 ∧ ∀ v ≤ B.detectors, v ≠ σ.var 10 → σ.word 4 v = long
 
-/-- Reached: far[from] = 0, and ∀ v: far[v] = 2²³, or far[v] < 2²³ and way[v] = L(P)
+/-- Reached: far[from] = 0, and ∀ v: far[v] = long, or far[v] < long and way[v] = L(P)
 for a path P from `from` to v with weight(P) ≤ far[v] -/
-def Reached (σ : State) : Prop := σ.var 10 ≤ B.detectors ∧ B.Near 8388608 (σ.var 10) (σ.word 4) (σ.word 5)
+def Reached (σ : State) : Prop := σ.var 10 ≤ B.detectors ∧ B.Near long (σ.var 10) (σ.word 4) (σ.word 5)
 
 /-- Settled: ∀ e < g.edges: far[one[e]] and far[two[e]] differ by at most g.weight[e] -/
 def Settled (σ : State) : Prop := B.Slow (σ.word 4)
 
 /-- Costs(i): ∀ u < i, u < v < k: cost[u, v] = weight(P) and flips[u, v] = L(P) for a lightest path P
-from node[u] to node[v], or cost[u, v] = 2²³ and no path is lighter -/
+from node[u] to node[v], or cost[u, v] = long and no path is lighter -/
 def Costs (k i : Nat) (σ : State) : Prop :=
-  ∀ u v, u < i → u < v → v < k → Cost B 8388608 (σ.word 3 u) (σ.word 3 v) (σ.word 6 (64 * u + v)) (σ.word 7 (64 * u + v))
+  ∀ u v, u < i → u < v → v < k → Cost B long (σ.word 3 u) (σ.word 3 v) (σ.word 6 (cap * u + v)) (σ.word 7 (cap * u + v))
 
 /-- Alone(i): ∀ u < i: mate[u] = u, row[u, u] = u, high[u, u] = 1,
 and slack[u, v] = slack[v, u] = 2·cost[u, v] for u < v < k; all other entries of row, high and slack are 0 -/
 def Alone (k i : Nat) (σ : State) : Prop :=
-  (∀ u v, u < k → v < k → σ.word 8 (64 * u + v) = if u < v ∧ u < i then 2 * σ.word 6 (64 * u + v) else if v < u ∧ v < i then 2 * σ.word 6 (64 * v + u) else 0) ∧
-  (∀ u v, u < k → v < k → σ.word 9 (64 * u + v) = if u = v ∧ u < i then 1 else 0) ∧
-  (∀ u v, u < k → v < k → σ.word 10 (64 * u + v) = if u = v ∧ u < i then u else 0) ∧ ∀ u, u < i → σ.word 11 u = u
+  (∀ u v, u < k → v < k → σ.word 8 (cap * u + v) = if u < v ∧ u < i then 2 * σ.word 6 (cap * u + v) else if v < u ∧ v < i then 2 * σ.word 6 (cap * v + u) else 0) ∧
+  (∀ u v, u < k → v < k → σ.word 9 (cap * u + v) = if u = v ∧ u < i then 1 else 0) ∧
+  (∀ u v, u < k → v < k → σ.word 10 (cap * u + v) = if u = v ∧ u < i then u else 0) ∧ ∀ u, u < i → σ.word 11 u = u
 
 /-- Blossoms: high[u, v] = high[v, u], high[v, v] > 0, and min(high[u, v], high[v, w]) ≤ high[u, w] for u ≠ w;
 the blossom of v is all nodes w with high[v, w] > 0 -/
@@ -61,20 +62,20 @@ slack[u, v] = slack[v, u], and slack[v, v] = 0 -/
 def Dual (k : Nat) (Y : Fin k → Int) (σ : State) : Prop := Balanced (prices k (σ.word 6)) (tab k (σ.word 8)) (tab k (σ.word 9)) Y ∧
   (∀ u v, tab k (σ.word 8) u v = tab k (σ.word 8) v u) ∧ ∀ v, tab k (σ.word 8) v v = 0
 
-/-- Sizes(n): high[u, v] ≤ 1 + n, slack[u, v] ≤ 2²⁴ + 2·n, row[u, v] < k and mate[v] < k -/
-def Sizes (k : Nat) (n : Int) (σ : State) : Prop := (∀ u v, (tab k (σ.word 9) u v : Int) ≤ 1 + n) ∧ (∀ u v, (tab k (σ.word 8) u v : Int) ≤ 16777216 + 2 * n) ∧
+/-- Sizes(n): high[u, v] ≤ 1 + n, slack[u, v] ≤ 2·long + 2·n, row[u, v] < k and mate[v] < k -/
+def Sizes (k : Nat) (n : Int) (σ : State) : Prop := (∀ u v, (tab k (σ.word 9) u v : Int) ≤ 1 + n) ∧ (∀ u v, (tab k (σ.word 8) u v : Int) ≤ (2 * long) + 2 * n) ∧
   Low k (σ.word 10) ∧ ∀ x < k, σ.word 11 x < k
 
-/-- Matched(r): Blossoms ∧ Rows ∧ Pairs(mate) ∧ Sizes(r·2²⁴), mate[v] ≠ v for v < r, and ∃ Y: Dual(Y),
+/-- Matched(r): Blossoms ∧ Rows ∧ Pairs(mate) ∧ Sizes(r·2·long), mate[v] ≠ v for v < r, and ∃ Y: Dual(Y),
 where Y[v] = 0 and the blossom of v is only v for each v with mate[v] = v -/
 def Matched (k r : Nat) (σ : State) : Prop := (∀ x < k, σ.word 11 x < k) ∧ Low k (σ.word 10) ∧
-  (∃ Y, Rest 8388608 (r * (2 * 8388608)) (prices k (σ.word 6)) (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) ∧
+  (∃ Y, Rest long (r * (2 * long)) (prices k (σ.word 6)) (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10)) (dest k (σ.word 11)) Y) ∧
   ∀ v : Fin k, v < r → dest k (σ.word 11) v ≠ v
 
 /-- Free(r): mate[r] = r, and else as Matched(r), but the blossom of r can have more nodes, Y[r] ≥ 0,
-and Sizes(r·2²⁴ + Y[r]) -/
+and Sizes(r·2·long + Y[r]) -/
 def Free (k r : Nat) (σ : State) : Prop := (∀ x < k, σ.word 11 x < k) ∧ (∀ v : Fin k, v < r → dest k (σ.word 11) v ≠ v) ∧ Low k (σ.word 10) ∧
-  ∃ r' : Fin k, r' = r ∧ ∃ U Y, Head 8388608 (r * (2 * 8388608)) (prices k (σ.word 6)) (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10))
+  ∃ r' : Fin k, r' = r ∧ ∃ U Y, Head long (r * (2 * long)) (prices k (σ.word 6)) (tab k (σ.word 8)) (tab k (σ.word 9)) (lines k (σ.word 10))
     (dest k (σ.word 11)) r' U Y
 
 /-- Searching(r): Free(r) ∧ mark[r] > 1; mark[u] = mark[v] if high[u, v] > 0; mark[v] = 0 if mate[v] = v and v ≠ r;
@@ -85,7 +86,7 @@ if mark[v] > 1: mark[f[v]] is mark[v] or 1, and at most one node v with this mar
 if mark[v] = 1: f[v] is in the blossom of v, or mark[f[v]] > 1,
 and this is one of only two marks for all nodes of this blossom and all these f -/
 def Searching (k r : Nat) (σ : State) : Prop := (∀ x < k, σ.word 11 x < k) ∧ (∀ v : Fin k, v < r → dest k (σ.word 11) v ≠ v) ∧
-  ∃ r' : Fin k, r' = r ∧ ∃ U Y, Seek 8388608 (r * (2 * 8388608)) (prices k (σ.word 6)) (dest k (σ.word 11)) r' U Y σ
+  ∃ r' : Fin k, r' = r ∧ ∃ U Y, Seek long (r * (2 * long)) (prices k (σ.word 6)) (dest k (σ.word 11)) r' U Y σ
 
 /-- Least: least is the minimum of high[u, v] for mark[u] = 1, u ≠ v, high[u, v] > 0, and of
 slack[u, v] >> (mark[v] > 1) for mark[u] > 1, mark[v] ≠ 1, mark[u] ≠ mark[v], or 0xffffffff if there is none;
@@ -98,7 +99,7 @@ def Joined (k : Nat) (σ : State) : Prop := Tight k (σ.var 44) (σ.var 45) σ
 
 /-- Side: old = mark[b], and side[x] = (high[b, x] > 0 ∨ (old > 0 ∧ mark[x] = old)) for x < k -/
 def Side (k : Nat) (σ : State) : Prop := σ.var 68 = σ.word 12 (σ.var 45) ∧
-  ∀ x < k, σ.bit 13 x = decide (0 < σ.word 9 (64 * σ.var 45 + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))
+  ∀ x < k, σ.bit 13 x = decide (0 < σ.word 9 (cap * σ.var 45 + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))
 
 /-- Around(r): old = mark[b], and side[x] says if x is in Z. If old = 0, Z is the blossom of b. If old > 0:
 b is in Z, and a is not;
@@ -119,29 +120,33 @@ variable {k K : Nat}
 
 /-! The three long ones, written out. -/
 
-theorem Matched.means {r : Nat} {σ : State} : Matched k r σ ↔ Blossoms k σ ∧ Rows k σ ∧ Pairs k (dest k (σ.word 11)) σ ∧ Sizes k (r * 16777216) σ ∧
+private theorem sizes_cast {r : Nat} : (r : Int) * ((2 * long : Nat) : Int) = r * (2 * (long : Int)) := by rw [Int.natCast_mul]; rfl
+
+theorem Matched.means {r : Nat} {σ : State} : Matched k r σ ↔ Blossoms k σ ∧ Rows k σ ∧ Pairs k (dest k (σ.word 11)) σ ∧ Sizes k (r * (2 * long)) σ ∧
     (∀ v : Fin k, v < r → dest k (σ.word 11) v ≠ v) ∧
     ∃ Y, Dual k Y σ ∧ ∀ v, dest k (σ.word 11) v = v → Y v = 0 ∧ ∀ w, 0 < tab k (σ.word 9) v w → w = v := by
+  have cast := sizes_cast (r := r)
   constructor
   · intro ⟨mate, low, ⟨Y, R⟩, moved⟩
-    exact ⟨R.heights, R.within, ⟨R.row.twice, R.row.tight, R.row.once⟩, ⟨fun u v => by have := R.high u v; omega, fun u v => by have := R.slack u v; omega, low, mate⟩,
+    exact ⟨R.heights, R.within, ⟨R.row.twice, R.row.tight, R.row.once⟩, ⟨fun u v => by have := R.high u v; fit, fun u v => by have := R.slack u v; fit, low, mate⟩,
       moved, Y, ⟨R.balanced, R.sym, R.diag⟩, fun v e => ⟨R.still v e, R.alone v e⟩⟩
   · intro ⟨H, W, ⟨twice, tight, once⟩, ⟨high, slack, low, mate⟩, moved, Y, ⟨bal, sym, diag⟩, at_free⟩
     exact ⟨mate, low, ⟨Y, H, sym, diag, W, ⟨twice, fun _ => .rfl, tight, once⟩, fun v e => (at_free v e).2, bal, fun v e => (at_free v e).1,
-      fun u v => by have := high u v; omega, fun u v => by have := slack u v; omega⟩, moved⟩
+      fun u v => by have := high u v; fit, fun u v => by have := slack u v; fit⟩, moved⟩
 
 theorem Free.means {r : Nat} {σ : State} : Free k r σ ↔ ∃ r' : Fin k, r' = r ∧ dest k (σ.word 11) r' = r' ∧
     Blossoms k σ ∧ Rows k σ ∧ Pairs k (dest k (σ.word 11)) σ ∧ (∀ v : Fin k, v < r → dest k (σ.word 11) v ≠ v) ∧
-    ∃ Y, 0 ≤ Y r' ∧ Sizes k (r * 16777216 + Y r') σ ∧ Dual k Y σ ∧
+    ∃ Y, 0 ≤ Y r' ∧ Sizes k (r * (2 * long) + Y r') σ ∧ Dual k Y σ ∧
       ∀ v, dest k (σ.word 11) v = v → v ≠ r' → Y v = 0 ∧ ∀ w, 0 < tab k (σ.word 9) v w → w = v := by
+  have cast := sizes_cast (r := r)
   constructor
   · intro ⟨mate, moved, low, r', e, _, Y, H⟩
     have B := H.base
     exact ⟨r', e, B.own, B.heights, B.within, ⟨B.row.twice, B.row.tight, B.row.once⟩, moved, Y, H.pos,
-      ⟨fun u v => by have := H.high u v; omega, fun u v => by have := H.slack u v; omega, low, mate⟩, ⟨B.balanced, B.sym, B.diag⟩, fun v e n => ⟨B.still v e n, B.alone v e n⟩⟩
+      ⟨fun u v => by have := H.high u v; fit, fun u v => by have := H.slack u v; fit, low, mate⟩, ⟨B.balanced, B.sym, B.diag⟩, fun v e n => ⟨B.still v e n, B.alone v e n⟩⟩
   · intro ⟨r', e, own, H, W, ⟨twice, tight, once⟩, moved, Y, pos, ⟨high, slack, low, mate⟩, ⟨bal, sym, diag⟩, at_free⟩
     refine ⟨mate, moved, low, r', e, fun _ => False, Y, ⟨H, sym, diag, W, own, ⟨twice, fun v => ?_, tight, once⟩, fun v e n => (at_free v e n).2, bal,
-      fun v e n => (at_free v e n).1⟩, fun _ q => q.elim, pos, fun u v => by have := high u v; omega, fun u v => by have := slack u v; omega⟩
+      fun v e n => (at_free v e n).1⟩, fun _ q => q.elim, pos, fun u v => by have := high u v; fit, fun u v => by have := slack u v; fit⟩
     exact ⟨fun f => (Classical.em (v = r')).imp id fun n => ⟨n, f⟩, fun q => q.elim (fun q => q ▸ own) (·.2)⟩
 
 /-- The rows of all outer nodes, in a search from `r`. -/
@@ -164,7 +169,7 @@ theorem Searching.means {r : Nat} {σ : State} : Searching k r σ ↔ Free k r �
     refine ⟨⟨mate, moved, S.low, r', e, U, Y, S.head⟩, r', e, T.root, T.mark, T.free, S.called, fun u hu => ?_, T.two⟩
     have R := T.row u hu
     refine ⟨⟨R.twice, R.tight, R.once⟩, R.left, T.other u hu, T.outer u hu, fun v w hv eq f g => Classical.byContradiction fun ne => ?_, T.inner u hu⟩
-    exact T.leave u hu v w hv eq ne (f.imp id fun q => by omega) (g.imp id fun q => by omega)
+    exact T.leave u hu v w hv eq ne (f.imp id fun q => by fit) (g.imp id fun q => by fit)
   · intro ⟨⟨mate, moved, low, r1, e1, U, Y, H⟩, r', e, root, mark, free, called, rowed, two⟩
     obtain rfl : r1 = r' := Fin.ext (e1.trans e.symm)
     have B := H.base
@@ -200,10 +205,10 @@ theorem Around.means {r : Nat} {σ : State} (S : Searching k r σ) (J : Joined k
     obtain ⟨_, _, _, _, _, _, S⟩ := S
     obtain ⟨la, lb, ma, mb, ne, tight⟩ := J
     rw [va] at ma ne tight; rw [vb] at mb ne tight
-    refine ⟨r', a, b, e, va, vb, old, H.imp id fun ⟨z, lacks, has, part, outer, inner⟩ => ⟨by omega, by simpa using lacks, ma, ?_, ne.symm, tight, has,
+    refine ⟨r', a, b, e, va, vb, old, H.imp id fun ⟨z, lacks, has, part, outer, inner⟩ => ⟨by fit, by simpa using lacks, ma, ?_, ne.symm, tight, has,
       fun x h => Nat.ne_of_gt (part x h).1, fun x y h m => (part x h).2.2.2 m y, fun x y h => (part x h).2.2.1 y, fun x h => (part x h).2.1,
       fun u hu x y hx hy n f g => n ((outer u hu).2 x y hx hy f g), fun u hu => (outer u hu).1, fun _ _ => rfl, fun v h m => ?_, S.stage.within⟩⟩
-    · show 2 ≤ σ.word 12 b; omega
+    · show 2 ≤ σ.word 12 b; fit
     · obtain ⟨⟨p, q, o⟩, left, over, beyond, inside⟩ := inner v h m
       exact ⟨⟨p, left, q, o⟩, beyond, over, inside⟩
 
@@ -232,23 +237,33 @@ variable {B : Board} {P Q : State → Prop} {l : List Name}
 def Keep (l : List Name) (P : State → Prop) : Prop := ∀ σ τ, But l σ τ → P σ → P τ
 
 
+omit [Limits] in
 theorem _root_.DecoderProof.IR.Named.But.symm {σ τ : State} (h : But l σ τ) : But l τ σ :=
   ⟨fun x o => (h.var x o).symm, fun a o => (h.word a o).symm, fun a o => (h.bit a o).symm, h.rest.symm, fun o => (h.turns o).symm⟩
 
+omit [Limits] in
 theorem Keep.also (h : Keep l P) (h' : Keep l Q) : Keep l (Also P Q) := fun σ τ b i => ⟨h σ τ b i.1, h' σ τ b i.2⟩
+omit [Limits] in
 theorem Keep.either (h : Keep l P) (h' : Keep l Q) : Keep l (Either P Q) := fun σ τ b i => i.elim (fun i => .inl (h σ τ b i)) fun i => .inr (h' σ τ b i)
+omit [Limits] in
 theorem Keep.then (h : Keep l P) (h' : Keep l Q) : Keep l (Then P Q) := fun σ τ b i j => h' σ τ b (i (h τ σ b.symm j))
+omit [Limits] in
 theorem Keep.is {x v : Nat} (h : .var x ∉ l) : Keep l (Is x v) := fun _ _ b i => (b.var x h).trans i
+omit [Limits] in
 theorem Keep.below {i k : Nat} : Keep l (Below i k) := fun _ _ _ i => i
+omit [Limits] in
 theorem Keep.start {i : Nat} (h : .var 10 ∉ l) (h' : .word 3 ∉ l) : Keep l (From i) := fun _ _ b e => by unfold From at *; rw [b.var _ h, b.word _ h']; exact e
 
 variable {s k i r : Nat}
+omit [Limits] in
 theorem Keep.given (h : .bit 0 ∉ l) (h1 : .word 8 ∉ l) (h2 : .word 9 ∉ l) (h3 : .word 10 ∉ l) : Keep l (Given s) := fun _ _ b i => by
   unfold Given at *; rw [b.bit _ h, b.word _ h1, b.word _ h2, b.word _ h3]; exact i
+omit [Limits] in
 theorem Keep.ends (h : .word 1 ∉ l) (h' : .word 2 ∉ l) : Keep l (Ends B) := fun _ _ b i => by unfold Ends at *; rw [b.word _ h, b.word _ h']; exact i
 theorem Keep.listing (h : .var 5 ∉ l) (h' : .word 3 ∉ l) : Keep l (Listing B s k) := fun _ _ b i => by unfold Listing at *; rw [b.var _ h, b.word _ h']; exact i
 theorem Keep.cleared (h : .var 10 ∉ l) (h1 : .word 4 ∉ l) (h2 : .word 5 ∉ l) : Keep l (Cleared B) := fun _ _ b i => by
   unfold Cleared at *; rw [b.var _ h, b.word _ h1, b.word _ h2]; exact i
+omit [Limits] in
 theorem Keep.settled (h : .word 4 ∉ l) : Keep l (Settled B) := fun _ _ b i => by unfold Settled at *; rw [b.word _ h]; exact i
 theorem Keep.alone (h1 : .word 6 ∉ l) (h2 : .word 8 ∉ l) (h3 : .word 9 ∉ l) (h4 : .word 10 ∉ l) (h5 : .word 11 ∉ l) : Keep l (Alone k i) := fun _ _ b i => by
   unfold Alone at *; rw [b.word _ h1, b.word _ h2, b.word _ h3, b.word _ h4, b.word _ h5]; exact i
@@ -276,6 +291,7 @@ theorem Keep.side (h1 : .word 9 ∉ l) (h2 : .word 12 ∉ l) (h3 : .bit 13 ∉ l
 theorem Keep.around (h1 : .word 8 ∉ l) (h2 : .word 9 ∉ l) (h3 : .word 10 ∉ l) (h4 : .word 11 ∉ l) (h5 : .word 12 ∉ l) (h6 : .bit 13 ∉ l) (h7 : .var 44 ∉ l)
     (h8 : .var 45 ∉ l) (h9 : .var 68 ∉ l) : Keep l (Around k r) := fun _ _ b i => by
   unfold Around at *; rw [b.word _ h1, b.word _ h2, b.word _ h3, b.word _ h4, b.word _ h5, b.bit _ h6, b.var _ h7, b.var _ h8, b.var _ h9]; exact i
+omit [Limits] in
 theorem Keep.lightest (h : .var 0 ∉ l) : Keep l (Lightest B s) := fun _ _ b i => by unfold Lightest at *; rw [b.var _ h]; exact i
 variable [B.Good]
 theorem Keep.reached (h : .var 10 ∉ l) (h1 : .word 4 ∉ l) (h2 : .word 5 ∉ l) : Keep l (Reached B) := fun _ _ b i => by
@@ -289,7 +305,7 @@ macro "kept" : tactic => `(tactic| (
     | apply Keep.also | apply Keep.either | apply Keep.then | apply Keep.below | apply Keep.is | apply Keep.start | apply Keep.given | apply Keep.ends
     | apply Keep.listing | apply Keep.cleared | apply Keep.settled | apply Keep.alone | apply Keep.matched | apply Keep.free | apply Keep.searching
     | apply Keep.least | apply Keep.joined | apply Keep.side | apply Keep.around | apply Keep.lightest | apply Keep.reached | apply Keep.costs
-  all_goals decide))
+  all_goals names))
 end
 
 end DecoderProof.IR.Named.Blossom

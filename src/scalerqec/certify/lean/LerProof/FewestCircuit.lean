@@ -68,6 +68,7 @@ noncomputable def circuit_chains (h : C.Sites near far) (hC : P.Checked C.base F
     {hi : Rat} (hhi : C.bound near ≤ hi) : Ci.Chains (G₁ ++ G₂) part hi :=
   have hs := Tables.sizes_sound h.base
   { edges := G₁
+    inside := ⟨G₂, rfl⟩
     chains := (exists_chains h).choose
     places := C.n + 2
     count := C.base.shape.m
