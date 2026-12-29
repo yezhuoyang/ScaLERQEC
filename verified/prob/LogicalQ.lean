@@ -51,6 +51,7 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.FewErrors
+import LogicalQ.CurveFew
 /-!
 # LogicalQ: circuits with a specification
 
@@ -177,5 +178,8 @@ import LogicalQ.FewErrors
 | `Spectrum`, `SpectrumTables`, `SpectrumRun` | `ℙ[ ∂T = 0 ]` for circuits with many checks: the mean over all sets `χ` of checks of a product over the places of errors, summed in a table with a slot for each bit of `χ` that later places need, with the smallest example |
 | `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `FewErrors` | both ends from the cases with two errors at most, for circuits with more detectors than a table of all patterns can have: the kernel searches for the lightest edges of each case |
+| `ProgramCurve` | the rate of any event of a program is a `Curve` in `p`, for every program without a rate of its own at a place |
+| `LightestForAll` | which sets of edges a decoder can take for every `p ≤ p₀`, if its weights are `ln((1 − P)/P)` at this `p`: a check with whole numbers at `p₀` |
+| `CurveFew` | from both of them two ends for all `p ≤ p₀`, with `p²` and `p³`, from the cases with two errors |
 | `Audit` | the axioms of the theorems |
 -/

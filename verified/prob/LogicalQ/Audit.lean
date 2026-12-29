@@ -63,6 +63,7 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.FewErrors
+import LogicalQ.CurveFew
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -139,4 +140,5 @@ namespace LogicalQ
 #audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
 #audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
 #audit Few.lightest_sound Few.judge_sound Few.odds_fair Few.pairs_sound Few.few_sound
+#audit Noise.Shares.curve Noise.Shares.least Noise.Shares.dense Noise.Model.told_at Few.only Few.priced Few.judges_sound Few.two_errors
 end LogicalQ
