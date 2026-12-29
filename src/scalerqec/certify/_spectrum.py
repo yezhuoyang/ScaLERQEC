@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -101,15 +101,34 @@ def _deals(order: list[int]) -> tuple[int, ...]:
     return tuple(out)
 
 
-def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list[int]]:
-    """The steps, the number of slots, and the order of the places. At most so many places are together in one step."""
+@dataclass(frozen=True)
+class Plan:
+    """The steps of a sum, before they are cut into parts.
+
+    Attributes:
+        steps: The steps.
+        slots: So many sets of detectors are open at a time.
+        order: The order of the places.
+        names: The names of the slots that are there at the start.
+        back: For each detector that is open at the start, the slots whose names have this detector as their product.
+    """
+
+    steps: list[Step]
+    slots: int
+    order: list[int]
+    names: list[int]
+    back: list[int]
+
+
+def _steps(table: Table, together: int = 1 << 30, begin: Sequence[int] = ()) -> Plan:
+    """The steps, with at most so many places together in one step. The table at the start has a slot for each detector in `begin`."""
     rows = [row for row in map(_row, table.rows) if row]
     groups: dict[tuple[int, ...], list[int]] = {}
     for i, row in enumerate(rows):
         groups.setdefault(_reduced(row), []).append(i)
     first = [rows[some[0]] for some in groups.values()]
-    order = _order(first, table.detectors)
-    vectors, at = [], []
+    order = _order(first, table.detectors, sum(1 << d for d in begin))
+    vectors, at = [1 << d for d in begin], [-1] * len(begin)
     for k, i in enumerate(order):
         for v in _basis(flips for flips, _ in first[i]):
             vectors.append(v)
@@ -120,7 +139,7 @@ def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list
     # those that are open for long get the low slots
     taken: list[list[int]] = []
     slot: dict[int, int] = {}
-    for j in sorted(open_, key=lambda j: (open_[j][0] - open_[j][1], j)):
+    for j in sorted(open_, key=lambda j: (open_[j][0] >= 0, open_[j][0] - open_[j][1], j)):
         apart = (
             all(open_[i][1] < open_[j][0] or open_[i][0] > open_[j][1] for i in others)
             for others in taken
@@ -132,9 +151,14 @@ def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list
         slot[j] = k
     odd = {j: tuple(b for b in range(table.detectors) if sets[j] >> b & 1) for j in open_}
     out: list[Step] = []
-    size = 0
-    now: list[int] = []
-    waiting = [sorted(some, key=lambda j: open_[j]) for some in taken]
+    size = len(begin)
+    now = [some[0] for some in taken[:size]]
+    assert all(open_[j][0] < 0 for j in now)
+    begun = [names[j] for j in now]
+    back = [sum(1 << k for k, j in enumerate(now) if sets[j] >> d & 1) for d in begin]
+    waiting = [
+        [j for j in sorted(some, key=lambda j: open_[j]) if open_[j][0] >= 0] for some in taken
+    ]
 
     def next_name(k: int) -> int:
         """The name that this slot has the next time."""
@@ -143,6 +167,25 @@ def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list
     def entry(v: int) -> tuple[int, ...]:
         return tuple(sorted(slot[j] for j in now if _odd(sets[j], v)))
 
+    def close(k: int) -> None:
+        """The mean over the slots that no later place needs."""
+        nonlocal size
+        for j in [j for j in now if open_[j][1] == k]:
+            now.remove(j)
+            if slot[j] == size - 1:
+                out.append(("drop", odd[j]))
+                size -= 1
+                used = {slot[i] for i in now}
+                while size and size - 1 not in used:
+                    # a slot that is free, too: it has the name of its next use, or none
+                    if out_name(out, size - 1, begun) != 0:
+                        break
+                    out.append(("cut",))
+                    size -= 1
+            else:
+                out.append(("next", slot[j], next_name(slot[j]), odd[j]))
+
+    close(-1)
     groups_ = [*groups.values()]
     for k, i in enumerate(order):
         for j in [j for j in open_ if open_[j][0] == k]:
@@ -170,27 +213,14 @@ def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list
                 raise Unsupported("an error is more likely than not")
             number = math.floor(factor * (1 << BITS))
             out.append(("times", number, tuple(entry(g) for g in gens), some))
-        for j in [j for j in now if open_[j][1] == k]:
-            now.remove(j)
-            if slot[j] == size - 1:
-                out.append(("drop", odd[j]))
-                size -= 1
-                used = {slot[i] for i in now}
-                while size and size - 1 not in used:
-                    # a slot that is free, too: it has the name of its next use, or none
-                    if out_name(out, size - 1) != 0:
-                        break
-                    out.append(("cut",))
-                    size -= 1
-            else:
-                out.append(("next", slot[j], next_name(slot[j]), odd[j]))
+        close(k)
     assert size == 0 and not now
-    return out, len(taken), [r for i in order for r in groups_[i]]
+    return Plan(out, len(taken), [r for i in order for r in groups_[i]], begun, back)
 
 
-def out_name(steps: list[Step], k: int) -> int:
+def out_name(steps: list[Step], k: int, begun: Sequence[int] = ()) -> int:
     """The name of the slot `k` after these steps."""
-    size, names = 0, {}
+    size, names = len(begun), dict(enumerate(begun))
     for step in steps:
         if step[0] == "grow":
             names[size] = step[1]
@@ -240,9 +270,9 @@ def _work(step: Step, size: int, width: int = WIDTH) -> int:
     return int(many * (width << size) / 8)
 
 
-def _parts(steps: list[Step], width: int = WIDTH) -> Iterator[tuple[Step, ...]]:
+def _parts(steps: list[Step], width: int = WIDTH, size: int = 0) -> Iterator[tuple[Step, ...]]:
     now: list[Step] = []
-    size = work = 0
+    work = 0
     for step in steps:
         size += {"grow": 1, "drop": -1, "cut": -1}.get(step[0], 0)
         cost = _work(step, size, width)
@@ -264,7 +294,8 @@ def only_detectors(table: Table) -> Table:
 def kept_share(table: Table, digits: int = 10) -> Spectrum:
     """The steps and both ends, with so many digits. What the errors do to the observable does not matter, and the steps are about the detectors alone."""
     table = only_detectors(table)
-    steps, slots, order = _steps(table)
+    plan = _steps(table)
+    steps, slots, order = plan.steps, plan.slots, plan.order
     if slots > MOST:
         raise Unsupported(
             f"{slots} sets of detectors are open at a time, and at most {MOST} are practical"

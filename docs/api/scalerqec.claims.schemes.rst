@@ -80,6 +80,14 @@ scalerqec.claims.schemes.least
 ------------------------------
 
 .. automodule:: scalerqec.claims.schemes.least
+    :members:
+    :show-inheritance:
+    :undoc-members:
+
+scalerqec.claims.schemes.kept\_range
+------------------------------------
+
+.. automodule:: scalerqec.claims.schemes.kept_range
    :members:
    :show-inheritance:
    :undoc-members:

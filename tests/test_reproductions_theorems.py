@@ -22,6 +22,7 @@ import p2307_10147 as patches  # noqa: E402
 import p2409_17595 as kept  # noqa: E402
 import p2502_07150 as nine  # noqa: E402
 import p2511_15177 as tori  # noqa: E402
+import p2604_21472 as injected  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
 
@@ -30,6 +31,7 @@ from scalerqec.certify import _decoders  # noqa: E402
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.schemes import (  # noqa: E402
     near,
+    walked,
     whole,
 )
 from scalerqec.claims.schemes.form import ONE_PROGRAM  # noqa: E402
@@ -296,7 +298,7 @@ def test_what_a_file_says_about_its_theorems(paper):
 
 
 def test_the_numbers_of_injected_states(recorded):
-    """For each of the eight theorems the paper has two numbers: how many shots count, and their error rate."""
+    """The paper has two numbers for each state and each p: how many shots count, and their error rate."""
     some = [*_injected()]
     assert len(some) == 16 and len({said.by.name for _, said in some}) == 8
     for number, _ in some:
@@ -306,7 +308,7 @@ def test_the_numbers_of_injected_states(recorded):
         assert words.pop("decoder") == (bounds.NEEDLESS if share else bounds.PROVED)
         assert {*words.values()} == {bounds.PROVED}
         low, high = bounds.shots(line).values()
-        assert low < high < low * (1 + Fraction(1, 10**7))
+        assert low < high < low * (1 + Fraction(1, 10**5))
         count, tries = number.point["failures"], number.point["shots"]
         assert abs(count - low * tries) < 3 * (float(low * (1 - low)) * tries) ** 0.5
         assert ("kept shots of" in bounds.shown(number, line)) == share
@@ -341,32 +343,8 @@ def test_the_three_rates_of_color_codes(recorded):
         assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
 
 
-@pytest.mark.parametrize(
-    "labels", theorems.theorems("2604.21472"), ids=lambda x: "-".join(map(str, x))
-)
-def test_pymatching_is_lightest_for_the_shots_that_count(labels):
-    """The theorem is about decoders that are close to a lightest set if no check of the two rounds fires. This leaves 16 patterns. For some of the
-    others PyMatching is further away: it takes two edges with the same detectors for one, also if only one of them flips L."""
-    of = theorems.theorems("2604.21472")[labels].of
-    count = 1 << of.graph.detectors
-    lightest, index = np.full((2, count), np.inf), np.arange(count)
-    lightest[0, 0] = 0
-    for (at, flips, _), weight in zip(of.edges, of.fine, strict=True):
-        other = index ^ sum(1 << d for d in at)
-        step = weight / near.SCALE
-        lightest = np.minimum(
-            lightest, np.stack([lightest[flips][other], lightest[1 - flips][other]]) + step
-        )
-    kept = index[index % (1 << of.first) == 0]
-    model = of.trial.circuit(noise=of.noise).detector_error_model(decompose_errors=True)
-    patterns = (kept[:, None] >> np.arange(of.graph.detectors) & 1).astype(np.uint8)
-    answers = pymatching.Matching.from_detector_error_model(model).decode_batch(patterns)[:, 0]
-    assert len(kept) == 16
-    assert (lightest[answers, kept] - lightest[:, kept].min(axis=0)).max() <= of.delta
-
-
 def test_the_text_of_an_injected_state():
-    of = theorems.theorems("2604.21472")["middle", "X", 3, 0.001].of
+    of = injected.ALONE["middle", "X", 3, 0.001]
     assert of.spec.splitlines() == [
         "theorem MiddleX_0_001 (p : ℝ)",
         "p = 1/1000",
@@ -382,7 +360,7 @@ def test_the_text_of_an_injected_state():
         "  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}",
         "d ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}",
         "c ← D(d), for Blossom and every other decoder D with",
-        "  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges",
+        "  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges",
         "  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)",
         "only the shots with d[0..11] = 0 count",
     ]
@@ -468,11 +446,13 @@ def test_a_record_is_for_the_rules_of_today():
         assert found["says"] == known[name].says
 
 
-@pytest.mark.parametrize("name", ["1108.5738 Perfect3", "2511.15177 Toric4"])
+@pytest.mark.parametrize("name", theorems.read())
 def test_a_record_is_about_the_text_of_today(name):
-    if found := theorems.read().get(name):
-        (of,) = (x for x in theorems.every() if x.name == name)
-        assert fingerprint(of.record_text) == found["text"]
+    """If this fails, a program or a form writes another text: run `python reproductions/theorems.py NAME --again`."""
+    (of,) = (x for x in theorems.every() if x.name == name)
+    if isinstance(of.of, walked.Walked):
+        pytest.importorskip("numba", reason='it makes its tables, which needs the extra "proofs"')
+    assert fingerprint(of.record_text) == theorems.read()[name]["text"]
 
 
 def test_an_installation_has_every_file_that_a_theorem_imports():

@@ -8850,7 +8850,14 @@
     "basis": "Z checks"
    },
    "text": "f3850a7546d6986153b100a07802c14f0f9a6a6a10c8b63879d21a92838a4e9f",
-   "graph": "4f427af6857239b999e5208cdf91acf235c8c24b9b56b2b7777e98452580e878"
+   "graph": "4f427af6857239b999e5208cdf91acf235c8c24b9b56b2b7777e98452580e878",
+   "measured": {
+    "value": 1.706e-19,
+    "low": 1.645e-19,
+    "high": 1.774e-19,
+    "none": 0,
+    "of": 1000000
+   }
   }
  }
 }

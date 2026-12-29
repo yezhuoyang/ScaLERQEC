@@ -334,6 +334,7 @@ Another method for the same rates, with PyMatching. It is no premise of a theore
 | `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SD6(1/10000)` | *2.42e-9* | *2.33e-9 to 2.52e-9* | *0 of 1,000,000* | at most 2.643e-9 |
 | `q : Surface(9)`, qubit 0 of 1 | Z̄(q) | 9 | `SD6(1/10000)` | *2.49e-11* | *2.40e-11 to 2.59e-11* | *0 of 1,000,000* | at most 2.881e-11 |
 | `q : Surface(13)`, qubit 0 of 1 | Z̄(q) | 13 | `SD6(1/10000)` | *2.30e-15* | *2.21e-15 to 2.39e-15* | *0 of 1,000,000* | at most 2.938e-15 |
+| `q : Surface(17)`, qubit 0 of 1 | Z̄(q) | 17 | `SD6(1/10000)` | *1.71e-19* | *1.64e-19 to 1.78e-19* | *0 of 1,000,000* | at most 2.411e-19 |
 | `q : Surface(3)`, qubit 0 of 1 | Z̄(q) | 3 | `SI1000(1/1000)` | *2.31e-3* | *every one of the 65,536 patterns* | *0 of 65,536* | 1.863e-3 to 2.607e-3 |
 | `q : Surface(5)`, qubit 0 of 1 | Z̄(q) | 5 | `SI1000(1/1000)` | *4.89e-4* | *4.70e-4 to 5.09e-4* | *0 of 1,000,000* | 3.018e-4 to 6.817e-4 |
 | `q : Surface(7)`, qubit 0 of 1 | Z̄(q) | 7 | `SI1000(1/1000)` | *8.46e-5* | *8.15e-5 to 8.78e-5* | *0 of 1,000,000* | at most 1.531e-4 |

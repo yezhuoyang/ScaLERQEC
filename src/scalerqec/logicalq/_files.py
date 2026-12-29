@@ -68,7 +68,7 @@ FILES = (
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
         "RangedLines",
-        *("CurveRate", "CurveUnits"),
+        *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
         *("BridgeQuick", "BridgeEdges"),
         *("WeighsShort", "SameTable", "Least"),
     ),
@@ -86,7 +86,7 @@ RATES = tuple(
     f"LerProof/{f}"
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
-        *("SyndromesHalves", "ShowBorn"),
+        *("SyndromesHalves", "ShowBorn", "SameQuick"),
         *("SameLaw", "Regions"),
     )
 )

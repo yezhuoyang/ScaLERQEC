@@ -9,6 +9,8 @@ the same and count in different ways, so each one is good for other sizes. `memo
 * `Few` adds up all cases with two errors at most. It has no limit for the detectors, and is good for little noise and distance 3.
 * `Certified` adds up chains of errors, for larger patches. The decoder gets only the checks of the kind of L. The ends are a factor of about 2 apart if there is
   little noise, and the search needs the extra "proofs".
+
+If only some shots count, `NearKept` has both numbers for one p, and `KeptRange` for every p up to a limit.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
 from fractions import Fraction
-from typing import Any
+from typing import Any, Literal
 
 from ...logicalq import Code, Noise, Program, Trial
 from .certified import Certified
@@ -25,7 +27,8 @@ from .curved import Curved
 from .few import Few
 from .form import EveryP
 from .found import FoundRate, Way, exact
-from .near import Near
+from .kept_range import KeptRange
+from .near import Near, NearKept
 from .ranged import Ranged
 
 ALL = 18
@@ -38,6 +41,10 @@ finer than `within`, see `Near.tolerance`."""
 class MemoryRate(FoundRate[Near]):
     """Both ends of ℙ[ c ≠ L ] for a memory and every decoder that is close to a lightest set of edges."""
 
+    def often(self, p: float | Fraction | str | None = None) -> tuple[Fraction, Fraction]:
+        """Both ends of the probability that a shot counts, at one p. Without `keep` every shot does."""
+        return self._at(p).often or (Fraction(1), Fraction(1))
+
 
 def memory_rate(
     memory: Program | Trial,
@@ -48,6 +55,7 @@ def memory_rate(
     at: Iterable[float | Fraction | str] = (),
     within: float | Fraction | str = Fraction(1, 20),
     copies: int | None = None,
+    keep: int | Literal["rounds"] = 0,
     name: str = "",
 ) -> MemoryRate:
     """Both ends of the error rate of a memory, as a theorem for Lean.
@@ -59,6 +67,7 @@ def memory_rate(
         rate.at()                                         # both ends
         rate.proof.check()                                # Lean checks everything, in a few minutes
         memory_rate(memory, SI1000, up_to="1/200", at=["1/1000", "1/500"])    # one theorem for every p
+        memory_rate(memory, SI1000, up_to="1/200", keep="rounds")             # only the shots with no detector in the rounds
 
     The theorem is about every decoder that answers with a set of edges at most `within` heavier than a lightest one. `Blossom` is proved to be one of them.
 
@@ -70,6 +79,8 @@ def memory_rate(
         at: Values of p for which that theorem gets a line of its own.
         within: How much heavier than a lightest set the edges of a decoder may be. An edge with the probability P weighs ln((1 − P)/P).
         copies: The ends are for 1 − ((1 + (1 − 2·P)^(1/rounds))/2)^copies, the rate at which any of so many copies fails in a round, and not for P = ℙ[ c ≠ L ].
+        keep: Only the shots count whose first `keep` detectors are 0, with both ends of how often this is. "rounds" are all detectors of the rounds: those of the
+            last measurements are left for the decoder. If many more are left, the ends are further apart.
         name: The name of the theorem.
 
     Raises:
@@ -101,7 +112,11 @@ def memory_rate(
     base = replace(
         base, unit=math.lcm(*(x.denominator for row in base._errors.shares for _, x in row))
     )
-    ways = list(_ways(base) if up_to is None else _curve(base, top, [exact(x) for x in at], noise))
+    points = [exact(x) for x in at]
+    if keep:
+        ways = [_selected(base, None if up_to is None else top, points, keep)]
+    else:
+        ways = list(_ways(base) if up_to is None else _curve(base, top, points, noise))
     ways.sort(key=lambda way: (way.of is None, way.ends is not None and _apart(*way.ends)))
     if ways[0].of is None:
         raise ValueError(f"no form of theorem is for {base.name}: " + "; ".join(map(str, ways)))
@@ -150,14 +165,39 @@ def _ways(base: Near) -> Iterator[Way[Near]]:
         yield _tried("Certified", says, lambda: Certified.of(base))
 
 
+def _names(base: Near, top: Fraction, at: list[Fraction]) -> dict[str, Fraction]:
+    """The theorems about these values of p, by their names."""
+    if off := [str(x) for x in at if not 0 < x <= top]:
+        raise ValueError(f"{', '.join(off)}: this is not between 0 and {top}")
+    return {f"{base.name}_at_{x.numerator}_{x.denominator}": x for x in at}
+
+
+def _selected(base: Near, top: Fraction | None, at: list[Fraction], keep: int | str) -> Way[Near]:
+    """The form for the shots whose first detectors are 0."""
+    every = base.graph.detectors
+    count = every - len(base.seen[2]) if keep == "rounds" else int(keep)
+    if not 0 < count <= every:
+        raise ValueError(f"keep={keep}: there are {every} detectors")
+    if base.copies is not None:
+        raise ValueError("copies and keep together: the rate in a round has no meaning then")
+    if (side := _side(base)) > ALL:
+        raise ValueError(f"keep: {side} detectors count for L, and {ALL} are the most")
+    shared: dict[str, Any] = {f: getattr(base, f) for f in base.__dataclass_fields__}
+    says = f"the shots in which the first {count} of {every} detectors are 0"
+    if top is None:
+        return _tried("NearKept", says, lambda: NearKept(**shared, first=count))
+    names, says = _names(base, top, at), f"for every p up to {top}, from {says}"
+    return _tried(
+        "KeptRange", says, lambda: KeptRange(**shared, top=top, published=names, selected=count)
+    )
+
+
 def _curve(
     base: Near, top: Fraction, at: list[Fraction], noise: Callable[..., Noise]
 ) -> Iterator[Way[Near]]:
     """The form for every p up to `top`."""
-    if off := [str(x) for x in at if not 0 < x <= top]:
-        raise ValueError(f"{', '.join(off)}: this is not between 0 and {top}")
     shared: dict[str, Any] = {f: getattr(base, f) for f in base.__dataclass_fields__}
-    names = {f"{base.name}_at_{x.numerator}_{x.denominator}": x for x in at}
+    names = _names(base, top, at)
     side = _side(base)
     says = f"for every p up to {top}, from the sum over all 2^{side} patterns of the detectors that count for L"
     if side > ALL:
