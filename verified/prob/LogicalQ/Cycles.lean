@@ -7,7 +7,7 @@ import LogicalQ.SyndromeEnds
 
 * `prob_hits`: how likely it is that `T` has `a` errors in `z` and `k` together.
 * `Derives.pairs`: H-twins for pairs of errors that are equally likely. In at least half of the cases the event happens.
-* `Cycles`: small sets `z`, so that each other small one is one of them and errors that flip nothing. `Tally.cycles`: the kernel finds and counts them.
+* `Cycles`: small sets `z`, so that each other small one is one of them and errors that flip nothing. `Cycles.of_search`: the kernel finds and counts them.
 * `Smallest.cycle`: if a decoder takes a smallest set and is not right about `T`, then at least half of some `z` is in `T`.
 * `Derives.cycles_least`, `Derives.cycles_most`: so many sets of `k` errors are lost, at least and at most.
 -/
@@ -528,7 +528,7 @@ theorem sums_by_kind {s : ℕ} {kind : ℕ → ℕ} (f : ℕ → ℕ) : ∀ (l :
   where list_sum' (n : ℕ) {f : ℕ → ℕ} : ∑ i ∈ Finset.range n, f i = ((List.range n).map f).sum := (list_sum n f).symm
 
 /-- **All small sets, counted by the kernel** -/
-theorem Portion.cycles {near : List (List ℕ)} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) (table : Near near G G.length D = true) (hk : k + 1 = 2 * K)
+theorem Cycles.of_search {near : List (List ℕ)} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) (table : Near near G G.length D = true) (hk : k + 1 = 2 * K)
     (room : K < 2 * first) (pos : 0 < first) {B w r : ℕ} (li : light near G.length D w r = true) (r0 : 0 < r) (short : G.length * r ^ k < B) (digits : (many'.all fun a => Nat.blt a B) = true)
     (sum : Portion near G G.length k (fun y => digitAt B (kindAt V D first many'.length y)) 0 G.length ((List.range many'.length).map fun i => many'.getD i 0 * B ^ i).sum) :
     Cycles G K first many' ((closedSets near G G.length k).filter fun y => kindAt V D first many'.length y != 0) := by

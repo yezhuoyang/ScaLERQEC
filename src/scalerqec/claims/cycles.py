@@ -136,7 +136,7 @@ class Cycles(Unseen):
             f"  low := {low}",
             f"  high := {high}",
             f"theorem listed : Cycles errors {self.most} {first} {many} small.sets :=",
-            f"  .cycles outs_eq dets table (by decide) (by decide) (by decide) (B := 2 ^ {WIDE}) light_near (by decide) (by decide +kernel) (by decide +kernel) (Eq.trans {joined} (by decide +kernel))",
+            f"  .of_search outs_eq dets table (by decide) (by decide) (by decide) (B := 2 ^ {WIDE}) light_near (by decide) (by decide +kernel) (by decide +kernel) (Eq.trans {joined} (by decide +kernel))",
         ]
 
 

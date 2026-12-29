@@ -385,3 +385,10 @@ def test_a_file_with_several_theorems_about_one_assertion():
     assert "Checked.meets, Stated.Ring3, Stated.Ring4⟩" in link
     one = whole.linked(whole.LINK, "theorem Ring : assertion.Holds :=\n  proof\n", "Ring")
     assert "Stated.assertion.Holds :=" in one and "Checked.meets, Stated.Ring⟩" in one
+    # with the rate, too, it stands first
+    both = whole.linked(whole.LINK, f"theorem Ring : assertion.Holds :=\n  proof\n\n{file}", "Ring")
+    assert (
+        "Checked.spec ∧ Stated.assertion.Holds ∧ Stated.assertion.HoldsGiven Stated.given3 ∧"
+        in both
+    )
+    assert "Checked.meets, Stated.Ring, Stated.Ring3, Stated.Ring4⟩" in both

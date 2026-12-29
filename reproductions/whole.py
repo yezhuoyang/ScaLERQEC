@@ -94,13 +94,16 @@ def _fraction(x: Fraction | int) -> str:
 
 
 def linked(link: str, theorem: str, name: str) -> str:
-    """The last theorem, for this one. A file can have several about the same assertion, each for so many errors: then all of them stand in it."""
+    """The last theorem, for this one. A file can have several about the same assertion, one about the rate and each other one for so many errors: then all of them stand in it."""
     found = re.findall(r"^theorem (\w+) : assertion\.HoldsGiven (\w+) :=", theorem, re.MULTILINE)
     if not found:
         return link.replace("NAME", name)
-    says = " ∧ ".join(f"Stated.assertion.HoldsGiven Stated.{given}" for _, given in found)
-    link = link.replace("Stated.assertion.Holds", says)
-    return link.replace("Stated.NAME", ", ".join(f"Stated.{one}" for one, _ in found))
+    says = [f"Stated.assertion.HoldsGiven Stated.{given}" for _, given in found]
+    names = [f"Stated.{one}" for one, _ in found]
+    if re.search(rf"^theorem {name} : assertion\.Holds :=", theorem, re.MULTILINE):
+        says, names = ["Stated.assertion.Holds", *says], [f"Stated.{name}", *names]
+    link = link.replace("Stated.assertion.Holds", " ∧ ".join(says))
+    return link.replace("Stated.NAME", ", ".join(names))
 
 
 def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
