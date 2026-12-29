@@ -129,6 +129,8 @@ class Few(Near):
     def _parts(self) -> tuple[int, int, int]:
         """Both ends with seven digits, and what they are divided by."""
         low, good = self.pairs.shares
+        if not low:
+            raise ValueError("two errors never make every close set give another value")
         unit = 10 ** (6 - math.floor(math.log10(low)))
         return math.floor(low * unit), math.ceil((1 - good) * unit), unit
 

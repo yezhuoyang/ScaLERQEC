@@ -4,6 +4,11 @@ scalerqec.claims
 .. automodule:: scalerqec.claims
    :no-members:
 
+.. toctree::
+   :maxdepth: 1
+
+   scalerqec.claims.schemes
+
 scalerqec.claims.alike
 ----------------------
 
@@ -16,6 +21,22 @@ scalerqec.claims.assertion
 --------------------------
 
 .. automodule:: scalerqec.claims.assertion
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.averages
+-------------------------
+
+.. automodule:: scalerqec.claims.averages
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.call\_rates
+----------------------------
+
+.. automodule:: scalerqec.claims.call_rates
    :members:
    :show-inheritance:
    :undoc-members:

@@ -81,6 +81,7 @@ RULES = Library(
         "LoadWindows",
         "ShowBorn",
         "EveryCurve",
+        "EveryCertain",
         "ShowNumbers",
     ),
     records=Path(__file__).with_name("records.json"),

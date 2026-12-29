@@ -35,9 +35,15 @@ it, and else OPEN. None of these words is a proof: `theorem` is for that. All cl
 once, also those that somebody makes after a look at it. The more
 numbers a test has, and the more often it was measured, the wider this interval is: so all words that a `Test` ever says
 are right together with a probability of 0.999.
+
+`theorem` is for an assertion that you write yourself. For a memory, `memory_rate` finds both ends of its error rate and the proof::
+
+    rate = memory_rate(memory_program(SurfaceRound)(3, 3), SI1000, p="1/1000")
+    rate.proof.check()   # Lean checks the code, the program, the noise, the decoder and the rate
 """
 
 from .run import Test, test
+from .schemes.memory import MemoryRate, memory_rate
 from .syntax import Claim, Written
 from .theorems import Theorem, theorem
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome
@@ -48,10 +54,12 @@ __all__ = [
     "REFUTED",
     "SURE",
     "Claim",
+    "MemoryRate",
     "Outcome",
     "Test",
     "Theorem",
     "Written",
+    "memory_rate",
     "test",
     "theorem",
 ]

@@ -110,11 +110,33 @@ print(rate.derivation())        # both ends, line by line
 ```python
 from scalerqec.certify import surface_memory
 
-low, high = surface_memory(7).at(1e-4, rounds=7)   # 4.15e-10 and 5.68e-9, proved, at once
+memory = surface_memory(7)
+low, high = memory.at(1e-4, rounds=7)      # 1.69e-9 and 5.68e-9, proved, at once
+memory.decoder                             # the decoder of both ends: logical_error_rate(circuit, decoder=memory.decoder)
+memory.least(1e-4, rounds=7)               # 4.15e-10, for every decoder that reads the Z checks
 ```
 
 * It is about the rotated surface code with d = 3, 5, 7, 9 or 11, the noise SD6, every p up to 1/1000 and 1 to 100000 rounds. Take it before you ask Lean for one circuit.
+* Both ends are about the program `matching` with the weights that `print(memory)` names, not about PyMatching. For PyMatching and all other decoders only `least` is proved.
+* `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.6 to 2 for p ≤ 1e-5), and it fails up to twice as often.
 * One theorem with p as a variable costs about as much as one for a single p. So write `p: ℝ` and a formula, not a theorem for each point of a curve.
+
+## A memory with your own round or noise
+
+```python
+from scalerqec.claims import memory_rate
+
+rate = memory_rate(Memory(3, 3), SD6, p="1/1000")  # Memory = memory_program(SurfaceRound), SD6 is a @noise model
+low, high = rate.at()  # both ends, found in a second
+rate.proof.check()  # only now they are proved: Lean needs two minutes or more, and up to 5 GB
+```
+
+* Take this before you write a theorem about a memory yourself. It picks the form of the theorem, and `print(rate)` says which one, and why the others are not for this case.
+* `up_to="1/200", at=[...]` instead of `p` gives one theorem for a whole curve. This costs about as much as one p, so do not prove the points one by one.
+* The ends are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
+* Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 2.5e-5 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 2.45e-4.
+* More than 18 detectors that count for L need `pip install "scalerqec[proofs]"` for a good search. If no form is for this memory, there is an error with the reason: say that no bound is known.
+* More forms, for shots that are kept, for color codes and for two or more logical qubits: `scalerqec.claims.schemes`.
 
 ## A case of your own
 
