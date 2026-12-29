@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
+from kept import Kept
 from near import Near
 
 from scalerqec.claims.theorems import Theorem
@@ -33,6 +34,18 @@ theorem same_code : rows = Checked.Start.code1 ∧ rows = Checked.Round.code1 �
 theorem layers : (listed.words _ = Checked.Round.code1.words ∧ ∀ c ∈ spec, code.Has c) ∧
     (∀ n, 0 < n → (Checked.memory.program n).Meets (Checked.memory.spec n)) ∧ Stated.assertion.Holds :=
   ⟨⟨same_code.2.1 ▸ rows_right, meets⟩, Checked.meets, Stated.NAME⟩
+#print axioms layers
+end LogicalQ.Paper
+"""
+
+CHECKED = """
+namespace LogicalQ.Paper
+/-- Both programs are about the code above. -/
+theorem same_code : rows = Checked.«first».code1 ∧ rows = Checked.«last».code1 := ⟨rfl, rfl⟩
+/-- **All layers**: the code meets its specification, the program and the perfect checks have their own, and both numbers: how often a shot is kept, and the rate. -/
+theorem layers : (listed.words _ = Checked.«first».code1.words ∧ ∀ c ∈ spec, code.Has c) ∧ Checked.«first».program.Meets Checked.«first».spec ∧
+    Checked.«last».program.Meets Checked.«last».spec ∧ Stated.assertion.Holds :=
+  ⟨⟨same_code.1 ▸ rows_right, meets⟩, Checked.«first».meets, Checked.«last».meets, Stated.NAME⟩
 #print axioms layers
 end LogicalQ.Paper
 """
@@ -79,11 +92,16 @@ def _fraction(x: Fraction | int) -> str:
     return str(x) if x == int(x) else f"({x})".replace("/", " / ")
 
 
-def whole(of: Theorem | Near | Code, code: Code) -> str:
+def whole(of: Theorem | Near | Kept | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
-    theorem, link = (of.lean, MEMORY) if isinstance(of, Near) else (str(of.proof.lean), LINK)
+    if isinstance(of, Kept):
+        theorem, link = of.lean, CHECKED
+        for name, head in zip(("first", "last"), of.heads, strict=True):
+            link = link.replace(f"«{name}»", head)
+    else:
+        theorem, link = (of.lean, MEMORY) if isinstance(of, Near) else (str(of.proof.lean), LINK)
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer

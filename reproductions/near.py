@@ -356,7 +356,7 @@ c ← D(d), for Blossom and every other decoder D with
             f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
             "  input := []",
             "  event := .unequal (.is (.all 3)) (.is (.all 0))",
-            f"  ends := [(.ge, {_tenth(low, unit)}), (.le, {_tenth(high, unit)})]",
+            f"  ends := [(.ge, {_number(self.low)}), (.le, {_number(self.high)})]",
             f'  runs := [{{ calls := [{{ returns := [⟨"L", none⟩, ⟨"s", none⟩, ⟨"e", none⟩], calls := "{self.title}", takes := ["0"], '
             f"program := .memory LogicalQ.Checked.memory {self.rounds} }}] }}]",
             "  noise := Noise.Checked.model",
@@ -387,8 +387,8 @@ c ← D(d), for Blossom and every other decoder D with
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
             f"def shares : Shares := {_table(self.shares)}",
-            f'def names : Terms := [("p", 1, {given[1:-1].replace(str(self.p.denominator), "1")})]',
-            f"theorem shared : found.shared assertion names {self._scale} {self._scale} {self.p.numerator} {self.p.denominator} shares = true := by decide +kernel",
+            f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
+            f"theorem shared : found.shared assertion names {self._scale} {self._scale} 1 {self.p.denominator} shares = true := by decide +kernel",
             f"def circuit : LerProof.Circuit := asCircuit {self.unit} {detectors} 1 shares",
             f"def edges : DecoderProof.Graph := {_lines([_edge(list(e.detectors), sum(1 << o for o in e.observables), e.weight) for e in (*strip.edges, *strip.rest)])}",
             "/-- 2^20·ln((1 − P)/P) for each edge, rounded -/",
@@ -424,7 +424,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"  (den := {self.unit}) (W := shares) (sel := {order}) (by decide +kernel) rfl (by decide +kernel) sum",
             f"/-- {self.name} -/",
             f"theorem {self.name} : assertion.Holds :=",
-            f"  assertion.holds_near found (den := {self.unit}) (t := {value}) (κ := {up}) (κ' := {down}) (low := {low} / {unit}) (high := {high} / {unit})",
+            f"  assertion.holds_near found (den := {self.unit}) (t := 1 / {self.p.denominator}) (κ := {up}) (κ' := {down}) (low := {low} / {unit}) (high := {high} / {unit})",
             "    rfl rfl rfl same known shared Noise.Checked.fits lightest fitted sharp (by decide +kernel) (by norm_num) dets heavy both.1 both.2 close",
             "    (fun V _ => by norm_num [Rate.at, found])",
             "    (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (fun V _ => by",
@@ -446,9 +446,10 @@ def _rate(x: Fraction) -> str:
     return f"(.div (.num {x.numerator} 0) (.num {x.denominator} 0))"
 
 
-def _tenth(k: int, unit: int) -> str:
-    """k/unit with digits after the point. `unit` is a power of ten."""
-    return f"(.num {k} {len(str(unit)) - 1})"
+def _number(x: Fraction) -> str:
+    """The number for Lean, with as many digits after the point as it needs."""
+    digits = next(k for k in range(99) if 10**k % x.denominator == 0)
+    return f"(.num {x.numerator * 10**digits // x.denominator} {digits})"
 
 
 def _tenths(x: Fraction) -> str:

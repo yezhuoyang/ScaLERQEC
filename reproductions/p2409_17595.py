@@ -3,7 +3,17 @@
 A state is brought into the Steane code, all checks are measured once, and then the logical operator of which it is an eigenstate.
 A shot counts only if every result is 0. The state is S|+⟩ for z = 0, and Z|+⟩ for z = 1: these are the two of the paper that need no T
 gate. The time steps are those of the paper: a qubit without a gate waits, and has an error.
+
+Each theorem in `THEOREMS` is about one published number. It has all layers: the Steane code, the program, the perfect checks at the end, the noise at this p,
+how often a shot is kept, and the rate of the shots that are kept. There is no decoder.
+
+    python reproductions/p2409_17595.py          # both ends of each number
 """
+
+from fractions import Fraction
+
+from kept import Kept
+from noises import noise_of
 
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
@@ -563,3 +573,47 @@ def CultivationTeleport():
         all(1 >> (-1) ** c[i] for i in range(1, 7) if i != 3),
     )
     return q, m, n, s, c
+
+
+@program
+def FinalChecks(q: Color(3)[...]):
+    e = bits(6)
+    for i in range(6):
+        e[i] = measure(S[i](q))
+    ensures(
+        q in Color(3)[...],
+        X̄(q) >> X̄(q),
+        Z̄(q) >> Z̄(q),
+        all(S[i](q) >> (-1) ** e[i] for i in range(6)),
+    )
+    return q, e
+
+
+def _kept(name, program, event, p):
+    noise = noise_of("2409.17595", "uniform")(p=p)
+    return Kept(f"{name}_{float(p)}".replace(".", "_"), program, FinalChecks(), event, noise, p)
+
+
+Y, WEAK = "Y" * 7, (0.0005, 0.001, 0.002)
+THEOREMS = {
+    ("S", 0, 0, p): _kept("StateS", Cultivation(0), Y, Fraction(str(p)))
+    for p in (*WEAK, 0.003, 0.005, 0.01)
+} | {
+    (0, name, 3, p): _kept(title, program(), Y, Fraction(str(p)))
+    for name, title, program in (
+        ("bell", "BellPairs", CultivationBell),
+        ("teleport", "Teleportation", CultivationTeleport),
+    )
+    for p in WEAK
+}
+"""The theorems by the labels of the published numbers: the state, or how it is brought in and the distance, and p."""
+
+
+def code(labels):
+    return Color(3)
+
+
+if __name__ == "__main__":
+    for of in THEOREMS.values():
+        few, many, low, high = map(float, (*of.often, *of.ends))
+        print(f"{of.name}: {few:.9f} ≤ ℙ[ d = 0 ] ≤ {many:.9f}, {low:.9e} ≤ {of.what} ≤ {high:.9e}")

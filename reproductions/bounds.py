@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE))
 import programs  # noqa: E402
 import theorems  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
+from kept import Kept  # noqa: E402
 from near import Near  # noqa: E402
 from run import load, studies  # noqa: E402
 
@@ -460,9 +461,10 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     """The same as `line`, if one theorem has all layers of this number."""
     one = said.by.of
     alone = isinstance(one, Code)
-    decoders = (
-        "" if isinstance(one, Code) else one.decoders if isinstance(one, Near) else one.decoder.name
-    )
+    if isinstance(one, (Code, Kept)):
+        decoders = ""
+    else:
+        decoders = one.decoders if isinstance(one, Near) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
@@ -477,6 +479,8 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
+    if isinstance(one, Kept):
+        on["decoder"] = [NEEDLESS, NO_ALARM]
     if alone:
         on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
         on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
@@ -486,6 +490,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
         "decoder": number.decoder,
         "whole": said.by.name,
         **ends,
+        **({"kept": [*map(str, said.often)]} if said.often else {}),
         "how": said.how,
         "layers": on,
         "kind": ABOUT_CODE
@@ -826,6 +831,28 @@ def together(samples: Sequence[tuple[Number, dict[Sign, Fraction]]]) -> str:
     return f"chi² = {total:.1f} for {len(parts)} samples, probability {stats.chi2.sf(total, len(parts)):.2g}"
 
 
+def keeps(number: Number, found: dict[str, Any]) -> str:
+    """How often a shot is kept, by the theorem and in the paper, and how likely such a count is. Empty if all shots count."""
+    if "kept" not in found:
+        return ""
+    low, high = map(Fraction, found["kept"])
+    p = (
+        f"{float(low):.6g}"
+        if high - low < low / 10**6
+        else f"{float(low):.6g} to {float(high):.6g}"
+    )
+    text = f"A shot is kept with the probability {p}"
+    if taken := number.point.get("taken"):
+        count, q = number.point["shots"], float(low)
+        more = count > q * taken
+        chance = stats.binom.sf(count - 1, taken, q) if more else stats.binom.cdf(count, taken, q)
+        text += (
+            f"; the paper kept {count:,} of {taken:,}, expected {q * taken:,.0f}, probability of so "
+            f"{'many or more' if more else 'few or fewer'} {chance:.2g}"
+        )
+    return text
+
+
 def shots(found: dict[str, Any]) -> dict[Sign, Fraction]:
     """The ends for a shot, from bounds/<paper>.json."""
     return {sign: Fraction(found[word]["shot"]) for sign, word in WORDS.items() if word in found}
@@ -837,7 +864,8 @@ def shown(number: Number, found: dict[str, Any]) -> str:
     row = f"{number}: {ends[0]} ≤ {number.point['value']:.3e} ≤ {ends[1]}"
     shot = shots(found)
     said = f", {where(number, shot)}" if shot else ""
-    said += f" ({about})" if shot and (about := facts(number, shot)) else ""
+    about = [x for x in (facts(number, shot), keeps(number, found)) if x] if shot else []
+    said += f" ({'. '.join(about)})" if about else ""
     why = f"  ({found['why']})" if "why" in found else ""
     return f"{row}  {found['kind']}{said}{why}"
 
@@ -932,7 +960,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
                 ],
                 "kind": found["kind"],
                 "where": where(number, shot),
-                "facts": facts(number, shot),
+                "facts": ". ".join(x for x in (facts(number, shot), keeps(number, found)) if x),
                 "layers": found["layers"],
             }
         )

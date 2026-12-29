@@ -286,7 +286,7 @@ def labels(point: dict[str, Any]) -> dict[str, Any]:
     return {
         key: x
         for key, x in point.items()
-        if key not in ("value", "low", "high", "shots", "failures", "reading", "comment")
+        if key not in ("value", "low", "high", "shots", "failures", "taken", "reading", "comment")
     }
 
 

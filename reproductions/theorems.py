@@ -26,6 +26,7 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+from kept import Kept  # noqa: E402
 from near import Near  # noqa: E402
 from whole import whole  # noqa: E402
 
@@ -43,6 +44,7 @@ PAPERS = {
     "1108.5738": ("p1108_5738", "SquareOctagon"),
     "2307.10147": ("p2307_10147", "code"),
     "2407.18490": ("p2407_18490", "Product"),
+    "2409.17595": ("p2409_17595", "code"),
     "2511.15177": ("p2511_15177", "Toric"),
 }
 """The file with the theorems of a paper, and their code."""
@@ -50,6 +52,7 @@ WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
     "2407.18490": "k and the distance of the four codes",
+    "2409.17595": "{n} rates of a Clifford state at distance 3",
     "2511.15177": "the counts 24 and 120",
 }
 """How a page says what is reproduced."""
@@ -59,12 +62,18 @@ SAYS = {
     "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
     "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and "
     "its basis Z the memory of X̄.",
+    "2409.17595": "A shot counts only if d = 0. So each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
+    "program has T gates there, and no theorem is about them yet.",
     "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`.",
 }
 """What the theorems say about these numbers."""
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
 """Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
-KEYS = {"2307.10147": ("basis", "h", "w"), "2407.18490": ("code",)}
+KEYS = {
+    "2307.10147": ("basis", "h", "w"),
+    "2407.18490": ("code",),
+    "2409.17595": ("state", "injection", "d", "p"),
+}
 """The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
 POLYNOMIALS = "Perfect syndromes, exact polynomials"
 COUNTS = "Sets of d/2 faults that cannot be corrected"
@@ -75,7 +84,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Code
+    of: Theorem | Near | Kept | Code
     code: Code
 
     @property
@@ -97,6 +106,9 @@ class Whole:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
         if isinstance(self.of, Near):
             low, high = self.of.printed
+            return [low], [high]
+        if isinstance(self.of, Kept):
+            low, high = self.of.ends
             return [low], [high]
         assert not isinstance(self.of, Code)
         tree = self.of.tree
@@ -124,6 +136,8 @@ class Said:
     how: str
     shot: tuple[Fraction, Fraction] | None = None
     """Both ends for a shot, if the paper has another unit."""
+    often: tuple[Fraction, Fraction] | None = None
+    """Both ends of how often a shot is kept, if only some count."""
 
 
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
@@ -136,6 +150,8 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
+    if isinstance(of.of, Kept):
+        return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
     low, high = of.ends
     if isinstance(of.of, Near):
         same = Fraction(str(known["p"])) == of.of.p
@@ -216,21 +232,19 @@ def names(paper: str) -> str:
 def shown(paper: str) -> str:
     """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
     some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-    some = some[:1] if paper == "1108.5738" else some
+    some = some[:1] if paper in ("1108.5738", "2409.17595") else some
     return ", ".join(
-        f"basis {labels[0]}: `{_formula(x.of)}`"
-        if isinstance(labels, tuple)
-        else f"`{_formula(x.of)}`"
+        f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
         for labels, x in some
     )
 
 
-def _formula(of: Theorem | Near | Code) -> str:
+def _formula(of: Theorem | Near | Kept | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
-    if isinstance(of, Near):
-        low, high = map(float, of.printed)
+    if isinstance(of, (Near, Kept)):
+        low, high = map(float, of.printed if isinstance(of, Near) else of.ends)
         return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")

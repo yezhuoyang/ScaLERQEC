@@ -16,8 +16,10 @@ sys.path.insert(0, str(FOLDER))
 
 import bounds  # noqa: E402
 import near  # noqa: E402
+import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
 
+from scalerqec import logical_error_rate  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 2}
@@ -111,6 +113,71 @@ def test_pymatching_is_close_to_a_lightest_set(basis):
         assert sum(edges[i][1] for i in chosen) % 2 == answers[s]
         heavier = max(heavier, sum(weights[i] for i in chosen) - lightest[s])
     assert heavier <= of.delta
+
+
+def _cultivated():
+    """The published numbers of 2409.17595 with a theorem, and what it says."""
+    for number in bounds.numbers("2409.17595"):
+        if said := theorems.said("2409.17595", number.item.name, number.known):
+            yield number, said
+
+
+def test_the_rates_of_the_shots_that_are_kept(recorded):
+    """Each theorem has both numbers, and the counts of the paper are close to them."""
+    some = [*_cultivated()]
+    assert len(some) == 12
+    assert {x.known.get("state") for x, _ in some} == {"S", None}
+    for number, said in some:
+        assert said.by.of.p == Fraction(str(number.known["p"]))
+        line = bounds.line(number, {})
+        assert line["kind"] == "both ends"
+        words = {layer: word for layer, (word, _) in line["layers"].items()}
+        assert words.pop("decoder") == bounds.NEEDLESS and {*words.values()} == {bounds.PROVED}
+        for low, high in (map(Fraction, line["kept"]), bounds.shots(line).values()):
+            assert low < high < low * (1 + Fraction(1, 10**8))
+        p, count, taken = float(said.often[0]), number.point["shots"], number.point["taken"]
+        assert abs(count - p * taken) < 3 * (p * (1 - p) * taken) ** 0.5
+        assert (
+            abs(number.point["failures"] - float(said.low) * count)
+            < 3 * number.point["failures"] ** 0.5
+        )
+        text = bounds.keeps(number, line)
+        assert text.startswith(
+            f"A shot is kept with the probability {p:.6g}; the paper kept {count:,}"
+        )
+        assert text in bounds.shown(number, line)
+
+
+@pytest.mark.parametrize(
+    "which", [("S", 0, 0, 0.001), (0, "bell", 3, 0.001), (0, "teleport", 3, 0.001)]
+)
+def test_a_theorem_is_about_the_circuit_of_the_study(which):
+    """The study has the perfect measurements of its own trial. Its rate and the share of its shots are those of the theorem."""
+    state, injection, _, p = which
+    trial = study.cultivated(state) if state else study.injected(injection)
+    found = logical_error_rate(
+        trial, noise=study.strength(p), postselect="detectors", method="exact"
+    )
+    of = theorems.theorems("2409.17595")[which].of
+    assert float(of.ends[0]) == pytest.approx(found.ler, rel=1e-6)
+    assert float(of.often[0]) == pytest.approx(found.kept, rel=1e-6)
+
+
+def test_the_text_of_a_rate_of_the_shots_that_are_kept():
+    of = theorems.theorems("2409.17595")[0, "bell", 3, 0.0005].of
+    assert of.spec.splitlines() == [
+        "theorem BellPairs_0_0005 (p : ℝ)",
+        "p = 1/2000",
+        "{ any state }",
+        "{ 0.8462679561 ≤ ℙ[ d = 0 ] ≤ 0.8462679562,",
+        "  0.00000004892961018 ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 0.00000004892961019 }",
+        "(q, m, s, c ← CultivationBell()) ∥ Uniform(p)",
+        "(q, e ← FinalChecks(q)) ∥ nothing",
+        "d ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6}, "
+        "m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]",
+        "no decoder: only the shots with d = 0 count",
+    ]
+    assert f"#guard assertion.text == {near._strings(of.spec.splitlines())}" in of.lean
 
 
 def test_the_words_for_a_proved_value(recorded):
