@@ -76,6 +76,9 @@ import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
 import LogicalQ.RateCalls
 import LogicalQ.EveryRate
+import LogicalQ.QuickTable
+import LogicalQ.CurveCrossing
+import LogicalQ.CurveRoundsExample
 /-!
 # The axioms behind LogicalQ
 
@@ -170,4 +173,6 @@ namespace LogicalQ
 #audit Noise.Spectrum.shareP_right Noise.Spectrum.likely_steps Noise.Spectrum.Has.all Noise.Spectrum.zeros_at Noise.Spectrum.zeros_numbers Noise.Spectrum.zeros_series Noise.Spectrum.zeros_ends_for Noise.Spectrum.Example.curve Noise.Spectrum.Example.not_two_there Noise.Spectrum.Example.not_less
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
+#audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
+#audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 end LogicalQ

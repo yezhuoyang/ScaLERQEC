@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
-from cats import Crossing, Mean, Rate
+from cat_curves import CatCurve
+from cats import Mean
 from colored import Colored
 from curved import At, Curved
 from kept import Kept
@@ -33,8 +34,7 @@ Stated = (
     | KeptExactly
     | Colored
     | Mean
-    | Rate
-    | Crossing
+    | CatCurve
     | Code
 )
 """Every kind of statement about a paper."""
@@ -139,7 +139,7 @@ def whole(of: Stated, code: Code) -> str:
         of = of.of
     if isinstance(of, Code):
         return str(of.proof.lean)
-    if isinstance(of, (Mean, Rate, Crossing)):
+    if isinstance(of, (Mean, CatCurve)):
         return of.lean
     if isinstance(of, Colored):
         return of.whole()

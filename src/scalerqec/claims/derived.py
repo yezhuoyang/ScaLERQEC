@@ -932,8 +932,9 @@ _RULES = {
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
     **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
-    **dict.fromkeys(("way", "way_between", "way_plan", "way_sum"), "sum"),
+    **dict.fromkeys(("way", "way_between", "way_plan", "way_sum", "way_every"), "sum"),
     "ways_lines": "ways",
+    "ways_curve": "ways",
     "mean_plan": "mean",
     **dict.fromkeys(("range_class", "range_own"), "decoder"),
     **dict.fromkeys(("range_every", "range_some"), "sum"),
@@ -1049,7 +1050,9 @@ _WHY = {
     "calls": "the calls that are always there, and each other one as often as a run comes to it",
     "mean_plan": "the lower ends added, and the upper ones",
     "way_sum": "the kernel adds up the errors of the calls on this way",
+    "way_every": "the kernel counts the errors of the calls on this way, once for all p",
     "ways_lines": "each run takes one of these ways",
+    "ways_curve": "each run takes one of these ways",
     "noise": "the probabilities of outcomes with the same effect, added",
 }
 

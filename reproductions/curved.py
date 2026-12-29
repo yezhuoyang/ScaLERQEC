@@ -67,6 +67,11 @@ class At:
         """The decoders that it is about."""
         return self.of.decoders
 
+    @property
+    def how(self) -> str:
+        """How it follows, in words."""
+        return f"at p = {self.p}, from the theorem for all p ≤ {self.of.top}"
+
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
         """Both ends for one round and one copy."""
