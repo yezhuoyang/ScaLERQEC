@@ -101,6 +101,10 @@ class Walked(Near):
         """These files, as they stand behind the text of the theorem."""
         return "".join(f"-- file {name}\n{text}" for name, text in self.files.items())
 
+    @property
+    def _also(self) -> list[str]:
+        return ["LerProof.SameLaw"]
+
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         graph, up = "(refined Blossom.board.graph fine)", self.tolerance[0]
