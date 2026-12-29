@@ -19,6 +19,7 @@ import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
 import LogicalQ.DecisionsExample
 import LogicalQ.Crossing
+import LogicalQ.Counter
 /-!
 # LogicalQ: circuits with a specification
 
@@ -63,6 +64,7 @@ import LogicalQ.Crossing
 | `NoiseFast` | a check for the same that is fast in the kernel |
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
+| `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-loop as theorems about it. Its first part is **to be read** |
 | `DecisionsExample` | repeat until a check is 1, at most three times: the mean number of rounds for every rate `p` |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
