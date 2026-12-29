@@ -116,11 +116,18 @@ inductive Reads
   | rows (name : String) (l : List Row)
 instance (k : ℕ) : OfNat Reads k := ⟨.output k⟩
 
+/-- Which sets of edges a decoder may take, if an edge has the probability `P`. -/
+inductive Takes
+  /-- A lightest set, if the edges weigh `round(scale·ln((1 − P)/P))`.  The assertion is about the decoder that it names. -/
+  | lightest (scale : ℕ)
+  /-- Every set that is at most `δ` heavier than a lightest one, if the edges weigh `ln((1 − P)/P)`.  The assertion is about all such decoders, and the one that it names is one of them. -/
+  | near (δ : Rate)
+
 /-- **What stands below a decoder**: the edges.  Each error is some edges together: the error number `j` at the place number `i` is those with the bits of `split[i][j]`. -/
 structure Weighs where
   graph : DecoderProof.Graph
   split : List (List ℕ)
-  scale : ℕ
+  takes : Takes
 namespace Weighs
 variable (w : Weighs) (V : Values) (T : List Noise.Fault)
 /-- What these edges flip together, for a decoder that gets `D` bits. -/
@@ -131,13 +138,25 @@ noncomputable def chance (i : ℕ) : ℝ :=
   (1 - ((T.zip w.split).map fun f => 1 - 2 * ((f.1.sets.zip f.2).map fun x => if x.2.testBit i then x.1.2.at V else 0).sum).prod) / 2
 /-- `ln((1 − P)/P)` -/
 noncomputable def exact (i : ℕ) : ℝ := Real.log ((1 - w.chance V T i) / w.chance V T i)
-/-- **The decoder answers `L(C)`, where `C` is a lightest set of edges with `∂C = d`**, for all `d` of `D` bits, and each edge weighs `round(scale·ln((1 − P)/P))`.  `T` are the errors of
-the circuit. -/
-structure Right (D : ℕ) (decoder : ℕ → Option ℕ) : Prop where
-  /-- Together, the edges of an error flip what the error flips: the bits that the decoder gets, and then the parts of the event. -/
-  whole : T.length = w.split.length ∧ ∀ f ∈ T.zip w.split, f.1.sets.length = f.2.length ∧ ∀ x ∈ f.1.sets.zip f.2, x.1.1 = w.flips D x.2
-  round : ∀ e ∈ w.graph.zipIdx, |(e.1.w : ℝ) - w.scale * w.exact V T e.2| ≤ 1 / 2
-  lightest : ∀ s < 2 ^ D, ∃ C, w.graph.Best s C ∧ decoder s = some (w.graph.observables C)
+/-- What the edges of `C` weigh together. -/
+noncomputable def heavy (C : DecoderProof.Choice) : ℝ := (w.graph.zipIdx.map fun e => if C e.2 then w.exact V T e.2 else 0).sum
+/-- Together, the edges of an error flip what the error flips: the bits that the decoder gets, and then the parts of the event. -/
+def Whole (D : ℕ) : Prop := T.length = w.split.length ∧ ∀ f ∈ T.zip w.split, f.1.sets.length = f.2.length ∧ ∀ x ∈ f.1.sets.zip f.2, x.1.1 = w.flips D x.2
+/-- Each edge weighs `round(scale·ln((1 − P)/P))`. -/
+def Rounded (scale : ℕ) : Prop := ∀ e ∈ w.graph.zipIdx, |(e.1.w : ℝ) - scale * w.exact V T e.2| ≤ 1 / 2
+/-- **The decoder answers `L(C)`, where `C` is a lightest set of edges with `∂C = d`**, for all `d` of `D` bits. -/
+def Lightest (D : ℕ) (decoder : ℕ → Option ℕ) : Prop := ∀ s < 2 ^ D, ∃ C, w.graph.Best s C ∧ decoder s = some (w.graph.observables C)
+/-- **The decoder answers `L(C)`, where `C` is a set of edges with `∂C = d`, and at most `δ` heavier than any other one**, for all `d` of `D` bits. -/
+def Near (D : ℕ) (δ : ℝ) (decoder : ℕ → Option ℕ) : Prop := ∀ s < 2 ^ D, ∃ C, w.graph.syndrome C = s ∧ decoder s = some (w.graph.observables C) ∧
+  ∀ C', w.graph.syndrome C' = s → w.heavy V T C ≤ w.heavy V T C' + δ
+/-- What the text says about the decoder `own`, for the errors `T` of the circuit. -/
+def Right (D : ℕ) (own : ℕ → Option ℕ) : Prop := w.Whole T D ∧ match w.takes with
+  | .lightest scale => w.Rounded V T scale ∧ w.Lightest D own
+  | .near δ => w.Near V T D (δ.at V) own
+/-- The decoders that the assertion is about. -/
+def About (D : ℕ) (own decoder : ℕ → Option ℕ) : Prop := match w.takes with
+  | .lightest _ => decoder = own
+  | .near δ => w.Near V T D (δ.at V) decoder
 end Weighs
 
 /-- An assertion about programs with noise and with a decoder. -/
@@ -519,9 +538,13 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
 values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
-    (∀ w ∈ e.weighs, ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
-      w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder) ∧
-    ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators (asked.holds e.decoder.decoder) b.1 (b.2.at V)
+    let ends := fun decoder => ∀ b ∈ e.ends,
+      e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators (asked.holds decoder) b.1 (b.2.at V)
+    match e.weighs with
+    | none => ends e.decoder.decoder
+    | some w => ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
+        w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
+        ∀ decoder, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder decoder → ends decoder
 end Experiment
 
 /-! ### Examples: the time steps -/
@@ -640,10 +663,14 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
 def programs : List String :=
   let last := (match e.reads with
     | .output _ => []
-    | .rows d l => [s!"{d} ≔ {comma (l.map (·.text e.outputs))}"]) ++ [s!"{e.answer.1} ← {e.decoded}({e.gets})"] ++ (match e.weighs with
-      | some w => [s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
-          s!"  an edge with the probability P under {e.noiseText} weighs round({w.scale}·ln((1 − P)/P))"]
-      | none => [])
+    | .rows d l => [s!"{d} ≔ {comma (l.map (·.text e.outputs))}"]) ++ match e.weighs with
+      | none => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
+      | some ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
+          s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
+          s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
+      | some ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
+          s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
+          s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
   let below := e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ last

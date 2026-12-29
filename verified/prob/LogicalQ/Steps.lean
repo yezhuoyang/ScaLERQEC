@@ -493,7 +493,10 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
     obtain ⟨h3, h4⟩ := h
     split at h4
     · rename_i T h5
-      refine ⟨start, h1, fun _ hw => absurd (plain ▸ hw) (Option.not_mem_none _), fun b hb => ?_⟩
+      refine ⟨start, h1, ?_⟩
+      dsimp only
+      rw [plain]
+      intro b hb
       obtain ⟨h0, h6⟩ := range V inside
       have line := lines V inside b hb
       simp only [Fact.Holds, Bound, Found.sources] at line

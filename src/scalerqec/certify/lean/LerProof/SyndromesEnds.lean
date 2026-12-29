@@ -266,16 +266,20 @@ theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {hints : List (Li
   ⟨near.proper, near.lower, near.upper⟩
 
 /-- The order of the edges does not matter. -/
-theorem Sum.perm {C : Circuit} {sel : List Nat} {G G' : Graph} {low high : Rat} (order : G.Perm G') (sum : Sum C sel G' low high) : Sum C sel G low high := by
+theorem Near.perm {C : Circuit} {sel : List Nat} {G G' : Graph} {κ : Nat} {low high : Rat} (order : G.Perm G') (near : Near C sel G' κ low high) :
+    Near C sel G κ low high := by
   have mono {f g : Nat → Nat → Rat} (le : ∀ s l, f s l ≤ g s l) : C.expect f ≤ C.expect g := by
-    rw [← Circuit.withNoise_law sum.proper, ← Circuit.withNoise_law sum.proper]; exact (C.withNoise sum.proper).mono fun T => le _ _
-  refine ⟨sum.proper, fun part same => Rat.le_trans (sum.lower part same) (mono fun s l => ind_mono fun apart x best => ?_),
-    fun part same => Rat.le_trans (mono (g := fun s l => ind (¬ ∀ x, G'.Best (part s) x 0 → G'.observables x = l)) fun s l =>
-      ind_mono fun not all => not fun x best => ?_) (sum.upper part same)⟩
+    rw [← Circuit.withNoise_law near.proper, ← Circuit.withNoise_law near.proper]; exact (C.withNoise near.proper).mono fun T => le _ _
+  refine ⟨near.proper, fun part same => Rat.le_trans (near.lower part same) (mono fun s l => ind_mono fun apart x best => ?_),
+    fun part same => Rat.le_trans (mono (g := fun s l => ind (¬ ∀ x, G'.Best (part s) x κ → G'.observables x = l)) fun s l =>
+      ind_mono fun not all => not fun x best => ?_) (near.upper part same)⟩
   · obtain ⟨y, least, e⟩ := best_perm order best
     exact e ▸ apart y least
   · obtain ⟨y, least, e⟩ := best_perm order best
     exact e.trans (all y least)
+theorem Sum.perm {C : Circuit} {sel : List Nat} {G G' : Graph} {low high : Rat} (order : G.Perm G') (sum : Sum C sel G' low high) : Sum C sel G low high :=
+  have near := Near.perm order ⟨sum.proper, sum.lower, sum.upper⟩
+  ⟨near.proper, near.lower, near.upper⟩
 
 /-! ## The two ends for a decoder -/
 

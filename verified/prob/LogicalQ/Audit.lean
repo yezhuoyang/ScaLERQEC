@@ -34,6 +34,7 @@ import LogicalQ.Source
 import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
 import LogicalQ.StepsSum
+import LogicalQ.StepsNear
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -79,7 +80,7 @@ namespace LogicalQ
 #audit H_for H_decoder_least H_decoder_some H_one H_rounds H_groups_search H_tie H_first H_two H_either H_many_places H_upper H_alone H_lower Found.checked_rounds
 #audit Event.at_any Event.at_all EachQubit.same_start EachQubit.same_event EachQubit.too_long EachQubit.too_long' EachQubit.not_one EachQubit.not_all EachQubit.not_all'
 #audit H_table Noise.sureIn_le H_conseq_smallest H_groups_least H_groups_few H_groups_most H_sum_many H_union_many
-#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right rounded_right Weighs.right_of Experiment.holds_shared Experiment.holds_sum
+#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_sum Experiment.holds_near
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ
