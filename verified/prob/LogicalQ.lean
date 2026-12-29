@@ -18,6 +18,11 @@ import LogicalQ.NearLines
 import LogicalQ.StepsKept
 import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
+import LogicalQ.StepsStretch
+import LogicalQ.StepsSame
+import LogicalQ.StretchExample
+import LogicalQ.StepsWays
+import LogicalQ.StepsGiven
 import LogicalQ.DecisionPaths
 import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
@@ -114,5 +119,17 @@ import LogicalQ.Counter
 | `RoundNumbers`, `Polys` | both ends as polynomials, and the kernel compares them |
 | `Together` | outcomes with the same effect, such as X and Y in front of a Z check, are one error with the sum of their probabilities |
 | `StepsRounds` | the lines of a derivation with a loop of rounds |
+| `Independent`, `OwnRates` | the errors at one gate, of which at most one happens, have the same law as independent errors, if `p` is small |
+| `Every` | what is true for every table of answers can be derived for every decoder, with the rule H-groups |
+| `Overlaps`, `Near`, `Sharing` | a lower end for the probability that one of many sets of errors happens, if the sets have errors in common |
+| `Ways`, `WaysLost`, `WaysShared`, `WaysTable`, `WaysPacked` | families of sets of three errors with one syndrome, and what flips what: the checks for the kernel |
+| `WaysLower`, `WaysRule` | a lower end for every decoder from these families |
+| `StepsStretch` | the table of errors, one round after the other, for circuits with gates |
+| `StepsSame` | a quick check that a long circuit is the one of the text, if its operations are in the order of the program |
+| `StretchExample` | an example by hand: two rounds of three qubits with flipped results |
+| `StepsWays` | the lines of a derivation with noise at every operation |
+| `SyndromeCounts`, `SyndromeEnds`, `StepsShares` | both ends for a code with few checks, for every decoder that takes a smallest set: for each syndrome the kernel counts the sets of `k` errors |
+| `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
+| `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
 | `Audit` | the axioms of the theorems |
 -/

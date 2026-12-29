@@ -120,7 +120,7 @@ class CountedDerivation(Derivation):
     of_flow = "H_flow_fewest (S := sets.unseen) (V := V)"
     own = ("fewest", "lightest", "answers")
     shown = "AllSets.text assertion found sets"
-    meanings = (
+    meanings: tuple[str, ...] = (
         "c = ⊥ if the decoder has no answer, and then E happens",
         "C ≔ a smallest set with ∂C = ∂T: |C| ≤ |T'| for each T' with ∂T' = ∂T",
     )
