@@ -47,6 +47,7 @@ from ..language.expressions import (
 from ..language.reader import _COLORS
 from ..language.source import LanguageError, Node, Place
 from .each import LETTERS, all_folded, all_plain, folded, plain, ranges
+from .ends import decimal, ended
 from .syntax import SIGNS, WIDTH, filled, joined
 
 LATER = "this kind of assertion has no proof rules yet"
@@ -135,6 +136,11 @@ class Assertion(Node):
     answer: str
     decoder: Apply
 
+    def __post_init__(self) -> None:
+        for end in ("low", "value", "high"):
+            if (of := getattr(self, end)) is not None:
+                object.__setattr__(self, end, decimal(of))
+
     def __str__(self) -> str:
         head = " ".join([f"theorem {self.name}", *(f"({typed})" for typed in self.parameters)])
         given = [*map(str, self.range), *(f"let {name} ≔ {of}" for name, of in self.lets)]
@@ -211,7 +217,8 @@ class Assertion(Node):
     def says(self, event: Expression | str, whole: bool = False) -> str:
         """The assertion for this event, also with the numbers instead of their short names."""
         of, short = f"ℙ[ {event} ]", self.short if whole else {}
-        value, low, high = (x and filled(x, short) for x in (self.value, self.low, self.high))
+        ends = (self.value, self.low, self.high)
+        value, low, high = (x and ended(filled(x, short)) for x in ends)
         if value is not None:
             return f"{of} = {value}"
         if low is None:

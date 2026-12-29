@@ -697,11 +697,11 @@ def sign : Sign → String
 /-- A line about all decoders is about those that get the same bits as this one: what else has been measured, they do not know. -/
 def everyOne : String := s!"for every decoder that reads {e.gets}"
 def front (every : Bool) : String := if every then s!"{everyOne e}: " else ""
+/-- What the program does, and what the errors change of it -/
+def flowText (ends : List String := equations e (effect e) e.event) : String :=
+  s!"{(e.text.drop 2).headD "?"} {e.call} with errors T \{ {comma (s!"{e.gets} = ∂T" :: ends)} }"
 def text : Fact → String
-  | flow => let input := (e.text.drop 2).headD "?"
-    if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
-      s!"{input} {e.call} with errors T \{ {comma (s!"{e.gets} = ∂T" :: equations e (effect e) e.event)} }"
-    else "?"
+  | flow => if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then flowText e else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | given t Z => s!"∀ T ⊆ g{if t.isNone && Z.isEmpty then "" else ", "}{" ∧ ".intercalate ((t.map (s!"|T| ≤ {·}")).toList ++ Z.map (s!"T[{·}] = 0"))}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | absent Z => s!"∀ T: {" ∧ ".intercalate (Z.map (s!"T[{·}] = 0"))}"
@@ -712,7 +712,7 @@ def text : Fact → String
   | sum A q => s!"ℙ[ {A.text} ] = {q.text}"
   | opposite _ => s!"A ≔ {e.together}; for every T: ∂(T·A) = ∂T, {apart f "T·A"}, |T·A| = {f.places.length} − |T|"
   | groups few more m => s!"∀ T, |T| = {more}: ∃ T', |T'| = {few}, ∂T' = ∂T, {apart f "T'"}; at most {m} such T have the same ∂T"
-  | bound every s q => s!"{front e every}ℙ[E] {sign s} {q.text}"
+  | bound every s q => s!"{front e every}ℙ[E] {sign s} {q.short}"
   | over every s A q => s!"{front e every}ℙ[E] {sign s} ℙ[ {A.text} ] = {q.text}"
 end Fact
 
