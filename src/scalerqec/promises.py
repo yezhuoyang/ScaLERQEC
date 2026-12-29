@@ -29,6 +29,8 @@ The formula is what every print shows. A person who writes a text can use a shor
 ``within k``        the third one with ``weight(C) ≤ weight(T) + k``, in the units of the weights, or
                     ``within k dB``
 ``fewest``          ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }``: no other set has fewer edges
+``first``           ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) }``: ``C`` is
+                    the first of the smallest sets, in the order of a search. ``fewest`` is true, too
 ``lowest``          ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤
                     g.weight[i] }``: no other set has a lighter heaviest edge
 ``likeliest(k)``    ``{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }``: no answer is more
@@ -39,6 +41,10 @@ The formula is what every print shows. A person who writes a text can use a shor
 
 Two more promises are words. ``total``: for every syndrome the program ends and never leaves its memory. ``steps ≤ n``: it
 ends after at most ``n`` instructions.
+
+``C ≼ T`` says that ``C`` comes before ``T`` in the order of a search, or is the same set. Take the first detector that is lit
+in ``s``, and in each of the two sets the edge there with the smallest number. If these are two edges, the set with the smaller number
+comes first. If they are the same edge, take it out of both sets, and compare what is left in the same way.
 
 ``g.distance`` is the weight of the lightest set of edges that flips a logical operator and no detector. If
 there is no such set, every number is below it. If all edges have the same weight, ``2·weight(T) <
@@ -65,10 +71,18 @@ from .language.source import Node, Place
 
 PROMISES = (
     *("total", "steps ≤ n", "explains", "lightest", "within k", "two_passes"),
-    *("fewest", "lowest", "likeliest(k)", "answers T | …", "corrects T | …", "corrects(t)"),
+    *(
+        "fewest",
+        "first",
+        "lowest",
+        "likeliest(k)",
+        "answers T | …",
+        "corrects T | …",
+        "corrects(t)",
+    ),
 )
 WITH_MEMORY = tuple(
-    p for p in PROMISES if p not in ("fewest", "lowest", "likeliest(k)", "answers T | …")
+    p for p in PROMISES if p not in ("fewest", "first", "lowest", "likeliest(k)", "answers T | …")
 )
 """Those that a program with a memory can have, where somebody proposes the correction."""
 
@@ -82,6 +96,7 @@ FORMULAS = {
     "lightest": f"{_SOME}{_LEAST} }}",
     "within": f"{_SOME}{_LEAST} + # }}",
     "fewest": f"{_SOME} ∧ ∀ T, ∂T = s → |C| ≤ |T| }}",
+    "first": f"{_SOME} ∧ ∀ T, ∂T = s → |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) }}",
     "lowest": f"{_SOME} ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }}",
     "likeliest": "{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + #/2³⁰ }",
     "two_passes": (
@@ -123,6 +138,12 @@ _MEANT = (
     (" ∈ C,", "e ∈ T says T[e] = 1"),
     (r"\|\w+\|", "|T| = Σ e < g.edges, T[e]"),
     (r"\|∂\w+\|", "|∂T| = Σ v < g.detectors, (∂T)[v]"),
+    (
+        "≼",
+        "C ≼ T says that C comes before T in the order of a search: take the first detector that is lit in s, and in each of the "
+        "two sets the edge there with the smallest number. The set with the smaller one comes first. If it is the same edge, take it "
+        "out of both sets, and compare what is left in the same way",
+    ),
     (r"weight\(", "weight(T) = Σ e < g.edges, T[e]·g.weight[e]"),
     (r" \| C₁\)", "weight(T | C₁) is this sum with the weights that C₁ has lowered"),
     (
@@ -356,7 +377,11 @@ class Heading(Reader):
             self.like("∀ e ∈ C , ∃ i ∈ T , g . weight [ e ] ≤ g . weight [ i ] }", names)
             return "lowest", None, ""
         if self.now.text == "|" and "fewest" in self.allowed:
-            self.like("| C | ≤ | T | }", names)
+            self.like("| C |", names)
+            if "first" in self.allowed and self.take("<"):
+                self.like("| T | ∨ ( | C | = | T | ∧ C ≼ T ) }", names)
+                return "first", None, ""
+            self.like("≤ | T | }", names)
             return "fewest", None, ""
         self.like("weight ( C ) ≤ weight ( T )", names)
         more = self.more() if self.take("+") else None

@@ -810,6 +810,7 @@ _RULES = {
     "flow_fewest": "flow",
     "for": "flow",
     "decoder_fewest": "decoder",
+    "decoder_first": "decoder",
     "decoder_answers": "decoder",
     "decoder_least": "decoder",
     "decoder_some": "decoder",
@@ -852,11 +853,18 @@ _RULES = {
     "groups_most": "groups",
     "sum_many": "sum",
     "union_many": "union",
+    "weaken_odd": "weaken",
+    "sum_odd": "sum",
+    "promise_odd": "promise",
+    "promise_known": "promise",
+    "same": "weaken",
+    "exact_above": "weaken",
+    "exact_below": "weaken",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds", "table", "effects", "lighter"),
+    *("one", "groups_search", "rounds", "table", "effects", "known", "lighter"),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
@@ -887,6 +895,12 @@ _WHY = {
         ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
     ),
     "union_many": "few errors, or more",
+    "weaken_odd": "the kernel compares each T with the first smallest set for ∂T",
+    "sum_odd": "each qubit has the same number of places",
+    "promise_odd": "with the answer of the decoder, E is this statement about T",
+    "promise_known": "the sets that are counted",
+    "known": "with the first smallest set for each ∂T, which stands in the text",
+    "same": "the same number",
 }
 
 
@@ -1104,7 +1118,7 @@ def says(d: Derivation) -> list[str]:
         head,
         ", ".join(map(str, tree.range)),
         f"{{ {', '.join([*inputs, *known])} }}",
-        f"{{ {tree.says(d.event)} }}",
+        f"{{ {tree.says(d.event, whole=True)} }}",
         *programs,
         f"{tree.answer} ← {tree.decoder}",
     ]

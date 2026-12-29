@@ -221,8 +221,10 @@ class TheoremProof(Proved):
             *first, last = _folded(line.text)
             rows = (*map(Row, first), Row(last, by, line.why))
             lines.append(Line(str(i), rows, tuple(map(str, sorted({*line.uses})))))
-        end = Row(found.assertion[3], f"by Born's rule{LINES}")
-        lines.append(Line("∴", (end,), tuple(map(str, sorted({*found.ends})))))
+        tree = self.of.tree  # with the short names of the text for numbers
+        end = f"{{ {tree.says(self.of.experiment.event)} }}" if tree.short else found.assertion[3]
+        rows = (Row(end, f"by Born's rule{LINES}"),)
+        lines.append(Line("∴", rows, tuple(map(str, sorted({*found.ends})))))
         cut = ((x, " ≔ " if " ≔ " in x else " ") for x in found.about)  # or "z ranges over …"
         letters = dict(x.split(at, 1) for x, at in cut)
         parts = ", ".join(line.split()[0] for line in self.of.used)

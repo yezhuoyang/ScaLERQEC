@@ -19,8 +19,10 @@
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
-- **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`, and with flipped results
-  `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
+- **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped
+  results `blossom()` has `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
+- **The exact rate with flipped results**: two rounds of three qubits have `ℙ[E] = 3u² − 2u³` with `u = 2p(1 − p)`, for `fewest()`, in six lines. It promises which one of several smallest sets it returns: `first`.
+  `let u ≔ 2·p·(1 − p)` gives a number a name, in Python `u = 2 * p * (1 - p)`. [Several rounds](docs/claims_reference.md#theorems)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
@@ -31,7 +33,7 @@
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
 - Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
-- Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
+- Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `first`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
 - **A proved error rate is about the results of your circuit.** Each theorem of `error_rate` now begins with the state vector and has the matrix of each gate and the sign of each measurement. It ends with a probability by Born's
   rule. For the surface code with d = 3 and `SD6(1/1000)`, where `m[i]` is the last result of data qubit `i`, and `c` the answer of `matching`:
 

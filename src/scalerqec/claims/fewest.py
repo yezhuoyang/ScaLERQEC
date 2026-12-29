@@ -611,7 +611,8 @@ def finds(decoder: WrittenProgram) -> bool:
     errors of its graph weigh the same.
     """
     promises = {p.name for p in decoder.written.promises}
-    return {"fewest", "answers"} <= promises or decoder.written.alike(decoder.graph) is not None
+    some = {"fewest", "first"} & promises and "answers" in promises
+    return bool(some) or decoder.written.alike(decoder.graph) is not None
 
 
 def has(decoder: WrittenProgram) -> str:

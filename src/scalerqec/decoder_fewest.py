@@ -17,6 +17,7 @@ from .decoder_words import (
     array,
     bits,
     boundary,
+    comes_before,
     ghost,
     invariant,
     require,
@@ -61,10 +62,20 @@ def program(K: int, q: int) -> Callable[..., int]:
     def passes(g, t, c, most, j, h):
         return c + sum(1 for u in g.ends[h]) + most <= most * j + 2 * sum(t[u] for u in g.ends[h])
 
+    def left(g, s, e, m, a, d):
+        # what is left of the syndrome at d, with the edges above level a
+        return s[d] ^ xor(
+            (a < u) * (u < m + 1) * xor(i == e[u] for i in g.near[d]) for u in range(LEVELS)
+        )
+
+    def new(e, m, a, h):
+        # the edge h is not chosen above level a
+        return all(e[u] != h for u in range(LEVELS) if a < u and u <= m)
+
     def Fewest(g: Graph, s: Syndrome, T: Errors) -> int:
-        """The fewest edges with this syndrome, by a search. Up to m edges are allowed, first m = 0, then one more each time.
-        At level j the edges e[j + 1], …, e[m] are chosen, and j more may come. Take a detector v[j] that is still lit: a set
-        with this syndrome and these edges has another edge there. So try each edge at v[j], in the order of their numbers, and go
+        """The first of the smallest sets with this syndrome, by a search. Up to m edges are allowed, first m = 0, then one more each time.
+        At level j the edges e[j + 1], …, e[m] are chosen, and j more may come. Take the first detector that is still lit: a set
+        with this syndrome and these edges has another edge there. So try each edge there, in the order of their numbers, and go
         back if there is none. An edge is no use if j − 1 more edges cannot put out what it leaves lit.
         """
         ensures(
@@ -73,7 +84,11 @@ def program(K: int, q: int) -> Callable[..., int]:
             or any(
                 boundary(C) == s
                 and answer == L(C)
-                and all(size(C) <= size(T) for T in Errors if boundary(T) == s)
+                and all(
+                    size(C) < size(T) or (size(C) == size(T) and comes_before(C, T))
+                    for T in Errors
+                    if boundary(T) == s
+                )
                 for C in Errors
             ),
         )
@@ -89,7 +104,7 @@ def program(K: int, q: int) -> Callable[..., int]:
         x = bits(g.edges)  # the chosen edges
         t = bits(g.detectors)  # what is left of the syndrome
         e = array(LEVELS)
-        v = array(LEVELS)
+        v = ghost(array(LEVELS))  # the first detector that was lit when e[j] was chosen
         tried = array(LEVELS)  # at level j all edges below tried[j] have been tried
         ways = array(NEAR)
         todo = ghost(array(LEVELS))
@@ -144,39 +159,63 @@ def program(K: int, q: int) -> Callable[..., int]:
                     if j < a and a <= m
                 )
             )
-            # a set T with this syndrome does not have fewer than m edges, and if it has m, it is still to come
+            # a set T with this syndrome does not have fewer than m edges
             invariant(implies(explains(g, s, T), m <= sum(T[i] for i in range(g.edges))))
+            # The search is ordered: at each level where edges have been tried, v[a] is the first detector that is lit there. The chosen
+            # edge is at v[a], and it is the last one that has been tried.
+            invariant(
+                all(
+                    tried[a] == 0
+                    or (
+                        v[a] < g.detectors
+                        and left(g, s, e, m, a, v[a]) == 1
+                        and all(left(g, s, e, m, a, d) == 0 for d in range(g.detectors) if d < v[a])
+                    )
+                    for a in range(LEVELS)
+                    if j <= a and a <= m
+                )
+            )
+            invariant(
+                all(
+                    v[a] < g.detectors
+                    and any(i == e[a] for i in g.near[v[a]])
+                    and tried[a] == e[a] + 1
+                    for a in range(LEVELS)
+                    if j < a and a <= m
+                )
+            )
+            # So T is still to come: at some level a the edges above are those of T with the smallest numbers, and no edge of T has
+            # been tried there.
             invariant(
                 implies(
                     explains(g, s, T),
                     implies(
                         sum(T[i] for i in range(g.edges)) <= m,
-                        implies(
-                            found == 0,
-                            any(
-                                j <= a
-                                and a <= m
+                        any(
+                            j <= a
+                            and a <= m
+                            and all(
+                                v[b] < g.detectors
+                                and e[b] < g.edges
+                                and T[e[b]] == 1
                                 and all(
-                                    e[b] < g.edges and T[e[b]] == 1
-                                    for b in range(LEVELS)
-                                    if a < b and b <= m
+                                    e[b] <= h for h in g.near[v[b]] if T[h] == 1 and new(e, m, b, h)
                                 )
-                                and (
-                                    tried[a] == 0
-                                    or (
-                                        v[a] < g.detectors
-                                        and any(
-                                            tried[a] <= h
-                                            and T[h] == 1
-                                            and all(
-                                                e[b] != h for b in range(LEVELS) if a < b and b <= m
-                                            )
-                                            for h in g.near[v[a]]
-                                        )
+                                for b in range(LEVELS)
+                                if a < b and b <= m
+                            )
+                            and (
+                                tried[a] == 0
+                                or (
+                                    v[a] < g.detectors
+                                    and all(
+                                        tried[a] <= h
+                                        for h in g.near[v[a]]
+                                        if T[h] == 1 and new(e, m, a, h)
                                     )
                                 )
-                                for a in range(LEVELS)
-                            ),
+                            )
+                            for a in range(LEVELS)
                         ),
                     ),
                 )
@@ -224,38 +263,42 @@ def program(K: int, q: int) -> Callable[..., int]:
                         )
                     )
                     t[d] ^= 1
-            c = 0  # how many detectors are lit, and one of them
+            c = 0  # how many detectors are lit, and the first of them
             lit = g.detectors
             for d in range(g.detectors):
                 invariant(
                     all(t[u] == s[u] ^ xor(x[i] for i in g.near[u]) for u in range(g.detectors))
                 )
                 invariant(c == sum(t[u] for u in range(d)))
-                invariant(c == 0 or lit < g.detectors and t[lit] == 1)
+                invariant(
+                    c == 0
+                    or (
+                        lit < g.detectors
+                        and lit < d
+                        and t[lit] == 1
+                        and all(t[u] == 0 for u in range(g.detectors) if u < lit)
+                    )
+                )
                 if t[d]:
+                    if c == 0:
+                        lit = d
                     c += 1
-                    lit = d
             if c == 0:
                 found = 1
                 move = g.edges
             else:
-                at = lit
-                if tried[j] > 0:
-                    at = v[j]
+                low = tried[j]  # the edges there below this one have been tried
                 n = 0
-                for h in g.near[at]:
-                    invariant(
-                        at < g.detectors
-                        and (tried[j] == 0 and t[at] == 1 or tried[j] != 0 and at == v[j])
-                    )
-                    invariant(n + sum(1 for i in rest) <= sum(1 for i in g.near[at]))
-                    invariant(all(any(b == i for b in g.near[at]) for i in rest))
+                for h in g.near[lit]:
+                    invariant(low == tried[j])
+                    invariant(n + sum(1 for i in rest) <= sum(1 for i in g.near[lit]))
+                    invariant(all(any(b == i for b in g.near[lit]) for i in rest))
                     invariant(
                         all(
                             ways[i] < g.edges
-                            and tried[j] <= ways[i]
+                            and low <= ways[i]
                             and x[ways[i]] == 0
-                            and any(h == ways[i] for h in g.near[at])
+                            and any(h == ways[i] for h in g.near[lit])
                             for i in range(NEAR)
                             if i < n
                         )
@@ -264,11 +307,11 @@ def program(K: int, q: int) -> Callable[..., int]:
                         all(
                             any(i < n and ways[i] == h for i in range(NEAR))
                             or any(i == h for i in rest)
-                            for h in g.near[at]
-                            if tried[j] <= h and x[h] == 0
+                            for h in g.near[lit]
+                            if low <= h and x[h] == 0
                         )
                     )
-                    if tried[j] <= h and not x[h]:
+                    if low <= h and not x[h]:
                         ways[n] = h
                         n += 1
                 move = g.edges  # the first way that is of use
@@ -276,16 +319,16 @@ def program(K: int, q: int) -> Callable[..., int]:
                     invariant(
                         all(
                             any(b < n and ways[b] == h for b in range(NEAR))
-                            for h in g.near[at]
-                            if tried[j] <= h and x[h] == 0
+                            for h in g.near[lit]
+                            if low <= h and x[h] == 0
                         )
                     )
                     invariant(
                         move == g.edges
                         or (
-                            any(h == move for h in g.near[at])
+                            any(h == move for h in g.near[lit])
                             and move < g.edges
-                            and tried[j] <= move
+                            and low <= move
                             and x[move] == 0
                             and 0 < j
                             and passes(g, t, c, most, j, move)
@@ -316,7 +359,7 @@ def program(K: int, q: int) -> Callable[..., int]:
                 if move < g.edges:
                     x[move] = 1
                     e[j] = move
-                    v[j] = at
+                    v[j] = lit
                     tried[j] = move + 1
                     todo[j] -= 1
                     j -= 1

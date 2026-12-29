@@ -608,6 +608,13 @@ theorem {name} : (program : Tabled).promising.{says} := by
   rw [program_tables] at sized ⊢
   exact {proof}
 """
+        if p.name == "first":
+            said = f"so no other set of errors with this syndrome has fewer errors than the one behind an answer of {program.written.name}"
+            claims["program_fewest"] = said
+            text += f"""
+/-- {said}. -/
+theorem program_fewest : (program : Tabled).promising.Fewest board.graph board.detectors := program_first.fewest
+"""
     certain = program.written.certain
     if program.written.right is None or certain is None:
         return text, claims
