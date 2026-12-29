@@ -310,8 +310,8 @@ def names(paper: str) -> str:
 
 
 def derivation(of: Whole) -> list[str]:
-    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code and a color code's rate have none."""
-    if isinstance(of.of, (Code, Colored)):
+    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
+    if isinstance(of.of, Code):
         return []
     found = read_back(str(of.of.proof.lean if isinstance(of.of, Theorem) else of.of.lean))
     rows = [*found.assertion, "", "where"]

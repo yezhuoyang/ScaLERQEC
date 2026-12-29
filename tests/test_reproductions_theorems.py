@@ -447,6 +447,10 @@ DERIVATIONS = {
         "∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ 6.609137·10⁻⁴",
         ["ℙ[E] ≥ 6.609137·10⁻⁴", "ℙ[E] ≤ 8.250006·10⁻⁴"],
     ),
+    ("2404.07482", (3, 0.08)): (
+        "ℙ[ c ≠ L(T) for every c ∈ answers(∂T) ] ≥ 0.1671419",
+        ["ℙ[E] ≥ 0.1671419", "ℙ[E] ≤ 0.167142"],
+    ),
 }
 """For one theorem of each kind: a line of it, and the two lines that Born's rule needs."""
 

@@ -54,6 +54,7 @@ import LogicalQ.CounterText
 import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
+import LogicalQ.ColorLines
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -119,4 +120,5 @@ namespace LogicalQ
 #audit Noise.Cycles.of_search Noise.Derives.cycles_least Noise.Derives.cycles_most H_search_cycles H_search_apart H_fewest_cycles H_ties_cycles H_union_cycles H_cycles_few H_cycles_many H_cycles_union H_twins_cycles H_cycles_least Experiment.holds_cycles
 #audit Found.seen_rate Found.flips_sources H_noise Found.One.last H_flow_flips
 #audit Derives.by_count Experiment.holds_for_fewest Experiment.holds_for_cycles Experiment.holds_for_counts
+#audit H_class_smallest H_decoder_smallest H_sum_answers_every H_sum_answers_some H_weaken_answers_every H_weaken_answers_some Experiment.holds_color_lines
 end LogicalQ
