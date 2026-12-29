@@ -1,0 +1,5 @@
+{"item": "Hypergraph product codes", "labels": {"code": "[[625,25]]", "p": 0.00025}, "methods": {"monte_carlo": [0.0011644, 0.00023977, 0.0033991]}, "seconds": 6.5, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:43"}
+{"item": "Hypergraph product codes", "labels": {"code": "[[625,25]]", "p": 0.001}, "methods": {"monte_carlo": [0.036776, 0.011605, 0.084549]}, "seconds": 9.0, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:43"}
+{"item": "Hypergraph product codes", "labels": {"code": "[[2500,100]]", "p": 0.00075}, "methods": {"monte_carlo": [0.018067, 0.0036375, 0.052069]}, "seconds": 20.1, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:44"}
+{"item": "Hypergraph product codes", "labels": {"code": "[[5625,225]]", "p": 0.00075}, "methods": {}, "seconds": 54.2, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:44"}
+{"item": "Hypergraph product codes", "labels": {"code": "[[5625,225]]", "p": 0.0015}, "methods": {"monte_carlo": [1.0, 0.017064, 1.0]}, "seconds": 57.1, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:45"}

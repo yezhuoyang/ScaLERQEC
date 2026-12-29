@@ -12,10 +12,11 @@ if not FOLDER.exists():
 pytest.importorskip("numba")
 sys.path.insert(0, str(FOLDER))
 
-import parts  # noqa: E402
 from p2307_10147 import THEOREMS, code  # noqa: E402
-from walked import Walked  # noqa: E402
-from whole import whole  # noqa: E402
+
+from scalerqec.claims.schemes import parts  # noqa: E402
+from scalerqec.claims.schemes.walked import Walked  # noqa: E402
+from scalerqec.claims.schemes.whole import whole  # noqa: E402
 
 LABELS = ("X", 3, 3)
 SMALL = THEOREMS[LABELS]

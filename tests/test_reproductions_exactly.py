@@ -15,7 +15,8 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "reproductions"))
 
 import p1905_06903 as litinski  # noqa: E402
-from kept_exactly import KeptExactly  # noqa: E402
+
+from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
 
 FIGURES = {"15-to-1": litinski.FIGURE_4, "20-to-4": litinski.FIGURE_7}
 """The qubits on which each rotation of the figures acts, with a minus in front if its angle is −π/8."""

@@ -12,10 +12,10 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from near import Near
 from s2307_10147 import default, noise
-from whole import whole
 
+from scalerqec.claims.schemes.near import Near
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import SurfaceRectangle
 
 P = Fraction(1, 1000)

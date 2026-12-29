@@ -17,16 +17,17 @@ from fractions import Fraction
 from functools import cached_property, reduce
 
 import stim
-from kept import _rounded
-from near import _strings
 
-from scalerqec.claims.syntax import Reader
-from scalerqec.language.expressions import Expression
-from scalerqec.logicalq import Noise, Program
-from scalerqec.logicalq._algebra import Word
-from scalerqec.logicalq._meaning import Block, Measure
-from scalerqec.logicalq._noise_lean import Writer
-from scalerqec.logicalq._noise_on import NoisyCircuit
+from ...language.expressions import Expression
+from ...logicalq import Noise, Program
+from ...logicalq._algebra import Word
+from ...logicalq._meaning import Block
+from ...logicalq._noise_lean import Writer
+from ...logicalq._noise_on import NoisyCircuit
+from ..syntax import Reader
+from . import outputs
+from .kept import _rounded
+from .near import _strings
 
 Powers = Mapping[int, int]
 """Σ how many·x^m, as ``{m: how many}``."""
@@ -75,9 +76,7 @@ class KeptExactly:
     @cached_property
     def measured(self) -> list[Word]:
         """The operators that the program measures."""
-        commands = [c for row in self.program.cases[0].rows for c in row.commands]
-        assert all(isinstance(c, Measure) for c in commands)
-        return [c.word for c in commands]
+        return outputs.words(self.program)
 
     @property
     def logical(self) -> list[Word]:
@@ -283,7 +282,7 @@ no decoder: only the shots with d = 0 count"""
             sum(many * x**m for m, many in words.items()) / sum(words.values())
             for words in (self.words(False), self.words(True))
         )
-        return (1 - both / silent) / self.each
+        return Fraction(1 - both / silent) / self.each
 
     @property
     def ends(self) -> tuple[Fraction, Fraction]:

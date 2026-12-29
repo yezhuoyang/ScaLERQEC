@@ -19,7 +19,25 @@ from operator import mul
 from typing import Any
 
 import stim
-from near import (
+
+from ...certify import _kept
+from ...logicalq import Noise, Program
+from ...logicalq._algebra import Word
+from ...logicalq._meaning import (
+    LETTERS,
+    Bits,
+    Block,
+    Line,
+    Measure,
+    Plus,
+    Row,
+    Tick,
+    at,
+)
+from ...logicalq._noise_on import NoisyCircuit
+from ..edges import shares_of
+from . import outputs
+from .near import (
     _commas,
     _each,
     _limits,
@@ -32,24 +50,6 @@ from near import (
     _table,
     _tenths,
 )
-
-from scalerqec.certify import _kept
-from scalerqec.claims.edges import shares_of
-from scalerqec.logicalq import Noise, Program
-from scalerqec.logicalq._algebra import Word
-from scalerqec.logicalq._meaning import (
-    LETTERS,
-    Bits,
-    Block,
-    Line,
-    Measure,
-    Plus,
-    Prepare,
-    Row,
-    Tick,
-    at,
-)
-from scalerqec.logicalq._noise_on import NoisyCircuit
 
 Bit = tuple[tuple[str, int], ...]
 """An XOR of results, each with its name and its number, such as ``m[4] ⊕ s[1]``."""
@@ -84,10 +84,12 @@ class Kept:
 
     @property
     def letters(self) -> str:
+        """The letter for each qubit of the block."""
         return self.event.removeprefix("−")
 
     @property
     def minus(self) -> bool:
+        """Whether the operator is −1 without errors."""
         return self.event.startswith("−")
 
     @property
@@ -95,11 +97,6 @@ class Kept:
         """``Cultivation(0)``: the program with its numbers."""
         numbers = ", ".join(map(str, self.program.numbers.values()))
         return f"{self.heads[0]}({numbers})" if numbers else self.heads[0]
-
-    @cached_property
-    def _side(self) -> Mapping[str, tuple]:
-        """What comes out: the qubits of the block, and the bits."""
-        return self.program.cases[0].outputs
 
     @cached_property
     def _names(self) -> list[str]:
@@ -128,7 +125,7 @@ class Kept:
         zero, signs = self._zero
         (last,) = self._names[-1:]
         return zero + [
-            (*signs.get(i, ()), (last, i)) for i in range(len(self.checks.cases[0].outputs[last]))
+            (*signs.get(i, ()), (last, i)) for i in range(len(outputs.bits(self.checks, last)))
         ]
 
     @cached_property
@@ -147,18 +144,14 @@ class Kept:
     @cached_property
     def _numbers(self) -> dict[tuple[str, int], int]:
         """The number of each result, first those of the program and then those of the checks."""
-        commands = [c for row in self.program.cases[0].timed for c in row.commands]
-        # |0⟩ is a measurement and a correction, too, but its result has no name
-        results = [
-            isinstance(c, Measure) for c in commands if isinstance(c, (Measure, Prepare, Plus))
-        ]
-        out, size = {}, sum(results)
-        for name, bits in self._side.items():
-            if isinstance(bits, Bits):
-                out |= {
-                    (name, i): sum(results[: b.of.bit_length() - 1]) for i, b in enumerate(bits)
-                }
-        assert size == self.plain.num_measurements
+        size = self.plain.num_measurements
+        given = self.program.cases[0].outputs
+        out = {
+            (name, i): number
+            for name in given
+            if isinstance(given[name], Bits)
+            for i, number in enumerate(outputs.numbers(self.program, name))
+        }
         for i in range(len(self.bits) - len(self._zero[0])):
             out[self._names[-1], i] = size + i
         return out
@@ -177,9 +170,9 @@ class Kept:
     @cached_property
     def measured(self) -> list[list[tuple[str, int]]]:
         """The operators of the perfect checks, on the qubits of the program."""
-        made, q = self.checks.cases[0], self._side["q"]
+        q = self._block
         found = [re.findall(r"([XYZ])(\d+)", line) for line in self._perfect]
-        assert len(found) == len(made.outputs[self._names[-1]])
+        assert len(found) == len(outputs.bits(self.checks, self._names[-1]))
         return [sorted(((a, q[int(i)]) for a, i in one), key=lambda x: x[1]) for one in found]
 
     @property
@@ -199,9 +192,10 @@ class Kept:
     @cached_property
     def shares(self) -> tuple[int, list[list[tuple[int, int]]]]:
         """What the errors of each place flip, the bits that have to be 0 and then the event, and their probabilities as whole numbers, divided by the first
-        number."""
+        number.
+        """
         circuit = stim.Circuit(str(self.noisy.without))
-        q = self._side["q"]
+        q = self._block
         letters = "*".join(f"{a}{i}" for a, i in zip(self.letters, q, strict=True))
         circuit.append_from_stim_program_text(f"MPP[ideal] {letters}")
         count = circuit.num_measurements
@@ -248,11 +242,11 @@ class Kept:
             for bit, more in self.rows
         ]
 
-    @property
+    @cached_property
     def _block(self) -> Block:
         """The block that comes out. It has one logical qubit."""
-        block = self.program.cases[0].outputs["q"]
-        assert isinstance(block, Block) and block.code.k == 1
+        block = outputs.block(self.program)
+        assert block.code.k == 1
         return block
 
     @cached_property
@@ -322,11 +316,8 @@ no decoder: only the shots with d = 0 count"""
 
     def _programs(self) -> Iterator[str]:
         """Both programs on the same qubits, with their proofs, each in a namespace of its own, and the time steps of the first one."""
-        q = self._side["q"]
         first = timed(self.program)
-        second = _placed(
-            self.checks, q, int(re.search(r"^def program : Program (\d+)", first, re.MULTILINE)[1])
-        )
+        second = _placed(self.checks, self._block, _qubits(first))
         for head, text in zip(self.heads, (first, second), strict=True):
             yield text.replace(
                 "namespace LogicalQ.Checked\n", f"namespace LogicalQ.Checked.{head}\n"
@@ -383,7 +374,7 @@ no decoder: only the shots with d = 0 count"""
             re.sub(r"^(set_option|import) .*\n", "", text, flags=re.MULTILINE).strip()
             for text in parts
         )
-        resting, (unit, shares), q = len(self.noisy.resting), self.shares, self._side["q"]
+        resting, (unit, shares), q = len(self.noisy.resting), self.shares, self._block
         place = {name: i for i, name in enumerate(self._names)}
         head, last = self.heads
         given = ", ".join(
@@ -508,20 +499,27 @@ def timed(program: Program) -> str:
         start = lean.index(":=", lean.index("\ndef circuit : ")) + 2
         pieces = [lean[start : lean.index("\n\n", start)]]
     words = [w.strip(" ()\n") for piece in pieces for w in piece.split(";;")]
-    words, out = [w for w in words if w not in (".skip", "")], [[]]
-    parts = iter(words)
-    for row in program.cases[0].timed:
-        for command in row.commands:
-            if isinstance(command, Tick):
-                out.append([])
-            else:
-                # |+⟩ is |0⟩ and then H
-                out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
+    parts = iter(w for w in words if w not in (".skip", ""))
+    out: list[list[str]] = [[]]
+    for command in outputs.commands(program, timed=True):
+        if isinstance(command, Tick):
+            out.append([])
+        else:
+            # |+⟩ is |0⟩ and then H
+            out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
     assert next(parts, None) is None
-    n = int(re.search(r"^def program : Program (\d+)", lean, re.MULTILINE)[1])
     rows = [" ;; ".join([*step, ".skip"]) for step in out]
-    steps = f"/-- The time steps. -/\ndef steps : List (Circuit {n}) := {_lines(rows)}\n"
+    steps = (
+        f"/-- The time steps. -/\ndef steps : List (Circuit {_qubits(lean)}) := {_lines(rows)}\n"
+    )
     return lean.replace("end LogicalQ.Checked\n", f"{steps}end LogicalQ.Checked\n")
+
+
+def _qubits(lean: str) -> int:
+    """How many qubits the program of this text has."""
+    found = re.search(r"^def program : Program (\d+)", lean, re.MULTILINE)
+    assert found
+    return int(found[1])
 
 
 def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
@@ -539,11 +537,13 @@ def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
             for name, v in values.items()
         }
 
-    def rows(some: tuple[Row, ...]) -> tuple[Row, ...]:
-        out = []
-        for row in some:
-            assert isinstance(row, Line) and all(isinstance(c, Measure) for c in row.commands)
-            commands = tuple(replace(c, word=word(c.word)) for c in row.commands)
+    def rows(rows_: tuple[Row, ...]) -> tuple[Row, ...]:
+        out: list[Row] = []
+        for row in rows_:
+            assert isinstance(row, Line)
+            some = [c for c in row.commands if isinstance(c, Measure)]
+            assert len(some) == len(row.commands)
+            commands = tuple(replace(c, word=word(c.word)) for c in some)
             out.append(replace(row, commands=commands))
         return tuple(out)
 

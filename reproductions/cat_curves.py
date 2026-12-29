@@ -18,11 +18,11 @@ from functools import cache, cached_property, lru_cache
 from math import ceil, comb, floor
 
 from cats import LOOKUP, NEW, PROVED, RULES, table
-from curved import At
 
 from scalerqec.claims.call_rates import Answer, CallRate, answers
+from scalerqec.claims.schemes.curved import At
 from scalerqec.language.reader import RAISED
-from scalerqec.logicalq import Program
+from scalerqec.logicalq import Code, Program
 from scalerqec.logicalq._noise_lean import text as quoted
 
 Ends = tuple[tuple[str, str], ...]
@@ -322,6 +322,10 @@ class CatCurve:
         return [*(x.line for x in self.points.values()), *self.crossing.lines]
 
     # The file
+
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+        return self.lean
 
     @cached_property
     def derived(self) -> str:

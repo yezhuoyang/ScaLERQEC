@@ -16,9 +16,9 @@ from pathlib import Path
 
 from s1108_5738 import SQUARE_OCTAGON as SquareOctagon
 from s1108_5738 import checks_of
-from whole import whole
 
 from scalerqec import decoders
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 
 Checks3, Checks5, Checks7 = checks_of(3), checks_of(5), checks_of(7)

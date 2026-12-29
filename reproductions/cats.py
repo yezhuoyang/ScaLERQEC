@@ -1,7 +1,7 @@
 """Numbers about syndrome measurement with cat states, d = 3 (arXiv:2208.05601), as files for Lean.
 
-`Mean` is the mean number of rounds of a program with `if`, `Rate` is its logical error rate, and `Crossing` is a pseudothreshold. Each file has the assertion that people read, its derivation line by line, and at last a
-theorem with all layers: the code, the programs with their triples, the noise, and the assertion.
+`Mean` is the mean number of rounds of a program with `if`. Its file has the assertion that people read, its derivation line by line, and at last a theorem with all layers: the code, the programs
+with their triples, the noise, and the assertion. The error rates of the same programs are in `cat_curves.py`.
 
 What does not depend on p stands once in the library `verified/prob/CatStates`: the programs, the order in which the kernel adds up the errors, and the steps
 from its sums to the assertions. So a file has only the sums for its p. Python finds these numbers, and Lean checks all of them. Nothing is sampled.
@@ -29,7 +29,7 @@ from scalerqec.certify._kept import Table, table_of
 from scalerqec.claims.averages import Average, between
 from scalerqec.claims.averages import _expression as expression
 from scalerqec.language import LanguageError
-from scalerqec.logicalq import Program
+from scalerqec.logicalq import Code, Program
 from scalerqec.logicalq._noise_lean import Writer, row
 from scalerqec.logicalq._noise_lean import text as quoted
 
@@ -282,6 +282,10 @@ class Mean:
         """Both ends, as they are printed."""
         (_, low), (_, high) = self._ways[-1]
         return Fraction(low), Fraction(high)
+
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+        return self.lean
 
     @cached_property
     def lean(self) -> str:

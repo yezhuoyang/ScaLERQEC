@@ -24,8 +24,14 @@ from fractions import Fraction
 from functools import cached_property
 
 import stim
-from kept import timed
-from near import (
+
+from ...certify import _kept, _spectrum, _spectrum_curve
+from ...logicalq import Noise, Program
+from ...logicalq._noise_on import NoisyCircuit
+from ..edges import shares_of
+from . import outputs
+from .kept import timed
+from .near import (
     Near,
     Shares,
     _commas,
@@ -40,12 +46,6 @@ from near import (
     _tenths,
 )
 
-from scalerqec.certify import _kept, _spectrum, _spectrum_curve
-from scalerqec.claims.edges import shares_of
-from scalerqec.logicalq import Noise, Program
-from scalerqec.logicalq._meaning import Measure, Plus, Prepare
-from scalerqec.logicalq._noise_on import NoisyCircuit
-
 ROWS = 2000
 
 
@@ -58,10 +58,6 @@ class Often:
         published: The values of p for which there is a theorem with numbers.
         digits: These numbers have so many digits after the point.
         unit: The shares are parts of 1/unit at the largest p.
-        detectors: The results whose sum is each bit of d.
-        shares: What the errors of each place flip.
-        spec: The assertion as people read it.
-        reads: The bits of d for Lean.
     """
 
     name: str
@@ -69,13 +65,30 @@ class Often:
     published: tuple[Fraction, ...]
     digits: int
     unit: int
-    detectors: Sequence[Sequence[int]]
-    shares: Shares
-    reads: str
 
     large = False
     what = "ℙ[ d = 0 ]"
     decoders = "none"
+
+    @property
+    def detectors(self) -> Sequence[Sequence[int]]:
+        """The results whose sum is each bit of d."""
+        raise NotImplementedError
+
+    @property
+    def shares(self) -> Shares:
+        """What the errors of each place flip."""
+        raise NotImplementedError
+
+    @property
+    def reads(self) -> str:
+        """The bits of d for Lean."""
+        raise NotImplementedError
+
+    @property
+    def lean(self) -> str:
+        """The file: the program, the noise, and the theorem."""
+        raise NotImplementedError
 
     @cached_property
     def curve(self) -> _spectrum_curve.Curve:
@@ -287,6 +300,7 @@ class Point:
 
     @property
     def name(self) -> str:
+        """The name of the theorem."""
         return f"{self.of.name}_{str(float(self.p)).replace('.', '_')}"
 
     @cached_property
@@ -296,10 +310,12 @@ class Point:
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return self.often[0]
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return self.often[1]
 
     @property
@@ -394,6 +410,7 @@ class Share(Often, Near):
 
     @cached_property
     def noisy_memory(self) -> NoisyCircuit:
+        """The memory with its noise."""
         return self.noisy(self._bare)
 
     @cached_property
@@ -488,6 +505,7 @@ class Prepared(Often):
 
     @property
     def head(self) -> str:
+        """The name of the program."""
         return self.program.definition.name
 
     @cached_property
@@ -515,10 +533,11 @@ class Prepared(Often):
     @property
     def _checks(self) -> int:
         """How many checks a round has."""
-        return len(self.program.cases[0].outputs["q"].code.checks)
+        return len(outputs.block(self.program).code.checks)
 
     @cached_property
     def detectors(self) -> list[list[int]]:
+        """The results whose sum is each bit of d."""
         return [
             [1 + self._numbers[k * self._checks + i] for k in rounds]
             for rounds, first, more in self.rows
@@ -528,12 +547,7 @@ class Prepared(Often):
     @cached_property
     def _numbers(self) -> list[int]:
         """The number of the measurement that each bit of s is."""
-        commands = [c for row in self.program.cases[0].timed for c in row.commands]
-        # |0⟩ is a measurement and a correction, too, but its result has no name
-        results = [
-            isinstance(c, Measure) for c in commands if isinstance(c, (Measure, Prepare, Plus))
-        ]
-        return [sum(results[: b.of.bit_length() - 1]) for b in self.program.cases[0].outputs["s"]]
+        return outputs.numbers(self.program, "s")
 
     @cached_property
     def plain(self) -> stim.Circuit:
@@ -547,6 +561,7 @@ class Prepared(Often):
 
     @cached_property
     def noisy(self) -> NoisyCircuit:
+        """The program with its noise."""
         return self.noise.on(self.plain)
 
     @cached_property
@@ -561,7 +576,8 @@ class Prepared(Often):
         return unit, [[(v, int(k * unit)) for v, k in row] for row in rows]
 
     @property
-    def unit(self) -> int:
+    def unit(self) -> int:  # type: ignore[override]
+        """The shares are parts of 1/unit at the largest p."""
         return self._found[0]
 
     @property
@@ -582,12 +598,13 @@ class Prepared(Often):
         return f"""\
 {{ any state }}
 {self._call}
-  q : {self.program.cases[0].outputs["q"].code.name}, one logical qubit
+  q : {outputs.block(self.program).code.name}, one logical qubit
 {self.noise.name.partition("(")[0]}(p)
 {_commas("d ≔ ", gets)}""".splitlines()
 
     @property
     def reads(self) -> str:
+        """The bits of d for Lean."""
         place, rows = self._names.index("s"), []
         for rounds, first, more in self.rows:
             bits = [

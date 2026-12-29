@@ -16,7 +16,14 @@ from fractions import Fraction
 from functools import cached_property
 
 import stim
-from near import (
+
+from ... import decoders
+from ...certify import _groups, _model
+from ...decoder_lean import CircuitProof
+from ...decoder_names import Graph
+from ..derived import Derivation, _changes, _event, _numbers, _product, calls
+from ..theorems import Theorem
+from .near import (
     _ERRORS,
     _SCALE,
     SCALE,
@@ -33,13 +40,6 @@ from near import (
     _table,
     _tenths,
 )
-
-from scalerqec import decoders
-from scalerqec.certify import _groups, _model
-from scalerqec.claims.derived import Derivation, _changes, _event, _numbers, _product, calls
-from scalerqec.claims.theorems import Theorem
-from scalerqec.decoder_lean import CircuitProof
-from scalerqec.decoder_names import Graph
 
 
 @dataclass(frozen=True)
@@ -97,6 +97,7 @@ class Ties:
 
     @cached_property
     def edges(self) -> list[Edge]:
+        """The edges: detectors, what they flip, and their weights."""
         return [(list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges]
 
     @cached_property
@@ -116,7 +117,8 @@ class Ties:
     @property
     def tolerance(self) -> tuple[int, int]:
         """`delta` in the whole numbers of `fine`, rounded up and down so far that the rounding of the weights cannot matter: it
-        is at most 1/2 for each edge, and a lightest set has no more edges than there are checks."""
+        is at most 1/2 for each edge, and a lightest set has no more edges than there are checks.
+        """
         exactly = SCALE * self.delta
         return math.ceil(exactly) + self.many, math.floor(exactly) - self.many
 
@@ -158,10 +160,12 @@ class Ties:
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return self.found.lower
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return self.found.upper
 
     @property

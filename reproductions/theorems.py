@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import sys
 from collections.abc import Hashable, Iterator, Mapping, Sequence
@@ -31,18 +32,18 @@ sys.path.insert(0, str(HERE))
 
 from cat_curves import CatCurve  # noqa: E402
 from cats import Mean  # noqa: E402
-from colored import Colored  # noqa: E402
-from curved import At, Curved  # noqa: E402
-from kept import Kept  # noqa: E402
-from kept_exactly import KeptExactly  # noqa: E402
-from near import SHARE, Near, NearKept  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
-from parts import ask, divided, imports  # noqa: E402
-from ties import Ties  # noqa: E402
-from whole import Stated, whole  # noqa: E402
 
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
+from scalerqec.claims.schemes.colored import Colored  # noqa: E402
+from scalerqec.claims.schemes.curved import At, Curved  # noqa: E402
+from scalerqec.claims.schemes.kept import Kept  # noqa: E402
+from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
+from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
+from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
+from scalerqec.claims.schemes.ties import Ties  # noqa: E402
+from scalerqec.claims.schemes.whole import Stated, whole  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
 from scalerqec.language.lean import Installation, fingerprint  # noqa: E402
 from scalerqec.logicalq import Code  # noqa: E402
@@ -457,6 +458,7 @@ def main() -> None:
     parser.add_argument("only", nargs="?", default="", help="a part of the name")
     parser.add_argument("--check", action="store_true", help="let Lean check what has no record")
     given = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     for of in every():
         if given.only not in of.name:
             continue

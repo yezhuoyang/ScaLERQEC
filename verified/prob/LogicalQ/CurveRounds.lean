@@ -14,7 +14,7 @@ than `M` errors.  The event says that some comparisons between rounds find no di
   in the same way (`reproductions/cat_curves.py`).
 
 **What it costs.**  The kernel counts once in one round.  Then the work grows with the number of rounds, and all events in the list use the same matrix.  With 6 checks, 72 places in a round and `M = 8`,
-seven events after 2 to 4 rounds take about 25 seconds and 2 GB more than the imports.  A matrix has `4^checks` entries.
+seven events after 2 to 4 rounds take about 5 seconds and 0.5 GB more than the imports.  A matrix has `4^checks` entries.
 
 **The smallest example** is in `CurveRoundsExample.lean`: one bit that is measured twice.  With `minus` and `neither` (not all of these conditions) one gets other events, and from the numbers both ends of a
 rate for all `p` (`CurveLines.lean`, `CurveCalls.lean`) and where the rate passes `c·p` (`CurveCrossing.lean`).

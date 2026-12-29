@@ -24,20 +24,20 @@ from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
-from near import _number
 
-from scalerqec import decoder_lean, decoders
-from scalerqec.claims import derived
-from scalerqec.claims.ends import polynomial
-from scalerqec.claims.theorems import Theorem, theorem
-from scalerqec.decoder_language import WrittenProgram
-from scalerqec.decoder_names import Graph, weight_of
-from scalerqec.language.expressions import Binary
-from scalerqec.logicalq import noise, program
-from scalerqec.logicalq.library import Color
+from ... import decoder_lean, decoders
+from ...decoder_language import WrittenProgram
+from ...decoder_names import Graph, weight_of
+from ...language.expressions import Binary
+from ...logicalq import Code, noise, program
+from ...logicalq.library import Color
+from .. import derived
+from ..ends import polynomial
+from ..theorems import Theorem, theorem
+from .near import _number
 
 SCALE, MOST, LONG = 64, 64, 1 << 23
 """An error with the probability P weighs round(SCALE·ln((1 − P)/P)); a matching has at most MOST nodes, and a path is shorter than LONG."""
@@ -82,6 +82,7 @@ def either(p: float, q: float) -> float:
 
 
 def bits(v: int) -> At:
+    """The places of the bits that are set."""
     return tuple(i for i in range(v.bit_length()) if v >> i & 1)
 
 
@@ -139,6 +140,7 @@ class Colored:
         return 3 * (self.d**2 - 1) // 4
 
     def fill(self, text: str, **more: object) -> str:
+        """The text with the numbers of this code in place of «…»."""
         h, faces = self.m // 2, self.m // 6
         values: dict[str, object] = {
             "d": self.d,
@@ -159,6 +161,7 @@ class Colored:
 
     @cached_property
     def code(self) -> Any:
+        """The code of the program."""
         return Color(self.d)
 
     @cached_property
@@ -172,6 +175,7 @@ class Colored:
         }
 
     def stated(self, low: Fraction, high: Fraction) -> Theorem:
+        """The assertion with these two ends."""
         return theorem(self.fill(THEOREM, low=_decimal(low), high=_decimal(high)), **self.names)
 
     # ---- the errors ----
@@ -216,7 +220,8 @@ class Colored:
     @cached_property
     def graph(self) -> Graph:
         """The graph of the program. For each color `a` first the pairs, between the nodes 8·i + a, each with a node of its own, and then the errors,
-        between the nodes 8·i + 4 + a and the node of the pair that is left of them."""
+        between the nodes 8·i + 4 + a and the node of the pair that is left of them.
+        """
         edges: list[tuple[At, int, int]] = []
         for color, left in enumerate(self.pairs):
             node = {x: 8 * (self.m + k) + 4 + color for k, x in enumerate(left)}
@@ -244,6 +249,7 @@ class Colored:
         ]
 
     def mask(self, k: int) -> int:
+        """The bits of the nodes k, k + 8, k + 16 and so on."""
         return sum(1 << v for v in range(k, self.graph.detectors, 8))
 
     @cached_property
@@ -255,6 +261,7 @@ class Colored:
 
     @cached_property
     def least(self) -> int:
+        """The smallest weight."""
         return min(w for w, _, _ in self.flat)
 
     def layer(self, sel: list[int]) -> SimpleNamespace:
@@ -324,10 +331,12 @@ class Colored:
 
     @cached_property
     def low(self) -> Fraction:
+        """The lower end."""
         return Fraction(math.floor(self.ends[0] * (1 - CLOSE) * self.unit), self.unit)
 
     @cached_property
     def high(self) -> Fraction:
+        """The upper end."""
         return Fraction(math.ceil(self.ends[1] * (1 + CLOSE) * self.unit), self.unit)
 
     # ---- the text ----
@@ -346,10 +355,13 @@ class Colored:
     def _made(self) -> _Stated:
         return _Stated(
             self.stated(self.low, self.high).experiment,
-            SimpleNamespace(
-                name="ColorMatching",
-                proof=SimpleNamespace(lean=SimpleNamespace(text=self.decoder)),
-                graph=self.graph,
+            cast(
+                WrittenProgram,  # all that is read of it
+                SimpleNamespace(
+                    name="ColorMatching",
+                    proof=SimpleNamespace(lean=SimpleNamespace(text=self.decoder)),
+                    graph=self.graph,
+                ),
             ),
         )
 
@@ -364,9 +376,9 @@ class Colored:
         text = text.replace(options, "import LogicalQ.ColorLines\n" + options, 1)
         return text + self.link()
 
-    def whole(self) -> str:
+    def whole(self, code: Code) -> str:
         """The proof of the code, `lean`, and the theorem about all layers."""
-        layer, rate = str(self.code.proof.lean), self.lean
+        layer, rate = str(code.proof.lean), self.lean
         imports = {x for t in (layer, rate) for x in re.findall(r"^import .+$", t, re.MULTILINE)}
         layer, rate = (re.sub(r"^import .+\n", "", t, flags=re.MULTILINE) for t in (layer, rate))
         for word in ("namespace", "end"):
@@ -377,7 +389,8 @@ class Colored:
     def decoder(self) -> str:
         """The program, its derivation, and the lightest sets for each syndrome of the two layers."""
         text = Path(__file__).with_name("color_matching.decoder").read_text(encoding="utf-8")
-        made = WrittenProgram(decoders.decoder(text).compile(unproved=True), self.graph)
+        written: Any = decoders.decoder(text).compile(unproved=True)
+        made: Any = WrittenProgram(written, cast(Any, self.graph))
         one, two = self.layers
         top = max(x for l in (one, two) for hint in l.hints for b, more in hint for x in (b, *more))
         n = -(-top // self.least)
@@ -553,7 +566,7 @@ class _Stated(derived.Derivation):
         return p
 
     def _search(self) -> None:
-        self.low = self.high = Fraction(0)
+        self.low = self.high = 0
 
 
 def _decimal(x: Fraction) -> str:

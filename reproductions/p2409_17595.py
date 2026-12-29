@@ -15,10 +15,10 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from kept import Kept
 from noises import noise_of
-from whole import whole
 
+from scalerqec.claims.schemes.kept import Kept
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
 
