@@ -1,0 +1,40 @@
+"""Both ends of three logical error rates of the triangular color code under bit flips, arXiv:2404.07482 (concatenated matching).
+
+The decoder of the paper matches twice for each color and takes the lightest result. Here it is a program in DecoderIR with a derivation in Hoare logic. The paper
+does not say which one of several lightest sets it takes, so the theorems are about every decoder with this promise.
+
+    python reproductions/p2404_07482.py          # both ends of each number
+    python reproductions/p2404_07482.py folder   # writes a file with all layers for each of them
+
+Lean checks such a file in verified/prob, after `lake build LogicalQ`:
+
+    lake env lean -M 6000 folder/ColorFlips3.lean
+"""
+
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+from colored import Colored
+
+THEOREMS = {
+    (3, 0.08): Colored("ColorFlips3", 3, Fraction(8, 100)),
+    (5, 0.02): Colored("ColorFlips5Low", 5, Fraction(2, 100)),
+    (5, 0.05): Colored("ColorFlips5High", 5, Fraction(5, 100)),
+}
+"""The theorems by the labels of the published numbers: the distance and p."""
+SAYS = (
+    "The flips occur twice, before the round and before the last measurement, as in the authors' program. For d = 3 the number can be derived by hand: "
+    "if one round fails with the probability r = 0.09204288, one of the two fails, and not both, with 2·r·(1 − r) = 0.16714198. The paper does not say how "
+    "ties are broken, so the ends are for every way to break them. That algorithm 1 of the paper with PyMatching is such a decoder is tested for every d, not proved."
+)
+"""What a page says below the theorems."""
+
+
+if __name__ == "__main__":
+    for of in THEOREMS.values():
+        print(f"{of.name}: {float(of.low):.7g} ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ {float(of.high):.7g}")
+        for folder in sys.argv[1:]:
+            (Path(folder) / f"{of.name}.lean").write_text(
+                of.whole(), encoding="utf-8", newline="\n"
+            )

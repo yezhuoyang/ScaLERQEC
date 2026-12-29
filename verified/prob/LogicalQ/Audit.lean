@@ -25,6 +25,7 @@ import LogicalQ.SameNoise
 import LogicalQ.KeptShots
 import LogicalQ.SetsExample
 import LogicalQ.WeighsFast
+import LogicalQ.StepsColors
 import LogicalQ.Seen
 import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
@@ -84,7 +85,7 @@ namespace LogicalQ
 #audit H_for H_decoder_least H_decoder_some H_one H_rounds H_groups_search H_tie H_first H_two H_either H_many_places H_upper H_alone H_lower Found.checked_rounds
 #audit Event.at_any Event.at_all EachQubit.same_start EachQubit.same_event EachQubit.too_long EachQubit.too_long' EachQubit.not_one EachQubit.not_all EachQubit.not_all'
 #audit H_table Noise.sureIn_le H_conseq_smallest H_groups_least H_groups_few H_groups_most H_sum_many H_union_many
-#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near
+#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near Experiment.holds_rated Experiment.holds_colored
 #audit Weighs.Close.whole H_flow_known H_class H_decoder_near H_sum_every H_sum_some H_sum_any H_weaken_every H_weaken_some H_weaken_any Experiment.holds_lines H_flipped H_sum_often H_sum_given Experiment.holds_shots
 #audit Noise.every_of Noise.Model.ends_if Experiment.told Experiment.holds_kept Experiment.holds_lower KeptShots.kept_shots KeptShots.kept_lines SetsExample.flips12 SetsExample.flips21 SetsExample.not_mixed SetsExample.not_missing SetsExample.not_twice Average.holds Noise.H_split Noise.H_mean Noise.Repeat.pair_rounds KeptShots.minus_same KeptShots.minus_one KeptShots.no_answer Weighs.fits_of Weighs.sharp_of
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after

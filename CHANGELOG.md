@@ -23,6 +23,9 @@
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)
+- **A matching decoder for color codes**, the concatenated matching of [arXiv:2404.07482](https://arxiv.org/abs/2404.07482), as a program in DecoderIR with its derivation. Three rates of the paper under bit flips are
+  theorems for it and for every other way to break ties: `0.1671419 ≤ ℙ[E] ≤ 0.167142` for d = 3 and p = 0.08, and both ends for d = 5 at p = 0.02 and 0.05, with the code, the programs, the noise and the decoder in
+  one file each: [reproductions/p2404_07482.py](reproductions/p2404_07482.py)
 - **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
   12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`. The lower end holds for every decoder that reads the changes of the Z checks.
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)

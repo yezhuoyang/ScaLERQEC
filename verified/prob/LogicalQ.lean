@@ -16,6 +16,9 @@ import LogicalQ.StepsSum
 import LogicalQ.StepsNear
 import LogicalQ.NearLines
 import LogicalQ.StepsKept
+import LogicalQ.StepsTable
+import LogicalQ.ForColors
+import LogicalQ.StepsColors
 import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
 import LogicalQ.DecisionPaths
@@ -100,6 +103,8 @@ import LogicalQ.Counter
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
 | `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
+| `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
+| `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |

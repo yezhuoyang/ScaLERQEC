@@ -215,6 +215,10 @@ import LerProof.SyndromesGroups
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes
 import LerProof.LoadGroups
+-- the same for a table of the answers that a promise leaves open, and for two layers of detectors: the decoder for color codes
+import LerProof.Rated
+import LerProof.TwoLayers
+import LerProof.ColorRate
 -- an end for a circuit is an end for each table of the same errors
 import LerProof.SameLaw
 -- shots that are kept only if no detector fires
