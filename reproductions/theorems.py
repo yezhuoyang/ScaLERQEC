@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE))
 
 from colored import Colored  # noqa: E402
 from kept import Kept  # noqa: E402
+from kept_exactly import KeptExactly  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
 from parts import ask, divided, imports  # noqa: E402
@@ -47,6 +48,7 @@ LARGE = replace(RULES, memory=8000)
 usual limit of 3500 MB ends these runs. This is only a limit: the process had at most 2.7 GB and 4.4 GB in use."""
 PAPERS = {
     "1108.5738": ("p1108_5738", "SquareOctagon"),
+    "1905.06903": ("p1905_06903", "code"),
     "2307.10147": ("p2307_10147", "code"),
     "2404.07482": ("p2404_07482", "code"),
     "2407.18490": ("p2407_18490", "Product"),
@@ -58,6 +60,7 @@ PAPERS = {
 """The file with the theorems of a paper, and their code."""
 WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
+    "1905.06903": "all {n} output errors with perfect logical gates",
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
     "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
@@ -69,6 +72,9 @@ WHAT = {
 """How a page says what is reproduced."""
 SAYS = {
     "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
+    "1905.06903": "No decoder: only the shots with d = 0 count. The equations hold for 0 ≤ p ≤ 1, and each published number is their value at p = 10⁻⁴, rounded. The noise is that of "
+    "the paper: after each π/8 rotation a Pauli error with probability p. LogicalQ has no T gates, so the program has a qubit for each rotation. Each file also has the paper's "
+    "own definition with density matrices, and the proof that its output error is the rate in the assertion.",
     "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
     "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
     "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
@@ -97,6 +103,7 @@ SAYS = {
 """What the theorems say about these numbers."""
 DECODERS = {
     "1108.5738": "`Fewest`: a smallest set of errors",
+    "1905.06903": "none: only the shots with d = 0 count",
     "2208.05601": "none: the averages of rounds need no decoder",
     "2307.10147": "every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
     "2404.07482": "every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
@@ -109,6 +116,7 @@ DECODERS = {
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
 """Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
 KEYS = {
+    "1905.06903": ("p", "protocol", "error"),
     "2307.10147": ("basis", "h", "w"),
     "2404.07482": ("d", "p"),
     "2407.18490": ("code",),
@@ -127,7 +135,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Ties | Kept | Colored | Code
+    of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code
     code: Code
 
     @property
@@ -153,6 +161,8 @@ class Whole:
         if isinstance(self.of, Near):
             low, high = self.of.printed
             return [low], [high]
+        if isinstance(self.of, KeptExactly):
+            return [self.of.value], [self.of.value]
         if isinstance(self.of, Kept):
             low, high = self.of.ends
             return [low], [high]
@@ -203,6 +213,9 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
     if isinstance(of.of, Kept):
         return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
+    if isinstance(of.of, KeptExactly):
+        each = f", divided by the {of.of.each} logical qubits" if of.of.each > 1 else ""
+        return Said(of, of.of.value, of.of.value, f"the formula at p = {of.of.p}{each}")
     if isinstance(of.of, (Ties, Colored)):
         if isinstance(of.of, Colored) and item != "Bit flips":
             return None
@@ -350,7 +363,7 @@ def shown(paper: str) -> str:
     )
 
 
-def _formula(of: Theorem | Near | Ties | Kept | Colored | Code) -> str:
+def _formula(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
@@ -360,6 +373,8 @@ def _formula(of: Theorem | Near | Ties | Kept | Colored | Code) -> str:
         )
         low, high = map(float, ends)
         return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
+    if isinstance(of, KeptExactly):
+        return f"ℙ[E | d = 0] = {of.shown_rate}"
     if isinstance(of, (Ties, Colored)):
         return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")

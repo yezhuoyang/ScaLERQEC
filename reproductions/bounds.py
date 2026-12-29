@@ -48,6 +48,7 @@ import theorems  # noqa: E402
 from colored import Colored  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
 from kept import Kept  # noqa: E402
+from kept_exactly import KeptExactly  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
 from ties import Ties  # noqa: E402
@@ -469,7 +470,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     one = said.by.of
     alone = isinstance(one, Code)
     share = isinstance(one, NearKept) and not said.often
-    if share or isinstance(one, (Code, Kept)):
+    if share or isinstance(one, (Code, Kept, KeptExactly)):
         decoders = ""
     else:
         decoders = one.decoders if isinstance(one, (Near, Ties, Colored)) else one.decoder.name
@@ -487,7 +488,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
-    if isinstance(one, Kept):
+    if isinstance(one, (Kept, KeptExactly)):
         on["decoder"] = [NEEDLESS, NO_ALARM]
     if share:
         on["decoder"] = [NEEDLESS, BEFORE]
@@ -516,16 +517,21 @@ ROUNDING = "the rounding to the last digit"
 
 
 def rounded(number: Number) -> tuple[Fraction, Fraction] | None:
-    """All numbers that are printed as this one, if the paper gives no error of it. A table has as many digits after the point for each of its numbers."""
+    """All numbers that are printed as this one, if the paper gives no error of it. How many digits it has, its reading error says: this is the standard deviation of the
+    rounding, half of the last digit divided by √3. Without it, a table has as many digits after the point for each of its numbers."""
     if {"shots", "low"} & number.point.keys():
         return None
     table = number.study.published()[number.item.name]
     if not table["errors"].startswith((ROUNDING, "none")):
         return None
-    points = table["points"] if table["errors"].startswith(ROUNDING) else [number.point]
-    digits = max(-int(Decimal(repr(x["value"])).as_tuple().exponent) for x in points)
-    value, half = Fraction(repr(number.point["value"])), Fraction(1, 2 * 10 ** max(digits, 0))
-    return value - half, value + half
+    value, reading = number.point["value"], number.point.get("reading")
+    if table["errors"].startswith(ROUNDING) and reading:
+        digits = round(-math.log10(2 * math.sqrt(3) * reading * value))
+    else:
+        points = table["points"] if table["errors"].startswith(ROUNDING) else [number.point]
+        digits = max(-int(Decimal(repr(x["value"])).as_tuple().exponent) for x in points)
+    half = Fraction(1, 2 * 10 ** max(digits, 0))
+    return Fraction(repr(value)) - half, Fraction(repr(value)) + half
 
 
 def outside(number: Number, shot: dict[Sign, Fraction]) -> bool:

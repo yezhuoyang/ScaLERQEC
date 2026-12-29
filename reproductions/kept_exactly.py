@@ -153,6 +153,11 @@ q, d ← {self._head}(q)
 {noise}
 no decoder: only the shots with d = 0 count"""
 
+    @property
+    def shown_rate(self) -> str:
+        """The rate as the assertion prints it."""
+        return self._shown(self.rate)
+
     @staticmethod
     def _read(text: str) -> Expression:
         reader = Reader(text)
