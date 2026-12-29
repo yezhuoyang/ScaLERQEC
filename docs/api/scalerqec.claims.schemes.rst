@@ -76,6 +76,22 @@ scalerqec.claims.schemes.parts
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.ranged
+-------------------------------
+
+.. automodule:: scalerqec.claims.schemes.ranged
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.schemes.rated
+------------------------------
+
+.. automodule:: scalerqec.claims.schemes.rated
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.share
 ------------------------------
 

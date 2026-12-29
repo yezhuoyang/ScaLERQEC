@@ -36,18 +36,7 @@ class Own(Protocol):
 
 
 Stated: TypeAlias = (
-    Theorem
-    | Near
-    | At
-    | RangedAt
-    | Often
-    | Point
-    | Ties
-    | Kept
-    | KeptAt
-    | KeptExactly
-    | Own
-    | Code
+    Theorem | Near | At | RangedAt | Often | Point | Ties | Kept | KeptAt | KeptExactly | Own | Code
 )
 """Every kind of statement."""
 
