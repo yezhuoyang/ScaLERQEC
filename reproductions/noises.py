@@ -205,6 +205,15 @@ TEXTS = {
           gate₂   ↦ nothing ;
           measure ↦ flip_result(p) ;
           reset   ↦ nothing""",
+    # the same errors, written so that p can be 1: then each place has one
+    "CatGatesTo1": """
+        noise CatGatesTo1 (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0, gate₁, measure = p, reset = 0 ≔
+          gate₁   ↦ {X : p/3, Y : p/3, Z : p/3} after ;
+          gate₂(a, b) if b ∈ data ↦ {others : p/15} after ;
+          gate₂   ↦ nothing ;
+          measure ↦ flip_result(p) ;
+          reset   ↦ nothing""",
     "Flags": """
         noise Flags (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 4·p/15, at ready_Z = 4·p/15, at ready_X = 4·p/15 ≔
@@ -499,6 +508,15 @@ PAPERS: dict[str, dict[str, Source]] = {
             "probability p.",
             open="The same as the other model, for the programs in LogicalQ. The last gate of the preparation of a cat "
             "state is an H gate on each of its qubits, and it carries this noise.",
+        ),
+        "d = 3, p = 1": Source(
+            "CatGatesTo1",
+            "Section 5.2",
+            "Ancilla qubits for a measurement of weight-w generator are initially prepared in a cat state "
+            "and each qubit is subjected to the 1-qubit symmetric depolarizing noise with error "
+            "probability p.",
+            open="The same errors as for d = 3, each written with its probability. The paper has the average number of "
+            "rounds for p = 1, too, and `depolarize(p)` ends at p = 3/4.",
         ),
     },
     "2302.02192": {

@@ -11,6 +11,7 @@ import importlib
 import re
 import sys
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,6 +26,7 @@ sys.path.insert(0, str(FOLDER))
 from noises import PAPERS, TEXTS, WITHOUT_A_TEXT, noise_of  # noqa: E402
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel  # noqa: E402
+from scalerqec.claims.edges import shares_of  # noqa: E402
 
 P = 0.004
 MODELS = ["EM3NoiseModel", "SD6NoiseModel", "SI1000NoiseModel", "NoiseModel", "CustomNoiseModel"]
@@ -638,6 +640,7 @@ def test_every_model_is_compared_with_the_circuit_of_its_paper():
         ("2203.04948", None),
         ("2208.05601", "circuit"),
         ("2208.05601", "d = 3"),  # in test_reproductions_programs_same.py
+        ("2208.05601", "d = 3, p = 1"),  # the same errors: test_the_cat_gates_written_error_by_error
         ("2305.00784", None),
         ("2403.18901", "circuit"),  # in test_reproductions_texts.py
         ("2404.07482", "circuit"),
@@ -687,3 +690,28 @@ def test_the_first_lines_of_the_file():
     circuit = stim.Circuit("R 0 1\nTICK\nCX 0 1\nTICK\nM 1")
     model = noise_of("2505.23567")(p=0.001)
     assert model.apply(circuit) == noise_of("2505.23567").noise(p=0.001).apply(circuit) != circuit
+
+
+def test_the_cat_gates_written_error_by_error():
+    """The model for p = 1 has the same errors with the same probabilities as the one that ends at p = 3/4."""
+    circuit = stim.Circuit(
+        """
+        R 0 1 2 3
+        TICK
+        H 0 1
+        TICK
+        CX 0 2 1 0 1 3
+        TICK
+        M 0 1 2 3
+        DETECTOR rec[-1]
+        DETECTOR rec[-2]
+        DETECTOR rec[-3]
+        OBSERVABLE_INCLUDE(0) rec[-4]
+        """
+    )
+    first, second = (noise_of("2208.05601", name) for name in ("d = 3", "d = 3, p = 1"))
+    for p in (Fraction(1, 1000), Fraction(3, 4)):
+        rows = [shares_of(model(p=p, data={2, 3}).on(circuit)) for model in (first, second)]
+        assert rows[0] == rows[1]
+    for row in shares_of(second(p=1, data={2, 3}).on(circuit)):
+        assert sum(share for _, share in row) == 1
