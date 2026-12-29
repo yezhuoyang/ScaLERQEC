@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE))
 import programs  # noqa: E402
 import theorems  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
+from near import Near  # noqa: E402
 from run import load, studies  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
@@ -451,23 +452,22 @@ def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str,
 
 
 def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> dict[str, Any]:
-    """The same as `line`, if one theorem has the layers of this number: the rate and the link are in it. What is open stands in `said.open`."""
+    """The same as `line`, if one theorem has all layers of this number."""
     one = said.by.of
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
-            "shot": str(value),
-            "decoders": one.decoder.name,
+            "shot": str(shot),
+            "decoders": one.decoders if isinstance(one, Near) else one.decoder.name,
             "theorem": record["says"],
             "seconds": record["seconds"],
         }
-        for word, value in (("lower", said.low), ("upper", said.high))
+        for word, value, shot in zip(
+            ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
+        )
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
-    on = {
-        layer: [MISSING, said.open[layer]] if layer in said.open else [PROVED, with_all]
-        for layer in LAYERS
-    }
+    on = {layer: [PROVED, with_all] for layer in LAYERS}
     return {
         "item": number.item.name,
         "labels": number.known,
@@ -723,9 +723,9 @@ def beyond(number: Number, shot: dict[Sign, Fraction]) -> float:
     return 0.0 if found is None else max(0.0, float(stats.norm.isf(found)))
 
 
-def itself(shot: dict[Sign, Fraction]) -> float | None:
-    """The logical error rate of a shot itself, if both ends agree in six digits."""
-    if len(shot) == 2 and shot["≤"] - shot["≥"] <= shot["≥"] / 10**6:
+def itself(shot: dict[Sign, Fraction], digits: int = 6) -> float | None:
+    """The logical error rate of a shot itself, if both ends agree in so many digits. For a sample of the paper, 3 are enough."""
+    if len(shot) == 2 and shot["≤"] - shot["≥"] <= shot["≥"] / 10**digits:
         return float(shot["≤"] + shot["≥"]) / 2
     return None
 
@@ -737,7 +737,7 @@ def where(number: Number, shot: dict[Sign, Fraction]) -> str:
         if abs(value - p) <= number.point.get("reading", 0) * value:
             return "the proved value" if value == p else "the proved value, rounded"
     far = NEAR[min(math.ceil(beyond(number, shot)), RARE + 1)]
-    if itself(shot) and number.point.get("shots"):
+    if itself(shot, 3) and number.point.get("shots"):
         return f"a sample of the proved rate, {far}"
     if chance(number, shot) is None:
         return "between the ends" if len(shot) == 2 else "on the right side of the end"
@@ -761,15 +761,20 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
 
     if where(number, shot).startswith("the proved value"):
         return ""
-    if (p := itself(shot)) and (sample := counted(number)):
+    if (p := itself(shot, 3)) and (sample := counted(number)):
         failures, tries = sample
         more = failures > p * tries
         found = (
             stats.binom.sf(failures - 1, tries, p) if more else stats.binom.cdf(failures, tries, p)
         )
         assumed = "" if number.said else ", a number of shots that we assume"
+        rate = (
+            f"exact: {p:.5e}"
+            if itself(shot)
+            else f"{float(shot['≥']):.5e} to {float(shot['≤']):.5e}"
+        )
         return (
-            f"exact: {p:.5e} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
+            f"{rate} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
             f"probability of so {'many or more' if more else 'few or fewer'} {found:.2g}"
         )
     if (found := chance(number, shot)) is None:
@@ -800,7 +805,7 @@ def together(samples: Sequence[tuple[Number, dict[Sign, Fraction]]]) -> str:
     """For all samples of one item whose rates are known: chi², and how likely one so large is."""
     parts = []
     for number, shot in samples:
-        if (p := itself(shot)) and (sample := counted(number)):
+        if (p := itself(shot, 3)) and (sample := counted(number)):
             failures, tries = sample
             parts.append((failures - p * tries) ** 2 / (p * (1 - p) * tries))
     if len(parts) < 2:
@@ -939,7 +944,7 @@ def told(found: dict[str, Any], count: int) -> str:
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:
-        text += f" For the circuit, {listed(ends)} {'is' if found['both'] + found['one'] == 1 else 'are'} proved."
+        text += f" For the circuit, {listed(ends)} {'is' if not found['both'] and found['one'] == 1 else 'are'} proved."
     if not found["reproduced"]:
         text += f" {found['waits'][0].upper()}{found['waits'][1:]}."
     more = [programless(found["bare"], count)] * (found["bare"] > 0) + shut(found["closed"], count)

@@ -7,6 +7,9 @@ code. That the code is ⟦n, k, d⟧ with this X̄ and Z̄ has a proof of its ow
 from __future__ import annotations
 
 import re
+from fractions import Fraction
+
+from near import Near
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
@@ -22,10 +25,69 @@ theorem layers : (listed.words _ = Checked.code1.words ∧ ∀ c ∈ spec, code.
 end LogicalQ.Paper
 """
 
+MEMORY = """
+namespace LogicalQ.Paper
+/-- The three parts of the memory, its start, its round and its end, are about the code above. -/
+theorem same_code : rows = Checked.Start.code1 ∧ rows = Checked.Round.code1 ∧ rows = Checked.End.code1 := ⟨rfl, rfl, rfl⟩
+/-- **All layers**: the code meets its specification, and the memory on this code has its own for every number of rounds, and the rate. -/
+theorem layers : (listed.words _ = Checked.Round.code1.words ∧ ∀ c ∈ spec, code.Has c) ∧
+    (∀ n, 0 < n → (Checked.memory.program n).Meets (Checked.memory.spec n)) ∧ Stated.assertion.Holds :=
+  ⟨⟨same_code.2.1 ▸ rows_right, meets⟩, Checked.meets, Stated.NAME⟩
+#print axioms layers
+end LogicalQ.Paper
+"""
 
-def whole(of: Theorem, code: Code) -> str:
+UNIT = """
+namespace LogicalQ.Paper
+/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «rounds» rounds, the rate at which any of «copies» copies fails
+in one round. The formula is increasing, so both ends of P give both ends of this number. -/
+def InUnit : Prop := ∀ P : ℝ, «low» ≤ P → P ≤ «high» →
+  «a» ≤ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ∧ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ≤ «b»
+theorem unit : InUnit := fun P low high => by
+  have pos : (0 : ℝ) ≤ 1 - 2 * P := by linarith [(by norm_num : («high» : ℝ) ≤ 1 / 2)]
+  obtain ⟨t, t₀, root, is⟩ : ∃ t : ℝ, 0 ≤ t ∧ t ^ «rounds» = 1 - 2 * P ∧ (1 - 2 * P) ^ (1 / «rounds» : ℝ) = t :=
+    ⟨_, Real.rpow_nonneg pos _, by rw [← Real.rpow_natCast, ← Real.rpow_mul pos]; norm_num, rfl⟩
+  rw [is]
+  have small : t ≤ 1 - 2 * «less» := le_of_pow_le_pow_left₀ (n := «rounds») (by norm_num) (by norm_num) (root.trans_le (by norm_num; linarith))
+  have large : 1 - 2 * «more» ≤ t := le_of_pow_le_pow_left₀ (n := «rounds») (by norm_num) t₀ (le_of_le_of_eq (by norm_num; linarith) root.symm)
+  have up := pow_le_pow_left₀ (by linarith) (by linarith : (1 + t) / 2 ≤ 1 - «less») «copies»
+  have down := pow_le_pow_left₀ (by norm_num) (by linarith : 1 - «more» ≤ (1 + t) / 2) «copies»
+  norm_num at up down ⊢
+  constructor <;> linarith
+end LogicalQ.Paper
+"""
+
+
+def _unit(of: Near) -> str:
+    """The theorem about the unit of the paper."""
+    text = UNIT
+    for name, value in {
+        "low": of.low,
+        "high": of.high,
+        "a": of.printed[0],
+        "b": of.printed[1],
+        "less": of.round_[0],
+        "more": of.round_[1],
+        "rounds": of.rounds,
+        "copies": of.copies or 1,
+    }.items():
+        text = text.replace(f"«{name}»", _fraction(value))
+    return text
+
+
+def _fraction(x: Fraction | int) -> str:
+    return str(x) if x == int(x) else f"({x})".replace("/", " / ")
+
+
+def whole(of: Theorem | Near, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
-    theorem, layer = str(of.proof.lean), str(code.proof.lean)
+    theorem, link = (of.lean, MEMORY) if isinstance(of, Near) else (str(of.proof.lean), LINK)
+    layer, unit = str(code.proof.lean), ""
+    if isinstance(of, Near) and of.copies is not None:
+        layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer
+        unit = _unit(of)
+        link = link.replace("Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ InUnit :=")
+        link = link.replace("Stated.NAME⟩", "Stated.NAME, unit⟩")
     if "def code2 " in theorem:
         raise ValueError("this theorem is about several codes")
     imports = sorted(
@@ -36,4 +98,4 @@ def whole(of: Theorem, code: Code) -> str:
     )
     for word in ("namespace", "end"):
         layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-    return "\n".join(imports) + "\n" + layer + theorem + LINK.replace("NAME", of.name)
+    return "\n".join(imports) + "\n" + layer + theorem + unit + link.replace("NAME", of.name)
