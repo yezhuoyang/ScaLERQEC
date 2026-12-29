@@ -135,6 +135,8 @@ def whole(
                 LINK,
             )
         )
+    if isinstance(of, Near):
+        link = link.replace("Stated.assertion.Holds", of.claim)
     if isinstance(of, KeptExactly) and of.figure:
         link = link.replace(
             "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
