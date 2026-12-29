@@ -211,6 +211,50 @@ def test_where_a_number_is_in_words():
     )
 
 
+def test_a_sample_of_a_rate_that_is_proved(monkeypatch):
+    """Both ends agree in six digits. Then a published sample lies outside of them, and this alone says nothing."""
+    monkeypatch.setattr(bounds.Number, "said", True)
+    tenth = {"≥": Fraction(9999999, 10**8), "≤": Fraction(10000001, 10**8)}
+    few, many = (made_up("pymatching", failures=k, shots=100, value=k / 100) for k in (7, 16))
+    assert bounds.itself(tenth) == pytest.approx(0.1)
+    assert bounds.itself({**tenth, "≤": Fraction(11, 100)}) is None
+    assert bounds.itself({"≤": Fraction(1, 10)}) is None
+    said = "a sample of the proved rate, within "
+    assert bounds.where(few, tenth) == f"{said}one standard deviation"
+    assert bounds.where(many, tenth) == f"{said}two standard deviations"
+    assert bounds.facts(few, tenth) == (
+        "exact: 1.00000e-01 for a shot; the paper's sample: 7 failures of 100, expected 10.0, "
+        "probability of so few or fewer 0.21"
+    )
+    assert bounds.facts(many, tenth).endswith("probability of so many or more 0.04")
+    monkeypatch.setattr(bounds.Number, "said", False)
+    assert "16 failures of 100, a number of shots that we assume" in bounds.facts(many, tenth)
+    # (3² + 6²)/9 = 5
+    assert (
+        bounds.together([(few, tenth), (many, tenth)])
+        == "chi² = 5.0 for 2 samples, probability 0.082"
+    )
+    assert bounds.together([(few, tenth)]) == ""
+
+
+def test_the_rate_itself_is_asked_for_first(monkeypatch):
+    (number,) = bounds.numbers("2307.10147", ["basis = X", "h = 3", "w = 3"])
+    circuit = number.circuit()
+    ends = bounds.SEARCHES[bounds.SUM](circuit)
+    assert bounds.itself(ends) == pytest.approx(3.521262e-4, rel=1e-6)
+    monkeypatch.setattr(bounds, "search", lambda *_: {"ends": {k: str(x) for k, x in ends.items()}})
+    assert bounds.asked(circuit, bounds.MATCHING) == (bounds.SUM,)
+    assert bounds.asked(circuit, bounds.OTHER) == (rates.EVERY,)
+    monkeypatch.setattr(bounds, "search", lambda *_: {"why": "too many detectors"})
+    assert bounds.asked(circuit, bounds.MATCHING) == (rates.GIVEN, rates.BASIS)
+
+
+def test_a_unit_that_python_computes_is_not_proved():
+    (number, *_) = bounds.numbers("2502.07150", ["d = 3"])
+    assert number.item.convert is not None
+    assert bounds.layers(number, ["≥", "≤"])["rate"] == [bounds.MISSING, bounds.UNIT]
+
+
 def test_a_model_of_errors_becomes_a_circuit():
     model = stim.DetectorErrorModel("""
         error(0.125) D0 L0

@@ -30,6 +30,7 @@ function proofs_of(found, count) {
   const card = rows.length ? h("div", { class: "card", style: "margin-top:16px" }, named("The ends, divided by the published number", "The bar is what the theorems leave for the logical error rate. A bar without a stroke at one side has no proved end there. No end comes from samples."), intervals(rows),
     key([["var(--ink)", "published, with its 95 % interval", true], ["var(--one)", "proved ends"]]),
     h("p", { class: "facts", style: "margin-top:10px" }, "Proved for these numbers: ", Object.keys(LAYERS).map((k) => `${LAYERS[k]} ${found.layers[k]} of ${rows.length}`).join(" · ")),
+    ...Object.entries(found.samples).map(([item, said]) => h("p", { class: "facts" }, `Samples of the paper against the proved rates, ${item}: ${said}`)),
     table("The theorems", ["Number", "Published", "Theorem"], rows.flatMap((r) => r.theorems.map((text) => [`${r.item}, ${r.name}`, number(r.published, 4), text])))) : null;
   return [counted(found, count), card];
 }

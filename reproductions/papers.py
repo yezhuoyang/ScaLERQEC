@@ -63,7 +63,14 @@ class Papers(Shown):
 
         found = [x.proved for x in self.papers]
         all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "both", "one")}
-        out = {**all_, "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]])}
+        done = [x["what"] for x in found if x["reproduced"]]
+        what = f"{all_['reproduced']}"
+        what += f" ({'; '.join(done)})" if done else ""
+        out = {
+            **all_,
+            "what": what,
+            "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]]),
+        }
         return {**out, "text": told(out, sum(len(rows) for _, rows, _ in self._measured))}
 
     @property

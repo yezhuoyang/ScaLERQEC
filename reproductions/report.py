@@ -69,8 +69,8 @@ theorem is this program with this noise. Samples do not count.{why}
 
 {bare}
 
-| paper | numbers | both ends for the circuit | one end for the circuit |
-|---|---|---|---|
+| paper | numbers | reproduced | both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|
 {rows}
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
@@ -80,16 +80,21 @@ theorem is this program with this noise. Samples do not count.{why}
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
     from bounds import KINDS, REPRODUCED, bare, programless, scoreboard, waits
+    from theorems import names, shown
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
     rows = [
         f"| [{paper}](../reproductions/{script_of(paper).name}) | {count} | "
-        f"{sum(kinds[k] for k in (*REPRODUCED, KINDS[3]))} | {sum(kinds[k] for k in (KINDS[2], KINDS[4]))} |"
+        f"{sum(kinds[k] for k in REPRODUCED) or ''} | {kinds[KINDS[3]] or ''} | {kinds[KINDS[2]] + kinds[KINDS[4]] or ''} |"
         for paper, (kinds, count, _) in found.items()
         if any(kinds[k] for k in KINDS[:-1])
     ]
     why = "" if done else f" So far there is none: {waits([*studies])}."
+    for paper, (kinds, _, _) in found.items():
+        if n := sum(kinds[k] for k in REPRODUCED):
+            what = names(paper).format(n=n)
+            why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {what} numbers. {shown(paper)}"
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
     return PROOFS.format(reproduced=done, every=every, why=why, bare=less, rows="\n".join(rows))
