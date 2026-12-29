@@ -4,6 +4,7 @@ the numbers; here nothing is proved."""
 import json
 import re
 import sys
+from collections import Counter
 from fractions import Fraction
 from pathlib import Path
 
@@ -12,8 +13,10 @@ import pytest
 HERE = Path(__file__).parents[1]
 sys.path.insert(0, str(HERE / "reproductions"))
 
+import bounds  # noqa: E402
 import cats  # noqa: E402
 import p2208_05601 as paper  # noqa: E402
+import theorems  # noqa: E402
 
 from scalerqec.claims.averages import calls, tree  # noqa: E402
 from scalerqec.claims.derived import read_back  # noqa: E402
@@ -25,9 +28,10 @@ OUTSIDE = {
     ("rounds", 3, "Shor", 0.01),
     ("rounds", 3, "Shor", 1.0),
     ("rounds", 3, "adaptive weak", 1.0),
-    ("rate", 3, "Shor", 0.001),
 }
-"""The published numbers that are further away from the proved ends than the errors that the paper gives"""
+"""The published averages that are not the proved ones after rounding"""
+DRAWN = 0.53
+"""The file has intervals of 95 %: the bounds that figure 3 draws, times this."""
 
 
 def points(start):
@@ -46,19 +50,57 @@ def test_each_published_number_has_its_theorem():
     ]
 
 
-def test_which_published_numbers_are_outside_the_ends():
+def test_which_published_averages_are_not_the_proved_ones():
     found = set()
-    for what, start in (("rounds", "Average"), ("rate", "Figure 3")):
-        for x in points(start):
-            labels = (what, 3, x["rule"], x["p"])
-            low, high = map(float, paper.THEOREMS[labels].ends)
-            assert low < high < 1.0001 * low
-            if what == "rounds":  # two decimals
-                good = round(low, 2) == x["value"] == round(high, 2)
-            else:
-                good = x["low"] <= low and high <= x["high"]
-            found |= set() if good else {labels}
+    for x in points("Average"):
+        labels = ("rounds", 3, x["rule"], x["p"])
+        low, high = map(float, paper.THEOREMS[labels].ends)
+        assert low < high < 1.0001 * low
+        if not round(low, 2) == x["value"] == round(high, 2):
+            found.add(labels)
     assert found == OUTSIDE
+
+
+def test_the_proved_rates_lie_inside_the_bounds_of_the_figure():
+    squares = []
+    for x in points("Figure 3"):
+        low, high = map(float, paper.THEOREMS["rate", 3, x["rule"], x["p"]].ends)
+        assert low < high < 1.0001 * low
+        value, sides = x["value"], (x["low"] - x["value"], x["high"] - x["value"])
+        assert value + sides[0] / DRAWN < low < high < value + sides[1] / DRAWN
+        squares.append(((low - value) / (sides[low > value] / 1.96)) ** 2)
+    # so many samples are as far away as samples are
+    assert len(squares) == 42 and sum(squares) < 42 and max(squares) < 9
+
+
+def test_what_the_page_counts(monkeypatch):
+    """As if Lean had a record of each theorem."""
+    monkeypatch.setattr(theorems, "record", lambda of: {"says": of.says, "lean": "", "seconds": 1})
+    kinds, used = Counter(), set()
+    for number in bounds.numbers("2208.05601"):
+        if said := theorems.said("2208.05601", number.item.name, number.known):
+            line = bounds.line(number, {})
+            what = number.item.name.split()[0].strip(",")
+            kinds[what, line["kind"]] += 1
+            used.add(said.by.name)
+            assert line["lower"]["decoders"] == ("" if what == "Average" else "Lookup")
+    assert kinds == {
+        ("Average", "both ends"): 12,
+        ("Average", bounds.OUTSIDE): 3,
+        ("Figure", "both ends"): 42,
+        ("Pseudothresholds", "both ends"): 3,
+    }
+    assert used == {of.name for of in theorems.theorems("2208.05601").values()}
+    assert len(used) == 60
+
+
+def test_the_derivation_of_a_pseudothreshold_has_both_points():
+    of = theorems.theorems("2208.05601")["pseudothreshold", 3, "adaptive weak"]
+    lines = theorems.derivation(of)
+    assert [x for x in lines if x.startswith("p = ")] == ["p = 0.0016025", "p = 0.0016026"]
+    assert sum("ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 2/3·p" in x for x in lines) == 2
+    assert sum("ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≥ 2/3·p" in x for x in lines) == 2
+    assert "where" not in lines
 
 
 def test_the_pseudothresholds_are_near_the_published_ones():

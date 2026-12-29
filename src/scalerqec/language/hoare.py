@@ -320,12 +320,9 @@ RULES = (
     ),
     Rule(
         "H-ways",
-        (
-            "each run takes exactly one of the ways W₁, …, W_k through the decisions",
-            "ℙ[ W_i ∧ E ] ≤ v_i for each of them",
-        ),
-        "ℙ[E] ≤ v₁ + … + v_k",
-        "A program with decisions has several ways to its end, and each of them is a circuit without decisions. With ≥ for all of them it is ≥ for the sum. For example, ℙ[E] = ℙ[ a ≠ b ∧ E ] + ℙ[ a = b ∧ E ].",
+        ("each run takes exactly one of the ways W₁, …, W_k through the decisions",),
+        "ℙ[E] = ℙ[ W₁ ∧ E ] + ℙ[ W₂ ∧ E ] + …",
+        "A program with decisions has several ways to its end, and each of them is a circuit without decisions. So the ends for the ways are added. For example, ℙ[E] = ℙ[ a ≠ b ∧ E ] + ℙ[ a = b ∧ E ].",
         RATES,
     ),
     Rule(

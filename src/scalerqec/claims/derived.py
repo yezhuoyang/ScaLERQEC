@@ -1102,10 +1102,9 @@ def read_back(text: str) -> Read:
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
     last = text[[*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start() :]
-    ends = tuple(
-        int("".join(x))
-        for x in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V|fun V h => line(\d+) V h\)", last)
-    )
+    ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V", last))
+    if not ends:  # one line has both ends
+        ends = tuple(map(int, re.findall(r"fun V h => line(\d+) V h\)", last)[-1:]))
     return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
 
 
