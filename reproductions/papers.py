@@ -59,7 +59,7 @@ class Papers(Shown):
     @cached_property
     def proved(self) -> dict[str, Any]:
         """What is proved about all of the numbers, as `Paper.proved` says it for one paper."""
-        from bounds import told, waits
+        from bounds import all_closed, told, waits
 
         found = [x.proved for x in self.papers]
         all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "both", "one")}
@@ -69,6 +69,7 @@ class Papers(Shown):
         out = {
             **all_,
             "what": what,
+            "closed": all_closed(x.study for x in self.papers),
             "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]]),
         }
         return {**out, "text": told(out, sum(len(rows) for _, rows, _ in self._measured))}

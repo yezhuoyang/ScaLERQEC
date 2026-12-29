@@ -79,7 +79,7 @@ theorem is this program with this noise. Samples do not count.{why}
 
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
-    from bounds import KINDS, REPRODUCED, bare, programless, scoreboard, waits
+    from bounds import KINDS, REPRODUCED, all_closed, bare, programless, scoreboard, shut, waits
     from theorems import names, shown
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
@@ -97,6 +97,7 @@ def proofs(studies: dict[str, Study]) -> str:
             why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {what} numbers. {shown(paper)}"
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
+    less = " ".join([less, *shut(all_closed(studies.values()), every)])
     return PROOFS.format(reproduced=done, every=every, why=why, bare=less, rows="\n".join(rows))
 
 

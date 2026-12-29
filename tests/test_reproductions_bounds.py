@@ -297,6 +297,18 @@ def test_the_summary_for_the_page():
     )
 
 
+def test_numbers_whose_decoder_nobody_can_write():
+    """The papers say so themselves, and only of matching with correlations. Plain matching is public."""
+    found = bounds.all_closed(map(bounds.load, ("2206.12780", "2312.08813")))
+    assert found == {bounds.PRIVATE: 22 + 8}
+    found = bounds.summary("2206.12780")
+    assert bounds.told(found, 22).endswith("All 22 numbers: the paper's decoder is not public.")
+    # for d = 3, each syndrome is that of at most one error, and the number of rounds needs no decoder
+    found = bounds.all_closed([bounds.load("2208.05601")])
+    assert found == {bounds.UNSAID: 9 + 34 + 37 + 36}
+    assert bounds.shut(found, 221) == [f"116 of the 221 numbers: {bounds.UNSAID}."]
+
+
 def test_numbers_without_a_program_are_counted():
     """Nobody shall read "0 of N" as "only the last step is missing"."""
     study = bounds.load("2108.10457")

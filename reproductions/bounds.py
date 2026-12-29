@@ -26,7 +26,7 @@ import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
@@ -86,6 +86,10 @@ LARGE = {SUM: 1500, rates.GIVEN: 1500, rates.BASIS: 300, rates.EVERY: 100}
 NO_RATE = "this number is not the logical error rate of one circuit"
 UNIT = "Lean has the rate of a shot, and Python computes the unit of the paper from it"
 NO_PROGRAM = "no derivation starts from the program of this decoder yet"
+PRIVATE = "the paper's decoder is not public"
+UNSAID = "the paper does not say what its decoder does after more than t errors"
+CORRELATED = ("2204.13834", "2206.12780", "2302.02192", "2302.07395", "2312.04522", "2312.08813")
+"""Papers whose matching with correlations is a program that is not public, by their own words."""
 NO_TEXT = "the experiment is written with the Python interface, so it has no specification"
 NO_CODE = "the program names no code"
 TOO_LONG = "its proof is too long to be written for Lean"
@@ -510,12 +514,29 @@ def layers(number: Number, ends: Sequence[Sign]) -> dict[str, list[str]]:
             "matching: its program returns a lightest correction, or none (matching_spec)",
         ]
     else:
-        out["decoder"] = [MISSING, NO_PROGRAM]
+        out["decoder"] = [MISSING, closed(number) or NO_PROGRAM]
     said = {2: [PROVED, "both ends"], 1: [PROVED, "one end"], 0: [MISSING, "no end"]}
     out["rate"] = said[len(ends)]
     if ends and number.item.convert is not None:
         out["rate"] = [MISSING, UNIT]
     return {layer: out[layer] for layer in LAYERS}
+
+
+def closed(number: Number) -> str:
+    """Why no derivation can start from the decoder of the paper. Empty if nothing is in the way."""
+    paper = number.study.paper
+    if paper in CORRELATED and number.item.decoder == "correlated":
+        return PRIVATE
+    if paper == "2208.05601" and number.known["d"] > 3 and "rounds" not in number.item.name:
+        return UNSAID
+    return ""
+
+
+def all_closed(some: Iterable[Study]) -> dict[str, int]:
+    """How many of the numbers of these papers have such a reason, for each reason."""
+    with_numbers = [study for study in some if study.items]
+    every = (x for study in with_numbers for x in numbers(study.paper, study=study))
+    return dict(Counter(why for x in every if (why := closed(x))))
 
 
 @cache
@@ -824,10 +845,12 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
 
     ``bare`` counts the numbers without a program, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
     """
-    count = bare(study or load(paper))
+    study = study or load(paper)
+    count, never = bare(study), all_closed([study])
     if not file_of(paper).exists():
         return {
             "bare": count,
+            "closed": never,
             "reproduced": 0,
             "what": "0",
             "both": 0,
@@ -866,6 +889,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
     kinds, _, _ = scoreboard(paper)
     return {
         "bare": count,
+        "closed": never,
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
         "what": theorems.names(paper).format(n=done),
         "both": kinds[KINDS[3]],
@@ -886,7 +910,16 @@ def told(found: dict[str, Any], count: int) -> str:
         text += f" For the circuit, {listed(ends)} {'is' if found['both'] + found['one'] == 1 else 'are'} proved."
     if not found["reproduced"]:
         text += f" {found['waits'][0].upper()}{found['waits'][1:]}."
-    return f"{text} {programless(found['bare'], count)}" if found["bare"] else text
+    more = [programless(found["bare"], count)] * (found["bare"] > 0) + shut(found["closed"], count)
+    return " ".join([text, *more])
+
+
+def shut(reasons: Mapping[str, int], count: int) -> list[str]:
+    """Of how many numbers the decoder cannot be written, and why, as sentences."""
+    return [
+        f"{'All' if n == count else f'{n:,} of the'} {count:,} numbers: {why}."
+        for why, n in reasons.items()
+    ]
 
 
 def programless(some: int, count: int) -> str:
