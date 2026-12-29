@@ -7,6 +7,8 @@
 They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
 records are in theorems.json.
+
+The theorems about 2208.05601 import `CatStates`. In a checkout, `lake build CatStates` in verified/prob compiles it.
 """
 
 from __future__ import annotations
