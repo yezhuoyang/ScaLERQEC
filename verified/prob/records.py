@@ -49,7 +49,7 @@ SIZES = {
     "ToricRound": range(2, 8),
     "PlanarRound": range(2, 8),
     "ColorRound": (3, 5),
-    "memory_program(SurfaceRound)": ("3, 1", "3, 2", "3, 3", "5, 5", "7, 7"),
+    "memory_program(SurfaceRound)": (3, 5, 7, 9),  # each with every number of rounds
 }
 NAMES = [
     *(f"{name}({size})" for name, sizes in SIZES.items() for size in sizes),

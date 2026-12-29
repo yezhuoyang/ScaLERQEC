@@ -954,7 +954,7 @@ def settled(e: Expression, names: Mapping[str, Value]) -> Expression:
     if isinstance(e, Apply):
         head = e.head
         if isinstance(head, Index):
-            head = replace(head, at=settled(head.at, names))
+            head = replace(head, at=Number(whole(head.at, names)))
         return Apply(head, tuple(settled(a, names) for a in e.arguments))
     if isinstance(e, Within):
         numbers = tuple(settled(a, names) for a in e.code.arguments)

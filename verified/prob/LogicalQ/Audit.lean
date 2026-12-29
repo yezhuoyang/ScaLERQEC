@@ -7,6 +7,7 @@ import LogicalQ.Hoare
 import LogicalQ.Loop
 import LogicalQ.Many
 import LogicalQ.Matrices
+import LogicalQ.Memory
 import LogicalQ.Steps
 import LogicalQ.NoiseEquations
 import LogicalQ.NoiseExample
@@ -46,7 +47,8 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
-#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat Many.repeat
+#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat Many.repeat Memory.meets
+  Memory.steps_right
 #audit Derived.right complete Program.complete Source.complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Surface.rectangle_valid Surface.rectangle_weight Surface.rectangle_css
