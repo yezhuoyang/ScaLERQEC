@@ -43,6 +43,7 @@ import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
 import LogicalQ.ColorLines
+import LogicalQ.Digits
 /-!
 # LogicalQ: circuits with a specification
 
@@ -127,6 +128,7 @@ import LogicalQ.ColorLines
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `ForSmallest` | the same assertion with smallest sets in the place of lightest ones, where all errors are equally likely. **To be read** up to `Experiment.HoldsForSmallest` |
 | `ColorLines` | its derivation, as lines with rules that people read |
+| `Digits` | one theorem for all `p`: the kernel adds up an event once, with a large number for the odds, and the digits of the result are the coefficients of the rate |
 | `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
 | `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
 | `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |
