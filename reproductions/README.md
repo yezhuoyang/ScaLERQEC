@@ -78,7 +78,7 @@ One file, `p<arXiv number>.py`. Nothing else has a list of the theorems.
 
 4. `python reproductions/theorems.py --check <name>` asks Lean, and writes the statement and its derivation to `theorems.json`. The proof itself is not kept.
 
-5. `python reproductions/bounds.py <arXiv number>` counts again, and `python reproductions/run.py --report` writes the page.
+5. `python reproductions/bounds.py <arXiv number> --search` counts again, and `python reproductions/run.py --report` writes the page.
 
 If a published number is not between the ends, first look at our own reading of the paper, and then at the error of the number. Do not change the theorem until it fits.
 

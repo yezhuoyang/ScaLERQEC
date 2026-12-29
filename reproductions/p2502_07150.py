@@ -4,8 +4,8 @@ A memory of Z̄ with three rounds, and the noise of the paper. The paper decodes
 program. So the theorems are about every decoder whose set of edges is at most 1/20 heavier than a lightest one. `blossom` is proved to be one of
 them, and PyMatching is tested to be one.
 
-`CURVE` is one theorem for all p up to 1/130, with formulas in p as its ends, and ten of the published values are short theorems from it. The others in `THEOREMS`
-have one value of p each. Their ends are closer: those of the curve are at most 0.3 % further out.
+`CURVE` is one theorem for all p up to 1/130, with formulas in p as its ends, and ten of the published values are short theorems from it. The one for
+p = 0.01 stands alone. `ALONE` has such a theorem for each value, and the tests compare: the ends of the curve are at most 0.3 % further out.
 
 The paper prints 1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/3))/2)⁹, the rate at which any of nine codes fails in one round. The formula is a part of the theorem.
 That rounds and codes are independent is an assumption of the paper.
@@ -41,8 +41,10 @@ def theorem(p):
     )
 
 
-THEOREMS = {p: theorem(p) for p in VALUES}
-"""The theorems by the value of p."""
+ALONE = {p: theorem(p) for p in VALUES}
+"""A theorem for each published number alone, by the value of p."""
+THEOREMS = {0.01: ALONE[0.01]}
+"""The one that the curve below does not say, too"""
 CURVE = Curved(
     "Surface3",
     surface_code(3),

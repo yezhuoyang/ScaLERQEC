@@ -615,7 +615,7 @@ def _rated(title, program, event, some, top, count):
 
 Y, X_MINUS = "Y" * 7, "−" + "X" * 7
 WEAK, STRONG = (0.0005, 0.001, 0.002), (0.003, 0.005, 0.01)
-THEOREMS = {
+ALONE = {
     (state, 0, 0, p): _kept(f"State{state}", Cultivation(z), event, Fraction(str(p)))
     for state, z, event, some in (
         ("S", 0, Y, (*WEAK, *STRONG)),
@@ -630,7 +630,7 @@ THEOREMS = {
     )
     for p in WEAK
 }
-"""The theorems by the labels of the published numbers: the state, or how it is brought in and the distance, and p."""
+"""A theorem for each published number alone, by its labels: the state, or how it is brought in and the distance, and p. The curves below say the same, so these are only for the tests."""
 CURVES = {
     ("S", 0, 0): _rated("StateS", Cultivation(0), Y, (*WEAK, *STRONG), Fraction(1, 100), 11),
     ("Z", 0, 0): _rated(
@@ -653,7 +653,7 @@ def code(labels):
 ABOUT = About(
     "2409.17595",
     code,
-    THEOREMS,
+    {},
     ON_CURVES,
     labels=("state", "injection", "d", "p"),
     what="{n} rates of a Clifford state at distance 3",

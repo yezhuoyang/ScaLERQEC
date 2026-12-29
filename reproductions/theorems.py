@@ -114,9 +114,7 @@ def _said(about: About, item: str, known: Known) -> Said | None:
     if about.items and item not in about.items:
         return None
     labels = about.key(item, known)
-    of = about.on_curve(labels)
-    if of is None or not record(of):  # then there can be a theorem for this p alone
-        of = about.theorem(labels)
+    of = about.on_curve(labels) or about.theorem(labels)
     if of is None:
         return None
     if isinstance(of.of, Code):

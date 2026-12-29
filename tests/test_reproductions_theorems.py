@@ -5,6 +5,7 @@ import re
 import sys
 from dataclasses import replace
 from fractions import Fraction
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,9 @@ sys.path.insert(0, str(FOLDER))
 
 import bounds  # noqa: E402
 import p2307_10147 as patches  # noqa: E402
+import p2409_17595 as kept  # noqa: E402
 import p2502_07150 as nine  # noqa: E402
+import p2511_15177 as tori  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
 
@@ -161,12 +164,13 @@ def test_the_ends_of_all_patches_of_2307_10147():
 
 @pytest.mark.parametrize(
     "paper, number",
-    [*(("2307.10147", (b, 3, 3)) for b in "XZ"), *(("2502.07150", p) for p in nine.VALUES)],
+    [*((patches, (b, 3, 3)) for b in "XZ"), *((nine, p) for p in nine.VALUES)],
+    ids=str,
 )
 def test_pymatching_is_close_to_a_lightest_set(paper, number):
     """For each pattern of the detectors that count for L, and each one of the others: the edges of PyMatching weigh at most `delta` more than the
     lightest ones with the exact weights, and its answer is what they flip. The papers decode with PyMatching."""
-    of = theorems.theorems(paper)[number].of
+    of = (paper.ALONE if paper is nine else paper.THEOREMS)[number]
     weights = [x / near.SCALE for x in of.fine]
     number_of = {tuple(sorted(at)): i for i, (at, _, _) in enumerate(of.edges)}
     assert len(number_of) == len(of.edges)
@@ -199,7 +203,7 @@ def test_pymatching_is_close_to_a_lightest_set(paper, number):
 
 def test_blossom_has_to_be_close_enough():
     """The weights of `Blossom` are whole numbers, 100·ln((1 − P)/P) rounded. For p = 0.005 this is not within 1/100."""
-    of = nine.THEOREMS[0.005]
+    of = nine.ALONE[0.005]
     assert [len(part) for part, _ in of.halves] == [16, 8] and of.delta == Fraction(1, 20)
     assert "LerProof.Syndromes.near_halves" in of._close
     with pytest.raises(ValueError, match="Blossom is only within 0.041"):
@@ -250,7 +254,7 @@ def test_a_theorem_is_about_the_circuit_of_the_study(which):
     found = logical_error_rate(
         trial, noise=study.strength(p), postselect="detectors", method="exact"
     )
-    of = theorems.theorems("2409.17595")[which].of
+    of = kept.ALONE[which]
     assert float(of.ends[0]) == pytest.approx(found.ler, rel=1e-6)
     assert float(of.often[0]) == pytest.approx(found.kept, rel=1e-6)
 
@@ -383,7 +387,7 @@ def test_the_text_of_an_injected_state():
 
 
 def test_the_text_of_a_rate_of_the_shots_that_are_kept():
-    of = theorems.theorems("2409.17595")[0, "bell", 3, 0.0005].of
+    of = kept.ALONE[0, "bell", 3, 0.0005]
     assert of.spec.splitlines() == [
         "theorem BellPairs_0_0005 (p : ℝ)",
         "p = 1/2000",
@@ -401,16 +405,17 @@ def test_the_text_of_a_rate_of_the_shots_that_are_kept():
 
 
 @pytest.mark.parametrize(
-    "paper, number, p",
+    "of, p",
     [
-        ("2409.17595", ("S", 0, 0, 0.003), Fraction(3, 1000)),
-        ("2502.07150", 0.0003, Fraction(3, 10000)),
-        ("2511.15177", ("RT", 6, 0.08), Fraction(2, 25)),
+        (kept.ALONE["S", 0, 0, 0.003], Fraction(3, 1000)),
+        (nine.ALONE[0.0003], Fraction(3, 10000)),
+        (tori.THEOREMS["RT", 6, 0.08], Fraction(2, 25)),
     ],
+    ids=lambda x: getattr(x, "name", ""),
 )
-def test_the_text_for_lean_has_the_published_p_at_every_place(paper, number, p):
+def test_the_text_for_lean_has_the_published_p_at_every_place(of, p):
     """Lean gets p as a·t with t = 1/b. The two are different places in the text, and a = 1 for most numbers."""
-    text = theorems.theorems(paper)[number].of.lean
+    text = of.lean
     assert f'def names : Terms := [("p", {p.numerator}, 1, 1)]' in text
     at = f".div (.num {p.numerator} 0) (.num {p.denominator} 0)"
     assert f'range := [[{at}, .name "p", {at}]]' in text
@@ -423,12 +428,10 @@ def test_the_text_for_lean_has_the_published_p_at_every_place(paper, number, p):
 @pytest.mark.parametrize("p", [Fraction(1, 1000), Fraction(3, 1000)], ids=str)
 def test_the_limits_for_a_p_that_is_not_one_over_a_number(p):
     """What Lean asks of the shares: those of one place are together at most the second number, and this is at most 1 for the largest p."""
-    import p2409_17595 as kept
-
     from scalerqec.claims.schemes.near import _limits
 
     near = replace(patches.THEOREMS["X", 3, 3], noise=patches.noise(p), p=p)
-    state = next(x for x in kept.THEOREMS.values() if x.p == p)
+    state = next(x for x in kept.ALONE.values() if x.p == p)
     for shares, unit in ((near.shares, near.unit), reversed(state.shares)):
         one, most, a, b = map(int, _limits(shares, unit, p).split())
         assert (a, b, one * b) == (1, 1000, unit)
@@ -494,19 +497,19 @@ def test_an_old_record_does_not_count(monkeypatch, tmp_path):
 
 
 DERIVATIONS = {
-    ("2409.17595", ("S", 0, 0, 0.0005)): (
+    ("p2409_17595", ("S", 0, 0, 0.0005)): (
         "∀ T: E ⇔ L(T) = 1",
         ["ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 4.125597691·10⁻⁸", "ℙ[ L(T) = 1 | ∂T = 0 ] ≤ 4.125597692·10⁻⁸"],
     ),
-    ("2307.10147", ("X", 3, 3)): (
+    ("p2307_10147", ("X", 3, 3)): (
         "ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥",
         ["ℙ[E] ≥", "ℙ[E] ≤"],
     ),
-    ("2511.15177", ("RT", 6, 0.01)): (
+    ("p2511_15177", ("RT", 6, 0.01)): (
         "∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ 6.609137·10⁻⁴",
         ["ℙ[E] ≥ 6.609137·10⁻⁴", "ℙ[E] ≤ 8.250006·10⁻⁴"],
     ),
-    ("2404.07482", (3, 0.08)): (
+    ("p2404_07482", (3, 0.08)): (
         "ℙ[ c ≠ L(T) for every c ∈ answers(∂T) ] ≥ 0.1671419",
         ["ℙ[E] ≥ 0.1671419", "ℙ[E] ≤ 0.167142"],
     ),
@@ -518,14 +521,15 @@ DERIVATIONS = {
 def test_each_theorem_is_a_derivation(paper, number):
     """People can read it line by line: every line has a rule, and uses only lines above it."""
     line, last = DERIVATIONS[paper, number]
-    of = theorems.theorems(paper)[number]
-    found = read_back(of.of.lean)
-    assert found.assertion == tuple(of.of.spec.splitlines())
+    module = import_module(paper)
+    of = (getattr(module, "ALONE", None) or module.THEOREMS)[number]
+    found = read_back(of.lean)
+    assert found.assertion == tuple(of.spec.splitlines())
     says = [x.text for x in found.lines]
     assert any(x.startswith(line) for x in says)
     assert says[0].startswith("{ ") and " with errors T { d = ∂T, " in says[0]
     # if only some shots count, both ends of how often this is come first
-    assert len(found.ends) == (4 if of.of.name.startswith("State") else 2)
+    assert len(found.ends) == (4 if of.name.startswith("State") else 2)
     for i, end in zip(found.ends[-2:], last, strict=True):
         assert says[i - 1].startswith(end)
     for i, x in enumerate(found.lines, 1):
