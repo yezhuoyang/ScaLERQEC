@@ -232,6 +232,7 @@ import LerProof.TwoLayers
 import LerProof.ColorRate
 -- an end for a circuit is an end for each table of the same errors
 import LerProof.SameLaw
+import LerProof.SameQuick
 -- shots that are kept only if no detector fires
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold
@@ -251,3 +252,5 @@ import LerProof.EveryShort
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
 import LerProof.ShowNumbers
+-- a lower end for every decoder, from regions of detectors
+import LerProof.Regions

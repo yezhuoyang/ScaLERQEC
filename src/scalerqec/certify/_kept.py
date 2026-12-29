@@ -89,8 +89,8 @@ def _row(row: Row) -> Row:
     return tuple(shares.items())
 
 
-def _order(rows: list[Row], detectors: int) -> list[int]:
-    """An order of the rows: detector after detector, each with all rows that flip it."""
+def _order(rows: list[Row], detectors: int, begun: int = 0) -> list[int]:
+    """An order of the rows: detector after detector, each with all rows that flip it. Those in `begun` are open from the start."""
     union = [0] * len(rows)
     for i, row in enumerate(rows):
         for flips, _ in row:
@@ -98,11 +98,12 @@ def _order(rows: list[Row], detectors: int) -> list[int]:
     kinds: dict[int, int] = {}
     for flips, row in zip(union, rows, strict=True):
         kinds[flips] = kinds.get(flips, 0) + len(row)
-    used = 0
+    used = begun
     for flips in kinds:
         used |= flips
     names = [d for d in range(detectors) if used >> d & 1]
-    ways: dict[int, tuple[float, int, tuple[int, ...]]] = {0: (0.0, 0, ())}
+    about = {d: [(flips, many) for flips, many in kinds.items() if flips >> d & 1] for d in names}
+    ways: dict[int, tuple[float, int, tuple[int, ...]]] = {0: (0.0, begun, ())}
     for _ in names:
         longer: dict[int, tuple[float, int, tuple[int, ...]]] = {}
         for done, (cost, seen, path) in ways.items():
@@ -110,8 +111,8 @@ def _order(rows: list[Row], detectors: int) -> list[int]:
                 if done >> d & 1:
                     continue
                 price, now = cost, seen
-                for flips, many in kinds.items():
-                    if flips >> d & 1 and not flips & done:
+                for flips, many in about[d]:
+                    if not flips & done:
                         now |= flips
                         price += many * 2.0 ** (now & ~done).bit_count()
                 key = done | 1 << d

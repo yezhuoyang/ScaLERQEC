@@ -10,7 +10,7 @@ import pytest
 
 from scalerqec import decoder_lean
 from scalerqec.language.lean import IMPORT, Answer, Installation, Library, fingerprint
-from scalerqec.logicalq import Iceberg, Surface, code, program
+from scalerqec.logicalq import Iceberg, Surface, code, noises, program
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.library import LIBRARY
 from scalerqec.QEC import noisemodel
@@ -58,6 +58,8 @@ def asked(records, tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         for family in LIBRARY.values():
             patch.setattr(family.proof, "_answer", None)
+        for name in noises.__all__:  # a test of another file may have asked already
+            patch.setattr(getattr(noises, name).proof, "_answer", None)
         noisemodel._model.cache_clear()
         patch.setenv("SCALERQEC_LEAN", "off")
         patch.setenv("SCALERQEC_PROOFS", str(tmp_path_factory.mktemp("proofs")))

@@ -18,7 +18,8 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "reproductions"))
 
 import p2302_12292 as hooked  # noqa: E402
-import p2604_21472 as injected  # noqa: E402
+import p2604_21472 as near  # noqa: E402
+import p2604_21472_shares as injected  # noqa: E402
 
 from scalerqec.certify import _kept, _spectrum, _spectrum_curve  # noqa: E402
 
@@ -56,7 +57,7 @@ def published(paper):
 
 
 def test_every_published_share_has_a_theorem():
-    assert {*published("2604.21472")} == {*injected.THEOREMS, *injected.SHARES}
+    assert {*published("2604.21472")} == {*near.ON_CURVES, *injected.SHARES}
     assert {*published("2302.12292")} == {*hooked.SHARES}
 
 

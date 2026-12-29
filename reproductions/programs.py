@@ -17,6 +17,7 @@ import argparse
 import inspect
 import json
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -243,6 +244,9 @@ def main() -> None:
         check(papers, args.check)
     if args.table:
         write(papers)
+        if args.check:  # what Lean has just checked is a record now, and a new process reads it
+            subprocess.run([sys.executable, __file__, *papers, "--table"], check=True)
+            return
     if not PROGRAMS.exists():
         return
     for paper, items in json.loads(PROGRAMS.read_text(encoding="utf-8"))["papers"].items():

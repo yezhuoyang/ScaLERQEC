@@ -270,6 +270,7 @@ def test_statements_about_codes_are_counted_apart():
         "codes": 8,
         "both": 0,
         "one": 0,
+        "least": 0,
         "outside": 0,
         "bare": 4,
         "closed": {},

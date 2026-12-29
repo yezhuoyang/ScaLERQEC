@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
@@ -165,8 +165,7 @@ class Near(Form):
         """What `Blossom` gets. Stim adds up small probabilities of errors that flip the same, and `edges_of` has the exact value."""
         if self.scale:
             return self._errors.model()
-        noisy = self.trial.circuit(noise=self.noise)
-        return noisy.detector_error_model(decompose_errors=True)
+        return self.noised.detector_error_model(decompose_errors=True)
 
     @property
     def _unit(self) -> tuple[int, str]:
@@ -271,8 +270,7 @@ class Near(Form):
     @cached_property
     def found(self) -> tuple[Any, Any]:
         """The sum over all patterns of detectors, and the order of the edges in it."""
-        noisy = self.trial.circuit(noise=self.noise)
-        program, errors = _model.read_circuit(noisy), _model.error_model(noisy)[0]
+        program, errors = _model.read_circuit(self.noised), _model.error_model(self.noised)[0]
         weight = {(tuple(sorted(at)), o): x for (at, o, _), x in zip(self.edges, self.fine)}
         edges = [
             e._replace(
@@ -401,15 +399,7 @@ class Near(Form):
     @cached_property
     def bits(self) -> tuple[list[list[int]], list[int]]:
         """The results whose sum is each detector, and those whose sum is L. The bit `x` that goes in has the number 0."""
-        detectors, logical, before = [], [], 0
-        for op in self.plain:
-            if op.name == "DETECTOR":
-                detectors.append([1 + t.value + before for t in op.targets_copy()])
-            elif op.name == "OBSERVABLE_INCLUDE":
-                logical += [1 + t.value + before for t in op.targets_copy()]
-            else:
-                before += stim.Circuit(str(op)).num_measurements
-        return detectors, logical
+        return bits_of(self.plain)
 
     @cached_property
     def seen(self) -> tuple[list[int], int, list[int]]:
@@ -420,19 +410,26 @@ class Near(Form):
         known = [b[0] - 1 for b in detectors if len(b) == 1]
         last = [
             min(b) - 1 - (self.rounds - 1) * m
-            for b in detectors[len(known) + (self.rounds - 1) * m :]
+            for b in detectors[len(known) + (self.rounds - 1) * (1 + self._compared[1]) :]
         ]
         assert all(0 <= x < m for x in known) and last == [*range(last[0], last[0] + len(last))]
         return known, m, last
 
     @property
+    def _compared(self) -> tuple[int, int]:
+        """The first check whose results in two rounds are compared, and how many more there are."""
+        return 0, self._checks - 1
+
+    @property
     def spec(self) -> str:
         """The assertion as people read it. Lean compares this text with the one that it writes itself."""
         known, m, last_ = self.seen
-        first = last_[0]
-        sums = f"s[0, i] ⊕ s[1, i] | i ∈ {{0..{m - 1}}}"
+        first, (one, more) = last_[0], self._compared
+        sums = f"s[0, i] ⊕ s[1, i] | i ∈ {{{one}..{one + more}}}"
         if self.rounds > 2:
-            sums = f"s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{self.rounds - 2}}}, i ∈ {{0..{m - 1}}}"
+            sums = (
+                f"s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{self.rounds - 2}}}, i ∈ {{{one}..{one + more}}}"
+            )
         (memory,) = re.findall(r"def code1 : Rows where\n  name := \"(.*?)\"", self._memory)[:1]
         state, last = ("X̄", "") if first == 0 else ("Z̄", f" + {first}")
         delta, noise, of_noise = str(self.delta), self._noise[0], "\n".join(self._noise)
@@ -459,37 +456,13 @@ c ← D(d), for Blossom and every other decoder D with
   c = L(C){self._only}, where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
   an edge with the probability P under {noise} weighs ln((1 − P)/P){end}"""
 
-    @cached_property
+    @property
     def _block(self) -> list[tuple[int, str]]:
-        """The qubits of the code in the order of the code, each with its name ``q[i]``."""
-        case = self.trial.program.cases[0]
-        names = {q: case.qubits[q] for q in sorted(case.data)}
-        every = [f"q[{i}]" for i in range(len(names))]
-        # a qubit that goes in has another name in the preparation, and in the block it is the one that is left
-        left = [x for x in every if x not in names.values()]
-        for q, name in names.items():
-            if name not in every:
-                names[q] = left.pop()
-        return sorted(names.items(), key=lambda x: every.index(x[1]))
+        return block_names(self.trial)
 
     @property
     def _noise(self) -> list[str]:
-        """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``: ``{q[i] | i ∈ {0..12}}``, or qubit by qubit."""
-        given = self.noise.definition.parameters
-        names = [n for typed in given for n in typed.names]
-        rows, block = [], dict(self._block)
-        for typed in given:
-            if str(typed.type).startswith("Set"):
-                for name in typed.names:
-                    some = [block[q] for q in sorted(self.noise.numbers[name])]
-                    first = some[0].partition("[")[2].rstrip("]") if some else ""
-                    last = f"{{{first}..{int(first or 0) + len(some) - 1}}}"
-                    if len(some) > 1 and some == [f"q[{int(first) + j}]" for j in range(len(some))]:
-                        rows.append(f"  {name} ≔ {{q[i] | i ∈ {last}}}")
-                        continue
-                    rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
-                    rows[-1] += "}"
-        return [f"{self.noise.name.partition('(')[0]}({', '.join(names)})", *rows]
+        return noise_text(self.noise, dict(self._block))
 
     @property
     def _only(self) -> str:
@@ -509,9 +482,10 @@ c ← D(d), for Blossom and every other decoder D with
     def reads(self) -> str:
         """The detectors for Lean."""
         known, m, last = self.seen
-        sums = f'.all "i" 0 {m - 1} fun i => .xor (.is (.part 1 i)) (.is (.part 1 ({m} + i)))'
+        one, more = self._compared
+        sums = f'.all "i" {one} {more} fun i => .xor (.is (.part 1 i)) (.is (.part 1 ({m} + i)))'
         if self.rounds > 2:
-            sums = f'.each "r" 0 {self.rounds - 2} "i" 0 {m - 1} fun r i => .xor (.is (.part 1 ({m} * r + i))) (.is (.part 1 ({m} * (r + 1) + i)))'
+            sums = f'.each "r" 0 {self.rounds - 2} "i" {one} {more} fun r i => .xor (.is (.part 1 ({m} * r + i))) (.is (.part 1 ({m} * (r + 1) + i)))'
         rows = [
             *(
                 f'.all "i" {a} {b - a} fun i => .is (.part 1 i)'
@@ -523,6 +497,32 @@ c ← D(d), for Blossom and every other decoder D with
             f'.all "i" 0 {len(last) - 1} fun i => .is (.part 2 i)',
         ]
         return f'.rows "d" [{", ".join(rows)}]'
+
+    # What the program is
+
+    _event = ".unequal (.is (.all 3)) (.is (.all 0))"
+    """``c ≠ L``, by the numbers of these names."""
+
+    @property
+    def _call(self) -> str:
+        """The program with the names of what it returns."""
+        return (
+            f'returns := [⟨"L", none⟩, ⟨"s", none⟩, ⟨"e", none⟩], calls := "{self.title}", takes := ["0"], '
+            f"program := .memory LogicalQ.Checked.memory {self.rounds}"
+        )
+
+    _right = "Experiment.right_one rfl LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel)"
+    """The three parts of the memory meet their specifications."""
+
+    @property
+    def _flow(self) -> str:
+        """What the errors do, as the first line of the derivation."""
+        return f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}"
+
+    @cached_property
+    def noised(self) -> stim.Circuit:
+        """The circuit with noise, for the sums and the tables."""
+        return self.trial.circuit(noise=self.noise)
 
     @property
     def _also(self) -> list[str]:
@@ -572,9 +572,6 @@ c ← D(d), for Blossom and every other decoder D with
         board, inside = "", "dets"
         if self.unseen:
             board, inside = ".unseen rfl <| ", "(fun g h => dets g (List.mem_cons_of_mem _ h))"
-        sharp = "by decide +kernel"
-        if self.large:  # then the kernel looks only at the errors of each edge
-            sharp = f"Weighs.sharp_of 3 ({sharp})"
         lines = [
             *imports,
             f"import LogicalQ.{self._rules}",
@@ -599,16 +596,16 @@ c ← D(d), for Blossom and every other decoder D with
                 f"/-- With the errors on the state that goes in: they flip L and nothing of `d`. -/\ndef graph : DecoderProof.Graph := {_edge(*e)} :: Blossom.board.graph"
                 for e in self.unseen
             ),
+            *self._first_of_all,
             "/-- The assertion. -/",
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
             '  numbers := ["p"]',
             f"  range := {self._range}",
             "  input := []",
-            "  event := .unequal (.is (.all 3)) (.is (.all 0))",
+            f"  event := {self._event}",
             f"  ends := {self._ends}",
-            f'  runs := [{{ calls := [{{ returns := [⟨"L", none⟩, ⟨"s", none⟩, ⟨"e", none⟩], calls := "{self.title}", takes := ["0"], '
-            f"program := .memory LogicalQ.Checked.memory {self.rounds} }}] }}]",
+            f"  runs := [{{ calls := [{{ {self._call} }}] }}]",
             "  noise := Noise.Checked.model",
             "  data := Noise.Checked.data",
             "  resting := Noise.Checked.resting",
@@ -662,13 +659,13 @@ c ← D(d), for Blossom and every other decoder D with
             "  values",
             f"  exact fun a b => {self._value[1]}",
             "",
-            "theorem right : assertion.Right := Experiment.right_one rfl LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel)",
+            f"theorem right : assertion.Right := {self._right}",
             f"def within : Shares := {_table(self.within)}",
             f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := {self._fits}",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
-            f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := {sharp}",
+            f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := {self._sharp}",
             *self._derived(
-                f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}",
+                self._flow,
                 ["E ≔ c ≠ L", *_ERRORS, "L(T) ≔ 1 if T changes whether c = L, otherwise 0"],
             ),
             f"#print axioms {self.name}",
@@ -682,6 +679,17 @@ c ← D(d), for Blossom and every other decoder D with
         """The proof that the errors are their edges. For many detectors the kernel looks only at the edges of each error."""
         proof = "by decide +kernel"
         return f"Weighs.fits_of {self.graph.detectors + 1} ({proof})" if self.large else proof
+
+    @property
+    def _sharp(self) -> str:
+        """The proof of the weights. For many detectors the kernel looks only at the errors of each edge."""
+        proof = "by decide +kernel"
+        return f"Weighs.sharp_of 3 ({proof})" if self.large else proof
+
+    @property
+    def _first_of_all(self) -> list[str]:
+        """Definitions that the assertion uses."""
+        return []
 
     # What is different for all small p
 
@@ -754,6 +762,19 @@ c ← D(d), for Blossom and every other decoder D with
         return _derivation(self, self.unit, flow, about, _EACH, right=" right")
 
 
+def bits_of(circuit: stim.Circuit) -> tuple[list[list[int]], list[int]]:
+    """The results whose sum is each detector of a flat circuit, and those whose sum is its observable. The first result has the number 1."""
+    detectors, logical, before = [], [], 0
+    for op in circuit:
+        if op.name == "DETECTOR":
+            detectors.append([1 + t.value + before for t in op.targets_copy()])
+        elif op.name == "OBSERVABLE_INCLUDE":
+            logical += [1 + t.value + before for t in op.targets_copy()]
+        else:
+            before += stim.Circuit(str(op)).num_measurements
+    return detectors, logical
+
+
 SHARE = "Injection, share of the shots that are kept"
 """The published numbers that are the first number of `NearKept`."""
 
@@ -773,12 +794,11 @@ class NearKept(Near):
     @cached_property
     def sums(self) -> _syndromes.ExactKept:
         """Both sums: how often a shot counts, and how often it counts and the answer is not L."""
-        noisy = self.trial.circuit(noise=self.noise)
         edges = [
             _model.Edge(weight, tuple(at), (0,) * (flips & 1))
             for (at, flips, _), weight in zip(self.edges, self.fine)
         ]
-        program = _model.read_circuit(noisy)
+        program = _model.read_circuit(self.noised)
         return _syndromes.search_kept(edges, program, self.unit, self.first, self.tolerance[0])
 
     @property
@@ -1051,6 +1071,8 @@ def _limits(shares: Shares, unit: int, p: Fraction) -> str:
 
 
 def _rate(x: Fraction) -> str:
+    if x.denominator == 1:
+        return f"(.num {x.numerator} 0)"
     return f"(.div (.num {x.numerator} 0) (.num {x.denominator} 0))"
 
 
@@ -1114,6 +1136,38 @@ def _set(some: list[int]) -> str:
     if len(some) > 1 and len(_runs(some)) == 1:
         return f"{{{some[0]}..{some[-1]}}}"
     return f"{{{', '.join(map(str, some))}}}"
+
+
+def block_names(trial: Trial) -> list[tuple[int, str]]:
+    """The qubits of the code in the order of the code, each with its name ``q[i]``."""
+    case = trial.program.cases[0]
+    names = {q: case.qubits[q] for q in sorted(case.data)}
+    every = [f"q[{i}]" for i in range(len(names))]
+    # a qubit that goes in has another name in the preparation, and in the block it is the one that is left
+    left = [x for x in every if x not in names.values()]
+    for q, name in names.items():
+        if name not in every:
+            names[q] = left.pop()
+    return sorted(names.items(), key=lambda x: every.index(x[1]))
+
+
+def noise_text(noise: Noise, block: Mapping[int, str]) -> list[str]:
+    """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``: ``{q[i] | i ∈ {0..12}}``, or qubit by qubit. `block` has the names."""
+    given = noise.definition.parameters
+    names = [n for typed in given for n in typed.names]
+    rows = []
+    for typed in given:
+        if str(typed.type).startswith("Set"):
+            for name in typed.names:
+                some = [block[q] for q in sorted(noise.numbers[name])]
+                first = some[0].partition("[")[2].rstrip("]") if some else ""
+                last = f"{{{first}..{int(first or 0) + len(some) - 1}}}"
+                if len(some) > 1 and some == [f"q[{int(first) + j}]" for j in range(len(some))]:
+                    rows.append(f"  {name} ≔ {{q[i] | i ∈ {last}}}")
+                    continue
+                rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
+                rows[-1] += "}"
+    return [f"{noise.name.partition('(')[0]}({', '.join(names)})", *rows]
 
 
 def _commas(first: str, some: list[str]) -> str:

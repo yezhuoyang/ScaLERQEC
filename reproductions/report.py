@@ -6,6 +6,7 @@ Called by `python reproductions/run.py --report`.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -107,6 +108,8 @@ def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
                 f"| {link} | {number} | {theirs} | {ends} | {where(number, shots(point))} |"
             )
         what = names(paper).format(n=done or codes)
+        if done == 1:
+            what = re.sub(r"^1 (rate|number|share|average)s\b", r"1 \1", what)
         far = f"{max(apart):.3g}" if max(apart) > 1.005 else "less than 1.0001"
         if done == kinds["exact"]:
             far = "exact" if done else ""

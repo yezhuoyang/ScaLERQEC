@@ -69,7 +69,7 @@ def main() -> None:
     proved, seconds, names, new = {}, {}, {}, False
     for said in THEOREMS:
         of: Any = eval(said, SAID)
-        text = str(of.proof.lean)
+        text = str(of.proof.record_text)
         key, rules = fingerprint(text), project.rules(text)
         if old.get("proved", {}).get(key) == rules:
             seconds[key] = old["seconds"][key]

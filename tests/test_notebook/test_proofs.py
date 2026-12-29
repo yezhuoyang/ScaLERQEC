@@ -6,7 +6,7 @@ from scalerqec.cli import guide
 from scalerqec.language.python import run
 
 BLOCKS = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
-THEOREM = BLOCKS.search(guide("proofs"))[1]
+THEOREM = next(x for x in BLOCKS.findall(guide("proofs")) if "def Rep3Memory(" in x)
 IMPORT = "from scalerqec.views import example, say, view"
 WHY = f"""\
 {IMPORT}
@@ -75,7 +75,7 @@ def test_the_whole_proof(person, agent):
 
 
 def test_the_noise_has_changed(person, agent, tmp_path, monkeypatch):
-    # nobody has asked Lean about the new theorem, also if this computer has
+    # both theorems stand in the guide, so their proofs are recorded. Lean has not looked at them here
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     person.run(THEOREM).raise_error()
@@ -89,5 +89,6 @@ def test_the_noise_has_changed(person, agent, tmp_path, monkeypatch):
     )
     changes, code = agent.got()["results"]
     assert "The words are the same, but about another Flip" in changes
-    assert "NOT PROVED" in changes and "what has changed: 1, 2, 4, 5, 6 and ∴" in changes
+    assert "recorded" in changes and "not checked here" in changes
+    assert "what has changed: 1, 2, 4, 5, 6 and ∴" in changes
     assert "# write again: say(4, " in code

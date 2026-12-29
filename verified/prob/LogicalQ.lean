@@ -27,6 +27,7 @@ import LogicalQ.StepsStretch
 import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
+import LogicalQ.Least
 import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
@@ -67,6 +68,8 @@ import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
+import LogicalQ.SpectrumEvents
+import LogicalQ.KeptRange
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
@@ -76,6 +79,9 @@ import LogicalQ.BridgeNear
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
+import LogicalQ.WeighsShort
+import LogicalQ.RepeatLines
+import LogicalQ.SameTable
 /-!
 # LogicalQ: circuits with a specification
 
@@ -241,10 +247,18 @@ import LogicalQ.CurveRoundsExample
 | `BridgeNear` | **one theorem for a distance and for many decoders**: as `BridgeEvery`, for all weights between two tables, also those that a program calculates from `p` and rounds |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
+| `SpectrumEvents` | the first numbers of an event about the last few bits, if the others are 0: the same sum with another table at the start, with the smallest example |
+| `KeptRange` | the rate in the kept shots with a decoder for the rest, for every `p ≤ p₀`: what every decoder answers for the few bits that are left, for any `p′`, and then two sums. **To be read** from `Experiment.HoldsForKeptRange` on |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
 | `CurveRounds` | the same for rounds with the same noise: one matrix for a round, so that the work grows with the number of rounds. Its header says how to use it, and `CurveRoundsExample` is the smallest example |
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
 | `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
+| `RoundMeans`, `RepeatRounds`, `RepeatRules` | the mean number of rounds if a rule about equal results ends them: for each word of comparisons the counter is between two sums, and runs of equal results with a comparison between them are independent, so the number of rounds makes no table larger |
+| `AfterCalls`, `RepeatAny` | a few calls after any others: errors before them change the checks only by a sign, and the kernel looks at all signs at once. So `k + 1` calls are enough for a run of `k` equal results and any number of rounds |
+| `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
+| `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
+| `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
+| `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
 | `Audit` | the axioms of the theorems |
 -/

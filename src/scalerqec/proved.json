@@ -101,9 +101,29 @@
  },
  {
   "kind": "paper",
+  "name": "ShorLimit5",
+  "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "theorem ShorLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 8.9999 ≤ 𝔼[ rounds ] ≤ 9 }\nrounds ← Shor(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until s[r − 2] = s[r − 1] = s[r], at most 9 times\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}\n\ntheorem StrongLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 4.9999 ≤ 𝔼[ rounds ] ≤ 5 }\nrounds ← AdaptiveStrong(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 5 times\n  δ ≔ (s[0] ≠ s[1], s[1] ≠ s[2], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}\n\ntheorem WeakLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 3.9999 ≤ 𝔼[ rounds ] ≤ 4 }\nrounds ← AdaptiveWeak(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 4 times\n  δ ≔ (s[0] ≠ 0, s[0] ≠ s[1], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}",
+  "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
+  "use": "reproductions/p2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "ShorRate",
   "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
   "says": "theorem ShorRate (p : ℝ) (x : 𝔹)\n0 ≤ p ≤ 0.01\n{ q : Color(3), Z̄(q) = (−1)^x }\n{ L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 99325722910333920·p⁹ }\n  L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + 1629011296·(p/15)³·(1 − p)²⁸⁵ + 3043931038924·(p/15)⁴·(1 − p)²⁸⁴ + 3522846349800936·(p/15)⁵·(1 − p)²⁸³ + 2992955897449568228·(p/15)⁶·(1 − p)²⁸² + 2029367467756456896336·(p/15)⁷·(1 − p)²⁸¹ + 1152552679635299934345756·(p/15)⁸·(1 − p)²⁸⁰\n(q, u ← Shor(q)) ∥ CatGates(p, data)\n  q, a ← ShorRound(q)\n  q, b ← ShorRound(q)\n  if a ≠ b {\n    q, c ← ShorRound(q)\n    if b ≠ c {\n      q, d ← ShorRound(q)\n      u ← d\n    } else {\n      u ← c\n    }\n  } else {\n    u ← b\n  }\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}\n  data ≔ {q[i] | i ∈ {0..6}}\n(q, s ← Checks(q)) ∥ nothing\n  Checks(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}\nf ← Lookup(u[3..5])\ng ← Lookup(u[3..5] ⊕ s[3..5])",
+  "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
+  "use": "reproductions/p2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "ShorRounds5",
+  "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "theorem ShorRounds5 (p : ℝ)\n0 ≤ p ≤ 1/100\n{ q : Color(5), any state of the code }\n{ max(9 − 11·b₁ + 7·a₁² − 2·b₁³, 9 − 21·b₂) ≤ 𝔼[ rounds ] ≤ 9 − 16·a₂ + 6·b₁² + 10·b₂² − 6·a₁²·a₂ }\n  a₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.58·p² + 258064·p³ + 12895500·p⁴ + 556037000·p⁵ + 22766400000·p⁶ + 864015000000·p⁷ + 31208600000000·p⁸)\n  b₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.59·p² + 258065·p³ + 12895600·p⁴ + 556038000·p⁵ + 22766500000·p⁶ + 864016000000·p⁷ + 31208700000000·p⁸ + 1579720000000000·p⁹)\n  a₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221086·p³ + 9766850·p⁴ + 391939000·p⁵ + 14656100000·p⁶)\n  b₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221087·p³ + 9766860·p⁴ + 391940000·p⁵ + 14656200000·p⁶ + 773390000000·p⁷)\nrounds ← Shor(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until s[r − 2] = s[r − 1] = s[r], at most 9 times\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGates(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}",
   "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
   "use": "reproductions/p2208_05601.py",
   "lean": "v4.29.1",
@@ -171,6 +191,16 @@
  },
  {
   "kind": "paper",
+  "name": "StrongRounds5",
+  "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "theorem StrongRounds5 (p : ℝ)\n0 ≤ p ≤ 1/100\n{ q : Color(5), any state of the code }\n{ 5 − 2·b₁ − b₂ + a₁² ≤ 𝔼[ rounds ] ≤ 5 − a₁ − 3·a₂ + 2·b₁² }\n  a₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.58·p² + 258064·p³ + 12895500·p⁴ + 556037000·p⁵ + 22766400000·p⁶ + 864015000000·p⁷ + 31208600000000·p⁸)\n  b₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.59·p² + 258065·p³ + 12895600·p⁴ + 556038000·p⁵ + 22766500000·p⁶ + 864016000000·p⁷ + 31208700000000·p⁸ + 1579720000000000·p⁹)\n  a₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221086·p³ + 9766850·p⁴ + 391939000·p⁵ + 14656100000·p⁶)\n  b₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221087·p³ + 9766860·p⁴ + 391940000·p⁵ + 14656200000·p⁶ + 773390000000·p⁷)\nrounds ← AdaptiveStrong(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 5 times\n  δ ≔ (s[0] ≠ s[1], s[1] ≠ s[2], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGates(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}",
+  "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
+  "use": "reproductions/p2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "StrongRounds_0_0001",
   "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
   "says": "theorem StrongRounds (p : ℝ)\np = 0.0001\n{ q : Color(3), any state of the code }\n{ 2.012316898 ≤ 𝔼[ rounds ] ≤ 2.012316899 }\nrounds ← AdaptiveStrong(q)\n  q, a ← ShorRound(q)\n  q, b ← ShorRound(q)\n  if a ≠ b {\n    q, c ← ShorRound(q)\n  }\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}\nCatGates(p, data)\n  data ≔ {q[i] | i ∈ {0..6}}",
@@ -224,6 +254,16 @@
   "name": "WeakRate",
   "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
   "says": "theorem WeakRate (p : ℝ) (x : 𝔹)\n0 ≤ p ≤ 0.01\n{ q : Color(3), Z̄(q) = (−1)^x }\n{ L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 170547597661584·p⁹ }\n  L(p) = 94304·(p/15)²·(1 − p)¹⁴² + 197396992·(p/15)³·(1 − p)¹⁴¹ + 173722433908·(p/15)⁴·(1 − p)¹⁴⁰ + 98117078722224·(p/15)⁵·(1 − p)¹³⁹ + 41042836681429632·(p/15)⁶·(1 − p)¹³⁸ + 13723473570511015744·(p/15)⁷·(1 − p)¹³⁷ + 3835120431954847076996·(p/15)⁸·(1 − p)¹³⁶\n(q, u ← AdaptiveWeak(q)) ∥ CatGates(p, data)\n  q, a ← ShorRound(q)\n  if a ≠ 0 {\n    q, b ← ShorRound(q)\n    if a ≠ b {\n      u ← 0\n    } else {\n      u ← b\n    }\n  } else {\n    u ← a\n  }\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}\n  data ≔ {q[i] | i ∈ {0..6}}\n(q, s ← Checks(q)) ∥ nothing\n  Checks(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}\nf ← Lookup(u[3..5])\ng ← Lookup(u[3..5] ⊕ s[3..5])",
+  "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
+  "use": "reproductions/p2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "WeakRounds5",
+  "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "theorem WeakRounds5 (p : ℝ)\n0 ≤ p ≤ 1/100\n{ q : Color(5), any state of the code }\n{ 4 − b₁ − b′₁ − b₂ − b′₂ + 2·a₁·a′₁ ≤ 𝔼[ rounds ] ≤ 4 − a′₁ − a₂ − 2·a′₂ + 2·b₁·b′₁ }\n  a₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.58·p² + 258064·p³ + 12895500·p⁴ + 556037000·p⁵ + 22766400000·p⁶ + 864015000000·p⁷ + 31208600000000·p⁸)\n  b₁ ≔ (1 − p)⁵⁰⁴·(1 + 65.6·p + 5039.59·p² + 258065·p³ + 12895600·p⁴ + 556038000·p⁵ + 22766500000·p⁶ + 864016000000·p⁷ + 31208700000000·p⁸ + 1579720000000000·p⁹)\n  a₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221086·p³ + 9766850·p⁴ + 391939000·p⁵ + 14656100000·p⁶)\n  b₂ ≔ (1 − p)⁷⁵⁶·(1 + 71.2·p + 4475.92·p² + 221087·p³ + 9766860·p⁴ + 391940000·p⁵ + 14656200000·p⁶ + 773390000000·p⁷)\n  a′₁ ≔ (1 − p)²⁵²·(1 + 32.8·p + 1276.33·p² + 34065.3·p³ + 884230·p⁴ + 20196600·p⁵ + 436565000·p⁶ + 8808840000·p⁷ + 168659000000·p⁸)\n  b′₁ ≔ (1 − p)²⁵²·(1 + 32.8·p + 1276.34·p² + 34065.4·p³ + 884231·p⁴ + 20196700·p⁵ + 436566000·p⁶ + 8808850000·p⁷ + 168660000000·p⁸ + 3703060000000·p⁹)\n  a′₂ ≔ (1 − p)⁵⁰⁴·(1 + 38.4·p + 1923·p² + 61559.4·p³ + 1992530·p⁴ + 55281500·p⁵ + 1477940000·p⁶)\n  b′₂ ≔ (1 − p)⁵⁰⁴·(1 + 38.4·p + 1923.01·p² + 61559.5·p³ + 1992540·p⁴ + 55281600·p⁵ + 1477950000·p⁶ + 48186400000·p⁷)\nrounds ← AdaptiveWeak(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 4 times\n  δ ≔ (s[0] ≠ 0, s[0] ≠ s[1], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGates(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}",
   "covers": "the circuit and the p in the statement; decoder: `Lookup`: a table with one error for each syndrome; the averages need none",
   "use": "reproductions/p2208_05601.py",
   "lean": "v4.29.1",
@@ -321,11 +361,101 @@
  },
  {
   "kind": "paper",
+  "name": "Memory37X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory37X (p : ℝ)\np = 1/1000\n{ any state }\n{ 6.48683897·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.0012943 }\nL, s, e ← Memory(3, 7, 2)(0)\n  q : SurfaceRectangle(3, 7), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory37Z",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory37Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 8.77537686·10⁻⁸ ≤ ℙ[ c ≠ L ] ≤ 3.1564·10⁻⁷ }\nL, s, e ← Memory(3, 7, 2)(0)\n  q : SurfaceRectangle(3, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 8] · S[i + 8](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {8..19}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory53X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory53X (p : ℝ)\np = 1/1000\n{ any state }\n{ 4.66421784·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 1.1331·10⁻⁵ }\nL, s, e ← Memory(5, 3, 2)(0)\n  q : SurfaceRectangle(5, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..13}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..13}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "Memory53Z",
   "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
   "says": "theorem Memory53Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 7.570112·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.570234·10⁻⁴ }\nL, s, e ← Memory(5, 3, 2)(0)\n  q : SurfaceRectangle(5, 3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..13}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 8] · S[i + 8](q), measured at the end | i ∈ {0..5}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {8..13}, s[0, i] ⊕ s[1, i] | i ∈ {0..13}, e[i] | i ∈ {0..5}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
   "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory55X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory55X (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.04033606·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 3.1383·10⁻⁵ }\nL, s, e ← Memory(5, 5, 2)(0)\n  q : SurfaceRectangle(5, 5), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..23}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..11}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory55Z",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory55Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.02713543·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 3.1079·10⁻⁵ }\nL, s, e ← Memory(5, 5, 2)(0)\n  q : SurfaceRectangle(5, 5), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..23}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 12] · S[i + 12](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {12..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory73X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory73X (p : ℝ)\np = 1/1000\n{ any state }\n{ 9.02144421·10⁻⁸ ≤ ℙ[ c ≠ L ] ≤ 3.2161·10⁻⁷ }\nL, s, e ← Memory(7, 3, 2)(0)\n  q : SurfaceRectangle(7, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..11}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory73Z",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory73Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 6.44629617·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001274 }\nL, s, e ← Memory(7, 3, 2)(0)\n  q : SurfaceRectangle(7, 3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 12] · S[i + 12](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {12..19}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory77Z",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory77Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.89070422·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1169·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 24] · S[i + 24](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {24..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Least_Cycle_6_X",
+  "about": "a published number of High-threshold and low-overhead fault-tolerant quantum memory, arXiv:2308.07915",
+  "says": "theorem Least_Cycle_6_X (p : ℝ)\n0 ≤ p ≤ 1/100\n{ q : Bicycle, z : Zeros(36), ∀ i ∈ {0..11}, X̄[i](q) = 1 }\n{ ℙ[ ∃ i ∈ {0..11}, X̄[i](q) ≠ (−1)^c[i] ] ≥ 113334·p³ − 11000000·p⁴ − 1380000000·p⁵ − 36200000000·p⁶ }\nfor t ∈ {0..5} { (q, z, s[t] ← Cycle(q, z)) ∥ SD6(p) }\n(q, d ← Checks(q, s)) ∥ nothing\nc ← D(d), for every decoder D",
+  "covers": "the circuit and the p in the statement; decoder: every decoder that reads d",
+  "use": "reproductions/p2308_07915.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
@@ -396,6 +526,16 @@
   "says": "code Product625 ⊨ ⟦625, 25, 9⟧, weight ≤ 6, CSS",
   "covers": "this code",
   "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability5_0_001",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Stability5_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.445·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.708·10⁻⁴ }\nL, d, e ← Stability(5, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
@@ -551,80 +691,40 @@
  },
  {
   "kind": "paper",
-  "name": "CornerX_0_001",
+  "name": "CornerX",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem CornerX_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90289666 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.90289667,\n  0.0019978756 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.0019978757 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "says": "theorem CornerX (p : ℝ)\n0 ≤ p ≤ 1/50\n{ any state }\n{ P₀(p)·k(p) ≤ ℙ[ d[0..10] = 0 ] ≤ P₀(p)·K(p),\n  f(p)/K(p) ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ F(p)/k(p) }\n  P₀(p) ≔ (1 − 8·p/15)¹·(1 − 2·p/3)²⁴·(1 − 4·p/5)¹⁸·(1 − 14·p/15)²³·(1 − p)⁶⁴\n  k(p) ≔ 1 + 14.0666·p + 336.933·p² + 5256.45·p³ + 81265.7·p⁴ + 1130310·p⁵ + 14718300·p⁶\n  K(p) ≔ 1 + 14.0667·p + 336.934·p² + 5256.46·p³ + 81265.8·p⁴ + 1130320·p⁵ + 14718400·p⁶ + 231597000·p⁷\n  f(p) ≔ 1.93333·p + 91.6222·p² + 1675.29·p³ + 31600.6·p⁴ + 475423·p⁵ + 6601010·p⁶\n  F(p) ≔ 1.93334·p + 91.6223·p² + 1675.3·p³ + 31600.7·p⁴ + 475424·p⁵ + 6601020·p⁶ + 231597000·p⁷\nL, s, e ← InjectX(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges\n  an edge weighs ln((1 − P)/P), where P is its probability under TurnedBases(p′, data), for one p′ with 0 < p′ ≤ 1/50\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
  {
   "kind": "paper",
-  "name": "CornerX_0_005",
+  "name": "CornerZ",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem CornerX_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.60237995 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.60237996,\n  0.011290725 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.011290726 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "says": "theorem CornerZ (p : ℝ)\n0 ≤ p ≤ 1/50\n{ any state }\n{ P₀(p)·k(p) ≤ ℙ[ d[0..10] = 0 ] ≤ P₀(p)·K(p),\n  f(p)/K(p) ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ F(p)/k(p) }\n  P₀(p) ≔ (1 − 2·p/3)²⁵·(1 − 4·p/5)¹⁸·(1 − 14·p/15)²³·(1 − p)⁶⁶\n  k(p) ≔ 1 + 16.2·p + 370.297·p² + 6027.07·p³ + 93681.2·p⁴ + 1322970·p⁵ + 17428800·p⁶\n  K(p) ≔ 1 + 16.2·p + 370.298·p² + 6027.08·p³ + 93681.3·p⁴ + 1322980·p⁵ + 17428900·p⁶ + 278535000·p⁷\n  f(p) ≔ 4.06666·p + 112.746·p² + 2044.19·p³ + 37464.1·p⁴ + 555549·p⁵ + 7768140·p⁶\n  F(p) ≔ 4.06667·p + 112.747·p² + 2044.2·p³ + 37464.2·p⁴ + 555550·p⁵ + 7768150·p⁶ + 278535000·p⁷\nL, s, e ← InjectZ(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges\n  an edge weighs ln((1 − P)/P), where P is its probability under TurnedBases(p′, data), for one p′ with 0 < p′ ≤ 1/50\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
  {
   "kind": "paper",
-  "name": "CornerZ_0_001",
+  "name": "MiddleX",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem CornerZ_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90289666 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.90289667,\n  0.0041133115 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.0041133116 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "says": "theorem MiddleX (p : ℝ)\n0 ≤ p ≤ 1/50\n{ any state }\n{ P₀(p)·k(p) ≤ ℙ[ d[0..11] = 0 ] ≤ P₀(p)·K(p),\n  f(p)/K(p) ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ F(p)/k(p) }\n  P₀(p) ≔ (1 − 2·p/3)²⁵·(1 − 4·p/5)²¹·(1 − 14·p/15)²²·(1 − p)⁶⁴\n  k(p) ≔ 1 + 14.2666·p + 345.008·p² + 5409.29·p³ + 83221.9·p⁴ + 1146550·p⁵ + 14688700·p⁶\n  K(p) ≔ 1 + 14.2667·p + 345.009·p² + 5409.3·p³ + 83222·p⁴ + 1146560·p⁵ + 14688800·p⁶ + 225034000·p⁷\n  f(p) ≔ 2.13333·p + 81.0755·p² + 1789.59·p³ + 31466.6·p⁴ + 484522·p⁵ + 6584880·p⁶\n  F(p) ≔ 2.13334·p + 81.0756·p² + 1789.6·p³ + 31466.7·p⁴ + 484523·p⁵ + 6584890·p⁶ + 225034000·p⁷\nL, s, e ← InjectX(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges\n  an edge weighs ln((1 − P)/P), where P is its probability under TurnedBases(p′, data), for one p′ with 0 < p′ ≤ 1/50\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
  {
   "kind": "paper",
-  "name": "CornerZ_0_005",
+  "name": "MiddleZ",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem CornerZ_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.60237995 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.60237996,\n  0.021476828 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.02147683 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
-  "use": "reproductions/p2604_21472.py",
-  "lean": "v4.29.1",
-  "day": "2026-12-29"
- },
- {
-  "kind": "paper",
-  "name": "MiddleX_0_001",
-  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem MiddleX_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90163768 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.90163769,\n  0.0021843021 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.0021843022 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
-  "use": "reproductions/p2604_21472.py",
-  "lean": "v4.29.1",
-  "day": "2026-12-29"
- },
- {
-  "kind": "paper",
-  "name": "MiddleX_0_005",
-  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem MiddleX_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.5982477 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.59824771,\n  0.011972479 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.01197248 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
-  "use": "reproductions/p2604_21472.py",
-  "lean": "v4.29.1",
-  "day": "2026-12-29"
- },
- {
-  "kind": "paper",
-  "name": "MiddleZ_0_001",
-  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem MiddleZ_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90163768 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.90163769,\n  0.0019823968 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.0019823969 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
-  "use": "reproductions/p2604_21472.py",
-  "lean": "v4.29.1",
-  "day": "2026-12-29"
- },
- {
-  "kind": "paper",
-  "name": "MiddleZ_0_005",
-  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
-  "says": "theorem MiddleZ_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.5982477 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.59824771,\n  0.010903241 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.010903242 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "says": "theorem MiddleZ (p : ℝ)\n0 ≤ p ≤ 1/50\n{ any state }\n{ P₀(p)·k(p) ≤ ℙ[ d[0..11] = 0 ] ≤ P₀(p)·K(p),\n  f(p)/K(p) ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ F(p)/k(p) }\n  P₀(p) ≔ (1 − 2·p/3)²⁵·(1 − 4·p/5)²²·(1 − 14·p/15)²²·(1 − p)⁶³\n  k(p) ≔ 1 + 14.0666·p + 341.995·p² + 5337.88·p³ + 82082.9·p⁴ + 1129000·p⁵ + 14445400·p⁶\n  K(p) ≔ 1 + 14.0667·p + 341.996·p² + 5337.89·p³ + 82083·p⁴ + 1129010·p⁵ + 14445500·p⁶ + 220936000·p⁷\n  f(p) ≔ 1.93333·p + 76.1555·p² + 1454.01·p³ + 27927.8·p⁴ + 428258·p⁵ + 5986730·p⁶\n  F(p) ≔ 1.93334·p + 76.1556·p² + 1454.02·p³ + 27927.9·p⁴ + 428259·p⁵ + 5986740·p⁶ + 220936000·p⁷\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges\n  an edge weighs ln((1 − P)/P), where P is its probability under TurnedBases(p′, data), for one p′ with 0 < p′ ≤ 1/50\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -634,7 +734,7 @@
   "name": "Planar3X",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
   "says": "theorem Planar3X (p : ℝ)\n1/1000000000 ≤ p ≤ 1/500\n{ any state }\n{ (1 − 198.4·p)·783.4·p² ≤ ℙ[ c ≠ L ] ≤ 950.8·p² + 1301589·p³ }\nL, s, e ← Memory(3, 3)(0)\n  q : Planar(3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..11}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i] · S[i](q), measured at the end | i ∈ {0..5}\nTurnedBases(p, data)\n  data ≔ {q[i] | i ∈ {0..12}}\nd ≔ s[0, i] | i ∈ {0..5}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..11}, e[i] | i ∈ {0..5}\nc ← D(d), for every decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -644,7 +744,7 @@
   "name": "Planar3Z",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
   "says": "theorem Planar3Z (p : ℝ)\n1/1000000000 ≤ p ≤ 1/500\n{ any state }\n{ (1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ }\nL, s, e ← Memory(3, 3)(0)\n  q : Planar(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..11}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 6] · S[i + 6](q), measured at the end | i ∈ {0..5}\nTurnedBases(p, data)\n  data ≔ {q[i] | i ∈ {0..12}}\nd ≔ s[0, i] | i ∈ {6..11}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..11}, e[i] | i ∈ {0..5}\nc ← D(d), for every decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -796,6 +896,36 @@
   "says": "Stability (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(((d − 1)² + 1)/2))\n          ⊨ 1 ↦ (−1)^L,\n            1 ↦ (−1)^s[0, i] | i ∈ {0..((d − 1)² + 1)/2 − 1},\n            1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n            1 ↦ (−1)^e[i] | i ∈ {0..((d − 1)² + 1)/2 − 1}",
   "covers": "this distance and this number of rounds, ends included",
   "use": "reproductions/s2204_13834.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "AdaptiveWeak",
+  "about": "Pseudothresholds, d = 3, in Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Shor",
+  "about": "Pseudothresholds, d = 3, in Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2208_05601.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "AdaptiveStrong",
+  "about": "Figure 3, adaptive strong, d = 3, in Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
+  "says": "AdaptiveStrong (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n                 2 ≤ rounds ≤ 3",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2208_05601.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },
@@ -1001,6 +1131,56 @@
  },
  {
   "kind": "program",
+  "name": "Cultivation(z = 0)",
+  "about": "Cultivation at distance 3, states S and Z, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Cultivation(z = 1)",
+  "about": "Cultivation at distance 3, states S and Z, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "CultivationBell",
+  "about": "Bell pairs and teleportation at distance 3, state S, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "CultivationBell : (q : Color(3)[?], m : 𝔹^5, s : 𝔹^6, c : 𝔹^7)\n                ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                  1 ↦ (−1)^m[4]·S[i](q) | i ∈ {0..1},\n                  1 ↦ S[2](q),\n                  1 ↦ (−1)^m[3]·S[i](q) | i ∈ {3..4},\n                  1 ↦ S[5](q),\n                  1 ↦ (−1)^m[i] | i ∈ {0..2},\n                  1 ↦ (−1)^s[0],\n                  1 ↦ (−1)^(m[4] ⊕ s[1]),\n                  1 ↦ (−1)^s[2],\n                  1 ↦ (−1)^(m[3] ⊕ s[i]) | i ∈ {3..4},\n                  1 ↦ (−1)^s[5],\n                  1 ↦ (−1)^c[i] | i ∈ {0..6}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "CultivationTeleport",
+  "about": "Bell pairs and teleportation at distance 3, state S, in Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "CultivationTeleport : (q : Color(3)[?], m : 𝔹^8, n : 𝔹^10, s : 𝔹^6, c : 𝔹^7)\n                    ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                      1 ↦ (−1)^(c[0] ⊕ s[1])·S[0](q),\n                      1 ↦ (−1)^(c[0] ⊕ s[0] ⊕ s[1])·S[1](q),\n                      1 ↦ (−1)^c[0]·S[2](q),\n                      1 ↦ S[i](q) | i ∈ {3..5},\n                      1 ↦ (−1)^m[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[5],\n                      1 ↦ (−1)^(m[4] ⊕ n[8]),\n                      1 ↦ (−1)^(m[5] ⊕ n[7]),\n                      1 ↦ (−1)^(m[6] ⊕ n[4]),\n                      1 ↦ (−1)^(m[7] ⊕ n[9]),\n                      1 ↦ (−1)^(n[8] ⊕ s[0]),\n                      1 ↦ (−1)^(n[7] ⊕ s[1]),\n                      1 ↦ (−1)^(n[4] ⊕ s[2]),\n                      1 ↦ (−1)^s[i] | i ∈ {3..5},\n                      1 ↦ (−1)^(n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0]),\n                      1 ↦ (−1)^(c[0] ⊕ c[3]),\n                      1 ↦ (−1)^c[i] | i ∈ {1..6} with i ≠ 3",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 3)",
+  "about": "Nine surface codes of distance 3, in Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
   "name": "RT(d = 6)",
   "about": "Toric codes, bit flips, P(p), in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
   "says": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
@@ -1036,6 +1216,46 @@
   "says": "UT (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
   "covers": "one run, ends perfect",
   "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 3)",
+  "about": "Memory of the surface code that is not rotated, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 5, n = 5)",
+  "about": "Memory of the surface code that is not rotated, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "InjectZ(d = 3, n = 2)",
+  "about": "Injection with post-selection, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "InjectZ (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | r ∈ {1..d − 1}, c ∈ {r + 1..d} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {3..d}, c ∈ {1..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "InjectX(d = 7, n = 2)",
+  "about": "Injection with post-selection, in LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "InjectX (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {0..(d − 1)/2 − 1}, r ∈ {c + 1..d − 1 − c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {(d + 3)/2..d}, r ∈ {d + 2 − c..c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {0..(d − 1)/2 − 1}, c ∈ {r + 2..d − r − 1} with (r + c) % 2 = 0,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {(d + 3)/2..d}, c ∈ {d + 1 − r..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2604_21472.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  }
