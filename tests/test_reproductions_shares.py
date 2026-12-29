@@ -20,16 +20,24 @@ sys.path.insert(0, str(ROOT / "reproductions"))
 import p2302_12292 as hooked  # noqa: E402
 import p2604_21472 as injected  # noqa: E402
 
+from scalerqec.certify import _kept, _spectrum, _spectrum_curve  # noqa: E402
+
 PAPERS = {"2302.12292": hooked, "2604.21472": injected}
-THEOREMS = [(paper, k, of) for paper, module in PAPERS.items() for k, of in module.SHARES.items()]
+POINTS = [(paper, k, of) for paper, module in PAPERS.items() for k, of in module.SHARES.items()]
 FAST = [
-    (paper, k, of) for paper, k, of in THEOREMS if len(of.detectors) < (40 if k[-1] is True else 60)
+    (paper, k, of)
+    for paper, k, of in POINTS
+    if len(of.of.detectors) < (40 if k[-1] is True else 60)
 ]
 """Those for which the sum is found in a few seconds."""
 
 
 def named(some):
     return pytest.mark.parametrize("paper, labels, of", some, ids=[of.name for *_, of in some])
+
+
+LARGEST = [(paper, k, of) for paper, k, of in POINTS if of.p == of.of.p]
+"""One published number of each theorem: that at its largest p, where the shares are known."""
 
 
 @cache
@@ -55,7 +63,7 @@ def test_every_published_share_has_a_theorem():
 @named(FAST)
 def test_the_ends_and_the_published_number(paper, labels, of):
     point = published(paper)[labels]
-    assert 0 < of.low < of.high <= of.low + Fraction(3, 10**10)
+    assert 0 < of.low < of.high <= of.low + Fraction(5, 10**7)
     sigma = math.sqrt(of.low * (1 - of.low) / point["shots"])
     assert abs(point["value"] - of.low) < 4 * sigma
 
@@ -78,9 +86,10 @@ def both(x: float, y: float) -> float:
     return x * (1 - y) + y * (1 - x)
 
 
-@named(THEOREMS)
+@named(LARGEST)
 def test_the_errors_are_those_of_the_script(paper, labels, of):
     """The script has the whole experiment, and stim says what its errors flip. In both, the detectors of the first rounds have the same order."""
+    of = of.of
     circuit, discard = of_script(paper, labels)
     number = {k: 1 << i for i, k in enumerate(discard)}
     assert len(number) == len(of.detectors)
@@ -162,13 +171,13 @@ def test_the_program_is_the_first_rounds_of_the_script(labels):
     theirs += [q for q in checks if checks[q] == "Z"] + [
         q for q in inside if script.start(*q) == "Z"
     ]
-    program = hooked.SHARES[labels].program
+    program = hooked.SHARES[labels].of.program
     ours = []
     for name in program.cases[0].qubits:
         letter, *at = re.fullmatch(r"(?:\w+\.)*([qxz])\[(\d+)(?:, (\d+))?\]", name).groups()
         i, j = divmod(int(at[0]), d) if letter == "q" else map(int, at)
         ours.append((2 * i, 2 * j) if letter == "q" else (2 * i - 1, 2 * j - 1))
-    plain = hooked.SHARES[labels].plain
+    plain = hooked.SHARES[labels].of.plain
     count = plain.num_ticks
     assert count == 10 * rounds + (state == "i")
     circuit = of_script("2302.12292", labels)[0].without_noise()
@@ -176,22 +185,26 @@ def test_the_program_is_the_first_rounds_of_the_script(labels):
 
 
 def test_the_assertions_as_people_read_them():
-    assert (
-        injected.SHARES["corner", "Z", 5, 0.001].spec.splitlines()
-        == [
-            "theorem CornerZ5_0_001 (p : ℝ)",
-            "p = 1/1000",
-            "{ any state }",
-            "{ 0.7222009453 ≤ ℙ[ d = 0 ] ≤ 0.7222009454 }",
-            "L, s, e ← InjectZ(5, 2)(0)",
-        ]
-        + injected.SHARES["corner", "Z", 5, 0.001].spec.splitlines()[5:]
-    )
+    head = "(1 − p)³⁷⁵·(1 + 49.066"
+    of = injected.CURVES["corner", "Z", 5]
+    lines = of.spec.splitlines()
+    assert lines[:3] == ["theorem CornerZ5 (p : ℝ)", "0 ≤ p ≤ 1/200", "{ any state }"]
+    assert lines[3].startswith(f"{{ {head}6·p + 1868.82·p² + 56335.1·p³ + ")
+    assert lines[4] == "  ≤ ℙ[ d = 0 ] ≤"
+    assert lines[5].startswith(f"  {head}7·p + 1868.83·p² + 56335.2·p³ + ")
+    assert lines[6] == "L, s, e ← InjectZ(5, 2)(0)"
+    assert of.points[Fraction(1, 1000)].spec.splitlines() == [
+        "theorem CornerZ5_0_001 (p : ℝ)",
+        "p = 1/1000",
+        "{ any state }",
+        "{ 0.7222008 ≤ ℙ[ d = 0 ] ≤ 0.7222010 }",
+        *lines[6:],
+    ]
     assert hooked.SHARES["i", 3, 2, 0.001, False].spec.splitlines() == [
         "theorem HookY3_2_0_001 (p : ℝ)",
         "p = 1/1000",
         "{ any state }",
-        "{ 0.8039122663 ≤ ℙ[ d = 0 ] ≤ 0.8039122664 }",
+        "{ 0.8039122 ≤ ℙ[ d = 0 ] ≤ 0.8039123 }",
         "q, s ← Hook(3, 2, 1)()",
         "  q : Surface(3), one logical qubit",
         "SI1000M(p)",
@@ -200,15 +213,32 @@ def test_the_assertions_as_people_read_them():
     ]
 
 
-def test_more_noise_gives_another_number():
-    of = injected.SHARES["corner", "Z", 5, 0.001]
-    assert replace(of, p=2 * of.p, noise=injected.noise(5, 2 * of.p)).high < of.low
-    of = hooked.SHARES["i", 3, 2, 0.001, False]
-    more = replace(of, p=2 * of.p, noise=hooked.noise_of(hooked.PAPER)(p=2 * of.p))
-    assert more.high < of.low
+def table(of):
+    return _kept.Table(of.unit, len(of.detectors), tuple(map(tuple, of.shares)))
+
+
+@pytest.mark.parametrize("p", [Fraction(1, 5000), Fraction(1, 2000), Fraction(1, 1000)])
+def test_the_curve_is_the_sum_at_every_p(p):
+    """The sum for one value of p, without the numbers of the curve, is between both ends."""
+    of = hooked.CURVES["+", 5, 2, False]
+    there = replace(of, p=p, noise=hooked.noise_of(hooked.PAPER)(p=p))
+    value = _spectrum.kept_share(table(there)).kept
+    low, high = (of.curve.at(p, x) for x in (of.curve.low, of.curve.high))
+    assert low <= value[0] < value[1] <= high < low * (1 + Fraction(1, 10**6))
+
+
+def test_the_numbers_of_a_small_circuit():
+    """Three qubits with two checks: ℙ[ d = 0 ] = (1 − p)³ + p³, because no check sees three errors."""
+    small = _kept.Table(10, 2, (((1, 1),), ((3, 1),), ((2, 1),)))
+    of = _spectrum_curve.kept_curve(small, 1, count=4)
+    assert (of.units, of.numbers) == (((1, 3),), (1, 0, 0, 1))
+    assert of.low == ((1, 0), (0, 0), (0, 0), (1, 0))
+    assert of.last == 4  # 3 + 6/10 + 10/100 + …
+    p = Fraction(1, 20)
+    assert of.at(p, of.low) <= (1 - p) ** 3 + p**3 <= of.at(p, of.high)
 
 
 def test_only_the_checks_in_the_corner_count():
-    all_, some = hooked.SHARES["i", 3, 2, 0.001, False], hooked.SHARES["i", 3, 2, 0.001, True]
+    all_, some = hooked.CURVES["i", 3, 2, False], hooked.CURVES["i", 3, 2, True]
     assert (len(all_.detectors), len(some.detectors)) == (12, 16)
     assert all(b <= 2 * 224 for bits in some.detectors for b in bits)

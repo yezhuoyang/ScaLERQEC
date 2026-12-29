@@ -11,13 +11,12 @@ import pytest
 FOLDER = Path(__file__).parents[1] / "reproductions"
 if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
-pytest.importorskip("numba")
 sys.path.insert(0, str(FOLDER))
 
-import few  # noqa: E402
-import parts  # noqa: E402
 from p2604_21472_memory import THEOREMS, code  # noqa: E402
-from whole import whole  # noqa: E402
+
+from scalerqec.claims.schemes import few, parts  # noqa: E402
+from scalerqec.claims.schemes.whole import whole  # noqa: E402
 
 LABELS = ("Z", 3, 0.002)
 CHECKED = {
@@ -111,7 +110,7 @@ def test_pymatching_is_one_of_these_decoders(one):
 
 def test_the_text_has_all_layers_and_nothing_without_a_proof(one):
     text = whole(one, code(LABELS))
-    by = {x.name or "layers": x for x in parts.divided(text, one.name)}
+    by = {x.name or "layers": x for x in parts.divided(text, one.name, fine=True)}
     assert {"Code", "Program", "Decoder", "Noise", "Assertion", "Text", "Sum", "Lines"} <= {*by}
     assert "Few.few_sound" in by["Sum"].body
     assert not any(x in text for x in ("sorry", "axiom ", "native_decide"))

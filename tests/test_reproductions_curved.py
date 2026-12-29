@@ -1,70 +1,110 @@
-"""One theorem for every p up to 1/500, for the memory of arXiv:2604.21472 with d = 3."""
+"""One theorem for all small p: the counts, both ends, and the text of the assertion."""
 
-import json
+import math
 import sys
-from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-FOLDER = Path(__file__).parents[1] / "reproductions"
-if not FOLDER.exists():
-    pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
-pytest.importorskip("numba")
-sys.path.insert(0, str(FOLDER))
+sys.path.insert(0, str(Path(__file__).parent.parent / "reproductions"))
 
-import parts  # noqa: E402
-from p2604_21472_memory import CURVES, THEOREMS, code  # noqa: E402
-from s2604_21472 import noise  # noqa: E402
-from whole import whole  # noqa: E402
+import bounds
+import p2502_07150 as surface
+import theorems
 
-LABELS = ("Z", 3)
+PAPER = "2502.07150"
+CURVE = surface.CURVE
 
 
-@pytest.fixture(scope="module")
-def one():
-    return CURVES[LABELS]
+@pytest.fixture
+def recorded(monkeypatch):
+    """As if Lean had checked all of them with the rules of today."""
+    monkeypatch.setattr(
+        theorems, "record", lambda of: {"says": of.says, "lean": "v0", "seconds": 1}
+    )
 
 
-def test_the_text_is_about_every_p(one):
-    lines = one.spec.splitlines()
-    assert lines[0] == "theorem Planar3Z (p : ℝ)"
-    assert "1/1000000000 ≤ p ≤ 1/500" in lines
-    assert "{ (1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ }" in lines
-    assert "c ← D(d), for every decoder D with" in lines
+@pytest.mark.parametrize("p", surface.ON_CURVES)
+def test_the_curve_is_close_to_the_theorem_for_one_p(p):
+    """The older theorem adds up all errors at this p with the weights for this p. The curve is for more decoders, so its ends are further out, but at most 0.3 %."""
+    of, one = surface.ON_CURVES[p], surface.THEOREMS[p]
+    assert 0.997 * one.low < of.low <= one.low <= one.high <= of.high < 1.003 * one.high
+    assert 0.997 * one.printed[0] < of.printed[0] <= one.printed[0]
+    assert one.printed[1] <= of.printed[1] < 1.003 * one.printed[1]
 
 
-@pytest.mark.parametrize("labels", CURVES)
-def test_every_published_number_is_between_the_ends(labels):
-    text = (FOLDER / "published" / "2604.21472.json").read_text(encoding="utf-8")
-    (item,) = [x for x in json.loads(text)["items"] if x["name"].startswith("Memory")]
-    points = [x for x in item["points"] if (x["basis"], x["d"]) == labels]
-    of = CURVES[labels]
-    assert {Fraction(str(x["p"])) for x in points} == {p for _, p in of.at}
-    for x in points:
-        low, high = of.printed_at(Fraction(str(x["p"])))
-        assert low <= Fraction(str(x["value"])) <= high < 10 * low
+@pytest.mark.parametrize("p", [Fraction(1, 10**6), Fraction(1, 1000), CURVE.top])
+def test_a_sure_answer_is_the_one_of_the_lightest_sets(p):
+    """For these p′: a set of edges that gives the other L is more than 1/20 heavier than the lightest one."""
+    index, place = np.arange(2 << len(CURVE.side)), {d: 2 << i for i, d in enumerate(CURVE.side)}
+    table = np.full(len(index), np.inf)
+    table[0] = 0.0
+    for i, (at, flips, _) in enumerate(CURVE.edges):
+        if not {*at} <= place.keys():
+            continue
+        some = [k for row in CURVE.within if (k := sum(b for a, b in row if a >> i & 1))]
+        odd = math.prod(1 - 2 * k * p / CURVE.one for k in some)
+        weight = math.log(float((1 + odd) / (1 - odd)))
+        table = np.minimum(table, table[index ^ (sum(place[d] for d in at) | flips)] + weight)
+    apart = table[index ^ 1] - table
+    assert CURVE.sure.any() and (apart[CURVE.sure] > float(CURVE.delta)).all()
 
 
-def test_the_ends_for_one_value_are_inside_those_of_the_curve(one):
-    of = THEOREMS["Z", 3, 0.002]
-    low, high = one.ends(of.p)
-    assert low <= of.low <= of.high <= high
+def test_the_counts_are_those_of_all_ways():
+    """So many errors at n places: each way is counted once."""
+    low, high = CURVE.counts
+    n = len(CURVE.rows)
+    assert n == 141 and low[:2] == high[:2] == [0, 0]
+    for k in range(2, CURVE.terms + 1):
+        assert 0 < low[k] < high[k] < math.comb(n, k) * CURVE.one**k
 
 
-def test_with_less_noise_no_pair_changes_its_side(one):
-    """Lean looks at the pairs for the weights at the end of the range only. Here they are searched again with the weights at a much smaller p."""
-    p = Fraction(1, 100_000)
-    less = replace(one, p=p, noise=noise(3, p), unit=15 * p.denominator)
-    assert less.pairs.total == one.pairs.total
-    assert one.pairs.other <= less.pairs.other <= less.pairs.some <= one.pairs.some
+def test_the_text_for_a_published_value():
+    of = surface.ON_CURVES[0.001]
+    rows, for_all = of.spec.splitlines(), CURVE.spec.splitlines()
+    assert rows[:4] == [
+        "theorem Surface3_0_001 (p : ℝ)",
+        "p = 1/1000",
+        "{ any state }",
+        "{ 7.6968238·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.7214026·10⁻⁴ }",
+    ]
+    assert for_all[1:4] == ["0 ≤ p ≤ 1/130", "{ any state }", "{ a(p) ≤ ℙ[ c ≠ L ] ≤ b(p) }"]
+    assert rows[4:] == for_all[6:]
+    assert rows[-1].endswith("under FourRates(p′), for one p′ with 0 < p′ ≤ 1/130")
 
 
-def test_the_text_has_all_layers_and_nothing_without_a_proof(one):
-    text = whole(one, code(LABELS))
-    by = {x.name or "layers": x for x in parts.divided(text, one.name)}
-    assert {"Code", "Program", "Noise", "Assertion", "Text", "Lines"} <= {*by}
-    assert "assertion.holds_curve" in by["Lines"].body
-    assert all(f"theorem {name} :" in text for name, _ in one.at)
-    assert not any(x in text for x in ("sorry", "axiom ", "native_decide"))
+def test_each_published_value_uses_the_curve(recorded):
+    """Ten of the numbers come from one file, and the theorem for this p alone gives the one for p = 0.01."""
+    files = {}
+    for number in bounds.numbers(PAPER):
+        said = theorems.said(PAPER, number.item.name, number.known)
+        files.setdefault(said.by.file, []).append(number.known["p"])
+        line = bounds.line(number, {})
+        assert line["kind"] == "both ends"
+        assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
+        assert f"\np = {said.by.of.p}\n" in line["lower"]["theorem"]
+    assert files == {
+        f"{PAPER} Surface3": [*surface.ON_CURVES],
+        f"{PAPER} Surface3At1000": [0.01],
+    }
+
+
+def test_without_a_record_of_the_curve_the_older_theorems_count(monkeypatch):
+    some = {"says": "a theorem", "lean": "v0", "seconds": 1}
+    monkeypatch.setattr(theorems, "record", lambda of: None if "At" not in of.file else some)
+    assert theorems.said(PAPER, *_first()).by.of is surface.THEOREMS[0.001]
+
+
+def _first():
+    (number,) = bounds.numbers(PAPER, ["p = 0.001"])
+    return number.item.name, number.known
+
+
+def test_the_derivation_of_the_curve():
+    (of,) = theorems.curves(PAPER)
+    rows = theorems.derivation(of)
+    assert "  6  ℙ[E] ≥ a(p)" in rows
+    assert "       by H-weaken, lines 2 and 4: c = L(C) for one such C" in rows
+    assert rows[-1] == "  ∴  the theorem, by Born's rule, lines 6 and 7"

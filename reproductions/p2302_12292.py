@@ -17,9 +17,9 @@ from fractions import Fraction
 from pathlib import Path
 
 from noises import noise_of
-from share import Prepared
-from whole import whole
 
+from scalerqec.claims.schemes.share import Prepared
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Surface
 
@@ -291,43 +291,50 @@ def corner(d, small):
     return frozenset(i for i, at in enumerate(x + z) if max(at) <= small)
 
 
-def _share(state, small, rounds, p, grown):
-    d = 15 if grown else small
+def _share(state, small, rounds, grown, points):
+    d, p = 15 if grown else small, max(points)
     return Prepared(
-        f"Hook{'X' if state == '+' else 'Y'}{small}{'Grown' * grown}_{rounds}_{str(float(p)).replace('.', '_')}",
+        f"Hook{'X' if state == '+' else 'Y'}{small}{'Grown' * grown}_{rounds}",
         Hook(d, rounds, int(state == "i")),
         noise_of(PAPER)(p=p),
         p,
+        points,
         corner(d, small),
     )
 
 
+POINTS = {
+    ("+", 5, 2, False): ("0.0002", "0.0005", "0.001", "0.002"),
+    ("+", 7, 2, False): ("0.001",),
+    ("i", 3, 2, False): ("0.001",),
+    ("i", 5, 2, False): ("0.001",),
+    ("i", 7, 2, False): ("0.001",),
+    ("i", 5, 3, False): ("0.001",),
+    ("i", 3, 2, True): ("0.001",),
+    ("i", 5, 3, True): ("0.001",),
+}
+"""The state, the size of the small code, its rounds, whether the code has its last size from the start, and the published values of p."""
+CURVES = {
+    (state, small, rounds, grown): _share(state, small, rounds, grown, tuple(map(Fraction, points)))
+    for (state, small, rounds, grown), points in POINTS.items()
+}
+"""One theorem for each program, for every p up to the largest published value."""
 SHARES = {
-    (state, small, rounds, float(p), grown): _share(state, small, rounds, Fraction(p), grown)
-    for state, small, rounds, p, grown in (
-        ("+", 5, 2, "0.0002", False),
-        ("+", 5, 2, "0.0005", False),
-        ("+", 5, 2, "0.001", False),
-        ("+", 5, 2, "0.002", False),
-        ("+", 7, 2, "0.001", False),
-        ("i", 3, 2, "0.001", False),
-        ("i", 5, 2, "0.001", False),
-        ("i", 7, 2, "0.001", False),
-        ("i", 5, 3, "0.001", False),
-        ("i", 3, 2, "0.001", True),
-        ("i", 5, 3, "0.001", True),
-    )
+    (state, small, rounds, float(p), grown): one
+    for (state, small, rounds, grown), of in CURVES.items()
+    for p, one in of.points.items()
 }
 """The theorems by the labels of the published numbers: the state, the size of the small code, its rounds, p, and whether the code has its last size from the start."""
 
 
 def code(labels):
-    return Surface(15 if labels[4] else labels[1])
+    return Surface(15 if labels[-1] else labels[1])
 
 
 if __name__ == "__main__":
-    for labels, of in SHARES.items():
+    for labels, of in CURVES.items():
         for folder in sys.argv[1:]:
             text = whole(of, code(labels))
             (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
-        print(f"{of.name}: {float(of.low):.10f} ≤ {of.what} ≤ {float(of.high):.10f}")
+        for one in of.points.values():
+            print(f"{one.name}: {float(one.low):.7f} ≤ {one.what} ≤ {float(one.high):.7f}")

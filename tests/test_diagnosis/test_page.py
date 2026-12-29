@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import stim
 
-from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnose
+from scalerqec import Program, SD6NoiseModel, Summary, Threshold, codes, compare, diagnose
 from scalerqec.curves import Curves, Point
 from scalerqec.feedback.diagnosis import ProgramDiagnosis
 from tests.test_feedback.five import memory
@@ -151,6 +151,14 @@ def reports():
         "no threshold": Threshold(
             (Point(3, 0.01, 1000, 0, 0.0, 0.0, 0.003),), reason="there is <b>none</b>"
         ),
+        "a summary": Summary("Two <b>codes</b>")
+        .published("d = 3", {0.001: (1e-3, 9e-4, 1.1e-3), 0.002: (4e-3, 3e-3, 5e-3)})
+        .measured("d = 3", {0.001: (1.1e-3, 1e-3, 1.2e-3)})
+        .measured("d = 3", {0.001: 1.05e-3, 1e-5: 1.05e-7}, by="ladder")
+        .measured("d = 5", {0.001: (1e-3, 9e-4, 1.1e-3)}, by="splitting")
+        .proved("d = 3", lambda p: (500 * p**2, 3000 * p**2), upto=0.002, says="{ a <b> }")
+        .proved("d = 5", {0.001: (1e-5, 1e-4), 0.0005: (None, 1e-5), 0.0002: (1e-7, 1e-7)}),
+        "a summary with one place": Summary("One").proved("f", {0.001: (1e-5, 1e-4)}),
         "a memory": diagnose(
             codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.004), seconds=2
         ),
@@ -173,6 +181,8 @@ def reports():
 
 NAMES = [
     "a comparison",
+    "a summary",
+    "a summary with one place",
     "a sweep",
     "a threshold",
     "no threshold",
@@ -364,5 +374,7 @@ def test_the_pages_are_part_of_the_package():
         "diagnosis.js",
         "comparison.js",
         "curves.js",
+        "summary.js",
+        "rates.js",
         "program.js",
     } <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}

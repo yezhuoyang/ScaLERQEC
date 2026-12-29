@@ -354,7 +354,7 @@ def test_a_record_for_other_rules_does_not_count(monkeypatch):
     assert after["program"][0] == bounds.MISSING
 
 
-def test_the_summary_for_the_page(monkeypatch):
+def test_the_summary_for_the_page(monkeypatch, tmp_path):
     found = bounds.summary("2307.10147")
     assert len(found["rows"]) == found["reproduced"] == 2
     assert found["layers"] == dict.fromkeys(bounds.LAYERS, 2)
@@ -376,6 +376,7 @@ def test_the_summary_for_the_page(monkeypatch):
         "Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of 1 are proved. Each number "
     )
     monkeypatch.undo()
+    monkeypatch.setattr(bounds, "file_of", lambda paper: tmp_path / "none.json")
     nothing = bounds.summary("1905.06903")
     assert nothing["rows"] == [] and nothing["waits"] == "nobody has looked for a proof yet"
     assert bounds.told(nothing, 1).startswith(

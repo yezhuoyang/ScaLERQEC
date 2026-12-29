@@ -1,0 +1,235 @@
+"""How likely it is that no detector fires, for every p: both ends as polynomials.
+
+If a place has an error with the probability ρ·x, the probability is
+
+    ℙ = P₀·(N₀ + N₁·x + N₂·x² + …),    P₀ = Π (1 − ρ·x),
+
+and every Nₖ is a natural number (``LogicalQ.Curve``). So the first of them are a lower end for every x, and one upper end at
+the largest x gives a last number that is an upper end for all others together.
+
+The sum of ``_spectrum`` with x = −2^b, modulo a power of 2, has the first numbers as its digits. This module finds the digits with
+the same steps, and the kernel does them again (``LogicalQ.SpectrumDigits``). Nothing of it is trusted.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass
+from fractions import Fraction
+
+from . import _spectrum
+from ._kept import Table
+from ._model import Unsupported
+
+NUMBERS = 7
+"""So many numbers Nₖ are found. With 7, all others together are less than 10⁻⁴ of the sum for the circuits here."""
+TOGETHER = 2
+"""At most so many places are in one step: the factor of a step needs room in every entry."""
+
+Decimal = tuple[int, int]
+"""``(n, d)`` is n/10^d."""
+
+
+@dataclass(frozen=True)
+class Curve:
+    """The steps, the digits and both ends.
+
+    Attributes:
+        unit: x is p/unit.
+        largest: The ends are for p ≤ 1/largest.
+        parts: The steps, in parts.
+        deals: How the places of the circuit are sorted for the steps.
+        slots: So many sets of detectors are open at a time.
+        digit: A digit has so many bits.
+        modulus: The digits are found modulo 2^modulus.
+        width: An entry of the table has so many bits.
+        units: For each kind of places its rate ρ, in units of x, and how many there are.
+        numbers: The first numbers N.
+        last: The last number, for all others together.
+        top: An upper end at the largest p.
+        low: The numbers of the lower end, for powers of p.
+        high: Those of the upper end.
+    """
+
+    unit: int
+    largest: int
+    parts: tuple[tuple[_spectrum.Step, ...], ...]
+    deals: tuple[int, ...]
+    slots: int
+    digit: int
+    modulus: int
+    width: int
+    units: tuple[tuple[int, int], ...]
+    numbers: tuple[int, ...]
+    last: int
+    top: Decimal
+    low: tuple[Decimal, ...]
+    high: tuple[Decimal, ...]
+
+    @property
+    def kinds(self) -> list[tuple[int, int, int]]:
+        """For each kind of places its rate a·p/b as (a, b), and how many there are."""
+        rates = [(Fraction(rate, self.unit), many) for rate, many in self.units]
+        return [(r.numerator, r.denominator, many) for r, many in rates]
+
+    def at(self, p: Fraction, numbers: tuple[Decimal, ...]) -> Fraction:
+        """One end at this p."""
+        none = math.prod((1 - Fraction(rate, self.unit) * p) ** many for rate, many in self.units)
+        return none * sum(
+            (Fraction(n, 10**d) * p**k for k, (n, d) in enumerate(numbers)), Fraction()
+        )
+
+    def ends(self, p: Fraction, digits: int) -> tuple[Fraction, Fraction]:
+        """Both ends at this p, rounded outward to so many digits after the point."""
+        ten = 10**digits
+        low, high = self.at(p, self.low), self.at(p, self.high)
+        return Fraction(math.floor(low * ten), ten), Fraction(math.ceil(high * ten), ten)
+
+
+def _factors(step: _spectrum.Step) -> list[int]:
+    """Twice the share of the errors that flip an odd number, for each place: with x, the factor is 1 − this·x."""
+    return [2 * _spectrum._hits(place, 1) for place in step[3]]
+
+
+def _repeated(width: int, value: int, size: int) -> int:
+    """This value in each of 2^size entries."""
+    for i in range(size):
+        value |= value << (width << i)
+    return value
+
+
+def _odd(width: int, size: int, bit: int) -> int:
+    """All bits of the entries whose number has this bit."""
+    ones = ((1 << (width << bit)) - 1) << (width << bit)
+    return _repeated(width << (bit + 1), ones, size - bit - 1)
+
+
+def _coefficients(steps: list[_spectrum.Step], count: int) -> list[int]:
+    """The first coefficients of the sum as a polynomial in x. One number holds the polynomials of all entries."""
+    halves = sum(step[0] in ("drop", "next") for step in steps)
+    factors = [_factors(step) for step in steps if step[0] == "times"]
+    all_ = sum(map(sum, factors))
+    digit = max((all_**k // math.factorial(k)).bit_length() for k in range(count))
+    kept = digit * count + halves
+    base = 1 << digit
+    products = [math.prod(1 + f * base for f in some) for some in factors]
+    width = kept + max(x.bit_length() for x in products) + 1
+    ones = [_repeated(width, (1 << kept) - 1, size) for size in range(1)]
+
+    def cut(table: int, size: int) -> int:
+        while len(ones) <= size:
+            ones.append(_repeated(width, (1 << kept) - 1, len(ones)))
+        return table & ones[size]
+
+    table, size, at = 1, 0, iter(products)
+    for step in steps:
+        if step[0] == "grow":
+            table, size = table + (table << (width << size)), size + 1
+        elif step[0] == "cut":
+            size -= 1
+            table &= (1 << (width << size)) - 1
+        elif step[0] == "drop":
+            size -= 1
+            table = cut(table + (table >> (width << size)), size)
+        elif step[0] == "next":
+            far = width << step[1]
+            up = _odd(width, size, step[1])
+            table = cut(table + ((table & up) >> far) + ((table & (up >> far)) << far), size)
+        else:
+            some = 0
+            for gen in step[2]:
+                one = 0
+                for bit in gen:
+                    one ^= _odd(width, size, bit)
+                some |= one
+            part = table & some
+            table = (table ^ part) + cut(part * next(at), size)
+    if size or table % (1 << halves):
+        raise AssertionError("the steps do not end in one entry")
+    table >>= halves
+    return [(-1) ** k * (table >> (digit * k) & (base - 1)) for k in range(count)]
+
+
+def _units(table: Table) -> tuple[tuple[int, int], ...]:
+    """The kinds of places: each place has the smallest whole rate that is enough for its errors that flip a detector."""
+    seen = [row for row in table.rows if any(flips for flips, _ in row)]
+    whole = sorted({sum(share for _, share in row) for row in seen})
+    rates = (sum(share for flips, share in row if flips) for row in seen)
+    return tuple(sorted(Counter(next(k for k in whole if k >= r) for r in rates).items()))
+
+
+def _rounded(value: Fraction, digits: int, up: bool) -> Decimal:
+    """So many digits of a number, rounded down or up."""
+    if not value:
+        return 0, 0
+    after = digits - 1 - math.floor(math.log10(value))
+    ten = Fraction(10) ** after
+    number = math.ceil(value * ten) if up else math.floor(value * ten)
+    while after > 0 and number % 10 == 0:
+        number, after = number // 10, after - 1
+    return (number, after) if after >= 0 else (number * 10**-after, 0)
+
+
+def kept_curve(table: Table, unit: int, count: int = NUMBERS, digits: int = 6) -> Curve:
+    """The steps and both ends of ℙ[ no detector fires ] for every p up to unit/denominator.
+
+    Args:
+        table: The places of errors, with their shares of 1/denominator at the largest p.
+        unit: The shares are parts of p/unit.
+        count: So many numbers N are found.
+        digits: The numbers of both ends have so many digits.
+    """
+    if table.denominator % unit:
+        raise ValueError("the largest p has to be 1/n")
+    table = _spectrum.only_detectors(table)
+    steps, slots, order = _spectrum._steps(table, TOGETHER)
+    if slots > _spectrum.MOST:
+        raise Unsupported(
+            f"{slots} sets of detectors are open at a time, and at most {_spectrum.MOST} are practical"
+        )
+    units, X = _units(table), table.denominator
+    # ℙ / P₀
+    numbers = _coefficients(steps, count)
+    for rate, many in units:
+        for _ in range(many):
+            for k in range(1, count):
+                numbers[k] += rate * numbers[k - 1]
+    if min(numbers) < 0:
+        raise AssertionError("a number is negative")
+    # the value at the largest p, and what is left there for the last number
+    lost = Fraction(2 * len(steps) + 2, 1 << _spectrum.BITS) + Fraction(1, 10**13)
+    value = Fraction(_spectrum._sum(steps)) + lost
+    top = math.ceil(value * 10**11), 11
+    while top[0] % 10 == 0:
+        top = top[0] // 10, top[1] - 1
+    none = math.prod((1 - Fraction(rate, X)) ** many for rate, many in units)
+    known = sum(Fraction(n, X**k) for k, n in enumerate(numbers))
+    last = math.ceil((Fraction(top[0], 10 ** top[1]) / none - known) * X**count)
+    halves = sum(step[0] in ("drop", "next") for step in steps)
+    all_ = sum(rate * many for rate, many in units) + 1
+    digit = max((all_ ** (count - 1)).bit_length(), max(numbers).bit_length()) + 1
+    modulus = halves + digit * count
+    room = max(
+        math.prod(1 + f * (1 << digit) for f in _factors(step)).bit_length()
+        for step in steps
+        if step[0] == "times"
+    )
+    width = modulus + room + 1
+    scaled = [Fraction(n, unit**k) for k, n in enumerate([*numbers, last])]
+    return Curve(
+        unit,
+        X // unit,
+        tuple(_spectrum._parts(steps, width)),
+        _spectrum._deals(order),
+        slots,
+        digit,
+        modulus,
+        width,
+        units,
+        tuple(numbers),
+        last,
+        top,
+        tuple(_rounded(x, digits, False) for x in scaled[:-1]),
+        tuple(_rounded(x, digits, True) for x in scaled),
+    )

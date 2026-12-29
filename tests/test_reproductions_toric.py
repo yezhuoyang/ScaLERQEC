@@ -22,7 +22,7 @@ from scalerqec.logicalq.rounds import direct_round
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "reproductions"))
 paper = SimpleNamespace(**runpy.run_path(str(ROOT / "reproductions/p2511_15177.py")))
-whole = import_module("whole").whole
+whole = import_module("scalerqec.claims.schemes.whole").whole
 FILE = json.loads((ROOT / "reproductions/published/2511.15177.json").read_text(encoding="utf-8"))
 
 

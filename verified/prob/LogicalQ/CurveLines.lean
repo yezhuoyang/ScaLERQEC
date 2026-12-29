@@ -1,375 +1,167 @@
-import LogicalQ.EdgesForAll
-import LogicalQ.NearLines
+import LogicalQ.CurveSums
+import LogicalQ.NoiseRules
 /-!
-# The derivation of a whole curve: both ends for every `p ≤ p₀`
+# A rate as a sum `N₂·(p/S)²·(1 − p)ⁿ⁻² + N₃·(p/S)³·(1 − p)ⁿ⁻³ + …`
 
-The lines are those of `NearLines.lean`, but each one holds for every `p` of the range, and the ends are functions of `p`:
-
-    ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
-    ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥ (1 − M·p)·a·p²        ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ b·p² + c·p³
-    ────────────────────────────────────────────────────────────────────────────────────────────
-    ℙ[E] ≥ (1 − M·p)·a·p²                                           ℙ[E] ≤ b·p² + c·p³
-
-The kernel looks at all pairs of errors once, for the weights at the end `p₀` of the range (`TwoErrors.Checked`).  A set of edges that is the lightest one there, and has as few edges as the others,
-stays the lightest one for every smaller `p` (`LightestForAll.lean`).
+At each of `n` places something happens with the probability `p`, and the errors there have the shares `1/S, 2/S, …` of it.  `N_k` is the number of ways in which errors at `k` places make the event happen, each
+counted with its shares.  `Coefficients` says that these numbers are right up to `M` places.  More errors have together at most the probability `(n choose M + 1)·p^(M + 1)`.
+So one line of a derivation is about all `p`.
 -/
-namespace LogicalQ
-open DecoderProof (Graph)
-open Noise LerProof.Syndromes
-open scoped LerProof
-variable {n : ℕ}
+set_option linter.dupNamespace false
+namespace LogicalQ.Noise.Signs
+open Finset
+open LerProof (Factors.Test Factors.read Factors.testBit_read)
 
-namespace Noise
-/-- Only what can be flipped counts. -/
-theorem Shares.mean_mono_of {N : ℕ} {u : ℝ} {W : Shares} (fair : W.Fair u) (small : ∀ r ∈ W, ∀ x ∈ r, x.1 < 2 ^ N) {g h : ℕ → ℝ} (le : ∀ v < 2 ^ N, g v ≤ h v) {v : ℕ} (hv : v < 2 ^ N) :
-    W.mean u g v ≤ W.mean u h v := by
-  induction W generalizing v with
-  | nil => exact le v hv
-  | cons r W ih =>
-    have ih := @ih fair.tail fun r' hr' => small r' (.tail _ hr')
-    refine add_le_add (mul_le_mul_of_nonneg_left (ih hv) (by linarith [fair.2 r (.head _)])) (List.sum_le_sum fun x hx => ?_)
-    exact mul_le_mul_of_nonneg_left (ih (Nat.xor_lt_two_pow hv (small r (.head _) x hx))) (mul_nonneg (Nat.cast_nonneg _) fair.1)
-end Noise
+/-- The parities `Y` in the place of the bits of a condition -/
+def through (Y : List (List ℕ)) : Factors.Test → Factors.Test
+  | .bit φ => .bit (φ.flatMap (Y.getD · []))
+  | .not a => .not (through Y a)
+  | .and a b => .and (through Y a) (through Y b)
+  | .xor a b => .xor (through Y a) (through Y b)
+/-- All these parities are 0, and `g` holds for the parities `Y`. -/
+def asked (Z Y : List (List ℕ)) (g : Factors.Test) : List Factors.Test := (Z.map fun φ => .not (.bit φ)) ++ [through Y g]
 
-/-- What a curve is about: the edges, how much heavier a set may be, and the errors at each place with their shares.  The parameter is `value`, at most `α/β`, and a share is a multiple of
-`value/L`. -/
-structure Ranged where
-  weighs : Weighs
-  δ : Rate
-  names : Terms
-  value : Rate
-  L : ℕ
-  m : ℕ
-  α : ℕ
-  β : ℕ
-  shares : Shares
+theorem odd_flatMap (Y : List (List ℕ)) (v : ℕ) (φ : List ℕ) : LerProof.Kept.odd (φ.flatMap (Y.getD · [])) v = LerProof.Kept.odd φ (Factors.read Y v) := by
+  have app : ∀ a b : List ℕ, LerProof.Kept.odd (a ++ b) v = (LerProof.Kept.odd a v ^^ LerProof.Kept.odd b v) := fun a b => by
+    induction a with
+    | nil => simp [LerProof.Kept.odd]
+    | cons j a ih => simp only [LerProof.Kept.odd, List.cons_append, List.foldr_cons] at ih ⊢; rw [ih, Bool.xor_assoc]
+  induction φ with
+  | nil => rfl
+  | cons j φ ih => rw [List.flatMap_cons, app, ih, ← Factors.testBit_read]; rfl
+theorem through_at (Y : List (List ℕ)) (v : ℕ) (g : Factors.Test) : (through Y g).at_ v = g.at_ (Factors.read Y v) := by
+  induction g with
+  | bit φ => exact odd_flatMap Y v φ
+  | not a ih => simp only [through, Factors.Test.at_, ih]
+  | and a b iha ihb => simp only [through, Factors.Test.at_, iha, ihb]
+  | xor a b iha ihb => simp only [through, Factors.Test.at_, iha, ihb]
+theorem read_none (v : ℕ) : ∀ Z : List (List ℕ), Factors.read Z v = 0 ↔ ∀ φ ∈ Z, LerProof.Kept.odd φ v = false
+  | [] => by simp [Factors.read]
+  | φ :: Z => by
+    rw [Factors.read, List.forall_mem_cons, ← read_none v Z]
+    cases LerProof.Kept.odd φ v <;> simp
 
-namespace Ranged
-variable (S : Ranged) (e : Experiment n) (f : Found) (V : Values)
-/-- The errors of the circuit, `T`, as the shares say. -/
-def Table (T : List Fault) : Prop := sharesOf T (f.asked.bits.length + f.asked.parts.length) S.names S.L S.m S.α S.β = some S.shares
-/-- `C ∈ near(s)` -/
-def Near (T : List Fault) (s : ℕ) (C : DecoderProof.Choice) : Prop := S.weighs.Close (e.noise.values V) T (S.δ.at (e.noise.values V)) s C
-/-- The decoders `D` of the assertion -/
-def About (T : List Fault) (decoder : ℕ → Option ℕ) : Prop := S.weighs.Near (e.noise.values V) T f.asked.bits.length (S.δ.at (e.noise.values V)) decoder
-/-- **ℙ[φ]**, for a statement about what is flipped: the bits of the decoder, and then the parts of the event. -/
-noncomputable def chance (φ : ℕ → ℕ → Prop) : ℝ := S.shares.mean (S.value.at V / S.L) (fun v => Few.one (φ (v % 2 ^ f.asked.bits.length) (v / 2 ^ f.asked.bits.length))) 0
-/-- The lines above the derivation: what `E`, `T`, `∂T`, `L(T)`, `C` and `near(s)` are. -/
-def text : List String := ({ weighs := S.weighs, δ := S.δ, names := S.names, L := S.L, m := S.m, α := S.α, β := S.β, den := 1, shares := S.shares } : Priced).text e
-end Ranged
+/-- **The numbers `N₀, N₁, …, N_M` of an event**: all `tests` hold.  The table `U` has the errors of each place with the share `S` together, and they flip the first `N` outputs. -/
+structure Coefficients (U : Shares) (N S M : ℕ) (tests : List Factors.Test) (Ns : List ℕ) : Prop where
+  full : ∀ l ∈ U, (l.map (·.2)).sum = S
+  small : ∀ l ∈ U, ∀ a ∈ l, a.1 < 2 ^ N
+  is : ∀ k ≤ M, (Digits.polyOf (whole U) ((range (2 ^ N)).filter fun v => tests.all (·.at_ v) = true)).coeff k = Ns.getD k 0
 
-/-- What a line of the derivation says. -/
-inductive CurveFact
-  /-- With the errors `T`, the decoder gets `∂T`, and the operators have the values that `L(T)` says. -/
-  | flow
-  /-- `∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }`: these are the decoders `D`. -/
-  | takes
-  /-- `ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥ q` -/
-  | every (q : Rate)
-  /-- `ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ q` -/
-  | some (q : Rate)
-  /-- `ℙ[E] ⋈ q` -/
-  | bound (s : Sign) (q : Rate)
-namespace CurveFact
-def text (e : Experiment n) (f : Found) : CurveFact → String
-  | flow => NearFact.flow.text e f
-  | takes => NearFact.takes.text e f
-  | every q => (NearFact.every q).text e f
-  | some q => (NearFact.some q).text e f
-  | bound s q => (NearFact.bound s q).text e f
+namespace Coefficients
+variable {U : Shares} {N S M : ℕ} {T B : List Factors.Test} {Ns Ks Ls : List ℕ}
 
-/-- The meaning of a line, for one value of the parameter -/
-def Holds (e : Experiment n) (f : Found) (S : Ranged) (V : Values) : CurveFact → Prop
-  | flow => Fact.flow.Holds e f V
-  | takes => ∀ T, S.Table f T → ∀ decoder, S.About e f V T decoder → ∀ s < 2 ^ f.asked.bits.length, ∃ C, S.Near e V T s C ∧ decoder s = Option.some (S.weighs.graph.observables C)
-  | every q => ∀ T, S.Table f T → q.at V ≤ S.chance f V fun s l => ∀ C, S.Near e V T s C → S.weighs.graph.observables C ≠ l
-  | some q => ∀ T, S.Table f T → (S.chance f V fun s l => ∃ C, S.Near e V T s C ∧ S.weighs.graph.observables C ≠ l) ≤ q.at V
-  | bound s q => ∀ T, S.Table f T → ∀ decoder, S.About e f V T decoder → s.Holds (S.chance f V fun s l => f.asked.at l (decoder s) = true) (q.at V)
-end CurveFact
+/-- **H-sum**: the numbers that the kernel has found -/
+theorem of_counts {Z Y : List (List ℕ)} {g : Factors.Test} {C : ℕ × ℕ × ℕ} {cls : List (ℕ × ℕ) → ℕ} {b : ℕ} (small : (U.all fun l => l.all fun a => a.1 < 2 ^ N) = true) (h : counts U Z Y g S C cls b M Ns = true)
+    (is : T = asked Z Y g := by rfl) : Coefficients U N S M T Ns := by
+  have small : ∀ l ∈ U, ∀ a ∈ l, a.1 < 2 ^ N := by simpa only [List.all_eq_true, decide_eq_true_eq] using small
+  refine ⟨?_, small, fun k hk => ?_⟩
+  · unfold counts at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true (l := U)] at h
+    exact h.1.1
+  · rw [← counts_right h small k hk]
+    congr 2
+    subst is
+    refine Finset.filter_congr fun v _ => ?_
+    rw [asked, List.all_append, Bool.and_eq_true, read_none]
+    simp [through_at, Factors.Test.at_]
 
-/-- What the kernel needs to look at all pairs of errors. -/
-structure TwoErrors where
-  /-- the detectors on the side of the observable -/
-  sel : List ℕ
-  /-- a factor of two in the odds has so much weight, and `κ` stands for `δ` -/
-  unit : ℕ
-  κ : ℕ
-  den : ℕ
-  /-- which edges the errors are -/
-  within : Shares
-  /-- the edges, with both numbers for their weights -/
-  rows : List Few.Row
-  /-- the edges on this side: with the higher number, with the lower one, and 1 for each edge; and a table for the search in each of them -/
-  lists : LerProof.Syndromes.Kind × LerProof.Syndromes.Kind × LerProof.Syndromes.Kind
-  tables : List LerProof.Syndromes.Kind × List LerProof.Syndromes.Kind × List LerProof.Syndromes.Kind
-  mp : ℕ
-  mm : ℕ
-  fuel : ℕ
-  high : ℕ
-  top : ℕ
-  /-- what the errors of each place flip there -/
-  seen : Shares
-  /-- the errors that flip the same as one -/
-  entries : List Few.Entry
-  total : ℕ
-  low : ℕ
-  most : ℕ
+theorem poly_split (U : Shares) (N : ℕ) (T B : List Factors.Test) :
+    Digits.polyOf (whole U) ((range (2 ^ N)).filter fun v => (.not (.every B) :: T).all (·.at_ v) = true) + Digits.polyOf (whole U) ((range (2 ^ N)).filter fun v => (B ++ T).all (·.at_ v) = true) =
+      Digits.polyOf (whole U) ((range (2 ^ N)).filter fun v => T.all (·.at_ v) = true) := by
+  rw [Digits.polyOf, Digits.polyOf, Digits.polyOf, ← sum_union]
+  · refine Finset.sum_congr ?_ fun _ _ => rfl
+    ext v
+    simp only [mem_union, mem_filter, List.all_cons, List.all_append, Factors.Test.at_, LerProof.Factors.Test.every_at, Bool.and_eq_true, Bool.not_eq_true']
+    cases B.all (·.at_ v) <;> simp
+  · rw [disjoint_filter]
+    intro v _ h h'
+    simp only [List.all_cons, List.all_append, Factors.Test.at_, LerProof.Factors.Test.every_at, Bool.and_eq_true, Bool.not_eq_true'] at h h'
+    simp [h.1] at h'
 
-namespace TwoErrors
-open Few
-variable (K : TwoErrors)
-/-- One case, see `Few.judges`. -/
-noncomputable def judge : ℕ → ℕ → Bool → Bool → Bool → Bool := judges K.tables.1 K.tables.2.1 K.tables.2.2 K.fuel K.κ K.high K.top
-/-- What counts of the bits `v`: the detectors on this side, and the observable. -/
-noncomputable def look (D v : ℕ) : ℕ := LerProof.Syndromes.look K.sel (v % 2 ^ D) (v / 2 ^ D)
+/-- **H-minus**: not all of the conditions `B` hold. -/
+theorem minus (all : Coefficients U N S M T Ns) (some : Coefficients U N S M (B ++ T) Ks) (h : ((List.range (M + 1)).all fun k => Ls.getD k 0 + Ks.getD k 0 = Ns.getD k 0) = true) :
+    Coefficients U N S M (.not (.every B) :: T) Ls := ⟨all.full, all.small, fun k hk => by
+  have := congrArg (·.coeff k) (poly_split U N T B)
+  simp only [Polynomial.coeff_add, all.is k hk, some.is k hk] at this
+  simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  have := h k (by omega)
+  omega⟩
 
-/-- **What the kernel checks.** -/
-structure Checked (S : Ranged) (D : ℕ) : Prop where
-  fits : S.weighs.fits K.den D S.shares K.within = true
-  range : S.α * K.den ≤ S.β * S.L
-  unit : 0 < K.unit
-  rows : K.rows.map (·.1) = S.weighs.graph
-  short : K.rows.length < 256
-  sided : Few.sided K.sel K.rows = true
-  prices : Few.prices K.sel K.unit S.α (S.β * S.L) K.within 0 K.rows = true
-  above : side K.sel counted K.rows = K.lists.1
-  below : side K.sel (·.1) K.rows = K.lists.2.1
-  ones : side K.sel (fun _ => 1) K.rows = K.lists.2.2
-  table₁ : listed K.mp K.lists.1 K.tables.1 = true
-  table₂ : listed K.mm K.lists.2.1 K.tables.2.1 = true
-  table₃ : listed 1 K.lists.2.2 K.tables.2.2 = true
-  high : K.high ≤ K.mp * K.fuel
-  top : K.top ≤ K.mm * K.fuel
-  seen : squeezed (K.look D) S.shares = K.seen
-  fair : (S.shares.all fun r => Nat.ble (Curves.rate r * S.α) (S.β * S.L)) = true
-  strict : (K.seen.all fun r => Nat.blt (Curves.rate r * S.α) (S.β * S.L)) = true
-  tally : K.seen.flatten.foldr (fun x l => put x.1 x.2 l) [] = flat K.entries
-  nothing : K.judge 0 1 true false false = true
-  singles : allSame K.judge K.entries = true
-  closed : Few.closed K.seen K.entries = true
-  total : (K.seen.map Curves.rate).sum = K.total
-  pairs : Summed K.judge K.entries 0 0 K.most K.low
+/-- Conditions in another order -/
+theorem perm (h : Coefficients U N S M T Ns) (is : T.isPerm B = true) : Coefficients U N S M B Ns := ⟨h.full, h.small, fun k hk => by
+  rw [← h.is k hk]; congr 2
+  exact Finset.filter_congr fun v _ => by rw [(List.isPerm_iff.1 is).all_eq]⟩
 
-/-- The value of the parameter is in the range. -/
-structure _root_.LogicalQ.Ranged.Inside (S : Ranged) (e : Experiment n) (V : Values) : Prop where
-  names : S.names.Right (e.noise.values V) (S.value.at V)
-  pos : 0 < S.value.at V
-  le : S.value.at V ≤ S.α / S.β
-  pos' : 0 < S.L
-  /-- `δ·unit ≤ κ·ln 2` -/
-  δ₀ : 0 ≤ S.δ.at (e.noise.values V)
+/-- The mean over all errors, as a sum of weights -/
+theorem mean_is (h : Coefficients U N S M T Ns) {x : ℝ} : meanOf U x (fun v => if T.all (·.at_ v) then (1 : ℝ) else 0) 0 =
+    ∑ v ∈ (range (2 ^ N)).filter fun v => T.all (·.at_ v) = true, weight ((whole U).map fun r => (1 - S * x + r.1 * x, r.2.map fun a => (a.1, a.2 * x))) v := by
+  rw [← sum_weight x _ h.small (Nat.two_pow_pos N), Finset.sum_filter]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  have : (U.map fun r => (1 - (r.map fun a => (a.2 : ℝ) * x).sum, r.map fun a => (a.1, (a.2 : ℝ) * x))) = (whole U).map fun r => (1 - S * x + r.1 * x, r.2.map fun a => (a.1, a.2 * x)) := by
+    rw [List.map_map]
+    refine List.map_congr_left fun r hr => Prod.ext ?_ rfl
+    have := h.full r hr
+    simp only [Function.comp_apply, Nat.cast_zero, zero_mul, add_zero, List.sum_map_mul_right, ← this]
+    rw [Nat.cast_list_sum, List.map_map]; rfl
+  rw [Nat.xor_zero, this]
+  split_ifs <;> simp
 
-variable {K} {S : Ranged} {e : Experiment n} {f : Found} {V : Values}
+/-- **Both ends for all `x`** -/
+theorem ends (h : Coefficients U N S M T Ns) {x : ℝ} (x0 : 0 ≤ x) (x1 : S * x < 1) :
+    Digits.first U.length S M (Ns.getD · 0) x ≤ meanOf U x (fun v => if T.all (·.at_ v) then (1 : ℝ) else 0) 0 ∧
+      meanOf U x (fun v => if T.all (·.at_ v) then (1 : ℝ) else 0) 0 ≤ Digits.first U.length S M (Ns.getD · 0) x + U.length.choose (M + 1) * (S * x) ^ (M + 1) := by
+  have under := Digits.polyOf_under (W := whole U) (m := S) (by simpa [whole] using h.full) ((range (2 ^ N)).filter fun v => T.all (·.at_ v) = true)
+  have len : (whole U).length = U.length := by simp
+  have value := Digits.weight_curve (whole U) ((range (2 ^ N)).filter fun v => T.all (·.at_ v) = true) (x := x) (q := 1 - S * x) (sub_pos.2 x1).ne'
+  rw [h.mean_is, value, len]
+  rw [len] at under
+  exact ⟨Digits.curve_lower under (fun k hk => (h.is k hk).symm) x0 x1, Digits.curve_upper under (fun k hk => (h.is k hk).symm) x0 x1⟩
+end Coefficients
 
-theorem look_linear (D v w : ℕ) : K.look D (v ^^^ w) = K.look D v ^^^ K.look D w := by
-  rw [look, look, look, ← look_xor]
-  congr 1
-  · exact Nat.eq_of_testBit_eq fun i => by simp only [Nat.testBit_mod_two_pow, Nat.testBit_xor]; cases decide (i < D) <;> simp
-  · exact Nat.eq_of_testBit_eq fun i => by simp only [Nat.testBit_div_two_pow, Nat.testBit_xor]
+/-- Places where the errors flip nothing -/
+theorem meanOf_idle {R : Type*} [CommRing R] (U : Shares) (S : ℕ) (x : R) (f : ℕ → R) (m v : ℕ) : meanOf (List.replicate m [(0, S)] ++ U) x f v = meanOf U x f v := by
+  induction m with
+  | zero => rfl
+  | succ m ih => rw [List.replicate_succ, List.cons_append, meanOf]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.xor_zero, ih]; ring
 
-/-- **Both ends**, for one value of the parameter: how often every set in `near(∂T)` gives another value, and how often one of them does. -/
-theorem Checked.ends (h : K.Checked S f.asked.bits.length) (inside : S.Inside e V) (room : S.δ.at (e.noise.values V) * K.unit ≤ K.κ * (693147180559 / 1000000000000)) (one : f.asked.parts.length = 1)
-    {T : List Fault} (is : S.Table f T) :
-    (1 - K.total * (S.value.at V / S.L)) * (K.low * (S.value.at V / S.L) ^ 2) ≤ (S.chance f V fun s l => ∀ C, S.Near e V T s C → S.weighs.graph.observables C ≠ l) ∧
-      (S.chance f V fun s l => ∃ C, S.Near e V T s C ∧ S.weighs.graph.observables C ≠ l) ≤ K.most * (S.value.at V / S.L) ^ 2 + (K.total : ℕ) ^ 3 / 6 * (S.value.at V / S.L) ^ 3 := by
-  obtain ⟨-, between⟩ := Weighs.between h.fits is h.range inside.names inside.pos.le inside.le
-  obtain ⟨-, small, -, -⟩ := sharesOf_at is inside.names inside.pos.le inside.le
-  have hL : (0 : ℝ) < S.L := by exact_mod_cast inside.pos'
-  have hβ : (0 : ℝ) < S.β := by
-    rcases Nat.eq_zero_or_pos S.β with zero | pos
-    · have := inside.pos.trans_le inside.le; rw [zero] at this; simp at this
-    · exact_mod_cast pos
-  have hu : 0 < S.value.at V / S.L := div_pos inside.pos hL
-  have hu₀ : S.value.at V / S.L ≤ S.α / (S.β * S.L : ℕ) := by
-    push_cast
-    rw [← div_div]; exact div_le_div_of_nonneg_right inside.le hL.le
-  unfold Ranged.chance
-  generalize S.value.at V / S.L = u at *
-  have hd : (0 : ℝ) < (S.β * S.L : ℕ) := by push_cast; positivity
-  have ln := ln_two.1
-  have ln' : 0 < Real.log 2 := by positivity
-  have hS : (0 : ℝ) < K.unit := by exact_mod_cast h.unit
-  -- the weights
-  have bounds := prices_sound h.unit hu hu₀ between h.prices
-  simp only [Nat.zero_add] at bounds
-  have a0 : 0 ≤ Real.log (S.α / (S.β * S.L : ℕ) / u) := Real.log_nonneg ((one_le_div hu).2 hu₀)
-  have room : S.δ.at (e.noise.values V) * (K.unit / Real.log 2) ≤ K.κ := by
-    rw [← mul_div_assoc, div_le_iff₀ ln']
-    exact room.trans (mul_le_mul_of_nonneg_left ln (Nat.cast_nonneg _))
-  have answers {y z l : ℕ} {C : DecoderProof.Choice} (settled : Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ y) (close : S.Near e V T z C) (half : LerProof.Syndromes.look K.sel z l / 2 = y / 2) :
-      LerProof.Syndromes.look K.sel z (S.weighs.graph.observables C) = y := by
-    rw [← h.above, ← h.below, ← h.ones] at settled
-    exact settled.answers h.rows (div_pos hS ln') a0 h.sided bounds h.short room close half
-  have small_graph : (S.weighs.graph.all fun g => decide (g.obs < 2)) = true := by
-    rw [← h.rows, List.all_map]
-    refine List.all_eq_true.2 fun r hr => ?_
-    have := List.all_eq_true.1 h.sided r hr
-    simp only [Bool.and_eq_true, Nat.blt_eq] at this
-    exact decide_eq_true this.1
-  -- the sum over all pairs
-  have lists : Lists K.mp K.mm K.lists.1 K.lists.2.1 K.lists.2.2 K.tables.1 K.tables.2.1 K.tables.2.2 := ⟨listed_sound h.table₁, listed_sound h.table₂, listed_sound h.table₃⟩
-  have judge : Judge K.judge (Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ) fun v => Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ (v ^^^ 1) := ⟨judges_sound lists h.high h.top⟩
-  have nothing : Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ 0 := by
-    rcases judge.tells h.nothing with ⟨-, h⟩ | ⟨h, -⟩ | h
-    · exact h
-    · cases h
-    · cases h
-  have apart : ∀ v, Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ (v ^^^ 1) → ¬ Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ v := by
-    rw [← h.above, ← h.below, ← h.ones]
-    rintro v ⟨c, found, heavier, -⟩ ⟨c', found', heavier', -⟩
-    obtain ⟨w, less, sub⟩ := prices_order h.prices found
-    obtain ⟨w', less', sub'⟩ := prices_order h.prices found'
-    have h₁ := heavier' w sub
-    have h₂ := heavier w' (by rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]; exact sub')
-    omega
-  have below {W : Shares} (all : (W.all fun r => Nat.blt (Curves.rate r * S.α) (S.β * S.L)) = true) : ∀ r ∈ W, (Curves.rate r : ℝ) * (S.α / (S.β * S.L : ℕ)) < 1 := fun r hr => by
-    have := Nat.le_of_ble_eq_true (List.all_eq_true.1 all r hr)
-    rw [← mul_div_assoc, div_lt_one hd]; exact_mod_cast this
-  have two := two_errors judge (below h.strict) hu.le hu₀ h.tally nothing h.singles h.closed h.pairs apart
-  rw [h.total, ← h.seen] at two
-  have fair : S.shares.Fair u := by
-    refine ⟨hu.le, fun r hr => (mul_le_mul_of_nonneg_left hu₀ (Nat.cast_nonneg _)).trans ?_⟩
-    have := Nat.le_of_ble_eq_true (List.all_eq_true.1 h.fair r hr)
-    rw [← mul_div_assoc, div_le_one hd]; exact_mod_cast this
-  have start : K.look f.asked.bits.length 0 = 0 := by rw [look, Nat.zero_mod, Nat.zero_div, look_zero]
-  have back (g : ℕ → ℝ) : (squeezed (K.look f.asked.bits.length) S.shares).mean u g 0 = S.shares.mean u (fun v => g (K.look f.asked.bits.length v)) 0 := by
-    rw [mean_squeezed (look_linear _), start]
-  rw [back, back] at two
-  have two_pow : 2 ^ (f.asked.bits.length + f.asked.parts.length) = 2 ^ f.asked.bits.length * 2 := by rw [one, pow_succ]
-  refine ⟨two.1.trans (Shares.mean_mono_of fair small (fun v hv => ?_) (Nat.two_pow_pos _)), le_trans (Shares.mean_mono_of fair small (fun v hv => ?_) (Nat.two_pow_pos _)) two.2⟩
-  · by_cases bad : Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ (K.look f.asked.bits.length v ^^^ 1)
-    · refine (one_le _).trans (one_true fun C close equal => ?_).ge
-      have := answers bad close (l := v / 2 ^ f.asked.bits.length) (half_flip _).symm
-      rw [equal] at this
-      change K.look f.asked.bits.length v = K.look f.asked.bits.length v ^^^ 1 at this
-      have := congrArg (·.testBit 0) this
-      simp at this
-      omega
-    · rw [one_false bad]; exact one_nonneg _
-  · by_cases good : Settled K.lists.1 K.lists.2.1 K.lists.2.2 K.κ (K.look f.asked.bits.length v)
-    · refine (one_false ?_).le.trans (one_nonneg _)
-      rintro ⟨C, close, other⟩
-      have := answers good close (l := v / 2 ^ f.asked.bits.length) rfl
-      rw [look, look_eq, look_eq] at this
-      have h₁ := observables_small small_graph C
-      have h₂ : v / 2 ^ f.asked.bits.length < 2 := Nat.div_lt_of_lt_mul (two_pow ▸ hv)
-      generalize v / 2 ^ f.asked.bits.length = l at this other h₂
-      omega
-    · rw [one_true good]; exact one_le _
-end TwoErrors
+/-! ## The text of the ends -/
 
-/-! ## The rules -/
-section
-variable {e : Experiment n} {f : Found} {S : Ranged} {V : Values}
+/-- `N·(p/S)ᵏ·(1 − p)ⁿ⁻ᵏ` for each `N` that is not 0 -/
+def terms (n S : ℕ) (p : Rate) : ℕ → List ℕ → List Rate
+  | _, [] => []
+  | k, N :: Ns => (if N = 0 then [] else [.mul (.mul (.num N 0) (.pow (.div p (.num S 0)) (.num k 0))) (.pow (.sub (.num 1 0) p) (.num (n - k) 0))]) ++ terms n S p (k + 1) Ns
+/-- **The lower end**: the first terms -/
+def least (n S : ℕ) (p : Rate) (Ns : List ℕ) : Rate := .total (terms n S p 0 Ns)
+/-- **The upper end**: with `C·pᵐ` for all other terms together -/
+def most (n S : ℕ) (p : Rate) (Ns : List ℕ) (C m : ℕ) : Rate := .add (least n S p Ns) (.mul (.num C 0) (.pow p (.num m 0)))
 
-/-- **What `D` is**: the assertion says it. -/
-theorem H_class_curve : CurveFact.takes.Holds e f S V := fun _ _ decoder h s hs => by
-  obtain ⟨C, same, answer, least⟩ := h s hs
-  exact ⟨C, ⟨same, least⟩, answer⟩
+theorem terms_at (V : Values) {n S : ℕ} (hS : S ≠ 0) (p : Rate) : ∀ (Ns : List ℕ) (k : ℕ), ((terms n S p k Ns).map (·.at V)).sum =
+    ∑ i ∈ range Ns.length, (Ns.getD i 0 : ℝ) * (p.at V / S) ^ (k + i) * (1 - S * (p.at V / S)) ^ (n - (k + i))
+  | [], k => by simp [terms]
+  | N :: Ns, k => by
+    rw [terms, List.map_append, List.sum_append, terms_at V hS p Ns (k + 1), List.length_cons, sum_range_succ', add_comm]
+    have S0 : (S : ℝ) ≠ 0 := by exact_mod_cast hS
+    congr 1
+    · exact Finset.sum_congr rfl fun i _ => by rw [show k + 1 + i = k + (i + 1) by omega]; simp
+    · split_ifs with h
+      · simp [h]
+      · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rate.at, pow_zero, div_one, Real.rpow_natCast, List.getD_cons_zero, add_zero, Nat.cast_one]
+        rw [mul_div_cancel₀ _ S0]
+theorem least_at (V : Values) {n S M : ℕ} (hS : S ≠ 0) (p : Rate) {Ns : List ℕ} (len : Ns.length = M + 1) : (least n S p Ns).at V = Digits.first n S M (Ns.getD · 0) (p.at V / S) := by
+  rw [least, Rate.total_at, terms_at V hS, len, Digits.first]
+  simp only [Nat.zero_add]
+theorem most_at (V : Values) {n S M : ℕ} (hS : S ≠ 0) (p : Rate) {Ns : List ℕ} (len : Ns.length = M + 1) (C : ℕ) :
+    (most n S p Ns C (M + 1)).at V = Digits.first n S M (Ns.getD · 0) (p.at V / S) + C * (p.at V) ^ (M + 1) := by
+  rw [most, Rate.at, least_at V hS p len]
+  simp only [Rate.at, pow_zero, div_one, Real.rpow_natCast]
 
-section
-variable {K : TwoErrors} (h : K.Checked S f.asked.bits.length) (inside : S.Inside e V) (room : S.δ.at (e.noise.values V) * K.unit ≤ K.κ * (693147180559 / 1000000000000))
-  (one : f.asked.parts.length = 1) {q : Rate}
-include h inside room one
+/-- The sum of two curves with the same number of places -/
+theorem first_add {n S M : ℕ} {x : ℝ} {Ns Ks Ls : List ℕ} (h : ((List.range (M + 1)).all fun k => Ls.getD k 0 = Ns.getD k 0 + Ks.getD k 0) = true) :
+    Digits.first n S M (Ls.getD · 0) x = Digits.first n S M (Ns.getD · 0) x + Digits.first n S M (Ks.getD · 0) x := by
+  simp only [Digits.first, ← sum_add_distrib]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  rw [h k (mem_range.1 hk)]; push_cast; ring
 
-/-- **By the kernel**: the pairs of errors for which every set in `near(∂T)` gives another value, while nothing happens at all other places. -/
-theorem H_pairs_every (le : q.at V ≤ (1 - K.total * (S.value.at V / S.L)) * (K.low * (S.value.at V / S.L) ^ 2)) : (CurveFact.every q).Holds e f S V := fun _ is =>
-  le.trans (h.ends inside room one is).1
-
-/-- **By the kernel**: the pairs of errors for which a set in `near(∂T)` gives another value, and all cases with three errors or more. -/
-theorem H_pairs_some (le : K.most * (S.value.at V / S.L) ^ 2 + (K.total : ℕ) ^ 3 / 6 * (S.value.at V / S.L) ^ 3 ≤ q.at V) : (CurveFact.some q).Holds e f S V := fun _ is =>
-  (h.ends inside room one is).2.trans le
-end
-
-section
-variable (each : f.asked.each = true) (one : f.asked.parts.length = 1) (small : (S.weighs.graph.all fun g => decide (g.obs < 2)) = true) (inside : S.Inside e V)
-  (fair : (S.shares.all fun r => Nat.ble (Curves.rate r * S.α) (S.β * S.L)) = true) {q : Rate}
-include each one small inside fair
-
-omit each small in
-/-- If `φ` implies `ψ` for everything that can be flipped, then `ℙ[φ] ≤ ℙ[ψ]`. -/
-theorem Ranged.chance_mono {T : List Fault} (is : S.Table f T) {φ ψ : ℕ → ℕ → Prop} (le : ∀ s < 2 ^ f.asked.bits.length, ∀ l < 2, φ s l → ψ s l) : S.chance f V φ ≤ S.chance f V ψ := by
-  obtain ⟨-, bits, -, -⟩ := sharesOf_at is inside.names inside.pos.le inside.le
-  have hL : (0 : ℝ) < S.L := by exact_mod_cast inside.pos'
-  have hβ : (0 : ℝ) < S.β := by
-    rcases Nat.eq_zero_or_pos S.β with zero | pos
-    · have := inside.pos.trans_le inside.le; rw [zero] at this; simp at this
-    · exact_mod_cast pos
-  have hu : 0 < S.value.at V / S.L := div_pos inside.pos hL
-  have hu₀ : S.value.at V / S.L ≤ S.α / (S.β * S.L : ℕ) := by push_cast; rw [← div_div]; exact div_le_div_of_nonneg_right inside.le hL.le
-  have rates : S.shares.Fair (S.value.at V / S.L) := by
-    refine ⟨hu.le, fun r hr => (mul_le_mul_of_nonneg_left hu₀ (Nat.cast_nonneg _)).trans ?_⟩
-    have := Nat.le_of_ble_eq_true (List.all_eq_true.1 fair r hr)
-    rw [← mul_div_assoc, div_le_one (by push_cast; positivity)]; exact_mod_cast this
-  refine Shares.mean_mono_of rates bits (fun v hv => ?_) (Nat.two_pow_pos _)
-  have two : v / 2 ^ f.asked.bits.length < 2 := Nat.div_lt_of_lt_mul (by rwa [one, pow_succ] at hv)
-  by_cases yes : φ (v % 2 ^ f.asked.bits.length) (v / 2 ^ f.asked.bits.length)
-  · rw [Few.one_true (le _ (Nat.mod_lt _ (Nat.two_pow_pos _)) _ two yes)]; exact Few.one_le _
-  · rw [Few.one_false yes]; exact Few.one_nonneg _
-
-/-- **H-weaken**: if every set in `near(∂T)` gives another value, then `E` happens. -/
-theorem H_weaken_curve_every (takes : CurveFact.takes.Holds e f S V) (every : (CurveFact.every q).Holds e f S V) : (CurveFact.bound .ge q).Holds e f S V := fun T is decoder about =>
-  (every T is).trans (Ranged.chance_mono one inside fair is fun s hs l hl other => by
-    obtain ⟨C, near, answer⟩ := takes T is decoder about s hs
-    rw [answer, Asked.one_at each one l hl _ (observables_small small C)]
-    exact decide_eq_true (other C near))
-
-/-- **H-weaken**: if `E` happens, then a set in `near(∂T)` gives another value. -/
-theorem H_weaken_curve_some (takes : CurveFact.takes.Holds e f S V) (some : (CurveFact.some q).Holds e f S V) : (CurveFact.bound .le q).Holds e f S V := fun T is decoder about =>
-  (Ranged.chance_mono one inside fair is fun s hs l hl happens => by
-    obtain ⟨C, near, answer⟩ := takes T is decoder about s hs
-    rw [answer, Asked.one_at each one l hl _ (observables_small small C)] at happens
-    exact ⟨C, near, of_decide_eq_true happens⟩).trans (some T is)
-end
-end
-
-/-! ## The numbers in both ends -/
-
-theorem curve_low {p m a M A L : ℝ} (h0 : 0 ≤ p) (hL : 0 < L) (a0 : 0 ≤ a) (le : M ≤ m * L) (less : a * L ^ 2 ≤ A) (small : M * p ≤ L) :
-    (1 - m * p) * a * p ^ 2 ≤ (1 - M * (p / L)) * (A * (p / L) ^ 2) := by
-  have h1 : 1 - m * p ≤ 1 - M * (p / L) := by
-    rw [sub_le_sub_iff_left, ← mul_div_assoc, div_le_iff₀ hL]; nlinarith
-  have h2 : 0 ≤ 1 - M * (p / L) := by rw [sub_nonneg, ← mul_div_assoc, div_le_one hL]; exact small
-  have h3 : a * p ^ 2 ≤ A * (p / L) ^ 2 := by
-    rw [div_pow, ← mul_div_assoc, le_div_iff₀ (by positivity)]; nlinarith [mul_le_mul_of_nonneg_right less (sq_nonneg p)]
-  rw [mul_assoc]
-  exact (mul_le_mul_of_nonneg_right h1 (by positivity)).trans (mul_le_mul_of_nonneg_left h3 h2)
-
-theorem curve_high {p b c M A L : ℝ} (h0 : 0 ≤ p) (hL : 0 < L) (two : A ≤ b * L ^ 2) (three : M ^ 3 / 6 ≤ c * L ^ 3) :
-    A * (p / L) ^ 2 + M ^ 3 / 6 * (p / L) ^ 3 ≤ b * p ^ 2 + c * p ^ 3 := by
-  refine add_le_add ?_ ?_
-  · rw [div_pow, ← mul_div_assoc, div_le_iff₀ (by positivity)]; nlinarith [mul_le_mul_of_nonneg_right two (sq_nonneg p)]
-  · rw [div_pow, ← mul_div_assoc, div_le_iff₀ (by positivity)]; nlinarith [mul_le_mul_of_nonneg_right three (pow_nonneg h0 3)]
-
-/-- **Born's rule**: from the lines to the assertion about the final state, for every `p` of the range. -/
-theorem Experiment.holds_curve (e : Experiment n) (f : Found) (S : Ranged) {den : ℕ} {M : Shares} (same : f.same e = true) (known : f.known e = true)
-    (shared : f.shared e S.names S.L S.m S.α S.β S.shares = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
-    (fitted : S.weighs.fits den f.asked.bits.length S.shares M = true) (range : S.α * den ≤ S.β * S.L) (reaches : ∀ s < 2 ^ f.asked.bits.length, ∃ C, S.weighs.graph.syndrome C = s)
-    (inside : ∀ V, e.InRange V → S.Inside e V) (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, (CurveFact.bound b.1 b.2).Holds e f S V)
-    (right : e.Right := by exact Experiment.right_none rfl) : e.HoldsForNear S.weighs S.δ := by
-  simp only [Found.same, Bool.and_eq_true, decide_eq_true_eq] at same
-  refine ⟨right, f.given, f.asked, f.operators, same.1, same.2, fun V fits_V is x hx => ?_⟩
-  have inside := inside V is
-  unfold Found.shared at shared
-  split at shared <;> [rename_i W' found; cases shared]
-  obtain rfl := of_decide_eq_true shared
-  obtain ⟨start, h2, found⟩ := Option.bind_eq_some_iff.1 found
-  obtain ⟨T, table, shares⟩ := Option.bind_eq_some_iff.1 found
-  unfold Found.known at known
-  split at known <;> [rename_i signs c h3 h4; cases known]
-  rw [e.start_signs, h3, Option.map_some, Option.some.injEq] at h2
-  subst h2
-  have table := Asked.quick_right table
-  rw [Asked.table_signs _ _ _ _ [] x] at table
-  refine ⟨signs.at e.bits.length x, by rw [e.start_signs, h3, Option.map_some], T, table, (Weighs.between fitted shares range inside.names inside.pos.le inside.le).1,
-    Weighs.some_near reaches _ _ inside.δ₀, fun decoder near b hb => ?_⟩
-  have told := Model.told_at (fun s l => f.asked.at l (decoder s)) fits table (fun c' hc => by
-    obtain rfl := Option.some.inj (h4.symm.trans hc)
-    rcases Bool.or_eq_true_iff.1 known with h | h
-    · exact Asked.quiet (Asked.settledAll_right h _ _) _
-    · exact Asked.known_right table h4 h) shares fits_V inside.names inside.pos.le inside.le
-  refine told.of_eq ?_
-  have := ends V is b hb T shares decoder near
-  unfold Ranged.chance Few.one at this
-  convert this using 4
-end LogicalQ
+#guard (most 216 15 (.name "p") [0, 0, 7, 0, 12] 5 5).text = "7·(p/15)²·(1 − p)²¹⁴ + 12·(p/15)⁴·(1 − p)²¹² + 5·p⁵"
+end LogicalQ.Noise.Signs

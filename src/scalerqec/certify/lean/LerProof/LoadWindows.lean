@@ -164,13 +164,13 @@ def fixedByWindows (base : Name) (C : Circuit) (n : Nat) : CommandElabM Nat := d
   for ops in cut do marks := marks.push (ops.foldl (fun r op => op.results r) marks.back!)
   let circuit := mkConst (base ++ `circuit)
   let part := mkConst ``Part
-  let parts := mkConst (base ++ `parts)
-  define (base ++ `parts) (mkApp (mkConst ``List [0]) part) <| listOf part <|
+  let parts := mkConst (base ++ `op_parts)
+  define (base ++ `op_parts) (mkApp (mkConst ``List [0]) part) <| listOf part <|
     (cut.mapIdx fun j _ => mkAppN (mkConst ``Part.mk) #[lit marks[j]!, lit marks[j + 1]!, mkConst (item base "ops" j)]).toList
   evaluate (base ++ `marked) (mkApp (mkConst ``partsOk) parts)
   evaluate (base ++ `fits) (mkApp3 (mkConst ``fitsOk) (lit n) (mkApp (mkConst ``Circuit.ops) circuit) (lit 0))
   let ops := mkApp (mkConst ``List [0]) (mkConst ``Op)
-  prove (base ++ `joined) (mkApp3 (mkConst ``Eq [1]) ops (mkApp (mkConst ``Circuit.ops) circuit) (mkApp (mkConst ``allOps) parts))
+  prove (base ++ `ops_joined) (mkApp3 (mkConst ``Eq [1]) ops (mkApp (mkConst ``Circuit.ops) circuit) (mkApp (mkConst ``allOps) parts))
     (mkApp2 (mkConst ``Eq.refl [1]) ops (mkApp (mkConst ``Circuit.ops) circuit))
   let groups := groupsOf C
   let sets := mkApp3 (mkConst ``List.append [0]) (mkApp (mkConst ``List [0]) nat) (mkApp (mkConst ``Circuit.detectors) circuit) (mkApp (mkConst ``Circuit.observables) circuit)
@@ -186,7 +186,7 @@ def fixedByWindows (base : Name) (C : Circuit) (n : Nat) : CommandElabM Nat := d
     let numbers := #[w.start, w.length, w.lo, w.hi, w.before].map lit
     evaluate (item base "window" j) <| mkAppN (mkConst ``windowOk) (#[lit w.size, parts, mkApp3 (mkConst ``Circuit.some) circuit (lit first) (lit w.size)] ++ numbers)
     proof := mkAppN (mkConst ``Circuit.quiet_step) (#[lit w.size, circuit, lit n, lit first, lit w.size] ++ numbers ++ #[parts,
-      mkConst (base ++ `fits), mkConst (base ++ `joined), mkConst (base ++ `marked), mkConst (item base "window" j), proof])
+      mkConst (base ++ `fits), mkConst (base ++ `ops_joined), mkConst (base ++ `marked), mkConst (item base "window" j), proof])
   prove (base ++ `fixed) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkApp2 (mkConst ``Circuit.fixedOk) circuit (lit n)) (mkConst ``Bool.true))
     (mkAppN (mkConst ``Circuit.fixedOk_of_windows) #[circuit, lit n, mkConst (base ++ `fits), mkConst (base ++ `some), proof])
   return groups.length

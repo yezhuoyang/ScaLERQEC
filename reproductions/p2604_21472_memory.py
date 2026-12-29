@@ -17,11 +17,11 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from curved import Curved
-from few import Few
 from s2604_21472 import memory, noise
-from whole import whole
 
+from scalerqec.claims.schemes.few import Few
+from scalerqec.claims.schemes.ranged import Ranged
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import Planar
 
 VALUES = [(basis, 3, p) for basis in "ZX" for p in (0.001, 0.002)]
@@ -41,22 +41,24 @@ def theorem(basis: str, d: int, p: float) -> Few:
     )
 
 
-def curve(basis: str, d: int) -> Curved:
+def curve(basis: str, d: int) -> Ranged:
     """The same for every p up to the largest published one, and then the published values as two lines behind it."""
     x = Fraction(1, 500)
-    return Curved(
+    return Ranged(
         name=f"Planar{d}{basis}",
         trial=memory(basis, d),
         noise=noise(d, x),
         p=x,
         rounds=d,
         unit=15 * x.denominator,
-        at=((f"Planar{d}{basis}1", Fraction(1, 1000)), (f"Planar{d}{basis}2", x)),
+        published={f"Planar{d}{basis}1": Fraction(1, 1000), f"Planar{d}{basis}2": x},
     )
 
 
 CURVES = {(basis, 3): curve(basis, 3) for basis in "ZX"}
 """Both ends for every p, by the basis and the distance."""
+ON_CURVES = {(*labels, float(p)): of for labels, x in CURVES.items() for p, of in x.points.items()}
+"""The published values from the theorems for all p"""
 THEOREMS = {labels: theorem(*labels) for labels in VALUES}
 """The theorems by these labels."""
 
@@ -68,9 +70,9 @@ def code(labels):
 if __name__ == "__main__":
     for labels, of in CURVES.items():
         print(of.spec, end="\n\n")
-        for name, p in of.at:
-            low, high = map(float, of.printed_at(p))
-            print(f"{name}: {low:.6e} ≤ ℙ[ c ≠ L ] ≤ {high:.6e}")
+        for one in of.points.values():
+            low, high = map(float, one.printed)
+            print(f"{one.name}: {low:.6e} ≤ ℙ[ c ≠ L ] ≤ {high:.6e}")
         for folder in sys.argv[1:]:
             (Path(folder) / f"{of.name}.lean").write_text(
                 whole(of, code(labels)), encoding="utf-8", newline="\n"

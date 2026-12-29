@@ -932,6 +932,12 @@ _RULES = {
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
     **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
+    **dict.fromkeys(("way", "way_between", "way_plan", "way_sum"), "sum"),
+    "ways_lines": "ways",
+    "mean_plan": "mean",
+    **dict.fromkeys(("range_class", "range_own"), "decoder"),
+    **dict.fromkeys(("range_every", "range_some"), "sum"),
+    **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -1020,6 +1026,11 @@ _WHY = {
     "kept_weaken_some": "c = L(C) for one such C",
     "weaken_least": "for each s, c = L(C) for one such C",
     "weaken_most": "for each s, c = L(C) for one such C",
+    "range_class": "the theorem asks this of D",
+    "range_every": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T)",
+    "range_some": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T), and the last term is for more errors",
+    "range_weaken_every": "c = L(C) for one such C",
+    "range_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
@@ -1030,6 +1041,15 @@ _WHY = {
     "cycles_least": "the sum over k, as T has one number of errors",
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",
+    "way": "the sum over the errors of the calls before this decision",
+    **dict.fromkeys(
+        ("way_between", "way_plan"),
+        "the kernel adds up the errors of the calls before this decision",
+    ),
+    "calls": "the calls that are always there, and each other one as often as a run comes to it",
+    "mean_plan": "the lower ends added, and the upper ones",
+    "way_sum": "the kernel adds up the errors of the calls on this way",
+    "ways_lines": "each run takes one of these ways",
     "noise": "the probabilities of outcomes with the same effect, added",
 }
 
@@ -1083,7 +1103,7 @@ def read_back(text: str) -> Read:
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
-        rule = re.match(r"\s*H_(\w+)", proof)
+        rule = re.match(r"\s*(?:(?:AverageCalls|RateCalls)\.)?H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
         why = _WHY.get(rule[1], "")
@@ -1092,8 +1112,10 @@ def read_back(text: str) -> Read:
             assert few and many
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
-    last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
+    last = text[[*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V", last))
+    if not ends:  # one line has both ends
+        ends = tuple(map(int, re.findall(r"fun V h => line(\d+) V h\)", last)[-1:]))
     return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
 
 

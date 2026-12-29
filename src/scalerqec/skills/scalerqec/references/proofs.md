@@ -3,6 +3,15 @@
 A code, a circuit, a noise model or a decoder can say what it promises, as a Python function. ScaLERQEC finds the proof, or a decoder brings it as loop invariants, and Lean checks it. A theorem says how often an event
 happens at the end. Use this if the user asks what is proved, or wants a decoder or a gadget that they can trust without reading its program.
 
+**First look what is there.** Decoders, codes, rounds of checks, error rates and theorems about papers are proved already. Two papers with the same decoder need one proof of it, not two:
+
+```python
+from scalerqec import proved
+
+print(proved.find("matching decoder for a surface code"))   # a line for each, with the Python that gives it
+print(proved.of("Blossom"))                                  # the statement that Lean has checked, and for which graphs it holds
+```
+
 This is a complete example that you can change. The functions are read, not called: `requires` holds before, `ensures` after.
 
 ```python
@@ -68,6 +77,8 @@ scalerqec lean
 * `x.proof.status` begins with ✓ (your Lean has checked it), ○ (Lean has checked this very text before, and the record came with the package), ✗ (NOT PROVED or REFUTED, with the reason) or
   ⚠ (it rests on an assumption). Only ✓ and ○ mean proved. Tell the user this line, and not only "verified".
 * A changed text has no record. Then Lean is needed: `scalerqec lean` says whether this computer has it, and how to get it.
+* You try many proofs? `scalerqec lean --stay` in the background keeps a Lean with loaded rules, and every program asks it. This saves 10 to 20 seconds for each proof. It takes 1 to 3 GB of memory and ends by
+  itself. Ask the user first. `scalerqec lean --check mine.lean` says what Lean thinks of a file that you wrote.
 * A program without a proof does not run, unless you say `unproved=True`. The result says so.
 * If a proof stops, `x.proof.gap` names the first line that does not follow. Change the program or its specification, and say to the user which one. A weaker specification needs their yes.
 * Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
@@ -93,6 +104,17 @@ print(rate.derivation())        # both ends, line by line
 * Only `"blossom"` and `"matching"`, each also with `" on one basis"`, have an upper end. For PyMatching and all other decoders there is none. For more than 64 detectors, take `"blossom on one basis"`.
 * Name the event. With `blossom` both ends are about c = ⊥ ∨ c ≠ L(T). With `matching` the upper end is about c ≠ ⊥ ∧ c ≠ L(T).
 * `rate.measured` is a cross-check from another method, and no bound. Never fill a gap in a table of bounds with it.
+
+## One theorem for every p
+
+```python
+from scalerqec.certify import surface_memory
+
+low, high = surface_memory(7).at(1e-4, rounds=7)   # 4.15e-10 and 5.68e-9, proved, at once
+```
+
+* It is about the rotated surface code with d = 3, 5, 7, 9 or 11, the noise SD6, every p up to 1/1000 and 1 to 100000 rounds. Take it before you ask Lean for one circuit.
+* One theorem with p as a variable costs about as much as one for a single p. So write `p: ℝ` and a formula, not a theorem for each point of a curve.
 
 ## A case of your own
 

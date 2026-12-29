@@ -699,26 +699,28 @@ private theorem again_eq (s : Nat) {γ : Type} (u v : Nat → Nat) (V : List Nat
   simp only [linksOf, hopsOf, List.map_map, Function.comp_def, gather_map, dot_map, Nat.add_zero]
 
 private theorem settle_some (s : Nat) (L : List (List (Nat × Nat))) (K : List (List Nat)) (far : List Nat) {γ : Type} (n : Nat) :
-    ∀ V (k : List Nat → γ), ∃ V', settle s L K far n V k = k V' := by
-  have two (c : Nat) (F : List Nat) : ∀ (U : List Nat) (k : List Nat → γ), ∃ V', (F.rec (fun _ k => k [])
+    ∀ V, ∃ V', ∀ k : List Nat → γ, settle s L K far n V k = k V' := by
+  have two (c : Nat) (F : List Nat) : ∀ U : List Nat, ∃ V', ∀ k : List Nat → γ, (F.rec (fun _ k => k [])
       (fun f _ more U k => List.rec (k []) (fun u U _ => force (larger u (f / c + 1)) fun v => more U fun l => k (v :: l)) U) : List Nat → (List Nat → γ) → γ) U k = k V' := by
     induction F with
-    | nil => exact fun _ _ => ⟨[], rfl⟩
+    | nil => exact fun _ => ⟨[], fun _ => rfl⟩
     | cons f F ih =>
-      intro U k
+      intro U
       cases U with
-      | nil => exact ⟨[], rfl⟩
+      | nil => exact ⟨[], fun _ => rfl⟩
       | cons u U =>
-        obtain ⟨V', h⟩ := ih U fun l => k (larger u (f / c + 1) :: l)
-        exact ⟨_, (force_eq ..).trans h⟩
+        obtain ⟨V', h⟩ := ih U
+        exact ⟨larger u (f / c + 1) :: V', fun k => (force_eq ..).trans (h _)⟩
   induction n with
-  | zero => exact fun V k => ⟨V, rfl⟩
+  | zero => exact fun V => ⟨V, fun _ => rfl⟩
   | succ n ih =>
-    intro V k
+    intro V
+    let F := K.map fun row => dot row (L.map fun l => gather (s :: V) l 0) 0
+    obtain ⟨V₁, h₁⟩ := two (s * s * most (s * s) F V) F far
+    obtain ⟨V₂, h₂⟩ := ih V₁
+    refine ⟨V₂, fun k => ?_⟩
     rw [settle, again, each_eq (g := fun l => gather (s :: V) l 0) fun a k => force_eq .., each_eq (g := fun row => dot row _ 0) fun a k => force_eq .., force_eq]
-    obtain ⟨V₁, h₁⟩ := two _ _ far fun V => settle s L K far n V k
-    obtain ⟨V₂, h₂⟩ := ih V₁ k
-    exact ⟨V₂, h₁.trans h₂⟩
+    exact (h₁ _).trans (h₂ k)
 
 private theorem atMost_ge {s : Nat} (s₀ : 0 < s) {E : Reach} (num₀ : 0 < E.num) {top rate start n : Nat} :
     ((E.den : Rat) / E.num) ^ ((n + 1) * top) * ((rate : Rat) ^ n * (start * ((s : Rat)⁻¹ * ((s : Rat)⁻¹ * (s : Rat)⁻¹)))) ≤
@@ -744,6 +746,46 @@ private theorem atMost_ge {s : Nat} (s₀ : 0 < s) {E : Reach} (num₀ : 0 < E.n
     grind
   · rw [Rat.natCast_mul, Rat.mul_comm]
 
+variable (W d) in
+/-- The same computation without a `p₀`, for any use `k` of its three results: the ways with `n + 1` errors for each `n < M`, and `rate` and `start` for all
+others. -/
+noncomputable def Counted (E : Reach) (k : List Nat → Nat → Nat → Bool) : Bool :=
+  force E.errors fun M => force grain fun s => force W.top fun top => force (M * top / W.time) fun T => force E.layers fun U =>
+  force (2 * s * (E.num ^ W.time) ^ (U + 1) / ((E.den ^ W.time) ^ U * (E.den ^ W.time - E.num ^ W.time)) + 1) fun R =>
+  decide (W.Good ∧ 2 * top < 4294967296 ∧ (d + 1) / 2 ≤ M + 1 ∧ M * top < W.time * (T + 1) ∧ 0 < E.num ∧ E.num ≤ E.den ∧
+    ((E.num : Rat) / E.den) ^ W.time < 1 ∧
+    2 * ((((E.num : Rat) / E.den) ^ W.time) ^ (U + 1) * (1 - ((E.num : Rat) / E.den) ^ W.time)⁻¹) * s ≤ R) &&
+  table W d U fun G =>
+  links W d (fun g => fine s E.num E.den g) (fun x => x + R) G fun L K N near far =>
+  settle s L K far E.turns ((checks d).map fun _ => s * E.high) fun V => again s L K V fun out come =>
+  force (most (s * s) come V) fun rate => force (dot near out (s * gather (s :: V) N 0)) fun start =>
+  pass (s * s * rate) come V far &&
+  force (room (Nat.log2 (atMost s E top rate start (M - 1)) + 1)) fun Z =>
+  ((List.range M).all fun n => Nat.blt (atMost s E top rate start n + 1) Z) &&
+  force (Z ^ (M * top + 1)) fun B => table W d T fun G => each (fun a k => force a k) (numbers W d M Z B G) fun A =>
+  each (fun n k => force (nth n A % Z ^ ((n + 1) * top + 1) % (Z - 1)) k) (List.range M) fun N =>
+  ((List.range ((d + 1) / 2 - 1)).all fun n => Nat.beq (nth n N) 0) && k N rate start
+
+/-- The three results are good for every `p` and `c` that they satisfy. -/
+theorem Counted.fits {E : Reach} {k : List Nat → Nat → Nat → Bool} (H : Counted W d E k = true) {p c : Rat} (pos : 0 < p)
+    (use : ∀ N rate start, k N rate start = true → p / 15 * ((E.den : Rat) / E.num) ^ W.top * rate < 1 ∧
+      layerSum E.errors N (p / 15) (((E.den : Rat) / E.num) ^ W.top) rate (start * ((grain : Rat)⁻¹ * ((grain : Rat)⁻¹ * (grain : Rat)⁻¹))) ≤ c) :
+    Fits W d E p c = true := by
+  rw [Counted, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true, decide_eq_true_eq] at H
+  rw [Fits, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true, decide_eq_true_eq]
+  obtain ⟨⟨good, light, long, wide, rest⟩, H⟩ := H
+  refine ⟨⟨good, light, long, wide, pos, rest⟩, ?_⟩
+  clear good light long wide rest
+  generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at H ⊢
+  obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
+    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high)
+  rw [settled] at H ⊢; clear settled
+  rw [again_eq, force_eq, force_eq] at H ⊢
+  rw [Bool.and_eq_true, force_eq, force_eq, table_eq, each_self, each_eq (g := fun n => nth n _ % _ % _) fun _ _ => force_eq ..,
+    Bool.and_eq_true, Bool.and_eq_true] at H ⊢
+  obtain ⟨check, few, zero, last⟩ := H
+  exact ⟨check, few, zero, decide_eq_true (use _ _ _ last)⟩
+
 /-- **From the kernel's answer to the end on the graph**, for every number of rounds and every `p ≤ p₀`. -/
 theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) (r : Nat) {p : Rat} (p₁ : 0 ≤ p)
     (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
@@ -754,7 +796,7 @@ theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (o
   generalize E.errors * W.top / W.time = T at wide rest H
   generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at rest H
   obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
-    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high) _
+    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high)
   rw [settled] at H; clear settled
   rw [again_eq, force_eq, force_eq] at H
   generalize most _ _ _ = rate at H

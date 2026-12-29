@@ -30,6 +30,7 @@ TOOLS = {
     "check_circuit",
     "make_circuit",
     "list_codes",
+    "find_proved",
     "wait_for",
     "guide",
 }

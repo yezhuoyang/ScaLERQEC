@@ -24,8 +24,9 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
         pytest.skip("this copy has no docs folder")
     monkeypatch.chdir(tmp_path)
     names, commands = {}, 0
-    if file.stem == "views":  # its examples go on from the first one about proofs
-        run(BLOCKS.findall(cli.guide("proofs"))[0][1], "proofs.md", names)
+    if file.stem == "views":  # its examples go on from the first theorem in the text about proofs
+        blocks = (block for _, block in BLOCKS.findall(cli.guide("proofs")))
+        run(next(block for block in blocks if "@theorem" in block), "proofs.md", names)
     for language, block in BLOCKS.findall(file.read_text(encoding="utf-8")):
         if language == "python":
             run(block, file.name, names)
