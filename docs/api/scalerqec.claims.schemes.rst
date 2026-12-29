@@ -4,6 +4,14 @@ scalerqec.claims.schemes
 .. automodule:: scalerqec.claims.schemes
    :no-members:
 
+scalerqec.claims.schemes.certified
+----------------------------------
+
+.. automodule:: scalerqec.claims.schemes.certified
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.colored
 --------------------------------
 

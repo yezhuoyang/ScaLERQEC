@@ -44,6 +44,11 @@ def bits(program: Program, name: str) -> Bits:
 
 def numbers(program: Program, name: str) -> list[int]:
     """Which measurement of the circuit each of these bits is."""
+    return [x[-1] for x in parities(program, name)]
+
+
+def parities(program: Program, name: str) -> list[list[int]]:
+    """The measurements of the circuit whose sum each of these bits is."""
     # |0⟩ is a measurement and a correction, too, but its result has no name
     some = [c for c in commands(program, timed=True) if isinstance(c, (Measure, Prepare, Plus))]
     before = [0, *accumulate(isinstance(c, Measure) for c in some)]
@@ -51,5 +56,5 @@ def numbers(program: Program, name: str) -> list[int]:
     for bit in bits(program, name):
         if not isinstance(bit, Sum):
             raise ValueError(f"a bit of {name} is no result")
-        out.append(before[bit.of.bit_length() - 1])
+        out.append([before[i] for i in range(bit.of.bit_length()) if bit.of >> i & 1])
     return out

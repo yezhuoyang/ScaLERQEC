@@ -74,6 +74,7 @@ import LogicalQ.BridgeCurve
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
+import LogicalQ.WeighsShort
 /-!
 # LogicalQ: circuits with a specification
 
@@ -237,5 +238,6 @@ import LogicalQ.CurveRoundsExample
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
 | `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
+| `WeighsShort` | the weights of the edges from the first 100 binary digits of each probability: for rates with many digits, where the exact numbers take minutes |
 | `Audit` | the axioms of the theorems |
 -/

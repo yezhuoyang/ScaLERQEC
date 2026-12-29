@@ -13,6 +13,12 @@ FORMS = {
         "programs without a decoder that give back one logical qubit",
         'from scalerqec.claims import kept_rate; kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])',
     ),
+    "CertifiedProgram": (
+        "both ends of the error rate of your own program with many detectors, such as a stability experiment, with your own noise, for one p",
+        "{ any state } L, d ← Program() ∥ noise(p) ∥ c ← D(d) { low ≤ ℙ[ c ≠ L ] ≤ high }",
+        "programs that give a bit L and the bits d for the decoder. The decoder D is Blossom, or any other one that stays close to a lightest set of edges",
+        "from scalerqec.claims.schemes.certified import CertifiedProgram",
+    ),
     "KeptExactly": (
         "the error rate of the shots that are kept, by post-selection, as a formula for every p",
         "ℙ[ Z̄(q) ≠ 1 | d = 0 ] = f(p) / g(p)",

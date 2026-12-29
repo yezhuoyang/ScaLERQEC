@@ -83,6 +83,8 @@ import LogicalQ.EveryRate
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
+import LogicalQ.WeighsShort
+import LerProof.Regions
 /-!
 # The axioms behind LogicalQ
 
@@ -188,4 +190,5 @@ namespace LogicalQ
 #audit Noise.Laps.knows_from Noise.Laps.knows_two Stored.quiet_eq Stored.law LerProof.memory_curve_lightest LerProof.memory_curve_both Stored.holds_lightest
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
+#audit rounded_short Weighs.sharp_short LerProof.Circuit.every_regions
 end LogicalQ
