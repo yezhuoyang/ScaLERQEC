@@ -53,6 +53,7 @@ from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
 from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
 from scalerqec.claims.schemes.form import Form  # noqa: E402
+from scalerqec.claims.schemes.kept_range import KeptRangeAt  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, NearKept  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
@@ -470,7 +471,7 @@ def by_theorem(
     record, names = records[0], " and ".join(x.of.name for x in (said.by, *said.also))
     one = said.by.of
     alone = isinstance(one, Code)
-    share = isinstance(one, NearKept) and not said.often
+    share = isinstance(one, (NearKept, KeptRangeAt)) and not said.often
     decoders = "" if share or alone else one.decoders if isinstance(one, Form) else one.decoder.name
     ends = {
         word: {

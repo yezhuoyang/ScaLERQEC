@@ -17,13 +17,14 @@ from scalerqec.certify import _fewest as fewest
 
 _TABLE = """import LerProof.LoadFewest
 import LerProof.SameLaw
+import LerProof.SameQuick
 open DecoderProof LerProof
 set_option maxRecDepth 100000
 
 circuit_certificate run "circuit.stim" "certificate.txt"
 
 {table}
-theorem law : sameLaw run.circuit table = true := by decide +kernel
+theorem law : sameLaw run.circuit table = true := {law}
 
 theorem upper {{look : Nat → Nat}} (same : ∀ s, look s &&& {mask} = s &&& {mask}) :
     table.expect (fun s l => ind (¬ ∀ x, run.graph.Best (look s) x {near} → run.graph.observables x = l)) ≤ 1 / 10 :=
@@ -33,7 +34,14 @@ theorem upper {{look : Nat → Nat}} (same : ∀ s, look s &&& {mask} = s &&& {m
 """
 
 
-def test_lean_carries_an_end_over_to_a_table(library, tmp_path):
+@pytest.mark.parametrize(
+    "law, check",
+    [
+        ("by decide +kernel", "sameLaw"),
+        ("sameQuick_right (by decide +kernel)", "sameQuick"),  # for many places
+    ],
+)
+def test_lean_carries_an_end_over_to_a_table(library, tmp_path, law, check):
     circuit = surface(1, p=0.002)
     strip, program, near = strip_of(circuit), read_circuit(circuit), 7
     found = fewest.search(strip, edge_prices(strip, program), tolerance=near)
@@ -51,10 +59,11 @@ def test_lean_carries_an_end_over_to_a_table(library, tmp_path):
             table=lean_table("table", replace(table, rows=tuple(places))),
             mask=sum(1 << d for d in strip.detectors),
             near=near,
+            law=law,
         )
         (tmp_path / f"{name}.lean").write_text(text, encoding="utf-8", newline="\n")
         if name == "Less":
-            with pytest.raises(LeanError, match="sameLaw"):
+            with pytest.raises(LeanError, match=check):
                 lean.compile_file(tmp_path, name)
         else:
             said = " ".join(lean.compile_file(tmp_path, name).messages)

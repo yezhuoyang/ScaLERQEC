@@ -946,10 +946,19 @@ _RULES = {
     **dict.fromkeys(("weaken_curve_every", "weaken_curve_some"), "weaken"),
     **dict.fromkeys(("numbers", "numbers_changed", "most"), "sum"),
     **dict.fromkeys(("often_low", "often_high", "given_low", "given_high"), "weaken"),
+    **dict.fromkeys(("kept_range_class", "kept_range_own"), "decoder"),
+    **dict.fromkeys(("kept_numbers", "kept_top"), "sum"),
+    **dict.fromkeys(
+        (
+            *("kept_often_low", "kept_often_high", "kept_given_low", "kept_given_high"),
+            *("kept_range_weaken_low", "kept_range_weaken_high"),
+        ),
+        "weaken",
+    ),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
-    *("opposite", "groups", "others", "places", "search", "halves"),
+    *("opposite", "groups", "others", "places", "search", "halves", "kept_range_known"),
     *(
         "one",
         "groups_search",
@@ -1057,6 +1066,15 @@ _WHY = {
     "often_high": "all other terms together are at most what is left at the largest p",
     "given_low": "the lower end of ℙ[ ∂T = 0, L(T) = 1 ] and the upper end of ℙ[ ∂T = 0 ]",
     "given_high": "the upper end of ℙ[ ∂T = 0, L(T) = 1 ] and the lower end of ℙ[ ∂T = 0 ]",
+    "kept_range_class": "the theorem asks this of D",
+    "kept_range_known": "for each of these s the kernel compares the lightest C with L(C) = 0 and with L(C) = 1, for all p′ at once",
+    "kept_numbers": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same with a sign for each value of the last bits gives Aₖ",
+    "kept_top": "the kernel adds up all sets χ of bits at this p",
+    "kept_often_low": "the other Nₖ are at least 0",
+    "kept_often_high": "all other terms together are at most what is left at the largest p",
+    "kept_given_low": "the lower end of the event and the upper end of ℙ[ ∂T = 0 ] for these bits",
+    "kept_given_high": "the upper end of the event and the lower end of ℙ[ ∂T = 0 ] for these bits",
+    **dict.fromkeys(("kept_range_weaken_low", "kept_range_weaken_high"), "c = L(C) = a(d)"),
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
     "union_cycles": "the sum over all z",

@@ -2,10 +2,10 @@
 
 FORMS = {
     "memory_rate": (
-        "both ends of the error rate of a memory with your own round of checks and your own noise, for one p or every p",
+        "both ends of the error rate of a memory with your own round of checks and your own noise, for one p or every p, also if only the quiet shots count",
         "{ L } L, s, e ← Memory(d, r)(L) ∥ noise(p) ∥ c ← D(d) { low ≤ ℙ[ c ≠ L ] ≤ high }",
         "memories with two rounds or more. The decoder D is Blossom, or any other one that stays close to a lightest set of edges",
-        'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000")',
+        'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000"), or up_to="1/200", keep="rounds"',
     ),
     "memory_curve": (
         "both ends of the error rate of a memory of the rotated surface code, as one theorem for every number of rounds n and every p ≤ 1/1000",
