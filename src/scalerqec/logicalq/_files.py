@@ -32,6 +32,7 @@ FILES = (
         "LongSum",
         "Losing",
         "StepsExact",
+        "StepsSum",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
