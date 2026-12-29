@@ -46,18 +46,18 @@ sys.path.insert(0, str(HERE))
 import programs  # noqa: E402
 import theorems  # noqa: E402
 from cats import Crossing, Mean, Rate  # noqa: E402
-from colored import Colored  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
-from curved import At  # noqa: E402
-from kept import Kept  # noqa: E402
-from kept_exactly import KeptExactly  # noqa: E402
-from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
-from ties import Ties  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
 from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
+from scalerqec.claims.schemes.colored import Colored  # noqa: E402
+from scalerqec.claims.schemes.curved import At  # noqa: E402
+from scalerqec.claims.schemes.kept import Kept  # noqa: E402
+from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
+from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
+from scalerqec.claims.schemes.ties import Ties  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
 from scalerqec.language.shown import listed  # noqa: E402

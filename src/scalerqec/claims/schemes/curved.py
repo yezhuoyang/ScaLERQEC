@@ -17,7 +17,8 @@ from functools import cached_property
 from typing import Any
 
 import numpy as np
-from near import Near, _rate, _strings, _tenths, one_round, per_round
+
+from .near import Near, _rate, _strings, _tenths, one_round, per_round
 
 LOG = 1 << 16
 """The two whole numbers of an edge are about LOG·ln((1 − P)/P)."""
@@ -51,10 +52,12 @@ class At:
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return self.ends[0]
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return self.ends[1]
 
     @property
@@ -246,7 +249,8 @@ class Curved(Near):
     @cached_property
     def counts(self) -> tuple[list[int], list[int]]:
         """For k = 0, 1, …, `terms` errors, the weight of the patterns where every decoder is sure to give another L than the errors, and of those where it
-        is not sure to give the same. One error at a place has the weight `one`."""
+        is not sure to give the same. One error at a place has the weight `one`.
+        """
         index = np.arange(2 << len(self.side))
         tables = np.zeros((self.terms + 1, len(index)), dtype=np.uint64)
         tables[0, 0] = 1
@@ -296,6 +300,7 @@ class Curved(Near):
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         raise ValueError(f"{self.name}: the ends are formulas in p")
 
     high = low
@@ -304,6 +309,7 @@ class Curved(Near):
 
     @property
     def spec(self) -> str:
+        """The assertion as people read it."""
         text = super().spec.replace(f"p = {self.p}\n", f"0 ≤ p ≤ {self.top}\n", 1)
         last = text.rindex("\n")
         name = self._noise[0].replace("(p", "(p′", 1)

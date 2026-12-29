@@ -31,7 +31,7 @@ from scalerqec.claims.averages import Average, between
 from scalerqec.claims.averages import _expression as expression
 from scalerqec.claims.call_rates import Answer, CallRate, answers
 from scalerqec.language import LanguageError
-from scalerqec.logicalq import Program
+from scalerqec.logicalq import Code, Program
 from scalerqec.logicalq._noise_lean import Writer, row
 from scalerqec.logicalq._noise_lean import text as quoted
 
@@ -355,6 +355,10 @@ class Mean:
         (_, low), (_, high) = self._ways[-1]
         return Fraction(low), Fraction(high)
 
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+        return self.lean
+
     @cached_property
     def lean(self) -> str:
         """The file, with all layers."""
@@ -551,6 +555,10 @@ class Rate:
         (_, low), (_, high) = self._ways[-1]
         return Fraction(low), Fraction(high)
 
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+        return self.lean
+
     @cached_property
     def lean(self) -> str:
         """The file, with all layers."""
@@ -679,6 +687,10 @@ class Crossing:
     @property
     def spec(self) -> str:
         return f"{self.below.spec}\n\n{self.above.spec}"
+
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+        return self.lean
 
     @cached_property
     def lean(self) -> str:

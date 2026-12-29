@@ -19,15 +19,15 @@ from typing import Any
 import numpy as np
 import stim
 
-from scalerqec import decoders
-from scalerqec.certify import _model, _strip, _syndromes
-from scalerqec.claims.edges import Edges, edges_of
-from scalerqec.claims.ends import ended
-from scalerqec.decoder_lean import CircuitProof
-from scalerqec.decoder_names import Graph, weight_of
-from scalerqec.language.expressions import Number
-from scalerqec.logicalq import Noise, Trial
-from scalerqec.logicalq._noise_on import NoisyCircuit
+from ... import decoders
+from ...certify import _model, _strip, _syndromes
+from ...decoder_lean import CircuitProof
+from ...decoder_names import Graph, weight_of
+from ...language.expressions import Number
+from ...logicalq import Noise, Trial
+from ...logicalq._noise_on import NoisyCircuit
+from ..edges import Edges, edges_of
+from ..ends import ended
 
 SCALE = 1 << 20
 _SCALE = "2 ^ 20"
@@ -139,6 +139,7 @@ class Near:
 
     @cached_property
     def edges(self) -> list[Edge]:
+        """The edges: detectors, what they flip, and their weights."""
         return self.unseen + [
             (list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges
         ]
@@ -215,14 +216,16 @@ class Near:
 
         So the sum is over all sets that are up to `delta` + detectors/unit heavier. A proof with coarser weights has ends that are a
         little wider apart for the same theorem: Memory33X of 2307.10147 has 3.650711e-4 and 3.651211e-4 if the weights are rounded to
-        1/10000. Both are true."""
+        1/10000. Both are true.
+        """
         exactly, most = self._unit[0] * self.delta, self.graph.detectors
         return math.ceil(exactly) + most, math.floor(exactly) - most
 
     @cached_property
     def halves(self) -> list[tuple[list[int], int]]:
         """The detectors that count for L and the others, if no edge has some of both. With each half, how much its lightest set for the
-        weights of `Blossom` weighs more than a lightest one for `fine`, at most. These two numbers have to be `delta` or less together."""
+        weights of `Blossom` weighs more than a lightest one for `fine`, at most. These two numbers have to be `delta` or less together.
+        """
         order = self._side
         parts = [order, [d for d in range(self.graph.detectors) if d not in order]]
         found = [(part, self._excess(part)) for part in parts if part]
@@ -266,10 +269,12 @@ class Near:
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return Fraction(self.found[0].low, self.found[0].unit)
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return Fraction(self.found[0].high, self.found[0].unit)
 
     @cached_property
@@ -300,7 +305,8 @@ class Near:
     @cached_property
     def forest(self) -> tuple[list[Edge], list[int]]:
         """The edges in another order: each of the first ones brings one new detector, whose number (from 1 on) stands in the list, and 0 for the others.
-        So every pattern of detectors is that of some errors."""
+        So every pattern of detectors is that of some errors.
+        """
         left, order, new, reached = self.edges[len(self.unseen) :], [], [], set[int]()
         while (
             k := next((i for i, e in enumerate(left) if len({*e[0]} - reached) == 1), None)
@@ -328,7 +334,8 @@ class Near:
     @cached_property
     def seen(self) -> tuple[list[int], int, list[int]]:
         """The detectors are the checks of the first round that are known, the sums of two rounds, and those of the last measurements. Here are the
-        checks that are known, how many checks a round has, and those that the last measurements read."""
+        checks that are known, how many checks a round has, and those that the last measurements read.
+        """
         m, detectors = self._checks, self.bits[0]
         known = [b[0] - 1 for b in detectors if len(b) == 1]
         last = [
@@ -459,7 +466,7 @@ c ← D(d), for Blossom and every other decoder D with
             )
         )
         noisy = self.noisy(bare)
-        limits = {"scale": self.scale} if self.scale else {}
+        limits: dict[str, Any] = {"scale": self.scale} if self.scale else {}
         if self.graph.detectors > USUAL:
             limits["most"] = self.graph.detectors + self.graph.detectors % 2
         built = decoders.blossom(**limits).compile(unproved=True)
@@ -685,6 +692,7 @@ class NearKept(Near):
 
     @cached_property
     def sums(self) -> _syndromes.ExactKept:
+        """Both sums: how often a shot counts, and how often it counts and the answer is not L."""
         noisy = self.trial.circuit(noise=self.noise)
         edges = [
             _model.Edge(weight, tuple(at), (0,) * (flips & 1))
@@ -715,10 +723,12 @@ class NearKept(Near):
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return self.rate[0]
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return self.rate[1]
 
     @property
@@ -728,6 +738,7 @@ class NearKept(Near):
 
     @property
     def what(self) -> str:
+        """What both ends are about."""
         return f"ℙ[ c ≠ L | {self.zero} ]"
 
     @property

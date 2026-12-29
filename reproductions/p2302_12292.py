@@ -17,9 +17,9 @@ from fractions import Fraction
 from pathlib import Path
 
 from noises import noise_of
-from share import Prepared
-from whole import whole
 
+from scalerqec.claims.schemes.share import Prepared
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Surface
 

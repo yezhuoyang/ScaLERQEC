@@ -8,36 +8,33 @@ from __future__ import annotations
 
 import re
 from fractions import Fraction
+from typing import Protocol, TypeAlias, runtime_checkable
 
-from cats import Crossing, Mean, Rate
-from colored import Colored
-from curved import At, Curved
-from kept import Kept
-from kept_exactly import KeptExactly
-from near import Near
-from share import Often, Point, Prepared
-from ties import Ties
-from walked import Walked
+from ...logicalq import Code
+from ..theorems import Theorem
+from .curved import At, Curved
+from .kept import Kept
+from .kept_exactly import KeptExactly
+from .near import Near
+from .share import Often, Point
+from .ties import Ties
+from .walked import Walked
 
-from scalerqec.claims.theorems import Theorem
-from scalerqec.logicalq import Code
 
-Stated = (
-    Theorem
-    | Near
-    | At
-    | Point
-    | Prepared
-    | Ties
-    | Kept
-    | KeptExactly
-    | Colored
-    | Mean
-    | Rate
-    | Crossing
-    | Code
-)
-"""Every kind of statement about a paper."""
+@runtime_checkable
+class Own(Protocol):
+    """A statement that writes its whole file itself."""
+
+    @property
+    def name(self) -> str:
+        """The name of the theorem."""
+
+    def whole(self, code: Code) -> str:
+        """The file for Lean with all layers."""
+
+
+Stated: TypeAlias = Theorem | Near | At | Often | Point | Ties | Kept | KeptExactly | Own | Code
+"""Every kind of statement."""
 
 LINK = """
 namespace LogicalQ.Paper
@@ -98,7 +95,7 @@ end LogicalQ.Paper
 def _unit(of: Near) -> str:
     """The theorem about the unit of the paper."""
     text = UNIT
-    for name, value in {
+    values: dict[str, Fraction | int] = {
         "low": of.low,
         "high": of.high,
         "a": of.printed[0],
@@ -107,7 +104,8 @@ def _unit(of: Near) -> str:
         "more": of.round_[1],
         "rounds": of.rounds,
         "copies": of.copies or 1,
-    }.items():
+    }
+    for name, value in values.items():
         text = text.replace(f"«{name}»", _fraction(value))
     return text
 
@@ -118,7 +116,8 @@ def _fraction(x: Fraction | int) -> str:
 
 def linked(link: str, theorem: str, name: str) -> str:
     """The last theorem, for this one. A file can have several about the same assertion: one about the rate, one about the rate for every such decoder, and each other one
-    for so many errors. Then all of them stand in it."""
+    for so many errors. Then all of them stand in it.
+    """
     kinds = r"^theorem (\w+) : assertion\.(HoldsForFewest \d+|HoldsGiven \w+) :="
     found = re.findall(kinds, theorem, re.MULTILINE)
     if not found:
@@ -136,13 +135,11 @@ def linked(link: str, theorem: str, name: str) -> str:
 def whole(of: Stated, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, (At, Point)):
-        of = of.of
+        return whole(of.of, code)
     if isinstance(of, Code):
         return str(of.proof.lean)
-    if isinstance(of, (Mean, Rate, Crossing)):
-        return of.lean
-    if isinstance(of, Colored):
-        return of.whole()
+    if isinstance(of, Own):
+        return of.whole(code)
     if isinstance(of, Kept):
         theorem, link = of.lean, CHECKED
         for name, head in zip(("first", "last"), of.heads, strict=True):
@@ -152,7 +149,7 @@ def whole(of: Stated, code: Code) -> str:
             (of.lean, MEMORY)
             if isinstance(of, Near)
             else (
-                of.lean if isinstance(of, (Ties, KeptExactly, Prepared)) else str(of.proof.lean),
+                of.lean if isinstance(of, (Ties, KeptExactly, Often)) else str(of.proof.lean),
                 LINK,
             )
         )

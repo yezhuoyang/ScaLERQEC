@@ -4,9 +4,8 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from kept_exactly import KeptExactly
-from whole import whole
-
+from scalerqec.claims.schemes.kept_exactly import KeptExactly
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 
 HERE = Fraction(1, 10000)

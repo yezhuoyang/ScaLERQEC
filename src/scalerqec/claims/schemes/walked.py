@@ -17,9 +17,8 @@ from functools import cached_property
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from near import _EACH, _PROPER, Near, _derivation
-
-from scalerqec.certify import _model, _strip
+from ...certify import _model, _strip
+from .near import _EACH, _PROPER, Near, _derivation
 
 LOWER, UPPER = "WalksProof", "Above"
 """The last file of each table."""
@@ -55,10 +54,12 @@ class Walked(Near):
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         return Fraction(self.ends[0])
 
     @property
     def high(self) -> Fraction:
+        """The upper end."""
         return Fraction(self.ends[1])
 
     @cached_property

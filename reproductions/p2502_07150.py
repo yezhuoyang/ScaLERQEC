@@ -18,11 +18,11 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from curved import Curved
-from near import Near
 from s2502_07150 import noise, surface_code
-from whole import whole
 
+from scalerqec.claims.schemes.curved import Curved
+from scalerqec.claims.schemes.near import Near
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import Surface
 
 VALUES = (0.0001, 0.0002, 0.0003, 0.0005, 0.00075, 0.001, 0.002, 0.003, 0.005, 0.0075, 0.01)

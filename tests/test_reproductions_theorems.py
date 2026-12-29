@@ -17,15 +17,17 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 import bounds  # noqa: E402
-import near  # noqa: E402
 import p2502_07150 as nine  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
-import whole  # noqa: E402
 
 from scalerqec import logical_error_rate  # noqa: E402
 from scalerqec.certify import _decoders  # noqa: E402
 from scalerqec.claims.derived import read_back  # noqa: E402
+from scalerqec.claims.schemes import (  # noqa: E402
+    near,
+    whole,
+)
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 3}
@@ -379,7 +381,8 @@ def test_the_limits_for_a_p_that_is_not_one_over_a_number(p):
     """What Lean asks of the shares: those of one place are together at most the second number, and this is at most 1 for the largest p."""
     import p2307_10147 as memory
     import p2409_17595 as kept
-    from near import _limits
+
+    from scalerqec.claims.schemes.near import _limits
 
     near = replace(memory.THEOREMS["X", 3, 3], noise=memory.noise(p), p=p)
     state = next(x for x in kept.THEOREMS.values() if x.p == p)
