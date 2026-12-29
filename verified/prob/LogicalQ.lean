@@ -48,6 +48,7 @@ import LogicalQ.KeptShare
 import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
+import LogicalQ.KeptCurve
 /-!
 # LogicalQ: circuits with a specification
 
@@ -164,6 +165,8 @@ import LogicalQ.Curve
 | `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
 | `StepsShare`, `KeptShare` | an assertion about the share of the kept shots alone: its text, its lines and the theorem, with the smallest example |
 | `Spectrum`, `SpectrumTables`, `SpectrumRun` | `ℙ[ ∂T = 0 ]` for circuits with many checks: the mean over all sets `χ` of checks of a product over the places of errors, summed in a table with a slot for each bit of `χ` that later places need, with the smallest example |
+| `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
+| `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
 | `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `Audit` | the axioms of the theorems |
 -/

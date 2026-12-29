@@ -19,35 +19,36 @@ private def mask (w n b : ℕ) : StateM Masks ℕ := do
   let m := odds w n b
   modify (·.insert (n, b) m)
   return m
+/-- `lines` with these masks -/
+def linesOf (w n : ℕ) (gens : List (List ℕ)) : StateM Masks ℕ := do
+  let mut all := 0
+  for g in gens do
+    let mut one := 0
+    for b in g do one := one ^^^ (← mask w n b)
+    all := all ||| one
+  return all
 /-- `go` with these masks -/
 private def next (w t : ℕ) (x : ℕ × ℕ) : Step → StateM Masks (ℕ × ℕ)
   | .times C gens _ => do
-    let mut all := 0
-    for g in gens do
-      let mut one := 0
-      for b in g do one := one ^^^ (← mask w x.1 b)
-      all := all ||| one
-    let part := x.2 &&& all
+    let part := x.2 &&& (← linesOf w x.1 gens)
     return (x.1, (x.2 ^^^ part) + halved w x.1 t (part * C))
   | p => return go w t p x
 
 private unsafe def stepsOfUnsafe (n : Lean.Name) : CoreM (List Step) := evalConst (List Step) n
 @[implemented_by stepsOfUnsafe] private opaque stepsOf (n : Lean.Name) : CoreM (List Step)
 
-/-- `sum_tables name w t s steps1 steps2 …` -/
-elab "sum_tables " name:ident w:num t:num s:num parts:ident+ : command => liftTermElabM do
-  let whole := (← getCurrNamespace) ++ name.getId
-  let (w, t, s) := (w.getNat, t.getNat, s.getNat)
+/-- One theorem for each part of the steps, and one for all of them.  `run`, `leads`, `of` and `append` are the names for this kind of table, `values` its numbers, and `step` is what a step does. -/
+def tablesOf (whole : Lean.Name) (run leads of append : Lean.Name) (values : Array Expr) (first : Expr) (start : ℕ) (step : Step → ℕ × ℕ → StateM Masks (ℕ × ℕ)) (parts : Array Ident) :
+    TermElabM Unit := do
   let nat := mkConst ``Nat
-  let leads (l n A n' A' : Expr) := mkAppN (mkConst ``Leads) #[mkNatLit w, mkNatLit t, l, n, A, n', A']
-  let mut (x, masks) := ((0, 2 ^ s), ({} : Masks))
-  let first ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit s]
+  let leads (l n A n' A' : Expr) := mkAppN (mkConst leads) (values ++ #[l, n, A, n', A'])
+  let mut (x, masks) := ((0, start), ({} : Masks))
   let mut before := first
   let mut done : Array (Expr × Expr × Expr × Expr) := #[]  -- the steps, the slots and the table after them, and the theorem
   for part in parts, k in [1:parts.size + 1] do
     let steps ← realizeGlobalConstNoOverloadWithInfo part
     let n := x.1
-    for p in ← stepsOf steps do (x, masks) := (next w t x p).run masks
+    for p in ← stepsOf steps do (x, masks) := (step p x).run masks
     let last := k = parts.size
     let table := whole ++ .mkSimple s!"table{k}"
     unless last do
@@ -57,10 +58,10 @@ elab "sum_tables " name:ident w:num t:num s:num parts:ident+ : command => liftTe
     -- `run … = true`, by evaluation
     let ends ← withLocalDeclD `m nat fun m => withLocalDeclD `B nat fun B =>
       mkLambdaFVars #[m, B] (mkApp2 (mkConst ``Bool.and) (mkApp2 (mkConst ``Nat.beq) m slots') (mkApp2 (mkConst ``Nat.beq) B after))
-    let is ← mkEq (mkAppN (mkConst ``run) #[mkNatLit w, mkNatLit t, mkConst steps, slots, before, ends]) (mkConst ``true)
+    let is ← mkEq (mkAppN (mkConst run) (values ++ #[mkConst steps, slots, before, ends])) (mkConst ``true)
     let value := mkApp3 (mkConst ``of_decide_eq_true) is (← synthInstance (mkApp (mkConst ``Decidable) is)) (← mkEqRefl (mkConst ``true))
     let theorem_ := whole ++ .mkSimple s!"part{k}"
-    let proof := mkAppN (mkConst ``Leads.of) #[mkNatLit w, mkNatLit t, mkConst steps, slots, before, slots', after, value]
+    let proof := mkAppN (mkConst of) (values ++ #[mkConst steps, slots, before, slots', after, value])
     addDecl (.thmDecl { name := theorem_, levelParams := [], type := leads (mkConst steps) slots before slots' after, value := proof })
     done := done.push (mkConst steps, slots', after, mkConst theorem_)
     before := after
@@ -69,9 +70,15 @@ elab "sum_tables " name:ident w:num t:num s:num parts:ident+ : command => liftTe
   let mut (l, proof) := (l, proof)
   for k in (List.range (done.size - 1)).reverse do
     let (l₁, _, _, h) := done[k]!
-    proof ← mkAppM ``Leads.append #[h, proof]
+    proof ← mkAppM append #[h, proof]
     l ← mkAppM ``HAppend.hAppend #[l₁, l]
   addDecl (.thmDecl { name := whole, levelParams := [], type := leads l (mkNatLit 0) first n' A', value := proof })
+
+/-- `sum_tables name w t s steps1 steps2 …` -/
+elab "sum_tables " name:ident w:num t:num s:num parts:ident+ : command => liftTermElabM do
+  let (w, t, s) := (w.getNat, t.getNat, s.getNat)
+  tablesOf ((← getCurrNamespace) ++ name.getId) ``run ``Leads ``Leads.of ``Leads.append #[mkNatLit w, mkNatLit t] (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit s]) (2 ^ s)
+    (fun p x => next w t x p) parts
 
 /-! ## The smallest example
 

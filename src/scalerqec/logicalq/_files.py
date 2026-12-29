@@ -56,6 +56,7 @@ FILES = (
         "Distillation",
         "Digits",
         "Curve",
+        "CurveShare",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

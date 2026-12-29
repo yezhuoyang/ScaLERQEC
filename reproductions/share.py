@@ -1,12 +1,17 @@
 """How often a shot of a memory with an injected state is kept, as a file for Lean.
 
-A shot counts only if no detector of its rounds fires. The assertion has the memory as a program in LogicalQ, its noise at one value of p, and both ends of ℙ[ d = 0 ], where d are these
-detectors. There is no decoder.
+A shot counts only if no detector of its rounds fires. The assertion has the memory as a program in LogicalQ, its noise with the parameter p, and both ends of ℙ[ d = 0 ], where d are
+these detectors. There is no decoder. Both ends are written for every p up to the largest one:
 
-This probability is the mean over all sets χ of detectors of a product over the places of errors, with the factor 1 − 2·ℙ[ the error flips an odd number of the detectors in χ ].
-The kernel does this sum one place after the other, in a table with a bit for each part of χ that later places need, too.
+    P₀·(1 + H₁·p + H₂·p² + …) ≤ ℙ[ d = 0 ] ≤ P₀·(1 + H₁·p + H₂·p² + … + K·p⁷)
 
-Python finds the numbers in this file: what each error flips, and the steps of the sum. Lean checks all of them.
+P₀ is a product of factors such as (1 − p)³⁷⁵, and all numbers are positive. Each published value of p is a short theorem from this one.
+
+The probability is the mean over all sets χ of detectors of a product over the places of errors, with the factor 1 − 2·ℙ[ the error flips an odd number of the detectors in χ ].
+The kernel does this sum one place after the other, in a table with a bit for each part of χ that later places need, too. It does it twice: with p = −L·2^b, where the digits of the
+result are the numbers Hₖ, and at the largest p, which gives the last number K.
+
+Python finds the numbers in this file: what each error flips, the steps of the sum, and the digits. Lean checks all of them.
 """
 
 from __future__ import annotations
@@ -27,9 +32,7 @@ from near import (
     _each,
     _limits,
     _lines,
-    _number,
     _proved,
-    _rate,
     _runs,
     _set,
     _strings,
@@ -37,7 +40,7 @@ from near import (
     _tenths,
 )
 
-from scalerqec.certify import _kept, _spectrum
+from scalerqec.certify import _kept, _spectrum, _spectrum_curve
 from scalerqec.claims.edges import shares_of
 from scalerqec.logicalq import Noise, Program
 from scalerqec.logicalq._meaning import Measure, Plus, Prepare
@@ -45,13 +48,14 @@ from scalerqec.logicalq._noise_on import NoisyCircuit
 
 
 class Often:
-    """What all these assertions have: the sum over all sets of detectors, and both ends.
+    """What all these assertions have: the sum over all sets of detectors, and both ends for every p.
 
     Attributes:
         name: The name of the theorem.
-        p: The value of p.
-        digits: Both ends have so many digits after the point.
-        unit: The shares are parts of 1/unit.
+        p: The largest value of p.
+        published: The values of p for which there is a theorem with numbers.
+        digits: These numbers have so many digits after the point.
+        unit: The shares are parts of 1/unit at the largest p.
         detectors: The results whose sum is each bit of d.
         shares: What the errors of each place flip.
         spec: The assertion as people read it.
@@ -60,11 +64,11 @@ class Often:
 
     name: str
     p: Fraction
+    published: tuple[Fraction, ...]
     digits: int
     unit: int
     detectors: Sequence[Sequence[int]]
     shares: Shares
-    spec: str
     reads: str
 
     large = False
@@ -72,53 +76,89 @@ class Often:
     decoders = "none"
 
     @cached_property
-    def sum(self) -> _spectrum.Spectrum:
+    def curve(self) -> _spectrum_curve.Curve:
         """The sum over all sets of detectors."""
+        if self.p.numerator != 1:
+            raise ValueError("the largest p has to be 1/n")
         table = _kept.Table(self.unit, len(self.detectors), tuple(map(tuple, self.shares)))
-        return _spectrum.kept_share(table, self.digits)
+        return _spectrum_curve.kept_curve(table, self.unit // self.p.denominator)
+
+    @cached_property
+    def points(self) -> dict[Fraction, Point]:
+        """The theorems with numbers, by the value of p."""
+        return {p: Point(self, p) for p in self.published}
+
+    def ends(self, p: Fraction) -> tuple[Fraction, Fraction]:
+        """Both ends at this p, rounded outward."""
+        return self.curve.ends(p, self.digits)
+
+    def _head(self) -> list[str]:
+        """The block of the assertion: what begins, and what the program gives."""
+        raise NotImplementedError
+
+    def _written(self, name: str, range_: str, ends: list[str]) -> str:
+        """The assertion as people read it, with this range of p and these ends."""
+        first, *rest = self._head()
+        return "\n".join([f"theorem {name} (p : ℝ)", range_, first, *ends, *rest, "no decoder"])
 
     @property
-    def often(self) -> tuple[Fraction, Fraction]:
-        """Both ends, rounded outward."""
-        return self.sum.kept
-
-    @property
-    def low(self) -> Fraction:
-        return self.often[0]
-
-    @property
-    def high(self) -> Fraction:
-        return self.often[1]
+    def spec(self) -> str:
+        """The assertion as people read it. Lean compares this text with the one that it writes itself."""
+        low, high = (_end(self.curve, x) for x in (self.curve.low, self.curve.high))
+        ends = [f"{{ {low}", f"  ≤ {self.what} ≤", f"  {high} }}"]
+        return self._written(self.name, f"0 ≤ p ≤ {self.p}", ends)
 
     @property
     def _sum_lines(self) -> list[str]:
-        """The sum over all sets of detectors, for Lean."""
-        w, t = _spectrum.WIDTH, _spectrum.BITS
-        parts = [f"steps{k}" for k in range(1, len(self.sum.parts) + 1)]
-        low, high = (f"({x.numerator} / {x.denominator})" for x in self.often)
+        """Both sums over all sets of detectors, for Lean."""
+        of, bits = self.curve, _spectrum.BITS
+        parts = [f"steps{k}" for k in range(1, len(of.parts) + 1)]
         steps = " ++ (".join(parts) + ")" * (len(parts) - 1)
-        many = sum(map(len, self.sum.parts))
         return [
             "/-! The sum over all sets of detectors, one place after the other -/",
             *(
                 f"def {name} : List Noise.Spectrum.Step := {_lines([_spectrum.step_text(x) for x in part])}"
-                for name, part in zip(parts, self.sum.parts, strict=True)
+                for name, part in zip(parts, of.parts, strict=True)
             ),
-            f"sum_tables total {w} {t} {t} {' '.join(parts)}",
+            "-- the value at the largest p, and the digits",
+            f"sum_tables most {_spectrum.WIDTH} {bits} {bits} {' '.join(parts)}",
+            f"digit_tables digits {of.width} {of.modulus} {of.digit} {' '.join(parts)}",
             "/-- The places of the circuit are sorted for this sum: they are dealt to two lists, once for each number. -/",
-            f"def deals : List ℕ := {_lines([str(x) for x in self.sum.deals])}",
-            f"theorem ready : Noise.Spectrum.ready {w} {t} {t} errors ({steps}) deals = true := by decide +kernel",
-            f"theorem sum : {low} ≤ zeros errors ∧ zeros errors ≤ {high} :=",
-            f"  Noise.Spectrum.zeros_ends ready total (by norm_num) (by rw [show ({steps}).length = {many} by decide +kernel]; norm_num)",
+            f"def deals : List ℕ := {_lines([str(x) for x in of.deals])}",
+            "/-- The unit of the shares, the largest p, and how many places have each rate -/",
+            f'def curve : Curved := ⟨"p", {of.unit}, {of.largest}, kinds, {[*of.units]}, shares⟩',
+            f"theorem places : Noise.Spectrum.matched shares ({steps}) deals = true := by decide +kernel",
         ]
 
     def _lines_of(self, flow: str) -> list[tuple[str, str, str]]:
         """The lines: the fact, its text, and the proof."""
-        out = [(".flow", flow, "H_flow_known (V := V) known shared")]
-        for x, name, sign, side in ((self.low, ".ge", "≥", "l"), (self.high, ".le", "≤", "r")):
-            proof = f"H_sum_zeros sum.1 sum.2 (.in{side} ⟨rfl, by norm_num [Rate.at]⟩)"
-            out.append((f".often {name} {_number(x)}", f"ℙ[ ∂T = 0 ] {sign} {_tenths(x)}", proof))
-        return out
+        of, numbers = self.curve, self.curve.numbers
+        x = f"(p/{of.unit})" if of.unit > 1 else "p"
+        kernel = "(by decide +kernel)"
+        return [
+            (".flow", flow, "H_flow_known (V := V) known shared"),
+            (
+                f".numbers {[*numbers]}",
+                f"ℙ[ ∂T = 0 ] = P₀·(N₀ + N₁·{x} + N₂·{x}² + …),  all Nₖ ≥ 0,  N₀, …, N{str(len(numbers) - 1).translate(LOWERED)} = {', '.join(map(str, numbers))}",
+                f"H_digits (c := curve) (t := {_spectrum.BITS}) (b := {of.digit}) shared places {kernel} {kernel} rfl {kernel} {kernel} {kernel} digits {kernel}",
+            ),
+            (
+                f".top (.num {of.top[0]} {of.top[1]})",
+                f"ℙ[ ∂T = 0 ] ≤ {_tenths(Fraction(of.top[0], 10 ** of.top[1]))}  for p = 1/{of.largest}",
+                f"H_top (c := curve) (q := ({of.top[0]}, {of.top[1]})) shared places rfl {kernel} most {kernel}",
+            ),
+            *(
+                (
+                    f".often .{which} {name}",
+                    f"ℙ[ ∂T = 0 ] {sign} {_end(of, end)}",
+                    f"(ends V h).{side}",
+                )
+                for which, name, sign, end, side in (
+                    ("ge", "low", "≥", of.low, 1),
+                    ("le", "high", "≤", of.high, 2),
+                )
+            ),
+        ]
 
     def _file(
         self, program: str, noisy: NoisyCircuit, runs: str, flow: str, right: str = ""
@@ -140,11 +180,25 @@ class Often:
             re.sub(r"^(set_option|import) .*\n", "", text, flags=re.MULTILINE).strip()
             for text in parts
         )
-        p, lines = _rate(self.p), self._lines_of(flow)
-        value = f"{self.p.numerator} / {self.p.denominator}"
+        of, lines, n = self.curve, self._lines_of(flow), len(noisy.resting)
+        low, high, kinds = (str([*x])[1:-1] for x in (of.low, of.high, of.kinds))
+        about = [
+            "T ≔ the errors that happen",
+            "∂T ≔ the bits of d that T flips",
+            f"P₀ ≔ {_none(of)}",
+        ]
+        proofs = _proved([(proof, "h)" in proof) for _, _, proof in lines], "assertion found curve")
+        ends = [
+            "theorem ends (V : Values) (h : assertion.InRange V) : fact4.Holds assertion found curve V ∧ fact5.Holds assertion found curve V :=",
+            f"  H_curve (K := {of.last}) (top := ({of.top[0]}, {of.top[1]})) (line2 V) (line3 V) (by decide +kernel) ((Experiment.inside rfl V).1 h)",
+            "",
+        ]
+        fourth = proofs.index(
+            "theorem line4 (V : Values) (h : assertion.InRange V) : fact4.Holds assertion found curve V :="
+        )
         text = [
             *imports,
-            "import LogicalQ.SpectrumRun",
+            "import LogicalQ.CurveShare",
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -155,11 +209,16 @@ class Often:
             "",
             "namespace LogicalQ.Stated",
             "open Noise",
+            "/-- How many places have an error with the probability a·p/b: `(a, b, how many)` -/",
+            f"abbrev kinds : List (ℕ × ℕ × ℕ) := [{kinds}]",
+            "/-- Both ends. `(n, d)` is the number n/10ᵈ. -/",
+            f'abbrev low : Rate := .curve "p" kinds [{low}]',
+            f'abbrev high : Rate := .curve "p" kinds [{high}]',
             "/-- The assertion. It has no event: `L = L` always holds. -/",
-            f"def assertion : Experiment {len(noisy.resting)} where",
+            f"def assertion : Experiment {n} where",
             f'  name := "{self.name}"',
             '  numbers := ["p"]',
-            f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
+            f'  range := [[.num 0 0, .name "p", .div (.num 1 0) (.num {of.largest} 0)]]',
             "  input := []",
             "  event := .unequal (.is (.all 0)) (.is (.all 0))",
             "  ends := []",
@@ -168,7 +227,7 @@ class Often:
             "  data := Noise.Checked.data",
             "  resting := Noise.Checked.resting",
             "  circuit := Noise.Checked.circuit",
-            f"  whose := .kept [(.ge, {_number(self.low)}), (.le, {_number(self.high)})]",
+            "  whose := .kept [(.ge, low), (.le, high)]",
             f"  reads := {self.reads}",
             "",
             "/-- What the proof uses. -/",
@@ -180,38 +239,31 @@ class Often:
             "  errors := 1",
             "  parts := 1",
             '  parameter := "p"',
-            f"  most := ({self.p.numerator}, {self.p.denominator})",
+            f"  most := (1, {of.largest})",
             "  graph := []",
             "",
             "-- This text is the one that people read.",
-            f"#guard assertion.shareText = {_strings(self.spec.splitlines())}",
+            f"#guard assertion.curveText = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
-            f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
+            f"/-- For each place of an error: what its errors flip, and their shares of p/{of.unit}. -/",
             f"def shares : Shares := {_table(self.shares)}",
-            f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
-            f"theorem shared : found.shared assertion names {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel",
-            f"abbrev errors : LerProof.Circuit := asCircuit {self.unit} {len(self.detectors)} 1 shares",
+            f'theorem shared : found.shared assertion [("p", 1, 1, 1)] {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel',
             *self._sum_lines,
-            f'theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = {value} := by',
-            "  have h := h _ (List.mem_singleton.2 rfl)",
-            "  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h",
-            "  obtain ⟨⟨a, -⟩, b, -⟩ := h",
-            "  revert a b",
-            "  values",
-            "  exact fun a b => le_antisymm b a",
             "",
             *([f"theorem right : assertion.Right := {right}"] if right else []),
-            *(f"def fact{i} : KeptFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
-            '#guard assertion.shareAbout = ["T ≔ the errors that happen", "∂T ≔ the bits of d that T flips"]',
-            f"#guard [{', '.join(f'fact{i + 1}' for i in range(len(lines)))}].map (·.shareText assertion) = {_strings([x for _, x, _ in lines])}",
+            *(f"def fact{i} : CurveFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
+            f"#guard assertion.curveAbout curve = {_strings(about)}",
+            f"#guard [{', '.join(f'fact{i + 1}' for i in range(len(lines)))}].map (·.text assertion curve) = {_strings([x for _, x, _ in lines])}",
             "",
-            *_proved([(proof, False) for _, _, proof in lines], "assertion found errors"),
-            f"/-- **{self.name}**, from these lines, by Born's rule -/",
+            *proofs[:fourth],
+            *ends,
+            *proofs[fourth:],
+            f"/-- **{self.name}**, for every p, from these lines, by Born's rule -/",
             f"theorem {self.name} : assertion.Holds :=",
-            f"  assertion.holds_share found (den := {self.unit}) (t := 1 / {self.p.denominator}) rfl rfl same known shared Noise.Checked.fits rfl rfl rfl (by norm_num) (by norm_num) (by norm_num)",
-            "    (fun V h => by simpa [names, Terms.Right] using value V h) (by simp)",
-            f"    (fun V _ => {_each('line2 V', 'line3 V')})" + " right" * bool(right),
+            "  assertion.holds_curve found curve rfl rfl same known shared Noise.Checked.fits rfl rfl (fun V h => by simpa using (Experiment.inside rfl V).1 h) (fun _ _ => rfl) (by simp)",
+            f"    (fun V h => {_each('line4 V h', 'line5 V h')})" + " right" * bool(right),
+            *(line for one in self.points.values() for line in one.lines(n)),
             "",
             f"#print axioms {self.name}",
             "end LogicalQ.Stated",
@@ -221,14 +273,96 @@ class Often:
 
 
 @dataclass(frozen=True)
+class Point:
+    """The same assertion at one p, with numbers as its ends. It is a theorem in the file of the curve."""
+
+    of: Often
+    p: Fraction
+
+    large = False
+    what = Often.what
+    decoders = Often.decoders
+
+    @property
+    def name(self) -> str:
+        return f"{self.of.name}_{str(float(self.p)).replace('.', '_')}"
+
+    @cached_property
+    def often(self) -> tuple[Fraction, Fraction]:
+        """Both ends, rounded outward."""
+        return self.of.ends(self.p)
+
+    @property
+    def low(self) -> Fraction:
+        return self.often[0]
+
+    @property
+    def high(self) -> Fraction:
+        return self.often[1]
+
+    @property
+    def spec(self) -> str:
+        """The assertion as people read it."""
+        low, high = (f"{float(x):.{self.of.digits}f}" for x in self.often)
+        ends = [f"{{ {low} ≤ {self.what} ≤ {high} }}"]
+        return self.of._written(self.name, f"p = {self.p}", ends)
+
+    @property
+    def lean(self) -> str:
+        """The file of the curve. This theorem is in it, too."""
+        return self.of.lean
+
+    def lines(self, qubits: int) -> list[str]:
+        """The theorem for Lean."""
+        p = f"(.div (.num {self.p.numerator} 0) (.num {self.p.denominator} 0))"[1:-1]
+        digits = self.of.digits
+        few, many = (f"(.num {int(x * 10**digits)} {digits})" for x in self.often)
+        at = "at_" + self.name
+        return [
+            "",
+            f'def {at} : Experiment {qubits} := assertion.with "{self.name}" [[{p}, .name "p", {p}]] [(.ge, {few}), (.le, {many})]',
+            f"#guard {at}.shareText = {_strings(self.spec.splitlines())}",
+            f"/-- **{self.name}**, from the curve -/",
+            f"theorem {self.name} : {at}.Holds := Experiment.holds_point {self.of.name} curve rfl rfl rfl (by decide +kernel) (by decide +kernel)",
+        ]
+
+
+LOWERED = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def _none(of: _spectrum_curve.Curve) -> str:
+    """``(1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³``"""
+    out = []
+    for a, b, many in of.kinds:
+        rate = ("p" if a == 1 else f"{a}·p") + ("" if b == 1 else f"/{b}")
+        out.append(f"(1 − {rate}){str(many).translate(RAISED)}")
+    return "·".join(out)
+
+
+def _end(of: _spectrum_curve.Curve, numbers: Sequence[_spectrum_curve.Decimal]) -> str:
+    """``(1 − p)³⁷⁵·(1 + 49.0666·p + 1868.82·p² + …)``, as Lean writes it."""
+    out = []
+    for k, (n, d) in enumerate(numbers):
+        if n:
+            digits = f"{n:0{d + 1}d}"
+            number = f"{digits[:-d]}.{digits[-d:]}" if d else digits
+            power = "p" if k == 1 else f"p{str(k).translate(RAISED)}"
+            out.append(number if k == 0 else power if number == "1" else f"{number}·{power}")
+    return f"{_none(of)}·({' + '.join(out)})"
+
+
+@dataclass(frozen=True)
 class Share(Often, Near):
     """An assertion about how often no detector of the rounds fires.
 
     Attributes:
-        digits: Both ends have so many digits after the point.
+        published: The values of p for which there is a theorem with numbers.
+        digits: These numbers have so many digits after the point.
     """
 
-    digits: int = 10
+    published: tuple[Fraction, ...] = ()
+    digits: int = 7
 
     @cached_property
     def detectors(self) -> list[list[int]]:
@@ -257,9 +391,7 @@ class Share(Often, Near):
             raise ValueError(f"1/{self.unit} is no common unit of the shares")
         return [[(v, int(k)) for v, k in row] for row in rows]
 
-    @property
-    def spec(self) -> str:
-        """The assertion as people read it. Lean compares this text with the one that it writes itself."""
+    def _head(self) -> list[str]:
         known, m, last_ = self.seen
         first, many = last_[0], len(last_)
         assert self.rounds == 2
@@ -272,18 +404,14 @@ class Share(Often, Near):
         begins = "" if known == last_ else f" and S[i](q) = 1 | i ∈ {_set(known)}"
         of_noise = "\n".join(self._noise)
         return f"""\
-theorem {self.name} (p : ℝ)
-p = {self.p}
 {{ any state }}
-{{ {_tenths(self.low)} ≤ ℙ[ d = 0 ] ≤ {_tenths(self.high)} }}
 L, s, e ← {self.title}(0)
   q : {memory}, one logical qubit, prepared with {state}(q) = 1{begins}
   (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {{0..1}}, i ∈ {{0..{m - 1}}}
   (−1)^L ≔ {state}(q), measured at the end
   (−1)^e[i] ≔ (−1)^s[1, i{last}] · S[i{last}](q), measured at the end | i ∈ {{0..{many - 1}}}
 {of_noise}
-{_commas("d ≔ ", gets)}
-no decoder"""
+{_commas("d ≔ ", gets)}""".splitlines()
 
     @property
     def reads(self) -> str:
@@ -322,17 +450,19 @@ class Prepared(Often):
         name: The name of the theorem.
         program: The program. Its specification says which results or sums of results are 0 without errors.
         noise: The noise. The value of p is in it.
-        p: The same value.
+        p: The same value, the largest p of the theorem.
+        published: The values of p for which there is a theorem with numbers.
         counts: Only these checks count. None for all.
-        digits: Both ends have so many digits after the point.
+        digits: These numbers have so many digits after the point.
     """
 
     name: str
     program: Program
     noise: Noise
     p: Fraction
+    published: tuple[Fraction, ...] = ()
     counts: frozenset[int] | None = None
-    digits: int = 10
+    digits: int = 7
 
     @property
     def title(self) -> str:
@@ -426,24 +556,18 @@ class Prepared(Often):
     def _call(self) -> str:
         return f"{', '.join(self._names)} ← {self.title}()"
 
-    @property
-    def spec(self) -> str:
-        """The assertion as people read it. Lean compares this text with the one that it writes itself."""
+    def _head(self) -> list[str]:
         gets = []
         for rounds, first, more in self.rows:
             i = "i" if more else first
             row = " ⊕ ".join(f"s[{k}, {i}]" for k in rounds)
             gets.append(f"{row} | i ∈ {{{first}..{first + more}}}" if more else row)
         return f"""\
-theorem {self.name} (p : ℝ)
-p = {self.p}
 {{ any state }}
-{{ {_tenths(self.low)} ≤ ℙ[ d = 0 ] ≤ {_tenths(self.high)} }}
 {self._call}
   q : {self.program.cases[0].outputs["q"].code.name}, one logical qubit
 {self.noise.name.partition("(")[0]}(p)
-{_commas("d ≔ ", gets)}
-no decoder"""
+{_commas("d ≔ ", gets)}""".splitlines()
 
     @property
     def reads(self) -> str:
