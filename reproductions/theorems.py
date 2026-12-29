@@ -73,8 +73,9 @@ SAYS = {
     "Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an "
     "assumption of the paper, and its formula is a part of the theorem.",
     "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
-    "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Some checks have several such sets, which flip different "
-    "logical operators. So the upper end is 1.21 to 1.31 times the lower one. The paper decodes with matching. That its program is such a decoder is not proved.",
+    "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Both ends are 21 to 31 % apart, because several smallest "
+    "sets can flip different logical operators, and the paper does not say which one its decoder takes. At p = 0.002 the published value is a sample, 3 % "
+    "above the upper end, and its own error is 13 %. That the paper's program is such a decoder is not proved.",
 }
 """What the theorems say about these numbers."""
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}

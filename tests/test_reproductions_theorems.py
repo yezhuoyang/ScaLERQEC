@@ -76,6 +76,16 @@ def test_the_rates_of_a_torus(recorded):
             "every decoder that answers with a set of the fewest errors"
             in line["lower"]["decoders"]
         )
+    ends = [[*map(float, bounds.shots(bounds.line(x, {})).values())] for x in some]
+    apart = [high / low - 1 for low, high in ends]
+    assert (round(min(apart), 2), round(max(apart), 2)) == (0.21, 0.31)
+    point = some[0].point
+    assert point["value"] / ends[0][1] - 1 == pytest.approx(0.03, abs=0.005)
+    assert np.log(point["high"] / point["low"]) / 3.92 == pytest.approx(0.13, abs=0.005)
+    says = theorems.SAYS["2511.15177"]
+    assert all(
+        x in says for x in ("21 to 31 % apart", "3 % above the upper end", "own error is 13 %")
+    )
 
 
 def test_the_torus_of_the_theorem_is_the_torus_of_the_study():
