@@ -95,32 +95,34 @@ def Memory.balanced : Memory.Weights where
 
 open Memory Memory.Ways
 
-/-- **A memory of the rotated surface code with the noise SD6, decoded by `matching` with the weights `W`: one curve from below.**  For every number of rounds
-`r ≥ s + 1` that fits into the memory of the program and every `p = a / b ≤ 1 / 4`, the answer is `⊥` or another value than the flip of `Z̄` with probability at least
-`calm(p, r) · p ^ h · (u (r + 1) - v)` with `h = (d + 1) / 2`. -/
-theorem memory_meets {W : Weights} {d s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) (r a b long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d)
-    (hr : s + 1 ≤ r) (pos : 0 < b) (small : 4 * a ≤ b) (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30)
-    (propose : Nat → List Nat) :
-    Derives (matching (heavy W d r).graph (net d r).n long propose) ((memory d r a b).withNoise (memory_proper odd (by omega) (by omega) pos (by omega)))
-      ((memory d r a b).withNoise (memory_proper odd (by omega) (by omega) pos (by omega))).noneOrOther .ge
-      (calm d r (a / b) * ((a / b) ^ ((d + 1) / 2) * (u * (r + 1) - v))) := by
-  obtain ⟨h, half⟩ : ∃ h, (d + 1) / 2 = h := ⟨_, rfl⟩
-  rw [Meets, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, decide_eq_true_eq, half, certain_eq (by omega), certain_eq (by omega),
+/-- From an end for `p` to one for `a` and `b`. -/
+theorem quarter {a b : Nat} {p₀ : Rat} (pos : 0 < b) (low : (a : Rat) / b ≤ p₀) (most : 4 * p₀ ≤ 1) : 4 * a ≤ b := by
+  have b₀ : (0 : Rat) < b := by exact_mod_cast pos
+  have := Rat.mul_le_mul_of_nonneg_right (show 4 * ((a : Rat) / b) ≤ 1 by grind) (Rat.le_of_lt b₀)
+  rw [Rat.div_def, Rat.one_mul, Rat.mul_assoc, Rat.mul_assoc, Rat.inv_mul_cancel _ (Rat.ne_of_gt b₀), Rat.mul_one] at this
+  exact_mod_cast this
+
+theorem Memory.Ways.Meets.good {W : Weights} {d s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) :
+    W.Good ∧ 2 * W.top < 4294967296 ∧ j + W.stages d 0 d < W.height d d + (d + 1) / 2 * max (W.side + W.side) (W.steep + W.level) := by
+  rw [Meets, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq] at H
+  exact H.1.1.1
+
+/-- **Two counts are enough for every number of rounds.** -/
+theorem Memory.Ways.Meets.sum {W : Weights} {d s j r a b : Nat} {u v : Rat} (H : Meets W d s j u v = true) (hd : 3 ≤ d) (hr : s + 1 ≤ r) (pos : 0 < b) (small : 4 * a ≤ b) :
+    calm d r (a / b) * ((a / b) ^ ((d + 1) / 2) * (u * (r + 1) - v)) ≤ still d r (a / b) * among d (a / b / 15) (fun T => ind (Within W d ((d + 1) / 2) j none 0 T)) r := by
+  rw [Meets, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, decide_eq_true_eq, certain_eq (by omega), certain_eq (by omega),
     decide_eq_true_eq, firstRound_eq] at H
-  obtain ⟨⟨⟨⟨good, light, budget⟩, gates, checks, datas⟩, four, fourth, ten, tenth⟩, more, first⟩ := H
-  rw [half]
-  let p : Rat := a / b
-  have p₀ : 0 ≤ p := ratio_nonneg a b
-  have p₁ : 4 * p ≤ 1 := by
+  obtain ⟨⟨⟨-, gates, checks, datas⟩, four, fourth, ten, tenth⟩, more, first⟩ := H
+  generalize (d + 1) / 2 = h at *
+  have p₀ : 0 ≤ (a : Rat) / b := ratio_nonneg a b
+  have p₁ : 4 * ((a : Rat) / b) ≤ 1 := by
     have b₀ : (0 : Rat) < b := by exact_mod_cast pos
     have h : (4 * a : Rat) ≤ b := by exact_mod_cast small
     have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
     rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this
-    show 4 * ((a : Rat) / b) ≤ 1
     rw [Rat.div_def]; grind
+  generalize (a : Rat) / b = p at *
   have x₀ : 0 ≤ p / 15 := by rw [Rat.div_def]; exact Rat.mul_nonneg p₀ (by decide +kernel)
-  refine .lower (s := .ge) (by nofun) (fun _ _ => id) (memory_sure good light odd hd (by omega) pos small fits propose (P := Within W d h j none 0) fun T => within_sure budget) ?_
-  show calm d r p * (p ^ h * (u * (r + 1) - v)) ≤ still d r p * among d (p / 15) (fun T => ind (Within W d h j none 0 T)) r
   -- all sets
   have count (s : Nat) : among d (p / 15) (fun T => ind (Within W d h j none 0 T)) s =
       (onward W d (fun g => if g = h then 1 else 0) (floors (flipsFrom d 0 s) 0 d) j none 0 : Nat) * (p / 15) ^ h := by
@@ -145,5 +147,17 @@ theorem memory_meets {W : Weights} {d s j : Nat} {u v : Rat} (H : Meets W d s j 
     grind
   exact Rat.le_trans (Rat.mul_le_mul_of_nonneg_left sum (calm_nonneg p₀ p₁))
     (Rat.mul_le_mul_of_nonneg_right (calm_still p₀ p₁ gates checks datas four fourth ten tenth) (overSets_nonneg x₀ _ fun _ => ind_nonneg _))
+
+/-- **A memory of the rotated surface code with the noise SD6, decoded by `matching` with the weights `W`: one curve from below.**  For every number of rounds
+`r ≥ s + 1` that fits into the memory of the program and every `p = a / b ≤ 1 / 4`, the answer is `⊥` or another value than the flip of `Z̄` with probability at least
+`calm(p, r) · p ^ h · (u (r + 1) - v)` with `h = (d + 1) / 2`. -/
+theorem memory_meets {W : Weights} {d s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) (r a b long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d)
+    (hr : s + 1 ≤ r) (pos : 0 < b) (small : 4 * a ≤ b) (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30)
+    (propose : Nat → List Nat) :
+    Derives (matching (heavy W d r).graph (net d r).n long propose) ((memory d r a b).withNoise (memory_proper odd (by omega) (by omega) pos (by omega)))
+      ((memory d r a b).withNoise (memory_proper odd (by omega) (by omega) pos (by omega))).noneOrOther .ge
+      (calm d r (a / b) * ((a / b) ^ ((d + 1) / 2) * (u * (r + 1) - v))) :=
+  .lower (s := .ge) (by nofun) (fun _ _ => id) (memory_sure (Meets.good H).1 (Meets.good H).2.1 odd hd (Nat.le_trans (Nat.le_add_left 1 s) hr) pos small fits propose fun _ => within_sure (Meets.good H).2.2)
+    (Meets.sum H hd hr pos small)
 
 end LerProof
