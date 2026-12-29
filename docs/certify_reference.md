@@ -116,7 +116,7 @@ A theorem is about the errors of a circuit. If yours differs from a recorded one
 
 ## The rate itself, for few detectors
 
-If at most 16 detectors are connected with the logical value, both ends come from one sum and agree in six digits. Distance 3 with three rounds at p = 10⁻³ has 16:
+If at most 18 detectors are connected with the logical value, both ends come from one sum and agree in six digits. Distance 3 with three rounds at p = 10⁻³ has 16:
 
 ```text
 the sum over all syndromes gives 0.000769923, and now Lean checks it
@@ -128,7 +128,7 @@ The kernel finds two weights for each of the 65,536 values of s: of the lightest
 
 If both weights are equal, the promise does not say what c is. Such values of s count for the upper end only, and the derivation says how many there are.
 
-`error_rate(circuit, check=True)` takes this way by itself where it can. It needs Lean, and not the extra `proofs`.
+`error_rate(circuit, check=True)` takes this way by itself where it can. It needs Lean, and not the extra `proofs`. Lean needs 1.6 GB for 16 detectors and 4.5 GB for 18.
 
 ## More proved cases
 
