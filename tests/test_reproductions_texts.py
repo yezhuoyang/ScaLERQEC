@@ -396,19 +396,12 @@ def test_the_texts_give_the_old_circuit(paper, number, labels, old, name):
 
 @pytest.mark.parametrize("paper, number", [("2403.18901", 0), ("2406.18655", 0)])
 @pytest.mark.parametrize("code, rounds", [(72, 2), (90, 3), (108, 2), (144, 2)])
-def test_the_idle_noise_of_the_last_round(paper, number, code, rounds):
-    """The old circuit is that of the authors. In the last step of gates of the last round the second half of the data
-    qubits is idle, and has no noise there. With it, the errors are the same.
-    """
+def test_the_circuit_of_the_program_of_2403_18901(paper, number, code, rounds):
+    """Each data qubit is idle once in a round, and the right block not in the last round. The old circuit leaves this error out by hand."""
     p = 0.004
     made, noise = (call(of, code=code, rounds=rounds, p=p) for of in functions(paper, number))
     old = script("2406.18655", old=True).bicycle_memory(code, rounds, p)
-    new, bits = made.circuit(noise), old.num_observables
-    with pytest.raises(AssertionError):
-        same_errors(table(old), table(new), bits)
-    last = max(i for i, op in enumerate(old) if op.name == "DEPOLARIZE2")
-    old.insert(last + 1, stim.CircuitInstruction("DEPOLARIZE1", range(code // 2, code), [p]))
-    same_errors(table(old), table(new), bits)
+    same_errors(table(old), table(made.circuit(noise)), old.num_observables)
 
 
 def functions(paper, number):
@@ -430,7 +423,7 @@ def test_how_every_paper_is_written():
     assert {*found.values()} == {*WRITTEN}
     compared = {functions(paper, number)[0] for paper, number, *_ in CASES}
     compared.add(functions("2403.03272", 1)[0])
-    compared.add(functions("2406.18655", 0)[0])  # see the test of the idle noise
+    compared.add(functions("2406.18655", 0)[0])  # see the test of this program
     for paper, name in ALSO:
         compared.add(next(item.build or item.of for item in load(paper).items if item.name == name))
     assert {of for (_, _, of), how in found.items() if how == "program"} == compared

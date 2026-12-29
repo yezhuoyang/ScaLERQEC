@@ -387,29 +387,6 @@ def test_the_data_are_measured_one_step_later_2404_07482(monkeypatch):
     agree(text_writes("2404.07482", "circuit", {}, bare), build(script("2404.07482")), "circuit")
 
 
-@pytest.mark.parametrize(
-    "paper, name", [("2403.18901", "circuit"), ("2406.18655", "bicycle codes")]
-)
-def test_a_data_qubit_is_idle_once_in_a_round(monkeypatch, paper, name):
-    """The script takes away the last layer of idle noise, so it needs one to take away."""
-
-    class OneLayer(NoNoise):
-        def apply(self, circuit):
-            circuit = super().apply(circuit)
-            circuit.append("DEPOLARIZE1", 0, P)
-            return circuit
-
-    def build(s):
-        return s.bicycle_memory(72, 2, P)
-
-    def last(steps):
-        return {max(i for i, names in enumerate(steps) if "CX" in names)}
-
-    bare = resting(built(monkeypatch, paper, build, OneLayer), last)
-    known = dict(p=P, data=range(72))
-    agree(text_writes(paper, name, known, bare), build(script(paper)), "circuit")
-
-
 def test_time_steps_written_by_hand_2203_04948():
     """A step ends after the preparations and after every layer of gates. The measurements and the
     next preparations together take one step. Nothing happens to the data at the start and the end.
@@ -662,9 +639,9 @@ def test_every_model_is_compared_with_the_circuit_of_its_paper():
         ("2208.05601", "circuit"),
         ("2208.05601", "d = 3"),  # in test_reproductions_programs_same.py
         ("2305.00784", None),
-        ("2403.18901", "circuit"),
+        ("2403.18901", "circuit"),  # in test_reproductions_texts.py
         ("2404.07482", "circuit"),
-        ("2406.18655", "bicycle codes"),
+        ("2406.18655", "bicycle codes"),  # in test_reproductions_texts.py
         ("2412.01391", None),
         ("2505.23567", None),
         ("2604.21472", None),

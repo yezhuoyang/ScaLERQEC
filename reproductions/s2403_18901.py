@@ -4,10 +4,11 @@ arXiv:2403.18901).
 Measured again: the numbers of failures of BP+OSD, for all rounds at once and in sliding windows, and
     with errors of the data qubits only.
 
-The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as
-in the program of Bravyi et al., so the rates are lower than theirs. One step is different: the
-authors' program leaves out this noise in the last step of gates of the last round, and here every
-round has it, as in the article. The decoder is min-sum belief propagation with the parallel
+The article says that all idle qubits have noise. The authors' program has one idle error for each data
+qubit and round, and none for the right block in the last round; their notebook says that only one is
+implemented (IBM.ipynb, linked in noises.py). The proved end is about this program, and so is the
+circuit here. In the program of Bravyi et al. a data qubit is idle twice in a round, so the rates here
+are lower than theirs. The decoder is min-sum belief propagation with the parallel
 schedule and ordered statistics decoding (OSD-CS):
 
 * all rounds at once: 1000 iterations, factor 1, order 10;
