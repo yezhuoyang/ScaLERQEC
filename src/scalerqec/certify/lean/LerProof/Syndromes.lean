@@ -211,19 +211,27 @@ end tables
 noncomputable def fits (L : Sizes) (den n : Nat) : Bool :=
   Nat.blt (Nat.add (Nat.add L.s L.r) 1) L.w &&! Nat.ble 43 L.w &&! Nat.ble (Nat.mul L.c den) (Nat.pow 2 L.r) &&! Nat.blt 0 (Nat.mul L.c den) &&! Nat.ble n L.q
 
-/-- **The check, with a tolerance `κ`.**  `N` is the number of bits that are looked at.  For at least `low / unit` of the probability, all corrections
-that weigh at most `κ` more than a lightest one flip the observable differently from the errors, and for at least `1 - high / unit` all of them flip it
-as the errors do. -/
-noncomputable def close (κ : Nat) (L : Sizes) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (G : Graph) (low high unit : Nat) : Bool :=
-  force (Nat.succ sel.length) fun N => fits L L.d N &&! Nat.blt κ far &&! Nat.ble 8 L.d &&! Nat.blt 0 C.den &&! Nat.blt 0 unit &&! Nat.beq C.observables.length 1 &&!
+/-- The tables `P` of the probabilities and `W` of the lightest weights, for the `sel.length + 1` bits that are looked at.  The shorter list has `m`
+operations, and it has lost `l / d`. -/
+noncomputable def tables (κ : Nat) (L : Sizes) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (G : Graph) (k : Nat → Nat → Nat → Nat → Nat → Bool) : Bool :=
+  force (Nat.succ sel.length) fun N => fits L L.d N &&! Nat.blt κ far &&! Nat.ble 8 L.d &&! Nat.blt 0 C.den &&! Nat.beq C.observables.length 1 &&!
     force (scope sel) fun mask => gather sel mask G fun E =>
     pass L.q (turned C sel) C.ops fun _ _ S => shorten L.d C.den hints S fun F O l => Nat.blt l L.d &&! sorted F O fun S =>
     spread L L.d S 0 (Nat.pow 2 L.s) fun n P => light L E 0 0 fun m W =>
-      if! (Nat.beq m N) then (if! (Nat.ble n N) then (turn L N 1 W fun F => force (rep L.w κ N) fun K =>
-        force (total L N P W (Nat.add F K)) fun less => force (total L N P F (Nat.add W K)) fun more =>
-          force (Nat.mul L.d (Nat.mul (Nat.pow 2 L.s) (Nat.pow (Nat.mul L.c L.d) S.length))) fun a =>
-          force (Nat.mul (Nat.sub L.d l) (Nat.mul unit (Nat.pow 2 (Nat.mul L.r S.length)))) fun b =>
-            Nat.ble (Nat.mul low a) (Nat.mul less b) &&! Nat.ble (Nat.mul (Nat.sub unit high) a) (Nat.mul more b)) else false) else false
+      if! (Nat.beq m N) then (if! (Nat.ble n N) then (k N P W l S.length) else false) else false
+
+/-- At least `low / unit` and at most `high / unit`, if `less` and `more` are what the tables add up to, each entry `k` times: `less` for the event and
+`more` against it. -/
+noncomputable def between (L : Sizes) (l m k less more low high unit : Nat) : Bool :=
+  force (Nat.mul k (Nat.mul L.d (Nat.mul (Nat.pow 2 L.s) (Nat.pow (Nat.mul L.c L.d) m)))) fun a =>
+  force (Nat.mul (Nat.sub L.d l) (Nat.mul unit (Nat.pow 2 (Nat.mul L.r m)))) fun b =>
+    Nat.blt 0 unit &&! Nat.ble (Nat.mul low a) (Nat.mul less b) &&! Nat.ble (Nat.mul (Nat.sub unit high) a) (Nat.mul more b)
+
+/-- **The check, with a tolerance `κ`.**  For at least `low / unit` of the probability, all corrections that weigh at most `κ` more than a lightest one flip
+the observable differently from the errors, and for at least `1 - high / unit` all of them flip it as the errors do. -/
+noncomputable def close (κ : Nat) (L : Sizes) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (G : Graph) (low high unit : Nat) : Bool :=
+  tables κ L C hints sel G fun N P W l m => turn L N 1 W fun F => force (rep L.w κ N) fun K =>
+    force (total L N P W (Nat.add F K)) fun less => force (total L N P F (Nat.add W K)) fun more => between L l m 1 less more low high unit
 
 /-- **The check** for the lightest corrections only. -/
 noncomputable def ok : Sizes → Circuit → List (List Nat) → List Nat → Graph → Nat → Nat → Nat → Bool := close 0

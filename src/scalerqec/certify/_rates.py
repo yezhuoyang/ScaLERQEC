@@ -31,6 +31,7 @@ import json
 import re
 import textwrap
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
 from fractions import Fraction
@@ -50,6 +51,7 @@ from . import _lean as lean
 from . import _quantum as quantum
 from ._lean import Step
 from ._model import (
+    Edge,
     Program,
     Unsupported,
     effects,
@@ -286,6 +288,7 @@ class RateBounds:
             "F": "ranges over the chains of edges in the table",
             "G": f"ranges over all sets of {size} edges",
             "C is lightest": "∀ E, ∂E = ∂C → weight(C) ≤ weight(E). An edge weighs ln((1 − p)/p) in whole units, p its rate",
+            "o": "a value of L(T)",
             "p(e)": "a number that is at least the probability of the faults that flip e",
             "share(E, E')": "what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table",
         }
@@ -296,7 +299,7 @@ class RateBounds:
             "L(T), L(C), L(E)": f"{flips}, and 0 if not, and so for sets of edges",
             "s": f"what the decoder gets: {got}",
             "C, E": f"sets of edges e of the matching graph for circuit ∥ {self.about['noise']}. An edge is what some faults flip",
-            **{k: v for k, v in others.items() if re.search(rf"(?<!\w){re.escape(k)}", said)},
+            **{k: v for k, v in others.items() if re.search(rf"(?<!\w){re.escape(k)}(?!\w)", said)},
             **{k: v[8:] for k, v in self.about.items() if v.startswith("the sum ")},
         }
 
@@ -423,6 +426,7 @@ FACT = "kernel"
 PREMISES = {
     "H-decoder": 0,
     "H-sum": 0,
+    "H-groups": 0,
     "H-twins": 0,
     "H-weaken": 1,
     "H-noise": 1,
@@ -543,25 +547,22 @@ def _about(
         "input": names["input"] + (", as in Stim" if names["input"] == GENERAL["input"] else ""),
         "noise": names["noise"],
         "T": "the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip",
-        "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not"
+        "L(T)": (
+            f"1 if the errors flip {names['operator']}, and 0 if not"
+            if len(program.observables) == 1
+            else "for each observable: 1 if the errors flip it, and 0 if not"
+        )
         + (f". So c ≠ L(T) means {differs}" if differs else ""),
         **({"x": f"the logical value. It {compared}"} if compared else {}),
         **({names["operator"]: f"the sum {sums}"} if sums and names["block"] else {}),
         "s": "what the decoder gets of ∂T",
+        "o": "a value of L(T)",
     }
     try:
-        keep = find_strip(matching_graph(error_model(circuit)[0])).detectors
+        graph = matching_graph(error_model(circuit)[0])
     except Unsupported:
         return out
-    who = (
-        "those that the matching graph connects with the logical value"
-        if names["basis"] == "one basis"
-        else f"the detectors of the {names['basis']}"
-    )
-    mask = sum(1 << d for d in keep)
-    out["s"] += (
-        f". On one basis it gets {len(keep)} of the {n} detectors, {who}: {_listed(keep)} (the mask {mask})"
-    )
+    out["s"] += _on_one_basis(graph, names, n)
     return out | {
         "e": f"an edge of the matching graph for {names['noise']}: one or two detectors that some faults flip, and whether "
         "these faults flip the logical value",
@@ -570,6 +571,21 @@ def _about(
         "lightest": "no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units, "
         f"where p is the probability for {names['noise']} that its faults flip it",
     }
+
+
+def _on_one_basis(graph: list[Edge], names: Mapping[str, str], n: int) -> str:
+    """What the decoder gets on one basis, or "" if this makes no difference."""
+    try:
+        keep = find_strip(graph).detectors
+    except Unsupported:
+        return ""
+    who = (
+        "those that the matching graph connects with the logical value"
+        if names["basis"] == "one basis"
+        else f"the detectors of the {names['basis']}"
+    )
+    mask = sum(1 << d for d in keep)
+    return f". On one basis it gets {len(keep)} of the {n} detectors, {who}: {_listed(keep)} (the mask {mask})"
 
 
 def _listed(numbers: Iterable[int]) -> str:
@@ -846,12 +862,14 @@ def error_rate(
         claim, why = _verdict(classes[0], upper, lower, most, least)
         if many > 1 and claim == "open":
             why = (
-                f"the theorems are about one observable: choose it with observable=0 to {many - 1}"
+                f"for {many} observables together only `blossom` has ends, for few detectors and with check=True. "
+                f"For one of them, choose it with observable=0 to {many - 1}"
             )
         return upper, lower, claim, "; ".join([why, *missing] if claim == "open" else [])
 
     upper, lower, claim, why = answer()
-    if check and claim == "open" and many == 1:
+    whole = many > 1 and classes[0] == "blossom" and unit == (1, 1)  # all observables together
+    if check and claim == "open" and (many == 1 or whole):
         lean.require()  # before the searches
         folder = (
             Path(directory)
@@ -880,8 +898,11 @@ def error_rate(
                 keep(sign, kind, p)
             _compare(((s, e.value, e.decoders) for s, e in ends), measured)
 
-        summed = ours and _sum(circuit, classes[0].split()[0], folder, tell, compare, keep, unit)
-        if unit != (1, 1):
+        summed = ours and _sum(circuit, classes[0], folder, tell, compare, keep, unit)
+        if whole:
+            if not summed:
+                missing.append("for all observables together there are too many detectors")
+        elif unit != (1, 1):
             if not summed:
                 missing.append("`rounds` and `copies` need the sum over all syndromes")
         elif summed:
@@ -940,16 +961,27 @@ def _sum(
     unit: tuple[int, int],
 ) -> bool:
     """Both ends for the program of ``matching`` or ``blossom`` from the sum over all syndromes, if they are few enough."""
+    from ._groups import prove_groups
     from ._syndromes import prove_sum
 
+    name = decoder.split(maxsplit=1)[0]
+    found = None
+    if decoder == "blossom" and unit == (1, 1):  # closer if many corrections weigh the same
+        with suppress(Unsupported):
+            found = prove_groups(
+                folder / "blossom groups",
+                circuit,
+                tell=tell,
+                compare=lambda low, high: compare(low, high, name),
+            )
     try:
-        found = prove_sum(
-            folder / ("sum" if decoder == PROGRAM else f"{decoder} sum"),
+        found = found or prove_sum(
+            folder / ("sum" if name == PROGRAM else f"{name} sum"),
             circuit,
-            decoder,
+            name,
             unit=unit,
             tell=tell,
-            compare=lambda low, high: compare(low, high, decoder),
+            compare=lambda low, high: compare(low, high, name),
         )
     except Unsupported:
         return False  # the tables of chains and of walks may do it

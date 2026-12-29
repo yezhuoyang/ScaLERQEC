@@ -6,6 +6,7 @@
 
 - **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
   `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
+  On a torus and for even distances, where a lightest correction is often not unique, it proves both ends for all observables together, with at most 19 bits for detectors and observables.
 - **The rate in the unit of a paper**: `error_rate(circuit, rounds=3, copies=9, check=True)` proves both ends of `1 − ((1 + (1 − 2·ℙ[E])^(1/3))/2)^9`, and says what this formula assumes.
   [In the unit of a paper](docs/certify_reference.md#in-the-unit-of-a-paper)
 - **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved

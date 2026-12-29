@@ -16,7 +16,7 @@ programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-re
                 H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
-                H-union, H-both, H-noise
+                H-union, H-both, H-noise, H-unit
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
@@ -280,6 +280,13 @@ RULES = (
         ("(∂T, L(T)) has the same law in both descriptions of the noise",),
         "ℙ[E] is the same number for both",
         "For E it does not matter which error it was, only what it flips.",
+        RATES,
+    ),
+    Rule(
+        "H-unit",
+        ("ℙ[E] ≤ v", "f(x) ≤ f(y) for x ≤ y"),
+        "f(ℙ[E]) ≤ f(v)",
+        "f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies.",
         RATES,
     ),
 )
