@@ -210,3 +210,25 @@ def test_the_program_has_the_faults_of_the_circuit(paper, name, known):
     old, new = faults(before), faults(now)
     assert old.keys() == new.keys() and len(old) > 100
     assert new == pytest.approx(old, rel=1e-9)
+
+
+@pytest.mark.parametrize("kind", ["paths", "loops"])
+@pytest.mark.parametrize("r", [1, 2, 3])
+def test_the_codes_with_holes_have_the_graph_of_1308_6270(kind, r):
+    """Before, every data qubit was written as an edge between the two checks that see it, or from one check to a hole."""
+    p, study = 0.01, load("1308.6270")
+    script = sys.modules["s1308_6270"]
+    data, checks, logical = script.lattice(r, kind)
+    sites = [(2 * i, 2 * j) for j in range(9 * r - 1) for i in range(9 * r - 1)]
+    order = sites if kind == "loops" else sorted(checks["Z"], key=lambda q: (q[1], q[0]))
+    number = {q: k for k, q in enumerate(order)}
+    old = {}
+    for q in data:
+        seen = [
+            f"D{number[c]}" for c in script.neighbors(q, checks["Z" if kind == "paths" else "X"])
+        ]
+        if len(seen) == 2 or kind == "paths" and script.at_a_hole(r, q, 4 * r):
+            old[tuple(sorted(seen + ["L0"] * (q in logical)))] = p
+    item = next(x for x in study.items if x.name == f"Perfect syndromes, {kind}")
+    assert faults(item.circuit({"r": r, "p": p})) == pytest.approx(old, rel=1e-9)
+    assert len(old) > 100

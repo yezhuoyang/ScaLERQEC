@@ -445,7 +445,18 @@ def test_time_steps_written_by_hand_1308_6270():
         )
 
     bare = without_noise(theirs, ideal=ideal, step=step)
-    agree(text_writes("1308.6270", None, {}, bare), theirs, "errors")
+    agree(text_writes("1308.6270", "circuit", {}, bare), theirs, "errors")
+
+
+@pytest.mark.parametrize("kind", ["paths", "loops"])
+def test_no_errors_in_the_holes_1308_6270(kind):
+    s = script("1308.6270")
+    theirs = s.perfect_syndromes(1, kind).circuit(s.flips(1, kind, P))
+    known = dict(p=P, data=s.with_errors(1, kind))
+    agree(text_writes("1308.6270", kind, known, without_noise(theirs, every)), theirs, "circuit")
+    data, _, _ = s.lattice(1, kind)
+    noisy = [op for op in theirs if op.name == ("X_ERROR" if kind == "paths" else "Z_ERROR")]
+    assert sum(len(op.targets_copy()) for op in noisy) == len(known["data"]) <= len(data)
 
 
 def test_the_noise_of_the_fold_2412_01391():
@@ -641,7 +652,9 @@ def test_every_paper_has_a_noise_model_or_a_reason():
 
 def test_every_model_is_compared_with_the_circuit_of_its_paper():
     alone = [
-        ("1308.6270", None),
+        ("1308.6270", "circuit"),
+        ("1308.6270", "paths"),
+        ("1308.6270", "loops"),
         ("1905.06903", None),
         ("2010.09626", None),
         ("2201.03540", None),

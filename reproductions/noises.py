@@ -221,6 +221,20 @@ TEXTS = {
           at round ↦ {X : p} ;
           measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
+    "SomeBitFlips": """
+        noise SomeBitFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {X : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
+    "SomePhaseFlips": """
+        noise SomePhaseFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {Z : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
     "Erasures": """
         noise Erasures (p R : ℝ)
           ⊨ p ≤ 1, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0,
@@ -322,6 +336,22 @@ PAPERS: dict[str, dict[str, Source]] = {
         ),
     },
     "1308.6270": {
+        "paths": Source(
+            "SomeBitFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the holes and those at the outer border",
+        ),
+        "loops": Source(
+            "SomePhaseFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the hole",
+        ),
         "circuit": Source(
             "Uniform",
             "Section VIII",
