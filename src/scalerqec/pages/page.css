@@ -2,21 +2,21 @@
   color-scheme: light;
   --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --soft: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10); --wash: rgba(37,125,224,.08);
   --one: #257de0; --two: #f47230; --three: #00b894; --four: #f2a600; --five: #ee7fac; --six: #008a17; --seven: #6a4ce2; --eight: #ec4647;
-  --good: #006c10; --bad: #b32525; --empty: #f1f1f1;
+  --good: #006c10; --proved: #16a34a; --bad: #b32525; --empty: #f1f1f1;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(51,140,237,.14);
     --one: #338ced; --two: #e76624; --three: #00a888; --four: #d28e05; --five: #e24d8b; --six: #0aac23; --seven: #9887ef; --eight: #eb6263;
-    --good: #53c556; --bad: #f08080; --empty: #242424;
+    --good: #53c556; --proved: #2fbf62; --bad: #f08080; --empty: #242424;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(51,140,237,.14);
   --one: #338ced; --two: #e76624; --three: #00a888; --four: #d28e05; --five: #e24d8b; --six: #0aac23; --seven: #9887ef; --eight: #eb6263;
-    --good: #53c556; --bad: #f08080; --empty: #242424;
+    --good: #53c556; --proved: #2fbf62; --bad: #f08080; --empty: #242424;
 }
 * { box-sizing: border-box; }
 /* ℙ, 𝔼, 𝔹, ℕ and ℝ: the usual font of Windows for them is hard to read when it is small or bold */

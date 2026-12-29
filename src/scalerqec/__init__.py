@@ -36,6 +36,7 @@ rare to simulate.
 * :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as
   interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
+* :class:`Summary`: published numbers, every method and the proved ends of some rates in one picture
 * :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and
   a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
@@ -84,6 +85,7 @@ if TYPE_CHECKING:
         rare,
         sampling,
         schemes,
+        summary,
         util,
     )
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
@@ -151,6 +153,7 @@ _MODULES = (
     "rare",
     "sampling",
     "schemes",
+    "summary",
     "util",
 )
 _HOME = {
@@ -180,6 +183,7 @@ _HOME = {
         "logical": "Program",
         "postselection": "gap_below more_than",
         "sampling": "CompiledDetectorSampler FaultModel",
+        "summary": "Summary",
         "thresholds": "Threshold threshold",
     }.items()
     for name in names.split()
@@ -276,6 +280,7 @@ __all__ = [
     "Stratified",
     "StratifiedLERcalc",
     "StratifiedScurveLERcalc",
+    "Summary",
     "SurfaceCode",
     "Symbolic",
     "SymbolicLERcalc",
@@ -313,6 +318,7 @@ __all__ = [
     "same_experiment",
     "sampling",
     "schemes",
+    "summary",
     "sweep",
     "test",
     "theorem",

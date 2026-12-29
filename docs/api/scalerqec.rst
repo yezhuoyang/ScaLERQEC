@@ -425,6 +425,14 @@ scalerqec.specified
    :show-inheritance:
    :undoc-members:
 
+scalerqec.summary
+-----------------
+
+.. automodule:: scalerqec.summary
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.tasks
 ---------------
 
