@@ -6,11 +6,12 @@ import LogicalQ.BackwardsFast
 /-!
 # From a loop beside its noise to the mean over its rounds
 
-A program repeats a call at most `M + 1` times.  Whether it goes on depends on which results are the same, so the mean of the counter is a mean over `δ`, and all calls have the same noise.
+A program repeats a call at most `M + 1` times.  Whether it goes on depends on which results are the same, and all calls have the same noise.
 
-* `rounds_mean`: `𝔼[ rounds ]` is the mean of `Until.count`, a function of `δ`, over `M` rounds without a decision.
-* `Until.between`: the kernel compares this function with a sum of terms such as `[δ₁ = δ₂ = 0]`, for every `δ`.
-* `rounds_le` and `rounds_ge`: so the mean is between two polynomials of the probabilities for runs of equal results.
+* `RepeatCalls.flows`: the kernel looks at the first calls without a decision: what their errors flip in each comparison of two results.
+* `RepeatCalls.chance_rounds`: so the probability of a statement about these comparisons is that for independent errors with these shares.
+
+`RepeatAny` does the same for a few calls after any others, and has the mean of the counter.
 -/
 namespace LogicalQ
 open Noise Noise.Spectrum Noise.Curves Noise.RoundMeans ScalerCore.Clifford
@@ -210,70 +211,5 @@ theorem chance_rounds (h : e.flows turn start reads R x L c α β M = true) (fit
   refine over_congr (fun v => ?_) _ 0
   simp only [Asked.reads, hφ]
   rw [show 2 ^ (Until.asked z₀ reads M).bits.length = 2 ^ (reads.2.length * M) by rw [← Until.changes_length z₀ reads M]; rfl, zeroParts_mod]
-
-/-- **The mean of the counter is a mean over the rounds.** -/
-theorem rounds_mean (h : e.flows turn start reads R x L c α β M = true) (hM : 0 < M) (limit : e.most = M + 1) (fits : e.call.data.Fits V) (value : (e.call.noise.values V).number x = V.number x)
-    (inside : 0 ≤ V.number x ∧ V.number x ≤ α / β) {ψ : ScalerCore.Clifford.State} (hψ : (start.at 0 []).Of m ψ) :
-    (e.loop turn (start.at 0 []).length reads).rounds ⟨e.call.noise, List.range m, m, start.at 0 []⟩ V ψ = G reads.2.length R (V.number x / L) M (fun z => (e.rule.count [] z : ℝ)) 0 := by
-  set z₀ := (start.at 0 []).length with hz₀
-  have flow := h
-  simp only [flows, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨possible, measures⟩, own⟩, one⟩, -⟩, -⟩, -⟩ := h
-  have measures := of_decide_eq_true measures
-  have ha : turn.Right m := fun op hop => of_decide_eq_true (List.all_eq_true.1 possible op hop)
-  have about (j : ℕ) : About (z₀ + (j + 1) * reads.1) (e.rule.again z₀ reads j) := fun r r' h => by
-    unfold Until.again
-    have : (List.range (j + 1)).map (fun i => Until.same z₀ reads i r) = (List.range (j + 1)).map fun i => Until.same z₀ reads i r' := List.map_congr_left fun i hi => by
-      have hi := List.mem_range.1 hi
-      have bit (k : ℕ) (hk : k ≤ j) (y : List ℕ) (hy : y ∈ reads.2) : xorOf (y.map (z₀ + k * reads.1 + ·)) r = xorOf (y.map (z₀ + k * reads.1 + ·)) r' := by
-        rw [xorOf_map, xorOf_map]
-        have small := List.all_eq_true.1 own y hy
-        refine xorOf_same fun a ha => ?_
-        have : a < reads.1 := Nat.blt_eq.mp (List.all_eq_true.1 small a ha)
-        refine h _ ?_
-        calc _ < z₀ + (k * reads.1 + reads.1) := by omega
-          _ = z₀ + (k + 1) * reads.1 := by ring
-          _ ≤ _ := Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _
-      unfold Until.same AverageCalls.differ
-      refine congrArg _ (all_any fun y hy => ?_)
-      dsimp only
-      rw [bit i (by omega) y hy]
-      split_ifs with h0
-      · rfl
-      · simp only [Option.elim_some]; rw [bit (i - 1) (by omega) y hy]
-    rw [this]
-  have right := Deciding.turns_fine ha measures about M 0 (p := { recs := z₀ }) (by simp)
-  have ends := H_split (S := ⟨e.call.noise, List.range m, m, start.at 0 []⟩) (L := e.loop turn (start.at 0 []).length reads) (V := V) (of_decide_eq_true one) (by
-    show (Deciding.turns _ _ 0 (e.most - 1)).Right m _
-    rw [limit, Nat.add_sub_cancel]; exact right) ψ hψ
-  rw [ends, show (e.loop turn (start.at 0 []).length reads).most - 1 = M by show e.most - 1 = M; omega]
-  have each (k : ℕ) (hk : k < M) : (e.loop turn (start.at 0 []).length reads).still ⟨e.call.noise, List.range m, m, start.at 0 []⟩ V ψ k =
-      G reads.2.length R (V.number x / L) M (fun z => if k + 1 < e.rule.count [] z then 1 else 0) 0 := by
-    have event : (fun r (_ : List Bool) => Deciding.still (e.rule.again z₀ reads) 0 k r = true) = fun r _ => decide (k + 1 < e.rule.count [] ((List.range M).map (Until.same z₀ reads · r))) = true := by
-      funext r v
-      refine propext ?_
-      rw [← Deciding.turnsOf_still (left := M) _ r hk, Until.count_turns, decide_eq_true_eq, ← List.range_eq_range']
-      rfl
-    show (Deciding.ends (turn.times k).tick).chance e.call.noise V (List.range m) m (start.at 0 []) ψ [] (fun r _ => Deciding.still (e.rule.again z₀ reads) 0 k r = true) = _
-    rw [← Deciding.chance_longer ha (show k ≤ M - 1 by omega) (Deciding.still_about right hk), event, chance_rounds flow fits value inside hψ fun z => decide (k + 1 < e.rule.count [] z)]
-    exact G_congr fun z _ => by simp only [decide_eq_true_eq]
-  rw [Finset.sum_congr rfl fun k hk => each k (Finset.mem_range.1 hk)]
-  have all : G reads.2.length R (V.number x / L) M (fun z => (e.rule.count [] z : ℝ)) 0 =
-      G reads.2.length R (V.number x / L) M (fun z => ((List.range (M + 1)).map fun k => (1 : ℝ) * if k < e.rule.count [] z then 1 else 0).sum) 0 := G_congr fun z hz => by rw [Until.count_sum, hz]
-  rw [all, G_sum, List.range_succ_eq_map, List.map_cons, List.sum_cons, List.map_map]
-  have first : G reads.2.length R (V.number x / L) M (fun z => if 0 < e.rule.count [] z then (1 : ℝ) else 0) 0 = 1 := (G_congr fun z _ => if_pos (Until.count_between _ _ z).1).trans (G_const 1 _ _)
-  rw [first, one_mul]
-  congr 1
-  rw [range_sum]
-  exact congrArg List.sum (List.map_congr_left fun k _ => (one_mul _).symm)
-where
-  range_sum (n : ℕ) (f : ℕ → ℝ) : ∑ k ∈ Finset.range n, f k = ((List.range n).map f).sum := by
-    induction n with
-    | zero => simp
-    | succ n ih => rw [Finset.sum_range_succ, ih, List.range_succ, List.map_append, List.sum_append]; simp
-  all_any {l : List (List ℕ)} {f g : List ℕ → Bool} (h : ∀ a ∈ l, f a = g a) : l.any f = l.any g := by
-    induction l with
-    | nil => rfl
-    | cons a l ih => rw [List.any_cons, List.any_cons, h a List.mem_cons_self, ih fun b hb => h b (List.mem_cons_of_mem _ hb)]
 end RepeatCalls
 end LogicalQ

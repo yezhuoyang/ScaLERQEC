@@ -239,7 +239,8 @@ import LogicalQ.RepeatLines
 | `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
 | `RoundMeans`, `RepeatRounds`, `RepeatRules` | the mean number of rounds if a rule about equal results ends them: for each word of comparisons the counter is between two sums, and runs of equal results with a comparison between them are independent, so the number of rounds makes no table larger |
-| `RepeatOne` | an upper end for a run at `p = 1`, from the same places with less noise |
+| `AfterCalls`, `RepeatAny` | a few calls after any others: errors before them change the checks only by a sign, and the kernel looks at all signs at once. So `k + 1` calls are enough for a run of `k` equal results and any number of rounds |
+| `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `Audit` | the axioms of the theorems |
 -/

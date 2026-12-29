@@ -10,7 +10,7 @@ import LogicalQ.CurveShare
 1. For each word `z` of comparisons, the counter is at most a sum of whole multiples of `[ the comparisons in S are 0 ]`.  The kernel looks at all words.
 2. Runs with a comparison between them are independent, so the probability of `[ the comparisons in S are 0 ]` is a product of such `Eₖ`.
 
-`RepeatCalls.mean_le` and `RepeatCalls.le_mean` put them together, and `Runs.least` and `Runs.most` are their values when only two ends of each `Eₖ` are known.
+`RepeatCalls.mean_blocks` puts them together, and `Runs.least` is the value when only two ends of each `Eₖ` are known.
 A run that begins with the first round of all has probabilities of its own: `E′ₖ`.
 -/
 namespace LogicalQ
@@ -126,45 +126,10 @@ theorem count_cast (c : Parts) (z : List Bool) : (c.count z : ℝ) = (c.map fun 
     unfold count at ih ⊢
     rw [List.map_cons, List.sum_cons, List.map_cons, List.sum_cons, Int.cast_add, ih]
     congr 1; push_cast; split_ifs <;> simp
-/-- **The mean of such a sum** -/
-theorem mean (two : TwoRounds D R) {c : Parts} (long : ∀ a ∈ c, a.2.length = M) : G D R x M (fun z => (c.count z : ℝ)) 0 = c.runs.value (RoundMeans.P D R x) := by
-  simp only [count_cast]
-  rw [G_sum c (fun a => (a.1 : ℝ)) fun a z => if allZero a.2 z then (1 : ℝ) else 0]
-  unfold runs Runs.value
-  rw [List.map_map]
-  refine congrArg _ (List.map_congr_left fun a ha => ?_)
-  show _ = (a.1 : ℝ) * ((RoundMeans.runs true 0 a.2).map (RoundMeans.P D R x)).prod
-  rw [← allZero_runs two, V, long a ha]
 end Parts
 
 /-- Each error is about its round and the next one, and all probabilities are at most 1 up to the largest value `α/β` of the parameter. -/
 def Noise.Shares.fair (D L α β : ℕ) (R : Shares) : Bool := Nat.blt 0 L && Nat.blt 0 β && R.all fun r => (r.all fun a => Nat.blt a.1 (2 ^ (2 * D))) && Nat.ble (Curves.rate r * α) (L * β)
-
-namespace RepeatCalls
-variable {m : ℕ} {e : RepeatCalls m} {turn : Straight} {start : SignSums} {reads : ℕ × List (List ℕ)} {R : Shares} {x : String} {L c α β M : ℕ} {V : Values}
-
-/-- **The mean number of rounds is between two sums of products.** -/
-theorem mean_words (flow : e.flows turn start reads R x L c α β M = true) (hM : 0 < M) (limit : e.most = M + 1) (fair : R.fair reads.2.length L α β = true) {few many : Parts} (within : e.rule.within M few many = true)
-    {q q' : Runs} (few_is : few.runs.sameAs q = true) (many_is : many.runs.sameAs q' = true) (fits : e.call.data.Fits V) (value : (e.call.noise.values V).number x = V.number x)
-    (inside : 0 ≤ V.number x ∧ V.number x ≤ α / β) {ψ : ScalerCore.Clifford.State} (hψ : (start.at 0 []).Of m ψ) :
-    q.value (RoundMeans.P reads.2.length R (V.number x / L)) ≤ (e.loop turn (start.at 0 []).length reads).rounds ⟨e.call.noise, List.range m, m, start.at 0 []⟩ V ψ ∧
-      (e.loop turn (start.at 0 []).length reads).rounds ⟨e.call.noise, List.range m, m, start.at 0 []⟩ V ψ ≤ q'.value (RoundMeans.P reads.2.length R (V.number x / L)) := by
-  simp only [Noise.Shares.fair, Bool.and_eq_true, Nat.blt_eq, List.all_eq_true, Nat.ble_eq] at fair
-  obtain ⟨⟨L₀, β₀⟩, fair⟩ := fair
-  have L' : (0 : ℝ) < L := Nat.cast_pos.2 L₀
-  have β' : (0 : ℝ) < β := Nat.cast_pos.2 β₀
-  have two : TwoRounds reads.2.length R := fun r hr => (fair r hr).1
-  have small : ∀ r ∈ R, Curves.rate r * (V.number x / L) ≤ 1 := fun r hr => by
-    have h : (Curves.rate r : ℝ) * α ≤ L * β := by exact_mod_cast (fair r hr).2
-    calc (Curves.rate r : ℝ) * (V.number x / L) ≤ Curves.rate r * (α / β / L) := by gcongr; exact inside.2
-      _ = Curves.rate r * α / (L * β) := by field_simp
-      _ ≤ 1 := (div_le_one (by positivity)).2 h
-  simp only [Until.within, Bool.and_eq_true, List.all_eq_true, Nat.beq_eq, decide_eq_true_eq] at within
-  obtain ⟨⟨long, long'⟩, all⟩ := within
-  rw [rounds_mean flow hM limit fits value inside hψ, ← Runs.value_same _ few_is, ← Runs.value_same _ many_is, ← Parts.mean two long, ← Parts.mean two long']
-  have x0 : 0 ≤ V.number x / L := div_nonneg inside.1 L'.le
-  exact ⟨G_mono x0 small fun z hz => by exact_mod_cast (all z (hz ▸ mem_allWords z)).1, G_mono x0 small fun z hz => by exact_mod_cast (all z (hz ▸ mem_allWords z)).2⟩
-end RepeatCalls
 
 /-! ## The probability of a run, for every p -/
 

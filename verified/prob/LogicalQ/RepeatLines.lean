@@ -1,16 +1,20 @@
-import LogicalQ.RepeatOne
+import LogicalQ.RepeatAny
+import LogicalQ.RepeatLarge
 /-!
 # The lines of a derivation about a repeated round
 
-    { q : Color(5), any state of the code } q, s[r] ← ShorRound(q) for r = 0, 1, … with errors T { s[r] ⊕ s[r − 1] = ∂T[r] }
+    { q : Color(5), any state of the code } q, s[r] ← ShorRound(q) for r = 0, 1 with errors T { s[r] ⊕ s[r − 1] = ∂T[r] }
+    { S[i](q) = ±1 } q, s[r] ← ShorRound(q) for r = 0, 1, 2 with errors T { s[r] ⊕ s[r − 1] = ∂T[r] for r ≥ 1 }
     𝔼[ rounds ] ≤ 5 − E₁ + 2·E₁² − 3·E₂
     E₁ = P₀·(N₀ + N₁·(p/15) + …)
     E₁ ≤ …  for p = 1/10
     E₁ ≥ a₁,  E₁ ≤ b₁
     𝔼[ rounds ] ≤ 5 − a₁ + 2·b₁² − 3·a₂
 
-The first line is a check of the kernel, for all errors of some calls without a decision.  The second one is about the rule of the loop.  Then each `Eₖ` has two ends for every p, and the last line puts them in.
+The first two lines are checks of the kernel, for all errors of some calls without a decision: from the beginning, and after any others.  The next one is about the rule of the loop.  Then each `Eₖ` has two ends for every p, and the last line
+puts them in.
 `RepeatCalls.Once.holds` makes the assertion of the last line, `Runs.at_point` gives the numbers for one value of p, and `RepeatCalls.Once.says` the theorem about them.
+For large p the rule almost never ends the calls, and one line `E₁ ≤ 0.0014  for 1/100 ≤ p ≤ 99/100`, and another one up to p = 1, are enough for each rule.
 -/
 namespace LogicalQ
 open Noise Noise.Spectrum Noise.Curves Noise.RoundMeans
@@ -30,14 +34,14 @@ abbrev RoundFound.D (o : RoundFound) : ℕ := o.reads.2.length
 
 /-- A line of the derivation -/
 inductive RepeatFact
-  /-- What the errors of some calls flip -/
-  | flow
+  /-- What the errors of some calls flip: `(true, k)` is about the first `k` calls, and `(false, k)` about `k + 1` calls after any others. -/
+  | calls (k : Bool × ℕ)
   /-- `𝔼[ rounds ] ≤ 5 − E₁ + 2·E₁² − 3·E₂` -/
   | words (s : Sign) (q : Runs)
   /-- A line about one of the `Eₖ`, which has a table of its own -/
   | run (k : Bool × ℕ) (c : Curved) (f : CurveFact)
-  /-- `E₁ ≤ 0.0000043  for p = 1` -/
-  | one (k : Bool × ℕ) (x : String) (q : ℕ × ℕ)
+  /-- `E₁ ≤ 0.0014  for 1/100 ≤ p ≤ 99/100` -/
+  | large (k : Bool × ℕ) (x : String) (r u q : ℕ × ℕ)
   /-- the mean -/
   | mean (ends : List (Sign × Rate))
 
@@ -50,18 +54,21 @@ noncomputable def mean (o : RoundFound) (V : Values) (ψ : ScalerCore.Clifford.S
 
 /-- **What a line means** -/
 def fact (o : RoundFound) (V : Values) : RepeatFact → Prop
-  | .flow => e.flows o.turn o.start o.reads o.shares o.x o.L o.L 1 o.P (e.most - 1) = true
+  | .calls k => e.OneCall o.turn o.start o.reads ∧ e.Known o.turn o.start o.reads o.shares o.x o.L o.L 1 o.P k
   | .words s q => ∀ ψ, (o.start.at 0 []).Of m ψ → s.Holds (e.mean o V ψ) (q.value (RoundMeans.P o.D o.shares (V.number o.x / o.L)))
   | .run k c f => (c.shares = runTable o.D o.shares k ∧ c.x = o.x ∧ c.L = o.L) ∧ f.Holds e.call.one (runFound (o.D * k.2)) c V
-  | .one k x q => x = o.x ∧ RoundMeans.P o.D o.shares (1 / o.L) k ≤ (q.1 / 10 ^ q.2 : ℚ)
+  | .large k x r u q => x = o.x ∧ ∀ p : ℝ, (r.1 / r.2 : ℝ) ≤ p → p ≤ u.1 / u.2 → RoundMeans.P o.D o.shares (p / o.L) k ≤ (q.1 / 10 ^ q.2 : ℚ)
   | .mean ends => ∀ ψ, (o.start.at 0 []).Of m ψ → ∀ b ∈ ends, b.1.Holds (e.mean o V ψ) ((e.whole b.2).at V)
 
+/-- `q, s[r] ← ShorRound(q) for r = 0, 1 with errors T` -/
+def turns (k : ℕ) : String := s!"{e.call.block}, {e.call.results}[r] ← {e.call.round}({e.call.block}) for r = {comma ((List.range k).map toString)} with errors T"
 /-- The text of a line -/
 def line : RepeatFact → String
-  | .flow => s!"\{ {comma (e.call.one.inputs.map Experiment.kind)}, any state of the code } {e.call.block}, {e.call.results}[r] ← {e.call.round}({e.call.block}) for r = 0, 1, … with errors T \{ {e.call.results}[r] ⊕ {e.call.results}[r − 1] = ∂T[r] }"
+  | .calls (true, k) => s!"\{ {comma (e.call.one.inputs.map Experiment.kind)}, any state of the code } {e.turns k} \{ {e.call.results}[r] ⊕ {e.call.results}[r − 1] = ∂T[r] }"
+  | .calls (false, k) => s!"\{ S[i]({e.call.block}) = ±1 } {e.turns (k + 1)} \{ {e.call.results}[r] ⊕ {e.call.results}[r − 1] = ∂T[r] for r ≥ 1 }"
   | .words s q => s!"{e.call.asks} {Fact.sign s} {q.text}"
   | .run k c f => ((f.text e.call.one c).replace "ℙ[ ∂T = 0 ]" (runName k)).replace "P₀" (Rate.none c.x c.kinds).text
-  | .one k x q => s!"{runName k} ≤ {(Rate.num q.1 q.2).text}  for {x} = 1"
+  | .large k x r u q => s!"{runName k} ≤ {(Rate.num q.1 q.2).short}  for {r.1}/{r.2} ≤ {x} ≤ {u.1}{if u.2 = 1 then "" else s!"/{u.2}"}"
   | .mean ends => Experiment.endsOf e.call.asks ends
 /-- What the names stand for: `E₁ ≔ ℙ[ s[0] = s[1] ]` -/
 def about (l : List (Bool × ℕ)) : List String :=
@@ -73,11 +80,14 @@ variable {e} {o : RoundFound} {V : Values} {s w t y v b N B Y : ℕ} {steps : Li
 
 /-! ## The rules -/
 
-/-- **H-words**: for each word of comparisons the counter is between these sums, and runs with a comparison between them are independent. -/
-theorem H_words (flow : e.fact o V .flow) (enough : 1 < e.most) (fair : o.shares.fair o.D o.L 1 o.P = true) {few many : Parts} (within : e.rule.within (e.most - 1) few many = true)
-    {q q' : Runs} (few_is : few.runs.sameAs q = true) (many_is : many.runs.sameAs q' = true) (fits : e.call.data.Fits V) (value : (e.call.noise.values V).number o.x = V.number o.x)
-    (inside : 0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P) : e.fact o V (.words .ge q) ∧ e.fact o V (.words .le q') := by
-  have both := fun ψ hψ => mean_words flow (by omega) (by omega) fair within few_is many_is fits value (by simpa using inside) (ψ := ψ) hψ
+/-- **H-words**: for each word of comparisons the counter is between these sums, and runs with a comparison between them are independent.  So the kernel looks only at the calls of one run. -/
+theorem H_words {M : ℕ} {k₀ : Bool × ℕ} {ks : List (Bool × ℕ)} (calls : ∀ k ∈ k₀ :: ks, e.fact o V (.calls k)) (limit : e.most = M + 1) (hM : 0 < M) {few many : Parts} (between : e.rule.Between M few many)
+    (known : ((few ++ many).all fun a => (RoundMeans.runs true 0 a.2).all fun k => (k₀ :: ks).contains k) = true) {q q' : Runs} (few_is : few.runs.sameAs q = true) (many_is : many.runs.sameAs q' = true)
+    (fits : e.call.data.Fits V) (value : (e.call.noise.values V).number o.x = V.number o.x) (inside : 0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P) :
+    e.fact o V (.words .ge q) ∧ e.fact o V (.words .le q') := by
+  have both := fun ψ hψ => mean_blocks (calls k₀ List.mem_cons_self).1 limit hM between (fun a ha k hk => (calls k (by simpa using List.all_eq_true.1 (List.all_eq_true.1 known a ha) k hk)).2) fits value
+    (by simpa using inside) (ψ := ψ) hψ
+  rw [Runs.value_same _ few_is, Runs.value_same _ many_is] at both
   exact ⟨fun ψ hψ => (both ψ hψ).1, fun ψ hψ => (both ψ hψ).2⟩
 
 /-- **H-digits** for `Eₖ` -/
@@ -119,22 +129,21 @@ theorem run_nonneg (fair : o.shares.fair o.D o.L 1 o.P = true) (inside : 0 ≤ V
     _ = Curves.rate r * 1 / (o.L * o.P) := by field_simp
     _ ≤ 1 := (div_le_one (by positivity)).2 h
 
-/-- **One end is enough at `p = 1/P`**: each `Eₖ` is at least 0. -/
-theorem top_run {q : ℕ × ℕ} (fair : o.shares.fair o.D o.L 1 o.P = true) (value : V.number o.x = 1 / c.P) (inside : V.number o.x ≤ 1 / o.P) (top : e.fact o V (.run k c (.top (.num q.1 q.2)))) :
-    0 ≤ ((0 : ℚ) : ℝ) ∧ ((0 : ℚ) : ℝ) ≤ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ∧ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ≤ ((q.1 / 10 ^ q.2 : ℚ) : ℝ) := by
-  obtain ⟨⟨run, -, l⟩, h⟩ := top
-  refine ⟨by simp, Rat.cast_zero.le.trans (run_nonneg fair ⟨by rw [value]; positivity, inside⟩), ?_⟩
-  have h : c.zeros (runFound (o.D * k.2)).asked.bits.length (1 / c.P) ≤ (q.1 : ℝ) / 10 ^ q.2 := h
-  rw [show (runFound (o.D * k.2)).asked.bits.length = o.D * k.2 from List.length_replicate, ← run_zeros run, l] at h
-  rw [value]; push_cast; exact h
-
-/-- **H-one** for `Eₖ`, by the kernel: at `p = 1` it is at most what it is with less noise. -/
-theorem H_one_run {L' : ℕ} {W' : Shares} {kinds : List OnePlace} (fits : kinds.all (·.fits o.L L') = true) (less : lessNoise kinds (runTable o.D o.shares k) = some W') (places : matched W' steps ms = true)
+/-- **H-large** for `Eₖ`, by the kernel: for every p from `r` to `u` it is at most what it is with less noise. -/
+theorem H_large_run {L' : ℕ} {W' : Shares} {r u : ℕ × ℕ} {kinds : List OnePlace} (fits : kinds.all (·.fits r u o.L L') = true) (less : lessNoise kinds (runTable o.D o.shares k) = some W') (places : matched W' steps ms = true)
     (numbers : (Nat.blt (Nat.add s t) w && Nat.ble s t && Nat.blt 0 t && Nat.blt 0 L' && fitsAll (o.D * k.2) L' t steps 0) = true) (value : Leads w t steps 0 (2 ^ s) 0 y) {q : ℕ × ℕ}
-    (le : Nat.ble (Nat.mul (Nat.add y (Nat.mul 2 steps.length)) (Nat.pow 10 q.2)) (Nat.mul q.1 (Nat.pow 2 s)) = true) : e.fact o V (.one k o.x q) := ⟨rfl, H_run_one fits less places numbers value le⟩
-theorem one_run {x : String} {q : ℕ × ℕ} (fair : o.shares.fair o.D o.L 1 o.P = true) (value : V.number o.x = 1) (inside : V.number o.x ≤ 1 / o.P) (one : e.fact o V (.one k x q)) :
+    (le : Nat.ble (Nat.mul (Nat.add y (Nat.mul 2 steps.length)) (Nat.pow 10 q.2)) (Nat.mul q.1 (Nat.pow 2 s)) = true) : e.fact o V (.large k o.x r u q) :=
+  ⟨rfl, fun _ low high => H_run_large fits less places numbers value le low high⟩
+/-- Two such ends together, up to p = 1 -/
+theorem large_both {x : String} {r u r' q : ℕ × ℕ} (first : e.fact o V (.large k x r u q)) (last : e.fact o V (.large k x r' (1, 1) q)) (meet : decide ((r'.1 / r'.2 : ℚ) ≤ u.1 / u.2) = true) : e.fact o V (.large k x r (1, 1) q) := by
+  have meet := (Rat.cast_le (K := ℝ)).2 (of_decide_eq_true meet)
+  push_cast at meet
+  exact ⟨first.1, fun p low high => (le_total p (u.1 / u.2)).elim (first.2 p low) fun h => last.2 p (meet.trans h) high⟩
+/-- **One end is enough for large p**: each `Eₖ` is at least 0. -/
+theorem large_run {x : String} {r q : ℕ × ℕ} (fair : o.shares.fair o.D o.L 1 o.P = true) (inside : 0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P) (large : e.fact o V (.large k x r (1, 1) q))
+    (range : (r.1 / r.2 : ℝ) ≤ V.number o.x ∧ V.number o.x ≤ 1) :
     0 ≤ ((0 : ℚ) : ℝ) ∧ ((0 : ℚ) : ℝ) ≤ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ∧ RoundMeans.P o.D o.shares (V.number o.x / o.L) k ≤ ((q.1 / 10 ^ q.2 : ℚ) : ℝ) :=
-  ⟨by simp, Rat.cast_zero.le.trans (run_nonneg fair ⟨by rw [value]; norm_num, inside⟩), by rw [value]; exact one.2⟩
+  ⟨by simp, Rat.cast_zero.le.trans (run_nonneg fair inside), large.2 _ range.1 (by simpa using range.2)⟩
 
 /-- **From the ends of all `Eₖ` to those of the mean**: a positive multiple takes the end on its side, and a negative one the other end. -/
 theorem H_least {q : Runs} (words : e.fact o V (.words .ge q)) {lo hi : Bool × ℕ → ℝ} {ks : List (Bool × ℕ)}
@@ -157,6 +166,16 @@ structure Once (e : RepeatCalls m) (o : RoundFound) : Prop where
 theorem Once.holds (h : e.Once o) (allows : ∀ V, e.call.InRange V → e.call.noise.InRange V) (some' : e.call.ends ≠ []) (last : ∀ V, e.call.InRange V → e.fact o V (.mean e.call.ends)) : e.Holds :=
   ⟨h.right, h.meets, allows, some', o.turn, _, o.reads, h.turns, h.begins, h.gives, last⟩
 
+/-- The same round beside the same noise, with a rule of its own -/
+def ruled (e : RepeatCalls m) (name calls : String) (range : List (List Rate)) (ends : List (Sign × Rate)) (rule : Until) (most : ℕ) : RepeatCalls m := ⟨{ e.call with name, calls, range, ends }, [], rule, most⟩
+/-- What Lean has computed once does not depend on the rule. -/
+theorem Once.ruled (h : e.Once o) (name calls : String) (range : List (List Rate)) (ends : List (Sign × Rate)) (rule : Until) (most : ℕ) : (e.ruled name calls range ends rule most).Once o := ⟨h.right, h.meets, h.turns, h.begins, h.gives⟩
+theorem calls_ruled {k : Bool × ℕ} (h : e.fact o V (.calls k)) (name calls : String) (range : List (List Rate)) (ends : List (Sign × Rate)) (rule : Until) (most : ℕ) : (e.ruled name calls range ends rule most).fact o V (.calls k) := by
+  refine ⟨⟨h.1.possible, h.1.measures, h.1.own, h.1.one, h.1.known, h.1.keeps⟩, ?_⟩
+  obtain ⟨first, k⟩ := k
+  cases first with
+  | true => exact (h.2 : e.flows _ _ _ _ _ _ _ _ _ k = true)
+  | false => exact (⟨h.2.noise, h.2.still, h.2.errors⟩ : (e.ruled name calls range ends rule most).Block _ _ _ _ _ _ _ _ _ k)
 /-- The same program beside the same noise, with a name, values of p and ends of its own -/
 def saying (e : RepeatCalls m) (name : String) (range : List (List Rate)) (ends : List (Sign × Rate)) : RepeatCalls m := ⟨{ e.call with name, range, ends }, [], e.rule, e.most⟩
 /-- **From one program to another theorem about it** -/
@@ -275,10 +294,11 @@ theorem Experiment.value_is {n : ℕ} {e : Experiment n} {x : String} {a b : ℕ
   rw [Rat.cast_div, Rat.cast_natCast, Rat.cast_natCast]
   exact le_antisymm this.2.1 this.1.1
 
-theorem Experiment.value_one {n : ℕ} {e : Experiment n} {x : String} (range : e.range = [[.num 1 0, .name x, .num 1 0]]) {V : Values} (h : e.InRange V) : V.number x = 1 := by
+/-- `a/b ≤ p ≤ 1` -/
+theorem Experiment.value_large {n : ℕ} {e : Experiment n} {x : String} {a b : ℕ} (range : e.range = [[.div (.num a 0) (.num b 0), .name x, .num 1 0]]) {V : Values} (h : e.InRange V) : (a / b : ℝ) ≤ V.number x ∧ V.number x ≤ 1 := by
   have := h _ (range ▸ List.mem_singleton.2 rfl)
-  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Rate.at_num, Rate.at_name] at this
-  exact le_antisymm (by simpa using this.2.1) (by simpa using this.1.1)
+  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Rate.at_div, Rate.at_num, Rate.at_name] at this
+  exact ⟨by simpa using this.1.1, by simpa using this.2⟩
 
 /-- **The numbers at one value of p**: the best of these ends -/
 def RepeatCalls.point (table : Bool × ℕ → RunEnds) (L P a b : ℕ) (lows highs : List Runs) (few many : ℕ × ℕ) : Bool :=
@@ -304,7 +324,7 @@ theorem RepeatCalls.point_right {x : String} {table : Bool × ℕ → RunEnds} {
     rw [← (Runs.at_point L₀ value (kinds q' (List.mem_append_right _ hq'))).2] at high
     refine List.forall_mem_cons.2 ⟨le_trans ?_ (low.trans (ge q hq)), List.forall_mem_cons.2 ⟨((le q' hq').trans high).trans ?_, List.forall_mem_nil _⟩⟩ <;> simp [Rate.at]
 
-/-- The same from the numbers `tops`, one for each `Eₖ` -/
+/-- The numbers from an upper end `tops` for each `Eₖ` -/
 def RepeatCalls.pointTop (tops : Bool × ℕ → ℚ) (lows highs : List Runs) (few many : ℕ × ℕ) : Bool :=
   (lows.any fun q => decide ((few.1 : ℚ) / 10 ^ few.2 ≤ q.least (fun _ => 0) tops)) && highs.any fun q => decide (q.least tops (fun _ => 0) ≤ (many.1 : ℚ) / 10 ^ many.2)
 theorem RepeatCalls.pointTop_right {tops : Bool × ℕ → ℚ} {lows highs : List Runs} {few d many d' : ℕ} (h : pointTop tops lows highs (few, d) (many, d') = true) {V : Values} {mean : ℝ}
@@ -316,4 +336,25 @@ theorem RepeatCalls.pointTop_right {tops : Bool × ℕ → ℚ} {lows highs : Li
   have high := (Rat.cast_le (K := ℝ)).2 high
   rw [Runs.least_cast] at low high
   refine List.forall_mem_cons.2 ⟨le_trans ?_ (low.trans (ge q hq)), List.forall_mem_cons.2 ⟨((le q' hq').trans high).trans ?_, List.forall_mem_nil _⟩⟩ <;> simp [Rate.at]
+
+/-- **For large p almost every experiment goes on up to the limit**, and one line about `E₁` is enough for each rule that waits for equal results.  Some rules ask for the first result, too, and need a line about `E′₁`. -/
+theorem RepeatCalls.Once.limit {m : ℕ} {e : RepeatCalls m} {o : RoundFound} (h : e.Once o) {r : ℕ × ℕ} {tops : Bool × ℕ → ℕ × ℕ} {ks : List (Bool × ℕ)} {few d many d' : ℕ} (plain : e.lets = [])
+    (ends : e.call.ends = [(.ge, .num few d), (.le, .num many d')]) (range : e.call.range = [[.div (.num r.1 0) (.num r.2 0), .name o.x, .num 1 0]]) (all : o.P = 1) (fair : o.shares.fair o.D o.L 1 o.P = true)
+    (allows : ∀ V, e.call.data.Fits V → 0 ≤ V.number o.x → V.number o.x ≤ 1 → e.call.noise.InRange V) {low high : Runs}
+    (words : ∀ V, e.call.data.Fits V → 0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P → e.fact o V (.words .ge low) ∧ e.fact o V (.words .le high)) (large : ∀ V, ∀ k ∈ ks, e.fact o V (.large k o.x r (1, 1) (tops k)))
+    (only : ([low, high].all fun q => q.all fun a => a.2.all fun k => ks.contains k) = true) (numbers : pointTop (fun k => ((tops k).1 / 10 ^ (tops k).2 : ℚ)) [low] [high] (few, d) (many, d') = true) : e.Holds := by
+  have inside (V : Values) (hV : e.call.InRange V) : (0 ≤ V.number o.x ∧ V.number o.x ≤ 1 / o.P) ∧ (r.1 / r.2 : ℝ) ≤ V.number o.x ∧ V.number o.x ≤ 1 := by
+    have := Experiment.value_large range hV.2
+    exact ⟨⟨le_trans (by positivity) this.1, by rw [all, Nat.cast_one, div_one]; exact this.2⟩, this⟩
+  refine h.holds (fun V hV => allows V hV.1 (inside V hV).1.1 (inside V hV).2.2) (by rw [ends]; exact List.cons_ne_nil _ _) fun V hV => ?_
+  obtain ⟨small, here⟩ := inside V hV
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at only
+  have known := fun k hk => large_run fair small (large V k hk) here
+  intro ψ hψ
+  have number (n d : ℕ) : e.whole (.num n d) = .num n d := by rw [whole, plain]; rfl
+  rw [ends]
+  have both := pointTop_right (V := V) numbers (List.forall_mem_cons.2 ⟨H_least (words V hV.1 small).1 known only.1 hψ, List.forall_mem_nil _⟩) (List.forall_mem_cons.2 ⟨H_most (words V hV.1 small).2 known only.2 hψ, List.forall_mem_nil _⟩)
+  refine List.forall_mem_cons.2 ⟨?_, List.forall_mem_cons.2 ⟨?_, List.forall_mem_nil _⟩⟩ <;> dsimp only <;> rw [number]
+  · exact both _ List.mem_cons_self
+  · exact both _ (List.mem_cons_of_mem _ List.mem_cons_self)
 end LogicalQ
