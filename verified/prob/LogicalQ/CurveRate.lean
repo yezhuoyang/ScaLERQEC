@@ -189,7 +189,8 @@ def RateFact.Holds (e : Experiment n) (f : Found) (c : Curved) (V : Values) : Ra
 section
 variable {e : Experiment n} {f : Found} {c : Curved} {V : Values}
 
-theorem H_one {u : Unequal} (one : f.asked.parts = [u]) (plain : u.answer = []) (event : f.asked.event = .unequal 0) : RateFact.decided.Holds e f c V := fun l => by
+/-- The event is `L(T) = 1`. -/
+theorem H_decided {u : Unequal} (one : f.asked.parts = [u]) (plain : u.answer = []) (event : f.asked.event = .unequal 0) : RateFact.decided.Holds e f c V := fun l => by
   simp only [Asked.at, event, one, Asked.Event.at, List.getElem?_cons_zero, Unequal.at, plain, Nat.testBit_zero]
 
 theorem Curved.ones_eq {D N : ℕ} (low : ∀ r ∈ c.shares, ∀ a ∈ r, a.1 < 2 ^ N) (p : ℝ) : c.ones D p = likely (only D) (p / c.L) c.shares 0 := (likely_eq low _ _).symm
@@ -305,6 +306,16 @@ theorem H_rates {T A : List ℕ} {C : ℕ} {top : ℕ × ℕ} {k K g G : List (�
     calc _ ≤ Q * decimals G (V.number c.x) * decimals k (V.number c.x) := mul_le_mul_of_nonneg_right o₂ pk.le
       _ = decimals G (V.number c.x) * (Q * decimals k (V.number c.x)) := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_left z₁ G₀
+variable {T A : List ℕ} {C : ℕ} {top : ℕ × ℕ} {k K g G : List (ℕ × ℕ)}
+/-- Each of the four ends as a line of its own -/
+theorem H_often_low (numbers : (RateFact.numbers T A).Holds e f c V) (one : (RateFact.top (.num top.1 top.2)).Holds e f c V) (ok : c.rates T A C top k K g G = true)
+    (inside : 0 ≤ V.number c.x ∧ V.number c.x ≤ 1 / c.P) : (RateFact.often .ge (.curve c.x c.kinds k)).Holds e f c V := (H_rates numbers one ok inside).1.1
+theorem H_often_high (numbers : (RateFact.numbers T A).Holds e f c V) (one : (RateFact.top (.num top.1 top.2)).Holds e f c V) (ok : c.rates T A C top k K g G = true)
+    (inside : 0 ≤ V.number c.x ∧ V.number c.x ≤ 1 / c.P) : (RateFact.often .le (.curve c.x c.kinds K)).Holds e f c V := (H_rates numbers one ok inside).1.2
+theorem H_given_low (numbers : (RateFact.numbers T A).Holds e f c V) (one : (RateFact.top (.num top.1 top.2)).Holds e f c V) (ok : c.rates T A C top k K g G = true)
+    (inside : 0 ≤ V.number c.x ∧ V.number c.x ≤ 1 / c.P) : (RateFact.given .ge (.div (.sums c.x g) (.sums c.x K))).Holds e f c V := (H_rates numbers one ok inside).2.1
+theorem H_given_high (numbers : (RateFact.numbers T A).Holds e f c V) (one : (RateFact.top (.num top.1 top.2)).Holds e f c V) (ok : c.rates T A C top k K g G = true)
+    (inside : 0 ≤ V.number c.x ∧ V.number c.x ≤ 1 / c.P) : (RateFact.given .le (.div (.sums c.x G) (.sums c.x k))).Holds e f c V := (H_rates numbers one ok inside).2.2
 end
 
 /-! ## The assertion -/
