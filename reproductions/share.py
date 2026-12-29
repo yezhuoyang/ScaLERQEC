@@ -62,6 +62,7 @@ class Often:
         shares: What the errors of each place flip.
         spec: The assertion as people read it.
         reads: The bits of d for Lean.
+        several: The ends have so many numbers Hₖ, and the upper one has one more. Fewer of them need less memory, and then the ends are not as close.
     """
 
     name: str
@@ -72,6 +73,7 @@ class Often:
     detectors: Sequence[Sequence[int]]
     shares: Shares
     reads: str
+    several: int
 
     large = False
     what = "ℙ[ d = 0 ]"
@@ -83,7 +85,7 @@ class Often:
         if self.p.numerator != 1:
             raise ValueError("the largest p has to be 1/n")
         table = _kept.Table(self.unit, len(self.detectors), tuple(map(tuple, self.shares)))
-        return _spectrum_curve.kept_curve(table, self.unit // self.p.denominator)
+        return _spectrum_curve.kept_curve(table, self.unit // self.p.denominator, self.several)
 
     @cached_property
     def points(self) -> dict[Fraction, Point]:
@@ -380,6 +382,7 @@ class Share(Often, Near):
 
     published: tuple[Fraction, ...] = ()
     digits: int = 7
+    several: int = _spectrum_curve.NUMBERS
 
     @cached_property
     def detectors(self) -> list[list[int]]:
@@ -480,6 +483,7 @@ class Prepared(Often):
     published: tuple[Fraction, ...] = ()
     counts: frozenset[int] | None = None
     digits: int = 7
+    several: int = _spectrum_curve.NUMBERS
 
     @property
     def title(self) -> str:

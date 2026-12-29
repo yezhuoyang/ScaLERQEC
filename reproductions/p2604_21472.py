@@ -200,6 +200,8 @@ def _share(place, state, d):
         rounds=2,
         unit=15 * p.denominator,
         published=POINTS,
+        # with 7 numbers, Lean needs more than 8 GB for these two
+        several=5 if (place, d) == ("corner", 7) else 7,
     )
 
 
