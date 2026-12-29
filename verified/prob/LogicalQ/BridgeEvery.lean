@@ -1,5 +1,5 @@
 import LogicalQ.BridgeOrder
-import LerProof.EveryLightestSure
+import LogicalQ.LightestSure
 /-!
 # One theorem for a memory: every number of rounds `n`, every `p`, and every decoder that answers with a lightest set
 

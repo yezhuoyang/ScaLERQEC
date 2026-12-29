@@ -168,7 +168,7 @@ class EveryRound(EveryP):
                 *self._programs(),
                 "c ← D(d), for every decoder D with",
                 "  c = L(C), where ∂C = d, and C is a lightest such set of edges",
-                f"  an edge is what one error of {self._model.name}(p) flips: one or two bits of d, and maybe L (checked by running for n ≤ 3)",
+                f"  an edge is what one error of {self._model.name}(p) flips: one or two bits of d, and maybe L",
                 f"  it weighs {w.across} from a level to the next one, {w.level} in a level, {w.time} in time, and {w.side} if it flips one bit alone",
                 "  a check on the columns l − 1 and l of the qubits has the level l",
             ]
@@ -263,8 +263,8 @@ class EveryRound(EveryP):
 
     @property
     def claim(self) -> str:
-        """The statement for Lean: the assertion about k + 1 rounds holds, for every k."""
-        return "(∀ k, (Stated.every.stored.at_ k).HoldsForLightest (Stated.every.graph k))"
+        """The statement for Lean, for every k: the assertion about k + 1 rounds holds, and the edges of its graph are what single errors flip."""
+        return "(∀ k, (Stated.every.stored.at_ k).HoldsForLightest (Stated.every.graph k) ∧ Stated.every.EdgesAre k)"
 
     @cached_property
     def lean(self) -> str:
@@ -276,6 +276,7 @@ class EveryRound(EveryP):
             *needs,
             "import LogicalQ.NoiseText",
             "import LogicalQ.BridgeQuick",
+            "import LogicalQ.BridgeEdges",
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -336,8 +337,6 @@ class EveryRound(EveryP):
             "-- This is the theorem, and for 3 and 4 rounds it is what the assertion says about itself.",
             f"#guard every.said = [\n  {text}]",
             "#guard every.programs (.num 3) = every.linesAt 2 && every.programs (.num 4) = every.linesAt 3",
-            "-- An edge is what one error flips. This runs for 1, 2 and 3 rounds.",
-            "#guard every.edgesAre 0 && every.edgesAre 1 && every.edgesAre 2",
             "",
             "/-- The qubits and the results in the circuit of the theorem -/",
             f"def qubits : List ℕ := {self._cells}",
@@ -447,9 +446,9 @@ class EveryRound(EveryP):
             "  lets := rfl",
             "/-- The levels are what the text says. -/",
             "theorem levels : every.Levels Checked.Round.code1 = true := by decide +kernel",
-            "/-- **The theorem**: the assertion about `k + 1` rounds holds, for every `k`. -/",
-            f"theorem {self.name} : ∀ k, (every.stored.at_ k).HoldsForLightest (every.graph k) :=",
-            "  every.holds counts links LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel)",
+            "/-- **The theorem**, for every `k`: the assertion about `k + 1` rounds holds, and the edges of the graph are what single errors flip. -/",
+            f"theorem {self.name} : ∀ k, (every.stored.at_ k).HoldsForLightest (every.graph k) ∧ every.EdgesAre k := fun k =>",
+            "  ⟨every.holds counts links LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel) k, every.edges_are counts links k⟩",
             f"#print axioms {self.name}",
         ]
 

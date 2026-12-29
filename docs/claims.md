@@ -111,7 +111,7 @@ SD6(p)
 d ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..n − 2}, i ∈ {4..7}, e[i] | i ∈ {0..3}
 c ← D(d), for every decoder D with
   c = L(C), where ∂C = d, and C is a lightest such set of edges
-  an edge is what one error of SD6(p) flips: one or two bits of d, and maybe L (checked by running for n ≤ 3)
+  an edge is what one error of SD6(p) flips: one or two bits of d, and maybe L
   it weighs 5 from a level to the next one, 6 in a level, 4 in time, and 4 if it flips one bit alone
   a check on the columns l − 1 and l of the qubits has the level l
 ```

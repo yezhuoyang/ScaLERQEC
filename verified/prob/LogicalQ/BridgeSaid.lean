@@ -49,7 +49,7 @@ def _root_.LerProof.Memory.Weights.text (W : Weights) : String := match W.mid wi
 def decoders : List String := [
   "c ← D(d), for every decoder D with",
   "  c = L(C), where ∂C = d, and C is a lightest such set of edges",
-  s!"  an edge is what one error of {M.noise.name}{Noise.given (M.noise.parameters.flatMap (·.1))} flips: one or two bits of d, and maybe L (checked by running for n ≤ 3)",
+  s!"  an edge is what one error of {M.noise.name}{Noise.given (M.noise.parameters.flatMap (·.1))} flips: one or two bits of d, and maybe L",
   s!"  it weighs {M.weights.text}",
   "  a check on the columns l − 1 and l of the qubits has the level l"]
 /-- `(1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ …`, and the second lower end -/
@@ -67,13 +67,11 @@ def linesAt (k : ℕ) : List String := (M.stored.at_ k).programs.dropLast
 
 /-- The edges of the graph for `k + 1` rounds, each as a number: the bits of `d` that it flips, and then the bit for `L` -/
 def edges (k : ℕ) : List ℕ := (M.graph k).map fun e => e.dets ||| e.obs <<< (M.stored.told_ M.stored.found k).bits.length
-/-- What the single errors flip in `k + 1` rounds, if they flip something -/
-def flipped (k : ℕ) : Option (List ℕ) := ((M.stored.told_ M.stored.found k).table n [([], false)] (M.laps.given k) (Noise.unroll (M.laps.circuit k)) []).map fun T =>
-  ((T.flatMap fun f => f.sets.map (·.1)).filter (· != 0)).eraseDups
-/-- **The edges are what single errors flip**, for `k + 1` rounds.  A file runs this for a few `k`. -/
-def edgesAre (k : ℕ) : Bool := match M.flipped k with
-  | none => false
-  | some l => l.all (M.edges k).contains && (M.edges k).all l.contains
+/-- **The edges are what single errors flip**, for `k + 1` rounds: `T` is the table of the program and its noise, and `f.sets` has what each error of a line `f` flips. -/
+structure EdgesAre (k : ℕ) : Prop where
+  ends : ∀ e ∈ M.graph k, e.D.length = 1 ∨ e.D.length = 2
+  flips : ∃ T, (M.stored.told_ M.stored.found k).table n [([], false)] (M.laps.given k) (Noise.unroll (M.laps.circuit k)) [] = some T ∧
+    ∀ v, v ∈ M.edges k ↔ v ≠ 0 ∧ v ∈ T.flatMap fun f => f.sets.map (·.1)
 
 /-- **The levels of the checks**: `D` is the distance, and qubit `q` of the code is in the column `q % D`.  Check `first + order[i]` acts on the columns `l − 1` and `l`, where `l` is the level
 that the weights are about. -/
