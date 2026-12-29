@@ -11,6 +11,8 @@ namespace LogicalQ.Noise.CatStates
 open ScalerCore ScalerCore.Clifford
 open LerProof (Factors.Test Factors.Within)
 
+deriving instance DecidableEq for Compared
+
 /-- `f ← Lookup(u[3..5])` and `g ← Lookup(u[3..5] ⊕ s[3..5])` -/
 def lookups : List Decoded := [⟨"f", ["u"], 3, 5⟩, ⟨"g", ["u", "s"], 3, 5⟩]
 /-- `Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g)`: the operator `Z₀·Z₁·Z₂` with all three bits -/
@@ -90,7 +92,7 @@ theorem H_way_sum {n : ℕ} {e : RateCalls 31 7 n} {P : Plan} {i k : ℕ} {way :
   have same : (fun (r : ℕ → Bool) (v : List Bool) => Plan.decided (sums 4) K r = true ∧ e.Fails roundReads lastReads comparison (startZ x).length x r v) =
       fun r v => Plan.decided (sums 4) K r = true ∧ fails e.decoder.decoder x (o.at r) v := by
     funext r v
-    rw [RateCalls.Fails, names.1, names.2.1, names.2.2, ← RateCalls.agrees_right (r := r) (fun _ h => absurd h List.not_mem_nil) agree]
+    rw [RateCalls.Fails, names.1, names.2.1, names.2.2, show (startZ x).length = 7 from rfl, ← RateCalls.agrees_right (r := r) (fun _ h => absurd h List.not_mem_nil) agree]
     exact propext (and_congr_right fun _ => happens_is ..)
   rw [RateCalls.chance, noise, same]
   exact this

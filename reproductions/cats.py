@@ -612,13 +612,13 @@ class Rate:
             f"theorem value {{V : Values}} (h : assertion.InRange V) : at_ {a} {b} V := at_right h.1 h.2 (by norm_num [Rate.at])",
             "",
             f"theorem line1 (V : Values) : {about} fact1 :=",
-            "  H_decoder rfl lookup_table",
+            "  RateCalls.H_decoder rfl lookup_table",
             "",
         ]
         number = count(1)
         for i, way in enumerate(rule.ways):
             some = [f"sum{next(number)}" for _ in way]
-            sum_ = f"(rest {' '.join(some)})" if len(some) > 1 else some[0]
+            sum_ = f"({rule.plan}Ways.rest {' '.join(some)})" if len(some) > 1 else some[0]
             out += [
                 f"theorem line{i + 2} (V : Values) (h : assertion.InRange V) : {about} fact{i + 2} :=",
                 f"  H_way_sum on{i} (line1 V) (by decide) table{i} {sum_} (value h) (by norm_num [Rate.at]) (by norm_num [Rate.at])",
@@ -637,7 +637,7 @@ class Rate:
             "",
             "/-- **The assertion**, from the last line -/",
             f"theorem {self.name} : assertion.Holds :=",
-            f"  holds (by decide +kernel) (fun V h => gates_allowed (value h).2 (by norm_num)) (by simp) (fun V h => line{last} V h)",
+            f"  {rule.plan}Ways.holds (by decide +kernel) (fun V h => gates_allowed (value h).2 (by norm_num)) (by simp) (fun V h => line{last} V h)",
             "",
             "/-- **All layers**: the code, the program that is called, the program with its counter, the checks at the end, the noise, the decoder, and the assertion. -/",
             f"theorem layers : Code ∧ ShorRound ∧ {program} ∧ FinalChecks ∧ usual.model.Promised ∧ Lookup ∧ assertion.Holds :=",

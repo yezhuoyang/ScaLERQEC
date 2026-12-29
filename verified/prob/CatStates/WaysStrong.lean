@@ -29,7 +29,7 @@ def tree : Calls := .call "a" (.call "b" (.differ "a" (some "b") (.call "c" (.do
 theorem right : ∃ o, (Counted.seq Checked.AdaptiveStrong.counted (.run (Checked.Checks.on 79))).returnsOuts 7 (returned u 144) = some o ∧ RateCalls.agrees o 7 roundReads lastReads tree [] [] = true ∧ isWay o [([differs 0 1], true)] 3 (((List.range 6).map fun i => Factors.Test.bit [12 + i]) ++ left 3) tests0 = true ∧ isWay o [([differs 0 1], false)] 2 (((List.range 6).map fun i => Factors.Test.bit [6 + i]) ++ left 2) tests1 = true := by
   have h : ((Counted.seq Checked.AdaptiveStrong.counted (.run (Checked.Checks.on 79))).returnsOuts 7 (returned u 144)).any (fun o => RateCalls.agrees o 7 roundReads lastReads tree [] [] && (isWay o [([differs 0 1], true)] 3 (((List.range 6).map fun i => Factors.Test.bit [12 + i]) ++ left 3) tests0 && isWay o [([differs 0 1], false)] 2 (((List.range 6).map fun i => Factors.Test.bit [6 + i]) ++ left 2) tests1)) = true := by decide +kernel
   obtain ⟨o, ho, h⟩ := Option.any_eq_true _ _ |>.1 h
-  simp only [Bool.and_eq_true, and_assoc] at h
+  simp only [Bool.and_eq_true] at h
   exact ⟨o, ho, h⟩
 
 theorem on0 : OnWay 79 tree (strong usual) 0 3 way0 tests0 := by

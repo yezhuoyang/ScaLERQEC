@@ -1028,7 +1028,7 @@ def read_back(text: str) -> Read:
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
-        rule = re.match(r"\s*(?:AverageCalls\.)?H_(\w+)", proof)
+        rule = re.match(r"\s*(?:(?:AverageCalls|RateCalls)\.)?H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
         why = _WHY.get(rule[1], "")
@@ -1037,7 +1037,7 @@ def read_back(text: str) -> Read:
             assert few and many
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
-    last = text[[*re.finditer(r"^  (?:assertion\.)?holds", text, re.MULTILINE)][-1].start() :]
+    last = text[[*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(
         int("".join(x))
         for x in re.findall(r"line(\d+) V b|⟨line(\d+) V|fun V h => line(\d+) V h\)", last)
