@@ -41,7 +41,7 @@ variable {m : ℕ}
 def checks (d : ℕ) : List Product := (Toric.rows d).S.map Word.factors
 def operators (d : ℕ) : List Product := (Toric.rows d).X.map Word.factors
 /-- **`{ q : Toric(d), X̄[0](q) = X̄[1](q) = 1 }  q, s ← ToricChecks(q) ∥ PhaseFlip(p) ; c ← D(s)  { ℙ[ ∃ i, X̄[i](q) ≠ (−1)^c[i] ] ⋈ r }`** -/
-def Rate (d : ℕ) (V : Values) (D : ℕ → Option ℕ) (s : Sign) (r : ℝ) : Prop :=
+def Ends (d : ℕ) (V : Values) (D : ℕ → Option ℕ) (s : Sign) (r : ℝ) : Prop :=
   OneLayer.model.Ends (List.range (Toric.rows d).k) (Toric.rows d).k (OneLayer.start (checks d) (operators d)) (OneLayer.given (checks d))
     (OneLayer.circuit (Toric.rows d).k (checks d)) V (operators d) ((OneLayer.asked (checks d) (operators d)).holds D) s r
 /-- The decoders with a smallest set, for this code -/
@@ -75,7 +75,7 @@ theorem layers (d : ℕ) (h : 2 ≤ d) : (Toric.code d).Is d ∧ (Toric.code d).
 
 /-- **The lower end, for every distance and every decoder** -/
 theorem every_decoder {d : ℕ} (hd : 2 ≤ d) (D : ℕ → Option ℕ) {V : Values} (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2) :
-    Rate d V D .ge (1 - ((1 + (1 - 2 * most (V.number "p") d) ^ d) / 2) ^ 2) := by
+    Ends d V D .ge (1 - ((1 + (1 - 2 * most (V.number "p") d) ^ d) / 2) ^ 2) := by
   classical
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ d by omega)
   have one := one_ne (m := m) (by omega)
@@ -101,7 +101,7 @@ theorem on_edges (one : (1 : Fin (m + 1)) ≠ 0) {D : ℕ → Option ℕ} (h : S
 /-- **The upper end, for every distance and every decoder of a smallest set** -/
 theorem smallest_set {d : ℕ} (hd : 2 ≤ d) {D : ℕ → Option ℕ} (smallest : Smallest d D) {V : Values} (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 1 / 2)
     (small : 6 * √(V.number "p" * (1 - V.number "p")) < 1) :
-    Rate d V D .le (2 * d / 3 * (6 * √(V.number "p" * (1 - V.number "p"))) ^ d / (1 - 6 * √(V.number "p" * (1 - V.number "p")))) := by
+    Ends d V D .le (2 * d / 3 * (6 * √(V.number "p" * (1 - V.number "p"))) ^ d / (1 - 6 * √(V.number "p" * (1 - V.number "p")))) := by
   classical
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ d by omega)
   have one := one_ne (m := m) (by omega)
@@ -126,7 +126,7 @@ theorem goes_to_zero {t : ℝ} (h0 : 0 ≤ t) (h1 : t < 1) : Filter.Tendsto (fun
   exact this.congr fun d => by ring
 /-- **Below the threshold**: for each `p ≤ 0.0285` and each `ε > 0` there is a distance from which on the rate is at most `ε`, for every decoder of a smallest set. -/
 theorem to_zero {V : Values} (h0 : 0 ≤ V.number "p") (h1 : V.number "p" ≤ 0.0285) {ε : ℝ} (pos : 0 < ε) :
-    ∃ d₀, ∀ d ≥ d₀, ∀ D, Smallest d D → Rate d V D .le ε := by
+    ∃ d₀, ∀ d ≥ d₀, ∀ D, Smallest d D → Ends d V D .le ε := by
   have small := below h1
   obtain ⟨d₀, h⟩ := Filter.eventually_atTop.1 ((goes_to_zero (by positivity) small).eventually (gt_mem_nhds pos))
   refine ⟨max d₀ 2, fun d hd D smallest => ?_⟩
