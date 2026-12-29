@@ -10,6 +10,7 @@ import pytest
 
 from scalerqec import theorem
 from scalerqec.certify._rates import PREMISES, SAME
+from scalerqec.claims import derived
 from scalerqec.claims.assertion import LATER, finished, read
 from scalerqec.claims.derived import Derivation, NoRule, about, read_back, says
 from scalerqec.claims.ends import at
@@ -594,6 +595,21 @@ def test_the_page_of_the_rules_has_every_name():
     for proof in (*proofs, *(x.read_text(encoding="utf-8") for x in large)):
         assert {x.rule for x in read_back(proof).lines} - {""} <= likely
     assert {SAME.get(n, n) for n in PREMISES} <= likely | {"Born's rule"} <= {*says}
+    assert every_name() <= likely
+
+
+def every_name():
+    """All names of rules that a derivation can print: those of the theorems ``H_…`` in the texts for Lean, and those that stand in the program itself."""
+    texts = [x.read_text(encoding="utf-8") for x in Path(derived.__file__).parent.glob("*.py")]
+    theorems = {x for text in texts for x in re.findall(r"\bH_[a-z_]*[a-z]\b", text)}
+    theorems -= {"H_every"}  # the step from every decoder to this one has no line
+    written = {x for text in texts for x in re.findall(r"\bH-[a-z]+\b", text)}
+    return {derived.rule_of(x) for x in theorems | {*derived._RULES}} - {""} | written
+
+
+def test_the_names_that_are_looked_for():
+    """Also the name of a rule that stands below the derivation, for exactly k errors."""
+    assert {"H-share", "H-flow", "H-twins", "H-turns"} <= every_name()
 
 
 def test_a_fact_about_the_errors_has_no_rule():

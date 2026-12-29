@@ -975,13 +975,19 @@ def _printed_by_lean(text: str, given: bool = False) -> list[list[str]]:
 def exactly_so_many(text: str) -> list[str]:
     """The theorems about exactly so many errors in the text for Lean, each with the lines that it uses."""
     uses = re.findall(
-        r"^/-- \*\*(H-share)\*\*, .* from the lines (\d+) and (\d+) -/$", text, re.MULTILINE
+        r"^/-- \*\*(H-share)\*\*, .* from the lines ([\d, ]+ and \d+) -/$", text, re.MULTILINE
     )
     able = re.search(r'^#guard assertion\.placesGiven .* = "(.*)"$', text, re.MULTILINE)
     return [
-        "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {a} and {b}"])
-        for says, (rule, a, b) in zip(_printed_by_lean(text, given=True), uses, strict=True)
+        "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {used}"])
+        for says, (rule, used) in zip(_printed_by_lean(text, given=True), uses, strict=True)
     ]
+
+
+def rule_of(theorem: str) -> str:
+    """The rule that people read for the theorem ``H_…`` of a line, or "" for a fact that the kernel computes."""
+    name = theorem.removeprefix("H_")
+    return "" if name in _FACTS else f"H-{_RULES.get(name, name)}"
 
 
 def read_back(text: str) -> Read:
@@ -995,13 +1001,12 @@ def read_back(text: str) -> Read:
         rule = re.match(r"\s*H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
-        name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
+        why = _WHY.get(rule[1], "")
         if rule[1] == "weaken_opposite":  # the promise is the second line that it uses
             few, many = (re.search(r"\|T\| [≤>] (\d+)", y) for y in (says[uses[1] - 1], x))
             assert few and many
             why = why.format(few=few[1], many=many[1])
-        name = "" if rule[1] in _FACTS else f"H-{name}"
-        lines.append(Step(x, name, uses, rule[1] in _COMPUTED, why))
+        lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
     last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) V b|⟨line(\d+) V", last))
     return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
