@@ -15,7 +15,7 @@ from curved import At, Curved
 from kept import Kept
 from kept_exactly import KeptExactly
 from near import Near
-from share import Prepared
+from share import Often, Point, Prepared
 from ties import Ties
 from walked import Walked
 
@@ -26,6 +26,7 @@ Stated = (
     Theorem
     | Near
     | At
+    | Point
     | Prepared
     | Ties
     | Kept
@@ -134,7 +135,7 @@ def linked(link: str, theorem: str, name: str) -> str:
 
 def whole(of: Stated, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
-    if isinstance(of, At):
+    if isinstance(of, (At, Point)):
         of = of.of
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -160,6 +161,12 @@ def whole(of: Stated, code: Code) -> str:
             "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
         )
         link = link.replace("Stated.NAME⟩", "Stated.NAME, Stated.density⟩")
+    if isinstance(of, Often):
+        # the theorem for every p, and those for the published ones
+        names = [one.name for one in of.points.values()]
+        says = ["Stated.assertion.Holds", *(f"Stated.at_{name}.Holds" for name in names)]
+        link = link.replace("Stated.assertion.Holds", " ∧ ".join(says))
+        link = link.replace("Stated.NAME", ", ".join(f"Stated.{x}" for x in ("NAME", *names)))
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Curved):
         # the theorem for every p, and those for the published ones

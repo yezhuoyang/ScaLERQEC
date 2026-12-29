@@ -65,6 +65,8 @@ import LogicalQ.RangeWeights
 import LogicalQ.RangeCurve
 import LogicalQ.RangeLines
 import LogicalQ.PerRound
+import LogicalQ.KeptCurve
+import LogicalQ.library.SurfaceWords
 /-!
 # LogicalQ: circuits with a specification
 
@@ -211,5 +213,7 @@ import LogicalQ.PerRound
 | `ProgramCurve` | the rate of any event of a program is a `Curve` in `p`, for every program without a rate of its own at a place |
 | `LightestForAll` | which sets of edges a decoder can take for every `p ≤ p₀`, if its weights are `ln((1 − P)/P)` at this `p`: a check with whole numbers at `p₀` |
 | `CurveFew` | from both of them two ends for all `p ≤ p₀`, with `p²` and `p³`, from the cases with two errors |
+| `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
+| `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
 | `Audit` | the axioms of the theorems |
 -/
