@@ -393,7 +393,7 @@ class ProgramExperiment(Experiment):
         parts = [self._ordinary_shots(size, seed, i * size) for i in range(1, GROUPS + 1)]
         shots, found = GROUPS * size, {}
         for name, number in (
-            ("ℙ[accept]", shots - sum(x.discarded for x in parts)),
+            ("ℙ[kept]", shots - sum(x.discarded for x in parts)),
             ("ℙ[given up]", sum(x.limit for x in parts)),
         ):
             found[name] = Share(number / shots, *binomial_interval(number, shots))

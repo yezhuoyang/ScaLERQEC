@@ -259,7 +259,7 @@ def test_an_interrupted_measurement_goes_on(paper):
     paper.measure(60, seed=0, workers=1)
     lines = [json.loads(x) for x in paper.file.read_text(encoding="utf-8").splitlines()]
     assert [x["test"] for x in lines] == [*["Coin"] * 3, "Three", *["Coin"] * 3]
-    assert lines[0]["how"] == {"ℙ[fail]": "computed", "ℙ[accept]": "computed"}
+    assert lines[0]["how"] == {"ℙ[fail]": "computed", "ℙ[kept]": "computed"}
     page = str(paper.page)
     assert "\n  p where ℙ[fail] = p/2   1234.56789, Table I, within 1 %   ScaLERQEC\n" in page
     assert ["0.191 ± 0.01", "= 0.191", "CONFIRMED"] in cells(page)

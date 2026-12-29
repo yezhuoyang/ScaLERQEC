@@ -175,7 +175,7 @@ error is split, and there are two names:
   you do not compare.
 
 Stim splits some errors into two edges to the boundary although one edge joins both detectors. With these parts the rotated surface code
-of distance 3 decodes 4 or 6 of its single errors wrongly, and at p = 0.0001 it fails five times as often as with one pass.
+of distance 3 gives an answer that differs from the measured value for 4 or 6 of its single errors, and at p = 0.0001 it fails five times as often as with one pass.
 [Others have seen this](https://github.com/oscarhiggott/PyMatching/issues/193), too. If parts of one basis correct such errors, a warning
 says how many. We compared both names on the same shots of 90 circuits:
 
@@ -200,12 +200,12 @@ Not every circuit has parts of one basis. The answer says which ones `"correlate
 | What the circuit shows | Parts | The answer says |
 |---|---|---|
 | Its detectors have two bases, as in most memories | of one basis | `the parts of errors are those of one basis` |
-| The same, but with these parts more single errors are decoded wrongly. We have seen this only at distance 3 | Stim's | `the parts of errors are Stim's: they correct more single errors here` |
+| The same, but with these parts more single errors lead to a failure. We have seen this only at distance 3 | Stim's | `the parts of errors are Stim's: they correct more single errors here` |
 | An error that is two errors at once (X and Z, for example) flips two detectors of the same basis. So there are no two bases: a twist or a folded patch, as for a logical Y | Stim's | `the parts of errors are Stim's: this circuit has none of one basis` |
 
 An error model alone does not show the third case. (A memory of logical Y at distance 5 fails 6 to 13 % more often with parts of one basis.)
 
-**For very weak noise, `"pymatching"` is the better one.** Matching in two passes decodes some pairs of errors wrongly at distance 5 that
+**For very weak noise, `"pymatching"` is the better one.** Matching in two passes fails for some pairs of errors at distance 5 that
 one pass corrects: one pair of 24,000 with `"correlated"`, and one of 49,000 with `"correlated_by_basis"`, by their probabilities.
 [This goes on for larger distances](https://arxiv.org/abs/2610.26785). The warnings only look at single errors.
 

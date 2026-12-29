@@ -228,7 +228,7 @@ Decoders have rules of the same family. Each rule for programs is a theorem. The
 
 **What is printed is what Lean checks.** `Check.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
 
-A wrong program has no proof. The message names the step that cannot be right and, if there is one, a counterexample: results for which the specification is not true. [The tutorial](../tutorials/basics/16_programs_with_proofs.ipynb) has a mistake that a table of zeros and ones does not show.
+A program that does not meet its specification has no proof. The message names the step that cannot be right and, if there is one, a counterexample: results for which the specification is not true. [The tutorial](../tutorials/basics/16_programs_with_proofs.ipynb) has a mistake that a table of zeros and ones does not show.
 
 `compile(unproved=True)` gives the circuit of a program without a proof. Then it has a mark, `SPECIFICATION NOT PROVED`, which is printed above it.
 
@@ -302,7 +302,7 @@ For the lower end of the distance there are three ways, and Python takes one tha
 
 The upper end needs only one operator.
 
-A promise that is wrong is refused, if possible with an error that shows it:
+A promise that does not hold is refused, if possible with an error that shows it:
 
 ```python
 print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
@@ -1056,7 +1056,7 @@ Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line ch
   ∴  { X(a) } Flip { Z(b) }   by H-seq, lines 1 to 3
 ```
 
-What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. A wrong assertion gets a reason:
+What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. An assertion that does not hold gets a reason:
 
 ```python
 print(flip.prove(by_hand.replace("(−1)^m·", "")))
@@ -1205,9 +1205,9 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
-- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that Lean accepts. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
+- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that passes in Lean. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
 - fixed Pauli errors change the sign of a line in every course of events or in none, if every `if` asks for a parity of results and contains only Pauli operators;
-- every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
+- every promise of a code that has the status "proved", so all but those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:
 

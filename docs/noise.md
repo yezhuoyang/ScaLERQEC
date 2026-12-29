@@ -206,7 +206,7 @@ Lean computes this table, proves one inequality for every row, and compares its 
 
 If a number is longer than necessary, the table can show both: `p   (= z/3 + z/3 + z/3 + 12·(o/12))`. Lean proves that they are equal for all values in the range.
 
-A wrong promise is refused, if possible with a circuit that shows it. Lean checks the example, too:
+A promise that does not hold is refused, if possible with a circuit that shows it. Lean checks the example, too:
 
 ```python
 text = str(si1000.definition).replace("each ≤ 5·p", "each ≤ 4·p")
@@ -662,13 +662,13 @@ Proved in Lean, in [`verified/prob/LogicalQ`](../verified/prob/LogicalQ):
 - the promises of every model with ✓ or ○, for every circuit and all values in the range. What a model and a promise mean stands in [`Noise.lean`](../verified/prob/LogicalQ/Noise.lean), one page that people have to read. There, noise is a law for what happens at all places together, and nothing in it speaks of rules;
 - the promises with `=`: at every such place of every circuit, something happens with exactly this probability. What they mean stands at the beginning of [`NoiseEquations.lean`](../verified/prob/LogicalQ/NoiseEquations.lean), which people have to read, too. Which places have a rule and no such promise is computed by Lean, and there are no others (`Model.loose_right`);
 - the table of a model: every place is in a row, and the probability of the row is right;
-- that a promise is wrong, if the status shows an example that Lean has checked;
+- that a promise does not hold, if the status shows an example that Lean has checked;
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
 - that every report of an erasure in a circuit from `on` has exactly one detector with the tag `herald`: none is missing, none is there twice, and no two reports are for the same place (`Reported`);
 - the law of the reports, detectors and observables of a circuit, if `on(circuit).outcomes` has a table: Born's rule on one side, the table on the other (`Model.Sees`);
-- a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`, for all promises but those with `=`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
+- a promise that does not hold has a small example: three lines and one resting qubit are enough (`Model.small`, for all promises but those with `=`). So none of these promises is true for small circuits and untrue for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
-There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. For your circuit, `on(circuit).outcomes` has such a table with its proof. What it says stands in [`NoiseResults.lean`](../verified/prob/LogicalQ/NoiseResults.lean), up to `Model.Sees`: the third page that people have to read.
+There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) passes for a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. For your circuit, `on(circuit).outcomes` has such a table with its proof. What it says stands in [`NoiseResults.lean`](../verified/prob/LogicalQ/NoiseResults.lean), up to `Model.Sees`: the third page that people have to read.
 
 The model for Lean is written from the text, sign by sign: a rate such as `p·η/(1 + η)` gets there as it stands. Lean prints the model back, and compares it with the text that you see.
 
