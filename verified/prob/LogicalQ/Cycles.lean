@@ -1,3 +1,4 @@
+import Mathlib.Data.Nat.Choose.Central
 import LogicalQ.SyndromeEnds
 /-!
 # How many sets of `k` errors are lost, from the small sets that no check sees
@@ -20,13 +21,13 @@ variable {u : ℝ} {m l a b k n i : ℕ}
 /-! ## How many errors are in `z` -/
 
 /-- `C(m, a)·uᵃ·(1 − u)ᵐ⁻ᵃ` -/
-noncomputable def hit (u : ℝ) (m a : ℕ) : ℝ := m.choose a * (u ^ a * (1 - u) ^ (m - a))
+noncomputable def binomialAt (u : ℝ) (m a : ℕ) : ℝ := m.choose a * (u ^ a * (1 - u) ^ (m - a))
 
-theorem hit_zero : hit u (m + 1) 0 = (1 - u) * hit u m 0 := by
-  simp only [hit, Nat.choose_zero_right, Nat.cast_one, pow_zero, one_mul, Nat.sub_zero, pow_succ]; ring
+theorem binomialAt_zero : binomialAt u (m + 1) 0 = (1 - u) * binomialAt u m 0 := by
+  simp only [binomialAt, Nat.choose_zero_right, Nat.cast_one, pow_zero, one_mul, Nat.sub_zero, pow_succ]; ring
 
-theorem hit_succ : hit u (m + 1) (a + 1) = (1 - u) * hit u m (a + 1) + u * hit u m a := by
-  unfold hit
+theorem binomialAt_succ : binomialAt u (m + 1) (a + 1) = (1 - u) * binomialAt u m (a + 1) + u * binomialAt u m a := by
+  unfold binomialAt
   rw [Nat.choose_succ_succ, Nat.cast_add]
   rcases Nat.lt_or_ge a m with h | h
   · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_lt h
@@ -35,8 +36,8 @@ theorem hit_succ : hit u (m + 1) (a + 1) = (1 - u) * hit u m (a + 1) + u * hit u
   · rw [Nat.choose_eq_zero_of_lt (show m < a + 1 by omega), show m + 1 - (a + 1) = m - a by omega]
     push_cast; ring
 
-theorem hit_mul : hit u m a * hit u l b = (m.choose a * l.choose b : ℕ) * (u ^ (a + b) * (1 - u) ^ (m + l - (a + b))) := by
-  unfold hit
+theorem binomialAt_mul : binomialAt u m a * binomialAt u l b = (m.choose a * l.choose b : ℕ) * (u ^ (a + b) * (1 - u) ^ (m + l - (a + b))) := by
+  unfold binomialAt
   rcases Nat.lt_or_ge m a with h | h
   · rw [Nat.choose_eq_zero_of_lt h]; simp
   rcases Nat.lt_or_ge l b with h' | h'
@@ -46,9 +47,9 @@ theorem hit_mul : hit u m a * hit u l b = (m.choose a * l.choose b : ℕ) * (u ^
 open Classical in
 theorem hits_from {z z' : ℕ → Bool} (other : ∀ j, z' j = !z j) {V : List ℕ} : ∀ i a b,
     ((everyError i (same u (single V))).map fun c => if c.1.hits z = a ∧ c.1.hits z' = b then c.2 else 0).sum =
-      hit u (many V.length fun j => z (i + j)) a * hit u (many V.length fun j => z' (i + j)) b := by
+      binomialAt u (many V.length fun j => z (i + j)) a * binomialAt u (many V.length fun j => z' (i + j)) b := by
   induction V with
-  | nil => intro i a b; cases a <;> cases b <;> simp [same, single, everyError, Happened.hits, many, hit]
+  | nil => intro i a b; cases a <;> cases b <;> simp [same, single, everyError, Happened.hits, many, binomialAt]
   | cons v V ih =>
     intro i a b
     have e : same u (single (v :: V)) = [(v, u)] :: same u (single V) := rfl
@@ -73,18 +74,18 @@ theorem hits_from {z z' : ℕ → Bool} (other : ∀ j, z' j = !z j) {V : List �
       simp only [o, Bool.not_false, Bool.toNat_false, Bool.toNat_true, Nat.add_zero, Nat.zero_add]
       cases b with
       | zero =>
-        rw [none (fun c => c.hits z = a ∧ c.hits z' + 1 = 0) (fun c h => by omega), Nat.add_comm 1, hit_zero]; ring
+        rw [none (fun c => c.hits z = a ∧ c.hits z' + 1 = 0) (fun c h => by omega), Nat.add_comm 1, binomialAt_zero]; ring
       | succ b =>
         simp only [Nat.add_right_cancel_iff]
-        rw [ih (i + 1) a b, Nat.add_comm 1, hit_succ]; ring
+        rw [ih (i + 1) a b, Nat.add_comm 1, binomialAt_succ]; ring
     · rw [h] at o
       simp only [o, Bool.not_true, Bool.toNat_false, Bool.toNat_true, Nat.add_zero, Nat.zero_add]
       cases a with
       | zero =>
-        rw [none (fun c => c.hits z + 1 = 0 ∧ c.hits z' = b) (fun c h => by omega), Nat.add_comm 1, hit_zero]; ring
+        rw [none (fun c => c.hits z + 1 = 0 ∧ c.hits z' = b) (fun c h => by omega), Nat.add_comm 1, binomialAt_zero]; ring
       | succ a =>
         simp only [Nat.add_right_cancel_iff]
-        rw [ih (i + 1) a b, Nat.add_comm 1, hit_succ]; ring
+        rw [ih (i + 1) a b, Nat.add_comm 1, binomialAt_succ]; ring
 
 /-- The errors in `z` and the others -/
 theorem hits_parts (T : Happened) (z : ℕ → Bool) : T.hits z + T.hits (fun j => !z j) = T.count := by
@@ -92,7 +93,7 @@ theorem hits_parts (T : Happened) (z : ℕ → Bool) : T.hits z + T.hits (fun j 
   induction T.list with
   | nil => rfl
   | cons e L ih =>
-    simp only [List.countP_cons, List.length_cons]
+    simp only [List.countP_cons, List.length_cons] at ih ⊢
     cases z e.1 <;> simp <;> omega
 
 /-- If two sets have no error in common, `T` has not more errors in both than it has. -/
@@ -113,7 +114,7 @@ theorem prob_hits (z : ℕ → Bool) {V : List ℕ} (le : a ≤ k) : ℙ (same u
   have parts := @size_not V.length z
   have rule := hits_from (u := u) (z := z) (z' := fun j => !z j) (fun _ => rfl) (V := V) 0 a (k - a)
   simp only [Nat.zero_add] at rule
-  rw [hit_mul, parts, Nat.add_sub_cancel' le, show many V.length (fun j => !z j) = V.length - many V.length z by omega] at rule
+  rw [binomialAt_mul, parts, Nat.add_sub_cancel' le, show many V.length (fun j => !z j) = V.length - many V.length z by omega] at rule
   rw [← rule, prob_congr (B := fun T => T.hits z = a ∧ T.hits (fun j => !z j) = k - a) fun T _ => by have := hits_parts T z; omega]
   unfold ℙ; congr!
 
@@ -155,11 +156,11 @@ theorem Derives.pairs (fair : Fair W) {A : Happened → Prop} {B : Run → Prop}
           Finset.sum_eq_zero fun T _ => if_neg (by rintro ⟨h1, h2, rfl⟩; exact a (twin T h1 h2).2.1)
         rw [out, into, add_zero]; exact ℙ_nonneg fair _
   refine .lower (by simp) (fun _ => id) rule (le_of_eq ?_)
-  rw [prob_finset A, Finset.sum_div]
+  rw [prob_finset A, div_eq_mul_inv, Finset.sum_mul]
   refine Finset.sum_congr rfl fun T hT => ?_
   have hT := mem_possible.1 hT
   by_cases a : A T
-  · simp only [hT, a, true_and, Finset.sum_ite_eq, mem_possible, (twin T hT a).1, if_true]
+  · simp only [hT, a, true_and, Finset.sum_ite_eq, mem_possible, (twin T hT a).1, if_true, div_eq_mul_inv]
   · simp [a]
 
 /-- **H-minus** twice: two events that do not happen together, each at least so likely -/
@@ -244,7 +245,7 @@ def larger (n h k : ℕ) : ℕ := (((List.range (k + 1)).filter fun j => Nat.blt
 def ways (n h k : ℕ) : ℕ := halved n h k + larger n h k
 
 theorem two_halves {h : ℕ} (pos : 0 < h) : 2 * ((2 * h).choose h / 2) = (2 * h).choose h :=
-  Nat.mul_div_cancel' (Nat.two_dvd_centralBinom_of_one_le pos)
+  Nat.mul_div_cancel' (Nat.two_dvd_centralBinom_of_one_le (n := h) pos)
 
 /-- `F` are sets of errors that no check sees and that flip a logical operator. Each small set like that has one of them as a part, and the rest of it flips nothing. `many i` of them have `2·(first + i)` errors. -/
 structure Cycles (G : Graph) (K first : ℕ) (many' : List ℕ) (F : List ℕ) : Prop where
@@ -339,8 +340,9 @@ theorem Derives.tie_at (dets : ∀ e ∈ G, e.dets < 2 ^ D) {z : ℕ} (closed : 
           rw [hc, h3] at e
           exact xor_ne ne (Option.some.inj e)
         · exact .inl ⟨is, hc⟩
-      · rw [hits h enough, halved, if_pos enough, ← two_halves pos]
-        push_cast; ring
+      · have two : ((2 * h).choose h : ℝ) = 2 * ((2 * h).choose h / 2 : ℕ) := by exact_mod_cast (two_halves pos).symm
+        rw [hits h enough, halved, if_pos enough, Nat.cast_mul, Nat.cast_mul, two]
+        ring
     refine .upper (by simp) (fun r ⟨tie, hk⟩ => ?_) (.union just more) (by rw [ways]; push_cast; exact le_of_eq (by ring))
     have half : h ≤ r.errors.hits z.testBit := m ▸ tie.1
     have most : r.errors.hits z.testBit ≤ r.errors.count := List.countP_le_length
@@ -357,7 +359,7 @@ theorem Cycles.tie_at (S : Cycles G K first many' F) (dets : ∀ e ∈ G, e.dets
     Derives (same u (single (outputs G D))) D C words (fun r => (∃ z ∈ F, Tie G D z r) ∧ r.errors.count = k) .le
       (((List.range many'.length).map fun i => many'.getD i 0 * ways G.length (first + i) k).sum * (u ^ k * (1 - u) ^ (G.length - k))) := by
   rw [← S.sizes fun h => ways G.length h k]
-  refine .upper (by simp) (fun r ⟨⟨z, hz, tie⟩, hk⟩ => ⟨z, hz, tie, hk⟩) (.any (f := fun z => (ways G.length (middle G.length z) k : ℝ) * (u ^ k * (1 - u) ^ (G.length - k))) fun z hz => ?_) (le_of_eq ?_)
+  refine .upper (by simp) (A := fun r => ∃ z ∈ F, Tie G D z r ∧ r.errors.count = k) (fun r ⟨⟨z, hz, tie⟩, hk⟩ => ⟨z, hz, tie, hk⟩) (.any (f := fun z => (ways G.length (middle G.length z) k : ℝ) * (u ^ k * (1 - u) ^ (G.length - k))) fun z hz => ?_) (le_of_eq ?_)
   · obtain ⟨a, b, c, d⟩ := S.each z hz
     exact .tie_at dets a b c d hu le
   · rw [Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_right]; rfl
@@ -406,8 +408,9 @@ theorem Derives.cycles_least (dets : ∀ e ∈ G, e.dets < 2 ^ D) {Z : List ℕ}
   rw [prob_exclusive once fun y hy z hz T _ a b => only T a.2 y hy z hz a.1 b.1]
   have pos : 0 < h := by omega
   have value : ∀ z ∈ Z, ℙ (same u (single (outputs G D))) (fun T => T.hits z.testBit = h ∧ T.count = k) = 2 * (halved G.length h k : ℝ) * (u ^ k * (1 - u) ^ (G.length - k)) := fun z hz => by
-    rw [prob_hits z.testBit enough, len, (each z hz).2.2, halved, if_pos enough, ← two_halves pos]
-    push_cast; ring
+    have two : ((2 * h).choose h : ℝ) = 2 * ((2 * h).choose h / 2 : ℕ) := by exact_mod_cast (two_halves pos).symm
+    rw [prob_hits z.testBit enough, len, (each z hz).2.2, halved, if_pos enough, Nat.cast_mul, Nat.cast_mul, two]
+    ring
   rw [List.map_congr_left value, List.map_const', List.sum_replicate, nsmul_eq_mul]
   push_cast; ring
 
@@ -470,13 +473,13 @@ theorem digits_unique {B : ℕ} : ∀ {s : ℕ} {c m : ℕ → ℕ}, (∀ i < s,
     have e (c : ℕ → ℕ) : ∑ i ∈ Finset.range (s + 1), c i * B ^ i = B * (∑ i ∈ Finset.range s, c (i + 1) * B ^ i) + c 0 := by
       rw [Finset.sum_range_succ', Finset.mul_sum, pow_zero, Nat.mul_one]
       congr 1
-      exact Finset.sum_congr rfl fun i _ => by rw [Nat.pow_succ]; ring
+      exact Finset.sum_congr rfl fun i _ => by ring
     rw [e, e] at sum
     have pos : 0 < B := (Nat.zero_le _).trans_lt (hc 0 (Nat.succ_pos s))
     have first : c 0 = m 0 := by
       have := congrArg (· % B) sum
       simpa only [Nat.mul_add_mod, Nat.mod_eq_of_lt (hc 0 (Nat.succ_pos s)), Nat.mod_eq_of_lt (hm 0 (Nat.succ_pos s))] using this
-    have rest := Nat.eq_of_mul_eq_mul_left pos (by rw [first] at sum; exact Nat.add_right_cancel sum)
+    have rest := Nat.eq_of_mul_eq_mul_left pos (Nat.add_right_cancel (first ▸ sum))
     cases i with
     | zero => exact first
     | succ i => exact ih (c := fun i => c (i + 1)) (m := fun i => m (i + 1)) (fun i hi => hc _ (by omega)) (fun i hi => hm _ (by omega)) rest i (by omega)
@@ -502,7 +505,7 @@ theorem sum_digits {B s : ℕ} {kind : ℕ → ℕ} : ∀ {l : List ℕ}, (∀ y
       · intro no; exact absurd (Finset.mem_range.2 (by omega)) no
 
 /-- The kinds of all sets that the kernel has found -/
-theorem sums_by_kind {s : ℕ} {kind : ℕ → ℕ} (f : ℕ → ℕ) : ∀ {l : List ℕ}, (∀ y ∈ l, kind y ≤ s) →
+theorem sums_by_kind {s : ℕ} {kind : ℕ → ℕ} (f : ℕ → ℕ) : ∀ (l : List ℕ), (∀ y ∈ l, kind y ≤ s) →
     ((l.filter fun y => kind y != 0).map fun y => f (kind y - 1)).sum = ((List.range s).map fun i => l.countP (fun y => kind y == i + 1) * f i).sum := by
   intro l
   induction l with
@@ -514,7 +517,7 @@ theorem sums_by_kind {s : ℕ} {kind : ℕ → ℕ} (f : ℕ → ℕ) : ∀ {l :
     simp only [List.countP_cons, Nat.add_mul, List.sum_map_add]
     rw [← rest]
     cases h : kind y with
-    | zero => simp [List.filter_cons, h]
+    | zero => simp [h]
     | succ j =>
       have one : ((List.range s).map fun i => (if (j + 1 == i + 1) = true then 1 else 0) * f i).sum = f j := by
         rw [← list_sum' s, Finset.sum_eq_single j]
@@ -547,18 +550,22 @@ theorem Portion.cycles {near : List (List ℕ)} {V : List ℕ} (is : V = outputs
         omega
     exact (this _).trans_lt (by rwa [List.length_range])
   have total : (l.map fun y => digitAt B (kind y)).sum = ((List.range s).map fun i => many'.getD i 0 * B ^ i).sum := by
-    rw [← sum, Portion, Nat.sub_zero, ← List.range_eq_range']; rfl
+    have sum := sum
+    unfold Portion at sum
+    rw [Nat.sub_zero, ← List.range_eq_range'] at sum
+    exact sum
   have B0 : 0 < B := (Nat.zero_le _).trans_lt few
   -- its digits
   have counts := digits_unique (B := B) (s := s + 1) (c := fun i => l.countP fun y => kind y == i + 1) (m := fun i => many'.getD i 0) (fun i _ => List.countP_le_length.trans_lt few)
     (fun i _ => by
+      show many'.getD i 0 < B
       rw [List.getD_eq_getElem?_getD]
       cases h : many'[i]? with
       | none => exact B0
       | some a => simpa using List.all_eq_true.1 digits a (List.mem_of_getElem? h))
     (by
-      rw [← sum_digits fun y _ => le y, total, ← list_sum, Finset.sum_range_succ, List.getD_eq_getElem?_getD (l := many') (n := s), List.getElem?_eq_none (by omega)]
-      simp)
+      rw [← sum_digits fun y _ => le y, total, list_sum, Finset.sum_range_succ]
+      simp [hs])
   have good : ∀ y ∈ l, kind y ≤ s := fun y hy => by
     by_contra no
     have e : kind y = s + 1 := by have := le y; omega
@@ -575,22 +582,22 @@ theorem Portion.cycles {near : List (List ℕ)} {V : List ℕ} (is : V = outputs
     rw [hkind]
     simp only [kindAt, flipBits_eq, manyBits_eq, len, middle]
     split_ifs with h1 h2
-    · intro _ h; exact absurd rfl h
+    · intro h _; exact absurd rfl h
     · intro _ _
       obtain ⟨a, b, c, d⟩ := h2
       rw [e1] at a
       refine ⟨a, fun zero => h1 ?_, b, c, by omega⟩
       have := Nat.mod_add_div (flipsAt (outputs G D) y.testBit) (2 ^ D)
       rw [e1, e2, a, zero] at this; simpa using this.symm
-    · intro h; omega
+    · intro _ h; omega
   have flips : ∀ y ∈ l, G.observables y.testBit ≠ 0 → kind y ≠ 0 := fun y _ ne zero => ne (by
     revert zero
     rw [hkind]
     simp only [kindAt, flipBits_eq]
     split_ifs with h1 h2
     · intro _; rw [← (outputs_flip (x := y.testBit) dets).2, h1, Nat.zero_div]
-    · intro h; omega
-    · intro h; omega)
+    · exact False.elim
+    · exact False.elim)
   have low : ∀ x, G.syndrome x < 2 ^ D := fun x => by rw [← (outputs_flip (x := x) dets).1]; exact Nat.mod_lt _ (by positivity)
   refine ⟨fun x closed ne small => ?_, fun z hz => ?_, fun f => ?_⟩
   · obtain ⟨y, hy, a, b, part⟩ := closed_flips (k := k) dets table low _ x le_rfl closed (by omega) ne
@@ -599,7 +606,8 @@ theorem Portion.cycles {near : List (List ℕ)} {V : List ℕ} (is : V = outputs
     by_contra other
     have ne' : G.observables (fun j => x j ^^ y.testBit j) ≠ 0 := fun h => other (by
       rw [Graph.observables_xor] at h
-      exact (Nat.xor_eq_zero_iff.1 h).symm)
+      have e := congrArg (G.observables x ^^^ ·) h
+      simpa only [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor, Nat.xor_zero] using e)
     have rest : many G.length (fun j => x j ^^ y.testBit j) + many G.length y.testBit = many G.length x := by
       have := (@size_xor G.length x y.testBit).1
       have e : many G.length (fun j => x j && y.testBit j) = many G.length y.testBit := size_congr fun j hj => by
@@ -618,9 +626,9 @@ theorem Portion.cycles {near : List (List ℕ)} {V : List ℕ} (is : V = outputs
       obtain ⟨hy, kind0⟩ := List.mem_filter.1 hy
       obtain ⟨-, -, -, d, e⟩ := what y hy (by simpa using kind0)
       rw [e, Nat.add_sub_cancel' d]
-    rw [e, sums_by_kind (s := s) (fun i => f (first + i)) good]
+    rw [e, sums_by_kind (s := s) (fun i => f (first + i)) l good]
     refine congrArg List.sum (List.map_congr_left fun i hi => ?_)
-    rw [counts i (by have := List.mem_range.1 hi; omega)]
+    exact congrArg (· * f (first + i)) (counts i (by have := List.mem_range.1 hi; omega))
 
 /-- `Z` are sets of `2·first` errors that no check sees and that flip a logical operator, and no two of them have an error in common. -/
 structure Apart (G : Graph) (first : ℕ) (Z : List ℕ) : Prop where
@@ -641,19 +649,22 @@ theorem noneShared_right : ∀ {l : List ℕ} {seen : ℕ}, noneShared l seen = 
     have h1 (y : ℕ) (hy : y ∈ l) : y &&& z = 0 ∧ y &&& seen = 0 := by
       have h : y &&& (z ||| seen) = 0 := h1 y hy
       rw [Nat.and_or_distrib_left] at h
-      exact Nat.or_eq_zero_iff.1 h
+      refine ⟨Nat.eq_of_testBit_eq fun i => ?_, Nat.eq_of_testBit_eq fun i => ?_⟩ <;>
+        · have := congrArg (Nat.testBit · i) h
+          simp only [Nat.testBit_or, Nat.zero_testBit, Bool.or_eq_false_iff] at this
+          simp only [Nat.zero_testBit, this]
     refine ⟨fun y hy => ?_, List.pairwise_cons.2 ⟨fun y hy => by rw [Nat.and_comm]; exact (h1 y hy).1, h2⟩⟩
     rcases List.mem_cons.1 hy with rfl | hy
     · exact h.1
     · exact (h1 y hy).2
 
 /-- What the kernel looks at -/
-def apart (V : List ℕ) (D first : ℕ) (Z : List ℕ) : Bool :=
+def disjoint (V : List ℕ) (D first : ℕ) (Z : List ℕ) : Bool :=
   Z.all (fun z => Nat.beq (flipBits V z % 2 ^ D) 0 && (Nat.blt 0 (flipBits V z) && Nat.beq (manyBits V.length z) (2 * first))) && noneShared Z 0
 
-theorem Apart.of {D first : ℕ} {G : Graph} {Z : List ℕ} (dets : ∀ e ∈ G, e.dets < 2 ^ D) (h : apart (outputs G D) D first Z = true) : Apart G first Z := by
+theorem Apart.of {D first : ℕ} {G : Graph} {Z : List ℕ} (dets : ∀ e ∈ G, e.dets < 2 ^ D) (h : disjoint (outputs G D) D first Z = true) : Apart G first Z := by
   have len : (outputs G D).length = G.length := List.length_map _
-  simp only [apart, Bool.and_eq_true, List.all_eq_true, Nat.beq_eq, Nat.blt_eq, flipBits_eq, manyBits_eq, len] at h
+  simp only [disjoint, Bool.and_eq_true, List.all_eq_true, Nat.beq_eq, Nat.blt_eq, flipBits_eq, manyBits_eq, len] at h
   obtain ⟨each, shared⟩ := h
   obtain ⟨-, pairs⟩ := noneShared_right shared
   have each' : ∀ z ∈ Z, G.syndrome z.testBit = 0 ∧ G.observables z.testBit ≠ 0 ∧ many G.length z.testBit = 2 * first := fun z hz => by
@@ -670,6 +681,6 @@ theorem Apart.of {D first : ℕ} {G : Graph} {Z : List ℕ} (dets : ∀ e ∈ G,
     rw [show (0 : ℕ).testBit = fun _ => false from funext Nat.zero_testBit, flipsAt_none] at this
     exact absurd this (Nat.lt_irrefl 0)
   refine ⟨each', pairs.imp_of_mem fun {y z} hy _ e eq => nonzero y hy (by rw [← eq, Nat.and_self] at e; exact e), fun y hy z hz ne => ?_⟩
-  exact List.Pairwise.forall (R := fun a b : ℕ => a &&& b = 0) (fun a b h => by rw [Nat.and_comm]; exact h) pairs hy hz ne
+  exact List.Pairwise.forall (R := fun a b : ℕ => a &&& b = 0) (fun a b (h : a &&& b = 0) => show b &&& a = 0 by rw [Nat.and_comm]; exact h) pairs hy hz ne
 end
 end LogicalQ.Noise
