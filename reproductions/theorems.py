@@ -30,6 +30,7 @@ from colored import Colored  # noqa: E402
 from curved import At, Curved  # noqa: E402
 from kept import Kept  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
+from p2307_10147 import SAYS as PATCHES  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
 from parts import ask, divided, imports  # noqa: E402
 from ties import Ties  # noqa: E402
@@ -59,7 +60,7 @@ PAPERS = {
 """The file with the theorems of a paper, and their code."""
 WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
-    "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2307.10147": "{n} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001",
     "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
@@ -70,11 +71,7 @@ WHAT = {
 """How a page says what is reproduced."""
 SAYS = {
     "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
-    "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
-    "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
-    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
-    "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
-    "detectors with the same probability as in the circuits of the authors.",
+    "2307.10147": PATCHES,
     "2208.05601": "The paper gives no error and no number of shots for its averages.",
     "2404.07482": COLORS,
     "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "

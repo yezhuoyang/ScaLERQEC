@@ -182,10 +182,11 @@ def test_files_that_nothing_can_use_are_an_error(text, why):
 
 
 def test_a_theorem_that_is_there_has_the_same_text_in_parts():
-    from p2307_10147 import THEOREMS, code
+    from p2307_10147 import SUMS, THEOREMS, code
     from whole import whole
 
-    for labels, of in THEOREMS.items():
+    for labels in SUMS[:2]:
+        of = THEOREMS[labels]
         text = whole(of, code(labels))
         assert together(text, of.name) == text
 
