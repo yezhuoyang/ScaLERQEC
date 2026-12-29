@@ -20,17 +20,17 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | H-decoder | `∀ T, φ: { s = ∂T } D { c = L(T) }` | What the decoder promises for the errors T with φ, such as \|T\| ≤ 1. | the proof of the decoder |
 | H-sum | `ℙ[φ] = the sum of ℙ[T] over all T with φ` | φ is about the errors only, such as \|T\| > 1. | **basic** |
 | H-promise | `ℙ[E] ≤ v` | After errors with φ the promise of the decoder says whether E happens. If it does not, E needs other errors. If it does, then ℙ[E] ≥ ℙ[φ]. | H-sum, H-minus, H-groups |
-| H-twins | `ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs` | The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder. | H-groups, with two errors in a group |
-| H-weaken | `ℙ[E] ≤ v`, from `ℙ[F] ≤ u` | F happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
+| H-twins | `ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs` | The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder. | H-groups, with two errors in a family |
+| H-weaken | `ℙ[E] ≤ v`, from `ℙ[A] ≤ u` | A happens whenever E does, and u ≤ v. For `≥` it is the other way round. | H-sum, H-minus |
 | H-both | `ℙ[E] = v` | The upper and the lower end are the same number. | what `=` means |
 | H-union | `ℙ[A ∨ B] ≤ a + b` | Two events together are at most as likely as the sum. | H-sum, H-minus |
 | H-minus | `ℙ[A ∧ B] ≤ a − b` | What A has without B is missing in A ∧ B. | **basic** |
-| H-groups | `ℙ[E] ≥ k·w, if each T ∈ Y has ℙ[T] ≥ w, and the sum of these over many groups` | The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones. | **basic** |
+| H-groups | `ℙ[E] ≥ k·w, if each T ∈ F has ℙ[T] ≥ w, and the sum of these over many families F` | The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones. | **basic** |
 | H-noise | `ℙ[E] is the same number for both` | For E it does not matter which error it was, only what it flips. | what the noise is, not which errors are named |
 | Born's rule | `{ input } ↦ { ℙ[φ] ≤ v }` | The probability of φ in the final state is that of the event E about the errors and the answer. | what a state and a measurement are |
-| by the kernel | such as `∀ T, \|T\| = 2: ∃ T', …` | No rule, but a fact about the errors and what each of them flips. No decoder runs there. | the table of the errors, computed by Lean |
+| by the kernel | such as `∀ T, \|T\| = 2: ∃ T', …` | No rule, but a fact about the errors and what each of them flips: for example, X and Y on a qubit flip the same results, so they are one error with probability 2·p/3. No decoder runs there. | the table of the errors, computed by Lean |
 
-The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v` about a finite list of errors, a number p, and a decoder that always answers. The others make a proof short.
+The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v` about a finite list of errors, a number p, and a decoder that always ends, with an answer or with ⊥. The others make a proof short.
 
 ## Programs and decoders
 

@@ -8,10 +8,10 @@ import LogicalQ.SetRules
 -/
 namespace LogicalQ.Layers.Far
 open Finset
-variable {ι : Type} [Fintype ι] [DecidableEq ι] {κ C : Type*} {p : ℝ} {same : Finset ι → Finset ι → Prop} {most : (Finset ι → C → Prop) → ℝ → Prop}
+variable {ι : Type} [Fintype ι] [DecidableEq ι] {κ C : Type*} {r : ι → ℝ} {p : ℝ} {same : Finset ι → Finset ι → Prop} {most : (Finset ι → C → Prop) → ℝ → Prop}
 
 /-- **Sets with six errors**, with the groups `K` of three halves.  `Q z T c` says that the answer `c` is that of the errors `T` without `z`. -/
-theorem Upper.halves (U : Upper p same most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : Finset (Finset ι)} (six : ∀ z ∈ S, #z = 6) {Y : κ → Finset (Finset ι)} (size : ∀ k, ∀ h ∈ Y k, #h = 3)
+theorem Upper.halves (U : Upper r same most) (h0 : ∀ i, 0 ≤ r i) (h1 : ∀ i, r i ≤ 1) (p0 : 0 ≤ p) (p1 : p ≤ 1) {S : Finset (Finset ι)} (rate : ∀ z ∈ S, ∀ i ∈ z, r i = p) (six : ∀ z ∈ S, #z = 6) {Y : κ → Finset (Finset ι)} (size : ∀ k, ∀ h ∈ Y k, #h = 3)
     {K : Finset κ} (three : ∀ k ∈ K, #(Y k) = 3) (disjoint : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → Disjoint h h')
     (whole : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → h ∪ h' ∈ S) (apart : ∀ k ∈ K, ∀ k' ∈ K, ∀ h ∈ Y k, h ∈ Y k' → k = k') {Q : Finset ι → Finset ι → C → Prop}
     (closed : ∀ z ∈ S, ∀ T, same T (symmDiff T z) ∧ same (symmDiff T z) T ∧ same T T) (one : ∀ z ∈ S, ∀ T c, Q z T c → ¬ Q z (symmDiff T z) c)
@@ -19,6 +19,10 @@ theorem Upper.halves (U : Upper p same most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : 
     (fits : ∀ k ∈ K, ∀ F, F ⊆ (places Y k)ᶜ → ∀ c, ∃ h ∈ Y k, ∀ h' ∈ Y k, h' ≠ h → ¬ Q (h ∪ h') (h ∪ F) c) :
     most (fun T c => ∃ z ∈ S, #z ≤ 2 * #(T ∩ z) ∧ Q z T c) (#S * (10 * p ^ 3 + 15 * p ^ 4) + #K * (18 * p ^ 4 - p ^ 3)) := by
   classical
+  have rates : ∀ k ∈ K, ∀ i ∈ places Y k, r i = p := fun k hk i hi => by
+    obtain ⟨h, hh, hi⟩ := mem_biUnion.1 hi
+    obtain ⟨h', hh', ne⟩ := exists_mem_ne (by rw [three k hk]; norm_num : 1 < #(Y k)) h
+    exact rate _ (whole k hk h hh h' hh' ne.symm) i (mem_union_left _ hi)
   -- all halves, and those in a group of three
   set O : Finset (Finset ι × Finset ι) := S.biUnion fun z => (z.powersetCard 3).image fun h => (z, h) with hO
   set I : Finset (Σ _ : κ, Finset ι × Finset ι) := K.sigma fun k => (Y k).offDiag with hI
@@ -104,14 +108,14 @@ theorem Upper.halves (U : Upper p same most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : 
   have c1 : most (fun T c => ∃ z ∈ S, 4 ≤ #(T ∩ z)) (∑ z ∈ S, 15 * p ^ 4) := U.any S fun z hz =>
     U.larger (fun _ _ => id) (U.sum (fun T => 4 ≤ #(T ∩ z)) (univ.filter fun T => 4 ≤ #(T ∩ z)) fun T => by simp) (by
       have := hit (z := z) (k := 4) h0 h1
-      rw [six z hz] at this
+      rw [hits_same (rate z hz), six z hz] at this
       exact this.trans (le_of_eq (by norm_num [Nat.choose])))
   have c2 : most (fun T c => ∃ x ∈ R, (T ∩ x.1 = x.2 ∨ T ∩ x.1 = x.1 \ x.2) ∧ Q x.1 T c) (∑ x ∈ R, p ^ 3) := U.any R fun x hx => by
     obtain ⟨hz, sub, c⟩ := (memO _ _).1 (mem_sdiff.1 (mem_filter.1 hx).1).1
-    have := U.both_halves h0 h1 sub (by rw [c, six _ hz]) (closed _ hz) (one _ hz)
+    have := U.both_halves h0 h1 (rate _ hz) sub (by rw [c, six _ hz]) (closed _ hz) (one _ hz)
     rwa [c] at this
   have c3 : most (fun T c => ∃ k ∈ K, T ∩ places Y k ∈ Y k ∧ ∃ h' ∈ Y k, h' ≠ T ∩ places Y k ∧ Q (T ∩ places Y k ∪ h') (T ∩ places Y k ∪ T \ places Y k) c) (∑ k ∈ K, 2 * p ^ 3) := U.any K fun k hk =>
-    U.group_of_three h0 h1 size (three k hk) (alike k hk) (E := fun h F c => ∃ h' ∈ Y k, h' ≠ h ∧ Q (h ∪ h') (h ∪ F) c) fun F hF c => by
+    U.group_of_three h0 h1 p0 p1 size (rates k hk) (three k hk) (alike k hk) (E := fun h F c => ∃ h' ∈ Y k, h' ≠ h ∧ Q (h ∪ h') (h ∪ F) c) fun F hF c => by
       obtain ⟨h, hh, no⟩ := fits k hk F hF c
       exact ⟨h, hh, fun ⟨h', a, b, c⟩ => no h' a b c⟩
   have c4 : most (fun T c => ∃ k ∈ K, ∃ h ∈ Y k, ∃ w ∈ places Y k \ h, insert w h ⊆ T) (∑ k ∈ K, 18 * p ^ 4) := U.any K fun k hk => by
@@ -120,7 +124,8 @@ theorem Upper.halves (U : Upper p same most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : 
       (le_of_eq (by rw [sum_const, three k hk, nsmul_eq_mul]; push_cast; ring))
     refine U.larger (fun _ _ => id) (U.any (places Y k \ h) (B := fun w T _ => insert w h ⊆ T) (f := fun _ => p ^ 4) fun w hw => ?_) ?_
     · refine U.larger (fun _ _ => id) (U.sum (fun T => insert w h ⊆ T) ((univ : Finset ι).powerset.filter (insert w h ⊆ ·)) fun T => by simp) (le_of_eq ?_)
-      rw [chance_above p (subset_univ _), card_insert_of_notMem (mem_sdiff.1 hw).2, size k h hh]
+      rw [chance_above r (subset_univ _), prod_congr rfl fun i hi => rates k hk i ((insert_subset (mem_sdiff.1 hw).1 (mem_places hh)) hi), prod_const,
+        card_insert_of_notMem (mem_sdiff.1 hw).2, size k h hh]
     · rw [sum_const, nsmul_eq_mul]
       have := card_sdiff_add_card_eq_card (mem_places (Y := Y) hh)
       rw [size k h hh] at this

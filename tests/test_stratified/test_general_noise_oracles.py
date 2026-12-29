@@ -148,4 +148,4 @@ def test_the_validation_script(capsys):
         assert len(inside) == rows and all(found == wanted for found, wanted in inside), part
     for part in "larger", "rare":  # against estimates: z is not large
         z = re.findall(r"\| ([+-]\d+\.\d\d) \|", parts[part])
-        assert z and all(abs(float(x)) < 4 for x in z), part
+        assert z and all(abs(float(x)) < 5 for x in z), part

@@ -50,7 +50,7 @@ RULES = Library(
     "DecoderProof",
     files=(
         *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
-        *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest", "TablesQuick"),
+        *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest", "TablesQuick", "Uniform"),
     ),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",

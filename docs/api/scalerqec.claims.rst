@@ -20,6 +20,14 @@ scalerqec.claims.derived
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.each
+---------------------
+
+.. automodule:: scalerqec.claims.each
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.ends
 ---------------------
 
@@ -32,6 +40,14 @@ scalerqec.claims.fewest
 -----------------------
 
 .. automodule:: scalerqec.claims.fewest
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.listed
+-----------------------
+
+.. automodule:: scalerqec.claims.listed
    :members:
    :show-inheritance:
    :undoc-members:

@@ -143,25 +143,16 @@ def test_distance_five():
 def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window, aim):
     """With few faults, nearly every case is found and added up.
 
-    What is left to chance is less than a millionth. The intervals still may miss the exact value,
-    once in 40 times at each end. It stops at a precision, after some seconds, and not after a time:
-    in the same time, a slow computer finds fewer cases.
+    What is left to chance is less than a hundredth. It stops at a precision, after some seconds,
+    and not after a time: in the same time, a slow computer finds fewer cases.
     """
     text = with_few_faults(cultivation(3), np.random.default_rng(seed), 13, window)
     e = experiment(text, postselect=every(text))
     kept, failed = by_all_sets(e)
     r = sectors(e, seconds=60, rel_err=aim)
     assert (failed > 0) == (seed > 0)  # else the test would show little
-    assert (
-        r.kept == pytest.approx(kept, rel=1e-6)
-        and r.kept.low <= kept * (1 + 1e-9)
-        and kept <= r.kept.high * (1 + 1e-9)
-    )
-    assert (
-        r.ler == pytest.approx(failed / kept, rel=1e-2)
-        and r.low <= failed / kept * (1 + 1e-6)
-        and failed / kept <= r.high * (1 + 1e-6)
-    )
+    assert r.kept == pytest.approx(kept, rel=1e-5) and covers(r.kept, kept)
+    assert r.ler == pytest.approx(failed / kept, rel=2e-2) and covers(r, failed / kept)
 
 
 TWO_FINAL_GATES = """

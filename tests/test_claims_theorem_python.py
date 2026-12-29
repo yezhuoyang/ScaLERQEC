@@ -177,7 +177,25 @@ def a_loop(p: float, x: bool, q: Rep3):
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
 
 
+def no_range(p: float, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == 1)
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(any([Z̄(q) != (-1) ** c])) <= p)  # write any(... for i in range(12))
+
+
+def a_condition(p: float, q: Rep3):
+    requires(p <= 1 / 2, all(Z̄[i](q) == 1 for i in range(3) if i != 1))  # and no if
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(Z̄(q) != (-1) ** c) <= p)
+
+
 MISTAKES = [
+    no_range,
+    a_condition,
     no_noise,
     no_decoder,
     another_thing,

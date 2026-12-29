@@ -1,6 +1,6 @@
 name = "scaler-prob"
 version = "0.1.0"
-defaultTargets = ["ScalerProb", "LogicalQ"]
+defaultTargets = ["ScalerProb", "LogicalQ", "DecoderProof", "LerProof"]
 
 [leanOptions]
 autoImplicit = false
@@ -28,7 +28,18 @@ name = "Bicycle72"
 [[lean_lib]]
 name = "BicycleSix"
 
-# The decoders. This package has Lean 4.33.1 of its own, but it compiles with this Lean, too.
+# The same with X, Y and Z errors: one theorem for the input Z̄[j] = 1, one for X̄[j] = 1.
+[[lean_lib]]
+name = "BicycleSixZ"
+[[lean_lib]]
+name = "BicycleSixX"
+
+# The decoders. Their own package has Lean 4.33.1, and they have to compile with this Lean, too: a theorem about an error rate has its decoder in it.
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"
+
+# The ends of error rates and the tables behind them. Their own package has Lean 4.33.1, too.
+[[lean_lib]]
+name = "LerProof"
+srcDir = "../../src/scalerqec/certify/lean"

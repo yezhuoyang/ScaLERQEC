@@ -9,6 +9,8 @@ import DecoderProof.OneTurn
 import DecoderProof.Likeliest
 import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
+import LogicalQ.StepsSets
+import LogicalQ.PieceSame
 /-!
 # LogicalQ: circuits with a specification
 
@@ -53,6 +55,7 @@ import LogicalQ.StepsRounds
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
+| `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
 | `SameNoise` | circuits with less noise than the text says, or with noise somewhere else: Lean refuses them |
 | `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers. **To be read** up to `Derives` |
 | `Weights`, `Places` | the sums, and the rules for noise that is the same at every place |
@@ -64,11 +67,16 @@ import LogicalQ.StepsRounds
 | `Fewest` | a decoder that finds the fewest errors: an upper end from these sets |
 | `Leading` | the halves of the smallest sets in groups with one syndrome: the same first term for the upper end and for the lower one |
 | `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
+| `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
+| `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |
 | `RoundSets`, `LayerCounts`, `RoundErrors` | from one round to all rounds, with flipped results |
 | `GraphCases`, `SetNoise`, `FewestNoise` | why such a decoder and any other one end in the event, for these sets |
 | `HalfSum`, `FewestSum`, `SharpSum`, `FarGroups`, `FarErrors` | the sums over these sets, for both ends |
+| `RoundPrices` | the same if errors on qubits and flipped results have different probabilities |
+| `RoundNumbers`, `Polys` | both ends as polynomials, and the kernel compares them |
+| `Together` | outcomes with the same effect, such as X and Y in front of a Z check, are one error with the sum of their probabilities |
 | `StepsRounds` | the lines of a derivation with a loop of rounds |
 | `Audit` | the axioms of the theorems |
 -/

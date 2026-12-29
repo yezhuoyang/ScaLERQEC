@@ -384,7 +384,7 @@ macro "named_rate" M:ident : tactic => `(tactic|
     first | ring1 | (field_simp; ring1) | (field_simp; done) | (rates; done))
 
 /-- `prove_equal model promised` proves `model.Equal equations`, with one equation between real numbers for each row.  The names of the qubits do not matter:
-`measure(b) = m(b)` is true for the rule `measure(a) ↦ wrong(m(a))`.  If the names differ, the qubits get names here, at most eight. -/
+`measure(b) = m(b)` is true for the rule `measure(a) ↦ flip_result(m(a))`.  If the names differ, the qubits get names here, at most eight. -/
 macro "prove_equal" M:ident P:ident : tactic => `(tactic|
   (numbered_equations
    · exact Model.table_right $P

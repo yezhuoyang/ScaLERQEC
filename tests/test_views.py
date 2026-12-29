@@ -375,6 +375,41 @@ def test_commands_that_change_nothing_are_cut_only_on_the_screen():
     )
 
 
+@pytest.mark.parametrize(
+    "text, short",
+    [
+        (
+            f"ℙ[ E ∨ {'F ∨ ' * 9}G ] ≤ 504·C(5, 3)·p³ + 5940·C(7, 4)·p⁴ + 16315·C(9, 5)·p⁵ + 1593·C(11, 6)·p⁶ = 4464·p³ − 22·p⁴",
+            f"ℙ[ E ∨ {'F ∨ ' * 9}G ] ≤ 504·C(5, 3)·p³ + 5940·C(7, 4)·p⁴ + … = 4464·p³ − 22·p⁴",
+        ),
+        (
+            f"ℙ[B] ≤ (2·(p³ {'− 12345678·p⁴ ' * 12}))² = u",
+            f"ℙ[B] ≤ (2·(p³ {'− 12345678·p⁴ ' * 6}− …))² = u",
+        ),
+        (
+            f"in all: at most 5 z with |z| ≤ 6{', 64 z with |z| ≤ 8' * 9}",
+            f"in all: at most 5 z with |z| ≤ 6{', 64 z with |z| ≤ 8' * 4}, …",
+        ),
+        # these have no sum and no list, or it stands in what holds
+        (f"for each z, {'word ' * 30}, end", None),
+        (f"{{ ℙ[E] ≤ {'1 + ' * 40}1 }}", None),
+        (f"ℙ[ {'x + ' * 40}x ] = 1", None),
+    ],
+)
+def test_a_long_sum_or_list_has_its_first_terms(text, short):
+    """A line of the first view is one row of text, and the whole line is behind the ▸."""
+    view = View(Tree("theorem T", (Line("1", (Row(text, "by H-sum"),)),)))
+    line = view.text.split("\n\n")[1]
+    whole = re.sub(r"\s+", " ", text)
+    if short is None:
+        assert "…" not in view.text and "▸" not in line and whole in re.sub(r"\s+", " ", line)
+        return
+    first, by = line.split("\n")
+    assert first == f"  1  {short}" and by.split() == ["by", "H-sum", "▸", "the", "whole", "line"]
+    for opened in (view.open(1), view.all):
+        assert whole in re.sub(r"\s+", " ", opened.text)
+
+
 def test_a_second_derivation_is_not_lost(monkeypatch):
     proof = theorem(THREE).decoder.proof
     one, *_ = proof.of.derivations

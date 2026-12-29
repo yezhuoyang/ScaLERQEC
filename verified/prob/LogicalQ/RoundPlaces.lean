@@ -5,7 +5,7 @@ import LogicalQ.RoundErrors
 
 In each round there are first the `n` errors before the checks, and then the `m` results, each of which may be flipped.  `flipped` is the number in the table of the circuit for
 one place: its bits are the changes of the checks, round after round, and then the logical operators.  A smallest unseen set of places is one of errors and flipped results
-(`split_smallest`), so the sums of `RoundErrors.lean` are sums over sets of places (`sum_places`).
+(`split_smallest`), so there are at most as many of them as in `RoundSets.lean` (`count_places`).
 -/
 namespace LogicalQ.Layers
 open Finset
@@ -216,15 +216,28 @@ theorem split_smallest (low : ∀ q < n, col q < 2 ^ (K + m)) {z : Bits (R * (n 
     have := h2 t i
     rw [← e] at this; exact this
 
+/-- How many errors on qubits, and how many flipped results. -/
+def errorsIn (z : Bits (R * (n + m))) : ℕ := ∑ t, wt ((split z).1 t)
+def resultsIn (z : Bits (R * (n + m))) : ℕ := ∑ t, wt ((split z).2 t)
+theorem wt_in (z : Bits (R * (n + m))) : wt z = errorsIn z + resultsIn z := (split_wt z).symm
+
+/-- From the first round with an error to the last one: the number of steps. -/
+def stepsIn (z : Bits (R * (n + m))) : ℕ := span (split z).1
+
+theorem results_in (low : ∀ q < n, col q < 2 ^ (K + m)) {μ : ℕ} (hμ : ∀ y : Bits n, act (lights K m col) y = 0 ∨ μ ≤ wt (act (lights K m col) y)) {z : Bits (R * (n + m))}
+    (h : Smallest₁ (allChecks (R * (n + m)) m R (flipped n m K R col)) (allLogical (R * (n + m)) m K R (flipped n m K R col)) z) :
+    μ * stepsIn z ≤ resultsIn z ∧ (stepsIn z = 0 → resultsIn z = 0) := (split_smallest low h).results hμ
+
 open Classical in
-/-- **A sum over all smallest unseen sets of places.** -/
-theorem sum_places (low : ∀ q < n, col q < 2 ^ (K + m)) {W : ℕ} {g : ℕ → ℝ} (pos : ∀ N, 0 ≤ g N) :
-    ∑ z ∈ univ.filter (fun z : Bits (R * (n + m)) => Smallest₁ (allChecks (R * (n + m)) m R (flipped n m K R col)) (allLogical (R * (n + m)) m K R (flipped n m K R col)) z ∧ wt z ≤ W),
-      g (wt z) ≤ ∑ z ∈ univ.filter (fun z : Errors n m R => SmallestAll (act (lights K m col)) (act (changes K col)) z ∧ many z ≤ W), g (many z) := by
-  rw [sum_congr rfl fun z _ => by rw [← split_wt z], ← sum_image (f := fun z : Errors n m R => g (many z)) (g := split) fun a _ b _ h => split_inj h]
-  refine sum_le_sum_of_subset_of_nonneg (fun x hx => ?_) fun x _ _ => pos _
-  obtain ⟨z, hz, rfl⟩ := mem_image.1 hx
-  obtain ⟨-, h1, h2⟩ := mem_filter.1 hz
-  exact mem_filter.2 ⟨mem_univ _, split_smallest low h1, by rw [split_wt]; exact h2⟩
+/-- **A smallest unseen set is known by its errors on qubits.** -/
+theorem count_places (low : ∀ q < n, col q < 2 ^ (K + m)) {N s : ℕ} :
+    (univ.filter fun z : Bits (R * (n + m)) => Smallest₁ (allChecks (R * (n + m)) m R (flipped n m K R col)) (allLogical (R * (n + m)) m K R (flipped n m K R col)) z ∧
+        errorsIn z = N ∧ stepsIn z = s).card ≤
+      (univ.filter fun x : Fin R → Bits n => Smallest (act (lights K m col)) (act (changes K col)) x ∧ ∑ t, wt (x t) = N ∧ span x = s).card := by
+  refine card_le_card_of_injOn (fun z => (split z).1) (fun z hz => ?_) fun a ha b hb e => split_inj ?_
+  · obtain ⟨-, h1, h2, h3⟩ := mem_filter.1 hz
+    exact mem_filter.2 ⟨mem_univ _, (split_smallest low h1).smallest.1, h2, h3⟩
+  · have e : (split a).1 = (split b).1 := e
+    rw [(split_smallest low (mem_filter.1 ha).2.1).smallest.2.1, (split_smallest low (mem_filter.1 hb).2.1).smallest.2.1, e]
 end
 end LogicalQ.Layers

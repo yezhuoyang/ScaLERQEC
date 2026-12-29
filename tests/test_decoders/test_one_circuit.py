@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import _engine, decoder_language, promised
+from scalerqec import _engine, decoder_language, decoder_lean, decoders, promised
 from scalerqec.certified import CompiledBpOsd, CompiledDecoder, Refused, digest
-from scalerqec.decoder_language import decoder
+from scalerqec.decoder_language import Graph, WrittenProgram, decoder
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.promised import PromiseBroken
 from tests.test_decoders.in_lean import Refused as NotAccepted
@@ -61,6 +61,29 @@ def test_what_is_stated(without):
     assert "theorem program_tried : program.corrects edges 1" in proof.lean
 
 
+def test_a_large_graph_has_no_list_of_its_tables(without):
+    """The theorems for this circuit are about the tables as a function of the graph, and a note says so."""
+    for edges in 5000, 5001:
+        g = Graph(edges, 1, [((d,), 0, 1) for d in range(edges)])
+        proof = WrittenProgram(decoders.blossom().compile(unproved=True), g).proof
+        large = edges > 5000
+        assert ("program_tables" in proof.claims) != large
+        assert "Named.sized_of" in proof.lean and ("def words_0" not in proof.lean) == large
+        assert ("the tables which run are those of this graph" in proof.text) == large
+        assert proof.lean.count("#print axioms") == len(proof.claims)
+        assert proof.lean.count("instance : board.Good") == proof.lean.count("def board") == 1
+
+
+@pytest.mark.parametrize("name", ["blossom", "union_find", "elimination"])
+def test_lean_accepts_the_form_for_large_graphs(library, monkeypatch, tmp_path, name):
+    monkeypatch.setattr(decoder_lean, "_LARGE", 5)
+    monkeypatch.setenv("SCALERQEC_LEAN", str(library.project))
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
+    proof = getattr(decoders, name)()(model()).proof
+    assert "Named.sized_of" in proof.lean and "program_tables" not in proof.claims
+    assert proof.check().startswith("✓ proved for this circuit, checked by Lean")
+
+
 def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
     """No wrong answer, no wrong list of edges, and no smaller limit for the steps."""
     monkeypatch.setenv("SCALERQEC_LEAN", str(library.project))
@@ -70,7 +93,7 @@ def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
     for old, new in [
         ("(0, 0)", "(0, 1)"),
         ("def edges : List (Nat × Nat) := [(", "def edges : List (Nat × Nat) := [(1"),
-        (" * tables.getD 0 0 + ", " * tables.getD 0 0 + 0 * "),
+        (" * two tables 0 + ", " * two tables 0 + 0 * "),
     ]:
         assert old in proof.lean
         with pytest.raises(NotAccepted):

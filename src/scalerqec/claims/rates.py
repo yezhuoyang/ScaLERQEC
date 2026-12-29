@@ -26,8 +26,10 @@ from ..logicalq._algebra import Sum, Word, bits
 from ..logicalq._meaning import Bits, Block, Measure, Qubits, Tick, Value, bit, pauli, placed
 from ..logicalq._noise_on import Line, NoisyCircuit
 from ..logicalq._noise_outcomes import Fault, Outcomes
+from ..logicalq._statement import written
 from .assertion import Assertion, comparisons
-from .ends import Places, places
+from .each import folded
+from .ends import Places, merged, places
 from .runs import Course, NoRule, Once, course
 
 CASES = 200_000
@@ -118,7 +120,7 @@ class Experiment:
         self.qubits = len(self.course.qubits)
         self._names()
         self._circuit()
-        self.known = [self.compared(e, self.before) for e in tree.known]
+        self.known = [self.compared(e, self.before) for e in tree.facts]
         self._start()
         self._parts()
 
@@ -137,7 +139,7 @@ class Experiment:
                 )
         rest = {name: Qubits((self.qubits + i,)) for i, name in enumerate(self.apart)}
         self.size = self.course.size
-        self.bits = tree.named("𝔹")
+        self.bits = [bit for own in tree.bits.values() for bit in own]
         self.reads = [str(a) for a in tree.decoder.arguments]
         got = self.course.read(tree.decoder.arguments[0]) if len(self.reads) == 1 else None
         if got is None:
@@ -149,11 +151,16 @@ class Experiment:
                 f"{tree.decoder.head} gets the bits of one result: {why}", tree.decoder.place
             )
         self.detectors = got
-        self.answers = len([*comparisons(tree.whole)])
+        self.event = tree.plain
+        """The event without short names, with all ranges written out."""
+        self.answers = len([*comparisons(self.event)])
         self._bits()
 
         def known(first: int) -> dict[str, Value]:
-            return {name: Bits((Sum(1 << first + i),)) for i, name in enumerate(self.bits)}
+            number = iter(range(first, first + len(self.bits)))
+            return {
+                name: Bits(Sum(1 << next(number)) for _ in own) for name, own in tree.bits.items()
+            }
 
         first = self.size + len(self.bits)
         answer = Bits(Sum(1 << first + i) for i in range(self.answers))
@@ -172,7 +179,7 @@ class Experiment:
             NoRule: If not.
         """
         c, found = self.tree.answer, []
-        for e in comparisons(self.tree.whole):
+        for e in comparisons(self.event):
             of = [
                 x for x in parts_of(e) if x == Name(c) or isinstance(x, Index) and x.of == Name(c)
             ]
@@ -335,7 +342,7 @@ class Experiment:
         for i, c in enumerate(self.gets):
             if c.sum or c.sign:
                 return f"{tree.decoder.head} gets {tree.decoder.arguments[0]}[{i}], and without errors this is {'not always' if c.sum else 'never'} 0"
-        for e, c in zip(comparisons(tree.whole), self.begins, strict=True):
+        for e, c in zip(comparisons(self.event), self.begins, strict=True):
             if c.sum or c.sign:
                 known = (
                     f", but at the beginning {listed(map(str, tree.known))}" if tree.known else ""
@@ -358,7 +365,7 @@ class Experiment:
         gets = [Compared(Word(), *self.sum_in(c, self.tree.decoder)) for c in self.detectors]
         self.asked = [tuple(first + i for i in bits(c.sum)) for c in gets]
         self.gets = [*map(self._without_errors, gets)]
-        for e in comparisons(self.tree.whole):
+        for e in comparisons(self.event):
             of = self.compared(e, self.after)
             if of.sign:
                 raise NoRule(f"{e} has a sign that is not (−1)^ of a bit")
@@ -379,18 +386,30 @@ class Experiment:
 
     # The errors
 
+    @property
+    def says(self) -> Expression:
+        """The event as Lean prints it: without short names, and with ∀ and ∃ for ranges."""
+        return folded(written(self.event, self.after), self.tree.letter)
+
     @cached_property
     def noisy(self) -> NoisyCircuit:
         """The circuit with the noise."""
         return self.noise.on(self.circuit)
 
-    @cached_property
+    @property
     def errors(self) -> Places:
         """What each error flips.
 
         Raises:
             NoRule: If the noise is not the same at every place.
         """
+        if self.places.shares:
+            raise NoRule("the noise is not the same at every place")
+        return self.places
+
+    @cached_property
+    def places(self) -> Places:
+        """The same, also for noise with a probability of its own at each place: `Places.shares`."""
         if self.tree.on:
             # The place is on a qubit that is not there, so whatever happens elsewhere is not 'at round'.
             rows = _Flips(self.noise.on(self._with_noise_on(lambda _: [self.qubits]))).rows
@@ -398,7 +417,7 @@ class Experiment:
                 raise NoRule(
                     f"{self.noise.title} has more than 'at round', and only this can be on some of the qubits"
                 )
-        made, self._faults = self._errors_in(self.circuit)
+        made, self._faults, self.sources = self._errors_in(self.circuit)
         return made
 
     @cached_property
@@ -408,12 +427,12 @@ class Experiment:
 
     @cached_property
     def _all(self) -> tuple[Places, Sequence[Fault]]:
-        return self._errors_in(self.everywhere)
+        return self._errors_in(self.everywhere)[:2]
 
     @property
     def drawn(self) -> Places:
         """The same for the graph of the decoder, which does not know that only some of the qubits have noise."""
-        return self._all[0] if self.tree.on else self.errors
+        return self._all[0] if self.tree.on else self.places
 
     def edge(self, v: int) -> list[str]:
         """The errors of the noise on all qubits that flip `v`, such as ``X(q[2])``. They are one edge of the graph."""
@@ -421,8 +440,8 @@ class Experiment:
         table = zip(places.flips, rows, strict=True)
         return [self._error(row, i) for flips, row in table for i, x in enumerate(flips) if x == v]
 
-    def _errors_in(self, circuit: stim.Circuit) -> tuple[Places, Sequence[Fault]]:
-        """What each error flips, and the errors."""
+    def _errors_in(self, circuit: stim.Circuit) -> tuple[Places, Sequence[Fault], Sequence[Fault]]:
+        """What each error flips, the errors at each place, and the same with the places where no error flips anything."""
         rows = str(circuit).splitlines()
         first = len(self.lines)
         count = len(self.measured)
@@ -437,21 +456,29 @@ class Experiment:
             raise NoRule(self.noisy.why)
         found = _Flips(self.noise.on(stim.Circuit("\n".join(rows))))
         table = [[(v, rate.of, rate.parts) for v, rate in row.sets] for row in found.rows]
-        made = places(table, self.parameter, len(self.asked), len(self.parts))
+        size = self.parameter, len(self.asked), len(self.parts)
+        made, kept = places(table, *size), found.rows
+        if isinstance(made, str):
+            made = merged(table, *size)
+            kept = [row for row in kept if any(v for v, _ in row.sets)]
         if isinstance(made, str):
             raise NoRule(made)
-        return made, found.rows
+        return made, kept, found.rows
 
     def model(self, p: Fraction) -> stim.DetectorErrorModel:
         """The errors for a decoder: each one flips detectors, and the comparisons of the event.
 
         They are those of the noise on all qubits. It names all detectors and all comparisons, also those that no error flips: the decoder answers
-        for them, too.
+        for them, too. The flipped results of all rounds come first, and then the other errors. Two errors that flip the same are one error of the
+        model, at the place of the first one.
         """
         chances: dict[int, float] = {}
-        for row in self.drawn.flips:
+        drawn = self.drawn
+        kept = self._all[1] if self.tree.on else self._faults
+        rows = zip(drawn.flips, drawn.shares or [1] * drawn.count, kept, strict=True)
+        for row, share, _ in sorted(rows, key=lambda x: not _is_result(x[2])):
             for v in row:
-                one, old = float(p / self.drawn.parts), chances.get(v, 0.0)
+                one, old = float(p * share / drawn.parts), chances.get(v, 0.0)
                 chances[v] = old * (1 - one) + one * (1 - old)
         made, many = stim.DetectorErrorModel(), len(self.asked)
         for v, chance in chances.items():
@@ -485,7 +512,7 @@ class Experiment:
             unequal = next(every)
             return unequal if e.sign == "≠" else not unequal
 
-        return of(self.tree.whole)
+        return of(self.event)
 
     def one(self, a: int, b: int) -> bool:
         """Whether, for each answer, the event happens with the errors that flip `a`, or with those that flip `b`."""
@@ -551,7 +578,7 @@ class Experiment:
     @cached_property
     def kinds(self) -> tuple[tuple[str, ...], tuple[int, ...]] | None:
         """If at every place one of the same errors on one qubit can happen, and each qubit is there once: these errors, and the qubits."""
-        assert self.errors.count == len(self._faults)
+        assert self.places.count == len(self._faults)
         words = {row.words for row in self._faults}
         if len(words) > 1 or () in words:
             return None
@@ -563,16 +590,66 @@ class Experiment:
     @cached_property
     def sorts(self) -> str | None:
         """If only one thing can happen at each place: ``6 times X on a qubit and 4 times a flipped result``."""
-        assert self.errors.count == len(self._faults)
+        assert self.places.count == len(self._faults)
         found = []
         for row in self._faults:
-            if row.place.startswith("result of "):
+            if _is_result(row):
                 found.append("a flipped result")
             elif len(row.words) == 1 and len(row.place.split()) == 2:
                 found.append(f"{row.words[0]} on a qubit")
             else:
                 return None
         return " and ".join(f"{found.count(x)} times {x}" for x in dict.fromkeys(found))
+
+    def part(self, share: int) -> Expression:
+        """The probability ``share·p/parts``: ``p``, ``2·p`` or ``2·p/3``."""
+        parts, name = self.places.parts, Name(self.parameter)
+
+        def whole(k: int) -> Expression:
+            return name if k == 1 else Binary("·", (Number(k), name))
+
+        if share % parts == 0:
+            return whole(share // parts)
+        return Binary("/", (whole(share), Number(parts)))
+
+    @cached_property
+    def own_sorts(self) -> str:
+        """For places with their own probabilities: ``432 times X or Y on a qubit, each with probability 2·p/3, and 216 times …``."""
+        found = []
+        for row, share in zip(self._faults, self.places.shares, strict=True):
+            if _is_result(row):
+                found.append(("a flipped result", share))
+            elif row.words and len(row.place.split()) == 2:
+                same = [w for w, (v, _) in zip(row.words, row.sets, strict=True) if v]
+                found.append((f"{' or '.join(same)} on a qubit", share))
+            else:
+                raise NoRule("the noise is not the same at every place")
+        return ", and ".join(
+            f"{found.count(x)} times {x[0]}, each with probability {self.part(x[1])}"
+            for x in dict.fromkeys(found)
+        )
+
+    @cached_property
+    def effects(self) -> str:
+        """What the kernel puts together: ``on each qubit X and Y flip the same, so they are one error with probability 2·p/3, and Z …``."""
+        assert self.places.shares
+        qubits, nothing = [], 0
+        for row in self.sources:
+            if _is_result(row):
+                nothing += not any(v for v, _ in row.sets)
+            else:
+                of = [*zip(row.words, (v for v, _ in row.sets), strict=True)]
+                qubits.append((tuple(w for w, v in of if v), tuple(w for w, v in of if not v)))
+        if len({*qubits}) != 1:
+            raise NoRule("the noise is not the same on every qubit")
+        same, zero = qubits[0]
+        return "".join(
+            [
+                f"on each qubit {' and '.join(same)} flip the same, so they are one error with probability {self.part(self.places.shares[0])}",
+                f", and {' and '.join(zero)} flips nothing" if zero else "",
+                f"; {nothing} of the flipped results flip nothing" if nothing else "",
+            ]
+        )
 
     @cached_property
     def together(self) -> str:
@@ -610,6 +687,11 @@ class Experiment:
         found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
         numbers = [int.from_bytes(bytes(row), "little") for row in found]
         return [None if no else x for x, no in zip(numbers, none, strict=True)]
+
+
+def _is_result(row: Fault) -> bool:
+    """Whether the only error of this place is a flipped result."""
+    return row.place.startswith("result of ")
 
 
 def replace_sign(c: Compared) -> Compared:

@@ -13,6 +13,7 @@
 ``two_passes()``  `CertifiedCorrelated`           matching in two passes
 ``search()``      `CertifiedHypergraph`           the fewest errors, for errors of any size
 ``bp_osd()``      `CompiledBpOsd`                 belief propagation with ordered statistics
+``blossom()``     a decoder from a text           minimum-weight matching, without search from outside
 ``union_find()``  a decoder from a text           clusters that grow, without search from outside
 ``elimination()`` a decoder from a text           ordered statistics decoding of order 0
 ``one_turn()``    a decoder from a text           BP+OSD with one turn
@@ -43,6 +44,7 @@ from .decoder_ir import Reader
 from .decoder_language import (
     HeraldedProgram,
     WrittenDecoder,
+    blossom,
     elimination,
     fewest,
     lightest,
@@ -140,7 +142,7 @@ _OURS = {
         (
             "everything about c: that c = L(C) for a set C of errors with ∂C = s, and how likely C is. "
             "They are those of the decoder \"bposd\" in all shots that were compared",
-            "how long it takes. It has a limit of 2^32 turns",
+            "how long it takes. It has a limit of 2^64 - 1 turns",
             _MEMORY,
         ),
         "Nothing is proved about its answers",
@@ -258,12 +260,20 @@ end Text
 
 
 @cache
-def matching() -> OurDecoder:
-    """Minimum-weight matching with a check of every answer. ``"certified"`` is the same for circuits
-    that suit matching. This one is only matching: like ``"pymatching"``, it ignores a part of an
-    error that flips an observable and no detector.
+def _matching(one_basis: bool) -> OurDecoder:
+    given = certified.CertifiedOneBasis if one_basis else certified.CertifiedMatching
+    return OurDecoder("Matching", given)
+
+
+def matching(one_basis: bool = False) -> OurDecoder:
+    """Minimum-weight matching with a check of every answer. ``decoder="matching"`` is the same.
+    ``"certified"``, too, for circuits that suit matching. This one is only matching: like
+    ``"pymatching"``, it ignores a part of an error that flips an observable and no detector.
+
+    With ``one_basis``, or ``decoder="matching on one basis"``, the program gets only the detectors
+    that the matching graph connects with an observable, such as those of the Z checks for Z̄.
     """
-    return OurDecoder("Matching", certified.CertifiedMatching)
+    return _matching(one_basis)
 
 
 @cache
@@ -442,13 +452,23 @@ def decoder(text: str) -> Specified:
 def ours() -> tuple[Specified, ...]:
     """All of them."""
     given = matching(), two_passes(), search(), bp_osd()
-    return *given, union_find(), elimination(), one_turn(), fewest(), lightest(), likeliest()
+    return (
+        *given,
+        blossom(),
+        union_find(),
+        elimination(),
+        one_turn(),
+        fewest(),
+        lightest(),
+        likeliest(),
+    )
 
 
 __all__ = [
     "OurDecoder",
     "OutsideDecoder",
     "WrittenDecoder",
+    "blossom",
     "bp_osd",
     "decoder",
     "elimination",

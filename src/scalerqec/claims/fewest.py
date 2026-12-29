@@ -23,7 +23,6 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, Derivation, _power, _times
-from .rates import Experiment
 from .runs import NoRule
 
 NODES = 2500
@@ -342,7 +341,8 @@ class FewestDerivation(Derivation):
 
     imports = ("import LogicalQ.StepsFewest",)
     facts, about = "FewestFact", "assertion found unseen"
-    flow, of_flow = "(.fact .flow)", "H_flow_fewest"
+    flow, of_flow, whole = "(.fact .flow)", "H_flow_fewest", "(.fact {})"
+    own = ("fewest", "lightest", "answers")
     checked = "Found.checked_of (by decide +kernel) (by decide +kernel) (by decide +kernel)"
 
     shown = "unseen.text assertion found"
@@ -352,14 +352,14 @@ class FewestDerivation(Derivation):
 
     @property
     def meanings(self) -> tuple[str, ...]:  # type: ignore[override]
-        """What no answer means, and what ``z``, ``A(z)`` and ``Y`` are."""
+        """What no answer means, and what ``z``, ``A(z)`` and ``F`` are."""
         found = self.unseen
         return (
             "c = ⊥ if the decoder has no answer, and then E happens",
             f"z ranges over all sets of errors with ∂z = 0, L(z) ≠ 0 and |z| ≤ {2 * found.most}",
             "A(z) ≔ |T ∩ z| ≥ |z|/2 ∧ c = L(T ⊕ z)",
             *[
-                f"Y ranges over groups of errors T with |T| = {found.sizes[0][0] // 2}, one ∂T, and another L(T) for each T ∈ Y"
+                f"F ranges over families of errors T with |T| = {found.sizes[0][0] // 2}, one ∂T, and another L(T) for each T ∈ F"
             ]
             * self.halves,
         )
@@ -372,10 +372,10 @@ class FewestDerivation(Derivation):
             raise NoRule(f"noise on some of the qubits has no rule for what {self.name} promises")
         if e.errors.errors != 1 or e.errors.parts != 1:
             raise NoRule("the rule is for one error at each place")
-        if not _unequal(self.event):
+        if not _unequal(e.event):
             raise NoRule("the event is not that one or another logical qubit has the other sign")
         flips = tuple(x for (x,) in e.errors.flips)
-        found = Unseen(flips, e.errors.detectors, min(self._answers(), e.errors.count - 1))
+        found = Unseen(flips, e.errors.detectors, min(answered(self.decoder), e.errors.count - 1))
         return found.smaller
 
     @cached_property
@@ -403,12 +403,12 @@ class FewestDerivation(Derivation):
         size, many = found.sizes[0][0], sum(len(group) for _, group in found.groups)
         return self.add(
             ".alike",
-            f"each half of a z with |z| = {size} is in one of {len(found.groups)} groups Y; Σ |Y| = {many}, Σ (|Y| − 1) = {found.lost}",
+            f"each half of a z with |z| = {size} is in one of {len(found.groups)} families F; Σ |F| = {many}, Σ (|F| − 1) = {found.lost}",
             "H_halves (F := flips) rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)",
         )
 
     def _first(self) -> tuple[Expression, str, str]:
-        """``(|Y| − 1)·p^h·(1 − p)^(n − h)`` for all groups, its text, and a proof that it is this number."""
+        """``(|F| − 1)·p^h·(1 − p)^(n − h)`` for all groups, its text, and a proof that it is this number."""
         found = self.unseen
         h, n = found.sizes[0][0] // 2, found.count
         one = _times(_power(self.p, h), _power(Binary("−", (ONE, self.p)), n - h))
@@ -421,7 +421,7 @@ class FewestDerivation(Derivation):
             f"      show ((unseen.lost : ℕ) : ℝ) * (found.rate V ^ {h} * (1 - found.rate V) ^ {n - h}) = {rate}.at V\n"
             f"      rw [c, rate_is, ← mul_assoc]; unfold {rate}; values"
         )
-        return of, f"Σ (|Y| − 1)·{one} = {of}", value
+        return of, f"Σ (|F| − 1)·{one} = {of}", value
 
     def _under(self, wanted: Expression, both: bool) -> int:
         """``ℙ[E] ≥ …``, for every decoder."""
@@ -430,7 +430,7 @@ class FewestDerivation(Derivation):
         of, text, value = self._first()
         line = self.add(
             f"(.low {self.rate(of)})",
-            f"for every decoder: ℙ[E] ≥ {text}",
+            f"{self.every_one}: ℙ[E] ≥ {text}",
             f"H_twins_alike fitting (by decide +kernel) {self.small} line1 line{alike} ({value})",
         )
         return self._weaker(of, wanted, line, both, -1)
@@ -461,7 +461,7 @@ class FewestDerivation(Derivation):
         answers = self.add(
             ".answers",
             f"∀ T, |T| ≤ {t}: {{ s = ∂T }} {name} {{ c ≠ ⊥ }}",
-            f"H_decoder_answers {name}.program_answers (fun _ h => h.trans (by decide))",
+            f"H_decoder_answers {name}.{has(self.decoder)} (fun _ h => h.trans (by decide))",
         )
         return fewest, answers
 
@@ -473,7 +473,7 @@ class FewestDerivation(Derivation):
         rate = self.rate(of)
         line = self.add(
             f"(.tie {str(second).lower()} {rate})",
-            f"for every decoder, for each z with |z| = {size}: ℙ[ A(z) ] ≤ C({size - 1}, {h})·{_power(self.p, h)} = {of}",
+            f"{self.every_one}, for each z with |z| = {size}: ℙ[ A(z) ] ≤ C({size - 1}, {h})·{_power(self.p, h)} = {of}",
             f"H_ties fitting {self.small} line{sets} ({self._chance(rate, size - 1, h)})",
         )
         return line, of
@@ -500,7 +500,7 @@ class FewestDerivation(Derivation):
         q1, q2, q = (self.rate(x) for x in (*of, total))
         line = self.add(
             f"({front} {q1} {q2} {q})",
-            f"for every decoder: ℙ[ {event} ] ≤ {a}·{of[0]} + {b}·{of[1]} = {total}",
+            f"{self.every_one}: ℙ[ {event} ] ≤ {a}·{of[0]} + {b}·{of[1]} = {total}",
             f"{rule} {' '.join(f'line{i}' for i in uses)} (by\n      show (({a} : ℕ) : ℝ) * {q1}.at V + (({b} : ℕ) : ℝ) * {q2}.at V = {q}.at V\n      unfold {q1} {q2} {q}; values; ring)",
         )
         return line, q, total
@@ -554,7 +554,7 @@ class FewestDerivation(Derivation):
         one = self.rate(of)
         first = self.add(
             f"(.first {one})",
-            f"ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ {text}",
+            f"ℙ[ E ∧ ∃ F, T ∈ F ] ≤ {text}",
             f"H_groups_alike fitting (by decide +kernel) (by decide) {self.small} line1 line{fewest} line{answers} line{sets} line{alike} ({value})",
         )
         size, h, n = found.sizes[0][0], found.sizes[0][0] // 2, found.count
@@ -563,14 +563,14 @@ class FewestDerivation(Derivation):
         rate = self.rate(out)
         outside = self.add(
             f"(.outside {rate})",
-            f"for every decoder, for each z with |z| = {size}: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C({size - 1}, {h})·{n - size} + C({size}, {h + 1}))·{_power(p, h + 1)} = {out}",
+            f"{self.every_one}, for each z with |z| = {size}: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C({size - 1}, {h})·{n - size} + C({size}, {h + 1}))·{_power(p, h + 1)} = {out}",
             f"H_ties_outside fitting {self.small} line{sets} line{alike} (by\n      have c : ({many} : ℝ) = (Nat.choose {size - 1} {h} : ℕ) * (({n} - {size} : ℕ) : ℝ) + (Nat.choose {size} {h + 1} : ℕ) := by norm_num [Nat.choose]\n"
             f"      show ((Nat.choose {size - 1} {h} : ℕ) * (({n} - {size} : ℕ) : ℝ) + (Nat.choose {size} {h + 1} : ℕ)) * found.rate V ^ {h + 1} = {rate}.at V\n      rw [← c, rate_is]; unfold {rate}; values)",
         )
         tie, of2 = self._tie(True, sets)
         others, q, total = self._union(
             ".others",
-            "(∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y",
+            "(∃ z, A(z)) ∧ ¬∃ F, T ∈ F",
             "H_union_others",
             (sets, outside, tie),
             (out, of2),
@@ -592,18 +592,6 @@ class FewestDerivation(Derivation):
             f"      show ((Nat.choose {n} {k} : ℕ) : ℝ) * found.rate V ^ {k} = {rate}.at V\n      rw [c, rate_is]; unfold {rate}; values"
         )
 
-    def _answers(self) -> int:
-        """For how many errors the decoder promises an answer, whatever they are."""
-        written = self.decoder.written
-        for promise in written.promises:
-            if promise.name == "answers":
-                found = Corrects(promise, written.graph_name).most(self.decoder.graph)
-                if found is not None:
-                    return found
-        raise NoRule(
-            f"{self.name} promises no answer for all sets of errors up to a size, for this graph"
-        )
-
     @property
     def before(self) -> list[str]:
         """What stands before the lines: the search, and that its errors are those of the circuit."""
@@ -618,10 +606,35 @@ class FewestDerivation(Derivation):
         ]
 
 
-def derivation(of: Experiment, decoder: WrittenProgram) -> Derivation:
-    """A derivation of the theorem, with the rules for what this decoder promises."""
-    names = {p.name for p in decoder.written.promises}
-    return (FewestDerivation if {"fewest", "answers"} <= names else Derivation)(of, decoder)
+def finds(decoder: WrittenProgram) -> bool:
+    """Whether the decoder promises a set with the fewest errors, and an answer: for :func:`~scalerqec.decoders.blossom` if all
+    errors of its graph weigh the same.
+    """
+    promises = {p.name for p in decoder.written.promises}
+    return {"fewest", "answers"} <= promises or decoder.written.alike(decoder.graph) is not None
 
 
-__all__ = ["FewestDerivation", "Unseen", "derivation"]
+def has(decoder: WrittenProgram) -> str:
+    """The name of the theorem in Lean that says when the decoder has an answer."""
+    return "program_few" if decoder.written.matched else "program_answers"
+
+
+def answered(decoder: WrittenProgram) -> int:
+    """For how many errors the decoder promises an answer, whatever they are.
+
+    Raises:
+        NoRule: If there is no such number for its graph.
+    """
+    if (alike := decoder.written.alike(decoder.graph)) is not None:
+        return alike[1]
+    for promise in decoder.written.promises:
+        if promise.name == "answers":
+            found = Corrects(promise, decoder.written.graph_name).most(decoder.graph)
+            if found is not None:
+                return found
+    raise NoRule(
+        f"{decoder.name} promises no answer for all sets of errors up to a size, for this graph"
+    )
+
+
+__all__ = ["FewestDerivation", "Unseen", "answered", "finds", "has"]

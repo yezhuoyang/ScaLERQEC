@@ -11,16 +11,42 @@
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
-  12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`, and the lower end holds for every decoder.
+  12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`. The lower end holds for every decoder that reads the changes of the Z checks.
   [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
+- **The same with X, Y and Z errors**, p/3 each, and flipped results with p: `3968/3·p³ − 21760·p⁴ − 170000·p⁵ ≤ ℙ[E] ≤ 3968/3·p³ + 44608·p⁴ + 35000000·p⁵ + 10¹⁹·p⁹`, in one theorem for the input Z̄[j] = 1
+  and one for X̄[j] = 1. The lower ends hold for every decoder that reads the changes of the 36 checks of one kind; one that reads all 72 can do better. [Several rounds](docs/claims_reference.md#theorems)
+- A lower end says for which decoders it holds: `for every decoder that reads d`.
+- **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`, and with flipped results
+  `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
+- Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
+- `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same
+  syndrome, for every matching graph. If at most 64 detectors fired and the errors weigh less than 2²³, there is an answer, and below half of the distance it is `L(T)`.
+  [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
+- The loops of a decoder can take up to 2⁶⁴ turns together, instead of 2³². A graph that could need more is refused, and the message names the loop with the largest limit.
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
   [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
 - Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
 - Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
+- **A proved error rate is about the results of your circuit.** Each theorem of `error_rate` now begins with the state vector and has the matrix of each gate and the sign of each measurement. It ends with a probability by Born's
+  rule. For the surface code with d = 3 and `SD6(1/1000)`, where `m[i]` is the last result of data qubit `i`, and `c` the answer of `matching`:
+
+  ```text
+  ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 13051/10000000
+  ```
+
+  In 1.5.0 it was assumed that errors move through the gates as Pauli frames. Now this is proved. Still assumed is that the noise model describes your device: `rate.assumed` and `rate.tested` say what is not proved.
+  [Proved error rates](docs/certify.md)
+- For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
+
+### Changed
+
+- The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
+- `logical_error_rate` and `error_rate` know the same names of decoders. `decoder="matching"` and `decoder="matching on one basis"`, which have proved error rates, can be measured, too. `error_rate` refuses a name that it does not know.
 
 ## 1.5.0
 

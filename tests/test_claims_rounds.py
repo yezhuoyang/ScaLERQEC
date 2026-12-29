@@ -8,10 +8,10 @@ import pytest
 
 from scalerqec.claims import ends
 from scalerqec.claims.assertion import Loop, Run, finished, read
-from scalerqec.claims.derived import _outputs
+from scalerqec.claims.derived import _outputs, read_back
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.theorems import sum_of
-from scalerqec.decoders import fewest
+from scalerqec.decoders import blossom, fewest
 from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
@@ -169,7 +169,7 @@ def test_two_rounds_with_flipped_results():
     noisy = theorem(
         changed(
             (RATE, EVENT + " ≤ 12·p²"),
-            front=[("joint ↦ nothing", "joint ↦ wrong(p)")],
+            front=[("joint ↦ nothing", "joint ↦ flip_result(p)")],
         )
     )
     e = noisy.experiment
@@ -182,7 +182,7 @@ def test_two_rounds_with_flipped_results():
     assert not noisy.proof.refuted
 
 
-@pytest.mark.parametrize("joint", ["nothing", "wrong(p)"])
+@pytest.mark.parametrize("joint", ["nothing", "flip_result(p)"])
 def test_the_same_event_measured(joint):
     of = theorem(changed(front=[("joint ↦ nothing", f"joint ↦ {joint}")]))
     exact = float(ends.at(of.cases.rate, Fraction(1, 10)))
@@ -205,19 +205,147 @@ def test_the_review_says_where_the_noise_is():
     assert "about the end, after all runs (2 with noise, 1 without), when c is known" in text
 
 
-def test_the_status_says_why_there_is_no_proof():
-    """The number is right, but the decoder promises only that no set of errors is smaller."""
-    why = "what Fewest promises gives an upper end, and no exact rate"
-    assert f"✗ NOT PROVED: {why}" in str(TWO)
-    assert not TWO.proof.lean and [line.split()[0] for line in TWO.used] == [
-        "Wait",
-        "Checks",
-        "Flip",
-        "Fewest",
-    ]
-
-
 # The derivation
+
+NOISY = [("joint ↦ nothing", "joint ↦ flip_result(p)")]
+ENDS = f"12·p²·(1 − p)⁸ ≤ {EVENT} ≤ 14·p²·(1 − p)⁸ + 120·p³"
+
+
+def test_the_exact_rate_is_derived():
+    """A decision for each round alone: it fails for 6 sets with two errors, 20 with three and 6 with four."""
+    assert TWO.proof.gap == ""
+    lines = read_back(TWO.proof.lean).lines
+    assert [x.rule for x in lines] == [
+        *("H-flow", "H-decoder", "H-decoder", "", "H-weaken", "H-groups", "H-groups"),
+        "H-both",
+    ]
+    assert lines[3].text == (
+        "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T except "
+        "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4"
+    )
+    rate = "6·p²·(1 − p)⁴ + 20·p³·(1 − p)³ + 6·p⁴·(1 − p)²"
+    assert [x.text for x in lines[5:7]] == [f"ℙ[E] ≤ {rate}", f"ℙ[E] ≥ {rate}"]
+    assert lines[-1].text == f"ℙ[E] = {RATE.removeprefix(EVENT + ' = ')}"
+    assert [line.split()[0] for line in TWO.used] == ["Wait", "Checks", "Flip", "Fewest"]
+    assert "c = ⊥ ∨ ∃ C, ∂C = s" in TWO.used[-1] and "not used: total" in TWO.used[-1]
+
+
+def test_the_event_can_need_more_errors_than_the_list_has():
+    of = theorem(changed((RATE, f"{EVENT} ≤ 15·p²")))
+    assert of.proof.gap == ""
+    lines = [x.text for x in read_back(of.proof.lean).lines]
+    assert lines[3] == (
+        "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T with |T| ≤ 1"
+    )
+    assert lines[5:7] == ["ℙ[ E ∧ |T| ≤ 1 ] ≤ 0", "ℙ[ |T| > 1 ] ≤ C(6, 2)·p² = 15·p²"]
+
+
+def test_both_ends_with_flipped_results():
+    """The counts are those of `between`, which does not use ScaLERQEC."""
+    of = theorem(changed((RATE, ENDS), front=NOISY))
+    assert of.proof.gap == ""
+    lines = read_back(of.proof.lean).lines
+    assert [x.text for x in lines[5:]] == [
+        "ℙ[ E ∧ |T| ≤ 2 ] ≤ 14·p²·(1 − p)⁸",
+        "ℙ[ |T| > 2 ] ≤ C(10, 3)·p³ = 120·p³",
+        "ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³",
+        "ℙ[E] ≥ 12·p²·(1 − p)⁸",
+    ]
+    assert "no T with |T| ≤ 2 except 12 to 14 with |T| = 2" in lines[3].text
+    for p in Fraction(1, 10**6), Fraction(1, 100), Fraction(1, 10), Fraction(1, 2):
+        least, most = between(p)
+        two = p**2 * (1 - p) ** 8
+        assert 12 * two <= least <= most <= 14 * two + 120 * p**3
+        if p < Fraction(1, 1000):
+            assert least / two < 12.01 and most / two > 13.99  # the numbers are the best ones
+
+
+def matched(rate, front=(), bits="d"):
+    """Two rounds with minimum-weight matching."""
+    text = changed((RATE, rate), ("Fewest(d)", f"Blossom({bits})"), front=front)
+    return theorem(text.replace(str(fewest()), str(blossom())))
+
+
+@pytest.mark.parametrize(("rate", "front"), [(RATE, ()), (ENDS, NOISY)], ids=["exact", "two ends"])
+def test_matching_has_the_same_rates(rate, front):
+    """If all errors weigh the same, the lightest set of errors is the one with the fewest."""
+    of, other = matched(rate, front), theorem(changed((RATE, rate), front=front))
+    assert of.proof.gap == ""
+    lines, others = ([x.text for x in read_back(y.proof.lean).lines] for y in (of, other))
+    n = 10 if front else 6  # so many errors are possible, and there is an answer for all of them
+    assert lines[2] == f"∀ T, |T| ≤ {n}: {{ s = ∂T }} Blossom {{ c ≠ ⊥ }}"
+    lines[2] = lines[2].replace(f"|T| ≤ {n}", "|T| ≤ 4")
+    assert lines == [x.replace("Fewest", "Blossom") for x in others]
+    assert of.used[-1].endswith("the same for every edge, so a lightest set has the fewest errors")
+
+
+def test_matching_with_other_weights_has_no_rule():
+    """The last results alone cannot tell a flip of a result from two flips of a qubit, one in each round."""
+    of = matched(f"{EVENT} ≤ 1", NOISY, "a[1]")
+    assert "there is only a rule for the fewest ones" in of.proof.status
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_accepts_matching(monkeypatch, tmp_path):
+    """Both ends, from the derivation on the program of Edmonds' algorithm."""
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = matched(ENDS, NOISY).proof
+    text = proof.lean.text
+    changes = {
+        "another weight": re.sub(r"Graph\.Uniform (\d+)|\.Uniform (\d+)", ".Uniform 7", text),
+        "a smaller number": text.replace("[0, 0, 14]", "[0, 0, 13]"),
+    }
+    assert all(x != text for x in changes.values())
+    first, *answers = RULES.ask_all(
+        [(t, proof.theorems) for t in (text, *changes.values())], again=True
+    )
+    assert first.good, first.text
+    for name, answer in zip(changes, answers, strict=True):
+        assert answer.ran and not answer.good, name
+
+
+@pytest.mark.parametrize(
+    ("rate", "front", "why"),
+    [
+        (EVENT + " ≤ 13·p²", NOISY, "this does not prove ≤ 13·p²"),
+        (EVENT + " ≤ 5·p²", (), "REFUTED"),
+        (
+            EVENT + " = 12·p² − 39·p³ + 55·p⁴ − 40·p⁵ + 12·p⁶",
+            NOISY,
+            "NOT PROVED: for some ∂T there are two smallest sets with another L, "
+            "so what Fewest promises gives two ends, and no exact rate",
+        ),
+    ],
+)
+def test_the_status_says_why_there_is_no_proof(rate, front, why):
+    of = theorem(changed((RATE, rate), front=front))
+    assert why in of.proof.status and not of.proof.lean
+    assert [line.split()[0] for line in of.used] == ["Wait", "Checks", "Flip", "Fewest"]
+
+
+@pytest.mark.skipif(LEAN is None, reason="Lean is not here")
+def test_lean_counts_the_sets_again(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    proof = theorem(changed((RATE, ENDS), front=NOISY)).proof
+    text = proof.lean.text
+    row = re.search(r"⟨(\d+), 2, \[0, 1\], \[(\(2, 0, \d+\)), ", text)
+    assert row
+    changes = {
+        "a row with one answer less": (row[0], row[0].replace("[0, 1]", "[0]")),
+        "a set less": (row[0], row[0].replace(f"{row[2]}, ", "")),
+        "a smaller number": (".table [0, 0, 12] [0, 0, 14]", ".table [0, 0, 12] [0, 0, 13]"),
+    }
+    texts = [text]
+    for old, new in changes.values():
+        assert old in text and old != new, old
+        texts.append(text.replace(old, new, 1))
+    first, *answers = RULES.ask_all([(t, proof.theorems) for t in texts], again=True)
+    assert first.good, first.text
+    for name, answer in zip(changes, answers, strict=True):
+        assert answer.ran and not answer.good, name
+
 
 LOOKUP = FIVE[FIVE.index("-- For a code") : FIVE.index("theorem ")]
 
@@ -234,7 +362,7 @@ def with_a_table(many, *front):
     [
         ((), "6 times X on a qubit", 15),
         (
-            (("joint ↦ nothing", "joint ↦ wrong(p)"),),
+            (("joint ↦ nothing", "joint ↦ flip_result(p)"),),
             "6 times X on a qubit and 4 times a flipped result",
             45,
         ),
@@ -273,7 +401,7 @@ def test_the_names_are_in_the_order_of_lean():
 def test_lean_accepts_the_loop_and_refuses_changes(monkeypatch, tmp_path):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
     monkeypatch.setattr(Library, "shipped", lambda *_: None)
-    proof = with_a_table(45, ("joint ↦ nothing", "joint ↦ wrong(p)")).proof
+    proof = with_a_table(45, ("joint ↦ nothing", "joint ↦ flip_result(p)")).proof
     text = proof.lean.text
     changes = {
         "three rounds": ('some ("t", 2)', 'some ("t", 3)'),

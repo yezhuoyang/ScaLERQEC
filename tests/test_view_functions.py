@@ -33,15 +33,15 @@ def short(p):
 SHORT = """\
   1  { q : Rep3, Z̄(q) = (−1)^x }
        q, d ← Wait(q) with errors T
-     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }               by H-flow, computed by the kernel
-  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }   by H-decoder, the proof of Majority
-  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = u                          by H-promise, lines 1, 2 and 3   ▸ 1 line
-  6  for every decoder: ℙ[E] ≥ ℙ[ |T| > 1 ] = u       by H-twins, lines 1, 3 and 5   ▸ why, 1 line
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                        by H-flow, computed by the kernel
+  2  ∀ T, |T| ≤ 1: { s = ∂T } Majority { c = L(T) }            by H-decoder, the proof of Majority
+  4  ℙ[E] ≤ ℙ[ |T| > 1 ] = u                                   by H-promise, lines 1, 2 and 3   ▸ 1 line
+  6  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = u   by H-twins, lines 1, 3 and 5   ▸ why, 1 line
        “The decoder sees the same d for T and for T·A.”
        example: T = X(q[0]): |T| = 1, d = (1, 0), L(T) = 1, c = 1, so E does not happen
                 T·A = X(q[1])·X(q[2]): |T·A| = 2, d = (1, 0), L(T·A) = 0, c = 1, so E happens
                 checked by running Majority, which is no proof
-  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }       by Born's rule, line 7   ▸ 1 line"""
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                by Born's rule, line 7   ▸ 1 line"""
 
 
 def test_a_view_is_a_function():

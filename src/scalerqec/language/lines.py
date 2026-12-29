@@ -105,7 +105,7 @@ def _fits(rows: Iterable[Row]) -> bool:
 
 # Lines about one probability
 
-_EVENT = re.compile(r"(?:for every decoder: )?ℙ\[")
+_EVENT = re.compile(r"(?:for every decoder that reads [^:]+: )?ℙ\[")
 
 
 def _parted(text: str) -> tuple[str, str, str] | None:
@@ -152,7 +152,7 @@ def _chains(lines: Sequence[Line]) -> list[Line]:
 
 # Lines that differ only in numbers
 
-_NUMBER = re.compile(r"[0-9]+")
+NUMBER = re.compile(r"[0-9]+")
 _NAMED = "\u2060"  # it has no width, and stands around a name that was put into a line
 _SOME = 3
 """So many lines are at least together in one ``for each``. For two of them the lines are easier to read."""
@@ -267,7 +267,7 @@ class _Folder:
             at, seen, last, steps = 0, [""], list[int](), list[int]()
             for line in lines:
                 text = self.named(line)
-                shape, now = _NUMBER.sub("#", text), [*map(int, _NUMBER.findall(text))]
+                shape, now = NUMBER.sub("#", text), [*map(int, NUMBER.findall(text))]
                 shape += line.number * bool(line.gap)  # it stays alone
                 then = [b - a for a, b in zip(last, now)]
                 if shape != seen[-1] or steps and then != steps:  # another kind of line, or a gap
@@ -309,10 +309,10 @@ class _Folder:
         """These lines as one, if they differ in one more number than the lines around them."""
         texts = [self.named(line) for _, line in members]
         around = [families[k][0] for k, _ in members]
-        first, *between = _NUMBER.split(texts[0])
+        first, *between = NUMBER.split(texts[0])
         parts: list[str | Place] = [first]
         name, own = "", list[int]()
-        for column, then in zip(zip(*map(_NUMBER.findall, texts)), between):
+        for column, then in zip(zip(*map(NUMBER.findall, texts)), between):
             values = [*map(int, column)]
             place = next(_as(values, around), None)
             if place is None and not name:
@@ -376,6 +376,7 @@ def sequence(line: Line) -> Line | None:
 __all__ = [
     "KERNEL",
     "LINES",
+    "NUMBER",
     "PAGE",
     "WIDE",
     "Each",

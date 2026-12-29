@@ -29,8 +29,8 @@ def review(of: Theorem) -> Text:
     c, qubits = tree.answer, listed(n for n, v in e.before.items() if isinstance(v, Block))
     ends = " and ".join(f"{SIGNS[sign]}{end}" for sign, end in tree.ends)
     numbers = f"every {e.parameter} with {', '.join(map(str, tree.range))}"
-    if e.bits:
-        numbers = f"every value of {listed(e.bits)} and {numbers}"
+    if bits := e.tree.bits:
+        numbers = f"every value of {listed(bits)} and {numbers}"
     out = [
         *head,
         f"• At the beginning: {'; '.join(_beginning(e))}. The theorem is about every such state.",
@@ -98,7 +98,7 @@ def _beginning(e: Experiment) -> Iterator[str]:
 
 def _unnamed(e: Experiment) -> list[str]:
     """The logical operators of the blocks at the end that are not in the event."""
-    named = {str(x) for x in parts_of(e.tree.whole) if isinstance(x, Apply)}
+    named = {str(x) for x in parts_of(e.event) if isinstance(x, Apply)}
     out = []
     for name in e.tree.results:
         if isinstance(value := e.after.get(name), Block):

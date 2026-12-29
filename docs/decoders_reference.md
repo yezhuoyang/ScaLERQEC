@@ -205,7 +205,7 @@ L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }` | `lowest` | Every other set with this syndrome has an edge that weighs at least as much as the heaviest one of `C`. |
 | `{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }` | `likeliest(k)` | No other answer is more likely for this syndrome, by more than `k/2³⁰`. |
 | `total` | | For every syndrome the program ends, and it never leaves its memory. |
-| `steps ≤ n` | | It ends after at most `n` instructions. They are counted as `K · t + a`, with a number `t` in the memory that is chosen so that this is at most `n`. A program that would need more has no answer. |
+| `steps ≤ n` | | It ends after at most `n` instructions. They are counted as `K · t + a`, with a number `t < 2⁶⁴` in the memory that is chosen so that this is at most `n`. A program that would need more has no answer. |
 
 A text can have the formula or the short word, and `print` shows the formula. A formula of another kind has no proof rules yet, and is refused.
 
@@ -215,12 +215,13 @@ theorem about every program. A program that was only run on all errors of a circ
 with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](decoders.md#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
-nothing about the logical error rate of a circuit: that is measured, as for every other decoder.
+nothing about the logical error rate of a circuit: that is measured, or [proved in a theorem](claims_reference.md#theorems). The limits of all loops together must allow fewer
+than 2^64 turns. Otherwise the decoder refuses the graph, and the message names the loop with the largest limit.
 
 ### What the promise about `T` needs
 
 `{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, or a
-condition with `T[2] = 0`, and for `union_find()`, `lightest()` and `one_turn()`. Otherwise it is checked once for each graph. So is `c ≠ ⊥`, which is proved for `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`.
+condition with `T[2] = 0`, and for `blossom()`, `union_find()`, `lightest()` and `one_turn()`. Otherwise it is checked once for each graph. So is `c ≠ ⊥`, which is proved for `blossom()`, `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`.
 Another program with `fewest`, `lowest` or `likeliest(k)` is `NOT PROVED`.
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
@@ -231,6 +232,7 @@ The condition `φ` has parts with `∧` between them, for example:
 | Part | What it is about |
 | --- | --- |
 | `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2`, `weight(T) < 1000` | the errors |
+| `\|∂T\| ≤ 64` | how many detectors they fire |
 | `T[2] = 0`, `T[2] = 1` | one edge: it is no error of `T`, or it is one |
 | `g.edges = g.detectors + 1`, `g.edges < 1000`, `g.detectors·g.edges < 2³⁰` | the size of the graph |
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
@@ -250,8 +252,8 @@ print(here)
 - *No answer.* `require` with a false condition, a loop that reaches its limit and a place that an array does not have end the program without
   an answer. Such a shot counts as a logical error, and every method warns if there are any: `no answer for 3,360 of the 10,869 shots that
   it had to decode`. The tables of `sweep` and `threshold` say it for every point. Then the logical error rate may say more about a limit than about the decoder.
-- *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit, Lean checks that the
-  tables are those of the graph that is written in the proof.
+- *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit with at most 5,000 edges, Lean checks
+  that the tables are those of the graph that is written in the proof.
 
 The union-find decoder is in the package as an example, in `written/union_find.decoder`. In a turn all odd clusters grow by the same length,
 until the next edge is full. Only then do full edges join clusters, as in Algorithm 2 of
@@ -330,6 +332,118 @@ Delfosse and Nickerson [proved the theorem](https://arxiv.org/abs/1709.06218) fo
 [FTQCLean](https://github.com/LionSR/FTQCLean) has a machine-checked proof of their theorem for every graph, where the growth of the clusters is a
 mathematical function. What is new here is any weights, and that the theorem is about a program: with words of 32 bits, limits for its loops,
 and the instructions that run. We know of no earlier proof of this kind.
+
+## Matching as one program
+
+`blossom()` pairs the detectors that fired along shortest paths, so that all paths together weigh as little as possible. The boundary is one
+more partner if their number is odd. It finds the same weight as PyMatching. This is proved for every matching graph, for the instructions that run:
+
+```text
+  { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }
+  ∀ T, |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c ≠ ⊥ }
+  ∀ T, 2·weight(T) < g.distance ∧ |∂T| ≤ 64 ∧ weight(T) < 2²³: { s = ∂T } ↦ { c = L(T) }
+```
+
+`T` are the errors that have happened, and `|∂T|` is how many detectors they fire. The last line follows from the others: `C` and `T` have the same syndrome,
+and together they weigh less than `g.distance`. So `L(C) = L(T)`.
+
+```python
+blossom = decoders.blossom()
+three = stim.Circuit("""
+X_ERROR(0.1) 0 1 2
+MZZ 0 1 1 2
+DETECTOR rec[-2]
+DETECTOR rec[-1]
+M 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+""")
+flips = stim.Circuit(str(five).replace("DEPOLARIZE1", "X_ERROR"))        # the five-qubit code with X errors only
+print(logical_error_rate(three, decoder=blossom))                        # 0.028, which is 3p² − 2p³
+print(logical_error_rate(flips, decoder=blossom))                        # 0.00856, which is 10p³(1 − p)² + 5p⁴(1 − p) + p⁵
+print(blossom.derived)                                                   # the whole derivation
+```
+
+**Three qubits.** The graph is a line: boundary – `X₀` – detector 0 – `X₁` – detector 1 – `X₂` – boundary.
+
+| Fired | Pair | `C` | The only other set with this syndrome |
+| --- | --- | --- | --- |
+| 0 | 0 – boundary | `X₀` | `X₁X₂` |
+| 1 | 1 – boundary | `X₂` | `X₀X₁` |
+| 0 and 1 | 0 – 1 | `X₁` | `X₀X₂` |
+
+**Five qubits.** Each `X` is seen by one or two of the four checks. This is a line, too: boundary – `X₂` – 1 – `X₃` – 2 – `X₄` – 3 – `X₅` – 4 –
+`X₁` – boundary. So each syndrome belongs to just one set of at most two errors, and this is `C`:
+
+| | ··00 | ··01 | ··10 | ··11 |
+|---|---|---|---|---|
+| **00··** | none | X₁ | X₁X₅ | X₅ |
+| **01··** | X₂X₃ | X₄X₅ | X₄ | X₁X₄ |
+| **10··** | X₂ | X₁X₂ | X₃X₄ | X₂X₅ |
+| **11··** | X₃ | X₁X₃ | X₂X₄ | X₃X₅ |
+
+**A blossom.** Three detectors 1, 2, 3 fired, each 1 away from the other two. The boundary B is 3 away from 3, and 4 from 1 and 2. A pair can be
+used if its `slack` is 0. In a search, `row[v, ·]` pairs all nodes reached so far but `v`:
+
+| What happens | `mate` | `row` |
+| --- | --- | --- |
+| 1 looks for a partner: 1–2 can be used | 1–2 | |
+| 3 looks for one: 3–1 can be used, so 2 could be left out in place of 3 | 1–2 | 3: 1–2, 2: 1–3 |
+| 2–3 can be used, too: now 1, 2, 3 are one blossom, and each of them can be left out | 1–2 | 3: 1–2, 2: 1–3, 1: 2–3 |
+| 3–B can be used: take the row of 3, and this pair | 1–2, 3–B | |
+
+This weighs 1 + 3 = 4. Why is nothing lighter? At the end `high` is 5 for two nodes of the blossom, `Y` is 6, 6, 6 and 0, and for every pair
+`2·cost + 2·high = slack + Y + Y`. In any pairing of the four nodes the `Y` add up to 18, and just one pair is inside of the blossom. So twice
+its cost is at least 18 − 2·5 = 8.
+
+**The proof** says just this for every graph: `Dual` is this equation. It is a derivation in Hoare logic, on the text of the program. Each line is a theorem in
+Lean, and a line with others in it follows from them by the rule that stands there. This is the search; `blossom.derived` has all lines and all names:
+
+```text
+Pairs(f)      f[f[v]] = v and slack[v, f[v]] = 0;
+              and high[v, w] ≤ max(h[v], h[w]) for v ≠ w, where h[v] = high[v, f[v]], or 0 if f[v] = v
+Dual(Y)       2·cost[u, v] + 2·high[u, v] = slack[u, v] + Y[u] + Y[v] for u < v;
+              slack[u, v] = slack[v, u], and slack[v, v] = 0
+Matched(r)    Blossoms ∧ Rows ∧ Pairs(mate) ∧ Sizes(r·2²⁴), mate[v] ≠ v for v < r, and ∃ Y: Dual(Y),
+              where Y[v] = 0 and the blossom of v is only v for each v with mate[v] = v
+Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have more nodes, Y[r] ≥ 0,
+              and Sizes(r·2²⁴ + Y[r])
+
+4            { Listing ∧ Costs(k) ∧ Matched(0) }
+                 for r < k max 64                                                          by H-for, line 4.1
+4.1            { Listing ∧ Costs(k) ∧ Matched(r) ∧ r < k }
+                   while mate[r] = r max 64                                                by H-while, lines 4.1.1 and 4.1.2
+4.1.1            { Listing ∧ Free(r) }
+                     for x < k max 64                                                      by H-for
+4.1.2            { Listing ∧ Costs(k) ∧ Searching(r) ∧ r < k }
+                     opened ← 0 ; while mate[r] = r ∧ ¬ opened max 64                      by H-assign and H-while, lines 4.1.2.1 to 4.1.2.3
+4.1.2.1            { Listing ∧ ¬ opened }
+                       least ← 0xffffffff ; a ← 0 ; b ← 0 ; for u < k max 64               by H-assign and H-for
+4.1.2.2            { Listing ∧ Costs(k) ∧ Searching(r) ∧ Least }
+                       require least < 0xffffffff ; if least                               by H-require and H-if
+                   { (¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧ Free(r)) }
+4.1.2.3            { Listing ∧ Costs(k) ∧ ((¬ opened ∧ Searching(r) ∧ Joined) ∨ (opened ∧
+                     Free(r))) }
+                       if ¬ opened                                                         by H-if, lines 4.1.2.3.1 and 4.1.2.3.2
+4.1.2.3.1 …
+                   { (¬ opened ∧ (Matched(r + 1) ∨ Searching(r))) ∨ (opened ∧ Free(r)) }
+                 { Matched(r + 1) ∨ Free(r) }
+               { Matched(r + 1) }
+5            { Listing ∧ Costs(k) ∧ Matched(k) }
+                 out ← 0 ; for i < k max 64                                                by H-assign and H-for
+             { Lightest }
+```
+
+**Outside of these limits** `c = ⊥` is possible, and such a shot counts as an error.
+
+- **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
+  d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17.
+- **2²³**: all edges of the graph for d = 13 together weigh less, for p from 10⁻⁴ on.
+
+`matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,
+and a proposal can be refused. Here the whole search is in the program.
+
+Jack Edmonds found the algorithm in 1965 (*Paths, trees, and flowers*). PyMatching has a fast form of it, the
+[sparse blossom](https://arxiv.org/abs/2303.15933) of Higgott and Gidney. The form here keeps no trees and no nested blossoms.
 
 ## Five decoders with a proof on the whole program
 

@@ -23,14 +23,14 @@ FILES = (
     *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
     *("Risk", "Places", "FinalState", "Experiment", "Steps"),
     *("Ties", "Closed", "Counts", "Fewest", "Leading", "StepsFast", "StepsFewest"),
-    "StepsRounds",
+    *("StepsRounds", "AllSets", "StepsSets"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 DECODERS = tuple(
     f"DecoderProof/{f}"
     for f in (
-        *("Settled", "Meant", "LoadQuick", "TablesQuick", "UnionFind", "Corrected"),
-        *("Fewest", "OneTurn", "Likeliest"),
+        *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
+        *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform"),
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""

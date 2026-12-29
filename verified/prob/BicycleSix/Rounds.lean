@@ -1,12 +1,10 @@
 import BicycleSix.Tree1
 import BicycleSix.Tree2
 import BicycleSix.Tree3
-import LogicalQ.RoundErrors
 /-!
-# Six rounds of the bicycle code [[72,12,6]]: all sets that no check sees
+# One round of the bicycle code [[72,12,6]]: all sets that no check sees
 
-Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together, and `sizes` is what follows from it for
-six rounds with flipped results.
+Written by `verified/prob/bicycle_six.py`.  `counts` puts the parts of the search together.
 -/
 set_option maxRecDepth 1000000
 set_option linter.dupNamespace false
@@ -22,7 +20,4 @@ open Classical in
 /-- **One round**: so many sets of each class at most are not made of two. -/
 theorem counts : ∀ p ∈ classes.zip found, (univ.filter fun z : Bits 72 => Piece d z ∧ InClass 12 col p.1 z).card ≤ p.2 :=
   all.counts (by decide +kernel) rfl (by decide +kernel) small
-/-- How many smallest unseen sets with 0, …, 16 errors and flipped results six rounds have at most. -/
-def sizes : List ℕ := [0, 0, 0, 0, 0, 0, 504, 0, 5940, 26880, 1604628, 3041280, 156320616, 1508040960, 7051416816, 621625987072, 344142687864]
-theorem sizes_right : ∀ N < 17, allRounds 72 6 3 a e N = sizes.getD N 0 := by decide +kernel
 end LogicalQ.Layers.Bicycle

@@ -227,8 +227,7 @@ private theorem loops_val : loops.val B = B.graph.length * (wide B + 1) + (B.det
 theorem enough {x : Choice} (few : Few B x) {turn first : Nat} (one : 0 < turn) (short : turn ≤ 300) (start : first ≤ 29700) :
     needs B ≤ limit loops (some steps) turn first B := by
   have two : wide B ≤ 2 := wide_le fun e he => (few.2.2 e he).1
-  obtain ⟨_, small, _⟩ := few
-  show needs B ≤ min (min (loops.val B) ((300 * (B.graph.length + B.detectors + 10) ^ 2 - first) / turn)) (IR.size - 1)
+  show needs B ≤ min (loops.val B) ((300 * (B.graph.length + B.detectors + 10) ^ 2 - first) / turn)
   rw [loops_val]
   unfold needs
   generalize B.graph.length = m at *
@@ -236,12 +235,11 @@ theorem enough {x : Choice} (few : Few B x) {turn first : Nat} (one : 0 < turn) 
   generalize wide B = k at *
   have sum : (m + d + 10) ^ 2 = m * m + 2 * (d * m) + d * d + 20 * m + 20 * d + 100 := by
     rw [Nat.pow_two]; simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm m d]; omega
-  have square : (m + d + 10) ^ 2 ≤ 65535 ^ 2 := Nat.pow_le_pow_left (by omega) 2
   have last : (k + 1) * min d m ≤ 3 * d := Nat.mul_le_mul (by omega) (Nat.min_le_left ..)
   have long : m * (k + 1) ≤ 3 * m := Nat.mul_comm m (k + 1) ▸ Nat.mul_le_mul_right _ (by omega)
   have low : d * (2 * m + 1) = 2 * (d * m) + d := by rw [Nat.mul_add, Nat.mul_one, Nat.mul_left_comm]
   have below : m * (k + 1) + (d + 1) + d + (d * (2 * m + 1) + d * d) + (d + (k + 1) * min d m) + d + 99 ≤ (m + d + 10) ^ 2 := by omega
-  refine Nat.le_min.2 ⟨Nat.le_min.2 ⟨?_, (Nat.le_div_iff_mul_le one).2 ?_⟩, by show _ ≤ 2 ^ 32 - 1; omega⟩
+  refine Nat.le_min.2 ⟨?_, (Nat.le_div_iff_mul_le one).2 ?_⟩
   · have : (k + 1) * min d m ≤ d * (m * d) + d * (d * k) := by
       rcases Nat.eq_zero_or_pos m with p | p
       · subst p; simp

@@ -67,7 +67,8 @@ class StandIn:
     """``stand_in.py`` in the place of ``lean``, with the answers of the real one in ``answers.json``."""
 
     def __init__(self, folder: Path, real: str | None) -> None:
-        self.folder, self.real = folder, real
+        self.folder, self.real, self.log = folder, real, folder / "asked"
+        self.log.mkdir(exist_ok=True)
         self.answers = json.loads((HERE / "answers.json").read_text(encoding="utf8"))
 
     def gives(self, case: str) -> None:
@@ -80,10 +81,11 @@ class StandIn:
 
     def calls(self) -> list[dict]:
         """How it was called since the last time."""
-        log = self.folder / "asked.txt"
-        lines = log.read_text(encoding="utf8").splitlines() if log.exists() else []
-        log.unlink(missing_ok=True)
-        return [json.loads(line) for line in lines]
+        files = sorted(self.log.glob("*.json"))  # their names begin with the time
+        found = [json.loads(file.read_text(encoding="utf8")) for file in files]
+        for file in files:
+            file.unlink()
+        return found
 
     def asked(self) -> list[str]:
         """The modules that it had to check since the last time."""
@@ -130,8 +132,8 @@ def press_stop(stand_in, monkeypatch):
             started.append(self)
 
     def press(module):
-        log = stand_in.folder / "asked.txt"
-        while not (log.exists() and f'"module": "{module}"' in log.read_text(encoding="utf8")):
+        call = f'"module": "{module}"'
+        while not any(call in f.read_text(encoding="utf8") for f in stand_in.log.glob("*.json")):
             time.sleep(0.01)
         pressed.append(time.monotonic())
         _thread.interrupt_main()

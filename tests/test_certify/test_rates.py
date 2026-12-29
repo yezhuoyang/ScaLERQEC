@@ -15,7 +15,7 @@ import pytest
 import stim
 
 import scalerqec
-from scalerqec import certify, decoders
+from scalerqec import certify, codes, decoders, decoding
 from scalerqec.certified import CertifiedMatching
 from scalerqec.certify import Contradiction, Unsupported
 from scalerqec.certify import _lean as lean
@@ -287,16 +287,15 @@ MODEL = surface().detector_error_model(decompose_errors=True)
         "correlated",
         "pymatching",
         # a name proves nothing
-        "Matching",
-        "matching_on_one_basis",
         "certified",
+        SimpleNamespace(name="Matching"),
         pymatching.Matching(MODEL),
         CertifiedMatching(surface(p=0.01).detector_error_model(decompose_errors=True)),
         SimpleNamespace(name="matching"),
         type("Matching", (), {})(),
         decoders.matching,
     ],
-    ids=range(12),
+    ids=range(11),
 )
 def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     r = rates.error_rate(surface(), decoder, at_most="1/100")
@@ -305,6 +304,37 @@ def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     # the lower end is about every decoder
     assert r.lower.decoders == "every"
     assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
+
+
+def test_the_names_are_those_of_logical_error_rate(records):
+    # its detectors say of which basis they are, which separate_xz has to know
+    noisy = scalerqec.SD6NoiseModel(1e-3).apply(codes.surface_code(3).memory(2))
+    for name in decoding.NAMES:
+        assert rates.error_rate(surface(), name).lower and decoding.Decoder(noisy, name).name
+    for f in (rates.error_rate, scalerqec.logical_error_rate):
+        for name in ("Matching", "matching_on_one_basis"):
+            with pytest.raises(ValueError, match=f'unknown decoder "{name}": the names are'):
+                f(surface(), name) if f is rates.error_rate else f(surface(), decoder=name)
+    # the objects behind the two names with an upper end
+    for name, one in (("matching", False), ("matching on one basis", True)):
+        made = decoders.matching(one_basis=one)
+        assert rates.error_rate(surface(), made).upper == rates.error_rate(surface(), name).upper
+        assert decoding.Decoder(surface(), name).specified is decoders.matching()
+
+
+@pytest.mark.parametrize("name", ["SD6-d3", "surgery-ZZ-d3", "surgery-a-d3"])
+def test_matching_on_one_basis_gets_the_detectors_of_the_theorem(script, name):
+    circuit = script.circuits()[name]
+    keep = strip_of(circuit).detectors
+    one, whole = (decoding.Decoder(circuit, x) for x in ("matching on one basis", "matching"))
+    seen = np.unpackbits(one._decoder.seen, bitorder="little", count=circuit.num_detectors)
+    assert np.flatnonzero(seen).tolist() == keep
+    shots, _ = circuit.compile_detector_sampler(seed=1).sample(5000, separate_observables=True)
+    masked = shots & (seen > 0)
+    packed = [np.packbits(x, axis=1, bitorder="little") for x in (shots, masked)]
+    assert not np.array_equal(*packed)
+    np.testing.assert_array_equal(one(packed[0]), whole(packed[1]))
+    assert one._decoder.replay(shots[:20]) == whole._decoder.replay(masked[:20])
 
 
 def test_one_basis_has_the_closest_ends(records):
@@ -342,7 +372,7 @@ def test_ends_that_exclude_each_other_stop_the_program(records):
     rates.record(surface(), "d3", "≥", "one basis", found("≥", "9/10000"), file=records, **MORE)
     with pytest.raises(Contradiction, match="lower end 9.000e-4 is above the upper end 8.000e-4"):
         # the end is not for this decoder, but the theorem would be false all the same
-        rates.error_rate(surface(), "union_find")
+        rates.error_rate(surface(), "pymatching")
 
 
 def test_the_measured_rate_has_to_fit(records):
@@ -471,6 +501,27 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
             assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
 
 
+def test_a_trial_leaves_the_package_as_it_is(script, monkeypatch, tmp_path):
+    """The script with ``--output`` writes into this file alone."""
+    package, trial = rates.RECORDS, tmp_path / "trial.json"
+    before, end = package.read_bytes(), found("≤", "1/700")
+    monkeypatch.setattr(rates, "RECORDS", package)  # so that it is put back
+    monkeypatch.setattr(lean, "library", lambda: None)
+    monkeypatch.setattr(lean, "imports_of", lambda folder: ["LerProof.Spec"])
+    monkeypatch.setattr(script, "upper", lambda name, circuit: {"matching": end})
+    monkeypatch.setattr(script, "tables", lambda pages: pytest.fail("a page was written"))
+    monkeypatch.setattr(sys, "argv", ["records.py", "--output", str(trial), "SD6-d3/upper"])
+    script.main()
+    assert trial.read_bytes() == before  # these ends are there already
+    trial.write_text("{}", encoding="utf8")
+    monkeypatch.setattr(sys, "argv", ["records.py", "--output", str(trial), "SD6-d3/upper"])
+    monkeypatch.setattr(script, "measure", lambda name, circuit: None)
+    script.main()
+    (entry,) = json.loads(trial.read_text(encoding="utf8"))["circuits"].values()
+    assert entry["name"] == "SD6-d3" and [e["value"] for e in entry["ends"]] == ["1/700"]
+    assert package.read_bytes() == before
+
+
 def test_the_tables_come_from_the_records(script, tmp_path):
     """If this fails, run verified/rates/records.py --tables."""
     pages = [
@@ -524,7 +575,7 @@ def test_the_derivation(records):
     assert "one block q" in letters and "16 of the 24 detectors" in " ".join(letters.split())
     assert "H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
     assert ".lean" not in text + str(r.summary())
-    assert "The upper end" not in rates.error_rate(surface(), "union_find").derivation()
+    assert "The upper end" not in rates.error_rate(surface(), "pymatching").derivation()
 
 
 def flipped_by(circuit, pauli):

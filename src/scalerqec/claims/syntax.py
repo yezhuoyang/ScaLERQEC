@@ -48,7 +48,7 @@ from ..language.expressions import (
     Typed,
     Unary,
 )
-from ..language.reader import _COLORS, _TOKEN, COMMON, WORDS
+from ..language.reader import _COLORS, _TOKEN, ASCII, COMMON, WORDS
 from ..language.shown import listed
 from ..language.source import LanguageError, Node, Place
 from ..rare.estimate import Share
@@ -68,8 +68,10 @@ SIGNS = COMMON._replace(
     pattern=re.compile(
         r"(?P<source>by\s+paper\s*\[[^\]\n]*\])"
         r"|(?P<float>[0-9]+(?:\.[0-9]+)?[eE][+-]?[0-9]+(?!\w))"  # 4e-05, as Python prints it
+        r"|(?P<each>[∀∃])"
         f"|{_TOKEN.pattern}"
     ),
+    ascii={**ASCII, "forall": "∀", "exists": "∃"},
     words=(*WORDS, "by", "at", "within", "to"),
 )
 

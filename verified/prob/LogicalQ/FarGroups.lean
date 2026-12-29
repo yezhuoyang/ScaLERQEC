@@ -212,11 +212,12 @@ theorem scans_append {kind : ℕ → ℕ × ℕ × ℕ × ℕ} {H : List ℕ} {g
 
 open Classical in
 /-- **The lower end.**  On the right are all groups of `R` rounds with errors far away, each with the probability of one of its sets and as often as it has sets, but one. -/
-theorem Round.lower (r : Round n m K col gs) {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) {kind : ℕ → ℕ × ℕ × ℕ × ℕ} {ks : List ℕ} (len : gs.length = ks.length)
+theorem Round.lower (r : Round n m K col gs) {s : Fin (R * (n + m)) → ℝ} {p : ℝ} (s0 : ∀ i, 0 ≤ s i) (s1 : ∀ i, s i ≤ 1) (h0 : 0 ≤ p) (h1 : p ≤ 1)
+    (rate : ∀ k, ∀ i ∈ places (groups (errorAt n m R) gs) k, s i = p) {kind : ℕ → ℕ × ℕ × ℕ × ℕ} {ks : List ℕ} (len : gs.length = ks.length)
     (look : scans kind gs.flatten gs ks = true) :
     R * (ks.map fun k => share R gs.flatten.length p (kind k)).sum ≤
       ∑ k, ∑ F ∈ univ.filter (Good (groups (errorAt n m R) gs) k),
-        ((#(groups (errorAt n m R) gs k) - 1 : ℕ) : ℝ) * (p ^ 3 * (1 - p) ^ (#(places (groups (errorAt n m R) gs) k) - 3) * chance p (places (groups (errorAt n m R) gs) k)ᶜ F) := by
+        ((#(groups (errorAt n m R) gs k) - 1 : ℕ) : ℝ) * (p ^ 3 * (1 - p) ^ (#(places (groups (errorAt n m R) gs) k) - 3) * chance s (places (groups (errorAt n m R) gs) k)ᶜ F) := by
   have q : 0 ≤ 1 - p := by linarith
   have q1 : 1 - p ≤ 1 := by linarith
   have e : (R : ℝ) * (ks.map fun k => share R gs.flatten.length p (kind k)).sum = ∑ k : Fin R × Fin gs.length, share R gs.flatten.length p (kind (ks[k.2.val]'(len ▸ k.2.isLt))) := by
@@ -244,10 +245,10 @@ theorem Round.lower (r : Round n m K col gs) {p : ℝ} (h0 : 0 ≤ p) (h1 : p �
     refine (card_biUnion_le).trans ((sum_le_card_nsmul _ _ 3 fun a ha => (r.size (t, i) a ha).le).trans ?_)
     rw [r.many, smul_eq_mul, mul_comm]
   have far : 1 - ((kind ks[i.val]).2.1 * p + (kind ks[i.val]).2.2.1 * p ^ 2 + ((kind ks[i.val]).2.2.2 + (R - 1 : ℕ) * gs.flatten.length) * p ^ 3) ≤
-      ∑ F ∈ univ.filter (Good (groups (errorAt n m R) gs) (t, i)), chance p (places (groups (errorAt n m R) gs) (t, i))ᶜ F := by
-    refine le_trans (sub_le_sub_left ?_ 1) (good_sum h0 h1 (Y := groups (errorAt n m R) gs) (t, i))
+      ∑ F ∈ univ.filter (Good (groups (errorAt n m R) gs) (t, i)), chance s (places (groups (errorAt n m R) gs) (t, i))ᶜ F := by
+    refine le_trans (sub_le_sub_left ?_ 1) (good_sum s0 s1 rate (Y := groups (errorAt n m R) gs) (t, i))
     convert rounds_sum (e := errorAt n m R) h0 h1 r.threes r.apart t i l2
-  have pos : 0 ≤ ∑ F ∈ univ.filter (Good (groups (errorAt n m R) gs) (t, i)), chance p (places (groups (errorAt n m R) gs) (t, i))ᶜ F := sum_nonneg fun F _ => chance_nonneg h0 h1 _ _
+  have pos : 0 ≤ ∑ F ∈ univ.filter (Good (groups (errorAt n m R) gs) (t, i)), chance s (places (groups (errorAt n m R) gs) (t, i))ᶜ F := sum_nonneg fun F _ => chance_nonneg s0 s1 _ _
   refine (mul_le_mul_of_nonneg_left far (by positivity)).trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left ?_ (by positivity)) pos)
   exact pow_le_pow_of_le_one q q1 (by omega)
 end

@@ -330,7 +330,8 @@ class BpOsdModel:
         place = list(itertools.accumulate(lengths, initial=_CELLS))
         header = [d, n, starts, best, self.further, int(self.parallel), sum(map(bool, near)), words]
         header += [*place[:9], place[34], *place[10:15], entries + 3 * n + 2 * d, *place[15:34]]
-        header += [2**32 - 1, place[34] + words]  # turns of all loops, words of the memory
+        # the turns of all loops in two words, and the size of the memory
+        header += [2**32 - 1, 2**32 - 1, place[34] + words]
         checks, flips, prior, weight, limit = zip(*self.columns) if n else ((),) * 5
         # the place of a bit, by the first five bits of its product with a constant
         places = sorted(range(32), key=lambda k: (0x077CB531 << k & 0xFFFFFFFF) >> 27)
@@ -544,6 +545,41 @@ class CertifiedMatching(_Proposed):
         gap of a shot, for example.
         """
         return Matching.from_detector_error_model(self._model)
+
+
+class CertifiedOneBasis(CertifiedMatching):
+    """`CertifiedMatching`, but the program gets only the detectors that the matching graph connects
+    with an observable. In a memory these are the detectors of one basis. The others tell nothing
+    about the observables in this graph. This is ``"matching on one basis"`` of
+    :func:`scalerqec.certify.error_rate`, where such a decoder has a closer lower end.
+    """
+
+    name = "certified matching on one basis"
+
+    @cached_property
+    def seen(self) -> np.ndarray:
+        """The detectors that the program gets, packed as a syndrome."""
+        near: dict[int, set[int]] = {}
+        for e in self.edges:
+            for d in e.detectors:
+                near.setdefault(d, set()).update(e.detectors)
+        found, left = set[int](), [d for e in self.edges if e.observables for d in e.detectors]
+        while left:
+            if (d := left.pop()) not in found:
+                found.add(d)
+                left += near[d]
+        bits = np.zeros(self.num_detectors, dtype=np.uint8)
+        bits[sorted(found)] = 1
+        return np.packbits(bits, bitorder="little")
+
+    def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return super()._run(det & self.seen, threads)
+
+    def _memory(self, det: np.ndarray) -> list[int]:
+        return super()._memory(det & self.seen)
+
+    def _refused(self, det: np.ndarray, shot: int) -> Exception:
+        return super()._refused(det & self.seen, shot)
 
 
 class CertifiedCorrelated(_Proposed):

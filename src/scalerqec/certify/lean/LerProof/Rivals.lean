@@ -200,6 +200,7 @@ theorem solo_ok (wide : A.Wide) {s : Nat} (page : A.pageOk s = true) (pages : �
   have capsLe (γ : Nat) : A.caps s (A.singTs s γ) < 2 ^ A.width := by
     refine Nat.lt_of_le_of_lt (caps_le (g := A.capSolo) (m := fun f => ((A.route.stop f.next).outs.length + 1) * A.route.ruler.total)
       (fun f => rfl) fun g hg l hl => ?_) caps
+    show _ ≤ ((A.route.stop g.next).outs.length + 1) * A.route.ruler.total
     rw [singTs, Nat.succ_mul]; split
     · refine Nat.le_trans (class_le (p := A.route.ruler.total) fun k => ?_) (Nat.le_add_right _ _)
       rw [Route.aloneN.eq_def]; split; exact price _ _ _; exact Nat.zero_le _

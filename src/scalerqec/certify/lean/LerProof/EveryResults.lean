@@ -83,8 +83,8 @@ theorem code_low (odd : d % 2 = 1) {P : Point} {k : Nat} (hk : k < (places d r).
   · rw [if_neg near, if_pos far, Nat.zero_testBit, decide_eq_false fun e => by rw [e] at inside; omega]
   · rw [if_neg near, if_neg far, Nat.testBit_two_pow]
     refine decide_eq_decide.2 ⟨fun e => ?_, fun e => ?_⟩
-    · subst e; exact List.getElem_idxOf hk
-    · rw [← e]; exact places_nodup.idxOf_getElem k hk
+    · subst e; exact at_idxOf (List.idxOf_lt_length_iff.1 hk) hk
+    · rw [← e]; exact idxOf_at places_nodup k hk
 
 theorem code_top {P : Point} (h : Real d r P) : (code d r P).testBit (places d r).length = decide (P.1 = 0) := by
   unfold code
@@ -215,6 +215,7 @@ theorem turns_X (odd : d % 2 = 1) {q : Cell} (hq : CheckX d q) : (memory d r a b
     simp [no, data]
   · rw [among_logical (mem_board_of (.inr (.inr hq))), decide_eq_false fun h => not_data_X hq h.2.1]; rfl
 
+set_option maxHeartbeats 1000000 in
 /-- The result of a data qubit after the last round. -/
 theorem turns_data (odd : d % 2 = 1) (hr : 1 ≤ r) {q : Cell} (hq : Data d q) :
     (memory d r a b).turns (result d (r - 1) q) = flip d r (r - 1) 4 q := by

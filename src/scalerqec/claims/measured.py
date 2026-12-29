@@ -111,7 +111,7 @@ def shots_of(of: Theorem, p: Fraction, values: int) -> tuple[stim.Circuit, list[
     program = of.noise(float(p)).apply(e.circuit, unproved=True)
     if program.num_measurements != e.size:
         raise ValueError(f"{of.noise.title} adds results to the program")
-    compared = [e.compared(x, e.after) for x in comparisons(of.tree.whole)]
+    compared = [e.compared(x, e.after) for x in comparisons(e.event)]
     operators = [x.word for x in compared if x.word.qubits]
     last = stim.Circuit("\n".join("MPP " + _product(w) for w in operators))
     return state.to_circuit("elimination") + program + last, compared
@@ -135,7 +135,7 @@ def happens(e: Experiment, unequal: list[np.ndarray]) -> np.ndarray:
         differ = next(left)
         return differ if x.sign == "≠" else ~differ
 
-    return of(e.tree.whole)
+    return of(e.event)
 
 
 def counted(
@@ -218,9 +218,9 @@ def measured(
         warnings.append(
             f"these two differ. If the theorem holds, less than one run in {1 / CHANCE:,.0f} is so far away"
         )
-    if e.depends and (rest := [name for name in e.bits if name not in values]):
+    if e.depends and (rest := [name for name in of.tree.bits if name not in values]):
         warnings.append(
-            f"the probability depends on {listed(e.bits)}, and this is only for {listed(f'{name} = 0' for name in rest)}"
+            f"the probability depends on {listed(of.tree.bits)}, and this is only for {listed(f'{name} = 0' for name in rest)}"
         )
     if silent:
         warnings.append(
@@ -255,9 +255,15 @@ def _values(of: Theorem, p: Any, values: Mapping[str, Any]) -> tuple[Fraction, d
     e, tree = of.experiment, of.tree
     names = {**values}
     p = names.pop(e.parameter, p)
-    bit = {name: names.pop(name, 0) for name in e.bits}
+    bit = dict[str, Any]()
+    for name, own in tree.bits.items():
+        given = names.pop(name, [0] * len(own))
+        given = [given] if own == (name,) and not isinstance(given, list) else [*given]
+        if len(given) != len(own):
+            raise ValueError(f"{name} has {len(own)} bits, not {len(given)}")
+        bit |= zip(own, given)
     if names:
-        has = ", ".join((e.parameter, *e.bits))
+        has = ", ".join((e.parameter, *tree.bits))
         raise ValueError(
             f"{tree.name} has no {next(iter(names))}: it has {has}, and its own noise and decoder"
         )

@@ -430,4 +430,4 @@ def test_a_long_calculation_is_left_to_the_other_methods():
     )
     assert np.isfinite(ask(seconds=60).ler)
     with pytest.raises(TooLittleTime, match="the exact method needs about"):
-        ask(seconds=1e-3)
+        ask(seconds=1e-6)

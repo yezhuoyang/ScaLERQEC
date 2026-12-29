@@ -15,7 +15,15 @@ from math import comb
 
 from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
-from ..language.expressions import Binary, Expression, Index, Name, Number, Unary
+from ..language.expressions import (
+    Binary,
+    Expression,
+    Index,
+    Name,
+    Number,
+    Quantified,
+    Unary,
+)
 from ..language.shown import listed
 from ..logicalq._algebra import Word
 from ..logicalq._meaning import Qubits, Value
@@ -23,7 +31,8 @@ from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
-from .ends import Polynomial, nonnegative, plus, polynomial, power, times
+from .each import all_folded, instance, numbers, plain
+from .ends import Places, Polynomial, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, short
 from .runs import NoRule
 from .syntax import filled
@@ -187,6 +196,10 @@ class Derivation:
     imports: tuple[str, ...] = ("import LogicalQ.Steps",)
     facts, about = "Fact", "assertion found"
     flow, of_flow, checked = ".flow", "H_flow", "by decide +kernel"
+    own: tuple[str, ...] = ()
+    """The promises of the decoder that it uses, besides the one about ``c = L(T)``."""
+    whole = "{}"
+    """How a line about ``ℙ[E]`` is written as one of these `facts`."""
 
     def __init__(self, of: Experiment, decoder: WrittenProgram) -> None:
         self.of, self.decoder = of, decoder
@@ -195,6 +208,16 @@ class Derivation:
         self.rates: list[Expression] = []
         self.name = decoder.name
         self._search()
+
+    @property
+    def every_one(self) -> str:
+        """The decoders that a lower end is about: they know the same bits as this one, and nothing else that was measured."""
+        return f"for every decoder that reads {self.of.reads[0]}"
+
+    @property
+    def errors(self) -> Places:
+        """What each error flips. The rules here are for noise that is the same at every place."""
+        return self.of.errors
 
     def _range(self) -> Fraction:
         """The largest number in the range."""
@@ -211,7 +234,7 @@ class Derivation:
             raise NoRule(
                 f"it has to say for which {e.parameter} it is, such as 0 ≤ {e.parameter} ≤ 1/2"
             )
-        if found * e.errors.errors > e.errors.parts:
+        if found * max(self.errors.shares, default=self.errors.errors) > self.errors.parts:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
@@ -265,7 +288,7 @@ class Derivation:
                 for x in (a, b)
             )
             self.high = self.add(
-                f"(.bound false .eq {self.rate(value)})",
+                self.whole.format(f"(.bound false .eq {self.rate(value)})"),
                 f"ℙ[E] = {value}",
                 f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
@@ -295,7 +318,12 @@ class Derivation:
     @property
     def places(self) -> str:
         """For Lean: what the errors at each place flip."""
-        return row([_numbers(x) for x in self.of.errors.flips])
+        return row([_numbers(x) for x in self.errors.flips])
+
+    @property
+    def shares(self) -> str:
+        """For Lean: the parts of the probability at each place, if they are not the same."""
+        return _numbers(self.errors.shares)
 
     @property
     def measures(self) -> list[str]:
@@ -320,29 +348,25 @@ class Derivation:
 
     def _equations(self) -> Iterator[str]:
         """What the operators and bits in the event are, if the errors T happen: L(T) stands for the answer."""
-        tree = self.of.tree
 
-        def effect(of: Expression) -> Expression:
-            return filled(of, {tree.answer: Name("L(T)")})
-
-        def parts(of: Expression) -> Iterator[Binary]:
+        def parts(of: Expression) -> Iterator[Expression]:
             if isinstance(of, Unary):
                 yield from parts(of.of)
+            elif isinstance(of, Quantified):
+                yield from (Quantified("∀", of.over, x) for x in parts(of.of))
             elif isinstance(of, Binary) and of.sign not in COMPARED:
-                for part in of.parts:
-                    yield from parts(part)
+                yield from chain(*map(parts, of.parts))
             else:
                 assert isinstance(of, Binary)
-                yield of
+                yield Binary("=", of.parts)
 
         for part in parts(self.event):
-            left, right = part.parts
-            yield str(Binary("=", (effect(left), effect(right))))
+            yield str(filled(part, {self.of.tree.answer: Name("L(T)")}))
 
     @property
     def event(self) -> Expression:
         """The event without short names, as Lean prints it."""
-        return written(self.of.tree.whole, self.of.after)
+        return self.of.says
 
     def apart(self, twin: str) -> str:
         """What T and its twin differ in."""
@@ -361,7 +385,7 @@ class Derivation:
         which = (
             self.lines[line - 1].fact.removeprefix("(.sum ").removesuffix(f" {self.rate(found)})")
         )
-        front = "for every decoder: " if every else ""
+        front = f"{self.every_one}: " if every else ""
         return self.add(
             f"(.over {str(every).lower()} .{SIGNS[sign]} {which} {self.rate(found)})",
             f"{front}ℙ[E] {sign} ℙ[ |T| {many} ] = {found}",
@@ -515,8 +539,8 @@ class Derivation:
         own = "" if every else "_own"
         rule = "H_above" if sign == 1 else f"H_below{own} (e := assertion) (f := found)"
         return self.add(
-            f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})",
-            f"{'for every decoder: ' * every}ℙ[E] {how} {wanted}",
+            self.whole.format(f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})"),
+            f"{f'{self.every_one}: ' * every}ℙ[E] {how} {wanted}",
             f"{rule} ({proof}) {self.used(line)}",
         )
 
@@ -704,20 +728,27 @@ _RULES = {
     "union_first": "union",
     "first": "union",
     "two": "union",
+    "conseq_smallest": "weaken",
+    "groups_least": "groups",
+    "groups_few": "groups",
+    "groups_most": "groups",
+    "sum_many": "sum",
+    "union_many": "union",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds"),
+    *("one", "groups_search", "rounds", "table", "effects"),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
 _WHY = {
     "places": "no error that can happen is such an edge",
     "one": "a tree of cases that the search has found",
-    "groups_search": "a list of groups that the search has found",
+    "groups_search": "a list of families that the search has found",
+    "effects": "the probabilities of outcomes with the same effect, added",
     "rounds": "a set of all rounds is one of these in one round, and flipped results",
-    "alone": "without what the other groups take away",
+    "alone": "without what the other families take away",
     "for": "back through one round, for every number of rounds",
     "either": "C has at most as many errors as T",
     "fewest": "C has at most as many errors as T",
@@ -727,11 +758,17 @@ _WHY = {
     "tie": "of T and T ⊕ z, only one gets this answer",
     "ties": "of T and T ⊕ z, only one gets this answer",
     "ties_outside": "4 errors, half of z or more",
-    "twins_alike": "one answer for all T ∈ Y",
-    "groups_alike": "the answer is L(T) for one T ∈ Y",
-    "lower": "the answer is L(T) for one set of Y",
-    "first": "the sum over all z, but one answer for all sets of Y",
+    "twins_alike": "one answer for all T ∈ F",
+    "groups_alike": "the answer is L(T) for one T ∈ F",
+    "lower": "the answer is L(T) for one set of F",
+    "first": "the sum over all z, but one answer for all sets of F",
     "two": "errors at different places are independent",
+    "table": "the sets stand in the text in rows, one for each ∂T",
+    "conseq_smallest": "a smallest C has few enough errors for an answer",
+    **dict.fromkeys(
+        ("groups_least", "groups_few", "groups_most"), "one answer for all T with the same ∂T"
+    ),
+    "union_many": "few errors, or more",
 }
 
 
@@ -764,10 +801,29 @@ def read_back(text: str) -> Read:
 class _Terms(_Tree):
     """Terms with the names of the assertion."""
 
+    def place(self, e: Expression) -> str:
+        """Also ``q[i]``."""
+        if isinstance(e, Index) and isinstance(e.at, Name):
+            return f".part {self.names.index(e.of.text)} {e.at}"
+        return super().place(e)
+
+    def known(self, e: Expression) -> str:
+        """What is known at the beginning."""
+        of = e.of if isinstance(e, Quantified) else e
+        assert isinstance(of, Binary)
+        left, right = map(self.term, of.parts)
+        return (
+            f".all {_over(e)} ({left}, {right})"
+            if isinstance(e, Quantified)
+            else f".is {left} {right}"
+        )
+
     def event(self, e: Expression) -> str:
         """An event."""
         if isinstance(e, Unary):
             return f"(.not {self.event(e.of)})"
+        if isinstance(e, Quantified):
+            return f"(.{'all' if e.sign == '∀' else 'any'} {_over(e)} {self.event(e.of)})"
         assert isinstance(e, Binary)
         if e.sign in ("∧", "∨"):
             sign = "and" if e.sign == "∧" else "or"
@@ -778,6 +834,12 @@ class _Terms(_Tree):
                 f"(.{'same' if e.sign == '=' else 'differ'} {self.term(left)} {self.term(right)})"
             )
         return f"(.{'equal' if e.sign == '=' else 'unequal'} {self.bit(left)} {self.bit(right)})"
+
+
+def _over(e: Quantified) -> str:
+    """``"i" 0 11 fun i =>`` for ``i ∈ {0..11}``."""
+    of = numbers(e.over)
+    return f"{quoted(e.over.name)} {of[0]} {len(of) - 1} fun {e.over.name} =>"
 
 
 def _product(word: Word) -> str:
@@ -792,16 +854,19 @@ def _numbers(of: Sequence[int]) -> str:
 
 def _event(e: Expression, first: int = 0) -> str:
     """An event by the numbers of its comparisons."""
-    numbers = count(first)
+    left = count(first)
 
     def of(e: Expression) -> str:
         if isinstance(e, Unary):
             return f"(.not {of(e.of)})"
+        if isinstance(e, Quantified):
+            sign = "∧" if e.sign == "∀" else "∨"
+            return of(Binary(sign, tuple(instance(e.of, e.over.name, k) for k in numbers(e.over))))
         assert isinstance(e, Binary)
         if e.sign in ("∧", "∨"):
             sign = "and" if e.sign == "∧" else "or"
             return reduce(lambda a, b: f"(.{sign} {a} {b})", [*map(of, e.parts)])
-        one = f"(.unequal {next(numbers)})"
+        one = f"(.unequal {next(left)})"
         return one if e.sign == "≠" else f"(.not {one})"
 
     return of(e)
@@ -818,15 +883,35 @@ def _bare(e: Expression) -> Expression | None:
     return None if isinstance(e, (Number, Binary)) else e
 
 
-def _changes(d: Derivation) -> list[str]:
-    """What T has to change, so that a bit of L(T) is 1."""
-    found = []
-    for e in comparisons(d.event):
+def _changes(d: Derivation) -> Iterator[str]:
+    """What T has to change, so that a bit of L(T) is 1: a row for each bit, or for a range of them."""
+
+    def one(e: Expression) -> Binary | None:
+        while isinstance(e, Unary):
+            e = e.of
+        return e if isinstance(e, Binary) and e.sign in COMPARED else None
+
+    def row(e: Binary, at: object) -> str:
+        what = f"whether {Binary('=', e.parts)}"
         if any(map(d.of._operator, e.parts)):
-            found.append(f"the sign of {_bare(Binary('·', e.parts)) or 1}")
+            what = f"the sign of {_bare(Binary('·', e.parts)) or 1}"
+        return f"L(T){f'[{at}]' * (len(d.of.parts) > 1)} ≔ 1 if T changes {what}, otherwise 0"
+
+    def rows(e: Expression, first: int) -> Iterator[str]:
+        while isinstance(e, Unary):
+            e = e.of
+        if of := one(e):
+            yield row(of, first)
+        elif isinstance(e, Quantified) and numbers(e.over)[0] == first and (of := one(e.of)):
+            yield f"{row(of, e.over.name)}, for each {e.over}"
         else:
-            found.append(f"whether {Binary('=', e.parts)}")
-    return found
+            inside = plain(e) if isinstance(e, Quantified) else e
+            assert isinstance(inside, Binary)
+            for part in inside.parts:
+                yield from rows(part, first)
+                first += len([*comparisons(plain(part))])
+
+    return rows(d.event, 0)
 
 
 def _in(names: Sequence[str]) -> str:
@@ -838,7 +923,7 @@ def _in(names: Sequence[str]) -> str:
 
 def about(d: Derivation) -> list[str]:
     """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
-    e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
+    e, bits = d.errors, d.of.reads[0]
     graph, only, tree = "these errors", "", d.of.tree
     if tree.on:
         graph = (
@@ -846,7 +931,9 @@ def about(d: Derivation) -> list[str]:
         )
         only = f"; the errors happen only on {', '.join(map(str, tree.on))}"
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
-    if d.of.kinds is None and d.of.sorts:
+    if e.shares:
+        what = f"out of {d.of.own_sorts}, independent"
+    elif d.of.kinds is None and d.of.sorts:
         what = f"out of {d.of.sorts}, {rate}, independent"
     elif d.of.kinds is None:
         what = f"at each of {e.count} places at most one of {e.errors}, {rate}, independent at different places"
@@ -862,13 +949,15 @@ def about(d: Derivation) -> list[str]:
         f"T ≔ the errors that happen, {what}",
         "|T| ≔ the number of errors in T",
         f"∂T ≔ the bits of {bits} that T flips",
-        *(
-            f"L(T){f'[{i}]' * (len(changes) > 1)} ≔ 1 if T changes {x}, otherwise 0"
-            for i, x in enumerate(changes)
-        ),
+        *_changes(d),
         f"g ≔ the graph of {graph}: a vertex for each bit of {bits}, an edge for each error that flips something{only}",
         *(f"T[{i}] ≔ {_in(d.of.edge(d._flipped(i)))}, otherwise 0" for i in d.named),
     ]
+
+
+def _known(e: Experiment) -> list[Expression]:
+    """What is known at the beginning, as Lean prints it."""
+    return all_folded([written(x, e.before) for x in e.tree.facts], e.tree.letter)
 
 
 def says(d: Derivation) -> list[str]:
@@ -878,13 +967,13 @@ def says(d: Derivation) -> list[str]:
         [
             f"theorem {tree.name}",
             *(f"({n} : ℝ)" for n in tree.named("ℝ")),
-            *(f"({n} : 𝔹)" for n in tree.named("𝔹")),
+            *(f"({x} : 𝔹{f'^{len(own)}' * (own != (x,))})" for x, own in tree.bits.items()),
         ]
     )
     types = {n: typed.type for typed in tree.inputs for n in typed.names}
     first = map(str, tree.every[0].program.arguments)
     inputs = [f"{n} : {types[n]}" for n in [*first, *e.apart]]
-    known = [str(written(x, e.before)) for x in tree.known]
+    known = map(str, _known(e))
     if tree.only:
         programs = [tree.one.call, tree.one.errors]
     else:
@@ -906,7 +995,7 @@ def _outputs(e: Experiment) -> dict[str, Value]:
         NoRule: If the event or the decoder uses all of ``a``.
     """
     looped = {x.of.text for run in e.tree.every for x in run.results if isinstance(x, Index)}
-    if both := looped.intersection(map(str, chain(used(e.tree.whole), e.tree.decoder.arguments))):
+    if both := looped.intersection(map(str, chain(used(e.event), e.tree.decoder.arguments))):
         raise NoRule(
             f"the event and the decoder use only what the last program returns, not {listed(sorted(both))}"
         )
@@ -1007,12 +1096,6 @@ def lean(d: Derivation) -> str:
     outputs = _outputs(e)
     at_end = outputs | {n: v for n, v in e.after.items() if n not in e.outputs}
     before, after = (_Terms(_registers(x)) for x in (e.before, at_end))
-    known = [written(x, e.before) for x in tree.known]
-    pairs = [
-        f"({before.term(x.parts[0])}, {before.term(x.parts[1])})"
-        for x in known
-        if isinstance(x, Binary)
-    ]
     ends = [f"(.{SIGNS[sign]}, {write.rate(of)})" for sign, of in tree.ends]
     ranges = [
         row([write.rate(x) for x in part.parts]) for part in tree.range if isinstance(part, Binary)
@@ -1044,10 +1127,10 @@ def lean(d: Derivation) -> str:
         f"def assertion : Experiment {e.qubits} where",
         f"  name := {quoted(tree.name)}",
         f"  numbers := {row([quoted(n) for n in tree.named('ℝ')])}",
-        f"  bits := {row([quoted(n) for n in e.bits])}",
+        f"  bits := {row([quoted(x) for x, own in tree.bits.items() for _ in own])}",
         f"  range := {row(ranges)}",
         f"  apart := {row([quoted(n) for n in e.apart])}",
-        f"  input := {row(pairs)}",
+        f"  input := {row([*map(before.known, _known(e))])}",
         f"  event := {after.event(d.event)}",
         f"  ends := {row(ends)}",
         f"  runs := [{(',' + chr(10) + '    ').join(_turns(e))}]",
@@ -1067,8 +1150,9 @@ def lean(d: Derivation) -> str:
         f"  asked := {{ bits := {row([_numbers(x) for x in e.asked])}, parts := {row(asked)}, event := {_event(d.event)} }}",
         f"  operators := {row([_product(w) for w in e.operators])}",
         f"  places := {d.places}",
-        f"  errors := {e.errors.errors}",
-        f"  parts := {e.errors.parts}",
+        *([f"  shares := {d.shares}"] if d.errors.shares else []),
+        f"  errors := {d.errors.errors}",
+        f"  parts := {d.errors.parts}",
         f"  parameter := {quoted(e.parameter)}",
         f"  most := ({d.most.numerator}, {d.most.denominator})",
         f"  graph := {name}.board.graph",

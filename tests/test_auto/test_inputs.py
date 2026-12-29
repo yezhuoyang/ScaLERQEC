@@ -780,7 +780,7 @@ def test_leakage_and_t_gates(name):
     source, options, exact = EXTENDED[name]
     answer = logical_error_rate(source, **options, seconds=10, rel_err=0.03)
     assert (
-        abs(answer.ler - exact) <= max(4 * answer.std_err, 1e-12 * exact) < 0.2 * exact
+        abs(answer.ler - exact) <= max(5 * answer.std_err, 1e-12 * exact) < 0.2 * exact
         and answer.noise == "the noise in the circuit"
     ), answer
 

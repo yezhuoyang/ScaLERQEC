@@ -341,7 +341,7 @@ STYLES = [
           CX(a, b) if (a, b) ∈ near ∧ a ≠ 3 ↦ {Z(a)·Z(b) : g(a, b), others : 0} after ;
           gate₁, reset ↦ depolarize(p/3) after ;
           gate₂ ↦ erase[loss](z) before, depolarize₂(z) after ;
-          M ↦ nothing ; measure, joint ↦ wrong(p) ; idle during measure ↦ {Z : √p} ;
+          M ↦ nothing ; measure, joint ↦ flip_result(p) ; idle during measure ↦ {Z : √p} ;
           at round ↦ {X : p, Z : 2·p}[data]""",
     ),
 ]

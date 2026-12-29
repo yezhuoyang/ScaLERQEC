@@ -322,7 +322,7 @@ theorem Derives.alike (hu : 0 ≤ u) (le : u ≤ 1) {B : Run → Prop} (k : ℕ 
     (fun y hy => by obtain ⟨z, -, rfl⟩ := List.mem_map.1 hy; exact pos)
     (fun y hy => by
       obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
-      refine ⟨fun T hT S hS => ?_, enough z hz⟩
+      refine ⟨fun T hT S hS => ?_, (enough z hz).imp_right fun ⟨T, hT, h⟩ => ⟨T, hT, h.gives⟩⟩
       obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hT
       obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hS
       rw [(Alike.member fits hz ha).2.2.1, (Alike.member fits hz hb).2.2.1])

@@ -258,7 +258,7 @@ def after(channel: Any) -> Any:
 
 @word
 def flip_result(p: Any, *, tag: str = "") -> Any:
-    """With probability p, a measurement reports the other result. The qubit stays as it is. In the text it is ``wrong(p)``."""
+    """With probability p, a measurement reports the other result. The qubit stays as it is."""
     outside("flip_result(p)")
 
 

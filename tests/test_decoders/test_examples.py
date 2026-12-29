@@ -72,7 +72,8 @@ def anticommute(letters: str, others: str) -> int:
 
 def test_the_table_of_the_five_qubit_code():
     """The 16 rows of the page: each error is the only one with this syndrome, and the answer is what it flips."""
-    rows = re.findall(r"^\| \*\*(\d\d)··\*\* \| (.*) \|$", PAGES, re.MULTILINE)
+    page = PAGES.partition("## Matching as one program")[0]  # there is one for matching, too
+    rows = re.findall(r"^\| \*\*(\d\d)··\*\* \| (.*) \|$", page, re.MULTILINE)
     table = {
         first + last: cell.split(" → ")
         for first, cells in rows

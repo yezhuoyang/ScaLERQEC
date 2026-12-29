@@ -19,13 +19,13 @@ structure Compiles (M : Plan) (P : Cmd) (out : Nat) (p : Stmt) : Prop where
   place : M.place out = .var 15
   first : M.arrays[0]? = some (true, .detectors)
   small : p.small = true
-  avoids : p.avoids 21 = true
-  /-- No name has the register 21, which counts the turns that are left. -/
+  apart : p.apart = true
+  /-- No name has one of the registers 20 and 21, which count the turns that are left. -/
   spares : M.spares = true
-  counted : M.keys[0]? = some .turns
+  counted : M.keys[0]? = some .turns ∧ M.keys[1]? = some .high
 
 /-- The program with its memory for a graph. -/
-def tabled (M : Plan) (B : Board) (turns : Nat) (p : Stmt) : Tabled := ⟨p, M.keys.length, 0, 1, tables M B turns, B.detectors⟩
+def tabled (M : Plan) (B : Board) (turns : Nat) (p : Stmt) : Tabled := ⟨p, M.keys.length, 0, 2, tables M B turns, B.detectors⟩
 
 /-- The memory has its size, and its numbers are words. -/
 private theorem fits {M : Plan} {B : Board} {turns s : Nat} {p : Stmt} (first : M.arrays[0]? = some (true, .detectors))
@@ -42,11 +42,11 @@ private theorem fits {M : Plan} {B : Board} {turns s : Nat} {p : Stmt} (first : 
     · obtain ⟨k, _, rfl⟩ := List.mem_map.1 i; exact Nat.mod_lt _ (by decide)
 
 private theorem Compiles.runs {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P out p) {B : Board} (fine : Fine M B)
-    {turns s left : Nat} {sure : Bool} {good : Nat → Prop} (v : Nat → Nat) (same : sure = true → v 21 = left)
+    {turns s left : Nat} {sure : Bool} {good : Nat → Prop} (v : Nat → Nat) (same : sure = true → v 20 * IR.size + v 21 = left)
     (h : wlp B sure P (fun σ => good (σ.var out)) (start s left)) :
     wlpOf sure (block (P.code M)) (fun t => good (t.var 15)) ⟨v, fun a => (memory M B turns s).getD a 0, (memory M B turns s).length⟩ := by
   obtain ⟨K, ranged⟩ := Option.isSome_iff_exists.1 c.ranged
-  refine simulate (laid fine) c.good (fun _ => c.spares) P ranged c.need (fun _ i => nomatch i) (fun _ i => nomatch i) (begins fine v)
+  refine simulate (laid fine) c.good (fun _ => c.spares) P ranged c.need (fun _ i => nomatch i) (fun _ _ i => nomatch i) (begins fine v)
     (fun _ i => nomatch i) (fun e => ⟨same e, rfl⟩) h fun σ t r _ q _ _ => ?_
   have := r.var out (.head _)
   rw [c.place] at this
@@ -60,7 +60,7 @@ theorem every {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P out 
   intro s hs words o a
   have a := (Tabled.answers_iff (L := tabled M B turns p) sound sized).1 a
   obtain ⟨fine, words⟩ := fits (s := s) c.first ends sized
-  obtain ⟨t, q, rfl⟩ := sandbox_answer (p := p) (Q := fun t => good s (t.var 15)) c.small c.avoids words (fun v _ => wlp_of (by
+  obtain ⟨t, q, rfl⟩ := sandbox_answer (p := p) (Q := fun t => good s (t.var 15)) c.small c.apart words (fun v _ => wlp_of (by
     rw [← c.code]
     exact c.runs fine v (fun h => nomatch h) (h s hs))) a
   exact q
@@ -72,7 +72,7 @@ theorem answers {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P ou
     ∃ o, (tabled M B turns p).promising.Answers s () o ∧ good o := by
   obtain ⟨fine, words⟩ := fits (s := s) c.first ends sized
   have g := Tabled.good sound sized s
-  obtain ⟨t, q, e⟩ := sandbox_sure (p := p) c.small g.spares (memory := memory M B turns s) words g.size g.enough g.one g.two
+  obtain ⟨t, q, e⟩ := sandbox_sure (p := p) c.small g.spares (memory := memory M B turns s) words g.suited
     (Q := fun t => good (t.var 15)) fun v same => by
       rw [← c.code]; exact c.runs fine v (fun _ => same.trans (turns_first c.counted)) h
   exact ⟨_, (Tabled.answers_iff sound sized).2 e, q⟩
@@ -86,10 +86,8 @@ theorem corrects {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P o
   exact a
 
 /-- How many turns the loops of a program may take for a graph: what the limits of its loops allow together, but not more than `most`
-instructions do, if the text promises so, and at most what fits into a word.  A turn takes at most `turn` instructions, and `first` are outside
-of the loops. -/
+instructions do, if the text promises so.  A turn takes at most `turn` instructions, and `first` are outside of the loops. -/
 def limit (loops : Size) (most : Option Size) (turn first : Nat) (B : Board) : Nat :=
-  let turns := match most with | some n => min (loops.val B) ((n.val B - first) / turn) | none => loops.val B
-  min turns (IR.size - 1)
+  match most with | some n => min (loops.val B) ((n.val B - first) / turn) | none => loops.val B
 
 end DecoderProof.IR.Named

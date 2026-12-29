@@ -7,6 +7,7 @@ what ``T`` flips, or, with ``{ c ≠ ⊥ }`` at the end, anything. The condition
 ``k·weight(T) < g.distance``                   what the edges in ``T`` weigh, against the `distance`
 ``|T| ≤ n``, ``2·|T| < g.edges``               how many they are
 ``weight(T) < n``                              what they weigh, against a number
+``|∂T| ≤ n``                                   how many detectors fire
 ``T[2] = 0``, ``T[2] = 1``                     that the edge 2 is none of them, or that it is one
 ``g.edges + g.detectors < n``                  about the graph, with ``<``, ``≤``, ``=``, ``+``, ``·`` and ``^``
 ``∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ …``         about each edge: its detectors, ``g.weight[e]`` and ``g.flips[e]``
@@ -27,6 +28,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from typing import NamedTuple
 
 import numpy as np
 
@@ -40,6 +42,7 @@ from .decoder_tree import (
     Binary,
     Braces,
     Field,
+    Flipped,
     Item,
     Length,
     Name,
@@ -56,7 +59,7 @@ from .promised import Sums
 from .promises import Promise
 
 _FORMS = (
-    "a condition for a set T of edges has parts such as 2·weight(T) < g.distance, weight(T) < 1000, |T| ≤ 3, T[2] = 0, g.edges < 100 or "
+    "a condition for a set T of edges has parts such as 2·weight(T) < g.distance, weight(T) < 1000, |T| ≤ 3, |∂T| ≤ 4, T[2] = 0, g.edges < 100 or "
     "∀ e < g.edges, |g.ends[e]| ≤ 2, with ∧ between them"
 )
 _COMPARED = {"<": int.__lt__, "≤": int.__le__, "=": int.__eq__, "≠": int.__ne__}
@@ -210,6 +213,29 @@ _Bound = tuple[int, str, Value]
 """``k``, the sign and ``n`` in ``k·x < n``."""
 
 
+class _Parts(NamedTuple):
+    """The parts of a condition.
+
+    Attributes:
+        few: What is said of ``|T|``.
+        light: What is said of ``weight(T)``, with a number on the other side.
+        fired: What is said of ``|∂T|``.
+        times: The numbers ``k`` in ``k·weight(T) < g.distance``.
+        about: The parts about the graph.
+    """
+
+    few: list[_Bound]
+    light: list[_Bound]
+    fired: list[_Bound]
+    times: list[int]
+    about: list[Value]
+
+    def most(self, name: str, g: Graph, all: int) -> int:
+        """The largest number that ``few``, ``light`` or ``fired`` allows for this graph, and at most ``all``."""
+        bounds: list[_Bound] = getattr(self, name)
+        return min([all, *((_number(n, g, {}) - (sign == "<")) // k for k, sign, n in bounds)])
+
+
 @dataclass(frozen=True)
 class Corrects:
     """The sets ``T`` of edges for which a decoder promises ``c = L(T)``, or ``c ≠ ⊥``.
@@ -231,37 +257,34 @@ class Corrects:
         self._sorted, self.fixed  # noqa: B018
 
     @cached_property
-    def _sorted(self) -> tuple[list[_Bound], list[_Bound], list[int], list[Value]]:
-        """The numbers and signs in ``k·|T| < n`` and in ``k·weight(T) < n``, the numbers ``k`` in ``k·weight(T) <
-        g.distance``, and the parts about the graph.
-        """
+    def _sorted(self) -> _Parts:
+        """What the condition says of each thing."""
         p = self.promise
-        few: list[_Bound] = []
-        light: list[_Bound] = []
-        times: list[int] = []
-        about: list[Value] = []
-        size, weight = Length(Name(p.errors)), Weight(Name(p.errors))
+        found = _Parts([], [], [], [], [])
+        T = Name(p.errors)
+        weight = Weight(T)
+        bounded = {Length(T): found.few, weight: found.light, Length(Flipped(T)): found.fired}
         distance = Field(self.graph, "distance", None)
         for e in parts(p.number):
             left, sign, right = (e.left, e.sign, e.right) if isinstance(e, Binary) else (e, "", e)
             many, of = 1, left
             if isinstance(left, Binary) and left.sign == "·" and isinstance(left.left, Number):
                 many, of = left.left.value, left.right
-            if of in (size, weight) and many and sign in ("<", "≤") and self._counts(right, {}):
-                (few if of == size else light).append((many, sign, right))
+            if of in bounded and many and sign in ("<", "≤") and self._counts(right, {}):
+                bounded[of].append((many, sign, right))
             elif (left, sign, right) == (weight, "<", distance):
-                times.append(1)
+                found.times.append(1)
             elif isinstance(left, Binary) and (sign, right) == ("<", distance):
                 if not (
                     left.sign == "·" and left.right == weight and isinstance(left.left, Number)
                 ):
                     raise LanguageError(f"'{e}' has no meaning here: {_FORMS}", e.place)
-                times.append(left.left.value)
+                found.times.append(left.left.value)
             elif self._says(e, {}):
-                about.append(e)
+                found.about.append(e)
             elif self._edge(e) is None:
                 raise LanguageError(f"'{e}' has no meaning here: {_FORMS}", e.place)
-        return few, light, times, about
+        return found
 
     def _edge(self, e: Value) -> tuple[int, int] | None:
         """The edge and 0 or 1, in ``T[2] = 0`` and ``T[2] = 1``."""
@@ -333,7 +356,7 @@ class Corrects:
     @property
     def about(self) -> list[Value]:
         """The parts about the graph."""
-        return self._sorted[3]
+        return self._sorted.about
 
     @property
     def few(self) -> str:
@@ -367,22 +390,17 @@ class Corrects:
 
     def most(self, g: Graph) -> int | None:
         """The largest number of edges that always satisfy the condition, for this graph: -1 if there is none, and None
-        if the condition speaks of the `distance`, of what the edges weigh, or of a certain edge.
+        if the condition speaks of the `distance`, of what the edges weigh, of how many detectors fire, or of a certain edge.
         """
-        _, light, times, _ = self._sorted
-        if times or light or self.fixed:
+        said = self._sorted
+        if said.times or said.light or said.fired or self.fixed:
             return None
-        return -1 if self.false(g) else max(self._size(g), -1)
+        return -1 if self.false(g) else max(said.most("few", g, len(g.edges)), -1)
 
     def limit(self, g: Graph) -> int | None:
         """The largest number of edges that the parts about ``|T|`` allow, or None if there is no such part."""
-        few = self._sorted[0]
+        few = self._sorted.few
         return min(((_number(n, g, {}) - (sign == "<")) // k for k, sign, n in few), default=None)
-
-    def _size(self, g: Graph) -> int:
-        """The same, and never more than there are."""
-        most, all_ = self.limit(g), len(g.edges)
-        return all_ if most is None else min(most, all_)
 
     def false(self, g: Graph) -> str:
         """The first part about the graph that is not true for this one, or "". Then nothing is promised. ``T[2] = 0`` needs
@@ -395,7 +413,7 @@ class Corrects:
     @property
     def times(self) -> int:
         """The number ``k`` in ``k·weight(T) < g.distance``, or 0 if there is no such part."""
-        return max(self._sorted[2], default=0)
+        return max(self._sorted.times, default=0)
 
     def tried(self, sets: int) -> str:
         """What is known after so many `sets` of edges were tried."""
@@ -416,13 +434,13 @@ class Corrects:
             ValueError: if the `distance` is needed and cannot be found.
         """
         within = [e for e, is_in in self.fixed.items() if is_in]
-        light, times = self._sorted[1:3]
-        size = self._size(g) - len(within)
-        weighs = [(_number(n, g, {}) - (sign == "<")) // k for k, sign, n in light]
-        heavy = min([*weighs, sum(w for _, _, w in g.edges)])
-        if size < 0 or heavy < 0 or max(within, default=-1) >= len(g.edges):
+        said = self._sorted
+        size = said.most("few", g, len(g.edges)) - len(within)
+        heavy = said.most("light", g, sum(w for _, _, w in g.edges))
+        fired = said.most("fired", g, g.detectors)
+        if min(size, heavy, fired) < 0 or max(within, default=-1) >= len(g.edges):
             return []
-        below, k = distance(g) if times else math.inf, self.times
+        below, k = distance(g) if said.times else math.inf, self.times
         if below <= 0:
             return []
         rows = [
@@ -452,7 +470,7 @@ class Corrects:
                 break
             found += [row[:3] for row in longer]
             last = longer
-        return found
+        return [row for row in found if row[0].bit_count() <= fired]
 
 
 __all__ = ["Corrects", "distance", "is_list"]

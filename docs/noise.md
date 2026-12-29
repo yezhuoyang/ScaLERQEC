@@ -360,11 +360,11 @@ Some rules for such equations:
 - If several equations are about a place, the first one counts, as for rules. So the special one stands first, and the page writes `all other idle = p/10` for the later one. An equation that can never count, as in `gate₂ = p, CX = 2·p`, is refused.
 - The page names the places that have a rule and no equation, such as "Only an upper bound at: joint, wait". Lean finds them, and proves that there are no others.
 - An equation about operations without a rule says nothing, so it is refused: `joint = p` needs a rule for `joint`.
-- The number can depend on the qubits, as in `gate₂(a, b) = g(a, b)`, and on their number: `joint = 1 − (1 − p)^w`. The letters do not matter: `measure(b) = m(b)` is true for the rule `measure(a) ↦ wrong(m(a))`.
+- The number can depend on the qubits, as in `gate₂(a, b) = g(a, b)`, and on their number: `joint = 1 − (1 − p)^w`. The letters do not matter: `measure(b) = m(b)` is true for the rule `measure(a) ↦ flip_result(m(a))`.
 
 The models of this package have such promises for all their places: `print(SI1000NoiseModel(0.001).written)`.
 
-**What the numbers do not say.** `{Z : p}` and `depolarize(p)` have the same number, and are different noise. For example, `measure ↦ {Z : p} before` keeps `measure = p`, and no result of `M` is wrong because of it. Which error happens is in the rules, and what it does is in [the table of a circuit](#what-the-noise-does-to-the-detectors). The number is for errors with and without a report together. `unreported ≤ e` is an upper bound for the second part.
+**What the numbers do not say.** `{Z : p}` and `depolarize(p)` have the same number, and are different noise. For example, `measure ↦ {Z : p} before` keeps `measure = p`, and no result of `M` is flipped because of it. Which error happens is in the rules, and what it does is in [the table of a circuit](#what-the-noise-does-to-the-detectors). The number is for errors with and without a report together. `unreported ≤ e` is an upper bound for the second part.
 
 Then read `review` for what is left open. It names the operations without a rule, and says what happens to qubits that rest. For `quiet` it says "A qubit without an operation has no noise."
 
@@ -389,7 +389,7 @@ The first rule that fits an operation counts, so special rules come before gener
 | `after(depolarize(p))` | `depolarize(p) after` | with probability p one of the errors X, Y, Z, on each qubit |
 | `after(depolarize2(p))` | `depolarize₂(p) after` | with probability p one of the 15 errors on two qubits |
 | `before(flip(p))` | `flip(p) before` | the error that the measurement or the reset notices: Z in the X basis, else X |
-| `flip_result(p)` | `wrong(p)` | the other result is reported |
+| `flip_result(p)` | the same | the other result is reported |
 | `uniform(p)` | `uniform(p)` | for `joint`: one of all pairs of an error and a result that is flipped or not, all equally likely |
 | `{X: p, Z: 2 * p}` | `{X : p, Z : 2·p}` | at most one of these operators happens. `others: q` is for each of the operators that are not in the list |
 | `after(erase(p))` | `erase(p) after` | with probability p, all qubits of the operation become completely mixed, and there is one report for them |
@@ -404,7 +404,7 @@ A rate can be another one for every qubit and every pair. Then the parameter is 
 ```python
 measured = noise("""
     noise Device (g : 𝒬 × 𝒬 → ℝ) (m : 𝒬 → ℝ) ⊨ g ≤ 1/50, m ≤ 1/20, independent, local, each ≤ 1/20 ≔
-      gate₂(a, b) ↦ depolarize₂(g(a, b)) after ; gate₁, reset ↦ nothing ; measure(a) ↦ wrong(m(a))
+      gate₂(a, b) ↦ depolarize₂(g(a, b)) after ; gate₁, reset ↦ nothing ; measure(a) ↦ flip_result(m(a))
 """)
 print(measured.proof)
 ```

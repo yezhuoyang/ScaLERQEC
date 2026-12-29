@@ -175,10 +175,11 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 
 | Function | What it does | What it promises | Instructions |
 | --- | --- | --- | --- |
-| `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
+| `matching()` | minimum-weight matching, the same as `decoder="matching"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
+| `blossom()` | minimum-weight matching, all of it in [one program](decoders_reference.md#matching-as-one-program) | `total`, `lightest`, there is an answer if at most 64 detectors fired, and `c = L(T)` for errors below half of the distance | 1,984 |
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 763 |
 | `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 606 |
 | `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 667 |

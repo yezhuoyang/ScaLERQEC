@@ -254,10 +254,10 @@ RULES = (
     Rule(
         "H-groups",
         (
-            "all T ∈ Y have the same ∂T",
+            "all T ∈ F have the same ∂T",
             "for each answer that is possible, E happens after k of them, or more",
         ),
-        "ℙ[E] ≥ k·w, if each T ∈ Y has ℙ[T] ≥ w, and the sum of these over many groups",
+        "ℙ[E] ≥ k·w, if each T ∈ F has ℙ[T] ≥ w, and the sum of these over many families F",
         "The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones.",
         RATES,
     ),

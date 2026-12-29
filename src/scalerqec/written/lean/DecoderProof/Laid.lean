@@ -33,7 +33,8 @@ def lay (M : Plan) (B : Board) : Nat → List Key → List (Nat × List Nat)
 
 /-- What is in a cell, if the syndrome begins at `last`. -/
 def cellOf (B : Board) (turns last : Nat) (k : Key) (start : Nat) : Nat := match k with
-  | .turns => turns
+  | .turns => turns % IR.size
+  | .high => turns / IR.size
   | .total => last + (B.detectors + 31) / 32
   | .syndrome => last
   | .size e => e.val B
@@ -322,15 +323,17 @@ theorem laid (f : Fine M B) : Laid M B (fun a => (memory M B turns s).getD a 0) 
   after _ _ _ eq k := array_after f eq k
   apart a a' b b' e e' eq eq' k k' n := arrays_apart f eq eq' k k' n
 
-/-- The first cell says how many turns there are. -/
-theorem turns_first (h : M.keys[0]? = some .turns) : (memory M B turns s).getD 0 0 = turns := by
-  obtain ⟨st, _, c⟩ := at_cell (B := B) (turns := turns) (s := s) (List.mem_of_getElem? h)
-  have : M.cell .turns = 0 := by
+/-- The first two cells say how many turns there are. -/
+theorem turns_first (h : M.keys[0]? = some .turns ∧ M.keys[1]? = some .high) : two (memory M B turns s) 0 = turns := by
+  obtain ⟨_, _, low⟩ := at_cell (B := B) (turns := turns) (s := s) (List.mem_of_getElem? h.1)
+  obtain ⟨_, _, high⟩ := at_cell (B := B) (turns := turns) (s := s) (List.mem_of_getElem? h.2)
+  have : M.cell .turns = 0 ∧ M.cell .high = 1 := by
     unfold cell
-    cases e : M.keys with
-    | nil => rw [e] at h; cases h
-    | cons k l => rw [e] at h; cases Option.some.inj h; exact List.idxOf_cons_self
-  rw [this] at c; exact c
+    match M.keys, h with
+    | k :: k' :: l, h => cases Option.some.inj h.1; cases Option.some.inj h.2; exact ⟨rfl, rfl⟩
+  rw [this.1] at low; rw [this.2] at high
+  rw [two, low, high]
+  exact Nat.div_add_mod' turns IR.size
 
 /-! ## The state at the start -/
 

@@ -127,6 +127,26 @@ theorem steps_nodup : (steps d r).Nodup := by
 
 /-! ## Numbers of places and steps -/
 
+theorem at_idxOf {α : Type} [BEq α] [LawfulBEq α] {l : List α} {a : α} (h : a ∈ l) (lt : l.idxOf a < l.length) : l[l.idxOf a] = a := by
+  induction l with
+  | nil => cases h
+  | cons b l ih =>
+    cases e : b == a with
+    | true => simp [List.idxOf_cons, eq_of_beq e]
+    | false =>
+      rcases List.mem_cons.1 h with rfl | h
+      · simp at e
+      · simpa [List.idxOf_cons, e] using ih h (List.idxOf_lt_length_iff.2 h)
+
+theorem idxOf_at {α : Type} [BEq α] [LawfulBEq α] {l : List α} (nodup : l.Nodup) (i : Nat) (hi : i < l.length) : l.idxOf l[i] = i := by
+  have mem := List.getElem_mem hi
+  have lt := List.idxOf_lt_length_iff.2 mem
+  have same := at_idxOf mem lt
+  rcases Nat.lt_trichotomy (l.idxOf l[i]) i with h | h | h
+  · exact absurd same (List.pairwise_iff_getElem.1 nodup _ _ lt hi h)
+  · exact h
+  · exact absurd same.symm (List.pairwise_iff_getElem.1 nodup _ _ hi lt h)
+
 /-- The number of a step. -/
 def index (d r : Nat) (e : Point × Point) : Nat := (steps d r).idxOf e
 
@@ -134,12 +154,12 @@ theorem index_lt {e : Point × Point} (h : e ∈ steps d r) : index d r e < (net
 
 theorem steps_index {e : Point × Point} (h : e ∈ steps d r) : (steps d r).getD (index d r e) default = e := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (index_lt h)]
-  exact List.getElem_idxOf (index_lt h)
+  exact at_idxOf h (index_lt h)
 
 /-- Every edge is a step, and has its number. -/
 theorem edge_step {i : Nat} (hi : i < (net d r).m) : ∃ e ∈ steps d r, i = index d r e := by
   have hi : i < (steps d r).length := hi
-  exact ⟨(steps d r)[i], List.getElem_mem hi, (steps_nodup.idxOf_getElem i hi).symm⟩
+  exact ⟨(steps d r)[i], List.getElem_mem hi, (idxOf_at steps_nodup i hi).symm⟩
 
 theorem price_index {e : Point × Point} (h : e ∈ steps d r) : price d r (index d r e) = (fifteenths d e : Nat) / 15 := by
   rw [price, if_pos (show index d r e < (steps d r).length from index_lt h), steps_index h]
@@ -151,7 +171,7 @@ theorem number_lt {P : Point} (h : P ∈ places d r) (h₁ : 1 ≤ P.1) (h₂ : 
     number d r P < (net d r).n ∧ place d r (number d r P) = P := by
   have lt := List.idxOf_lt_length_iff.2 h
   rw [number, if_neg (by omega), if_neg (by omega), place, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt]
-  exact ⟨lt, List.getElem_idxOf lt⟩
+  exact ⟨lt, at_idxOf h lt⟩
 
 theorem place_mem {a : Nat} (ha : a < (net d r).n) : place d r a ∈ places d r := by
   have ha : a < (places d r).length := ha

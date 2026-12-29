@@ -5,6 +5,8 @@ people who do not have Lean.
     python verified/rates/records.py SD6-d5     those whose name begins so, or SD6-d5/upper for one end
     python verified/rates/records.py --tables   only the tables in the documentation, from the records
     python verified/rates/records.py --tables README.md   the same in another page
+    python verified/rates/records.py --output trial.json SD6-d3   a trial: it goes on from a copy of the records in this file, and
+                                                           the package and the pages stay as they are
 
 A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
 all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
@@ -346,6 +348,13 @@ def tables(pages: list[Path]) -> None:
 
 
 def main() -> None:
+    trial = sys.argv[1:2] == ["--output"]
+    if trial:
+        file = Path(sys.argv[2])
+        if not file.exists():
+            file.write_bytes(rates.RECORDS.read_bytes())
+        rates.RECORDS = file
+        del sys.argv[1:3]
     if sys.argv[1:2] == ["--tables"]:
         return tables([Path(page) for page in sys.argv[2:]] or PAGES)
     all_ = circuits()
@@ -385,7 +394,8 @@ def main() -> None:
         said = (f"{k} {sign} {float(v.value):.6g} in {v.seconds:.0f} s" for k, v in ends.items())
         print(time.strftime("%H:%M"), name, *said, sep="; ", flush=True)
         measure(name, circuit)
-    tables(PAGES)
+    if not trial:
+        tables(PAGES)
 
 
 if __name__ == "__main__":

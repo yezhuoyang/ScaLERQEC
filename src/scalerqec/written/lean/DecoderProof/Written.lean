@@ -72,7 +72,7 @@ private theorem IR.Decoder.ended {W : Type} {D : Decoder W} {s f : Nat} {words :
 
 /-- `Stmt.answer` is the answer of the runs, if the limit for the turns is enough. -/
 private theorem IR.Decoder.answers_iff {W : Type} {D : Decoder W} {s turns o : Nat} {words : W} {memory : List Nat}
-    (start : D.start s words = begin memory) (h : run (memory.getD turns 0 + 1) D.program (begin memory) ≠ .failed) :
+    (start : D.start s words = begin memory) (h : run (two memory turns + 1) D.program (begin memory) ≠ .failed) :
     D.Answers s words o ↔ D.program.answer turns memory = some o := by
   unfold Stmt.answer Decoder.Answers
   rw [start]
@@ -92,9 +92,9 @@ def decoder (p : Stmt) (G : Graph) (n κ long : Nat) : Decoder := ⟨p, fun s wo
 theorem promised {G : Graph} {n κ long : Nat} (h : ready G n κ long = true) :
     (decoder program G n κ long).Total n ∧ (decoder program G n κ long).Within G n κ := by
   have ends (s : Nat) (hs : s < 2 ^ n) (words : List Nat) :
-      run ((image G n κ s (words.take long)).getD 12 0 + 1) program (begin (image G n κ s (words.take long))) ≠ .failed := by
-    obtain ⟨T, _, _, _, low, big, turns, total⟩ := image_facts (s := s) h (few words long) hs
-    exact sandbox_ends (p := steps) (by decide +kernel) total (by rw [turns]; decide) low (by omega) (by omega)
+      run (two (image G n κ s (words.take long)) 12 + 1) program (begin (image G n κ s (words.take long))) ≠ .failed := by
+    obtain ⟨T, _, _, _, suited, _⟩ := image_facts (s := s) h (few words long) hs
+    exact sandbox_ends (p := steps) (by decide +kernel) suited
   exact ⟨fun s hs words => (decoder program G n κ long).ended (ends s hs words), fun s hs words o a =>
     answer_best h (few words long) hs ((Decoder.answers_iff (D := decoder program G n κ long) rfl (ends s hs words)).1 a)⟩
 
@@ -123,9 +123,9 @@ variable {L : Tabled}
 def promising (L : Tabled) : Decoder Unit := ⟨L.whole, fun s _ => begin (L.image s)⟩
 
 private theorem ends (h : L.sound = true) (t : L.sized = true) (s : Nat) :
-    run ((L.image s).getD L.turns 0 + 1) L.whole (begin (L.image s)) ≠ .failed := by
+    run (two (L.image s) L.turns + 1) L.whole (begin (L.image s)) ≠ .failed := by
   have g := good h t s
-  exact sandbox_ends g.spares g.size (g.turns ▸ g.few) g.enough g.one g.two
+  exact sandbox_ends g.spares g.suited
 
 /-- **`total`** holds for every program with checks. -/
 theorem always (h : L.sound = true) (t : L.sized = true) (n : Nat) : L.promising.Total n :=

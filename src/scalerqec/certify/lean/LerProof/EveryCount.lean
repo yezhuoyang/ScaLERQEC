@@ -664,6 +664,7 @@ theorem row_checks (odd : d % 2 = 1) {l : Nat} (hl : l ≤ d) {F : Check → Rat
       (f := fun a => if ((l, a) : Check) ∈ checks d then F (l, a) else 0) (nodup_map List.nodup_range fun j _ j' _ h => by omega)
       (fun a ha => by obtain ⟨j, hj, rfl⟩ := List.mem_map.1 ha; have := List.mem_range.1 hj; omega)
       fun a _ => by
+        show 0 ≤ if (l, a) ∈ checks d then F (l, a) else 0
         split
         · exact F₀ _
         · exact Rat.le_refl

@@ -27,7 +27,7 @@ MODELS = {
     "gates": NoiseModel(0.001),
     "at round": noise("""
         noise Between (p : ℝ) ⊨ p ≤ 1/2 ≔
-          at round ↦ depolarize(p) ; joint, measure ↦ wrong(p) ; gate₁, gate₂, reset ↦ nothing
+          at round ↦ depolarize(p) ; joint, measure ↦ flip_result(p) ; gate₁, gate₂, reset ↦ nothing
     """)(p=0.001).compile(unproved=True),
 }
 OF_THE_LIBRARY = [name for name in LIBRARY if "Round" in name]

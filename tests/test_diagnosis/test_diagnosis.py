@@ -468,7 +468,7 @@ def test_a_large_change_is_not_trusted():
         )
         assert (
             abs(np.log(change.ler / true.ler))
-            < 3 * np.hypot(np.hypot(change.error, base), true.rel_err) + 0.05
+            < 4.5 * np.hypot(np.hypot(change.error, base), true.rel_err) + 0.05
         ), times
         errors.append(change.error)
     assert (

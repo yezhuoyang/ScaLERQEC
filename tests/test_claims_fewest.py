@@ -38,22 +38,30 @@ def test_the_file_for_lean_is_the_text_of_the_theorem(large):
     assert bicycle.FILE.read_text(encoding="utf-8") == str.__str__(large.proof.lean)
 
 
+def test_what_lean_gets(large):
+    """The statement has ∀ and ∃ itself, so what Lean prints is not made shorter by Python."""
+    text = str.__str__(large.proof.lean)
+    assert '  input := [.all "i" 0 11 fun i => ((.zbar (some i) 0), .one)]\n' in text
+    event = '(.any "i" 0 11 fun i => (.differ (.zbar (some i) 0) (.sign (.is (.part 2 i)))))'
+    assert f"  event := {event}\n" in text
+
+
 def test_the_lines_of_the_derivation(large):
     lines = read_back(large.proof.lean).lines
     assert [x.text for x in lines[3:9]] == [
         "each z with ∂z = 0, L(z) ≠ 0 and |z| ≤ 8 is one of 84 sets of 6 errors or of 990 sets of 8 errors",
-        "each half of a z with |z| = 6 is in one of 648 groups Y; Σ |Y| = 1392, Σ (|Y| − 1) = 744",
-        "ℙ[ E ∧ ∃ Y, T ∈ Y ] ≤ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
-        "for every decoder, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ Y, T ∈ Y ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
-        "for every decoder, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
-        "for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
+        "each half of a z with |z| = 6 is in one of 648 families F; Σ |F| = 1392, Σ (|F| − 1) = 744",
+        "ℙ[ E ∧ ∃ F, T ∈ F ] ≤ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹",
+        "for every decoder that reads d, for each z with |z| = 6: ℙ[ A(z) ∧ ¬∃ F, T ∈ F ] ≤ (C(5, 3)·66 + C(6, 4))·p⁴ = 675·p⁴",
+        "for every decoder that reads d, for each z with |z| = 8: ℙ[ A(z) ] ≤ C(7, 4)·p⁴ = 35·p⁴",
+        "for every decoder that reads d: ℙ[ (∃ z, A(z)) ∧ ¬∃ F, T ∈ F ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
     ]
     assert [x.rule for x in lines] == [
         *("H-flow", "H-decoder", "H-decoder", "", "", "H-groups", "H-twins"),
         *("H-twins", "H-union", "H-weaken", "H-sum", "H-promise", "H-union", "H-groups"),
     ]
     assert lines[-1].text == (
-        "for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"
+        "for every decoder that reads d: ℙ[E] ≥ Σ (|F| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"
     )
     for i, line in enumerate(lines, 1):
         assert all(j < i for j in line.uses)
@@ -76,7 +84,7 @@ def test_what_people_see(large):
 
 def test_the_shorter_derivation():
     lines = read_back(theorem(bicycle.text(bicycle.SIMPLE)).proof.lean).lines
-    assert len(lines) == 11 and not any("Y" in x.text for x in lines)
+    assert len(lines) == 11 and not any("T ∈ F" in x.text for x in lines)
     assert lines[-1].text == "ℙ[E] ≤ 840·p³ + 34650·p⁴ + 13991544·p⁵"
 
 
@@ -125,7 +133,7 @@ def test_all_small_sets_are_found():
         ("ℙ[ E ] ≤ 80·p²", [], "4920·p³ + 3060·p⁴, and this does not prove ≤ 80·p²"),
         ("91·p²·(1 − p)¹⁶ ≤ ℙ[ E ]", [], "the rules give ℙ[E] ≥ 90·p²·(1 − p)¹⁶"),
         ("ℙ[ E ] = 90·p²", [], "gives an upper end, and no exact rate"),
-        ("ℙ[ E ] ≤ p", [("∨ Z̄", "∧ Z̄")], "the event is not that one or another logical"),
+        ("ℙ[ E ] ≤ p", [("∃ i", "∀ i")], "the event is not that one or another logical"),
         (
             "ℙ[ E ] ≤ p",
             [("{X : p} ;", "depolarize(p) ;"), ("p ≤ 1/2, ind", "p ≤ 3/4, ind")],
@@ -151,6 +159,9 @@ def test_lean_accepts_the_theorem_and_refuses_changes(small, monkeypatch, tmp_pa
     assert counted
     changes = {
         "another first term": ("(.num 90 0)", "(.num 91 0)"),
+        "∀ in the place of ∃": ('event := (.any "i"', 'event := (.all "i"'),
+        "a logical qubit that is not there": ('event := (.any "i" 0 3', 'event := (.any "i" 0 4'),
+        "less at the beginning": ('[.all "i" 0 3', '[.all "i" 0 2'),
         "one set less": (
             f" {counted[1]} {counted[2]} :=",
             f" {int(counted[1]) - 1} {counted[2]} :=",

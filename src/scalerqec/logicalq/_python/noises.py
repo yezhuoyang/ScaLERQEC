@@ -29,7 +29,7 @@ in Python                                               in the text
 ``gate1 | reset == p``, ``idle & wait == q``            ``gate₁, reset = p``, ``idle and wait = q``
 ``z = p / 3``                                           ``let z ≔ p/3``
 ``{gate2: after(depolarize2(p))}``                      ``gate₂ ↦ depolarize₂(p) after``
-``measure: [flip_result(p), after(depolarize(p))]``     ``measure ↦ wrong(p), depolarize(p) after``
+``measure: [flip_result(p), after(depolarize(p))]``     ``measure ↦ flip_result(p), depolarize(p) after``
 ``{X: p, Z: 2 * p, others: q, erased: r}``              ``{erased : r, X : p, Z : 2·p, others : q}``
 ``at.round``, ``at("round")``                           ``at round``
 ``a, b = qubits(2)``, ``gate2(a, b, when=a == 3)``      ``gate₂(a, b) if a = 3``
@@ -57,7 +57,19 @@ from ...language.words import Thing, assume, implies, total
 from .. import _noise as builder
 from .. import _noise_syntax as syntax
 from .._built import Letters
-from .._noise_syntax import Channel, Choice, Equal, Happens, Ideal, Let, NoiseDef, Pair, Rule, Where
+from .._noise_syntax import (
+    RESULTS,
+    Channel,
+    Choice,
+    Equal,
+    Happens,
+    Ideal,
+    Let,
+    NoiseDef,
+    Pair,
+    Rule,
+    Where,
+)
 from .._syntax import grouped, parse
 from . import words
 from .expressions import Expressions, among
@@ -70,7 +82,7 @@ CHANNELS = {
     id(builder.flip): "flip",
     id(builder.uniform): "uniform",
     id(builder.erase): "erase",
-    id(words.flip_result): "wrong",
+    id(words.flip_result): "flip_result",
 }
 BOUNDS = (words.each, words.unreported, total)
 PROMISES = (words.independent, words.local, words.Pauli)
@@ -394,7 +406,7 @@ class NoiseReader(Expressions):
         """The noise of an operation is before or after it."""
         nodes = node.elts if isinstance(node, (ast.List, ast.Tuple)) else [node]
         for happens, of in zip(rule.channels, nodes):
-            result = isinstance(happens, Channel) and happens.kind in ("wrong", "uniform")
+            result = isinstance(happens, Channel) and happens.kind in RESULTS
             if rule.where.kind == "operation" and not (rule.where.beside or happens.side or result):
                 self.of.fail(f"write after({ast.unparse(of)}), or before(...)", of)
 
