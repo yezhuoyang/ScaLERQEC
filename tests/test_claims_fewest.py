@@ -136,9 +136,9 @@ def test_all_small_sets_are_found():
         ("ℙ[ E ] = 90·p²", [], "gives an upper end, and no exact rate"),
         ("ℙ[ E ] ≤ p", [("∃ i", "∀ i")], "the event is not that one or another logical"),
         (
-            "ℙ[ E ] ≤ p",
+            "ℙ[ E ] ≤ p²",
             [("{X : p} ;", "depolarize(p) ;"), ("p ≤ 1/2, ind", "p ≤ 3/4, ind")],
-            "the rule is for one error at each place",
+            "with u ≔ 2·p/3: ",
         ),
     ],
 )

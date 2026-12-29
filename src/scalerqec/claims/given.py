@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from math import comb
 
 from ..logicalq._noise_lean import text as quoted
+from .alike import Alike
 from .derived import Derivation, says
 
 
@@ -39,7 +40,8 @@ class GivenDerivation(Derivation):
         """Whether all errors have one kind and the probability `p`, for all `p` up to some number below 1."""
         e, tree = self.of.errors, self.of.tree
         simple = len(tree.range) == 1 and str(tree.range[0]).startswith("0 ≤ ") and self.most < 1
-        return e.errors == e.parts == 1 and not e.shares and not tree.on and simple
+        one = e.errors == e.parts == 1 and not e.shares and not isinstance(self.of, Alike)
+        return one and not tree.on and simple
 
     @property
     def able(self) -> str:

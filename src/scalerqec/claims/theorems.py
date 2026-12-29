@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import pairwise
+from math import comb
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
@@ -39,6 +40,7 @@ from ..logicalq._lean import Proved
 from .assertion import Assertion, read
 from .derived import Derivation, exactly_so_many, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
+from .given import GivenDerivation
 from .listed import derivation
 from .rates import CASES, Experiment
 from .runs import NoRule, course
@@ -195,6 +197,17 @@ class TheoremProof(Proved):
         tree = self.of.tree
         every = f"every {listed(tree.named('ℝ'))} with {', '.join(map(str, tree.range))}"
         return f" for {f'every {listed(x)} and ' if (x := tree.named('𝔹')) else ''}{every}"
+
+    @property
+    def given(self) -> dict[int, tuple[Fraction, Fraction]]:
+        """For exactly `k` errors: ``ℙ[ E | |T| = k ]`` is at least and at most this, for every decoder that takes a smallest set. The text has a theorem for each `k`."""
+        found = self._found
+        if not isinstance(found, GivenDerivation):
+            return {}
+        sets = {k: comb(self.of.experiment.errors.count, k) for k in found.shared}
+        return {
+            k: (Fraction(a, sets[k]), Fraction(b, sets[k])) for k, (a, b) in found.shared.items()
+        }
 
     @property
     def derived(self) -> Text:
