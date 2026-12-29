@@ -246,8 +246,13 @@ class Derivation:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
-        for end in (Fraction(0), found):
-            if outside := e.noise(**{e.parameter: end}).outside:
+        # the noise has the parameter of the theorem
+        name, last = e.parameter, found
+        if isinstance(e, Alike):
+            name = e.source.parameter
+            last = found / polynomial(e.means, name)[1]
+        for end in (Fraction(0), last):
+            if outside := e.noise(**{name: end}).outside:
                 raise NoRule(f"{e.noise.name} does not allow this range: {outside}")
         return found
 
