@@ -70,7 +70,7 @@ import LogicalQ.CurveUnits
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
-import LogicalQ.BridgeSaid
+import LogicalQ.BridgeQuick
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
@@ -232,6 +232,7 @@ import LogicalQ.CurveRoundsExample
 | `BridgeCurve` | **the final theorem**: both ends for every number of rounds and every `p`, for every decoder with a lightest set of edges. Its header says what is left to do for one distance |
 | `BridgeFound`, `BridgeOrder` | the kernel finds the numbers of the three parts itself, and a program may number its checks in another order than the graph |
 | `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
+| `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |

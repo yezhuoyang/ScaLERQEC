@@ -367,8 +367,13 @@ def _sets_text(c: RateCurve) -> list[str]:
     ]
 
 
-def _weighted(c: RateCurve, model: stim.DetectorErrorModel) -> list[Edge]:
-    """The matching graph of the Z checks with the weights of the theorem. Level l is l steps away from the side at which Z̄ is flipped."""
+def _weighted(
+    c: RateCurve, model: stim.DetectorErrorModel, check: Callable[[int], object] | None = None
+) -> list[Edge]:
+    """The matching graph of the Z checks with the weights of the theorem. Level l is l steps away from the side at which Z̄ is flipped.
+
+    ``check`` says from which check of the code a detector is. If it is not given, their coordinates say it.
+    """
     edges, of = matching_graph(model), WEIGHTS[c.weights]
     beside: dict[int, set[int]] = {}
     level = {e.detectors[0]: 1 for e in edges if len(e.detectors) == 1 and e.observables}
@@ -386,7 +391,11 @@ def _weighted(c: RateCurve, model: stim.DetectorErrorModel) -> list[Edge]:
         raise Unsupported(
             f"the theorem is about the memory of a surface code with distance {c.distance}, and not about this circuit"
         )
-    place = {v: at[:1] for v, at in model.get_detector_coordinates().items()}
+    if check is None:
+        at = model.get_detector_coordinates()
+        place: dict[int, object] = {v: x[:1] for v, x in at.items()}
+    else:
+        place = {v: check(v) for v in range(model.num_detectors)}
 
     def weight(ends: tuple[int, ...]) -> int:
         if len(ends) == 1:

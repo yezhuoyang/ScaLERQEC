@@ -1,0 +1,22 @@
+{
+ "lean": "v4.29.1",
+ "day": "2026-12-29",
+ "proved": {
+  "03d27ed03c7ccbd74b1c3753": "8886ab296b8b96fc",
+  "0ba2cda3989d960eb93a4c1d": "606b281932ccc1c6",
+  "7c574087bbcce2974f51529e": "f279da8221c456d6",
+  "a35849eb7b72126931b3ce86": "f279da8221c456d6"
+ },
+ "seconds": {
+  "03d27ed03c7ccbd74b1c3753": 258,
+  "0ba2cda3989d960eb93a4c1d": 748,
+  "7c574087bbcce2974f51529e": 115,
+  "a35849eb7b72126931b3ce86": 121
+ },
+ "names": {
+  "memory_curve(3)": "7c574087bbcce2974f51529e",
+  "memory_curve(3, weights=\"balanced\")": "a35849eb7b72126931b3ce86",
+  "memory_curve(5)": "03d27ed03c7ccbd74b1c3753",
+  "memory_rate(Memory(3, 5), SD6, up_to=\"1/500\", at=[\"1/1000\", \"1/10000\"])": "0ba2cda3989d960eb93a4c1d"
+ }
+}

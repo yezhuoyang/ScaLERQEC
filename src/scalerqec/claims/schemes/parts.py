@@ -73,6 +73,13 @@ CUTS = {
     "fitted": "Fitted",
     "sharp": "Sharp",
     "S": "Lines",
+    # one theorem for every number of rounds
+    "counts": "Counts",
+    "isIn": "Fits",
+    "calm0": "Calm",
+    "round0": "Round",
+    "last0": "LastRound",
+    "links": "Links",
 }
 """In the namespace of the assertion, a new part begins with each of these names."""
 _IMPORT = re.compile(r"^import (\S+)", re.MULTILINE)
