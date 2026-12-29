@@ -1,5 +1,6 @@
 """The ends of the published numbers are those of the theorems, in the unit of the paper."""
 
+import math
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -214,22 +215,21 @@ def test_where_a_number_is_in_words():
 
 
 AVERAGES = {
-    # what the program with its noise has on average, to four digits
-    ("Shor", 0.01): "3.2168",
-    ("Shor", 1.0): "3.9534",
-    ("adaptive weak", 1.0): "1.9844",
+    "Shor": (2.01770237, 2.17175543, 3.21680167, 3.95284277, 3.95336914),
+    "adaptive strong": (2.01231690, 2.11603084, 2.68896306, 2.98419760, 2.98437500),
+    "adaptive weak": (1.00617931, 1.05997331, 1.45325006, 1.97592890, 1.98437500),
 }
-"""The published averages of 2208.05601 with d = 3 that are not the rounded ones. The user has seen them."""
+"""The average numbers of rounds of 2208.05601 for d = 3 and p = 0.0001, 0.001, 0.01, 0.1 and 1, as our programs have them, by a calculation."""
+OFF = {("Shor", 0.01), ("Shor", 1.0), ("adaptive weak", 1.0)}
+"""Those that are not the published ones after rounding. The user has seen them, and no reason is known."""
 
 
-def test_a_published_value_outside_of_the_proved_ends(monkeypatch):
+def test_a_published_value_outside_of_the_proved_ends():
     """Without an error in the paper, a value stands for all numbers that are rounded to it. With one, three standard deviations belong to it."""
     found = {}
-    some = bounds.numbers("2208.05601", ["Average number of rounds, d = 3"])
-    for number in some:
-        value = Fraction(
-            AVERAGES.get((number.known["rule"], number.known["p"]), number.point["value"])
-        )
+    for number in bounds.numbers("2208.05601", ["Average number of rounds, d = 3"]):
+        rule, p = number.known["rule"], number.known["p"]
+        value = Fraction(str(AVERAGES[rule][round(math.log10(p)) + 4]))
         by = SimpleNamespace(
             name="a theorem", of=SimpleNamespace(name="Mean", decoder=SimpleNamespace(name=""))
         )
@@ -238,14 +238,14 @@ def test_a_published_value_outside_of_the_proved_ends(monkeypatch):
             bounds.theorems.Said(by, value, value, ""),
             {"says": "", "seconds": 1, "lean": "4.29.1"},
         )
-        found[number.known["rule"], number.known["p"]] = line["kind"]
+        found[rule, p] = line["kind"]
         shot = bounds.shots(line)
         if line["kind"] == bounds.OUTSIDE:
             assert bounds.where(number, shot) == "above the proved value, and no error is given"
             assert " stands for " in bounds.facts(number, shot)
     assert len(found) == 15
-    assert {k for k, kind in found.items() if kind == bounds.OUTSIDE} == AVERAGES.keys()
-    assert {kind for k, kind in found.items() if k not in AVERAGES} == {"exact"}
+    assert {k for k, kind in found.items() if kind == bounds.OUTSIDE} == OFF
+    assert {kind for k, kind in found.items() if k not in OFF} == {"exact"}
     assert bounds.OUTSIDE not in bounds.REPRODUCED
 
     shor = next(
@@ -262,7 +262,7 @@ def test_a_published_value_outside_of_the_proved_ends(monkeypatch):
 
 def test_no_other_number_is_outside():
     """If the rule finds another one, somebody looks at it before a page says so."""
-    seen = {("Average number of rounds, d = 3", *x) for x in AVERAGES}
+    seen = {("Average number of rounds, d = 3", *x) for x in OFF}
     for paper in bounds.theorems.PAPERS:
         for x in bounds.read(paper)["points"]:
             if x["kind"] == bounds.OUTSIDE:
