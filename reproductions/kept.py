@@ -400,8 +400,7 @@ no decoder: only the shots with d = 0 count"""
                 for x in one[1:]:
                     tree = f"(.xor {tree} {x})"
                 rows.append(f".one {tree}")
-        p, t = _rate(self.p), f"1 / {self.p.denominator}"
-        few, many, low, high = (*self.often, *self.ends)
+        range_, event_ends, often_ends = self._ends
         count = len(self.measured) + 1
         factors = {"X": "true, false", "Y": "true, true", "Z": "false, true"}
         measured = [
@@ -411,10 +410,9 @@ no decoder: only the shots with d = 0 count"""
         event = sorted(zip(q, self.letters, strict=True))
         letters = ", ".join(f".{a}" for a in self.letters)
         results = [sorted(1 + self._numbers[x] for x in bit) for bit in self.bits]
-        found = self.found
         lines = [
             *imports,
-            "import LogicalQ.StepsKept",
+            f"import LogicalQ.{self._rules}",
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -431,10 +429,10 @@ no decoder: only the shots with d = 0 count"""
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
             '  numbers := ["p"]',
-            f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
+            f"  range := [[{range_}]]",
             "  input := []",
             f"  event := .differ (.on [{letters}] [.all 0]) {'(.neg .one)' if self.minus else '.one'}",
-            f"  ends := [(.ge, {_number(low)}), (.le, {_number(high)})]",
+            f"  ends := [{event_ends}]",
             "  runs := [",
             f'    {{ calls := [{{ returns := [{given}], calls := "{self.title}", takes := [], program := .timed Checked.{head}.program Checked.{head}.steps }}] }},',
             f'    {{ calls := [{{ returns := [⟨"q", none⟩, ⟨"{self._names[-1]}", none⟩], calls := "{last}", takes := ["q"], program := Checked.{last}.program, noise := .nothing }}] }}]',
@@ -442,7 +440,7 @@ no decoder: only the shots with d = 0 count"""
             "  data := Noise.Checked.data",
             "  resting := Noise.Checked.resting",
             "  circuit := Noise.Checked.circuit",
-            f"  whose := .kept [(.ge, {_number(few)}), (.le, {_number(many)})]",
+            f"  whose := .kept [{often_ends}]",
             f'  reads := .rows "d" [{", ".join(rows)}]',
             "",
             "/-- What the proof uses. -/",
@@ -459,9 +457,37 @@ no decoder: only the shots with d = 0 count"""
             "",
             f"#guard assertion.spelled = {_strings(self.spelled)}",
             "-- This text is the one that people read.",
-            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
+            f"#guard assertion.{self._text} = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
+            *self._proof(unit, shares),
+            "",
+            f"#print axioms {self.name}",
+            "end LogicalQ.Stated",
+            "",
+        ]
+        return "\n".join(lines)
+
+    # What a theorem for all p says and proves in another way
+
+    _rules = "StepsKept"
+    _text = "text"
+
+    @property
+    def _ends(self) -> tuple[str, str, str]:
+        """For Lean: the range of p, both ends of the rate, and both ends of how often a shot is kept."""
+        p = _rate(self.p)[1:-1]
+        (few, many), (low, high) = ((_number(x) for x in ends) for ends in (self.often, self.ends))
+        return (
+            f'{p}, .name "p", {p}',
+            f"(.ge, {low}), (.le, {high})",
+            f"(.ge, {few}), (.le, {many})",
+        )
+
+    def _proof(self, unit: int, shares: list[list[tuple[int, int]]]) -> list[str]:
+        """The proof of the assertion, from what the errors flip."""
+        found, t = self.found, f"1 / {self.p.denominator}"
+        return [
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{unit}. -/",
             f"def shares : Shares := {_table(shares)}",
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
@@ -484,12 +510,7 @@ no decoder: only the shots with d = 0 count"""
             "    (fun V h => by simpa [names, Terms.Right] using value V h) (by simp) (fun V _ => line2 V)",
             f"    (fun V _ => {_each('line3 V', 'line4 V')})",
             f"    (fun V _ => {_each('line5 V', 'line6 V')})",
-            "",
-            f"#print axioms {self.name}",
-            "end LogicalQ.Stated",
-            "",
         ]
-        return "\n".join(lines)
 
 
 NOTES = ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS")
