@@ -5,14 +5,19 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
+import pymatching
 import pytest
+import stim
 
 from scalerqec import SD6NoiseModel, codes
+from scalerqec.certified import CertifiedOneBasis
+from scalerqec.certify._curves import kinds
 from scalerqec.certify._rates import digits
 from scalerqec.claims import memory_curve
 from scalerqec.claims.schemes.parts import divided
 from scalerqec.logicalq.noises import SD6
 from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, memory_program
+from scalerqec.matching import Edge, Unsupported
 
 
 @pytest.fixture(scope="module")
@@ -32,7 +37,9 @@ def test_the_theorem_has_formulas_for_every_n(curve):
     assert low < high < 3 * low
 
 
-@pytest.mark.parametrize("said", [(3, "uneven"), (3, "balanced"), (5, "uneven")])
+@pytest.mark.parametrize(
+    "said", [(3, "uneven"), (3, "balanced"), (5, "uneven"), (3, "near"), (5, "near")]
+)
 def test_lean_has_checked_all_layers(said):
     curve = memory_curve(said[0], weights=said[1])
     assert curve.proof.answer.good, "run verified/prob/large_records.py"
@@ -101,3 +108,94 @@ def test_the_page_shows_it(curve):
         ends = [memory_curve(d).at(p, rounds) for p in ("1/1000", "1/10000", "1/1000000")]
         row = [f"{digits(low, '≥', 3)} … {digits(high, '≤', 3)}" for low, high in ends]
         assert f"\n| {d} | {rounds} | {' | '.join(row)} |\n" in page
+
+
+def noisy_memory(curve, rounds, p):
+    trial = curve.by.memory(curve.by.distance, rounds).trial(unproved=True)
+    return trial.circuit(noise=SD6(p=Fraction(p)))
+
+
+def only(circuit, keep):
+    """The circuit with these detectors only. No error flips more than two of them, so Stim does not have to split any."""
+    out, seen = stim.Circuit(), 0
+    for op in circuit.flattened():
+        if op.name != "DETECTOR" or seen in keep:
+            out.append(op)
+        seen += op.name == "DETECTOR"
+    return out
+
+
+@pytest.mark.parametrize("distance", [3, 5])
+def test_the_weights_of_pymatching_are_in_the_ranges(distance):
+    """This is calculated for some p and some numbers of rounds. It is no proof."""
+    curve = memory_curve(distance, weights="near")
+    for part in (1, "9/10", "1/2", "1/10", "1/10000", "1/1000000000"):
+        for rounds in (1, 2, 6):
+            circuit = noisy_memory(curve, rounds, curve.by.p * Fraction(part))
+            model = circuit.detector_error_model(decompose_errors=True)
+            assert curve.covers(model)
+            check = curve._check(model)
+            keep = [v for v in range(model.num_detectors) if check(v) >= curve.by._first]
+            whole = only(circuit, keep).detector_error_model()
+            found = kinds(distance, whole, lambda v: check(keep[v]))
+            assert curve.by.covers((kind, e.weight) for kind, e in found)
+
+
+def test_the_ranges_have_an_end():
+    curve = memory_curve(3, weights="near")
+    model = noisy_memory(curve, 3, "1/100").detector_error_model(decompose_errors=True)
+    assert not curve.covers(model)
+    with pytest.raises(Unsupported, match="not in the ranges"):
+        curve.decoder(model)
+    small = noisy_memory(curve, 3, "1/1000").detector_error_model(decompose_errors=True)
+    assert not memory_curve(3).covers(small)
+    with pytest.raises(ValueError, match="no theorem about the circuit alone"):
+        curve.curve
+    with pytest.raises(KeyError, match="only for 3 and 5"):
+        memory_curve(7, weights="near")
+
+
+@pytest.mark.parametrize("weights", ["uneven", "balanced"])
+def test_which_weights_a_theorem_is_about(weights):
+    """One factor for all edges is allowed, and `decoder` has the weights of the text."""
+    curve = memory_curve(3, weights=weights)
+    model = noisy_memory(curve, 3, "1/1000").detector_error_model(decompose_errors=True)
+    names = [kind for kind, _ in kinds(3, model, curve._check(model))]
+    own = [e.weight for e in curve.decoder(model).edges]
+    assert curve.by.covers(zip(names, own)) and curve.by.covers(zip(names, [7 * w for w in own]))
+    assert not curve.by.covers(zip(names, [w + 1 for w in own]))
+
+
+def test_a_decoder_with_weights_in_the_ranges_fails_as_often_as_the_theorem_says():
+    """PyMatching, the program `matching` with the same weights, and with weights drawn from the ranges."""
+    curve = memory_curve(3, weights="near")
+    circuit, shots = noisy_memory(curve, 3, "1/1000"), 400_000
+    model = circuit.detector_error_model(decompose_errors=True)
+    seen, flips = circuit.compile_detector_sampler(seed=5).sample(shots, separate_observables=True)
+    low, high = map(float, curve.at("1/1000", 3))
+    named, draw = kinds(3, model, curve._check(model)), np.random.default_rng(7)
+    ends = [getattr(curve.by.ranges, kind) for kind, _ in named]
+    some = [int(draw.integers(1000 * a, 1000 * b, endpoint=True)) for a, b in ends]
+    assert curve.by.covers(zip([kind for kind, _ in named], some))
+    drawn = [Edge(w, e.detectors, e.observables) for w, (_, e) in zip(some, named)]
+    for decoder in (
+        pymatching.Matching.from_detector_error_model(model),
+        curve.decoder(model),
+        CertifiedOneBasis(model, edges=drawn),
+    ):
+        rate, error = np.mean(decoder.decode_batch(seen) != flips), 5 * (high / shots) ** 0.5
+        assert low - error < rate < high + error
+
+
+def test_the_page_shows_the_ranges():
+    page = (Path(__file__).parents[1] / "docs/claims.md").read_text(encoding="utf-8")
+    lines = memory_curve(3, weights="near").spec.split("\n")
+    assert "```text\n" + "\n".join(lines[-6:]) + "\n```" in page
+    for d, rounds in ((3, 3), (3, 100), (5, 5), (5, 100)):
+        curve, row = memory_curve(d, weights="near"), ""
+        for p in ("1/1000", "1/10000", "1/1000000"):
+            if Fraction(p) <= curve.by.p:
+                low, high = curve.at(p, rounds)
+                row += f"{digits(low, '≥', 3)} … {digits(high, '≤', 3)} "
+            row += "| "
+        assert f"\n| {d} | {rounds} | {row.strip()}\n" in page

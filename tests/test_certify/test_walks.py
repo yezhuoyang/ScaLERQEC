@@ -168,6 +168,15 @@ def test_shares():
         assert total <= (route.parts[key // 2] if key % 2 else unit)
 
 
+@pytest.mark.parametrize("width", [65, 68, 80])
+def test_no_choice_has_the_weight_zero(width):
+    """Lean refuses such a choice. With narrow lanes the table is made again with wider ones, and then the small weights are other numbers."""
+    table = find_walks(surface(3, 2), every=True, shared=True, width=width, base=16).table
+    assert table.needs <= table.width and (table.width == width) == (width > 70)
+    fans = [fan for stop in table.route.stops for fan in stop.fans]
+    assert all(pick.low + pick.high for fan in fans for lot in fan.lots for pick in lot.picks)
+
+
 def test_classes_of_gaps():
     """Each gap is in the class that the runs name, and the classes make the bound only a little
     smaller."""

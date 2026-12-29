@@ -66,7 +66,8 @@ def _spans(rows: Sequence[Row], order: Sequence[int], bits: int, about: Sequence
     found, span = _functionals(small, len(others))
     sets = [sum((f >> i & 1) << b for i, b in enumerate(others)) for f in found]
     last = {a[1]: f for f, a in zip(sets, span, strict=True) if a is not None}
-    first, spans = [], []
+    first: list[int] = []
+    spans: list[tuple[int, int] | None] = []
     for b in about:
         f = 1 << b
         while True:
