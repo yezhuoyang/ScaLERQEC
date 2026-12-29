@@ -58,6 +58,7 @@ import LogicalQ.KeptExactly
 import LogicalQ.Distillation
 import LogicalQ.KeptShare
 import LogicalQ.SpectrumRun
+import LogicalQ.Digits
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -127,4 +128,5 @@ namespace LogicalQ
 #audit H_sum_zeros Experiment.holds_share KeptShare.holds
 #audit Noise.Spectrum.mean_none Noise.Spectrum.total_exact Noise.Spectrum.Holds.all Noise.Spectrum.zeros_ends Noise.Spectrum.Example.sum Noise.Spectrum.Example.not_larger Noise.Spectrum.Example.not_two Noise.Spectrum.Example.not_dealt
 #audit Distillation.Protocol.error_eq Distillation.zErrors_like Distillation.pauliErrors_like Distillation.one_error Distillation.not_prepares
+#audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
 end LogicalQ
