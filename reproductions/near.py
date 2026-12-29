@@ -22,8 +22,10 @@ import stim
 from scalerqec import decoders
 from scalerqec.certify import _model, _strip, _syndromes
 from scalerqec.claims.edges import Edges, edges_of
+from scalerqec.claims.ends import ended
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.decoder_names import Graph
+from scalerqec.language.expressions import Number
 from scalerqec.logicalq import Noise, Trial
 from scalerqec.logicalq._noise_on import NoisyCircuit
 
@@ -294,6 +296,11 @@ class Near:
         (memory,) = re.findall(r"def code1 : Rows where\n  name := \"(.*?)\"", self._memory)[:1]
         state, last = ("X̄", "") if first == 0 else ("Z̄", f" + {first}")
         delta, noise = str(self.delta), self.noise.name.partition("(")[0] + "(p)"
+        gets = [
+            f"s[0, i] | i ∈ {{{first}..{first + known - 1}}}",
+            sums,
+            f"e[i] | i ∈ {{0..{known - 1}}}",
+        ]
         return f"""\
 theorem {self.name} (p : ℝ)
 p = {self.p}
@@ -305,7 +312,7 @@ L, s, e ← {self.title}(0)
   (−1)^L ≔ {state}(q), measured at the end
   (−1)^e[i] ≔ (−1)^s[{self.rounds - 1}, i{last}] · S[i{last}](q), measured at the end | i ∈ {{0..{known - 1}}}
 {noise}
-d ≔ s[0, i] | i ∈ {{{first}..{first + known - 1}}}, {sums}, e[i] | i ∈ {{0..{known - 1}}}
+{_commas("d ≔ ", gets)}
 c ← D(d), for Blossom and every other decoder D with
   c = L(C), where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
   an edge with the probability P under {noise} weighs ln((1 − P)/P)"""
@@ -500,11 +507,25 @@ def _number(x: Fraction) -> str:
 
 
 def _tenths(x: Fraction) -> str:
-    """The same with digits after the point, for a number that has an end there."""
+    """The same with digits after the point, for a number that has an end there, or ``4.12·10⁻⁸`` below 1/1000."""
+    if 0 < x < Fraction(1, 1000):
+        return ended(Number(x))
     digits = next(k for k in range(99) if 10**k % x.denominator == 0)
     out = f"{x.numerator * 10**digits // x.denominator:0{digits + 1}d}"
     assert x == Fraction(int(out), 10**digits)
     return f"{out[:-digits]}.{out[-digits:]}".rstrip("0")
+
+
+def _commas(first: str, some: list[str]) -> str:
+    """The parts with commas between them, in lines of at most 100 letters."""
+    lines = [first + some[0]]
+    for x in some[1:]:
+        if len(lines[-1]) + len(x) + 2 > 100:
+            lines[-1] += ","
+            lines.append(f"  {x}")
+        else:
+            lines[-1] += f", {x}"
+    return "\n".join(lines)
 
 
 def _strings(some: list[str]) -> str:

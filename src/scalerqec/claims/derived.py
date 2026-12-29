@@ -16,6 +16,7 @@ from math import comb
 from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
 from ..language.expressions import (
+    Apply,
     Binary,
     Expression,
     Index,
@@ -26,14 +27,14 @@ from ..language.expressions import (
 )
 from ..language.shown import listed
 from ..logicalq._algebra import Word
-from ..logicalq._meaning import Qubits, Value
+from ..logicalq._meaning import Block, Qubits, Value
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
 from .each import all_folded, instance, numbers, plain
-from .ends import Places, Polynomial, nonnegative, plus, polynomial, power, times
-from .rates import Experiment, letters, short
+from .ends import Places, Polynomial, ended, nonnegative, plus, polynomial, power, times
+from .rates import Experiment, letters, parts_of, short
 from .runs import NoRule, OtherEnd
 from .syntax import filled
 
@@ -293,7 +294,7 @@ class Derivation:
             )
             self.high = self.add(
                 self.whole.format(f"(.bound false .eq {self.rate(value)})"),
-                f"ℙ[E] = {value}",
+                f"ℙ[E] = {ended(value)}",
                 f"{proof} {self.used(self.high)} {self.used(self.low)}",
             )
             self.low = None
@@ -640,7 +641,7 @@ class Derivation:
         rule = "H_above" if sign == 1 else f"H_below{own} (e := assertion) (f := found)"
         return self.add(
             self.whole.format(f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})"),
-            f"{f'{self.every_one}: ' * every}ℙ[E] {how} {wanted}",
+            f"{f'{self.every_one}: ' * every}ℙ[E] {how} {ended(wanted)}",
             f"{rule} ({proof}) {self.used(line)}",
         )
 
@@ -1120,6 +1121,30 @@ def _known(e: Experiment) -> list[Expression]:
     return all_folded([written(x, e.before) for x in e.tree.facts], e.tree.letter)
 
 
+def _blocks(e: Experiment) -> list[str]:
+    """The blocks that begin in the programs, as Lean prints them: ``r : Rep3, one logical qubit``.
+
+    Raises:
+        NoRule: If the event has an operator on such a block that is written letter by letter, as ``XXX(r)``.
+            Lean also prints what it is for the logical qubits, and this is not here.
+    """
+    found = {}
+    for name, of in _outputs(e).items():
+        before = e.course.inputs.get(name)
+        if isinstance(of, Block) and not (
+            isinstance(before, Block) and before.code.name == of.code.name
+        ):
+            many = "one logical qubit" if of.code.k == 1 else f"{of.code.k} logical qubits"
+            found[name] = f"  {name} : {of.code.name}, {many}"
+    for x in chain(*(parts_of(c) for c in comparisons(e.event))):
+        if isinstance(x, Apply) and re.fullmatch("[IXYZ]+", str(x.head)):
+            for name in {str(n) for n in used(x)} & found.keys():
+                raise NoRule(
+                    f"{x} has to be an operator of the logical qubits of {name}, as X̄({name})"
+                )
+    return list(found.values())
+
+
 def says(d: Derivation) -> list[str]:
     """The parts of the assertion, as Lean prints them."""
     e, tree = d.of, d.of.tree
@@ -1135,9 +1160,9 @@ def says(d: Derivation) -> list[str]:
     inputs = [f"{n} : {types[n]}" for n in [*first, *e.apart]]
     known = map(str, _known(e))
     if tree.only:
-        programs = [tree.one.call, tree.one.errors]
+        programs = [tree.one.call, *_blocks(e), tree.one.errors]
     else:
-        programs = [_printed(run, str) for run in tree.runs]
+        programs = [*(_printed(run, str) for run in tree.runs), *_blocks(e)]
     return [
         head,
         ", ".join(map(str, tree.range)),

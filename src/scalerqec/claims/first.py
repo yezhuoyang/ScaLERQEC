@@ -20,7 +20,7 @@ from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .assertion import used
 from .derived import ONE, SIGNS, Derivation, _power, _times, below
-from .ends import Polynomial, plus, power, times
+from .ends import Polynomial, ended, plus, power, times
 from .fewest import _bits, _lines, _sum, _unequal, answered, has
 from .rates import _is_result
 from .runs import NoRule
@@ -314,7 +314,7 @@ class FirstDerivation(Derivation):
             return line
         return self.add(
             self.whole.format(f"(.bound false .eq {self.rate(value)})"),
-            f"ℙ[E] = {value}",
+            f"ℙ[E] = {ended(value)}",
             f"H_same {self._same(of, value, short=False)} line{line}",
         )
 
@@ -330,7 +330,7 @@ class FirstDerivation(Derivation):
             raise NoRule(f"the rules give ℙ[E] = {of}, and this does not prove {how} {wanted}")
         return self.add(
             self.whole.format(f"(.bound false .{SIGNS[how]} {self.rate(wanted)})"),
-            f"ℙ[E] {how} {wanted}",
+            f"ℙ[E] {how} {ended(wanted)}",
             f"H_exact_{rule} ({proof}) line{line}",
         )
 

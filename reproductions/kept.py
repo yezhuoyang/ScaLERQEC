@@ -14,17 +14,29 @@ from collections.abc import Iterator, Mapping
 from copy import copy
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from functools import cached_property
+from functools import cached_property, reduce
+from operator import mul
 from typing import Any
 
 import stim
-from near import _limits, _lines, _number, _rate, _strings, _table, _tenths
+from near import _commas, _limits, _lines, _number, _rate, _strings, _table, _tenths
 
 from scalerqec.certify import _kept
 from scalerqec.claims.edges import shares_of
 from scalerqec.logicalq import Noise, Program
 from scalerqec.logicalq._algebra import Word
-from scalerqec.logicalq._meaning import Bits, Block, Line, Measure, Plus, Prepare, Row, Tick
+from scalerqec.logicalq._meaning import (
+    LETTERS,
+    Bits,
+    Block,
+    Line,
+    Measure,
+    Plus,
+    Prepare,
+    Row,
+    Tick,
+    at,
+)
 from scalerqec.logicalq._noise_on import NoisyCircuit
 
 Bit = tuple[tuple[str, int], ...]
@@ -215,14 +227,53 @@ class Kept:
         return _rounded(self.found.rate, self.digits)
 
     @property
-    def gets(self) -> str:
-        """``s[i] | i ∈ {0..6}, …``: the bits that have to be 0."""
-        return ", ".join(
+    def gets(self) -> list[str]:
+        """``s[i] | i ∈ {0..6}`` and so on: the bits that have to be 0."""
+        return [
             f"{bit[0][0]}[i] | i ∈ {{{bit[0][1]}..{bit[0][1] + more}}}"
             if more
             else " ⊕ ".join(f"{name}[{i}]" for name, i in bit)
             for bit, more in self.rows
-        )
+        ]
+
+    @property
+    def _block(self) -> Block:
+        """The block that comes out. It has one logical qubit."""
+        block = self.program.cases[0].outputs["q"]
+        assert isinstance(block, Block) and block.code.k == 1
+        return block
+
+    @property
+    def _logical(self) -> str:
+        """What the operator of the event is for the logical qubit: ``YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)``."""
+        code = self._block.code
+        n = code.n
+
+        def bits(word: Word) -> int:
+            return word.x | word.z << n
+
+        def without(bits: int, used: int) -> tuple[int, int]:
+            """What is left after these checks, and which of them they are."""
+            for row, those in rows:
+                if bits >> row.bit_length() - 1 & 1:
+                    bits, used = bits ^ row, used ^ those
+            return bits, used
+
+        rows: list[tuple[int, int]] = []
+        for i, check in enumerate(code.checks):
+            if (row := without(bits(check), 1 << i))[0]:
+                rows.append(row)
+        (x,), (z,) = code.X, code.Z
+        whole = reduce(mul, (at(LETTERS[a], i) for i, a in enumerate(self.letters)))
+        for name, logical in ("X̄", x), ("Ȳ", (x * z).times(1)), ("Z̄", z):
+            left, used = without(bits(whole) ^ bits(logical), 0)
+            if not left:
+                some = [i for i in range(len(code.checks)) if used >> i & 1]
+                found = reduce(mul, (code.checks[i] for i in some), logical)
+                assert whole in (found, -found)
+                parts = "·".join([f"{name}(q)", *(f"S[{i}](q)" for i in some)])
+                return f"{self.letters}(q) = {'−' * (whole != found)}{parts}"
+        raise ValueError(f"{self.letters} is no logical operator of {code.name}")
 
     @property
     def spec(self) -> str:
@@ -239,7 +290,8 @@ p = {self.p}
   {low} ≤ {self.what} ≤ {high} }}
 ({names} ← {self.title}()) ∥ {noise}
 (q, {self._names[-1]} ← {self.heads[1]}(q)) ∥ nothing
-d ≔ {self.gets}
+  q : {self._block.code.name}, one logical qubit, {self._logical}
+{_commas("d ≔ ", self.gets)}
 no decoder: only the shots with d = 0 count"""
 
     def _programs(self) -> Iterator[str]:
@@ -418,8 +470,8 @@ def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
         return tuple(out)
 
     names = [f"rest[{i}]" for i in range(n)]
-    for name, at in zip(made.qubits, q, strict=True):
-        names[at] = name
+    for name, i in zip(made.qubits, q, strict=True):
+        names[i] = name
     placed = replace(
         made,
         rows=rows(made.rows),
