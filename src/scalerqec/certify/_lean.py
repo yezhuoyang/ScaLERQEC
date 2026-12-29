@@ -235,15 +235,30 @@ class Step:
     """One line of a derivation, as Lean writes it.
 
     Attributes:
-        rule: The rule of the logic, such as ``"H-twins"``. The first line has ``"program"``.
+        rule: The rule of the logic, such as ``"H-twins"``. The first line has ``"program"``. A fact about
+            the errors or about numbers is no rule, and has ``"kernel"``: Lean's kernel has checked it.
         formula: What is derived. ``T`` are the errors, ``s`` is what the decoder sees of them,
             ``L(T)`` what they flip of the logical value, and ``c`` is the answer, or ``⊥``.
-        because: What the step rests on, besides the lines before it, or "".
+        because: What the step rests on, besides the lines that it uses, or "".
+        uses: The numbers of the lines that it uses. The first line has the number 0. It is None in records
+            that do not say it.
     """
 
     rule: str
     formula: str
     because: str = ""
+    uses: tuple[int, ...] | None = None
+
+    @classmethod
+    def read(cls, parts: Iterable[str]) -> Step:
+        """A step from its texts. The last one has the numbers."""
+        rule, formula, because, *uses = parts
+        return cls(rule, formula, because, *(tuple(map(int, x.split())) for x in uses))
+
+    def texts(self) -> list[str]:
+        """The same texts again."""
+        own = [self.rule, self.formula, self.because]
+        return own if self.uses is None else [*own, " ".join(map(str, self.uses))]
 
 
 @dataclass(frozen=True)
@@ -265,7 +280,7 @@ def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
     if not used <= AXIOMS:
         raise LeanError(f"the proof uses other axioms: {sorted(used - AXIOMS)}")
     lines = (folder / f"{theorem}.txt").read_text(encoding="utf8").splitlines()
-    steps = tuple(Step(*line.split("\t")) for line in lines)
+    steps = tuple(Step.read(line.split("\t")) for line in lines)
     end = re.search(r" [≤≥] (\d+)/(\d+)$", steps[-1].formula)
     if end is None:
         raise LeanError(f"the last line of the derivation has no bound: {steps[-1].formula}")

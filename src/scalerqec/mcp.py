@@ -240,6 +240,8 @@ DecoderName = Annotated[
         "certified",
         "matching",
         "matching on one basis",
+        "blossom",
+        "blossom on one basis",
     ]
     | None,
     Field(description="Default: matching if it suits the circuit, else BP+OSD."),

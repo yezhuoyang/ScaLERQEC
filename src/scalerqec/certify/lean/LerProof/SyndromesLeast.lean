@@ -261,13 +261,14 @@ theorem gather_sound (sel : List Nat) (G : Graph) {k : Kind → Bool} (ok : gath
           rw [Nat.xor_self, Nat.zero_xor]; exact inner
         · rw [Graph.weight, shift, weight]; show (if x 0 then _ else _) + _ = _; omega
 
-/-- A lightest correction flips something whose entry is not larger than that of the other value of the observable. -/
-theorem Edges.best {L : Sizes} {G : Graph} {E : Kind} {n W : Nat} (h : Edges sel G E) (l : Least L E n W) {s : Nat} {x : Choice} (best : G.Best s x 0)
-    {u : Nat} (hu : u < 2 ^ n) (same : u / 2 = look sel s (G.observables x) / 2) : lane L.w W (look sel s (G.observables x)) ≤ lane L.w W u := by
+/-- A correction that weighs at most `κ` more than a lightest one flips something whose entry is at most `κ` larger than that of the other value of the
+observable. -/
+theorem Edges.best {L : Sizes} {G : Graph} {E : Kind} {n W κ : Nat} (h : Edges sel G E) (l : Least L E n W) {s : Nat} {x : Choice} (best : G.Best s x κ)
+    {u : Nat} (hu : u < 2 ^ n) (same : u / 2 = look sel s (G.observables x) / 2) : lane L.w W (look sel s (G.observables x)) ≤ lane L.w W u + κ := by
   refine Nat.le_of_not_lt fun less => ?_
   obtain ⟨w₁, w₂, part, weight, swap⟩ := h.split x
   have part : Sub E (look sel s (G.observables x)) w₁ := best.1 ▸ part
-  obtain ⟨y, inner, look, weight'⟩ := swap _ _ (l.attained hu (Nat.lt_of_lt_of_le less (l.most _)))
+  obtain ⟨y, inner, look, weight'⟩ := swap _ _ (l.attained hu (Nat.lt_of_le_of_lt (Nat.le_add_right _ κ) (Nat.lt_of_lt_of_le less (l.most _))))
   have syndrome : G.syndrome y = s := by
     refine (same_of_look (l := G.observables y) (o := G.observables x) inner ?_).trans best.1
     show glance sel G y / 2 = _

@@ -1,12 +1,18 @@
 """The sum over all syndromes: the search against exact rates that are computed in another way, and what Lean proves."""
 
+import itertools
 import math
 import re
+import subprocess
+import sys
+from collections import Counter
+from dataclasses import replace
 
 import pytest
 import stim
 
 from scalerqec.certify import LeanError, Unsupported, error_rate
+from scalerqec.certify import _lean as lean
 from scalerqec.certify import _syndromes as syndromes
 from scalerqec.certify._model import denominator, error_model, matching_graph, read_circuit
 from scalerqec.certify._strip import find_strip
@@ -99,6 +105,82 @@ def test_an_operation_that_is_no_three_flips():
     assert [sorted(shares) for shares in flips.others] == [[6, 12]] and not flips.hints
 
 
+def finer(strip):
+    """The strip with weights that are 16 times as large, and then off by up to one half of 16."""
+    changed = [e._replace(weight=16 * e.weight + 5 * i % 17 - 8) for i, e in enumerate(strip.edges)]
+    return replace(strip, edges=changed)
+
+
+@pytest.mark.parametrize("name", NOISE)
+def test_a_tolerance_holds_for_the_rounded_weights(name):
+    """A lightest correction for rounded weights weighs a little more than a lightest one for the finer weights."""
+    circuit = NOISE[name]
+    strip, program, den = strip_of(circuit), read_circuit(circuit), denominator(circuit)
+    rounded = syndromes.search(strip, program, den)
+    near = syndromes.search(finer(strip), program, den, near=16 * len(strip.edges))
+    assert float(near.lower) <= float(rounded.lower) * (1 + 1e-5)
+    assert float(rounded.upper) <= float(near.upper) * (1 + 1e-5)
+
+
+_NEAR = """import LerProof.LoadSyndromes
+import LerProof.SyndromesNear
+open DecoderProof LerProof
+
+exact_rate run "circuit.stim" "sum.txt"
+
+/-- The graph with rounded weights. -/
+def rounded : Graph := [{edges}]
+
+/-- A lightest correction for the rounded weights weighs at most so much more for the others. -/
+theorem close : ∀ s x, rounded.Best s x 0 → run.graph.Best s x {near} :=
+  Syndromes.near_of (w := 43) (sel := run.sel) (M := 256) (by decide +kernel)
+
+theorem ends : Syndromes.Near run.circuit run.sel run.graph {near} ({low} / {unit}) ({high} / {unit}) := run.near
+
+#print axioms close
+#print axioms ends
+"""
+
+
+def test_lean_proves_a_tolerance(library, tmp_path):
+    """The smallest number that works for the rounded weights is accepted, and one less is refused."""
+    circuit = four()
+    strip = strip_of(circuit)
+    fine = finer(strip)
+    best: dict[frozenset[int], list[tuple[int, int]]] = {}
+    for bits in itertools.product((0, 1), repeat=len(strip.edges)):
+        chosen = list(itertools.compress(range(len(strip.edges)), bits))
+        ends = Counter(d for i in chosen for d in strip.edges[i].detectors)
+        weights = tuple(sum(s.edges[i].weight for i in chosen) for s in (strip, fine))
+        best.setdefault(frozenset(d for d, n in ends.items() if n % 2), []).append(weights)
+    near = max(
+        max(f for w, f in found if w == min(found)[0]) - min(f for _, f in found)
+        for found in best.values()
+    )
+    assert near > 0
+    edges = ", ".join(
+        f"⟨{e.weight}, {list(e.detectors)}, {list(e.observables)}⟩" for e in strip.edges
+    )
+    for tolerance in (near, near - 1):
+        exact = syndromes.search(fine, read_circuit(circuit), denominator(circuit), near=tolerance)
+        text = _NEAR.format(
+            edges=edges, near=tolerance, low=exact.low, high=exact.high, unit=exact.unit
+        )
+        files = {
+            "circuit.stim": str(circuit),
+            "sum.txt": syndromes.sum_text(exact, fine),
+            "Near.lean": text,
+        }
+        for name, content in files.items():
+            (tmp_path / name).write_text(content, encoding="utf-8", newline="\n")
+        if tolerance == near:
+            said = " ".join(lean.compile_file(tmp_path, "Near").messages)
+            assert said.count("[propext, Classical.choice, Quot.sound]") == 2
+        else:
+            with pytest.raises(LeanError):
+                lean.compile_file(tmp_path, "Near")
+
+
 def test_lean_proves_both_ends(library, tmp_path):
     circuit = surface(2)
     found = error_rate(circuit, check=True, directory=tmp_path, tell=lambda m: None)
@@ -109,10 +191,10 @@ def test_lean_proves_both_ends(library, tmp_path):
     assert matching_rate(circuit) <= upper.value * (1 + 1e-9)
     for end, rule in ((lower, "H-differ"), (upper, "H-promise")):
         assert sorted(s.rule for s in end.steps) == sorted(
-            ["program", "H-sum", "H-weaken", "H-decoder", rule, "H-born"]
+            ["program", "kernel", "H-sum", "H-weaken", "H-decoder", rule, "H-born"]
         )
-        (why,) = (s.because for s in end.steps if s.rule == "H-weaken")
-        assert "the promise fixes c, by the kernel. For example s = {" in why
+        (why,) = (s.because for s in end.steps if s.rule == "kernel")
+        assert "the promise fixes c. For example s = {" in why
         (triple,) = (s for s in end.steps if s.rule == "H-decoder")
         assert "with invariants for its loops" in triple.because
     # both ends have their last digits
@@ -124,10 +206,28 @@ def test_lean_proves_both_ends(library, tmp_path):
     assert one.lower.value == lower.value and one.upper.value == upper.value
 
 
+def test_lean_proves_the_rate_of_blossom(library, tmp_path):
+    """``blossom`` always has an answer here, so both ends are about one event."""
+    found = error_rate(surface(2), "blossom", check=True, directory=tmp_path, tell=lambda m: None)
+    lower, upper = found.lower, found.upper
+    assert lower.decoders == upper.decoders == "blossom"
+    assert lower.event == upper.event and lower.event.startswith("c = ⊥ ∨ ")
+    assert lower.value < upper.value < lower.value * 1.000001
+    for end in (lower, upper):
+        (triple,) = (s for s in end.steps if s.rule == "H-decoder")
+        assert "{ any s } blossom { " in triple.formula
+
+
+def test_the_sum_does_not_need_the_extra():
+    """Whoever has Lean gets the rate itself without numba."""
+    code = "import sys; sys.modules['numba'] = None; from scalerqec.certify import _syndromes"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=100)
+
+
 def test_the_print_says_how_many_ties(library, tmp_path):
     found = syndromes.prove_sum(tmp_path, four(), tell=lambda m: None)
     for sign, word in (("≥", "do not count"), ("≤", "count")):
-        (why,) = (s.because for s in found[sign, "matching"].steps if s.rule == "H-weaken")
+        (why,) = (s.because for s in found[sign, "matching"].steps if s.rule == "kernel")
         assert "for 5 of the 8 values of s on 3 detectors" in why
         assert f"two lightest C differ in L(C), and they {word} here" in why
 

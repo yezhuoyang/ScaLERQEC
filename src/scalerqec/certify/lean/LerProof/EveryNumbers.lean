@@ -827,7 +827,7 @@ theorem memory_count {W : Memory.Weights} {d : Nat} {E : Memory.Reach} {p₀ c :
       ((r + 1) * c * (a / b / p₀) ^ ((d + 1) / 2)) := by
   have light := Memory.fits_light H
   exact Memory.matching_end (w := fun i => W.weight d ((Memory.steps d r).getD i default))
-    (fun i => by have := Memory.weight_le (W := W) (d := d) ((Memory.steps d r).getD i default); omega) odd (by omega) hr pos small fits
+    (fun i => by have := Memory.weight_le (W := W) (d := d) ((Memory.steps d r).getD i default); (try dsimp only); omega) odd (by omega) hr pos small fits
     (Memory.net_numbers H odd hd r (ratio_nonneg a b) low fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos small).cover 𝓕 hA) propose
 
 end LerProof

@@ -141,7 +141,8 @@ def derivation(tmp_path, stand_in):
 def test_only_the_axioms_of_the_logic(derivation):
     found = lean.proved(derivation, "t", ask(derivation, "Classical"), 1.23)
     assert (found.value, found.seconds) == (Fraction(31540, 10**8), 1.2)
-    rules = ["program", "H-decoder", "H-sum", *["H-weaken"] * 3, "H-promise", "H-born"]
+    chains = ["kernel", "H-union", "kernel", "H-weaken"]
+    rules = ["program", "H-decoder", *chains, "H-promise", "H-born"]
     assert [step.rule for step in found.steps] == rules
     assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
     results = "m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0"
@@ -156,7 +157,7 @@ def test_only_the_axioms_of_the_logic(derivation):
 @pytest.mark.parametrize("last", ["ℙ[c ≠ L(T)] ≤ q", "ℙ[c ≠ L(T)] = 1/2", "c ≤ 1/2 or more"])
 def test_a_derivation_without_a_bound(derivation, last):
     with (derivation / "t.txt").open("a", encoding="utf8") as file:
-        file.write(f"H-weaken\t{last}\n")
+        file.write(f"H-weaken\t{last}\t\t\n")
     with pytest.raises(LeanError, match="the last line of the derivation has no bound"):
         lean.proved(derivation, "t", ask(derivation, "Plain"), 1)
 

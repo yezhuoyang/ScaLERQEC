@@ -18,6 +18,7 @@ from scalerqec.certify import _upper as upper
 from scalerqec.certify._walks import find_walks, proof, prove_walks, write_walks
 
 from .circuits import matching_rate, surface
+from .test_ends import LOWER
 from .test_lean import SMALL, ask
 
 CIRCUIT = surface(1)
@@ -163,7 +164,7 @@ def test_a_lower_end(tmp_path, stand_in, every):
     stand_in.gives(case)
     found = prove_walks(tmp_path, CIRCUIT, walks)
     assert found.value == walks.bound
-    assert [s.rule for s in found.steps] == ["program", "H-twins", "H-weaken", "H-noise", "H-born"]
+    assert [s.rule for s in found.steps] == LOWER
     asked = stand_in.asked()
     assert (
         asked[:2] == ["WalksTables", "WalksRows0"]

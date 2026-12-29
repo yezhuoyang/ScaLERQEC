@@ -96,10 +96,10 @@ private theorem weight_trade (G : Graph) (x z : Choice) :
     simp only [weight]
     by_cases a : x 0 = true <;> by_cases b : z 0 = true <;> simp [a, b] <;> omega
 
-theorem syndrome_xor (G : Graph) (x y : Choice) : G.syndrome (fun i => x i ^^ y i) = G.syndrome x ^^^ G.syndrome y := by
+theorem syndrome_both (G : Graph) (x y : Choice) : G.syndrome (fun i => x i ^^ y i) = G.syndrome x ^^^ G.syndrome y := by
   simp only [syndrome_eq, pick_xor]
 
-theorem observables_xor (G : Graph) (x y : Choice) :
+theorem observables_both (G : Graph) (x y : Choice) :
     G.observables (fun i => x i ^^ y i) = G.observables x ^^^ G.observables y := by
   simp only [observables_eq, pick_xor]
 
@@ -107,7 +107,7 @@ theorem observables_xor (G : Graph) (x y : Choice) :
 up to `κ`: otherwise it could exchange its edges in `z` for the others. -/
 theorem Best.exchange {s κ : Nat} {x z : Choice} (hx : G.Best s x κ) (hz : G.syndrome z = 0) :
     G.weight (fun i => z i && x i) ≤ G.weight (fun i => z i && !x i) + κ := by
-  have := hx.2 (fun i => x i ^^ z i) (by rw [syndrome_xor, hx.1, hz, Nat.xor_zero])
+  have := hx.2 (fun i => x i ^^ z i) (by rw [syndrome_both, hx.1, hz, Nat.xor_zero])
   have := weight_trade G x z
   omega
 
@@ -156,7 +156,7 @@ theorem exists_logical {x : Choice} (inside : ∀ i, x i = true → i < G.length
       · exact absurd ⟨i, hy⟩ h
     have := smaller (fun i => x i ^^ y i) rest i (part i hi) (by simp [part i hi, hi])
     obtain ⟨z, hz, hp⟩ := exists_logical (x := fun i => x i ^^ y i) (fun i h => inside i (rest i h))
-      (by rw [syndrome_xor, closed, hy]; rfl) (by rw [observables_xor, o, Nat.xor_zero]; exact flips)
+      (by rw [syndrome_both, closed, hy]; rfl) (by rw [observables_both, o, Nat.xor_zero]; exact flips)
     exact ⟨z, hz, fun i h => rest i (hp i h)⟩
   · obtain ⟨i, hx, hi⟩ : ∃ i, x i = true ∧ y i = false := by
       refine Classical.byContradiction fun h => proper (funext fun i => ?_)

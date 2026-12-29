@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import pickle
 import re
 import sys
 from collections import defaultdict
@@ -54,14 +55,16 @@ NAMES = {
 MORE = dict(about=NAMES, imports=["LerProof.Spec"], day="2000-01-01")
 
 
-def found(sign, value, results=""):
-    """What nobody has proved, for this test only. With ``results``, the last line is about them."""
+def found(sign, value, results="", silent=None):
+    """What nobody has proved, for this test only. With ``results``, the last line is about them. ``silent`` says whether c = ⊥ belongs
+    to the event."""
     steps = [
         lean.Step("program", "T ← noise ; s := ∂T"),
         lean.Step("H-weaken", f"ℙ[c ≠ L(T)] {sign} {value}", "the table"),
     ]
     if results:
-        event = {"≤": "c ≠ ⊥ ∧ ", "≥": "c = ⊥ ∨ "}[sign] + results
+        silent = sign == "≥" if silent is None else silent
+        event = ("c = ⊥ ∨ " if silent else "c ≠ ⊥ ∧ ") + results
         steps.append(lean.Step("H-born", f"ℙ[{event}] {sign} {value}", "Born's rule"))
     return lean.Proved(Fraction(value), tuple(steps), 1.0)
 
@@ -91,7 +94,7 @@ def test_a_record_is_for_one_circuit(records):
     assert f"ℙ[c = ⊥ ∨ {r.differs}] ≥ 4.000e-4" in str(r)
     # the larger lower end is only for decoders that get one basis
     assert r.lower.value == Fraction(4, 10000) and r.lower.decoders == "every"
-    assert {e.decoders for e in r.ends} == {*rates.CLASSES}
+    assert {e.decoders for e in r.ends} == {*rates.CLASSES} - {*rates.BLOSSOM}
     other = rates.error_rate(surface(p=1.01e-3))
     assert other.upper is None and other.lower is None and other.ends == ()
     # the same circuit in other words
@@ -167,7 +170,7 @@ def test_borns_rule_is_the_last_line(monkeypatch, tmp_path):
     assert r.differs == RESULTS and r.upper.event == f"c ≠ ⊥ ∧ {RESULTS}"
     assert f"ℙ[c ≠ ⊥ ∧ {RESULTS}] ≤ 7.000e-4" in str(r) and f"∨ {RESULTS}] ≥ 7.000e-4" in str(r)
     assert r.derivation().endswith(
-        f"  H-born    ℙ[c ≠ ⊥ ∧ {RESULTS}] ≤ 7/10000\n              because: Born's rule"
+        f"   2 H-born    ℙ[c ≠ ⊥ ∧ {RESULTS}] ≤ 7/10000\n                 because: line 1; Born's rule"
     )
     assert r.about["L(T)"] == "1 if the errors flip Z̄(q), and 0 if not"
     assert r.assumed == ("the noise model describes the device",)
@@ -322,11 +325,20 @@ def test_the_names_are_those_of_logical_error_rate(records):
         assert decoding.Decoder(surface(), name).specified is decoders.matching()
 
 
+def in_two_ways(name):
+    """The decoder, and the same if it gets only the detectors of one basis. Whether its proof was checked is another question."""
+    if name == "matching":
+        return name, f"{name} on one basis"
+    return tuple(decoders.blossom(x).compile(unproved=True) for x in (False, True))
+
+
+@pytest.mark.parametrize("decoder", ["matching", "blossom"])
 @pytest.mark.parametrize("name", ["SD6-d3", "surgery-ZZ-d3", "surgery-a-d3"])
-def test_matching_on_one_basis_gets_the_detectors_of_the_theorem(script, name):
+def test_a_decoder_on_one_basis_gets_the_detectors_of_the_theorem(script, name, decoder):
     circuit = script.circuits()[name]
     keep = strip_of(circuit).detectors
-    one, whole = (decoding.Decoder(circuit, x) for x in ("matching on one basis", "matching"))
+    whole, one = (decoding.Decoder(circuit, x) for x in in_two_ways(decoder))
+    assert one.name == f"{whole.name} on one basis"
     seen = np.unpackbits(one._decoder.seen, bitorder="little", count=circuit.num_detectors)
     assert np.flatnonzero(seen).tolist() == keep
     shots, _ = circuit.compile_detector_sampler(seed=1).sample(5000, separate_observables=True)
@@ -335,6 +347,59 @@ def test_matching_on_one_basis_gets_the_detectors_of_the_theorem(script, name):
     assert not np.array_equal(*packed)
     np.testing.assert_array_equal(one(packed[0]), whole(packed[1]))
     assert one._decoder.replay(shots[:20]) == whole._decoder.replay(masked[:20])
+
+
+@pytest.fixture
+def one_event(records):
+    """Ends for `blossom`, too, which nobody has proved."""
+    for class_ in rates.BLOSSOM:
+        end = found("≤", "9/10000", RESULTS, silent=True)
+        rates.record(surface(), "d3", "≤", class_, end, file=records, **MORE)
+
+
+@pytest.mark.parametrize(
+    ("claim", "answer", "why"),
+    [
+        (dict(at_least="4/10000", at_most="9/10000"), "proved", ""),
+        (dict(at_most="8/10000"), "open", "the best proved upper end is 9.000e-4"),
+        # each end refutes a claim that it excludes
+        (dict(at_most="3/10000"), "refuted", ""),
+        (dict(at_least="10/10000"), "refuted", ""),
+        (dict(at_least="5/10000"), "open", "the best proved lower end is 4.000e-4"),
+    ],
+)
+def test_both_ends_of_blossom_are_about_one_event(one_event, claim, answer, why):
+    r = rates.error_rate(surface(), "blossom", **claim)
+    assert (r.claim, r.why) == (answer, why)
+    assert r.lower.event == r.upper.event == f"c = ⊥ ∨ {RESULTS}"
+    assert r.upper.statement.endswith("∥ c ← blossom(∂T)")
+
+
+def test_which_program_is_blossom(one_event, monkeypatch):
+    """The one with this text, whatever its name is."""
+    text = decoders.blossom().program
+    for one, name in enumerate(rates.BLOSSOM):
+        ends = rates.error_rate(surface(), name)
+        assert ends.upper.decoders == name and ends.lower.decoders == ("every", "one basis")[one]
+        made = decoders.blossom(one_basis=bool(one))
+        assert rates.error_rate(surface(), made).upper == ends.upper
+        assert pickle.loads(pickle.dumps(made)).one_basis == made.one_basis
+    assert rates.error_rate(surface(), decoders.decoder(text)).upper
+    other = decoders.decoder(text.replace("return out", "return out ⊕ 1"))
+    assert other.name == "Blossom" and not rates.error_rate(surface(), other).upper
+    # a record for another program, or for another graph, says nothing about this one
+    monkeypatch.setattr(rates, "_words_of", lambda model: "another program")
+    r = rates.error_rate(surface(), "blossom")
+    assert r.upper is None and r.lower and rates.error_rate(surface()).upper
+
+
+def test_blossom_with_many_detectors(records, monkeypatch, tmp_path):
+    """The errors for which it may have no answer are bounded only if it gets the detectors of one basis."""
+    monkeypatch.setattr(rates, "_measure", lambda circuit: (1e-4, 0.9e-4, 1.1e-4))
+    monkeypatch.setattr(lean, "require", lambda: None)
+    r = rates.error_rate(surface(5), "blossom", at_most="1/100", check=True, directory=tmp_path)
+    assert (r.claim, r.upper) == ("open", None)
+    assert "here are 120: only `blossom on one basis` has an upper end" in r.why
 
 
 def test_one_basis_has_the_closest_ends(records):
@@ -438,17 +503,20 @@ def test_the_records_of_the_package():
     for modules in rules:
         rules[modules] = lean.rules_of(modules)
     last = {
-        "≤": ("H-promise", "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ "),
-        "≥": ("H-noise", "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ "),
+        "matching": ("H-promise", "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ "),
+        "blossom": ("H-promise", "ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ "),
     }
+    lower = ("H-noise", "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ")
     for e in ends:
         assert e["rules"] == rules[tuple(e["imports"])]
-        assert (e["sign"] == "≤") == (e["decoders"] in ("matching", "matching on one basis"))
+        decoder = e["decoders"].split()[0]
+        assert (e["sign"] == "≤") == (decoder in last)
         # an end is the last line of a derivation, and there is no end without one
-        *_, (rule, formula, _), (born, results, _) = e["steps"]
+        *_, (rule, formula, *_), (born, results, *_) = e["steps"]
         assert born == rates.BORN, "the pages say that each end is about the results"
         value = results.rpartition(" ")[2]
-        assert (rule, formula) == (last[e["sign"]][0], last[e["sign"]][1] + value)
+        by, says = last.get(decoder, lower)
+        assert (rule, formula) == (by, says + value)
         assert Fraction(value) == Fraction(e["value"])
 
 
@@ -460,7 +528,11 @@ def test_the_cross_check_lies_between_the_ends():
         upper = [Fraction(e["value"]) for e in c["ends"] if e["sign"] == "≤"]
         m = c["measured"]
         assert m["low"] <= m["value"] <= m["high"] and m["none"] == 0 < m["of"]
-        assert upper and max(lower, default=0) < m["value"] < min(upper)
+        assert upper and max(lower, default=0) < m["value"]
+        # the measured one has the weights of `matching`
+        assert m["value"] < min(
+            Fraction(e["value"]) for e in c["ends"] if e["decoders"] in (rates.PROGRAM, rates.GIVEN)
+        )
         if lower and m["low"] == m["high"]:
             exact += 1
     assert exact >= 5
@@ -494,11 +566,14 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
         mask = sum(1 << d for d in strip_of(circuit).detectors)
         differs, _ = rates._differs(circuit)
         for e in c["ends"]:
-            rule, formula, _ = e["steps"][-1]
-            event = f"ℙ[{rates._event(differs, e['sign'])}] {e['sign']} "
+            rule, formula, *_ = e["steps"][-1]
+            silent = e["sign"] == "≥" or e["decoders"] in rates.BLOSSOM
+            event = f"ℙ[{rates._event(differs, silent)}] {e['sign']} "
             assert rule != rates.BORN or formula.startswith(event), name
-            one = e["decoders"] in ("matching on one basis", "one basis")
-            assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
+            if e["decoders"].endswith("one basis"):
+                assert str(mask) in " ".join(formula for _, formula, *_ in e["steps"]), name
+            if e["decoders"] in rates.BLOSSOM:
+                assert rates._program_of(circuit) == e["program"], name
 
 
 def test_a_trial_leaves_the_package_as_it_is(script, monkeypatch, tmp_path):
@@ -508,7 +583,7 @@ def test_a_trial_leaves_the_package_as_it_is(script, monkeypatch, tmp_path):
     monkeypatch.setattr(rates, "RECORDS", package)  # so that it is put back
     monkeypatch.setattr(lean, "library", lambda: None)
     monkeypatch.setattr(lean, "imports_of", lambda folder: ["LerProof.Spec"])
-    monkeypatch.setattr(script, "upper", lambda name, circuit: {"matching": end})
+    monkeypatch.setattr(script, "upper", lambda name, circuit, what: {"matching": end})
     monkeypatch.setattr(script, "tables", lambda pages: pytest.fail("a page was written"))
     monkeypatch.setattr(sys, "argv", ["records.py", "--output", str(trial), "SD6-d3/upper"])
     script.main()
@@ -542,7 +617,7 @@ def test_the_tables_come_from_the_records(script, tmp_path):
     page.write_text("<!-- rates: SD6 short -->\n<!-- end -->\n", encoding="utf8")
     script.tables([page])
     _, head, _, *rows, _ = page.read_text(encoding="utf8").splitlines()
-    assert head == "| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |"
+    assert head == "| d | L ≤ ℙ[E] | ℙ[E] ≤ U | U / L |"
     assert all(re.fullmatch(r"\| \d+ (\| \S+ ){3}\|", row) for row in rows) and rows
 
 
@@ -573,7 +648,7 @@ def test_the_derivation(records):
     # what Python says stands apart from what Lean has checked
     assert "not part of what Lean has checked" in letters and "as Lean has checked it" in lower
     assert "one block q" in letters and "16 of the 24 detectors" in " ".join(letters.split())
-    assert "H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
+    assert "1 H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
     assert ".lean" not in text + str(r.summary())
     assert "The upper end" not in rates.error_rate(surface(), "pymatching").derivation()
 
@@ -647,7 +722,8 @@ def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path
     pytest.importorskip("numba")
     asked = []
 
-    def prove_upper(folder, circuit, *, tell):
+    def prove_upper(folder, circuit, decoder, *, tell):
+        assert decoder == "matching"
         asked.append(folder)
         end = found("≤", "7/10000")
         return {"matching": end, "matching on one basis": end}
