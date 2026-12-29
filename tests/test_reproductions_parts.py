@@ -130,3 +130,35 @@ def test_a_theorem_that_is_there_has_the_same_text_in_parts():
     for labels, of in THEOREMS.items():
         text = whole(of, code(labels))
         assert together(text, of.name) == text
+
+
+def test_the_answer_is_like_that_of_one_run(tmp_path, monkeypatch):
+    """So a record of a theorem in several files is the same as one of a theorem in one file."""
+
+    class Lean:
+        version = "v0"
+
+        def rules(self, text):
+            return "the rules"
+
+        def find(self):
+            return self
+
+    run, asked = lean({LAST: (0, SAID)})
+    monkeypatch.setattr(parts, "folder", lambda: tmp_path)
+    monkeypatch.setattr(parts, "lean_of", lambda project: run)
+    answer = parts.ask(Lean(), TEXT, "Rate")
+    assert (answer.good, answer.text, answer.here) == (True, "", True)
+    assert (answer.lean, answer.rules) == ("v0", "the rules")
+    some = [parts.place_of(tmp_path / "parts", "Rate", x) for x in parts.divided(TEXT, "Rate")]
+    assert answer.seconds == sum(parts.kept(at)["seconds"] for at in some) and len(asked) == 8
+
+    run, _ = lean({"Rate/Same.lean": (1, "Rate/Same.lean:3:0: error: no")})
+    answer = parts.ask(Lean(), TEXT.replace("5", "6"), "Rate")
+    assert not answer.good and answer.text.startswith("Rate/Same: ")
+
+
+def test_without_lean_there_is_no_answer():
+    from types import SimpleNamespace
+
+    assert parts.ask(SimpleNamespace(find=lambda: None), TEXT, "Rate") is None

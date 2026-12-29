@@ -22,10 +22,12 @@ import sys
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from time import monotonic
+from typing import Any
 
-from scalerqec.language.lean import AXIOMS, Installation, run_lean
+from scalerqec.language.lean import AXIOMS, Answer, Installation, Library, folder, run_lean
 from scalerqec.logicalq._lean import RULES
 
 HEADS = {
@@ -181,6 +183,36 @@ def lean_of(project: Installation, compiled: str = "") -> Run:
     return run
 
 
+def place_of(folder: Path, name: str, part: Part) -> Path:
+    """The file of a part, without its ending. The module with the last theorem stands beside the folder with the others."""
+    return folder / name / part.name if part.name else folder / f"{name}_layers"
+
+
+def kept(at: Path) -> dict[str, Any]:
+    """What is known about a part that Lean has accepted: its fingerprint, and how many seconds it took."""
+    try:
+        found = json.loads(at.with_suffix(".key").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def ask(library: Library, text: str, name: str, workers: int = 2) -> Answer | None:
+    """Lean's answer about a text that is checked in parts, in the form in which `Library.ask` answers for one run. None if there is no Lean here.
+
+    The answer is about the whole text: a record has its fingerprint, and the same rules. The seconds are those of all parts together, also of those that Lean
+    has checked before.
+    """
+    lean = library.find()
+    if lean is None:
+        return None
+    rules, place = lean.rules(text), folder() / "parts"
+    why = check(text, name, place, lean_of(lean), rules, workers)
+    every = [kept(place_of(place, name, part)) for part in divided(text, name)]
+    seconds = sum(x.get("seconds", 0) for x in every)
+    return Answer(not why, why, True, lean.version, rules, str(date.today()), seconds=seconds)
+
+
 def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers: int = 2) -> str:
     """Lean checks all parts of a text. The answer is an error, or nothing.
 
@@ -201,16 +233,12 @@ def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers
     (folder / name).mkdir(parents=True, exist_ok=True)
 
     def place(part: Part) -> str:
-        return f"{name}/{part.name}" if part.name else f"{name}_layers"
+        return place_of(Path(), name, part).as_posix()
 
     def one(part: Part) -> tuple[bool, str]:
-        at = folder / place(part)
+        at = place_of(folder, name, part)
         log, key = at.with_suffix(".log"), at.with_suffix(".key")
-        if (
-            key.exists()
-            and key.read_text() == keys[part.name]
-            and at.with_suffix(".olean").exists()
-        ):
+        if kept(at).get("key") == keys[part.name] and at.with_suffix(".olean").exists():
             return True, log.read_text(encoding="utf-8")
         key.unlink(missing_ok=True)
         at.with_suffix(".lean").write_text(part.text, encoding="utf-8", newline="\n")
@@ -218,9 +246,10 @@ def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers
         code, said = run(folder, f"{place(part)}.lean", at.with_suffix(".olean"))
         log.write_text(said, encoding="utf-8", newline="\n")
         good = code == 0 and not re.search(r"(^|: )error[:(]|[Ss]orry", said)
-        print(f"{place(part)}: exit {code}, {monotonic() - start:.0f} s", flush=True)
+        took = monotonic() - start
+        print(f"{place(part)}: exit {code}, {took:.0f} s", flush=True)
         if good:
-            key.write_text(keys[part.name])
+            key.write_text(json.dumps({"key": keys[part.name], "seconds": round(took, 1)}))
         return good, said
 
     said: dict[str, str] = {}

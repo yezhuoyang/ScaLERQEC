@@ -249,7 +249,7 @@ def test_the_numbers_of_injected_states(recorded):
     some = [*_injected()]
     assert len(some) == 16 and len({said.by.name for _, said in some}) == 8
     for number, _ in some:
-        line, share = bounds.line(number, {}), number.item.name == theorems.SHARE
+        line, share = bounds.line(number, {}), number.item.name == near.SHARE
         assert line["kind"] == "both ends" and ("kept" in line) == (not share)
         words = {layer: word for layer, (word, _) in line["layers"].items()}
         assert words.pop("decoder") == (bounds.NEEDLESS if share else bounds.PROVED)

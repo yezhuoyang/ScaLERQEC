@@ -316,6 +316,11 @@ class Colored:
         """The two ends are whole numbers divided by this."""
         return 10 ** (6 - math.floor(math.log10(self.ends[0])))
 
+    @property
+    def decoders(self) -> str:
+        """The decoders that it is about."""
+        return "ColorMatching, and every other one that answers by smallest sets on each lattice, however it breaks ties"
+
     @cached_property
     def low(self) -> Fraction:
         return Fraction(math.floor(self.ends[0] * (1 - CLOSE) * self.unit), self.unit)

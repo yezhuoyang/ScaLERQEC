@@ -34,6 +34,8 @@ _SCALE = "2 ^ 20"
 """The weights in the sum are whole numbers, round(SCALE·ln((1 − P)/P))."""
 
 Shares = list[list[tuple[int, int]]]
+MOST = 20
+"""A theorem with more detectors than this is checked in parts."""
 """For each place of an error: what its errors flip or which edges they are, as bits, and their shares."""
 Edge = tuple[list[int], int, int]
 """The detectors of an edge, its observables as bits, and its weight."""
@@ -66,6 +68,11 @@ class Near:
     delta: Fraction = Fraction(1, 100)
     copies: int | None = None
     scale: int | None = None
+
+    @property
+    def large(self) -> bool:
+        """Whether Lean checks the file in parts, see `parts.py`. One run would need too much memory."""
+        return self.graph.detectors > MOST
 
     @property
     def title(self) -> str:
@@ -618,6 +625,10 @@ c ← D(d), for Blossom and every other decoder D with
 
     def _derived(self, flow: str, about: list[str]) -> list[str]:
         return _derivation(self, self.unit, flow, about, _EACH, right=" right")
+
+
+SHARE = "Injection, share of the shots that are kept"
+"""The published numbers that are the first number of `NearKept`."""
 
 
 @dataclass(frozen=True)
