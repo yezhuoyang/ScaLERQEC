@@ -88,7 +88,7 @@ How close can both ends be, and what does a proof have to count for it? The samp
 ```python
 from scalerqec.claims import forecast
 
-plan = forecast(Memory(5, 3), SD6, p="1/1000")
+plan = forecast(Memory(5, 3), SD6, p="1/1000", decoder="pymatching")   # for a paper: its decoder
 print(plan)
 ```
 
