@@ -40,9 +40,14 @@
   In 1.5.0 it was assumed that errors move through the gates as Pauli frames. Now this is proved. Still assumed is that the noise model describes your device: `rate.assumed` and `rate.tested` say what is not proved.
   [Proved error rates](docs/certify.md)
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
+- **Published numbers between proved ends**: `python reproductions/bounds.py` counts how many of the 1,825 published numbers are reproduced by a proof, and `--prove` lets Lean check both ends of one. None counts yet: the ends
+  are proved for the circuit of the script, and that this circuit is the program with its noise is only tested. The [pages of the papers](https://yezhuoyang.github.io/ScaLERQEC/papers/) show each number between its ends.
+  [Published results](docs/reproductions.md)
 
 ### Changed
 
+- "Reproduced" is now said only of a published number with a proof. What agrees with a measurement is "measured, agrees", and stands below the proofs as a cross-check, on the page of
+  [published results](docs/reproductions.md) and on that of each paper.
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `decoder="matching"` and `decoder="matching on one basis"`, which have proved error rates, can be measured, too. `error_rate` refuses a name that it does not know.
 

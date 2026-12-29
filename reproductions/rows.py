@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from compare import Choice, Ours, compare
+from compare import AGREES, DIFFERS, Choice, Ours, compare
 
 from scalerqec.claims.syntax import WIDTH, Claim, Interval, Values, fraction
 from scalerqec.claims.syntax import number as exact
@@ -226,8 +226,8 @@ class Average(NamedTuple):
         within = [row.claim.within for row in rows]
         tolerance = max(float(x.of(1)) if x and x.percent else 0.0 for x in within)
         v, refuted = compare(pairs, tolerance), [x for x in rows if x.outcome.word == REFUTED]
-        word = REFUTED if refuted or v.text == "not reproduced" else CONFIRMED if v.good else OPEN
-        needed = v.text.removeprefix("reproduced") if v.good and word == CONFIRMED else ""
+        word = REFUTED if refuted or v.text == DIFFERS else CONFIRMED if v.good else OPEN
+        needed = v.text.removeprefix(AGREES) if v.good and word == CONFIRMED else ""
         why = " ".join(dict.fromkeys(row.group.why for row in rows if row.group.why))
         count = sum(any(True for _ in row.pairs) for row in rows)
         equal = all(b.low == b.high == a["value"] for a, b in pairs)

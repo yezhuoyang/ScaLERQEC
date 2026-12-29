@@ -5,7 +5,7 @@
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
 * **[The basics](#the-basics):** eighteen short chapters, each about one part of the package, with drawings and small examples.
-* **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
+* **[Repeat published results](#repeat-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
 
@@ -44,7 +44,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 
 **In a hurry?** Read chapter 2, then the one that names your problem.
 
-## Reproduce published results
+## Repeat published results
 
 Begin with the first one: it shows which five things you have to find in a paper, and how to decide whether two numbers agree. The others can be read in any order.
 Plots that compare with a paper show the published numbers as open circles. Where a published point does not agree, the notebook says so and gives the reason, if we know it.
@@ -80,7 +80,7 @@ Plots that compare with a paper show the published numbers as open circles. Wher
 Notebooks 10, 11 and 13 need the extra `ldpc` of the package (it is in the `pip install` line above), and notebook 8 a connection to the internet.
 
 More papers are in [reproductions/](../reproductions): one short script for each of them, without explanations. The page
-[Published results, measured again](../docs/reproductions.md) has all their numbers.
+[Published results](../docs/reproductions.md) has all their numbers.
 
 ## Change a notebook
 

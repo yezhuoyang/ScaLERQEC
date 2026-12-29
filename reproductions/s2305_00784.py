@@ -1,6 +1,6 @@
 """Flag error correction with shorter sequences of checks (Bhatnagar et al., arXiv:2305.00784).
 
-Reproduced: the pseudothresholds of the codes with 5 and 7 data qubits and two ancillas, for the
+Measured again: the pseudothresholds of the codes with 5 and 7 data qubits and two ancillas, for the
 protocol of Chao and Reichardt (arXiv:1705.02329) and for a shorter one. The pseudothreshold is the p
 at which the logical error rate is p.
 

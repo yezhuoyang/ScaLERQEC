@@ -8,36 +8,37 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from compare import BEYOND, HERE, SHARP, SURE, Study, script_of
+from compare import AGREES, BEYOND, DIFFERS, HERE, SHARP, SURE, WEAK, Study, script_of
 
 DOCUMENT = HERE.parent / "docs" / "reproductions.md"
 # What does not agree, and is not in the repository, is counted by hand: how many comparisons, from how
 # many papers, and in how many of them the average ratio is less than 10 % off, 10 to 35 % off, and more.
 OPEN, OPEN_PAPERS, SPREAD = 61, 35, (25, 23, 13)
 
-HEAD = f"""# Published results, measured again
+HEAD = f"""# Published results
 
-ScaLERQEC measures {{every}} published numbers from {{papers}} papers again. (For one of the papers, 2505.23567, another group has
-published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
-and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
-from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
-[reproductions/results/](../reproductions/results).
+{{every}} published numbers from {{papers}} papers. (For one of the papers, 2505.23567, another group has published the numbers.) Every paper
+has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
+and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
+
+{{proofs}}
+## Cross-check by measurement
+
+ScaLERQEC also measures the numbers again, with samples. The published numbers and where they are from are in
+[reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in [reproductions/results/](../reproductions/results).
 
     python reproductions/run.py                 # all papers and their verdicts
     python reproductions/run.py 2204.13834      # measure what has no result yet, and compare
 
-**[Every paper has a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**: its curves with our points, every number with both errors, and the program that was
-run for it. `python reproductions/papers.py --show` opens the same pages from here.
-
 **The verdicts follow from the measured numbers** ([compare.py](../reproductions/compare.py)). None of them is a proof:
 
-* **reproduced**: the differences are no larger than chance explains. Neither their sum of squares, nor the largest one, nor the
+* **{AGREES}**: the differences are no larger than chance explains. Neither their sum of squares, nor the largest one, nor the
   average ratio has a probability below {SURE}.
-* **reproduced within x %**: the script says why a small difference is expected, such as another version of the decoder. The
+* **{AGREES} within x %**: the script says why a small difference is expected, such as another version of the decoder. The
   average ratio differs by no more than x %. So does every point, up to what chance explains (what is beyond x %, for all points
   together, has a probability of {BEYOND} or more).
-* **too weak**: the average ratio is not known to {100 * (SHARP - 1):.0f} % or better, so the numbers cannot tell.
-* **not reproduced**: everything else.
+* **{WEAK}**: the average ratio is not known to {100 * (SHARP - 1):.0f} % or better, so the numbers cannot tell.
+* **{DIFFERS}**: everything else.
 
 The table has only results of the first two kinds, with {{points}} of the numbers. {{outside}}
 
@@ -56,12 +57,40 @@ change.
 agree so far belong to {{partly}} papers in the table. The line with the title of such a paper says how many.
 
 **Choices.** Some papers leave something open, such as a setting of the decoder. If we made such a choice after a look at the
-published numbers, the note about the paper below the table says so, and what the alternative gives. Then "reproduced" means that
+published numbers, the note about the paper below the table says so, and what the alternative gives. Then "{AGREES}" means that
 there is a reasonable reading of the paper that leads to its numbers. It is no independent test of this reading.
 
-This table is written by `python reproductions/run.py --report`.
-
 """
+PROOFS = """## Reproduced by a proof: {reproduced} of {every:,}
+
+A number is **reproduced** if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and also
+everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
+theorem is this program with this noise. Samples do not count.{why}
+
+| paper | numbers | both ends for the circuit | one end for the circuit |
+|---|---|---|---|
+{rows}
+
+    python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
+"""
+
+
+def proofs(studies: dict[str, Study]) -> str:
+    """The first part of the page: how many numbers have proved ends."""
+    from bounds import KINDS, REPRODUCED, scoreboard, waits
+
+    found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
+    done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
+    rows = [
+        f"| [{paper}](../reproductions/{script_of(paper).name}) | {count} | "
+        f"{sum(kinds[k] for k in (*REPRODUCED, KINDS[3]))} | {sum(kinds[k] for k in (KINDS[2], KINDS[4]))} |"
+        for paper, (kinds, count, _) in found.items()
+        if any(kinds[k] for k in KINDS[:-1])
+    ]
+    why = "" if done else f" So far there is none: {waits([*studies])}."
+    return PROOFS.format(
+        reproduced=done, every=sum(n for _, n, _ in found.values()), why=why, rows="\n".join(rows)
+    )
 
 
 def counts(refuted: Sequence[tuple[Study, Sequence[float]]]) -> dict[str, int]:
@@ -122,7 +151,7 @@ def page(studies: dict[str, Study]) -> str:
                 else ""
             )
             rows.append(f"| | {item.name} | {len(pairs)} | {span} | {ratio} | {result.text} |")
-            if result.text == "reproduced" and result.high > 1.0001 * result.low:
+            if result.text == AGREES and result.high > 1.0001 * result.low:
                 plain += 1
                 outside += not result.low <= 1 <= result.high
             if item.why:
@@ -137,17 +166,18 @@ def page(studies: dict[str, Study]) -> str:
         *rows,
         "",
     ]
-    text = (
-        f'In {outside} of {plain} rows with the verdict "reproduced", 1\n'
+    said = (
+        f'In {outside} of {plain} rows with the verdict "{AGREES}", 1\n'
         "is outside the 95 % interval of the ratio. Chance alone would lead to about "
         f"{plain / 20:.0f}. So some of our circuits or settings\n"
         "probably differ a little from those of the papers, although no single row proves it."
     )
     head = HEAD.format(
+        proofs=proofs(studies),
         points=points,
-        every=every,
+        every=f"{every:,}",
         papers=papers,
-        outside=text,
+        outside=said,
         others=others,
         partly=partly,
         **counts(refuted),

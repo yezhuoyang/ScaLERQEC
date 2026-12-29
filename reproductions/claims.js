@@ -13,12 +13,13 @@ VIEWS.claims = (DATA, root) => {
   const good = DATA.averages.filter((v) => v.word === "CONFIRMED").length, bad = DATA.averages.filter((v) => v.word === "REFUTED").length, whole = /curve/.test(DATA.wholes) ? "curves and tables" : "kinds of numbers";
   const paragraph = (text) => h("p", { style: `margin-bottom:10px;max-width:110ch${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}` }, text.replace(/^- /, "• ").split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)));
 
-  /* The answer: how many curves agree, how well, and what nobody may overlook */
-  function header() {
+  const header = () => [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(DATA.paper, `${DATA.paper}.json`, () => draw()),
+      h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts", text: `${by(DATA.authors)}, ${DATA.journal}` })];
+
+  /* How many curves agree, how well, and what nobody may overlook */
+  function measured() {
     const far = Math.max(...DATA.averages.map((v) => Math.abs(v.ratio - 1)));
-    return [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(`${DATA.paper}, measured again`, `${DATA.paper}.json`, () => draw()),
-      h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts", text: `${by(DATA.authors)}, ${DATA.journal}` }),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${capital(whole).slice(0, -1)} that agree` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` })),
+    return [h("div", { style: "margin-top:32px" }, named("Cross-check by measurement", "These words and ratios come from samples. None of them is a proof.")), h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${capital(whole).slice(0, -1)} that agree` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` })),
         h("div", {}, h("div", { class: "headline" }, bad ? `${bad} of ${DATA.averages.length} ${bad === 1 ? "does" : "do"} not agree: REFUTED` : far < 5e-5 ? "Equal to the paper" : `On average within ${number(100 * far, 2)} % of the paper`),
           h("div", { class: "soft" }, `${plural(rows.length, "number")}, each measured alone: ${WORDS.filter(count).map((w) => `${count(w)} ${w}`).join(", ")}`, why("The words", MEANING)))),
       DATA.alerts.length ? h("ul", { class: "alerts" }, DATA.alerts.map((text) => h("li", { text }))) : null];
@@ -136,9 +137,9 @@ VIEWS.claims = (DATA, root) => {
       h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Program", "The proof is about", "State", "Specification"].map((text) => h("th", { style: "text-align:left", text })))), h("tbody", {}, DATA.programs.map((one, i) => h("tr", {}, cell(one.program, "nowrap"), cell(one.covers), cell(one.status), h("td", { class: "quote", style: "text-align:left;vertical-align:top;white-space:pre", text: said(one, i) })))))))) : null;
   }
 
-  document.title = `${DATA.paper}: ${DATA.wholes}`;
+  document.title = `${DATA.paper}: ${DATA.title}`;
   root.classList.add("stacked");
-  const draw = parts(root, { header, together, numbers, details });
+  const draw = parts(root, { header, proofs: () => proofs_of(DATA.proved, rows.length), measured, together, numbers, details });
   draw();
   return draw;
 };

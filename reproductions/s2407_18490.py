@@ -1,6 +1,6 @@
 """Fast and parallelizable logical computation with homological product codes (Xu et al. 2024).
 
-The paper has no simulation. Reproduced: its table of four hypergraph product codes, and the gate
+The paper has no simulation. Computed again: its table of four hypergraph product codes, and the gate
 for which they were made. The base code of each is quasi-cyclic: its check matrix consists of l x l
 circulants, and it encodes l bits. If the rows and the columns of the qubits are shifted within the
 circulants, the l x l logical qubits are shifted in the same way.
