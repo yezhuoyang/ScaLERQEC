@@ -117,7 +117,7 @@ class Program(Builder, Numbered):
         )
         self._set(tree, ended=not new)
         self.title, self.parameters = tree.name, tree.parameters
-        self.library = {**LIBRARY, **(library or {}), tree.name: self}
+        self.library = {**LIBRARY, **_with_theirs(library or {}, tree.name), tree.name: self}
         self.numbers = dict(numbers or {})
 
     @property
@@ -777,6 +777,18 @@ class Proof(Proved):
         for s in self.sections:
             rows += [f"<br><pre><b>{color(s.title)}</b></pre>", *(cells(p, color) for p in s.parts)]
         return page("".join(rows))
+
+
+def _with_theirs(library: Mapping[str, Any], own: str) -> dict[str, Any]:
+    """These programs and codes, and all that they use themselves. `own` is the name of the one that uses them."""
+    found = dict(library)
+    for x in library.values():
+        for name, other in getattr(x, "library", {}).items():
+            if other is x or LIBRARY.get(name) is other:
+                continue
+            if name == own or found.setdefault(name, other) != other:
+                raise ValueError(f"{x.title} uses another {name}: give one of the two a new name")
+    return found
 
 
 def _read(text: str, library: Mapping[str, Any]) -> Any:

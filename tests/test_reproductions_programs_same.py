@@ -4,6 +4,7 @@ Here are the circuits as they were before. Each fault of the program flips the s
 probability. So a published number is compared with the same experiment as before.
 """
 
+import re
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -14,9 +15,18 @@ import stim
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "reproductions"))
 
+from noises import noise_of
 from run import load
 
-from scalerqec import CustomNoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec import (
+    CustomNoiseModel,
+    NoiseModel,
+    SD6NoiseModel,
+    SI1000NoiseModel,
+    codes,
+    logical_error_rate,
+)
+from scalerqec.feedback.text import from_text
 
 
 def surface_2108_10457(noise, d, basis, p):
@@ -232,3 +242,64 @@ def test_the_codes_with_holes_have_the_graph_of_1308_6270(kind, r):
     item = next(x for x in study.items if x.name == f"Perfect syndromes, {kind}")
     assert faults(item.circuit({"r": r, "p": p})) == pytest.approx(old, rel=1e-9)
     assert len(old) > 100
+
+
+STEANE = [(0, 1, 3, 5), (1, 2, 3, 4), (3, 4, 5, 6)]
+"""The checks as `p2208_05601` measures them: they are the numbers 1, 0 and 2 of `Color(3)`, and 3 more for Z."""
+
+
+@pytest.mark.parametrize("basis", "XZ")
+def test_the_round_with_cat_states_is_that_of_2208_05601(basis):
+    p, study = 0.01, import_module("s2208_05601")
+    code = codes.color_code(3).hx
+    to = [0, 1, 2, 5, 3, 4, 6]  # the numbers of the qubits in the program
+    assert [sorted(to[q] for q in np.flatnonzero(row)) for row in code] == [*map(list, STEANE)]
+    groups = [(b, [to[q] for q in np.flatnonzero(row)]) for b in "ZX" for row in code]
+    products = ["*".join(f"{b}{q}" for q in face) for b, face in groups]
+    look = f"MPP {' '.join(products)} {'*'.join(f'{basis}{q}' for q in range(3))}"
+    text = [look, *study.one_round(groups, 7, p), look]
+    before, after = {}, {}
+    for k, number in enumerate((4, 3, 5, 1, 0, 2)):  # 7 results, then 4 for each check, then 7
+        result = " ".join(f"rec[{i - 38}]" for i in range(7 + 4 * k, 11 + 4 * k))
+        before[number] = f"DETECTOR rec[{k - 38}] {result}"
+        after[number] = f"DETECTOR {result} rec[{k - 7}]"
+    text += [some[i] for some in (before, after) for i in range(6)]
+    old = faults(stim.Circuit("\n".join([*text, "OBSERVABLE_INCLUDE(0) rec[-32] rec[-1]"])))
+    noise = noise_of("2208.05601", "d = 3")(p=p, data=range(7))
+    of = import_module("p2208_05601").ShorRound.trial(observables=basis, unproved=True)
+    new = faults(of.circuit(noise))
+    assert old.keys() == new.keys() and len(old) == 99
+    assert new == pytest.approx(old, rel=1e-9)
+
+
+def fails(bits):
+    """Whether two corrections of at most one qubit, by the results of the program and then by the checks of the state, flip
+    an odd number of qubits."""
+    used, now = bits[:, :3], bits[:, 3:]
+    return used.any(axis=1) ^ (used != now).any(axis=1)
+
+
+@pytest.mark.parametrize(
+    "rule, exact", [("AdaptiveWeak", 4.17511e-4), ("AdaptiveStrong", 1.66242e-3)]
+)
+def test_the_rules_of_2208_05601_have_their_rates(rule, exact):
+    """The program with its decisions runs as a dynamic circuit, with the noise of the paper. The exact rate is from the distribution
+    of the error on the data and of the last syndrome, round by round, for p = 0.001. The circuits of the study have it, too."""
+    p, made = 0.001, getattr(import_module("p2208_05601"), rule).compile(unproved=True)
+    text = str(made.program)
+    for old, new in (
+        (r"^( *)H (\d+)$", rf"\1H \2\n\1DEPOLARIZE1({p}) \2"),
+        (r"^( *)(C[XZ]) (\d+) ([0-6])$", rf"\1\2 \3 \4\n\1DEPOLARIZE2({p}) \3 \4"),
+        (r"= MX (\d+)$", rf"= MX({p}) \1"),
+    ):
+        text, n = re.subn(old, new, text, flags=re.MULTILINE)
+        assert n % 24 == 0 < n
+    checks = ["*".join(f"{b}{q}" for q in face) for b in "ZX" for face in STEANE]
+    logical = "*".join(f"Z{q}" for q in range(7))
+    zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*checks, logical])).to_circuit()
+    ends = [f"LET u{i} = {made.bits['u'][k]}" for i, k in enumerate((4, 3, 5))]
+    ends += [f"w{i} = MPP {check}" for i, check in enumerate(checks[:3])]
+    ends += [f"l = MPP {logical}", "f = CALL fails u0 u1 u2 w0 w1 w2", "OBSERVABLE_INCLUDE(0) l f"]
+    of = from_text("\n".join([str(zero), text, *ends]), {"fails": fails})
+    found = logical_error_rate(of, rel_err=0.03, seconds=30, seed=1)
+    assert found.ler == pytest.approx(exact, rel=0.08)

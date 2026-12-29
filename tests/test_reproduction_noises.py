@@ -537,7 +537,7 @@ def test_cat_states_2208_05601(monkeypatch):
                     bare.append(old)
                 new = []
         assert not new
-        agree(text_writes("2208.05601", None, {}, bare), theirs, "circuit")
+        agree(text_writes("2208.05601", "circuit", {}, bare), theirs, "circuit")
 
 
 def test_flags_2305_00784(monkeypatch):
@@ -659,7 +659,8 @@ def test_every_model_is_compared_with_the_circuit_of_its_paper():
         ("2010.09626", None),
         ("2201.03540", None),
         ("2203.04948", None),
-        ("2208.05601", None),
+        ("2208.05601", "circuit"),
+        ("2208.05601", "d = 3"),  # in test_reproductions_programs_same.py
         ("2305.00784", None),
         ("2403.18901", "circuit"),
         ("2404.07482", "circuit"),

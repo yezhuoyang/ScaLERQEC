@@ -663,3 +663,39 @@ def test_a_place_without_a_rule_is_named_before_the_missing_record(monkeypatch):
     assert "It has no rule for gate₁, gate₂, reset, measure and joint" in Short.proof.status
     with pytest.raises(Unproved, match="no record"):
         Short(p=0.1).apply(stim.Circuit("I_ERROR[round] 0 1"))
+
+
+def test_a_program_knows_what_its_programs_use():
+    """`Twice` calls `Once`, which calls `Fresh`, and nobody has to name `Fresh` again."""
+
+    @program
+    def Fresh():
+        a = zero()
+        ensures(1 >> Z(a))
+        return a
+
+    @program
+    def Once(q: 𝒬):
+        a = Fresh()
+        CX(q, a)
+        m = measure(Z(a))
+        ensures(Z(q) >> (-1) ** m)
+        return q, m
+
+    @program
+    def Twice(q: 𝒬):
+        q, m = Once(q)
+        q, n = Once(q)
+        ensures(Z(q) >> (-1) ** n, 1 >> (-1) ** (m ^ n))
+        return q, m, n
+
+    assert Twice.library["Fresh"] == Fresh
+    assert (
+        Twice.compile(unproved=True).program
+        == program(f"{Fresh}\n{Once}\n{Twice}").compile(unproved=True).program
+    )
+    other = program("def Fresh : (a : 𝒬) ⊨ 1 ↦ X(a) ≔ a ← |+⟩")
+    with pytest.raises(ValueError, match="Once uses another Fresh: give one of the two a new name"):
+        program(str(Twice), Once=Once, Fresh=other)
+    with pytest.raises(ValueError, match="Once uses another Fresh"):
+        program("def Fresh (q : 𝒬) : (q : 𝒬, m : 𝔹) ⊨ Z(q) ↦ (−1)^m ≔ q, m ← Once(q)", Once=Once)

@@ -12,6 +12,8 @@ Every gate with two qubits is followed by one of its 15 errors with probability 
 cat state has an X, Y or Z error with probability p, and every result is wrong with probability p.
 The Hadamard gates before the measurements have no errors. The order of the checks and what the
 decoder does after more than t errors matter: see the choices of the study, and what differs.
+
+For d = 3, `p2208_05601` has the three rules as programs with a specification.
 """
 
 from functools import reduce
@@ -145,6 +147,21 @@ def differ(changes):
     return changes.any(axis=1)
 
 
+def one_round(groups, first, p, other=""):
+    """The lines that measure these checks, each with a cat state on the qubits from `first` on."""
+    lines = []
+    for basis, face in groups:
+        cat = range(first, first + len(face))
+        every = " ".join(map(str, cat))
+        lines += [f"R {every}", f"H {cat[0]}", *(f"CX {cat[0]} {a}" for a in cat[1:])]
+        lines += [f"DEPOLARIZE1({p}) {every}"]
+        for a, q in zip(cat, face):
+            lines += [f"C{basis} {a} {q}", f"DEPOLARIZE2({p}) {a} {q}"]
+        lines += [f"DEPOLARIZE1({p}) {every}"] * (other == "noisy H")
+        lines += [f"MX({p}) {every}"]
+    return lines
+
+
 def error_correction(d, rule, p, other=""):
     """One error correction of a logical zero, and then an ideal one. A shot fails if the logical
     qubit is flipped. The Z checks, which see such errors, are measured before the X checks.
@@ -155,20 +172,12 @@ def error_correction(d, rule, p, other=""):
     """
     h, t = np.array(codes.color_code(d).hx), d // 2
     checks, n = h.shape
-    decoder, lines, order = Decoder(h, t, other == "lightest"), [], "ZX"
+    decoder, order = Decoder(h, t, other == "lightest"), "ZX"
     data, both = "*".join(f"{{0}}{q}" for q in range(n)), other == "both errors"
     if other == "X checks first":
         order = "XZ"
     groups = [(basis, np.flatnonzero(row).tolist()) for basis in order for row in h]
-    for basis, face in groups:
-        cat = range(n + both, n + both + len(face))
-        every = " ".join(map(str, cat))
-        lines += [f"R {every}", f"H {cat[0]}", *(f"CX {cat[0]} {a}" for a in cat[1:])]
-        lines += [f"DEPOLARIZE1({p}) {every}"]
-        for a, q in zip(cat, face):
-            lines += [f"C{basis} {a} {q}", f"DEPOLARIZE2({p}) {a} {q}"]
-        lines += [f"DEPOLARIZE1({p}) {every}"] * (other == "noisy H")
-        lines += [f"MX({p}) {every}"]
+    lines = one_round(groups, n + both, p, other)
     logical = [f"{data}*{{0}}{n}".format(b) for b in "ZX"] if both else [data.format("Z")]
     products = ["*".join(f"{basis}{q}" for q in face) for basis, face in groups]
     zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*products, *logical])).to_circuit()
