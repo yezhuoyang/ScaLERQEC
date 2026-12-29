@@ -73,15 +73,9 @@ CUTS = {
     "fitted": "Fitted",
     "sharp": "Sharp",
     "S": "Lines",
-    # one theorem for every number of rounds
-    "counts": "Counts",
-    "isIn": "Fits",
-    "calm0": "Calm",
-    "round0": "Round",
-    "last0": "LastRound",
-    "links": "Links",
 }
-"""In the namespace of the assertion, a new part begins with each of these names."""
+"""In the namespace of the assertion, a new part begins with each of these names, and at a line `-- part NAME`."""
+MARK = re.compile(r"-- part (\w+)\n")
 _IMPORT = re.compile(r"^import (\S+)", re.MULTILINE)
 FILE = re.compile(r"^-- file (\S+)\n", re.MULTILINE)
 SCOPES = ("open", "local", "variable", "attribute [local", "universe", "set_option")
@@ -232,6 +226,8 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
             cut("Graph")
         elif scopes[-1][0] == "LogicalQ.Stated" and what in CUTS and word in ("def", "theorem"):
             cut(CUTS[what])
+        elif mark := MARK.match(command):
+            cut(mark[1])
         elif word == "#guard" and what.startswith("assertion.text"):
             cut("Text")
         body += command
