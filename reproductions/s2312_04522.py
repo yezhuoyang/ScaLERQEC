@@ -23,6 +23,7 @@ from compare import Choice, Item, Study
 from noises import noise_of
 
 from scalerqec import codes, test
+from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import SurfaceRoundCZ
 
 PAPER = "2312.04522"
@@ -65,8 +66,13 @@ def yoked(patches, yokes, d, rounds, compare="XZ"):
     return circuit
 
 
-def single(d, compare):
-    return yoked(1, 0, d, 4 * d, compare)
+def single(d, compare) -> Trial:
+    """The proof is about every number of rounds."""
+    return one_round(d).memory(4 * d, compare, unproved=True)
+
+
+def strength():
+    return noise_of(PAPER)(p=0.001)
 
 
 study = Study(
@@ -76,7 +82,12 @@ study = Study(
     journal="Nature Communications 16, 4498 (2025)",
     items=[
         Item("Patches with and without yokes, plain matching", build=yoked, decoder="pymatching"),
-        Item("Logical errors of one patch, plain matching", build=single, decoder="pymatching"),
+        Item(
+            "Logical errors of one patch, plain matching",
+            build=single,
+            noise=strength,
+            decoder="pymatching",
+        ),
         Item(
             "Matching with correlations",
             build=yoked,

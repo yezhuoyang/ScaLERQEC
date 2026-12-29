@@ -16,20 +16,26 @@ written here again: the circuits of the authors are in stimprograms/cultivation.
 rare there that the authors have used 10^12 shots for one of them. ScaLERQEC adds up all faults.
 
 The last experiment is the surface code of distance d for 3d rounds between perfect measurements,
-with the logical operator Y. The paper compares its own large code to it.
+with the logical operator Y. Its round is a program in LogicalQ. The paper compares its own large code to it.
 
 All operations fail with probability p: depolarizing noise after gates and on waiting qubits, flips
 after resets, and wrong results of measurements, after which the measured qubit is depolarized.
 """
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import stim
 from compare import Item, Study
+from noises import noise_of
+from patches import SurfaceRoundY
 
-from scalerqec import NoiseModel, codes
+from scalerqec import NoiseModel
+from scalerqec.logicalq import Trial
+
+PAPER = "2409.17595"
 
 # Every line is a time step. The code has the qubits 0, 3, 7, 9, 10, 12 and 13. Noise models skip
 # what has the tag "ideal".
@@ -122,45 +128,21 @@ def original(injection, d, p):
     return stim.Circuit.from_file(CIRCUITS / f"{injection}_d{d}_p{p}.stim")
 
 
-def idling(d, p):
-    """Every round measures all checks: reset, four layers of CX gates, measurement.
+one_round = lru_cache(maxsize=4)(SurfaceRoundY)
 
-    The first and the last measurements are perfect.
-    """
-    code = codes.surface_code(d)
-    ((x,), (z,)), checks = code.logicals, np.vstack([code.hx, code.hz])
-    steps, n = np.vstack(code.schedule), len(x)
-    of_x = np.arange(len(checks)) < len(code.hx)
-    ancillas = n + np.arange(len(checks))
-    products = [
-        "*".join(f"{'X' if kind else 'Z'}{q}" for q in np.flatnonzero(row))
-        for kind, row in zip(of_x, checks)
-    ]
-    logical = "*".join(f"{'.XZY'[a + 2 * b]}{q}" for q, (a, b) in enumerate(zip(x, z)) if a or b)
-    perfect = stim.Circuit(f"MPP {' '.join(products)}")
-    ends = stim.Circuit(f"MPP {logical}\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    unchanged = stim.Circuit(
-        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + len(checks)}]" for i in range(1, len(checks) + 1))
-    )
 
-    one = stim.Circuit()
-    one.append("RX", ancillas[of_x])
-    one.append("R", ancillas[~of_x])
-    for step in 1, 2, 3, 4:
-        one.append("TICK")
-        for check, qubit in np.argwhere(steps == step):
-            one.append("CX", [ancillas[check], qubit] if of_x[check] else [qubit, ancillas[check]])
-    one.append("TICK")
-    one.append("MX", ancillas[of_x])
-    one.append("M", ancillas[~of_x])
-    one += unchanged
-    one.append("TICK")
-    return ends + perfect + uniform(p).apply(one * (3 * d)) + perfect + unchanged + ends
+def idling(d) -> Trial:
+    """The first and the last measurements are perfect. The proof is about every number of rounds."""
+    return one_round(d).memory(3 * d, unproved=True)
+
+
+def strength(p):
+    return noise_of(PAPER)(p=p)
 
 
 without_alarm = {"postselect": range(len(DETECTORS))}
 study = Study(
-    paper="2409.17595",
+    paper=PAPER,
     title="Magic state cultivation: growing T states as cheap as CNOT gates",
     authors="C. Gidney, N. Shutty, C. Jones",
     journal="arXiv:2409.17595 (2024)",
@@ -184,6 +166,6 @@ study = Study(
             options={"postselect": "detectors", "method": "exact"},
             quick={"d": 3},
         ),
-        Item("Idling surface code", build=idling, decoder="pymatching"),
+        Item("Idling surface code", build=idling, noise=strength, decoder="pymatching"),
     ],
 )

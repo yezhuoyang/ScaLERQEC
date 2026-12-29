@@ -96,8 +96,7 @@ def called(some: list[tuple[dict[str, Any], Trial]]) -> list[str]:
 
 def size(experiment: Trial) -> int:
     """How much work the proof is, roughly."""
-    of = experiment.program
-    return len(of.cases[0].qubits) * len(of.instances) * (1 + (experiment.repeat > 1))
+    return experiment.program.found.size * (1 + (experiment.repeat > 1))
 
 
 def status(experiment: Trial) -> str:
