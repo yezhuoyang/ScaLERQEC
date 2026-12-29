@@ -86,11 +86,11 @@ theorem refined_weight : ∀ {G : Graph} {l : List ℕ}, G.length = l.length →
     rw [refined_weight (by simpa using h), used, used, Finset.sum_filter, Finset.sum_filter, List.length_cons, Finset.sum_range_succ', add_comm]
     rfl
 
-/-- **`Blossom` has a lightest answer for every syndrome** of at most 64 detectors, if as many edges as there are detectors always weigh less than 2²³. -/
-theorem Experiment.lightest_blossom {e : Experiment n} {B : DecoderProof.IR.Named.Board} (lightest : e.decoder.promising.Lightest B.graph B.detectors)
+/-- **`Blossom` has a lightest answer for every syndrome**, if the circuit has at most as many detectors as its limit, and so many edges always weigh less than its limit for the errors. -/
+theorem Experiment.lightest_blossom {e : Experiment n} {_ : DecoderProof.IR.Named.Limits} {B : DecoderProof.IR.Named.Board} (lightest : e.decoder.promising.Lightest B.graph B.detectors)
     (answered : e.decoder.promising.Answered B.graph (DecoderProof.IR.Named.Blossom.Few B)) (sound : e.decoder.sound = true) (sized : e.decoder.sized = true)
-    (every : ∀ s < 2 ^ B.detectors, ∃ T, B.graph.syndrome T = s) (size : B.detectors ≤ 64)
-    (dets : ∀ g ∈ B.graph, g.dets < 2 ^ B.detectors) {top : ℕ} (light : ∀ a ∈ B.graph.map (·.w), a ≤ top) (small : B.detectors * top < 8388608) :
+    (every : ∀ s < 2 ^ B.detectors, ∃ T, B.graph.syndrome T = s) (size : B.detectors ≤ DecoderProof.IR.Named.cap)
+    (dets : ∀ g ∈ B.graph, g.dets < 2 ^ B.detectors) {top : ℕ} (light : ∀ a ∈ B.graph.map (·.w), a ≤ top) (small : B.detectors * top < DecoderProof.IR.Named.long) :
     e.Lightest B.graph B.detectors := by
   refine Experiment.lightest_of lightest answered sound sized fun s hs => ?_
   obtain ⟨T, is⟩ := every s hs

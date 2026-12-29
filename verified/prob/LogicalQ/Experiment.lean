@@ -754,9 +754,9 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
       "  " ++ last,
       s!"  (−1)^{e}[i] ≔ (−1)^{s}[{rounds - 1}, {check}] · S[{check}]({block.name}), measured at the end | {those}"]
   | _, _, _ => ["  ?"]
-/-- **What an operator of the event is**, if it is one of the logical qubits of its block, times checks: `YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)`.  The block has the number `p`.
-The checks are found row after row, and `compared` finds the sign. -/
-def logicalText (p : ℕ) (code : Rows) (A : Term) : Option String :=
+/-- **What an operator of the event is**, if it is one of the logical qubits of its block, times checks: `YYYYYYY(q)` is `−Ȳ(q)·S[2](q)·S[5](q)`.  Here are the sign, `Ȳ(q)` and
+the checks.  The block has the number `p`.  The checks are found row after row, and `compared` finds the sign. -/
+def logical (p : ℕ) (code : Rows) (A : Term) : Option (Bool × Term × List Term) :=
   let bits (t : Term) := let w := t.word e.after; w.x.toNat + w.z.toNat * 2 ^ (n + e.apart.length)
   let without := (List.foldl fun v (r : ℕ × ℕ) => if v.1.testBit r.1.log2 then (v.1 ^^^ r.1, v.2 ^^^ r.2) else v : ℕ × ℕ → List (ℕ × ℕ) → ℕ × ℕ)
   let checks := (List.range code.S.length).foldl (fun l i => match without (bits (.check i p), 2 ^ i) l with
@@ -765,18 +765,34 @@ def logicalText (p : ℕ) (code : Rows) (A : Term) : Option String :=
   let names := (if code.X.length = 1 then [none] else (List.range code.X.length).map some).flatMap fun i => [Term.xbar i p, .ybar i p, .zbar i p]
   names.findSome? fun L => match without (bits A ^^^ bits L, 0) checks with
     | (0, those) =>
-      let B := ((List.range code.S.length).filter those.testBit).foldl (fun t i => Term.mul t (.check i p)) L
-      match compared e.after A B with
-      | some ⟨[], 0, minus⟩ => some s!"{(A.text e.after).text} = {if minus then "−" else ""}{(B.text e.after).text}"
+      let used := ((List.range code.S.length).filter those.testBit).map (Term.check · p)
+      match compared e.after A (used.foldl .mul L) with
+      | some ⟨[], 0, minus⟩ => some (minus, L, used)
       | _ => none
     | _ => none
-/-- **The blocks that begin in the programs**: the code, how many logical qubits, and what the operators of the event are that stand there letter by letter. -/
-def blocks : List String := e.outputs.zipIdx.filterMap fun (b, p) => match b.code with
-  | none => none
-  | some code =>
-    if e.inputs.any (fun a => a.name = b.name && a.code.map (·.name) = some code.name) then none else
-    let many := if code.X.length = 1 then "one logical qubit" else s!"{code.X.length} logical qubits"
-    some s!"  {comma (s!"{b.name} : {code.name}" :: many :: e.event.letters.filterMap (e.logicalText p code))}"
+def equation (A : Term) (minus : Bool) (B : Term) : String := s!"{(A.text e.after).text} = {if minus then "−" else ""}{(B.text e.after).text}"
+/-- The blocks that begin in the programs: their numbers and codes -/
+def begun : List (ℕ × Rows) := e.outputs.zipIdx.filterMap fun (b, p) => b.code.bind fun code =>
+  if e.inputs.any (fun a => a.name = b.name && a.code.map (·.name) = some code.name) then none else some (p, code)
+/-- **Their lines**: the code, how many logical qubits, and what the operators of the event are that stand there letter by letter. -/
+def blocks : List String := e.begun.map fun (p, code) =>
+  let many := if code.X.length = 1 then "one logical qubit" else s!"{code.X.length} logical qubits"
+  let equal := e.event.letters.filterMap fun A => (e.logical p code A).map fun (minus, L, used) => e.equation A minus (used.foldl .mul L)
+  s!"  {comma (s!"{(port e.outputs p).name} : {code.name}" :: many :: equal)}"
+/-- **The operators that these lines name**, qubit by qubit, for the closed part of a page: `S[2](q) = XXXX(q[3], q[4], q[5], q[6])`. -/
+def spelled : List String := e.begun.flatMap fun (p, code) =>
+  let named := e.event.letters.flatMap fun A => ((e.logical p code A).map fun (_, L, used) => L :: used).getD []
+  (named.map fun A =>
+    let w := A.word e.after
+    let on := (port e.after p).qubits.zipIdx.filterMap fun (q, i) => match w.x.getLsbD q, w.z.getLsbD q with
+      | false, false => none
+      | true, false => some (Letter.X, i)
+      | true, true => some (Letter.Y, i)
+      | false, true => some (Letter.Z, i)
+    let B := Term.on (on.map (·.1)) (on.map (Place.part p ·.2))
+    match compared e.after A B with
+    | some ⟨[], 0, minus⟩ => e.equation A minus B
+    | _ => "?").eraseDups
 /-- **The programs that people read.**  One call, its noise and the decoder are three parts.  Of several calls, each one stands beside its noise. -/
 def programs : List String :=
   let last := (match e.reads with

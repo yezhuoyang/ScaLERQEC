@@ -126,6 +126,11 @@ theorem H_sum_some {κ k : ℕ} {l : List ℕ} {t : ℝ} {high : ℚ} {q : Rate}
   rw [← refined_observables whole.length] at other
   exact other (all C (S.best is whole light room near))
 
+/-- **By the kernel**: how often every decoder that reads `d` gives another value than `L(T)` at least. -/
+theorem H_sum_any {low : ℚ} {q : Rate} (each : f.asked.each = true) (some : 0 < f.asked.parts.length) (proper : (S.circuit f).Proper)
+    (sum : ∀ D : ℕ → Option ℕ, low ≤ (S.circuit f).expect fun s l => ind (D s ≠ .some l)) (le : q.at V ≤ low) : (NearFact.any q).Holds e f S V := fun decoder =>
+  le.trans (Rat.cast_le.2 (every_of each some proper (asCircuit_observables ..) sum decoder))
+
 section
 variable (each : f.asked.each = true) (one : f.asked.parts.length = 1) (proper : (S.circuit f).Proper) (small : (S.weighs.graph.all fun g => decide (g.obs < 2)) = true) {q r : Rate}
 include each one proper small

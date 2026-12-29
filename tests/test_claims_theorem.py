@@ -314,6 +314,21 @@ def test_the_derivation_is_read_from_the_text_for_lean(text):
         assert line.rule in ("H-flow", "H-decoder", "", "H-sum") or line.uses
 
 
+def test_a_derivation_about_the_shots_that_are_kept_is_read_in_the_same_way():
+    """It is written by hand, in the form of the others."""
+    text = (PAGE.parent.parent / "verified/prob/LogicalQ/KeptShots.lean").read_text("utf-8")
+    back = read_back(text[: text.index("/-! ## The other sign")])
+    assert back.assertion[0] == "theorem KeptShots (p : ℝ)" and back.about[0] == "E ≔ Z̄(q) ≠ 1"
+    assert [(x.rule, x.computed) for x in back.lines] == [
+        ("H-flow", True),
+        ("", False),
+        *[("H-sum", False)] * 4,
+    ]
+    assert back.lines[4].text == "ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 0.00136"
+    assert back.lines[4].why == "the kernel adds up the errors with ∂T = 0"
+    assert back.ends == (3, 4, 5, 6)
+
+
 def test_no_word_judges():
     words = r"wrong|correct|fail|accept|good|bad\b|success"
     for text in (THREE, FIVE):
