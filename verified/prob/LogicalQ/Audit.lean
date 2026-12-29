@@ -76,6 +76,7 @@ import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
 import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
+import LogicalQ.BridgeNear
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample

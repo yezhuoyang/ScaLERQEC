@@ -132,7 +132,7 @@ c ← D(d), for every decoder D with
 
 #### With the weights of PyMatching
 
-PyMatching calculates its weights from the noise, so they are others for each p. With `weights="near"` one theorem is about all of them:
+PyMatching calculates its weights from the noise, so they are others for each p. With `weights="near"` one theorem is about all weights in some ranges:
 
 ```python
 curve = memory_curve(3, weights="near")
@@ -157,8 +157,9 @@ c ← D(d), for every decoder D with
 | 5 | 5 | | 6.90e-8 … 1.17e-6 | 7.18e-14 … 1.10e-12 |
 | 5 | 100 | | 1.10e-6 … 2.76e-5 | 1.72e-12 … 2.59e-11 |
 
-- **`curve.covers(model)`** calculates the whole numbers with which PyMatching works, and compares them with the ranges. This is no proof. It is also only tested that PyMatching finds a lightest set.
-- For distance 5 it is about p ≤ 1/10000.
+- **Proved**: both ends, for every decoder whose weights are in the ranges. In this table the upper end is 7 to 16 times the lower one for distance 3, 9.9 times for n = 3 and p = 1/1000. For distance 5 it is 15 to 25 times, and the theorem is only about p ≤ 1/10000.
+- **Checked by running**: `curve.covers(model)` calculates the whole numbers with which PyMatching works for this model, and compares them with the ranges.
+- **Only tested**: PyMatching finds a lightest set.
 
 ### Before the proof: a forecast
 

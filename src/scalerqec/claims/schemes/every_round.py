@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
-from typing import Any
+from typing import Any, ClassVar
 
 import stim
 
@@ -225,7 +225,7 @@ class EveryRound(EveryP):
     # What Lean reads
 
     _table, _said, _by = "", "said", ("holds", "edges_are counts")
-    _needs: tuple[str, ...] = ("BridgeQuick", "BridgeEdges")
+    _needs: ClassVar[tuple[str, ...]] = ("BridgeQuick", "BridgeEdges")
     """The rules in Lean that it needs."""
 
     @property
@@ -639,8 +639,8 @@ def memory_curve(
         distance: An odd number for which `scalerqec.certify.surface_memory` has a record.
         noise: The noise, `noises.SD6` if it is not given.
         memory: A program of `memory_program` with open numbers. If it is not given, ``memory_program(SurfaceRound, tick=False)``. Another one has to have the same errors.
-        weights: ``"uneven"`` or ``"balanced"``, see `scalerqec.certify.surface_memory`. With ``"near"`` the theorem is about many weights at once, also
-            those that PyMatching calculates from the noise: for distance 3 and p ≤ 1/1000, and for distance 5 and p ≤ 1/10000.
+        weights: ``"uneven"`` or ``"balanced"``, see `scalerqec.certify.surface_memory`. With ``"near"`` the theorem is about all weights in some
+            ranges, for distance 3 and p ≤ 1/1000, and for distance 5 and p ≤ 1/10000. `MemoryCurve.covers` calculates whether those of PyMatching are in them.
         name: The name of the theorem.
 
     Raises:

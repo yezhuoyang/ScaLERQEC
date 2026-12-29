@@ -1,7 +1,7 @@
 """The theorem of `memory_curve` for many weights at once: what an edge weighs is only known to be in a range.
 
 PyMatching takes the logarithms of the rates of the edges as weights, and rounds them to whole numbers. So its weights are others for each p.
-They are all in the ranges of this theorem: `MemoryCurve.covers` looks at it for one circuit.
+`MemoryCurve.covers` calculates for one circuit whether they are all in the ranges of this theorem.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def near(distance: int) -> RateCurve:
 
 
 class EveryWeight(EveryRound):
-    """Both ends of ℙ[ c ≠ L ] as formulas of n and p, for every weights in some ranges."""
+    """Both ends of ℙ[ c ≠ L ] as formulas of n and p, for all weights in some ranges."""
 
     _said, _by = "saidNear low slack", ("holds_weights", "edges_odd counts.odd")
     _needs = ("BridgeQuick", "BridgeNear")
