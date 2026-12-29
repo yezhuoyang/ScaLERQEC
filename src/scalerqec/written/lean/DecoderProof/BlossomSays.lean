@@ -12,8 +12,8 @@ open Rows Net
 section
 variable (B : Board) [good : B.Good] (s : Nat)
 
-/-- Given: s is the syndrome, and slack, high and row are 0 everywhere -/
-def Given (σ : State) : Prop := σ.bit 0 = s.testBit ∧ ∀ i, σ.word 8 i = 0 ∧ σ.word 9 i = 0 ∧ σ.word 10 i = 0
+/-- Given: s is the syndrome, and slack[i], high[i] and row[i] are 0 for all i < cap·cap -/
+def Given (σ : State) : Prop := σ.bit 0 = s.testBit ∧ ∀ i < cap * cap, σ.word 8 i = 0 ∧ σ.word 9 i = 0 ∧ σ.word 10 i = 0
 
 /-- Ends: one[e] and two[e] are the ends of the edge e, for e < g.edges; the node g.detectors is the boundary -/
 def Ends (σ : State) : Prop := ∀ e < B.graph.length, σ.word 1 e = B.one e ∧ σ.word 2 e = B.two e
@@ -255,7 +255,6 @@ omit [Limits] in
 theorem Keep.start {i : Nat} (h : .var 10 ∉ l) (h' : .word 3 ∉ l) : Keep l (From i) := fun _ _ b e => by unfold From at *; rw [b.var _ h, b.word _ h']; exact e
 
 variable {s k i r : Nat}
-omit [Limits] in
 theorem Keep.given (h : .bit 0 ∉ l) (h1 : .word 8 ∉ l) (h2 : .word 9 ∉ l) (h3 : .word 10 ∉ l) : Keep l (Given s) := fun _ _ b i => by
   unfold Given at *; rw [b.bit _ h, b.word _ h1, b.word _ h2, b.word _ h3]; exact i
 omit [Limits] in

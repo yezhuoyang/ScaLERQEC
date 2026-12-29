@@ -303,12 +303,13 @@ def sweep (B : Board) (k : Nat) : Nat := B.detectors + 1 + (B.detectors + 2) * (
 
 theorem paths_right {k : Nat} (suits : Suits B) (hk : k ≤ cap) (zero : σ.var 7 = 0) (to : σ.var 8 = k) (has : σ.var 9 = cap) (vk : σ.var 5 = k)
     (nodes : ∀ y < k, σ.word 3 y ≤ B.detectors) (w12 : ∀ e < B.graph.length, σ.word 1 e = B.one e ∧ σ.word 2 e = B.two e)
-    (none : ∀ i, σ.word 8 i = 0 ∧ σ.word 9 i = 0 ∧ σ.word 10 i = 0) (enough : k * (sweep B k + 1) ≤ σ.turns)
+    (none : ∀ i < cap * cap, σ.word 8 i = 0 ∧ σ.word 9 i = 0 ∧ σ.word 10 i = 0) (enough : k * (sweep B k + 1) ≤ σ.turns)
     (h : ∀ τ, But paths.writes σ τ → Priced B k k (σ.word 3) (τ.word 6) (τ.word 7) (τ.word 8) (τ.word 9) (τ.word 10) (τ.word 11) →
       σ.turns ≤ τ.turns + k * (sweep B k + 1) → Q τ) : wlp B true paths Q σ := by
+  have here {u v : Nat} (hu : u < k) (hv : v < k) : cap * u + v < cap * cap := cell_lt (Nat.lt_of_lt_of_le hu hk) (Nat.lt_of_lt_of_le hv hk)
   refine fors (fun j τ => Priced B k j (σ.word 3) (τ.word 6) (τ.word 7) (τ.word 8) (τ.word 9) (τ.word 10) (τ.word 11)) (sweep B k)
-    zero to has hk (by free) enough ⟨fun _ _ h => absurd h (Nat.not_lt_zero _), fun u v _ _ => by simp [none], fun u v _ _ => by simp [none],
-      fun u v _ _ => by simp [none], fun _ h => absurd h (Nat.not_lt_zero _)⟩ (fun i τ hi same eq P more => ?_) h
+    zero to has hk (by free) enough ⟨fun _ _ h => absurd h (Nat.not_lt_zero _), fun u v hu hv => by simp [none _ (here hu hv)], fun u v hu hv => by simp [none _ (here hu hv)],
+      fun u v hu hv => by simp [none _ (here hu hv)], fun _ h => absurd h (Nat.not_lt_zero _)⟩ (fun i τ hi same eq P more => ?_) h
   have e5 := (same.var 5 (by free)).trans vk
   have e3 := same.word 3 (by free)
   have := suits.detectors

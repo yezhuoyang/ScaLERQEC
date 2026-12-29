@@ -140,6 +140,29 @@ def test_the_program_for_64_detectors_is_the_one_in_the_records():
     assert decoders.blossom(most=66).program != d.program
 
 
+@pytest.mark.parametrize(
+    ("limits", "words"),
+    [
+        ({}, "99d7db594a3b3941883de49ab39bd8041a39075d6bd43ebffb0cc709a3c01629"),
+        (
+            {"most": 48, "scale": 4800},
+            "258e583e16e0bc7f7bed6c1643d65125c42864094a94fdb64dbf5d26b5ec0c16",
+        ),
+    ],
+)
+def test_the_program_with_its_graph_stays_the_same(limits, words):
+    """The machine words, and the graph and the limits in the memory. A new lemma about ``blossom`` must not change them."""
+    model = stim.Circuit.generated(
+        "surface_code:rotated_memory_z",
+        distance=3,
+        rounds=2,
+        after_clifford_depolarization=0.001,
+    ).detector_error_model(decompose_errors=True)
+    d = decoders.blossom(**limits)
+    all_words = np.array([*d.code, *d.tables(d.graph(model))], "<u4")
+    assert hashlib.sha256(all_words.tobytes()).hexdigest() == words
+
+
 @pytest.mark.parametrize("most", [2, 96, 256, 1024])
 def test_a_larger_limit_is_the_same_program_with_other_numbers(most):
     """And the same proof is for it."""
