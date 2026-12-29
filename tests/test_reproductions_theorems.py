@@ -241,11 +241,12 @@ def test_the_text_of_a_rate_of_the_shots_that_are_kept():
         "p = 1/2000",
         "{ any state }",
         "{ 0.8462679561 ≤ ℙ[ d = 0 ] ≤ 0.8462679562,",
-        "  0.00000004892961018 ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 0.00000004892961019 }",
+        "  4.892961018·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.892961019·10⁻⁸ }",
         "(q, m, s, c ← CultivationBell()) ∥ Uniform(p)",
         "(q, e ← FinalChecks(q)) ∥ nothing",
-        "d ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6}, "
-        "m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]",
+        "  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)",
+        "d ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6},",
+        "  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]",
         "no decoder: only the shots with d = 0 count",
     ]
     assert f"#guard assertion.text == {near._strings(of.spec.splitlines())}" in of.lean
