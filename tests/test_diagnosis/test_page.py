@@ -375,5 +375,6 @@ def test_the_pages_are_part_of_the_package():
         "comparison.js",
         "curves.js",
         "summary.js",
+        "rates.js",
         "program.js",
     } <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}

@@ -56,6 +56,8 @@ STYLES = {
 RARE = ("o", "white", 5, "rare-event methods")
 FAR = 3.0
 """So many standard errors from the nearest end count as outside."""
+SAME = 1e-6
+"""A number that differs from an end only by this part of it is the same number, written with fewer digits."""
 
 Pair = tuple[Fraction | float | None, Fraction | float | None]
 
@@ -108,6 +110,7 @@ class Summary(Shown):
     rate: str = "logical error rate"
 
     _view: ClassVar[str] = "summary"
+    _needs: ClassVar[tuple[str, ...]] = ("rates",)
     _title: ClassVar[str] = "All that is known about these error rates: ScaLERQEC"
 
     def published(
@@ -224,7 +227,7 @@ class Summary(Shown):
         ]
         if not some:
             return None
-        error = (value.high - value.low) / 3.92 * FAR
+        error = (value.high - value.low) / 3.92 * FAR + SAME * value.value
         return all(
             (e.low is None or value.value + error >= e.low)
             and (e.high is None or value.value - error <= e.high)

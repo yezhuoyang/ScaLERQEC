@@ -9,6 +9,8 @@
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **All results in one picture**: `Summary` puts published numbers, each method of sampling, Monte Carlo and the proved ends together, and says which numbers do not fit. A green check mark in a circle stands at an end that Lean has checked,
   and nowhere else.
+- **The page of each paper begins with its curves**: the published numbers, what every method of ScaLERQEC finds for them, Monte Carlo and the proved ends, in one picture. `python reproductions/methods.py 2204.13834` measures numbers of a paper
+  with all methods.
 - **The error rate itself, not only two ends**: where at most 18 detectors are connected with the logical value, such as distance 3 with three rounds, `certify.error_rate(circuit, "blossom", check=True)` proves
   `1.18333e-3 ≤ ℙ[E] ≤ 1.18334e-3`, and such ends for `matching`, too. The kernel adds up all syndromes, and the promise of the decoder says what it answers for each. [The rate itself](docs/certify_reference.md#the-rate-itself-for-few-detectors)
   On a torus and for even distances, where a lightest correction is often not unique, it proves both ends for all observables together, with at most 19 bits for detectors and observables.

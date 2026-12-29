@@ -1034,6 +1034,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
             {
                 "item": number.item.name,
                 "name": ", ".join(f"{k} = {v}" for k, v in number.known.items()),
+                "labels": number.known,
                 "published": number.point["value"],
                 "error": [share.low, share.high] if share else None,
                 "ends": [found.get(word, {}).get("value") for word in ("lower", "upper")],
