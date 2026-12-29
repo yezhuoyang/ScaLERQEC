@@ -76,7 +76,7 @@ theorem Experiment.holds_rated (e : Experiment n) (f : Found) {names : Terms} {L
   have least := least_rated each one rated (asCircuit_observables.trans one) rest is
   have most := most_rated each one rated (asCircuit_observables.trans one) rest is
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder hd b hb => ?_)
-    (weighs := fun w hw => by rw [own] at hw; cases hw) (lower := fun h => by rw [own] at h; cases h) (some := fun l h => by rw [own] at h; cases h)
+    (weighs := fun w hw => by rw [own] at hw; cases hw) (lower := fun h => by rw [own] at h; cases h) (some := fun l h => by rw [own] at h; cases h) (all := fun w k l h => by rw [own] at h; cases h)
   obtain rfl : decoder = e.decoder.decoder := by unfold Experiment.About at hd; rwa [own] at hd
   obtain ⟨s, q⟩ := b
   rcases ends V inside _ hb with ⟨rfl, h⟩ | ⟨rfl, h⟩

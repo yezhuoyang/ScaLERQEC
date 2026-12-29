@@ -175,6 +175,10 @@ inductive Whose
   | every
   /-- There is no decoder, and only the shots count in which all bits `d` are 0: `ℙ[event | d = 0]`.  The list has the ends of `ℙ[d = 0]`: how often this is. -/
   | kept (often : List (Sign × Rate))
+  /-- Only the shots count in which the first `first` bits of `d` are 0, and a decoder gets `d` then: `ℙ[event | d[0..first−1] = 0]`.  `often` has the ends of `ℙ[d[0..first−1] = 0]`.
+  The decoders are those that answer like one of `sets` whenever a shot counts: what they do with another `d` does not matter.  The edges do not know about the choice of shots: `P` is
+  the probability without a condition, and "lightest" is about all sets of edges with `∂C = d`. -/
+  | keptSets (sets : Weighs) (first : ℕ) (often : List (Sign × Rate))
 
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
@@ -593,7 +597,8 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
   exact ⟨begins, keeps, ends, fits⟩
 
 /-- **What the assertion means.**  The memories are right.  For all values of the parameters in the range, for all bits `x`, and for every state in which the operators have the
-values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit. -/
+values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit.
+With `keptSets`, a decoder agrees with one of the class for each `d` that counts.  It may answer anything for the others, because those shots are not counted. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
     let is := e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
@@ -608,6 +613,12 @@ def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true �
     | .kept often => let zero := fun r _ => asked.word r = 0
         often ≠ [] ∧ (∀ u ∈ asked.parts, u.answer = []) ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
         ∀ b ∈ e.ends, isIf (asked.holds fun _ => none) zero b.1 (b.2.at V)
+    | .keptSets w first often => let zero := fun r _ => asked.word r % 2 ^ first = 0
+        0 < first ∧ first ≤ asked.bits.length ∧ often ≠ [] ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
+        ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
+          w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
+          ∀ decoder one, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder one → (∀ s, s % 2 ^ first = 0 → decoder s = one s) →
+            ∀ b ∈ e.ends, isIf (asked.holds decoder) zero b.1 (b.2.at V)
 end Experiment
 
 /-! ### Examples: the time steps -/
@@ -704,8 +715,11 @@ def kind (p : Port n) : String := match p.code, p.signs with
   | some c, .one => s!"{p.name} : {c.name}"
   | some _, _ => "?"
   | none, _ => if p.bits ≠ [] then "?" else if p.qubits.length = 1 then s!"{p.name} : 𝒬" else s!"{p.name} : 𝒬^{p.qubits.length}"
+/-- `d[0..11] = 0`: the first 12 bits of what the decoder gets are 0. -/
+def firsts (first : ℕ) : String := if first = 1 then s!"{e.gets}[0] = 0" else s!"{e.gets}[0..{first - 1}] = 0"
 def asks : String := match e.whose with
   | .kept _ => s!"ℙ[ {(e.event.text e.after).text} | {e.gets} = 0 ]"
+  | .keptSets _ first _ => s!"ℙ[ {(e.event.text e.after).text} | {e.firsts first} ]"
   | _ => s!"ℙ[ {(e.event.text e.after).text} ]"
 def endsOf (asks : String) : List (Sign × Rate) → String
   | [(.eq, q)] => s!"{asks} = {q.short}"
@@ -716,6 +730,7 @@ def endsOf (asks : String) : List (Sign × Rate) → String
 /-- `{ 1/4 ≤ ℙ[ c ≠ L ] ≤ 1/3 }`.  With `ℙ[ event | d = 0 ]` there is also `ℙ[ d = 0 ]`. -/
 def endsText : List String := match e.whose with
   | .kept often => ["{ " ++ endsOf s!"ℙ[ {e.gets} = 0 ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
+  | .keptSets _ first often => ["{ " ++ endsOf s!"ℙ[ {e.firsts first} ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
   | _ => ["{ " ++ endsOf e.asks e.ends ++ " }"]
 /-- `q, a[t] ← Wait(q)` -/
 def _root_.LogicalQ.Call.text (c : Call n) : String :=
@@ -818,20 +833,24 @@ def spelled : List String := e.begun.flatMap fun (p, code) =>
     match compared e.after A B with
     | some ⟨[], 0, minus⟩ => e.equation A minus B
     | _ => "?").eraseDups
+/-- The decoders whose sets of edges are like this, for all `d` or only ` if d[0..11] = 0`. -/
+def setsText (only : String := "") : Weighs → List String
+  | ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
+      s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
+      s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
+  | ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
+      s!"  {e.answer.1} = L(C){only}, where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
+      s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
 /-- **The programs that people read.**  One call, its noise and the decoder are three parts.  Of several calls, each one stands beside its noise. -/
 def programs : List String :=
   let last := (match e.reads with
     | .output _ => []
     | .rows d l => commas s!"{d} ≔ " (l.map (·.text e.outputs))) ++ match e.whose with
       | .own => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
-      | .sets ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
-          s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
-          s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
-      | .sets ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
-          s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
-          s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
+      | .sets w => e.setsText "" w
       | .every => [if e.ends.all fun | (.ge, _) => true | _ => false then s!"{e.answer.1} ← D({e.gets}), for every decoder D" else "?"]
       | .kept _ => [s!"no decoder: only the shots with {e.gets} = 0 count"]
+      | .keptSets w first _ => e.setsText s!" if {e.firsts first}" w ++ [s!"only the shots with {e.firsts first} count"]
   let below := (e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2) ++ e.blocks
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ e.sets ++ last

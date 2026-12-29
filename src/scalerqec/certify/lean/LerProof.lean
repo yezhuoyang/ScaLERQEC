@@ -212,6 +212,7 @@ import LerProof.SyndromesEnds
 import LerProof.SyndromesBlossom
 import LerProof.SyndromesNear
 import LerProof.SyndromesGroups
+import LerProof.SyndromesKept
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes
 import LerProof.LoadGroups
