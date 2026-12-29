@@ -4,6 +4,7 @@ import importlib.util
 import re
 from functools import reduce
 from itertools import combinations
+from math import comb
 from operator import xor
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 
 from scalerqec import theorem
-from scalerqec.claims.derived import read_back
+from scalerqec.claims.derived import exactly_so_many, read_back
 from scalerqec.claims.fewest import Unseen
 from scalerqec.language.lean import Library
 from scalerqec.logicalq._lean import RULES
@@ -175,3 +176,10 @@ def test_lean_accepts_the_theorem_and_refuses_changes(small, monkeypatch, tmp_pa
         texts.append(text.replace(old, new))
     said = RULES.ask_all([(x, theorems) for x in texts], again=True)
     assert [a.good for a in said] == [True] + [False] * len(changes)
+
+
+def test_exactly_three_flips(large):
+    """Half of the smallest sets have three errors: of each family all but one are lost, whatever a decoder of a smallest set answers."""
+    (given,) = exactly_so_many(large.proof.lean)
+    event = "∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]"
+    assert given.splitlines()[3] == f"{{ ℙ[ {event} | |T| = 3 ] = 744/{comb(72, 3)} }}"

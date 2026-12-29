@@ -7,7 +7,6 @@ smallest one, at most. This also says how many of all sets with k errors are los
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from functools import cached_property
 from math import comb
 
@@ -17,8 +16,9 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .counted import CountedDerivation, Names, names
-from .derived import ONE, SIGNS, Derivation, _power, _times, says
+from .derived import ONE, SIGNS, Derivation, _power, _times
 from .fewest import _bits, _lines, _sum, answered, has
+from .given import GivenDerivation
 from .runs import NoRule
 
 BITS = 1 << 27
@@ -54,15 +54,7 @@ def classes(
     return low, high
 
 
-def _among(places: Sequence[int]) -> str:
-    """``{0..7}``, or ``{1, 3}``, as Lean prints it."""
-    first, last = places[0], places[-1]
-    if first < last and [*places] == [*range(first, last + 1)]:
-        return f"{{{first}..{last}}}"
-    return f"{{{', '.join(map(str, places))}}}"
-
-
-class SharesDerivation(CountedDerivation):
+class SharesDerivation(GivenDerivation, CountedDerivation):
     """A derivation in which Lean counts for each syndrome the sets with few errors."""
 
     imports = ("import LogicalQ.StepsGiven",)
@@ -222,68 +214,20 @@ class SharesDerivation(CountedDerivation):
 
         Nothing if errors have several kinds or probabilities, or if the event never happens.
         """
-        e, tree = self.of.errors, self.of.tree
-        simple = len(tree.range) == 1 and str(tree.range[0]).startswith("0 ≤ ") and self.most < 1
-        if e.errors != 1 or e.parts != 1 or e.shares or tree.on or not simple:
+        if not self.one_kind:
             return {}
         both = enumerate(zip(*self.lost, strict=True))
         return {k: (a, b) for k, (a, b) in both if b and k <= self.size}
 
     @property
-    def able(self) -> str:
-        """What ``T`` is here, as Lean prints it: which places can have an error, and how likely it is."""
-        p, n = self.of.parameter, len(self.columns)
-        places = self.of.kinds[1] if self.of.kinds else ()
-        if len(set(places)) == n:
-            return f"T ⊆ {_among(places)}, each qubit with probability {p}, independent"
-        return f"T: {n} places, each with probability {p}, independent"
-
-    def stated(self, k: int) -> list[str]:
-        """The theorem about exactly `k` errors, as Lean prints it."""
-        (a, b), m, tree = self.shared[k], comb(len(self.columns), k), self.of.tree
-        head, bounds, known, _, *programs, _ = says(self)
-        asks = f"ℙ[ {self.event} | |T| = {k} ]"
-        p, answer, (got,) = self.of.parameter, tree.answer, tree.decoder.arguments
-        return [
-            head.replace(tree.name, f"{tree.name}Given{k}", 1),
-            bounds.replace("0 ≤ ", "0 < ", 1),
-            known,
-            f"{{ {asks} = {a}/{m} }}" if a == b else f"{{ {a}/{m} ≤ {asks} ≤ {b}/{m} }}",
-            f"  the value is the same for every such {p}",
-            *programs,
-            f"  T ≔ the places where {tree.noise} puts an error",
-            f"{answer} ← D({got}), for {self.name} and every other decoder D with",
-            f"  {answer} = L(C), where C is a smallest set of errors with ∂C = {got}",
-        ]
-
-    @property
-    def after(self) -> list[str]:
-        """The theorems about exactly so many errors."""
-        if not self.shared:
-            return []
-        name, own, n, smallest = self.of.tree.name, self.name, len(self.columns), self.promised
-        lines = [
-            "",
-            f"/-- Each place has at most one kind of error, always with the rate {self.of.parameter}, and {n} places have one. -/",
-            "theorem kinds : assertion.noise.oneKind found.parameter (Placed.sites (placed assertion.resting (clean (unroll assertion.circuit)))) found.places.length = true := by decide +kernel",
-            "-- What T is here",
-            f"#guard assertion.placesGiven found.parameter = {quoted(self.able)}",
-        ]
-        for k, (a, b) in self.shared.items():
-            this, m = f"{name}Given{k}", comb(n, k)
-            text = ",\n  ".join(map(quoted, self.stated(k)))
-            lines += [
-                "",
-                f"def given{k} : Given := {{ name := {quoted(this)}, errors := {k}, low := {a}, high := {b}, sets := {m} }}",
-                f"#guard assertion.textGiven given{k} = [\n  {text}]",
-                f"/-- **H-share**, for each decoder of a smallest set, from the lines {smallest} and {smallest + 1} -/",
-                f"theorem {this} : assertion.HoldsGiven given{k} :=",
-                f"  assertion.holds_given found counts given{k} checked Noise.Checked.fits {own}.program_sound {own}.program_sized (fun _ => rfl) rfl (by decide +kernel) (by decide) rfl",
-                "    fitting low kinds (by decide +kernel) (by decide +kernel)",
-                f"    (fun V h => line{smallest} V (range V h).1 (range V h).2) (fun V h => line{smallest + 1} V (range V h).1 (range V h).2)",
-                f"#print axioms {this}",
-            ]
-        return lines
+    def shared_by(self) -> tuple[str, str, tuple[int, ...]]:
+        """From the answer of the decoder, and from what the kernel counts."""
+        smallest = self.promised
+        return (
+            "assertion.holds_given found counts",
+            "fitting low one_kind",
+            (smallest, smallest + 1),
+        )
 
     def used(self, line: int) -> str:
         """How a rule uses a line about ``ℙ[E]``."""

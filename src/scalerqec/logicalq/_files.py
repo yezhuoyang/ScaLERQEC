@@ -38,6 +38,7 @@ FILES = (
         "StepsSum",
         "StepsNear",
         "StepsGiven",
+        "StepsHalves",
         "NearLines",
         "StepsKept",
         *("StepsTable", "ForColors", "StepsColors"),
