@@ -77,8 +77,24 @@ class Near:
 
     def noisy(self, circuit: stim.Circuit) -> NoisyCircuit:
         """This circuit with the noise. A rule ``at round`` is about the qubits of the code, before each round."""
-        made = self.trial.program.cases[0]
-        return self.noise.on(circuit, data=made.data if "round" in self.noise.marks else None)
+        return self.noise.on(self._marked(circuit) if "round" in self.noise.marks else circuit)
+
+    def _marked(self, circuit: stim.Circuit) -> stim.Circuit:
+        """The circuit with a mark where each round of the program begins: before it prepares its ancillas."""
+        code, out, begins = sorted(self.trial.program.cases[0].data), stim.Circuit(), 0
+        for op in circuit:
+            qubits = [t.value for t in op.targets_copy()] if op.name == "R" else []
+            if ancillas := [q for q in qubits if q not in code]:
+                if own := [q for q in qubits if q in code]:
+                    out.append("R", own)
+                out.append("I_ERROR", code, tag="round")
+                out.append("R", ancillas)
+                begins += 1
+            else:
+                out.append(op)
+        if begins != self.rounds:
+            raise ValueError(f"{self.name}: {begins} of {self.rounds} rounds begin with ancillas")
+        return out
 
     @cached_property
     def graph(self) -> Graph:
