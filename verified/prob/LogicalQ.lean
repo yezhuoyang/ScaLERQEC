@@ -45,6 +45,7 @@ import LogicalQ.ForFewest
 import LogicalQ.KeptExactly
 import LogicalQ.Distillation
 import LogicalQ.ColorLines
+import LogicalQ.ToricText
 /-!
 # LogicalQ: circuits with a specification
 
@@ -159,5 +160,12 @@ import LogicalQ.ColorLines
 | `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
 | `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
 | `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
+| `MeasureAll` | the program that measures all checks of a code, with its specification, for every code |
+| `OneLayer` | one error at each qubit and then all checks, for any number of qubits: the probability at the end as a sum over sets of errors |
+| `Rings`, `Loops` | both ends from sets `z` that no check sees, for an open number of qubits: at least half of one, for every decoder, and all loops of a graph with four edges at each check |
+| `PauliWords` | from the operators of a code to its program and its circuit with noise |
+| `Torus`, `ToricEvery` | the toric code of every distance: its rings, its loops, and what its program sees of the errors |
+| `ToricRate` | both ends for every distance, for every decoder and for each one with a smallest set. The upper one goes to 0 for `p ≤ 0.0285` |
+| `ToricText` | the same two theorems with their derivations, printed. **To be read** up to `upper`, and the text at the end |
 | `Audit` | the axioms of the theorems |
 -/
