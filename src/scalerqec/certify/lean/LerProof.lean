@@ -200,3 +200,11 @@ import LerProof.EveryStraight
 import LerProof.EveryWays
 import LerProof.EveryWindow
 import LerProof.EveryLeast
+-- the rate itself, for few detectors: a sum over all their patterns
+import LerProof.Syndromes
+import LerProof.SyndromesLaw
+import LerProof.SyndromesTables
+import LerProof.SyndromesLeast
+import LerProof.SyndromesEnds
+import LerProof.ShowSyndromes
+import LerProof.LoadSyndromes

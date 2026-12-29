@@ -228,7 +228,10 @@ def measure(name: str, circuit: stim.Circuit) -> None:
             found = logical_error_rate(
                 circuit, decoder="pymatching", seconds=240, rel_err=0.02, workers=4, seed=11
             )
-            value, low, high = (float(f"{x:.4g}") for x in (found.ler, found.low, found.high))
+            places = 10 if found.low == found.high else 4  # samples do not say more
+            value, low, high = (
+                float(f"{x:.{places}g}") for x in (found.ler, found.low, found.high)
+            )
             entry["measured"] = {"value": value, "low": low, "high": high}
         if "none" not in entry["measured"]:
             entry["measured"]["none"], entry["measured"]["of"] = no_answer(circuit)

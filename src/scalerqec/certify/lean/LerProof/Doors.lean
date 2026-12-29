@@ -1,3 +1,4 @@
+import LerProof.Rules
 import LerProof.Classes
 /-!
 # The doors of a certificate

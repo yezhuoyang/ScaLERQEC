@@ -69,6 +69,7 @@ Lean writes these lines from the proof that it has checked, and the last one is 
 | H-sum | the probability of an event is the sum over the errors |
 | H-weaken | a larger event, or a larger number, for an upper end; the other way round for a lower end. The kernel compares the numbers |
 | H-promise | if the errors do not have the property A, then the triple says that c is not such an answer. So the event is at most as likely as A |
+| H-differ | the other way round: if the errors have the property A, then the triple says that c is such an answer. So the event is at least as likely as A |
 | H-twins | T and T' give the same s, and L(T) ≠ L(T'), so each function c differs from one of them. Each T gives away shares of its probability, at most all of it |
 | H-noise | two descriptions of the noise with the same law of (s, L(T)) give each event the same probability |
 | H-born | from the errors T to the results m[i] of the circuit, by Born's rule: a state vector, the matrix of each gate, and all signs. The kernel checks that the errors move through this circuit as the lines before say, and that all detectors and the logical value are 0 without noise |
@@ -112,6 +113,22 @@ A theorem is about the errors of a circuit. If yours differs from a recorded one
 | Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | H-born | the results have the names m[i] or r[k] if the circuit has only R, RX, M, MX, MR, MRX, H and CX, and no inverted target. Otherwise the last line is about x, the logical value compared with a run without noise, and one row says which instruction is the reason |
 | Time and memory | see the tables; a proof that was interrupted goes on |
+
+## The rate itself, for few detectors
+
+If at most 16 detectors are connected with the logical value, both ends come from one sum and agree in six digits. Distance 3 with three rounds at p = 10⁻³ has 16:
+
+```text
+the sum over all syndromes gives 0.000769923, and now Lean checks it
+ℙ[c = ⊥ ∨ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≥ 7.699226e-4   proved, for matching
+ℙ[c ≠ ⊥ ∧ m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0] ≤ 7.699228e-4   proved, for matching
+```
+
+The kernel finds two weights for each of the 65,536 values of s: of the lightest C with L(C) = 0 and with L(C) = 1. The smaller one says what c is, because the program of `matching` promises that c belongs to a lightest C. The decoder is not run. Then the kernel adds up the probabilities of the values with c ≠ L(T).
+
+If both weights are equal, the promise does not say what c is. Such values of s count for the upper end only, and the derivation says how many there are.
+
+`error_rate(circuit, check=True)` takes this way by itself where it can. It needs Lean, and not the extra `proofs`.
 
 ## More proved cases
 

@@ -1,4 +1,5 @@
 import LerProof.Show
+import LerProof.ShowSyndromes
 import LerProof.Ends
 import LerProof.ToldCircuit
 /-!
@@ -18,6 +19,7 @@ open Lean Meta Elab Command
 partial def eventOf (B : Expr) : MetaM String := do
   if B.isLambda then return ← lambdaTelescope B fun _ b => do
     if b.isAppOfArity ``Not 1 && b.appArg!.isAppOf ``Experiment.agree then return other
+    if b.isAppOf ``Experiment.apart then return "∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)"
     if b.isAppOf ``Circuit.Chains.within then return "∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table"
     return toString (← ppExpr b)
   match B.getAppFn.constName? with
@@ -50,6 +52,7 @@ def promiseOf (C S spec : Expr) : MetaM String := do
     let post := (mkApp2 spec s c).headBeta
     let post ← match post.getAppFn.constName? with
       | some ``lightestOrNone => pure "c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
+      | some ``lightestAnswer => pure "∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
       | _ => return toString (← ppExpr post)
     return s!"\{{← ppExpr (mkApp S s).headBeta}} {name} \{{post}}"
 
@@ -96,15 +99,15 @@ def ruleOf : Name → Option String
   | ``Derives.noise => some "H-noise"
   | _ => none
 
-/-- A number that the kernel computes. -/
-def sizeOf (e : Expr) : MetaM Nat := do
-  match Kernel.whnf (← getEnv) (← getLCtx) (← instantiateMVars e) with
-  | .ok (.lit (.natVal n)) => return n
-  | _ => throwError "not a number: {e}"
-
 /-- What the premise `p` of a rule rests on, if its proof uses one of these lemmas. -/
 def reasonOf (p : Expr) : MetaM (Option String) := do
   let uses (names : List Name) : Option Expr := p.find? fun e => names.any (e.isAppOf ·)
+  if let some e := uses [``Syndromes.Sum.lower, ``Syndromes.Sum.upper] then
+    let some (sum : Expr) ← e.getAppArgs.findM? fun a => return (← whnfR (← inferType a)).isAppOf ``Syndromes.Sum | return none
+    -- for another order of the edges, the sum is the one for the edges in the order of the table
+    let sum := if sum.isAppOfArity ``Syndromes.Sum.perm 8 then sum.appArg! else sum
+    let #[_, sel, G, _, _] := (← whnfR (← inferType sum)).getAppArgs | return none
+    return ← sumReason sel G (e.isAppOf ``Syndromes.Sum.upper)
   if (uses [``Circuit.Chains.marked_le]).isSome then
     return "the union bound; p(e) is at least the probability of the faults that flip e"
   if let some e := uses [``Circuit.Chains.table] then

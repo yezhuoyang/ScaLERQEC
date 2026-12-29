@@ -163,18 +163,29 @@ theorem steps_length (odd : d % 2 = 1) : (steps d r).length ≤ 3 * (r + 1) * (d
   rw [show 2 * h + 1 + 1 = 2 * (h + 1) by omega]
   grind
 
-/-- `matching` on the graph of the memory, for the errors of the memory. -/
-theorem matching_end (odd : d % 2 = 1) (hd : 2 ≤ d) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) {long : Nat}
+/-- The errors show the same if the edges have other weights. -/
+private theorem same_marks {l : List Nat} {f f' : Nat → Edge} (h : ∀ i, (f i).dets = (f' i).dets ∧ (f i).obs = (f' i).obs) :
+    ∀ y, Graph.syndrome (l.map f) y = Graph.syndrome (l.map f') y ∧ Graph.observables (l.map f) y = Graph.observables (l.map f') y := by
+  induction l with
+  | nil => exact fun _ => ⟨rfl, rfl⟩
+  | cons i l ih =>
+    intro y
+    simp only [List.map_cons, Graph.syndrome, Graph.observables, h i, ih, and_self]
+
+/-- `matching` on the graph of the memory, with any weights that are not too large, for the errors of the memory. -/
+theorem matching_end {w : Nat → Nat} (light : ∀ i, 2 * w i < 4294967296) (odd : d % 2 = 1) (hd : 2 ≤ d) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) {long : Nat}
     (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) {q : Rat}
-    (bound : (memory_coupling odd hd hr pos small).Pr ((net d r).Bad 0) ≤ q) (propose : Nat → List Nat) :
-    Derives (matching (net d r).graph (net d r).n long propose) ((memory d r a b).withNoise (memory_proper odd hd hr pos small))
+    (bound : (memory_coupling odd hd hr pos small).Pr (Net.Bad { net d r with w := w } 0) ≤ q) (propose : Nat → List Nat) :
+    Derives (matching (Net.graph { net d r with w := w }) (net d r).n long propose) ((memory d r a b).withNoise (memory_proper odd hd hr pos small))
       ((memory d r a b).withNoise (memory_proper odd hd hr pos small)).otherAnswer .le q := by
   have places := places_length (r := r) odd
   have steps := steps_length (r := r) odd
-  have ready : Checker.ready (net d r).graph (net d r).n long = true := by
-    refine Net.ready (fun _ _ => rfl) (fun i hi => ?_) ?_
+  let G := Net.graph { net d r with w := w }
+  have ready : Checker.ready G (net d r).n long = true := by
+    refine Net.ready (N := { net d r with w := w }) (fun i _ => light i) (fun i hi => ?_) ?_
     · obtain ⟨e, he, rfl⟩ := edge_step hi
       obtain ⟨h, -, -, -, h', -⟩ := ends_cases (r := r) odd hd he
+      show (net d r).u _ < (net d r).n ∨ (net d r).v _ < (net d r).n
       rw [net_u he, net_v he, h, h']
       have := (step_ends odd he); omega
     · show 13 * (Memory.steps d r).length + 5 * (Memory.places d r).length + long + 11 < _
@@ -182,14 +193,14 @@ theorem matching_end (odd : d % 2 = 1) (hd : 2 ≤ d) (hr : 1 ≤ r) (pos : 0 < 
       rw [show 39 * (r + 1) * (d * (d + 1)) = 13 * (3 * (r + 1) * (d * (d + 1))) by grind] at fits
       omega
   let X := (memory d r a b).withNoise (memory_proper odd hd hr pos small)
-  have few : X.ℙ (fun T => Ambiguous (net d r).graph 0 (X.seen T) (X.flips T)) ≤ q := by
-    have law : X.ℙ (fun T => Ambiguous (net d r).graph 0 (X.seen T) (X.flips T)) =
-        (memory d r a b).expect fun s l => ind (Ambiguous (net d r).graph 0 s l) :=
-      Circuit.withNoise_law _ fun s l => ind (Ambiguous (net d r).graph 0 s l)
+  have few : X.ℙ (fun T => Ambiguous G 0 (X.seen T) (X.flips T)) ≤ q := by
+    have law : X.ℙ (fun T => Ambiguous G 0 (X.seen T) (X.flips T)) = (memory d r a b).expect fun s l => ind (Ambiguous G 0 s l) :=
+      Circuit.withNoise_law _ fun s l => ind (Ambiguous G 0 s l)
     rw [law]
-    exact Rat.le_trans ((memory_coupling odd hd hr pos small).event_le fun s l y ⟨hs, hl⟩ h =>
-      ambiguous_bad Net.names y (hs ▸ hl ▸ h)) bound
-  refine .promise_spec (A := X.agree (net d r).graph) (matching_computes _ _ long propose) (matching_spec ready) (fun T _ => ?_)
+    refine Rat.le_trans ((memory_coupling odd hd hr pos small).event_le fun s l y ⟨hs, hl⟩ h => ?_) bound
+    have marks := same_marks (l := List.range (net d r).m) (f := fun i => ({ w := (net d r).w i, D := [(net d r).u i, (net d r).v i].filter (· < (net d r).n), L := if (net d r).inc i (net d r).near then [0] else [] } : Edge)) (f' := fun i => ({ w := w i, D := [(net d r).u i, (net d r).v i].filter (· < (net d r).n), L := if (net d r).inc i (net d r).near then [0] else [] } : Edge)) (fun _ => ⟨rfl, rfl⟩) y
+    exact ambiguous_bad (Net.names (N := { net d r with w := w })) y ((hs.trans marks.1) ▸ (hl.trans marks.2) ▸ h)
+  refine .promise_spec (A := X.agree G) (matching_computes _ _ long propose) (matching_spec ready) (fun T _ => ?_)
     (fun T same c is ⟨answer, other⟩ => is.elim answer fun ⟨x, best, e⟩ => other (e.trans (congrArg _ (same x best)))) ?_
   · exact Nat.lt_of_lt_of_eq (Nat.mod_lt _ (Nat.two_pow_pos _)) (congrArg (2 ^ ·) (List.length_map _))
   · refine .upper (s := .eq) nofun (fun T _ not => ?_) (.sum _) few
@@ -203,7 +214,7 @@ end Memory
 number of rounds `r ≥ 1` that fit into the memory of the program (`long` words are for what a program outside proposes).  Every
 preparation, gate, idle step and measurement fails with probability `p = a / b ≤ 1 / 1000`.  Then the answer is another value
 than the flip of `Z̄` with probability at most `(r + 1) (d + 1) / 11 · (1000 p) ^ k / 2 ^ d`, where `2 k ≤ d + 1`. -/
-theorem memory_matching (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) (pos : 0 < b)
+theorem memory_matching (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (hk : 2 * k ≤ d + 1) (pos : 0 < b)
     (small : 1000 * a ≤ b) (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
     Derives (matching (Memory.net d r).graph (Memory.net d r).n long propose)
       ((memory d r a b).withNoise (Memory.memory_proper odd (by omega) hr pos (by omega)))
@@ -211,14 +222,14 @@ theorem memory_matching (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) 
       ((r + 1) * (d + 1) / 11 * (1000 * (a / b)) ^ k / 2 ^ d) := by
   have b₀ : (0 : Rat) < b := by exact_mod_cast pos
   have h : (1000 * a : Rat) ≤ b := by exact_mod_cast small
-  refine Memory.matching_end odd (by omega) hr pos (by omega) fits (Memory.net_bad d r k odd hd k₁ hk (ratio_nonneg a b) ?_
+  refine Memory.matching_end (w := fun _ => 1) (fun _ => by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad d r k odd hd hk (ratio_nonneg a b) ?_
     fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos (by omega)).cover 𝓕 hA) propose
   have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
   rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this
   rwa [Rat.div_def, ← Rat.mul_assoc]
 
 /-- The same for `p ≤ 1 / 10000`, where each step of the distance gains a factor of ten. -/
-theorem memory_matching_small (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) (pos : 0 < b)
+theorem memory_matching_small (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (hk : 2 * k ≤ d + 1) (pos : 0 < b)
     (small : 10000 * a ≤ b) (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
     Derives (matching (Memory.net d r).graph (Memory.net d r).n long propose)
       ((memory d r a b).withNoise (Memory.memory_proper odd (by omega) hr pos (by omega)))
@@ -226,7 +237,7 @@ theorem memory_matching_small (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 �
       ((r + 1) * (d + 1) / 5 * (10000 * (a / b)) ^ k / 10 ^ d) := by
   have b₀ : (0 : Rat) < b := by exact_mod_cast pos
   have h : (10000 * a : Rat) ≤ b := by exact_mod_cast small
-  refine Memory.matching_end odd (by omega) hr pos (by omega) fits (Memory.net_bad_small d r k odd hd k₁ hk (ratio_nonneg a b) ?_
+  refine Memory.matching_end (w := fun _ => 1) (fun _ => by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad_small d r k odd hd hk (ratio_nonneg a b) ?_
     fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos (by omega)).cover 𝓕 hA) propose
   have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
   rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this

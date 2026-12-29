@@ -388,6 +388,7 @@ def test_the_measured_rate_has_to_fit(records):
         rates.error_rate(surface())
 
 
+@pytest.mark.usefixtures("only_searches")
 def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path):
     """The records have the upper end 8e-4, and this lower end is above it."""
     monkeypatch.setattr(rates, "_measure", lambda circuit: (7.7e-4, 7.5e-4, 7.9e-4))
@@ -416,6 +417,7 @@ def test_one_question_at_a_time(records):
         rates.error_rate(both, observable=2)
 
 
+@pytest.mark.usefixtures("only_searches")
 def test_no_end_was_found(monkeypatch, tmp_path):
     """The search does not know this graph. The answer says so, and there is no number."""
     monkeypatch.setattr(rates, "_measure", lambda circuit: (1e-5, 0.9e-5, 1.1e-5))
@@ -640,6 +642,7 @@ def test_the_rows_are_the_noise_that_stim_sees():
     assert all(own[k] == pytest.approx(theirs[k], rel=2e-3) for k in own)
 
 
+@pytest.mark.usefixtures("only_searches")
 def test_a_new_proof_is_asked_for_only_with_check(records, monkeypatch, tmp_path):
     pytest.importorskip("numba")
     asked = []
@@ -689,6 +692,7 @@ def test_a_record_needs_a_class_and_a_sign(tmp_path):
             rates.record(surface(), "d3", sign, decoders_, found("≥", "1/9"), file=tmp_path, **MORE)
 
 
+@pytest.mark.usefixtures("only_searches")
 def test_a_new_upper_end_needs_the_extra(monkeypatch, tmp_path):
     """The message says what to install."""
     for name in ("_upper", "_fewest"):
