@@ -923,9 +923,9 @@ theorem Deciding.counter_turns {a : Straight} (one : a.adds = 1) (again : ℕ �
     · omega
     · rfl
 
-/-- **H-loop**, from H-mean and H-later: if the body adds 1 to the counter, the mean of the counter of a loop with at most `left + 1` turns is 1, plus the probability that `again` holds after 1 turn,
+/-- **H-turns**, from H-mean and H-later: if the body adds 1 to the counter, the mean of the counter of a loop with at most `left + 1` turns is 1, plus the probability that `again` holds after 1 turn,
 plus the probability that it holds after each of 2 turns, and so on.  The terms are about circuits without decisions. -/
-theorem Deciding.H_loop {a : Straight} (one : a.adds = 1) {again : ℕ → (ℕ → Bool) → Bool} {left : ℕ} (hψ : norm n ψ ≠ 0) (right : (Deciding.turns a again 0 left).Right n { recs := start.length }) :
+theorem Deciding.H_turns {a : Straight} (one : a.adds = 1) {again : ℕ → (ℕ → Bool) → Bool} {left : ℕ} (hψ : norm n ψ ≠ 0) (right : (Deciding.turns a again 0 left).Right n { recs := start.length }) :
     (Deciding.turns a again 0 left).expect M V resting n start ψ (Deciding.turns a again 0 left).counter =
       1 + ∑ k ∈ Finset.range left, (Deciding.ends (a.times k).tick).chance M V resting n start ψ [] fun r _ => Deciding.still again 0 k r = true := by
   rw [show (Deciding.turns a again 0 left).counter = Deciding.turnsOf again 0 left from funext (Deciding.counter_turns one again left 0), Deciding.H_mean right fun r => (Deciding.turnsOf_most again left 0 r).2, Finset.sum_range_succ', add_comm]

@@ -69,10 +69,10 @@ import LogicalQ.Counter
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
-| `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-loop as theorems about it. Its first part is **to be read** |
+| `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
-| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-loop, H-mean. `Loop.Mean` is the theorem, **to be read** |
+| `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `Loop.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
