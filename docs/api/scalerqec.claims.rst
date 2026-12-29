@@ -112,6 +112,14 @@ scalerqec.claims.first
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.forecasts
+--------------------------
+
+.. automodule:: scalerqec.claims.forecasts
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.given
 ----------------------
 
