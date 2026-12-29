@@ -14,16 +14,14 @@ there is no decoder.
     python reproductions/p2604_21472.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
 from functools import lru_cache
-from pathlib import Path
 
+from about import About, main
 from noises import noise_of
 
 from scalerqec.claims.schemes.near import NearKept
 from scalerqec.claims.schemes.share import Share
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.library import Surface
@@ -219,20 +217,19 @@ def code(labels):
     return {"corner": Surface, "middle": Centered}[labels[0]](labels[2])
 
 
+ABOUT = About(
+    "2604.21472",
+    code,
+    THEOREMS,
+    labels=("place", "state", "d", "p"),
+    what="{n} numbers of injected states and of a memory, all at distance 3",
+    says="Only the shots in which no check of the two rounds fires count. Each theorem has both numbers: how many shots these are, and their error rate. The "
+    "paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges at most 1/50 heavier than a "
+    "lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published "
+    "numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of "
+    "the 16 by less than one.",
+    decoders="every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+)
+
 if __name__ == "__main__":
-    for labels, of in CURVES.items():
-        for one in of.points.values():
-            print(f"{one.name}: {float(one.low):.7f} ≤ {one.what} ≤ {float(one.high):.7f}")
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(labels)), encoding="utf-8", newline="\n"
-            )
-    for labels, of in THEOREMS.items():
-        few, many = map(float, of.often)
-        print(
-            f"{of.name}: {few:.7f} ≤ ℙ[ {of.zero} ] ≤ {many:.7f}, {float(of.low):.7e} ≤ {of.what} ≤ {float(of.high):.7e}"
-        )
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(labels)), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)

@@ -3,7 +3,7 @@ import LogicalQ.BridgeStored
 # What the decoder gets from a memory, for every number of rounds
 -/
 namespace LogicalQ
-open Noise (Asked Unequal Reading)
+open Noise (Asked Unequal ReadsAs)
 variable {n : ℕ}
 
 theorem list_range {α : Type} (l : List α) (d : α) {m : ℕ} (h : l.length = m) : l = (List.range m).map fun j => l.getD j d := by
@@ -43,7 +43,7 @@ namespace Stored
 variable {S : Stored n} {w : Local} {k : ℕ}
 
 /-- These numbers, as `BridgeMemory` has them -/
-def Local.reading (w : Local) (first more : ℕ) : Reading := ⟨w.b.size, (List.range (more + 1)).map fun j => (w.checks.getD (first + j) (0, 0)).2, w.last.map (·.2.tail), w.row⟩
+def Local.reading (w : Local) (first more : ℕ) : ReadsAs := ⟨w.b.size, (List.range (more + 1)).map fun j => (w.checks.getD (first + j) (0, 0)).2, w.last.map (·.2.tail), w.row⟩
 
 /-- **What the kernel checks about the numbers that the decoder gets** -/
 structure Gets (S : Stored n) (w : Local) : Prop where
@@ -157,7 +157,7 @@ theorem bits_eq (h : S.Fits w) (g : S.Gets w) (k : ℕ) :
   have e : (w.reading S.first S.more).bits (1 + w.a.size) k = ((List.range (S.more + 1)).map fun j => [1 + w.number 0 (S.first + j)]) ++
       (((List.range k).flatMap fun t => (List.range (S.more + 1)).map fun j => [1 + w.number t (S.first + j), 1 + w.number (t + 1) (S.first + j)]) ++
       (List.range (S.more + 1)).map fun j => ((w.last.getD j ((0, 0), [])).2.map (w.at_ k + ·)).map (1 + ·)) := by
-    simp only [Reading.bits, Local.reading, List.map_map, Function.comp_def, Local.number, Local.at_]
+    simp only [ReadsAs.bits, Local.reading, List.map_map, Function.comp_def, Local.number, Local.at_]
     refine congrArg₂ _ (List.map_congr_left fun j _ => by simp [Nat.add_assoc]) (congrArg₂ _ (List.flatMap_congr fun t _ => List.map_congr_left fun j _ => by simp [Nat.add_assoc]) ?_)
     refine List.ext_getElem (by simp [g.last]) fun i h1 h2 => ?_
     have hi : i < w.last.length := by simpa [g.last] using h2

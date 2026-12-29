@@ -67,7 +67,8 @@ FILES = (
         *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
-        "CurveRate",
+        "RangedLines",
+        *("CurveRate", "CurveUnits"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
@@ -79,6 +80,14 @@ DECODERS = tuple(
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""
+RATES = tuple(
+    f"LerProof/{f}"
+    for f in (
+        *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
+        *("SyndromesHalves", "ShowBorn"),
+    )
+)
+"""What the text of a theorem about chains of errors can import, or about a sum in halves."""
 
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _OPTIONS = re.compile(r"^\[leanOptions\]\n((?:\w.*\n?)+)", re.MULTILINE)
@@ -102,7 +111,7 @@ def gather(verified: Path) -> dict[str, bytes]:
         verified.parent / "src/scalerqec/written/lean",
         verified.parent / "src/scalerqec/certify/lean",
     )
-    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS)]
+    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS, *RATES)]
     texts, options, new = dict[str, bytes](), dict[str, str](), [*own, "LogicalQ.Given"]
     while new:
         name = new.pop().replace(".", "/") + ".lean"

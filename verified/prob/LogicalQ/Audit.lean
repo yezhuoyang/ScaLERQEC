@@ -70,8 +70,11 @@ import LogicalQ.RangeCurve
 import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.CurveRate
+import LogicalQ.CurveUnits
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
+import LogicalQ.RangedLines
+import LogicalQ.BridgeCurve
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -175,7 +178,14 @@ namespace LogicalQ
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
 #audit Noise.Spectrum.likely_cut Noise.Spectrum.counts_split Noise.Spectrum.counts_unique Noise.Spectrum.event_series Noise.Curves.Curve.part
 #audit H_decided H_numbers H_most H_rates H_often_low H_often_high H_given_low H_given_high Experiment.holds_rates Experiment.holds_rate_at
+#audit H_numbers_changed Noise.Spectrum.counts_changed
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
+#audit Weighs.between Weighs.some_near Few.prices_sound Few.Settled.answers Experiment.HoldsForNear.at
+#audit TwoErrors.Checked.ends H_class_curve H_pairs_every H_pairs_some H_weaken_curve_every H_weaken_curve_some Experiment.holds_ranged
+#audit Noise.Below.expect Noise.Asked.shares Noise.Asked.circuit_expect Noise.Asked.bridge Noise.Follows.expect
+#audit Noise.Laps.steps_right Noise.Laps.table Noise.Laps.noise Noise.Laps.knows Noise.Laps.asOps Noise.Same.checked Noise.Matches.expect
+#audit Memory.steps_parts Memory.opsOf_steps Stored.course_eq Stored.given_eq Stored.asked_eq Stored.same_eq
+#audit Noise.Laps.knows_from Noise.Laps.knows_two Stored.quiet_eq Stored.law LerProof.memory_curve_lightest LerProof.memory_curve_both Stored.holds_lightest
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 end LogicalQ

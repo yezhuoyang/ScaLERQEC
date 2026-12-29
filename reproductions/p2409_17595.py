@@ -12,15 +12,13 @@ There is no decoder. The older theorems in `THEOREMS` have one value of p each.
     python reproductions/p2409_17595.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from noises import noise_of
 
 from scalerqec.claims.schemes.kept import Kept
 from scalerqec.claims.schemes.rated import Rated
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
 
@@ -617,7 +615,7 @@ def _rated(title, program, event, some, top, count):
 
 Y, X_MINUS = "Y" * 7, "−" + "X" * 7
 WEAK, STRONG = (0.0005, 0.001, 0.002), (0.003, 0.005, 0.01)
-THEOREMS = {
+ALONE = {
     (state, 0, 0, p): _kept(f"State{state}", Cultivation(z), event, Fraction(str(p)))
     for state, z, event, some in (
         ("S", 0, Y, (*WEAK, *STRONG)),
@@ -632,7 +630,7 @@ THEOREMS = {
     )
     for p in WEAK
 }
-"""The theorems by the labels of the published numbers: the state, or how it is brought in and the distance, and p."""
+"""A theorem for each published number alone, by its labels: the state, or how it is brought in and the distance, and p. The curves below say the same, so these are only for the tests."""
 CURVES = {
     ("S", 0, 0): _rated("StateS", Cultivation(0), Y, (*WEAK, *STRONG), Fraction(1, 100), 11),
     ("Z", 0, 0): _rated(
@@ -652,11 +650,17 @@ def code(labels):
     return Color(3)
 
 
+ABOUT = About(
+    "2409.17595",
+    code,
+    {},
+    ON_CURVES,
+    labels=("state", "injection", "d", "p"),
+    what="{n} rates of a Clifford state at distance 3",
+    says="No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: "
+    "the program has T gates there, and no theorem is about them yet.",
+    decoders="none: only the shots with d = 0 count",
+)
+
 if __name__ == "__main__":
-    for of in (*THEOREMS.values(), *ON_CURVES.values()):
-        few, many, low, high = map(float, (*of.often, *of.ends))
-        print(f"{of.name}: {few:.9f} ≤ ℙ[ d = 0 ] ≤ {many:.9f}, {low:.9e} ≤ {of.what} ≤ {high:.9e}")
-    for of in (*THEOREMS.values(), *CURVES.values()):
-        for folder in sys.argv[1:]:
-            text = whole(of, code(0))
-            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
+    main(ABOUT)
