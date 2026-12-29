@@ -1,8 +1,10 @@
 """The ends of the published numbers are those of the theorems, in the unit of the paper."""
 
+import math
 import sys
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -32,12 +34,14 @@ def without_searches(monkeypatch):
     monkeypatch.setattr(bounds, "search", search)
 
 
-def with_ends(paper):
-    """The published numbers that have a proved end, with what is written about them."""
+def with_ends(paper, whole=False):
+    """The published numbers that have a proved end, with what is written about them: those whose theorem is in bounds/, and with `whole` also those
+    whose theorem has all layers, which test_reproductions_theorems.py looks at.
+    """
     points = {bounds._key(x): x for x in bounds.read(paper)["points"]}
     for number in bounds.numbers(paper):
         found = points.pop(bounds._key({"item": number.item.name, "labels": number.known}), None)
-        if found and found["kind"] != "not yet":
+        if found and found["kind"] != "not yet" and (whole or "whole" not in found):
             yield number, found
     assert not points, "these numbers are not published any more"
 
@@ -65,9 +69,7 @@ def test_an_end_is_that_of_a_theorem_about_this_decoder(paper):
         assert {bounds.WORDS[k]: v for k, v in number.ends(shot).items()} == {
             word: found[word]["value"] for word in ("lower", "upper") if word in found
         }
-        whole = {found["layers"][layer][0] for layer in bounds.LAYERS if layer != "rate"} == {
-            bounds.PROVED
-        }
+        whole = {found["layers"][layer][0] for layer in bounds.LAYERS} == {bounds.PROVED}
         both = "exact" if len({*shot.values()}) == 1 else "both ends"
         kinds = (
             (both, "one end") if whole else ("proved for the circuit", "one end for the circuit")
@@ -129,15 +131,15 @@ def test_the_small_circuits_are_those_of_today(paper):
 @pytest.mark.parametrize("paper", PAPERS)
 def test_no_published_number_is_far_beyond_an_end(paper):
     """A few may be beyond an end by chance. More than that has to be looked at: the circuit, the noise, the unit, the decoder."""
-    for number, found in with_ends(paper):
+    for number, found in with_ends(paper, whole=True):
         assert bounds.beyond(number, bounds.shots(found)) < bounds.RARE, bounds.shown(number, found)
 
 
 @pytest.mark.parametrize("paper", PAPERS)
 def test_what_we_have_counted_fits(paper):
     """Our own samples of the same circuits, with a program of the same class. They are no premise of a theorem."""
-    counted = {}
-    for number, found in with_ends(paper):
+    counted, ends = {}, (("lower", 0), ("upper", 1))
+    for number, found in with_ends(paper, whole=True):
         if number.item.name not in counted:
             counted[number.item.name] = results(number.study, number.item)
         for known, ours in counted[number.item.name]:
@@ -145,8 +147,9 @@ def test_what_we_have_counted_fits(paper):
                 wide = (
                     ours.high / ours.low
                 ) ** 0.5  # twice the distance to the ends of the 95 % interval, or more
-                assert float(found.get("lower", {"value": 0})["value"]) <= ours.high * wide, number
-                assert float(found.get("upper", {"value": 1})["value"]) >= ours.low / wide, number
+                low, high = (float(found.get(x, {"value": v})["value"]) for x, v in ends)
+                assert low * (1 - 1e-6) <= ours.high * wide, number  # both are rounded
+                assert high * (1 + 1e-6) >= ours.low / wide, number
 
 
 def made_up(decoder, convert=None, **point):
@@ -211,6 +214,121 @@ def test_where_a_number_is_in_words():
     )
 
 
+AVERAGES = {
+    "Shor": (2.01770237, 2.17175543, 3.21680167, 3.95284277, 3.95336914),
+    "adaptive strong": (2.01231690, 2.11603084, 2.68896306, 2.98419760, 2.98437500),
+    "adaptive weak": (1.00617931, 1.05997331, 1.45325006, 1.97592890, 1.98437500),
+}
+"""The average numbers of rounds of 2208.05601 for d = 3 and p = 0.0001, 0.001, 0.01, 0.1 and 1, as our programs have them, by a calculation."""
+OFF = {("Shor", 0.01), ("Shor", 1.0), ("adaptive weak", 1.0)}
+"""Those that are not the published ones after rounding. The user has seen them, and no reason is known."""
+
+
+def test_a_published_value_outside_of_the_proved_ends():
+    """Without an error in the paper, a value stands for all numbers that are rounded to it. With one, three standard deviations belong to it."""
+    found = {}
+    for number in bounds.numbers("2208.05601", ["Average number of rounds, d = 3"]):
+        rule, p = number.known["rule"], number.known["p"]
+        value = Fraction(str(AVERAGES[rule][round(math.log10(p)) + 4]))
+        by = SimpleNamespace(
+            name="a theorem", of=SimpleNamespace(name="Mean", decoder=SimpleNamespace(name=""))
+        )
+        line = bounds.by_theorem(
+            number,
+            bounds.theorems.Said(by, value, value, ""),
+            {"says": "", "seconds": 1, "lean": "4.29.1"},
+        )
+        found[rule, p] = line["kind"]
+        shot = bounds.shots(line)
+        if line["kind"] == bounds.OUTSIDE:
+            assert bounds.where(number, shot) == "above the proved value, and no error is given"
+            assert " stands for " in bounds.facts(number, shot)
+    assert len(found) == 15
+    assert {k for k, kind in found.items() if kind == bounds.OUTSIDE} == OFF
+    assert {kind for k, kind in found.items() if k not in OFF} == {"exact"}
+    assert bounds.OUTSIDE not in bounds.REPRODUCED
+
+    shor = next(
+        x for x in bounds.numbers("2208.05601", ["rounds, d = 3", "rule = Shor", "p = 0.01"])
+    )
+    assert bounds.rounded(shor) == (Fraction("3.235"), Fraction("3.245"))
+    for end, out in (("3.235", False), ("3.2349", True), ("3.245", False), ("3.2451", True)):
+        assert bounds.outside(shor, {"≥": Fraction(end), "≤": Fraction(end)}) == out
+    assert not bounds.outside(shor, {"≥": Fraction(3), "≤": Fraction(4)})
+    counted = made_up("pymatching", failures=10, shots=100)
+    assert not bounds.outside(counted, {"≤": Fraction(1, 20)})
+    assert bounds.outside(counted, {"≤": Fraction(1, 50)})
+
+
+def test_no_other_number_is_outside():
+    """If the rule finds another one, somebody looks at it before a page says so."""
+    seen = {("Average number of rounds, d = 3", *x) for x in OFF}
+    for paper in bounds.theorems.PAPERS:
+        for x in bounds.read(paper)["points"]:
+            if x["kind"] == bounds.OUTSIDE:
+                assert (x["item"], x["labels"].get("rule"), x["labels"]["p"]) in seen, x["labels"]
+
+
+def test_a_sample_of_a_rate_that_is_proved(monkeypatch):
+    """Both ends agree in six digits. Then a published sample lies outside of them, and this alone says nothing."""
+    monkeypatch.setattr(bounds.Number, "said", True)
+    tenth = {"≥": Fraction(9999999, 10**8), "≤": Fraction(10000001, 10**8)}
+    few, many = (made_up("pymatching", failures=k, shots=100, value=k / 100) for k in (7, 16))
+    assert bounds.itself(tenth) == pytest.approx(0.1)
+    assert bounds.itself({**tenth, "≤": Fraction(11, 100)}) is None
+    assert bounds.itself({"≤": Fraction(1, 10)}) is None
+    said = "a sample of the proved rate, within "
+    assert bounds.where(few, tenth) == f"{said}one standard deviation"
+    assert bounds.where(many, tenth) == f"{said}two standard deviations"
+    assert bounds.facts(few, tenth) == (
+        "exact: 1.00000e-01 for a shot; the paper's sample: 7 failures of 100, expected 10.0, "
+        "probability of so few or fewer 0.21"
+    )
+    assert bounds.facts(many, tenth).endswith("probability of so many or more 0.04")
+    monkeypatch.setattr(bounds.Number, "said", False)
+    assert "16 failures of 100, a number of shots that we assume" in bounds.facts(many, tenth)
+    # (3² + 6²)/9 = 5
+    assert (
+        bounds.together([(few, tenth), (many, tenth)])
+        == "chi² = 5.0 for 2 samples, probability 0.082"
+    )
+    assert bounds.together([(few, tenth)]) == ""
+
+
+def test_the_rate_itself_is_asked_for_first(monkeypatch):
+    (number,) = bounds.numbers("2307.10147", ["basis = X", "h = 3", "w = 3"])
+    circuit = number.circuit()
+    ends = bounds.SEARCHES[bounds.SUM](circuit)
+    assert bounds.itself(ends) == pytest.approx(3.521262e-4, rel=1e-6)
+    monkeypatch.setattr(bounds, "search", lambda *_: {"ends": {k: str(x) for k, x in ends.items()}})
+    assert bounds.asked(circuit, bounds.MATCHING) == (bounds.SUM,)
+    assert bounds.asked(circuit, bounds.OTHER) == (rates.EVERY,)
+    monkeypatch.setattr(bounds, "search", lambda *_: {"why": "too many detectors"})
+    assert bounds.asked(circuit, bounds.MATCHING) == (rates.GIVEN, rates.BASIS)
+
+
+def test_a_unit_that_python_computes_is_not_proved():
+    (number, *_) = bounds.numbers("2502.07150", ["d = 3"])
+    assert number.item.convert is not None
+    assert bounds.layers(number, ["≥", "≤"])["rate"] == [bounds.MISSING, bounds.UNIT]
+
+
+def test_numbers_that_need_no_decoder():
+    """An average number of rounds is about the program alone. In the cultivation a shot counts only if no detector fires."""
+    (rounds,) = bounds.numbers("2208.05601", ["Average", "d = 3", "rule = Shor", "p = 0.001"])
+    (kept,) = bounds.numbers("2409.17595", ["states S and Z", "state = Z", "p = 0.001"])
+    for number, why in ((rounds, bounds.NO_DECODER), (kept, bounds.NO_ALARM)):
+        found = bounds.layers(number, [])
+        assert found["decoder"] == [bounds.NEEDLESS, why]
+        assert found["rate"][0] == bounds.MISSING
+        assert found["program"][1].startswith(("Shor", "Cultivation"))
+    # a threshold is no rate, but its experiment is a program
+    (at, *_) = bounds.numbers("2208.05601", ["Pseudothresholds", "d = 3"])
+    assert bounds.layers(at, [])["decoder"] == [bounds.MISSING, bounds.NO_PROGRAM]
+    (more, *_) = bounds.numbers("2208.05601", ["Pseudothresholds", "d = 5"])
+    assert bounds.layers(more, [])["code"] == [bounds.MISSING, bounds.NO_RATE]
+
+
 def test_a_model_of_errors_becomes_a_circuit():
     model = stim.DetectorErrorModel("""
         error(0.125) D0 L0
@@ -236,21 +354,47 @@ def test_a_record_for_other_rules_does_not_count(monkeypatch):
     assert after["program"][0] == bounds.MISSING
 
 
-def test_the_summary_for_the_page():
+def test_the_summary_for_the_page(monkeypatch):
     found = bounds.summary("2307.10147")
-    assert found["reproduced"] == 0 and len(found["rows"]) == found["both"] + found["one"]
-    assert found["waits"].startswith("each number with both ends waits for a proof ")
-    assert set(found["layers"]) == set(bounds.LAYERS) and found["layers"]["link"] == 0
-    one = next(x for x in found["rows"] if None not in x["ends"])
-    assert float(one["ends"][0]) <= one["published"] <= float(one["ends"][1])
-    assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
+    assert len(found["rows"]) == found["reproduced"] == 2
+    assert found["layers"] == dict.fromkeys(bounds.LAYERS, 2)
+    for one in found["rows"]:
+        assert float(one["ends"][0]) <= float(one["ends"][1])
+        assert len(one["theorems"]) == 2 and one["error"][0] < one["published"] < one["error"][1]
     text = bounds.told(found, 14)
-    assert text.startswith("Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of ")
+    assert text.startswith(
+        "Reproduced by a proof: 2 of 14 numbers: the 3 × 3 patch at p = 0.001 in both bases. "
+    )
+    # both ends, and no proof yet that the circuit is that of the program
+    layers = {k: ["missing" if k == "link" else "proved", ""] for k in bounds.LAYERS}
+    points = [{"kind": bounds.KINDS[3], "layers": layers}]
+    monkeypatch.setattr(bounds, "read", lambda paper: {"points": points})
+    waits = bounds.waits(["2307.10147"])
+    assert waits == f"each number with both ends waits for a proof {bounds.OPEN['link']}"
+    text = bounds.told({**found, "reproduced": 0, "both": 1, "waits": waits}, 14)
+    assert text.startswith(
+        "Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of 1 are proved. Each number "
+    )
+    monkeypatch.undo()
     nothing = bounds.summary("1905.06903")
     assert nothing["rows"] == [] and nothing["waits"] == "nobody has looked for a proof yet"
     assert bounds.told(nothing, 1).startswith(
         "Reproduced by a proof: 0 of 1 number. Nobody has looked for a proof yet. "
     )
+
+
+def test_numbers_whose_decoder_nobody_can_write():
+    """The papers say so themselves, and only of matching with correlations. Plain matching is public."""
+    found = bounds.all_closed(map(bounds.load, ("2206.12780", "2312.08813")))
+    assert found == {bounds.PRIVATE: 22 + 8}
+    found = bounds.all_closed([bounds.load("2302.12292")])
+    assert found == {bounds.PRIVATE: 11}  # and not the share of the shots that are kept
+    found = bounds.summary("2206.12780")
+    assert bounds.told(found, 22).endswith("All 22 numbers: the paper's decoder is not public.")
+    # for d = 3, each syndrome is that of at most one error, and the number of rounds needs no decoder
+    found = bounds.all_closed([bounds.load("2208.05601")])
+    assert found == {bounds.UNSAID: 9 + 34 + 37 + 36}
+    assert bounds.shut(found, 221) == [f"116 of the 221 numbers: {bounds.UNSAID}."]
 
 
 def test_numbers_without_a_program_are_counted():

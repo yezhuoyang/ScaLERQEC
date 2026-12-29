@@ -23,8 +23,12 @@ import LogicalQ.SameCircuit
 import LogicalQ.EachQubit
 import LogicalQ.SameNoise
 import LogicalQ.KeptShots
+import LogicalQ.KeptDecoded
+import LogicalQ.InjectedExample
 import LogicalQ.SetsExample
+import LogicalQ.RangeExample
 import LogicalQ.WeighsFast
+import LogicalQ.StepsColors
 import LogicalQ.Seen
 import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
@@ -44,7 +48,9 @@ import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.StepsSum
 import LogicalQ.NearLines
+import LogicalQ.StepsGroups
 import LogicalQ.AverageExample
+import LogicalQ.CounterText
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -93,12 +99,17 @@ namespace LogicalQ
 #audit Noise.Stretch.of Noise.Stretch.rounds Noise.Stretch.table Noise.Derives.ends_quiet Found.Right.of Found.Right.flow Found.Right.merged Found.Right.every Experiment.same_of
 #audit StretchExample.right
 #audit Noise.Derives.every Ways.alone Ways.end_right Ways.Derives.ways H_merged H_independent H_families H_parts
-#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near
+#audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near Experiment.holds_rated Experiment.holds_colored
+#audit group_ends rate_split H_sum_least H_sum_most H_weaken_least H_weaken_most
 #audit Weighs.Close.whole H_flow_known H_class H_decoder_near H_sum_every H_sum_some H_sum_any H_weaken_every H_weaken_some H_weaken_any Experiment.holds_lines H_flipped H_sum_often H_sum_given Experiment.holds_shots
+#audit Experiment.Lightest.unseen H_kept_class H_kept_often H_kept_every H_kept_some H_kept_weaken_every H_kept_weaken_some Experiment.holds_kept_lines KeptDecoded.kept_decoded KeptDecoded.not_so_many
+#audit InjectedExample.meets InjectedExample.not_known InjectedExample.not_there
 #audit Noise.every_of Noise.Model.ends_if Experiment.told Experiment.holds_kept Experiment.holds_lower KeptShots.kept_shots KeptShots.kept_lines SetsExample.flips12 SetsExample.flips21 SetsExample.not_mixed SetsExample.not_missing SetsExample.not_twice Average.holds Noise.H_split Noise.H_mean Noise.Repeat.pair_rounds KeptShots.minus_same KeptShots.minus_one KeptShots.no_answer Weighs.fits_of Weighs.sharp_of
 #audit Noise.BySyndrome.counts_sound Noise.BySyndrome.split_counts Noise.BySyndrome.Derives.split H_conseq_shares H_counted H_shares_least H_shares_few H_shares_many H_shares_union ClassCounts.split ClassCounts.share
 #audit Noise.sum_happen Noise.sum_just Noise.same_numbers Noise.Model.kindAt_right Noise.Model.share_of_rates Noise.risk_ofCount Noise.risk_ofCount_just weights_sets smallests_iff Experiment.inRange_iff Experiment.holds_given
+#audit Experiment.allowed_right RangeExample.not_beyond RangeExample.nothing
 #audit Noise.BySyndrome.Smallest.tie Noise.in_halves Noise.Derives.halves_least Noise.Derives.halves_most Experiment.holds_first
+#audit Counted.of_plain Counted.between
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

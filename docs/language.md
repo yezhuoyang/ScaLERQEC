@@ -143,6 +143,7 @@ A specification says nothing about shots that the program discards with `abort`.
 | `d = bits(2)`, then `d[0] = measure(P)` | a table of results |
 | `H(a)`, `CX(a, b)`, `X(b, when=m)` | gates, and a correction `X(b)^m` |
 | `if m:`, `for i in range(n):`, `match n:` | decisions, loops, and [recursion](#a-program-for-every-number) |
+| `while again:` with `@program(most=3)` | [a loop that ends by its results](#a-loop-that-ends-by-its-results) |
 | `q, s = Check(q)` | another program |
 | `Xbar(q)`, `S[0](q)`, `Letters("XZZXI")(a)` | the same as `X̄(q)`, a check, and many letters |
 
@@ -823,7 +824,41 @@ def Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : �
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
 memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart="start end"`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
 
+With `begin=Corner`, a memory begins with the injection of a state: `Corner (d : ℕ, a : 𝒬) : (q : Surface(d)[?]) ⊨ X(a) ↦ X̄(q), Z(a) ↦ Z̄(q), …` is a program that prepares the other qubits around a. In it, the step `q[0] ← a` gives the qubit a another name. It is no operation; from there on a is not a name any more.
+
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
+
+### A loop that ends by its results
+
+`ZZ` measures Z·Z of two qubits with an ancilla. This program repeats it until two results in a row are the same, but at most three times:
+
+```python
+@program
+def ZZ(q: 𝒬**2):
+    a = zero()
+    CX(q[0], a)
+    CX(q[1], a)
+    s = measure(Z(a))
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s)
+    return q, s
+
+@program(most=3)
+def Agree(q: 𝒬**2):
+    rounds, again = 0, 1
+    while again:
+        q, s = ZZ(q)
+        q, t = ZZ(q)
+        rounds = rounds + 1
+        again = s != t
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s, 1 <= rounds <= 3)
+    return q, s, rounds
+```
+
+- After the last turn the program goes on with what it has. With `@program(most=3, then="discard")`, a shot that needs more does not count. In a text this is `while again = 1 max 3 then go on { … }` or `then discard`.
+- The triple holds for every way through the loop.
+- `rounds` counts: it begins with a number, and only `rounds = rounds + 1` changes it. `1 <= rounds <= 3` is a line of the specification with a proof of its own. `logical_error_rate(Agree.trial(), noise=…)` gives its mean, in `details["program"]["counts"]`.
+
+[`@dynamic`](dynamic.md) has the same loop. There, a shot that reaches the limit is a failure, unless `then` says something else.
 
 ### A program for every number
 
@@ -911,6 +946,8 @@ qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are
 With fixed Pauli errors, every line of the specification is still true in every course of events, up to one sign that depends only on the errors. So a detector has one value for these errors, and for several errors its value is the parity of those for the single errors. This is why a table with one row for every single error is enough to sample. Lean has proved it, in [`Seen.lean`](../verified/prob/LogicalQ/Seen.lean), for every circuit in which an `if` asks for a parity of results and contains only Pauli operators. For other circuits it can be wrong: with `if m { H(a) }`, one error can flip a detector in some shots and not in others. The program that samples is not part of this proof.
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
+
+A program that decides something by its results, such as whether to measure the checks again, has a circuit for each way through it. `logical_error_rate(program, noise=…)` takes it, too, and `trial().dynamic()` is the experiment as a [dynamic circuit](dynamic.md). A line of the specification is one detector or observable on every way, and every way has a decoder of its own. The input begins with the values of the checks that its type says. A returned bit that says which way it was, such as `more` with the line `1 ↦ (−1)^more`, is counted: `𝔼[more]` in the results.
 
 A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
 
@@ -1128,16 +1165,18 @@ code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] e
 checks  ::=  family  |  type "∘" type  |  "⟨" "X:" matrix "," "Z:" matrix "⟩" ["where" name "=" matrix "," …]
 promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
 family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
-program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
+program ::=  "def" name params ":" results ["⊨" (flow | bound) "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
 type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"])
              ["^" (expr | "(" expr "×" expr ")")]
 flow    ::=  expr "↦" expr ["|" range "," …]
+bound   ::=  expr "≤" name "≤" expr  |  name ("≤" | "=") expr
 step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program
           |  "if" expr "{" steps "}" ["else" ("{" steps "}" | "if" …)]
           |  "for" range "," … "{" steps "}"
+          |  "while" expr "max" expr ["then" ("go on" | "discard")] "{" steps "}"
           |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
           |  "return" name "," …  |  "abort"  |  "skip"  |  "tick"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]

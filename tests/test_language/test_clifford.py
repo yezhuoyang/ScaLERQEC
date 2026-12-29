@@ -250,7 +250,8 @@ PIECES = [
         "] =",
         "] ,",
     ),
-    *("REPEAT", "repeat", "MAX", "THEN", "in", "if", "else", "#x", "\n", "\n\n", *KEYWORDS),
+    *("REPEAT", "repeat", "MAX", "THEN", "GO", "ON", "in", "if", "else", "#x", "\n", "\n\n"),
+    *KEYWORDS,
 ]
 
 
@@ -378,7 +379,8 @@ def test_random_changes_are_read_as_by_stim():
         ),
         ("CX 0 1\nH 99999999999999999999", "line 2, column 3: this number is too large"),
         ("LET a = " + "(" * 200, "more than 100 blocks or parentheses"),
-        ("WHILE a MAX 3 THEN X {\n}", "line 1, column 20: expected FAIL or DISCARD"),
+        ("WHILE a MAX 3 THEN X {\n}", "line 1, column 20: expected FAIL, DISCARD or GO ON"),
+        ("WHILE a MAX 3 THEN GO {\n}", "line 1, column 23: expected 'ON' after GO"),
     ],
 )
 def test_messages(text, message):

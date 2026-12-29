@@ -122,6 +122,27 @@ class Keywords(ast.NodeTransformer):
         return ast.copy_location(ast.arg(self.name(node.arg), node.annotation), node)
 
 
+class _OneName(ast.NodeTransformer):
+    """``rounds, again = 0, 1`` is ``rounds = 0`` and ``again = 1``. With names on the right side the order would matter, so this is only
+    for numbers.
+    """
+
+    def visit_Assign(self, node: ast.Assign) -> ast.stmt | list[ast.stmt]:
+        to, value = node.targets[0], node.value
+        if not (
+            isinstance(to, (ast.Tuple, ast.List))
+            and isinstance(value, (ast.Tuple, ast.List))
+            and len(node.targets) == 1
+            and len(to.elts) == len(value.elts)
+            and all(isinstance(x, ast.Constant) for x in value.elts)
+        ):
+            return node
+        return [
+            ast.copy_location(ast.Assign([a], b), node)
+            for a, b in zip(to.elts, value.elts, strict=True)
+        ]
+
+
 _VALUES = ("None", "True", "False")
 
 
@@ -176,7 +197,7 @@ class Function:
 
     def parsed(self) -> ast.FunctionDef:
         """A new tree of the source."""
-        found = [*Keywords().visit(ast.parse(self.source)).body]
+        found = [*_OneName().visit(Keywords().visit(ast.parse(self.source))).body]
         if len(found) != 1 or not isinstance(found[0], ast.FunctionDef):
             raise ValueError(f"{self.name} has to be a function that begins with def")
         return found[0]

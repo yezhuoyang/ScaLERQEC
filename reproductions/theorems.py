@@ -1,0 +1,343 @@
+"""The theorems about papers that have all layers in one file for Lean, and what each of them says about the published numbers.
+
+    python reproductions/theorems.py            # each theorem, and whether Lean has accepted its file with the rules of today
+    python reproductions/theorems.py --check    # Lean checks those without such a record
+    python reproductions/theorems.py --check "d = 3"    # only those whose name has this in it
+
+They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
+with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
+records are in theorems.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Hashable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from fractions import Fraction
+from functools import cache
+from importlib import import_module
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+
+from kept import Kept  # noqa: E402
+from near import Near  # noqa: E402
+from ties import Ties  # noqa: E402
+from whole import whole  # noqa: E402
+
+from scalerqec.claims.derived import read_back  # noqa: E402
+from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
+from scalerqec.claims.theorems import Theorem  # noqa: E402
+from scalerqec.language.lean import Installation, fingerprint  # noqa: E402
+from scalerqec.logicalq import Code  # noqa: E402
+from scalerqec.logicalq._lean import RULES  # noqa: E402
+
+RECORDS = HERE / "theorems.json"
+LARGE = replace(RULES, memory=8000)
+"""One file has all layers. For d = 7 of 1108.5738 the kernel adds up 2³¹ sets of flips in it, and for 2307.10147 all 2¹⁶ patterns of detectors. The
+usual limit of 3500 MB ends these runs. This is only a limit: the process had at most 2.7 GB and 4.4 GB in use."""
+PAPERS = {
+    "1108.5738": ("p1108_5738", "SquareOctagon"),
+    "2307.10147": ("p2307_10147", "code"),
+    "2407.18490": ("p2407_18490", "Product"),
+    "2409.17595": ("p2409_17595", "code"),
+    "2502.07150": ("p2502_07150", "code"),
+    "2511.15177": ("p2511_15177", "code"),
+}
+"""The file with the theorems of a paper, and their code."""
+WHAT = {
+    "1108.5738": "{n} numbers of 3 polynomials",
+    "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2407.18490": "k and the distance of the four codes",
+    "2409.17595": "{n} rates of a Clifford state at distance 3",
+    "2502.07150": "{n} rates of nine surface codes of distance 3",
+    "2511.15177": "the counts 24 and 120, and the five rates of the rotated torus with d = 6",
+}
+"""How a page says what is reproduced."""
+SAYS = {
+    "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
+    "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
+    "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
+    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
+    "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
+    "detectors with the same probability as in the circuits of the authors.",
+    "2208.05601": "The paper gives no error and no number of shots for its averages.",
+    "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
+    "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
+    "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
+    "program has T gates there, and no theorem is about them yet.",
+    "2502.07150": "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. "
+    "Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an "
+    "assumption of the paper, and its formula is a part of the theorem.",
+    "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
+    "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Both ends are 21 to 31 % apart, because several smallest "
+    "sets can flip different logical operators, and the paper does not say which one its decoder takes. At p = 0.002 the published value is a sample, 3 % "
+    "above the upper end, and its own error is 13 %. That the paper's program is such a decoder is not proved. In these theorems X and Z are exchanged "
+    "compared with the paper; the toric code is the same after this exchange.",
+}
+"""What the theorems say about these numbers."""
+DECODERS = {
+    "1108.5738": "`Fewest`: a smallest set of errors",
+    "2208.05601": "none: the averages of rounds need no decoder",
+    "2307.10147": "every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    "2409.17595": "none: only the shots with d = 0 count",
+    "2502.07150": "every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    "2511.15177": "every one with a set of the fewest flips; that the paper's is one is not proved",
+}
+"""Which decoders the theorems are about, for the table at the top of the page."""
+CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
+"""Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
+KEYS = {
+    "2307.10147": ("basis", "h", "w"),
+    "2407.18490": ("code",),
+    "2409.17595": ("state", "injection", "d", "p"),
+    "2502.07150": ("p",),
+    "2511.15177": ("code", "d", "p"),
+}
+"""The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
+POLYNOMIALS = "Perfect syndromes, exact polynomials"
+COUNTS = "Sets of d/2 faults that cannot be corrected"
+
+
+@dataclass(frozen=True)
+class Whole:
+    """A theorem about a paper, with its code."""
+
+    paper: str
+    of: Theorem | Near | Ties | Kept | Code
+    code: Code
+
+    @property
+    def says(self) -> str:
+        """What Lean is asked, as people read it."""
+        return str(self.of).partition(" ≔")[0] if isinstance(self.of, Code) else str(self.of.spec)
+
+    @property
+    def name(self) -> str:
+        return f"{self.paper} {self.of.name}"
+
+    @property
+    def text(self) -> str:
+        """The file for Lean. To write it takes some seconds."""
+        return whole(self.of, self.code)
+
+    @property
+    def ends(self) -> tuple[Polynomial, Polynomial]:
+        """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
+        if isinstance(self.of, Near):
+            low, high = self.of.printed
+            return [low], [high]
+        if isinstance(self.of, Kept):
+            low, high = self.of.ends
+            return [low], [high]
+        if isinstance(self.of, Ties):
+            return [self.of.low], [self.of.high]
+        assert not isinstance(self.of, Code)
+        tree = self.of.tree
+        low, high = (tree.value or x for x in (tree.low, tree.high))
+        assert low is not None and high is not None
+        return polynomial(low, "p"), polynomial(high, "p")
+
+
+@cache
+def theorems(paper: str) -> Mapping[Hashable, Whole]:
+    """The theorems about a paper, by their distance, or by the labels in `KEYS`."""
+    if paper not in PAPERS:
+        return {}
+    module, code = (import_module(PAPERS[paper][0]), PAPERS[paper][1])
+    return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in module.THEOREMS.items()}
+
+
+@dataclass(frozen=True)
+class Said:
+    """What a theorem says about a published number: both ends of it, and in words how they follow."""
+
+    by: Whole
+    low: Fraction
+    high: Fraction
+    how: str
+    shot: tuple[Fraction, Fraction] | None = None
+    """Both ends for a shot, if the paper has another unit."""
+    often: tuple[Fraction, Fraction] | None = None
+    """Both ends of how often a shot is kept, if only some count."""
+
+
+def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
+    """The theorem about a published number, or None if there is none yet."""
+    labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
+    of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
+    if of is None:
+        return None
+    if isinstance(of.of, Code):
+        what = CODES[paper].get(item)
+        value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
+        return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
+    if isinstance(of.of, Kept):
+        return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
+    if isinstance(of.of, Ties):
+        return Said(of, of.of.low, of.of.high, f"at p = {of.of.p}")
+    low, high = of.ends
+    if isinstance(of.of, Near):
+        same = Fraction(str(known["p"])) == of.of.p
+        shot = (of.of.low, of.of.high)
+        return Said(of, *of.of.printed, f"at p = {of.of.p}", shot) if same else None
+    if (paper, item) == ("1108.5738", POLYNOMIALS):
+        p = Fraction(str(known["p"]))
+        return Said(of, at(low, p), at(high, p), f"the polynomial for d = {known['d']} at p = {p}")
+    if (paper, item, known.get("code")) == ("2511.15177", COUNTS, "UT"):
+        first = [next((k, c) for k, c in enumerate(end) if c) for end in (low, high)]
+        if first[0][0] == first[1][0] == known["d"] // 2:
+            return Said(
+                of, first[0][1], first[1][1], f"the first term of both ends, · p^{first[0][0]}"
+            )
+    return None
+
+
+def _distance(code: Code) -> int:
+    """The distance, if the code promises that it is at least and at most this."""
+    ends = {x.sign: x.value for x in code.claims if x.what == "distance"}
+    exact = ends.get("=") or (ends.get("≥") if ends.get("≥") == ends.get("≤") else 0)
+    return exact or 0
+
+
+def read() -> dict[str, dict[str, Any]]:
+    """The records by the names of the theorems: {"text": its fingerprint, "rules": ..., "lean": ..., "day": ..., "seconds": ...}."""
+    if not RECORDS.exists():
+        return {}
+    found: dict[str, dict[str, Any]] = json.loads(RECORDS.read_text(encoding="utf-8"))
+    return found
+
+
+def _project() -> Installation:
+    return Installation(HERE.parent / RULES.project, replace(RULES, more=()))
+
+
+@cache
+def _rules(imports: tuple[str, ...]) -> str:
+    return _project().rules("".join(f"import {x}\n" for x in imports))
+
+
+def record(of: Whole) -> dict[str, Any] | None:
+    """The record of Lean's answer about this theorem, if it is for the rules of today. That the text is the one of today is tested."""
+    found = read().get(of.name)
+    if not found or found["rules"] != _rules(tuple(found["imports"])):
+        return None
+    return found
+
+
+def check(of: Whole) -> str:
+    """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
+    text = of.text
+    answer = LARGE.ask(text, text.count("#print axioms "), again=True, name=of.name)
+    if answer is None or not (answer.good and answer.here):
+        return answer.text if answer else "there is no Lean here"
+    imports = [x.split()[1] for x in text.splitlines() if x.startswith("import ")]
+    found = {
+        "says": of.says,
+        "text": fingerprint(text),
+        "imports": imports,
+        "rules": answer.rules,
+        "lean": answer.lean,
+        "day": str(date.today()),
+        "seconds": round(answer.seconds),
+        "derivation": derivation(of),
+    }
+    every = dict(sorted({**read(), of.name: found}.items()))
+    RECORDS.write_text(
+        json.dumps(every, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
+    return ""
+
+
+def names(paper: str) -> str:
+    """The words for what is reproduced of a paper, with the place {n} for how many numbers."""
+    return WHAT.get(paper, "{n} numbers")
+
+
+def derivation(of: Whole) -> list[str]:
+    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
+    if isinstance(of.of, Code):
+        return []
+    found = read_back(str(of.of.proof.lean if isinstance(of.of, Theorem) else of.of.lean))
+    rows = [*found.assertion, "", "where"]
+    if isinstance(of.of, Kept):
+        rows += [f"  {x}" for x in of.of.spelled]
+    rows += [*(f"  {x}" for x in found.about), ""]
+    for i, x in enumerate(found.lines, 1):
+        by = f"by {x.rule}" if x.rule else "by the kernel"
+        rows += [f"{i:3}  {x.text}", f"       {by}{_used(x.uses)}{f': {x.why}' if x.why else ''}"]
+    return [*rows, f"  ∴  the theorem, by Born's rule{_used(found.ends)}"]
+
+
+def _used(lines: Sequence[int]) -> str:
+    """``, lines 2 and 4``"""
+    some = [*map(str, sorted({*lines}))]
+    if len(some) < 2:
+        return f", line {some[0]}" if some else ""
+    return f", lines {', '.join(some[:-1])} and {some[-1]}"
+
+
+def closed(paper: str) -> tuple[str, str]:
+    """The name of the first theorem of a paper that has a record with a derivation, and its lines, for the closed part of a page."""
+    for x in theorems(paper).values():
+        if (found := record(x)) and (rows := found.get("derivation")):
+            return x.of.name, "\n".join(rows)
+    return "", ""
+
+
+def shown(paper: str) -> str:
+    """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
+    some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
+    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150") else some
+    return ", ".join(
+        f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
+        for labels, x in some
+    )
+
+
+def _formula(of: Theorem | Near | Ties | Kept | Code) -> str:
+    """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
+    if isinstance(of, Code):
+        return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
+    if isinstance(of, (Near, Kept)):
+        low, high = map(float, of.printed if isinstance(of, Near) else of.ends)
+        return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
+    if isinstance(of, Ties):
+        return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
+    text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
+    before, _, rest = text.partition("ℙ[ ")
+    return f"{before}ℙ[E]{rest[rest.rindex(' ]') + 2 :]}"
+
+
+def every() -> Iterator[Whole]:
+    """All theorems with all layers."""
+    for paper in PAPERS:
+        yield from theorems(paper).values()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("only", nargs="?", default="", help="a part of the name")
+    parser.add_argument("--check", action="store_true", help="let Lean check what has no record")
+    given = parser.parse_args()
+    for of in every():
+        if given.only not in of.name:
+            continue
+        why = check(of) if given.check and not record(of) else ""
+        if found := record(of):
+            print(
+                f"{of.name}: all layers checked by Lean {found['lean']}, {found['seconds']} s",
+                flush=True,
+            )
+        else:
+            print(f"{of.name}: {why or 'no record for the rules of today'}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

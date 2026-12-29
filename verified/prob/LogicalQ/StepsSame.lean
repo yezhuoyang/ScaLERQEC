@@ -120,7 +120,7 @@ variable (e : Experiment n)
 /-- As `same`, with the operations in the order of the program. -/
 def sameInLine (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.named && e.complete && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
+  e.named && e.complete && e.allowed && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
   | some w, some s => fitsInLine (n := n) e.marks w.done (c.zip s) && (!e.rests || timeInLine (n := n) w.done (c.zip s))
   | _, _ => false
 

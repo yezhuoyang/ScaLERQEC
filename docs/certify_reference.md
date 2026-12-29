@@ -23,6 +23,7 @@ The letters (written by ScaLERQEC, and not part of what Lean has checked):
   Z̄(q)     the sum m[0] ⊕ m[3] ⊕ m[6]. m[i] is the last result of qubit i, measured in Z
   s         what the decoder gets of ∂T. On one basis it gets 16 of the 24 detectors, the detectors of the Z
             checks: 0-3, 8-11, 16-23 (the mask 16715535)
+  o         a value of L(T)
   e         an edge of the matching graph for SD6(1/1000): one or two detectors that some faults flip, and
             whether these faults flip the logical value
   C, E, E'  sets of edges, and so is F. ∂C are the detectors that C flips, and L(C) is 1 if C flips the

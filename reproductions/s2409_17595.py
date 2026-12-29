@@ -8,12 +8,13 @@ failures are rare: about 3e-7 of the shots that are kept at p = 0.001.
 
 The state S|+> makes this a Clifford circuit. The state T|+>, which cultivation is for, needs T
 gates in the same places, and Z|+> needs Z gates. At the end, the same logical operator and the
-checks are measured without noise. The paper sampled the circuits with T gates with a state vector
-of 15 qubits.
+checks are measured without noise. For S and Z, this is a program with a specification, in
+`p2409_17595`. The paper sampled the circuits with T gates with a state vector of 15 qubits.
 
-The other ways to bring the state in, and the growth to the color code of distance 5, are not
-written here again: the circuits of the authors are in stimprograms/cultivation. Failures are so
-rare there that the authors have used 10^12 shots for one of them. ScaLERQEC adds up all faults.
+The two other ways to bring the state in, with Bell pairs and with a teleportation, are programs
+in the same file. The growth to the color code of distance 5 is not written here again: the circuits
+of the authors are in stimprograms/cultivation. Failures are so rare there that the authors have used
+10^12 shots for one of them. ScaLERQEC adds up all faults.
 
 The last experiment is the surface code of distance d for 3d rounds between perfect measurements,
 with the logical operator Y. Its round is a program in LogicalQ. The paper compares its own large code to it.
@@ -30,6 +31,7 @@ import numpy as np
 import stim
 from compare import Item, Study
 from noises import noise_of
+from p2409_17595 import Cultivation, CultivationBell, CultivationTeleport
 from patches import SurfaceRoundY
 
 from scalerqec import NoiseModel
@@ -124,6 +126,24 @@ def cultivation(state, p):
     return re.sub(r"\bS\b", after, re.sub(r"\bS_DAG\b", before, text))
 
 
+def cultivated(state) -> Trial:
+    """The state S|+⟩ or Z|+⟩ of the logical qubit of the Steane code. A shot fails if the operator that has this state as its
+    eigenvector, Y or −X on all seven qubits, is −1 at the end.
+    """
+    of = Cultivation("SZ".index(state))
+    return of.trial(observables=[True] + [False] * 14, unproved=True)
+
+
+INJECTED = {"bell": (CultivationBell, 22), "teleport": (CultivationTeleport, 32)}
+"""The program for each way to bring the state S|+⟩ in, and how many results have to be 0."""
+
+
+def injected(injection) -> Trial:
+    """The state S|+⟩ of the logical qubit of the Steane code. A shot fails if Y on all seven qubits is −1 at the end."""
+    of, results = INJECTED[injection]
+    return of().trial(observables=[True] + [False] * results, unproved=True)
+
+
 def original(injection, d, p):
     return stim.Circuit.from_file(CIRCUITS / f"{injection}_d{d}_p{p}.stim")
 
@@ -140,7 +160,6 @@ def strength(p):
     return noise_of(PAPER)(p=p)
 
 
-without_alarm = {"postselect": range(len(DETECTORS))}
 study = Study(
     paper=PAPER,
     title="Magic state cultivation: growing T states as cheap as CNOT gates",
@@ -150,22 +169,34 @@ study = Study(
     items=[
         Item(
             "Cultivation at distance 3, states S and Z",
-            build=cultivation,
-            decoder=NoDecoder(),
-            options=without_alarm,
+            build=cultivated,
+            noise=strength,
+            options={"postselect": "detectors"},
         ),
         Item(
             "Cultivation at distance 3, state T",
             build=cultivation,
             decoder=NoDecoder(),
-            options=without_alarm,
+            options={"postselect": range(len(DETECTORS))},
         ),
         Item(
-            "The circuits of the authors, distance 3 and 5, state S",
+            "Bell pairs and teleportation at distance 3, state S",
+            build=injected,
+            noise=strength,
+            options={"postselect": "detectors", "method": "exact"},
+        ),
+        Item(
+            "The circuit of the authors, distance 5, state S",
             build=original,
             options={"postselect": "detectors", "method": "exact"},
-            quick={"d": 3},
+            agrees=False,
         ),
         Item("Idling surface code", build=idling, noise=strength, decoder="pymatching"),
     ],
+    differs="At distance 5 the paper counts 0, 50 and 263 failures. ScaLERQEC adds up all faults and expects 3.6, 44.3 and 220.5. "
+    "Chance makes a difference as large in 0.4 % of all cases. The reason is not known.\n"
+    "All papers together have about 200 such comparisons, and among so many chance alone gives about one like this. The share of shots without an "
+    "alarm is the same as ours in six digits.\n",
+    notes="The authors have two programs that take shots of the states S and Z, perfectionist and twirl_intercept. Both keep a shot if no "
+    "detector fires, and nothing is corrected.",
 )

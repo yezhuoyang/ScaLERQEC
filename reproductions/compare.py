@@ -73,10 +73,11 @@ class Item:
         name: As in published/<paper>.json, where its points are.
         build: From the labels of a point to its noisy circuit, or to anything else that
             `logical_error_rate` takes, such as a program in LogicalQ between perfect measurements.
-        noise: From the labels of a point to its noise model, if `build` gives something without
+        noise: From the labels of a point to its noise model, if `build` or `of` gives something without
             noise. If both are texts in LogicalQ, their specifications say what the circuit and the
             noise do.
-        decoder: For `logical_error_rate`, or a function of the labels that returns one.
+        decoder: For `logical_error_rate`, or a function of the labels that returns one. With `measure`, "none" says that
+            the number needs no decoder, such as an average number of rounds.
         convert: From the logical error rate per shot and the labels to the quantity of the paper.
         measure: Instead of `build`: a function of the labels that returns `Ours`, such as for a
             threshold.
@@ -112,8 +113,10 @@ class Item:
             raise ValueError(f"{self.name}: give either build or measure")
         if self.measure is None and (self.of is not None or self.counted is not None):
             raise ValueError(f"{self.name}: `of` and `counted` are only for `measure`")
-        if self.noise is not None and self.build is None:
-            raise ValueError(f"{self.name}: only with build there is a noise model")
+        if self.noise is not None and self.build is None and self.of is None:
+            raise ValueError(f"{self.name}: only with `build` or `of` there is a noise model")
+        if self.decoder == "none" and self.measure is None:
+            raise ValueError(f'{self.name}: "none" is only for `measure`')
         if not 0 <= self.tolerance <= 0.25 or (self.tolerance and not self.why):
             raise ValueError(f"{self.name}: a tolerance is at most 0.25 and needs a reason")
 
@@ -123,9 +126,14 @@ class Item:
         return call(self.build, **known), None if self.noise is None else call(self.noise, **known)
 
     def circuit(self, known: dict[str, Any]) -> Any:
-        """The noisy circuit for the point with these labels, or what `build` gives if it has no noise model."""
+        """The noisy circuit for the point with these labels, or what `build` gives if it has no noise model.
+
+        A program that decides something by its results has no circuit, but it is a dynamic one, without its noise.
+        """
         made, noise = self.experiment(known)
-        return made if noise is None else made.circuit(noise)
+        if noise is None:
+            return made
+        return made.dynamic() if getattr(made, "decides", False) else made.circuit(noise)
 
 
 def decoder_of(item: Item, known: dict[str, Any]) -> Any:
@@ -278,7 +286,7 @@ def labels(point: dict[str, Any]) -> dict[str, Any]:
     return {
         key: x
         for key, x in point.items()
-        if key not in ("value", "low", "high", "shots", "failures", "reading", "comment")
+        if key not in ("value", "low", "high", "shots", "failures", "taken", "reading", "comment")
     }
 
 

@@ -246,6 +246,9 @@ class Derivation:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
+        for end in (Fraction(0), found):
+            if outside := e.noise(**{e.parameter: end}).outside:
+                raise NoRule(f"{e.noise.name} does not allow this range: {outside}")
         return found
 
     def poly(self, of: Expression) -> Polynomial:
@@ -910,7 +913,12 @@ _RULES = {
     "cycles_many": "sum",
     **dict.fromkeys(("decoder_near", "class"), "decoder"),
     **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
+    "kept_class": "decoder",
+    **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
+    **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
+    **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -982,8 +990,18 @@ _WHY = {
     "sum_any": "the kernel adds up a lower end for each value of ∂T",
     "sum_often": "the kernel adds up the errors with ∂T = 0",
     "sum_given": "the kernel adds up the errors with ∂T = 0",
+    "sum_least": "the kernel adds up all values of ∂T",
+    "sum_most": "the kernel adds up all values of ∂T",
     "weaken_every": "c = L(C) for one such C",
     "weaken_some": "c = L(C) for one such C",
+    "kept_class": "the theorem asks this of D",
+    "kept_often": "the kernel adds up the errors that flip none of these bits",
+    "kept_every": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_some": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_weaken_every": "c = L(C) for one such C",
+    "kept_weaken_some": "c = L(C) for one such C",
+    "weaken_least": "for each s, c = L(C) for one such C",
+    "weaken_most": "for each s, c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",

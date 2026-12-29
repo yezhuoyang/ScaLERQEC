@@ -72,11 +72,11 @@ structure Near (C : Circuit) (sel : List Nat) (G : Graph) (κ : Nat) (low high :
   upper : ∀ part : Nat → Nat, (∀ s, select sel (part s) = select sel s) →
     C.expect (fun s l => ind (¬ ∀ x, G.Best (part s) x κ → G.observables x = l)) ≤ high
 
-private theorem one_lt {m : Nat → Bool} {l : List (List Nat)} (h : l.length = 1) : parities m l < 2 := by
+theorem one_lt {m : Nat → Bool} {l : List (List Nat)} (h : l.length = 1) : parities m l < 2 := by
   have := Tables.parities_lt m l
   rwa [h] at this
 
-private theorem other {l o : Nat} (hl : l < 2) (ho : o < 2) (ne : o ≠ l) (sel : List Nat) (s : Nat) : look sel s o = look sel s l ^^^ 1 := by
+theorem other {l o : Nat} (hl : l < 2) (ho : o < 2) (ne : o ≠ l) (sel : List Nat) (s : Nat) : look sel s o = look sel s l ^^^ 1 := by
   have : look sel s l ^^^ 1 = look sel (s ^^^ 0) (l ^^^ 1) := by
     rw [look_xor]; congr 1; rw [look_eq, select_zero]
   rw [this, Nat.xor_zero]; congr 1
@@ -84,7 +84,7 @@ private theorem other {l o : Nat} (hl : l < 2) (ho : o < 2) (ne : o ≠ l) (sel 
 
 private theorem same_half (x : Nat) : (x ^^^ 1) / 2 = x / 2 := by rw [Nat.xor_div_two]; exact Nat.xor_zero _
 
-private theorem rational {low less a b unit : Nat} {p : Rat} {A : Rat} (A₀ : 0 < A) (hab : A * b = (a : Rat) * unit) (b₀ : 0 < b) (unit₀ : 0 < unit)
+theorem rational {low less a b unit : Nat} {p : Rat} {A : Rat} (A₀ : 0 < A) (hab : A * b = (a : Rat) * unit) (b₀ : 0 < b) (unit₀ : 0 < unit)
     (le : low * a ≤ less * b) (sum : (less : Rat) ≤ A * p) : (low : Rat) / unit ≤ p := by
   have le : (low : Rat) * a ≤ less * b := by exact_mod_cast le
   have b₀ : (0 : Rat) < b := Rat.natCast_pos.2 b₀
@@ -101,7 +101,7 @@ private theorem rational {low less a b unit : Nat} {p : Rat} {A : Rat} (A₀ : 0
   refine Rat.le_of_mul_le_mul_right ?_ u₀
   rw [Rat.div_def, Rat.mul_assoc, Rat.inv_mul_cancel _ (Rat.ne_of_gt u₀)]; grind
 
-private theorem scale_eq (L : Sizes) (den : Nat) : ∀ k : Nat, scale L den k * (2 ^ (L.r * k) : Nat) = ((2 ^ L.s * (L.c * den) ^ k : Nat) : Rat)
+theorem scale_eq (L : Sizes) (den : Nat) : ∀ k : Nat, scale L den k * (2 ^ (L.r * k) : Nat) = ((2 ^ L.s * (L.c * den) ^ k : Nat) : Rat)
   | 0 => by simp [scale]
   | k + 1 => by
     have ih := scale_eq L den k

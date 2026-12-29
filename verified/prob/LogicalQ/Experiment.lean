@@ -175,6 +175,10 @@ inductive Whose
   | every
   /-- There is no decoder, and only the shots count in which all bits `d` are 0: `ℙ[event | d = 0]`.  The list has the ends of `ℙ[d = 0]`: how often this is. -/
   | kept (often : List (Sign × Rate))
+  /-- Only the shots count in which the first `first` bits of `d` are 0, and a decoder gets `d` then: `ℙ[event | d[0..first−1] = 0]`.  `often` has the ends of `ℙ[d[0..first−1] = 0]`.
+  The decoders are those that answer like one of `sets` whenever a shot counts: what they do with another `d` does not matter.  The edges do not know about the choice of shots: `P` is
+  the probability without a condition, and "lightest" is about all sets of edges with `∂C = d`. -/
+  | keptSets (sets : Weighs) (first : ℕ) (often : List (Sign × Rate))
 
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
@@ -569,15 +573,70 @@ def complete : Bool :=
   let once (l : List String) := decide l.Nodup
   once (e.data.sets.map (·.1)) && once (e.data.turns.map (·.1)) && (e.data.turns.all fun x => decide (x.2.map (·.1)).Nodup) &&
   (e.asksFor false).all (e.data.sets.map (·.1)).contains && (e.asksFor true).all (e.data.turns.map (·.1)).contains
-/-- **The circuit with noise is that of the calls.**  Every name has one meaning.  `given` are the operators that the lines `MPP` measure. -/
+/-- The text shows that a ≤ b: they are the same, or both are numbers such as `1/1000`. -/
+def atMost (a b : Rate) : Bool := a = b || match a.term [], b.term [] with
+  | some x, some y => Nat.ble (x.1 * y.2.1) (y.1 * x.2.1)
+  | _, _ => false
+/-- The same from one range, such as `0 ≤ p ≤ 1/2`: `a` is at most one of its parts, and this one or a later one is at most `b`. -/
+def atMostIn (a b : Rate) : List Rate → Bool
+  | [] => false
+  | x :: l => (atMost a x && (x :: l).any (atMost · b)) || atMostIn a b l
+/-- **The noise model allows every value that the text allows**: its numbers are at least 0, and as the model says, for example `p ≤ 3/4`.  No text gives the entries of a table of
+rates, so a model that has one is refused. -/
+def allowed : Bool :=
+  let says (a b : Rate) : Bool := atMost a b || e.range.any (atMostIn a b)
+  e.noise.tables.isEmpty && e.noise.numbers.all (fun x => says (.num 0 0) (.name x)) && e.noise.promises.all fun
+    | .range a b => says a b
+    | _ => true
+/-- **The circuit with noise is that of the calls.**  Every name has one meaning, and the noise model allows the range.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.named && e.complete && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
+  e.named && e.complete && e.allowed && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
   | some w, some s => fits (n := n) e.marks w.done (c.zip s) && (!e.rests || sameTime (n := n) w.done (c.zip s))
   | _, _ => false
 
 /-- The parameters have values in their range. -/
 def InRange (V : Values) : Prop := ∀ r ∈ e.range, (r.map (·.at V)).Pairwise (· ≤ ·)
+
+theorem atMost_right {V : Values} {a b : Rate} (h : atMost a b = true) : a.at V ≤ b.at V := by
+  simp only [atMost, Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with rfl | h
+  · exact le_rfl
+  split at h
+  · rename_i x y hx hy
+    have none : Noise.Terms.Right [] V 1 := fun _ h => absurd h List.not_mem_nil
+    obtain ⟨x0, hx⟩ := Rate.term_right none hx
+    obtain ⟨y0, hy⟩ := Rate.term_right none hy
+    rw [hx, hy, one_pow, one_pow, mul_one, mul_one, div_le_div_iff₀ (by exact_mod_cast x0) (by exact_mod_cast y0)]
+    exact_mod_cast Nat.le_of_ble_eq_true h
+  · cases h
+theorem atMostIn_right {V : Values} {a b : Rate} : ∀ {l : List Rate}, (l.map (·.at V)).Pairwise (· ≤ ·) → atMostIn a b l = true → a.at V ≤ b.at V
+  | [], _, h => by cases h
+  | x :: l, sorted, h => by
+    rw [List.map_cons, List.pairwise_cons] at sorted
+    simp only [atMostIn, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true] at h
+    rcases h with ⟨h1, y, hy, h2⟩ | h
+    · refine (atMost_right h1).trans (le_trans ?_ (atMost_right h2))
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact le_rfl
+      · exact sorted.1 _ (List.mem_map_of_mem hy)
+    · exact atMostIn_right sorted.2 h
+/-- **What `allowed` says**: the noise model allows all values of the parameters in the range. -/
+theorem allowed_right {e : Experiment n} (h : e.allowed = true) {V : Values} (inside : e.InRange V) : e.noise.InRange V := by
+  simp only [allowed, Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff] at h
+  obtain ⟨⟨none, numbers⟩, promises⟩ := h
+  have says {a b : Rate} (h : (atMost a b || e.range.any (atMostIn a b)) = true) : a.at V ≤ b.at V := by
+    rcases (Bool.or_eq_true _ _).1 h with h | h
+    · exact atMost_right h
+    · obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
+      exact atMostIn_right (inside r hr) h
+  refine ⟨fun x hx => by simpa [Rate.at] using says (numbers x hx), fun x hx => by simp [none] at hx, fun p hp => ?_⟩
+  have this := promises p hp
+  cases p with
+  | range a b =>
+    have same (qs : List ℕ) : ({ V with number := fun x => if x ∈ e.noise.tables then V.table x qs else V.number x } : Values) = V := by simp [none]
+    exact fun qs => (congrArg a.at (same qs)).le.trans (says this)
+  | _ => trivial
 
 /-- The memories in the text. -/
 def memories : List (Call n × Memory n × ℕ) := (e.runs.flatMap (·.calls)).filterMap fun c => match c.program with
@@ -593,7 +652,10 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
   exact ⟨begins, keeps, ends, fits⟩
 
 /-- **What the assertion means.**  The memories are right.  For all values of the parameters in the range, for all bits `x`, and for every state in which the operators have the
-values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit. -/
+values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit.
+`same` says that the noise model allows this range.  A model can also say no range, or one with p > 1.  Numbers that are no probabilities mean no error (`Choice.law`), so whoever writes
+a model has to prove that all its numbers are probabilities: `Model.Promised`.
+With `keptSets`, a decoder agrees with one of the class for each `d` that counts.  It may answer anything for the others, because those shots are not counted. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
     let is := e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
@@ -608,6 +670,12 @@ def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true �
     | .kept often => let zero := fun r _ => asked.word r = 0
         often ≠ [] ∧ (∀ u ∈ asked.parts, u.answer = []) ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
         ∀ b ∈ e.ends, isIf (asked.holds fun _ => none) zero b.1 (b.2.at V)
+    | .keptSets w first often => let zero := fun r _ => asked.word r % 2 ^ first = 0
+        0 < first ∧ first ≤ asked.bits.length ∧ often ≠ [] ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
+        ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
+          w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
+          ∀ decoder one, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder one → (∀ s, s % 2 ^ first = 0 → decoder s = one s) →
+            ∀ b ∈ e.ends, isIf (asked.holds decoder) zero b.1 (b.2.at V)
 end Experiment
 
 /-! ### Examples: the time steps -/
@@ -704,8 +772,11 @@ def kind (p : Port n) : String := match p.code, p.signs with
   | some c, .one => s!"{p.name} : {c.name}"
   | some _, _ => "?"
   | none, _ => if p.bits ≠ [] then "?" else if p.qubits.length = 1 then s!"{p.name} : 𝒬" else s!"{p.name} : 𝒬^{p.qubits.length}"
+/-- `d[0..11] = 0`: the first 12 bits of what the decoder gets are 0. -/
+def firsts (first : ℕ) : String := if first = 1 then s!"{e.gets}[0] = 0" else s!"{e.gets}[0..{first - 1}] = 0"
 def asks : String := match e.whose with
   | .kept _ => s!"ℙ[ {(e.event.text e.after).text} | {e.gets} = 0 ]"
+  | .keptSets _ first _ => s!"ℙ[ {(e.event.text e.after).text} | {e.firsts first} ]"
   | _ => s!"ℙ[ {(e.event.text e.after).text} ]"
 def endsOf (asks : String) : List (Sign × Rate) → String
   | [(.eq, q)] => s!"{asks} = {q.short}"
@@ -716,6 +787,7 @@ def endsOf (asks : String) : List (Sign × Rate) → String
 /-- `{ 1/4 ≤ ℙ[ c ≠ L ] ≤ 1/3 }`.  With `ℙ[ event | d = 0 ]` there is also `ℙ[ d = 0 ]`. -/
 def endsText : List String := match e.whose with
   | .kept often => ["{ " ++ endsOf s!"ℙ[ {e.gets} = 0 ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
+  | .keptSets _ first often => ["{ " ++ endsOf s!"ℙ[ {e.firsts first} ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
   | _ => ["{ " ++ endsOf e.asks e.ends ++ " }"]
 /-- `q, a[t] ← Wait(q)` -/
 def _root_.LogicalQ.Call.text (c : Call n) : String :=
@@ -774,7 +846,9 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
     let row := m.basis = (List.range m.basis.length).map (a + ·)
     let check := if row then if a = 0 then "i" else s!"i + {a}" else "k"
     let those := if row then s!"i ∈ {setText (List.range m.basis.length)}" else s!"(i, k) ∈ \{{comma (m.basis.zipIdx.map fun x => s!"({x.2}, {x.1})")}}"
-    [s!"  {block.name} : {code.name}, {many}, prepared with {prepared}",
+    -- only if the state is injected: the checks that are known are not those of the last measurements
+    let more := if m.known = m.basis then "" else s!" and S[i]({block.name}) = 1 | i ∈ {setText m.known}"
+    [s!"  {block.name} : {code.name}, {many}, prepared with {prepared}{more}",
       s!"  (−1)^{s}[r, i] ≔ S[i]({block.name}), measured in round r | r ∈ {setText (List.range rounds)}, i ∈ {setText (List.range m.checks)}",
       "  " ++ last,
       s!"  (−1)^{e}[i] ≔ (−1)^{s}[{rounds - 1}, {check}] · S[{check}]({block.name}), measured at the end | {those}"]
@@ -818,20 +892,24 @@ def spelled : List String := e.begun.flatMap fun (p, code) =>
     match compared e.after A B with
     | some ⟨[], 0, minus⟩ => e.equation A minus B
     | _ => "?").eraseDups
+/-- The decoders whose sets of edges are like this, for all `d` or only ` if d[0..11] = 0`. -/
+def setsText (only : String := "") : Weighs → List String
+  | ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
+      s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
+      s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
+  | ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
+      s!"  {e.answer.1} = L(C){only}, where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
+      s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
 /-- **The programs that people read.**  One call, its noise and the decoder are three parts.  Of several calls, each one stands beside its noise. -/
 def programs : List String :=
   let last := (match e.reads with
     | .output _ => []
     | .rows d l => commas s!"{d} ≔ " (l.map (·.text e.outputs))) ++ match e.whose with
       | .own => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
-      | .sets ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
-          s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
-          s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
-      | .sets ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
-          s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
-          s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
+      | .sets w => e.setsText "" w
       | .every => [if e.ends.all fun | (.ge, _) => true | _ => false then s!"{e.answer.1} ← D({e.gets}), for every decoder D" else "?"]
       | .kept _ => [s!"no decoder: only the shots with {e.gets} = 0 count"]
+      | .keptSets w first _ => e.setsText s!" if {e.firsts first}" w ++ [s!"only the shots with {e.firsts first} count"]
   let below := (e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2) ++ e.blocks
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ e.sets ++ last
