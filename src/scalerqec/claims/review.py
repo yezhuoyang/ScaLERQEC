@@ -22,7 +22,7 @@ from ..rare.estimate import Share
 from ..rare.experiment import Experiment
 from .parts import value
 from .run import UNKNOWN, Test
-from .syntax import KEPT, FAIL, WIDTH, Block
+from .syntax import FAIL, KEPT, WIDTH, Block
 from .words import number
 
 INDENT = 20

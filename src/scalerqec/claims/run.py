@@ -32,9 +32,9 @@ from ..rare.experiment import Experiment
 from ..sampling import circuit_text
 from .parts import GIVEN, Parts, condition, numeral, unknown, value
 from .syntax import (
-    KEPT,
     FAIL,
     GIVEN_UP,
+    KEPT,
     Block,
     Claim,
     Numbers,
