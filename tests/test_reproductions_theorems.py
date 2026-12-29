@@ -462,3 +462,8 @@ def test_a_file_with_several_theorems_about_one_assertion():
         in both
     )
     assert "Checked.meets, Stated.Ring, Stated.Ring3, Stated.Ring4⟩" in both
+    # and the rate for every such decoder next to it
+    every = "theorem Ring : assertion.Holds :=\n  a\n\ntheorem RingEvery : assertion.HoldsForFewest 5 :=\n  b\n"
+    link = whole.linked(whole.LINK, f"{every}\n{file}", "Ring")
+    assert "Stated.assertion.Holds ∧ Stated.assertion.HoldsForFewest 5 ∧ Stated" in link
+    assert "Stated.Ring, Stated.RingEvery, Stated.Ring3, Stated.Ring4⟩" in link

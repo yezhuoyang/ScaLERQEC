@@ -42,6 +42,7 @@ FILES = (
         "StepsHalves",
         "Cycles",
         "StepsCycles",
+        "ForFewest",
         "StepsFlips",
         "NearLines",
         "StepsGroups",

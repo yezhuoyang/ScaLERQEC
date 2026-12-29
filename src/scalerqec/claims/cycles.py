@@ -17,8 +17,8 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..language.reader import RAISED
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, _power, _times
+from .every import EveryDerivation
 from .fewest import NODES, Unseen, _sum, _unequal, answered, has
-from .given import GivenDerivation
 from .runs import NoRule, OtherEnd
 
 WIDE = 100
@@ -140,10 +140,9 @@ class Cycles(Unseen):
         ]
 
 
-class CyclesDerivation(GivenDerivation):
+class CyclesDerivation(EveryDerivation):
     """A derivation that counts, for each small set that no check sees, the errors that have half of it or more."""
 
-    imports = ("import LogicalQ.StepsCycles",)
     facts, about = "CycleFact", "assertion found small"
     flow, whole = "(.fewest (.fact .flow))", "(.fewest (.fact {}))"
     of_flow = "H_flow_fewest (S := small.unseen) (V := V)"
@@ -333,6 +332,16 @@ class CyclesDerivation(GivenDerivation):
             f"H_cycles_least line{lower} {self._value(low, of)}",
         )
         return self._weaker(of, wanted, line, both, -1)
+
+    @property
+    def imports(self) -> tuple[str, ...]:  # type: ignore[override]
+        """The rules, and those for every such decoder if there is this theorem."""
+        return (f"import LogicalQ.{'ForFewest' if self.every_ends else 'StepsCycles'}",)
+
+    @property
+    def every_by(self) -> tuple[str, str, str]:
+        """From the small sets that no check sees."""
+        return "assertion.holds_for_cycles", "small", "fitting counted (by decide +kernel)"
 
     @property
     def shared_by(self) -> tuple[str, str, tuple[int, ...]]:

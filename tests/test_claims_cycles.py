@@ -9,7 +9,7 @@ import pytest
 
 from scalerqec import decoders
 from scalerqec.claims.cycles import Cycles, CyclesDerivation, halved, larger
-from scalerqec.claims.derived import exactly_so_many
+from scalerqec.claims.derived import exactly_so_many, for_every_other
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.shares import classes
 from scalerqec.language.lean import Answer, Library
@@ -114,8 +114,42 @@ def test_the_lines(six):
     assert lines[11] == (
         "for every decoder that reads s, for each k ≤ 4: ℙ[ E ∧ |T| = k ] ≥ 12·C(6, 3)/2·C(66, k − 3)·pᵏ·(1 − p)⁷²⁻ᵏ, with 120 for k = 3, 7920 for k = 4"
     )
-    assert "import LogicalQ.StepsCycles" in six.lean
+    assert "import LogicalQ.ForFewest" in six.lean
     assert "by H-twins, lines 1 and 11" in six.text
+
+
+def test_the_rate_for_every_decoder_with_the_same_promise(six):
+    (says,) = for_every_other(six.lean)
+    assert says.startswith("theorem TorusEvery (p : ℝ)\n0 ≤ p ≤ 1/2\n{ q : Toric(6)")
+    assert (
+        "c ← D(s), for Fewest and every other decoder D with\n"
+        "  c = L(C) if |C| ≤ 4, where C is a smallest set of errors with ∂C = s\n" in says
+    )
+    assert says.endswith("by H-union over the number of errors, lines 2, 3, 4 and 11")
+    assert says in six.text
+
+
+def test_no_such_theorem_for_other_ends(monkeypatch):
+    """The upper end here is weaker than that of the lines."""
+    monkeypatch.setattr(Library, "ask", lambda *_, **__: Answer(True))
+    Checks, Fewest = direct_round(Toric(6)), decoders.fewest(4)
+
+    @theorem
+    def Weaker(p: ℝ, q: Toric(6)):
+        requires(p <= 1 / 2, all(X̄[i](q) == 1 for i in range(2)))
+        with Flip(p):
+            q, s = Checks(q)
+        c = Fewest(s)
+        ensures(
+            120 * p**3 * (1 - p) ** 69 + 7920 * p**4 * (1 - p) ** 68
+            <= ℙ(any(X̄[i](q) != (-1) ** c[i] for i in range(2)))
+            <= 120 * p**3 + 20700 * p**4 + 13991544 * p**5
+        )
+
+    assert not Weaker.proof.gap
+    assert not for_every_other(Weaker.proof.lean)
+    assert len(exactly_so_many(Weaker.proof.lean)) == 2
+    assert "import LogicalQ.StepsCycles" in Weaker.proof.lean
 
 
 def test_the_theorems_about_exactly_so_many_errors(six):
