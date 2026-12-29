@@ -220,8 +220,8 @@ class If(Node):
 class While(Node):
     """``WHILE condition MAX most THEN then { body }``.
 
-    The body runs at most `most` times. If the condition still holds then, the shot ends: `then` is
-    "FAIL" or "DISCARD".
+    The body runs at most `most` times. If the condition still holds then, `then` says what happens:
+    "FAIL" or "DISCARD" end the shot, and with "GO ON" the program goes on after the loop.
     """
 
     condition: Condition
@@ -613,7 +613,10 @@ class _Parser:
         for word in ("FAIL", "DISCARD"):
             if self.take(word):
                 return word
-        raise self.expected("FAIL or DISCARD")
+        if self.take("GO"):
+            self.need("ON", "after GO")
+            return "GO ON"
+        raise self.expected("FAIL, DISCARD or GO ON")
 
     def operation(self, results: tuple[str, ...], place: Place) -> Operation:
         start, found = self.here(), self.match(_WORD)

@@ -14,6 +14,7 @@ FILES = (
     *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
     *("Hoare", "Repeat", "Rounds", "Memory"),
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
+    *("Counter", "CounterText"),
     "Complete",  # for a proof about a code that somebody else writes
     *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
@@ -40,6 +41,7 @@ FILES = (
         "StepsGiven",
         "StepsHalves",
         "NearLines",
+        "StepsGroups",
         "StepsKept",
         *("StepsTable", "ForColors", "StepsColors"),
         "StepsKeptNear",

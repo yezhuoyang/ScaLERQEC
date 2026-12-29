@@ -5,6 +5,9 @@ right are exchanged. In `MirroredRoundCZ`, all gates on two qubits are CZ. So th
 gates. The rounds with a Y at the end of their name are the same, and say what happens to logical Y.
 """
 
+import numpy as np
+
+from scalerqec import codes
 from scalerqec.logicalq import *
 from scalerqec.logicalq.rounds import SurfaceRound
 
@@ -185,3 +188,17 @@ def SurfaceRoundY(d: ℕ, q):
         all(S[i](q) >> (-1) ** s[i] for i in range(d**2 - 1)),
     )
     return q, s
+
+
+def on_grid(data, checks, steps):
+    """A code whose checks (kind, x, y) have gates with their neighbours in this order."""
+    number = {place: i for i, place in enumerate(data)}
+    matrices = {"X": [], "Z": []}
+    for kind, x, y in checks:
+        row = np.zeros(len(data), int)
+        for step, corner in enumerate(steps[kind], 1):
+            if corner and (x + corner[0], y + corner[1]) in number:
+                row[number[x + corner[0], y + corner[1]]] = step
+        matrices[kind].append(row)
+    hx, hz = (np.array(matrices[kind]) for kind in "XZ")
+    return codes.CheckMatrices(hx > 0, hz > 0, (hx, hz))

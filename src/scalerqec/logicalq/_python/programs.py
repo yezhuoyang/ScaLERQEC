@@ -40,6 +40,8 @@ from .._syntax import (
     Return,
     Step,
     Stop,
+    While,
+    counters,
     grouped,
 )
 from . import words
@@ -58,15 +60,18 @@ class ProgramReader(Expressions):
     """Reads a function with ``@program``.
 
     Attributes:
+        most: How often each ``while`` runs at most, from ``@program(most=3)``.
+        then: What happens then, one of `LIMITS`.
         numbers: The names of numbers: the parameters of the type ℕ, and those after ``for``.
         declared: The names that ``bits(n)`` and ``qubits(n)`` give, with their types. The size can be missing.
         said: The names of results whose type or size the function says.
         blocks: The names of blocks of a code, with this code. A name that is a block of two codes is not there.
     """
 
-    def __init__(self, of: Function):
+    def __init__(self, of: Function, most: int | None = None, then: str = "go on"):
         super().__init__(of)
         of.recursive = True
+        self.most, self.then = most, then
         self.numbers: frozenset[str] = frozenset()
         self.declared: dict[str, tuple[Type, ast.expr]] = {}
         self.said: set[str] = set()
@@ -80,7 +85,7 @@ class ProgramReader(Expressions):
         parameters = self.parameters()
         self.numbers = frozenset(n for n, t in parameters.items() if t.type.name == "ℕ")
         body = self.steps(of.body)
-        flows, types = list[Flow](), dict[str, Type]()
+        flows, bounds, types = list[Flow](), list[Expression](), dict[str, Type]()
         for promise in of.ensures:
             if promise.when is not None:
                 of.fail(
@@ -89,6 +94,10 @@ class ProgramReader(Expressions):
                 )
             if new := self.typed(promise.of):
                 types[new[0]] = new[1]
+            elif isinstance(promise.of, ast.Compare) and any(
+                isinstance(x, ast.Name) for x in (promise.of.left, *promise.of.comparators)
+            ):
+                bounds.append(self.read(promise.of))
             else:
                 flows.append(self.flow(promise.of))
         names = self.returned()
@@ -117,6 +126,7 @@ class ProgramReader(Expressions):
             grouped(results),
             tuple(flows),
             (*body, *last),
+            tuple(bounds),
             place=of.place(of.tree),
         )
 
@@ -183,7 +193,10 @@ class ProgramReader(Expressions):
                 self.of.fail("write one all(...) with several for", node)
             return replace(made, over=over, place=self.of.place(node))
         if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.RShift)):
-            self.of.fail("a line of the specification is P >> Q, which is P ↦ Q in the text", node)
+            self.of.fail(
+                "a line of the specification is P >> Q, which is P ↦ Q in the text, or 1 <= rounds <= 3 for a counter",
+                node,
+            )
         return Flow(self.read(node.left), self.read(node.right), place=self.of.place(node))
 
     def call(self, called: Any, node: ast.Call) -> Expression:
@@ -221,6 +234,8 @@ class ProgramReader(Expressions):
             )
         if isinstance(node, ast.For):
             return self.loop(node)
+        if isinstance(node, ast.While):
+            return self.while_(node)
         if isinstance(node, ast.Match):
             return self.match(node)
         if (both := self.of.assigned(node)) is None:
@@ -312,9 +327,7 @@ class ProgramReader(Expressions):
             assert isinstance(value, ast.Call)
             self.values(value, 0)
             made = state
-        elif isinstance(value, (ast.List, ast.ListComp)) or (
-            isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add)
-        ):
+        elif _is_list(value):
             made = self.family(value, self.measured)
         else:
             made = self.effect(value) or self.read(value)
@@ -397,6 +410,18 @@ class ProgramReader(Expressions):
         finally:
             self.numbers = kept
 
+    def while_(self, node: ast.While) -> While:
+        """``while again:``"""
+        if node.orelse:
+            self.of.fail("a loop has no else here", node)
+        if self.most is None:
+            self.of.fail("say how often this loop runs at most: @program(most=3)", node)
+        condition = self.read(node.test)
+        if isinstance(condition, (Name, Index)):
+            condition = Binary("=", (condition, Number(1)), place=condition.place)
+        body = self.steps(node.body)
+        return While(condition, Number(self.most), body, self.then, place=self.of.place(node))
+
     def fixed(self, node: ast.If) -> bool:
         """Whether the condition is about numbers only, and there is no ``else``."""
         names = {n.id for n in ast.walk(node.test) if isinstance(n, ast.Name)}
@@ -423,6 +448,13 @@ class ProgramReader(Expressions):
             self.over = None
 
 
+def _is_list(node: ast.expr) -> bool:
+    """``[measure(P), measure(Q)]``, or a sum with such a list."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _is_list(node.left) or _is_list(node.right)
+    return isinstance(node, (ast.List, ast.ListComp))
+
+
 def _plain(t: Type) -> str:
     return "bits" if t.name == "𝔹" else "qubits"
 
@@ -440,7 +472,7 @@ def kinds(
         for step in steps:
             if isinstance(step, If):
                 look((*step.yes, *step.no))
-            elif isinstance(step, For):
+            elif isinstance(step, (For, While)):
                 look(step.body)
             elif isinstance(step, Match):
                 look((*step.zero, *step.more))
@@ -448,11 +480,16 @@ def kinds(
                 for i, name in enumerate(step.names):
                     if isinstance(name, Name):
                         before, now = found.get(name.text), _kind(step, i, library, own)
+                        if isinstance(step.value, Name):  # another name for the same bits
+                            now = found.get(step.value.text) or now
                         if before and (now is None or replace(now, signs=before.signs) != before):
                             several.add(name.text)
                         found[name.text] = now or before
 
+    body = tuple(body)
     look(body)
+    for name in counters(body):
+        found[name] = Type("ℕ")
     return found, several
 
 

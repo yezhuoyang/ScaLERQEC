@@ -162,7 +162,7 @@ def test_wrong_items():
         Item("a", build=str, tolerance=0.1)
     with pytest.raises(ValueError, match="`of` and `counted` are only for `measure`"):
         Item("a", build=str, counted=str)
-    with pytest.raises(ValueError, match="only with build there is a noise model"):
+    with pytest.raises(ValueError, match="only with `build` or `of` there is a noise model"):
         Item("a", measure=str, noise=str)
 
 

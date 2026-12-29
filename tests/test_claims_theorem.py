@@ -378,7 +378,7 @@ def test_another_decoder_with_the_same_promise():
 
 def test_the_promise_says_for_all_errors_whether_the_event_happens():
     """It holds for every p. For every decoder there is only a lower end, up to p = 1/2: above it, T·A with more errors is more likely."""
-    always = theorem(THREE.replace("p ≤ 1/2, { q", "p ≤ 1, { q"))
+    always = theorem(changed(THREE, ("p ≤ 1/2, { q", "p ≤ 1, { q"), ("⊨ p ≤ 1/2,", "⊨ p ≤ 1,")))
     assert [*map(str.strip, always.proof.derived.split("\n"))][-4:] == [
         "4  ∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }                   by H-weaken, lines 1, 2 and 3: |T·A| ≤ 1 if |T| > 1",
         "5  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                           by H-sum",
@@ -386,6 +386,24 @@ def test_the_promise_says_for_all_errors_whether_the_event_happens():
         "∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }                 by Born's rule, line 6",
     ]
     assert "H-twins found no lower end for p ≤ 1:" in always.proof.every_decoder.gap
+
+
+@pytest.mark.parametrize(
+    ("allows", "most", "says"),
+    [
+        ("p ≤ 1/2, ", "1", "Flip does not allow this range: p = 1 is not in the range p ≤ 1/2"),
+        ("1/10 ≤ p, ", "1/2", "Flip does not allow this range: p = 0 is not in the range 1/10 ≤ p"),
+        ("p ≤ 3, ", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+        ("", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+    ],
+)
+def test_a_range_that_the_noise_does_not_allow(allows, most, says):
+    """The rate is about the noise as its text says it, so for each p of the theorem there has to be such noise."""
+    found = theorem(
+        changed(THREE, ("p ≤ 1/2, { q", f"p ≤ {most}, {{ q"), ("⊨ p ≤ 1/2, ind", f"⊨ {allows}ind"))
+    )
+    assert says in found.proof.gap
+    assert str(found.proof.status).startswith(f"✗ NOT PROVED: {says}")
 
 
 def test_the_lines_do_not_give_another_number():

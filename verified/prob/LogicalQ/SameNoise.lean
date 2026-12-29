@@ -39,7 +39,7 @@ def given : List (List Op) := [] :: checks
 
 /-- Are these programs that circuit? -/
 def asks (runs : List (Turns 3)) (circuit : List Noisy) (given : List (List Op)) (wrong : Bool := false) : Bool :=
-  ({ name := "Small", event := .equal (.const true) (.const true), ends := [], input := [], runs, noise := flip wrong, resting := [0, 1, 2], circuit := [⟨1, circuit⟩],
+  ({ name := "Small", range := [[.num 0 0, .name "p"]], event := .equal (.const true) (.const true), ends := [], input := [], runs, noise := flip wrong, resting := [0, 1, 2], circuit := [⟨1, circuit⟩],
      decoded := "D", decoder := ⟨.skip, 0, 0, 0, [], 0⟩, reads := 1, answer := ("c", 1) } : Experiment 3).same given
 
 /-! ## Noise beside the whole program -/

@@ -15,6 +15,7 @@ import LogicalQ.StepsExact
 import LogicalQ.StepsSum
 import LogicalQ.StepsNear
 import LogicalQ.NearLines
+import LogicalQ.StepsGroups
 import LogicalQ.StepsKept
 import LogicalQ.StepsTable
 import LogicalQ.ForColors
@@ -37,6 +38,7 @@ import LogicalQ.Average
 import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
+import LogicalQ.CounterText
 /-!
 # LogicalQ: circuits with a specification
 
@@ -82,6 +84,7 @@ import LogicalQ.Counter
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
+| `CounterText` | the counter of a program that Python has written: `counted` is the circuit with what each step adds, and `shown` prints it |
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
@@ -109,10 +112,13 @@ import LogicalQ.Counter
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
 | `StepsNear`, `NearLines` | the same for every decoder whose set of edges is close to a lightest one, and its derivation line by line |
+| `StepsGroups` | the same for several observables at once, where lightest sets with one syndrome can flip different ones, as on a torus |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
 | `StepsKeptNear`, `KeptDecoded` | the same if only the first bits have to be 0 and a decoder gets all of them: again both numbers in one theorem, with the smallest example |
+| `InjectedExample` | the smallest memory with an injected state: one check is known after the preparation, two are read at the end, and Lean refuses the other one as known |
 | `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
+| `RangeExample` | an assertion for `0 ≤ p ≤ 1` with a noise model for `p ≤ 1/2`: it does not hold, and what this comparison does not see |
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |

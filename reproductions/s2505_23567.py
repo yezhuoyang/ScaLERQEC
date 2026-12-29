@@ -12,7 +12,7 @@ import numpy as np
 import pymatching
 import stim
 from compare import Item, Study
-from s2604_21472 import on_grid
+from patches import on_grid
 
 from scalerqec import CustomNoiseModel, Program
 

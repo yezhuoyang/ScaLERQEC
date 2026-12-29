@@ -163,11 +163,6 @@ import LerProof.ShowDerivation
 import LerProof.Born
 import LerProof.Fixed
 import LerProof.LoadQuantum
-import LerProof.FixedWindows
-import LerProof.SourceWindows
-import LerProof.ValuesWindows
-import LerProof.NamesWindows
-import LerProof.LoadWindows
 import LerProof.GateFrames
 import LerProof.ProductFrames
 import LerProof.Source
@@ -216,6 +211,7 @@ import LerProof.SyndromesShort
 import LerProof.SyndromesEnds
 import LerProof.SyndromesBlossom
 import LerProof.SyndromesNear
+import LerProof.SyndromesHalves
 import LerProof.SyndromesGroups
 import LerProof.SyndromesKept
 import LerProof.ShowSyndromes
@@ -231,3 +227,9 @@ import LerProof.SameLaw
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold
 import LerProof.Factors
+-- the same for larger circuits, some detectors at a time
+import LerProof.FixedWindows
+import LerProof.SourceWindows
+import LerProof.ValuesWindows
+import LerProof.NamesWindows
+import LerProof.LoadWindows
