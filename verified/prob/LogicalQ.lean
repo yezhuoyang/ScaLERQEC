@@ -75,10 +75,10 @@ import LogicalQ.PieceSame
 | `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `FirstSets`, `StepsFirst` | the exact rate for a small code, if the decoder promises the first smallest set: then the errors decide whether the event happens |
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
-| `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), and why the weights of a decoder are those of the noise |
+| `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
 | `StepsNear` | the same for every decoder whose set of edges is close to a lightest one |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
-| `Backwards` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs |
+| `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
 | `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |

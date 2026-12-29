@@ -101,14 +101,16 @@ structure Turns (n : ℕ) where
   loop : Option (String × ℕ) := none
   calls : List (Call n)
 
-/-- `s[0, 3]`, or `s[0, i] ⊕ s[1, i] | i ∈ {a..a + more}` -/
+/-- `s[0, 3]`, or `s[0, i] ⊕ s[1, i] | i ∈ {a..a + more}`, or `s[r, i] ⊕ s[r + 1, i] | r ∈ {a..a + more}, i ∈ {b..b + many}` -/
 inductive Row
   | one (e : Bit)
   | all (i : String) (a more : ℕ) (e : ℕ → Bit)
+  | each (r : String) (a more : ℕ) (i : String) (b many : ℕ) (e : ℕ → ℕ → Bit)
 
 def Row.bits : Row → List Bit
   | one e => [e]
   | all _ a more e => (List.range (more + 1)).map fun j => e (a + j)
+  | each _ a more _ b many e => (List.range (more + 1)).flatMap fun j => (List.range (many + 1)).map fun k => e (a + j) (b + k)
 
 /-- What the decoder gets: the bits of an output, by its number, or `d ≔ s[0, 3], s[0, i] ⊕ s[1, i] | i ∈ {0..7}`. -/
 inductive Reads
@@ -159,6 +161,15 @@ def About (D : ℕ) (own decoder : ℕ → Option ℕ) : Prop := match w.takes w
   | .near δ => w.Near V T D (δ.at V) decoder
 end Weighs
 
+/-- **Which decoders the assertion is about.** -/
+inductive Whose
+  /-- the one that it names -/
+  | own
+  /-- those whose sets of edges are like this, and the one that it names is one of them -/
+  | sets (w : Weighs)
+  /-- every function from the bits that a decoder gets to an answer or `⊥`: only for ends `≥` -/
+  | every
+
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
   name : String
@@ -182,7 +193,7 @@ structure Experiment (n : ℕ) where
   /-- the name of the decoder, and what it answers -/
   decoded : String
   decoder : DecoderProof.IR.Tabled
-  weighs : Option Weighs := none
+  whose : Whose := .own
   reads : Reads
   /-- the name of the answer, and how many bits it has -/
   answer : String × ℕ
@@ -466,15 +477,20 @@ def isMark : Line → Bool
 def isIdeal : Line → Bool
   | .op _ _ ideal => ideal
   | _ => false
-/-- The first lines, with so many operations. -/
+/-- The end of a time step, `TICK` -/
+def isTick : Line → Bool
+  | .tick => true
+  | _ => false
+/-- The first lines, with so many operations, up to the end of the last time step. -/
 def cut : ℕ → List (Line × Step) → List (Line × Step) × List (Line × Step)
   | _, [] => ([], [])
-  | 0, l => ([], l)
+  | 0, l => l.span fun x => isTick x.1
   | k + 1, x :: l => let (a, b) := cut (k + 1 - (Noise.allOps [x.2]).length) l; (x :: a, b)
 /-- No line is a mark or ideal. -/
 def plain (l : List Line) : Bool := !l.any fun l => isMark l || isIdeal l
 /-- **These lines are these calls**, one after the other.  Each call has its own lines, with its operations.  In a call with noise no operation is ideal, and if there can be noise at
-marks, it begins with `at round`, on the qubits that go in.  In a call beside `nothing`, there are only ideal operations. -/
+marks, it begins with `at round`, on the qubits that go in.  In a call beside `nothing`, there are only ideal operations, and time steps with only these have no
+noise. -/
 def fits (marks : Bool) : List Did → List (Line × Step) → Bool
   | [], c => c.isEmpty
   | did :: more, c =>
@@ -483,7 +499,7 @@ def fits (marks : Bool) : List Did → List (Line × Step) → Bool
     match did.noisy, (own.map (·.1) : List Line) with
     | some qubits, .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
     | some _, own => !marks && plain own
-    | none, own => own.all isIdeal
+    | none, own => own.all fun l => isIdeal l || isTick l
 /-- The operations of each time step.  A time step ends with `TICK`. -/
 def inTime : List (Line × Step) → List (List Op)
   | [] => [[]]
@@ -540,11 +556,12 @@ def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true �
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
     let ends := fun decoder => ∀ b ∈ e.ends,
       e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators (asked.holds decoder) b.1 (b.2.at V)
-    match e.weighs with
-    | none => ends e.decoder.decoder
-    | some w => ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
+    match e.whose with
+    | .own => ends e.decoder.decoder
+    | .sets w => ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
         w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
         ∀ decoder, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder decoder → ends decoder
+    | .every => (∀ b ∈ e.ends, b.1 = .ge) ∧ ∀ decoder, ends decoder
 end Experiment
 
 /-! ### Examples: the time steps -/
@@ -562,6 +579,15 @@ example : timeTest [.prepare 0, .H 0] [.op .R [[0]], .tick, .op .H [[0]]] = fals
 example : timeTest [.seq (.prepare 0) (.H 0)] [.op .RX [[0]], .tick] = true := by decide +kernel
 example : timeTest [.prepare 0, .H 0] [.op .RX [[0]], .tick] = false := by decide +kernel
 example : timeTest [.seq (.prepare 0) (.S 0)] [.op .RX [[0]], .tick] = false := by decide +kernel
+/-- Is this circuit `|0⟩`, and then H beside `nothing`? -/
+private def callsTest (c : List Line) : Bool := match opsOf [(.prepare 0 : Circuit 1)] [] 0, opsOf [(.H 0 : Circuit 1)] [] 0, Noise.steps (c.map fun _ => []) c with
+  | some (a, _), some (b, _), some s => let calls := [⟨a, some []⟩, ⟨b, none⟩]; Experiment.fits (n := 1) false calls (c.zip s) && Experiment.sameTime (n := 1) calls (c.zip s)
+  | _, _, _ => false
+example : callsTest [.op .R [[0]], .tick, .op .H [[0]] true, .tick] = true := by decide +kernel
+-- H has noise, |0⟩ has none, and both in one time step
+example : callsTest [.op .R [[0]], .tick, .op .H [[0]], .tick] = false := by decide +kernel
+example : callsTest [.op .R [[0]] true, .tick, .op .H [[0]] true, .tick] = false := by decide +kernel
+example : callsTest [.op .R [[0]], .op .H [[0]] true, .tick] = false := by decide +kernel
 
 /-! ## The text -/
 
@@ -599,6 +625,13 @@ def Row.text (ports : List (Port n)) : Row → String
     let put (x y s : String) := (s.replace s!"[{x}]" s!"[{y}]").replace s!", {x}]" s!", {y}]"
     let row := put s!"{a}" i ((e a).text ports).text
     if (List.range (more + 1)).all (fun j => put i s!"{a + j}" row = ((e (a + j)).text ports).text) && ports.all (·.name ≠ i) then s!"{row} | {Event.over i a more}" else "?"
+  | each r a more i b many e =>
+    let put (s : String) (old new : ℕ → String) := (s.replace (old 0) (new 0)).replace (old 1) (new 1)
+    let at' (j k l : ℕ) := s!"[{j + l}, {k}]"
+    let any (l : ℕ) := if l = 0 then s!"[{r}, {i}]" else s!"[{r} + 1, {i}]"
+    let row := put ((e a b).text ports).text (at' a b) any
+    let same := (List.range (more + 1)).all fun j => (List.range (many + 1)).all fun k => put row any (at' (a + j) (b + k)) = ((e (a + j) (b + k)).text ports).text
+    if same && r ≠ i && ports.all (fun p => p.name ≠ r && p.name ≠ i) then s!"{row} | {Event.over r a more}, {Event.over i b many}" else "?"
 
 namespace Experiment
 variable (e : Experiment n)
@@ -663,14 +696,15 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
 def programs : List String :=
   let last := (match e.reads with
     | .output _ => []
-    | .rows d l => [s!"{d} ≔ {comma (l.map (·.text e.outputs))}"]) ++ match e.weighs with
-      | none => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
-      | some ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
+    | .rows d l => [s!"{d} ≔ {comma (l.map (·.text e.outputs))}"]) ++ match e.whose with
+      | .own => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
+      | .sets ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
           s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
           s!"  an edge with the probability P under {e.noiseText} weighs round({scale}·ln((1 − P)/P))"]
-      | some ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
+      | .sets ⟨_, _, .near δ⟩ => [s!"{e.answer.1} ← D({e.gets}), for {e.decoded} and every other decoder D with",
           s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
           s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
+      | .every => [if e.ends.all fun | (.ge, _) => true | _ => false then s!"{e.answer.1} ← D({e.gets}), for every decoder D" else "?"]
   let below := e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ last

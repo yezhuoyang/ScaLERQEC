@@ -60,6 +60,19 @@ def uneven : Event := .any "i" 0 1 fun i => if i = 1 then .same (.zbar (some i) 
 #guard (uneven.text each.after).text = "∃ i ∈ {0..1}, ?"
 #guard ((Event.any "q" 0 1 other).text each.after).text = "∃ q ∈ {0..1}, ?"
 
+/-- `s` has three rows, and two results in each. -/
+def three : List (Port 0) := [{ name := "s", columns := 2, bits := (List.range 6).map fun i => .sum (2 ^ i) }]
+def steps (e : ℕ → ℕ → Bit) : LogicalQ.Row := .each "r" 0 1 "i" 0 1 e
+#guard (steps fun r i => .xor (.is (.part 0 (2 * r + i))) (.is (.part 0 (2 * (r + 1) + i)))).text three = "s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..1}"
+#guard (steps fun r i => .xor (.is (.part 0 (2 * r + i))) (.is (.part 0 (2 * (r + 1) + i)))).bits.map (fun b => (b.text three).text) =
+  ["s[0, 0] ⊕ s[1, 0]", "s[0, 1] ⊕ s[1, 1]", "s[1, 0] ⊕ s[2, 0]", "s[1, 1] ⊕ s[2, 1]"]
+-- another one for r = 1
+#guard (steps fun r i => if r = 1 then .is (.part 0 i) else .is (.part 0 (2 * r + i))).text three = "?"
+
+-- The assertion can be about each function to an answer or `⊥`.  Then each end is `ℙ[E] ≥ q`, because some function has the rate 1.
+#guard { each with whose := .every, ends := [(.ge, .num 1 3)] }.programs.getLast? = some "c ← D(q), for every decoder D"
+#guard { each with whose := .every, ends := [(.ge, .num 1 3), (.le, .num 1 0)] }.programs.getLast? = some "?"
+
 -- The block has the logical qubits 0 and 1, and the qubits 0 and 1.
 #guard wait.says [one 1, (.zbar (some 2) 0, .check 0 0), (.on [.Z] [.part 0 1], .on [.Z] [.part 0 2])] =
   ["Z̄[1](q) ↦ 1", "? ↦ ?", "Z(q[1]) ↦ ?"]
