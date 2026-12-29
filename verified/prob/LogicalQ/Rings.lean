@@ -13,7 +13,7 @@ is the right one for at most one of them.  Each place has an error with the prob
 and no decoder is better.  `most p n` is this number.
 
 * `turns_le`: a sign `g` that changes with each of some rings without a common place has a mean of at most `(1 − 2F)·(1 − 2F)·…`, with one factor for each ring.
-* `lost_least`: so for two logical operators, each with its own rings: `ℙ[not right] ≥ 1 − (1 + (1 − 2F)ᵃ + (1 − 2F)ᵇ + (1 − 2F)ᶜ)/4`, for every decoder, with `a` and `b` rings
+* `rings_least`: so for two logical operators, each with its own rings: `ℙ[not right] ≥ 1 − (1 + (1 − 2F)ᵃ + (1 − 2F)ᵇ + (1 − 2F)ᶜ)/4`, for every decoder, with `a` and `b` rings
   for the two operators and `c` rings that flip one of them.  If all `a + b` rings have no common place, this is `1 − (1 + (1 − 2F)ᵃ)/2·(1 + (1 − 2F)ᵇ)/2`.
 -/
 set_option linter.unnecessarySeqFocus false
@@ -212,7 +212,7 @@ def sign (b : Bool) : ℝ := if b then -1 else 1
 
 /-- **Two bits of an answer**: `x₀ T` and `x₁ T` say which of them is not right after the errors `T`.  Each ring of `Z₀` changes the first one, each ring of `Z₁` the second one, and each
 ring of `Z₂` just one of them. -/
-theorem lost_least (h0 : 0 ≤ p) (h1 : p ≤ 1 / 2) (rate : ∀ i, r i = p) {n : ℕ} {x₀ x₁ : Finset ι → Bool} {Z₀ Z₁ Z₂ : List (Finset ι)} (size : ∀ z ∈ Z₀ ++ Z₁ ++ Z₂, #z = n)
+theorem rings_least (h0 : 0 ≤ p) (h1 : p ≤ 1 / 2) (rate : ∀ i, r i = p) {n : ℕ} {x₀ x₁ : Finset ι → Bool} {Z₀ Z₁ Z₂ : List (Finset ι)} (size : ∀ z ∈ Z₀ ++ Z₁ ++ Z₂, #z = n)
     (apart₀ : Z₀.Pairwise Disjoint) (apart₁ : Z₁.Pairwise Disjoint) (apart₂ : Z₂.Pairwise Disjoint) (turn₀ : ∀ z ∈ Z₀, ∀ T, x₀ (symmDiff T z) = !x₀ T)
     (turn₁ : ∀ z ∈ Z₁, ∀ T, x₁ (symmDiff T z) = !x₁ T) (turn₂ : ∀ z ∈ Z₂, ∀ T, (x₀ (symmDiff T z) ^^ x₁ (symmDiff T z)) = !(x₀ T ^^ x₁ T)) :
     1 - (1 + (1 - 2 * most p n) ^ Z₀.length + (1 - 2 * most p n) ^ Z₁.length + (1 - 2 * most p n) ^ Z₂.length) / 4 ≤

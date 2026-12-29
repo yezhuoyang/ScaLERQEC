@@ -54,6 +54,7 @@ import LogicalQ.CounterText
 import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
+import LogicalQ.ToricText
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -119,4 +120,7 @@ namespace LogicalQ
 #audit Noise.Cycles.of_search Noise.Derives.cycles_least Noise.Derives.cycles_most H_search_cycles H_search_apart H_fewest_cycles H_ties_cycles H_union_cycles H_cycles_few H_cycles_many H_cycles_union H_twins_cycles H_cycles_least Experiment.holds_cycles
 #audit Found.seen_rate Found.flips_sources H_noise Found.One.last H_flow_flips
 #audit Derives.by_count Experiment.holds_for_fewest Experiment.holds_for_cycles Experiment.holds_for_counts
+#audit measured_ops Rows.checking_meets good_words places_word seen_iff Noise.OneLayer.noise_right Noise.OneLayer.ends Noise.OneLayer.exists_smallest
+#audit Layers.Far.turns_le Layers.Far.rings_least Layers.Far.loop Layers.Far.half_loop Layers.Far.half_le Layers.Far.loops_most Torus.far Torus.lost_every Torus.lost_smallest
+#audit Torus.rows_code Torus.program_meets Torus.layers Torus.every_decoder Torus.smallest_set Torus.goes_to_zero Torus.to_zero Torus.F_is Torus.lower_lines Torus.upper_lines Torus.toric_every Torus.toric_smallest
 end LogicalQ

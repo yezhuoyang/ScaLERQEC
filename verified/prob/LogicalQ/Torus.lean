@@ -229,7 +229,7 @@ theorem lost_every {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1 / 2) {answer : Finset 
   let Z (a : Fin 2) : List (Finset (Edge m)) := (List.finRange (m + 1)).map (ring a)
   have apart (a : Fin 2) : (Z a).Pairwise Disjoint := List.pairwise_map.2 ((List.nodup_finRange _).imp fun ne => rings_apart (.inr ne))
   have mem {a : Fin 2} {z} (h : z ∈ Z a) : ∃ l, z = ring a l := by obtain ⟨l, -, rfl⟩ := List.mem_map.1 h; exact ⟨l, rfl⟩
-  have least := lost_least (r := fun _ => p) h0 h1 (fun _ => rfl) (n := m + 1) (x₀ := x 0) (x₁ := x 1) (Z₀ := Z 0) (Z₁ := Z 1) (Z₂ := Z 0 ++ Z 1)
+  have least := rings_least (r := fun _ => p) h0 h1 (fun _ => rfl) (n := m + 1) (x₀ := x 0) (x₁ := x 1) (Z₀ := Z 0) (Z₁ := Z 1) (Z₂ := Z 0 ++ Z 1)
     (fun z hz => by
       have : z ∈ Z 0 ∨ z ∈ Z 1 := by simp only [List.mem_append] at hz; tauto
       rcases this with h | h <;> obtain ⟨l, rfl⟩ := mem h <;> exact ring_card _ _) (apart 0) (apart 1)
