@@ -132,15 +132,21 @@ def all_instructions() -> stim.Circuit:
     return circuit + stim.Circuit("OBSERVABLE_INCLUDE(0) rec[-1]")
 
 
+NOT_ZERO = "source.valuesOk = true\nis false|not find that all detectors and observables are 0 "
+
+
 def prove(folder: Path, circuit: stim.Circuit) -> None:
     """``run.quantum``: each event about detectors and observables has the probability that Born's rule gives."""
     if not (folder / "circuit.stim").exists():
         (folder / "circuit.stim").write_text(circuit_text(circuit), encoding="utf8", newline="\n")
-    text = f"""import LerProof.LoadQuantum
+    step = quantum.last_step(circuit)
+    zero = "" if step.compared else "example : run.source.valuesOk = true := run.zero\n"
+    text = f"""import LerProof.{step.module}
 import LerProof.DerivesQuantum
+set_option maxRecDepth 100000
 open LerProof
-{quantum.last_step(circuit).head}
-example : (∃ o, run.source.Possible run.qubits o) ∧ ∀ o, run.source.Possible run.qubits o → ∀ E : Nat → Nat → Bool,
+{step.head}
+{zero}example : (∃ o, run.source.Possible run.qubits o) ∧ ∀ o, run.source.Possible run.qubits o → ∀ E : Nat → Nat → Bool,
     run.source.quantum run.qubits o E = run.circuit.expect fun d x => if E d x then 1 else 0 := run.quantum
 #print axioms run.quantum
 """
@@ -150,18 +156,36 @@ example : (∃ o, run.source.Possible run.qubits o) ∧ ∀ o, run.source.Possib
     quantum.compare(folder, circuit)
 
 
+@pytest.fixture(params=["at once", "by windows"])
+def way(request, monkeypatch):
+    """The kernel takes all detectors at once, or 128 of them at a time, as for a large circuit."""
+    monkeypatch.setattr(quantum, "LARGE", 0 if request.param == "by windows" else 10**9)
+    return request.param
+
+
+def test_a_large_circuit_goes_by_windows(way):
+    circuit = stim.Circuit(CHECKS)
+    step = quantum.last_step(circuit)
+    assert (step.module == "LoadWindows") == (way == "by windows")
+    assert ("circuit_quantum_by_windows run" in step.head) == (way == "by windows")
+    assert ("circuit_zero_by_windows run" in step.head) == (way == "by windows")
+    assert ("theorem run.zero" in step.head) == (way == "at once")
+
+
 @pytest.mark.usefixtures("library")
 class TestLean:
+    @pytest.mark.usefixtures("way")
     def test_a_memory(self, tmp_path):
         circuit = stim.Circuit.generated(
             "surface_code:rotated_memory_x",
             distance=3,
-            rounds=2,
+            rounds=20,  # 160 detectors
             after_clifford_depolarization=1e-3,
             before_measure_flip_probability=1e-3,
         )
         prove(tmp_path, circuit)
 
+    @pytest.mark.usefixtures("way")
     def test_all_gates_and_signs(self, tmp_path):
         circuit = all_instructions()
         assert {i.name for i in circuit} >= {
@@ -174,10 +198,11 @@ class TestLean:
         [
             ("MR 0", "'MR Z0 0' instead of 'M Z0 0'"),
             # the result is 1 without noise
-            ("M !0", "source.valuesOk = true\nis false"),
-            ("X 0\nM 0", "source.valuesOk = true\nis false"),
+            ("M !0", NOT_ZERO),
+            ("X 0\nM 0", NOT_ZERO),
         ],
     )
+    @pytest.mark.usefixtures("way")
     def test_another_circuit_in_the_file(self, tmp_path, other, message):
         circuit = stim.Circuit(
             "R 0\nX_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]"
@@ -243,6 +268,7 @@ example : run.source.Rate run.qubits (fun _ => some 0)
         (tmp_path / "Hand.lean").write_text(proof, encoding="utf8", newline="\n")
         lean.compile_file(tmp_path, "Hand", memory=6000)
 
+    @pytest.mark.usefixtures("way")
     def test_a_detector_that_is_random_without_noise(self, tmp_path):
         circuit = stim.Circuit("R 0\nH 0\nX_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]")
         circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 0)

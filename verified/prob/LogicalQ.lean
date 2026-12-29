@@ -39,6 +39,7 @@ import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 import LogicalQ.CounterText
+import LogicalQ.ForSmallest
 /-!
 # LogicalQ: circuits with a specification
 
@@ -121,6 +122,7 @@ import LogicalQ.CounterText
 | `RangeExample` | an assertion for `0 ≤ p ≤ 1` with a noise model for `p ≤ 1/2`: it does not hold, and what this comparison does not see |
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
+| `ForSmallest` | the same assertion with smallest sets in the place of lightest ones, where all errors are equally likely. **To be read** up to `Experiment.HoldsForSmallest` |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |

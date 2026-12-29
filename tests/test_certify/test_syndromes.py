@@ -50,6 +50,29 @@ def test_a_tie_lies_between_the_ends():
     assert math.isclose(found.upper, more + 6 * p**2 * q**2, rel_tol=1e-5)
 
 
+@pytest.mark.parametrize("first", [1, 2])
+def test_the_shots_in_which_the_first_detectors_are_0(first):
+    """How often a shot counts, and how often it does and a lightest correction flips something else, from all sets of flipped qubits."""
+    p, circuit = 0.01, four()
+    kept = other = tie = 0.0
+    for flips in itertools.product((0, 1), repeat=4):
+        if any(flips[i] != flips[i + 1] for i in range(first)):
+            continue
+        many = sum(flips)
+        chance = p**many * (1 - p) ** (4 - many)
+        kept += chance
+        other += chance * (many > 2)
+        tie += chance * (many == 2)
+    found = syndromes.search_kept(
+        strip_of(circuit).edges, read_circuit(circuit), denominator(circuit), first
+    )
+    assert found.detectors == [*range(first, 3), *range(first)] and found.rest == 3 - first
+    few, many, low, high = (x / found.unit for x in (found.few, found.many, found.low, found.high))
+    assert few < kept < many and low < other and other + tie < high
+    assert (few, many) == pytest.approx((kept, kept), rel=1e-8)
+    assert (low, high) == pytest.approx((other, other + tie), rel=1e-8)
+
+
 def test_too_many_detectors():
     with pytest.raises(Unsupported, match="too many"):
         total(surface(5, distance=5))

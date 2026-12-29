@@ -31,6 +31,7 @@ from . import _lean as lean
 from . import _quantum as quantum
 from ._decoders import Ours, proved_decoder
 from ._model import (
+    Edge,
     Program,
     Unsupported,
     circuit_text,
@@ -70,6 +71,7 @@ set_option maxRecDepth 100000
 """
 _FAR = 1 << 40  # as `far` in LerProof.Syndromes
 _CLOSE = 1e-7  # the ends for Lean are wider by this part of them
+_CLOSER = 1e-9  # the same for `search_kept`: a rate is the quotient of two such numbers
 
 
 @dataclass(frozen=True)
@@ -246,6 +248,61 @@ def search(strip: Strip, program: Program, den: int, near: int = 0) -> Exact:
         high - low,
         near,
     )
+
+
+@dataclass(frozen=True)
+class ExactKept:
+    """The same if a shot counts only when the first detectors are 0: how often this is, and how often it is and the answer is another one.
+
+    Both are ends for all shots. The rate of the shots that count lies between ``low / many`` and ``high / few``.
+    """
+
+    few: int
+    many: int
+    low: int
+    high: int
+    unit: int
+    detectors: list[int]  # those that are 0 come last, in their own order
+    rest: int  # how many come before them
+    sizes: tuple[int, int, int, int, int, int]
+    hints: list[list[int]]
+    near: int = 0
+
+
+def search_kept(
+    edges: list[Edge], program: Program, den: int, first: int, near: int = 0
+) -> ExactKept:
+    """The two sums over all patterns in which the first detectors are 0. The edges are those of all detectors.
+
+    Raises:
+        Unsupported: if there are too many detectors.
+    """
+    n = len(program.detectors)
+    if n > MOST or len(program.observables) != 1:
+        raise Unsupported(f"the sum is for one observable and {MOST} detectors at most, not {n}")
+    order = [*range(first, n), *range(first)]
+    names = [0] * n + [1]
+    for j, d in enumerate(order):
+        names[d] = 2 << j
+    flips = _shorter(program, names, den, 64)
+    chance, weight = _tables(Strip(order, edges, [], [], [], []), names, flips)
+    kept = slice(0, 2 << n - first)
+    chance_, weight_ = chance[kept], weight[kept]
+    other = weight_[np.arange(len(weight_)) ^ 1]
+    often = float(chance_.sum())
+    low = float(chance_[other + near < weight_].sum())
+    high = low + float(chance_[abs(other - weight_) <= near].sum())
+    if low <= 0:
+        raise Unsupported("a lightest correction never flips something else than the errors")
+    unit = 10 ** (10 - math.floor(math.log10(low)))
+    small = _CLOSER * low / 10
+    r = math.ceil(math.log2(flips.loss / small))
+    flips = _shorter(program, names, den, r)
+    s = math.ceil(math.log2((len(flips.flips) + len(flips.others)) * len(chance) / small))
+    few, below = (math.floor(x * (1 - _CLOSER) * unit) for x in (often, low))
+    many, above = (math.ceil(x * (1 + _CLOSER) * unit) for x in (often, high))
+    sizes = (n + 1, max(43, s + r + 2), s, r, 1, 1 << r)
+    return ExactKept(few, many, below, above, unit, order, n - first, sizes, flips.hints, near)
 
 
 def sum_text(exact: Exact, strip: Strip) -> str:

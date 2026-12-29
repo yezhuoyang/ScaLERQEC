@@ -15,6 +15,8 @@
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Born's rule for larger circuits**: `error_rate(circuit, check=True)` lets the kernel take 128 detectors at a time if there are many. A lattice surgery with 489 qubits, 3076 detectors and 87971 operations takes
+  150 seconds and 2 GB. Before, it needed more than 6 GB. [LoadWindows.lean](src/scalerqec/certify/lean/LerProof/LoadWindows.lean)
 - **Error rates of programs that decide by their results**: `logical_error_rate(program, noise=...)` takes programs with `if m { ... }`, such as teleportation with its corrections, or a round that is repeated if a check fails. A returned bit that says which way it was is counted: `𝔼[more]`.
 - **Loops that end by their results** in LogicalQ: `while again:` with `@program(most=3)`, in a text `while again = 1 max 3 then go on { … }`. The program can count its turns, `rounds = rounds + 1`, and `1 <= rounds <= 3`
   is a line of the specification with a proof of its own. [A loop that ends by its results](docs/language.md#a-loop-that-ends-by-its-results)

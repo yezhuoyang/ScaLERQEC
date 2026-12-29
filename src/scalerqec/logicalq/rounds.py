@@ -23,6 +23,7 @@ from ._matrices import Beside, Generators, Plus, Where, value
 from ._meaning import whole
 from ._memory import Memory, Parts
 from ._program import Program, program
+from ._syntax import Def
 from .library import LIBRARY, bicycle
 
 TEXT = """
@@ -647,7 +648,8 @@ def memory_program(
             For the basis Z, all qubits wait in these steps.
         begin: A program that takes one qubit, in any state, and prepares the block around it: the injection of a state. The qubit begins in
             |0⟩, or in |+⟩ for the basis X. The lines ``1 ↦ S[i](q)`` of this program say which checks are known in the first round, and its
-            line ``Z(a) ↦ …`` (or X) which results L is the sum of.
+            line ``Z(a) ↦ …`` (or X) which results L is the sum of. Its block can be of another code than that of the round if the checks are
+            the same, so that Z̄ and X̄ can be where the qubit is. With the line ``Z(a) ↦ Z̄(q)``, there is one proof for every number of rounds.
 
     Raises:
         ValueError: If the round takes or gives more than this, if a check has X and Z, if the size is open and nothing says
@@ -679,6 +681,11 @@ def memory_program(
         raise ValueError(f"{listed(sorted(both))} is a name of the memory, and not of a size")
     block = blocks[0].type
     code: Code = round.library[block.name]
+    library = {n: v for n, v in round.library.items() if n not in LIBRARY}
+    if begin is not None:
+        library |= {**begin.library, begin.definition.name: begin}
+        of, block = _on(of, block, begin, sizes)
+        blocks = [t for t in of.parameters if t.type.name != "ℕ"]
     if sizes:
         n, k = str(code.claimed.size.n), str(code.claimed.size.k)
     else:  # a code for one size, such as Surface(4)
@@ -706,8 +713,10 @@ def memory_program(
     first = [f"S[i](q) | i ∈ {{{r.first}..{r.last}}}" for r in runs]
     known = [f"1 ↦ (−1)^s[0, i] | i ∈ {{{r.first}..{r.last}}}" for r in runs]
     last_bit = each.format(f"L{a} ← {block}.{bar}{a}(m)")
+    made_ = first
     if begin is not None:
-        known, sum_ = _begun(begin, basis)
+        made_, sum_ = _begun(begin, basis)
+        known = [re.sub(r"^S\[(.+)\]\(\w+\)", r"1 ↦ (−1)^s[0, \1]", line) for line in made_]
         last_bit = sum_ or last_bit
     lines = [
         f"(−1)^x{a} ↦ (−1)^L{a}{several}",
@@ -744,9 +753,12 @@ def memory_program(
 def {start}{head} : (q : {replace(block, signs="?")})
   ⊨ 1 ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
   for {every} {{ {first_step} }}{turn} ; return q
-
+"""
+    if begin is not None:
+        prepared, alone_ = f"a ← {ket} ;\n  q ← {begin.definition.name}({given}a)", ""
+    pieces = f"""{alone_}
 def {name}Start{head} (x : {bits_}) : (q : {replace(block, signs="?")})
-  ⊨ (−1)^x{a} ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
+  ⊨ (−1)^x{a} ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in made_)} ≔
   {prepared} ;
   {each.format(f"{flip}{a}(q)^x{a}")} ;
   {alone[0]}return q
@@ -758,12 +770,13 @@ def {name}End{head} (q : {replace(block, signs="?")}) : (L : {bits_}, c : 𝔹^(
   {last_bit} ;
   return L, c
 """
-    if begin is not None:
-        prepared = f"a ← {ket} ;\n  q ← {begin.definition.name}({given}a)"
-        alone_ = ""
+    if of_sum := begin is not None and bool(
+        sum_
+    ):  # L is not that of a logical operator, so there is no invariant about it
+        pieces = ""
     text = f"""
 {open_}
-{alone_}
+{pieces}
 def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, s : 𝔹^(n × ({number})), e : 𝔹^({runs[-1].total}))
   ⊨ {("," + chr(10) + "    ").join(lines)} ≔
   {prepared} ;
@@ -775,21 +788,40 @@ def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, 
   {last_bit} ;
   return L, s, e
 """
-    used = {n: v for n, v in round.library.items() if n not in LIBRARY}
-    if begin is not None:
-        return program(text, **used, **{begin.definition.name: begin})
-    made = program(text, **used)
+    made = program(text, **library)
+    if of_sum:
+        return made
     start_, round_, finish = (made.library[n] for n in (f"{name}Start", "Round", f"{name}End"))
     parts = Parts(start_, round_, finish, X=basis == "X", every=detectors == "XZ", between=tick)
     return Memory(made.definition, made.library, parts=parts)
 
 
+def _on(of: Def, block: Type, begin: Program, sizes: list[str]) -> tuple[Def, Type]:
+    """The round for the block that `begin` gives. Its code has the same checks, but maybe other logical operators."""
+    (gives,) = begin.definition.outputs
+    own = replace(gives.type, signs="")
+    if own == block:
+        return of, block
+    some = dict.fromkeys(sizes, 3)
+    one, two = (
+        library[t.name](*(whole(e, some) for e in t.arguments)).sheet.checks
+        for t, library in ((own, begin.library), (block, {**LIBRARY, **begin.library}))
+    )
+    if one != two:
+        raise ValueError(f"{own} has other checks than {block}, for which the round is")
+    return replace(
+        of,
+        parameters=tuple(replace(t, type=own) if t.type == block else t for t in of.parameters),
+        results=tuple(replace(t, type=own) if t.type == block else t for t in of.results),
+    ), own
+
+
 def _begun(begin: Program, basis: str) -> tuple[list[str], str]:
-    """The lines about the first round, and how L is found from the results m of all qubits, or "" if it is the first logical qubit."""
+    """What `begin` says about the checks, and how L is found from the results m of all qubits, or "" if it is the first logical qubit."""
     known, last_bit = list[str](), None
     for line in map(str, begin.definition.flows):
-        if found := re.fullmatch(r"1 ↦ S\[(.+)\]\(\w+\)( \| .+)?", line):
-            known.append(f"1 ↦ (−1)^s[0, {found[1]}]{found[2] or ''}")
+        if re.fullmatch(r"1 ↦ S\[(.+)\]\(\w+\)( \| .+)?", line):
+            known.append(line.removeprefix("1 ↦ "))
         elif re.fullmatch(rf"{basis}\(\w+\) ↦ {basis}̄\(\w+\)", line):
             last_bit = ""
         elif found := re.fullmatch(

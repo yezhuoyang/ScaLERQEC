@@ -227,3 +227,9 @@ import LerProof.SameLaw
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold
 import LerProof.Factors
+-- the same for larger circuits, some detectors at a time
+import LerProof.FixedWindows
+import LerProof.SourceWindows
+import LerProof.ValuesWindows
+import LerProof.NamesWindows
+import LerProof.LoadWindows
