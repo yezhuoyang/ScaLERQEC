@@ -139,6 +139,7 @@ rate.proof.check()  # only now they are proved: Lean needs two minutes or more, 
 * Take `memory_rate` before you write a theorem about a memory yourself. It picks the form of the theorem, and `print(rate)` says which one, and why the others are not for this case.
 * `scalerqec.logicalq.noises` has the models that many papers share, with proved promises: SD6, SI1000, bit and phase flips, and others. Import one before you write it again.
 * `up_to="1/200", at=[...]` instead of `p` gives one theorem for a whole curve. This costs about as much as one p, so do not prove the points one by one.
+* `keep="rounds"` is post-selection: only the shots count in which no detector of the rounds fires. `rate.often(p)` has both ends of how often this is, and `rate.at(p)` those of their error rate.
 * The ends are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
 * Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 1.2e-4 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 1.88e-4.
 * More than 18 detectors that count for L need `pip install "scalerqec[proofs]"` for a good search. If no form is for this memory, there is an error with the reason: say that no bound is known.

@@ -9,7 +9,7 @@
   `memory.least(p, rounds)` is a lower end for every decoder that reads the Z checks. Lean needs 4 to 124 seconds for each theorem.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
-  the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
+  the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p, and with `keep="rounds"` only the quiet shots count. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
 - **Noise models that many papers share**, with proved promises: `from scalerqec.logicalq.noises import SD6, SI1000`, and eight more. [Models that many papers share](docs/noise.md#models-that-many-papers-share)
 - **A forecast before the proof**: `forecast(Memory(5, 3), SD6, p="1/1000")` measures for each number of errors how often c ≠ L, and says in seconds how many errors a proof has to count, how close both ends will be, and for which p fewer are
   enough. [Before the proof](docs/claims.md#before-the-proof-a-forecast)

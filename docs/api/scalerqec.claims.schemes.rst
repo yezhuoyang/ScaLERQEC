@@ -60,6 +60,14 @@ scalerqec.claims.schemes.kept\_exactly
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.kept\_range
+------------------------------------
+
+.. automodule:: scalerqec.claims.schemes.kept_range
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.memory
 -------------------------------
 

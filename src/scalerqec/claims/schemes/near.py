@@ -599,6 +599,7 @@ c ← D(d), for Blossom and every other decoder D with
                 f"/-- With the errors on the state that goes in: they flip L and nothing of `d`. -/\ndef graph : DecoderProof.Graph := {_edge(*e)} :: Blossom.board.graph"
                 for e in self.unseen
             ),
+            *self._first_of_all,
             "/-- The assertion. -/",
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
@@ -682,6 +683,11 @@ c ← D(d), for Blossom and every other decoder D with
         """The proof that the errors are their edges. For many detectors the kernel looks only at the edges of each error."""
         proof = "by decide +kernel"
         return f"Weighs.fits_of {self.graph.detectors + 1} ({proof})" if self.large else proof
+
+    @property
+    def _first_of_all(self) -> list[str]:
+        """Definitions that the assertion uses."""
+        return []
 
     # What is different for all small p
 
@@ -1051,6 +1057,8 @@ def _limits(shares: Shares, unit: int, p: Fraction) -> str:
 
 
 def _rate(x: Fraction) -> str:
+    if x.denominator == 1:
+        return f"(.num {x.numerator} 0)"
     return f"(.div (.num {x.numerator} 0) (.num {x.denominator} 0))"
 
 

@@ -183,7 +183,7 @@ namespace LogicalQ
 #audit H_decided H_numbers H_most H_rates H_often_low H_often_high H_given_low H_given_high Experiment.holds_rates Experiment.holds_rate_at
 #audit H_numbers_changed Noise.Spectrum.counts_changed LerProof.sameQuick_right
 #audit Noise.Spectrum.picked_mean Noise.Spectrum.shareFrom_right Noise.Spectrum.picked_steps Noise.Spectrum.picked_run Noise.Spectrum.picked_numbers Noise.Spectrum.EventExample.numbers Noise.Spectrum.EventExample.not_others Noise.Spectrum.EventExample.not_all
-#audit Digits.settled_right Priced.settled H_kept_range_class H_kept_range_own H_kept_numbers H_kept_top Curved.rates_right H_kept_often_low H_kept_often_high H_kept_given_low H_kept_given_high
+#audit Digits.settled_right H_kept_range_known H_kept_range_class H_kept_range_own H_kept_numbers H_kept_top Curved.rates_right H_kept_often_low H_kept_often_high H_kept_given_low H_kept_given_high
 #audit Found.likely_mono H_kept_range_weaken_low H_kept_range_weaken_high Experiment.holds_kept_range Experiment.HoldsForKeptRange.point
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
 #audit Weighs.between Weighs.some_near Few.prices_sound Few.Settled.answers Experiment.HoldsForNear.at

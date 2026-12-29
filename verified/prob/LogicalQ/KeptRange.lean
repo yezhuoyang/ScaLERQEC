@@ -13,7 +13,7 @@ An experiment throws a shot away if one of the first bits of `d` is 1, and a dec
     ──────────────────────────────────────────────────────────────────────────────
     P₀(p)·k(p) ≤ ℙ[ d₀ = 0 ] ≤ P₀(p)·K(p),    f(p)/K(p) ≤ ℙ[ c ≠ L | d₀ = 0 ] ≤ F(p)/k(p)
 
-* **What a decoder answers** in the few cases that are left does not depend on `p`, or on the `p′` that it was made for.  The kernel shows this once (`Priced.settled`), and then no decoder is needed.
+* **What a decoder answers** in the few cases that are left does not depend on `p`, or on the `p′` that it was made for.  The kernel shows this once (`H_kept_range_known`), and then no decoder is needed.
 * **Both sums** are about the bits that errors flip: `SpectrumEvents` has the first numbers of an event about the last bits, for every `p`.
 * If two answers are possible for some `s`, there are two events: `no` are the patterns `(s, l)` for which no decoder answers `l`, and `yes` those for which one does not.
 -/
@@ -140,7 +140,7 @@ noncomputable def mustOf (sel : List ℕ) (first D no yes : ℕ) : List ℕ := (
   (bif no.testBit (w + 2 ^ (D - first) * l) then [LerProof.Syndromes.look sel (w * 2 ^ first) (l ^^^ 1)] else []) ++ bif yes.testBit (w + 2 ^ (D - first) * l) then [] else [LerProof.Syndromes.look sel (w * 2 ^ first) l]
 
 /-- **By the kernel**, for every `p′` at once: what every decoder of the class answers in the shots that count -/
-theorem Priced.settled {w b κ K D no yes : ℕ} {sel : List ℕ} {l : List (ℕ × ℕ)} {Q : Shares} {lo hi : List ℕ} {x : String}
+theorem H_kept_range_known {w b κ K D no yes : ℕ} {sel : List ℕ} {l : List (ℕ × ℕ)} {Q : Shares} {lo hi : List ℕ} {x : String}
     (ok : Digits.settled w b κ sel S.weighs.graph l (mustOf sel first D no yes) lo hi = true) (bits : f.asked.bits.length = D) (less : first ≤ D)
     (fitted : S.weighs.fits S.den D S.shares Q = true) (ranged : Weighs.ranged S.den Q K l = true) (unit : S.den * S.α = S.L * S.β) (small : (S.weighs.graph.all fun g => decide (g.obs < 2)) = true)
     (hα : 0 < S.α) (room : ∀ V', e.MadeFor like V' → K * S.δ.at (e.noise.values V') ≤ κ) (made : ∀ V', e.MadeFor like V' → S.Value e V' (V'.number x) ∧ 0 < V'.number x) :

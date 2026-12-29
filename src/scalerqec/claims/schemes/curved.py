@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -117,7 +117,7 @@ class Curved(EveryP, Near):
     published: dict[str, Fraction] = field(default_factory=dict, hash=False)
     terms: int = 6
 
-    at_one = At
+    at_one: ClassVar[type[Any]] = At
     claim = "Stated.assertion.HoldsForRange Stated.assertion.range"
 
     @property
@@ -366,46 +366,23 @@ class Curved(EveryP, Near):
         )
 
     def _derived(self, flow: str, about: list[str]) -> list[str]:
-        made, up, down = f"{self.p.numerator} / {self.p.denominator}", *self.tolerance
-        delta, one, n = _rate(self.delta), self.one, len(self.rows)
-        a, b = self.top.numerator, self.top.denominator
-        weighs = f"⟨{self._graph}, split, .near {delta}⟩"
-        ends = "a(p)", "b(p)"
+        n, ends = len(self.rows), ("a(p)", "b(p)")
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".takes", "for one p′, ∀ s: { s = d } D { c = L(C) for a C ∈ near(s, p′) }", "H_range_class"),
-            (".own", "for one p′, ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s, p′) }",
-                f"H_range_own (made V) (Experiment.made_at fits (by norm_num) rfl (by norm_num [Rate.at]) (by norm_num [Rate.at]))\n    (H_decoder_near (S := {{ S with den := {self.unit} }}) lightest rfl close (whole V) (fun a h => lt_trans (by norm_num : {down} < {up}) (heavy a h)) (by norm_num [S, Rate.at, found]))"),
+            (".own", self._own[0], f"H_range_own {self._own[1]}"),
             (f".every ({self._series(0)})", f"ℙ[ L(C) ≠ L(T) for every p′ and every C ∈ near(∂T, p′) ] ≥ {ends[0]}", "H_range_every (both V h)"),
             (f".some ({self._series(1)})", f"ℙ[ L(C) ≠ L(T) for a p′ and a C ∈ near(∂T, p′) ] ≤ {ends[1]}", "H_range_some (both V h)"),
             (f".bound .ge ({self._series(0)})", f"ℙ[E] ≥ {ends[0]}", "H_range_weaken_every (by decide +kernel) rfl small (here V h) (line2 V) (line4 V h)"),
             (f".bound .le ({self._series(1)})", f"ℙ[E] ≤ {ends[1]}", "H_range_weaken_some (by decide +kernel) rfl small (here V h) (line2 V) (line5 V h)"),
         ]  # fmt: skip
         return [
-            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := by decide +kernel",
-            f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
-            "/-- What the kernel has to know about the edges and the errors. -/",
-            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {one}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
+            *self._priced,
             *(f"def fact{i} : RangeFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
             f"#guard S.textForRange assertion assertion.range = {_strings([*about, *self._about])}",
             f"#guard [{', '.join(f'fact{i}' for i in range(1, len(lines) + 1))}].map (·.text assertion found) = {_strings([text for _, text, _ in lines])}",
             "",
-            f"/-- The weights of `Blossom` are those for p′ = {self.p}. -/",
-            f"noncomputable def made (V : Values) : Values := {{ V with number := fun _ => {made} }}",
-            f"theorem whole (V : Values) : ({{ S with den := {self.unit} }} : Priced).Rounded assertion found (made V) ({self._unit[1]}) fine ({made}) where",
-            "  fitted := ⟨within, fitted, sharp⟩",
-            "  length := by decide +kernel",
-            "  pos := by norm_num",
-            "  dets := dets",
-            f'  value := by have is : (made V).number "p" = {made} := rfl; simpa [S, names, Terms.Right] using is',
-            "  low := by norm_num",
-            "  high := by norm_num [S]",
-            "  unit := by norm_num [S]",
-            'theorem here (V : Values) (h : assertion.InRange V) : S.Value assertion V (V.number "p") where',
-            "  value := by simp [S, names, Terms.Right]; rfl",
-            "  low := (value V h).1",
-            "  high := by have := (value V h).2; norm_num [S]; linarith",
-            f"theorem small : ({self._graph}.all fun g => decide (g.obs < 2)) = true := by decide +kernel",
+            *self._made,
             "/-- **What the kernel has counted**, for all these p together -/",
             "theorem both (V : Values) (h : assertion.InRange V) : fact4.Holds assertion found S assertion.range V ∧ fact5.Holds assertion found S assertion.range V :=",
             f"  S.counted {n} counted rfl rfl fitted_most ranged rfl small rfl (by decide) (by decide) (by decide) (fun _ _ => by norm_num [S, Rate.at])",
@@ -426,6 +403,54 @@ class Curved(EveryP, Near):
             "    (fun V h => List.forall_mem_cons.2 ⟨line6 V h, List.forall_mem_cons.2 ⟨line7 V h, List.forall_mem_nil _⟩⟩) right",
             "",
         ]
+
+    # What a curve with a decoder has, also if only some shots count
+
+    @property
+    def _priced(self) -> list[str]:
+        """What the kernel has to know about the edges and the errors."""
+        delta, one = _rate(self.delta), self.one
+        a, b = self.top.numerator, self.top.denominator
+        weighs = f"⟨{self._graph}, split, .near {delta}⟩"
+        return [
+            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := by decide +kernel",
+            f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
+            "/-- What the kernel has to know about the edges and the errors. -/",
+            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {one}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
+        ]
+
+    @property
+    def _made(self) -> list[str]:
+        """What the kernel has to know about the weights of `Blossom`, and about the value of p."""
+        made = f"{self.p.numerator} / {self.p.denominator}"
+        return [
+            f"/-- The weights of `Blossom` are those for p′ = {self.p}. -/",
+            f"noncomputable def made (V : Values) : Values := {{ V with number := fun _ => {made} }}",
+            f"theorem whole (V : Values) : ({{ S with den := {self.unit} }} : Priced).Rounded assertion found (made V) ({self._unit[1]}) fine ({made}) where",
+            "  fitted := ⟨within, fitted, sharp⟩",
+            "  length := by decide +kernel",
+            "  pos := by norm_num",
+            "  dets := dets",
+            f'  value := by have is : (made V).number "p" = {made} := rfl; simpa [S, names, Terms.Right] using is',
+            "  low := by norm_num",
+            "  high := by norm_num [S]",
+            "  unit := by norm_num [S]",
+            'theorem here (V : Values) (h : assertion.InRange V) : S.Value assertion V (V.number "p") where',
+            "  value := by simp [S, names, Terms.Right]; rfl",
+            "  low := (value V h).1",
+            "  high := by have := (value V h).2; norm_num [S]; linarith",
+            f"theorem small : ({self._graph}.all fun g => decide (g.obs < 2)) = true := by decide +kernel",
+        ]
+
+    @property
+    def _own(self) -> tuple[str, str]:
+        """The line that says that the decoder of the assertion is one of them, and its proof without the name of the rule."""
+        up, down = self.tolerance
+        return (
+            "for one p′, ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s, p′) }",
+            "(made V) (Experiment.made_at fits (by norm_num) rfl (by norm_num [Rate.at]) (by norm_num [Rate.at]))\n"
+            f"    (H_decoder_near (S := {{ S with den := {self.unit} }}) lightest rfl close (whole V) (fun a h => lt_trans (by norm_num : {down} < {up}) (heavy a h)) (by norm_num [S, Rate.at, found]))",
+        )
 
     @property
     def _about(self) -> list[str]:

@@ -29,11 +29,88 @@ Decimal = _spectrum_curve.Decimal
 DIGITS = 8
 
 
+class Formulas(EveryP):
+    """Both ends of both numbers for every p: P₀·k and P₀·K, f/K and F/k."""
+
+    @property
+    def curve(self) -> _spectrum_curve.Curve:
+        """The sum for d alone."""
+        raise NotImplementedError
+
+    @property
+    def happens(self) -> tuple[Sequence[int], Sequence[int]]:
+        """The numbers that belong to the shots with d = 0 and the event, for the lower end and for the upper one."""
+        raise NotImplementedError
+
+    @cached_property
+    def polynomials(self) -> tuple[tuple[Decimal, ...], ...]:
+        """k, K, f and F: the numbers for the powers of p, as (n, d) for n/10^d."""
+        of = self.curve
+        least, most = (
+            [Fraction(n, of.unit**k) for k, n in enumerate([*some, of.last])]
+            for some in self.happens
+        )
+        low = tuple(_spectrum_curve._rounded(x, 6, False) for x in least[:-1])
+        return of.low, of.high, low, tuple(_spectrum_curve._rounded(x, 6, True) for x in most)
+
+    @property
+    def often(self) -> tuple[Fraction, Fraction]:
+        """There is no number here."""
+        raise ValueError(f"{self.name}: the ends are formulas in p")
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        k, K, f, F = map(sum_text, self.polynomials)
+        return f"({f})/({K}) ≤ {self.what} ≤ ({F})/({k}) for all p ≤ {self.top}"
+
+    @property
+    def more(self) -> str:
+        """The theorems for the published values of p."""
+        return "\n".join(
+            ["", "namespace LogicalQ.Stated", "open Noise"]
+            + self.singles
+            + ["end LogicalQ.Stated", ""]
+        )
+
+    @property
+    def _says(self) -> tuple[str, str]:
+        """The two parts of the text that are others for a published p."""
+        raise NotImplementedError
+
+    def _printed(self, zero: str) -> str:
+        """Both ends as Lean prints them, if a shot counts when `zero` holds."""
+        return "\n".join(
+            [
+                f"{{ P₀(p)·k(p) ≤ ℙ[ {zero} ] ≤ P₀(p)·K(p),",
+                f"  f(p)/K(p) ≤ {self.what} ≤ F(p)/k(p) }}",
+                f"  P₀(p) ≔ {_none(self.curve)}",
+                *(
+                    f"  {name}(p) ≔ {sum_text(x)}"
+                    for name, x in zip("kKfF", self.polynomials, strict=True)
+                ),
+            ]
+        )
+
+    @property
+    def _numbers_of_the_ends(self) -> list[str]:
+        kinds = ", ".join(map(str, self.curve.kinds))
+        return [
+            "/-- How many places have an error with the probability a·p/b that flips something: `(a, b, how many)` -/",
+            f"abbrev kinds : List (ℕ × ℕ × ℕ) := [{kinds}]",
+            "/-- The numbers of the formulas. `(n, d)` is n/10ᵈ. -/",
+            *(
+                f"abbrev {name} : List (ℕ × ℕ) := {[*x]}"
+                for name, x in zip("kKfF", self.polynomials, strict=True)
+            ),
+        ]
+
+
 @dataclass(frozen=True)
 class KeptAt(AtP):
     """A published value of p, with the ends that the formulas have there. It is a theorem in the file of the curve."""
 
-    of: Rated
+    of: Formulas
 
     @cached_property
     def often(self) -> tuple[Fraction, Fraction]:
@@ -47,11 +124,14 @@ class KeptAt(AtP):
         k, K, f, F = (_value(x, self.p) for x in self.of.polynomials)
         return _rounded((f / K, F / k), DIGITS)
 
+    zero = "d = 0"
+    """When a shot counts"""
+
     @property
     def _says(self) -> list[str]:
         few, many, low, high = map(_tenths, (*self.often, *self.ends))
         return [
-            f"{{ {few} ≤ ℙ[ d = 0 ] ≤ {many},",
+            f"{{ {few} ≤ ℙ[ {self.zero} ] ≤ {many},",
             f"  {low} ≤ {self.what} ≤ {high} }}",
         ]
 
@@ -80,7 +160,7 @@ class KeptAt(AtP):
 
 
 @dataclass(frozen=True)
-class Rated(EveryP, Kept):
+class Rated(Formulas, Kept):
     """The assertion of `Kept` for all p up to the value `p`, which has to be 1/n.
 
     Attributes:
@@ -92,21 +172,6 @@ class Rated(EveryP, Kept):
     count: int = _spectrum_curve.NUMBERS
 
     at_one = KeptAt
-
-    @property
-    def formula(self) -> str:
-        """The statement in one line, without its parts."""
-        k, K, f, F = map(sum_text, self.polynomials)
-        return f"({f})/({K}) ≤ {self.what} ≤ ({F})/({k}) for all p ≤ {self.p}"
-
-    @property
-    def more(self) -> str:
-        """The theorems for the published values of p."""
-        return "\n".join(
-            ["", "namespace LogicalQ.Stated", "open Noise"]
-            + self.singles
-            + ["end LogicalQ.Stated", ""]
-        )
 
     # The numbers
 
@@ -131,40 +196,18 @@ class Rated(EveryP, Kept):
         return first if same else _spectrum_curve.with_units(first, second.units)
 
     @cached_property
-    def happens(self) -> list[int]:
-        """The numbers that belong to the shots with d = 0 and the event."""
-        return [a - b for a, b in zip(self.curve.numbers, self.curves[1].numbers, strict=True)]
+    def happens(self) -> tuple[list[int], list[int]]:
+        """The numbers that belong to the shots with d = 0 and the event, twice, because there is no decoder."""
+        some = [a - b for a, b in zip(self.curve.numbers, self.curves[1].numbers, strict=True)]
+        return some, some
 
-    @cached_property
-    def polynomials(self) -> tuple[tuple[Decimal, ...], ...]:
-        """k, K, f and F: the numbers for the powers of p, as (n, d) for n/10^d."""
-        of = self.curve
-        some = [Fraction(n, of.unit**k) for k, n in enumerate([*self.happens, of.last])]
-        low = tuple(_spectrum_curve._rounded(x, 6, False) for x in some[:-1])
-        return of.low, of.high, low, tuple(_spectrum_curve._rounded(x, 6, True) for x in some)
-
-    @property
-    def often(self) -> tuple[Fraction, Fraction]:
-        """There is no number here."""
-        raise ValueError(f"{self.name}: the ends are formulas in p")
-
-    ends = often
+    ends = Formulas.often
 
     # The text
 
     @property
     def _says(self) -> tuple[str, str]:
-        return f"0 ≤ p ≤ {self.p}", "\n".join(
-            [
-                "{ P₀(p)·k(p) ≤ ℙ[ d = 0 ] ≤ P₀(p)·K(p),",
-                f"  f(p)/K(p) ≤ {self.what} ≤ F(p)/k(p) }}",
-                f"  P₀(p) ≔ {_none(self.curve)}",
-                *(
-                    f"  {name}(p) ≔ {sum_text(x)}"
-                    for name, x in zip("kKfF", self.polynomials, strict=True)
-                ),
-            ]
-        )
+        return f"0 ≤ p ≤ {self.p}", self._printed(KeptAt.zero)
 
     # The file for Lean
 
@@ -173,19 +216,6 @@ class Rated(EveryP, Kept):
     @property
     def _rules(self) -> str:
         return "CurveRate" if self.curve == self.curves[0] else "CurveUnits"
-
-    @property
-    def _numbers_of_the_ends(self) -> list[str]:
-        kinds = ", ".join(map(str, self.curve.kinds))
-        return [
-            "/-- How many places have an error with the probability a·p/b that flips something: `(a, b, how many)` -/",
-            f"abbrev kinds : List (ℕ × ℕ × ℕ) := [{kinds}]",
-            "/-- The numbers of the formulas. `(n, d)` is n/10ᵈ. -/",
-            *(
-                f"abbrev {name} : List (ℕ × ℕ) := {[*x]}"
-                for name, x in zip("kKfF", self.polynomials, strict=True)
-            ),
-        ]
 
     @property
     def _ends(self) -> tuple[str, str, str]:
@@ -231,7 +261,7 @@ class Rated(EveryP, Kept):
 
     @property
     def _derivation(self) -> list[str]:
-        (alone, both), of = self.curves, self.curve
+        (alone, both), of, happens = self.curves, self.curve, self.happens[0]
         kernel = "(by decide +kernel)"
         operator, sign = self.operator, "−" if self.minus else ""
         flow = (
@@ -241,7 +271,7 @@ class Rated(EveryP, Kept):
         y = f"(p/{of.unit})" if of.unit > 1 else "p"
         named = [
             f"{name}₀, {name}₁, … = {', '.join(map(str, x))}, …"
-            for name, x in (("N", of.numbers), ("A", self.happens))
+            for name, x in (("N", of.numbers), ("A", happens))
         ]
 
         def digits(one: _spectrum_curve.Curve, places: str, name: str) -> str:
@@ -251,14 +281,14 @@ class Rated(EveryP, Kept):
         if of != alone:
             rule = f"H_numbers_changed (c := curve) (kinds := {[*alone.units]}) (T := {[*alone.numbers]}) (b := {of.digit})"
             changes = f"{kernel} "
-        less = [a - b for a, b in zip(of.numbers, self.happens, strict=True)]
+        less = [a - b for a, b in zip(of.numbers, happens, strict=True)]
         assert less == [*both.numbers]
         ends = f"(top := ({of.top[0]}, {of.top[1]})) (line3 V) (line4 V) numbers (inside V h)"
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".decided", "∀ T: E ⇔ L(T) = 1", "H_decided rfl rfl rfl"),
             (
-                f".numbers {[*of.numbers]} {self.happens}",
+                f".numbers {[*of.numbers]} {happens}",
                 f"ℙ[ ∂T = 0 ] = P₀(p)·Σ Nₖ·{y}ᵏ,  ℙ[ ∂T = 0, L(T) = 1 ] = P₀(p)·Σ Aₖ·{y}ᵏ,  0 ≤ Aₖ ≤ Nₖ,  {',  '.join(named)}",
                 "\n".join(
                     [
@@ -285,7 +315,7 @@ class Rated(EveryP, Kept):
             ),
         ]  # fmt: skip
         return [
-            f"theorem numbers : curve.rates {[*of.numbers]} {self.happens} {of.last} ({of.top[0]}, {of.top[1]}) k K f F = true := by decide +kernel",
+            f"theorem numbers : curve.rates {[*of.numbers]} {happens} {of.last} ({of.top[0]}, {of.top[1]}) k K f F = true := by decide +kernel",
             "theorem inside (V : Values) (h : assertion.InRange V) : 0 ≤ V.number curve.x ∧ V.number curve.x ≤ 1 / curve.P := (Experiment.inside rfl V).1 h",
             *(f"def fact{i} : RateFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
             f"#guard assertion.keptText = {_strings(self._about)}",
