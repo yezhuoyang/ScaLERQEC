@@ -356,7 +356,7 @@ def _quiet_text(d: int) -> list[str]:
     ]
 
 
-RAISED_R = {**RAISED, ord("r"): "ʳ"}
+RAISED_R: dict[int, str | int | None] = {**RAISED, ord("r"): "ʳ"}
 
 
 def _sets_text(c: RateCurve) -> list[str]:
