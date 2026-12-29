@@ -47,6 +47,7 @@ import programs  # noqa: E402
 import theorems  # noqa: E402
 from colored import Colored  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
+from curved import At  # noqa: E402
 from kept import Kept  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
@@ -472,7 +473,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     if share or isinstance(one, (Code, Kept)):
         decoders = ""
     else:
-        decoders = one.decoders if isinstance(one, (Near, Ties, Colored)) else one.decoder.name
+        decoders = one.decoders if isinstance(one, (Near, At, Ties, Colored)) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",

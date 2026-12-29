@@ -923,13 +923,18 @@ _RULES = {
     **dict.fromkeys(("decoder_smallest", "class_smallest"), "decoder"),
     **dict.fromkeys(("sum_answers_every", "sum_answers_some"), "sum"),
     **dict.fromkeys(("weaken_answers_every", "weaken_answers_some"), "weaken"),
-    **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_zeros", "sum_given"), "sum"),
+    **dict.fromkeys(
+        ("sum_every", "sum_some", "sum_any", "sum_often", "sum_zeros", "sum_given"), "sum"
+    ),
     **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
     "kept_class": "decoder",
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
     **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
+    **dict.fromkeys(("range_class", "range_own"), "decoder"),
+    **dict.fromkeys(("range_every", "range_some"), "sum"),
+    **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -1018,6 +1023,11 @@ _WHY = {
     "kept_weaken_some": "c = L(C) for one such C",
     "weaken_least": "for each s, c = L(C) for one such C",
     "weaken_most": "for each s, c = L(C) for one such C",
+    "range_class": "the theorem asks this of D",
+    "range_every": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T)",
+    "range_some": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T), and the last term is for more errors",
+    "range_weaken_every": "c = L(C) for one such C",
+    "range_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",

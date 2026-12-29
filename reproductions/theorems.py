@@ -27,6 +27,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
 from colored import Colored  # noqa: E402
+from curved import At, Curved  # noqa: E402
 from kept import Kept  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
@@ -127,7 +128,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Ties | Kept | Colored | Code
+    of: Theorem | Near | At | Ties | Kept | Colored | Code
     code: Code
 
     @property
@@ -140,6 +141,11 @@ class Whole:
         return f"{self.paper} {self.of.name}"
 
     @property
+    def file(self) -> str:
+        """The name of its record. The theorem for all p and those for the published p are in one file."""
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, At) else self.name
+
+    @property
     def text(self) -> str:
         """The file for Lean. To write it takes some seconds."""
         return whole(self.of, self.code)
@@ -150,7 +156,7 @@ class Whole:
         if isinstance(self.of, NearKept):
             low, high = self.of.rate
             return [low], [high]
-        if isinstance(self.of, Near):
+        if isinstance(self.of, (Near, At)):
             low, high = self.of.printed
             return [low], [high]
         if isinstance(self.of, Kept):
@@ -175,6 +181,22 @@ def theorems(paper: str) -> Mapping[Hashable, Whole]:
     return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in every.items()}
 
 
+@cache
+def on_curves(paper: str) -> Mapping[Hashable, Whole]:
+    """The same from theorems for all small p, by the same labels."""
+    if paper not in PAPERS:
+        return {}
+    module, code = (import_module(PAPERS[paper][0]), PAPERS[paper][1])
+    some = getattr(module, "ON_CURVES", {})
+    return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in some.items()}
+
+
+def curves(paper: str) -> list[Whole]:
+    """The theorems for all small p."""
+    found = {x.file: replace(x, of=x.of.of) for x in on_curves(paper).values()}
+    return [*found.values()]
+
+
 @dataclass(frozen=True)
 class Said:
     """What a theorem says about a published number: both ends of it, and in words how they follow."""
@@ -194,9 +216,15 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
     if paper == "2511.15177" and (found := _toric(item, known)):
         return found
-    of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
+    label = labels if len(labels) > 1 else labels[0]
+    of = on_curves(paper).get(label)
+    if of is None or not record(of):  # then there can be a theorem for this p alone
+        of = theorems(paper).get(label)
     if of is None:
         return None
+    if isinstance(of.of, At):
+        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.top}"
+        return Said(of, *of.of.printed, how, of.of.ends)
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
@@ -270,10 +298,10 @@ def _rules(imports: tuple[str, ...]) -> str:
 
 def record(of: Whole) -> dict[str, Any] | None:
     """The record of Lean's answer about this theorem, if it is for the rules of today. That the text is the one of today is tested."""
-    found = read().get(of.name)
+    found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return found
+    return {**found, "says": of.says} if isinstance(of.of, At) else found
 
 
 def check(of: Whole) -> str:
@@ -334,26 +362,30 @@ def _used(lines: Sequence[int]) -> str:
 
 def closed(paper: str) -> tuple[str, str]:
     """The name of the first theorem of a paper that has a record with a derivation, and its lines, for the closed part of a page."""
-    for x in theorems(paper).values():
+    for x in (*curves(paper), *theorems(paper).values()):
         if (found := record(x)) and (rows := found.get("derivation")):
             return x.of.name, "\n".join(rows)
     return "", ""
 
 
+ONE = ("1108.5738", "2307.10147", "2409.17595", "2502.07150", "2604.21472")
+"""Papers with many theorems of the same form. A page prints the formula of the first one."""
+
+
 def shown(paper: str) -> str:
-    """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
-    some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150", "2604.21472") else some
-    return ", ".join(
-        f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
-        for labels, x in some
-    )
+    """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one."""
+    some = [x for x in (*curves(paper), *theorems(paper).values()) if record(x)]
+    some = some[:1] if paper in ONE else some
+    return ", ".join(f"`{_formula(x.of)}`" for x in some)
 
 
-def _formula(of: Theorem | Near | Ties | Kept | Colored | Code) -> str:
+def _formula(of: Theorem | Near | At | Ties | Kept | Colored | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
+    if isinstance(of, Curved):
+        low, high = of.formulas
+        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
     if isinstance(of, (Near, Kept)):
         ends = (
             of.rate if isinstance(of, NearKept) else of.printed if isinstance(of, Near) else of.ends
@@ -370,6 +402,7 @@ def _formula(of: Theorem | Near | Ties | Kept | Colored | Code) -> str:
 def every() -> Iterator[Whole]:
     """All theorems with all layers."""
     for paper in PAPERS:
+        yield from curves(paper)
         yield from theorems(paper).values()
 
 

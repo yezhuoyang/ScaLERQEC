@@ -1,8 +1,11 @@
 """Both ends of the eleven rates of nine surface codes of distance 3, arXiv:2502.07150.
 
-A memory of Z̄ with three rounds, and the noise of the paper at one value of p. The paper decodes with PyMatching, and nobody has a proof about this
+A memory of Z̄ with three rounds, and the noise of the paper. The paper decodes with PyMatching, and nobody has a proof about this
 program. So the theorems are about every decoder whose set of edges is at most 1/20 heavier than a lightest one. `blossom` is proved to be one of
 them, and PyMatching is tested to be one.
+
+`CURVE` is one theorem for all p up to 1/130, with formulas in p as its ends, and ten of the published values are short theorems from it. The others in `THEOREMS`
+have one value of p each. Their ends are closer: those of the curve are at most 0.3 % further out.
 
 The paper prints 1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/3))/2)⁹, the rate at which any of nine codes fails in one round. The formula is a part of the theorem.
 That rounds and codes are independent is an assumption of the paper.
@@ -15,6 +18,7 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
+from curved import Curved
 from near import Near
 from s2502_07150 import noise, surface_code
 from whole import whole
@@ -41,6 +45,21 @@ def theorem(p):
 
 THEOREMS = {p: theorem(p) for p in VALUES}
 """The theorems by the value of p."""
+CURVE = Curved(
+    "Surface3",
+    surface_code(3),
+    noise(Fraction(1, 1000)),
+    Fraction(1, 1000),
+    rounds=3,
+    unit=15000,
+    copies=9,
+    delta=Fraction(1, 20),
+    top=Fraction(1, 130),
+    published={f"Surface3_{p}".replace(".", "_"): Fraction(str(p)) for p in VALUES[:-1]},
+    terms=7,
+)
+ON_CURVES = {float(p): of for p, of in CURVE.points.items()}
+"""The published values from the theorem for all p"""
 
 
 def code(p):
@@ -48,10 +67,11 @@ def code(p):
 
 
 if __name__ == "__main__":
-    for p, of in THEOREMS.items():
+    for of in (*THEOREMS.values(), *ON_CURVES.values()):
         low, high = map(float, of.printed)
         print(f"{of.name}: {low:.7e} ≤ {of.what} ≤ {high:.7e}")
+    for of in (*THEOREMS.values(), CURVE):
         for folder in sys.argv[1:]:
             (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(p)), encoding="utf-8", newline="\n"
+                whole(of, code(0)), encoding="utf-8", newline="\n"
             )
