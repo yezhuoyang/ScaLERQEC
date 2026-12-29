@@ -391,15 +391,16 @@ def test_the_promise_says_for_all_errors_whether_the_event_happens():
 @pytest.mark.parametrize(
     ("allows", "most", "says"),
     [
-        ("p ≤ 1/2", "1", "Flip does not allow this range: p = 1 is not in the range p ≤ 1/2"),
-        ("1/10 ≤ p", "1/2", "Flip does not allow this range: p = 0 is not in the range 1/10 ≤ p"),
-        ("p ≤ 3", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+        ("p ≤ 1/2, ", "1", "Flip does not allow this range: p = 1 is not in the range p ≤ 1/2"),
+        ("1/10 ≤ p, ", "1/2", "Flip does not allow this range: p = 0 is not in the range 1/10 ≤ p"),
+        ("p ≤ 3, ", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
+        ("", "2", "for p = 2 the probabilities of the errors at one place are more than 1"),
     ],
 )
 def test_a_range_that_the_noise_does_not_allow(allows, most, says):
     """The rate is about the noise as its text says it, so for each p of the theorem there has to be such noise."""
     found = theorem(
-        changed(THREE, ("p ≤ 1/2, { q", f"p ≤ {most}, {{ q"), ("⊨ p ≤ 1/2,", f"⊨ {allows},"))
+        changed(THREE, ("p ≤ 1/2, { q", f"p ≤ {most}, {{ q"), ("⊨ p ≤ 1/2, ind", f"⊨ {allows}ind"))
     )
     assert says in found.proof.gap
     assert str(found.proof.status).startswith(f"✗ NOT PROVED: {says}")
