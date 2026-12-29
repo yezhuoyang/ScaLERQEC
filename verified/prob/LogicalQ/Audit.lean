@@ -57,6 +57,7 @@ import LogicalQ.ForFewest
 import LogicalQ.KeptExactly
 import LogicalQ.Distillation
 import LogicalQ.ColorLines
+import LogicalQ.Digits
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -132,4 +133,5 @@ namespace LogicalQ
 #audit Checked.H_lines Checked.H_short AverageCalls.H_way AverageCalls.H_way_plan AverageCalls.H_calls AverageCalls.H_mean AverageCalls.H_mean_plan AverageCalls.holds
 #audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
 #audit LerProof.sameLaw_scaled Noise.Asked.sameAs_every
+#audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
 end LogicalQ
