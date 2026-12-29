@@ -48,6 +48,16 @@ FLIP = THREE[THREE.index("noise ") : THREE.index("-- For a ")]
 DEPOLARIZE = FIVE[FIVE.index("noise ") : FIVE.index("-- For a ")]
 
 
+RENAMED = changed(
+    THREE,
+    ("p ≤ 1/2", "p ≤ 1/10000"),
+    (RATE, "] ≤ 3·10⁻⁸"),
+    ("q, d ← Wait(q) ∥", "r, d ← Wait(q) ∥"),
+    ("ℙ[ Z̄(q)", "ℙ[ Z̄(r)"),
+)
+"""The block has another name at the end, and the number is small."""
+
+
 def own_case(block, checks, noise, says):
     """A theorem about another code, with the decoder Lookup, as a reader of the page writes it."""
     return f"""def Wait (q : {block}) : (q : {block}, d : 𝔹^{checks}) ⊨ 1 ↦ (−1)^d[i] | i ∈ {{0..{checks - 1}}} ≔
@@ -110,6 +120,27 @@ def test_a_normal_keyboard():
           := q, d <- Wait(q) || Flip(p) || c <- Majority(d)
     """
     assert read(ascii_text) == read(last(THREE))
+
+
+@pytest.mark.parametrize(
+    "written, printed",
+    [
+        ("0.00000004125597691", "4.125597691·10⁻⁸"),
+        ("4.125597691·10^-8", "4.125597691·10⁻⁸"),
+        ("0.0001", "10⁻⁴"),
+        ("5·10⁻⁷", "5·10⁻⁷"),
+        ("50·10⁻⁸", "5·10⁻⁷"),
+        ("2·10⁻³", "0.002"),
+        ("0.001", "0.001"),
+        ("1/100000", "1/100000"),
+    ],
+)
+def test_a_small_end_has_one_form(written, printed):
+    tree = read(changed(last(THREE), (RATE, f"] ≤ {written}")))
+    assert f"≤ {printed} }}" in str(tree)
+    assert read(str(tree)) == tree
+    low = read(changed(last(THREE), ("ℙ[", f"{written} ≤ ℙ["), (RATE, "] ≤ 1/2")))
+    assert f"{{ {printed} ≤ ℙ[" in str(low) and low.low == tree.high
 
 
 def test_a_short_name_for_the_event_is_only_a_name():
@@ -330,6 +361,21 @@ def test_the_lines_do_not_give_another_number():
         Derivation(found.experiment, found.built)
 
 
+def test_a_block_that_begins_in_the_program_has_its_own_line(no_lean):
+    found = theorem(RENAMED).proof._found
+    assert says(found)[3:7] == [
+        "{ ℙ[ Z̄(r) ≠ (−1)^(x ⊕ c) ] ≤ 3·10⁻⁸ }",
+        "r, d ← Wait(q)",
+        "  r : Rep3, one logical qubit",
+        "Flip(p)",
+    ]
+    assert found.lines[-1].text == "ℙ[E] ≤ 3·10⁻⁸"
+    assert not [x for x in says(theorem(THREE).proof._found) if x.startswith("  ")]
+    letters = changed(RENAMED, ("Z̄(r) ≠", "Z(r[0]) ≠"))
+    reason = theorem(letters).proof._found
+    assert reason == "Z(r[0]) has to be an operator of the logical qubits of r, as X̄(r)"
+
+
 def test_every_decoder():
     """A proof of its own, for the lower end alone, without a promise of the decoder."""
     three, five = theorem(THREE), theorem(FIVE)
@@ -487,14 +533,14 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
         "other places": ("errors := 1", "errors := 2"),
     }
     weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]
-    texts = [text, *map(str.__str__, weaker)]
+    texts = [text, *map(str.__str__, [*weaker, theorem(RENAMED).proof.lean])]
     for old, new in changes.values():
         assert text.count(old) >= 1, old
         texts.append(text.replace(old, new))
     answers = RULES.ask_all([(t, number_of) for t in texts], again=True)
-    for answer in answers[:3]:
+    for answer in answers[:4]:
         assert answer.good, answer.text
-    for name, answer in zip(changes, answers[3:], strict=True):
+    for name, answer in zip(changes, answers[4:], strict=True):
         assert answer.ran and not answer.good, name
 
 

@@ -280,6 +280,28 @@ theorem Experiment.told (e : Experiment n) (f : Found) {names : Terms} {L m α �
   · exact Asked.quiet (Asked.settledAll_right h _ _) _
   · exact Asked.known_right table h4 h
 
+/-- **H-flow**: the program and the noise.  Each error flips the results and the operators that do not commute with it. -/
+theorem H_flow_known {e : Experiment n} {f : Found} {V : Values} {names : Terms} {L m α β : ℕ} {W : Shares} (known : f.known e = true)
+    (shared : f.shared e names L m α β W = true) : Fact.flow.Holds e f V := by
+  intro x hx
+  unfold Found.shared at shared
+  split at shared <;> [skip; cases shared]
+  rename_i found
+  obtain ⟨start, h2, found⟩ := Option.bind_eq_some_iff.1 found
+  obtain ⟨T, table, -⟩ := Option.bind_eq_some_iff.1 found
+  unfold Found.known at known
+  split at known <;> [rename_i signs c h3 h4; cases known]
+  rw [e.start_signs, h3, Option.map_some, Option.some.injEq] at h2
+  subst h2
+  have table := Asked.quick_right table
+  rw [Asked.table_signs _ _ _ _ [] x] at table
+  refine ⟨signs.at e.bits.length x, c, by rw [e.start_signs, h3, Option.map_some], h4, fun φ decoder ψ E hψ => ?_⟩
+  have quiet : f.asked.Quiet (n + e.apart.length) (signs.at e.bits.length x) c f.operators := by
+    rcases Bool.or_eq_true_iff.1 known with h | h
+    · exact Asked.quiet (Asked.settledAll_right h _ _) _
+    · exact Asked.known_right table h4 h
+  exact Asked.flipped (A := { f.asked with event := φ }) (T := T) table h4 quiet decoder hψ E
+
 /-- **From a rate of the table to the assertion**, for one value of the parameters: `den·t = L`, where every rate is a multiple of `t/L`. -/
 theorem Experiment.holds_shared (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ}
     (same : f.same e = true) (known : f.known e = true) (shared : f.shared e names L m α β W = true)

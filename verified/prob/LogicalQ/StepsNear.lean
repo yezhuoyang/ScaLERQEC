@@ -109,6 +109,10 @@ theorem Experiment.lightest_blossom {e : Experiment n} {B : DecoderProof.IR.Name
     rw [show (B.graph.map (·.w)).getD i 0 = (B.graph.map (·.w))[i] by simp only [List.getD, List.getElem?_eq_getElem hi, Option.getD_some]]
     exact light _ (List.getElem_mem hi)
 
+/-- `C` is a set of edges with `∂C = s` that is at most `δ` heavier than any other one. -/
+def Weighs.Close (w : Weighs) (V : Values) (T : List Fault) (δ : ℝ) (s : ℕ) (C : DecoderProof.Choice) : Prop :=
+  w.graph.syndrome C = s ∧ ∀ C', w.graph.syndrome C' = s → w.heavy V T C ≤ w.heavy V T C' + δ
+
 theorem sum_zipIdx {α : Type} (f : ℕ → ℝ) : ∀ (l : List α) (k : ℕ), ((l.zipIdx k).map fun e => f e.2).sum = ∑ i ∈ Finset.range l.length, f (k + i)
   | [], _ => rfl
   | a :: l, k => by
@@ -142,8 +146,8 @@ theorem exact_pos {x : DecoderProof.Choice} {i : ℕ} (hi : i ∈ used w.graph x
 
 include len low light round in
 /-- **From the exact weights to whole numbers.**  A set that is close to a lightest one has no more edges than there are detectors. -/
-theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * δ + D ≤ κ) : CloseTo (refined w.graph l) D κ d := fun s hs => by
-  obtain ⟨C, syndrome, answer, least⟩ := near s hs
+theorem Weighs.Close.whole {s : ℕ} {C : DecoderProof.Choice} (near : w.Close V T δ s C) (pos : 0 < S) (room : S * δ + D ≤ κ) : (refined w.graph l).Best s C κ := by
+  obtain ⟨syndrome, least⟩ := near
   have S0 : (0 : ℝ) < S := by exact_mod_cast pos
   have few : (used w.graph C).card ≤ D := by
     obtain ⟨y, inside, same, few⟩ := pruned low C
@@ -158,7 +162,7 @@ theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * �
     have h4 := mul_le_mul_of_nonneg_left (show w.exact V T i ≤ δ by linarith) S0.le
     have : (0 : ℝ) ≤ D := Nat.cast_nonneg D
     linarith
-  refine ⟨C, ⟨(refined_syndrome len C).trans syndrome, fun C' h => ?_⟩, by rw [refined_observables len, answer]⟩
+  refine ⟨(refined_syndrome len C).trans syndrome, fun C' h => ?_⟩
   obtain ⟨y, inside, same, few'⟩ := pruned low C'
   have h1 := rounded_sum len round C
   have h2 := rounded_sum len round y
@@ -172,6 +176,11 @@ theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * �
   rw [mul_add] at h3
   have : ((refined w.graph l).weight C : ℝ) ≤ (refined w.graph l).weight C' + κ := by linarith [h1.2, h2.1]
   exact_mod_cast this
+
+include len low light round in
+theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * δ + D ≤ κ) : CloseTo (refined w.graph l) D κ d := fun s hs => by
+  obtain ⟨C, syndrome, answer, least⟩ := near s hs
+  exact ⟨C, Weighs.Close.whole len low light round ⟨syndrome, least⟩ pos room, by rw [refined_observables len, answer]⟩
 
 include len low light round in
 /-- **From whole numbers to the exact weights** -/
