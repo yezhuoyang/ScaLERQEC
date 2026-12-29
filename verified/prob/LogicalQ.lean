@@ -23,6 +23,7 @@ import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
 import LogicalQ.StepsGiven
+import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
 import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
@@ -131,5 +132,6 @@ import LogicalQ.Counter
 | `SyndromeCounts`, `SyndromeEnds`, `StepsShares` | both ends for a code with few checks, for every decoder that takes a smallest set: for each syndrome the kernel counts the sets of `k` errors |
 | `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
+| `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
 | `Audit` | the axioms of the theorems |
 -/

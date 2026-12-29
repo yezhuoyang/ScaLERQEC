@@ -126,6 +126,15 @@ Z₀Z₁Z₂Z₃ is measured. E: one of the two logical qubits, or both, has ano
 
 If the answer depends on which smallest set the decoder takes, there are two ends. These theorems stand below the derivation of the rate, for a decoder of which only this is known: it takes a smallest set.
 
+For larger codes there is one number, for the first k that is too many. The smallest sets of errors that no check sees and that flip a logical operator have 2·k errors, and T and the answer of the decoder are two halves of such a set. The halves
+with the same ∂T are a family, and a decoder has one answer for a family: E happens for all sets of the family but one.
+
+| code, each qubit flips with probability p | sets that no check sees | families of halves | proved for every decoder that takes a smallest set |
+|---|---|---|---|
+| toric code, d = 4 | 8 of 4 errors | 24 with 2 sets | ℙ[ E \| \|T\| = 2 ] = 24/496 |
+| toric code, d = 6 | 12 of 6 errors | 120 with 2 sets | ℙ[ E \| \|T\| = 3 ] = 120/59640 |
+| ⟦72, 12, 6⟧ | 84 of 6 errors | 648, with 1392 sets together | ℙ[ E \| \|T\| = 3 ] = 744/59640 |
+
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than
 the decoder says.
 
