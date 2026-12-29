@@ -23,12 +23,12 @@ def wait : Program 3 where
   inputs := [{ name := "q", qubits := [0, 1, 2], code := some Rep3 }]
   outputs := [{ name := "q", qubits := [0, 1, 2], code := some Rep3, signs := .any }, { name := "d", bits := [.sum 0b1, .sum 0b10] }]
 
-/-- The lower end of `ℙ[ Z̄(q) ≠ 1 | d = 0 ]` is `low`, and the event is this one. -/
-def asks (low : Rate) (event : Event := .differ (.zbar none 0) .one) (answer : String × ℕ := ("", 0)) : Experiment 3 where
+/-- The lower end of `ℙ[ Z̄(q) ≠ 1 | d = 0 ]` is `low`, and the event is this one.  `v` is the value of `Z̄(q)` at the beginning. -/
+def asks (low : Rate) (event : Event := .differ (.zbar none 0) .one) (answer : String × ℕ := ("", 0)) (v : Term := .one) : Experiment 3 where
   name := "KeptShots"
   numbers := ["p"]
   range := [[.div (.num 1 0) (.num 10 0), .name "p", .div (.num 1 0) (.num 10 0)]]
-  input := [.is (.zbar none 0) .one]
+  input := [.is (.zbar none 0) v]
   event
   ends := [(.ge, low), (.le, .num 137 5)]
   runs := [{ calls := [{ returns := [⟨"q", none⟩, ⟨"d", none⟩], calls := "Wait", takes := ["q"], program := wait }] }]
@@ -80,6 +80,20 @@ theorem kept_shots : assertion.Holds :=
     (by decide +kernel) (Model.fitsAll_right (by decide +kernel)) rfl rfl rfl rate (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     (fun V h => by simpa [Terms.Right, assertion, asks] using value h) (by simp) (fun V _ => by simp [Rate.at]; norm_num)
     (fun V _ => by simp [assertion, asks, Rate.at]; norm_num)
+
+/-! ## The other sign -/
+
+/-- `Z̄(q)` is −1 at the beginning, and the event is that it is something else at the end. -/
+def minus : Experiment 3 := asks (.num 136 5) (.differ (.zbar none 0) (.neg .one)) (v := .neg .one)
+#guard (minus.text.drop 2).take 3 = [
+  "{ q : Rep3, Z̄(q) = −1 }",
+  "{ 0.73 ≤ ℙ[ d = 0 ] ≤ 0.7301,",
+  "  0.00136 ≤ ℙ[ Z̄(q) ≠ −1 | d = 0 ] ≤ 0.00137 }"]
+def foundMinus : Found := { found with asked := { found.asked with minus := [0] } }
+/-- **The errors flip the same, and without errors `Z̄(q)` is −1.** -/
+theorem minus_same : (foundMinus.same minus && foundMinus.walk minus && foundMinus.quiet minus) = true := by decide +kernel
+/-- The event `Z̄(q) ≠ 1` happens without errors, and it has no proof. -/
+theorem minus_one : let e := asks (.num 136 5) (v := .neg .one); (found.same e, found.walk e, found.quiet e) = (true, false, false) := by decide +kernel
 
 /-! ## What has no proof -/
 
