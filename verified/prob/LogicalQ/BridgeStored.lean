@@ -5,7 +5,7 @@ import LogicalQ.BridgeMemory
 -/
 namespace LogicalQ
 open ScalerCore.Clifford (Op)
-open Noise (Rate Sign Model Data Laps Asked Unequal Reading)
+open Noise (Rate Sign Model Data Laps Asked Unequal ReadsAs)
 variable {n : ℕ}
 
 /-- A memory with noise, whose number of rounds is a variable.  The decoder gets the changes of the checks from number `first` on, `more + 1` of them. -/

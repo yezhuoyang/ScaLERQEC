@@ -65,7 +65,7 @@ def test_the_text_has_all_layers_and_nothing_without_a_proof(one):
     text = whole(one, code(LABELS))
     by = {x.name or "layers": x for x in parts.divided(text, one.name, fine=True)}
     assert {"Code", "Program", "Noise", "Assertion", "Text", "Lines"} <= {*by}
-    assert "assertion.holds_curve" in by["Lines"].body
+    assert "assertion.holds_ranged" in by["Lines"].body
     assert all(
         f"theorem {name} :" in text and f"Stated.{name}" in by["layers"].body
         for name in one.published

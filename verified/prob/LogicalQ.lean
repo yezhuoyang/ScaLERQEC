@@ -67,6 +67,8 @@ import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
+import LogicalQ.RangedLines
+import LogicalQ.BridgeCalls
 /-!
 # LogicalQ: circuits with a specification
 
@@ -215,5 +217,11 @@ import LogicalQ.library.SurfaceWords
 | `CurveFew` | from both of them two ends for all `p ≤ p₀`, with `p²` and `p³`, from the cases with two errors |
 | `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
 | `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
+| `ForNear` | an assertion that names no decoder: it is about every one that stays close to a lightest set of edges, for the weights at each `p`. **To be read** up to `HoldsForNear` |
+| `EdgesForAll` | the weights `ln((1 − P)/P)` from two whole numbers for each edge, and why a set that is lighter at `p₀` and has no more edges stays lighter for `p ≤ p₀` |
+| `RangedLines` | one theorem for every `p ≤ p₀` from the cases with two errors at most, with its derivation, for circuits with many detectors |
+| `Bridge`, `BridgeSame` | the probability of an event in a program with noise is the one in a circuit of LerProof, for every `p`; two circuits with other names and another order have the same law |
+| `BridgeLaps`, `BridgeMemory` | the same for a program with any number of rounds: its table, its noise, and its law, which is that of the rotated memory of LerProof if three parts match |
+| `BridgeSteps`, `BridgeStored`, `BridgeAsked`, `BridgeCalls` | an assertion about a memory for every number of rounds: its operations, the bits that the decoder gets, and that the circuit is that of the memory. The kernel looks at three parts |
 | `Audit` | the axioms of the theorems |
 -/

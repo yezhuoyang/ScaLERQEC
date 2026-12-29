@@ -71,6 +71,8 @@ import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
+import LogicalQ.RangedLines
+import LogicalQ.BridgeCalls
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -170,4 +172,9 @@ namespace LogicalQ
 #audit Noise.Spectrum.shareP_right Noise.Spectrum.likely_steps Noise.Spectrum.Has.all Noise.Spectrum.zeros_at Noise.Spectrum.zeros_numbers Noise.Spectrum.zeros_series Noise.Spectrum.zeros_ends_for Noise.Spectrum.Example.curve Noise.Spectrum.Example.not_two_there Noise.Spectrum.Example.not_less
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
+#audit Weighs.between Weighs.some_near Few.prices_sound Few.Settled.answers Experiment.HoldsForNear.at
+#audit TwoErrors.Checked.ends H_class_curve H_pairs_every H_pairs_some H_weaken_curve_every H_weaken_curve_some Experiment.holds_ranged
+#audit Noise.Below.expect Noise.Asked.shares Noise.Asked.circuit_expect Noise.Asked.bridge Noise.Follows.expect
+#audit Noise.Laps.steps_right Noise.Laps.table Noise.Laps.noise Noise.Laps.knows Noise.Laps.asOps Noise.Same.checked Noise.Matches.expect
+#audit Memory.steps_parts Memory.opsOf_steps Stored.course_eq Stored.given_eq Stored.asked_eq Stored.same_eq
 end LogicalQ

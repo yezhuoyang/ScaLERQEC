@@ -539,7 +539,7 @@ class Ranged(Near):
             *proofs,
             f"/-- **{self.name}**, from these lines, by Born's rule: every p from {small} to {large} -/",
             f"theorem {self.name} : assertion.HoldsForNear S.weighs S.δ :=",
-            "  assertion.holds_curve found S same known shared Noise.Checked.fits fitted (by decide) reaches inside",
+            "  assertion.holds_ranged found S same known shared Noise.Checked.fits fitted (by decide) reaches inside",
             "    (fun V h => List.forall_mem_cons.2 ⟨line5 V h, List.forall_mem_cons.2 ⟨line6 V h, List.forall_mem_nil _⟩⟩) right",
             *(line for one in self.points.values() for line in one.lean),
             "",
