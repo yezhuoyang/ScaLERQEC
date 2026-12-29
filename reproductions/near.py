@@ -53,6 +53,8 @@ class Near:
         delta: How much heavier than a lightest set the edges of a decoder may be.
         copies: If the paper does not print P = ℙ[ c ≠ L ] but 1 − ((1 + (1 − 2·P)^(1/rounds))/2)^copies, the rate at which any of so many copies fails
             in one round. The formula is the paper's, and it assumes that rounds and copies are independent.
+        scale: The weights of `Blossom` are round(scale·ln((1 − P)/P)), and the sum has the same ones. If it is not given, Blossom has its usual
+            weights, and the sum has finer ones. For more than 20 detectors the usual ones are too coarse, and to compare the two takes too long.
     """
 
     name: str
@@ -63,6 +65,7 @@ class Near:
     unit: int
     delta: Fraction = Fraction(1, 100)
     copies: int | None = None
+    scale: int | None = None
 
     @property
     def title(self) -> str:
@@ -99,8 +102,20 @@ class Near:
     @cached_property
     def graph(self) -> Graph:
         """The edges, with the whole numbers that `Blossom` has as weights."""
+        return Graph.of(self._model, *([self.scale] if self.scale else []))
+
+    @property
+    def _model(self) -> stim.DetectorErrorModel:
+        """What `Blossom` gets. Stim adds up small probabilities of errors that flip the same, and `edges_of` has the exact value."""
+        if self.scale:
+            return self._errors.model()
         noisy = self.trial.circuit(noise=self.noise)
-        return Graph.of(noisy.detector_error_model(decompose_errors=True))
+        return noisy.detector_error_model(decompose_errors=True)
+
+    @property
+    def _unit(self) -> tuple[int, str]:
+        """The weights in the sum are round(unit·ln((1 − P)/P)). Here is this unit, and what it is in Lean."""
+        return (self.scale, str(self.scale)) if self.scale else (SCALE, _SCALE)
 
     @cached_property
     def unseen(self) -> list[Edge]:
@@ -159,9 +174,12 @@ class Near:
 
     @cached_property
     def fine(self) -> list[int]:
-        """SCALE·ln((1 − P)/P) for each edge, rounded, where P is the probability that an odd number of errors is this edge."""
-        weight = dict(zip(self._moved, self._errors.weights(SCALE)))
-        return [weight[i] for i in range(len(self.edges))]
+        """unit·ln((1 − P)/P) for each edge, rounded, where P is the probability that an odd number of errors is this edge."""
+        weight = dict(zip(self._moved, self._errors.weights(self._unit[0])))
+        fine = [weight[i] for i in range(len(self.edges))]
+        if self.scale and fine != [w for _, _, w in self.edges]:
+            raise ValueError(f"{self.name}: Blossom has other weights")
+        return fine
 
     @cached_property
     def found(self) -> tuple[Any, Any]:
@@ -184,10 +202,10 @@ class Near:
         """`delta` in the whole numbers of `fine`, rounded up and down so far that the rounding of the weights cannot matter: it
         is at most 1/2 for each edge, and a lightest set has no more edges than there are detectors.
 
-        So the sum is over all sets that are up to `delta` + detectors/`SCALE` heavier. A proof with coarser weights has ends that are a
+        So the sum is over all sets that are up to `delta` + detectors/unit heavier. A proof with coarser weights has ends that are a
         little wider apart for the same theorem: Memory33X of 2307.10147 has 3.650711e-4 and 3.651211e-4 if the weights are rounded to
         1/10000. Both are true."""
-        exactly, most = SCALE * self.delta, self.graph.detectors
+        exactly, most = self._unit[0] * self.delta, self.graph.detectors
         return math.ceil(exactly) + most, math.floor(exactly) - most
 
     @cached_property
@@ -275,6 +293,8 @@ class Near:
     @property
     def _close(self) -> str:
         """The step that compares the two weights."""
+        if self.scale:
+            return "fun _ _ best => (show refined Blossom.board.graph fine = Blossom.board.graph by decide +kernel) ▸ ⟨best.1, fun y is => le_add_right (best.2 y is)⟩"
         if len(self.halves) == 1:
             return f"LerProof.Syndromes.near_of (w := 43) (sel := List.range {self.graph.detectors}) (M := {_SCALE}) (by decide +kernel)"
         (one, _), (two, excess) = self.halves
@@ -405,13 +425,10 @@ c ← D(d), for Blossom and every other decoder D with
             )
         )
         noisy = self.noisy(bare)
-        built = decoders.blossom().compile(unproved=True)
-        noisy_model = self.trial.circuit(noise=self.noise).detector_error_model(
-            decompose_errors=True
-        )
+        built = decoders.blossom(**({"scale": self.scale} if self.scale else {})).compile(unproved=True)
         parts = [
             self._memory,
-            str(CircuitProof(built(noisy_model)).lean),
+            str(CircuitProof(built(self._model)).lean),
             str(noisy.proof.lean),
         ]
         imports = dict.fromkeys(
@@ -430,12 +447,12 @@ c ← D(d), for Blossom and every other decoder D with
         weighs, graph = f"⟨{self._graph}, split, .near {delta}⟩", self._graph
         board, inside = "", "dets"
         if self.unseen:
-            board, inside = ".unseen rfl <| ", "fun g h => dets g (List.mem_cons_of_mem _ h)"
+            board, inside = ".unseen rfl <| ", "(fun g h => dets g (List.mem_cons_of_mem _ h))"
         value = f"{self.p.numerator} / {self.p.denominator}"
         lines = [
             *imports,
             f"import LogicalQ.{self._rules}",
-            *["import LerProof.SyndromesHalves"] * (len(self.halves) > 1),
+            *["import LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -498,7 +515,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"theorem shared : found.shared assertion names {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel",
             f"def circuit : LerProof.Circuit := asCircuit {self.unit} {detectors} 1 shares",
             *self._sum[0],
-            "/-- 2^20·ln((1 − P)/P) for each edge, rounded -/",
+            f"/-- {self._unit[1].replace(' ', '')}·ln((1 − P)/P) for each edge, rounded -/",
             f"def fine : List ℕ := {self.fine}",
             *self._sum[1],
             f"def forest : DecoderProof.Graph := {_lines([_edge(*e) for e in others])}",
@@ -525,7 +542,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"def within : Shares := {_table(self.within)}",
             f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := by decide +kernel",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
-            f"theorem sharp : Weighs.sharp {self.unit} within ({_SCALE}) fine = true := by decide +kernel",
+            f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := by decide +kernel",
             *self._derived(
                 f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}",
                 ["E ≔ c ≠ L", *_ERRORS, "L(T) ≔ 1 if T changes whether c = L, otherwise 0"],
@@ -695,7 +712,7 @@ class NearKept(Near):
             f"#guard S.text assertion = {_strings(_about(self, about))}",
             f"#guard [{names}].map (·.text assertion found {self.first}) = {_strings([text for _, text, _ in lines])}",
             "",
-            *_whole(value),
+            *_whole(value, self._unit[1]),
             "theorem fair : (S.circuit found).Proper := proper",
             "",
             *_proved(
@@ -778,7 +795,7 @@ def _derivation(
         f"#guard S.text assertion = {_strings(_about(of, about))}",
         f"#guard [{', '.join(f'fact{i}.text{x}' for i, x in enumerate(behind, 1))}] = {_strings([text for _, _, text, _ in lines])}",
         "",
-        *_whole(value),
+        *_whole(value, of._unit[1]),
         *sums.before,
         "",
         *_proved([(proof, i > 1) for i, (*_, proof) in enumerate(lines)], "assertion found S"),
@@ -820,10 +837,10 @@ def _about(of: Any, about: list[str]) -> list[str]:
     ]
 
 
-def _whole(value: str) -> list[str]:
+def _whole(value: str, unit: str) -> list[str]:
     return [
         "/-- The weights as whole numbers -/",
-        f"theorem whole (V : Values) (h : assertion.InRange V) : S.Rounded assertion found V ({_SCALE}) fine ({value}) where",
+        f"theorem whole (V : Values) (h : assertion.InRange V) : S.Rounded assertion found V ({unit}) fine ({value}) where",
         "  fitted := ⟨within, fitted, sharp⟩",
         "  length := by decide +kernel",
         "  pos := by norm_num",
