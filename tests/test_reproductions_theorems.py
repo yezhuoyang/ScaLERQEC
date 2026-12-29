@@ -452,7 +452,13 @@ def test_a_record_is_about_the_text_of_today(name):
     (of,) = (x for x in theorems.every() if x.name == name)
     if isinstance(of.of, walked.Walked):
         pytest.importorskip("numba", reason='it makes its tables, which needs the extra "proofs"')
-    assert fingerprint(of.record_text) == theorems.read()[name]["text"]
+    before = [(x, {*vars(x)}) for x in (of, of.of) if hasattr(x, "__dict__")]
+    try:
+        assert fingerprint(of.record_text) == theorems.read()[name]["text"]
+    finally:  # all texts and tables together would need 3 GB
+        for x, names in before:
+            for more in {*vars(x)} - names:
+                del vars(x)[more]
 
 
 def test_each_rule_in_a_derivation_is_on_the_page_of_the_rules():
