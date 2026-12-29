@@ -174,6 +174,7 @@ import LerProof.SourceRead
 import LerProof.Values
 import LerProof.DerivesQuantum
 import LerProof.ShowBorn
+import LerProof.ShowUnit
 -- every distance: one bound for a graph, and for the circuits of the surface code
 import LerProof.EveryDistance
 import LerProof.EveryErrors
@@ -212,3 +213,7 @@ import LerProof.SyndromesBlossom
 import LerProof.SyndromesNear
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes
+-- an end for a circuit is an end for each table of the same errors
+import LerProof.SameLaw
+-- shots that are kept only if no detector fires
+import LerProof.Kept
