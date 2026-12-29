@@ -584,9 +584,9 @@ def atMostIn (a b : Rate) : List Rate → Bool
 /-- **The noise model allows every value that the text allows**: its numbers are at least 0, and as the model says, for example `p ≤ 3/4`.  No text gives the entries of a table of
 rates, so a model that has one is refused. -/
 def allowed : Bool :=
-  let says (a b : Rate) : Bool := atMost a b || e.range.any (atMostIn a b)
-  e.noise.tables.isEmpty && e.noise.numbers.all (fun x => says (.num 0 0) (.name x)) && e.noise.promises.all fun
-    | .range a b => says a b
+  let below (a b : Rate) : Bool := atMost a b || e.range.any (atMostIn a b)
+  e.noise.tables.isEmpty && e.noise.numbers.all (fun x => below (.num 0 0) (.name x)) && e.noise.promises.all fun
+    | .range a b => below a b
     | _ => true
 /-- **The circuit with noise is that of the calls.**  Every name has one meaning, and the noise model allows the range.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
@@ -625,17 +625,17 @@ theorem atMostIn_right {V : Values} {a b : Rate} : ∀ {l : List Rate}, (l.map (
 theorem allowed_right {e : Experiment n} (h : e.allowed = true) {V : Values} (inside : e.InRange V) : e.noise.InRange V := by
   simp only [allowed, Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff] at h
   obtain ⟨⟨none, numbers⟩, promises⟩ := h
-  have says {a b : Rate} (h : (atMost a b || e.range.any (atMostIn a b)) = true) : a.at V ≤ b.at V := by
-    rcases (Bool.or_eq_true _ _).1 h with h | h
+  have below {a b : Rate} (h : (atMost a b || e.range.any (atMostIn a b)) = true) : a.at V ≤ b.at V := by
+    rcases Bool.or_eq_true_iff.1 h with h | h
     · exact atMost_right h
     · obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
       exact atMostIn_right (inside r hr) h
-  refine ⟨fun x hx => by simpa [Rate.at] using says (numbers x hx), fun x hx => by simp [none] at hx, fun p hp => ?_⟩
+  refine ⟨fun x hx => by simpa [Rate.at] using below (numbers x hx), fun x hx => by simp [none] at hx, fun p hp => ?_⟩
   have this := promises p hp
   cases p with
   | range a b =>
     have same (qs : List ℕ) : ({ V with number := fun x => if x ∈ e.noise.tables then V.table x qs else V.number x } : Values) = V := by simp [none]
-    exact fun qs => (congrArg a.at (same qs)).le.trans (says this)
+    exact fun qs => (congrArg a.at (same qs)).le.trans (below this)
   | _ => trivial
 
 /-- The memories in the text. -/
