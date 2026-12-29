@@ -131,6 +131,18 @@ The lower ends hold for every decoder that reads d, the changes of 36 checks. A 
 | reads 36 checks | 1322.7·p³ (proved, 3968/3) |
 | reads all 72 checks | 192·p³ (counted by a search, not proved) |
 
+<a id="noise-at-every-operation"></a>
+**Noise at every operation.** Here all operations of the round have errors: 3,888 places in the first experiment, and most of them are gates on two qubits. Before the first round and after the last one there is no noise.
+E: one of the 12 logical qubits, or more of them, has another sign than the decoder says.
+
+| six rounds of [[72,12,6]], 0 ≤ p ≤ 1/100 | input | for every decoder that reads d, 252 bits | p = 1/1000 | more than 0 for |
+|---|---|---|---|---|
+| `SD6(p)`: gates, preparations, measurements and resting qubits | X̄[j] = 1 | ℙ[E] ≥ 113334·p³ − 11000000·p⁴ − 1380000000·p⁵ − 36200000000·p⁶ | 1.009e-4 | p ≤ 0.0056 |
+| [one error on each resting data qubit in a round](../reproductions/p2403_18901.py) | \|0⟩ on all qubits | ℙ[E] ≥ 58968·p³ − 4710000·p⁴ − 359000000·p⁵ − 9410000000·p⁶ | 5.388e-5 | p ≤ 0.0074 |
+
+If two sets of three errors have the same d and another logical operator, E happens for one of them, whatever the decoder answers. The kernel checks 10,728 families of such sets, and that the errors at the places are those of the
+program, one round after the other. There is no upper end. The files have 1.3 MB, so only their writer is here: `python verified/prob/bicycle_count.py standard folder`.
+
 **Every decoder.** A theorem is about its own decoder, and both ends can use what it promises. `Rep3Memory.proof.every_decoder` is another proof, of the lower end alone. It uses no promise:
 `for every decoder that reads d: ℙ[E] ≥ …`. No decoder that reads d gets below this end.
 
