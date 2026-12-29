@@ -177,7 +177,7 @@ theorem Ex_indep (ps : List Rat) (i : Nat) (G : Choice → Rat) (hG : ∀ e b, G
       simp only [Ex, cons, h, List.getD_cons_zero]
       simp only [Bool.false_eq_true, if_false, if_true, Ex_const]; grind
     | succ i =>
-      have step (b : Bool) := ih i (fun e => G (cons b e)) fun e c => by rw [cons_put, hG]
+      have step (b : Bool) := ih i (fun e => G (cons b e)) fun e c => by show G (cons b (put e i c)) = _; rw [cons_put, hG]
       have s0 := step false
       have s1 := step true
       show (1 - p) * Ex ps (fun e => if e i then G (cons false e) else 0)

@@ -313,6 +313,7 @@ theorem symptoms_known {C : Circuit} {G : Graph} {A m n X Z : Nat} {accs : List 
     · rw [high i hi]; simp [List.getD, hi]
   have same : C'.symptom G = C.symptom G := funext fun v => by rw [Circuit.symptom, Circuit.symptom, below.detectors, below.observables]
   obtain ⟨proper, exclusive, priced, event⟩ := noise (price := fun i => r * priceOf G C.den i) r₀ r₁ below fun i => by
+    show _ ≤ r * priceOf G C.den i
     rw [priceOf, booked]; exact Rat.le_refl
   rw [same]
   exact ⟨proper, exclusive, priced, fun {E B} hEB => event fun s l y ⟨v, seen, hs, hl⟩ =>

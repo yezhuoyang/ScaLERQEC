@@ -212,7 +212,12 @@ def addChecked (decl : Declaration) : CommandElabM Unit := do
     | .str p@(.str ..) _ => spaces (env.registerNamespace p) p
     | _ => env
   let env := decl.getNames.foldl spaces (← getEnv)
-  match env.addDeclCore (Core.getMaxHeartbeats opts).toUSize (maxRecDepth.get opts).toUSize decl none with
+  -- Lean 4.33 asks for the depth, too
+  let checked : Except Kernel.Exception Environment := by
+    first
+    | exact env.addDeclCore (Core.getMaxHeartbeats opts).toUSize (maxRecDepth.get opts).toUSize decl none
+    | exact env.addDeclCore (Core.getMaxHeartbeats opts).toUSize decl none
+  match checked with
   | .ok env => setEnv env
   | .error e => liftCoreM <| throwKernelException e
 

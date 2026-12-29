@@ -123,8 +123,11 @@ theorem rsum_const {α : Type} (l : List α) (c : Rat) : rsum l (fun _ => c) = l
 theorem count_in {F : List Nat} (hF : F.Nodup) {m : Nat} (lt : ∀ i ∈ F, i < m) :
     (List.range m).countP (fun i => decide (i ∈ F)) = F.length := by
   rw [List.countP_eq_length_filter]
-  refine ((List.perm_ext_iff_of_nodup (List.nodup_range.filter _) hF).2 fun i => ?_).length_eq
-  simpa using lt i
+  refine (List.perm_iff_count.2 fun i => ?_).length_eq
+  rw [List.Nodup.count (List.nodup_range.filter _), List.Nodup.count hF]
+  by_cases h : i ∈ F
+  · simp [h, lt i h]
+  · simp [h]
 
 /-- The probability of exactly the edges of `F`, if each edge has the probability `p`. -/
 theorem wgt_exact {p : Rat} {F : List Nat} (hF : F.Nodup) {m : Nat} (lt : ∀ i ∈ F, i < m) {π : Nat → Rat} (hπ : ∀ i < m, π i = p) :
@@ -160,6 +163,7 @@ theorem halves {ps : List Rat} (law : Law ps) {p : Rat} (hps : ∀ i < N.m, ps.g
       p ^ k * (1 - p) ^ (N.m - k) * Ex ps (fun y => f (exact N.m F y)) ≤
         Ex ps fun y => ind (∀ i ∈ List.range N.m, y i = decide (i ∈ F)) * f y := by
     have key := E.exactly (L := List.range N.m) List.nodup_range (fun i => decide (i ∈ F)) (G := fun y => f (exact N.m F y)) fun i hi y c => by
+      show f (exact N.m F (put y i c)) = f (exact N.m F y)
       congr 1; funext j
       have hi := List.mem_range.1 hi
       by_cases hj : j < N.m
@@ -195,6 +199,8 @@ theorem halves {ps : List Rat} (law : Law ps) {p : Rat} (hps : ∀ i < N.m, ps.g
           (g := fun w => rsum [w.1, w.2] fun F => Ex ps fun y => ind (∀ i ∈ List.range N.m, y i = decide (i ∈ F)) * f y) fun w hw => by
             have h₁ := one (nodup w hw).1 (lt w hw).1 (Nat.le_of_eq (size w hw).1) (room w hw) hf
             have h₂ := one (nodup w hw).2 (lt w hw).2 (size w hw).2 (room w hw) hf
+            show p ^ k * (1 - p) ^ (N.m - k) * Ex ps (fun y => f (exact N.m w.1 y) + f (exact N.m w.2 y)) ≤
+              rsum [w.1, w.2] fun F => Ex ps fun y => ind (∀ i ∈ List.range N.m, y i = decide (i ∈ F)) * f y
             rw [Ex_add]; simp only [rsum_cons, rsum_nil]; grind
         refine Rat.le_trans each ?_
         rw [← rsum_flatMap, ← E.sum]

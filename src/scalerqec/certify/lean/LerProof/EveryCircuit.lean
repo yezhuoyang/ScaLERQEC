@@ -36,7 +36,7 @@ private theorem code_number (odd : d % 2 = 1) {P : Point} (h : P.1 = 0 ∨ P.1 =
     · obtain ⟨lt, back⟩ := number_lt h h₁ h₂
       rw [if_pos lt, Nat.one_shiftLeft, id, Nat.testBit_two_pow]
       refine decide_eq_decide.2 ⟨fun e => ?_, fun e => ?_⟩
-      · rw [number, if_neg (by omega), if_neg (by omega), ← e]; exact places_nodup.idxOf_getElem k hk
+      · rw [number, if_neg (by omega), if_neg (by omega), ← e]; exact idxOf_at places_nodup k hk
       · subst e
         have hk' : number d r P < (places d r).length := hk
         have at_number : place d r (number d r P) = (places d r)[number d r P] := by
@@ -54,7 +54,7 @@ theorem pick_signs (odd : d % 2 = 1) (hd : 2 ≤ d) (y : Choice) :
       (code d r (steps d r)[i].1 ^^^ code d r (steps d r)[i].2).testBit k =
         if k < (net d r).n then (net d r).graph[i].dets.testBit k else (net d r).graph[i].obs.testBit (k - (net d r).n) := by
     have mem := List.getElem_mem hi
-    have at_index : index d r (steps d r)[i] = i := steps_nodup.idxOf_getElem i hi
+    have at_index : index d r (steps d r)[i] = i := idxOf_at steps_nodup i hi
     have u := net_u mem
     have v := net_v mem
     rw [at_index] at u v

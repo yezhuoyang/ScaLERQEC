@@ -63,7 +63,7 @@ theorem prob_nonneg (i : Nat) : 0 ≤ π i := by
   rw [h.prob_eq]; exact h.nonneg fun y => by split <;> decide
 
 theorem prob_le_one (i : Nat) : π i ≤ 1 := by
-  have := h.mono (f := fun y => if y i then 1 else 0) (g := fun _ => 1) fun y => by split <;> decide
+  have := h.mono (f := fun y => if y i then 1 else 0) (g := fun _ => 1) fun y => by show (if y i then (1 : Rat) else 0) ≤ 1; split <;> decide
   rwa [← h.prob_eq, h.one] at this
 
 /-- Mark `i` is as the bit `b` says, with its probability or with the rest, independently of a quantity that does not look

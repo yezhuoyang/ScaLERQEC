@@ -203,7 +203,7 @@ theorem calm {N : List Nat} (nodup : N.Nodup) {𝓡 : List (List Nat)} (sets : �
     · rw [ind_false all]
       have ⟨J, hJ, on⟩ : ∃ J ∈ 𝓡, ∀ i ∈ J, y i = true := by
         refine Classical.byContradiction fun none => all fun J hJ on => none ⟨J, hJ, on⟩
-      have := le_rsum (f := fun J => ind (∀ i ∈ J, y i = true)) (fun J _ => ind_nonneg _) hJ
+      have : ind (∀ i ∈ J, y i = true) ≤ rsum 𝓡 fun J => ind (∀ i ∈ J, y i = true) := le_rsum (fun J _ => ind_nonneg _) hJ
       rw [ind_true on] at this
       grind
   have pos : 0 ≤ wgt (fun i => 1 - π i) N := wgt_nonneg (fun i => by have := h.prob_le_one i; grind) N

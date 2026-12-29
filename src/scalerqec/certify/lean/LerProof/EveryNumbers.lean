@@ -289,7 +289,7 @@ noncomputable def numbers (z B : Nat) : List Nat :=
 
 theorem nth_idxOf {f : Check → Nat} {P : Check} {l : List Check} (h : P ∈ l) : nth (l.idxOf P) (l.map f) = f P := by
   have lt := List.idxOf_lt_length_iff.2 h
-  rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem lt, List.getElem_idxOf]; rfl
+  rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem lt, at_idxOf h lt]; rfl
 
 theorem nsum_mod {α : Type} {B : Nat} {l : List α} {f g : α → Nat} (h : ∀ a ∈ l, f a % B = g a % B) : nsum l f % B = nsum l g % B := by
   induction l with

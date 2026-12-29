@@ -261,7 +261,7 @@ private theorem Walk.simple {N : Net} {a b : Nat} {T : List Dart} (h : N.Walk a 
       obtain ⟨S, R, rfl⟩ := List.append_of_mem hc
       refine ⟨c :: R, .cons _ ((List.sublist_append_right S _).trans sub), e ▸ hT'.rest, hn.sublist ?_⟩
       exact (List.sublist_append_right S _).map _
-    · exact ⟨d :: T', sub.cons_cons d, ⟨hd, rfl, hT'⟩, List.nodup_cons.2 ⟨hm, hn⟩⟩
+    · exact ⟨d :: T', List.cons_sublist_cons.2 sub, ⟨hd, rfl, hT'⟩, List.nodup_cons.2 ⟨hm, hn⟩⟩
 
 /-- A choice with even degree at each detector and odd degree at the near side contains a path from the near side to the
 far side. -/

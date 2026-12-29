@@ -219,6 +219,11 @@ private theorem lane_test {k n x : Nat} (hk : 0 < k) (hx : ∀ j, lane k x j < 2
     congr 1; apply propext; omega
   · simp [hj]
 
+theorem or_high {a n : Nat} (h : a < 2 ^ n) : a ||| 2 ^ n = a + 2 ^ n := by
+  have := Nat.two_pow_add_eq_or_of_lt h 1
+  rw [Nat.mul_one] at this
+  rw [Nat.or_comm, ← this, Nat.add_comm]
+
 theorem lanesLe_sound {k n x y : Nat} (hk : 0 < k) (h : lanesLe k n (fill k (2 ^ (k - 1)) n) x y = true) :
     ∀ j < n, lane k x j ≤ lane k y j := by
   intro j hj
@@ -231,7 +236,7 @@ theorem lanesLe_sound {k n x y : Nat} (hk : 0 < k) (h : lanesLe k n (fill k (2 ^
   rw [h.2, lane_fill (Nat.two_pow_pred_lt_two_pow hk)] at test
   simp only [lane_mod, hj, if_true, true_and] at test hxj
   rcases Nat.lt_or_ge (lane k y j) (2 ^ (k - 1)) with hy | hy
-  · rw [Nat.or_two_pow_eq_add_of_lt hy] at test
+  · rw [or_high hy] at test
     split at test <;> omega
   · omega
 
@@ -244,7 +249,7 @@ theorem lanesCmp_sound {k n x y : Nat} (hk : 0 < k) (hx : ∀ j, lane k x j < 2 
     (hx' : ∀ j ≥ n, lane k x j = 0) (hy : ∀ j, lane k y j < 2 ^ (k - 1)) (j : Nat) :
     lane k (lanesCmp k n (fill k (2 ^ (k - 1)) n) x y) j = if j < n ∧ lane k x j ≤ lane k y j then 1 else 0 := by
   have test := lane_test hk hx hx' y
-  simp only [Nat.or_two_pow_eq_add_of_lt (hy _), Nat.add_le_add_iff_right] at test
+  simp only [or_high (hy _), Nat.add_le_add_iff_right] at test
   rw [lanesCmp, lane_shiftRight_part (Nat.sub_le k 1) (fun j => by rw [test]; split <;> simp), test]
   split <;> simp [Nat.shiftRight_eq_div_pow, Nat.div_self (Nat.two_pow_pos _)]
 

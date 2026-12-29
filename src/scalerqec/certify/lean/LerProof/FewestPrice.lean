@@ -97,7 +97,7 @@ theorem walks_le (h : R.Costs N K q T J G X Y) (hN : N.Ok) {a : Nat} (ha : a ≤
     rw [rsum_filter, List.range_succ (n := N.n + 1), rsum_append]
     have := rsum_nonneg (l := [N.n + 1]) (f := fun c => T k a c * Z c) fun c _ => Rat.mul_nonneg (h.T_nonneg ..) (hZ c)
     have := rsum_le (l := List.range (N.n + 1)) (f := fun c => if c != a then T k a c * Z c else 0) (g := fun c => T k a c * Z c)
-      fun c _ => by split; exact Rat.le_refl; exact Rat.mul_nonneg (h.T_nonneg ..) (hZ c)
+      fun c _ => by show (if c != a then T k a c * Z c else 0) ≤ T k a c * Z c; split; exact Rat.le_refl; exact Rat.mul_nonneg (h.T_nonneg ..) (hZ c)
     grind
   induction k generalizing Z with
   | zero =>
@@ -130,7 +130,7 @@ theorem walks_le (h : R.Costs N K q T J G X Y) (hN : N.Ok) {a : Nat} (ha : a ≤
       have := rsum_nonneg (l := [N.n + 1]) (f := fun c => T k a c * more c) fun c _ => Rat.mul_nonneg (h.T_nonneg ..) (hm c)
       have := rsum_le (l := List.range (N.n + 1)) (f := fun c => if c != a then T k a c * more c else 0)
         (g := fun c => T k a c * more c) fun c _ => by
-          split; exact Rat.le_refl; exact Rat.mul_nonneg (h.T_nonneg ..) (hm c)
+          show (if c != a then T k a c * more c else 0) ≤ T k a c * more c; split; exact Rat.le_refl; exact Rat.mul_nonneg (h.T_nonneg ..) (hm c)
       grind
     have swap := hN.rsum_into fun c i b => T k a c * if b != a then q i * Z b else 0
     simp only [rsum_mul] at swap

@@ -51,6 +51,18 @@ private theorem rsum_only {α : Type} (l : List α) (p : α → Prop) [Decidable
 
 /-! ## Layers at the same distance -/
 
+/-- A list without repetition, all of whose members are in another list, is not longer. -/
+theorem length_le_of_nodup {α : Type} [DecidableEq α] {l m : List α} (nodup : l.Nodup) (sub : ∀ a ∈ l, a ∈ m) : l.length ≤ m.length := by
+  induction l generalizing m with
+  | nil => exact Nat.zero_le _
+  | cons a l ih =>
+    obtain ⟨new, nodup⟩ := List.nodup_cons.1 nodup
+    have mem := sub a (.head _)
+    have := ih nodup (m := m.erase a) fun b hb => (List.mem_erase_of_ne fun e => by subst e; exact new hb).2 (sub b (.tail _ hb))
+    have := List.length_pos_of_mem mem
+    rw [List.length_erase_of_mem mem] at *
+    rw [List.length_cons]; omega
+
 /-- From a place, so many layers of another place are `i` steps further than the nearest ones, if the levels are `L` apart. -/
 def layers (L i : Nat) : Nat := if i = 0 then L + 1 else 2
 
@@ -60,13 +72,13 @@ theorem beyond_count (L a₀ : Int) (A i : Nat) :
   unfold layers; split
   · next h =>
     subst h
-    have := nodup.length_le_of_subset (l₂ := (List.range (L.natAbs + 1)).map fun k : Nat => (min a₀ (a₀ + L) + k).toNat) fun a ha => by
+    have := length_le_of_nodup nodup (m := (List.range (L.natAbs + 1)).map fun k : Nat => (min a₀ (a₀ + L) + k).toNat) fun a ha => by
       have := of_decide_eq_true (List.mem_filter.1 ha).2
       unfold beyond at this
       refine List.mem_map.2 ⟨(a - min a₀ (a₀ + L)).toNat, List.mem_range.2 ?_, ?_⟩ <;> omega
     simpa using this
   · next h =>
-    have := nodup.length_le_of_subset (l₂ := [(min a₀ (a₀ + L) - i).toNat, (max a₀ (a₀ + L) + i).toNat]) fun a ha => by
+    have := length_le_of_nodup nodup (m := [(min a₀ (a₀ + L) - i).toNat, (max a₀ (a₀ + L) + i).toNat]) fun a ha => by
       have := of_decide_eq_true (List.mem_filter.1 ha).2
       unfold beyond at this
       simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
@@ -373,6 +385,7 @@ theorem row_checks (odd : d % 2 = 1) {l : Nat} (hl : l ≤ d) {F : Check → Rat
       (f := fun a => if ((l, a) : Check) ∈ checks d then F (l, a) else 0) (nodup_map List.nodup_range fun j _ j' _ h => by omega)
       (fun a ha => by obtain ⟨j, hj, rfl⟩ := List.mem_map.1 ha; have := List.mem_range.1 hj; omega)
       fun a _ => by
+        show 0 ≤ if (l, a) ∈ checks d then F (l, a) else 0
         split
         · exact F₀ _
         · exact Rat.le_refl
