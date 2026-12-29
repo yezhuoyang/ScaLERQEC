@@ -67,14 +67,16 @@ _FITS = """/-- The decoder has the edges of the table, in another order. -/
 theorem same_edges : board.graph.Perm run.graph := same_sorted {deep} (by decide +kernel)
 
 /-- `source` is the program of `blossom`, and what it asks of the graph holds. -/
-theorem fits : ClosedBlossoms plan board {turns} source where
+theorem fits : Blossoms plan board {turns} source where
   good := inferInstance
   planned := planned
   pairs := program_pairs
   turning := ⟨_, same_turns, program_enough⟩
   sound := source_sound _ _
   sized := by have h := program_sized; rwa [program_tables] at h
-  light := by decide +kernel
+
+/-- All edges together are light. -/
+theorem light : (board.graph.map Edge.w).sum < IR.Named.Limits.long := by decide +kernel
 
 /-- The machine code and the memory in `Decoder.lean` are those of this program. -/
 theorem same_program : blossom plan board {turns} source = program.decoder := by rw [program_tables]; rfl
@@ -291,7 +293,7 @@ def prove_groups(
         ("lower", f".ge ({groups.low} / {groups.unit})"),
         ("upper", f".le ({groups.high} / {groups.unit})"),
     ):
-        premise = f"Syndromes.blossom_groups_{end} same_edges fits run.setting run.grouped sees (by decide +kernel)"
+        premise = f"Syndromes.blossom_groups_{end} same_edges fits light run.setting run.grouped sees (by decide +kernel)"
         text.append(step.theorem(end, premise, "", decoder, shows, bound))
         text.append(f'#print axioms {end}\nshow_born {end} "{end}.txt"\n')
     folder.mkdir(parents=True, exist_ok=True)
