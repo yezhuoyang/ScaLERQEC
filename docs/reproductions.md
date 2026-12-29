@@ -14,7 +14,7 @@ Samples do not count.
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
-| [2307.10147](../reproductions/s2307_10147.py) | 2 of 14 | the 3 × 3 patch at p = 0.001 in both bases | less than 1.0001 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
+| [2307.10147](../reproductions/s2307_10147.py) | 2 of 14 | 2 rates of the patches from 3 × 3 to 7 × 3 at p = 0.001 | less than 1.0001 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 17 of 28 | 17 rates of a Clifford state at distance 3 | less than 1.0001 | none: only the shots with d = 0 count |
@@ -210,7 +210,7 @@ where
 
 <details><summary>2307.10147: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for all patterns of the 3 × 3 patches, and for samples of patterns of the others. The published numbers are samples. For the four patches 3 × 3, Z 5 × 3 and X 3 × 5 Lean adds up all patterns of detectors, so the ends are close to each other, and the samples lie a little outside: 0.3 and 0.4 % below, and 0.09 and 0.05 % above. Their own error is 14 to 17 %, if the paper took the P^−1.5 shots that it names as the least. For the other patches the ends are a factor of 2 to 3.6 apart, and the samples lie between them. The lower end holds for every decoder. The two 7 × 7 patches have no theorem yet. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. This is tested for the ten patches whose circuits we have: all but 5 × 5. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`
 
 The derivation of Memory33Z, line by line:
 

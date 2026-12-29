@@ -28,6 +28,14 @@ scalerqec.claims.schemes.few
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.form
+-----------------------------
+
+.. automodule:: scalerqec.claims.schemes.form
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.kept
 -----------------------------
 

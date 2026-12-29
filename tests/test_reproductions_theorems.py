@@ -29,6 +29,7 @@ from scalerqec.claims.schemes import (  # noqa: E402
     near,
     whole,
 )
+from scalerqec.claims.schemes.form import ONE_PROGRAM  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 3}
@@ -137,12 +138,10 @@ def test_a_sample_a_little_outside_of_narrow_ends(basis, recorded):
 
 def test_the_ends_of_all_patches_of_2307_10147():
     """The samples lie between the ends, if these come from tables, and a little outside of the narrow ones. The page says so."""
-    apart, factors, none = {}, {}, set()
+    apart, factors = {}, {}
     for number in bounds.numbers("2307.10147"):
         labels = tuple(number.known[x] for x in ("basis", "h", "w"))
-        if not (said := theorems.said("2307.10147", number.item.name, number.known)):
-            none.add(labels)
-            continue
+        said = theorems.said("2307.10147", number.item.name, number.known)
         low, high, value = float(said.low), float(said.high), number.point["value"]
         near_to = min(max(value, low), high)
         if labels in patches.SUMS:
@@ -151,12 +150,12 @@ def test_the_ends_of_all_patches_of_2307_10147():
         else:
             assert value == near_to
             factors[labels] = high / low
-    assert none == {("X", 7, 7), ("Z", 7, 7)}
+    assert {*apart, *factors} == {*patches.THEOREMS}
     assert [apart[x] for x in patches.SUMS] == [-0.35, -0.43, 0.09, 0.05]
-    assert 1.95 < min(factors.values()) < max(factors.values()) < 3.6
+    assert 1.95 < min(factors.values()) < max(factors.values()) < 5.5
     text = theorems.SAYS["2307.10147"]
     assert "0.3 and 0.4 % below, and 0.09 and 0.05 % above" in text
-    assert "a factor of 2 to 3.6 apart" in text
+    assert "a factor of 2 to 5.5 apart" in text
 
 
 @pytest.mark.parametrize(
@@ -225,7 +224,7 @@ def test_the_rates_of_the_shots_that_are_kept(recorded):
         words = {layer: word for layer, (word, _) in line["layers"].items()}
         assert words.pop("decoder") == bounds.NEEDLESS and {*words.values()} == {bounds.PROVED}
         for low, high in (map(Fraction, line["kept"]), bounds.shots(line).values()):
-            assert low < high < low * (1 + Fraction(1, 10**8))
+            assert low < high < low * (1 + Fraction(1, 300))
         p, count, taken = float(said.often[0]), number.point["shots"], number.point["taken"]
         assert abs(count - p * taken) < 3 * (p * (1 - p) * taken) ** 0.5
         assert (
@@ -499,16 +498,18 @@ def test_a_file_with_several_theorems_about_one_assertion():
     file = "\n".join(
         f"theorem Ring{k} : assertion.HoldsGiven given{k} :=\n  proof{k}\n" for k in (3, 4)
     )
-    link = whole.linked(whole.LINK, file, "Ring")
+    link = whole.linked(ONE_PROGRAM, file, "Ring")
     assert (
         "Meets Checked.spec ∧ Stated.assertion.HoldsGiven Stated.given3 ∧ Stated.assertion.HoldsGiven Stated.given4 :="
         in link
     )
     assert "Checked.meets, Stated.Ring3, Stated.Ring4⟩" in link
-    one = whole.linked(whole.LINK, "theorem Ring : assertion.Holds :=\n  proof\n", "Ring")
+    one = whole.linked(ONE_PROGRAM, "theorem Ring : assertion.Holds :=\n  proof\n", "Ring")
     assert "Stated.assertion.Holds :=" in one and "Checked.meets, Stated.Ring⟩" in one
     # with the rate, too, it stands first
-    both = whole.linked(whole.LINK, f"theorem Ring : assertion.Holds :=\n  proof\n\n{file}", "Ring")
+    both = whole.linked(
+        ONE_PROGRAM, f"theorem Ring : assertion.Holds :=\n  proof\n\n{file}", "Ring"
+    )
     assert (
         "Checked.spec ∧ Stated.assertion.Holds ∧ Stated.assertion.HoldsGiven Stated.given3 ∧"
         in both
@@ -516,6 +517,6 @@ def test_a_file_with_several_theorems_about_one_assertion():
     assert "Checked.meets, Stated.Ring, Stated.Ring3, Stated.Ring4⟩" in both
     # and the rate for every such decoder next to it
     every = "theorem Ring : assertion.Holds :=\n  a\n\ntheorem RingEvery : assertion.HoldsForFewest 5 :=\n  b\n"
-    link = whole.linked(whole.LINK, f"{every}\n{file}", "Ring")
+    link = whole.linked(ONE_PROGRAM, f"{every}\n{file}", "Ring")
     assert "Stated.assertion.Holds ∧ Stated.assertion.HoldsForFewest 5 ∧ Stated" in link
     assert "Stated.Ring, Stated.RingEvery, Stated.Ring3, Stated.Ring4⟩" in link

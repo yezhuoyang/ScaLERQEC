@@ -38,15 +38,11 @@ from p2404_07482 import SAYS as COLORS  # noqa: E402
 
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
-from scalerqec.claims.schemes.colored import Colored  # noqa: E402
-from scalerqec.claims.schemes.curved import At, Curved  # noqa: E402
+from scalerqec.claims.schemes.curved import At  # noqa: E402
+from scalerqec.claims.schemes.form import AtP, Form  # noqa: E402
 from scalerqec.claims.schemes.kept import Kept  # noqa: E402
-from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
-from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
+from scalerqec.claims.schemes.near import SHARE, Near  # noqa: E402
 from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
-from scalerqec.claims.schemes.rated import KeptAt, Rated  # noqa: E402
-from scalerqec.claims.schemes.share import sum_text  # noqa: E402
-from scalerqec.claims.schemes.ties import Ties  # noqa: E402
 from scalerqec.claims.schemes.whole import Stated, whole  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
 from scalerqec.language.lean import Installation, fingerprint  # noqa: E402
@@ -162,7 +158,7 @@ class Whole:
     @property
     def file(self) -> str:
         """The name of its record. The theorem for all p and those for the published p are in one file."""
-        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, (At, KeptAt)) else self.name
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, AtP) else self.name
 
     @property
     def text(self) -> str:
@@ -172,19 +168,9 @@ class Whole:
     @property
     def ends(self) -> tuple[Polynomial, Polynomial]:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
-        if isinstance(self.of, NearKept):
-            low, high = self.of.rate
-            return [low], [high]
-        if isinstance(self.of, (Near, At)):
+        if isinstance(self.of, Form):
             low, high = self.of.printed
             return [low], [high]
-        if isinstance(self.of, KeptExactly):
-            return [self.of.value], [self.of.value]
-        if isinstance(self.of, (Kept, KeptAt, Mean)):
-            low, high = self.of.ends
-            return [low], [high]
-        if isinstance(self.of, (Ties, Colored)):
-            return [self.of.low], [self.of.high]
         assert not isinstance(self.of, Code)
         tree = self.of.tree
         low, high = (tree.value or x for x in (tree.low, tree.high))
@@ -243,36 +229,20 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         of = theorems(paper).get(label)
     if of is None:
         return None
-    if isinstance(of.of, At):
-        return Said(of, *of.of.printed, of.of.how, of.of.ends)
-    if isinstance(of.of, KeptAt):
-        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.p}"
-        return Said(of, *of.of.ends, how, often=of.of.often)
-    if isinstance(of.of, Mean):
-        return Said(of, *of.of.ends, f"at p = {of.of.p}")
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
-    if isinstance(of.of, Kept):
-        return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
-    if isinstance(of.of, KeptExactly):
-        each = f", divided by the {of.of.each} logical qubits" if of.of.each > 1 else ""
-        return Said(of, of.of.value, of.of.value, f"the formula at p = {of.of.p}{each}")
-    if isinstance(of.of, (Ties, Colored)):
-        if isinstance(of.of, Colored) and item != "Bit flips":
+    if isinstance(form := of.of, Form):
+        if item == SHARE and form.often:
+            return Said(of, *form.often, f"how often a shot counts {form.how}")
+        if paper == "2404.07482" and item != "Bit flips":
             return None
-        return Said(of, of.of.low, of.of.high, f"at p = {of.of.p}")
-    if isinstance(of.of, NearKept):
-        at_p, often = f"at p = {of.of.p}", of.of.often
-        if item == SHARE:
-            return Said(of, *often, f"how often a shot counts {at_p}")
-        return Said(of, *of.of.rate, at_p, often=often)
+        if isinstance(form, Near) and Fraction(str(known["p"])) != form.p:
+            return None
+        shot = (form.low, form.high) if isinstance(form, (Near, At)) else None
+        return Said(of, *form.printed, form.how, shot, form.often)
     low, high = of.ends
-    if isinstance(of.of, Near):
-        same = Fraction(str(known["p"])) == of.of.p
-        shot = (of.of.low, of.of.high)
-        return Said(of, *of.of.printed, f"at p = {of.of.p}", shot) if same else None
     if (paper, item) == ("1108.5738", POLYNOMIALS):
         p = Fraction(str(known["p"]))
         return Said(of, at(low, p), at(high, p), f"the polynomial for d = {known['d']} at p = {p}")
@@ -338,12 +308,12 @@ def record(of: Whole) -> dict[str, Any] | None:
     found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return {**found, "says": of.says} if isinstance(of.of, (At, KeptAt)) else found
+    return {**found, "says": of.says} if isinstance(of.of, AtP) else found
 
 
 def check(of: Whole) -> str:
     """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
-    text, large = of.text, isinstance(of.of, Near) and of.of.large
+    text, large = of.text, isinstance(of.of, Form) and of.of.large
     name = of.file.partition(" ")[2]
     answer = ask(LARGE, text, name, fine=large)
     if answer is None or not (answer.good and answer.here):
@@ -426,27 +396,8 @@ def _formula(of: Stated) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
-    if isinstance(of, Curved):
-        low, high = of.formulas
-        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
-    if isinstance(of, Rated):
-        k, K, f, F = map(sum_text, of.polynomials)
-        return f"({f})/({K}) ≤ {of.what} ≤ ({F})/({k}) for all p ≤ {of.p}"
-    if isinstance(of, CatCurve):
+    if isinstance(of, Form):
         return of.formula
-    if isinstance(of, Mean):
-        low, high = map(float, of.ends)
-        return f"{low:.10g} ≤ {of.what} ≤ {high:.10g} at p = {of.p}"
-    if isinstance(of, (Near, Kept)):
-        ends = (
-            of.rate if isinstance(of, NearKept) else of.printed if isinstance(of, Near) else of.ends
-        )
-        low, high = map(float, ends)
-        return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
-    if isinstance(of, KeptExactly):
-        return f"ℙ[E | d = 0] = {of.shown_rate}"
-    if isinstance(of, (Ties, Colored)):
-        return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")
     return f"{before}ℙ[E]{rest[rest.rindex(' ]') + 2 :]}"

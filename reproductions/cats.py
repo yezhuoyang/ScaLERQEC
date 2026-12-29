@@ -28,6 +28,7 @@ from scalerqec.certify._factors import Chance, Test, bit, every
 from scalerqec.certify._kept import Table, table_of
 from scalerqec.claims.averages import Average, between
 from scalerqec.claims.averages import _expression as expression
+from scalerqec.claims.schemes.form import Form
 from scalerqec.language import LanguageError
 from scalerqec.logicalq import Code, Program
 from scalerqec.logicalq._noise_lean import Writer, row
@@ -212,7 +213,7 @@ def fraction(p: str) -> tuple[int, int]:
 
 
 @dataclass(frozen=True)
-class Mean:
+class Mean(Form):
     """The mean number of rounds of a program at one value of p.
 
     Attributes:
@@ -282,6 +283,22 @@ class Mean:
         """Both ends, as they are printed."""
         (_, low), (_, high) = self._ways[-1]
         return Fraction(low), Fraction(high)
+
+    @property
+    def low(self) -> Fraction:
+        """The lower end."""
+        return self.ends[0]
+
+    @property
+    def high(self) -> Fraction:
+        """The upper end."""
+        return self.ends[1]
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line."""
+        low, high = map(float, self.ends)
+        return f"{low:.10g} ≤ {self.what} ≤ {high:.10g} at p = {self.p}"
 
     def whole(self, code: Code) -> str:
         """The file for Lean with all layers."""

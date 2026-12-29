@@ -37,6 +37,7 @@ from ...logicalq._meaning import (
 from ...logicalq._noise_on import NoisyCircuit
 from ..edges import shares_of
 from . import outputs
+from .form import THEN_CHECKS, Form
 from .near import (
     _commas,
     _each,
@@ -56,7 +57,7 @@ Bit = tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
-class Kept:
+class Kept(Form):
     """An assertion about a program that prepares a state, for the shots in which all results are 0 that have to be 0.
 
     Attributes:
@@ -226,6 +227,28 @@ class Kept:
     def often(self) -> tuple[Fraction, Fraction]:
         """Both ends of the probability that a shot is kept, rounded outward."""
         return _rounded(self.found.kept, self.digits)
+
+    @property
+    def low(self) -> Fraction:
+        """The lower end of the rate."""
+        return self.ends[0]
+
+    @property
+    def high(self) -> Fraction:
+        """The upper end of the rate."""
+        return self.ends[1]
+
+    @property
+    def link(self) -> str:
+        """The proof of the code is joined to the program and to the perfect checks after it."""
+        first, last = self.heads
+        return THEN_CHECKS.replace("«first»", first).replace("«last»", last)
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        low, high = map(float, self.ends)
+        return f"{low:.7e} ≤ {self.what} ≤ {high:.7e}"
 
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:
