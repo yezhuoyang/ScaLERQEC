@@ -481,16 +481,16 @@
      "program": "AdaptiveWeak",
      "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 440
     },
     {
      "program": "Shor",
      "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 824
     }
    ],
@@ -499,16 +499,16 @@
      "program": "AdaptiveWeak",
      "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 440
     },
     {
      "program": "Shor",
      "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 824
     }
    ],
@@ -517,8 +517,8 @@
      "program": "Shor",
      "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 824
     }
    ],
@@ -527,8 +527,8 @@
      "program": "AdaptiveStrong",
      "spec": "AdaptiveStrong (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n                 2 ≤ rounds ≤ 3",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 632
     }
    ],
@@ -537,8 +537,8 @@
      "program": "AdaptiveWeak",
      "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
      "covers": "one run, ends perfect",
-     "status": "✗ NOT PROVED: Lean refuses the proof: 'LogicalQ.Checked.bound1' depends on axioms: [propext, Classical.choice, Quot.sound]\n'LogicalQ.Checked.meets' depends on axioms: [propext, Classical.choice, Quot.sound]",
-     "checked": false,
+     "status": "✓ proved, checked by Lean 4.29.1",
+     "checked": true,
      "size": 440
     }
    ]
