@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
+from cats import Crossing, Mean, Rate
 from colored import Colored
 from kept import Kept
 from kept_exactly import KeptExactly
@@ -113,10 +114,15 @@ def linked(link: str, theorem: str, name: str) -> str:
     return link.replace("Stated.NAME", ", ".join(names))
 
 
-def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code, code: Code) -> str:
+def whole(
+    of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Mean | Rate | Crossing | Code,
+    code: Code,
+) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
+    if isinstance(of, (Mean, Rate, Crossing)):
+        return of.lean
     if isinstance(of, Colored):
         return of.whole()
     if isinstance(of, Kept):

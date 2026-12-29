@@ -6,8 +6,19 @@ gets, and the number of `rounds`.
 
 The decoder is a table: each error on one qubit has a syndrome of its own. It is used twice, for the results `u` and then for the
 perfect checks after them, as the paper does.
+
+Each theorem in `THEOREMS` is about one published number and has all layers: the Steane code, the round and the program that calls it, the noise at this
+p, and the assertion. A rate has the perfect checks and `Lookup` with their promises, too. `cats.py` finds the numbers in the files.
+
+    python reproductions/p2208_05601.py FOLDER                # writes the files for Lean
+    python reproductions/p2208_05601.py FOLDER rounds Shor    # only those whose labels have these words
 """
 
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+import cats
 import stim
 
 from scalerqec.logicalq import *
@@ -138,6 +149,20 @@ def Rounds(n: ℕ, q: Color(3)):
     return q, s
 
 
+@program
+def Checks(q: Color(3)):
+    # The perfect checks at the end.
+    s = bits(6)
+    for i in range(6):
+        s[i] = measure(S[i](q))
+    ensures(
+        X̄(q) >> X̄(q),
+        Z̄(q) >> Z̄(q),
+        all(S[i](q) >> (-1) ** s[i] for i in range(6)),
+    )
+    return q, s
+
+
 @program(most=3)
 def Shor(q: Color(3)):
     # Until two syndromes in a row are equal, or four rounds are over. The last one counts.
@@ -204,3 +229,62 @@ def AdaptiveWeak(q: Color(3)):
         1 <= rounds <= 2,
     )
     return q, u, rounds
+
+
+PROGRAMS = {
+    "Shor": ("Shor", Shor),
+    "adaptive strong": ("Strong", AdaptiveStrong),
+    "adaptive weak": ("Weak", AdaptiveWeak),
+}
+"""The rules by their names in the published numbers, with a short name for the theorems, and the program"""
+FEW = (0.0001, 0.0001259, 0.0001585, 0.0001995, 0.0002512, 0.0003162)
+BOTH = (0.0003981, 0.0005012, 0.000631, 0.0007943, 0.001, 0.001259, 0.001585, 0.001995)
+MANY = (0.002512, 0.003162, 0.003981, 0.005012, 0.00631)
+POINTS = {
+    "Shor": (*FEW, *BOTH),
+    "adaptive strong": (7.943e-05, *FEW, *BOTH),
+    "adaptive weak": (*BOTH, *MANY),
+}
+"""The points of figure 3 for d = 3"""
+NEIGHBOURS = {
+    "Shor": ("0.0004238", "0.0004239"),
+    "adaptive strong": ("0.0003918", "0.0003919"),
+    "adaptive weak": ("0.0016025", "0.0016026"),
+}
+"""Two neighbouring points for each pseudothreshold, found by a search: the rate is below 2/3·p at the first one and above 2/3·p at the second one."""
+
+
+def _decimal(p):
+    return f"{Decimal(str(p)):f}".removesuffix(".0")
+
+
+THEOREMS = (
+    {
+        ("rounds", 3, rule, p): cats.Mean(f"{name}Rounds", program, _decimal(p))
+        for rule, (name, program) in PROGRAMS.items()
+        for p in (0.0001, 0.001, 0.01, 0.1, 1.0)
+    }
+    | {
+        ("rate", 3, rule, p): cats.Rate(f"{name}Rate", program, _decimal(p))
+        for rule, (name, program) in PROGRAMS.items()
+        for p in POINTS[rule]
+    }
+    | {
+        ("pseudothreshold", 3, rule): cats.Crossing.of(name, program, *NEIGHBOURS[rule])
+        for rule, (name, program) in PROGRAMS.items()
+    }
+)
+"""The theorems by the labels of the published numbers: what the number is, the distance, the rule, and p. A theorem about a pseudothreshold is about two points, one
+below and one above it."""
+
+
+def code(labels):
+    return Color(3)
+
+
+if __name__ == "__main__":
+    folder, *words = sys.argv[1:]
+    for labels, of in THEOREMS.items():
+        if all(x in map(str, labels) for x in words):
+            (Path(folder) / f"{of.title}.lean").write_text(of.lean, encoding="utf-8", newline="\n")
+            print(of.title, *map(float, of.ends))

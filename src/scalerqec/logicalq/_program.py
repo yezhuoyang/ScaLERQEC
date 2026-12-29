@@ -590,7 +590,8 @@ class Proof(Proved):
                 for case in (*self.derivations, *self.checks)
             ]
             return Text(proof_.recursive(cases, flows, every, title))
-        return Text(counted(self._circuit, cases[0], self.of.bounds))
+        text = counted(self._circuit, cases[0], self.of.bounds)
+        return Text(proof_.sums(cases[0]) + text)
 
     @cached_property
     def _circuit(self) -> str:
@@ -711,7 +712,7 @@ class Proof(Proved):
             Unread: If there is something in the text that nobody knows.
             Refused: If something is not right.
         """
-        found = proof_text.read(self._circuit if self.of.bounds else self._written)
+        found = proof_text.read(self._written if len(self.cases) == 2 else self._circuit)
         goals = check(found)
         compare(found, goals, self.cases, self.of.flows)
         return found, goals

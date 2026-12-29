@@ -58,7 +58,12 @@ import LogicalQ.KeptExactly
 import LogicalQ.Distillation
 import LogicalQ.ColorLines
 import LogicalQ.ToricText
+import LogicalQ.Digits
 import ScalerCore.Audit
+import LogicalQ.CondSums
+import LogicalQ.AverageCallsExample
+import LogicalQ.RateCalls
+import LogicalQ.EveryRate
 /-!
 # The axioms behind LogicalQ
 
@@ -129,4 +134,8 @@ namespace LogicalQ
 #audit measured_ops Rows.checking_meets good_words places_word seen_iff Noise.OneLayer.noise_right Noise.OneLayer.ends Noise.OneLayer.exists_smallest
 #audit Layers.Far.turns_le Layers.Far.rings_least Layers.Far.loop Layers.Far.half_loop Layers.Far.half_le Layers.Far.loops_most Torus.far Torus.lost_every Torus.lost_smallest
 #audit Torus.rows_code Torus.program_meets Torus.layers Torus.every_decoder Torus.smallest_set Torus.goes_to_zero Torus.to_zero Torus.F_is Torus.lower_lines Torus.upper_lines Torus.toric_every Torus.toric_smallest
+#audit Checked.H_lines Checked.H_short AverageCalls.H_way AverageCalls.H_way_plan AverageCalls.H_calls AverageCalls.H_mean AverageCalls.H_mean_plan AverageCalls.holds
+#audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
+#audit LerProof.sameLaw_scaled Noise.Asked.sameAs_every
+#audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
 end LogicalQ
