@@ -91,6 +91,12 @@ class StandIn:
 
 
 @pytest.fixture
+def only_searches(monkeypatch):
+    """Both ends come from the searches, as for a circuit with more detectors."""
+    monkeypatch.setattr("scalerqec.certify._syndromes.MOST", 0)
+
+
+@pytest.fixture
 def stand_in(tmp_path_factory, monkeypatch):
     """Everything but Lean itself is real: the search, the files, how the program is called, and what
     is read from its answers."""

@@ -131,7 +131,7 @@ def test_a_theorem_about_another_circuit(tmp_path, stand_in):
     assert stand_in.asked() == ["Proof"]
 
 
-def test_the_whole_way(tmp_path, stand_in):
+def test_the_whole_way(tmp_path, stand_in, only_searches):
     """A user asks for both ends of a circuit that has no record."""
     walks = walks_of(False)
     said_again(stand_in.answers["lower"], walks.bound)

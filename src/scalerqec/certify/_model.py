@@ -305,6 +305,12 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
     effect is the XOR of the names of the sets (detectors, then observables) that the fault flips.
     Sets without a name are ignored.
     """
+    for faults in noisy_operations(program, name_of):
+        yield from faults
+
+
+def noisy_operations(program: Program, name_of: dict[int, int] | list[int]):
+    """The same, with one list for each noisy operation, of whose faults at most one occurs."""
     names = list(name_of)
     record = [0] * program.results
     for d, members in enumerate(program.detectors + program.observables):
@@ -315,6 +321,7 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
     for op in reversed(program.ops):
         kind = op[0]
         if kind == "noise":
+            faults = []
             for f in op[1]:
                 e = 0
                 for q in f.x:
@@ -323,7 +330,8 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
                     e ^= z.get(q, 0)
                 for i in f.m:
                     e ^= record[i]
-                yield f.p, e
+                faults.append((f.p, e))
+            yield faults
         elif kind == "H":
             x[op[1]], z[op[1]] = z.get(op[1], 0), x.get(op[1], 0)
         elif kind == "S":

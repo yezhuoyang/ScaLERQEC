@@ -28,6 +28,9 @@ def Experiment.disagree (X : Experiment) (G : Graph) : X.Event := fun T _ => ¬ 
 /-- No answer, or the observables of a lightest correction of `s`. -/
 def lightestOrNone (G : Graph) (s : Nat) (c : Option Nat) : Prop := c = none ∨ ∃ x, G.Best s x 0 ∧ c = some (G.observables x)
 
+/-- The observables of a lightest correction of `s`: the promise of a decoder that always answers. -/
+def lightestAnswer (G : Graph) (s : Nat) (c : Option Nat) : Prop := ∃ x, G.Best s x 0 ∧ c = some (G.observables x)
+
 /-- The program of `matching`, on the graph `G` with `n` detectors, with a proposal of at most `long` edges. -/
 def matchingProgram (G : Graph) (n long : Nat) : IR.Decoder (List Nat) :=
   ⟨Checker.program, fun s words => IR.begin (Checker.image G n s (words.take long))⟩
@@ -86,6 +89,15 @@ theorem upper_end (shows : C.Shows X look) (same : ∀ s, look s &&& part = s &&
   .promise_spec (A := X.agree G) (matching_computes G n long propose) (matching_promises (Checker.ready_perm order ready))
     (fun T _ => count ▸ shows.small T)
     (fun _ same _ is ⟨answer, other⟩ => is.elim answer fun ⟨x, best, e⟩ => other (e.trans (congrArg _ (same x best))))
+    (table_step t shows same order)
+
+include t in
+/-- **The upper end for every program with such a promise**: if it has an answer, this belongs to a lightest correction. -/
+theorem upper_end_of {W : Type} {P : IR.Decoder W} {words : Nat → W} {S : Nat → Prop} {spec : Nat → Option Nat → Prop} {D : Nat → Option Nat}
+    (shows : C.Shows X look) (same : ∀ s, look s &&& part = s &&& part) (order : G.Perm G') (is : Computes P words D) (promises : Promises P S spec)
+    (says : ∀ s c, spec s c → lightestOrNone G s c) (inside : ∀ T, S (X.seen T)) : Derives D X X.otherAnswer .le U :=
+  .promise_spec (A := X.agree G) is promises (fun T _ => inside T)
+    (fun _ same c is ⟨answer, other⟩ => (says _ c is).elim answer fun ⟨x, best, e⟩ => other (e.trans (congrArg _ (same x best))))
     (table_step t shows same order)
 
 end

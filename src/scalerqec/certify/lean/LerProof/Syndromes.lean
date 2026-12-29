@@ -1,0 +1,169 @@
+import LerProof.Exact
+import LerProof.Packed
+import LerProof.WindowGeneral
+import LerProof.Rules
+import LerProof.Bare
+/-!
+# The exact sum over all syndromes: what the kernel computes
+
+For a circuit whose observable is connected with few detectors, the kernel can add up the probabilities of all syndromes.  It does three things:
+
+* `pass` goes through the circuit backwards.  It lists for each noisy operation how likely its faults are and what each of them flips.
+* `spread` makes the table of the probabilities `P(v)`, where `v` says which detectors and whether the observable is flipped.  It adds one operation
+  after the other and rounds down.
+* `light` makes the table of the lightest weights `W(v)`: no set of edges that flips `v` weighs less.
+
+No decoder runs here.  `W` says which observables the lightest corrections of a syndrome flip, and a promise about the decoder says that its answer
+is one of these.
+
+All entries of a table are lanes of one number, so an operation on all of them is one step of the kernel.  The noisy operations are sorted by the highest
+bit that they flip.  So the tables are small in the beginning and grow with each new bit.
+-/
+namespace LerProof.Syndromes
+open DecoderProof
+
+/-- A list of pairs: how much, and what is flipped.  For a noisy operation these are the numerators of its faults, and for a graph the weights of its
+edges. -/
+abbrev Kind := List (Nat × Nat)
+
+/-- What is looked at: bit `0` is the observable, and bit `j + 1` is detector `sel[j]`. -/
+noncomputable def look (sel : List Nat) (s l : Nat) : Nat := Nat.add (Nat.mod l 2) (Nat.mul 2 (select sel s))
+
+/-- What inverting the result `i` flips. -/
+noncomputable def turned (C : Circuit) (sel : List Nat) (i : Nat) : Nat :=
+  look sel (parities (fun k => decide (k = i)) C.detectors) (parities (fun k => decide (k = i)) C.observables)
+
+/-- Put an entry in its place in a sorted list. -/
+noncomputable def insert {α : Type} (key : α → Nat) (c : α) (S : List α) : (List α → Bool) → Bool :=
+  List.rec (fun k => k [c]) (fun d S ih k => if! (Nat.ble (key c) (key d)) then (k (c :: d :: S)) else (ih fun S => k (d :: S))) S
+
+/-! ## The faults -/
+
+section pass
+variable (q : Nat) (R : Nat → Nat)
+
+/-- Add a set to that of qubit `i`.  Each qubit has a lane of `q` bits. -/
+def mix (X i v : Nat) : Nat := Nat.xor X (Nat.shiftLeft v (Nat.mul q i))
+
+/-- What a bit flip of each qubit changes, before an operation. -/
+def bits (X Z : Nat) : Op → Nat
+  | .H i => mix q X i (Nat.xor (lane q X i) (lane q Z i))
+  | .S i => mix q X i (lane q Z i)
+  | .CX a b => mix q X a (lane q X b)
+  | .CZ a b => bif Nat.beq a b then mix q X a (lane q Z a) else mix q (mix q X a (lane q Z b)) b (lane q Z a)
+  | .R i => mix q X i (lane q X i)
+  | .M i j => mix q X i (R j)
+  | .noise _ => X
+
+/-- What a phase flip of each qubit changes, before an operation. -/
+def phases (X Z : Nat) : Op → Nat
+  | .H i => mix q Z i (Nat.xor (lane q X i) (lane q Z i))
+  | .CX a b => mix q Z b (lane q Z a)
+  | .R i => mix q Z i (lane q Z i)
+  | _ => Z
+
+/-- What a fault flips. -/
+def effect (X Z : Nat) (a : Fault) : Nat := Track.effect (lane q X) (lane q Z) R a
+
+/-- One more fault with the number `p` that flips `e`. -/
+noncomputable def put (p e : Nat) (c : Kind) : (Kind → Bool) → Bool :=
+  List.rec (fun k => k [(p, e)]) (fun a c ih k => if! (Nat.beq a.2 e) then (force (Nat.add a.1 p) fun p => k ((p, e) :: c)) else (ih fun c => k (a :: c))) c
+
+/-- The faults of one operation.  Those that flip the same are one, and those that flip nothing are left out. -/
+noncomputable def kind (X Z : Nat) (l : List Fault) : (Kind → Bool) → Bool :=
+  List.rec (fun k => k []) (fun a _ ih k => ih fun c => force (effect q R X Z a) fun e => if! (Nat.beq e 0) then (k c) else (put a.p e c k)) l
+
+/-- The number of the highest bit that is flipped. -/
+noncomputable def top (c : Kind) : Nat := Nat.log2 (List.rec 0 (fun a _ ih => Nat.lor a.2 ih) c)
+
+/-- One operation: `X` and `Z` before it, and its faults if it is noisy. -/
+noncomputable def before (op : Op) (X Z : Nat) (S : List Kind) (k : Nat → Nat → List Kind → Bool) : Bool :=
+  Op.rec (motive := fun _ => Bool → Bool) (fun _ b => b) (fun _ b => b) (fun _ _ b => b) (fun _ _ b => b) (fun _ b => b) (fun _ _ b => b)
+    (fun l _ => kind q R X Z l fun c => insert top c S fun S => k X Z S) op
+    (force (bits q R X Z op) fun X' => force (phases q X Z op) fun Z' => k X' Z' S)
+
+/-- All operations, from the last to the first. -/
+noncomputable def pass (ops : List Op) : (Nat → Nat → List Kind → Bool) → Bool :=
+  List.rec (fun k => k 0 0 []) (fun op _ ih k => ih fun X Z S => before q R op X Z S k) ops
+
+end pass
+
+/-- The edges that flip one of the detectors in `sel`, whose mask is `mask`, sorted by the highest bit.  The other edges may not flip the observable,
+and no edge may flip a detector of `sel` together with another one. -/
+noncomputable def gather (sel : List Nat) (mask : Nat) (G : Graph) : (Kind → Bool) → Bool :=
+  List.rec (fun k => k []) (fun g _ ih k => ih fun E => force (flips g.D) fun d => force (flips g.L) fun l =>
+    if! (Nat.beq (Nat.land d mask) d) then (if! (Nat.blt l 2) then (insert (fun a => Nat.log2 a.2) (g.w, look sel d l) E k) else false)
+    else (if! (Nat.beq (Nat.land d mask) 0) then (if! (Nat.beq l 0) then (k E) else false) else false)) G
+
+/-! ## The tables -/
+
+/-- Widths and scales.  Qubits have lanes of `q` bits and entries of tables lanes of `w` bits.  Probabilities have the denominator `2 ^ s`, and one
+operation multiplies them with `c · den / 2 ^ r`. -/
+structure Sizes where
+  q : Nat
+  w : Nat
+  s : Nat
+  r : Nat
+  c : Nat
+
+section tables
+variable (L : Sizes)
+
+/-- Entry `v` of the new table is entry `v ⊕ e` of the old one. -/
+noncomputable def turn (n e : Nat) : Nat → (Nat → Bool) → Bool :=
+  Nat.rec (fun P k => k P) (fun b ih P k =>
+    if! (Nat.beq (Nat.mod (Nat.shiftRight e b) 2) 0) then (ih P k) else (force (Vec.flip L.w n b P) fun P => ih P k)) n
+
+/-- Add the entries that come from the faults of one operation. -/
+noncomputable def shares (n P : Nat) (c : Kind) : Nat → (Nat → Bool) → Bool :=
+  List.rec (fun T k => k T) (fun a _ ih T k =>
+    if! (Nat.blt a.2 (Nat.pow 2 n)) then (turn L n a.2 P fun Q => force (Nat.add T (Nat.mul (Nat.mul L.c a.1) Q)) fun T => ih T k) else false) c
+
+noncomputable def mass (c : Kind) : Nat := List.rec 0 (fun a _ ih => Nat.add a.1 ih) c
+
+/-- One operation: the new table of probabilities, rounded down. -/
+noncomputable def blur (den n P : Nat) (c : Kind) (k : Nat → Bool) : Bool :=
+  if! (Nat.ble (mass c) den) then (shares L n P c (Nat.mul (Nat.mul L.c (Nat.sub den (mass c))) P) fun T =>
+    force (Nat.land (Nat.shiftRight T L.r) (rep L.w (Nat.sub (Nat.pow 2 (Nat.sub L.w L.r)) 1) n)) k) else false
+
+/-- The table of all probabilities. -/
+noncomputable def spread (den : Nat) (S : List Kind) : Nat → Nat → (Nat → Nat → Bool) → Bool :=
+  List.rec (fun n P k => k n P) (fun c _ ih n P k =>
+    force (Nat.succ (top c)) fun m => if! (Nat.ble n m) then (blur L den m P c fun P => ih m P k) else false) S
+
+/-- More than the weight of any correction that counts. -/
+def far : Nat := 1099511627776
+
+/-- The smaller one of two values, in each lane. -/
+noncomputable def least (n x y : Nat) (k : Nat → Bool) : Bool :=
+  force (lanesCmp L.w (Nat.pow 2 n) (rep L.w (Nat.pow 2 (Nat.sub L.w 1)) n) x y) fun c =>
+    force (Nat.add (Nat.land x (Nat.mul (Nat.sub (Nat.pow 2 L.w) 1) c))
+      (Nat.land y (Nat.mul (Nat.sub (Nat.pow 2 L.w) 1) (Nat.sub (rep L.w 1 n) c)))) k
+
+/-- The table of the lightest weights. -/
+noncomputable def light (E : Kind) : Nat → Nat → (Nat → Nat → Bool) → Bool :=
+  List.rec (fun n W k => k n W) (fun a _ ih n W k =>
+    force (Nat.succ (Nat.log2 a.2)) fun m => if! (Nat.ble n m) then (if! (Nat.blt a.1 far) then (
+      force (Nat.add W (Nat.sub (rep L.w far m) (rep L.w far n))) fun W => turn L m a.2 W fun U =>
+        force (Nat.add U (rep L.w a.1 m)) fun U => least L m W U fun W => ih m W k) else false) else false) E
+
+/-- The sum of the entries of `P` where `y` is smaller than `x`. -/
+noncomputable def total (n P x y : Nat) : Nat :=
+  Nat.mod (Nat.land P (Nat.mul (Nat.sub (Nat.pow 2 L.w) 1)
+    (Nat.sub (rep L.w 1 n) (lanesCmp L.w (Nat.pow 2 n) (rep L.w (Nat.pow 2 (Nat.sub L.w 1)) n) x y)))) (Nat.sub (Nat.pow 2 L.w) 1)
+end tables
+
+/-- Room for one multiplication in each lane. -/
+noncomputable def fits (L : Sizes) (den n : Nat) : Bool :=
+  Nat.blt (Nat.add (Nat.add L.s L.r) 1) L.w &&! Nat.ble 43 L.w &&! Nat.ble (Nat.mul L.c den) (Nat.pow 2 L.r) &&! Nat.blt 0 (Nat.mul L.c den) &&! Nat.ble n L.q
+
+/-- **The check.**  `N` is the number of bits that are looked at.  For at least `low / unit` of the probability, all lightest corrections flip the
+observable differently from the errors, and for at least `1 - high / unit` all of them flip it as the errors do. -/
+noncomputable def ok (L : Sizes) (C : Circuit) (sel : List Nat) (G : Graph) (low high unit : Nat) : Bool :=
+  force (Nat.succ sel.length) fun N => fits L C.den N &&! Nat.blt 0 unit &&! Nat.beq C.observables.length 1 &&! force (scope sel) fun mask => gather sel mask G fun E =>
+    pass L.q (turned C sel) C.ops fun _ _ S => spread L C.den S 0 (Nat.pow 2 L.s) fun n P => light L E 0 0 fun m W =>
+      if! (Nat.beq m N) then (if! (Nat.ble n N) then (turn L N 1 W fun F =>
+        force (total L N P W F) fun less => force (total L N P F W) fun more =>
+          force (Nat.mul (Nat.pow 2 L.s) (Nat.pow (Nat.mul L.c C.den) S.length)) fun a => force (Nat.mul unit (Nat.pow 2 (Nat.mul L.r S.length))) fun b =>
+            Nat.ble (Nat.mul low a) (Nat.mul less b) &&! Nat.ble (Nat.mul (Nat.sub unit high) a) (Nat.mul more b)) else false) else false
+end LerProof.Syndromes

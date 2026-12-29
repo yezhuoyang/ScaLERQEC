@@ -1,0 +1,244 @@
+"""The logical error rate itself, for a circuit whose observable is connected with few detectors.
+
+Where the kernel can go through all patterns of these detectors, no table of chains and no pairs of
+errors are needed: it adds up how likely each pattern is. The decoder enters only with its promise, a
+triple about its program: its answer belongs to a lightest correction. For each pattern the kernel
+finds out what the lightest corrections flip. If two of them flip different observables, the promise
+does not say which one the decoder takes. So the rate lies between two ends, which differ by the
+probability of these patterns.
+
+The decoder is never run, neither here nor in Lean. This module computes the two ends with
+floating-point numbers, and Lean checks slightly wider ones.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import stim
+
+from ..certified import CertifiedMatching
+from . import _lean as lean
+from . import _quantum as quantum
+from ._model import (
+    Program,
+    Unsupported,
+    circuit_text,
+    denominator,
+    error_model,
+    matching_graph,
+    noisy_operations,
+    read_circuit,
+)
+from ._strip import Strip, find_strip
+
+MOST = 16
+"""So many detectors are practical: each one more doubles the memory and the time of Lean, and 16 need
+2 gigabytes and a few seconds.
+"""
+_PROOF = """import LerProof.LoadSyndromes
+import LerProof.Show
+
+set_option Elab.async false
+set_option maxRecDepth 100000
+
+exact_rate run "circuit.stim" "sum.txt"
+show_statement run "statement.txt"
+"""
+_CLAIM = """import Proof
+import LerProof.LoadQuantum
+import LerProof.ShowBorn
+open DecoderProof LerProof
+
+set_option Elab.async false
+set_option maxHeartbeats 0
+set_option maxRecDepth 100000
+
+theorem ready : Checker.ready run.graph {sizes} = true := by decide +kernel
+
+{last}
+"""
+_BINDERS = "{G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat)"
+_FAR = 1 << 40  # as `far` in LerProof.Syndromes
+_CLOSE = 1e-7  # the ends for Lean are wider by this part of them
+
+
+@dataclass(frozen=True)
+class Exact:
+    """Both ends as whole numbers over ``unit``, and what Lean needs to find them."""
+
+    low: int
+    high: int
+    unit: int
+    detectors: list[int]  # in the order of time, as the tables have them
+    sizes: tuple[int, int, int, int, int]
+    ties: float  # probability of the patterns for which the promise does not decide
+
+    @property
+    def lower(self) -> Fraction:
+        """The lower end."""
+        return Fraction(self.low, self.unit)
+
+    @property
+    def upper(self) -> Fraction:
+        """The upper end."""
+        return Fraction(self.high, self.unit)
+
+
+def _tables(strip: Strip, program: Program, order: list[int]) -> tuple[np.ndarray, np.ndarray, int]:
+    """For each value of the observable (bit 0) and of the detectors: its probability, and the
+    lightest weight of a set of edges that flips it. Also the number of noisy operations.
+    """
+    sets = len(program.detectors)
+    names = [0] * sets + [1] * len(program.observables)
+    for j, d in enumerate(order):
+        names[d] = 2 << j
+    values = np.arange(2 << len(order))
+    chance = np.zeros(len(values))
+    chance[0] = 1
+    count = 0
+    for faults in noisy_operations(program, names):
+        count += 1
+        total = float(sum(p for p, e in faults if e))
+        chance = (1 - total) * chance + sum(
+            (float(p) * chance[values ^ e] for p, e in faults if e), np.zeros(len(values))
+        )
+    weight = np.full(len(values), _FAR, np.int64)
+    weight[0] = 0
+    for edge in strip.edges:
+        e = sum(names[d] for d in edge.detectors) + len(edge.observables) % 2
+        weight = np.minimum(weight, weight[values ^ e] + edge.weight)
+    return chance, weight, count
+
+
+def search(strip: Strip, program: Program, den: int) -> Exact:
+    """The two ends, for a circuit whose probabilities have the denominator ``den``.
+
+    Raises:
+        Unsupported: if the observable is connected with too many detectors, or if an edge is too
+            heavy for the tables.
+    """
+    n = strip.n
+    if n > MOST:
+        raise Unsupported(
+            f"the exact sum is over all patterns of the detectors, and {n} are too many ({MOST} at most)"
+        )
+    if len(program.observables) != 1:
+        raise Unsupported("the exact sum needs one observable")
+    if any(e.weight >= _FAR for e in strip.edges):
+        raise Unsupported("the weights are too large for the exact sum")
+    last = {d: max(program.detectors[d], default=0) for d in strip.detectors}
+    order = sorted(strip.detectors, key=lambda d: (last[d], d))
+    chance, weight, count = _tables(strip, program, order)
+    other = weight[np.arange(len(weight)) ^ 1]
+    low = float(chance[other < weight].sum())
+    high = low + float(chance[other == weight].sum())
+    if low <= 0:
+        raise Unsupported("a lightest correction never flips something else than the errors")
+    unit = 10 ** (6 - math.floor(math.log10(low)))
+    r = den.bit_length() + 7
+    # what is lost by rounding: one unit in the last place for each entry and each operation
+    s = math.ceil(math.log2(count * len(chance) * 10 / (_CLOSE * low)))
+    return Exact(
+        math.floor(low * (1 - _CLOSE) * unit),
+        math.ceil(high * (1 + _CLOSE) * unit),
+        unit,
+        order,
+        (n + 1, max(43, s + r + 2), s, r, (1 << r) // den),
+        high - low,
+    )
+
+
+def sum_text(exact: Exact, strip: Strip) -> str:
+    """The file for the command ``exact_rate``. All numbers are hexadecimal."""
+    edges = [
+        [e.weight, sum(1 << o for o in e.observables), *e.detectors]
+        for e in [*strip.edges, *strip.rest]
+    ]
+    rows = [[len(edges)], *edges, exact.detectors, exact.sizes, (exact.low, exact.high, exact.unit)]
+    return "syndromes 1\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
+
+
+def _claim(circuit: stim.Circuit, exact: Exact, sizes: str, mask: int) -> str:
+    """The four theorems about the results: both ends, for all detectors and for those in the mask."""
+    step = quantum.last_step(circuit)
+    matching = f"matching G {sizes} propose"
+    seen = {
+        "": (f"({matching})", "(Circuit.shows_all run.proper)", "(fun _ => rfl)"),
+        "_one_basis": (
+            f"(fun d => {matching} (d &&& {mask}))",
+            f"(Circuit.shows_only run.proper {mask})",
+            "(Syndromes.select_mask (by decide +kernel))",
+        ),
+    }
+    text = [step.head]
+    for name, (decoder, shows, same) in seen.items():
+        for end, bound in (
+            ("lower", f".ge ({exact.low} / {exact.unit})"),
+            ("upper", f".le ({exact.high} / {exact.unit})"),
+        ):
+            premise = f"Syndromes.matching_sum_{end} (propose := propose) run.sum {shows} {same} order ready rfl"
+            text.append(step.theorem(end + name, premise, _BINDERS, decoder, shows, bound))
+            text.append(f'#print axioms {end}{name}\nshow_born {end}{name} "{end}{name}.txt"\n')
+    return "\n".join(text)
+
+
+def prove_sum(
+    folder: Path,
+    circuit: stim.Circuit,
+    *,
+    tell: Callable[[str], None] = lean.say,
+    compare: Callable[[Fraction, Fraction], None] = lambda low, high: None,
+) -> dict[tuple[str, str], lean.Proved]:
+    """Have Lean check both ends for ``matching`` from the sum over all syndromes, and both for
+    ``matching`` that gets only the detectors on the side of the observable. The keys of the answer are
+    the sign and this name.
+
+    Args:
+        folder: Where the files are written.
+        circuit: A circuit with one observable whose faults flip at most two detectors each.
+        tell: Gets a message before Lean starts.
+        compare: Gets both ends before Lean starts.
+
+    Raises:
+        Unsupported: if the observable is connected with more than :data:`MOST` detectors, for example.
+        LeanError: if Lean is missing or refuses the proof, or if the theorem is about another
+            circuit.
+    """
+    program, model = read_circuit(circuit), error_model(circuit)[0]
+    graph = matching_graph(model)
+    strip = find_strip(graph)
+    exact = search(strip, program, denominator(circuit))
+    compare(exact.lower, exact.upper)
+    lean.require()
+    start = time.time()
+    tell(f"the sum over all syndromes gives {float(exact.lower):.6g}, and now Lean checks it")
+    folder.mkdir(parents=True, exist_ok=True)
+    decoder = CertifiedMatching(model, edges=graph)
+    mask = sum(1 << d for d in strip.detectors)
+    sizes = f"{decoder.num_detectors} {decoder.longest}"
+    files = {
+        "circuit.stim": circuit_text(circuit),
+        "sum.txt": sum_text(exact, strip),
+        "Proof.lean": _PROOF,
+        "Claim.lean": _CLAIM.format(sizes=sizes, last=_claim(circuit, exact, sizes, mask)),
+    }
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf8", newline="\n")
+    lean.compile_file(folder, "Proof")
+    lean.compare(folder / "statement.txt", program, graph)
+    said = lean.compile_file(folder, "Claim")
+    quantum.compare(folder, circuit)
+    seconds = time.time() - start
+    names = {"matching": "", "matching on one basis": "_one_basis"}
+    return {
+        (sign, kind): lean.proved(folder, end + name, said, seconds)
+        for kind, name in names.items()
+        for sign, end in (("≥", "lower"), ("≤", "upper"))
+    }

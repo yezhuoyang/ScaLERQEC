@@ -177,14 +177,28 @@ class RateBounds:
         return plain(asdict(self))
 
     def __str__(self) -> str:
-        lines = []
+        lines, places = [], self._places
         for sign, end in (("≥", self.lower), ("≤", self.upper)):
             if end:
                 lines.append(
-                    f"ℙ[{end.event}] {sign} {digits(end.value, sign)}   {end.status}, for {CLASSES[end.decoders]}"
+                    f"ℙ[{end.event}] {sign} {digits(end.value, sign, places)}   {end.status}, for {CLASSES[end.decoders]}"
                 )
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
+
+    @property
+    def _places(self) -> int:
+        """Four digits, or as many as show that the ends are not equal."""
+        if self.lower is None or self.upper is None:
+            return 4
+        places = 4
+        while (
+            places < 12
+            and self.lower.value < self.upper.value
+            and digits(self.lower.value, "≤", places) == digits(self.upper.value, "≤", places)
+        ):
+            places += 1
+        return places
 
     @cached_property
     def tree(self) -> Tree:
@@ -195,7 +209,7 @@ class RateBounds:
         for end in filter(None, (self.lower, self.upper)):
             sign = "≥" if end is self.lower else "≤"
             bound = f"{sign} {end.value}"
-            near = f"{bound} ({sign} {digits(end.value, sign)})"  # also rounded it is true
+            near = f"{bound} ({sign} {digits(end.value, sign, self._places)})"  # also rounded it is true
             said = end.statement.replace(bound, near).replace(" ≔ ", "\n    ≔ ")
             open_ = list[str]()
             day = f"Lean {end.lean or '?'}, {end.day or 'its day is not in the record'}"
@@ -206,7 +220,7 @@ class RateBounds:
             for s in end.steps[1:]:
                 n = PREMISES[s.rule]
                 uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
-                kernel = f", computed {KERNEL}" * ("the kernel has checked" in s.because)
+                kernel = f", computed {KERNEL}" * ("the kernel" in s.because)
                 text = (
                     s.formula.replace(bound, near)
                     if s.formula == end.steps[-1].formula
@@ -286,10 +300,11 @@ def _put(label: str, text: str) -> list[str]:
     return textwrap.wrap(text, 110, initial_indent=label, subsequent_indent=" " * len(label))
 
 
-def digits(value: Fraction, sign: str) -> str:
-    """A bound with four digits. It is rounded away from the rate, so that it stays true."""
-    context = Context(4, ROUND_FLOOR if sign == "≥" else ROUND_CEILING)
-    return f"{context.divide(Decimal(value.numerator), Decimal(value.denominator)):.3e}"
+def digits(value: Fraction, sign: str, places: int = 4) -> str:
+    """A bound with so many digits. It is rounded away from the rate, so that it stays true."""
+    context = Context(places, ROUND_FLOOR if sign == "≥" else ROUND_CEILING)
+    ratio = context.divide(Decimal(value.numerator), Decimal(value.denominator))
+    return f"{ratio:.{places - 1}e}"
 
 
 _BASES = {"M": "Z", "MZ": "Z", "MR": "Z", "MRZ": "Z", "MX": "X", "MRX": "X", "MY": "Y", "MRY": "Y"}
@@ -735,8 +750,13 @@ def error_rate(
         measured = measured or _measure(circuit)
         both = most is None and least is None
 
-        def compare(found: Fraction) -> None:
-            _compare([*((s, e.value) for s, e in ends), ("≥", found)], measured)
+        def compare(found: Fraction, upper: Fraction | None = None) -> None:
+            new = [("≥", found)] + ([("≤", upper)] if upper is not None else [])
+            _compare([*((s, e.value) for s, e in ends), *new], measured)
+
+        def keep(sign: str, kind: str, p: lean.Proved) -> None:
+            more = dict(value=p.value, steps=p.steps, source="checked now", seconds=p.seconds)
+            ends.append(_end(differs, names, sign, kind, **more))
 
         def add(sign: str, find: Callable[[], dict[str, lean.Proved]]) -> None:
             try:
@@ -745,14 +765,16 @@ def error_rate(
                 missing.append(f"no {'lower' if sign == '≥' else 'upper'} end was found: {e}")
                 return
             for kind, p in found.items():
-                more = dict(value=p.value, steps=p.steps, source="checked now", seconds=p.seconds)
-                ends.append(_end(differs, names, sign, kind, **more))
+                keep(sign, kind, p)
             _compare(((s, e.value) for s, e in ends), measured)
 
+        summed = ours and _sum(circuit, folder / "sum", tell, compare, keep)
+        if summed:
+            _compare(((s, e.value) for s, e in ends), measured)
         # no search can help a claim on the other side of the end that is there
-        if ours and (both or most is not None and _between(lower, most, upper)):
+        elif ours and (both or most is not None and _between(lower, most, upper)):
             add("≤", lambda: _search().prove_upper(folder / "upper", circuit, tell=tell))
-        if both or least is not None and _between(lower, least, upper):
+        if not summed and (both or least is not None and _between(lower, least, upper)):
             basis = BASIS in classes
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
@@ -778,6 +800,25 @@ def error_rate(
         measured,
         _rows(program),
     )
+
+
+def _sum(
+    circuit: stim.Circuit,
+    folder: Path,
+    tell: Callable[[str], None],
+    compare: Callable[[Fraction, Fraction], None],
+    keep: Callable[[str, str, lean.Proved], None],
+) -> bool:
+    """Both ends for the program of ``matching`` from the sum over all syndromes, if they are few enough."""
+    from ._syndromes import prove_sum
+
+    try:
+        found = prove_sum(folder, circuit, tell=tell, compare=compare)
+    except Unsupported:
+        return False  # the tables of chains and of walks may do it
+    for (sign, kind), p in found.items():
+        keep(sign, kind, p)
+    return True
 
 
 def _search() -> Any:
