@@ -42,6 +42,8 @@ from scalerqec.claims.schemes.kept import Kept  # noqa: E402
 from scalerqec.claims.schemes.kept_exactly import KeptExactly  # noqa: E402
 from scalerqec.claims.schemes.near import SHARE, Near, NearKept  # noqa: E402
 from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
+from scalerqec.claims.schemes.rated import KeptAt, Rated  # noqa: E402
+from scalerqec.claims.schemes.share import sum_text  # noqa: E402
 from scalerqec.claims.schemes.ties import Ties  # noqa: E402
 from scalerqec.claims.schemes.whole import Stated, whole  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
@@ -158,7 +160,7 @@ class Whole:
     @property
     def file(self) -> str:
         """The name of its record. The theorem for all p and those for the published p are in one file."""
-        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, At) else self.name
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, (At, KeptAt)) else self.name
 
     @property
     def text(self) -> str:
@@ -176,7 +178,7 @@ class Whole:
             return [low], [high]
         if isinstance(self.of, KeptExactly):
             return [self.of.value], [self.of.value]
-        if isinstance(self.of, (Kept, Mean, Rate, Crossing)):
+        if isinstance(self.of, (Kept, KeptAt, Mean, Rate, Crossing)):
             low, high = self.of.ends
             return [low], [high]
         if isinstance(self.of, (Ties, Colored)):
@@ -244,6 +246,9 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     if isinstance(of.of, At):
         how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.top}"
         return Said(of, *of.of.printed, how, of.of.ends)
+    if isinstance(of.of, KeptAt):
+        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.p}"
+        return Said(of, *of.of.ends, how, often=of.of.often)
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
@@ -342,7 +347,7 @@ def record(of: Whole) -> dict[str, Any] | None:
     found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return {**found, "says": of.says} if isinstance(of.of, At) else found
+    return {**found, "says": of.says} if isinstance(of.of, (At, KeptAt)) else found
 
 
 def check(of: Whole) -> str:
@@ -432,6 +437,9 @@ def _formula(of: Stated) -> str:
     if isinstance(of, Curved):
         low, high = of.formulas
         return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
+    if isinstance(of, Rated):
+        k, K, f, F = map(sum_text, of.polynomials)
+        return f"({f})/({K}) ≤ {of.what} ≤ ({F})/({k}) for all p ≤ {of.p}"
     if isinstance(of, Crossing):
         return f"ℙ[E] ≤ 2/3·p at p = {of.below.p} and ℙ[E] ≥ 2/3·p at p = {of.above.p}"
     if isinstance(of, (Mean, Rate)):

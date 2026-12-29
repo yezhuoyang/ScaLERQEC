@@ -938,6 +938,8 @@ _RULES = {
     **dict.fromkeys(("range_class", "range_own"), "decoder"),
     **dict.fromkeys(("range_every", "range_some"), "sum"),
     **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
+    **dict.fromkeys(("numbers", "most"), "sum"),
+    **dict.fromkeys(("often_low", "often_high", "given_low", "given_high"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -957,6 +959,7 @@ _FACTS = (
         "search_cycles",
         "search_apart",
         "words",
+        "decided",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
@@ -1032,6 +1035,13 @@ _WHY = {
     "range_weaken_every": "c = L(C) for one such C",
     "range_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
+    "decided": "the event is this comparison",
+    "numbers": "a sum over all sets χ of results. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same for these results and L(T) gives Nₖ − Aₖ",
+    "most": "the kernel adds up all sets χ of results at this p",
+    "often_low": "the other Nₖ are at least 0",
+    "often_high": "all other terms together are at most what is left at the largest p",
+    "given_low": "the lower end of ℙ[ ∂T = 0, L(T) = 1 ] and the upper end of ℙ[ ∂T = 0 ]",
+    "given_high": "the upper end of ℙ[ ∂T = 0, L(T) = 1 ] and the lower end of ℙ[ ∂T = 0 ]",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
     "union_cycles": "the sum over all z",

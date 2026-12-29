@@ -301,13 +301,11 @@ class Kept:
         noise = self.noise.name.partition("(")[0] + "(p)"
         given = self.program.cases[0].returned
         names = ", ".join(n for typed in given for n in typed.names)
-        few, many, low, high = map(_tenths, (*self.often, *self.ends))
         return f"""\
 theorem {self.name} (p : ℝ)
-p = {self.p}
+{self._says[0]}
 {{ any state }}
-{{ {few} ≤ ℙ[ d = 0 ] ≤ {many},
-  {low} ≤ {self.what} ≤ {high} }}
+{self._says[1]}
 ({names} ← {self.title}()) ∥ {noise}
 (q, {self._names[-1]} ← {self.heads[1]}(q)) ∥ nothing
   q : {self._block.code.name}, one logical qubit, {self._logical[0]}
@@ -324,20 +322,30 @@ no decoder: only the shots with d = 0 count"""
             ).replace("end LogicalQ.Checked\n", f"end LogicalQ.Checked.{head}\n")
 
     @property
-    def _derivation(self) -> list[str]:
-        """The lines that the theorem follows from, as Lean prints them, each with its proof."""
-        few, many, low, high = (*self.often, *self.ends)
+    def _both(self) -> str:
+        """Both programs, one after the other."""
         names = ", ".join(n for typed in self.program.cases[0].returned for n in typed.names)
-        both = f"{names} ← {self.title}() ; q, {self._names[-1]} ← {self.heads[1]}(q)"
-        sign, no_errors = ("−", "−1") if self.minus else ("", "1")
+        return f"{names} ← {self.title}() ; q, {self._names[-1]} ← {self.heads[1]}(q)"
+
+    @property
+    def _about(self) -> list[str]:
+        """The names in the lines of the derivation."""
         operator = f"{self.letters}(q)"
-        about = [
-            f"E ≔ {operator} ≠ {no_errors}",
+        return [
+            f"E ≔ {operator} ≠ {'−1' if self.minus else '1'}",
             "T ≔ the errors that happen",
             "∂T ≔ the bits of d that T flips",
             f"L(T) ≔ 1 if T changes the sign of {operator}, otherwise 0",
         ]
-        flow = f"{{ any state }} {both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
+
+    @property
+    def _derivation(self) -> list[str]:
+        """The lines that the theorem follows from, as Lean prints them, each with its proof."""
+        few, many, low, high = (*self.often, *self.ends)
+        operator, sign = f"{self.letters}(q)", "−" if self.minus else ""
+        flow = (
+            f"{{ any state }} {self._both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
+        )
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".decided", "∀ T: E ⇔ L(T) = 1", "H_flipped rfl rfl rfl"),
@@ -357,7 +365,7 @@ no decoder: only the shots with d = 0 count"""
                 )
         return [
             *(f"def fact{i} : KeptFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
-            f"#guard assertion.keptText = {_strings(about)}",
+            f"#guard assertion.keptText = {_strings(self._about)}",
             f"#guard [{', '.join(f'fact{i + 1}' for i in range(len(lines)))}].map (·.text assertion) = {_strings([text for _, text, _ in lines])}",
             "",
             *_proved([(proof, False) for _, _, proof in lines], "assertion found errors"),
@@ -416,6 +424,7 @@ no decoder: only the shots with d = 0 count"""
             "",
             "namespace LogicalQ.Stated",
             "open Noise",
+            *self._numbers_of_the_ends,
             "/-- The assertion. -/",
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
@@ -463,6 +472,20 @@ no decoder: only the shots with d = 0 count"""
 
     _rules = "StepsKept"
     _text = "text"
+
+    @property
+    def _says(self) -> tuple[str, str]:
+        """The range of p and the ends, as people read them."""
+        few, many, low, high = map(_tenths, (*self.often, *self.ends))
+        return (
+            f"p = {self.p}",
+            f"{{ {few} ≤ ℙ[ d = 0 ] ≤ {many},\n  {low} ≤ {self.what} ≤ {high} }}",
+        )
+
+    @property
+    def _numbers_of_the_ends(self) -> list[str]:
+        """Names for the numbers in both ends, for Lean."""
+        return []
 
     @property
     def _ends(self) -> tuple[str, str, str]:

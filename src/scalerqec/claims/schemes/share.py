@@ -375,6 +375,11 @@ def _none(of: _spectrum_curve.Curve) -> str:
 
 def _end(of: _spectrum_curve.Curve, numbers: Sequence[_spectrum_curve.Decimal]) -> str:
     """``(1 − p)³⁷⁵·(1 + 49.0666·p + 1868.82·p² + …)``, as Lean writes it."""
+    return f"{_none(of)}·({sum_text(numbers)})"
+
+
+def sum_text(numbers: Sequence[_spectrum_curve.Decimal]) -> str:
+    """``1 + 49.0666·p + 1868.82·p² + …``, as Lean writes it."""
     out = []
     for k, (n, d) in enumerate(numbers):
         if n:
@@ -382,7 +387,7 @@ def _end(of: _spectrum_curve.Curve, numbers: Sequence[_spectrum_curve.Decimal]) 
             number = f"{digits[:-d]}.{digits[-d:]}" if d else digits
             power = "p" if k == 1 else f"p{str(k).translate(RAISED)}"
             out.append(number if k == 0 else power if number == "1" else f"{number}·{power}")
-    return f"{_none(of)}·({' + '.join(out)})"
+    return " + ".join(out)
 
 
 @dataclass(frozen=True)

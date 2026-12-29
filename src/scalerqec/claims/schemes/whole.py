@@ -16,6 +16,7 @@ from .curved import At, Curved
 from .kept import Kept
 from .kept_exactly import KeptExactly
 from .near import Near
+from .rated import KeptAt, Rated
 from .share import Often, Point
 from .ties import Ties
 from .walked import Walked
@@ -33,7 +34,9 @@ class Own(Protocol):
         """The file for Lean with all layers."""
 
 
-Stated: TypeAlias = Theorem | Near | At | Often | Point | Ties | Kept | KeptExactly | Own | Code
+Stated: TypeAlias = (
+    Theorem | Near | At | Often | Point | Ties | Kept | KeptAt | KeptExactly | Own | Code
+)
 """Every kind of statement."""
 
 LINK = """
@@ -134,7 +137,7 @@ def linked(link: str, theorem: str, name: str) -> str:
 
 def whole(of: Stated, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
-    if isinstance(of, (At, Point)):
+    if isinstance(of, (At, Point, KeptAt)):
         return whole(of.of, code)
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -144,6 +147,14 @@ def whole(of: Stated, code: Code) -> str:
         theorem, link = of.lean, CHECKED
         for name, head in zip(("first", "last"), of.heads, strict=True):
             link = link.replace(f"«{name}»", head)
+        if isinstance(of, Rated):
+            # the theorem for every p, and those for the published ones
+            some = list(of.points.values())
+            says = ["Stated.assertion.Holds", *(x for one in some for x in one.says)]
+            names = [f"Stated.{of.name}", *(x for one in some for x in one.names)]
+            link = link.replace("Stated.assertion.Holds", " ∧\n    ".join(says))
+            link = link.replace("Stated.NAME", ", ".join(names))
+            theorem += of.more
     else:
         theorem, link = (
             (of.lean, MEMORY)

@@ -21,6 +21,8 @@
   In LogicalQ the same is `group_ends`: five published rates of the rotated toric code with d = 6, for every decoder that answers with a set of the fewest flips: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
 - **The rate in the unit of a paper**: `error_rate(circuit, rounds=3, copies=9, check=True)` proves both ends of `1 − ((1 + (1 − 2·ℙ[E])^(1/3))/2)^9`, and says what this formula assumes.
   [In the unit of a paper](docs/certify_reference.md#in-the-unit-of-a-paper)
+- **One theorem for a curve of a paper**: the ends are formulas in p, and each published value of p is one more line of the same file. Ten rates of the surface code in [2502.07150](reproductions/p2502_07150.py) come from one theorem for all
+  p ≤ 1/130 and every decoder close to a lightest set, for weights of any such p. The 17 numbers of a Clifford state in [2409.17595](reproductions/p2409_17595.py) come from four: how often a shot is kept, and the rate of the kept ones.
 - **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved
   error rates have views. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
