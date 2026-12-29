@@ -240,6 +240,9 @@ class Derivation:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
+        for end in (Fraction(0), found):
+            if outside := e.noise(**{e.parameter: end}).outside:
+                raise NoRule(f"{e.noise.name} does not allow this range: {outside}")
         return found
 
     def poly(self, of: Expression) -> Polynomial:
