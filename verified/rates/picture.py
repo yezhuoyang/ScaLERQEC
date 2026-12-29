@@ -3,13 +3,12 @@
     python verified/rates/picture.py sample 3 5 7 9 11   # one or two minutes for each distance
     python verified/rates/picture.py draw                # docs/images/surface_memory-{light,dark}.svg
 
-The circuits, the noise and the weights of the decoder are those of the theorems: d rounds, SD6. No end comes from a sample: the
+The circuits, the noise and the decoder are those of the theorems: d rounds, SD6. No end comes from a sample: the
 picture compares two independent ways to the same rate.
 """
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -27,39 +26,14 @@ COLORS = {
 }
 
 
-class Matching:
-    """The matching problem of the theorem, solved by PyMatching: the weights 5, 6 and 4 on the graph of the Z checks."""
-
-    def __init__(self, distance: int, rounds: int) -> None:
-        import pymatching
-
-        sys.path.insert(0, str(ROOT / "tests" / "test_certify"))
-        from test_every_count import NEAR, graph
-
-        _, weights, _ = graph(distance, rounds)
-        self.reads = sorted(u for u in weights if u >= 0)
-        self.matching = pymatching.Matching()
-        for u in self.reads:
-            for v, weight in weights[u].items():
-                if v > u:
-                    self.matching.add_edge(u, v, weight=weight, fault_ids=set())
-                elif v < 0:
-                    flips = {0} if v == NEAR else set()
-                    self.matching.add_boundary_edge(u, weight=weight, fault_ids=flips)
-
-    def decode_batch(self, detectors: np.ndarray) -> np.ndarray:
-        seen = np.zeros((len(detectors), self.matching.num_detectors), np.uint8)
-        seen[:, self.reads] = np.asarray(detectors)[:, self.reads]
-        return self.matching.decode_batch(seen)
-
-
 def sample(distance: int, seconds: float) -> list[dict]:
     """The rates that all methods find for this distance, with their 95 % intervals."""
     from scalerqec import SD6NoiseModel, codes, rare
 
     memory = codes.surface_code(distance).memory(distance, basis="Z", common_readout=True)
     circuit = SD6NoiseModel(0.001).apply(memory)
-    experiment = rare.Experiment(circuit, Matching(distance, distance))
+    model = circuit.detector_error_model(decompose_errors=True)
+    experiment = rare.Experiment(circuit, surface_memory(distance).decoder(model))
     report = rare.cross_check(experiment, seconds=seconds, scales=SCALES)
     print(report, flush=True)
     found = []
@@ -98,7 +72,7 @@ def draw(mode: str) -> None:
     plt.rcParams.update({"font.family": "sans-serif", "font.size": 11, "svg.hashsalt": "scalerqec"})
     fig, ax = plt.subplots(figsize=(8.6, 5.6), layout="constrained")
     samples = json.loads(SAMPLES.read_text("utf-8"))
-    distances = sorted(map(int, json.loads(RECORDS.read_text("utf-8"))["surface_memory"]))
+    distances = sorted(map(int, json.loads(RECORDS.read_text("utf-8"))["surface_memory"]["uneven"]))
     p = np.geomspace(1e-5, 1e-3, 121)
     for i, d in enumerate(distances):
         curve = surface_memory(d)

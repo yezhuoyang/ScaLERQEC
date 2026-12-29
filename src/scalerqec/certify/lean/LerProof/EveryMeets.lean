@@ -344,6 +344,10 @@ the last layer of the data qubits, and all flips of the gates and of the qubits 
 def still (p : Rat) : Rat := (1 - (8 * p / 15) ^ 2) ^ (gateCount d * r) * (1 - p) ^ (2 * (checksZ d).length * r) * (1 - 2 * p / 5) ^ (2 * (datas d).length) *
   ((1 - 4 * p / 15) ^ seenCount d 4 (flipsFrom d 0 r) * (1 - 2 * p / 3) ^ seenCount d 10 (flipsFrom d 0 r))
 
+variable (d r) in
+/-- What is seen, the changes and above them `L(T)`, is the same as for a set of `P` with at most one step from each level to the next one. -/
+def Like (P : List (Point × Point) → Prop) (v : Nat) : Prop := ∃ T, (∀ e ∈ T, e ∈ steps d r) ∧ Rising 0 T ∧ P T ∧ v = xors (T.map (sign d r))
+
 /-- **A lower end for `matching`**: the probability of the sets of flips for which every lightest `C` has `L(C) ≠ L(T)`, or of some of them (`P`). -/
 theorem memory_sure (good : W.Good) (light : 2 * W.top < 4294967296) {a b long : Nat} (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (pos : 0 < b) (small : 4 * a ≤ b)
     (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) {P : List (Point × Point) → Prop} (sure : ∀ T, P T → W.sure d T) :
@@ -359,13 +363,11 @@ theorem memory_sure (good : W.Good) (light : 2 * W.top < 4294967296) {a b long :
     have h : (4 * a : Rat) ≤ b := by exact_mod_cast small
     have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
     rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this; rw [Rat.div_def]; grind
-  -- the sets of `P`, as they are seen
-  let A : Nat → Prop := fun v => ∃ T, (∀ e ∈ T, e ∈ steps d r) ∧ Rising 0 T ∧ P T ∧ v = xors (T.map (sign d r))
   refine matching_differs (w := fun i => W.weight d ((steps d r).getD i default)) (fun i => by have := weight_le (W := W) (d := d) ((steps d r).getD i default); (try dsimp only); omega)
-    odd (by omega) hr pos (by omega) fits (A := A) (fun v ⟨T, all, rise, h, e⟩ y best => by subst e; exact sure_other good odd (by omega) all rise (sure T h) best) ?_ propose
-  have calm := memory_calm (d := d) (r := r) pos small odd hr (A := A)
-  have sets := seen_sets_le (d := d) (r := r) (x := a / (15 * b : Nat)) (V := flipsFrom d 0 r) (by rw [unit]; grind) (by rw [unit]; grind) (four_or_ten r 0) (g := fun v => ind (A v)) fun _ => ind_nonneg _
-  have sums : overSets (a / (15 * b : Nat)) (floors (flipsFrom d 0 r) 0 d) (fun T => ind (P T)) ≤ overSets (a / (15 * b : Nat)) (floors (flipsFrom d 0 r) 0 d) fun T => ind (A (xors (T.map (sign d r)))) := by
+    odd (by omega) hr pos (by omega) fits (A := Like d r P) (fun v ⟨T, all, rise, h, e⟩ y best => by subst e; exact sure_other good odd (by omega) all rise (sure T h) best) ?_ propose
+  have calm := memory_calm (d := d) (r := r) pos small odd hr (A := Like d r P)
+  have sets := seen_sets_le (d := d) (r := r) (x := a / (15 * b : Nat)) (V := flipsFrom d 0 r) (by rw [unit]; grind) (by rw [unit]; grind) (four_or_ten r 0) (g := fun v => ind (Like d r P v)) fun _ => ind_nonneg _
+  have sums : overSets (a / (15 * b : Nat)) (floors (flipsFrom d 0 r) 0 d) (fun T => ind (P T)) ≤ overSets (a / (15 * b : Nat)) (floors (flipsFrom d 0 r) 0 d) fun T => ind (Like d r P (xors (T.map (sign d r)))) := by
     refine overSets_mono (by rw [unit]; grind) fun T hT => ind_mono fun h => ?_
     obtain ⟨rise, all⟩ := picked_floors d hT
     refine ⟨T, fun e he => ?_, rise, h, rfl⟩
