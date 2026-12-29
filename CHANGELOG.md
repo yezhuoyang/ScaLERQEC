@@ -42,6 +42,8 @@
   decoder: [reproductions/p1108_5738.py](reproductions/p1108_5738.py). If smallest sets differ, as on the torus with d = 3, there are two ends.
 - **Sets of errors that no decoder can correct**: 24 sets of two flips on the torus with d = 4, and 120 sets of three with d = 6, as in [arXiv:2511.15177](https://arxiv.org/abs/2511.15177), are the first terms of a lower end for
   every decoder and of an upper end for `fewest()`: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
+- **Given that there are exactly k errors**: `729/7140 ≤ ℙ[ E | |T| = 3 ] ≤ 873/7140` says how often three flips on the 36 qubits of a rotated toric code with d = 6 are too many. T is the set of places where the noise puts an error. The theorem is about every
+  decoder that takes a smallest set of errors, and the value is the same for every p. The numbers come from counting, in the kernel of Lean. [Given k errors](docs/claims_reference.md#given-k-errors)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same

@@ -22,6 +22,7 @@ from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, f
 from .first import FirstDerivation, finds_first
 from .rates import Experiment
 from .runs import NoRule, OtherEnd
+from .shares import SharesDerivation
 
 MANY = 1 << 12
 """So many sets of errors can stand in a text."""
@@ -292,7 +293,8 @@ def derivation(of: Experiment, decoder: WrittenProgram, every: bool = False) -> 
     if exact:
         ways = [*ways[: small and first], CountedDerivation]
     else:
-        ways += [FewestDerivation, CountedDerivation]  # the first of them knows more about ties
+        # the first of them knows the smallest sets that flip a logical operator, and the last one has one answer for each ∂T
+        ways += [FewestDerivation, CountedDerivation, SharesDerivation]
     other, reasons = None, list[NoRule]()
     for way in ways:
         try:

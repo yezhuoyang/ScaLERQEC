@@ -124,6 +124,14 @@ scalerqec.claims.runs
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.shares
+-----------------------
+
+.. automodule:: scalerqec.claims.shares
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.syntax
 -----------------------
 

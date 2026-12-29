@@ -37,6 +37,7 @@ FILES = (
         "StepsWays",
         "StepsSum",
         "StepsNear",
+        "StepsGiven",
         "NearLines",
         "StepsKept",
         "WeighsFast",

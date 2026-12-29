@@ -113,6 +113,19 @@ syndrome. These are the numbers of table 2 in [arXiv:2511.15177](https://arxiv.o
 | d = 4 | ℙ ≥ 24p²(1 − p)³⁰ | ℙ ≤ 24p² + 960p³ + 35960p⁴ |
 | d = 6 | ℙ ≥ 120p³(1 − p)⁶⁹ | ℙ ≤ 120p³ + 12600p⁴ + 13991544p⁵ |
 
+<a id="given-k-errors"></a>
+**Given k errors.** How often are k errors too many? `ℙ[ E | |T| = k ]` is the answer, where T is the set of places where the noise puts an error. If each place has one kind of error, with the same probability p, all sets of
+k places are equally likely. So this number is a share of these sets, the same for every p, and not an error rate of a circuit. Here it is for the code ⟦4, 2, 2⟧, where each qubit flips with probability p, and one check
+Z₀Z₁Z₂Z₃ is measured. E: one of the two logical qubits, or both, has another sign than the decoder says.
+
+| errors | why | proved for every decoder that takes a smallest set |
+|---|---|---|
+| 1 | the check does not say which qubit it is, and each one flips something else | ℙ[ E \| \|T\| = 1 ] = 3/4 |
+| 2 | the check is silent, and every pair flips a logical qubit | ℙ[ E \| \|T\| = 2 ] = 6/6 |
+| 3 | the same as the one qubit that did not flip | ℙ[ E \| \|T\| = 3 ] = 3/4 |
+
+If the answer depends on which smallest set the decoder takes, there are two ends. These theorems stand below the derivation of the rate, for a decoder of which only this is known: it takes a smallest set.
+
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than
 the decoder says.
 
