@@ -23,6 +23,11 @@
   results `blossom()` has `12·p²·(1 − p)⁸ ≤ ℙ[E] ≤ 14·p²·(1 − p)⁸ + 120·p³`. [Several rounds](docs/claims_reference.md#theorems)
 - **The exact rate with flipped results**: two rounds of three qubits have `ℙ[E] = 3u² − 2u³` with `u = 2p(1 − p)`, for `fewest()`, in six lines. It promises which one of several smallest sets it returns: `first`.
   `let u ≔ 2·p·(1 − p)` gives a number a name, in Python `u = 2 * p * (1 - p)`. [Several rounds](docs/claims_reference.md#theorems)
+- **The exact rate of codes with few checks**: all 2³¹ sets of flips on the 31 qubits of a color code with d = 7 are counted by the kernel of Lean, in a derivation of seven lines. The promise of `fewest()`, a smallest set, is
+  enough, because two smallest sets with the same syndrome flip the same. The three polynomials of [arXiv:1108.5738](https://arxiv.org/abs/1108.5738) for d = 3, 5 and 7 are theorems now, with the code, the program, the noise and the
+  decoder: [reproductions/p1108_5738.py](reproductions/p1108_5738.py). If smallest sets differ, as on the torus with d = 3, there are two ends.
+- **Sets of errors that no decoder can correct**: 24 sets of two flips on the torus with d = 4, and 120 sets of three with d = 6, as in [arXiv:2511.15177](https://arxiv.org/abs/2511.15177), are the first terms of a lower end for
+  every decoder and of an upper end for `fewest()`: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same

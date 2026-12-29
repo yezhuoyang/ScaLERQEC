@@ -10,6 +10,8 @@ import stim
 from scalerqec.claims import ends
 from scalerqec.claims.assertion import Loop, Run, finished, read
 from scalerqec.claims.derived import _outputs, read_back
+from scalerqec.claims.first import FirstDerivation
+from scalerqec.claims.listed import ListedDerivation
 from scalerqec.claims.runs import NoRule
 from scalerqec.claims.theorems import sum_of
 from scalerqec.decoders import blossom, fewest, lightest
@@ -219,22 +221,34 @@ def lines_of(of):
 
 
 def test_the_exact_rate_is_derived():
-    """A decision for each round alone: it fails for 6 sets with two errors, 20 with three and 6 with four."""
+    """It is enough that the answer is that of a smallest set, because all smallest sets with one syndrome flip the same."""
     lines = lines_of(TWO)
     assert [x.rule for x in read_back(TWO.proof.lean).lines] == [
-        *("H-flow", "H-decoder", "H-decoder", "", "H-promise", "H-weaken")
+        *("H-flow", "H-decoder", "H-decoder", "", "H-weaken", "H-sum", "H-promise")
     ]
-    assert lines[1] == (
-        "{ any s } Fewest { c = ⊥ ∨ ∃ C, C is the first smallest set with ∂C = s ∧ c = L(C) }"
-    )
+    rate = RATE.removeprefix(EVENT + " = ")
+    assert lines[1:] == [
+        "{ any s } Fewest { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }",
+        "∀ T, |T| ≤ 2: { s = ∂T } Fewest { c ≠ ⊥ }",
+        "∀ T: |C| ≤ 2, and L(C) is the same for each such C",
+        "∀ T: { s = ∂T } Fewest { E ⇔ L(C) ≠ L(T) }",
+        f"ℙ[ L(C) ≠ L(T) ] = {rate}",
+        "ℙ[E] = ℙ[ L(C) ≠ L(T) ]",
+    ]
+    assert [line.split()[0] for line in TWO.used] == ["Wait", "Checks", "Flip", "Fewest"]
+    assert "∧ C ≼ T) }" in TWO.used[-1] and "not used: total" in TWO.used[-1]
+
+
+def test_the_exact_rate_with_all_that_the_decoder_promises():
+    """A decision for each round alone: it fails for 6 sets with two errors, 20 with three and 6 with four."""
+    lines = [x.text for x in FirstDerivation(TWO.experiment, TWO.built).lines]
+    assert "C is the first smallest set with ∂C = s" in lines[1] or "C ≼ T" in lines[1]
     assert lines[3:] == [
         "for c = L(C) of the first smallest set C with ∂C = ∂T: E holds for no T except "
         "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4",
         "ℙ[E] = 6·p²·(1 − p)⁴ + 20·p³·(1 − p)³ + 6·p⁴·(1 − p)²",
         f"ℙ[E] = {RATE.removeprefix(EVENT + ' = ')}",
     ]
-    assert [line.split()[0] for line in TWO.used] == ["Wait", "Checks", "Flip", "Fewest"]
-    assert "∧ C ≼ T) }" in TWO.used[-1] and "not used: total" in TWO.used[-1]
 
 
 SHORT = ("0 ≤ p ≤ 1/2, {", "0 ≤ p ≤ 1/2, let u ≔ 2·p·(1 − p), {")
@@ -310,23 +324,24 @@ def matched(rate, front=(), bits="d"):
 def test_matching_has_the_exact_rate():
     """If all errors weigh the same, the lightest set of errors is one with the fewest."""
     of = matched(RATE)
-    lines = lines_of(of)
-    assert [x.rule for x in read_back(of.proof.lean).lines] == [
-        *("H-flow", "H-decoder", "H-decoder", "", "H-weaken", "H-groups", "H-groups"),
-        "H-both",
+    assert lines_of(of)[3:] == lines_of(TWO)[3:4] + [
+        x.replace("Fewest", "Blossom") for x in lines_of(TWO)[4:]
     ]
+    lines = [x.text for x in ListedDerivation(of.experiment, of.built).lines]
     assert lines[2] == "∀ T, |T| ≤ 6: { s = ∂T } Blossom { c ≠ ⊥ }"
     assert lines[3] == (
         "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T except "
         "6 with |T| = 2, 20 with |T| = 3, 6 with |T| = 4"
     )
     rate = "6·p²·(1 − p)⁴ + 20·p³·(1 − p)³ + 6·p⁴·(1 − p)²"
-    assert lines[5:] == [f"ℙ[E] ≤ {rate}", f"ℙ[E] ≥ {rate}", lines_of(TWO)[-1]]
+    assert lines[5:] == [f"ℙ[E] ≤ {rate}", f"ℙ[E] ≥ {rate}", RATE.replace(EVENT, "ℙ[E]")]
     assert of.used[-1].endswith("the same for every edge, so a lightest set has the fewest errors")
 
 
 def test_the_event_can_need_more_errors_than_the_list_has():
-    lines = lines_of(matched(f"{EVENT} ≤ 15·p²"))
+    of = matched(f"{EVENT} ≤ 15·p²")
+    assert lines_of(of)[-1] == "ℙ[E] ≤ 15·p²"
+    lines = [x.text for x in ListedDerivation(of.experiment, of.built).lines]
     assert lines[3] == (
         "for every c = L(C) of a smallest C with ∂C = ∂T: E holds for no T with |T| ≤ 1"
     )

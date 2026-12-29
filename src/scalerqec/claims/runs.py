@@ -36,6 +36,10 @@ class NoRule(ValueError):
     """Something that the text can say, but for which there is no rule yet."""
 
 
+class OtherEnd(NoRule):
+    """The rules give an end, but not the one that the theorem has."""
+
+
 @dataclass(frozen=True)
 class Once:
     """A program that runs once.

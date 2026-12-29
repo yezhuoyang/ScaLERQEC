@@ -34,7 +34,7 @@ from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
 from .each import all_folded, instance, numbers, plain
 from .ends import Places, Polynomial, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, short
-from .runs import NoRule
+from .runs import NoRule, OtherEnd
 from .syntax import filled
 
 ONE = Number(1)
@@ -624,7 +624,7 @@ class Derivation:
         a, b = (found, wanted) if sign == 1 else (wanted, found)
         proof = below(self.of, self.most, gap, f"unfold {self.rate(a)} {self.rate(b)}; values")
         if proof is None:
-            raise NoRule(
+            raise OtherEnd(
                 f"the rules give ℙ[E] {how} {found}, and this does not prove {how} {wanted}"
             )
         every = sign == -1 and self._every(line)
@@ -852,11 +852,29 @@ _RULES = {
     "same": "weaken",
     "exact_above": "weaken",
     "exact_below": "weaken",
+    "weaken_loses": "weaken",
+    "weaken_ties": "weaken",
+    "sum_all": "sum",
+    "promise_all": "promise",
+    "ties_above": "promise",
+    "ties_below": "promise",
+    "all_above": "weaken",
+    "all_below": "weaken",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves"),
-    *("one", "groups_search", "rounds", "table", "effects", "known", "lighter"),
+    *(
+        "one",
+        "groups_search",
+        "rounds",
+        "table",
+        "effects",
+        "known",
+        "lighter",
+        "reaches",
+        "unique",
+    ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "for", "alone")
@@ -893,6 +911,12 @@ _WHY = {
     "promise_known": "the sets that are counted",
     "known": "with the first smallest set for each ∂T, which stands in the text",
     "same": "the same number",
+    "reaches": "with a bit for each ∂T and L(T): what 0, 1, 2, … errors flip",
+    "unique": "with a bit for each ∂T and L(T): what 0, 1, 2, … errors flip",
+    "weaken_loses": "c = L(C)",
+    "weaken_ties": "c = L(C) for one such C",
+    "sum_all": "the kernel adds up all sets T",
+    "promise_all": "with the answer of the decoder, E is this statement about T",
 }
 
 

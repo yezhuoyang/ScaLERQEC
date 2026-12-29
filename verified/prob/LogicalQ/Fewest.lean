@@ -232,37 +232,109 @@ theorem manyBits_eq : ∀ {n y : ℕ}, manyBits n y = many n y.testBit := by
     rw [manyBits, many, ih, next, Nat.testBit_zero]
     rcases Nat.mod_two_eq_zero_or_one y with h | h <;> simp [h]
 
-/-- What a set of errors is: 0 if it flips no detector and no observable, 1 and 2 if it flips an observable and no detector and has `2·h₁` or `2·h₂` errors.  3 for all
-others, and for sets with less than `least` errors. -/
+/-- **All sets that flip an observable are in the list**, if each of them in it has at least `few` edges, each other one at least `least`, and there is no room for both. -/
+theorem closed_in_some {G : Graph} {D k least few : ℕ} {near : List (List ℕ)} (dets : ∀ e ∈ G, e.dets < 2 ^ D) (table : Near near G G.length D = true)
+    (small : ∀ x, G.syndrome x < 2 ^ D) (le : least ≤ few) (room : k + 1 < least + few) (big : ∀ y ∈ closedSets near G G.length k, least ≤ many G.length y.testBit)
+    (more : ∀ y ∈ closedSets near G G.length k, G.observables y.testBit ≠ 0 → few ≤ many G.length y.testBit) :
+    ∀ (N : ℕ) (z : ℕ → Bool), many G.length z ≤ N → G.syndrome z = 0 → many G.length z ≤ k + 1 → G.observables z ≠ 0 →
+      ∃ y ∈ closedSets near G G.length k, ∀ j < G.length, y.testBit j = z j := by
+  have len : (outputs G D).length = G.length := List.length_map _
+  have same {x y : ℕ → Bool} (h : ∀ j < G.length, x j = y j) : G.observables x = G.observables y := by
+    rw [← (outputs_flip (x := x) dets).2, ← (outputs_flip (x := y) dets).2, flipsAt_congr fun j hj => h j (by rwa [len] at hj)]
+  have zero {x : ℕ → Bool} (h : ∀ j < G.length, x j = false) : G.observables x = 0 := by
+    rw [← (outputs_flip (x := x) dets).2, flipsAt_congr (y := fun _ => false) fun j hj => h j (by rwa [len] at hj), flipsAt_none, Nat.zero_div]
+  have one {x : ℕ → Bool} {j : ℕ} (hj : j < G.length) (h : x j = true) : 1 ≤ many G.length x := by have := size_without (n := G.length) (x := x) hj h; omega
+  intro N
+  induction N with
+  | zero =>
+    intro z size _ _ ne
+    exact absurd (zero fun j hj => by
+      cases h : z j
+      · rfl
+      · have := one hj h; omega) ne
+  | succ N ih =>
+    intro z size closed short ne
+    have some : ∃ i < G.length, z i = true := by
+      by_contra none
+      push Not at none
+      exact ne (zero fun j hj => by simpa using none j hj)
+    obtain ⟨y, hy, w, rfl, h2, h3, i, hi, h4⟩ := closed_part table small closed short some
+    have low : ∀ j < G.length, (state G w).testBit j = w j := fun j hj => state_low hj
+    have size_w : least ≤ many G.length w := by have := big _ hy; rwa [size_congr low] at this
+    have rest : many G.length (fun j => z j ^^ w j) + many G.length w = many G.length z := by
+      have := (@size_xor G.length z w).1
+      have e : many G.length (fun j => z j && w j) = many G.length w := size_congr fun j hj => by
+        have := h3 j hj
+        cases hw : w j <;> cases hz : z j <;> simp_all
+      omega
+    have := one hi h4
+    by_cases none : ∀ j < G.length, (z j ^^ w j) = false
+    · refine ⟨_, hy, fun j hj => ?_⟩
+      rw [low j hj]
+      have := none j hj
+      cases hw : w j <;> cases hz : z j <;> simp_all
+    · exfalso
+      push Not at none
+      obtain ⟨j, hj, h⟩ := none
+      have closed' : G.syndrome (fun j => z j ^^ w j) = 0 := by rw [Graph.syndrome_xor, closed, h2]; rfl
+      by_cases flips : G.observables (fun j => z j ^^ w j) = 0
+      · -- this part flips an observable, and in the rest there is a part, too
+        have obs : G.observables w ≠ 0 := fun e => ne (by rw [Graph.observables_xor, e, Nat.xor_zero] at flips; exact flips)
+        have large : few ≤ many G.length w := by have := more _ hy (by rwa [same low]); rwa [size_congr low] at this
+        obtain ⟨y', hy', w', rfl, -, h3', -⟩ := closed_part (k := k) (z := fun j => z j ^^ w j) table small closed' (by omega) ⟨j, hj, by simpa using h⟩
+        have size' : least ≤ many G.length w' := by have := big _ hy'; rwa [size_congr fun j hj => state_low (G := G) (x := w') hj] at this
+        have part : many G.length w' ≤ many G.length fun j => z j ^^ w j := size_mono h3'
+        omega
+      · obtain ⟨y', hy', e⟩ := ih (fun j => z j ^^ w j) (by omega) closed' (by omega) flips
+        have large : few ≤ many G.length y'.testBit := more _ hy' (by rwa [same e])
+        rw [size_congr e] at large
+        omega
+
+/-- What a set of errors is: 1 and 2 if it flips an observable and no detector and has `2·h₁` or `2·h₂` errors, 0 if it flips nothing.  3 for all others, for sets of the kinds
+1 and 2 with less than `few` errors, and for those of the kind 0 with less than `least`. -/
+def kindIn (V : List ℕ) (D least few h₁ h₂ y : ℕ) : ℕ :=
+  if flipBits V y = 0 then if manyBits V.length y < least then 3 else 0 else if manyBits V.length y < few then 3 else if flipBits V y % 2 ^ D ≠ 0 then 3
+    else if manyBits V.length y = 2 * h₁ then 1 else if manyBits V.length y = 2 * h₂ then 2 else 3
+
+/-- The same with one number for all sets. -/
 def kindOf (V : List ℕ) (D least h₁ h₂ y : ℕ) : ℕ :=
   if manyBits V.length y < least then 3 else if flipBits V y = 0 then 0 else if flipBits V y % 2 ^ D ≠ 0 then 3
     else if manyBits V.length y = 2 * h₁ then 1 else if manyBits V.length y = 2 * h₂ then 2 else 3
 
+theorem kindOf_in (V : List ℕ) (D least h₁ h₂ : ℕ) : kindOf V D least h₁ h₂ = kindIn V D least least h₁ h₂ := by
+  funext y
+  unfold kindOf kindIn
+  by_cases h : manyBits V.length y < least <;> by_cases e : flipBits V y = 0 <;> simp [h, e]
+
 /-- **The sets are counted**: `a` sets of `2·h₁` errors and `b` sets of `2·h₂` errors flip an observable and no detector.  `table` and `sets` are looked at by the kernel
 of Lean, and they are about the graph. -/
-theorem Tally.small {G : Graph} {D K : ℕ} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) {near : List (List ℕ)}
-    (table : Near near G G.length D = true) {k few h₁ h₂ a b : ℕ} (hk : k + 1 = 2 * K) (room : 2 * K < 2 * few)
-    (sets : Tally (kindOf V D few h₁ h₂) (closedSets near G G.length k) a b) :
-    Small G (2 * K) h₁ h₂ a b ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 1)
-      ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 2) := by
+theorem Tally.small_in {G : Graph} {D K : ℕ} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) {near : List (List ℕ)}
+    (table : Near near G G.length D = true) {k least few h₁ h₂ a b : ℕ} (hk : k + 1 = 2 * K) (le : least ≤ few) (room : 2 * K < least + few)
+    (sets : Tally (kindIn V D least few h₁ h₂) (closedSets near G G.length k) a b) :
+    Small G (2 * K) h₁ h₂ a b ((closedSets near G G.length k).filter fun y => kindIn V D least few h₁ h₂ y == 1)
+      ((closedSets near G G.length k).filter fun y => kindIn V D least few h₁ h₂ y == 2) := by
   subst is
   have len : (outputs G D).length = G.length := List.length_map _
-  have cases (y : ℕ) (h : kindOf (outputs G D) D few h₁ h₂ y ≤ 2) : few ≤ many G.length y.testBit ∧
-      (kindOf (outputs G D) D few h₁ h₂ y ≠ 0 → G.syndrome y.testBit = 0 ∧ G.observables y.testBit ≠ 0) ∧
-      (kindOf (outputs G D) D few h₁ h₂ y = 0 → G.observables y.testBit = 0) ∧
-      (kindOf (outputs G D) D few h₁ h₂ y = 1 → many G.length y.testBit = 2 * h₁) ∧
-      (kindOf (outputs G D) D few h₁ h₂ y = 2 → many G.length y.testBit = 2 * h₂) := by
+  have cases (y : ℕ) (h : kindIn (outputs G D) D least few h₁ h₂ y ≤ 2) : least ≤ many G.length y.testBit ∧
+      (kindIn (outputs G D) D least few h₁ h₂ y ≠ 0 → few ≤ many G.length y.testBit ∧ G.syndrome y.testBit = 0 ∧ G.observables y.testBit ≠ 0) ∧
+      (kindIn (outputs G D) D least few h₁ h₂ y = 0 → G.observables y.testBit = 0) ∧
+      (kindIn (outputs G D) D least few h₁ h₂ y = 1 → many G.length y.testBit = 2 * h₁) ∧
+      (kindIn (outputs G D) D least few h₁ h₂ y = 2 → many G.length y.testBit = 2 * h₂) := by
     have ⟨e1, e2⟩ := outputs_flip (x := y.testBit) dets
     revert h
-    simp only [kindOf, flipBits_eq, manyBits_eq, len, ← e1, ← e2]
+    simp only [kindIn, flipBits_eq, manyBits_eq, len, ← e1, ← e2]
     split
-    · intro h; omega
-    · rename_i big
+    · rename_i zero
       split
-      · rename_i zero
+      · intro h; omega
+      · rename_i big
         intro _
         exact ⟨Nat.not_lt.1 big, by simp, fun _ => by rw [zero, Nat.zero_div], by simp, by simp⟩
-      · rename_i ne
+    · rename_i ne
+      split
+      · intro h; omega
+      · rename_i big
+        have large := Nat.not_lt.1 big
         split
         · intro h; omega
         · rename_i closed
@@ -272,38 +344,43 @@ theorem Tally.small {G : Graph} {D K : ℕ} {V : List ℕ} (is : V = outputs G D
           split
           · rename_i size
             intro _
-            exact ⟨Nat.not_lt.1 big, fun _ => ⟨closed, obs⟩, by simp, fun _ => size, by simp⟩
+            exact ⟨le.trans large, fun _ => ⟨large, closed, obs⟩, by simp, fun _ => size, by simp⟩
           · split
             · rename_i size
               intro _
-              exact ⟨Nat.not_lt.1 big, fun _ => ⟨closed, obs⟩, by simp, by simp, fun _ => size⟩
+              exact ⟨le.trans large, fun _ => ⟨large, closed, obs⟩, by simp, by simp, fun _ => size⟩
             · intro h; omega
   have kinds := sets.most
   have low : ∀ x, G.syndrome x < 2 ^ D := fun x => by rw [← (outputs_flip (x := x) dets).1]; exact Nat.mod_lt _ (by positivity)
   refine ⟨fun x closed ne small => ?_, fun z hz => ?_, fun z hz => ?_, sets.one, sets.two⟩
   · -- nothing is missed
-    obtain ⟨y, hy, same⟩ := closed_in table low (by omega) (fun y hy => (cases y (kinds y hy)).1) closed (by omega) (by
-      by_contra none
-      push Not at none
-      refine ne ?_
-      rw [← (outputs_flip (x := x) dets).2, flipsAt_congr (y := fun _ => false) fun j hj => by simpa using none j (by rwa [len] at hj)]
-      rw [flipsAt_none, Nat.zero_div])
-    have not_zero : kindOf (outputs G D) D few h₁ h₂ y ≠ 0 := by
+    obtain ⟨y, hy, same⟩ := closed_in_some dets table low le (by omega) (fun y hy => (cases y (kinds y hy)).1)
+      (fun y hy ne => ((cases y (kinds y hy)).2.1 fun zero => ne ((cases y (kinds y hy)).2.2.1 zero)).1) _ x le_rfl closed (by omega) ne
+    have not_zero : kindIn (outputs G D) D least few h₁ h₂ y ≠ 0 := by
       intro zero
       refine ne ?_
       rw [← (cases y (kinds y hy)).2.2.1 zero, ← (outputs_flip (x := x) dets).2, ← (outputs_flip (x := y.testBit) dets).2,
         flipsAt_congr fun j hj => (same j (by rwa [len] at hj)).symm]
     have most := kinds y hy
     refine ⟨y, ?_, same⟩
-    rcases (by omega : kindOf (outputs G D) D few h₁ h₂ y = 1 ∨ kindOf (outputs G D) D few h₁ h₂ y = 2) with h | h
+    rcases (by omega : kindIn (outputs G D) D least few h₁ h₂ y = 1 ∨ kindIn (outputs G D) D least few h₁ h₂ y = 2) with h | h
     · exact List.mem_append_left _ (List.mem_filter.2 ⟨hy, by rw [h]; rfl⟩)
     · exact List.mem_append_right _ (List.mem_filter.2 ⟨hy, by rw [h]; rfl⟩)
   · obtain ⟨-, kind⟩ := List.mem_filter.1 hz
     have kind := beq_iff_eq.1 kind
     obtain ⟨-, h1, -, h3, -⟩ := cases z (by omega)
-    exact ⟨(h1 (by omega)).1, (h1 (by omega)).2, h3 kind⟩
+    exact ⟨(h1 (by omega)).2.1, (h1 (by omega)).2.2, h3 kind⟩
   · obtain ⟨-, kind⟩ := List.mem_filter.1 hz
     have kind := beq_iff_eq.1 kind
     obtain ⟨-, h1, -, -, h4⟩ := cases z (by omega)
-    exact ⟨(h1 (by omega)).1, (h1 (by omega)).2, h4 kind⟩
+    exact ⟨(h1 (by omega)).2.1, (h1 (by omega)).2.2, h4 kind⟩
+
+/-- The same with one number for all sets. -/
+theorem Tally.small {G : Graph} {D K : ℕ} {V : List ℕ} (is : V = outputs G D) (dets : ∀ e ∈ G, e.dets < 2 ^ D) {near : List (List ℕ)}
+    (table : Near near G G.length D = true) {k few h₁ h₂ a b : ℕ} (hk : k + 1 = 2 * K) (room : 2 * K < 2 * few)
+    (sets : Tally (kindOf V D few h₁ h₂) (closedSets near G G.length k) a b) :
+    Small G (2 * K) h₁ h₂ a b ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 1)
+      ((closedSets near G G.length k).filter fun y => kindOf V D few h₁ h₂ y == 2) := by
+  rw [kindOf_in] at sets ⊢
+  exact sets.small_in is dets table hk le_rfl (by omega)
 end LogicalQ.Noise

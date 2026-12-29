@@ -11,6 +11,7 @@ import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
 import LogicalQ.StepsFirst
+import LogicalQ.StepsExact
 import LogicalQ.PieceSame
 /-!
 # LogicalQ: circuits with a specification
@@ -70,6 +71,7 @@ import LogicalQ.PieceSame
 | `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
 | `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `FirstSets`, `StepsFirst` | the exact rate for a small code, if the decoder promises the first smallest set: then the errors decide whether the event happens |
+| `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
 | `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |

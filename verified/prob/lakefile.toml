@@ -38,3 +38,8 @@ name = "BicycleSixX"
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"
+
+# Numbers with a lane for each syndrome. Only `LerProof.Vec` is needed here: it has to compile with this Lean, too.
+[[lean_lib]]
+name = "LerProof"
+srcDir = "../../src/scalerqec/certify/lean"
