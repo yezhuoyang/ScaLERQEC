@@ -81,6 +81,8 @@ import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.RepeatLines
 import LogicalQ.SameTable
+import LogicalQ.RepeatInLine
+import LogicalQ.AdaptiveTables
 /-!
 # LogicalQ: circuits with a specification
 
@@ -257,5 +259,8 @@ import LogicalQ.SameTable
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
+| `RepeatInLine` | the round of a long repetition is a call, one check after the other |
+| `AnyEvent`, `AnyEventTables` | how likely any event about some outputs is while all others are 0, for every p: the sum of `SpectrumDigits` begins with a table of the event |
+| `AdaptiveRate`, `AdaptiveTables` | the rate of a program that decides what it measures next and returns its own correction, for every p: each way through it is one condition about its results. **To be read** in `AdaptiveRate` |
 | `Audit` | the axioms of the theorems |
 -/
