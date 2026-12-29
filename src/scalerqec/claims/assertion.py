@@ -331,6 +331,8 @@ class Reader(Expressions):
             raise self.later("two answers")
         self.need("←", "and the decoder, such as Majority(d)")
         decoder = self.call("the decoder with the bits that it gets, such as Majority(d)")
+        if self.now.text == ",":
+            self.every(str(decoder.head), high or value)
         if self.now.text == "|":
             raise self.later("more than one decoder, or a condition")
         self.end("the theorem")
@@ -350,6 +352,20 @@ class Reader(Expressions):
             decoder,
             place=place,
         )
+
+    def every(self, decoder: str, high: Expression | None) -> None:
+        """``, for every decoder D`` behind ``c ← D(d)``"""
+        place = self.now.place
+        self.need(",", "")
+        for word in ("for", "every", "decoder", decoder):
+            self.need(word, f"as in c ← {decoder}(d), for every decoder {decoder}")
+        if high is not None:
+            raise LanguageError(
+                f"one of the decoders {decoder} never gives an answer, and then the event always happens. "
+                "So only a lower end, ℙ[ … ] ≥ q, can be said about every decoder",
+                place,
+            )
+        raise self.later("a lower end for every decoder")
 
     def runs(self) -> tuple[Runs, ...]:
         """``q, d ← Wait(q) ∥ Flip(p) ∥``, or several programs, each in parentheses and with ``;`` behind its noise."""

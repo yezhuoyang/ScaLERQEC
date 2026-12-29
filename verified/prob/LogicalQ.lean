@@ -14,6 +14,8 @@ import LogicalQ.StepsFirst
 import LogicalQ.StepsExact
 import LogicalQ.StepsSum
 import LogicalQ.StepsNear
+import LogicalQ.StepsKept
+import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
 /-!
 # LogicalQ: circuits with a specification
@@ -77,6 +79,8 @@ import LogicalQ.PieceSame
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
 | `StepsNear` | the same for every decoder whose set of edges is close to a lightest one |
+| `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
+| `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
 | `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
 | `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
