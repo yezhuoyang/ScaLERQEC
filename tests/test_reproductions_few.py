@@ -64,8 +64,9 @@ def test_the_search_finds_the_lightest_of_all_small_sets(one):
     most = 4 * min(w for w, _ in found.edges) - 1
     light = {v: w for v, w in best.items() if w <= most}
     assert len(light) > 1000
+    lightest = few._Lightest(found.table)
     for v in list(light)[:: len(light) // 500]:
-        assert few._lightest(found.table, v, most) == light[v]
+        assert lightest(v, most) == light[v]
 
 
 def test_the_weights_are_those_of_pymatching(one):
@@ -96,7 +97,9 @@ def test_pymatching_is_one_of_these_decoders(one):
     weight = {}
     for w, v in edges:
         weight[v] = min(w, weight.get(v, w))
-    table = [sorted((w, v) for w, v in edges if v >> d & 1) for d in range(detectors)]
+    lightest = few._Lightest(
+        [sorted((w, v) for w, v in edges if v >> d & 1) for d in range(detectors)]
+    )
     shots = circuit.compile_detector_sampler(seed=7).sample(20_000)
     patterns = {tuple(map(bool, x)): x for x in shots if x.any()}
     assert len(patterns) > 500
@@ -105,7 +108,7 @@ def test_pymatching_is_one_of_these_decoders(one):
         pairs = matching.decode_to_edges_array(x).tolist()
         mine = sum(weight[sum(1 << d for d in pair if d >= 0)] for pair in pairs)
         # each weight here is rounded to 1/10000
-        assert mine - few._lightest(table, flips, mine) <= scale / 100 + len(pairs)
+        assert mine - lightest(flips, mine) <= scale / 100 + len(pairs)
 
 
 def test_the_text_has_all_layers_and_nothing_without_a_proof(one):
