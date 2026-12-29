@@ -118,6 +118,11 @@ def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Code, code: Code) -> 
             if isinstance(of, Near)
             else (of.lean if isinstance(of, (Ties, KeptExactly)) else str(of.proof.lean), LINK)
         )
+    if isinstance(of, KeptExactly) and of.figure:
+        link = link.replace(
+            "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
+        )
+        link = link.replace("Stated.NAME⟩", "Stated.NAME, Stated.density⟩")
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer

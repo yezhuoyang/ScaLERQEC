@@ -1,12 +1,14 @@
 """Theorems about the kept shots for every p: the code and the program are those of the paper, and the numbers are those that it prints."""
 
 import json
+import math
 import sys
 from dataclasses import replace
 from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).parents[1]
@@ -15,19 +17,8 @@ sys.path.insert(0, str(ROOT / "reproductions"))
 import p1905_06903 as litinski  # noqa: E402
 from kept_exactly import KeptExactly  # noqa: E402
 
-FIGURES = {
-    "15-to-1": [
-        # figure 4: qubit 1 is the output, and the checks are X on the qubits 2 to 5
-        *("2", "3", "4", "5", "234", "123", "124", "134", "145", "125", "135", "12345"),
-        *("345", "245", "235"),
-    ],
-    "20-to-4": [
-        # figure 7: the qubits 1 to 4 are the outputs, and the checks are X on 5, 6 and 7
-        *("5", "6", "7", "567", "156", "167", "157", "256", "12346", "257", "12345", "267"),
-        *("1234567", "356", "12347", "357", "367", "456", "457", "467"),
-    ],
-}
-"""The qubits on which each rotation of the figures acts."""
+FIGURES = {"15-to-1": litinski.FIGURE_4, "20-to-4": litinski.FIGURE_7}
+"""The qubits on which each rotation of the figures acts, with a minus in front if its angle is −π/8."""
 
 
 @cache
@@ -55,8 +46,8 @@ def test_the_code_is_made_of_the_rotations_of_the_paper(labels, of):
     outputs, checks = rows(of)
     for i, on in enumerate(figure):
         flips = [r >> i & 1 for r in (*outputs, *checks)]
-        assert "".join(str(k + 1) for k, x in enumerate(flips) if x) == on
-    assert max(map(int, "".join(figure))) == len(outputs) + len(checks)
+        assert "".join(str(k + 1) for k, x in enumerate(flips) if x) == on.lstrip("−")
+    assert max(map(int, "".join(figure).replace("−", ""))) == len(outputs) + len(checks)
 
 
 def test_the_rotations_are_those_of_the_script():
@@ -68,7 +59,7 @@ def test_the_rotations_are_those_of_the_script():
             for step, _ in LEVEL_2[protocol]
             for word in step.split()
         ]
-        assert sorted(found) == sorted(figure)
+        assert sorted(found) == sorted(x.lstrip("−") for x in figure)
 
 
 @pytest.mark.parametrize("labels, of", THEOREMS, ids=IDS)
@@ -125,3 +116,44 @@ def test_the_codes():
         (15, 1),
         (20, 4),
     ]
+
+
+@pytest.mark.parametrize("figure, outputs", [(litinski.FIGURE_4, 1), (litinski.FIGURE_7, 4)])
+def test_the_rotations_prepare_the_ideal_state(figure, outputs):
+    """All rotations together turn each qubit that comes out by −π/8, as density matrices without errors."""
+    n = max(map(int, "".join(figure).replace("−", "")))
+    found = set()
+    for x in range(2**n):
+        value = [1 - 2 * (x >> q & 1) for q in range(n)]
+        turns = sum(
+            (-1 if r.startswith("−") else 1) * math.prod(value[int(q) - 1] for q in r.lstrip("−"))
+            for r in figure
+        )
+        found.add((turns + sum(value[:outputs])) % 16)
+    assert len(found) == 1
+
+
+@pytest.mark.parametrize("labels, of", THEOREMS, ids=IDS)
+def test_the_density_matrices_of_the_paper(labels, of):
+    """The state of 5 or 7 qubits, one rotation after the other, as section 3 of the paper says."""
+    n = len(of.logical) + len(of.measured)
+    k, p = len(of.logical), 0.05
+    x = np.arange(2**n)
+    value = [1 - 2.0 * (x >> q & 1) for q in range(n)]
+    errors = {
+        "zErrors": [(1 - p, 0), (p, np.pi / 2)],
+        "pauliErrors": [(1 - p, 0), (p / 3, -np.pi / 4), (p / 3, np.pi / 4), (p / 3, np.pi / 2)],
+    }[of.errors]
+    rho = np.full((2**n, 2**n), 2.0**-n, dtype=complex)
+    for r in of.figure:
+        z = np.prod([value[int(q) - 1] for q in r.lstrip("−")], axis=0)
+        angle = -np.pi / 8 if r.startswith("−") else np.pi / 8
+        turns = [(w, np.exp(-1j * (angle + delta) * z)) for w, delta in errors]
+        rho = sum(w * rho * np.outer(u, u.conj()) for w, u in turns)
+    same = (x[:, None] ^ x) % 2**k == 0
+    project = same / 2.0 ** (n - k)
+    magic = np.prod([np.where(value[q] < 0, np.exp(-1j * np.pi / 4), 1) for q in range(k)], axis=0)
+    ideal = np.outer(magic, magic.conj()) / 2**n
+    out = project @ rho @ project / np.trace(project @ rho)
+    found = 1 - np.trace(ideal @ out).real
+    assert found / of.each == pytest.approx(float(replace(of, p=Fraction(1, 20)).value), rel=1e-9)

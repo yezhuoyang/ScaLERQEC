@@ -40,6 +40,7 @@ import LogicalQ.Crossing
 import LogicalQ.Counter
 import LogicalQ.CounterText
 import LogicalQ.KeptExactly
+import LogicalQ.Distillation
 /-!
 # LogicalQ: circuits with a specification
 
@@ -148,5 +149,6 @@ import LogicalQ.KeptExactly
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
 | `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
 | `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
+| `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `Audit` | the axioms of the theorems |
 -/

@@ -111,6 +111,17 @@ def Distill20(q: Twenty):
     return q, d
 
 
+FIGURE_4 = (
+    *("2", "3", "4", "5", "234", "123", "124", "134", "145", "125", "135", "12345", "345"),
+    *("245", "235"),
+)
+"""The rotations of the 15-to-1 circuit, each by the numbers of its qubits. All of them are π/8 rotations."""
+FIGURE_7 = (
+    *("−5", "−6", "−7", "−567", "156", "167", "157", "256", "12346", "257", "12345", "267"),
+    *("1234567", "356", "12347", "357", "367", "456", "457", "467"),
+)
+"""The same for the 20-to-4 circuit. The first four have the angle −π/8."""
+
 FIFTEEN = KeptExactly(
     "Fifteen_to_one",
     Distill15,
@@ -118,6 +129,7 @@ FIFTEEN = KeptExactly(
     kept="(1 + 15 * (1 - 2 * p) ^ 8) / 16",
     rate="(1 - 15 * (1 - 2 * p) ^ 7 + 15 * (1 - 2 * p) ^ 8 - (1 - 2 * p) ^ 15) / (2 * (1 + 15 * (1 - 2 * p) ^ 8))",
     p=HERE,
+    figure=FIGURE_4,
 )
 FIFTEEN_XYZ = KeptExactly(
     "Fifteen_to_one_XYZ",
@@ -128,6 +140,8 @@ FIFTEEN_XYZ = KeptExactly(
     p=HERE,
     letters="XYZ",
     parts=3,
+    figure=FIGURE_4,
+    errors="pauliErrors",
 )
 TWENTY = KeptExactly(
     "Twenty_to_four",
@@ -138,6 +152,7 @@ TWENTY = KeptExactly(
     " + 89 * (1 - 2 * p) ^ 12 - 8 * (1 - 2 * p) ^ 13 - 6 * (1 - 2 * p) ^ 14 - (1 - 2 * p) ^ 20) / (16 * (1 + (1 - 2 * p) ^ 8 + 6 * (1 - 2 * p) ^ 12))",
     p=HERE,
     each=4,
+    figure=FIGURE_7,
 )
 
 THEOREMS = {

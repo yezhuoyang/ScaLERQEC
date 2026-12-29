@@ -49,6 +49,9 @@ class KeptExactly:
         kept: The share of the kept shots, as it stands in the assertion.
         rate: The rate of the event in these shots, as it stands in the assertion.
         most: The range is 0 ≤ p ≤ most.
+        figure: For distillation: the qubits of each rotation in the figure of the paper, in the order of the qubits of the code, with a minus in front for a rotation by −π/8.
+            The first qubits come out, and the others are measured.
+        errors: The errors of a rotation as the paper has them.
     """
 
     name: str
@@ -61,6 +64,8 @@ class KeptExactly:
     letters: str = "Z"
     parts: int = 1
     most: int = 1
+    figure: tuple[str, ...] = ()
+    errors: str = "zErrors"
 
     @cached_property
     def _block(self) -> Block:
@@ -182,9 +187,6 @@ no decoder: only the shots with d = 0 count"""
         bits, every = len(self.measured), len(self.measured) + len(self.logical)
         one = len(self.logical) == 1
 
-        def groups(of: Powers) -> str:
-            return "[" + ", ".join(f"({many}, {m})" for m, many in of.items()) + "]"
-
         def flipped(of: Powers, size: int, what: str) -> str:
             some = ", ".join(f"m = {m} for {many} χ" for m, many in of.items())
             each = f"{self.few} errors at each of " * (self.few > 1)
@@ -217,7 +219,7 @@ no decoder: only the shots with d = 0 count"""
                 "H_values (by decide +kernel)",
             ),
             (
-                f"words false {self.few} {groups(first)}",
+                f"words false {self.few} {_groups(first)}",
                 flipped(first, bits, "∂T"),
                 "H_words (by decide +kernel)",
             ),
@@ -227,7 +229,7 @@ no decoder: only the shots with d = 0 count"""
                 f"H_sum_words line3 (by decide +kernel) ({value(False)})",
             ),
             (
-                f"words true {self.few} {groups(second)}",
+                f"words true {self.few} {_groups(second)}",
                 flipped(second, every, "(∂T, L(T))"),
                 "H_words (by decide +kernel)",
             ),
@@ -296,6 +298,49 @@ no decoder: only the shots with d = 0 count"""
                     rows.append("[]")
         return "[" + ",\n    ".join(rows) + "]"
 
+    @property
+    def _density(self) -> list[str]:
+        """The same number from the density matrices of the paper."""
+        if not self.figure:
+            return []
+        k, n = len(self.logical), len(self.logical) + len(self.measured)
+        rotations = ", ".join(
+            f"([{', '.join(x.lstrip('−'))}], {str(x.startswith('−')).lower()})" for x in self.figure
+        )
+        x = self.x.strip("()").replace("p", 'V.number "p"')
+        one = 'V.number "p"' if self.parts == 1 else f'{self.few} * V.number "p" / {self.parts}'
+        return [
+            "/-- The rotations in the figure of the paper: on which qubits, and whether the angle is −π/8 -/",
+            f"def figure : Distillation.Protocol {n} where",
+            f"  rotations := [{rotations}].map fun r => .at r.1 r.2",
+            f"  output := fun q => q.val < {k}",
+            "/-- The qubit k of the code is the rotation k: it is in the checks and in the logical operators of the qubits on which the rotation acts. -/",
+            f"theorem same_rotations : found.places.map (·.foldl max 0) = figure.rotations.map (·.flips {k}) := by decide +kernel",
+            "/-- Without errors, the state is `ρ_ideal`. -/",
+            "theorem prepares : figure.Prepares := by decide +kernel",
+            f"theorem seen : figure.Counts true {_groups(self.words(False))} := by decide +kernel",
+            f"theorem seen_all : figure.Counts false {_groups(self.words(True))} := by decide +kernel",
+            "/-- **The density matrices of the paper give the same number**, `p_out = 1 − tr(ρ_ideal·ρ_out)`, for every p. -/",
+            "def Density : Prop := ∀ V : Values, assertion.InRange V →",
+            f'  figure.error (Distillation.{self.errors} (V.number "p")) = ((({self._lean(self.rate)} : Rate).at V : ℝ) : ℂ)',
+            "theorem density : Density := fun V _ => by",
+            f'  rw [Distillation.Protocol.error_eq (Distillation.{self.errors}_like (V.number "p")) prepares seen seen_all, show figure.measured = {n - k} from by decide +kernel]',
+            "  have h := pos V",
+            "  revert h",
+            "  values",
+            f"  have same : (1 : ℂ) - 2 * (({one} : ℝ) : ℂ) = (({x} : ℝ) : ℂ) := by push_cast; ring1",
+            "  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, same]",
+            f"  generalize {x} = x",
+            "  intro h",
+            "  have h : _ ≠ (0 : ℂ) := Complex.ofReal_ne_zero.2 h.ne'",
+            "  push_cast at h ⊢",
+            "  have h := (div_ne_zero_iff.1 h).1",
+            "  simp only [Nat.cast_one, Nat.cast_ofNat, pow_zero, one_mul, mul_one, add_zero, ← add_assoc]",
+            "  field_simp",
+            "  ring1",
+            "",
+        ]
+
     @cached_property
     def lean(self) -> str:
         """The file: the program, the noise, and the theorem."""
@@ -320,6 +365,7 @@ no decoder: only the shots with d = 0 count"""
         text = [
             *imports,
             "import LogicalQ.StepsKeptExact",
+            *["import LogicalQ.Distillation"] * bool(self.figure),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -406,8 +452,10 @@ no decoder: only the shots with d = 0 count"""
             "    values; norm_num [p]",
             "  · values; rw [p]; norm_num",
             "",
+            *self._density,
             f"#print axioms {self.name}",
             "#print axioms here",
+            *["#print axioms density"] * bool(self.figure),
             "end LogicalQ.Stated",
             "",
         ]
@@ -415,6 +463,10 @@ no decoder: only the shots with d = 0 count"""
 
 
 RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def _groups(of: Powers) -> str:
+    return "[" + ", ".join(f"({many}, {m})" for m, many in of.items()) + "]"
 
 
 def _real(x: Fraction) -> str:

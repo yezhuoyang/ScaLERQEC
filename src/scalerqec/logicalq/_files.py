@@ -47,6 +47,7 @@ FILES = (
         "StepsKeptNear",
         "WeighsFast",
         "StepsKeptExact",
+        "Distillation",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
