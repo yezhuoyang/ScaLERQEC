@@ -253,7 +253,7 @@ class Paper(Shown):
         """What is proved about its numbers. See `bounds.summary`."""
         from bounds import summary, told
 
-        found = summary(self.study.paper)
+        found = summary(self.study.paper, self.study)
         return {**found, "text": told(found, len(self.rows))}
 
     @property

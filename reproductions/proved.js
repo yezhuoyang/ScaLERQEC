@@ -3,7 +3,7 @@ const LAYERS = { code: "the code", program: "the program", noise: "the noise", d
 const REPRODUCED = "A number is reproduced if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and all that this line rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise. Samples do not count.";
 const ends_of = (found) => [found.both ? `both ends of ${found.both}` : null, found.one ? `one end of ${found.one}` : null].filter(Boolean).join(", ");
 const counted = (found, count) => h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft" }, "Reproduced by a proof", why("Reproduced", REPRODUCED)), h("div", { class: "big", text: `${found.reproduced.toLocaleString("en")} of ${count.toLocaleString("en")}` })),
-  h("div", {}, h("div", { class: "headline", text: ends_of(found) ? `Proved for the circuit: ${ends_of(found)}` : "No end is proved yet" }), found.reproduced ? null : h("div", { class: "soft", text: capital(found.waits) })));
+  h("div", {}, h("div", { class: "headline", text: ends_of(found) ? `Proved for the circuit: ${ends_of(found)}` : "No end is proved yet" }), found.reproduced ? null : h("div", { class: "soft", text: capital(found.waits) }), found.bare ? h("div", { class: "soft", text: `${found.bare.toLocaleString("en")} of the ${count.toLocaleString("en")} numbers have no program in LogicalQ yet` }) : null));
 
 /* Each published number is at 1, with its error. The bar is what the theorems leave for the rate. */
 function intervals(rows) {

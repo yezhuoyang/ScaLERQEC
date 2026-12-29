@@ -67,6 +67,8 @@ A number is **reproduced** if Lean has accepted both ends of it, or its exact va
 everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
 theorem is this program with this noise. Samples do not count.{why}
 
+{bare}
+
 | paper | numbers | both ends for the circuit | one end for the circuit |
 |---|---|---|---|
 {rows}
@@ -77,7 +79,7 @@ theorem is this program with this noise. Samples do not count.{why}
 
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
-    from bounds import KINDS, REPRODUCED, scoreboard, waits
+    from bounds import KINDS, REPRODUCED, bare, programless, scoreboard, waits
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
@@ -88,9 +90,9 @@ def proofs(studies: dict[str, Study]) -> str:
         if any(kinds[k] for k in KINDS[:-1])
     ]
     why = "" if done else f" So far there is none: {waits([*studies])}."
-    return PROOFS.format(
-        reproduced=done, every=sum(n for _, n, _ in found.values()), why=why, rows="\n".join(rows)
-    )
+    every = sum(n for _, n, _ in found.values())
+    less = programless(sum(map(bare, studies.values())), every)
+    return PROOFS.format(reproduced=done, every=every, why=why, bare=less, rows="\n".join(rows))
 
 
 def counts(refuted: Sequence[tuple[Study, Sequence[float]]]) -> dict[str, int]:

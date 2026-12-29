@@ -248,7 +248,20 @@ def test_the_summary_for_the_page():
     assert text.startswith("Reproduced by a proof: 0 of 14 numbers. For the circuit, both ends of ")
     nothing = bounds.summary("1905.06903")
     assert nothing["rows"] == [] and nothing["waits"] == "nobody has looked for a proof yet"
-    assert (
-        bounds.told(nothing, 1)
-        == "Reproduced by a proof: 0 of 1 number. Nobody has looked for a proof yet."
+    assert bounds.told(nothing, 1).startswith(
+        "Reproduced by a proof: 0 of 1 number. Nobody has looked for a proof yet. "
     )
+
+
+def test_numbers_without_a_program_are_counted():
+    """Nobody shall read "0 of N" as "only the last step is missing"."""
+    study = bounds.load("2108.10457")
+    assert 0 < bounds.bare(study) <= sum(1 for _ in bounds.numbers("2108.10457"))
+    assert bounds.bare(bounds.load("2307.10147")) == 0
+    assert all(
+        bounds.written(bounds.load("2307.10147"), x) == "program"
+        for x in bounds.load("2307.10147").items
+    )
+    assert bounds.programless(1, 1).startswith("The number has no program in LogicalQ yet")
+    found = bounds.summary("2108.10457", study)
+    assert bounds.programless(found["bare"], 82) in bounds.told(found, 82)

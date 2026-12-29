@@ -8,12 +8,14 @@ and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
 A number is **reproduced** if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and also
 everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
-theorem is this program with this noise. Samples do not count. So far there is none: each number with both ends waits for a proof of its noise and that its circuit is this program with this noise.
+theorem is this program with this noise. Samples do not count. So far there is none: each number with both ends waits for a proof of its code, of its program, of its noise and that its circuit is this program with this noise.
+
+1,048 of the 1,825 numbers have no program in LogicalQ yet: nothing says what the code and the circuit promise.
 
 | paper | numbers | both ends for the circuit | one end for the circuit |
 |---|---|---|---|
 | [2108.10457](../reproductions/s2108_10457.py) | 82 | 1 | 6 |
-| [2307.10147](../reproductions/s2307_10147.py) | 14 | 8 | 6 |
+| [2307.10147](../reproductions/s2307_10147.py) | 14 | 12 | 2 |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 

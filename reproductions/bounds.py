@@ -665,6 +665,14 @@ def scoreboard(paper: str, study: Study | None = None) -> tuple[Counter[str], in
     return kinds, count, places
 
 
+def bare(study: Study) -> int:
+    """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit."""
+    published = study.published() if study.items else {}
+    return sum(
+        len(published[x.name]["points"]) for x in study.items if written(study, x) != "program"
+    )
+
+
 OPEN = {
     "code": "of its code",
     "program": "of its program",
@@ -685,13 +693,15 @@ def waits(papers: Sequence[str]) -> str:
     return f"each number with both ends waits for a proof {listed(never)}"
 
 
-def summary(paper: str) -> dict[str, Any]:
+def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
     """What is proved about the numbers of a paper, for its page: how many are reproduced, why the others are not, and those with an end.
 
-    ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
+    ``bare`` counts the numbers without a program, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
     """
+    count = bare(study or load(paper))
     if not file_of(paper).exists():
         return {
+            "bare": count,
             "reproduced": 0,
             "both": 0,
             "one": 0,
@@ -725,6 +735,7 @@ def summary(paper: str) -> dict[str, Any]:
         )
     kinds, _, _ = scoreboard(paper)
     return {
+        "bare": count,
         "reproduced": sum(kinds[k] for k in REPRODUCED),
         "both": kinds[KINDS[3]],
         "one": kinds[KINDS[2]] + kinds[KINDS[4]],
@@ -741,8 +752,16 @@ def told(found: dict[str, Any], count: int) -> str:
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:
         text += f" For the circuit, {listed(ends)} {'is' if found['both'] + found['one'] == 1 else 'are'} proved."
+    if not found["reproduced"]:
+        text += f" {found['waits'][0].upper()}{found['waits'][1:]}."
+    return f"{text} {programless(found['bare'], count)}" if found["bare"] else text
+
+
+def programless(some: int, count: int) -> str:
+    """How many numbers have no program, as a sentence, so that nobody takes the count of proofs for a count of last steps."""
+    which = f"{some:,} of the {count:,} numbers have" if count > 1 else "The number has"
     return (
-        text if found["reproduced"] else f"{text} {found['waits'][0].upper()}{found['waits'][1:]}."
+        f"{which} no program in LogicalQ yet: nothing says what the code and the circuit promise."
     )
 
 

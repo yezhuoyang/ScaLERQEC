@@ -62,7 +62,7 @@ class Papers(Shown):
         from bounds import told, waits
 
         found = [x.proved for x in self.papers]
-        all_ = {k: sum(x[k] for x in found) for k in ("reproduced", "both", "one")}
+        all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "both", "one")}
         out = {**all_, "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]])}
         return {**out, "text": told(out, sum(len(rows) for _, rows, _ in self._measured))}
 
@@ -197,7 +197,7 @@ class Papers(Shown):
                     "authors": x.study.authors,
                     "journal": x.study.journal,
                     "page": f"{name_of(x.study.paper)}.html",
-                    "proved": {k: x.proved[k] for k in ("reproduced", "both", "one")},
+                    "proved": {k: x.proved[k] for k in ("bare", "reproduced", "both", "one")},
                     "measured": x.measured,
                     "words": Counter(row.outcome.word for row in rows),
                     "marked": sum(row.marked for row in rows),
