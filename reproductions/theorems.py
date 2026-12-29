@@ -207,7 +207,7 @@ def derivation(of: Whole) -> list[str]:
 def _lines(of: Stated) -> list[str]:
     assert not isinstance(of, Code)
     spelled, after = (of.spelled, of.after) if isinstance(of, Form) else ((), ())
-    found = read_back(of.derived if isinstance(of, Form) else str(of.proof.lean))
+    found = of.read if isinstance(of, Form) else read_back(str(of.proof.lean))
     about = [*spelled, *found.about]
     rows = [*found.assertion, "", *(["where", *(f"  {x}" for x in about), ""] if about else [])]
     for i, x in enumerate(found.lines, 1):

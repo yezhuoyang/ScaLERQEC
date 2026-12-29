@@ -22,6 +22,7 @@ from functools import cached_property
 from typing import Any, ClassVar
 
 from ...logicalq import Code
+from ..derived import Read, read_back
 
 HOLDS = "Stated.assertion.Holds"
 """Where the statement of a form stands in a link."""
@@ -137,6 +138,11 @@ class Form:
     def derived(self) -> str:
         """The part of `lean` with the derivation, which a page shows."""
         return self.lean
+
+    @property
+    def read(self) -> Read:
+        """The derivation line by line. The strings are those that Lean compares with what it prints."""
+        return read_back(self.derived)
 
     @property
     def spelled(self) -> Sequence[str]:
