@@ -22,15 +22,14 @@ import p2502_07150 as nine  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
 import whole  # noqa: E402
-from ties import Ties  # noqa: E402
 
 from scalerqec import logical_error_rate  # noqa: E402
 from scalerqec.certify import _decoders  # noqa: E402
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
-ABOUT = {"1108.5738": 24, "2511.15177": 2}
-"""So many published numbers are the exact values in the theorems."""
+ABOUT = {"1108.5738": 24, "2511.15177": 3}
+"""For so many published numbers, the theorems give the exact value."""
 
 
 @pytest.fixture
@@ -45,18 +44,20 @@ def test_what_a_theorem_says_is_the_published_number(paper):
     found = 0
     for number in bounds.numbers(paper):
         said = theorems.said(paper, number.item.name, number.known)
-        if said and not isinstance(said.by.of, Ties):
+        if said and said.low == said.high:
             found += 1
-            value = number.point["value"]
-            assert said.low == said.high
-            assert float(said.low) == pytest.approx(value, rel=1.01 * number.point["reading"])
+            point = number.point
+            if "high" in point:  # f(3) of UT(6) is a sample
+                assert point["low"] < float(said.low) < point["high"]
+            else:
+                assert float(said.low) == pytest.approx(point["value"], rel=1.01 * point["reading"])
     assert found == ABOUT[paper]
 
 
 @pytest.mark.parametrize("paper", ABOUT)
 def test_a_number_with_all_layers_is_reproduced(paper, recorded):
     some = [(x, theorems.said(paper, x.item.name, x.known)) for x in bounds.numbers(paper)]
-    done = [bounds.line(x, {}) for x, s in some if s and not isinstance(s.by.of, Ties)]
+    done = [bounds.line(x, {}) for x, s in some if s and s.low == s.high]
     assert len(done) == ABOUT[paper]
     for line in done:
         assert line["kind"] == "exact" and line["lower"]["shot"] == line["upper"]["shot"]
@@ -86,9 +87,7 @@ def test_the_rates_of_a_torus(recorded):
     assert point["value"] / ends[0][1] - 1 == pytest.approx(0.03, abs=0.005)
     assert np.log(point["high"] / point["low"]) / 3.92 == pytest.approx(0.13, abs=0.005)
     says = theorems.SAYS["2511.15177"]
-    assert all(
-        x in says for x in ("21 to 31 % apart", "3 % above the upper end", "own error is 13 %")
-    )
+    assert all(x in says for x in ("by 21 to 31 %", "3 % above the upper end", "own error is 13 %"))
 
 
 def test_the_torus_of_the_theorem_is_the_torus_of_the_study():
@@ -327,11 +326,12 @@ def test_the_text_of_an_injected_state():
         "  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}",
         "  (−1)^L ≔ X̄(q), measured at the end",
         "  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}",
-        "TurnedBases(p)",
+        "TurnedBases(p, data)",
+        "  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}",
         "d ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}",
         "c ← D(d), for Blossom and every other decoder D with",
         "  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges",
-        "  an edge with the probability P under TurnedBases(p) weighs ln((1 − P)/P)",
+        "  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)",
         "only the shots with d[0..11] = 0 count",
     ]
 
