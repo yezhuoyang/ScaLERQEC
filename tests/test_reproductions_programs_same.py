@@ -6,7 +6,7 @@ probability. So a published number is compared with the same experiment as befor
 
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from importlib import import_module
 from pathlib import Path
 
@@ -227,6 +227,100 @@ def test_the_other_cultivations_are_the_circuits_of_the_authors(injection):
     old, new = faults(theirs), faults(made)
     assert len(old) == {"bell": 370, "teleport": 540}[injection]
     assert new == pytest.approx(old, rel=1e-9)
+
+
+CIRCUITS = Path(__file__).parents[1] / "stimprograms" / "surface_cz"
+
+
+def by_place(theirs: stim.Circuit, ours: stim.Circuit, h: int, w: int) -> list[dict[int, int]]:
+    """The ways to lay the patch of the authors on ours, so that every layer has the same CZ gates. The data qubits have odd coordinates."""
+    place = {q: (int(x), int(y)) for q, (x, y) in theirs.get_final_qubit_coordinates().items()}
+    data = [q for q, (x, _) in place.items() if x % 2]
+
+    def beside(circuit: stim.Circuit, name: dict[int, int]) -> dict[frozenset, int]:
+        """The other qubits, by the data qubits that they meet in each layer."""
+        met: dict[int, set] = {}
+        for layer, op in enumerate(op for op in circuit if op.name == "CZ"):
+            for one in op.target_groups():
+                a, b = sorted((t.value for t in one), key=name.__contains__)
+                met.setdefault(a, set()).add((layer, name[b]))
+        return {frozenset(x): a for a, x in met.items()}
+
+    found, own = [], beside(ours, {q: q for q in range(h * w)})
+    for turned, up, right in np.ndindex(2, 2, 2):
+        at = {q: place[q][::-1] if turned else place[q] for q in data}
+        rows, columns = (sorted(set(some)) for some in zip(*at.values(), strict=True))
+        if (len(rows), len(columns)) == (h, w):
+            to = {
+                q: columns[:: 1 - 2 * right].index(y) * h + rows[:: 1 - 2 * up].index(x)
+                for q, (x, y) in at.items()
+            }
+            others = beside(theirs, to)
+            if others.keys() == own.keys():
+                found.append(to | {q: own[x] for x, q in others.items()})
+    return found
+
+
+@pytest.mark.parametrize("path", sorted(CIRCUITS.glob("*.stim")), ids=lambda x: x.stem)
+def test_the_memories_of_2307_10147_are_the_circuits_of_the_authors(path):
+    """Our memory of Z is the authors' memory of X, and the other way round. With their detectors on our circuit, each error flips the same ones with
+    the same probability. Our detectors are the same sums of results, and the logical operators differ by detectors.
+    """
+    basis, h, w = path.stem[0], *map(int, re.findall(r"[hw](\d)", path.stem))
+    study = import_module("s2307_10147")
+    theirs, detectors, observable = marked(stim.Circuit.from_file(path))
+    made, seen, logical = marked(study.default(basis, h, w).circuit(study.noise(0.001)))
+    (to,) = by_place(theirs, made, h, w)
+
+    def results(circuit: stim.Circuit, name: Mapping[int, int]) -> list[tuple[int, int]]:
+        """Which qubit is measured, and how often it was before."""
+        read = [
+            name[t.value] for op in circuit if op.name in ("M", "MX") for t in op.targets_copy()
+        ]
+        return [(q, read[:i].count(q)) for i, q in enumerate(read)]
+
+    names = {q: q for q in to.values()}
+    number = {x: i for i, x in enumerate(results(made, names))}
+    move = [number[x] for x in results(theirs, to)]
+    wanted, last = (
+        [frozenset(move[i] for i in x) for x in detectors],
+        frozenset(move[i] for i in observable),
+    )
+    assert set(wanted) == set(seen) and len(wanted) == len(seen)
+    assert rank([*seen, last ^ logical]) == rank(seen)
+    count = made.num_measurements
+    for circuit, some, sums in ((theirs, detectors, observable), (made, wanted, last)):
+        for of in some:
+            circuit.append("DETECTOR", [stim.target_rec(i - count) for i in sorted(of)])
+        circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(i - count) for i in sorted(sums)], 0)
+    old = faults(theirs)
+    assert len(old) > 100
+    assert faults(made) == pytest.approx(old, rel=1e-9)
+
+
+@pytest.mark.parametrize(("kind", "d"), [("Toric", 4), ("Toric", 6), ("RotatedToric", 6)])
+def test_the_toric_codes_of_2511_15177_are_the_same_with_x_and_z_exchanged(kind, d):
+    """The paper has Z errors and X checks, and the theorems have X errors and Z checks. Moving the qubits turns the X checks into the Z checks,
+    and both logical X into the logical Z, up to Z checks."""
+    sheet = getattr(import_module("p2511_15177"), kind)(d).sheet
+
+    def move(q: int) -> int:
+        """In the toric code the two kinds of qubits change places, and one of them moves by a step in both directions. In the rotated code all
+        qubits move by one column."""
+        row, column = q // d % d, (q + 1) % d
+        if kind == "RotatedToric":
+            return d * row + column
+        return d * ((row + 1) % d) + column if q >= d**2 else d**2 + q
+
+    def sets(rows: Iterable[int]) -> list[set[int]]:
+        return [{q for q in range(sheet.n) if row >> q & 1} for row in rows if row]
+
+    x, z = sets(w.x for w in sheet.checks), sets(w.z for w in sheet.checks)
+    assert {move(q) for q in range(sheet.n)} == set(range(sheet.n))
+    assert len(x) == len(z) and all({move(q) for q in row} in z for row in x)
+    logical = [{move(q) for q in row} for row in sets(w.x for w in sheet.X)]
+    both = [*z, *logical, *sets(w.z for w in sheet.Z)]
+    assert rank(both) == rank([*z, *logical]) == rank(z) + 2
 
 
 def shifted(new: dict[frozenset[str], float], old: dict[frozenset[str], float]) -> set[str]:

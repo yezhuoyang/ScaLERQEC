@@ -166,7 +166,11 @@ class Near:
     @property
     def tolerance(self) -> tuple[int, int]:
         """`delta` in the whole numbers of `fine`, rounded up and down so far that the rounding of the weights cannot matter: it
-        is at most 1/2 for each edge, and a lightest set has no more edges than there are detectors."""
+        is at most 1/2 for each edge, and a lightest set has no more edges than there are detectors.
+
+        So the sum is over all sets that are up to `delta` + detectors/`SCALE` heavier. A proof with coarser weights has ends that are a
+        little wider apart for the same theorem: Memory33X of 2307.10147 has 3.650711e-4 and 3.651211e-4 if the weights are rounded to
+        1/10000. Both are true."""
         exactly, most = SCALE * self.delta, self.graph.detectors
         return math.ceil(exactly) + most, math.floor(exactly) - most
 
@@ -533,14 +537,14 @@ _EACH = Sums(
     ("every", "some"),
     ("ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ]", "ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ]"),
     " assertion found",
-    (),
+    ("theorem fair : (S.circuit found).Proper := proper",),
     (
-        f"H_sum_every (sum.lower id fun _ => rfl) proper {_ROOM} (by norm_num [Rate.at])",
-        f"H_sum_some (sum.upper id fun _ => rfl) proper {_ROOM} (by norm_num [Rate.at])",
+        f"H_sum_every (sum.lower id fun _ => rfl) fair {_ROOM} (by norm_num [Rate.at])",
+        f"H_sum_some (sum.upper id fun _ => rfl) fair {_ROOM} (by norm_num [Rate.at])",
     ),
     (
-        "H_weaken_every (by decide +kernel) rfl proper (by decide +kernel) le_rfl (line2 V) (line4 V h)",
-        "H_weaken_some (by decide +kernel) rfl proper (by decide +kernel) le_rfl (line2 V) (line5 V h)",
+        "H_weaken_every (by decide +kernel) rfl fair (by decide +kernel) le_rfl (line2 V) (line4 V h)",
+        "H_weaken_some (by decide +kernel) rfl fair (by decide +kernel) le_rfl (line2 V) (line5 V h)",
     ),
 )
 
@@ -550,11 +554,11 @@ def _derivation(
 ) -> list[str]:
     """The lines of an assertion about every decoder close to a lightest set, as Lean prints them, each with its proof, and then the theorem."""
     low, high = _number(of.low), _number(of.high)
-    (up, down), value = of.tolerance, f"{of.p.numerator} / {of.p.denominator}"
+    (up, down), value = of.tolerance, f"1 / {of.p.denominator}"  # t, where p is a·t
     one, most, a, b = _limits(of.shares, unit, of.p).split()
     delta = _rate(of.delta)
     lines = [
-        ("NearFact", ".flow", flow, "H_flow_known known shared"),
+        ("NearFact", ".flow", flow, "H_flow_known (V := V) known shared"),
         (
             "NearFact",
             ".takes",

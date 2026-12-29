@@ -1,6 +1,7 @@
 """The theorems with all layers are about the published numbers, and their records are for the files of today."""
 
 import json
+import re
 import sys
 from dataclasses import replace
 from fractions import Fraction
@@ -251,7 +252,27 @@ def test_the_text_of_a_rate_of_the_shots_that_are_kept():
         "  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]",
         "no decoder: only the shots with d = 0 count",
     ]
-    assert f"#guard assertion.text == {near._strings(of.spec.splitlines())}" in of.lean
+    assert f"#guard assertion.text = {near._strings(of.spec.splitlines())}" in of.lean
+
+
+@pytest.mark.parametrize(
+    "paper, number, p",
+    [
+        ("2409.17595", ("S", 0, 0, 0.003), Fraction(3, 1000)),
+        ("2502.07150", 0.0003, Fraction(3, 10000)),
+        ("2511.15177", ("RT", 6, 0.08), Fraction(2, 25)),
+    ],
+)
+def test_the_text_for_lean_has_the_published_p_at_every_place(paper, number, p):
+    """Lean gets p as a·t with t = 1/b. The two are different places in the text, and a = 1 for most numbers."""
+    text = theorems.theorems(paper)[number].of.lean
+    assert f'def names : Terms := [("p", {p.numerator}, 1, 1)]' in text
+    at = f".div (.num {p.numerator} 0) (.num {p.denominator} 0)"
+    assert f'range := [[{at}, .name "p", {at}]]' in text
+    assert f'V.number "p" = {p.numerator} / {p.denominator} := by' in text
+    turns = re.findall(r"\(t := (.*?)\)", text)
+    turns += re.findall(r"S\.Rounded assertion found V \(.*?\) fine \((.*?)\)", text)
+    assert turns and {*turns} == {f"1 / {p.denominator}"}
 
 
 @pytest.mark.parametrize("p", [Fraction(1, 1000), Fraction(3, 1000)], ids=str)
@@ -294,7 +315,7 @@ def test_a_record_is_for_the_rules_of_today():
     known = {of.name: of for of in theorems.every()}
     for name, found in theorems.read().items():
         assert theorems.record(known[name]), name
-        assert found["says"] == str(known[name].of.spec)
+        assert found["says"] == known[name].says
 
 
 @pytest.mark.parametrize("name", ["1108.5738 Perfect3", "2511.15177 Toric4"])
@@ -341,11 +362,13 @@ def test_each_theorem_is_a_derivation(paper, number):
     says = [x.text for x in found.lines]
     assert any(x.startswith(line) for x in says)
     assert says[0].startswith("{ ") and " with errors T { d = ∂T, " in says[0]
-    assert len(found.ends) == 2
-    for i, end in zip(found.ends, last, strict=True):
+    # if only some shots count, both ends of how often this is come first
+    assert len(found.ends) == (4 if of.of.name.startswith("State") else 2)
+    for i, end in zip(found.ends[-2:], last, strict=True):
         assert says[i - 1].startswith(end)
     for i, x in enumerate(found.lines, 1):
-        assert x.rule.removeprefix("H-") in {"flow", "decoder", "flipped", "sum", "weaken"}
+        # a fact that is only looked up has no rule, but a reason
+        assert x.rule in {"H-flow", "H-decoder", "H-sum", "H-weaken"} or (not x.rule and x.why)
         assert all(j < i for j in x.uses)
 
 

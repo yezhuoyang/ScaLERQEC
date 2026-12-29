@@ -363,7 +363,7 @@ no decoder: only the shots with d = 0 count"""
         ]
         flow = f"{{ any state }} {both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
         lines = [
-            (".flow", flow, "H_flow_known known shared"),
+            (".flow", flow, "H_flow_known (V := V) known shared"),
             (".decided", "∀ T: E ⇔ L(T) = 1", "H_flipped rfl rfl rfl"),
         ]
         for fact, what, rule, ends in (

@@ -64,8 +64,9 @@ SAYS = {
     "1108.5738": "Each theorem is about all p ≤ 1/2, and the numbers are values of the polynomials.",
     "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
     "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
-    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. The paper's basis X is the memory of Z̄ here, and "
-    "its basis Z the memory of X̄.",
+    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are "
+    "exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips "
+    "the same detectors with the same probability as in the circuits of the authors.",
     "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
     "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
     "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
@@ -76,9 +77,18 @@ SAYS = {
     "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
     "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Both ends are 21 to 31 % apart, because several smallest "
     "sets can flip different logical operators, and the paper does not say which one its decoder takes. At p = 0.002 the published value is a sample, 3 % "
-    "above the upper end, and its own error is 13 %. That the paper's program is such a decoder is not proved.",
+    "above the upper end, and its own error is 13 %. That the paper's program is such a decoder is not proved. In these theorems X and Z are exchanged compared with the "
+    "paper; the toric code is the same after this exchange.",
 }
 """What the theorems say about these numbers."""
+DECODERS = {
+    "1108.5738": "`Fewest`: a smallest set of errors",
+    "2307.10147": "every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    "2409.17595": "none: only the shots with d = 0 count",
+    "2502.07150": "every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    "2511.15177": "every one with a set of the fewest flips; that the paper's is one is not proved",
+}
+"""Which decoders the theorems are about, for the table at the top of the page."""
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
 """Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
 KEYS = {
@@ -271,13 +281,12 @@ def _used(lines: Sequence[int]) -> str:
     return f", lines {', '.join(some[:-1])} and {some[-1]}"
 
 
-def closed(paper: str) -> str:
-    """The first derivation of a paper that has a record, for the closed part of a page."""
+def closed(paper: str) -> tuple[str, str]:
+    """The name of the first theorem of a paper that has a record with a derivation, and its lines, for the closed part of a page."""
     for x in theorems(paper).values():
         if (found := record(x)) and (rows := found.get("derivation")):
-            text = "\n".join(rows)
-            return f"\n\n<details><summary>The derivation of {x.of.name}, line by line</summary>\n\n```text\n{text}\n```\n\n</details>"
-    return ""
+            return x.of.name, "\n".join(rows)
+    return "", ""
 
 
 def shown(paper: str) -> str:
