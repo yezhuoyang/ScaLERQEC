@@ -70,8 +70,8 @@ error rate, and is counted apart.{why}
 
 {bare}
 
-| paper | numbers | reproduced | both ends for the circuit | one end for the circuit |
-|---|---|---|---|---|
+| paper | numbers | reproduced | not reproduced | of these: both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|---|
 {rows}
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
@@ -95,12 +95,20 @@ def proofs(studies: dict[str, Study]) -> str:
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
-    rows = [
-        f"| [{paper}](../reproductions/{script_of(paper).name}) | {count} | "
-        f"{sum(kinds[k] for k in REPRODUCED) or ''} | {kinds[KINDS[3]] or ''} | {kinds[KINDS[2]] + kinds[KINDS[4]] or ''} |"
-        for paper, (kinds, count, _) in found.items()
-        if any(kinds[k] for k in KINDS[:5])
-    ]
+    rows, rest = [], []
+    for paper, (kinds, count, _) in found.items():
+        good, both, one = (
+            sum(kinds[k] for k in some) for some in (REPRODUCED, KINDS[3:4], KINDS[2:5:2])
+        )
+        if good or both or one:
+            name = f"[{paper}](../reproductions/{script_of(paper).name})"
+            rows.append(
+                f"| {name} | {count} | {good} | {count - good} | {both or ''} | {one or ''} |"
+            )
+        else:
+            rest.append(count)
+    if rest:
+        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | {sum(rest):,} | | |")
     why = "" if done else f" So far there is none: {waits([*studies])}."
     for paper, (kinds, _, _) in found.items():
         if n := sum(kinds[k] for k in (*REPRODUCED, ABOUT_CODE)):
