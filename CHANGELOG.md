@@ -5,7 +5,8 @@
 ### New
 
 - **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
-  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.16e-26 and 6.35e-25. The upper end is about the program `matching`, and the lower end holds for every decoder that reads the Z checks. Lean needs 4 to 40 seconds for each one.
+  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.35e-25 and 6.35e-25. Both ends are about the program `matching` with fixed weights, `memory.decoder`. With `weights="balanced"` they are closer: 7.85e-25 and 1.26e-24.
+  `memory.least(p, rounds)` is a lower end for every decoder that reads the Z checks. Lean needs 4 to 120 seconds for each theorem.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
   checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)

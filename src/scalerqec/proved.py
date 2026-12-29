@@ -385,16 +385,20 @@ def _curves() -> list[Entry]:
     from .certify import _curves as curves
 
     found = []
-    for d in sorted(curves._records()):
-        x = curves.surface_memory(d)
+    for (d, weights), x in curves._records().items():
+        call = (
+            f"surface_memory({d})"
+            if weights == "uneven"
+            else f"surface_memory({d}, weights={weights!r})"
+        )
         found.append(
             Entry(
                 "curve",
-                f"surface_memory({d})",
+                call,
                 f"both ends of the error rate of the rotated surface code with distance {d} under circuit noise SD6, for every p",
                 str(x),
                 f"every p up to {x.limit}, and 1 to {curves.MOST_ROUNDS} rounds",
-                f"from scalerqec.certify import surface_memory; surface_memory({d}).at(1e-4, rounds={d})",
+                f"from scalerqec.certify import surface_memory; {call}.at(1e-4, rounds={d})",
                 f"Lean {x.lean}, {x.day}",
             )
         )

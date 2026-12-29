@@ -82,7 +82,7 @@ def test_words_that_nothing_is_proved_about_are_named():
 
 def test_a_kind_alone_gives_all_of_it():
     assert [x.name for x in proved.find(kind="curve")] == [
-        f"surface_memory({d})" for d in (3, 5, 7, 9, 11)
+        f"surface_memory({d}{of})" for of in ("", ", weights='balanced'") for d in (3, 5, 7, 9, 11)
     ]
     with pytest.raises(ValueError, match="kind must be one of"):
         proved.find(kind="lemma")

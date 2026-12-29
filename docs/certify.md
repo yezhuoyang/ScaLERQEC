@@ -48,20 +48,23 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 
 ## One theorem for every p
 
-For the distances 3, 5, 7, 9 and 11, one theorem is about every p up to 1/1000 and each number of rounds. Both ends are formulas:
+For the distances 3, 5, 7, 9 and 11, one theorem is about every p up to 1/1000 and each number of rounds. Its ends are formulas:
 
 ```python
 from scalerqec.certify import surface_memory
 
 memory = surface_memory(7)
 print(memory)
-low, high = memory.at(1e-6, rounds=1000)  # fractions
+low, high = memory.at(1e-6, rounds=1000)                      # fractions
+answer = logical_error_rate(circuit, decoder=memory.decoder)  # the decoder of the theorem, for a circuit of this memory
 ```
 
 ```text
 theorem SurfaceMemory(7)   for every p ≤ 1/1000
   { |0̄⟩ }  Memory(7, r) ∥ SD6(p) ;  c ← matching(s)     for 1 ≤ r ≤ 100000
       { ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ (r + 1) · p⁴ · (6.571·10⁶ + 5.03·10⁹ p + 2.381·10¹² p² + 1.505·10¹⁵ p³) }
+      { ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ Q · p⁴ · (3.678·10⁶ (r + 1) − 9.391·10⁶) }     for r ≥ 7
+      Q = (1 − (8p/15)²)¹⁶⁸ʳ · (1 − p)⁴⁸ʳ · (1 − 2p/5)⁹⁸ · (1 − 4p/15)⁴⁵⁶ʳ · (1 − 2p/3)⁸⁹ʳ⁺⁴⁹
   { |0̄⟩ }  Memory(7, r) ∥ SD6(p) ;  c ← D(s)     for every r ≥ 1 and every decoder D
       { ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ ½ (1 − (1 − 2A)^⌊(r + 1)/4⌋) }
       A = (1 − 4p/15)¹⁰⁰⁸ · (1 − 10p/15)²⁸⁹ · p⁴ · (2.177·10⁶ − 3.781·10⁷ p)
@@ -79,20 +82,35 @@ theorem SurfaceMemory(7)   for every p ≤ 1/1000
 
 With d rounds the ends are
 
-<!-- curves -->
+<!-- uneven -->
 | d | p = 1/1000 | p = 1/10000 | p = 1/1000000 | Lean |
 |---|---|---|---|---|
-| 3 | 5.58e-4 … 2.87e-3 | 6.06e-6 … 2.51e-5 | 6.12e-10 … 2.47e-9 | 4 s |
-| 5 | 4.82e-5 … 6.37e-4 | 6.90e-8 … 4.17e-7 | 7.18e-14 … 4.00e-13 | 6 s |
-| 7 | 2.69e-6 … 1.24e-4 | 4.15e-10 … 5.68e-9 | 4.35e-18 … 5.27e-17 | 11 s |
-| 9 | 1.55e-7 … 2.22e-5 | 3.94e-12 … 6.81e-11 | 4.36e-22 … 6.06e-21 | 24 s |
-| 11 | 6.62e-9 … 3.75e-6 | 1.92e-14 … 7.47e-13 | 2.16e-26 … 6.35e-25 | 40 s |
+| 3 | 8.68e-4 … 2.87e-3 | 9.83e-6 … 2.51e-5 | 9.97e-10 … 2.47e-9 | 5 s |
+| 5 | 8.31e-5 … 6.37e-4 | 1.45e-7 … 4.17e-7 | 1.54e-13 … 4.00e-13 | 10 s |
+| 7 | 3.75e-6 … 1.24e-4 | 1.69e-9 … 5.68e-9 | 1.99e-17 … 5.27e-17 | 17 s |
+| 9 | 1.55e-7 … 2.22e-5 | 1.60e-11 … 6.81e-11 | 2.27e-21 … 6.06e-21 | 44 s |
+| 11 | 6.62e-9 … 3.75e-6 | 1.25e-13 … 7.47e-13 | 2.35e-25 … 6.35e-25 | 124 s |
 <!-- end -->
 
-- **The upper end** is about the program `matching` with these three weights. **The lower end** is about every decoder that reads the Z checks, so it cannot be close to the rate of one of them: they are a factor 4 to 40 apart for
-  p ≤ 1/10000. At p = 1/1000 the table above has closer ends.
-- **Lean** adds up all ways from side to side in a window of the code once, with p left open. So the time does not depend on p or on the number of rounds, and the package keeps 9 kB for all five theorems instead of their proofs.
-  `memory.check()` makes the proof again.
+and with the option `weights="balanced"`, a decoder for which they are closer together,
+
+<!-- balanced -->
+| d | p = 1/1000 | p = 1/10000 | p = 1/1000000 | Lean |
+|---|---|---|---|---|
+| 3 | 1.26e-3 … 3.36e-3 | 1.43e-5 … 2.85e-5 | 1.45e-9 … 2.79e-9 | 4 s |
+| 5 | 1.82e-4 … 1.05e-3 | 3.18e-7 … 6.33e-7 | 3.38e-13 … 6.03e-13 | 10 s |
+| 7 | 1.01e-5 … 2.64e-4 | 4.58e-9 … 1.00e-8 | 5.41e-17 … 9.13e-17 | 16 s |
+| 9 | 2.07e-7 … 6.09e-5 | 4.92e-11 … 1.32e-10 | 6.97e-21 … 1.14e-20 | 34 s |
+| 11 | 6.62e-9 … 1.34e-5 | 4.18e-13 … 1.56e-12 | 7.85e-25 … 1.26e-24 | 83 s |
+<!-- end -->
+
+- **Which decoder**: `memory.decoder` is the program `matching` with the weights of the theorem. With `"uneven"` it fails less often: for d = 7 and p = 1/1000 we measured 2.7e-5, and 5.5e-5 with `"balanced"`. So `"uneven"` is the
+  default.
+- **Why the ends are close**: Lean counts sets of h = (d + 1)/2 errors after which *every* lightest C has L(C) ≠ L(T), so the decoder cannot give L(T). Q is the probability that nothing else happens. So this end is good for small p
+  and few rounds. For others `at` takes the end for every decoder.
+- **Every decoder**: `memory.least(p, rounds)` is a lower end for each decoder that reads the Z checks. It cannot be close to the rate of one of them.
+- **Lean** adds up all ways from side to side once, with p left open. So the time does not depend on p or on the number of rounds, and the package keeps 30 kB for all ten theorems instead of their proofs. `memory.check()` makes the
+  proof again.
 - **The samples** in the picture are no part of a proof. They have the weights of the theorem, and [the script](https://github.com/yezhuoyang/ScaLERQEC/blob/main/verified/rates/picture.py) draws nothing if one of them does not fit.
 
 `memory.summary(rounds=9)` is a picture for one number of rounds, and `.measured(...)` adds your own numbers to it.
