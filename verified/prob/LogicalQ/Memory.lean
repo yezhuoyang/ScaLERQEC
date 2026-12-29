@@ -109,6 +109,13 @@ def steps (n : ℕ) : List (Circuit q) := cut <|
   m.startTime ++
   ((List.range n).flatMap fun r => (if m.between && 0 < r then [none] else []) ++ moved (m.before r) m.roundTime) ++
   moved (m.before n) m.finishTime
+/-- **The time steps, cut where a round begins**: those of the preparation, of each round, and of the last round with the last measurements. -/
+def turns (n : ℕ) : List (List (Circuit q)) :=
+  let round := fun r => cut (moved (m.before r) m.roundTime)
+  let last := cut (moved (m.before n) m.finishTime)
+  match n with
+  | 0 => [cut m.startTime ++ last]
+  | k + 1 => cut m.startTime :: (List.range k).map round ++ [round k ++ last]
 /-- The circuit that people get, with its time steps.  Two results never have the same name. -/
 def shown (names : List (ℕ × String)) : List (Circuit q) → ℕ → List String
   | [], _ => []

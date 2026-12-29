@@ -37,6 +37,9 @@ FILES = (
         "StepsWays",
         "StepsSum",
         "StepsNear",
+        "NearLines",
+        "StepsKept",
+        "WeighsFast",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

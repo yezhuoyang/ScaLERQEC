@@ -36,6 +36,7 @@ import DecoderProof.Formula
 import DecoderProof.GraphSums
 import DecoderProof.Derived
 import DecoderProof.Placed
+import DecoderProof.PlacedExample
 import DecoderProof.Simulated
 import DecoderProof.Laid
 import DecoderProof.Promised
@@ -91,6 +92,7 @@ import DecoderProof.RowsStages
 import DecoderProof.Ways
 import DecoderProof.Pairing
 import DecoderProof.Loosely
+import DecoderProof.Names
 import DecoderProof.BlossomText
 import DecoderProof.BlossomLoops
 import DecoderProof.BlossomSearch

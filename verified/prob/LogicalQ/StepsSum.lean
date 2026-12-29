@@ -118,18 +118,22 @@ theorem Asked.one_at {A : Asked} (each : A.each = true) (one : A.parts.length = 
   rcases Nat.lt_succ_iff_lt_or_eq.1 hl with h | rfl <;> rcases Nat.lt_succ_iff_lt_or_eq.1 ho with h' | rfl <;>
     (try obtain rfl := Nat.lt_one_iff.1 h) <;> (try obtain rfl := Nat.lt_one_iff.1 h') <;> decide
 
-/-- What is not greater for each syndrome and each value of the observable has no greater mean. -/
-theorem expect_mono {C : LerProof.Circuit} (proper : C.Proper) (one : C.observables.length = 1) {f g : ℕ → ℕ → ℚ}
-    (le : ∀ s < 2 ^ C.detectors.length, ∀ l < 2, f s l ≤ g s l) : C.expect f ≤ C.expect g := by
-  have low (f : ℕ → ℕ → ℚ) : C.expect f = C.expect fun s l => f s (l % 2) := by
-    unfold LerProof.Circuit.expect
-    congr 1; funext s
-    have := LerProof.Tables.parities_lt s.m C.observables
-    rw [one] at this
-    show f _ _ = f _ (_ % 2)
-    rw [Nat.mod_eq_of_lt (show _ < 2 from this)]
-  rw [low f, low g, ← LerProof.Circuit.withNoise_law proper, ← LerProof.Circuit.withNoise_law proper]
-  exact (C.withNoise proper).mono fun T => le _ ((LerProof.Circuit.shows_all proper).small T) _ (Nat.mod_lt _ (by norm_num))
+/-- Only the values of the observables count. -/
+theorem expect_low {C : LerProof.Circuit} (f : ℕ → ℕ → ℚ) : C.expect f = C.expect fun s l => f s (l % 2 ^ C.observables.length) := by
+  unfold LerProof.Circuit.expect
+  congr 1; funext s
+  show f _ _ = f _ (_ % _)
+  rw [Nat.mod_eq_of_lt (LerProof.Tables.parities_lt s.m C.observables)]
+
+theorem expect_congr {C : LerProof.Circuit} {f g : ℕ → ℕ → ℚ} (same : ∀ s, ∀ l < 2 ^ C.observables.length, f s l = g s l) : C.expect f = C.expect g := by
+  rw [expect_low f, expect_low g]
+  congr 1; funext s l; exact same s _ (Nat.mod_lt _ (Nat.two_pow_pos _))
+
+/-- What is not greater for each syndrome and each value of the observables has no greater mean. -/
+theorem expect_mono {C : LerProof.Circuit} (proper : C.Proper) {f g : ℕ → ℕ → ℚ}
+    (le : ∀ s < 2 ^ C.detectors.length, ∀ l < 2 ^ C.observables.length, f s l ≤ g s l) : C.expect f ≤ C.expect g := by
+  rw [expect_low f, expect_low g, ← LerProof.Circuit.withNoise_law proper, ← LerProof.Circuit.withNoise_law proper]
+  exact (C.withNoise proper).mono fun T => le _ ((LerProof.Circuit.shows_all proper).small T) _ (Nat.mod_lt _ (Nat.two_pow_pos _))
 
 /-- The rate of the decoder `d`: the errors flip the detectors `s` and the parts `l` of the event. -/
 def Asked.rate (A : Asked) (C : LerProof.Circuit) (d : ℕ → Option ℕ) : ℚ := C.expect fun s l => if A.at l (d s) then 1 else 0
@@ -143,7 +147,8 @@ include each one proper detectors observables small
 
 /-- **The lower end**: the errors for which all these sets give another value than theirs. -/
 theorem least_of (lower : q ≤ C.expect fun s l => ind (∀ x, G.Best s x κ → G.observables x ≠ l)) (is : CloseTo G A.bits.length κ d) : q ≤ A.rate C d := by
-  refine le_trans lower (expect_mono proper observables fun s hs l hl => ?_)
+  refine le_trans lower (expect_mono proper fun s hs l hl => ?_)
+  rw [observables] at hl
   obtain ⟨C, best, answer⟩ := is s (detectors ▸ hs)
   rw [answer, Asked.one_at each one l hl _ (observables_small small C)]
   by_cases h : ∀ x, G.Best s x κ → G.observables x ≠ l
@@ -151,13 +156,39 @@ theorem least_of (lower : q ≤ C.expect fun s l => ind (∀ x, G.Best s x κ �
   · rw [LerProof.ind_false h]; split <;> norm_num
 /-- **The upper end**: the errors for which not all these sets give their value. -/
 theorem most_of (upper : (C.expect fun s l => ind (¬ ∀ x, G.Best s x κ → G.observables x = l)) ≤ q) (is : CloseTo G A.bits.length κ d) : A.rate C d ≤ q := by
-  refine le_trans (expect_mono proper observables fun s hs l hl => ?_) upper
+  refine le_trans (expect_mono proper fun s hs l hl => ?_) upper
+  rw [observables] at hl
   obtain ⟨C, best, answer⟩ := is s (detectors ▸ hs)
   rw [answer, Asked.one_at each one l hl _ (observables_small small C)]
   by_cases h : ∀ x, G.Best s x κ → G.observables x = l
   · rw [if_neg (by simp [h C best])]; exact LerProof.ind_nonneg _
   · rw [LerProof.ind_true h]; split <;> norm_num
 end
+
+/-- **A lower end for every decoder**: if every function to an answer or `⊥` gives another value than `l` at least this often, or no value. -/
+theorem every_of {A : Asked} (each : A.each = true) (some : 0 < A.parts.length) {C : LerProof.Circuit} {q : ℚ} (proper : C.Proper)
+    (observables : C.observables.length = A.parts.length) (lower : ∀ D : ℕ → Option ℕ, q ≤ C.expect fun s l => ind (D s ≠ .some l)) (d : ℕ → Option ℕ) :
+    q ≤ A.rate C d := by
+  refine le_trans (lower fun s => (d s).map (· % 2 ^ A.parts.length)) (expect_mono proper fun s _ l hl => ?_)
+  rw [observables] at hl
+  rw [Asked.each_at each]
+  cases hd : d s with
+  | none => rw [if_pos (List.any_eq_true.2 ⟨0, List.mem_range.2 some, rfl⟩)]; exact LerProof.ind_le_one _
+  | some o =>
+    dsimp only
+    by_cases h : o % 2 ^ A.parts.length = l
+    · rw [LerProof.ind_false (by simp [h])]; split <;> norm_num
+    · rw [if_pos]
+      · exact LerProof.ind_le_one _
+      · by_contra none
+        simp only [List.any_eq_true, List.mem_range, not_exists, not_and, Bool.not_eq_true] at none
+        refine h (Nat.eq_of_testBit_eq fun k => ?_)
+        rw [Nat.testBit_mod_two_pow]
+        by_cases hk : k < A.parts.length
+        · have := none k hk
+          simp only [hk, decide_true, Bool.true_and]
+          revert this; cases o.testBit k <;> cases l.testBit k <;> decide
+        · rw [Nat.testBit_lt_two_pow (hl.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega)))]; simp [hk]
 
 theorem asCircuit_detectors {den D K : ℕ} {W : Shares} : (asCircuit den D K W).detectors.length = D := by simp [asCircuit]
 theorem asCircuit_observables {den D K : ℕ} {W : Shares} : (asCircuit den D K W).observables.length = K := by simp [asCircuit]
@@ -219,20 +250,18 @@ def Experiment.About (e : Experiment n) (V : Values) (T : List Fault) (D : ℕ) 
   | .own => decoder = e.decoder.decoder
   | .sets w => w.About (e.noise.values V) T D e.decoder.decoder decoder
   | .every => True
+  | .kept _ => False
 
-/-- **From a rate of the table to the assertion**, for one value of the parameters: `den·t = L`, where every rate is a multiple of `t/L`. -/
-theorem Experiment.holds_shared (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ}
-    (same : f.same e = true) (known : f.known e = true) (shared : f.shared e names L m α β W = true)
-    (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
+/-- **Every event about the bits of the decoder and the parts** has the probability that it has for the table `W`, for one value of the parameters: `den·t = L`, where every
+rate is a multiple of `t/L`. -/
+theorem Experiment.told (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ}
+    (known : f.known e = true) (shared : f.shared e names L m α β W = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (h0 : 0 ≤ t) (h1 : t ≤ α / β) (unit : den * t = L) (value : ∀ V, e.InRange V → names.Right (e.noise.values V) t)
-    (ends : ∀ V, e.InRange V → ∀ T, sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W →
-      ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, b.1.Holds (f.asked.rate (asCircuit den f.asked.bits.length f.asked.parts.length W) decoder : ℝ) (b.2.at V))
-    (right : e.Right := by exact Experiment.right_none rfl)
-    (weighs : ∀ w, e.whose = .sets w → ∀ V, e.InRange V → ∀ T, sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W →
-      w.Right (e.noise.values V) T f.asked.bits.length e.decoder.decoder := by exact fun _ h => nomatch h)
-    (lower : e.whose = .every → ∀ b ∈ e.ends, b.1 = .ge := by exact fun h => nomatch h) : e.Holds := by
-  simp only [Found.same, Bool.and_eq_true, decide_eq_true_eq] at same
-  refine ⟨right, f.given, f.asked, f.operators, same.1, same.2, fun V fits_V inside x hx => ?_⟩
+    {V : Values} (fits_V : e.data.Fits V) (inside : e.InRange V) (x : List Bool) :
+    ∃ start T, e.start x = some start ∧ f.asked.table (n + e.apart.length) start f.given (unroll e.circuit) f.operators = some T ∧
+      sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W ∧ ∀ φ : ℕ → ℕ → Bool,
+        e.noise.Ends e.resting (n + e.apart.length) start f.given (unroll e.circuit) V f.operators (f.asked.tells φ) .eq
+          (((asCircuit den f.asked.bits.length f.asked.parts.length W).expect fun d a => if φ d a then 1 else 0 : ℚ) : ℝ) := by
   unfold Found.shared at shared
   split at shared <;> [rename_i W' found; cases shared]
   obtain rfl := of_decide_eq_true shared
@@ -244,19 +273,59 @@ theorem Experiment.holds_shared (e : Experiment n) (f : Found) {names : Terms} {
   subst h2
   have table := Asked.quick_right table
   rw [Asked.table_signs _ _ _ _ [] x] at table
-  have all : ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) (signs.at e.bits.length x) f.given
-      (unroll e.circuit) V f.operators (f.asked.holds decoder) b.1 (b.2.at V) := fun decoder hd b hb => by
-    refine Model.ends_certified fits table (fun c' hc => ?_) shares fits_V (value V inside) h0 h1 unit (ends V inside T shares decoder hd b hb)
-    obtain rfl := Option.some.inj (h4.symm.trans hc)
+  refine ⟨signs.at e.bits.length x, T, by rw [e.start_signs, h3, Option.map_some], table, shares, fun φ => ?_⟩
+  refine Model.told_certified fits table (fun c' hc => ?_) shares fits_V (value V inside) h0 h1 unit rfl
+  obtain rfl := Option.some.inj (h4.symm.trans hc)
+  rcases Bool.or_eq_true_iff.1 known with h | h
+  · exact Asked.quiet (Asked.settledAll_right h _ _) _
+  · exact Asked.known_right table h4 h
+
+/-- **H-flow**: the program and the noise.  Each error flips the results and the operators that do not commute with it. -/
+theorem H_flow_known {e : Experiment n} {f : Found} {V : Values} {names : Terms} {L m α β : ℕ} {W : Shares} (known : f.known e = true)
+    (shared : f.shared e names L m α β W = true) : Fact.flow.Holds e f V := by
+  intro x hx
+  unfold Found.shared at shared
+  split at shared <;> [skip; cases shared]
+  rename_i found
+  obtain ⟨start, h2, found⟩ := Option.bind_eq_some_iff.1 found
+  obtain ⟨T, table, -⟩ := Option.bind_eq_some_iff.1 found
+  unfold Found.known at known
+  split at known <;> [rename_i signs c h3 h4; cases known]
+  rw [e.start_signs, h3, Option.map_some, Option.some.injEq] at h2
+  subst h2
+  have table := Asked.quick_right table
+  rw [Asked.table_signs _ _ _ _ [] x] at table
+  refine ⟨signs.at e.bits.length x, c, by rw [e.start_signs, h3, Option.map_some], h4, fun φ decoder ψ E hψ => ?_⟩
+  have quiet : f.asked.Quiet (n + e.apart.length) (signs.at e.bits.length x) c f.operators := by
     rcases Bool.or_eq_true_iff.1 known with h | h
     · exact Asked.quiet (Asked.settledAll_right h _ _) _
     · exact Asked.known_right table h4 h
-  refine ⟨signs.at e.bits.length x, by rw [e.start_signs, h3, Option.map_some], ?_⟩
+  exact Asked.flipped (A := { f.asked with event := φ }) (T := T) table h4 quiet decoder hψ E
+
+/-- **From a rate of the table to the assertion**, for one value of the parameters: `den·t = L`, where every rate is a multiple of `t/L`. -/
+theorem Experiment.holds_shared (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ}
+    (same : f.same e = true) (known : f.known e = true) (shared : f.shared e names L m α β W = true)
+    (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
+    (h0 : 0 ≤ t) (h1 : t ≤ α / β) (unit : den * t = L) (value : ∀ V, e.InRange V → names.Right (e.noise.values V) t)
+    (ends : ∀ V, e.InRange V → ∀ T, sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W →
+      ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, b.1.Holds (f.asked.rate (asCircuit den f.asked.bits.length f.asked.parts.length W) decoder : ℝ) (b.2.at V))
+    (right : e.Right := by exact Experiment.right_none rfl)
+    (weighs : ∀ w, e.whose = .sets w → ∀ V, e.InRange V → ∀ T, sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W →
+      w.Right (e.noise.values V) T f.asked.bits.length e.decoder.decoder := by exact fun _ h => nomatch h)
+    (lower : e.whose = .every → ∀ b ∈ e.ends, b.1 = .ge := by exact fun h => nomatch h) (some : ∀ l, e.whose ≠ .kept l := by exact fun _ h => nomatch h) : e.Holds := by
+  simp only [Found.same, Bool.and_eq_true, decide_eq_true_eq] at same
+  refine ⟨right, f.given, f.asked, f.operators, same.1, same.2, fun V fits_V inside x hx => ?_⟩
+  obtain ⟨start, T, is, table, shares, told⟩ := e.told f known shared fits h0 h1 unit value fits_V inside x
+  have all : ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) start f.given
+      (unroll e.circuit) V f.operators (f.asked.holds decoder) b.1 (b.2.at V) := fun decoder hd b hb =>
+    (told fun d a => f.asked.at a (decoder d)).of_eq (ends V inside T shares decoder hd b hb)
+  refine ⟨start, is, ?_⟩
   dsimp only
   split
   · rename_i hw; exact all _ (by rw [Experiment.About, hw])
   · rename_i w hw; exact ⟨T, table, weighs w hw V inside T shares, fun decoder hd => all decoder (by rw [Experiment.About, hw]; exact hd)⟩
   · rename_i hw; exact ⟨lower hw, fun decoder => all decoder (by rw [Experiment.About, hw]; trivial)⟩
+  · rename_i l hw; exact (some l hw).elim
 
 /-- **For every decoder**: every function from the bits to an answer or `⊥` has at least this rate. -/
 theorem Experiment.holds_every (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ} {low : ℚ} (every : e.whose = .every)
@@ -267,7 +336,7 @@ theorem Experiment.holds_every (e : Experiment n) (f : Found) {names : Terms} {L
     (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, b.2.at V ≤ low) (lower : ∀ b ∈ e.ends, b.1 = .ge)
     (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder _ b hb => ?_)
-    (weighs := fun w hw => by rw [every] at hw; cases hw) (lower := fun _ => lower)
+    (weighs := fun w hw => by rw [every] at hw; cases hw) (lower := fun _ => lower) (some := fun l hl => by rw [every] at hl; cases hl)
   rw [lower b hb]
   exact (ends V inside b hb).trans (by exact_mod_cast least decoder)
 
@@ -282,16 +351,18 @@ theorem Experiment.holds_sum (e : Experiment n) (f : Found) {names : Terms} {L m
     (right : e.Right := by exact Experiment.right_none rfl)
     (weighs : ∀ w, e.whose = .sets w → ∃ scale, w.takes = .lightest scale ∧ w.graph = f.graph ∧ ∃ M, w.fits den f.asked.bits.length W M = true ∧
       Weighs.sharp den M scale (w.graph.map (·.w)) = true := by exact fun _ h => nomatch h)
-    (some : e.whose ≠ .every := by exact fun h => nomatch h) : e.Holds := by
+    (some : e.whose ≠ .every ∧ ∀ l, e.whose ≠ .kept l := by exact ⟨fun h => nomatch h, fun _ h => nomatch h⟩) : e.Holds := by
   have least := least_of each one sum.proper asCircuit_detectors (asCircuit_observables.trans one) small (sum.lower id fun _ => rfl) lightest
   have most := most_of each one sum.proper asCircuit_detectors (asCircuit_observables.trans one) small (sum.upper id fun _ => rfl) lightest
-  refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder hd b hb => ?_) (weighs := fun w hw V inside T is => ?_) (lower := fun h => (some h).elim)
+  refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder hd b hb => ?_) (weighs := fun w hw V inside T is => ?_) (lower := fun h => (some.1 h).elim)
+    (some := some.2)
   · obtain rfl : decoder = e.decoder.decoder := by
       unfold Experiment.About at hd
       split at hd
       · exact hd
       · rename_i w hw; obtain ⟨_, takes, -⟩ := weighs w hw; rwa [Weighs.About, takes] at hd
-      · rename_i hw; exact (some hw).elim
+      · rename_i hw; exact (some.1 hw).elim
+      · exact hd.elim
     obtain ⟨s, q⟩ := b
     rcases ends V inside _ hb with ⟨rfl, h⟩ | ⟨rfl, h⟩
     · exact h.trans (by exact_mod_cast least)

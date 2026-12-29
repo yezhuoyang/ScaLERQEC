@@ -36,6 +36,14 @@ scalerqec.claims.each
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.edges
+----------------------
+
+.. automodule:: scalerqec.claims.edges
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.ends
 ---------------------
 

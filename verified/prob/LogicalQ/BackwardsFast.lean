@@ -88,12 +88,12 @@ def operator (w : ℕ) (a : All) (k : ℕ) : Product := (List.range ((max a.x a.
   let m := bitsAt w ⟨a.x, a.z, 0⟩ k q
   if m = 0 then none else some ⟨q, m.testBit 0, m.testBit 1⟩
 
-/-- **All comparisons in `Ms` are known**, with one walk.  The circuit is in time steps. -/
-def knowsAll (start : SignSums) (c : List (List Op)) (Ms : List (List ℕ)) : Bool :=
+/-- **All comparisons in `Ms` are known**, with one walk: the XOR number `k` is `no k`.  The circuit is in time steps. -/
+def knowsAll (start : SignSums) (c : List (List Op)) (Ms : List (List ℕ)) (no : ℕ → Bool := fun _ => false) : Bool :=
   match goes Ms.length (comparedIn Ms.length Ms 0 0) c.reverse ⟨counts c start.length, 0, 0, 0⟩ with
   | none => false
   | some a => Ms.zipIdx.all fun M => ((([], ⟨0, false⟩) : Product × SignSum) :: start).any fun l => l.1.isPerm (operator Ms.length a M.2) &&
-      decide (l.2.xor (xorAll (M.1.filter (· < start.length)) fun i => (start.map (·.2)).getD i ⟨0, false⟩) = ⟨0, a.s.testBit M.2⟩)
+      decide (l.2.xor (xorAll (M.1.filter (· < start.length)) fun i => (start.map (·.2)).getD i ⟨0, false⟩) = ⟨0, a.s.testBit M.2 ^^ no M.2⟩)
 
 /-! ## It finds the same -/
 
@@ -581,9 +581,9 @@ theorem operator_perm (hk : k < w) {a : All} {P : Product} (h : Rel w k ⟨a.x, 
     · exact absurd e.symm ne
 
 /-- **What the walk says is what `knows` finds**, for each comparison. -/
-theorem knowsAll_right {start : SignSums} {c : List (List Op)} {Ms : List (List ℕ)} (h : knowsAll start c Ms = true) : ∀ M ∈ Ms, knows start c.flatten M = true := by
-  intro M hM
-  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hM
+theorem knowsAll_right {start : SignSums} {c : List (List Op)} {Ms : List (List ℕ)} {no : ℕ → Bool} (h : knowsAll start c Ms no = true) :
+    ∀ k (hk : k < Ms.length), knows start c.flatten Ms[k] (no k) = true := by
+  intro k hk
   unfold knowsAll at h
   split at h
   · cases h
@@ -614,7 +614,7 @@ open ScalerCore ScalerCore.Clifford
 def Asked.walk (A : Asked) (start : SignSums) (c : List Step) (Ps : List Product) : Bool :=
   let l := c.map fun s => s.first ++ s.second
   let base := Back.counts l start.length
-  Back.knowsAll start (l ++ [Ps.map (Op.measure false)]) (A.bits ++ A.parts.map fun u => u.operators.map (base + ·) ++ u.results)
+  Back.knowsAll start (l ++ [Ps.map (Op.measure false)]) (A.bits ++ A.parts.map fun u => u.operators.map (base + ·) ++ u.results) A.sign
 
 theorem Asked.known_of {A : Asked} {start : SignSums} {c : List Step} {Ps : List Product} (h : A.walk start c Ps = true) : A.known start c Ps = true := by
   have all : (c.map fun s => s.first ++ s.second).flatten = allOps c := by rw [allOps, List.flatMap_def]
@@ -629,7 +629,13 @@ theorem Asked.known_of {A : Asked} {start : SignSums} {c : List Step} {Ps : List
   have h := Back.knowsAll_right h
   rw [List.flatten_append, all, List.flatten_singleton, base] at h
   simp only [Asked.known, Bool.and_eq_true, List.all_eq_true]
-  exact ⟨fun l hl => h l (List.mem_append_left _ hl), fun u hu => h _ (List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩))⟩
+  refine ⟨fun l hl => ?_, fun u hu => ?_⟩
+  · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hl
+    have := h k (by simp; omega)
+    simpa [Asked.sign, show ¬ A.bits.length ≤ k by omega, List.getElem_append_left hk] using this
+  · obtain ⟨hk, e⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hu)
+    have := h (A.bits.length + u.2) (by simp; omega)
+    simpa [Asked.sign, hk, e] using this
 
 end LogicalQ.Noise
 

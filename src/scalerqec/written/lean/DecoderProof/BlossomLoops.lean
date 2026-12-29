@@ -1,6 +1,7 @@
 import DecoderProof.BlossomText
 import DecoderProof.UnionFindLoops
 import DecoderProof.RowsRise
+import DecoderProof.Names
 /-!
 # The loops of the matching decoder that only fill arrays
 
@@ -100,7 +101,7 @@ theorem fors_if {sure : Bool} {x lim cnt K k : Nat} {body : List Cmd} (I : Nat �
     (turn : ∀ j τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j τ → (sure = true → a ≤ τ.turns) →
       wlp B sure (seqs body) (fun υ => I (j + 1) υ ∧ (sure = true → τ.turns ≤ υ.turns + a)) τ)
     (last : ∀ τ, But (upTo x lim cnt body).writes σ τ → I k τ → (sure = true → σ.turns ≤ τ.turns + k * (a + 1)) → Q τ)
-    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
+    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by names) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
     (keep : ∀ j τ t v, I j τ → I j ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ h => h)
     (keep' : ∀ j τ v, I j τ → I j (τ.set x v) := by exact fun _ _ _ h => h) :
     wlp B sure (upTo x lim cnt body) Q σ := by
@@ -158,7 +159,7 @@ theorem fors {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → State → Prop
     (turn : ∀ j τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j τ → a ≤ τ.turns →
       wlp B true (seqs body) (fun υ => I (j + 1) υ ∧ τ.turns ≤ υ.turns + a) τ)
     (last : ∀ τ, But (upTo x lim cnt body).writes σ τ → I k τ → σ.turns ≤ τ.turns + k * (a + 1) → Q τ)
-    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
+    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by names) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
     (keep : ∀ j τ t v, I j τ → I j ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ h => h)
     (keep' : ∀ j τ v, I j τ → I j (τ.set x v) := by exact fun _ _ _ h => h) :
     wlp B true (upTo x lim cnt body) Q σ :=
@@ -172,7 +173,7 @@ theorem fors_pay {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → Nat → St
     (turn : ∀ j n τ, j < k → But (upTo x lim cnt body).writes σ τ → τ.var x = j → I j n τ → n ≤ τ.turns →
       wlp B true (seqs body) (fun υ => ∃ m, I (j + 1) m υ ∧ τ.turns + m ≤ υ.turns + n) τ)
     (last : ∀ n τ, But (upTo x lim cnt body).writes σ τ → I k n τ → σ.turns + n ≤ τ.turns + N + k → Q τ)
-    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by decide) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
+    (fix : ∀ n ∈ [x, lim, cnt], Name.var n ∉ (seqs body).writes := by names) (apart : x ≠ cnt ∧ x ≠ lim ∧ cnt ≠ lim := by decide)
     (keep : ∀ j n τ t v, I j n τ → I j n ({ τ with turns := t }.set cnt v) := by exact fun _ _ _ _ _ h => h)
     (keep' : ∀ j n τ v, I j n τ → I j n (τ.set x v) := by exact fun _ _ _ _ h => h) :
     wlp B true (upTo x lim cnt body) Q σ := by
@@ -223,67 +224,111 @@ theorem fors_pay {x lim cnt K k : Nat} {body : List Cmd} (I : Nat → Nat → St
     subst this
     exact last n τ same inv left
 
-/-- Words that are small enough are numbers. -/
-macro "small" : tactic => `(tactic| simp (disch := first | omega | assumption) only [show size = 4294967296 from rfl, Nat.mod_eq_of_lt])
-
 namespace Blossom
+variable [Limits]
+
+/-! ## Pairs of nodes as numbers -/
+
+theorem bounds : 0 < cap ∧ cap % 2 = 0 ∧ cap < 65536 ∧ long ≤ 1073741824 ∧ cap * cap < 4294967296 ∧ 4 * (cap * long) + 2 * long < 4294967296 := by
+  have a := Limits.some_cap; have b := Limits.cells; have c := Limits.heights
+  refine ⟨a, Limits.even_cap, Nat.lt_of_not_le fun h => ?_, ?_, b, c⟩
+  · have := Nat.mul_le_mul h h; omega
+  · have := Nat.mul_le_mul_right long (show 1 ≤ cap from a); omega
+
+theorem cap_size : cap < size := by have := bounds; rw [show size = 4294967296 from rfl]; omega
+
+theorem line_le {u : Nat} (h : u < cap) : cap * u + cap ≤ cap * cap := Nat.mul_le_mul_left cap h
+theorem cell_lt {u y : Nat} (h : u < cap) (l : y < cap) : cap * u + y < cap * cap := by have := line_le h; omega
+theorem cell_low {u y : Nat} (h : u < cap) (l : y < cap) : cap * u + y < 4294967296 := Nat.lt_trans (cell_lt h l) Limits.cells
+theorem line_low {u : Nat} (h : u < cap) : cap * u < 4294967296 := by have := line_le h; have := bounds; omega
+theorem diagonal {i : Nat} : (cap + 1) * i = cap * i + i := by rw [Nat.add_mul, Nat.one_mul]
+theorem diagonal_lt {i : Nat} (h : i < cap) : (cap + 1) * i < cap * cap := by rw [diagonal]; exact cell_lt h h
+theorem diagonal_low {i : Nat} (h : i < cap) : (cap + 1) * i < 4294967296 := Nat.lt_trans (diagonal_lt h) Limits.cells
+
+/-- Two pairs have one number only if they are the same. -/
+theorem cell_eq {u v x y : Nat} (hx : x < cap) (hy : y < cap) : (cap * u + x = cap * v + y) = (u = v ∧ x = y) := propext <| by
+  refine ⟨fun h => ?_, fun h => by rw [h.1, h.2]⟩
+  rcases Nat.lt_trichotomy u v with l | l | l
+  · have := Nat.mul_le_mul_left cap (show u + 1 ≤ v from l); rw [Nat.mul_add] at this; omega
+  · subst l; exact ⟨rfl, by omega⟩
+  · have := Nat.mul_le_mul_left cap (show v + 1 ≤ u from l); rw [Nat.mul_add] at this; omega
+
+/-- `omega`, which also knows that the pairs of nodes have numbers below `cap * cap`, and that all of them are words. -/
+macro "fit" : tactic => `(tactic|
+  first
+  | omega
+  | exact cap_size
+  | exact cell_lt (by omega) (by omega)
+  | exact cell_low (by omega) (by omega)
+  | exact line_low (by omega)
+  | exact diagonal_lt (by omega)
+  | exact diagonal_low (by omega)
+  | (have := bounds; omega))
+
+/-- Which pairs are the same. -/
+macro "grid" : tactic => `(tactic| try simp (disch := fit) only [cell_eq])
+
+macro "free" : tactic => `(tactic| first | names | fit)
+
+/-- Words that are small enough are numbers. -/
+macro "small" : tactic => `(tactic| simp (disch := first | assumption | fit) only [show size = 4294967296 from rfl, Nat.mod_eq_of_lt])
 
 /-! ## The start of a search -/
 
-theorem copy_right {k r v : Nat} (hk : k ≤ 64) (hr : r < k) (hv : v < k) (zero : σ.var 37 = 0) (to : σ.var 38 = k) (has : σ.var 39 = 64) (vr : σ.var 30 = r)
+theorem copy_right {k r v : Nat} (hk : k ≤ cap) (hr : r < k) (hv : v < k) (zero : σ.var 37 = 0) (to : σ.var 38 = k) (has : σ.var 39 = cap) (vr : σ.var 30 = r)
     (vv : σ.var 33 = v) (enough : k ≤ σ.turns)
-    (h : ∀ τ, But copy.writes σ τ → (∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u = v ∧ y < k ∧ σ.word 9 (64 * r + y) = 0 then σ.word 11 y else
-      σ.word 10 (64 * u + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true copy Q σ := by
-  refine fors (fun j τ => ∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u = v ∧ y < j ∧ σ.word 9 (64 * r + y) = 0 then σ.word 11 y else σ.word 10 (64 * u + y)) 0
-    zero to has hk (by decide) (by omega) (fun u y _ => by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by omega)
-  have e1 := (same.var 30 (by decide)).trans vr
-  have e2 := (same.var 33 (by decide)).trans vv
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 11 (by decide)
+    (h : ∀ τ, But copy.writes σ τ → (∀ u y, y < cap → τ.word 10 (cap * u + y) = if u = v ∧ y < k ∧ σ.word 9 (cap * r + y) = 0 then σ.word 11 y else
+      σ.word 10 (cap * u + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true copy Q σ := by
+  refine fors (fun j τ => ∀ u y, y < cap → τ.word 10 (cap * u + y) = if u = v ∧ y < j ∧ σ.word 9 (cap * r + y) = 0 then σ.word 11 y else σ.word 10 (cap * u + y)) 0
+    zero to has hk (by free) (by fit) (fun u y _ => by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by fit)
+  have e1 := (same.var 30 (by free)).trans vr
+  have e2 := (same.var 33 (by free)).trans vv
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 11 (by free)
   run copy.body
   simp only [e1, e2, e3, e4, eq]
   small
-  refine ⟨by omega, fun z => ⟨by omega, by omega, fun u y hy => ?_, by omega⟩, fun z => ⟨fun u y hy => ?_, by omega⟩⟩
-  · have := inv u y hy; grind
-  · have := inv u y hy; grind
+  refine ⟨by fit, fun z => ⟨by fit, by fit, fun u y hy => ?_, by fit⟩, fun z => ⟨fun u y hy => ?_, by fit⟩⟩
+  · have := inv u y hy; grid; grind
+  · have := inv u y hy; grid; grind
 
-theorem restart_right {k r : Nat} (hk : k ≤ 64) (hr : r < k) (zero : σ.var 33 = 0) (to : σ.var 34 = k) (has : σ.var 35 = 64) (vr : σ.var 30 = r)
+theorem restart_right {k r : Nat} (hk : k ≤ cap) (hr : r < k) (zero : σ.var 33 = 0) (to : σ.var 34 = k) (has : σ.var 35 = cap) (vr : σ.var 30 = r)
     (vk : σ.var 5 = k) (enough : k * (k + 1) ≤ σ.turns)
-    (h : ∀ τ, But restart.writes σ τ → (∀ x < k, τ.word 12 x = if 0 < σ.word 9 (64 * r + x) then r + 2 else 0) →
-      (∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u < k ∧ 0 < σ.word 9 (64 * r + u) ∧ y < k ∧ σ.word 9 (64 * r + y) = 0 then σ.word 11 y else
-        σ.word 10 (64 * u + y)) → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true restart Q σ := by
-  refine fors (fun j τ => (∀ x < j, τ.word 12 x = if 0 < σ.word 9 (64 * r + x) then r + 2 else 0) ∧ ∀ u y, y < 64 → τ.word 10 (64 * u + y) =
-      if u < j ∧ 0 < σ.word 9 (64 * r + u) ∧ y < k ∧ σ.word 9 (64 * r + y) = 0 then σ.word 11 y else σ.word 10 (64 * u + y)) k
-    zero to has hk (by decide) enough ⟨by simp, by simp⟩ (fun j τ hj same eq ⟨i1, i2⟩ more => ?_) fun τ same inv left => h τ same inv.1 inv.2 left
-  have e1 := (same.var 30 (by decide)).trans vr
-  have e2 := (same.var 5 (by decide)).trans vk
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 11 (by decide)
+    (h : ∀ τ, But restart.writes σ τ → (∀ x < k, τ.word 12 x = if 0 < σ.word 9 (cap * r + x) then r + 2 else 0) →
+      (∀ u y, y < cap → τ.word 10 (cap * u + y) = if u < k ∧ 0 < σ.word 9 (cap * r + u) ∧ y < k ∧ σ.word 9 (cap * r + y) = 0 then σ.word 11 y else
+        σ.word 10 (cap * u + y)) → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true restart Q σ := by
+  refine fors (fun j τ => (∀ x < j, τ.word 12 x = if 0 < σ.word 9 (cap * r + x) then r + 2 else 0) ∧ ∀ u y, y < cap → τ.word 10 (cap * u + y) =
+      if u < j ∧ 0 < σ.word 9 (cap * r + u) ∧ y < k ∧ σ.word 9 (cap * r + y) = 0 then σ.word 11 y else σ.word 10 (cap * u + y)) k
+    zero to has hk (by free) enough ⟨by simp, by simp⟩ (fun j τ hj same eq ⟨i1, i2⟩ more => ?_) fun τ same inv left => h τ same inv.1 inv.2 left
+  have e1 := (same.var 30 (by free)).trans vr
+  have e2 := (same.var 5 (by free)).trans vk
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 11 (by free)
   run restart.body
   simp only [e1, e2, e3, eq]
   small
-  refine ⟨by omega, by omega, fun z _ => ?_, fun z => ⟨⟨fun x hx => ?_, fun u y hy => ?_⟩, by omega⟩⟩
+  refine ⟨by fit, by fit, fun z _ => ?_, fun z => ⟨⟨fun x hx => ?_, fun u y hy => ?_⟩, by fit⟩⟩
   · refine copy_right hk hr hj rfl rfl rfl e1 eq more fun υ same' c1 left => ⟨⟨fun x hx => ?_, fun u y hy => ?_⟩, left⟩
-    · rw [same'.word 12 (by decide)]
+    · rw [same'.word 12 (by free)]
       have := i1 x
       simp only [put]; grind
     · have := i2 u y hy; have := c1 u y hy
       simp only [put, Nat.reduceEqDiff, false_and, if_false, e3, e4] at this; grind
-  · have := i1 x; grind
-  · have := i2 u y hy; grind
+  · have := i1 x; grid; grind
+  · have := i2 u y hy; grid; grind
 
 /-! ## How far the heights can change -/
 
 /-- Half of the slack if both nodes are outer. -/
-def half (C m : Nat → Nat) (u v : Nat) : Nat := C (64 * u + v) >>> if 1 < m v then 1 else 0
+def half (C m : Nat → Nat) (u v : Nat) : Nat := C (cap * u + v) >>> if 1 < m v then 1 else 0
 
 /-- `t` is the least change so far.  `I` and `O` are the pairs that have been looked at: is it a pair in an inner blossom, and does it leave an outer one? -/
 structure Scanned (H C m : Nat → Nat) (k : Nat) (I O : Nat → Nat → Prop) (t a b o : Nat) : Prop where
   low : t ≤ 4294967295
   flag : o = 0 ∨ o = 1
-  inner : ∀ u v, u < k → v < k → I u v → u ≠ v → m u = 1 → 0 < H (64 * u + v) → t ≤ H (64 * u + v) ∧ (o = 0 → t < H (64 * u + v))
+  inner : ∀ u v, u < k → v < k → I u v → u ≠ v → m u = 1 → 0 < H (cap * u + v) → t ≤ H (cap * u + v) ∧ (o = 0 → t < H (cap * u + v))
   outer : ∀ u v, u < k → v < k → O u v → 1 < m u → m v ≠ 1 → m v ≠ m u → t ≤ half C m u v
-  opens : o = 1 → ∃ u v, u < k ∧ v < k ∧ u ≠ v ∧ m u = 1 ∧ 0 < H (64 * u + v) ∧ H (64 * u + v) = t
+  opens : o = 1 → ∃ u v, u < k ∧ v < k ∧ u ≠ v ∧ m u = 1 ∧ 0 < H (cap * u + v) ∧ H (cap * u + v) = t
   tight : o = 0 → t < 4294967295 → a < k ∧ b < k ∧ 1 < m a ∧ m b ≠ 1 ∧ m b ≠ m a ∧ half C m a b = t
 
 variable {H C m : Nat → Nat} {k t a b o : Nat} {I O I' O' : Nat → Nat → Prop}
@@ -292,30 +337,30 @@ theorem Scanned.weak (S : Scanned H C m k I O t a b o) (i : ∀ u v, u < k → v
     Scanned H C m k I' O' t a b o :=
   ⟨S.low, S.flag, fun u v hu hv q => S.inner u v hu hv (i u v hu hv q), fun u v hu hv q => S.outer u v hu hv (j u v hu hv q), S.opens, S.tight⟩
 
-theorem Scanned.sink (S : Scanned H C m k I O t a b o) {u v : Nat} (hu : u < k) (hv : v < k) (c : m u = 1 ∧ u ≠ v ∧ 0 < H (64 * u + v) ∧ H (64 * u + v) ≤ t) :
-    Scanned H C m k (fun x y => I x y ∨ (x = u ∧ y = v)) O (H (64 * u + v)) a b 1 := by
+theorem Scanned.sink (S : Scanned H C m k I O t a b o) {u v : Nat} (hu : u < k) (hv : v < k) (c : m u = 1 ∧ u ≠ v ∧ 0 < H (cap * u + v) ∧ H (cap * u + v) ≤ t) :
+    Scanned H C m k (fun x y => I x y ∨ (x = u ∧ y = v)) O (H (cap * u + v)) a b 1 := by
   have := S.low
-  refine ⟨by omega, .inr rfl, fun x y hx hy q ne one pos => ⟨?_, by simp⟩, fun x y hx hy q => ?_, fun _ => ⟨u, v, hu, hv, c.2.1, c.1, c.2.2.1, rfl⟩, by simp⟩
+  refine ⟨by fit, .inr rfl, fun x y hx hy q ne one pos => ⟨?_, by simp⟩, fun x y hx hy q => ?_, fun _ => ⟨u, v, hu, hv, c.2.1, c.1, c.2.2.1, rfl⟩, by simp⟩
   · rcases q with q | ⟨rfl, rfl⟩
-    · have := S.inner x y hx hy q ne one pos; omega
+    · have := S.inner x y hx hy q ne one pos; fit
     · exact Nat.le_refl _
-  · have := S.outer x y hx hy q; grind
+  · have := S.outer x y hx hy q; grid; grind
 
-theorem Scanned.still (S : Scanned H C m k I O t a b o) {u v : Nat} (c : ¬ (m u = 1 ∧ u ≠ v ∧ 0 < H (64 * u + v) ∧ H (64 * u + v) ≤ t)) :
+theorem Scanned.still (S : Scanned H C m k I O t a b o) {u v : Nat} (c : ¬ (m u = 1 ∧ u ≠ v ∧ 0 < H (cap * u + v) ∧ H (cap * u + v) ≤ t)) :
     Scanned H C m k (fun x y => I x y ∨ (x = u ∧ y = v)) O t a b o := by
   refine ⟨S.low, S.flag, fun x y hx hy q ne one pos => ?_, S.outer, S.opens, S.tight⟩
   rcases q with q | ⟨rfl, rfl⟩
   · exact S.inner x y hx hy q ne one pos
-  · have : ¬ H (64 * x + y) ≤ t := fun l => c ⟨one, ne, pos, l⟩
+  · have : ¬ H (cap * x + y) ≤ t := fun l => c ⟨one, ne, pos, l⟩
     omega
 
 theorem Scanned.near (S : Scanned H C m k I O t a b o) {u v : Nat} (hu : u < k) (hv : v < k) (c : 1 < m u ∧ m v ≠ 1 ∧ m v ≠ m u) (l : half C m u v < t) :
     Scanned H C m k I (fun x y => O x y ∨ (x = u ∧ y = v)) (half C m u v) u v 0 := by
   have := S.low
-  refine ⟨by omega, .inl rfl, fun x y hx hy q ne one pos => ?_, fun x y hx hy q => ?_, by simp, fun _ _ => ⟨hu, hv, c.1, c.2.1, c.2.2, rfl⟩⟩
-  · have := S.inner x y hx hy q ne one pos; omega
+  refine ⟨by fit, .inl rfl, fun x y hx hy q ne one pos => ?_, fun x y hx hy q => ?_, by simp, fun _ _ => ⟨hu, hv, c.1, c.2.1, c.2.2, rfl⟩⟩
+  · have := S.inner x y hx hy q ne one pos; fit
   · rcases q with q | ⟨rfl, rfl⟩
-    · have := S.outer x y hx hy q; grind
+    · have := S.outer x y hx hy q; grid; grind
     · exact fun _ _ _ => Nat.le_refl _
 
 theorem Scanned.far (S : Scanned H C m k I O t a b o) {u v : Nat} (c : 1 < m u ∧ m v ≠ 1 ∧ m v ≠ m u → t ≤ half C m u v) :
@@ -325,50 +370,50 @@ theorem Scanned.far (S : Scanned H C m k I O t a b o) {u v : Nat} (c : 1 < m u �
   · exact S.outer x y hx hy q p1 p2 p3
   · exact c ⟨p1, p2, p3⟩
 
-theorem scanRow_right {k u : Nat} (hk : k ≤ 64) (hu : u < k) (zero : σ.var 50 = 0) (to : σ.var 51 = k) (has : σ.var 52 = 64) (vu : σ.var 46 = u)
+theorem scanRow_right {k u : Nat} (hk : k ≤ cap) (hu : u < k) (zero : σ.var 50 = 0) (to : σ.var 51 = k) (has : σ.var 52 = cap) (vu : σ.var 46 = u)
     (vm : σ.var 49 = σ.word 12 u) (before : Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x _ => x < u) (fun x _ => x < u) (σ.var 43) (σ.var 44) (σ.var 45)
       (σ.var 42)) (enough : k ≤ σ.turns)
     (h : ∀ τ, But scanRow.writes σ τ → Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x _ => x < u + 1) (fun x _ => x < u + 1) (τ.var 43) (τ.var 44)
       (τ.var 45) (τ.var 42) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true scanRow Q σ := by
   refine fors (fun j τ => Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x y => x < u ∨ (x = u ∧ y < j)) (fun x y => x < u ∨ (x = u ∧ y < j))
       (τ.var 43) (τ.var 44) (τ.var 45) (τ.var 42)) 0
-    zero to has hk (by decide) (by omega) (before.weak (by omega) (by omega)) (fun j τ hj same eq inv _ => ?_)
-      fun τ same inv left => h τ same (inv.weak (by omega) (by omega)) (by omega)
-  have e1 := (same.var 46 (by decide)).trans vu
-  have e2 := (same.var 49 (by decide)).trans vm
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 12 (by decide)
-  have e5 := same.word 8 (by decide)
+    zero to has hk (by free) (by fit) (before.weak (by fit) (by fit)) (fun j τ hj same eq inv _ => ?_)
+      fun τ same inv left => h τ same (inv.weak (by fit) (by fit)) (by fit)
+  have e1 := (same.var 46 (by free)).trans vu
+  have e2 := (same.var 49 (by free)).trans vm
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 12 (by free)
+  have e5 := same.word 8 (by free)
   run scanRow.body
   simp only [e1, e2, e3, e4, e5, eq]
   small
   have grow {t a b o : Nat} : Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x y => (x < u ∨ (x = u ∧ y < j)) ∨ (x = u ∧ y = j))
       (fun x y => (x < u ∨ (x = u ∧ y < j)) ∨ (x = u ∧ y = j)) t a b o → Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x y => x < u ∨ (x = u ∧ y < j + 1))
-      (fun x y => x < u ∨ (x = u ∧ y < j + 1)) t a b o := fun S => S.weak (by omega) (by omega)
+      (fun x y => x < u ∨ (x = u ∧ y < j + 1)) t a b o := fun S => S.weak (by fit) (by fit)
   have cut {v : Nat} : (if 1 < v then 1 else 0) % 32 = if 1 < v then 1 else 0 := by split <;> rfl
   simp only [cut]
-  refine ⟨by omega, by omega, fun c => ?_, fun c => ?_⟩
-  · have S := inv.sink hu hj (by omega)
-    refine ⟨fun d => ⟨by omega, fun l => ⟨grow (S.near hu hj (by omega) l), by omega⟩, fun l => ⟨grow (S.far fun _ => by unfold half; omega), by omega⟩⟩,
-      fun d => ⟨grow (S.far (by omega)), by omega⟩⟩
-  · have S := inv.still (u := u) (v := j) (by omega)
-    refine ⟨fun d => ⟨by omega, fun l => ⟨grow (S.near hu hj (by omega) l), by omega⟩, fun l => ⟨grow (S.far fun _ => by unfold half; omega), by omega⟩⟩,
-      fun d => ⟨grow (S.far (by omega)), by omega⟩⟩
+  refine ⟨by fit, by fit, fun c => ?_, fun c => ?_⟩
+  · have S := inv.sink hu hj (by fit)
+    refine ⟨fun d => ⟨by fit, fun l => ⟨grow (S.near hu hj (by fit) l), by fit⟩, fun l => ⟨grow (S.far fun _ => by unfold half; fit), by fit⟩⟩,
+      fun d => ⟨grow (S.far (by fit)), by fit⟩⟩
+  · have S := inv.still (u := u) (v := j) (by fit)
+    refine ⟨fun d => ⟨by fit, fun l => ⟨grow (S.near hu hj (by fit) l), by fit⟩, fun l => ⟨grow (S.far fun _ => by unfold half; fit), by fit⟩⟩,
+      fun d => ⟨grow (S.far (by fit)), by fit⟩⟩
 
-theorem scan_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 46 = 0) (to : σ.var 47 = k) (has : σ.var 48 = 64) (vk : σ.var 5 = k)
+theorem scan_right {k : Nat} (hk : k ≤ cap) (zero : σ.var 46 = 0) (to : σ.var 47 = k) (has : σ.var 48 = cap) (vk : σ.var 5 = k)
     (vt : σ.var 43 = 4294967295) (vo : σ.var 42 = 0) (enough : k * (k + 1) ≤ σ.turns)
     (h : ∀ τ, But scan.writes σ τ → Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun _ _ => True) (fun _ _ => True) (τ.var 43) (τ.var 44)
       (τ.var 45) (τ.var 42) → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true scan Q σ := by
   refine fors (fun j τ => Scanned (σ.word 9) (σ.word 8) (σ.word 12) k (fun x _ => x < j) (fun x _ => x < j) (τ.var 43) (τ.var 44) (τ.var 45) (τ.var 42)) k
-    zero to has hk (by decide) enough ⟨by omega, .inl vo, by simp, by simp, by omega, by omega⟩ (fun j τ hj same eq inv more => ?_)
+    zero to has hk (by free) enough ⟨by fit, .inl vo, by simp, by simp, by fit, by fit⟩ (fun j τ hj same eq inv more => ?_)
       fun τ same inv left => h τ same (inv.weak (fun _ _ hu _ _ => hu) (fun _ _ hu _ _ => hu)) left
-  have e2 := (same.var 5 (by decide)).trans vk
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 12 (by decide)
-  have e5 := same.word 8 (by decide)
+  have e2 := (same.var 5 (by free)).trans vk
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 12 (by free)
+  have e5 := same.word 8 (by free)
   run scan.body
   simp only [e2, eq]
-  refine ⟨by omega, scanRow_right hk hj rfl rfl rfl eq rfl ?_ more fun υ same' S left => ⟨?_, left⟩⟩
+  refine ⟨by fit, scanRow_right hk hj rfl rfl rfl eq rfl ?_ more fun υ same' S left => ⟨?_, left⟩⟩
   · show Scanned (τ.word 9) (τ.word 8) (τ.word 12) _ _ _ _ _ _ _
     rw [e3, e4, e5]; exact inv
   · rw [show ({ τ with var := _ } : State).word = τ.word from rfl, e3, e4, e5] at S; exact S
@@ -377,37 +422,37 @@ theorem scan_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 46 = 0) (to : σ.var
 
 /-- The new height, as in `Rows.raised`. -/
 def higher (H m : Nat → Nat) (t u v : Nat) : Nat :=
-  if 0 < H (64 * u + v) ∨ (1 < m u ∧ m u = m v) then
-    if 1 < m u then H (64 * u + v) + t else if m u = 1 ∧ u ≠ v then H (64 * u + v) - t else H (64 * u + v) else H (64 * u + v)
+  if 0 < H (cap * u + v) ∨ (1 < m u ∧ m u = m v) then
+    if 1 < m u then H (cap * u + v) + t else if m u = 1 ∧ u ≠ v then H (cap * u + v) - t else H (cap * u + v) else H (cap * u + v)
 
 /-- The new slack, as in `Rows.eased`. -/
 def closer (C H m : Nat → Nat) (t u v : Nat) : Nat :=
-  if 0 < H (64 * u + v) ∨ (1 < m u ∧ m u = m v) then C (64 * u + v) else
-    C (64 * u + v) + t * ((if m u = 1 then 1 else 0) + if m v = 1 then 1 else 0) - t * ((if 1 < m u then 1 else 0) + if 1 < m v then 1 else 0)
+  if 0 < H (cap * u + v) ∨ (1 < m u ∧ m u = m v) then C (cap * u + v) else
+    C (cap * u + v) + t * ((if m u = 1 then 1 else 0) + if m v = 1 then 1 else 0) - t * ((if 1 < m u then 1 else 0) + if 1 < m v then 1 else 0)
 
 /-- For the pairs of `u`, no word overflows, and nothing gets negative. -/
 structure Calm (C H m : Nat → Nat) (t k u : Nat) : Prop where
-  high : ∀ v < k, H (64 * u + v) + t < size
-  slack : ∀ v < k, C (64 * u + v) + 2 * t < size
-  sink : ∀ v < k, m u = 1 → u ≠ v → 0 < H (64 * u + v) → t ≤ H (64 * u + v)
-  ease : ∀ v < k, ¬ (0 < H (64 * u + v) ∨ (1 < m u ∧ m u = m v)) →
-    t * ((if 1 < m u then 1 else 0) + if 1 < m v then 1 else 0) ≤ C (64 * u + v) + t * ((if m u = 1 then 1 else 0) + if m v = 1 then 1 else 0)
+  high : ∀ v < k, H (cap * u + v) + t < size
+  slack : ∀ v < k, C (cap * u + v) + 2 * t < size
+  sink : ∀ v < k, m u = 1 → u ≠ v → 0 < H (cap * u + v) → t ≤ H (cap * u + v)
+  ease : ∀ v < k, ¬ (0 < H (cap * u + v) ∨ (1 < m u ∧ m u = m v)) →
+    t * ((if 1 < m u then 1 else 0) + if 1 < m v then 1 else 0) ≤ C (cap * u + v) + t * ((if m u = 1 then 1 else 0) + if m v = 1 then 1 else 0)
 
-theorem raiseRow_right {k u : Nat} (hk : k ≤ 64) (hu : u < k) (zero : σ.var 62 = 0) (to : σ.var 63 = k) (has : σ.var 64 = 64) (vu : σ.var 58 = u)
+theorem raiseRow_right {k u : Nat} (hk : k ≤ cap) (hu : u < k) (zero : σ.var 62 = 0) (to : σ.var 63 = k) (has : σ.var 64 = cap) (vu : σ.var 58 = u)
     (vm : σ.var 61 = σ.word 12 u) (calm : Calm (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) k u) (enough : k ≤ σ.turns)
-    (h : ∀ τ, But raiseRow.writes σ τ → (∀ x y, y < 64 → τ.word 9 (64 * x + y) = if x = u ∧ y < k then higher (σ.word 9) (σ.word 12) (σ.var 43) u y else
-        σ.word 9 (64 * x + y)) → (∀ x y, y < 64 → τ.word 8 (64 * x + y) = if x = u ∧ y < k then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u y else
-        σ.word 8 (64 * x + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true raiseRow Q σ := by
-  refine fors (fun j τ => (∀ x y, y < 64 → τ.word 9 (64 * x + y) = if x = u ∧ y < j then higher (σ.word 9) (σ.word 12) (σ.var 43) u y else
-        σ.word 9 (64 * x + y)) ∧ ∀ x y, y < 64 → τ.word 8 (64 * x + y) = if x = u ∧ y < j then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u y else
-        σ.word 8 (64 * x + y)) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq ⟨i1, i2⟩ _ => ?_) fun τ same inv left => h τ same inv.1 inv.2 (by omega)
-  have e1 := (same.var 58 (by decide)).trans vu
-  have e2 := (same.var 61 (by decide)).trans vm
-  have e3 := same.var 43 (by decide)
-  have e4 := same.word 12 (by decide)
-  have h9 : τ.word 9 (64 * u + j) = σ.word 9 (64 * u + j) := by rw [i1 u j (by omega), if_neg (by omega)]
-  have h8 : τ.word 8 (64 * u + j) = σ.word 8 (64 * u + j) := by rw [i2 u j (by omega), if_neg (by omega)]
+    (h : ∀ τ, But raiseRow.writes σ τ → (∀ x y, y < cap → τ.word 9 (cap * x + y) = if x = u ∧ y < k then higher (σ.word 9) (σ.word 12) (σ.var 43) u y else
+        σ.word 9 (cap * x + y)) → (∀ x y, y < cap → τ.word 8 (cap * x + y) = if x = u ∧ y < k then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u y else
+        σ.word 8 (cap * x + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true raiseRow Q σ := by
+  refine fors (fun j τ => (∀ x y, y < cap → τ.word 9 (cap * x + y) = if x = u ∧ y < j then higher (σ.word 9) (σ.word 12) (σ.var 43) u y else
+        σ.word 9 (cap * x + y)) ∧ ∀ x y, y < cap → τ.word 8 (cap * x + y) = if x = u ∧ y < j then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u y else
+        σ.word 8 (cap * x + y)) 0
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq ⟨i1, i2⟩ _ => ?_) fun τ same inv left => h τ same inv.1 inv.2 (by fit)
+  have e1 := (same.var 58 (by free)).trans vu
+  have e2 := (same.var 61 (by free)).trans vm
+  have e3 := same.var 43 (by free)
+  have e4 := same.word 12 (by free)
+  have h9 : τ.word 9 (cap * u + j) = σ.word 9 (cap * u + j) := by rw [i1 u j (by fit), if_neg (by fit)]
+  have h8 : τ.word 8 (cap * u + j) = σ.word 8 (cap * u + j) := by rw [i2 u j (by fit), if_neg (by fit)]
   have c1 := calm.high j hj
   have c2 := calm.slack j hj
   have c3 := calm.sink j hj
@@ -417,48 +462,48 @@ theorem raiseRow_right {k u : Nat} (hk : k ≤ 64) (hu : u < k) (zero : σ.var 6
   simp only [e1, e2, e3, e4, eq]
   small
   simp only [h9, h8]
-  have hd : higher (σ.word 9) (σ.word 12) (σ.var 43) u j = if 0 < σ.word 9 (64 * u + j) ∨ (1 < σ.word 12 u ∧ σ.word 12 u = σ.word 12 j) then
-    if 1 < σ.word 12 u then σ.word 9 (64 * u + j) + σ.var 43 else if σ.word 12 u = 1 ∧ u ≠ j then σ.word 9 (64 * u + j) - σ.var 43 else
-      σ.word 9 (64 * u + j) else σ.word 9 (64 * u + j) := rfl
-  have cd : closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u j = if 0 < σ.word 9 (64 * u + j) ∨ (1 < σ.word 12 u ∧ σ.word 12 u = σ.word 12 j) then
-    σ.word 8 (64 * u + j) else σ.word 8 (64 * u + j) + σ.var 43 * ((if σ.word 12 u = 1 then 1 else 0) + if σ.word 12 j = 1 then 1 else 0) -
+  have hd : higher (σ.word 9) (σ.word 12) (σ.var 43) u j = if 0 < σ.word 9 (cap * u + j) ∨ (1 < σ.word 12 u ∧ σ.word 12 u = σ.word 12 j) then
+    if 1 < σ.word 12 u then σ.word 9 (cap * u + j) + σ.var 43 else if σ.word 12 u = 1 ∧ u ≠ j then σ.word 9 (cap * u + j) - σ.var 43 else
+      σ.word 9 (cap * u + j) else σ.word 9 (cap * u + j) := rfl
+  have cd : closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) u j = if 0 < σ.word 9 (cap * u + j) ∨ (1 < σ.word 12 u ∧ σ.word 12 u = σ.word 12 j) then
+    σ.word 8 (cap * u + j) else σ.word 8 (cap * u + j) + σ.var 43 * ((if σ.word 12 u = 1 then 1 else 0) + if σ.word 12 j = 1 then 1 else 0) -
       σ.var 43 * ((if 1 < σ.word 12 u then 1 else 0) + if 1 < σ.word 12 j then 1 else 0) := rfl
-  have next {f f' : Nat → Nat} {F : Nat → Nat} (i : ∀ x y, y < 64 → f (64 * x + y) = if x = u ∧ y < j then F y else f' (64 * x + y)) {w : Nat} (e : w = F j) :
-      ∀ x y, y < 64 → (if 64 * x + y = 64 * u + j then w else f (64 * x + y)) = if x = u ∧ y < j + 1 then F y else f' (64 * x + y) := fun x y hy => by
-    have := i x y hy; grind
-  have stay {f f' : Nat → Nat} {F : Nat → Nat} (i : ∀ x y, y < 64 → f (64 * x + y) = if x = u ∧ y < j then F y else f' (64 * x + y))
-      (e : f' (64 * u + j) = F j) : ∀ x y, y < 64 → f (64 * x + y) = if x = u ∧ y < j + 1 then F y else f' (64 * x + y) := fun x y hy => by
-    have := i x y hy; grind
-  have sub {a b : Nat} (l : b ≤ a) (s : a < 4294967296) : (a + (4294967296 - b)) % 4294967296 = a - b := by omega
-  refine ⟨by omega, by omega, fun c => ⟨fun p _ => ⟨fun q => absurd q.1 (by omega), fun q => ⟨⟨next i1 ?_, stay i2 ?_⟩, by omega⟩⟩,
-    fun p => ⟨fun q _ => ⟨⟨next i1 ?_, stay i2 ?_⟩, by omega⟩, fun q => ⟨⟨stay i1 ?_, stay i2 ?_⟩, by omega⟩⟩⟩, fun c _ => ?_⟩
+  have next {f f' : Nat → Nat} {F : Nat → Nat} (i : ∀ x y, y < cap → f (cap * x + y) = if x = u ∧ y < j then F y else f' (cap * x + y)) {w : Nat} (e : w = F j) :
+      ∀ x y, y < cap → (if cap * x + y = cap * u + j then w else f (cap * x + y)) = if x = u ∧ y < j + 1 then F y else f' (cap * x + y) := fun x y hy => by
+    have := i x y hy; grid; grind
+  have stay {f f' : Nat → Nat} {F : Nat → Nat} (i : ∀ x y, y < cap → f (cap * x + y) = if x = u ∧ y < j then F y else f' (cap * x + y))
+      (e : f' (cap * u + j) = F j) : ∀ x y, y < cap → f (cap * x + y) = if x = u ∧ y < j + 1 then F y else f' (cap * x + y) := fun x y hy => by
+    have := i x y hy; grid; grind
+  have sub {a b : Nat} (l : b ≤ a) (s : a < 4294967296) : (a + (4294967296 - b)) % 4294967296 = a - b := by fit
+  refine ⟨by fit, by fit, fun c => ⟨fun p _ => ⟨fun q => absurd q.1 (by fit), fun q => ⟨⟨next i1 ?_, stay i2 ?_⟩, by fit⟩⟩,
+    fun p => ⟨fun q _ => ⟨⟨next i1 ?_, stay i2 ?_⟩, by fit⟩, fun q => ⟨⟨stay i1 ?_, stay i2 ?_⟩, by fit⟩⟩⟩, fun c _ => ?_⟩
   · rw [hd, if_pos c, if_pos p]
   · rw [cd, if_pos c]
-  · rw [hd, if_pos c, if_neg p, if_pos q, sub (c3 q.1 q.2 (by omega)) (by omega)]
+  · rw [hd, if_pos c, if_neg p, if_pos q, sub (c3 q.1 q.2 (by fit)) (by fit)]
   · rw [cd, if_pos c]
   · rw [hd, if_pos c, if_neg p, if_neg q]
   · rw [cd, if_pos c]
   · have c4 := c4 c
-    refine fun _ => ⟨⟨stay i1 (by rw [hd, if_neg c]), next i2 ?_⟩, by omega⟩
+    refine fun _ => ⟨⟨stay i1 (by rw [hd, if_neg c]), next i2 ?_⟩, by fit⟩
     rw [cd, if_neg c]
     revert c4
     split <;> split <;> split <;> split <;> intro c4 <;> simp only [Nat.reduceAdd, Nat.reduceMod] <;> omega
 
-theorem raise_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 58 = 0) (to : σ.var 59 = k) (has : σ.var 60 = 64) (vk : σ.var 5 = k)
+theorem raise_right {k : Nat} (hk : k ≤ cap) (zero : σ.var 58 = 0) (to : σ.var 59 = k) (has : σ.var 60 = cap) (vk : σ.var 5 = k)
     (calm : ∀ u < k, Calm (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) k u) (enough : k * (k + 1) ≤ σ.turns)
-    (h : ∀ τ, But raise.writes σ τ → (∀ x y, x < k → y < k → τ.word 9 (64 * x + y) = higher (σ.word 9) (σ.word 12) (σ.var 43) x y) →
-        (∀ x y, x < k → y < k → τ.word 8 (64 * x + y) = closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) x y) →
+    (h : ∀ τ, But raise.writes σ τ → (∀ x y, x < k → y < k → τ.word 9 (cap * x + y) = higher (σ.word 9) (σ.word 12) (σ.var 43) x y) →
+        (∀ x y, x < k → y < k → τ.word 8 (cap * x + y) = closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) x y) →
         σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true raise Q σ := by
-  refine fors (fun j τ => (∀ x y, y < 64 → τ.word 9 (64 * x + y) = if x < j ∧ y < k then higher (σ.word 9) (σ.word 12) (σ.var 43) x y else
-        σ.word 9 (64 * x + y)) ∧ ∀ x y, y < 64 → τ.word 8 (64 * x + y) = if x < j ∧ y < k then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) x y else
-        σ.word 8 (64 * x + y)) k
-    zero to has hk (by decide) enough (by simp) (fun j τ hj same eq ⟨i1, i2⟩ more => ?_) fun τ same inv left => h τ same
-      (fun x y hx hy => by rw [inv.1 x y (by omega), if_pos ⟨hx, hy⟩]) (fun x y hx hy => by rw [inv.2 x y (by omega), if_pos ⟨hx, hy⟩]) left
-  have e2 := (same.var 5 (by decide)).trans vk
-  have e3 := same.var 43 (by decide)
-  have e4 := same.word 12 (by decide)
-  have h9 {y : Nat} (hy : y < k) : τ.word 9 (64 * j + y) = σ.word 9 (64 * j + y) := by rw [i1 j y (by omega), if_neg (by omega)]
-  have h8 {y : Nat} (hy : y < k) : τ.word 8 (64 * j + y) = σ.word 8 (64 * j + y) := by rw [i2 j y (by omega), if_neg (by omega)]
+  refine fors (fun j τ => (∀ x y, y < cap → τ.word 9 (cap * x + y) = if x < j ∧ y < k then higher (σ.word 9) (σ.word 12) (σ.var 43) x y else
+        σ.word 9 (cap * x + y)) ∧ ∀ x y, y < cap → τ.word 8 (cap * x + y) = if x < j ∧ y < k then closer (σ.word 8) (σ.word 9) (σ.word 12) (σ.var 43) x y else
+        σ.word 8 (cap * x + y)) k
+    zero to has hk (by free) enough (by simp) (fun j τ hj same eq ⟨i1, i2⟩ more => ?_) fun τ same inv left => h τ same
+      (fun x y hx hy => by rw [inv.1 x y (by fit), if_pos ⟨hx, hy⟩]) (fun x y hx hy => by rw [inv.2 x y (by fit), if_pos ⟨hx, hy⟩]) left
+  have e2 := (same.var 5 (by free)).trans vk
+  have e3 := same.var 43 (by free)
+  have e4 := same.word 12 (by free)
+  have h9 {y : Nat} (hy : y < k) : τ.word 9 (cap * j + y) = σ.word 9 (cap * j + y) := by rw [i1 j y (by fit), if_neg (by fit)]
+  have h8 {y : Nat} (hy : y < k) : τ.word 8 (cap * j + y) = σ.word 8 (cap * j + y) := by rw [i2 j y (by fit), if_neg (by fit)]
   run raise.body
   simp only [e2, eq]
   have calm' : Calm (τ.word 8) (τ.word 9) (τ.word 12) (τ.var 43) k j := by
@@ -468,216 +513,220 @@ theorem raise_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 58 = 0) (to : σ.va
     · rw [h8 hv, e3]; exact c.slack v hv
     · rw [h9 hv, e3, e4]; exact c.sink v hv
     · rw [h8 hv, h9 hv, e3, e4]; exact c.ease v hv
-  refine ⟨by omega, raiseRow_right hk hj rfl rfl rfl eq rfl calm' more fun υ same' j1 j2 left => ⟨⟨fun x y hy => ?_, fun x y hy => ?_⟩, left⟩⟩
+  refine ⟨by fit, raiseRow_right hk hj rfl rfl rfl eq rfl calm' more fun υ same' j1 j2 left => ⟨⟨fun x y hy => ?_, fun x y hy => ?_⟩, left⟩⟩
   · have a := i1 x y hy
-    have b : υ.word 9 (64 * x + y) = if x = j ∧ y < k then higher (τ.word 9) (τ.word 12) (τ.var 43) j y else τ.word 9 (64 * x + y) := j1 x y hy
+    have b : υ.word 9 (cap * x + y) = if x = j ∧ y < k then higher (τ.word 9) (τ.word 12) (τ.var 43) j y else τ.word 9 (cap * x + y) := j1 x y hy
     simp only [higher, e3, e4] at a b ⊢
     rw [b, a]
     by_cases c : x = j ∧ y < k
-    · rw [if_pos c, h9 c.2, if_pos (show x < j + 1 ∧ y < k by omega), c.1]
+    · rw [if_pos c, h9 c.2, if_pos (show x < j + 1 ∧ y < k by fit), c.1]
     · rw [if_neg c]; by_cases c' : x < j ∧ y < k
-      · rw [if_pos c', if_pos (show x < j + 1 ∧ y < k by omega)]
-      · rw [if_neg c', if_neg (show ¬ (x < j + 1 ∧ y < k) by omega)]
+      · rw [if_pos c', if_pos (show x < j + 1 ∧ y < k by fit)]
+      · rw [if_neg c', if_neg (show ¬ (x < j + 1 ∧ y < k) by fit)]
   · have a := i2 x y hy
-    have b : υ.word 8 (64 * x + y) = if x = j ∧ y < k then closer (τ.word 8) (τ.word 9) (τ.word 12) (τ.var 43) j y else τ.word 8 (64 * x + y) := j2 x y hy
+    have b : υ.word 8 (cap * x + y) = if x = j ∧ y < k then closer (τ.word 8) (τ.word 9) (τ.word 12) (τ.var 43) j y else τ.word 8 (cap * x + y) := j2 x y hy
     simp only [closer, e3, e4] at a b ⊢
     rw [b, a]
     by_cases c : x = j ∧ y < k
-    · rw [if_pos c, h9 c.2, h8 c.2, if_pos (show x < j + 1 ∧ y < k by omega), c.1]
+    · rw [if_pos c, h9 c.2, h8 c.2, if_pos (show x < j + 1 ∧ y < k by fit), c.1]
     · rw [if_neg c]; by_cases c' : x < j ∧ y < k
-      · rw [if_pos c', if_pos (show x < j + 1 ∧ y < k by omega)]
-      · rw [if_neg c', if_neg (show ¬ (x < j + 1 ∧ y < k) by omega)]
+      · rw [if_pos c', if_pos (show x < j + 1 ∧ y < k by fit)]
+      · rw [if_neg c', if_neg (show ¬ (x < j + 1 ∧ y < k) by fit)]
 
 /-! ## Around the cycle -/
 
+omit [Limits] in
 theorem bit_truth {p : Prop} [Decidable p] : ((if p then 1 else 0 : Nat) % 2 == 1) = decide p := by split <;> simp [*]
+omit [Limits] in
 theorem bit_less {a b : Bool} : a.toNat < b.toNat ↔ a = false ∧ b = true := by cases a <;> cases b <;> decide
+omit [Limits] in
 theorem bit_ne {a : Bool} : a.toNat ≠ 0 ↔ a = true := by cases a <;> decide
+omit [Limits] in
 theorem bit_eq {a : Bool} : a.toNat = 0 ↔ a = false := by cases a <;> decide
 
-theorem around_right {k b : Nat} (hk : k ≤ 64) (hb : b < k) (zero : σ.var 69 = 0) (to : σ.var 70 = k) (has : σ.var 71 = 64) (vb : σ.var 45 = b)
+theorem around_right {k b : Nat} (hk : k ≤ cap) (hb : b < k) (zero : σ.var 69 = 0) (to : σ.var 70 = k) (has : σ.var 71 = cap) (vb : σ.var 45 = b)
     (enough : k ≤ σ.turns)
-    (h : ∀ τ, But around.writes σ τ → (∀ x < k, τ.bit 13 x = decide (0 < σ.word 9 (64 * b + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))) →
+    (h : ∀ τ, But around.writes σ τ → (∀ x < k, τ.bit 13 x = decide (0 < σ.word 9 (cap * b + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))) →
       σ.turns ≤ τ.turns + k → Q τ) : wlp B true around Q σ := by
-  refine fors (fun j τ => ∀ x < j, τ.bit 13 x = decide (0 < σ.word 9 (64 * b + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by omega)
-  have e1 := (same.var 45 (by decide)).trans vb
-  have e2 := same.var 68 (by decide)
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 12 (by decide)
+  refine fors (fun j τ => ∀ x < j, τ.bit 13 x = decide (0 < σ.word 9 (cap * b + x) ∨ (0 < σ.var 68 ∧ σ.word 12 x = σ.var 68))) 0
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by fit)
+  have e1 := (same.var 45 (by free)).trans vb
+  have e2 := same.var 68 (by free)
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 12 (by free)
   run around.body
   simp only [e1, e2, e3, e4, eq]
   small
-  refine ⟨by omega, by omega, fun _ => ⟨fun x hx => ?_, by omega⟩⟩
+  refine ⟨by fit, by fit, fun _ => ⟨fun x hx => ?_, by fit⟩⟩
   by_cases c : x = j
   · subst c; rw [if_pos rfl]; exact bit_truth
-  · rw [if_neg c]; exact inv x (by omega)
+  · rw [if_neg c]; exact inv x (by fit)
 
-theorem join_right {k a b : Nat} (hk : k ≤ 64) (ha : a < k) (hb : b < k) (zero : σ.var 79 = 0) (to : σ.var 80 = k) (has : σ.var 81 = 64)
-    (va : σ.var 44 = a) (vb : σ.var 45 = b) (vc : σ.var 78 = k) (low : ∀ x < k, σ.word 10 (64 * a + x) < k) (enough : k ≤ σ.turns)
-    (h : ∀ τ, But join.writes σ τ → (∀ x < k, τ.word 14 x = if σ.bit 13 x = true then σ.word 10 (64 * b + x) else σ.word 10 (64 * a + x)) →
-      (τ.var 78 = k ∧ (∀ x < k, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (64 * a + x)) = false) ∨
-        τ.var 78 < k ∧ σ.bit 13 (τ.var 78) = false ∧ σ.bit 13 (σ.word 10 (64 * a + τ.var 78)) = true) →
+theorem join_right {k a b : Nat} (hk : k ≤ cap) (ha : a < k) (hb : b < k) (zero : σ.var 79 = 0) (to : σ.var 80 = k) (has : σ.var 81 = cap)
+    (va : σ.var 44 = a) (vb : σ.var 45 = b) (vc : σ.var 78 = k) (low : ∀ x < k, σ.word 10 (cap * a + x) < k) (enough : k ≤ σ.turns)
+    (h : ∀ τ, But join.writes σ τ → (∀ x < k, τ.word 14 x = if σ.bit 13 x = true then σ.word 10 (cap * b + x) else σ.word 10 (cap * a + x)) →
+      (τ.var 78 = k ∧ (∀ x < k, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (cap * a + x)) = false) ∨
+        τ.var 78 < k ∧ σ.bit 13 (τ.var 78) = false ∧ σ.bit 13 (σ.word 10 (cap * a + τ.var 78)) = true) →
       σ.turns ≤ τ.turns + k → Q τ) : wlp B true join Q σ := by
-  refine fors (fun j τ => (∀ x < j, τ.word 14 x = if σ.bit 13 x = true then σ.word 10 (64 * b + x) else σ.word 10 (64 * a + x)) ∧
-      (τ.var 78 = k ∧ (∀ x < j, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (64 * a + x)) = false) ∨
-        τ.var 78 < k ∧ σ.bit 13 (τ.var 78) = false ∧ σ.bit 13 (σ.word 10 (64 * a + τ.var 78)) = true)) 0
-    zero to has hk (by decide) (by omega) (by simp [vc]) (fun j τ hj same eq ⟨i1, i2⟩ _ => ?_) fun τ same inv left => h τ same inv.1 inv.2 (by omega)
-  have e1 := (same.var 44 (by decide)).trans va
-  have e2 := (same.var 45 (by decide)).trans vb
-  have e3 := same.word 10 (by decide)
-  have e4 := same.bit 13 (by decide)
+  refine fors (fun j τ => (∀ x < j, τ.word 14 x = if σ.bit 13 x = true then σ.word 10 (cap * b + x) else σ.word 10 (cap * a + x)) ∧
+      (τ.var 78 = k ∧ (∀ x < j, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (cap * a + x)) = false) ∨
+        τ.var 78 < k ∧ σ.bit 13 (τ.var 78) = false ∧ σ.bit 13 (σ.word 10 (cap * a + τ.var 78)) = true)) 0
+    zero to has hk (by free) (by fit) (by simp [vc]) (fun j τ hj same eq ⟨i1, i2⟩ _ => ?_) fun τ same inv left => h τ same inv.1 inv.2 (by fit)
+  have e1 := (same.var 44 (by free)).trans va
+  have e2 := (same.var 45 (by free)).trans vb
+  have e3 := same.word 10 (by free)
+  have e4 := same.bit 13 (by free)
   have l := low j hj
-  have new {w : Nat} (e : w = if σ.bit 13 j = true then σ.word 10 (64 * b + j) else σ.word 10 (64 * a + j)) : ∀ x < j + 1,
-      (if x = j then w else τ.word 14 x) = if σ.bit 13 x = true then σ.word 10 (64 * b + x) else σ.word 10 (64 * a + x) := fun x hx => by
+  have new {w : Nat} (e : w = if σ.bit 13 j = true then σ.word 10 (cap * b + j) else σ.word 10 (cap * a + j)) : ∀ x < j + 1,
+      (if x = j then w else τ.word 14 x) = if σ.bit 13 x = true then σ.word 10 (cap * b + x) else σ.word 10 (cap * a + x) := fun x hx => by
     by_cases c : x = j
     · subst c; rw [if_pos rfl]; exact e
-    · rw [if_neg c]; exact i1 x (by omega)
+    · rw [if_neg c]; exact i1 x (by fit)
   run join.body
   simp only [e1, e2, e3, e4, eq, bit_ne, bit_eq]
   small
-  refine ⟨by omega, fun s _ => ⟨by omega, ⟨new (by rw [if_pos s]), i2.imp_left fun i => ⟨i.1, fun x hx => ?_⟩⟩, by omega⟩,
-    fun s => ⟨by omega, fun _ => ⟨by omega, fun g => ⟨⟨new (by rw [if_neg (by simp [s])]), .inr ⟨hj, s, g⟩⟩, by omega⟩,
-      fun g => ⟨⟨new (by rw [if_neg (by simp [s])]), i2.imp_left fun i => ⟨i.1, fun x hx => ?_⟩⟩, by omega⟩⟩⟩⟩
+  refine ⟨by fit, fun s _ => ⟨by fit, ⟨new (by rw [if_pos s]), i2.imp_left fun i => ⟨i.1, fun x hx => ?_⟩⟩, by fit⟩,
+    fun s => ⟨by fit, fun _ => ⟨by fit, fun g => ⟨⟨new (by rw [if_neg (by simp [s])]), .inr ⟨hj, s, g⟩⟩, by fit⟩,
+      fun g => ⟨⟨new (by rw [if_neg (by simp [s])]), i2.imp_left fun i => ⟨i.1, fun x hx => ?_⟩⟩, by fit⟩⟩⟩⟩
   · by_cases c : x = j
     · subst c; simp [s]
-    · exact i.2 x (by omega)
+    · exact i.2 x (by fit)
   · by_cases c : x = j
     · subst c; exact fun _ => g
-    · exact i.2 x (by omega)
+    · exact i.2 x (by fit)
 
-theorem store_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 85 = 0) (to : σ.var 86 = k) (has : σ.var 87 = 64) (enough : k ≤ σ.turns)
+theorem store_right {k : Nat} (hk : k ≤ cap) (zero : σ.var 85 = 0) (to : σ.var 86 = k) (has : σ.var 87 = cap) (enough : k ≤ σ.turns)
     (h : ∀ τ, But store.writes σ τ → (∀ x < k, τ.word 11 x = σ.word 14 x) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true store Q σ := by
   refine fors (fun j τ => ∀ x < j, τ.word 11 x = σ.word 14 x) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by omega)
-  have e3 := same.word 14 (by decide)
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by fit)
+  have e3 := same.word 14 (by free)
   run store.body
   simp only [e3, eq]
-  refine ⟨by omega, fun _ => ⟨fun x hx => ?_, by omega⟩⟩
+  refine ⟨by fit, fun _ => ⟨fun x hx => ?_, by fit⟩⟩
   by_cases c : x = j
   · subst c; rw [if_pos rfl]
-  · rw [if_neg c]; exact inv x (by omega)
+  · rw [if_neg c]; exact inv x (by fit)
 
-theorem spreadRow_right {k c v : Nat} (hk : k ≤ 64) (hc : c < k) (hv : v < k) (zero : σ.var 92 = 0) (to : σ.var 93 = k) (has : σ.var 94 = 64)
+theorem spreadRow_right {k c v : Nat} (hk : k ≤ cap) (hc : c < k) (hv : v < k) (zero : σ.var 92 = 0) (to : σ.var 93 = k) (has : σ.var 94 = cap)
     (vc : σ.var 78 = c) (vv : σ.var 88 = v) (enough : k ≤ σ.turns)
-    (h : ∀ τ, But spreadRow.writes σ τ → (∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u = v ∧ y < k ∧ σ.word 9 (64 * c + y) = 0 then σ.word 14 y else
-      σ.word 10 (64 * u + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true spreadRow Q σ := by
-  refine fors (fun j τ => ∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u = v ∧ y < j ∧ σ.word 9 (64 * c + y) = 0 then σ.word 14 y else σ.word 10 (64 * u + y)) 0
-    zero to has hk (by decide) (by omega) (fun u y _ => by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by omega)
-  have e1 := (same.var 78 (by decide)).trans vc
-  have e2 := (same.var 88 (by decide)).trans vv
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 14 (by decide)
+    (h : ∀ τ, But spreadRow.writes σ τ → (∀ u y, y < cap → τ.word 10 (cap * u + y) = if u = v ∧ y < k ∧ σ.word 9 (cap * c + y) = 0 then σ.word 14 y else
+      σ.word 10 (cap * u + y)) → σ.turns ≤ τ.turns + k → Q τ) : wlp B true spreadRow Q σ := by
+  refine fors (fun j τ => ∀ u y, y < cap → τ.word 10 (cap * u + y) = if u = v ∧ y < j ∧ σ.word 9 (cap * c + y) = 0 then σ.word 14 y else σ.word 10 (cap * u + y)) 0
+    zero to has hk (by free) (by fit) (fun u y _ => by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by fit)
+  have e1 := (same.var 78 (by free)).trans vc
+  have e2 := (same.var 88 (by free)).trans vv
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 14 (by free)
   run spreadRow.body
   simp only [e1, e2, e3, e4, eq]
   small
-  refine ⟨by omega, fun z => ⟨by omega, by omega, fun u y hy => ?_, by omega⟩, fun z => ⟨fun u y hy => ?_, by omega⟩⟩
-  · have := inv u y hy; grind
-  · have := inv u y hy; grind
+  refine ⟨by fit, fun z => ⟨by fit, by fit, fun u y hy => ?_, by fit⟩, fun z => ⟨fun u y hy => ?_, by fit⟩⟩
+  · have := inv u y hy; grid; grind
+  · have := inv u y hy; grid; grind
 
-theorem spread_right {k c : Nat} (hk : k ≤ 64) (hc : c < k) (zero : σ.var 88 = 0) (to : σ.var 89 = k) (has : σ.var 90 = 64) (vc : σ.var 78 = c)
+theorem spread_right {k c : Nat} (hk : k ≤ cap) (hc : c < k) (zero : σ.var 88 = 0) (to : σ.var 89 = k) (has : σ.var 90 = cap) (vc : σ.var 78 = c)
     (vk : σ.var 5 = k) (enough : k * (k + 1) ≤ σ.turns)
     (h : ∀ τ, But spread.writes σ τ →
-      (∀ u y, y < 64 → τ.word 10 (64 * u + y) = if u < k ∧ 0 < σ.word 9 (64 * c + u) ∧ y < k ∧ σ.word 9 (64 * c + y) = 0 then σ.word 14 y else
-        σ.word 10 (64 * u + y)) → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true spread Q σ := by
-  refine fors (fun j τ => ∀ u y, y < 64 → τ.word 10 (64 * u + y) =
-      if u < j ∧ 0 < σ.word 9 (64 * c + u) ∧ y < k ∧ σ.word 9 (64 * c + y) = 0 then σ.word 14 y else σ.word 10 (64 * u + y)) k
-    zero to has hk (by decide) enough (by simp) (fun j τ hj same eq inv more => ?_) fun τ same inv left => h τ same inv left
-  have e1 := (same.var 78 (by decide)).trans vc
-  have e2 := (same.var 5 (by decide)).trans vk
-  have e3 := same.word 9 (by decide)
-  have e4 := same.word 14 (by decide)
+      (∀ u y, y < cap → τ.word 10 (cap * u + y) = if u < k ∧ 0 < σ.word 9 (cap * c + u) ∧ y < k ∧ σ.word 9 (cap * c + y) = 0 then σ.word 14 y else
+        σ.word 10 (cap * u + y)) → σ.turns ≤ τ.turns + k * (k + 1) → Q τ) : wlp B true spread Q σ := by
+  refine fors (fun j τ => ∀ u y, y < cap → τ.word 10 (cap * u + y) =
+      if u < j ∧ 0 < σ.word 9 (cap * c + u) ∧ y < k ∧ σ.word 9 (cap * c + y) = 0 then σ.word 14 y else σ.word 10 (cap * u + y)) k
+    zero to has hk (by free) enough (by simp) (fun j τ hj same eq inv more => ?_) fun τ same inv left => h τ same inv left
+  have e1 := (same.var 78 (by free)).trans vc
+  have e2 := (same.var 5 (by free)).trans vk
+  have e3 := same.word 9 (by free)
+  have e4 := same.word 14 (by free)
   run spread.body
   simp only [e1, e2, e3, eq]
   small
-  refine ⟨by omega, fun z => ?_, fun z => ⟨fun u y hy => ?_, by omega⟩⟩
+  refine ⟨by fit, fun z => ?_, fun z => ⟨fun u y hy => ?_, by fit⟩⟩
   · refine spreadRow_right hk hc hj rfl rfl rfl e1 eq more fun υ same' c1 left => ⟨fun u y hy => ?_, left⟩
     have := inv u y hy; have := c1 u y hy
     simp only [e3, e4] at this; grind
-  · have := inv u y hy; grind
+  · have := inv u y hy; grid; grind
 
-theorem take_right {k c : Nat} (hk : k ≤ 64) (hc : c < k) (zero : σ.var 97 = 0) (to : σ.var 98 = k) (has : σ.var 99 = 64) (vc : σ.var 78 = c)
+theorem take_right {k c : Nat} (hk : k ≤ cap) (hc : c < k) (zero : σ.var 97 = 0) (to : σ.var 98 = k) (has : σ.var 99 = cap) (vc : σ.var 78 = c)
     (enough : k ≤ σ.turns)
-    (h : ∀ τ, But take.writes σ τ → (∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (0 < σ.word 9 (64 * c + x)))) → σ.turns ≤ τ.turns + k → Q τ) :
+    (h : ∀ τ, But take.writes σ τ → (∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (0 < σ.word 9 (cap * c + x)))) → σ.turns ≤ τ.turns + k → Q τ) :
     wlp B true take Q σ := by
-  refine fors (fun j τ => ∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (x < j ∧ 0 < σ.word 9 (64 * c + x)))) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
-      rw [inv x hx]; simp [hx]) (by omega)
-  have e1 := (same.var 78 (by decide)).trans vc
-  have e3 := same.word 9 (by decide)
+  refine fors (fun j τ => ∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (x < j ∧ 0 < σ.word 9 (cap * c + x)))) 0
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
+      rw [inv x hx]; simp [hx]) (by fit)
+  have e1 := (same.var 78 (by free)).trans vc
+  have e3 := same.word 9 (by free)
   run take.body
   simp only [e1, e3, eq]
   small
-  refine ⟨by omega, fun z => ⟨by omega, fun x hx => ?_, by omega⟩, fun z => ⟨fun x hx => ?_, by omega⟩⟩
-  · have := inv x hx; grind
-  · have := inv x hx; grind
+  refine ⟨by fit, fun z => ⟨by fit, fun x hx => ?_, by fit⟩, fun z => ⟨fun x hx => ?_, by fit⟩⟩
+  · have := inv x hx; grid; grind
+  · have := inv x hx; grid; grind
 
-theorem find_right {k b : Nat} (hk : k ≤ 64) (hb : b < k) (zero : σ.var 104 = 0) (to : σ.var 105 = k) (has : σ.var 106 = 64) (vb : σ.var 45 = b)
-    (low : ∀ x < k, σ.word 10 (64 * b + x) < k) (enough : k ≤ σ.turns)
-    (h : ∀ τ, But find.writes σ τ → (∀ x < k, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (64 * b + x)) = true →
-      ∃ y < k, σ.bit 13 y = false ∧ σ.bit 13 (σ.word 10 (64 * b + y)) = true ∧ τ.var 103 = σ.word 12 y) → σ.turns ≤ τ.turns + k → Q τ) :
+theorem find_right {k b : Nat} (hk : k ≤ cap) (hb : b < k) (zero : σ.var 104 = 0) (to : σ.var 105 = k) (has : σ.var 106 = cap) (vb : σ.var 45 = b)
+    (low : ∀ x < k, σ.word 10 (cap * b + x) < k) (enough : k ≤ σ.turns)
+    (h : ∀ τ, But find.writes σ τ → (∀ x < k, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (cap * b + x)) = true →
+      ∃ y < k, σ.bit 13 y = false ∧ σ.bit 13 (σ.word 10 (cap * b + y)) = true ∧ τ.var 103 = σ.word 12 y) → σ.turns ≤ τ.turns + k → Q τ) :
     wlp B true find Q σ := by
-  refine fors (fun j τ => ∀ x < j, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (64 * b + x)) = true →
-      ∃ y < k, σ.bit 13 y = false ∧ σ.bit 13 (σ.word 10 (64 * b + y)) = true ∧ τ.var 103 = σ.word 12 y) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by omega)
-  have e1 := (same.var 45 (by decide)).trans vb
-  have e2 := same.word 10 (by decide)
-  have e3 := same.word 12 (by decide)
-  have e4 := same.bit 13 (by decide)
+  refine fors (fun j τ => ∀ x < j, σ.bit 13 x = false → σ.bit 13 (σ.word 10 (cap * b + x)) = true →
+      ∃ y < k, σ.bit 13 y = false ∧ σ.bit 13 (σ.word 10 (cap * b + y)) = true ∧ τ.var 103 = σ.word 12 y) 0
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same inv (by fit)
+  have e1 := (same.var 45 (by free)).trans vb
+  have e2 := same.word 10 (by free)
+  have e3 := same.word 12 (by free)
+  have e4 := same.bit 13 (by free)
   have l := low j hj
   run find.body
   simp only [e1, e2, e3, e4, eq, bit_less]
   small
-  refine ⟨by omega, by omega, by omega, fun z _ => ⟨fun x hx p q => ⟨j, hj, z.1, z.2, rfl⟩, by omega⟩, fun z => ⟨fun x hx p q => ?_, by omega⟩⟩
+  refine ⟨by fit, by fit, by fit, fun z _ => ⟨fun x hx p q => ⟨j, hj, z.1, z.2, rfl⟩, by fit⟩, fun z => ⟨fun x hx p q => ?_, by fit⟩⟩
   by_cases c : x = j
   · subst c; exact absurd ⟨p, q⟩ z
-  · exact inv x (by omega) p q
+  · exact inv x (by fit) p q
 
-theorem takeNext_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 109 = 0) (to : σ.var 110 = k) (has : σ.var 111 = 64) (enough : k ≤ σ.turns)
+theorem takeNext_right {k : Nat} (hk : k ≤ cap) (zero : σ.var 109 = 0) (to : σ.var 110 = k) (has : σ.var 111 = cap) (enough : k ≤ σ.turns)
     (h : ∀ τ, But takeNext.writes σ τ → (∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (σ.word 12 x = σ.var 103))) → σ.turns ≤ τ.turns + k → Q τ) :
     wlp B true takeNext Q σ := by
   refine fors (fun j τ => ∀ x < k, τ.bit 13 x = (σ.bit 13 x || decide (x < j ∧ σ.word 12 x = σ.var 103))) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
-      rw [inv x hx]; simp [hx]) (by omega)
-  have e1 := same.var 103 (by decide)
-  have e3 := same.word 12 (by decide)
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
+      rw [inv x hx]; simp [hx]) (by fit)
+  have e1 := same.var 103 (by free)
+  have e3 := same.word 12 (by free)
   run takeNext.body
   simp only [e1, e3, eq]
-  refine ⟨by omega, fun z _ => ⟨fun x hx => ?_, by omega⟩, fun z => ⟨fun x hx => ?_, by omega⟩⟩
-  · have := inv x hx; grind
-  · have := inv x hx; grind
+  refine ⟨by fit, fun z _ => ⟨fun x hx => ?_, by fit⟩, fun z => ⟨fun x hx => ?_, by fit⟩⟩
+  · have := inv x hx; grid; grind
+  · have := inv x hx; grid; grind
 
-theorem close_right {k : Nat} (hk : k ≤ 64) (zero : σ.var 114 = 0) (to : σ.var 115 = k) (has : σ.var 116 = 64) (enough : k ≤ σ.turns)
+theorem close_right {k : Nat} (hk : k ≤ cap) (zero : σ.var 114 = 0) (to : σ.var 115 = k) (has : σ.var 116 = cap) (enough : k ≤ σ.turns)
     (h : ∀ τ, But close.writes σ τ → (∀ x < k, τ.word 12 x = if σ.bit 13 x = true then σ.var 103 else σ.word 12 x) → σ.turns ≤ τ.turns + k → Q τ) :
     wlp B true close Q σ := by
   refine fors (fun j τ => ∀ x < k, τ.word 12 x = if x < j ∧ σ.bit 13 x = true then σ.var 103 else σ.word 12 x) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
-      rw [inv x hx]; simp [hx]) (by omega)
-  have e1 := same.var 103 (by decide)
-  have e3 := same.bit 13 (by decide)
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
+      rw [inv x hx]; simp [hx]) (by fit)
+  have e1 := same.var 103 (by free)
+  have e3 := same.bit 13 (by free)
   run close.body
   simp only [e1, e3, eq, bit_ne, bit_eq]
-  refine ⟨by omega, fun z _ => ⟨fun x hx => ?_, by omega⟩, fun z => ⟨fun x hx => ?_, by omega⟩⟩
-  · have := inv x hx; grind
-  · have := inv x hx; grind
+  refine ⟨by fit, fun z _ => ⟨fun x hx => ?_, by fit⟩, fun z => ⟨fun x hx => ?_, by fit⟩⟩
+  · have := inv x hx; grid; grind
+  · have := inv x hx; grid; grind
 
-theorem grow_right {k c : Nat} (hk : k ≤ 64) (hc : c < k) (zero : σ.var 117 = 0) (to : σ.var 118 = k) (has : σ.var 119 = 64) (vc : σ.var 78 = c)
+theorem grow_right {k c : Nat} (hk : k ≤ cap) (hc : c < k) (zero : σ.var 117 = 0) (to : σ.var 118 = k) (has : σ.var 119 = cap) (vc : σ.var 78 = c)
     (enough : k ≤ σ.turns)
-    (h : ∀ τ, But grow.writes σ τ → (∀ x < k, τ.word 12 x = if 0 < σ.word 9 (64 * c + x) then c + 2 else if σ.bit 13 x = true then 1 else σ.word 12 x) →
+    (h : ∀ τ, But grow.writes σ τ → (∀ x < k, τ.word 12 x = if 0 < σ.word 9 (cap * c + x) then c + 2 else if σ.bit 13 x = true then 1 else σ.word 12 x) →
       σ.turns ≤ τ.turns + k → Q τ) : wlp B true grow Q σ := by
-  refine fors (fun j τ => ∀ x < k, τ.word 12 x = if x < j then if 0 < σ.word 9 (64 * c + x) then c + 2 else if σ.bit 13 x = true then 1 else σ.word 12 x else
+  refine fors (fun j τ => ∀ x < k, τ.word 12 x = if x < j then if 0 < σ.word 9 (cap * c + x) then c + 2 else if σ.bit 13 x = true then 1 else σ.word 12 x else
       σ.word 12 x) 0
-    zero to has hk (by decide) (by omega) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
-      rw [inv x hx]; simp [hx]) (by omega)
-  have e1 := (same.var 78 (by decide)).trans vc
-  have e2 := same.word 9 (by decide)
-  have e3 := same.bit 13 (by decide)
+    zero to has hk (by free) (by fit) (by simp) (fun j τ hj same eq inv _ => ?_) fun τ same inv left => h τ same (fun x hx => by
+      rw [inv x hx]; simp [hx]) (by fit)
+  have e1 := (same.var 78 (by free)).trans vc
+  have e2 := same.word 9 (by free)
+  have e3 := same.bit 13 (by free)
   run grow.body
   simp only [e1, e2, e3, eq, bit_ne, bit_eq]
   small
-  refine ⟨by omega, fun z _ => ⟨by omega, fun y _ => ⟨fun x hx => ?_, by omega⟩, fun y => ⟨fun x hx => ?_, by omega⟩⟩,
-    fun z => ⟨by omega, fun y _ => ⟨fun x hx => ?_, by omega⟩, fun y => ⟨fun x hx => ?_, by omega⟩⟩⟩
-  all_goals have := inv x hx; grind
+  refine ⟨by fit, fun z _ => ⟨by fit, fun y _ => ⟨fun x hx => ?_, by fit⟩, fun y => ⟨fun x hx => ?_, by fit⟩⟩,
+    fun z => ⟨by fit, fun y _ => ⟨fun x hx => ?_, by fit⟩, fun y => ⟨fun x hx => ?_, by fit⟩⟩⟩
+  all_goals have := inv x hx; grid; grind
 
 end Blossom
 end DecoderProof.IR.Named

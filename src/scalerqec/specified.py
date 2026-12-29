@@ -199,6 +199,7 @@ class Specified(Shown):
         graph_name: The name of the graph in it.
         pairs: Whether it takes a ``Graph₂``, where each edge has at most two detectors. In a ``Graph`` each error of
             the circuit is one edge.
+        scale: How much an edge weighs for each unit of ``ln((1 - p)/p)``.
     """
 
     name: str
@@ -207,6 +208,7 @@ class Specified(Shown):
     inputs: str = "(g : Graph₂, s : Syndrome)"
     promises: tuple[Promise, ...] = ()
     given: Any = None
+    scale: int = 64
     doubt: str = ""
     """What nobody has proved about it, if it is used in spite of that: see `compile`."""
 
@@ -322,7 +324,7 @@ class Specified(Shown):
         if any(".distance" in str(p) for p in corrects):
             opens.append(
                 "what the promise about the distance means for the errors of a circuit. It is about the whole numbers "
-                f"{self.graph_name}.weight, for both sides. An edge with probability p has 64·ln((1 − p)/p), rounded, and at least 1. "
+                f"{self.graph_name}.weight, for both sides. An edge with probability p has {self.scale}·ln((1 − p)/p), rounded, and at least 1. "
                 "An error with several parts is several edges. An error that flips an observable and no detector is not "
                 "in the graph, because no decoder can do anything about it"
             )

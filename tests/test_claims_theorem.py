@@ -48,6 +48,16 @@ FLIP = THREE[THREE.index("noise ") : THREE.index("-- For a ")]
 DEPOLARIZE = FIVE[FIVE.index("noise ") : FIVE.index("-- For a ")]
 
 
+RENAMED = changed(
+    THREE,
+    ("p ≤ 1/2", "p ≤ 1/10000"),
+    (RATE, "] ≤ 3·10⁻⁸"),
+    ("q, d ← Wait(q) ∥", "r, d ← Wait(q) ∥"),
+    ("ℙ[ Z̄(q)", "ℙ[ Z̄(r)"),
+)
+"""The block has another name at the end, and the number is small."""
+
+
 def own_case(block, checks, noise, says):
     """A theorem about another code, with the decoder Lookup, as a reader of the page writes it."""
     return f"""def Wait (q : {block}) : (q : {block}, d : 𝔹^{checks}) ⊨ 1 ↦ (−1)^d[i] | i ∈ {{0..{checks - 1}}} ≔
@@ -112,6 +122,27 @@ def test_a_normal_keyboard():
     assert read(ascii_text) == read(last(THREE))
 
 
+@pytest.mark.parametrize(
+    "written, printed",
+    [
+        ("0.00000004125597691", "4.125597691·10⁻⁸"),
+        ("4.125597691·10^-8", "4.125597691·10⁻⁸"),
+        ("0.0001", "10⁻⁴"),
+        ("5·10⁻⁷", "5·10⁻⁷"),
+        ("50·10⁻⁸", "5·10⁻⁷"),
+        ("2·10⁻³", "0.002"),
+        ("0.001", "0.001"),
+        ("1/100000", "1/100000"),
+    ],
+)
+def test_a_small_end_has_one_form(written, printed):
+    tree = read(changed(last(THREE), (RATE, f"] ≤ {written}")))
+    assert f"≤ {printed} }}" in str(tree)
+    assert read(str(tree)) == tree
+    low = read(changed(last(THREE), ("ℙ[", f"{written} ≤ ℙ["), (RATE, "] ≤ 1/2")))
+    assert f"{{ {printed} ≤ ℙ[" in str(low) and low.low == tree.high
+
+
 def test_a_short_name_for_the_event_is_only_a_name():
     named = changed(
         last(THREE),
@@ -128,6 +159,9 @@ def test_a_rate_is_not_negative_and_the_text_says_it():
     assert "⊨ 0 ≤ p ≤ 1/2" in str(tree)
 
 
+EVERY = ("← Majority(d)\n", "← D(d), for every decoder D\n")
+
+
 @pytest.mark.parametrize(
     ("swaps", "says"),
     [
@@ -142,6 +176,10 @@ def test_a_rate_is_not_negative_and_the_text_says_it():
         ([("c ← Majority", "d ← Majority")], "two things have the name d"),
         ([("(p : ℝ) (x : 𝔹)", "(p : ℝ)")], "x"),
         ([("≤ 1/2, { q : Rep3, ", "≤ 1/2, { q : Five, ")], "q is Rep3 in the program, not Five"),
+        ([EVERY], "So only a lower end, ℙ[ … ] ≥ q, can be said about every decoder"),
+        ([EVERY, ("= 3·p²", "≤ 3·p²")], "one of the decoders D never gives an answer"),
+        ([EVERY, ("= 3·p²", "≥ 3·p²")], f"a lower end for every decoder: {LATER}"),
+        ([("← Majority(d)\n", "← D(d), for every decoder F\n")], "expected 'D'"),
     ],
 )
 def test_mistakes_have_a_place_and_a_reason(swaps, says, no_lean):
@@ -276,6 +314,39 @@ def test_the_derivation_is_read_from_the_text_for_lean(text):
         assert line.rule in ("H-flow", "H-decoder", "", "H-sum") or line.uses
 
 
+def test_a_derivation_about_the_shots_that_are_kept_is_read_in_the_same_way():
+    """It is written by hand, in the form of the others."""
+    text = (PAGE.parent.parent / "verified/prob/LogicalQ/KeptShots.lean").read_text("utf-8")
+    back = read_back(text[: text.index("/-! ## The other sign")])
+    assert back.assertion[0] == "theorem KeptShots (p : ℝ)" and back.about[0] == "E ≔ Z̄(q) ≠ 1"
+    assert [(x.rule, x.computed) for x in back.lines] == [
+        ("H-flow", True),
+        ("", False),
+        *[("H-sum", False)] * 4,
+    ]
+    assert back.lines[4].text == "ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 0.00136"
+    assert back.lines[4].why == "the kernel adds up the errors with ∂T = 0"
+    assert back.ends == (3, 4, 5, 6)
+
+
+def test_a_derivation_about_a_mean_is_read_in_the_same_way():
+    text = (PAGE.parent.parent / "verified/prob/LogicalQ/AverageExample.lean").read_text("utf-8")
+    back = read_back(text)
+    assert back.assertion[:4] == (
+        "theorem PairRounds (p : ℝ)",
+        "0 ≤ p ≤ 1, let u ≔ 2·p·(1 − p)",
+        "{ any state }",
+        "{ 𝔼[ rounds ] = 1 + u + u² }",
+    )
+    assert [(x.text.split(" ")[0], x.rule, x.uses) for x in back.lines] == [
+        ("ℙ[", "H-sum", ()),
+        ("ℙ[", "H-sum", ()),
+        ("𝔼[", "H-turns", ()),
+        ("𝔼[", "H-mean", (3, 1, 2)),
+    ]
+    assert (back.about, back.ends) == ((), (4,))
+
+
 def test_no_word_judges():
     words = r"wrong|correct|fail|accept|good|bad\b|success"
     for text in (THREE, FIVE):
@@ -321,6 +392,21 @@ def test_the_lines_do_not_give_another_number():
     says = "the rules give ℙ[E] = 3·p²·(1 − p) + p³, and this is not 3·p² − 3·p³"
     with pytest.raises(NoRule, match=re.escape(says)):
         Derivation(found.experiment, found.built)
+
+
+def test_a_block_that_begins_in_the_program_has_its_own_line(no_lean):
+    found = theorem(RENAMED).proof._found
+    assert says(found)[3:7] == [
+        "{ ℙ[ Z̄(r) ≠ (−1)^(x ⊕ c) ] ≤ 3·10⁻⁸ }",
+        "r, d ← Wait(q)",
+        "  r : Rep3, one logical qubit",
+        "Flip(p)",
+    ]
+    assert found.lines[-1].text == "ℙ[E] ≤ 3·10⁻⁸"
+    assert not [x for x in says(theorem(THREE).proof._found) if x.startswith("  ")]
+    letters = changed(RENAMED, ("Z̄(r) ≠", "Z(r[0]) ≠"))
+    reason = theorem(letters).proof._found
+    assert reason == "Z(r[0]) has to be an operator of the logical qubits of r, as X̄(r)"
 
 
 def test_every_decoder():
@@ -480,14 +566,14 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
         "other places": ("errors := 1", "errors := 2"),
     }
     weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]
-    texts = [text, *map(str.__str__, weaker)]
+    texts = [text, *map(str.__str__, [*weaker, theorem(RENAMED).proof.lean])]
     for old, new in changes.values():
         assert text.count(old) >= 1, old
         texts.append(text.replace(old, new))
     answers = RULES.ask_all([(t, number_of) for t in texts], again=True)
-    for answer in answers[:3]:
+    for answer in answers[:4]:
         assert answer.good, answer.text
-    for name, answer in zip(changes, answers[3:], strict=True):
+    for name, answer in zip(changes, answers[4:], strict=True):
         assert answer.ran and not answer.good, name
 
 

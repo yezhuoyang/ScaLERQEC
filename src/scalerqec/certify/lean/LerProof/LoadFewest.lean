@@ -486,14 +486,16 @@ def FewestFile.countStep (C : FewestFile) (s : Steps) (O : CountTables) (rows : 
   return true
 
 /-- State the table of chains: `name.proper` and `name.chains`, for the decoder that gets the detectors of the certificate. -/
-def chainsClaim (base : Name) (value s mask : Nat) : CommandElabM Unit := do
+def chainsClaim (base : Name) (value s mask κ : Nat) : CommandElabM Unit := do
   let id (a : Name) := mkIdent (`_root_ ++ base ++ a)
   let (_, hi, _, _) ← claimTerms base value s 0
   elabCommand <| ← `(/-- The circuit is a circuit with noise. -/
     theorem $(id `proper) : Circuit.Proper $(id `circuit) := Circuit.proper_of_all (by decide +kernel))
+  let type ← if κ = 0 then `(Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi)
+    else `(Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi $(Syntax.mkNatLit κ))
   elabCommand <| ← `(/-- The table of chains, with its total. -/
-    noncomputable def $(id `chains) : Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi :=
-      FewestTables.circuit_chains $(id `nodes) $(id `checked) $(id `proper) rfl (by decide +kernel))
+    noncomputable def $(id `chains) : $type :=
+      FewestTables.circuit_chains $(id `nodes) $(id `checked) $(id `proper) rfl rfl (by decide +kernel))
 
 /-- Load a certificate for a circuit, or as much of it as the limit allows. -/
 def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit) : CommandElabM Unit := inTurn do
@@ -526,7 +528,7 @@ def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit)
   let κ := C.C.F.shape.κ
   let value ← C.value base
   let (top, ten) ← meter.timed "claim" (circuitClaim base ``FewestTables.circuit_bound value C.C.S.s κ)
-  if κ = 0 then meter.timed "claim" (chainsClaim base value C.C.S.s C.C.F.mask)
+  meter.timed "claim" (chainsClaim base value C.C.S.s C.C.F.mask κ)
   if let some (O, _) := C.count then meter.timed "claim" do
     let args := #[mkConst (base ++ `search), mkConst (item base "ref" (C.C.F.shape.n + 1)), mkConst (item base "ref" C.C.F.shape.n),
       mkConst (base ++ `counting)]

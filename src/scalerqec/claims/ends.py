@@ -10,11 +10,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
+from itertools import count
 from math import comb, lcm
 from operator import xor
 from typing import TypeAlias
 
 from ..language.expressions import Binary, Expression, Name, Number, Unary
+from ..language.reader import RAISED
 from ..language.source import LanguageError
 
 Polynomial: TypeAlias = tuple[Fraction, ...]
@@ -22,6 +24,28 @@ Polynomial: TypeAlias = tuple[Fraction, ...]
 
 DEGREE = 24
 """How far `nonnegative` goes."""
+
+
+def decimal(of: Expression) -> Expression:
+    """``4.12·10⁻⁸`` and ``10⁻⁴`` as one number, and everything else as it is."""
+    front: Expression = Number(1)
+    back = of
+    if isinstance(of, Binary) and of.sign == "·" and len(of.parts) == 2:
+        front, back = of.parts
+    if isinstance(back, Binary) and back.sign == "^" and back.parts[0] == Number(10):
+        below = back.parts[1]
+        if isinstance(front, Number) and isinstance(below, Number) and -400 < below.value < 0:
+            return Number(front.value * Fraction(1, 10 ** int(-below.value)), place=of.place)
+    return of
+
+
+def ended(of: Expression) -> str:
+    """How an end of ``ℙ[ … ]`` is printed: a decimal below 1/1000 is ``4.12·10⁻⁸``."""
+    if not isinstance(of, Number) or not 0 < of.value < Fraction(1, 1000):
+        return str(of)
+    below = next(k for k in count(4) if of.value * 10**k >= 1)
+    front, ten = of.value * 10**below, f"10⁻{str(below).translate(RAISED)}"
+    return ten if front == 1 else f"{int(front) if front == int(front) else Number(front)}·{ten}"
 
 
 def plus(a: Polynomial, b: Polynomial, times: int | Fraction = 1) -> Polynomial:

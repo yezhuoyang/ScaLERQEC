@@ -82,6 +82,10 @@ def steps : Body n → List (Circuit n)
   | program p => [p.circuit]
   | timed _ l => l
   | memory m k => m.steps k
+/-- For a memory: the qubits of its block, and its time steps, cut where a round begins. -/
+def turns : Body n → Option (List ℕ × List (List (Circuit n)))
+  | memory m k => some ((m.round.inputs.flatMap (·.qubits)).map (·.val), m.turns k)
+  | _ => none
 /-- The time steps, one after the other, are the program. -/
 def fits (b : Body n) : Bool := match b with
   | program _ => true
@@ -169,6 +173,8 @@ inductive Whose
   | sets (w : Weighs)
   /-- every function from the bits that a decoder gets to an answer or `⊥`: only for ends `≥` -/
   | every
+  /-- There is no decoder, and only the shots count in which all bits `d` are 0: `ℙ[event | d = 0]`.  The list has the ends of `ℙ[d = 0]`: how often this is. -/
+  | kept (often : List (Sign × Rate))
 
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
@@ -178,7 +184,7 @@ structure Experiment (n : ℕ) where
   bits : List String := []
   /-- `0 ≤ p ≤ 1/2`, and `1/1000 ≤ p ≤ 1/1000` is `p = 1/1000` -/
   range : List (List Rate) := []
-  /-- qubits of a reference: neither the program nor the noise knows them -/
+  /-- qubits of a reference: neither the program nor the noise knows them.  For `r : 𝒬^12` the name `r` is there twelve times, once for each qubit -/
   apart : List String := []
   /-- what is known at the beginning -/
   input : List Input
@@ -191,12 +197,12 @@ structure Experiment (n : ℕ) where
   resting : List ℕ
   circuit : List Noise.Part
   /-- the name of the decoder, and what it answers -/
-  decoded : String
-  decoder : DecoderProof.IR.Tabled
+  decoded : String := ""
+  decoder : DecoderProof.IR.Tabled := ⟨.skip, 0, 0, 0, [], 0⟩
   whose : Whose := .own
   reads : Reads
   /-- the name of the answer, and how many bits it has -/
-  answer : String × ℕ
+  answer : String × ℕ := ("", 0)
 
 /-! ## The calls, one after the other -/
 
@@ -223,6 +229,8 @@ structure Did where
   steps : List (List Op)
   /-- the qubits that go in, if the call has noise -/
   noisy : Option (List ℕ)
+  /-- for a memory: the qubits of its block, and the operations, cut where a round begins -/
+  turns : Option (List ℕ × Option (List (List Op))) := none
 
 /-- What the calls do up to here. -/
 structure Course (n : ℕ) where
@@ -279,6 +287,11 @@ def Body.step : Body n → List Op → List Op
   | program _, l => l
   | _, l => joined l
 
+/-- The operations of parts of a program, one part after the other. -/
+def turnsOf : List (List (Circuit n)) → List Result → ℕ → Option (List (List Op))
+  | [], _, _ => some []
+  | c :: l, s, k => (opsOf c s k).bind fun x => (turnsOf l x.2.1 x.2.2).map (x.1.flatMap joined :: ·)
+
 /-- **One call.**  The qubits that go in are those with the same name, and so are the bits.  Each bit that goes in is 0 or a result of a measurement, and in the program these are the
 results 0, 1, 2, … -/
 def Call.go (c : Call n) (t : Option (String × ℕ)) (w : Course n) : Option (Course n) := do
@@ -287,13 +300,14 @@ def Call.go (c : Call n) (t : Option (String × ℕ)) (w : Course n) : Option (C
   let own := inputs.filter fun x => !x.2.qubits.isEmpty
   let given ← (inputs.filter fun x => x.2.qubits.isEmpty).mapM fun x => if x.1 = "0" then some (x.2.bits.map fun _ => .sum 0) else w.bits x.1
   let known ← given.flatten.mapM Course.one
-  let first := p.inputs.flatMap fun p => if p.qubits.isEmpty then p.bits.map Cond.xors else []
+  let bits := p.inputs.flatMap fun p => if p.qubits.isEmpty then p.bits.map Cond.xors else []
   if !(c.program.fits && c.takes.length = p.inputs.length && c.returns.length = p.outputs.length && (own.all fun x => w.qubits x.1 = some x.2.qubits) &&
-      first = ((List.range p.known).map fun i => some (2 ^ i, false)) && known.length = p.known) then none
-  let (steps, s, k) ← opsOf c.program.steps known.reverse w.size
+      bits = ((List.range p.known).map fun i => some (2 ^ i, false)) && known.length = p.known) then none
+  let first := w.size
+  let (steps, s, k) ← opsOf c.program.steps known.reverse first
   let places ← c.noise.qubits (own.map fun x => (x.1, x.2.qubits))
   let left := w.known.filter fun k => !(own.any fun x => x.1 = k.name) || c.returns.any fun y => y.name = k.name
-  let w := { known := left, size := k, done := w.done ++ [⟨steps.map c.program.step, places⟩] }
+  let w := { known := left, size := k, done := w.done ++ [⟨steps.map c.program.step, places, c.program.turns.map fun x => (x.1, turnsOf x.2 known.reverse first)⟩] }
   (c.returns.zip p.outputs).foldlM (init := w) fun w x => do
     let part ← match x.1.part, t with
       | none, _ => some none
@@ -326,7 +340,8 @@ def inputs : List (Port n) := match e.runs.flatMap (·.calls) with
 def course : Option (Course n) := e.runs.foldlM (fun w r => r.go w) { known := (e.inputs.filter fun p => !p.qubits.isEmpty).map fun p => { name := p.name, port := p } }
 /-- How many measurements there are. -/
 def size : ℕ := (e.course.map (·.size)).getD 0
-def references : List (Port (n + e.apart.length)) := (List.finRange e.apart.length).map fun i => { name := e.apart.get i, qubits := [Fin.natAdd n i] }
+def references : List (Port (n + e.apart.length)) := e.apart.eraseDups.map fun x =>
+  { name := x, qubits := ((List.finRange e.apart.length).filter (e.apart.get · = x)).map (Fin.natAdd n) }
 /-- The bits `x`, or `x[0]`, `x[1]`, ….  Their numbers come after those of the results. -/
 def known (first : ℕ) : List (Port (n + e.apart.length)) := e.bits.eraseDups.map fun x =>
   { name := x, bits := (e.bits.zipIdx.filter (·.1 = x)).map fun y => .sum (2 ^ (first + y.2)) }
@@ -365,6 +380,13 @@ def compared (ports : List (Port n)) (A B : Term) : Option Compared :=
 def bitsCompared (ports : List (Port n)) (e f : Bit) : Option Compared := if !(e.there ports && f.there ports) then none else (Cond.xor (e.cond ports) (f.cond ports)).xors.map fun m => ⟨[], m.1, m.2⟩
 
 namespace Event
+/-- The operators that are written letter by letter: `XXX(q)`. -/
+def letters : Event → List Term
+  | same A B | differ A B => [A, B].filter fun | .on .. => true | _ => false
+  | not φ => φ.letters
+  | and φ χ | or φ χ => φ.letters ++ χ.letters
+  | any _ a more φ | all _ a more φ => (List.range (more + 1)).flatMap fun j => (φ (a + j)).letters
+  | _ => []
 /-- All comparisons, from the left to the right. -/
 def parts (ports : List (Port n)) : Event → List (Option Compared)
   | same A B | differ A B => [compared ports A B]
@@ -441,10 +463,9 @@ def place (i : ℕ) : Option ℕ := e.lines.findIdx? fun c => match c with
   | some c => c.sum = 2 ^ i && !c.sign
   | none => false
 
-/-- A comparison in the event.  Its operator has the number `k`. -/
+/-- A comparison in the event.  Its operator has the number `k`.  The sign is in `Asked.minus`. -/
 def part (size k : ℕ) (c : Compared) : Option (Unequal × List Product) := do
   let xs ← (ones (c.sum >>> size) e.bits.length).mapM e.place
-  if c.sign then none
   let operators := if c.operator = [] then [] else [c.operator]
   return ({ operators := operators.map fun _ => k, results := (ones c.sum size).map (e.lines.length + ·) ++ xs,
             answer := ones (c.sum >>> (size + e.bits.length)) e.answer.2 }, operators)
@@ -465,8 +486,10 @@ def asked : Option (Asked × List Product) := do
   let bits ← (← e.given).mapM fun b => do
     let (m, a) ← b.xors
     if a then none else some ((ones m w.size).map (e.lines.length + ·))
-  let (parts, Ps) ← e.partsFrom w.size 0 (e.event.parts e.after)
-  return ({ bits, parts, event := e.event.tree 0 }, Ps)
+  let compared := e.event.parts e.after
+  let (parts, Ps) ← e.partsFrom w.size 0 compared
+  let minus := (List.range compared.length).filter fun k => (compared[k]?.bind id).any (·.sign)
+  return ({ bits, parts, event := e.event.tree 0, minus }, Ps)
 
 /-! ## What the assertion means -/
 
@@ -488,18 +511,30 @@ def cut : ℕ → List (Line × Step) → List (Line × Step) × List (Line × S
   | k + 1, x :: l => let (a, b) := cut (k + 1 - (Noise.allOps [x.2]).length) l; (x :: a, b)
 /-- No line is a mark or ideal. -/
 def plain (l : List Line) : Bool := !l.any fun l => isMark l || isIdeal l
-/-- **These lines are these calls**, one after the other.  Each call has its own lines, with its operations.  In a call with noise no operation is ideal, and if there can be noise at
-marks, it begins with `at round`, on the qubits that go in.  In a call beside `nothing`, there are only ideal operations, and time steps with only these have no
-noise. -/
+/-- **There is a mark where a round begins**, on these qubits, and nowhere else.  `same` compares the operations of each part with those of its lines. -/
+def atRounds (same : List Op → List Op → Bool) (groups : List (List ℕ)) : List (List Op) → List (Line × Step) → Bool
+  | [], _ => false
+  | [part], c => plain (c.map (·.1)) && same part (Noise.allOps (c.map (·.2)))
+  | part :: more, c => let (own, rest) := c.span fun x => !isMark x.1
+    plain (own.map (·.1)) && same part (Noise.allOps (own.map (·.2))) && match rest with
+    | (.mark "round" groups', _) :: rest => groups' = groups && atRounds same groups more rest
+    | _ => false
+/-- **The noise of a call is where the text says.**  In a call with noise no operation is ideal.  If there can be noise at marks, the call begins with `at round`, on the qubits that go
+in, and in a memory each round begins with it, on the qubits of the block.  In a call beside `nothing`, there are only ideal operations, and time steps with only these have no noise. -/
+def placed (same : List Op → List Op → Bool) (marks : Bool) (did : Did) (own : List (Line × Step)) : Bool :=
+  let lines := own.map (·.1)
+  match did.noisy, did.turns with
+  | some _, some (block, parts) => if marks then (parts.map fun l => atRounds same (block.map ([·])) l own).getD false else plain lines
+  | some qubits, none => match lines with
+    | .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
+    | _ => !marks && plain lines
+  | none, _ => lines.all fun l => isIdeal l || isTick l
+/-- **These lines are these calls**, one after the other.  Each call has its own lines, with its operations and its noise. -/
 def fits (marks : Bool) : List Did → List (Line × Step) → Bool
   | [], c => c.isEmpty
   | did :: more, c =>
     let (own, rest) := if more.isEmpty then (c, []) else cut did.steps.flatten.length c
-    sameOps n did.steps.flatten (Noise.allOps (own.map (·.2))) && fits marks more rest &&
-    match did.noisy, (own.map (·.1) : List Line) with
-    | some qubits, .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
-    | some _, own => !marks && plain own
-    | none, own => own.all fun l => isIdeal l || isTick l
+    sameOps n did.steps.flatten (Noise.allOps (own.map (·.2))) && fits marks more rest && placed (sameOps n) marks did own
 /-- The operations of each time step.  A time step ends with `TICK`. -/
 def inTime : List (Line × Step) → List (List Op)
   | [] => [[]]
@@ -527,10 +562,17 @@ def rests : Bool := e.noise.rules.any fun r => match r.spot with
 def partly : Bool := e.runs.any fun r => r.calls.any fun c => match c.noise with
   | .only _ => true
   | _ => false
+/-- The sets of qubits and the tables of qubits that the noise model names. -/
+def asksFor (table : Bool) : List String := (e.noise.parameters.filter fun x => decide (x.2 ∈ if table then [.turn] else [.set, .set₂])).flatMap (·.1)
+/-- **Each of them is there**, and each name and each entry of a table is there once.  So there are such sets, and the text says which ones. -/
+def complete : Bool :=
+  let once (l : List String) := decide l.Nodup
+  once (e.data.sets.map (·.1)) && once (e.data.turns.map (·.1)) && (e.data.turns.all fun x => decide (x.2.map (·.1)).Nodup) &&
+  (e.asksFor false).all (e.data.sets.map (·.1)).contains && (e.asksFor true).all (e.data.turns.map (·.1)).contains
 /-- **The circuit with noise is that of the calls.**  Every name has one meaning.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.named && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
+  e.named && e.complete && (!e.partly || e.marked) && e.resting = List.range n && match e.course, Noise.steps given c with
   | some w, some s => fits (n := n) e.marks w.done (c.zip s) && (!e.rests || sameTime (n := n) w.done (c.zip s))
   | _, _ => false
 
@@ -554,21 +596,25 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
 values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
-    let ends := fun decoder => ∀ b ∈ e.ends,
-      e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators (asked.holds decoder) b.1 (b.2.at V)
+    let is := e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
+    let isIf := e.noise.EndsIf e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
+    let ends := fun decoder => ∀ b ∈ e.ends, is (asked.holds decoder) b.1 (b.2.at V)
     match e.whose with
     | .own => ends e.decoder.decoder
     | .sets w => ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
         w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
         ∀ decoder, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder decoder → ends decoder
     | .every => (∀ b ∈ e.ends, b.1 = .ge) ∧ ∀ decoder, ends decoder
+    | .kept often => let zero := fun r _ => asked.word r = 0
+        often ≠ [] ∧ (∀ u ∈ asked.parts, u.answer = []) ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
+        ∀ b ∈ e.ends, isIf (asked.holds fun _ => none) zero b.1 (b.2.at V)
 end Experiment
 
 /-! ### Examples: the time steps -/
 
 /-- Are these the time steps of the circuit?  The program has one qubit. -/
 private def timeTest (steps : List (Circuit 1)) (c : List Line) : Bool := match opsOf steps [] 0, Noise.steps (c.map fun _ => []) c with
-  | some (l, _), some s => Experiment.sameTime (n := 1) [⟨l.map joined, some []⟩] (c.zip s)
+  | some (l, _), some s => Experiment.sameTime (n := 1) [{ steps := l.map joined, noisy := some [] }] (c.zip s)
   | _, _ => false
 example : timeTest [.prepare 0, .H 0] [.op .R [[0]], .tick, .op .H [[0]], .tick] = true := by decide +kernel
 -- one step more, one step less, and a step that does not end
@@ -581,7 +627,7 @@ example : timeTest [.prepare 0, .H 0] [.op .RX [[0]], .tick] = false := by decid
 example : timeTest [.seq (.prepare 0) (.S 0)] [.op .RX [[0]], .tick] = false := by decide +kernel
 /-- Is this circuit `|0⟩`, and then H beside `nothing`? -/
 private def callsTest (c : List Line) : Bool := match opsOf [(.prepare 0 : Circuit 1)] [] 0, opsOf [(.H 0 : Circuit 1)] [] 0, Noise.steps (c.map fun _ => []) c with
-  | some (a, _), some (b, _), some s => let calls := [⟨a, some []⟩, ⟨b, none⟩]; Experiment.fits (n := 1) false calls (c.zip s) && Experiment.sameTime (n := 1) calls (c.zip s)
+  | some (a, _), some (b, _), some s => let calls := [{ steps := a, noisy := some [] }, { steps := b, noisy := none }]; Experiment.fits (n := 1) false calls (c.zip s) && Experiment.sameTime (n := 1) calls (c.zip s)
   | _, _, _ => false
 example : callsTest [.op .R [[0]], .tick, .op .H [[0]] true, .tick] = true := by decide +kernel
 -- H has noise, |0⟩ has none, and both in one time step
@@ -592,6 +638,24 @@ example : callsTest [.op .R [[0]], .op .H [[0]] true, .tick] = false := by decid
 /-! ## The text -/
 
 def comma (l : List String) : String := ", ".intercalate l
+/-- The same in lines of at most 100 letters, if there is a comma to end them. -/
+def commas (first : String) (l : List String) : List String :=
+  let (done, last) := l.zipIdx.foldl (fun (done, line) (x, i) =>
+    if i = 0 then (done, line ++ x) else if line.length + x.length + 2 > 100 then (done ++ [line ++ ","], "  " ++ x) else (done, line ++ ", " ++ x)) ([], first)
+  done ++ [last]
+#guard commas "d ≔ " ["a", "b"] = ["d ≔ a, b"]
+#guard commas "" ["".pushn 'a' 60, "".pushn 'b' 38, "c"] = ["".pushn 'a' 60 ++ ", " ++ "".pushn 'b' 38 ++ ",", "  c"]
+
+/-- **A number at the end of a comparison**: a decimal below 1/1000 is `4.12·10⁻⁸`, and all others stand as they are written. -/
+def Noise.Rate.short : Rate → String
+  | .num n d =>
+    let digits := toString n
+    let power := d + 1 - digits.length
+    if n = 0 || 10 ^ d ≤ n * 1000 then (Rate.num n d).text else
+    (if n = 1 then "" else (digits.take 1).toString ++ (if n < 10 then "" else "." ++ (digits.drop 1).toString) ++ "·") ++ s!"10⁻{Noise.raised power}"
+  | q => q.text
+#guard [(4125597691, 17), (1, 4), (999, 6), (5, 7), (10, 5)].map (fun x => (Rate.num x.1 x.2).short) = ["4.125597691·10⁻⁸", "10⁻⁴", "9.99·10⁻⁴", "5·10⁻⁷", "1.0·10⁻⁴"]
+#guard [(1, 3), (0, 5), (1360, 6), (25, 1)].map (fun x => (Rate.num x.1 x.2).short) = ["0.001", "0.00000", "0.001360", "2.5"]
 
 /-- **One text for a range of numbers**, with `i` in the place of the number: `Z̄[i](q) = 1`.  If `[k]` stands there in the place of `[i]`, this is the text for `k`, for each `k`
 of the range.  If there is no such text, or `i` is a name of something else, it is a `?`. -/
@@ -640,13 +704,19 @@ def kind (p : Port n) : String := match p.code, p.signs with
   | some c, .one => s!"{p.name} : {c.name}"
   | some _, _ => "?"
   | none, _ => if p.bits ≠ [] then "?" else if p.qubits.length = 1 then s!"{p.name} : 𝒬" else s!"{p.name} : 𝒬^{p.qubits.length}"
-def asks : String := s!"ℙ[ {(e.event.text e.after).text} ]"
-def endsText : String := match e.ends with
-  | [(.eq, q)] => s!"{e.asks} = {q.text}"
-  | [(.le, q)] => s!"{e.asks} ≤ {q.text}"
-  | [(.ge, q)] => s!"{e.asks} ≥ {q.text}"
-  | [(.ge, a), (.le, b)] => s!"{a.text} ≤ {e.asks} ≤ {b.text}"
+def asks : String := match e.whose with
+  | .kept _ => s!"ℙ[ {(e.event.text e.after).text} | {e.gets} = 0 ]"
+  | _ => s!"ℙ[ {(e.event.text e.after).text} ]"
+def endsOf (asks : String) : List (Sign × Rate) → String
+  | [(.eq, q)] => s!"{asks} = {q.short}"
+  | [(.le, q)] => s!"{asks} ≤ {q.short}"
+  | [(.ge, q)] => s!"{asks} ≥ {q.short}"
+  | [(.ge, a), (.le, b)] => s!"{a.short} ≤ {asks} ≤ {b.short}"
   | _ => "?"
+/-- `{ 1/4 ≤ ℙ[ c ≠ L ] ≤ 1/3 }`.  With `ℙ[ event | d = 0 ]` there is also `ℙ[ d = 0 ]`. -/
+def endsText : List String := match e.whose with
+  | .kept often => ["{ " ++ endsOf s!"ℙ[ {e.gets} = 0 ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
+  | _ => ["{ " ++ endsOf e.asks e.ends ++ " }"]
 /-- `q, a[t] ← Wait(q)` -/
 def _root_.LogicalQ.Call.text (c : Call n) : String :=
   s!"{comma (c.returns.map fun x => x.name ++ (x.part.map (s!"[{·}]")).getD "")} ← {c.calls}({comma c.takes})"
@@ -665,6 +735,23 @@ def noiseOf : Beside → String
   | .all => e.noiseText
   | .only l => s!"{e.noiseText} on \{{comma (l.map fun x => s!"{x.1}[{x.2}]")}}"
   | .nothing => "nothing"
+/-- **The sets and the tables of qubits that the noise has**: `left ≔ {q[i] | i ∈ {0..35}}`, or one qubit after the other.  `qubit 40` is one that no block has. -/
+def sets : List String :=
+  let ports := e.outputs ++ e.inputs ++ e.memories.map fun c => port c.2.1.round.inputs 0
+  let place (q : ℕ) : String × ℕ := (ports.findSome? fun p => (p.qubits.findIdx? (·.val = q)).map (p.name, ·)).getD ("qubits", q)
+  let name (x : String × ℕ) : String := s!"{x.1}[{x.2}]"
+  let row (x : String) (l : List String) : List String := (match l.getLast? with
+    | none => [s!"{x} ≔ \{}"]
+    | some last => commas s!"{x} ≔ \{" (l.dropLast ++ [last ++ "}"])).map ("  " ++ ·)
+  let set (x : String) (l : List (List ℕ)) : List String :=
+    let one := l.flatMap (·.map place)
+    let (p, a) := one.headD ("", 0)
+    if l.all (·.length = 1) && one.length > 1 && one = (List.range one.length).map fun j => (p, a + j) then [s!"  {x} ≔ \{{p}[i] | {Event.over "i" a (one.length - 1)}}"]
+    else row x (l.map fun g => match g with
+      | [q] => name (place q)
+      | _ => s!"({comma (g.map fun q => name (place q))})")
+  ((e.asksFor false).flatMap fun x => ((e.data.sets.lookup x).map (set x)).getD ["  ?"]) ++
+  (e.asksFor true).flatMap fun x => ((e.data.turns.lookup x).map fun l => row x (l.map fun y => s!"{name (place y.1)} ↦ {name (place y.2)}")).getD ["  ?"]
 /-- `{0..7}`, or `{1, 3}` -/
 def setText : List ℕ → String
   | [] => "{}"
@@ -692,11 +779,50 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
       "  " ++ last,
       s!"  (−1)^{e}[i] ≔ (−1)^{s}[{rounds - 1}, {check}] · S[{check}]({block.name}), measured at the end | {those}"]
   | _, _, _ => ["  ?"]
+/-- **What an operator of the event is**, if it is one of the logical qubits of its block, times checks: `YYYYYYY(q)` is `−Ȳ(q)·S[2](q)·S[5](q)`.  Here are the sign, `Ȳ(q)` and
+the checks.  The block has the number `p`.  The checks are found row after row, and `compared` finds the sign. -/
+def logical (p : ℕ) (code : Rows) (A : Term) : Option (Bool × Term × List Term) :=
+  let bits (t : Term) := let w := t.word e.after; w.x.toNat + w.z.toNat * 2 ^ (n + e.apart.length)
+  let without := (List.foldl fun v (r : ℕ × ℕ) => if v.1.testBit r.1.log2 then (v.1 ^^^ r.1, v.2 ^^^ r.2) else v : ℕ × ℕ → List (ℕ × ℕ) → ℕ × ℕ)
+  let checks := (List.range code.S.length).foldl (fun l i => match without (bits (.check i p), 2 ^ i) l with
+    | (0, _) => l
+    | r => l ++ [r]) []
+  let names := (if code.X.length = 1 then [none] else (List.range code.X.length).map some).flatMap fun i => [Term.xbar i p, .ybar i p, .zbar i p]
+  names.findSome? fun L => match without (bits A ^^^ bits L, 0) checks with
+    | (0, those) =>
+      let used := ((List.range code.S.length).filter those.testBit).map (Term.check · p)
+      match compared e.after A (used.foldl .mul L) with
+      | some ⟨[], 0, minus⟩ => some (minus, L, used)
+      | _ => none
+    | _ => none
+def equation (A : Term) (minus : Bool) (B : Term) : String := s!"{(A.text e.after).text} = {if minus then "−" else ""}{(B.text e.after).text}"
+/-- The blocks that begin in the programs: their numbers and codes -/
+def begun : List (ℕ × Rows) := e.outputs.zipIdx.filterMap fun (b, p) => b.code.bind fun code =>
+  if e.inputs.any (fun a => a.name = b.name && a.code.map (·.name) = some code.name) then none else some (p, code)
+/-- **Their lines**: the code, how many logical qubits, and what the operators of the event are that stand there letter by letter. -/
+def blocks : List String := e.begun.map fun (p, code) =>
+  let many := if code.X.length = 1 then "one logical qubit" else s!"{code.X.length} logical qubits"
+  let equal := e.event.letters.filterMap fun A => (e.logical p code A).map fun (minus, L, used) => e.equation A minus (used.foldl .mul L)
+  s!"  {comma (s!"{(port e.outputs p).name} : {code.name}" :: many :: equal)}"
+/-- **The operators that these lines name**, qubit by qubit, for the closed part of a page: `S[2](q) = XXXX(q[3], q[4], q[5], q[6])`. -/
+def spelled : List String := e.begun.flatMap fun (p, code) =>
+  let named := e.event.letters.flatMap fun A => ((e.logical p code A).map fun (_, L, used) => L :: used).getD []
+  (named.map fun A =>
+    let w := A.word e.after
+    let on := (port e.after p).qubits.zipIdx.filterMap fun (q, i) => match w.x.getLsbD q, w.z.getLsbD q with
+      | false, false => none
+      | true, false => some (Letter.X, i)
+      | true, true => some (Letter.Y, i)
+      | false, true => some (Letter.Z, i)
+    let B := Term.on (on.map (·.1)) (on.map (Place.part p ·.2))
+    match compared e.after A B with
+    | some ⟨[], 0, minus⟩ => e.equation A minus B
+    | _ => "?").eraseDups
 /-- **The programs that people read.**  One call, its noise and the decoder are three parts.  Of several calls, each one stands beside its noise. -/
 def programs : List String :=
   let last := (match e.reads with
     | .output _ => []
-    | .rows d l => [s!"{d} ≔ {comma (l.map (·.text e.outputs))}"]) ++ match e.whose with
+    | .rows d l => commas s!"{d} ≔ " (l.map (·.text e.outputs))) ++ match e.whose with
       | .own => [s!"{e.answer.1} ← {e.decoded}({e.gets})"]
       | .sets ⟨_, _, .lightest scale⟩ => [s!"{e.answer.1} ← {e.decoded}({e.gets})",
           s!"  {e.answer.1} = L(C), where C is a lightest set of edges with ∂C = {e.gets}",
@@ -705,16 +831,17 @@ def programs : List String :=
           s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
           s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
       | .every => [if e.ends.all fun | (.ge, _) => true | _ => false then s!"{e.answer.1} ← D({e.gets}), for every decoder D" else "?"]
-  let below := e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2
+      | .kept _ => [s!"no decoder: only the shots with {e.gets} = 0 count"]
+  let below := (e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2) ++ e.blocks
   match e.runs with
-  | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ last
-  | runs => runs.map (·.text fun c => s!"({c.text}) ∥ {e.noiseOf c.noise}") ++ below ++ last
+  | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ e.sets ++ last
+  | runs => runs.map (·.text fun c => s!"({c.text}) ∥ {e.noiseOf c.noise}") ++ below ++ e.sets ++ last
 /-- `(x : 𝔹)`, or `(x : 𝔹^12)` -/
 def bitsText (x : String) : String := match e.bits.count x with
   | 1 => s!"({x} : 𝔹)"
   | k => s!"({x} : 𝔹^{k})"
 /-- `{ q : Rep3, Z̄(q) = 1 }`, or `{ any state }` if nothing is known -/
-def inputText : String := match e.inputs.map kind ++ e.apart.map (s!"{·} : 𝒬") ++ e.input.map (·.text e.before) with
+def inputText : String := match e.inputs.map kind ++ e.references.map kind ++ e.input.map (·.text e.before) with
   | [] => "{ any state }"
   | l => s!"\{ {comma l} }"
 /-- **The assertion that people read**: the name and the parameters, the range, the input, the event with its probability, the program, the noise and the decoder. -/
@@ -723,7 +850,6 @@ def text : List String := [
   comma (e.range.map fun r => match r.map (·.text) with
     | [a, x, b] => if a = b then s!"{x} = {a}" else s!"{a} ≤ {x} ≤ {b}"
     | l => " ≤ ".intercalate l),
-  e.inputText,
-  "{ " ++ e.endsText ++ " }"] ++ e.programs
+  e.inputText] ++ e.endsText ++ e.programs
 end Experiment
 end LogicalQ

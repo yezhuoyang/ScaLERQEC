@@ -434,11 +434,15 @@ Free(r)       mate[r] = r, and else as Matched(r), but the blossom of r can have
              { Lightest }
 ```
 
-**Outside of these limits** `c = ⊥` is possible, and such a shot counts as an error.
+**Outside of these limits** `c = ⊥` is possible, and such a shot counts as an error. If more than 64 detectors fire, it is always `⊥`.
 
 - **64 detectors**: in a surface code with d = 13, 13 rounds and p = 10⁻³ for every operation, 0.8 % of the shots have more, with both kinds of checks in one graph. With
   d = 9 it was none of a million shots. With only one kind of checks it is 1.1 % for d = 17.
 - **2²³**: all edges of the graph for d = 13 together weigh less, for p from 10⁻⁴ on.
+- **Larger limits**: `blossom(most=256)` is for up to 256 fired detectors, and `most` can be any even number up to 1024. It is the same program with other numbers, and one
+  proof is for all of them. The errors then have to weigh less than 2²¹ together, or 2¹⁹ for 1024: the heights of the nodes are words of 32 bits.
+- **Finer weights**: with `blossom(scale=1024)` an edge weighs `1024·ln((1 − p)/p)` in place of `64·ln((1 − p)/p)`, rounded. If `scale` and `most` do not fit together for a
+  circuit, the message has the largest scale that does. For p = 10⁻⁴, 256 detectors and 1024 fit.
 
 `matching()` is far faster: for d = 5, 5 rounds and p = 10⁻³ about 7 µs for a shot, and here 1.6 ms. But there the pairs are proposed from outside,
 and a proposal can be refused. Here the whole search is in the program.

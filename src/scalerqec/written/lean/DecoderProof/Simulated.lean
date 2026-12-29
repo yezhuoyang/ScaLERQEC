@@ -649,9 +649,9 @@ private theorem loop_right {c : Val} {p : Cmd} (ih : Right M B m room sure p) : 
   obtain ⟨inside, all⟩ := of_guard' ranged
   obtain ⟨K₁, rp, more⟩ := of_bind all
   obtain ⟨stay, rfl⟩ := of_guard more
-  obtain ⟨P, _, all'⟩ := of_bind need
-  obtain ⟨P', np, more'⟩ := of_bind all'
+  obtain ⟨P', np, more'⟩ := of_bind need
   obtain ⟨sub, rfl⟩ := of_guard more'
+  generalize p.live (c.vars ∪ V') = P at np sub r next
   have sub : ∀ x ∈ P', x ∈ c.vars ∪ V' ∪ P := fun x i => List.contains_iff_mem.1 (List.all_eq_true.1 sub x i)
   have cond {τ : State} {t : IR.State} (r : Rel M B m (c.vars ∪ V' ∪ P) τ t) (h : Holds B τ (Named.without K p.writes)) :
       (c.code M).val t = c.val B τ := code_val L r h inside fun x i => mem_join.2 (.inl (mem_join.2 (.inl i)))
@@ -673,13 +673,12 @@ private theorem each_right {y z x : Nat} {near : Bool} {i : Val} {p : Cmd} (ih :
   obtain ⟨ok, all⟩ := of_guard' ranged
   obtain ⟨K₁, rp, more⟩ := of_bind all
   obtain ⟨stay, rfl⟩ := of_guard more
-  obtain ⟨P, _, all'⟩ := of_bind need
-  obtain ⟨P', np, more'⟩ := of_bind all'
+  obtain ⟨P', np, more'⟩ := of_bind need
   obtain ⟨good, rfl⟩ := of_guard more'
   simp only [Bool.and_eq_true] at ok good
   obtain ⟨⟨key, inside⟩, b⟩ := ok
   obtain ⟨⟨⟨⟨sub, out⟩, freex⟩, freey⟩, freez⟩ := good
-  generalize hU : V' ∪ P.filter (· != x) = U at r np sub out freex freey freez
+  generalize hU : V' ∪ (p.live V').filter (· != x) = U at r np sub out freex freey freez
   have key := List.contains_iff_mem.1 key
   have fits := L.small_room
   have small : i.val B σ < B.rows near := by have := below_right h b; cases near <;> exact this

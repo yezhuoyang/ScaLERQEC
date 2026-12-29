@@ -21,8 +21,8 @@ import stim
 from . import _fewest as fewest
 from . import _lean as lean
 from . import _quantum as quantum
-from ._decoders import FEW, OURS, Ours
-from ._model import circuit_text, error_model, read_circuit
+from ._decoders import FEW, Ours, helps, options, proved_decoder, rare
+from ._model import Unsupported, circuit_text, error_model, read_circuit
 from ._strip import edge_prices, find_strip
 
 HEADER = "set_option Elab.async false\nset_option maxRecDepth 100000\n"
@@ -130,12 +130,10 @@ def _compile(folder: Path, megabytes: float) -> lean.Output:
     return lean.Output(result.messages, seconds + result.seconds)
 
 
-def _rare(table: fewest.Fewest) -> tuple[Fraction, Fraction]:
-    """The sum of the prices of all edges, rounded up, and how likely it is at most that 33 of them are flipped."""
+def _total(table: fewest.Fewest) -> Fraction:
+    """The sum of the prices of all edges, rounded up."""
     ones = sum(math.ceil(x * 2**table.price_bits) for x in table.price)
-    total = Fraction(math.ceil(Fraction(1000 * ones, 2**table.price_bits)), 1000)
-    rare = total**33 / math.factorial(33)
-    return total, Fraction(1, 10 ** (len(str(int(1 / rare))) - 1))
+    return Fraction(math.ceil(Fraction(1000 * ones, 2**table.price_bits)), 1000)
 
 
 def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[int, int]) -> str:
@@ -145,11 +143,10 @@ def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[i
     mask, (top, ten) = sum(1 << d for d in table.strip.detectors), end
     before = ours.before
     if ours.few:
-        total, rest = _rare(table)
+        total, many = _total(table), ours.few + 1
+        rest = rare(total, many)
         top += max(1, math.ceil(rest * ten))
-        before = before.replace(
-            "{few}", FEW.format(total=f"({total} : Rat)", rest=f"({rest} : Rat)")
-        )
+        before += FEW.format(total=f"({total} : Rat)", rest=f"({rest} : Rat)", many=many)
     bound, step = f".le ({top} / {ten})", quantum.last_step(circuit)
     within = "(fun _ => rfl)" if ours.few else "(within_mask (by decide +kernel))"
     whole = "(Circuit.shows_all run.proper)", "(fun _ => rfl)"
@@ -159,7 +156,7 @@ def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[i
         ("upper_one_basis", "noisy_one_basis", f"fun d => {ours.answers} (d &&& {mask})", *part),
     ]
     theorems, last, checks = [], [step.head], []
-    for name, seen, answers, shows, same in ends[ours.few :]:
+    for name, seen, answers, shows, same in ends[ours.few > 0 :]:
         only = ", if it gets only the detectors in the mask" * (seen != "noisy")
         errors = name.replace("upper", "upper_errors")
         theorems.append(
@@ -200,6 +197,27 @@ def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[i
     )
 
 
+def _beyond(own: Ours, decoder: str, table: fewest.Fewest, tell: Callable[[str], None]) -> None:
+    """How much the errors after which there may be no answer add to the end, if this is more than 1 %, and which limit is enough.
+
+    Raises:
+        Unsupported: if they add more than the table.
+    """
+    total, end = _total(table), Fraction(table.bound)
+    more = rare(total, own.few + 1)
+    if more <= end / 100:
+        return
+    enough = helps(options(decoder)["most"], total, end)
+    said = (
+        f"`{decoder}` has an answer after at most {own.few} errors, and c = ⊥ after more adds up to {float(more):.2g} to the "
+        f"upper end of {table.bound:.2g}: "
+        + (f"take blossom(most={enough})" if enough else "no larger limit is enough")
+    )
+    if more > end:
+        raise Unsupported(said)
+    tell(said)
+
+
 def prove_upper(
     folder: Path,
     circuit: stim.Circuit,
@@ -214,7 +232,7 @@ def prove_upper(
     Args:
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
-        decoder: One of `OURS`.
+        decoder: ``"matching"``, ``"blossom"``, or ``"blossom(most=256,scale=1024)"``.
         resolution: The number of steps for the weight of the heaviest edge. A larger one gives a
             lower bound.
         tell: Gets a message before Lean starts.
@@ -226,10 +244,12 @@ def prove_upper(
     """
     lean.require()  # before the search
     program, model = read_circuit(circuit), error_model(circuit)[0]
-    ours = OURS[decoder](model)
-    strip = find_strip(ours.graph)
+    own = proved_decoder(decoder, model)
+    strip = find_strip(own.graph)
     start = time.time()
     table = fewest.search(strip, edge_prices(strip, program), resolution)
+    if own.few:
+        _beyond(own, decoder, table, tell)
     tell(
         f"an upper end of {table.bound:.4g} was found in {time.time() - start:.0f} s, and now Lean checks it"
     )
@@ -244,17 +264,17 @@ def prove_upper(
             break
     else:
         raise lean.LeanError("Proof.lean does not say what it proves")
-    lean.compare(folder / "statement.txt", program, ours.graph)
+    lean.compare(folder / "statement.txt", program, own.graph)
     seconds = result.seconds
-    if ours.decoder:
-        _write(folder, "Decoder.lean", ours.decoder)
+    if own.decoder:
+        _write(folder, "Decoder.lean", own.decoder)
         seconds += lean.compile_file(folder, "Decoder").seconds
-    _write(folder, "Claim.lean", _claim(circuit, ours, table, end))
+    _write(folder, "Claim.lean", _claim(circuit, own, table, end))
     said = lean.compile_file(folder, "Claim")
     quantum.compare(folder, circuit)
     seconds += said.seconds
     names = {"upper": decoder, "upper_one_basis": f"{decoder} on one basis"}
     return {
-        name: lean.proved(folder, theorem, said, seconds)
-        for theorem, name in list(names.items())[ours.few :]
+        name: lean.proved(folder, theorem, said, seconds, own.name)
+        for theorem, name in list(names.items())[own.few > 0 :]
     }

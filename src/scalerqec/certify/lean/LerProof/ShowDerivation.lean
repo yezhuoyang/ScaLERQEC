@@ -1,5 +1,6 @@
 import LerProof.Show
 import LerProof.ShowSyndromes
+import LerProof.SyndromesGroups
 import LerProof.OneEvent
 import LerProof.ToldCircuit
 /-!
@@ -28,6 +29,9 @@ partial def maskOf (X : Expr) : MetaM (Option Expr) := do
     | some X => maskOf X
     | none => throwError "not a circuit with its noise: {X}"
 
+/-- For which syndromes `blossom` has a triple. -/
+def light (k w : Expr) : MetaM String := return s!"∃ C, ∂C = s ∧ weight(C) < {← sizeOf w} ∧ |s| ≤ {← sizeOf k}"
+
 /-- An event as a formula. -/
 partial def eventOf (X B : Expr) : MetaM String :=
   withLocalDeclD `T (mkApp (mkConst ``Experiment.Error) X) fun T => withLocalDeclD `c (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) fun c =>
@@ -38,11 +42,13 @@ where
     match b.getAppFn.constName?, b.getAppArgs with
     | some ``Experiment.otherAnswer, _ => return "c ≠ ⊥ ∧ c ≠ L(T)"
     | some ``Experiment.noneOrOther, _ => return "c = ⊥ ∨ c ≠ L(T)"
+    | some ``Experiment.sameAnswer, _ => return "c = L(T)"
     | some ``Experiment.disagree, _ => return other
     | some ``Experiment.apart, _ => return "∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)"
-    | some ``Experiment.many, #[_, _, k, _, _] => return s!"|s| > {← sizeOf k}"
+    | some ``Experiment.beyond, #[_, _, _, k, w, _, _] => return s!"¬ ({← light k w})"
+    | some ``ofLight, #[_, _, k, w, _] => light k w
     | some ``LT.lt, #[_, _, k, m] => if m.isAppOf ``fired then return s!"|s| > {← sizeOf k}" else return toString (← ppExpr b)
-    | some ``Not, #[a] => if a.isAppOf ``Experiment.agree then return other else return toString (← ppExpr b)
+    | some ``Not, #[a] => if a.isAppOf ``Experiment.agree then return other else if a.isAppOf ``ofLight then return s!"¬ ({← go a})" else return toString (← ppExpr b)
     | some ``Or, #[a, b] => return s!"({← go a}) ∨ {← go b}"
     | some ``Circuit.Chains.within, #[_, _, part, _, _, X, _] =>
       let whole ← match ← maskOf X with
@@ -73,10 +79,13 @@ def promiseOf (C S spec : Expr) : MetaM String := do
     let post ← match post.getAppFn.constName? with
       | some ``lightestOrNone => pure "c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
       | some ``lightestAnswer => pure "∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
+      | some ``nearAnswer =>
+        let κ ← sizeOf post.getAppArgs[1]!
+        pure s!"∃ C, ∂C = s ∧ C is {if κ = 0 then "lightest" else s!"at most {κ} heavier than a lightest one"} ∧ c = L(C)"
       | _ => pure (toString (← ppExpr post))
     let pre := (mkApp S s).headBeta
     let pre ← match_expr pre with
-      | atMost _ k _ => pure s!"|s| ≤ {← sizeOf k}"
+      | ofLight _ _ k w _ => light k w
       -- a syndrome is a number with one bit for each detector
       | LT.lt _ _ a b => if a == s && b.isAppOf ``HPow.hPow then pure "any s" else pure (toString (← ppExpr pre))
       | _ => pure (toString (← ppExpr pre))
@@ -125,7 +134,8 @@ def ruleOf : Name → Option String
   | ``Derives.differ_spec => some "H-differ"
   | ``Derives.twins | ``Derives.pairs => some "H-twins"
   | ``Derives.union | ``Derives.union_le | ``Derives.union_sets => some "H-union"
-  | ``Derives.minus => some "H-minus"
+  | ``Derives.minus | ``Derives.rest => some "H-minus"
+  | ``Syndromes.groups_other | ``Syndromes.groups_same => some "H-groups"
   | ``Derives.upper | ``Derives.lower => some "H-weaken"
   | ``Derives.both => some "H-both"
   | ``Derives.noise => some "H-noise"
@@ -143,6 +153,14 @@ def sumFact (counts : Bool) (sum : Option Expr) : MetaM (String × String) := do
   let q := if counts then high else low
   return (s!"Σ T, ℙ[T] {if counts then "≤" else "≥"} {← printed q}", ← sumReason sel G counts)
 
+/-- What the kernel has added up: the sum over all groups, from its statement.  `same` says for which of the two events. -/
+def groupFact (same : Bool) (sum : Expr) : MetaM (Option (String × String)) := do
+  let some (_, sum, _) := sum.eq? | return none
+  let (``Syndromes.groups, #[κ, _, _, _, sel, G, K, low, high, unit]) := (sum.getAppFn.constName?.getD .anonymous, sum.getAppArgs) | return none
+  let (low, high, unit) := (← sizeOf low, ← sizeOf high, ← sizeOf unit)
+  let formula := if same then s!"Σ s, min o, ℙ[s ∧ L(T) = o] ≥ {unit - high}/{unit}" else s!"Σ s, (ℙ[s] − max o, ℙ[s ∧ L(T) = o]) ≥ {low}/{unit}"
+  return some (formula, ← groupReason κ sel G K)
+
 /-- The facts that the premise `p` of a rule rests on, if its proof uses one of these lemmas, each with what is to be said about it. -/
 def factsOf (p : Expr) : MetaM (Array (String × String)) := do
   let mut out := #[]
@@ -159,11 +177,11 @@ def factsOf (p : Expr) : MetaM (Array (String × String)) := do
     let some t := e.getAppArgs.back? | throwError "no table: {e}"
     let places ← sizeOf (← mkAppM ``Circuit.Chains.places #[t])
     let edges ← sizeOf (← mkAppM ``Circuit.Chains.count #[t])
-    let #[_, _, _, U] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
+    let #[_, _, _, U, _] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
     out := out.push (s!"Σ F, ∏ e ∈ F, p(e) ≤ {← printed U}", s!"from the inequalities of the table, one row of numbers for each of {places} places, {edges} edges")
-  if let some e := usesOf p [``exists_set] then
-    let k ← sizeOf (← argument e `k)
-    out := out.push (s!"|∂E| > {2 * k} → ∃ G ⊆ E, |G| = {k + 1}", "an edge has at most two detectors")
+  if let some e := usesOf p [``beyond_edges] then
+    let (k, w) := (← sizeOf (← argument e `k), ← sizeOf (← argument e `w))
+    out := out.push (s!"|∂E| > {2 * k} ∨ weight(E) > {k * w} → ∃ G ⊆ E, |G| = {k + 1}", s!"an edge has at most two detectors and weighs at most {w}")
   if let some e := usesOf p [``Circuit.Chains.sets_le] then
     let (k, r, ε) := (← sizeOf (← argument e `k), ← argument e `r, ← argument e `ε)
     out := out.push (s!"Σ G, ∏ e ∈ G, p(e) ≤ (Σ e, p(e))^{k} / {k}! ≤ {← printed ε}", s!"Σ e, p(e) ≤ {← printed r}")
@@ -216,17 +234,19 @@ partial def stepsOf (e stated : Expr) (out : Array String) : MetaM (Array String
       uses := uses.push (out.size - 1)
     else if t.isAppOf ``Promises then
       let #[_, C, S, spec] := t.getAppArgs | throwError "not a triple: {t}"
-      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always]
+      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always, ``Syndromes.blossom_near]
       let loops := if (a.find? fun e => named.any e.isConstOf).isSome then ", with invariants for its loops" else ""
       uses := uses.push out.size
       out := out.push (lineOf "H-decoder" (← promiseOf C S spec) s!"one derivation about its program, for all s at once{loops}" #[])
       triple := true
     else if t.isAppOf ``Experiment.Shares || (← isProof a) then
-      for (fact, because) in ← factsOf a do
+      let sum ← if rule == "H-groups" then groupFact (e.isAppOf ``Syndromes.groups_same) t else pure none
+      for (fact, because) in sum.toArray ++ (← factsOf a) do
         uses := uses.push out.size
         out := out.push (lineOf "kernel" fact because #[])
       reason := reason <|> reasonOf a
   if rule == "H-promise" || rule == "H-differ" then unless triple do throwError "no triple about the program of the decoder"
+  if e.isAppOf ``Derives.rest then reason := some "1 minus the number above"
   if e.isAppOf ``Derives.union_sets then reason := some "p(e) is at least the probability of the faults that flip e"
   let #[_, X, B, s, q] := stated.getAppArgs | throwError "not a judgement: {stated}"
   return out.push (lineOf rule s!"ℙ[{← eventOf X B}] {← boundOf s q}" (reason.getD "") uses)

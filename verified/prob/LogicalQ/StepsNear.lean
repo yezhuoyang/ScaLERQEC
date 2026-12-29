@@ -86,11 +86,11 @@ theorem refined_weight : ∀ {G : Graph} {l : List ℕ}, G.length = l.length →
     rw [refined_weight (by simpa using h), used, used, Finset.sum_filter, Finset.sum_filter, List.length_cons, Finset.sum_range_succ', add_comm]
     rfl
 
-/-- **`Blossom` has a lightest answer for every syndrome** of at most 64 detectors, if as many edges as there are detectors always weigh less than 2²³. -/
-theorem Experiment.lightest_blossom {e : Experiment n} {B : DecoderProof.IR.Named.Board} (lightest : e.decoder.promising.Lightest B.graph B.detectors)
+/-- **`Blossom` has a lightest answer for every syndrome**, if the circuit has at most as many detectors as its limit, and so many edges always weigh less than its limit for the errors. -/
+theorem Experiment.lightest_blossom {e : Experiment n} {_ : DecoderProof.IR.Named.Limits} {B : DecoderProof.IR.Named.Board} (lightest : e.decoder.promising.Lightest B.graph B.detectors)
     (answered : e.decoder.promising.Answered B.graph (DecoderProof.IR.Named.Blossom.Few B)) (sound : e.decoder.sound = true) (sized : e.decoder.sized = true)
-    (every : ∀ s < 2 ^ B.detectors, ∃ T, B.graph.syndrome T = s) (size : B.detectors ≤ 64)
-    (dets : ∀ g ∈ B.graph, g.dets < 2 ^ B.detectors) {top : ℕ} (light : ∀ a ∈ B.graph.map (·.w), a ≤ top) (small : B.detectors * top < 8388608) :
+    (every : ∀ s < 2 ^ B.detectors, ∃ T, B.graph.syndrome T = s) (size : B.detectors ≤ DecoderProof.IR.Named.cap)
+    (dets : ∀ g ∈ B.graph, g.dets < 2 ^ B.detectors) {top : ℕ} (light : ∀ a ∈ B.graph.map (·.w), a ≤ top) (small : B.detectors * top < DecoderProof.IR.Named.long) :
     e.Lightest B.graph B.detectors := by
   refine Experiment.lightest_of lightest answered sound sized fun s hs => ?_
   obtain ⟨T, is⟩ := every s hs
@@ -108,6 +108,10 @@ theorem Experiment.lightest_blossom {e : Experiment n} {B : DecoderProof.IR.Name
     have hi : i < (B.graph.map (·.w)).length := by rw [List.length_map]; exact Finset.mem_range.1 (Finset.mem_filter.1 hi).1
     rw [show (B.graph.map (·.w)).getD i 0 = (B.graph.map (·.w))[i] by simp only [List.getD, List.getElem?_eq_getElem hi, Option.getD_some]]
     exact light _ (List.getElem_mem hi)
+
+/-- `C` is a set of edges with `∂C = s` that is at most `δ` heavier than any other one. -/
+def Weighs.Close (w : Weighs) (V : Values) (T : List Fault) (δ : ℝ) (s : ℕ) (C : DecoderProof.Choice) : Prop :=
+  w.graph.syndrome C = s ∧ ∀ C', w.graph.syndrome C' = s → w.heavy V T C ≤ w.heavy V T C' + δ
 
 theorem sum_zipIdx {α : Type} (f : ℕ → ℝ) : ∀ (l : List α) (k : ℕ), ((l.zipIdx k).map fun e => f e.2).sum = ∑ i ∈ Finset.range l.length, f (k + i)
   | [], _ => rfl
@@ -142,8 +146,8 @@ theorem exact_pos {x : DecoderProof.Choice} {i : ℕ} (hi : i ∈ used w.graph x
 
 include len low light round in
 /-- **From the exact weights to whole numbers.**  A set that is close to a lightest one has no more edges than there are detectors. -/
-theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * δ + D ≤ κ) : CloseTo (refined w.graph l) D κ d := fun s hs => by
-  obtain ⟨C, syndrome, answer, least⟩ := near s hs
+theorem Weighs.Close.whole {s : ℕ} {C : DecoderProof.Choice} (near : w.Close V T δ s C) (pos : 0 < S) (room : S * δ + D ≤ κ) : (refined w.graph l).Best s C κ := by
+  obtain ⟨syndrome, least⟩ := near
   have S0 : (0 : ℝ) < S := by exact_mod_cast pos
   have few : (used w.graph C).card ≤ D := by
     obtain ⟨y, inside, same, few⟩ := pruned low C
@@ -158,7 +162,7 @@ theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * �
     have h4 := mul_le_mul_of_nonneg_left (show w.exact V T i ≤ δ by linarith) S0.le
     have : (0 : ℝ) ≤ D := Nat.cast_nonneg D
     linarith
-  refine ⟨C, ⟨(refined_syndrome len C).trans syndrome, fun C' h => ?_⟩, by rw [refined_observables len, answer]⟩
+  refine ⟨(refined_syndrome len C).trans syndrome, fun C' h => ?_⟩
   obtain ⟨y, inside, same, few'⟩ := pruned low C'
   have h1 := rounded_sum len round C
   have h2 := rounded_sum len round y
@@ -172,6 +176,11 @@ theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * �
   rw [mul_add] at h3
   have : ((refined w.graph l).weight C : ℝ) ≤ (refined w.graph l).weight C' + κ := by linarith [h1.2, h2.1]
   exact_mod_cast this
+
+include len low light round in
+theorem Weighs.Near.whole (near : w.Near V T D δ d) (pos : 0 < S) (room : S * δ + D ≤ κ) : CloseTo (refined w.graph l) D κ d := fun s hs => by
+  obtain ⟨C, syndrome, answer, least⟩ := near s hs
+  exact ⟨C, Weighs.Close.whole len low light round ⟨syndrome, least⟩ pos room, by rw [refined_observables len, answer]⟩
 
 include len low light round in
 /-- **From whole numbers to the exact weights** -/
@@ -230,7 +239,7 @@ theorem Experiment.holds_near (e : Experiment n) (f : Found) {names : Terms} {L 
     (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, b.1 = .ge ∧ b.2.at V ≤ low ∨ b.1 = .le ∧ high ≤ b.2.at V)
     (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T is decoder hd b hb => ?_) (weighs := fun w' hw V inside T is => ?_)
-    (lower := fun h => by rw [weighs] at h; cases h)
+    (lower := fun h => by rw [weighs] at h; cases h) (some := fun l h => by rw [weighs] at h; cases h)
   · obtain ⟨-, round⟩ := Weighs.fitted fitted is (value V inside) h0 h1 unit
     rw [Experiment.About, weighs] at hd
     simp only [Weighs.About, near] at hd

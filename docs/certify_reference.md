@@ -78,7 +78,10 @@ Lean writes these lines from the proof that it has checked, and the last one is 
 | H-promise | if the errors do not have the property A, then the triple says that c is not such an answer. So the event is at most as likely as A |
 | H-differ | the other way round: if the errors have the property A, then the triple says that c is such an answer. So the event is at least as likely as A |
 | H-twins | T and T' give the same s, and L(T) ≠ L(T'), so each function c differs from one of them. Each T gives away shares of its probability, at most all of it |
+| H-groups | all errors with the same s get the same c, and the triple says which values c can have. So for each s the event happens for all of these errors except those of one value |
+| H-minus | from ℙ[c = L(T)] ≥ v to ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ 1 − v |
 | H-noise | two descriptions of the noise with the same law of (s, L(T)) give each event the same probability |
+| H-unit | from ℙ[E] to [the formula of a paper](#in-the-unit-of-a-paper) for one of several rounds or copies |
 | H-born | from the errors T to the results m[i] of the circuit, by Born's rule: a state vector, the matrix of each gate, and all signs. The kernel checks that the errors move through this circuit as the lines before say, and that all detectors and the logical value are 0 without noise |
 
 A search finds the table of chains and the table of walks. Nothing is taken from it on trust: the kernel checks both tables.
@@ -139,9 +142,31 @@ The kernel finds two weights for each of the 65,536 values of s: of the lightest
 
 If both weights are equal, the promise does not say what c is. Here this happens for 6 values of s. They count for the upper end only, and the derivation says how many there are.
 
+On a torus, or if the distance is even, this happens for many s. Then rule H-groups gives better ends. All errors with the same s get the same c, and the promise says which values c can have. At least all errors of the group fail except those of the most likely value, and at most all except those of the least likely one. The event is about all observables together: `c ≠ L(T)` if one of them differs. For X errors with p = 0.02 on a torus of 3 × 3, with perfect checks:
+
+```text
+8.884e-3 ≤ ℙ[c = ⊥ ∨ m[0] ⊕ m[6] ⊕ m[12] ⊕ c[0] ≠ 0 ∨ m[1] ⊕ m[3] ⊕ m[5] ⊕ c[1] ≠ 0] ≤ 8.890e-3   proved, for blossom
+```
+
 `matching` has this sum, too, but it may have no answer. So its lower end is about c = ⊥ ∨ E, and its upper end about c ≠ ⊥ ∧ E.
 
 `error_rate(circuit, decoder, check=True)` takes this way by itself where it can. It needs Lean, and not the extra `proofs`. Lean needs 1.6 GB for 16 detectors and 4.5 GB for 18.
+
+### In the unit of a paper
+
+Many papers print the rate for one of several rounds, or for one of several patches, and compute it from ℙ[E]. With `rounds` and `copies`, Lean proves both ends of this formula, as one more line:
+
+```py
+error_rate(circuit, "matching", rounds=3, copies=9, check=True)
+```
+
+```text
+H-unit    1 − ((1 + (1 − 2·ℙ[E])^(1/3))/2)^9 ≤ …
+            because: line 6; the formula for 3 rounds and 9 copies. It assumes that they fail
+                     independently and equally often, which is not proved
+```
+
+So the theorem is about the formula, and not about nine patches.
 
 ## More proved cases
 

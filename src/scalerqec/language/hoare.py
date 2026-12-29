@@ -16,7 +16,8 @@ programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-re
                 H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
-                H-union, H-both, H-noise
+                H-union, H-both, H-noise, H-unit
+how many        H-turns, H-mean
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
@@ -280,6 +281,27 @@ RULES = (
         ("(∂T, L(T)) has the same law in both descriptions of the noise",),
         "ℙ[E] is the same number for both",
         "For E it does not matter which error it was, only what it flips.",
+        RATES,
+    ),
+    Rule(
+        "H-unit",
+        ("ℙ[E] ≤ v", "f(x) ≤ f(y) for x ≤ y"),
+        "f(ℙ[E]) ≤ f(v)",
+        "f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies. For 3 rounds, ℙ[E] ≤ 0.01 gives (1 − 0.98^(1/3))/2 ≤ 0.00336 for one.",
+        RATES,
+    ),
+    Rule(
+        "H-turns",
+        ("rounds is 0 before the loop, and each turn adds 1", "at most m turns"),
+        "𝔼[ rounds ] = 1 + ℙ[ again = 1 after turn 1 ] + … + ℙ[ again = 1 after turns 1, …, m − 1 ]",
+        "The mean number of turns is 1 plus the probabilities of further turns.",
+        RATES,
+    ),
+    Rule(
+        "H-mean",
+        ("N ≤ m", "ℙ[ j ≤ N ] = q(j) for j = 1, …, m"),
+        "𝔼[N] = q(1) + … + q(m)",
+        "The mean of a number that counts is the sum of the probabilities that it is 1 or more, 2 or more, and so on. With ≤ or ≥ for all of them it is ≤ or ≥ for the mean. If one more turn of at most 3 has probability u = 0.18 each time, 𝔼[ rounds ] = 1 + u + u² = 1.2124.",
         RATES,
     ),
 )

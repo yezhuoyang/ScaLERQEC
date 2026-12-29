@@ -48,16 +48,41 @@ theorem sameOps_of {n : ℕ} {l l' : List Op} (h : inLine n l l' = true) : sameO
 namespace Experiment
 variable {n : ℕ}
 
+theorem atRounds_of {groups : List (List ℕ)} : ∀ {parts : List (List Op)} {c : List (Line × Step)},
+    atRounds (inLine n) groups parts c = true → atRounds (sameOps n) groups parts c = true
+  | [], _, h => h
+  | [part], c, h => by
+    simp only [atRounds, Bool.and_eq_true] at h ⊢
+    exact ⟨h.1, sameOps_of h.2⟩
+  | part :: next :: more, c, h => by
+    unfold atRounds at h ⊢
+    simp only [Bool.and_eq_true] at h ⊢
+    obtain ⟨⟨a, b⟩, d⟩ := h
+    refine ⟨⟨a, sameOps_of b⟩, ?_⟩
+    split at d
+    · simp only [Bool.and_eq_true] at d ⊢
+      exact ⟨d.1, atRounds_of d.2⟩
+    · cases d
+
+theorem placed_of {marks : Bool} {did : Did} {own : List (Line × Step)} (h : placed (inLine n) marks did own = true) : placed (sameOps n) marks did own = true := by
+  unfold placed at h ⊢
+  dsimp only at h ⊢
+  split at h
+  · rename_i block parts _ _
+    cases marks
+    · exact h
+    · cases parts with
+      | none => cases h
+      | some l => exact atRounds_of h
+  · exact h
+  · exact h
+
 /-- As `fits`, with the operations in the order of the program. -/
 def fitsInLine (marks : Bool) : List Did → List (Line × Step) → Bool
   | [], c => c.isEmpty
   | did :: more, c =>
     let (own, rest) := if more.isEmpty then (c, []) else cut did.steps.flatten.length c
-    inLine n did.steps.flatten (Noise.allOps (own.map (·.2))) && fitsInLine marks more rest &&
-    match did.noisy, (own.map (·.1) : List Line) with
-    | some qubits, .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
-    | some _, own => !marks && plain own
-    | none, own => own.all fun l => isIdeal l || isTick l
+    inLine n did.steps.flatten (Noise.allOps (own.map (·.2))) && fitsInLine marks more rest && placed (inLine n) marks did own
 
 theorem fits_of {marks : Bool} : ∀ {l : List Did} {c : List (Line × Step)}, fitsInLine (n := n) marks l c = true → fits (n := n) marks l c = true
   | [], _, h => h
@@ -65,7 +90,7 @@ theorem fits_of {marks : Bool} : ∀ {l : List Did} {c : List (Line × Step)}, f
     unfold fitsInLine at h
     unfold fits
     simp only [Bool.and_eq_true] at h ⊢
-    exact ⟨⟨sameOps_of h.1.1, fits_of h.1.2⟩, h.2⟩
+    exact ⟨⟨sameOps_of h.1.1, fits_of h.1.2⟩, placed_of h.2⟩
 
 /-- As `sameTime`, with the operations in the order of the program. -/
 def timeInLine (l : List Did) (c : List (Line × Step)) : Bool := go (inTime c) (l.flatMap (·.steps) ++ [[]]) where

@@ -161,10 +161,10 @@ def test_the_function_is_the_text_of_the_guide():
     assert Majority.derivation == text.derivation
 
 
-@pytest.mark.parametrize("k", range(5))
+@pytest.mark.parametrize("k", range(6))
 def test_there_and_back(tmp_path, k):
     """Every decoder of the documentation and of the package, from its text to a function, and from this to the text."""
-    d = [*records.documented(), records.described(), union_find()][k]
+    d = [*records.documented(), records.described(), union_find(), decoders.blossom()][k]
     again = getattr(loaded(tmp_path, d.python), d.name)
     assert again == d and again.lean == d.lean and again.python == d.python
     assert again.proof.recorded == d.proof.recorded

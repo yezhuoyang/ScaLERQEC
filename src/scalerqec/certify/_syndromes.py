@@ -29,7 +29,7 @@ import stim
 
 from . import _lean as lean
 from . import _quantum as quantum
-from ._decoders import OURS, Ours
+from ._decoders import Ours, proved_decoder
 from ._model import (
     Program,
     Unsupported,
@@ -40,6 +40,7 @@ from ._model import (
     read_circuit,
 )
 from ._strip import Strip, find_strip
+from ._unit import in_unit
 
 MOST = 18
 """So many detectors are practical: each one more doubles the memory of Lean. 16 need 1.6 gigabytes and
@@ -302,6 +303,7 @@ def prove_sum(
     circuit: stim.Circuit,
     decoder: str = "matching",
     *,
+    unit: tuple[int, int] = (1, 1),
     tell: Callable[[str], None] = lean.say,
     compare: Callable[[Fraction, Fraction], None] = lambda low, high: None,
 ) -> dict[tuple[str, str], lean.Proved]:
@@ -312,7 +314,8 @@ def prove_sum(
     Args:
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
-        decoder: ``"matching"`` or ``"blossom"``, whose two ends are about one event.
+        decoder: ``"matching"`` or ``"blossom"``, whose two ends are about one event, or ``"blossom(most=256)"``.
+        unit: The rounds and the copies of the formula in :mod:`._unit`, if the ends are to be about it.
         tell: Gets a message before Lean starts.
         compare: Gets both ends before Lean starts.
 
@@ -322,10 +325,10 @@ def prove_sum(
             circuit.
     """
     program, model = read_circuit(circuit), error_model(circuit)[0]
-    ours = OURS[decoder](model)
-    if ours.few:
-        raise Unsupported("with more than 64 detectors `blossom` does not promise an answer")
-    strip = find_strip(ours.graph)
+    own = proved_decoder(decoder, model)
+    if own.few:
+        raise Unsupported(f"`{decoder}` does not promise an answer for so many detectors")
+    strip = find_strip(own.graph)
     exact = search(strip, program, denominator(circuit))
     compare(exact.lower, exact.upper)
     lean.require()
@@ -337,21 +340,22 @@ def prove_sum(
         "circuit.stim": circuit_text(circuit),
         "sum.txt": sum_text(exact, strip),
         "Proof.lean": _PROOF,
-        "Claim.lean": _claim(circuit, ours, exact, mask),
-    } | ({"Decoder.lean": ours.decoder} if ours.decoder else {})
+        "Claim.lean": _claim(circuit, own, exact, mask),
+    } | ({"Decoder.lean": own.decoder} if own.decoder else {})
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf8", newline="\n")
     lean.compile_file(folder, "Proof")
-    lean.compare(folder / "statement.txt", program, ours.graph)
-    if ours.decoder:
+    lean.compare(folder / "statement.txt", program, own.graph)
+    if own.decoder:
         lean.compile_file(folder, "Decoder")
     said = lean.compile_file(folder, "Claim")
     quantum.compare(folder, circuit)
     seconds = time.time() - start
-    return {
-        (sign, decoder + kind.replace("_", " ").replace(" one", " on one")): lean.proved(
-            folder, end + kind, said, seconds
-        )
-        for kind in ("", "_one_basis")
-        for sign, end in (("≥", "lower"), ("≤", "upper"))
+    found = {
+        (sign, name): (theorem, lean.proved(folder, theorem, said, seconds, own.name))
+        for name, kind in ((decoder, ""), (f"{decoder} on one basis", "_one_basis"))
+        for sign, theorem in (("≥", f"lower{kind}"), ("≤", f"upper{kind}"))
     }
+    if unit != (1, 1):
+        return in_unit(folder, found, *unit)
+    return {key: proof for key, (_, proof) in found.items()}

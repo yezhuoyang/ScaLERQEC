@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from threading import Event
@@ -270,9 +270,9 @@ class Proved:
     seconds: float
 
 
-def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
+def proved(folder: Path, theorem: str, said: Output, seconds: float, decoder: str = "") -> Proved:
     """The bound of ``theorem`` and its derivation, from the file that ``show_derivation`` has written
-    in ``folder``.
+    in ``folder``. ``decoder`` is the name of `blossom` with its options: Lean prints it without them.
 
     Raises :class:`LeanError` if the proof uses other axioms than those of Lean's logic.
     """
@@ -281,10 +281,13 @@ def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
         raise LeanError(f"the proof uses other axioms: {sorted(used - AXIOMS)}")
     lines = (folder / f"{theorem}.txt").read_text(encoding="utf8").splitlines()
     steps = tuple(Step.read(line.split("\t")) for line in lines)
-    end = re.search(r" [≤≥] (\d+)/(\d+)$", steps[-1].formula)
+    if decoder.startswith("blossom("):
+        steps = tuple(replace(s, formula=re.sub(r"\bblossom\b", decoder, s.formula)) for s in steps)
+    end = re.search(r" [≤≥] (\d+)/(10\^)?(\d+)$", steps[-1].formula)
     if end is None:
         raise LeanError(f"the last line of the derivation has no bound: {steps[-1].formula}")
-    return Proved(Fraction(int(end[1]), int(end[2])), steps, round(seconds, 1))
+    under = 10 ** int(end[3]) if end[2] else int(end[3])
+    return Proved(Fraction(int(end[1]), under), steps, round(seconds, 1))
 
 
 def compare(statement: Path, program: Program, graph: list[Edge] | None = None) -> None:
