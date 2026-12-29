@@ -247,3 +247,5 @@ import LerProof.EveryCurve
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
 import LerProof.ShowNumbers
+-- a lower end for every decoder, from regions of detectors
+import LerProof.Regions
