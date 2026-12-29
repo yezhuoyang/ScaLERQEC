@@ -28,7 +28,7 @@ import hashlib
 import itertools
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache, cached_property, partial
 from typing import TYPE_CHECKING, Any
@@ -547,6 +547,29 @@ class CertifiedMatching(_Proposed):
         return Matching.from_detector_error_model(self._model)
 
 
+def connected(detectors: int, edges: Iterable[tuple[Sequence[int], object]]) -> np.ndarray:
+    """The detectors that edges connect with an observable, packed as a syndrome.
+
+    Args:
+        detectors: How many there are.
+        edges: Each with its detectors, and with something that is true if it flips an observable.
+    """
+    near: dict[int, set[int]] = {}
+    left = list[int]()
+    for ends, flips in edges:
+        for d in ends:
+            near.setdefault(d, set()).update(ends)
+        left += ends if flips else ()
+    found = set[int]()
+    while left:
+        if (d := left.pop()) not in found:
+            found.add(d)
+            left += near[d]
+    bits = np.zeros(detectors, dtype=np.uint8)
+    bits[sorted(found)] = 1
+    return np.packbits(bits, bitorder="little")
+
+
 class CertifiedOneBasis(CertifiedMatching):
     """`CertifiedMatching`, but the program gets only the detectors that the matching graph connects
     with an observable. In a memory these are the detectors of one basis. The others tell nothing
@@ -559,18 +582,7 @@ class CertifiedOneBasis(CertifiedMatching):
     @cached_property
     def seen(self) -> np.ndarray:
         """The detectors that the program gets, packed as a syndrome."""
-        near: dict[int, set[int]] = {}
-        for e in self.edges:
-            for d in e.detectors:
-                near.setdefault(d, set()).update(e.detectors)
-        found, left = set[int](), [d for e in self.edges if e.observables for d in e.detectors]
-        while left:
-            if (d := left.pop()) not in found:
-                found.add(d)
-                left += near[d]
-        bits = np.zeros(self.num_detectors, dtype=np.uint8)
-        bits[sorted(found)] = 1
-        return np.packbits(bits, bitorder="little")
+        return connected(self.num_detectors, ((e.detectors, e.observables) for e in self.edges))
 
     def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         return super()._run(det & self.seen, threads)

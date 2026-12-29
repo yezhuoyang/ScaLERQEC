@@ -10,7 +10,7 @@ people who do not have Lean.
 
 A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end -->`. With `<!-- rates: all -->` each row says
 all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
-has only both ends. `<!-- rates: measured -->` compares the ends with rates that another method has found, with samples or, for small
+has only both ends of one event. `<!-- rates: measured -->` compares the ends with rates that another method has found, with samples or, for small
 codes, with every pattern of the detectors: they are no bounds, so they have a table of their own. `--measure` finds what of
 this is missing, and writes the hash of the text of each circuit, for which alone the names of a record are.
 
@@ -79,6 +79,7 @@ def surgery(p: float, d: int) -> stim.Circuit:
 
 DECODERS = {
     "upper": (rates.PROGRAM, rates.GIVEN),
+    "blossom": rates.BLOSSOM[::-1],  # for a large circuit only the first one
     "strip": (rates.BASIS,),
     "every": (rates.EVERY,),
 }
@@ -89,19 +90,29 @@ ONE, TWO = "`q : Surface({d})`, qubit 0 of 1", "`a, b : Surface({d})`"
 MEMORY_Z = (ONE, "Z̄(q)", "\\|0̄⟩", "{d}")
 JOINED = ("\\|0̄⟩ ⊗ \\|0̄⟩", "1, then {d} joined, then 1", "`SD6(1/1000)`")
 CASES = {
-    "SD6": (*MEMORY_Z, "`SD6(1/1000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
-    "SD6-X": (ONE, "X̄(q)", "\\|+̄⟩", "{d}", "`SD6(1/1000)`", "(⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0"),
-    "SD6-1e-4": (*MEMORY_Z, "`SD6(1/10000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
-    "SI1000": (*MEMORY_Z, "`SI1000(1/1000)`", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
-    "stim": (*MEMORY_Z, "`stim.Circuit.generated`, 1/1000", "(⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "SD6": (*MEMORY_Z, "`SD6(1/1000)`", "c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "SD6-X": (ONE, "X̄(q)", "\\|+̄⟩", "{d}", "`SD6(1/1000)`", "c = ⊥ ∨ (⊕ i ∈ X̄, m[i]) ⊕ c ≠ 0"),
+    "SD6-1e-4": (*MEMORY_Z, "`SD6(1/10000)`", "c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "SI1000": (*MEMORY_Z, "`SI1000(1/1000)`", "c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
+    "stim": (*MEMORY_Z, "`stim.Circuit.generated`, 1/1000", "c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0"),
     "surgery-ZZ": (
         f"{TWO}, qubit 0 of 1 in each",
         "Z̄(a) ⊗ Z̄(b)",
         *JOINED,
-        "(⊕ k ∈ J, r[k]) ⊕ c ≠ 0",
+        "c = ⊥ ∨ (⊕ k ∈ J, r[k]) ⊕ c ≠ 0",
     ),
-    "surgery-a": (f"{TWO}, qubit 0 of 1 in a", "Z̄(a)", *JOINED, "(⊕ i ∈ Z̄(a), m[i]) ⊕ c ≠ 0"),
-    "surgery-b": (f"{TWO}, qubit 0 of 1 in b", "Z̄(b)", *JOINED, "(⊕ i ∈ Z̄(b), m[i]) ⊕ c ≠ 0"),
+    "surgery-a": (
+        f"{TWO}, qubit 0 of 1 in a",
+        "Z̄(a)",
+        *JOINED,
+        "c = ⊥ ∨ (⊕ i ∈ Z̄(a), m[i]) ⊕ c ≠ 0",
+    ),
+    "surgery-b": (
+        f"{TWO}, qubit 0 of 1 in b",
+        "Z̄(b)",
+        *JOINED,
+        "c = ⊥ ∨ (⊕ i ∈ Z̄(b), m[i]) ⊕ c ≠ 0",
+    ),
 }
 """For each kind of circuits: the blocks and the logical qubit, the operator, the input, the rounds, the noise, and the event
 for the answer c of the decoder. m[i] is the last result of the data qubit i, measured in the basis of the operator; r[k] is
@@ -111,7 +122,7 @@ the result of the check k, and J are the checks of the first joined round whose 
 def about(name: str) -> dict[str, str]:
     """The names for a circuit of :func:`circuits`: they stand above its derivations."""
     kind, d = name.rsplit("-d", 1)
-    _, operator, state, _, noise, _ = CASES[kind]
+    block, operator, state, _, noise, _ = CASES[kind]
     code = f"rotated surface code with distance {d}"
     if kind.startswith("surgery"):
         circuit = (
@@ -123,6 +134,7 @@ def about(name: str) -> dict[str, str]:
         circuit = f"one block q of the {code}: {d} rounds, and all data qubits measured in {basis}"
     return {
         "circuit": circuit,
+        "block": block.split("`")[1].format(d=d),
         "input": state.replace("\\|", "|"),
         "noise": noise.replace("`", ""),
         "operator": operator,
@@ -159,8 +171,9 @@ def circuits() -> dict[str, stim.Circuit]:
     return out
 
 
-def upper(name: str, circuit: stim.Circuit) -> dict[str, lean.Proved]:
-    return prove_upper(FOLDER / name / "upper", circuit)
+def upper(name: str, circuit: stim.Circuit, what: str) -> dict[str, lean.Proved]:
+    """The upper end for `matching`, which is called ``upper``, or for `blossom`."""
+    return prove_upper(FOLDER / name / what, circuit, "matching" if what == "upper" else what)
 
 
 @contextmanager
@@ -196,6 +209,8 @@ def jobs() -> list[tuple[int, str, str]]:
     for name in circuits():
         d = int(name.rpartition("-d")[2])
         out.append((d, name, "upper"))
+        if d <= 7:
+            out.append((2 * d, name, "blossom"))
         if d <= (5 if name.startswith("surgery") else 7):
             out.append((2 * d + 1, name, "strip"))
         if d <= 3 or name == "SD6-d5":  # the others with d = 5 need about 30 minutes each, too
@@ -236,14 +251,16 @@ def measure(name: str, circuit: stim.Circuit) -> None:
     rates.RECORDS.write_text(text + "\n", encoding="utf8", newline="\n")
 
 
-LOWER, UPPER = "L ≤ ℙ[ c = ⊥ ∨ E ]", "ℙ[ c ≠ ⊥ ∧ E ] ≤ U"
-"""The two ends name two events: each table says it."""
+LOWER, UPPER = "L ≤ ℙ[E], any decoder", "ℙ[E] ≤ U, `blossom`"
+"""The two ends are about one event E, which contains c = ⊥."""
+OTHER = "ℙ[c ≠ ⊥ ∧ E] ≤ U, `matching`"
 MISSING = "not proved"
 
 
 def table(kind: str) -> str:
-    """The records of one kind of circuits, as a table."""
-    head = f"| d | {LOWER}, any decoder that reads one basis | L, any decoder | {UPPER}, `matching` | U / L | Lean, for U |"
+    """The records of one kind of circuits, as a table: a row for the decoders that read one basis, and one for those that read all
+    detectors, if there is an end for them alone."""
+    head = f"| d | c reads | {LOWER} | {UPPER} | U / L | {OTHER} | Lean, for `blossom` |"
     asked = {"ZZ": "outcome of the surgery", "a": "Z̄ of a", "b": "Z̄ of b"}
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
@@ -252,46 +269,71 @@ def table(kind: str) -> str:
         if not found or rates.GIVEN not in ends:
             continue
         question, d = (found[1] or "")[1:], int(found[2])
-        strip, every = ends.get(rates.BASIS), ends.get(rates.EVERY)
-        lower = [rates.digits(Fraction(e["value"]), "≥") if e else MISSING for e in (strip, every)]
-        upper, spent = ends[rates.GIVEN]["value"], ends[rates.GIVEN]["seconds"]
-        ratio = f"{float(Fraction(upper) / Fraction(strip['value'])):.2f}" if strip else ""
-        time_ = f"{spent} s" if spent < 100 else f"{round(spent / 60)} min"
-        cells = [str(d), *lower, rates.digits(Fraction(upper), "≤"), ratio, time_]
-        if question:
-            cells = [asked[question], *cells]
-        rows[[*asked, ""].index(question), d] = f"| {' | '.join(cells)} |"
-    if any(q < len(asked) for q, _ in rows):
+        whole, part = rates.BLOSSOM
+        reads = {
+            c["about"]["basis"]: (rates.BASIS, part, rates.GIVEN),
+            "all checks": (rates.EVERY, whole, rates.PROGRAM),
+        }
+        for k, (what, names) in enumerate(reads.items()):
+            lower, upper, other = (ends.get(x) for x in names)
+            if k and not (lower or upper):
+                continue
+            cells = [str(d), what, *_ends(lower, upper)]
+            cells.append(rates.digits(Fraction(other["value"]), "≤") if other else MISSING)
+            spent = upper["seconds"] if upper else None
+            cells.append("" if spent is None else _time(spent))
+            if question:
+                cells = [asked[question], *cells]
+            rows[[*asked, ""].index(question), d, k] = f"| {' | '.join(cells)} |"
+    if any(q < len(asked) for q, _, _ in rows):
         head = "| question " + head
     line = "|---" * (head.count("|") - 1) + "|"
     return "\n".join([head, line, *(rows[x] for x in sorted(rows))])
 
 
-def short(text: str) -> str:
-    """Only the distance, both ends, and how far they are apart."""
-    rows = [line.strip("| ").split(" | ") for line in text.splitlines()[2:]]
-    lines = [["d", LOWER, UPPER, "U / L"], ["---"] * 4]
-    lines += [[row[k].strip() for k in (0, 1, 3, 4)] for row in rows if row[1] != MISSING]
-    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+def _time(seconds: float) -> str:
+    return f"{seconds:.0f} s" if seconds < 100 else f"{round(seconds / 60)} min"
+
+
+def _ends(lower: dict | None, upper: dict | None) -> list[str]:
+    """Both ends of one event, rounded so that they stay true, and how far they are apart."""
+    low, high = (Fraction(e["value"]) if e else None for e in (lower, upper))
+    return [
+        rates.digits(low, "≥") if low else MISSING,
+        rates.digits(high, "≤") if high else MISSING,
+        f"{float(high / low):.2f}" if low and high else "",
+    ]
+
+
+def short(kind: str) -> str:
+    """Only the distance, both ends for the decoders that read one basis, and how far they are apart."""
+    lines = [["d", "L ≤ ℙ[E]", "ℙ[E] ≤ U", "U / L"], ["---"] * 4]
+    rows = {}
+    for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
+        name, d = c["name"].rsplit("-d", 1)
+        ends = {e["decoders"]: e for e in c["ends"]}
+        if name == kind and rates.BASIS in ends:
+            rows[int(d)] = [d, *_ends(ends[rates.BASIS], ends.get(rates.BLOSSOM[1]))]
+    return "\n".join(
+        f"| {' | '.join(line)} |" for line in [*lines, *(rows[d] for d in sorted(rows))]
+    )
 
 
 def full_table(names: list[str]) -> str:
     """A table in which each row says all of its case, for the cases with both ends whose names begin so."""
     heads = ("block, logical qubit", "operator", "input", "rounds", "noise", "E, the event for c")
-    ends_ = (LOWER, UPPER, "U / L", "L for any decoder")
+    ends_ = ("L ≤ ℙ[E]", "ℙ[E] ≤ U", "U / L", "L if c reads all checks")
     rows = {}
     for c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].values():
         kind, d = c["name"].rsplit("-d", 1)
-        ends = {e["decoders"]: Fraction(e["value"]) for e in c["ends"]}
-        lower, upper, every = (ends.get(x) for x in (rates.BASIS, rates.GIVEN, rates.EVERY))
-        if not (lower and upper) or names and not c["name"].startswith(tuple(names)):
+        ends = {e["decoders"]: e for e in c["ends"]}
+        lower, upper, every = (ends.get(x) for x in (rates.BASIS, rates.BLOSSOM[1], rates.EVERY))
+        if not lower or names and not c["name"].startswith(tuple(names)):
             continue
         rows[list(CASES).index(kind), int(d)] = [
             *(cell.format(d=d) for cell in CASES[kind]),
-            rates.digits(lower, "≥"),
-            rates.digits(upper, "≤"),
-            f"{float(upper / lower):.2f}",
-            rates.digits(every, "≥") if every else MISSING,
+            *_ends(lower, upper),
+            _ends(every, None)[0],
         ]
     lines = [[*heads, *ends_], ["---"] * 10, *(rows[k] for k in sorted(rows))]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
@@ -335,10 +377,10 @@ def tables(pages: list[Path]) -> None:
             start, (first, *names) = f"<!-- rates: {kind} -->", kind.split()
             if first == "measured":
                 found = measured_table()
+            elif first == "all":
+                found = full_table(names)
             else:
-                found = full_table(names) if first == "all" else table(first)
-            if first != "all" and names == ["short"]:
-                found = short(found)
+                found = short(first) if names == ["short"] else table(first)
             pattern = re.compile(re.escape(start) + r".*?<!-- end -->", re.DOTALL)
             text = pattern.sub(lambda _: f"{start}\n{found}\n<!-- end -->", text)
         page.write_text(text, encoding="utf-8", newline="\n")
@@ -374,9 +416,10 @@ def main() -> None:
             continue
         d = int(name.rpartition("-d")[2])
         circuit = all_[name]
-        ends = upper(name, circuit) if what == "upper" else lower(name, circuit, what == "every", d)
+        above = what in ("upper", "blossom")
+        ends = upper(name, circuit, what) if above else lower(name, circuit, what == "every", d)
         imports = lean.imports_of(FOLDER / name / what)
-        sign = "≤" if what == "upper" else "≥"
+        sign = "≤" if above else "≥"
         for decoders, found in ends.items():
             rates.record(
                 circuit,

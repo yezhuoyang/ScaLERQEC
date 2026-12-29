@@ -1,5 +1,6 @@
 import LerProof.DerivesCircuit
 import LerProof.Chains
+import LerProof.Sets
 import LerProof.Twins
 /-!
 # The two ends for a circuit
@@ -7,8 +8,8 @@ import LerProof.Twins
 The experiment is `T ← noise ; s := ∂T ; c ← D(s & mask)`: a circuit with its noise, and a decoder that gets the detectors of the mask, for
 example those of one basis.  The two ends are derivations of `Derives`.
 
-* **Upper end** (`upper_end`).  The table bounds how likely the errors `T` are whose edges contain a chain (H-sum, and H-weaken for the union
-  bound and for the total).  All errors for which some lightest correction does not flip `L(T)` are among them (H-weaken).  For the others, the
+* **Upper end** (`upper_end`).  The errors `T` whose edges contain a chain are at most as likely as the sum over all chains (H-union), and the table bounds
+  this sum.  All errors for which some lightest correction does not flip `L(T)` are among them (H-weaken).  For the others, the
   triple `{s} matching {c = ⊥ ∨ c = L(C) for a lightest C with ∂C = s}` leaves `c = ⊥` or `c = L(T)` (H-promise).
 * **Lower end** (`lower_end`).  Errors with the same syndrome that flip different observables are twins.  The shares of `Gives` are the premise
   of H-twins, and H-noise says that only the law of `(∂T, L(T))` matters.  Nothing is said about the decoder: `D` is any function from the syndrome
@@ -36,18 +37,6 @@ def matchingProgram (G : Graph) (n long : Nat) : IR.Decoder (List Nat) :=
 theorem matching_promises {G : Graph} {n long : Nat} (ready : Checker.ready G n long = true) :
     Promises (matchingProgram G n long) (· < 2 ^ n) (lightestOrNone G) := matching_spec ready
 
-/-- An experiment about the circuit: the circuit with its noise, or that for a decoder which gets only some of the detectors.  `look` is what it
-sees of them. -/
-structure Circuit.Shows (C : Circuit) (X : Experiment) (look : Nat → Nat) : Prop where
-  law : ∀ g : Nat → Nat → Rat, X.E (fun T => g (X.seen T) (X.flips T)) = C.expect fun s l => g (look s) l
-  small : ∀ T, X.seen T < 2 ^ C.detectors.length
-
-theorem Circuit.shows_all {C : Circuit} (proper : C.Proper) : C.Shows (C.withNoise proper) id :=
-  ⟨Circuit.withNoise_law proper, fun _ => Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-
-theorem Circuit.shows_only {C : Circuit} (proper : C.Proper) (mask : Nat) : C.Shows ((C.withNoise proper).only mask) (· &&& mask) :=
-  ⟨fun g => Circuit.withNoise_law proper fun s l => g (s &&& mask) l, fun _ => Nat.lt_of_le_of_lt Nat.and_le_left (Nat.mod_lt _ (Nat.two_pow_pos _))⟩
-
 section
 variable {C : Circuit} {X : Experiment} {look : Nat → Nat} {G G' : Graph} {part n long : Nat} {U : Rat} (t : C.Chains G' part U)
   {propose : Nat → List Nat}
@@ -55,15 +44,11 @@ variable {C : Circuit} {X : Experiment} {look : Nat → Nat} {G G' : Graph} {par
 /-- Every set of edges that flips what the errors `T` flip contains a chain of the table. -/
 def Circuit.Chains.within (X : Experiment) (T : X.Error) : Prop := marked t.edges t.chains (X.seen T &&& part) (X.flips T)
 
-private theorem le_of_same {a b : Rat} (h : a = b) : a ≤ b := h ▸ Rat.le_refl
-
-/-- H-sum and H-weaken: how likely a chain of the table is.  First the union bound, and then the total of the table. -/
+/-- H-union over the chains of the table. -/
 theorem chain_step (shows : C.Shows X look) (same : ∀ s, look s &&& part = s &&& part) {D : Nat → Option Nat} :
-    Derives D X (fun T _ => t.within X T) .le U :=
-  .upper (s := .le) nofun (fun _ _ h => h)
-    (.upper (s := .eq) nofun (fun _ _ h => h) (.sum (t.within X))
-      (Rat.le_trans (le_of_same (shows.law fun s l => ind (marked t.edges t.chains (s &&& part) l))) (by simp only [same]; exact t.marked_le)))
-    t.table
+    Derives D X (fun T _ => t.within X T) .le (rsum t.chains (wgt t.price)) :=
+  .union_sets t.noise shows t.chains (A := fun s l => marked t.edges t.chains (s &&& part) l) fun s _ E of all =>
+    all E ((t.shows of).1.trans (same s).symm) (t.shows of).2
 
 /-- If a lightest correction does not flip what the errors flip, the errors contain a chain. -/
 theorem Circuit.Chains.within_of (order : G.Perm G') {T : X.Error} (not : ¬ X.agree G T) : t.within X T := by
@@ -73,10 +58,11 @@ theorem Circuit.Chains.within_of (order : G.Perm G') {T : X.Error} (not : ¬ X.a
   exact fun E syndrome flips => t.covers least syndrome fun e => other (same.trans (e.symm.trans flips))
 
 include t in
-/-- H-weaken: how likely it is that some lightest correction does not flip what the errors flip. -/
+/-- H-weaken: how likely it is that some lightest correction does not flip what the errors flip.  Then the errors contain a chain, and the table bounds the
+sum over its chains. -/
 theorem table_step (shows : C.Shows X look) (same : ∀ s, look s &&& part = s &&& part) {D : Nat → Option Nat} (order : G.Perm G') :
     Derives D X (X.disagree G) .le U :=
-  .upper (s := .le) nofun (fun _ _ not => t.within_of order not) (chain_step t shows same) Rat.le_refl
+  .upper (s := .le) nofun (fun _ _ not => t.within_of order not) (chain_step t shows same) t.table
 
 include t in
 /-- **The upper end**, for `matching` on what it sees of the detectors: `ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ U`.  `G'` has the edges of `G` in the order of the

@@ -1,57 +1,90 @@
 import LerProof.Show
-import LerProof.Ends
+import LerProof.OneEvent
 import LerProof.ToldCircuit
 /-!
 # The steps of a derivation, read from its proof
 
 `show_derivation name "file"` goes through the proof term of a theorem that states `Derives D X B ⋈ q`, and writes one line for each rule
-that the proof uses, from the premises to the end.  So the steps are those that the kernel has checked.  A line has the name of the rule, the
-judgement, and what the step rests on, if the proof of a premise uses one of the lemmas that `reasonOf` knows.
+that the proof uses, from the premises to the end.  So the steps are those that the kernel has checked.  Between tabs, a line has the name of the
+rule, the judgement, what is to be said about it, and the numbers of the lines that it uses.  The first line has the number 0.  It is the program.
+
+A line with the name `kernel` is no rule.  It is a fact about the errors, or about numbers, that a premise of the next rule rests on, if the proof of
+this premise uses one of the lemmas that `factsOf` knows.
 
 The names in the statements are written as formulas.  `T` are the errors, `s` is what the decoder sees of them, `L(T)` what they flip, and `c` is
-the answer, or `⊥`.  `E`, `F` and `W` are sets of edges, `C` is a set of edges that corrects `s`, and `∂` are the detectors that such a set flips.
+the answer, or `⊥`.  `C`, `E` and `E'` are sets of edges, and `∂` are the detectors that such a set flips.  `F` ranges over the chains of the table, and `G`
+over all sets of so many edges as the line says.
 -/
 namespace LerProof.Load
 open Lean Meta Elab Command
 
+/-- A number that the kernel computes. -/
+def sizeOf (e : Expr) : MetaM Nat := do
+  match Kernel.whnf (← getEnv) (← getLCtx) (← instantiateMVars e) with
+  | .ok (.lit (.natVal n)) => return n
+  | _ => throwError "not a number: {e}"
+
+/-- What the decoder gets of `∂T`: a mask, or everything. -/
+partial def maskOf (X : Expr) : MetaM (Option Expr) := do
+  match X.getAppFn.constName?, X.getAppArgs with
+  | some ``Experiment.only, #[_, mask] => return some mask
+  | some ``Circuit.withNoise, _ => return none
+  | _, _ => match ← unfoldDefinition? X with
+    | some X => maskOf X
+    | none => throwError "not a circuit with its noise: {X}"
+
 /-- An event as a formula. -/
-partial def eventOf (B : Expr) : MetaM String := do
-  if B.isLambda then return ← lambdaTelescope B fun _ b => do
-    if b.isAppOfArity ``Not 1 && b.appArg!.isAppOf ``Experiment.agree then return other
-    if b.isAppOf ``Circuit.Chains.within then return "∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table"
-    return toString (← ppExpr b)
-  match B.getAppFn.constName? with
-  | some ``Experiment.otherAnswer => return "c ≠ ⊥ ∧ c ≠ L(T)"
-  | some ``Experiment.noneOrOther => return "c = ⊥ ∨ c ≠ L(T)"
-  | some ``Experiment.disagree => return other
-  | _ => return toString (← ppExpr B)
+partial def eventOf (X B : Expr) : MetaM String :=
+  withLocalDeclD `T (mkApp (mkConst ``Experiment.Error) X) fun T => withLocalDeclD `c (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) fun c =>
+    go (mkApp2 B T c).headBeta
 where
   other := "∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)"
+  go (b : Expr) : MetaM String := do
+    match b.getAppFn.constName?, b.getAppArgs with
+    | some ``Experiment.otherAnswer, _ => return "c ≠ ⊥ ∧ c ≠ L(T)"
+    | some ``Experiment.noneOrOther, _ => return "c = ⊥ ∨ c ≠ L(T)"
+    | some ``Experiment.disagree, _ => return other
+    | some ``Experiment.many, #[_, _, k, _, _] => return s!"|s| > {← sizeOf k}"
+    | some ``LT.lt, #[_, _, k, m] => if m.isAppOf ``fired then return s!"|s| > {← sizeOf k}" else return toString (← ppExpr b)
+    | some ``Not, #[a] => if a.isAppOf ``Experiment.agree then return other else return toString (← ppExpr b)
+    | some ``Or, #[a, b] => return s!"({← go a}) ∨ {← go b}"
+    | some ``Circuit.Chains.within, #[_, _, part, _, _, X, _] =>
+      let whole ← match ← maskOf X with
+        | some mask => isDefEq mask part
+        | none => pure false
+      let seen ← if whole then pure "s" else pure s!"s &&& {← sizeOf part}"
+      return s!"∀ E, ∂E = {seen} ∧ L(E) = L(T) → ∃ F, F ⊆ E"
+    | _, _ => return toString (← ppExpr b)
 
 /-- The program of an experiment with the decoder `D`, which is any function if it is a variable. -/
-partial def experimentOf (X D : Expr) : MetaM String := do
+def experimentOf (X D : Expr) : MetaM String := do
   let decoder ← match D.getAppFn with
     | .fvar _ => pure "D(s)   for every function D : s ↦ c, so for every program"
     | f => pure s!"{f.constName?.elim "D" (·.getString!)}(s)"
-  let seen ← match X.getAppFn.constName?, X.getAppArgs with
-    | some ``Experiment.only, #[_, mask] => pure s!"∂T &&& {← ppExpr mask}"
-    | some ``Circuit.withNoise, _ => pure "∂T"
-    | _, _ => match ← unfoldDefinition? X with
-      | some X => return ← experimentOf X D
-      | none => throwError "not a circuit with its noise: {X}"
+  let seen ← match ← maskOf X with
+    | some mask => pure s!"∂T &&& {← ppExpr mask}"
+    | none => pure "∂T"
   return s!"T ← noise ; s := {seen} ; c ← {decoder}"
 
 /-- What a decoder promises, as a triple.  Its text comes from the statement of the triple. -/
 def promiseOf (C S spec : Expr) : MetaM String := do
   let name := match C.getAppFn.constName? with
     | some ``matchingProgram => "matching"
+    | some ``blossomProgram => "blossom"
     | _ => toString C.getAppFn
   withLocalDeclD `s (mkConst ``Nat) fun s => withLocalDeclD `c (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) fun c => do
     let post := (mkApp2 spec s c).headBeta
     let post ← match post.getAppFn.constName? with
       | some ``lightestOrNone => pure "c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
-      | _ => return toString (← ppExpr post)
-    return s!"\{{← ppExpr (mkApp S s).headBeta}} {name} \{{post}}"
+      | some ``lightestAnswer => pure "∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)"
+      | _ => pure (toString (← ppExpr post))
+    let pre := (mkApp S s).headBeta
+    let pre ← match_expr pre with
+      | atMost _ k _ => pure s!"|s| ≤ {← sizeOf k}"
+      -- a syndrome is a number with one bit for each detector
+      | LT.lt _ _ a b => if a == s && b.isAppOf ``HPow.hPow then pure "any s" else pure (toString (← ppExpr pre))
+      | _ => pure (toString (← ppExpr pre))
+    return s!"\{ {pre} } {name} \{ {post} }"
 
 /-- The numerator and the denominator of a closed fraction. -/
 def ratioOf (q : Expr) : MetaM (Option (Nat × Nat)) := do
@@ -67,68 +100,87 @@ where
       | Nat.cast _ _ n => evalNat n
       | _ => return none
 
+/-- `q` as text.  A long power of ten is written as a power. -/
+def printed (q : Expr) : MetaM String := do
+  if let some (a, b) ← ratioOf q then
+    let zeros := (toString b).length - 1
+    return if zeros > 12 && b == 10 ^ zeros then s!"{a}/10^{zeros}" else s!"{a}/{b}"
+  match q.getAppFn.constName? with
+  | some ``Experiment.ℙ => return "Σ T, ℙ[T]   for these T"
+  | some ``Experiment.Shares.sum => return "Σ {E, E'}, share(E, E')"
+  | some ``rsum =>
+    if (q.find? (·.isAppOf ``Circuit.Chains.chains)).isSome then return "Σ F, ∏ e ∈ F, p(e)"
+    if (q.find? (·.isAppOf ``sets)).isSome then return "Σ G, ∏ e ∈ G, p(e)"
+    return (toString (← ppExpr q))
+  | _ => return toString (← ppExpr q)
+
 /-- `⋈ q` as text. -/
 def boundOf (s q : Expr) : MetaM String := do
   let sign := match s.constName? with
     | some ``Sign.le => "≤"
     | some ``Sign.ge => "≥"
     | _ => "="
-  match ← ratioOf q with
-  | some (a, b) => return s!"{sign} {a}/{b}"
-  | none => match q.getAppFn.constName? with
-    | some ``Experiment.ℙ => return s!"{sign} the sum of the probabilities of these T"
-    | some ``Experiment.Shares.sum => return s!"{sign} the sum of the shares"
-    | some ``rsum =>
-      if (q.find? (·.isAppOf ``Circuit.Chains.price)).isSome then return s!"{sign} Σ F ∏ e ∈ F, p(e)   for the chains F of the table"
-      return s!"{sign} {← ppExpr q}"
-    | _ => return s!"{sign} {← ppExpr q}"
+  return s!"{sign} {← printed q}"
 
 /-- The names of the rules.  H-promise and H-differ need one triple for all syndromes. -/
 def ruleOf : Name → Option String
   | ``Derives.sum => some "H-sum"
-  | ``Derives.promise_spec => some "H-promise"
+  | ``Derives.promise_spec | ``Derives.promise_rest => some "H-promise"
   | ``Derives.differ_spec => some "H-differ"
   | ``Derives.twins | ``Derives.pairs => some "H-twins"
-  | ``Derives.union => some "H-union"
+  | ``Derives.union | ``Derives.union_le | ``Derives.union_sets => some "H-union"
   | ``Derives.minus => some "H-minus"
   | ``Derives.upper | ``Derives.lower => some "H-weaken"
   | ``Derives.both => some "H-both"
   | ``Derives.noise => some "H-noise"
   | _ => none
 
-/-- A number that the kernel computes. -/
-def sizeOf (e : Expr) : MetaM Nat := do
-  match Kernel.whnf (← getEnv) (← getLCtx) (← instantiateMVars e) with
-  | .ok (.lit (.natVal n)) => return n
-  | _ => throwError "not a number: {e}"
+/-- A part of a proof that uses one of these lemmas. -/
+def usesOf (p : Expr) (names : List Name) : Option Expr := p.find? fun e => names.any (e.isAppOf ·)
 
-/-- What the premise `p` of a rule rests on, if its proof uses one of these lemmas. -/
-def reasonOf (p : Expr) : MetaM (Option String) := do
-  let uses (names : List Name) : Option Expr := p.find? fun e => names.any (e.isAppOf ·)
-  if (uses [``Circuit.Chains.marked_le]).isSome then
-    return "the union bound; p(e) is at least the probability of the faults that flip e"
-  if let some e := uses [``Circuit.Chains.table] then
-    let some t := e.getAppArgs.back? | return none
+/-- The facts that the premise `p` of a rule rests on, if its proof uses one of these lemmas, each with what is to be said about it. -/
+def factsOf (p : Expr) : MetaM (Array (String × String)) := do
+  let mut out := #[]
+  let argument (e : Expr) (name : Name) : MetaM Expr := do
+    let info ← getConstInfo e.getAppFn.constName!
+    forallTelescope info.type fun xs _ => do
+      let mut found := none
+      for x in xs, a in e.getAppArgs do if (← x.fvarId!.getUserName) == name then found := some a
+      let some a := found | throwError "no argument {name}: {e}"
+      return a
+  if (usesOf p [``Circuit.Chains.within_of]).isSome then
+    out := out.push ("C is lightest ∧ ∂E = ∂C ∧ L(E) ≠ L(C) → ∃ F, F ⊆ E", "from the inequalities of the table")
+  if let some e := usesOf p [``Circuit.Chains.table] then
+    let some t := e.getAppArgs.back? | throwError "no table: {e}"
     let places ← sizeOf (← mkAppM ``Circuit.Chains.places #[t])
     let edges ← sizeOf (← mkAppM ``Circuit.Chains.count #[t])
-    return s!"the table: one row of numbers for each of {places} places, {edges} edges; the kernel has checked its inequalities"
-  if (uses [``Circuit.Chains.within_of]).isSome then
-    return "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
-  if (uses [``Gives.shares_total]).isSome then
-    let some (e : Expr) := uses [``Grid.Balance.Checked.gives_strip, ``Grid.Balance.Checked.gives_every, ``Grid.Pool.Facts.gives_every] | return none
-    let some B ← e.getAppArgs.findM? fun a => return (← inferType a).isConstOf ``Grid.Balance | return none
+    let #[_, _, _, U] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
+    out := out.push (s!"Σ F, ∏ e ∈ F, p(e) ≤ {← printed U}", s!"from the inequalities of the table, one row of numbers for each of {places} places, {edges} edges")
+  if let some e := usesOf p [``exists_set] then
+    let k ← sizeOf (← argument e `k)
+    out := out.push (s!"|∂E| > {2 * k} → ∃ G ⊆ E, |G| = {k + 1}", "an edge has at most two detectors")
+  if let some e := usesOf p [``Circuit.Chains.sets_le] then
+    let (k, r, ε) := (← sizeOf (← argument e `k), ← argument e `r, ← argument e `ε)
+    out := out.push (s!"Σ G, ∏ e ∈ G, p(e) ≤ (Σ e, p(e))^{k} / {k}! ≤ {← printed ε}", s!"Σ e, p(e) ≤ {← printed r}")
+  if (usesOf p [``Gives.shares]).isSome then
+    let marks := if (usesOf p [``Grid.Pool.Facts.gives_every]).isSome then
+      "here E and E' are sets of marks: a mark is an edge with all that its faults flip" else ""
+    out := out.push ("∂E = ∂E' ∧ L(E) ≠ L(E')", marks)
+  if let some e := usesOf p [``Gives.shares_total] then
+    let some B ← (usesOf p [``Grid.Balance.Checked.gives_strip, ``Grid.Balance.Checked.gives_every, ``Grid.Pool.Facts.gives_every]).bindM fun e =>
+      e.getAppArgs.findM? fun a => return (← inferType a).isConstOf ``Grid.Balance | return out
     let route := mkApp (mkConst ``Grid.Balance.route) B
     let sheet := mkApp (mkConst ``Grid.Route.sheet) route
     let doors ← sizeOf (mkApp (mkConst ``Grid.Route.count) route)
     let places ← sizeOf (mkApp (mkConst ``Grid.Sheet.n) sheet)
     let edges ← sizeOf (mkApp (mkConst ``Grid.Sheet.m) sheet)
-    return s!"the table: its walks lead through {doors} doors at {places} places, {edges} edges; the kernel has checked its inequalities"
-  if (uses [``Gives.shares]).isSome then
-    let sets := "E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
-    if (uses [``Grid.Balance.Checked.gives_strip, ``Grid.Balance.Checked.gives_every]).isSome then return s!"the pairs: sets of edges {sets}"
-    if (uses [``Grid.Pool.Facts.gives_every]).isSome then return s!"the pairs: sets of marks {sets}; a mark is an edge with all that its faults flip"
-  if (uses [``Circuit.withNoise_law]).isSome then return "only the law of (s, L(T)) matters"
-  return none
+    out := out.push (s!"Σ \{E, E'}, share(E, E') ≥ {← printed (← argument e `q)}",
+      s!"from the inequalities of the table, whose walks lead through {doors} doors at {places} places, {edges} edges")
+  return out
+
+/-- What is to be said about a rule, by one of its premises. -/
+def reasonOf (p : Expr) : Option String :=
+  if (usesOf p [``Circuit.withNoise_law]).isSome then some "only the law of (s, L(T)) matters" else none
 
 /-- One step: the proof of a definition or a theorem is put in its place. -/
 def openProof (e : Expr) : MetaM Expr := do
@@ -139,23 +191,38 @@ def openProof (e : Expr) : MetaM Expr := do
   let some v := info.value? (allowOpaque := true) | throwError "{c} has no proof that can be read"
   return (v.instantiateLevelParams info.levelParams e.getAppFn.constLevels!).beta e.getAppArgs
 
-/-- The lines of a proof of `Derives D X B ⋈ q`, where `stated` is its statement. -/
+/-- A line with the numbers of those that it uses. -/
+def lineOf (rule formula because : String) (uses : Array Nat) : String :=
+  "\t".intercalate [rule, formula, because, " ".intercalate (uses.toList.map toString)]
+
+/-- The lines of a proof of `Derives D X B ⋈ q`, where `stated` is its statement.  The last one is the statement. -/
 partial def stepsOf (e stated : Expr) (out : Array String) : MetaM (Array String) := do
   let e := e.consumeMData.headBeta
   if e.isAppOf ``Derives.promise || e.isAppOf ``Derives.differ then throwError "the triple is not one for all syndromes"
   let some rule := e.getAppFn.constName? >>= ruleOf | stepsOf (← openProof e) stated out
   let mut out := out
-  let mut reason := none
+  let mut (uses, reason, triple) := (#[], none, false)
   for a in e.getAppArgs do
     let t := (← instantiateMVars (← inferType a)).headBeta
-    if t.isAppOf ``Derives then out ← stepsOf a t out
+    if t.isAppOf ``Derives then
+      out ← stepsOf a t out
+      uses := uses.push (out.size - 1)
     else if t.isAppOf ``Promises then
       let #[_, C, S, spec] := t.getAppArgs | throwError "not a triple: {t}"
-      let loops := if (a.find? fun e => e.isConstOf ``matching_spec || e.isConstOf ``matching_promises).isSome then ", with invariants for its loops" else ""
-      out := out.push s!"H-decoder\t{← promiseOf C S spec}\tproved about the program of the decoder{loops}, for every s"
-    else if t.isAppOf ``Experiment.Shares || (← isProof a) then reason := reason <|> (← reasonOf a)
-  let #[_, _, B, s, q] := stated.getAppArgs | throwError "not a judgement: {stated}"
-  return out.push s!"{rule}\tℙ[{← eventOf B}] {← boundOf s q}{reason.elim "" ("\t" ++ ·)}"
+      let named := [``matching_spec, ``matching_promises, ``blossom_spec, ``blossom_always]
+      let loops := if (a.find? fun e => named.any e.isConstOf).isSome then ", with invariants for its loops" else ""
+      uses := uses.push out.size
+      out := out.push (lineOf "H-decoder" (← promiseOf C S spec) s!"one derivation about its program, for all s at once{loops}" #[])
+      triple := true
+    else if t.isAppOf ``Experiment.Shares || (← isProof a) then
+      for (fact, because) in ← factsOf a do
+        uses := uses.push out.size
+        out := out.push (lineOf "kernel" fact because #[])
+      reason := reason <|> reasonOf a
+  if rule == "H-promise" || rule == "H-differ" then unless triple do throwError "no triple about the program of the decoder"
+  if e.isAppOf ``Derives.union_sets then reason := some "p(e) is at least the probability of the faults that flip e"
+  let #[_, X, B, s, q] := stated.getAppArgs | throwError "not a judgement: {stated}"
+  return out.push (lineOf rule s!"ℙ[{← eventOf X B}] {← boundOf s q}" (reason.getD "") uses)
 
 /-- Write the steps of a derivation to a file, and show them. -/
 elab "show_derivation " name:ident path:str : command => do
@@ -166,7 +233,7 @@ elab "show_derivation " name:ident path:str : command => do
     lambdaTelescope v fun xs b => do
       let stated ← instantiateForall info.type xs
       let #[D, X, _, _, _] := stated.getAppArgs | throwError "not a judgement: {stated}"
-      stepsOf b stated #[s!"program\t{← experimentOf X D}"]
+      stepsOf b stated #[lineOf "program" (← experimentOf X D) "" #[]]
   IO.FS.writeFile path.getString (linesOf lines)
   logInfo m!"{c}:\n{"\n".intercalate lines.toList}"
 

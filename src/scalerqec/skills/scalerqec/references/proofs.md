@@ -83,13 +83,14 @@ from scalerqec import SD6NoiseModel, codes
 from scalerqec.certify import error_rate
 
 circuit = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3, common_readout=True))
-rate = error_rate(circuit, "matching on one basis", at_most="1/700")
+rate = error_rate(circuit, "blossom on one basis", at_most="1/700")
 print(rate.claim)               # "proved", "refuted" or "open"
 print(rate.derivation())        # both ends, line by line
 ```
 
 * `rate.lower` and `rate.upper` are bounds: each is the last line of a derivation that Lean has checked. One is None if there is no derivation for it. Then say that no bound is known.
-* Only `"matching"` and `"matching on one basis"` have an upper end. For PyMatching and all other decoders there is none.
+* Only `"blossom"` and `"matching"`, each also with `" on one basis"`, have an upper end. For PyMatching and all other decoders there is none. For more than 64 detectors, take `"blossom on one basis"`.
+* Name the event. With `blossom` both ends are about c = ⊥ ∨ c ≠ L(T). With `matching` the upper end is about c ≠ ⊥ ∧ c ≠ L(T).
 * `rate.measured` is a cross-check from another method, and no bound. Never fill a gap in a table of bounds with it.
 
 ## A case of your own

@@ -455,7 +455,8 @@ def test_the_ends_of_a_rate():
     assert f"c ≠ L(T) means {proof.differs}: written by Python, not by Lean" in head
     assert all(x in head for x in (*proof.assumed, *proof.tested))
     rows = letters.split("\n")
-    assert all(re.match(r"  \S.* ≔ ", row) for row in rows)  # each letter has one row
+    # each letter has one row
+    assert all(re.match(r"  \S.*? (≔|ranges over) ", row) for row in rows)
     assert len(rows) <= len(lines.split("\n"))
     assert (
         rows[0] == "  circuit ≔ one block q of the rotated surface code, d = 3: 3 rounds, basis Z"
