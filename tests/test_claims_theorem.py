@@ -329,6 +329,24 @@ def test_a_derivation_about_the_shots_that_are_kept_is_read_in_the_same_way():
     assert back.ends == (3, 4, 5, 6)
 
 
+def test_a_derivation_about_a_mean_is_read_in_the_same_way():
+    text = (PAGE.parent.parent / "verified/prob/LogicalQ/AverageExample.lean").read_text("utf-8")
+    back = read_back(text)
+    assert back.assertion[:4] == (
+        "theorem PairRounds (p : ℝ)",
+        "0 ≤ p ≤ 1, let u ≔ 2·p·(1 − p)",
+        "{ any state }",
+        "{ 𝔼[ rounds ] = 1 + u + u² }",
+    )
+    assert [(x.text.split(" ")[0], x.rule, x.uses) for x in back.lines] == [
+        ("ℙ[", "H-sum", ()),
+        ("ℙ[", "H-sum", ()),
+        ("𝔼[", "H-turns", ()),
+        ("𝔼[", "H-mean", (3, 1, 2)),
+    ]
+    assert (back.about, back.ends) == ((), (4,))
+
+
 def test_no_word_judges():
     words = r"wrong|correct|fail|accept|good|bad\b|success"
     for text in (THREE, FIVE):

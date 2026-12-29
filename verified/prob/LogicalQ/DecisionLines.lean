@@ -4,23 +4,23 @@ import LogicalQ.DecisionProgram
 
     ℙ[ again = 1 after turn 1 ] = u                                  H-sum
     ℙ[ again = 1 after turns 1 and 2 ] = u²                          H-sum
-    𝔼[ rounds ] = 1 + ℙ[ again = 1 after turn 1 ] + ℙ[ again = 1 after turns 1 and 2 ]      H-loop
+    𝔼[ rounds ] = 1 + ℙ[ again = 1 after turn 1 ] + ℙ[ again = 1 after turns 1 and 2 ]      H-turns
     ───────────────────────────────────────────────
     𝔼[ rounds ] = 1 + u + u²                                         H-mean
 
-`Loop.most` is the limit, and both the text and the theorems read it.  After the last turn the loop ends, whatever `again` is, and the program goes on.
+`While.most` is the limit, and both the text and the theorems read it.  After the last turn the loop ends, whatever `again` is, and the program goes on.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
 open ScalerProb ScalerCore ScalerCore.Clifford
 
 /-- `rounds ← 0; while again max most { turn; rounds ← rounds + 1 }`.  `again j` is the condition after the turn number `j`, from 0 on, about all results so far. -/
-structure Loop where
+structure While where
   turn : Straight
   again : ℕ → (ℕ → Bool) → Bool
   most : ℕ
 
-def Loop.program (L : Loop) : Deciding := .turns L.turn L.again 0 (L.most - 1)
+def While.program (L : While) : Deciding := .turns L.turn L.again 0 (L.most - 1)
 
 /-- What a line says. -/
 inductive LoopFact
@@ -39,14 +39,14 @@ structure Setting where
   start : Start
 
 section
-variable (S : Setting) (L : Loop) (V : Values)
+variable (S : Setting) (L : While) (V : Values)
 
 /-- `ℙ[ again = 1 after turns 1, …, k + 1 ]`: the turns run one after the other, without a decision. -/
-noncomputable def Loop.still (ψ : Clifford.State) (k : ℕ) : ℝ :=
+noncomputable def While.still (ψ : Clifford.State) (k : ℕ) : ℝ :=
   (Deciding.ends (L.turn.times k).tick).chance S.noise V S.resting S.qubits S.start ψ [] fun r _ => Deciding.still L.again 0 k r = true
 
 /-- `𝔼[ rounds ]` -/
-noncomputable def Loop.rounds (ψ : Clifford.State) : ℝ := L.program.expect S.noise V S.resting S.qubits S.start ψ L.program.counter
+noncomputable def While.rounds (ψ : Clifford.State) : ℝ := L.program.expect S.noise V S.resting S.qubits S.start ψ L.program.counter
 
 def LoopFact.Holds : LoopFact → Prop
   | still k s q => ∀ ψ, S.start.Of S.qubits ψ → s.Holds (L.still S V ψ k) (q.at V)
@@ -56,7 +56,7 @@ end
 
 /-! ## The rules -/
 section
-variable {S : Setting} {L : Loop} {V : Values}
+variable {S : Setting} {L : While} {V : Values}
 
 theorem Sign.Holds.add {s : Sign} {a b c d : ℝ} (h : s.Holds a b) (h' : s.Holds c d) : s.Holds (a + c) (b + d) := by
   cases s <;> simp only [Sign.Holds] at * <;> linarith
@@ -69,12 +69,12 @@ theorem H_still {k : ℕ} {s : Sign} {q : Rate} {φ : (ℕ → Bool) → List Bo
   obtain ⟨c, hc, -, h⟩ := ends
   obtain rfl := Option.some.inj (((L.turn.times k).tick.is).symm.trans hc)
   obtain rfl : φ = fun r _ => Deciding.still L.again 0 k r = true := by funext r v; exact propext (same r v)
-  rw [Loop.still, Deciding.chance_ends (by simp) _ []]
+  rw [While.still, Deciding.chance_ends (by simp) _ []]
   exact h ψ hψ []
 
-/-- **H-loop**: the counter is 1, and 1 more for each turn that comes after another one. -/
+/-- **H-turns**: the counter is 1, and 1 more for each turn that comes after another one. -/
 theorem H_split (one : L.turn.adds = 1) (right : L.program.Right S.qubits { recs := S.start.length }) : LoopFact.split.Holds S L V := fun _ hψ =>
-  Deciding.H_loop one hψ.1 right
+  Deciding.H_turns one hψ.1 right
 
 /-- **H-mean**: with a number for each of the probabilities there is one for the mean. -/
 theorem H_mean {s : Sign} {q : ℕ → Rate} {r : Rate} (split : LoopFact.split.Holds S L V) (still : ∀ k < L.most - 1, (LoopFact.still k s (q k)).Holds S L V)
@@ -93,13 +93,15 @@ theorem H_mean {s : Sign} {q : ℕ → Rate} {r : Rate} (split : LoopFact.split.
 end
 
 /-- **`{ start } rounds ← c ∥ noise { 𝔼[ rounds ] ⋈ q }`**: `c` is the program, and `L` is the same one with its time steps, beside its noise.
-`range` says for which numbers the statement is, and the noise has to be one of these numbers, too. -/
-structure Loop.Mean {n : ℕ} (c : Counted n) (S : Setting) (L : Loop) (range : Values → Prop) (s : Sign) (q : Values → ℝ) : Prop where
+`range` says for which numbers the statement is, and the noise model has to allow them, too.  Each qubit that rests has the noise that the model
+has for it. -/
+structure While.Mean {n : ℕ} (c : Counted n) (S : Setting) (L : While) (range : Values → Prop) (s : Sign) (q : Values → ℝ) : Prop where
   qubits : S.qubits = n
+  resting : S.resting = List.range n
   program : c.Is S.start.length L.program
   mean : ∀ V, S.noise.InRange V → range V → ∀ ψ, S.start.Of S.qubits ψ → s.Holds (L.rounds S V ψ) (q V)
 
-theorem Loop.Mean.of {n : ℕ} {c : Counted n} {S : Setting} {L : Loop} {range : Values → Prop} {s : Sign} {q : Rate} (qubits : S.qubits = n) (program : c.Is S.start.length L.program)
-    (last : ∀ V, S.noise.InRange V → range V → (LoopFact.mean s q).Holds S L V) : L.Mean c S range s q.at := ⟨qubits, program, last⟩
+theorem While.Mean.of {n : ℕ} {c : Counted n} {S : Setting} {L : While} {range : Values → Prop} {s : Sign} {q : Rate} (qubits : S.qubits = n) (resting : S.resting = List.range n) (program : c.Is S.start.length L.program)
+    (last : ∀ V, S.noise.InRange V → range V → (LoopFact.mean s q).Holds S L V) : L.Mean c S range s q.at := ⟨qubits, resting, program, last⟩
 
 end LogicalQ.Noise
