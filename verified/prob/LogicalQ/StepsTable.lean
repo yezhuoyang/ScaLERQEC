@@ -33,7 +33,7 @@ section
 variable {A : Asked} (each : A.each = true) (one : A.parts.length = 1) {C : LerProof.Circuit} {sel : List ℕ} {T : ℕ → Bool} {low high : ℚ}
   (rated : Rated C sel T low high) (observables : C.observables.length = 1)
   (rest : ((List.range C.detectors.length).filter fun d => !sel.contains d).all (fun d => still C [d]) = true)
-  {d : ℕ → Option ℕ} (is : ∀ s, s &&& scope sel = s → allowed sel T s (d s))
+  {d : ℕ → Option ℕ} (is : ∀ s, s &&& scope sel = s → LerProof.Syndromes.allowed sel T s (d s))
 include each one rated observables rest is
 
 /-- **The lower end**: every possible answer differs from the value. -/
@@ -66,7 +66,7 @@ end Noise
 theorem Experiment.holds_rated (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {sel : List ℕ} {T : ℕ → Bool} {low high : ℚ} {t : ℝ}
     (same : f.same e = true) (known : f.known e = true) (shared : f.shared e names L m α β W = true)
     (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit)) (each : f.asked.each = true) (one : f.asked.parts.length = 1) (own : e.whose = .own)
-    (is : ∀ s, s &&& scope sel = s → allowed sel T s (e.decoder.decoder s))
+    (is : ∀ s, s &&& scope sel = s → LerProof.Syndromes.allowed sel T s (e.decoder.decoder s))
     (rated : Rated (asCircuit den f.asked.bits.length f.asked.parts.length W) sel T low high)
     (rest : ((List.range (asCircuit den f.asked.bits.length f.asked.parts.length W).detectors.length).filter fun d => !sel.contains d).all
       (fun d => still (asCircuit den f.asked.bits.length f.asked.parts.length W) [d]) = true)

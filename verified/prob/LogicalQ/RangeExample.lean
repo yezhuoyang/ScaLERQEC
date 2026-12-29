@@ -9,12 +9,12 @@ namespace LogicalQ.RangeExample
 open Noise
 
 /-- Each qubit is flipped with the probability `p`, and the model is for these `p`. -/
-def flip (promises : List Promise) : Model := { SameNoise.flip false with promises }
+def flip (promises : List Noise.Promise) : Model := { SameNoise.flip false with promises }
 /-- `{ q : Rep3, Z̄(q) = 1 } q, d ← Wait(q) ∥ Flip(p) { ℙ[ Z̄(q) ≠ 1 ] ≤ 1 }` for `0 ≤ p ≤ most` -/
-def asks (promises : List Promise) (most : Rate) : Experiment 3 :=
+def asks (promises : List Noise.Promise) (most : Rate) : Experiment 3 :=
   { KeptShots.assertion with name := "Beyond", range := [[.num 0 0, .name "p", most]], ends := [(.le, .num 1 0)], noise := flip promises, whose := .own }
 
-def half : List Promise := [.range (.name "p") (.div (.num 1 0) (.num 2 0))]
+def half : List Noise.Promise := [.range (.name "p") (.div (.num 1 0) (.num 2 0))]
 example : (asks half (.div (.num 1 0) (.num 2 0))).allowed = true := by decide +kernel
 example : (asks half (.div (.num 1 0) (.num 4 0))).allowed = true := by decide +kernel
 

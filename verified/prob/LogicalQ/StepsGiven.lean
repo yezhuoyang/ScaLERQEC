@@ -210,7 +210,7 @@ theorem Experiment.holds_given_of (e : Experiment n) (f : Found) (S : Unseen) (g
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (simple : e.range = [[.num 0 0, .name f.parameter, .div (.num f.most.1 0) (.num f.most.2 0)]]) (most : (Nat.blt 0 f.most.1 && Nat.blt f.most.1 f.most.2) = true)
     (parameter : f.parameter ∈ e.numbers) (parts : f.parts = 1) (fitting : S.fits f = true)
-    (kinds : e.noise.oneKind f.parameter (Placed.sites (placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
+    (kinds : e.noise.oneKind f.parameter (Placed.sites (Noise.placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
     (small : (Nat.ble g.errors f.places.length && Nat.blt 0 g.sets) = true)
     (smallest : ∀ V, e.InRange V → ∀ T, Possible (f.sources V) T → T.count = g.errors → Answer f.bits e.decoder.promising () T (Smallest S.graph (T.syndrome f.bits)))
     (ends : ∀ V, 0 < f.rate V → f.rate V < 1 → ∀ decoder : ℕ → Option ℕ,
@@ -319,7 +319,7 @@ theorem Experiment.holds_given (e : Experiment n) (f : Found) (S : ClassCounts) 
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (simple : e.range = [[.num 0 0, .name f.parameter, .div (.num f.most.1 0) (.num f.most.2 0)]]) (most : (Nat.blt 0 f.most.1 && Nat.blt f.most.1 f.most.2) = true)
     (parameter : f.parameter ∈ e.numbers) (parts : f.parts = 1) (fitting : S.sets.unseen.fits f = true) (names : S.sets.low f = true)
-    (kinds : e.noise.oneKind f.parameter (Placed.sites (placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
+    (kinds : e.noise.oneKind f.parameter (Placed.sites (Noise.placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
     (small : (Nat.ble g.errors f.places.length && Nat.blt 0 g.sets) = true)
     (exactly : (Nat.ble g.errors S.size && (Nat.beq (S.low.getD g.errors 0) g.low && (Nat.beq (S.high.getD g.errors 0) g.high && Nat.beq (quotient S.sets.graph.length g.errors) g.sets))) = true)
     (smallest : ∀ V, e.InRange V → ShareFact.smallest.Holds e f S V) (counted : ∀ V, e.InRange V → ShareFact.counted.Holds e f S V)
@@ -372,7 +372,7 @@ def textGiven : List String := [
   s!"  {e.answer.1} = L(C), where C is a smallest set of errors with ∂C = {e.gets}"]
 /-- What `T` is here: `T ⊆ {0..35}, each qubit with probability p, independent` -/
 def placesGiven (x : String) : String :=
-  let l := (Placed.sites (placed e.resting (clean (unroll e.circuit)))).filter fun s => ((e.noise.kindAt x s).getD none).isSome
+  let l := (Placed.sites (Noise.placed e.resting (clean (unroll e.circuit)))).filter fun s => ((e.noise.kindAt x s).getD none).isSome
   if l.all (·.qubits.length = 1) && decide (l.flatMap (·.qubits)).Nodup then s!"T ⊆ {setText (l.flatMap (·.qubits))}, each qubit with probability {x}, independent"
   else s!"T: {l.length} places, each with probability {x}, independent"
 end Experiment

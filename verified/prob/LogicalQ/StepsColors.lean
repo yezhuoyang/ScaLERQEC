@@ -98,7 +98,7 @@ theorem Experiment.holds_colored (e : Experiment n) (w : Colored) (f : Found) {n
     (own : w.About f.asked.bits.length e.decoder.decoder)
     (errors : w.partly w.errors den f.asked.bits.length W M = true)
     (pairs : ∀ a < 3, w.partly (w.pairs a) den f.asked.bits.length (W.through ((w.rule f.asked.bits.length).without a)) (Ms a) = true)
-    (is : ∀ d < 2 ^ f.asked.bits.length, ∀ c, (w.rule f.asked.bits.length).Answer d c → allowed sel T d (some c)) (all : scope sel < 2 ^ f.asked.bits.length)
+    (is : ∀ d < 2 ^ f.asked.bits.length, ∀ c, (w.rule f.asked.bits.length).Answer d c → LerProof.Syndromes.allowed sel T d (some c)) (all : scope sel < 2 ^ f.asked.bits.length)
     (rated : Rated (asCircuit den f.asked.bits.length f.asked.parts.length W) sel T low high)
     (rest : ((List.range (asCircuit den f.asked.bits.length f.asked.parts.length W).detectors.length).filter fun d => !sel.contains d).all
       (fun d => still (asCircuit den f.asked.bits.length f.asked.parts.length W) [d]) = true)
@@ -111,7 +111,7 @@ theorem Experiment.holds_colored (e : Experiment n) (w : Colored) (f : Found) {n
   refine ⟨start, starts, F, table, ⟨Colored.partly_right errors shares (value V inside) h0 h1 unit, fun a ha => Colored.partly_right (pairs a ha)
     (sharesOf_through _ (fun v hv => Nat.lt_of_le_of_lt Nat.and_le_left hv) shares) (value V inside) h0 h1 unit, own⟩, fun decoder keeps b hb => ?_⟩
   refine (told fun d a => f.asked.at a (decoder d)).of_eq ?_
-  have is : ∀ s, s &&& scope sel = s → allowed sel T s (decoder s) := fun s hs => by
+  have is : ∀ s, s &&& scope sel = s → LerProof.Syndromes.allowed sel T s (decoder s) := fun s hs => by
     have low : s < 2 ^ f.asked.bits.length := hs ▸ Nat.lt_of_le_of_lt Nat.and_le_right all
     obtain ⟨c, h, answer⟩ := keeps s low
     rw [h]; exact is s low c answer
