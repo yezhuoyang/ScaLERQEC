@@ -64,6 +64,8 @@ import LogicalQ.Curve
 import LogicalQ.CurveTables
 import LogicalQ.RangeWeights
 import LogicalQ.RangeCurve
+import LogicalQ.RangeLines
+import LogicalQ.PerRound
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -138,4 +140,6 @@ namespace LogicalQ
 #audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
 #audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
 #audit Digits.sure Digits.sums_sound Weighs.ranged_right Digits.seen_curve Digits.curves_sound
+#audit Digits.lowEnds_right Digits.highEnds_right Priced.counted H_range_class H_range_own H_range_every H_range_some H_range_weaken_every H_range_weaken_some
+#audit Experiment.holds_range Experiment.HoldsForRange.at Experiment.HoldsForRange.point perRound_between perRound_one
 end LogicalQ

@@ -52,6 +52,8 @@ import LogicalQ.Curve
 import LogicalQ.CurveTables
 import LogicalQ.RangeWeights
 import LogicalQ.RangeCurve
+import LogicalQ.RangeLines
+import LogicalQ.PerRound
 /-!
 # LogicalQ: circuits with a specification
 
@@ -143,6 +145,10 @@ import LogicalQ.RangeCurve
 | `RangeWeights` | these two numbers for each edge, checked by the kernel for all `p ≤ p₀` together |
 | `RangeTables` | the kernel counts the patterns with a sure answer: one table for each number of errors |
 | `RangeCurve` | from these counts to both ends of a rate, for every `p ≤ p₀` |
+| `ForRange` | the assertion for all small `p`: the decoder is made for any `p′ ≤ p₀`, and the ends are formulas in `p`. **To be read** up to `Experiment.textAt` |
+| `RangeEnds` | the kernel compares the counts with the numbers in these formulas, and one published `p` with the formulas |
+| `RangeLines` | the derivation of this assertion |
+| `PerRound` | the unit of a paper: the rate for each round, and for any of some copies. **To be read** up to `PerRound` |
 | `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
 | `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
 | `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |
