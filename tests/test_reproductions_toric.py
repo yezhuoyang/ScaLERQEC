@@ -4,18 +4,21 @@ import json
 import runpy
 import sys
 from fractions import Fraction
+from importlib import import_module
 from math import comb
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from scalerqec.claims.derived import for_every_other
 from scalerqec.claims.ends import at, polynomial
 from scalerqec.language.lean import Answer, Library
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "reproductions"))
 paper = SimpleNamespace(**runpy.run_path(str(ROOT / "reproductions/p2511_15177.py")))
+whole = import_module("whole").whole
 FILE = json.loads((ROOT / "reproductions/published/2511.15177.json").read_text(encoding="utf-8"))
 
 
@@ -34,7 +37,7 @@ def published(name, *labels):
 
 @pytest.mark.parametrize("labels", paper.SHARES)
 def test_a_published_share_is_between_its_ends(labels):
-    low, high = paper.SHARES[labels].proof.given[labels[2]]
+    low, high = paper.MORE[paper.SHARES[labels]].proof.given[labels[2]]
     point = published("f(w)", *labels)
     assert high <= 10 * low
     if labels == ("UT", 6, 3):
@@ -48,9 +51,20 @@ def test_a_published_share_is_between_its_ends(labels):
 
 @pytest.mark.parametrize("labels", paper.RATES)
 def test_a_published_rate_is_between_its_ends(labels):
-    tree, p = paper.RATES[labels].tree, Fraction(str(labels[2]))
+    tree, p = paper.MORE[paper.RATES[labels]].tree, Fraction(str(labels[2]))
     low, high = (at(polynomial(x, "p"), p) for x in (tree.low, tree.high))
     assert low <= Fraction(str(published("P(p)", *labels)["value"])) <= high <= 10 * low
+
+
+def test_the_rate_is_for_every_decoder_of_a_smallest_set():
+    """The decoder of the paper does not say how it breaks ties. So the last theorem of the file has to be about every way to do it."""
+    for of, d, most in ((paper.UT6, paper.Toric(6), 5), (paper.RT6, paper.RotatedToric(6), 8)):
+        (says,) = for_every_other(of.proof.lean)
+        (ends,) = (x for x in says.splitlines() if "≤ ℙ[" in x)
+        assert ends in str(of.spec)
+        assert f"c = L(C) if |C| ≤ {most}, where C is a smallest set of errors" in says
+        text = whole(of, d)
+        assert f"Stated.assertion.Holds ∧ Stated.assertion.HoldsForFewest {most} ∧" in text
 
 
 def test_the_theorems_are_written_as_in_the_paper():

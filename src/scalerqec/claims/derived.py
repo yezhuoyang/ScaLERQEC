@@ -1021,13 +1021,26 @@ _WHY = {
 }
 
 
-def _printed_by_lean(text: str, given: bool = False) -> list[list[str]]:
-    """The strings that Lean compares with what it prints. `given`: those of the theorems about exactly so many errors."""
+def _printed_by_lean(text: str, only: str = "") -> list[list[str]]:
+    """The strings that Lean compares with what it prints. `only`: those of the other theorems, which this function of Lean prints."""
     guards = re.findall(r"^#guard ([^\n]*) = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
     return [
         [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
         for what, body in guards
-        if ("textGiven" in what) == given
+        if (re.findall(r"\.(textGiven|textForFewest)\b", what) or [""])[0] == only
+    ]
+
+
+def for_every_other(text: str) -> list[str]:
+    """The theorem about the rate for every decoder with the same promise in the text for Lean, if there is one, with the lines that it uses."""
+    uses = re.findall(
+        r"^/-- \*\*(H-union)\*\* .* from the lines ([\d, ]*\d+ and \d+) -/$", text, re.MULTILINE
+    )
+    return [
+        "\n".join([*says, "", f"  by {rule} over the number of errors, lines {used}"])
+        for says, (rule, used) in zip(
+            _printed_by_lean(text, only="textForFewest"), uses, strict=True
+        )
     ]
 
 
@@ -1039,7 +1052,7 @@ def exactly_so_many(text: str) -> list[str]:
     able = re.search(r'^#guard assertion\.placesGiven .* = "(.*)"$', text, re.MULTILINE)
     return [
         "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {used}"])
-        for says, (rule, used) in zip(_printed_by_lean(text, given=True), uses, strict=True)
+        for says, (rule, used) in zip(_printed_by_lean(text, only="textGiven"), uses, strict=True)
     ]
 
 
