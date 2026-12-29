@@ -206,6 +206,17 @@ def test_numbers_fit_into_their_lanes(p):
     assert route.stops[0].exponent <= route.bits - 2
 
 
+def test_lanes_are_as_wide_as_lean_needs():
+    """Before it adds up, Lean checks that the largest numbers there can be fit into a lane."""
+    circuit = surface(3, 3)
+    walks = find_walks(circuit)
+    assert 69 < walks.table.needs <= walks.table.width == 80
+    for width in (69, walks.table.needs - 1):
+        narrow = find_walks(circuit, width=width)
+        assert width < walks.table.needs == narrow.table.needs <= narrow.table.width < 80
+        assert narrow.exact == walks.exact
+
+
 def test_lanes():
     """Walks that leave the lanes do not count, so few lanes give a smaller bound. The default has
     enough of them."""

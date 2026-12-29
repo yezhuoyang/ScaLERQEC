@@ -134,7 +134,7 @@ def find_walks(
         fine: The bits of the prices in the kernel's sums. The limits for several rivals grow by a
             factor of three for each level, and so do their errors. Therefore large distances need
             more bits here and in ``bits`` than small ones.
-        width: The bits of a lane.
+        width: The bits of a lane. They become more if the sums at a door need it.
         loss: Gaps with similar prices of single rivals share a limit for them, so that Lean has less
             to compute. This is how much of all walks one step of this may lose, see
             :func:`.classes.join_gaps`; with 0 each gap has its own prices.
@@ -177,7 +177,10 @@ def find_walks(
         join_gaps(route, loss)
         table = Table(route, Forms(route, limits), width)
         if not (isinstance(route, Shares) and route.trim()):
-            return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
+            break
+    while table.needs > table.width:
+        table = Table(route, table.forms, table.needs)
+    return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
 
 
 def best_walks(circuit: stim.Circuit, *, every: bool = False, **options: Any) -> Walks:
