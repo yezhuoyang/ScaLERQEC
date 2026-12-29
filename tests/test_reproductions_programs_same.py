@@ -359,7 +359,7 @@ def test_the_injection_has_the_faults_of_the_circuit_of_2604_21472(place, state,
     now, discard = script.noisy_injection(place, state, d, 0.001)
     assert [*discard] == of_rounds and before.num_detectors == now.num_detectors
     assert before.num_observables == now.num_observables == 1
-    lines = map(str, script.INJECTION[place, state](d, 2).instances)
+    lines = map(str, import_module("p2604_21472").INJECTION[place, state](d, 2).instances)
     known = [int(x[1]) for y in lines if (x := re.search(r"↦ \(−1\)\^s\[0, (\d+)\]$", y))]
     order = {f"D{k}": f"D{sorted(known).index(i)}" for k, i in enumerate(known)}
     old = {frozenset(x): p for x, p in faults(before).items()}

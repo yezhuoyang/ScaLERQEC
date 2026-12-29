@@ -12,13 +12,13 @@ from functools import lru_cache
 
 from compare import Choice, Item, Ours, Study
 from noises import noise_of
-from p2604_21472 import Corner, Middle
+from p2604_21472 import PAPER, discarded, injection
+from p2604_21472 import noise as injected_noise
 
 from scalerqec import logical_error_rate
 from scalerqec.logicalq import Trial, program
-from scalerqec.logicalq.rounds import SurfaceRound, memory_program
+from scalerqec.logicalq.rounds import memory_program
 
-PAPER = "2604.21472"
 ROUND = program("""
     -- An ancilla for each check, x[i, j] for the X checks and z[i, j] for the Z checks. The gates take six time steps: the Z checks have theirs
     -- in the first four, and the X checks in the last four.
@@ -46,11 +46,6 @@ ROUND = program("""
       return q, s
 """)
 MEMORY = {basis: memory_program(ROUND, basis) for basis in "XZ"}
-INJECTION = {
-    (place, state): memory_program(SurfaceRound, state, name=f"Inject{state}", begin=begin)
-    for place, begin in (("corner", Corner), ("middle", Middle))
-    for state in "XZ"
-}
 
 
 @lru_cache(maxsize=8)
@@ -66,25 +61,10 @@ def noise(d, p):
     return noise_of(PAPER)(p=p, data=range(d * d + (d - 1) ** 2))
 
 
-@lru_cache(maxsize=24)
-def injection_of(place, state, d):
-    return INJECTION[place, state](d, 2)
-
-
-def injection(place, state, d) -> Trial:
-    """The block q is Surface(d), with one logical qubit, and two rounds.
-
-    With state = Z, the injected qubit begins in |0⟩. So q begins with Z̄(q) = 1, and L is the value of Z̄(q), from the results of all qubits in
-    the basis Z. With state = X, it begins in |+⟩, so X̄(q) = 1, and L is the value of X̄(q), from results in the basis X. E is L ≠ 0 after the
-    correction, among the shots in which no detector of the two rounds has fired.
-    """
-    return injection_of(place, state, d).trial(unproved=True)
-
-
 def noisy_injection(place, state, d, p):
     """The circuit, and the detectors of the two rounds. Each of them discards the shot."""
-    circuit = injection(place, state, d).circuit(noise=noise_of(PAPER)(p=p, data=range(d * d)))
-    return circuit, range(circuit.num_detectors - (d * d - 1) // 2)
+    circuit = injection(place, state, d).circuit(noise=injected_noise(d, p))
+    return circuit, discarded(circuit, d)
 
 
 def counted(place, state, d, p):

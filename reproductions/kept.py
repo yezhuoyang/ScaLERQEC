@@ -27,6 +27,7 @@ from near import (
     _number,
     _proved,
     _rate,
+    _rounded,
     _strings,
     _table,
     _tenths,
@@ -555,14 +556,3 @@ def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
             vars(whole).pop(name, None)
     vars(whole)["cases"] = (placed,)
     return str(whole.proof.lean)
-
-
-def _rounded(ends: tuple[Fraction, Fraction], digits: int) -> tuple[Fraction, Fraction]:
-    """The first number rounded down and the second one up, so that both have so many digits."""
-    out = []
-    for end, up in zip(ends, (False, True), strict=True):
-        ten = 1
-        while end * ten < 10 ** (digits - 1):
-            ten *= 10
-        out.append(Fraction(-(-end * ten // 1) if up else end * ten // 1, ten))
-    return out[0], out[1]

@@ -6,6 +6,7 @@ of errors with it happen, so its probability is exact.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -95,7 +96,7 @@ def edges_of(circuit: NoisyCircuit) -> Edges:
     """
     shares, size = shares_of(circuit), circuit.without.num_detectors
     whole = circuit.circuit.detector_error_model(decompose_errors=True)
-    parts = {part for error in _errors(whole) for part in error if part[0]}
+    parts = {part for error in _errors(whole) for part in error if any(part)}
     ends = tuple(sorted(parts))
     numbers = {end: 1 << i for i, end in enumerate(ends)}
     split = []
@@ -114,6 +115,11 @@ def edges_of(circuit: NoisyCircuit) -> Edges:
                     raise ValueError(f"an error alone has an edge {dets} that the circuit has not")
                 mask ^= numbers[dets, flips]
             masks[flipped] = mask
+        # Stim divides errors with the same detectors in the same way, also if only one of them flips L
+        unseen = [(flips << size, edge) for (dets, flips), edge in numbers.items() if not dets]
+        for (v, _), (flips, edge) in itertools.product(errors, unseen):
+            if v not in masks and v ^ flips in masks:
+                masks[v] = masks[v ^ flips] ^ edge
         if missing := [v for v, _ in errors if v not in masks]:
             raise ValueError(f"Stim does not have the error that flips {missing[0]:b}")
         split.append(tuple(masks[v] for v, _ in errors))

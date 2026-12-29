@@ -316,6 +316,11 @@ class Colored:
         """The two ends are whole numbers divided by this."""
         return 10 ** (6 - math.floor(math.log10(self.ends[0])))
 
+    @property
+    def decoders(self) -> str:
+        """The decoders that it is about."""
+        return "ColorMatching, and every other one that answers by smallest sets on each lattice, however it breaks ties"
+
     @cached_property
     def low(self) -> Fraction:
         return Fraction(math.floor(self.ends[0] * (1 - CLOSE) * self.unit), self.unit)
@@ -326,10 +331,19 @@ class Colored:
 
     # ---- the text ----
 
+    def _said(self, says: list[str]) -> list[str]:
+        """The assertion without the decoder."""
+        return [f"p = {self.p}" if x.startswith(f"{self.p} ≤ p") else x for x in says[:-1]]
+
     @cached_property
-    def lean(self) -> str:
-        """The programs with their triples, the decoder with its derivation, the noise, and the rate."""
-        made = _Stated(
+    def spec(self) -> str:
+        """The assertion as people read it. Lean compares this text with the one that it writes itself."""
+        says = self._said(derived.says(self._made))
+        return "\n".join([*says, *self.fill(PROMISE).strip("\n").split("\n")])
+
+    @cached_property
+    def _made(self) -> _Stated:
+        return _Stated(
             self.stated(self.low, self.high).experiment,
             SimpleNamespace(
                 name="ColorMatching",
@@ -337,11 +351,18 @@ class Colored:
                 graph=self.graph,
             ),
         )
+
+    @cached_property
+    def lean(self) -> str:
+        """The programs with their triples, the decoder with its derivation, the noise, and the rate."""
+        made = self._made
         text = derived.lean(made)
         text = text[: text.index("/-- The circuit is the program, the errors flip what")]
         options = "set_option autoImplicit false\n"
         text = text.replace("import LogicalQ.Steps\n", "")
-        text = text.replace(options, "import LogicalQ.StepsColors\n" + options, 1)
+        text = text.replace(
+            options, "import LogicalQ.ForSmallest\nimport LogicalQ.StepsColors\n" + options, 1
+        )
         return text + self.link(derived.says(made))
 
     def whole(self) -> str:
@@ -440,8 +461,8 @@ class Colored:
             where = " ".join(f"(cut {x} {y - x})" for x, y in cuts)
             parts.append(self.fill(DRAWING, a=a, cuts=where))
             begin = j + size
-        said = [f"p = {self.p}" if x.startswith(f"{self.p} ≤ p") else x for x in says[:-1]]
-        said += self.fill(PROMISE, scale=SCALE).strip("\n").split("\n")
+        (one,), (part,) = {*self.errors.values()}, {w for left in self.pairs for w in left.values()}
+        weighed = self._said(says) + self.fill(WEIGHED, scale=SCALE).strip("\n").split("\n")
         pairs = [
             _parted(left, [_place(left, self.without(v, a)) for v in self.outcomes], self.m)
             for a, left in enumerate(self.pairs)
@@ -453,7 +474,10 @@ class Colored:
             pairs0=pairs[0],
             pairs1=pairs[1],
             pairs2=pairs[2],
-            said=",\n  ".join(derived.quoted(x) for x in said),
+            said=",\n  ".join(map(derived.quoted, self.spec.split("\n"))),
+            weighed=",\n  ".join(map(derived.quoted, weighed)),
+            one=one,
+            part=part,
             shares=", ".join(f"[({v}, {num})]" for v in self.outcomes),
             num=num,
             den=den,
@@ -527,6 +551,14 @@ def _parted(weights: dict[int, int], split: list[int], m: int) -> str:
 
 
 PROMISE = """
+c ← D(d), for ColorMatching and every other decoder D with
+  c = L(V[a]) for a color a with the least |V[a]| of the three colors
+  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]
+  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a
+  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count
+  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3
+"""
+WEIGHED = """
 c ← D(d), for ColorMatching and every other decoder D with
   c = L(V[a]) for a color a with the least weight(V[a]) of the three colors
   V[a] ≔ a lightest set of errors with ∂V[a] = d and V[a] without a = E[a]
@@ -659,8 +691,10 @@ def colored : Colored where
     | 1 => «pairs1»
     | _ => «pairs2»
 
-#guard assertion.textForColors colored = [
+#guard assertion.textForSmallest = [
   «said»]
+#guard assertion.textForColors colored = [
+  «weighed»]
 
 /-! ## The link: the errors and their probabilities are those of the programs with their noise -/
 
@@ -718,11 +752,16 @@ theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = «num» / 
   values
   exact fun a b => le_antisymm b a
 
-/-- **«name»**, for ColorMatching and every other decoder with its promise -/
-theorem «name» : assertion.HoldsForColors colored :=
+/-- For ColorMatching and every other decoder that answers by lightest sets -/
+theorem by_weight : assertion.HoldsForColors colored :=
   assertion.holds_colored colored found (den := «den») (t := «num» / «den») same known shared Noise.Checked.fits (by decide +kernel) rfl keeps weights_of_errors weights_of_pairs
     allowed (by decide +kernel) rated (by decide +kernel) (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (fun V _ => by
       exact List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩)
+
+/-- **All errors are equally likely, and so are all their parts without a color.** So a set is a lightest one if and only if it has the fewest elements. -/
+theorem even : colored.even «one» «part» = true := by decide +kernel
+/-- **«name»**, for ColorMatching and every other decoder that answers by smallest sets -/
+theorem «name» : assertion.HoldsForSmallest colored := by_weight.smallest even
 
 #print axioms «name»
 end LogicalQ.Stated
@@ -736,8 +775,8 @@ theorem same_code : rows = Checked.Checks.code1 ∧ rows = Checked.Changes.code1
 and the rate. -/
 theorem layers : (listed.words _ = Checked.Checks.code1.words ∧ ∀ c ∈ spec, code.Has c) ∧ Checked.Checks.program.Meets Checked.Checks.spec ∧
     Checked.Changes.program.Meets Checked.Changes.spec ∧ Stated.assertion.noise.IsNoiseOf Stated.assertion.data Stated.assertion.resting (Noise.unroll Stated.assertion.circuit) ∧
-    Stated.colored.About «m» ColorMatching.program.decoder ∧ Stated.assertion.HoldsForColors Stated.colored :=
-  ⟨⟨same_code.1 ▸ rows_right, meets⟩, Checked.Checks.meets, Checked.Changes.meets, Noise.Checked.fits, Stated.keeps, Stated.«name»⟩
+    Stated.colored.Smallest «m» ColorMatching.program.decoder ∧ Stated.assertion.HoldsForSmallest Stated.colored :=
+  ⟨⟨same_code.1 ▸ rows_right, meets⟩, Checked.Checks.meets, Checked.Changes.meets, Noise.Checked.fits, (Colored.smallest_iff Stated.even _ _).2 Stated.keeps, Stated.«name»⟩
 #print axioms layers
 end LogicalQ.Paper
 """

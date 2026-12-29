@@ -17,8 +17,8 @@ from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .counted import CountedDerivation, Names, names
 from .derived import ONE, SIGNS, Derivation, _power, _times
+from .every import EveryDerivation
 from .fewest import _bits, _lines, _sum, answered, has
-from .given import GivenDerivation
 from .runs import NoRule
 
 BITS = 1 << 27
@@ -54,10 +54,9 @@ def classes(
     return low, high
 
 
-class SharesDerivation(GivenDerivation, CountedDerivation):
+class SharesDerivation(EveryDerivation, CountedDerivation):
     """A derivation in which Lean counts for each syndrome the sets with few errors."""
 
-    imports = ("import LogicalQ.StepsGiven",)
     facts, about = "ShareFact", "assertion found counts"
     flow, whole = "(.fewest (.fact .flow))", "(.fewest (.fact {}))"
     of_flow = "H_flow_fewest (S := counts.sets.unseen) (V := V)"
@@ -218,6 +217,16 @@ class SharesDerivation(GivenDerivation, CountedDerivation):
             return {}
         both = enumerate(zip(*self.lost, strict=True))
         return {k: (a, b) for k, (a, b) in both if b and k <= self.size}
+
+    @property
+    def imports(self) -> tuple[str, ...]:  # type: ignore[override]
+        """The rules, and those for every such decoder if there is this theorem."""
+        return (f"import LogicalQ.{'ForFewest' if self.every_ends else 'StepsGiven'}",)
+
+    @property
+    def every_by(self) -> tuple[str, str, str]:
+        """From what the kernel counts for each syndrome."""
+        return "assertion.holds_for_counts", "counts", "fitting low (by decide +kernel)"
 
     @property
     def shared_by(self) -> tuple[str, str, tuple[int, ...]]:

@@ -570,7 +570,7 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
     out["WalksChecks"] = f"import WalksData\n{_HEADER}{checks}"
     step = quantum.last_step(walks.circuit)
     out["WalksResults"] = (
-        f"import WalksData\nimport LerProof.LoadQuantum\nimport LerProof.DerivesQuantum\n{_HEADER}\n{step.head}"
+        f"import WalksData\nimport LerProof.{step.module}\nimport LerProof.DerivesQuantum\n{_HEADER}\n{step.head}"
     )
     imports = "".join(f"import {module}\n" for module in parts)
     if walks.every:

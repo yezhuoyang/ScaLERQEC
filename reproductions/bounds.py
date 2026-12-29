@@ -45,9 +45,10 @@ sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
 import theorems  # noqa: E402
+from colored import Colored  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
 from kept import Kept  # noqa: E402
-from near import Near  # noqa: E402
+from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
 from ties import Ties  # noqa: E402
 
@@ -99,6 +100,7 @@ NO_RATE = "this number is not the logical error rate of one circuit"
 NO_DECODER = "the number is about the program and its noise alone"
 NO_PROGRAM_AT_ALL = "the number is about the code alone"
 NO_ALARM = "a shot counts only if no detector fires, so there is nothing to decode"
+BEFORE = "a shot counts or not before it is decoded"
 UNIT = "Lean has the rate of a shot, and Python computes the unit of the paper from it"
 TWO_EVENTS = (
     "the lower end counts a shot in which the decoder has no answer, and the upper end does not"
@@ -466,10 +468,11 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     """The same as `line`, if one theorem has all layers of this number."""
     one = said.by.of
     alone = isinstance(one, Code)
-    if isinstance(one, (Code, Kept)):
+    share = isinstance(one, NearKept) and not said.often
+    if share or isinstance(one, (Code, Kept)):
         decoders = ""
     else:
-        decoders = one.decoders if isinstance(one, (Near, Ties)) else one.decoder.name
+        decoders = one.decoders if isinstance(one, (Near, Ties, Colored)) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
@@ -486,6 +489,8 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     on = {layer: [PROVED, with_all] for layer in LAYERS}
     if isinstance(one, Kept):
         on["decoder"] = [NEEDLESS, NO_ALARM]
+    if share:
+        on["decoder"] = [NEEDLESS, BEFORE]
     if alone:
         on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
         on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
@@ -831,13 +836,14 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
             stats.binom.sf(failures - 1, tries, p) if more else stats.binom.cdf(failures, tries, p)
         )
         assumed = "" if number.said else ", a number of shots that we assume"
+        what = "kept shots" if number.item.name == SHARE else "failures"
         rate = (
             f"exact: {p:.5e}"
             if itself(shot)
             else f"{float(shot['≥']):.5e} to {float(shot['≤']):.5e}"
         )
         return (
-            f"{rate} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
+            f"{rate} for a shot; the paper's sample: {failures:,} {what} of {tries:,}{assumed}, expected {p * tries:,.1f}, "
             f"probability of so {'many or more' if more else 'few or fewer'} {found:.2g}"
         )
     if (found := chance(number, shot)) is None:

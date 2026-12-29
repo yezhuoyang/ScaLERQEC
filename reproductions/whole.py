@@ -9,10 +9,12 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
+from colored import Colored
 from kept import Kept
 from kept_exactly import KeptExactly
 from near import Near
 from ties import Ties
+from walked import Walked
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
@@ -95,19 +97,28 @@ def _fraction(x: Fraction | int) -> str:
 
 
 def linked(link: str, theorem: str, name: str) -> str:
-    """The last theorem, for this one. A file can have several about the same assertion, each for so many errors: then all of them stand in it."""
-    found = re.findall(r"^theorem (\w+) : assertion\.HoldsGiven (\w+) :=", theorem, re.MULTILINE)
+    """The last theorem, for this one. A file can have several about the same assertion: one about the rate, one about the rate for every such decoder, and each other one
+    for so many errors. Then all of them stand in it."""
+    kinds = r"^theorem (\w+) : assertion\.(HoldsForFewest \d+|HoldsGiven \w+) :="
+    found = re.findall(kinds, theorem, re.MULTILINE)
     if not found:
         return link.replace("NAME", name)
-    says = " ∧ ".join(f"Stated.assertion.HoldsGiven Stated.{given}" for _, given in found)
-    link = link.replace("Stated.assertion.Holds", says)
-    return link.replace("Stated.NAME", ", ".join(f"Stated.{one}" for one, _ in found))
+    says = [
+        f"Stated.assertion.{says.replace('HoldsGiven ', 'HoldsGiven Stated.')}" for _, says in found
+    ]
+    names = [f"Stated.{one}" for one, _ in found]
+    if re.search(rf"^theorem {name} : assertion\.Holds :=", theorem, re.MULTILINE):
+        says, names = ["Stated.assertion.Holds", *says], [f"Stated.{name}", *names]
+    link = link.replace("Stated.assertion.Holds", " ∧ ".join(says))
+    return link.replace("Stated.NAME", ", ".join(names))
 
 
-def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Code, code: Code) -> str:
+def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
+    if isinstance(of, Colored):
+        return of.whole()
     if isinstance(of, Kept):
         theorem, link = of.lean, CHECKED
         for name, head in zip(("first", "last"), of.heads, strict=True):
@@ -139,4 +150,7 @@ def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Code, code: Code) -> 
     )
     for word in ("namespace", "end"):
         layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-    return "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name)
+    more = of.more if isinstance(of, Walked) else ""
+    return (
+        "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name) + more
+    )

@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import pairwise
+from math import comb
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
@@ -37,8 +38,9 @@ from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
 from .assertion import Assertion, read
-from .derived import Derivation, exactly_so_many, lean, read_back
+from .derived import Derivation, exactly_so_many, for_every_other, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
+from .given import GivenDerivation
 from .listed import derivation
 from .rates import CASES, Experiment
 from .runs import NoRule, course
@@ -197,6 +199,17 @@ class TheoremProof(Proved):
         return f" for {f'every {listed(x)} and ' if (x := tree.named('𝔹')) else ''}{every}"
 
     @property
+    def given(self) -> dict[int, tuple[Fraction, Fraction]]:
+        """For exactly `k` errors: ``ℙ[ E | |T| = k ]`` is at least and at most this, for every decoder that takes a smallest set. The text has a theorem for each `k`."""
+        found = self._found
+        if not isinstance(found, GivenDerivation):
+            return {}
+        sets = {k: comb(self.of.experiment.errors.count, k) for k in found.shared}
+        return {
+            k: (Fraction(a, sets[k]), Fraction(b, sets[k])) for k, (a, b) in found.shared.items()
+        }
+
+    @property
     def derived(self) -> Text:
         """The derivation, as Lean has printed it: its lines, and for each one the rule and the lines that the rule uses."""
         if self.gap:
@@ -280,8 +293,9 @@ class TheoremProof(Proved):
         parts = [f"{self.of.tree}", f"  {self.status}"]
         if self.gap:
             return "\n".join(parts)
-        given = [x for each in exactly_so_many(self.lean) for x in (each, "")]
-        return "\n".join([*parts, "", self.derived.text, "", *given, *self.of.used])
+        more = [*for_every_other(self.lean), *exactly_so_many(self.lean)]
+        others = [x for each in more for x in (each, "")]
+        return "\n".join([*parts, "", self.derived.text, "", *others, *self.of.used])
 
 
 class _Derived(Text):

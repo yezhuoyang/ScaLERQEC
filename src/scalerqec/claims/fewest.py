@@ -279,23 +279,14 @@ class Unseen:
         of = f"kindIn outs {D} {least} {size1} {size1 // 2} {size2 // 2}"
         return of, "(by decide) (by decide)", "small_in"
 
-    def lean(self, halves: bool) -> list[str]:
-        """The search in Lean. The last theorem is `small`: these are all sets, and they are counted. With `halves` the smallest ones stand in the text."""
-        n, D, k = self.count, self.detectors, 2 * self.most - 1
-        (size1, a), (size2, b) = self.sizes
-        many = 1 << D
+    @property
+    def around(self) -> list[str]:
+        """The errors in Lean, and for each bit that the decoder gets the errors that flip it."""
+        n, D = self.count, self.detectors
         edges = [
-            f"⟨1, {row([*map(str, e)])}, {row([*map(str, _bits(v // many))])}⟩"
+            f"⟨1, {row([*map(str, e)])}, {row([*map(str, _bits(v >> D))])}⟩"
             for e, v in zip(self.ends, self.flips, strict=True)
         ]
-        kinds, room, how = self._kinds(size1, size2)
-        of = f"(closedSets near errors errors.length {k}).filter fun y => {kinds} y == {{}}"
-        small = f"counted.{how} outs_eq dets table (by decide) {room}"
-        if halves:
-            small = f"({small}).given (by decide +kernel) (by decide +kernel) (by decide) (by decide) (by decide +kernel)"
-        joined = f"part{self.parts[0][0]}"
-        for lo, *_ in self.parts[1:]:
-            joined = f"({joined}.join part{lo} (by decide))"
         return [
             "/-- The errors in the order of their places: the bits that the decoder gets, and what the event compares. -/",
             f"def errors : DecoderProof.Graph := [\n  {_lines(edges)}]",
@@ -310,6 +301,22 @@ class Unseen:
             f"theorem table : Near near errors errors.length {D} = true := by decide +kernel",
             f"theorem fits : turns.fits near {n} {D} 0 {D} = true := by decide +kernel",
             f"theorem light_near : light near {n} {D} {self.degree} {max(map(len, self.near))} = true := by decide +kernel",
+        ]
+
+    def lean(self, halves: bool) -> list[str]:
+        """The search in Lean. The last theorem is `small`: these are all sets, and they are counted. With `halves` the smallest ones stand in the text."""
+        n, k = self.count, 2 * self.most - 1
+        (size1, a), (size2, b) = self.sizes
+        kinds, room, how = self._kinds(size1, size2)
+        of = f"(closedSets near errors errors.length {k}).filter fun y => {kinds} y == {{}}"
+        small = f"counted.{how} outs_eq dets table (by decide) {room}"
+        if halves:
+            small = f"({small}).given (by decide +kernel) (by decide +kernel) (by decide) (by decide) (by decide +kernel)"
+        joined = f"part{self.parts[0][0]}"
+        for lo, *_ in self.parts[1:]:
+            joined = f"({joined}.join part{lo} (by decide))"
+        return [
+            *self.around,
             f"def kinds (y : ℕ) : ℕ := Noise.digit (2 ^ 100) ({kinds} y)",
             "",
             "/-! The kernel of Lean looks at the errors, not at the decoder. Each line is about the sets with their first error at one of these places. -/",

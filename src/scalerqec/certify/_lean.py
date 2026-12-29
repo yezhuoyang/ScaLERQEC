@@ -77,6 +77,7 @@ RULES = Library(
         "LoadWays",
         "ShowDerivation",
         "LoadQuantum",
+        "LoadWindows",
         "ShowBorn",
     ),
     records=Path(__file__).with_name("records.json"),
