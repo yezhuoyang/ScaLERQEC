@@ -159,7 +159,7 @@ def factsOf (p : Expr) : MetaM (Array (String × String)) := do
     let some t := e.getAppArgs.back? | throwError "no table: {e}"
     let places ← sizeOf (← mkAppM ``Circuit.Chains.places #[t])
     let edges ← sizeOf (← mkAppM ``Circuit.Chains.count #[t])
-    let #[_, _, _, U] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
+    let #[_, _, _, U, _] := (← whnfR (← inferType t)).getAppArgs | throwError "not a table: {t}"
     out := out.push (s!"Σ F, ∏ e ∈ F, p(e) ≤ {← printed U}", s!"from the inequalities of the table, one row of numbers for each of {places} places, {edges} edges")
   if let some e := usesOf p [``exists_set] then
     let k ← sizeOf (← argument e `k)

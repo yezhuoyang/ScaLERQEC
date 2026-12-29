@@ -169,6 +169,8 @@ inductive Whose
   | sets (w : Weighs)
   /-- every function from the bits that a decoder gets to an answer or `⊥`: only for ends `≥` -/
   | every
+  /-- There is no decoder, and only the shots count in which all bits `d` are 0: `ℙ[event | d = 0]`.  The list has the ends of `ℙ[d = 0]`: how often this is. -/
+  | kept (often : List (Sign × Rate))
 
 /-- An assertion about programs with noise and with a decoder. -/
 structure Experiment (n : ℕ) where
@@ -191,12 +193,12 @@ structure Experiment (n : ℕ) where
   resting : List ℕ
   circuit : List Noise.Part
   /-- the name of the decoder, and what it answers -/
-  decoded : String
-  decoder : DecoderProof.IR.Tabled
+  decoded : String := ""
+  decoder : DecoderProof.IR.Tabled := ⟨.skip, 0, 0, 0, [], 0⟩
   whose : Whose := .own
   reads : Reads
   /-- the name of the answer, and how many bits it has -/
-  answer : String × ℕ
+  answer : String × ℕ := ("", 0)
 
 /-! ## The calls, one after the other -/
 
@@ -554,14 +556,18 @@ theorem right_one {e : Experiment n} {c : Call n} {m : Memory n} {k : ℕ} (h : 
 values that the text says: at the end, ℙ[event] is as the text says, and what stands below the decoder is right for the errors of this circuit. -/
 def Holds : Prop := e.Right ∧ ∃ given asked operators, e.same given = true ∧ e.asked = some (asked, operators) ∧
   ∀ V : Values, e.data.Fits V → e.InRange V → ∀ x : List Bool, x.length = e.bits.length → ∃ start, e.start x = some start ∧
-    let ends := fun decoder => ∀ b ∈ e.ends,
-      e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators (asked.holds decoder) b.1 (b.2.at V)
+    let is := e.noise.Ends e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
+    let isIf := e.noise.EndsIf e.resting (n + e.apart.length) start given (Noise.unroll e.circuit) V operators
+    let ends := fun decoder => ∀ b ∈ e.ends, is (asked.holds decoder) b.1 (b.2.at V)
     match e.whose with
     | .own => ends e.decoder.decoder
     | .sets w => ∃ T, asked.table (n + e.apart.length) start given (Noise.unroll e.circuit) operators = some T ∧
         w.Right (e.noise.values V) T asked.bits.length e.decoder.decoder ∧
         ∀ decoder, w.About (e.noise.values V) T asked.bits.length e.decoder.decoder decoder → ends decoder
     | .every => (∀ b ∈ e.ends, b.1 = .ge) ∧ ∀ decoder, ends decoder
+    | .kept often => let zero := fun r _ => asked.word r = 0
+        often ≠ [] ∧ (∀ u ∈ asked.parts, u.answer = []) ∧ (∀ b ∈ often, is zero b.1 (b.2.at V)) ∧
+        ∀ b ∈ e.ends, isIf (asked.holds fun _ => none) zero b.1 (b.2.at V)
 end Experiment
 
 /-! ### Examples: the time steps -/
@@ -640,13 +646,19 @@ def kind (p : Port n) : String := match p.code, p.signs with
   | some c, .one => s!"{p.name} : {c.name}"
   | some _, _ => "?"
   | none, _ => if p.bits ≠ [] then "?" else if p.qubits.length = 1 then s!"{p.name} : 𝒬" else s!"{p.name} : 𝒬^{p.qubits.length}"
-def asks : String := s!"ℙ[ {(e.event.text e.after).text} ]"
-def endsText : String := match e.ends with
-  | [(.eq, q)] => s!"{e.asks} = {q.text}"
-  | [(.le, q)] => s!"{e.asks} ≤ {q.text}"
-  | [(.ge, q)] => s!"{e.asks} ≥ {q.text}"
-  | [(.ge, a), (.le, b)] => s!"{a.text} ≤ {e.asks} ≤ {b.text}"
+def asks : String := match e.whose with
+  | .kept _ => s!"ℙ[ {(e.event.text e.after).text} | {e.gets} = 0 ]"
+  | _ => s!"ℙ[ {(e.event.text e.after).text} ]"
+def endsOf (asks : String) : List (Sign × Rate) → String
+  | [(.eq, q)] => s!"{asks} = {q.text}"
+  | [(.le, q)] => s!"{asks} ≤ {q.text}"
+  | [(.ge, q)] => s!"{asks} ≥ {q.text}"
+  | [(.ge, a), (.le, b)] => s!"{a.text} ≤ {asks} ≤ {b.text}"
   | _ => "?"
+/-- `{ 1/4 ≤ ℙ[ c ≠ L ] ≤ 1/3 }`.  With `ℙ[ event | d = 0 ]` there is also `ℙ[ d = 0 ]`. -/
+def endsText : List String := match e.whose with
+  | .kept often => ["{ " ++ endsOf s!"ℙ[ {e.gets} = 0 ]" often ++ ",", "  " ++ endsOf e.asks e.ends ++ " }"]
+  | _ => ["{ " ++ endsOf e.asks e.ends ++ " }"]
 /-- `q, a[t] ← Wait(q)` -/
 def _root_.LogicalQ.Call.text (c : Call n) : String :=
   s!"{comma (c.returns.map fun x => x.name ++ (x.part.map (s!"[{·}]")).getD "")} ← {c.calls}({comma c.takes})"
@@ -705,6 +717,7 @@ def programs : List String :=
           s!"  {e.answer.1} = L(C), where ∂C = {e.gets}, and C is at most {δ.text} heavier than a lightest such set of edges",
           s!"  an edge with the probability P under {e.noiseText} weighs ln((1 − P)/P)"]
       | .every => [if e.ends.all fun | (.ge, _) => true | _ => false then s!"{e.answer.1} ← D({e.gets}), for every decoder D" else "?"]
+      | .kept _ => [s!"no decoder: only the shots with {e.gets} = 0 count"]
   let below := e.memories.flatMap fun c => memoryText c.1 c.2.1 c.2.2
   match e.runs with
   | [{ loop := none, calls := [c] }] => [c.text] ++ below ++ [e.noiseOf c.noise] ++ last
@@ -723,7 +736,6 @@ def text : List String := [
   comma (e.range.map fun r => match r.map (·.text) with
     | [a, x, b] => if a = b then s!"{x} = {a}" else s!"{a} ≤ {x} ≤ {b}"
     | l => " ≤ ".intercalate l),
-  e.inputText,
-  "{ " ++ e.endsText ++ " }"] ++ e.programs
+  e.inputText] ++ e.endsText ++ e.programs
 end Experiment
 end LogicalQ

@@ -133,3 +133,15 @@ def matching_rate(circuit):
     model = circuit.detector_error_model(decompose_errors=True, approximate_disjoint_errors=True)
     answers = pymatching.Matching.from_detector_error_model(model).decode_batch(every)[:, 0]
     return float(distribution(circuit, look)[np.arange(len(every)), 1 - answers.astype(int)].sum())
+
+
+def lean_table(name, table):
+    """A table as a circuit without gates in Lean: each error flips results."""
+    rows = ",\n  ".join("[" + ", ".join(map(str, row)) + "]" for row in table.rows)
+    many = table.detectors
+    return f"""def {name} : Circuit where
+  den := {table.denominator}
+  ops := [{rows}].map fun r => .noise (r.map fun x => ⟨x.2, [], [], (List.range {many + 1}).filter x.1.testBit⟩)
+  detectors := (List.range {many}).map ([·])
+  observables := [[{many}]]
+"""

@@ -128,6 +128,9 @@ def test_a_rate_is_not_negative_and_the_text_says_it():
     assert "⊨ 0 ≤ p ≤ 1/2" in str(tree)
 
 
+EVERY = ("← Majority(d)\n", "← D(d), for every decoder D\n")
+
+
 @pytest.mark.parametrize(
     ("swaps", "says"),
     [
@@ -142,6 +145,10 @@ def test_a_rate_is_not_negative_and_the_text_says_it():
         ([("c ← Majority", "d ← Majority")], "two things have the name d"),
         ([("(p : ℝ) (x : 𝔹)", "(p : ℝ)")], "x"),
         ([("≤ 1/2, { q : Rep3, ", "≤ 1/2, { q : Five, ")], "q is Rep3 in the program, not Five"),
+        ([EVERY], "So only a lower end, ℙ[ … ] ≥ q, can be said about every decoder"),
+        ([EVERY, ("= 3·p²", "≤ 3·p²")], "one of the decoders D never gives an answer"),
+        ([EVERY, ("= 3·p²", "≥ 3·p²")], f"a lower end for every decoder: {LATER}"),
+        ([("← Majority(d)\n", "← D(d), for every decoder F\n")], "expected 'D'"),
     ],
 )
 def test_mistakes_have_a_place_and_a_reason(swaps, says, no_lean):

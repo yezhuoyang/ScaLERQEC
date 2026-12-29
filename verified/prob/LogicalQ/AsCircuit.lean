@@ -175,6 +175,22 @@ theorem sharesOf_right {T : List Fault} {N : ℕ} {names : Terms} {L m α β den
 
 /-- **From the program to the circuit without gates.**  A probability of `asCircuit`, for the errors that the kernel finds in the program with its noise, is one
 of the final state by Born's rule. -/
+theorem Model.told_certified {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {start : Start} {given : List (List Op)} {circuit : List Noisy}
+    {Ps : List Product} {A : Asked} {T : List Fault} {φ : ℕ → ℕ → Bool} {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ} {s : Sign} {q : ℝ}
+    (hM : M.IsNoiseOf data resting circuit) (table : A.table n start given circuit Ps = some T)
+    (quiet : ∀ c, steps given (clean circuit) = some c → A.Quiet n start c Ps)
+    (is : sharesOf T (A.bits.length + A.parts.length) names L m α β = some W) {V : Values} (hV : data.Fits V)
+    (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) (unit : den * t = L)
+    (rate : s.Holds (((asCircuit den A.bits.length A.parts.length W).expect fun d x => if φ d x then 1 else 0 : ℚ) : ℝ) q) :
+    M.Ends resting n start given circuit V Ps (A.tells φ) s q := by
+  obtain ⟨small, small', fine, rows⟩ := sharesOf_right is hn h0 h1 unit
+  refine Model.ends_told hM table quiet small φ hV fine ((congrArg (s.Holds · q) ?_).mp rate)
+  rw [asCircuit_expect small', Rat.cast_sum, rows]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  rw [Rat.cast_mul, weight_cast, Asked.reads]
+  split_ifs <;> simp
+
+/-- The same for the event of the assertion and the answer of a decoder. -/
 theorem Model.ends_certified {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {start : Start} {given : List (List Op)} {circuit : List Noisy}
     {Ps : List Product} {A : Asked} {T : List Fault} {decoder : ℕ → Option ℕ} {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ} {s : Sign} {q : ℝ}
     (hM : M.IsNoiseOf data resting circuit) (table : A.table n start given circuit Ps = some T)
@@ -182,13 +198,8 @@ theorem Model.ends_certified {M : Model} {data : Data} {resting : List ℕ} {n :
     (is : sharesOf T (A.bits.length + A.parts.length) names L m α β = some W) {V : Values} (hV : data.Fits V)
     (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) (unit : den * t = L)
     (rate : s.Holds (((asCircuit den A.bits.length A.parts.length W).expect fun d x => if A.at x (decoder d) then 1 else 0 : ℚ) : ℝ) q) :
-    M.Ends resting n start given circuit V Ps (A.holds decoder) s q := by
-  obtain ⟨small, small', fine, rows⟩ := sharesOf_right is hn h0 h1 unit
-  refine Model.ends_sum hM table quiet small decoder hV fine ((congrArg (s.Holds · q) ?_).mp rate)
-  rw [asCircuit_expect small', Rat.cast_sum, rows]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  rw [Rat.cast_mul, weight_cast, Asked.of]
-  split_ifs <;> simp
+    M.Ends resting n start given circuit V Ps (A.holds decoder) s q :=
+  Model.told_certified (φ := fun d x => A.at x (decoder d)) hM table quiet is hV hn h0 h1 unit rate
 
 /-! ## An example: the errors at one place exclude each other -/
 section

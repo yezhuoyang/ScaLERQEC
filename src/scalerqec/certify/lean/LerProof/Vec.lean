@@ -75,7 +75,7 @@ def flip (k n b P : Nat) : Nat :=
   Nat.lor (Nat.shiftLeft (Nat.land P M) d) (Nat.land (Nat.shiftRight P d) M)
 
 /-- Masking with `evens` clears the lanes whose number has bit `b` set and keeps the others. -/
-private theorem lane_and_evens {k n b P : Nat} (hk : 0 < k) (hb : b < n) (hP : P < 2 ^ (k * 2 ^ n)) (x : Nat) :
+theorem lane_and_evens {k n b P : Nat} (hk : 0 < k) (hb : b < n) (hP : P < 2 ^ (k * 2 ^ n)) (x : Nat) :
     lane k (P &&& evens k n b) x = if x.testBit b then 0 else lane k P x := by
   rw [lane_and, lane_evens hk hb]
   by_cases hx : x < 2 ^ n

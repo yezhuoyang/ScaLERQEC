@@ -281,10 +281,11 @@ def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
         raise LeanError(f"the proof uses other axioms: {sorted(used - AXIOMS)}")
     lines = (folder / f"{theorem}.txt").read_text(encoding="utf8").splitlines()
     steps = tuple(Step.read(line.split("\t")) for line in lines)
-    end = re.search(r" [≤≥] (\d+)/(\d+)$", steps[-1].formula)
+    end = re.search(r" [≤≥] (\d+)/(10\^)?(\d+)$", steps[-1].formula)
     if end is None:
         raise LeanError(f"the last line of the derivation has no bound: {steps[-1].formula}")
-    return Proved(Fraction(int(end[1]), int(end[2])), steps, round(seconds, 1))
+    under = 10 ** int(end[3]) if end[2] else int(end[3])
+    return Proved(Fraction(int(end[1]), under), steps, round(seconds, 1))
 
 
 def compare(statement: Path, program: Program, graph: list[Edge] | None = None) -> None:
