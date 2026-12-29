@@ -101,3 +101,39 @@ def memory(basis, d, p):
     program.idle(d)
     program.measure(a, basis)
     return circuit_level(program.circuit(), a.qubits, p)
+
+
+def rotated(d):
+    """The rotated code, with X checks on two qubits at y = 0 and y = 2 d, and Z checks on two
+    qubits at x = 0 and x = 2 d.
+    """
+    data = [(2 * i + 1, 2 * j + 1) for i in range(d) for j in range(d)]
+    checks = []
+    for x in range(0, 2 * d + 1, 2):
+        for y in range(0, 2 * d + 1, 2):
+            kind = "ZX"[(x + y) // 2 % 2]
+            if (0 < x < 2 * d or kind == "Z") and (0 < y < 2 * d or kind == "X"):
+                checks.append((kind, x, y))
+    return data, on_grid(data, checks, ROTATED)
+
+
+def injection(place, state, d, p):
+    """One physical qubit begins in the state, the others in 0 or + so that this is the logical
+    state. Any detector of the two rounds discards the shot.
+    """
+    data, code = rotated(d)
+
+    def letter(x, y):
+        i, j = (x + 1) // 2, (y + 1) // 2
+        if (i, j) == ((1, 1) if place == "corner" else ((d + 1) // 2, (d + 1) // 2)):
+            return state
+        if place == "corner":
+            return "X" if j >= i else "Z"
+        return "Z" if (i < j and i + j <= d + 1) or (i > j and i + j >= d + 1) else "X"
+
+    program = Program(common_readout=True)
+    a = program.block(code, "".join(letter(x, y) for x, y in data))
+    program.idle(2)
+    program.postselect("detectors")
+    program.measure(a, state)
+    return circuit_level(program.circuit(), a.qubits, p), program.postselected

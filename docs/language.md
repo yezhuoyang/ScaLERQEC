@@ -823,6 +823,8 @@ def Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : �
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
 memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart="start end"`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
 
+With `begin=Corner`, a memory begins with the injection of a state: `Corner (d : ℕ, a : 𝒬) : (q : Surface(d)[?]) ⊨ X(a) ↦ X̄(q), Z(a) ↦ Z̄(q), …` is a program that prepares the other qubits around a. In it, the step `q[0] ← a` gives the qubit a another name. It is no operation; from there on a is not a name any more.
+
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
 
 ### A program for every number
@@ -911,6 +913,8 @@ qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are
 With fixed Pauli errors, every line of the specification is still true in every course of events, up to one sign that depends only on the errors. So a detector has one value for these errors, and for several errors its value is the parity of those for the single errors. This is why a table with one row for every single error is enough to sample. Lean has proved it, in [`Seen.lean`](../verified/prob/LogicalQ/Seen.lean), for every circuit in which an `if` asks for a parity of results and contains only Pauli operators. For other circuits it can be wrong: with `if m { H(a) }`, one error can flip a detector in some shots and not in others. The program that samples is not part of this proof.
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
+
+A program that decides something by its results, such as whether to measure the checks again, has a circuit for each way through it. `logical_error_rate(program, noise=…)` takes it, too, and `trial().dynamic()` is the experiment as a [dynamic circuit](dynamic.md). A line of the specification is one detector or observable on every way, and every way has a decoder of its own. The input begins with the values of the checks that its type says. A returned bit that says which way it was, such as `more` with the line `1 ↦ (−1)^more`, is counted: `𝔼[more]` in the results.
 
 A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
 

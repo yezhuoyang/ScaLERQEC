@@ -387,29 +387,6 @@ def test_the_data_are_measured_one_step_later_2404_07482(monkeypatch):
     agree(text_writes("2404.07482", "circuit", {}, bare), build(script("2404.07482")), "circuit")
 
 
-@pytest.mark.parametrize(
-    "paper, name", [("2403.18901", "circuit"), ("2406.18655", "bicycle codes")]
-)
-def test_a_data_qubit_is_idle_once_in_a_round(monkeypatch, paper, name):
-    """The script takes away the last layer of idle noise, so it needs one to take away."""
-
-    class OneLayer(NoNoise):
-        def apply(self, circuit):
-            circuit = super().apply(circuit)
-            circuit.append("DEPOLARIZE1", 0, P)
-            return circuit
-
-    def build(s):
-        return s.bicycle_memory(72, 2, P)
-
-    def last(steps):
-        return {max(i for i, names in enumerate(steps) if "CX" in names)}
-
-    bare = resting(built(monkeypatch, paper, build, OneLayer), last)
-    known = dict(p=P, data=range(72))
-    agree(text_writes(paper, name, known, bare), build(script(paper)), "circuit")
-
-
 def test_time_steps_written_by_hand_2203_04948():
     """A step ends after the preparations and after every layer of gates. The measurements and the
     next preparations together take one step. Nothing happens to the data at the start and the end.
@@ -445,7 +422,18 @@ def test_time_steps_written_by_hand_1308_6270():
         )
 
     bare = without_noise(theirs, ideal=ideal, step=step)
-    agree(text_writes("1308.6270", None, {}, bare), theirs, "errors")
+    agree(text_writes("1308.6270", "circuit", {}, bare), theirs, "errors")
+
+
+@pytest.mark.parametrize("kind", ["paths", "loops"])
+def test_no_errors_in_the_holes_1308_6270(kind):
+    s = script("1308.6270")
+    theirs = s.perfect_syndromes(1, kind).circuit(s.flips(1, kind, P))
+    known = dict(p=P, data=s.with_errors(1, kind))
+    agree(text_writes("1308.6270", kind, known, without_noise(theirs, every)), theirs, "circuit")
+    data, _, _ = s.lattice(1, kind)
+    noisy = [op for op in theirs if op.name == ("X_ERROR" if kind == "paths" else "Z_ERROR")]
+    assert sum(len(op.targets_copy()) for op in noisy) == len(known["data"]) <= len(data)
 
 
 def test_the_noise_of_the_fold_2412_01391():
@@ -526,7 +514,7 @@ def test_cat_states_2208_05601(monkeypatch):
                     bare.append(old)
                 new = []
         assert not new
-        agree(text_writes("2208.05601", None, {}, bare), theirs, "circuit")
+        agree(text_writes("2208.05601", "circuit", {}, bare), theirs, "circuit")
 
 
 def test_flags_2305_00784(monkeypatch):
@@ -641,16 +629,19 @@ def test_every_paper_has_a_noise_model_or_a_reason():
 
 def test_every_model_is_compared_with_the_circuit_of_its_paper():
     alone = [
-        ("1308.6270", None),
+        ("1308.6270", "circuit"),
+        ("1308.6270", "paths"),
+        ("1308.6270", "loops"),
         ("1905.06903", None),
         ("2010.09626", None),
         ("2201.03540", None),
         ("2203.04948", None),
-        ("2208.05601", None),
+        ("2208.05601", "circuit"),
+        ("2208.05601", "d = 3"),  # in test_reproductions_programs_same.py
         ("2305.00784", None),
-        ("2403.18901", "circuit"),
+        ("2403.18901", "circuit"),  # in test_reproductions_texts.py
         ("2404.07482", "circuit"),
-        ("2406.18655", "bicycle codes"),
+        ("2406.18655", "bicycle codes"),  # in test_reproductions_texts.py
         ("2412.01391", None),
         ("2505.23567", None),
         ("2604.21472", None),

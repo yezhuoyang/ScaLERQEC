@@ -29,7 +29,7 @@ from report import counts as counted_all
 from rows import Average, Row, counted, wrapped
 
 from scalerqec.claims.words import REFUTED
-from scalerqec.language.shown import Text
+from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
 
 FORMAT = "scalerqec papers 1"
@@ -59,11 +59,17 @@ class Papers(Shown):
     @cached_property
     def proved(self) -> dict[str, Any]:
         """What is proved about all of the numbers, as `Paper.proved` says it for one paper."""
-        from bounds import told, waits
+        from bounds import all_closed, told, waits
 
         found = [x.proved for x in self.papers]
-        all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "both", "one")}
-        out = {**all_, "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]])}
+        all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "codes", "both", "one")}
+        out = {
+            **all_,
+            "what": listed([x["what"] for x in found if x["reproduced"] or x["codes"]]),
+            "says": "",
+            "closed": all_closed(x.study for x in self.papers),
+            "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]]),
+        }
         return {**out, "text": told(out, sum(len(rows) for _, rows, _ in self._measured))}
 
     @property
@@ -197,7 +203,9 @@ class Papers(Shown):
                     "authors": x.study.authors,
                     "journal": x.study.journal,
                     "page": f"{name_of(x.study.paper)}.html",
-                    "proved": {k: x.proved[k] for k in ("bare", "reproduced", "both", "one")},
+                    "proved": {
+                        k: x.proved[k] for k in ("bare", "reproduced", "codes", "both", "one")
+                    },
                     "measured": x.measured,
                     "words": Counter(row.outcome.word for row in rows),
                     "marked": sum(row.marked for row in rows),

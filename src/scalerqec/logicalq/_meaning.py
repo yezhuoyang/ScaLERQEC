@@ -1280,7 +1280,20 @@ class _Builder:
             if len(targets) != 1:
                 raise LanguageError("a bit has one name", place)
             made = []
-            names[targets[0]] = self.bit(value, names)
+            old_name = str(settled(value, names))
+            moved = names.get(old_name)
+            if isinstance(moved, Qubits) and len(moved) == 1:  # a qubit gets another name
+                if isinstance(names.get(targets[0]), Qubits):
+                    raise wrong(f"{targets[0]} is a qubit already", given[0])
+                names[old_name] = Lost(f"it is {targets[0]} now")
+                names[targets[0]] = moved
+            elif isinstance(value, (Name, Index)) and isinstance(look(value, names), Qubits):
+                raise wrong(
+                    f"{value} cannot get another name: only one qubit with a name of its own can, such as b",
+                    value,
+                )
+            else:
+                names[targets[0]] = self.bit(value, names)
         text += str(settled(value, names))
         return Line(text, tuple(made), first, place=place)
 

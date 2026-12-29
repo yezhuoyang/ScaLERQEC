@@ -40,6 +40,7 @@ FILES = (
         "StepsGiven",
         "StepsHalves",
         "NearLines",
+        "StepsGroups",
         "StepsKept",
         *("StepsTable", "ForColors", "StepsColors"),
         "StepsKeptNear",

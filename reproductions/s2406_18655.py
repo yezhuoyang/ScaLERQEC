@@ -52,7 +52,9 @@ def bicycle_memory(code, rounds) -> Trial:
 
 def idle_once(code, p):
     """The noise of the program of Gong et al. (arXiv:2403.18901)."""
-    return noise_of("2403.18901", "circuit")(p=p, data=range(code))
+    return noise_of("2403.18901", "circuit")(
+        p=p, left=range(code // 2), right=range(code // 2, code)
+    )
 
 
 def surface_memory(d) -> Trial:

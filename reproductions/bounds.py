@@ -26,7 +26,7 @@ import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
@@ -43,8 +43,12 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
+import theorems  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
+from kept import Kept  # noqa: E402
+from near import Near  # noqa: E402
 from run import load, studies  # noqa: E402
+from ties import Ties  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
@@ -52,35 +56,55 @@ from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
 from scalerqec.language.shown import listed  # noqa: E402
+from scalerqec.logicalq import Code  # noqa: E402
 
 FOLDER = HERE / "bounds"
 MATCHING, OTHER = "matching", "another decoder"
 Sign = str
+OURS = (rates.GIVEN, rates.PROGRAM)
 CLASSES: dict[str, dict[Sign, tuple[str, ...]]] = {
-    MATCHING: {"≤": (rates.GIVEN, rates.PROGRAM), "≥": (rates.BASIS, rates.EVERY)},
+    MATCHING: {"≤": OURS, "≥": (*OURS, rates.BASIS, rates.EVERY)},
     OTHER: {"≤": (), "≥": (rates.EVERY,)},
 }
 """Which theorems speak about a published number, by the decoder of the paper. Plain matching corrects each basis for itself."""
 LAYERS = ("code", "program", "noise", "decoder", "rate", "link")
 """What a published number rests on: the code, the program of the experiment, the noise, the decoder, the rate, and that the circuit
 in the theorem about the rate is this program with this noise."""
-PROVED, TESTED, MISSING = "proved", "tested", "missing"
+PROVED, TESTED, MISSING, NEEDLESS = "proved", "tested", "missing", "not needed"
+CLOSED = (PROVED, NEEDLESS)
 KINDS = (
     "exact",
     "both ends",
     "one end",
     "proved for the circuit",
     "one end for the circuit",
+    "about the code",
     "not yet",
 )
 REPRODUCED = KINDS[:2]
 """Only these count: Lean has accepted both ends, and every layer is proved."""
+ABOUT_CODE = KINDS[5]
+"""Numbers such as a distance, with a proof. They are no error rates, and they are counted apart."""
 FAR = 5
 """An end that is further from the published number than this factor says little, so Lean is not asked for it."""
-LARGE = {rates.GIVEN: 1500, rates.BASIS: 300, rates.EVERY: 100}
+SUM = "the rate itself"
+"""Both ends from the sum over all patterns of the detectors, for circuits with few of them. The two agree in six digits."""
+LARGE = {SUM: 1500, rates.GIVEN: 1500, rates.BASIS: 300, rates.EVERY: 100}
 """Detectors: for more, the search needs gigabytes of memory, and is only made if --large asks for it."""
 NO_RATE = "this number is not the logical error rate of one circuit"
+NO_DECODER = "the number is about the program and its noise alone"
+NO_PROGRAM_AT_ALL = "the number is about the code alone"
+NO_ALARM = "a shot counts only if no detector fires, so there is nothing to decode"
+UNIT = "Lean has the rate of a shot, and Python computes the unit of the paper from it"
+TWO_EVENTS = (
+    "the lower end counts a shot in which the decoder has no answer, and the upper end does not"
+)
+"""`matching` checks a proposal, and has no answer if the check does not hold. That this never happens is not proved."""
 NO_PROGRAM = "no derivation starts from the program of this decoder yet"
+PRIVATE = "the paper's decoder is not public"
+UNSAID = "the paper does not say what its decoder does after more than t errors"
+CORRELATED = ("2204.13834", "2206.12780", "2302.02192", "2302.07395", "2312.04522", "2312.08813")
+"""Papers whose matching with correlations is a program that is not public, by their own words."""
 NO_TEXT = "the experiment is written with the Python interface, so it has no specification"
 NO_CODE = "the program names no code"
 TOO_LONG = "its proof is too long to be written for Lean"
@@ -106,6 +130,11 @@ class Number:
     @cached_property
     def known(self) -> dict[str, Any]:
         return labels(self.point)
+
+    @property
+    def said(self) -> bool:
+        """Whether the paper says what the errors of its numbers are."""
+        return bool(self.study.published()[self.item.name]["said"])
 
     @cached_property
     def decoder(self) -> str:
@@ -240,17 +269,44 @@ def code() -> str:
     return hashlib.sha256(b"\0".join(x.read_bytes() for x in files)).hexdigest()[:12]
 
 
-SEARCHES: dict[str, tuple[Sign, Callable[[stim.Circuit], Fraction]]] = {
-    rates.GIVEN: ("≤", _upper),
-    rates.BASIS: ("≥", lambda circuit: _walks(circuit, rates.BASIS).bound),
-    rates.EVERY: ("≥", lambda circuit: _walks(circuit, rates.EVERY).bound),
+def _sum(circuit: stim.Circuit) -> dict[Sign, Fraction]:
+    from scalerqec.certify import _syndromes as syndromes
+    from scalerqec.certify._model import denominator, error_model, matching_graph
+    from scalerqec.certify._strip import find_strip
+
+    strip = find_strip(matching_graph(error_model(circuit)[0]))
+    found = syndromes.search(strip, read_circuit(circuit), denominator(circuit))
+    return {"≥": found.lower, "≤": found.upper}
+
+
+SEARCHES: dict[str, Callable[[stim.Circuit], dict[Sign, Fraction]]] = {
+    SUM: _sum,
+    rates.GIVEN: lambda circuit: {"≤": _upper(circuit)},
+    rates.BASIS: lambda circuit: {"≥": _walks(circuit, rates.BASIS).bound},
+    rates.EVERY: lambda circuit: {"≥": _walks(circuit, rates.EVERY).bound},
 }
-ASKED = {MATCHING: (rates.GIVEN, rates.BASIS), OTHER: (rates.EVERY,)}
-"""What is looked for, by the decoder of the paper."""
+
+
+GIVES: dict[str, list[tuple[Sign, str]]] = {
+    SUM: [("≥", rates.PROGRAM), ("≤", rates.PROGRAM)],
+    rates.GIVEN: [("≤", rates.GIVEN)],
+    rates.BASIS: [("≥", rates.BASIS)],
+    rates.EVERY: [("≥", rates.EVERY)],
+}
+"""The theorems that Lean has after `prove`."""
+
+
+def asked(circuit: stim.Circuit, decoder: str, large: bool = False) -> tuple[str, ...]:
+    """What is looked for, by the decoder of the paper."""
+    if decoder == OTHER:
+        return (rates.EVERY,)
+    if "ends" in search(circuit, SUM, large):
+        return (SUM,)
+    return rates.GIVEN, rates.BASIS
 
 
 def search(circuit: stim.Circuit, kind: str, large: bool = False) -> dict[str, Any]:
-    """What the search finds, without Lean: {"value": ..., "seconds": ...}, or "why" instead of a value.
+    """What the search finds, without Lean: {"ends": {sign: ...}, "seconds": ...}, or "why" instead of the ends.
 
     It is kept in the folder of the circuit. A reason is kept only until the code of the search changes.
     """
@@ -262,14 +318,21 @@ def search(circuit: stim.Circuit, kind: str, large: bool = False) -> dict[str, A
             return {"why": why, "seconds": 0.0}
         start = time.time()
         try:
-            found = {"value": str(Fraction(SEARCHES[kind][1](circuit)))}
+            found = {"ends": {k: str(Fraction(x)) for k, x in SEARCHES[kind](circuit).items()}}
         except Unsupported as error:
             found = {"why": str(error), "code": code()}
         kept[kind] = {**found, "seconds": round(time.time() - start, 1)}
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(kept, indent=1), encoding="utf-8", newline="\n")
     answer: dict[str, Any] = kept[kind]
+    if "value" in answer:  # written before there was a search for both ends
+        answer = {**answer, "ends": {"≤" if kind == rates.GIVEN else "≥": answer["value"]}}
     return answer
+
+
+def ends_of(found: dict[str, Any]) -> dict[Sign, Fraction]:
+    """The ends that a `search` has found."""
+    return {sign: Fraction(value) for sign, value in found.get("ends", {}).items()}
 
 
 def close(number: Number, sign: Sign, value: Fraction) -> bool:
@@ -291,7 +354,7 @@ def read(paper: str) -> dict[str, Any]:
     """What is proved for a paper: {"lean": ..., "circuits": {fingerprint: ...}, "points": [...]}."""
     file = file_of(paper)
     found = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
-    return {"lean": "", "circuits": {}, "points": [], **found}
+    return {"circuits": {}, "points": [], **found}
 
 
 def write(paper: str, data: dict[str, Any]) -> None:
@@ -316,25 +379,30 @@ def rules(*modules: str) -> str:
     return lean.rules_of(modules)
 
 
-def proved(data: dict[str, Any], circuit: stim.Circuit) -> dict[str, dict[str, Any]]:
-    """The recorded theorems about a circuit, by their class of decoders. If the library has changed since, they do not count."""
+def proved(data: dict[str, Any], circuit: stim.Circuit) -> dict[tuple[Sign, str], dict[str, Any]]:
+    """The recorded theorems about a circuit, by their sign and class of decoders. If the library has changed since, they do not count."""
     entry = data["circuits"].get(fingerprint(circuit), {"ends": []})
-    return {end["decoders"]: end for end in entry["ends"] if end["rules"] == rules(*end["imports"])}
+    return {
+        (end["sign"], end["decoders"]): end
+        for end in entry["ends"]
+        if end["rules"] == rules(*end["imports"])
+    }
 
 
 def prove(number: Number, circuit: stim.Circuit, kind: str) -> None:
-    """Have Lean check the end that the search finds, and write it down."""
+    """Have Lean check what the search finds, and write it down."""
+    from scalerqec.certify._syndromes import prove_sum
     from scalerqec.certify._upper import prove_upper
     from scalerqec.certify._walks import prove_walks
 
-    folder, sign = place(circuit), SEARCHES[kind][0]
-    if kind == rates.GIVEN:
-        part = folder / "upper"
-        found = prove_upper(part, circuit)
+    part = place(circuit) / {SUM: "sum", rates.GIVEN: "upper"}.get(kind, kind)
+    if kind == SUM:
+        found = prove_sum(part, circuit)
+    elif kind == rates.GIVEN:
+        found = {("≤", k): x for k, x in prove_upper(part, circuit).items()}
     else:
-        part = folder / kind
-        found = {kind: prove_walks(part, circuit, _walks(circuit, kind))}
-    for decoders, theorem in found.items():
+        found = {("≥", kind): prove_walks(part, circuit, _walks(circuit, kind))}
+    for (sign, decoders), theorem in found.items():
         rates.record(
             circuit,
             f"{number.study.paper}, {number.item.name}",
@@ -350,26 +418,28 @@ def prove(number: Number, circuit: stim.Circuit, kind: str) -> None:
 
 def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str, Any]:
     """What is known about a published number, as it stands in bounds/<paper>.json."""
+    if (said := theorems.said(number.study.paper, number.item.name, number.known)) and (
+        record := theorems.record(said.by)
+    ):
+        return by_theorem(number, said, record)
     out: dict[str, Any] = {"item": number.item.name, "labels": number.known}
     out["decoder"] = number.decoder
-    asked = CLASSES[number.decoder]
+    classes_of = CLASSES[number.decoder]
     why, shot = dict[Sign, str](), dict[Sign, dict[str, Any]]()
     try:
         circuit = number.circuit()
         there = proved(data, circuit)
         out["circuit"] = fingerprint(circuit)
-        if silent := [k for k in there if not any(k in classes for classes in asked.values())]:
-            out["says nothing"] = (
-                silent  # theorems about this circuit, but not about the paper's decoder
-            )
-        for sign, classes in asked.items():
+        if silent := [k for sign, k in there if k not in classes_of[sign]]:
+            out["says nothing"] = [*dict.fromkeys(silent)]  # not about the paper's decoder
+        for sign, classes in classes_of.items():
             best = max if sign == "≥" else min
-            if ends := [there[c] for c in classes if c in there]:
+            if ends := [there[sign, c] for c in classes if (sign, c) in there]:
                 shot[sign] = best(ends, key=lambda end: Fraction(end["value"]))
             else:
                 why[sign] = _why(number, circuit, sign, large)
     except Unsupported as error:
-        why = dict.fromkeys(asked, str(error))
+        why = dict.fromkeys(classes_of, str(error))
     in_unit = number.ends({sign: Fraction(end["value"]) for sign, end in shot.items()})
     for sign, word in WORDS.items():
         if sign in in_unit:
@@ -388,11 +458,53 @@ def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str,
     return out
 
 
+def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> dict[str, Any]:
+    """The same as `line`, if one theorem has all layers of this number."""
+    one = said.by.of
+    alone = isinstance(one, Code)
+    if isinstance(one, (Code, Kept)):
+        decoders = ""
+    else:
+        decoders = one.decoders if isinstance(one, (Near, Ties)) else one.decoder.name
+    ends = {
+        word: {
+            "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
+            "shot": str(shot),
+            "decoders": decoders,
+            "theorem": record["says"],
+            "seconds": record["seconds"],
+        }
+        for word, value, shot in zip(
+            ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
+        )
+    }
+    with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
+    on = {layer: [PROVED, with_all] for layer in LAYERS}
+    if isinstance(one, Kept):
+        on["decoder"] = [NEEDLESS, NO_ALARM]
+    if alone:
+        on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
+        on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
+    return {
+        "item": number.item.name,
+        "labels": number.known,
+        "decoder": number.decoder,
+        "whole": said.by.name,
+        **ends,
+        **({"kept": [*map(str, said.often)]} if said.often else {}),
+        "how": said.how,
+        "layers": on,
+        "kind": ABOUT_CODE
+        if alone
+        else kind_of({"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on),
+    }
+
+
 def kind_of(
     in_unit: dict[Sign, str], shot: dict[Sign, dict[str, Any]], on: dict[str, list[str]]
 ) -> str:
     """One of the `KINDS`."""
-    whole = all(on[layer][0] == PROVED for layer in LAYERS if layer != "rate")
+    whole = all(on[layer][0] in CLOSED for layer in LAYERS)
     if len(in_unit) == 2:
         exact = Fraction(shot["≥"]["value"]) == Fraction(shot["≤"]["value"])
         return ("exact" if exact else "both ends") if whole else "proved for the circuit"
@@ -403,13 +515,13 @@ def kind_of(
 
 def _why(number: Number, circuit: stim.Circuit, sign: Sign, large: bool) -> str:
     """Why there is no theorem about this end."""
-    kinds = [kind for kind in ASKED[number.decoder] if SEARCHES[kind][0] == sign]
-    if not kinds:
+    if number.decoder == OTHER and sign == "≤":
         return NO_PROGRAM
-    found = search(circuit, kinds[0], large)
+    kinds = asked(circuit, number.decoder, large)
+    found = search(circuit, kinds[0 if sign == "≤" else -1], large)
     if "why" in found:
         return str(found["why"])
-    if not close(number, sign, Fraction(found["value"])):
+    if not close(number, sign, ends_of(found)[sign]):
         side = "above" if sign == "≤" else "below"
         return (
             f"the noise is too strong: the end would be more than a factor of {FAR} {side} the published "
@@ -421,10 +533,12 @@ def _why(number: Number, circuit: stim.Circuit, sign: Sign, large: bool) -> str:
 def layers(number: Number, ends: Sequence[Sign]) -> dict[str, list[str]]:
     """For each of the `LAYERS` a word, and what it rests on. Lean is not started for this: only its records count."""
     known = number.known
-    if number.item.build is None:
+    made = number.item.build or number.item.of
+    needs = inspect.signature(made).parameters if made else {}
+    if made is None or any(k not in known and x.default is x.empty for k, x in needs.items()):
         out = {layer: [MISSING, NO_RATE] for layer in LAYERS}
     else:
-        build = {k: known[k] for k in inspect.signature(number.item.build).parameters if k in known}
+        build = {k: known[k] for k in needs if k in known}
         out = _written(number.study.paper, number.item.name, json.dumps(build))
         out = {**out, "noise": _noise(number)}
     if number.decoder == MATCHING:
@@ -432,11 +546,38 @@ def layers(number: Number, ends: Sequence[Sign]) -> dict[str, list[str]]:
             PROVED,
             "matching: its program returns a lightest correction, or none (matching_spec)",
         ]
+    elif number.item.decoder == "none":
+        out["decoder"] = [NEEDLESS, NO_DECODER]
+    elif number.item.options.get("postselect") == "detectors":
+        out["decoder"] = [NEEDLESS, NO_ALARM]
     else:
-        out["decoder"] = [MISSING, NO_PROGRAM]
-    said = {2: [PROVED, "both ends"], 1: [PROVED, "one end"], 0: [MISSING, "no end"]}
+        out["decoder"] = [MISSING, closed(number) or NO_PROGRAM]
+    said = {2: [MISSING, TWO_EVENTS], 1: [PROVED, "one end"], 0: [MISSING, "no end"]}
     out["rate"] = said[len(ends)]
+    if number.item.build is None:
+        out["rate"] = [MISSING, NO_RATE]
+    elif ends and number.item.convert is not None:
+        out["rate"] = [MISSING, UNIT]
     return {layer: out[layer] for layer in LAYERS}
+
+
+def closed(number: Number) -> str:
+    """Why no derivation can start from the decoder of the paper. Empty if nothing is in the way."""
+    paper = number.study.paper
+    if paper in CORRELATED and number.item.decoder == "correlated":
+        return PRIVATE
+    if paper == "2302.12292" and "Error rate" in number.item.name:  # with post-selection
+        return PRIVATE
+    if paper == "2208.05601" and number.known["d"] > 3 and "rounds" not in number.item.name:
+        return UNSAID
+    return ""
+
+
+def all_closed(some: Iterable[Study]) -> dict[str, int]:
+    """How many of the numbers of these papers have such a reason, for each reason."""
+    with_numbers = [study for study in some if study.items]
+    every = (x for study in with_numbers for x in numbers(study.paper, study=study))
+    return dict(Counter(why for x in every if (why := closed(x))))
 
 
 @cache
@@ -444,10 +585,10 @@ def _written(paper: str, name: str, build: str) -> dict[str, list[str]]:
     """The layers that depend only on the program of the experiment."""
     study = load(paper)
     (item,) = (x for x in study.items if x.name == name)
-    if written(study, item) != "program" or item.build is None:
+    if written(study, item) != "program":
         return {layer: [MISSING, NO_TEXT] for layer in ("code", "program", "link")}
     with mock.patch.dict(os.environ, {"SCALERQEC_LEAN": "off"}):
-        one = item.build(**json.loads(build))
+        one = (item.build or item.of)(**json.loads(build))
         out = {"link": [TESTED, LINK], "program": [MISSING, f"{one.name}: {TOO_LONG}"]}
         codes = one.program.cases[0].codes
         open_ = [
@@ -539,6 +680,9 @@ def update(
         if tell:
             tell(shown(number, found) + _searched(number))
     data = read(paper)  # again: another process may have written theorems meanwhile
+    for entry in data["circuits"].values():  # a theorem with older rules does not count
+        entry["ends"] = [e for e in entry["ends"] if e["rules"] == rules(*e["imports"])]
+    data["circuits"] = {k: v for k, v in data["circuits"].items() if v["ends"]}
     order = [_key({"item": x.item.name, "labels": x.known}) for x in numbers(paper)]
     data["points"] = [kept[key] for key in order if key in kept]
     write(paper, data)
@@ -549,9 +693,8 @@ def _searched(number: Number) -> str:
     shot = dict[Sign, Fraction]()
     try:
         circuit = number.circuit()
-        for kind in ASKED[number.decoder]:
-            if "value" in (found := search(circuit, kind)):
-                shot[SEARCHES[kind][0]] = Fraction(found["value"])
+        for kind in asked(circuit, number.decoder):
+            shot |= ends_of(search(circuit, kind))
     except Unsupported:
         return ""
     ends = " and ".join(f"{sign} {value}" for sign, value in sorted(number.ends(shot).items()))
@@ -574,16 +717,14 @@ def chance(number: Number, shot: dict[Sign, Fraction]) -> float | None:
     """
     from items import Z95, theirs
 
-    value, failures, shots = (number.point.get(k, 0) for k in ("value", "failures", "shots"))
-    if shots and failures is not None:
-        rate = failures / shots
-        if math.isclose(number.convert(rate), value, rel_tol=0.01, abs_tol=1e-12):
-            if "≤" in shot and rate > shot["≤"]:
-                return float(stats.binom.sf(failures - 1, shots, float(shot["≤"])))
-            if "≥" in shot and rate < shot["≥"]:
-                return float(stats.binom.cdf(failures, shots, float(shot["≥"])))
-            return None
-    share = theirs(number.point)
+    if sample := counted(number):
+        failures, tries = sample
+        if "≤" in shot and failures / tries > shot["≤"]:
+            return float(stats.binom.sf(failures - 1, tries, float(shot["≤"])))
+        if "≥" in shot and failures / tries < shot["≥"]:
+            return float(stats.binom.cdf(failures, tries, float(shot["≥"])))
+        return None
+    value, share = number.point["value"], theirs(number.point)
     for sign, end in shot.items():
         limit = number.convert(float(end))
         if (value > limit) if sign == "≤" else (value < limit):
@@ -600,12 +741,26 @@ def beyond(number: Number, shot: dict[Sign, Fraction]) -> float:
     return 0.0 if found is None else max(0.0, float(stats.norm.isf(found)))
 
 
+def itself(shot: dict[Sign, Fraction], digits: int = 6) -> float | None:
+    """The logical error rate of a shot itself, if both ends agree in so many digits. For a sample of the paper, 3 are enough."""
+    if len(shot) == 2 and shot["≤"] - shot["≥"] <= shot["≥"] / 10**digits:
+        return float(shot["≤"] + shot["≥"]) / 2
+    return None
+
+
 def where(number: Number, shot: dict[Sign, Fraction]) -> str:
     """Where the published number is, in words."""
+    if (p := itself(shot)) and not number.point.get("shots"):
+        value = number.point["value"]
+        if abs(value - p) <= number.point.get("reading", 0) * value:
+            return "the proved value" if value == p else "the proved value, rounded"
+    far = NEAR[min(math.ceil(beyond(number, shot)), RARE + 1)]
+    if itself(shot, 3) and number.point.get("shots"):
+        return f"a sample of the proved rate, {far}"
     if chance(number, shot) is None:
         return "between the ends" if len(shot) == 2 else "on the right side of the end"
     high = "≤" in shot and number.point["value"] > number.convert(float(shot["≤"]))
-    return f"{'above' if high else 'below'} the end, {NEAR[min(math.ceil(beyond(number, shot)), RARE + 1)]}"
+    return f"{'above' if high else 'below'} the end, {far}"
 
 
 NEAR = (
@@ -618,9 +773,28 @@ NEAR = (
 
 
 def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
-    """For a number beyond an end: what the paper has counted, the end for a shot, and how likely such a count is there."""
+    """For a number beyond an end, or a sample of a rate that is known: what the paper has counted, the end or the rate for a shot, and
+    how likely such a count is there."""
     from items import theirs
 
+    if where(number, shot).startswith("the proved value"):
+        return ""
+    if (p := itself(shot, 3)) and (sample := counted(number)):
+        failures, tries = sample
+        more = failures > p * tries
+        found = (
+            stats.binom.sf(failures - 1, tries, p) if more else stats.binom.cdf(failures, tries, p)
+        )
+        assumed = "" if number.said else ", a number of shots that we assume"
+        rate = (
+            f"exact: {p:.5e}"
+            if itself(shot)
+            else f"{float(shot['≥']):.5e} to {float(shot['≤']):.5e}"
+        )
+        return (
+            f"{rate} for a shot; the paper's sample: {failures:,} failures of {tries:,}{assumed}, expected {p * tries:,.1f}, "
+            f"probability of so {'many or more' if more else 'few or fewer'} {found:.2g}"
+        )
     if (found := chance(number, shot)) is None:
         return ""
     sign = "≤" if where(number, shot).startswith("above") else "≥"
@@ -634,6 +808,58 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
     return f"{paper}, end for a shot {rates.digits(shot[sign], sign)}, probability {found:.2g}"
 
 
+def counted(number: Number) -> tuple[int, int] | None:
+    """The failures and the shots behind a published number, if it is their quotient in the unit of the paper."""
+    failures, tries = number.point.get("failures"), number.point.get("shots")
+    if not tries or failures is None:
+        return None
+    same = math.isclose(
+        number.convert(failures / tries), number.point["value"], rel_tol=0.01, abs_tol=1e-12
+    )
+    return (failures, tries) if same else None
+
+
+def together(samples: Sequence[tuple[Number, dict[Sign, Fraction]]]) -> str:
+    """For all samples of one item whose rates are known: chi², and how likely one so large is."""
+    parts = []
+    for number, shot in samples:
+        if (p := itself(shot, 3)) and (sample := counted(number)):
+            failures, tries = sample
+            parts.append((failures - p * tries) ** 2 / (p * (1 - p) * tries))
+    if len(parts) < 2:
+        return ""
+    total = sum(parts)
+    return f"chi² = {total:.1f} for {len(parts)} samples, probability {stats.chi2.sf(total, len(parts)):.2g}"
+
+
+def keeps(number: Number, found: dict[str, Any]) -> str:
+    """How often a shot is kept, by the theorem and in the paper, and how likely such a count is. Empty if all shots count."""
+    if "kept" not in found:
+        return ""
+    low, high = map(Fraction, found["kept"])
+    p = (
+        f"{float(low):.6g}"
+        if high - low < low / 10**6
+        else f"{float(low):.6g} to {float(high):.6g}"
+    )
+    text = f"A shot is kept with the probability {p}"
+    if taken := number.point.get("taken"):
+        count, q = number.point["shots"], float(low)
+        more = count > q * taken
+        chance = stats.binom.sf(count - 1, taken, q) if more else stats.binom.cdf(count, taken, q)
+        text += (
+            f"; the paper kept {count:,} of {taken:,}, expected {q * taken:,.0f}, probability of so "
+            f"{'many or more' if more else 'few or fewer'} {chance:.2g}"
+        )
+    return text
+
+
+def apart(found: dict[str, Any]) -> str:
+    """How far the two ends are from each other in the unit of the paper, or nothing if they agree in two digits."""
+    low, high = (float(found.get(word, {}).get("value", 0)) for word in ("lower", "upper"))
+    return f"The upper end is {high / low:.3g} times the lower one" if high > 1.01 * low > 0 else ""
+
+
 def shots(found: dict[str, Any]) -> dict[Sign, Fraction]:
     """The ends for a shot, from bounds/<paper>.json."""
     return {sign: Fraction(found[word]["shot"]) for sign, word in WORDS.items() if word in found}
@@ -645,7 +871,8 @@ def shown(number: Number, found: dict[str, Any]) -> str:
     row = f"{number}: {ends[0]} ≤ {number.point['value']:.3e} ≤ {ends[1]}"
     shot = shots(found)
     said = f", {where(number, shot)}" if shot else ""
-    said += f" ({about})" if shot and (about := facts(number, shot)) else ""
+    about = [x for x in (facts(number, shot), apart(found), keeps(number, found)) if x]
+    said += f" ({'. '.join(about)})" if about else ""
     why = f"  ({found['why']})" if "why" in found else ""
     return f"{row}  {found['kind']}{said}{why}"
 
@@ -667,9 +894,11 @@ def scoreboard(paper: str, study: Study | None = None) -> tuple[Counter[str], in
 
 def bare(study: Study) -> int:
     """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit."""
-    published = study.published() if study.items else {}
+    published, codes = study.published() if study.items else {}, theorems.CODES.get(study.paper, {})
     return sum(
-        len(published[x.name]["points"]) for x in study.items if written(study, x) != "program"
+        len(published[x.name]["points"])
+        for x in study.items
+        if written(study, x) != "program" and x.name not in codes
     )
 
 
@@ -678,6 +907,7 @@ OPEN = {
     "program": "of its program",
     "noise": "of its noise",
     "decoder": "of its decoder",
+    "rate": "that both ends are about one event",
     "link": "that its circuit is this program with this noise",
 }
 
@@ -687,7 +917,7 @@ def waits(papers: Sequence[str]) -> str:
     both = [x for paper in papers for x in read(paper)["points"] if x["kind"] == KINDS[3]]
     if not both:
         return "no number has both ends"
-    never = [text for k, text in OPEN.items() if all(x["layers"][k][0] != PROVED for x in both)]
+    never = [text for k, text in OPEN.items() if all(x["layers"][k][0] not in CLOSED for x in both)]
     if not never:
         return "for each number with both ends, something of this is not proved"
     return f"each number with both ends waits for a proof {listed(never)}"
@@ -698,25 +928,33 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
 
     ``bare`` counts the numbers without a program, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
     """
-    count = bare(study or load(paper))
+    study = study or load(paper)
+    count, never = bare(study), all_closed([study])
     if not file_of(paper).exists():
         return {
             "bare": count,
+            "closed": never,
             "reproduced": 0,
+            "what": "",
+            "says": "",
+            "codes": 0,
             "both": 0,
             "one": 0,
             "waits": "nobody has looked for a proof yet",
             "rows": [],
+            "samples": {},
             "layers": {},
         }
     from items import theirs
 
     points, rows = {_key(x): x for x in read(paper)["points"]}, []
+    samples: dict[str, list[tuple[Number, dict[Sign, Fraction]]]] = {}
     for number in numbers(paper):
         found = points.get(_key({"item": number.item.name, "labels": number.known}))
         if not found or not (shot := shots(found)):
             continue
         share = theirs(number.point)
+        samples.setdefault(number.item.name, []).append((number, shot))
         rows.append(
             {
                 "item": number.item.name,
@@ -729,32 +967,52 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
                 ],
                 "kind": found["kind"],
                 "where": where(number, shot),
-                "facts": facts(number, shot),
+                "facts": ". ".join(
+                    x for x in (facts(number, shot), apart(found), keeps(number, found)) if x
+                ),
                 "layers": found["layers"],
             }
         )
     kinds, _, _ = scoreboard(paper)
     return {
         "bare": count,
-        "reproduced": sum(kinds[k] for k in REPRODUCED),
+        "closed": never,
+        "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
+        "codes": (codes := kinds[ABOUT_CODE]),
+        "what": theorems.names(paper).format(n=done),
+        "says": theorems.SAYS.get(paper, "") if done or codes else "",
         "both": kinds[KINDS[3]],
         "one": kinds[KINDS[2]] + kinds[KINDS[4]],
         "waits": waits([paper]),
         "rows": rows,
-        "layers": {k: sum(x["layers"][k][0] == PROVED for x in rows) for k in LAYERS},
+        "samples": {name: said for name, some in samples.items() if (said := together(some))},
+        "layers": {k: sum(x["layers"][k][0] in CLOSED for x in rows) for k in LAYERS},
     }
 
 
 def told(found: dict[str, Any], count: int) -> str:
     """A `summary` as a sentence or two."""
-    text = f"Reproduced by a proof: {found['reproduced']} of {count} number{'s' * (count > 1)}."
+    text = f"Reproduced by a proof: {found['reproduced']} of {count:,} number{'s' * (count > 1)}"
+    if found["codes"]:
+        text += f", and {found['codes']} statement{'s' * (found['codes'] > 1)} about codes"
+    done = found["reproduced"] or found["codes"]
+    text += f": {found['what']}. {found['says']}".rstrip() if done else "."
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:
-        text += f" For the circuit, {listed(ends)} {'is' if found['both'] + found['one'] == 1 else 'are'} proved."
-    if not found["reproduced"]:
+        text += f" For the circuit, {listed(ends)} {'is' if not found['both'] and found['one'] == 1 else 'are'} proved."
+    if not done:
         text += f" {found['waits'][0].upper()}{found['waits'][1:]}."
-    return f"{text} {programless(found['bare'], count)}" if found["bare"] else text
+    more = [programless(found["bare"], count)] * (found["bare"] > 0) + shut(found["closed"], count)
+    return " ".join([text, *more])
+
+
+def shut(reasons: Mapping[str, int], count: int) -> list[str]:
+    """Of how many numbers the decoder cannot be written, and why, as sentences."""
+    return [
+        f"{'All' if n == count else f'{n:,} of the'} {count:,} numbers: {why}."
+        for why, n in reasons.items()
+    ]
 
 
 def programless(some: int, count: int) -> str:
@@ -782,17 +1040,17 @@ def jobs(papers: list[str], only: Sequence[str], seconds: float) -> list[tuple[f
                 circuit = number.circuit()
             except Unsupported:
                 continue
-            for kind in ASKED[number.decoder]:
+            there = proved(data, circuit)
+            for kind in asked(circuit, number.decoder):
                 job = (paper, place(circuit).name, kind)
-                if job in seen or kind in proved(data, circuit):
+                if job in seen or all(key in there for key in GIVES[kind]):
                     continue
                 found = search(circuit, kind)
-                if found["seconds"] > seconds or "value" not in found:
+                if found["seconds"] > seconds or not (ends := ends_of(found)):
                     continue
-                sign, value = SEARCHES[kind][0], Fraction(found["value"])
-                if beyond(number, {sign: value}) >= RARE:
-                    lean.say(f"LOOK {paper} {number}: {where(number, {sign: value})}")
-                elif close(number, sign, value):
+                if beyond(number, ends) >= RARE:
+                    lean.say(f"LOOK {paper} {number}: {where(number, ends)}")
+                elif all(close(number, sign, value) for sign, value in ends.items()):
                     seen.add(job)
                     out.append((found["seconds"], number, kind))
     return sorted(out, key=lambda x: x[0])
@@ -821,7 +1079,7 @@ def main() -> None:
             update(number.study.paper, given.only, circuit=key)
             lean.say(
                 f"{time.strftime('%H:%M')} {number.study.paper} {number}: "
-                f"{rates.CLASSES[kind]}, {time.time() - start:.0f} s"
+                f"{rates.CLASSES.get(kind, kind)}, {time.time() - start:.0f} s"
             )
         lean.say(f"{max(0, len(todo) - (given.count or len(todo)))} left")
     elif given.search:
@@ -842,6 +1100,7 @@ def main() -> None:
             lean.say(f"{paper:17} {count:4} numbers: {said or 'not looked at'}")
         lean.say(f"{'all':17} {total:4} numbers: " + ", ".join(f"{every[k]} {k}" for k in KINDS))
         lean.say(f"{'reproduced':17} {sum(every[k] for k in REPRODUCED):4}")
+        lean.say(f"{'about codes':17} {every[ABOUT_CODE]:4}")
         for place, count in everywhere.most_common():
             lean.say(f"{'':17} {count:4} {place}")
 

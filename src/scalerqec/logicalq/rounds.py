@@ -7,6 +7,7 @@ of its own.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from itertools import groupby
@@ -610,6 +611,7 @@ def memory_program(
     detectors: str = "XZ",
     apart: str = "",
     turned: str = "",
+    begin: Program | None = None,
 ) -> Program:
     """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
 
@@ -643,10 +645,13 @@ def memory_program(
         turned: For a machine that prepares and measures only in Z. "start" if the qubits of the code are prepared apart from the ancillas,
             with a time step for H gates in between. "end" if they are measured apart, with such a step before. "start end" for both.
             For the basis Z, all qubits wait in these steps.
+        begin: A program that takes one qubit, in any state, and prepares the block around it: the injection of a state. The qubit begins in
+            |0⟩, or in |+⟩ for the basis X. The lines ``1 ↦ S[i](q)`` of this program say which checks are known in the first round, and its
+            line ``Z(a) ↦ …`` (or X) which results L is the sum of.
 
     Raises:
-        ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
-            which checks have X for every size.
+        ValueError: If the round takes or gives more than this, if a check has X and Z, if the size is open and nothing says
+            which checks have X for every size, or if `begin` has no line about its qubit.
     """
     if basis not in ("X", "Z"):
         raise ValueError(f"basis={basis!r}: it is 'X' or 'Z'")
@@ -699,9 +704,14 @@ def memory_program(
         results=_with_signs(of.results, block, of.outputs[1].names[0]),
     )
     first = [f"S[i](q) | i ∈ {{{r.first}..{r.last}}}" for r in runs]
+    known = [f"1 ↦ (−1)^s[0, i] | i ∈ {{{r.first}..{r.last}}}" for r in runs]
+    last_bit = each.format(f"L{a} ← {block}.{bar}{a}(m)")
+    if begin is not None:
+        known, sum_ = _begun(begin, basis)
+        last_bit = sum_ or last_bit
     lines = [
         f"(−1)^x{a} ↦ (−1)^L{a}{several}",
-        *(f"1 ↦ (−1)^s[0, i] | i ∈ {{{r.first}..{r.last}}}" for r in runs),
+        *known,
         *(
             f"1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {{1..n − 1}}, i ∈ {{{some}}}"
             for some in (
@@ -729,16 +739,15 @@ def memory_program(
         alone[1] = "tick ;\n  tick ;\n  "
         if basis == "X":
             alone[1], letter = f"tick ;\n  for {every} {{ H(q[j]) }} ;\n  tick ;\n  ", "Z"
-    text = f"""
-{open_}
-
+    prepared = f"q ← {start}" + (f"({', '.join(sizes)})" if sizes else "")
+    alone_ = f"""
 def {start}{head} : (q : {replace(block, signs="?")})
   ⊨ 1 ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
   for {every} {{ {first_step} }}{turn} ; return q
 
 def {name}Start{head} (x : {bits_}) : (q : {replace(block, signs="?")})
   ⊨ (−1)^x{a} ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
-  q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
+  {prepared} ;
   {each.format(f"{flip}{a}(q)^x{a}")} ;
   {alone[0]}return q
 
@@ -746,24 +755,53 @@ def {name}End{head} (q : {replace(block, signs="?")}) : (L : {bits_}, c : 𝔹^(
   ⊨ {bar}{a}(q) ↦ (−1)^L{a}{several}, {", ".join(f"S[i{r.shift}](q) ↦ (−1)^c[i] | i ∈ {{{r.begin}..{r.end}}}" for r in runs)} ≔
   {alone[1]}m ← ⟨M({letter}(q[j])) | {every}⟩ ;
   {(chr(10) + "  ").join(f"for i ∈ {{{r.begin}..{r.end}}} {{ c[i] ← {block}.S[i{r.shift}](m) }} ;" for r in runs)}
-  {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
+  {last_bit} ;
   return L, c
-
+"""
+    if begin is not None:
+        prepared = f"a ← {ket} ;\n  q ← {begin.definition.name}({given}a)"
+        alone_ = ""
+    text = f"""
+{open_}
+{alone_}
 def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, s : 𝔹^(n × ({number})), e : 𝔹^({runs[-1].total}))
   ⊨ {("," + chr(10) + "    ").join(lines)} ≔
-  q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
+  {prepared} ;
   {each.format(f"{flip}{a}(q)^x{a}")} ;
   {alone[0]}q, s[0] ← Round({given}q) ;
   for r ∈ {{1..n − 1}} {{ {between}q, s[r] ← Round({given}q) }} ;
   {alone[1]}m ← ⟨M({letter}(q[j])) | {every}⟩ ;
   {(chr(10) + "  ").join(ends)}
-  {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
+  {last_bit} ;
   return L, s, e
 """
-    made = program(text, **{n: v for n, v in round.library.items() if n not in LIBRARY})
+    used = {n: v for n, v in round.library.items() if n not in LIBRARY}
+    if begin is not None:
+        return program(text, **used, **{begin.definition.name: begin})
+    made = program(text, **used)
     start_, round_, finish = (made.library[n] for n in (f"{name}Start", "Round", f"{name}End"))
     parts = Parts(start_, round_, finish, X=basis == "X", every=detectors == "XZ", between=tick)
     return Memory(made.definition, made.library, parts=parts)
+
+
+def _begun(begin: Program, basis: str) -> tuple[list[str], str]:
+    """The lines about the first round, and how L is found from the results m of all qubits, or "" if it is the first logical qubit."""
+    known, last_bit = list[str](), None
+    for line in map(str, begin.definition.flows):
+        if found := re.fullmatch(r"1 ↦ S\[(.+)\]\(\w+\)( \| .+)?", line):
+            known.append(f"1 ↦ (−1)^s[0, {found[1]}]{found[2] or ''}")
+        elif re.fullmatch(rf"{basis}\(\w+\) ↦ {basis}̄\(\w+\)", line):
+            last_bit = ""
+        elif found := re.fullmatch(
+            rf"{basis}\(\w+\) ↦ ∏ (\w+) ∈ {{0..(.+)}}, {basis}\(\w+\[(.+)\]\)", line
+        ):
+            j, end, place = found.groups()
+            last_bit = f"u[0] ← 0 ; for {j} ∈ {{0..{end}}} {{ u[{j} + 1] ← u[{j}] ⊕ m[{place}] }} ; L ← u[{end} + 1]"
+    if last_bit is None:
+        raise ValueError(
+            f"{begin.title} needs the line {basis}(a) ↦ {basis}̄(q), or {basis}(a) ↦ ∏ j ∈ {{0..d − 1}}, {basis}(q[…])"
+        )
+    return known, last_bit
 
 
 @dataclass(frozen=True)

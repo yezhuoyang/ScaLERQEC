@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Any
 
 from compare import AGREES, BEYOND, DIFFERS, HERE, SHARP, SURE, WEAK, Study, script_of
 
@@ -47,7 +48,7 @@ agree so far. The average ratio is less than 10 % off in {{near}} of them (there
 points are further away), 10 to 35 % in {{far}}, and more in {{most}}, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
 detail of our circuits. These comparisons are not in the table until the reason is known. {{refuted}} of them are on the page of their
-paper, as REFUTED, with all their numbers.
+paper, with all their numbers.
 
 **Errors.** For every curve and table, [published/](../reproductions/published) says what the errors in the paper are, such as 95 %
 intervals or one standard deviation. Where a paper does not say what its error bars mean, we say what we assumed, and what would
@@ -61,38 +62,126 @@ published numbers, the note about the paper below the table says so, and what th
 there is a reasonable reading of the paper that leads to its numbers. It is no independent test of this reading.
 
 """
-PROOFS = """## Reproduced by a proof: {reproduced} of {every:,}
+PROOFS = """## Reproduced by a proof: {reproduced} of {every:,}{codes}
 
-A number is **reproduced** if Lean has accepted both ends of it, or its exact value, as the last line of a derivation, and also
-everything that this line rests on: the code, the program of the experiment, the noise, the decoder, and that the circuit in the
-theorem is this program with this noise. Samples do not count.{why}
+A number is **reproduced** if Lean has checked a derivation for both ends of it, or for its exact value, and also everything that
+this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
+Samples do not count.{why}
 
 {bare}
 
-| paper | numbers | both ends for the circuit | one end for the circuit |
-|---|---|---|---|
+| paper | numbers | reproduced | not reproduced | of these: both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|---|
 {rows}
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 """
 
 
+def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
+    """A row for each paper, and closed: each number between its ends, and for each paper what its theorems say with a derivation."""
+    from bounds import ABOUT_CODE, REPRODUCED, _key, numbers, read, shots, where
+    from theorems import DECODERS, SAYS, closed, names, shown
+
+    first, each, texts = [], [], []
+    for paper, (kinds, count, _) in found.items():
+        link = f"[{paper}](../reproductions/{script_of(paper).name})"
+        done, codes, apart = sum(kinds[k] for k in REPRODUCED), kinds[ABOUT_CODE], [1.0]
+        points = {_key(x): x for x in read(paper)["points"]}
+        for number in numbers(paper, study=studies[paper]):
+            point = points.get(_key({"item": number.item.name, "labels": number.known}))
+            if point is None or point["kind"] not in REPRODUCED:
+                continue
+            low, high = (point[word]["value"] for word in ("lower", "upper"))
+            apart.append(float(high) / float(low))
+            ends = f"{low} to {high}"
+            if low == high:  # with the digits that are shown
+                ends = low if low.isdigit() else f"{low}, rounded"
+            value = number.point["value"]
+            theirs = f"{value:.3e}" if number.point.get("shots") else f"{value:.8g}"
+            each.append(
+                f"| {link} | {number} | {theirs} | {ends} | {where(number, shots(point))} |"
+            )
+        what = names(paper).format(n=done or codes)
+        far = f"{max(apart):.3g}" if max(apart) > 1.005 else "less than 1.0001"
+        if done == kinds["exact"]:
+            far = "exact" if done else ""
+        share = f"{done} of {count}" if done else f"{codes} statements about codes"
+        first.append(f"| {link} | {share} | {what} | {far} | {DECODERS.get(paper, '')} |")
+        name, rows = closed(paper)
+        about = " ".join(filter(None, [SAYS.get(paper), shown(paper)]))
+        lines = (
+            f"\n\nThe derivation of {name}, line by line:\n\n```text\n{rows}\n```" if rows else ""
+        )
+        title = f"{paper}: what the theorems say{' and a derivation' if rows else ''}"
+        texts.append(f"<details><summary>{title}</summary>\n\n{about}{lines}\n\n</details>")
+    return "\n".join(
+        [
+            "| paper | reproduced | what | upper end / lower end, at most | decoders in the theorem |",
+            "|---|---|---|---|---|",
+            *first,
+            "",
+            f"<details><summary>The {len(each)} numbers, each with its ends</summary>",
+            "",
+            "| paper | number | published | proved | the published value is |",
+            "|---|---|---|---|---|",
+            *each,
+            "",
+            "</details>",
+            "",
+            "\n\n".join(texts),
+        ]
+    )
+
+
 def proofs(studies: dict[str, Study]) -> str:
     """The first part of the page: how many numbers have proved ends."""
-    from bounds import KINDS, REPRODUCED, bare, programless, scoreboard, waits
+    from bounds import (
+        ABOUT_CODE,
+        KINDS,
+        REPRODUCED,
+        all_closed,
+        bare,
+        programless,
+        scoreboard,
+        shut,
+        waits,
+    )
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
-    rows = [
-        f"| [{paper}](../reproductions/{script_of(paper).name}) | {count} | "
-        f"{sum(kinds[k] for k in (*REPRODUCED, KINDS[3]))} | {sum(kinds[k] for k in (KINDS[2], KINDS[4]))} |"
-        for paper, (kinds, count, _) in found.items()
-        if any(kinds[k] for k in KINDS[:-1])
-    ]
+    rows, rest = [], []
+    for paper, (kinds, count, _) in found.items():
+        good, both, one = (
+            sum(kinds[k] for k in some) for some in (REPRODUCED, KINDS[3:4], KINDS[2:5:2])
+        )
+        if good or both or one:
+            name = f"[{paper}](../reproductions/{script_of(paper).name})"
+            rows.append(
+                f"| {name} | {count} | {good} | {count - good} | {both or ''} | {one or ''} |"
+            )
+        else:
+            rest.append(count)
+    if rest:
+        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | {sum(rest):,} | | |")
     why = "" if done else f" So far there is none: {waits([*studies])}."
+    some = [
+        x for x, (kinds, _, _) in found.items() if any(kinds[k] for k in (*REPRODUCED, ABOUT_CODE))
+    ]
+    if some:
+        why += "\n\n" + ends_of_papers({paper: found[paper] for paper in some}, studies)
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
-    return PROOFS.format(reproduced=done, every=every, why=why, bare=less, rows="\n".join(rows))
+    less = " ".join([less, *shut(all_closed(studies.values()), every)])
+    codes = sum(kinds[ABOUT_CODE] for kinds, _, _ in found.values())
+    return PROOFS.format(
+        reproduced=done,
+        codes=f", and {codes} statements about codes" if codes else "",
+        every=every,
+        why=why,
+        bare=less,
+        rows="\n".join(rows),
+    )
 
 
 def counts(refuted: Sequence[tuple[Study, Sequence[float]]]) -> dict[str, int]:

@@ -887,10 +887,12 @@ _RULES = {
     "flow_known": "flow",
     **dict.fromkeys(("decoder_near", "class"), "decoder"),
     **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
     "kept_class": "decoder",
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
+    **dict.fromkeys(("weaken_least", "weaken_most"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -960,6 +962,8 @@ _WHY = {
     "sum_any": "the kernel adds up a lower end for each value of ∂T",
     "sum_often": "the kernel adds up the errors with ∂T = 0",
     "sum_given": "the kernel adds up the errors with ∂T = 0",
+    "sum_least": "the kernel adds up all values of ∂T",
+    "sum_most": "the kernel adds up all values of ∂T",
     "weaken_every": "c = L(C) for one such C",
     "weaken_some": "c = L(C) for one such C",
     "kept_class": "the theorem asks this of D",
@@ -968,6 +972,8 @@ _WHY = {
     "kept_some": "the kernel adds up all values of ∂T with these bits 0",
     "kept_weaken_every": "c = L(C) for one such C",
     "kept_weaken_some": "c = L(C) for one such C",
+    "weaken_least": "for each s, c = L(C) for one such C",
+    "weaken_most": "for each s, c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",

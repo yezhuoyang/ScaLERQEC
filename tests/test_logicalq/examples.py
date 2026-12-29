@@ -43,6 +43,11 @@ RIGHT = {
     "conditions on numbers": """def Ghz : (q : 𝒬^5) ⊨ 1 ↦ ∏ i ∈ {0..4}, X(q[i]), 1 ↦ Z(q[0])·Z(q[4]) ≔
         for i ∈ {0..4} { if i = 0 { q[i] ← |+⟩ } else { q[i] ← |0⟩ } } ;
         for i ∈ {0..4} with 1 ≤ i ≤ 4 ∧ i ≠ 5 { CX(q[i − 1], q[i]) }""",
+    "a qubit that becomes a part": """def Put (a : 𝒬) : (q : 𝒬^3) ⊨ X(a) ↦ ∏ i ∈ {0..2}, X(q[i]), Z(a) ↦ Z(q[1]), 1 ↦ Z(q[0])·Z(q[2]) ≔
+        q[0] ← |0⟩ ; q[1] ← a ; q[2] ← |0⟩ ; CX(q[1], q[0]) ; CX(q[1], q[2])""",
+    "another name in both branches": """def Either (a g : 𝒬) : (q : 𝒬^3, m : 𝔹) ⊨ Z(a) ↦ (−1)^m·Z(q[1]), 1 ↦ Z(q[0])·Z(q[2]) ≔
+        m ← M(Z(g)) ; if m { X(a) ; q[1] ← a } else { q[1] ← a } ;
+        for i ∈ {0..2} with i ≠ 1 { q[i] ← |0⟩ } ; return q, m""",
     "sign that is no sum": """def And (a b c : 𝒬) : (c : 𝒬, m n : 𝔹) ⊨ X(c) ↦ (−1)^(m ∧ n)·X(c) ≔
         m ← M(X(a)) ; n ← M(X(b)) ; if m { if n { Z(c) } } ; return c, m, n""",
     "discarded shots": """def Post (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔

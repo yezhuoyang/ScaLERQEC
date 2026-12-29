@@ -15,6 +15,7 @@ import LogicalQ.StepsExact
 import LogicalQ.StepsSum
 import LogicalQ.StepsNear
 import LogicalQ.NearLines
+import LogicalQ.StepsGroups
 import LogicalQ.StepsKept
 import LogicalQ.StepsTable
 import LogicalQ.ForColors
@@ -109,6 +110,7 @@ import LogicalQ.Counter
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
 | `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
 | `StepsNear`, `NearLines` | the same for every decoder whose set of edges is close to a lightest one, and its derivation line by line |
+| `StepsGroups` | the same for several observables at once, where lightest sets with one syndrome can flip different ones, as on a torus |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
 | `StepsKeptNear`, `KeptDecoded` | the same if only the first bits have to be 0 and a decoder gets all of them: again both numbers in one theorem, with the smallest example |

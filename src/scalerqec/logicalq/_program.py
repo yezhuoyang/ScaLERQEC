@@ -25,7 +25,7 @@ from . import _algebra as algebra
 from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from ._algebra import FALSE, Assertion, Crossings, Is, Word, negated, xor
+from ._algebra import FALSE, Assertion, Condition, Crossings, Is, Word, negated, xor
 from ._built import Builder, used
 from ._check import Goal, Refused, check
 from ._code import Code
@@ -117,7 +117,7 @@ class Program(Builder, Numbered):
         )
         self._set(tree, ended=not new)
         self.title, self.parameters = tree.name, tree.parameters
-        self.library = {**LIBRARY, **(library or {}), tree.name: self}
+        self.library = {**LIBRARY, **_with_theirs(library or {}, tree), tree.name: self}
         self.numbers = dict(numbers or {})
 
     @property
@@ -165,7 +165,16 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "instances", "flows", "results", "found", "given", "repeated")
+            for k in (
+                "cases",
+                "instances",
+                "flows",
+                "_lines",
+                "results",
+                "found",
+                "given",
+                "repeated",
+            )
             if k in self.__dict__
         }
         if proof := made.get("found"):  # it stays the proof of what was there
@@ -228,6 +237,11 @@ class Program(Builder, Numbered):
 
         If bits go in, they can change the sign of the left side. Then this is a part of the right side.
         """
+        return tuple((before, signed(after, sign)) for before, after, sign in self._lines)
+
+    @cached_property
+    def _lines(self) -> tuple[tuple[Word, Word, Condition], ...]:
+        """The same with the sign as a condition: what is measured before, what afterwards, and the sign."""
         made, found = self.cases[0], []
         late = dict.fromkeys(made.outputs, Lost("it comes out, so it can stand only after ↦"))
         early = dict.fromkeys(made.inputs, Lost("it goes in, so it can stand only before ↦"))
@@ -259,9 +273,7 @@ class Program(Builder, Numbered):
                     f"With the type {code}[?] it says nothing about the checks",
                     flow.place,
                 )
-            found.append(
-                (before, signed(after, xor(sign, own)))
-            )  # bits that go in stay as they are
+            found.append((before, after, xor(sign, own)))  # bits that go in stay as they are
         return tuple(found)
 
     @property
@@ -380,6 +392,9 @@ class Program(Builder, Numbered):
         are entangled with qubits without noise, so X̄ and Z̄ are tested in the same shot.
 
         A program alone, as in ``logical_error_rate(program, noise=...)``, is short for ``program.trial()``.
+
+        If the program decides something by its results, it begins with checks that have the values of its specification,
+        and every way through the program has a decoder of its own, see `scalerqec.dynamic`.
 
         Args:
             repeat: How often the program runs, one after the other. It has to give back what it gets.
@@ -777,6 +792,25 @@ class Proof(Proved):
         for s in self.sections:
             rows += [f"<br><pre><b>{color(s.title)}</b></pre>", *(cells(p, color) for p in s.parts)]
         return page("".join(rows))
+
+
+def _with_theirs(library: Mapping[str, Any], tree: Def) -> dict[str, Any]:
+    """These programs and codes, and all that those of them use themselves that the program `tree` uses."""
+    found, todo, done = dict(library), used(tree) - {tree.name}, set[str]()
+    while todo:
+        name = todo.pop()
+        done.add(name)
+        x = found.get(name)
+        for other in used(getattr(x, "definition", None)) - {name}:
+            theirs = x.library.get(other)  # type: ignore[union-attr]
+            if theirs is None:  # a variable, or a type such as 𝔹
+                continue
+            if other == tree.name or found.get(other, LIBRARY.get(other, theirs)) != theirs:
+                raise ValueError(f"{name} uses another {other}: give one of the two a new name")
+            if other not in LIBRARY or other in found:
+                found[other] = theirs
+                todo |= {other} - done
+    return found
 
 
 def _read(text: str, library: Mapping[str, Any]) -> Any:

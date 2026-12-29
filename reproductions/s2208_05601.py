@@ -12,6 +12,8 @@ Every gate with two qubits is followed by one of its 15 errors with probability 
 cat state has an X, Y or Z error with probability p, and every result is wrong with probability p.
 The Hadamard gates before the measurements have no errors. The order of the checks and what the
 decoder does after more than t errors matter: see the choices of the study, and what differs.
+
+For d = 3, the three rules are programs with a specification, in `p2208_05601`.
 """
 
 from functools import reduce
@@ -22,9 +24,13 @@ import numpy as np
 import stim
 from claims import Paper, claimed
 from compare import Choice, Item, Ours, Study
+from noises import noise_of
+from p2208_05601 import AdaptiveStrong, AdaptiveWeak, Lookup, Shor, flips
 
 from scalerqec import Test, codes, logical_error_rate, test
 from scalerqec.feedback import dynamic
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.library import Color
 
 
 def usable(changes, t):
@@ -145,6 +151,21 @@ def differ(changes):
     return changes.any(axis=1)
 
 
+def one_round(groups, first, p, other=""):
+    """The lines that measure these checks, each with a cat state on the qubits from `first` on."""
+    lines = []
+    for basis, face in groups:
+        cat = range(first, first + len(face))
+        every = " ".join(map(str, cat))
+        lines += [f"R {every}", f"H {cat[0]}", *(f"CX {cat[0]} {a}" for a in cat[1:])]
+        lines += [f"DEPOLARIZE1({p}) {every}"]
+        for a, q in zip(cat, face):
+            lines += [f"C{basis} {a} {q}", f"DEPOLARIZE2({p}) {a} {q}"]
+        lines += [f"DEPOLARIZE1({p}) {every}"] * (other == "noisy H")
+        lines += [f"MX({p}) {every}"]
+    return lines
+
+
 def error_correction(d, rule, p, other=""):
     """One error correction of a logical zero, and then an ideal one. A shot fails if the logical
     qubit is flipped. The Z checks, which see such errors, are measured before the X checks.
@@ -155,20 +176,12 @@ def error_correction(d, rule, p, other=""):
     """
     h, t = np.array(codes.color_code(d).hx), d // 2
     checks, n = h.shape
-    decoder, lines, order = Decoder(h, t, other == "lightest"), [], "ZX"
+    decoder, order = Decoder(h, t, other == "lightest"), "ZX"
     data, both = "*".join(f"{{0}}{q}" for q in range(n)), other == "both errors"
     if other == "X checks first":
         order = "XZ"
     groups = [(basis, np.flatnonzero(row).tolist()) for basis in order for row in h]
-    for basis, face in groups:
-        cat = range(n + both, n + both + len(face))
-        every = " ".join(map(str, cat))
-        lines += [f"R {every}", f"H {cat[0]}", *(f"CX {cat[0]} {a}" for a in cat[1:])]
-        lines += [f"DEPOLARIZE1({p}) {every}"]
-        for a, q in zip(cat, face):
-            lines += [f"C{basis} {a} {q}", f"DEPOLARIZE2({p}) {a} {q}"]
-        lines += [f"DEPOLARIZE1({p}) {every}"] * (other == "noisy H")
-        lines += [f"MX({p}) {every}"]
+    lines = one_round(groups, n + both, p, other)
     logical = [f"{data}*{{0}}{n}".format(b) for b in "ZX"] if both else [data.format("Z")]
     products = ["*".join(f"{basis}{q}" for q in face) for basis, face in groups]
     zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*products, *logical])).to_circuit()
@@ -200,6 +213,47 @@ def error_correction(d, rule, p, other=""):
             c.observable(k, c(f"MPP {product}"))
 
     return program
+
+
+PROGRAMS = {"Shor": Shor, "adaptive strong": AdaptiveStrong, "adaptive weak": AdaptiveWeak}
+
+
+def by_program(rule) -> Trial:
+    """The same for d = 3, with the program of the rule. Its input is a state of the code."""
+    return PROGRAMS[rule].trial(observables="Z", unproved=True)
+
+
+def cats(p):
+    return noise_of("2208.05601", "d = 3")(p=p, data=range(7))
+
+
+class Twice:
+    """The decoder for d = 3: the table for the results that the rule trusts, and then for the perfect checks after them.
+
+    The detectors of a check are that of the results, at the time 0, and that of the perfect check after them, at the time 1. If
+    there is no detector, its value is always 0.
+    """
+
+    def __init__(self, model):
+        checks = len(Color(3).check_matrices(unproved=True).hx)
+        self.table = Lookup.compile(unproved=True)(flips(Color(3)))
+        self.places = [
+            (i, int(time), int(check) - checks)
+            for i, (check, time) in model.get_detector_coordinates().items()
+            if check >= checks  # a Z check
+        ]
+        self.checks = checks
+
+    def decode_batch(self, detectors):
+        layers = np.zeros((2, len(detectors), self.checks), bool)
+        for i, time, check in self.places:
+            layers[time, :, check] = detectors[:, i]
+        first, second = (self.table.decode_batch(layer) for layer in layers)
+        return first ^ second
+
+
+def twice():
+    return Twice
 
 
 def pseudothreshold(d, rule, **options):
@@ -236,6 +290,7 @@ def rounds(d, rule, p, seconds, workers, seed):
 
 
 CURVES = "curves of figure 3"
+NO_ERRORS = "The paper gives no errors, and does not say how many shots were averaged."
 
 study = Study(
     paper="2208.05601",
@@ -277,20 +332,32 @@ study = Study(
     "alone moves the rate by as much. This does not say which of the two results is right.",
     items=[
         Item(
-            "Pseudothresholds",
+            "Pseudothresholds, d = 3",
             measure=pseudothreshold,
+            of=by_program,
             quick={"d": 3, "rule": "adaptive weak"},
-            agrees=False,
+        ),
+        Item("Pseudothresholds, d = 5 to 9", measure=pseudothreshold, agrees=False),
+        Item(
+            "Average number of rounds, d = 3",
+            measure=rounds,
+            of=by_program,
+            noise=cats,
+            decoder="none",
+            tolerance=0.01,
+            why=NO_ERRORS,
         ),
         Item(
-            "Average number of rounds",
+            "Average number of rounds, d = 5 to 9",
             measure=rounds,
             tolerance=0.01,
-            why="The paper gives no errors, and does not say how many shots were averaged.",
+            why=NO_ERRORS,
             quick={"d": 5, "rule": "adaptive strong", "p": 0.001},
         ),
         *(
-            Item(f"Figure 3, {rule}, d = {d}", build=error_correction, agrees=d == 3)
+            Item(f"Figure 3, {rule}, d = 3", build=by_program, noise=cats, decoder=twice)
+            if d == 3
+            else Item(f"Figure 3, {rule}, d = {d}", build=error_correction, agrees=False)
             for rule in RULES
             for d in (3, 5, 7, 9)
         ),
@@ -314,7 +381,10 @@ def table(other="", kinds=(PSEUDO, ROUNDS)):
     """Table I of the paper, as one test for each rule."""
     source = "by paper [2208.05601, Table I]"
     published = study.published()
-    where, rounds_ = (published[item.name]["points"] for item in study.items[:2])
+    where, rounds_ = (
+        [x for item in study.items if item.measure is f for x in published[item.name]["points"]]
+        for f in (pseudothreshold, rounds)
+    )
     for name, rule in RULE.items():
         claims = [
             f"P[fail] = 2/3*p at p = {claimed(x)} for d = {x['d']} {source}"
@@ -337,7 +407,7 @@ def table(other="", kinds=(PSEUDO, ROUNDS)):
 paper = Paper(
     study,
     tests=[*table()],
-    instead_of=["Pseudothresholds", "Average number of rounds"],
+    instead_of=[item.name for item in study.items if item.measure],
     code=codes.color_code,
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
     "at which the logical error rate is 2/3·p.",

@@ -156,14 +156,16 @@ TEXTS = {
           idle during gate₂   ↦ depolarize(3/4·(1 − exp(−40·p/300))) ;
           idle                ↦ depolarize(3/4·(1 − exp(−20·p/300)))""",
     "IdleOnce": """
-        noise IdleOnce (p : ℝ) (data : Set 𝒬)
+        noise IdleOnce (p : ℝ) (left right : Set 𝒬)
           ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂, reset = p ≔
           gate₂      ↦ depolarize₂(p) after ;
           reset      ↦ flip(p) after ;
-          measure(q) if q ∉ data ↦ flip(p) before ;
-          measure    ↦ nothing ;
-          idle(q) during gate₂ if q ∈ data ↦ depolarize(p) ;
+          measure(q) if q ∈ left  ↦ nothing ;
+          measure(q) if q ∈ right ↦ nothing ;
+          measure    ↦ flip(p) before ;
+          idle(q) during gate₂ if q ∈ left  ↦ depolarize(p) ;
+          idle(q) during reset if q ∈ right ↦ depolarize(p) ;
           idle       ↦ nothing""",
     "FoldedRounds": """
         noise FoldedRounds (p : ℝ) (data : Set 𝒬)
@@ -195,6 +197,14 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           measure ↦ flip_result(p) ;
           gate₁, reset ↦ nothing""",
+    "CatGates": """
+        noise CatGates (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0, gate₁, measure = p, reset = 0 ≔
+          gate₁   ↦ depolarize(p) after ;
+          gate₂(a, b) if b ∈ data ↦ depolarize₂(p) after ;
+          gate₂   ↦ nothing ;
+          measure ↦ flip_result(p) ;
+          reset   ↦ nothing""",
     "Flags": """
         noise Flags (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 4·p/15, at ready_Z = 4·p/15, at ready_X = 4·p/15 ≔
@@ -221,6 +231,20 @@ TEXTS = {
           at round ↦ {X : p} ;
           measure, joint ↦ flip_result(q) ;
           gate₁, gate₂, reset ↦ nothing""",
+    "SomeBitFlips": """
+        noise SomeBitFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {X : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
+    "SomePhaseFlips": """
+        noise SomePhaseFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {Z : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
     "Erasures": """
         noise Erasures (p R : ℝ)
           ⊨ p ≤ 1, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0,
@@ -295,10 +319,7 @@ class Source:
         return "\n".join(lines)
 
 
-LAST_IDLE = (
-    "This changes little: for [[72,12,6]] with 6 rounds at p = 0.005, decoded with BP+OSD, there are 1.014 ± 0.012 "
-    "times as many failures."
-)
+NOTEBOOK = "https://github.com/gongaa/SlidingWindowDecoder/blob/0e088feb22c0543ecc6e8c33faba6e28c4483147/IBM.ipynb"
 SAME_AFTER_RESET = (
     "The paper has a wrong result and then a depolarized qubit. Every measured qubit is reset or not "
     "used again, so a flip before the measurement does the same."
@@ -322,6 +343,22 @@ PAPERS: dict[str, dict[str, Source]] = {
         ),
     },
     "1308.6270": {
+        "paths": Source(
+            "SomeBitFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the holes and those at the outer border",
+        ),
+        "loops": Source(
+            "SomePhaseFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the hole",
+        ),
         "circuit": Source(
             "Uniform",
             "Section VIII",
@@ -454,6 +491,15 @@ PAPERS: dict[str, dict[str, Source]] = {
             open="The paper also has errors after gates on one qubit. The H gates before the measurements have "
             "none here, because the published rates fit better so.",
         ),
+        "d = 3": Source(
+            "CatGates",
+            "Section 5.2",
+            "Ancilla qubits for a measurement of weight-w generator are initially prepared in a cat state "
+            "and each qubit is subjected to the 1-qubit symmetric depolarizing noise with error "
+            "probability p.",
+            open="The same as the other model, for the programs in LogicalQ. The last gate of the preparation of a cat "
+            "state is an H gate on each of its qubits, and it carries this noise.",
+        ),
     },
     "2302.02192": {
         "uniform": Source(
@@ -582,10 +628,10 @@ PAPERS: dict[str, dict[str, Source]] = {
             "Section I",
             "Each operation in the (repeated) syndrome measurement circuit, including CNOT gates, qubit "
             "initializations, measurements, and idle qubits, is subject to noise.",
-            open="In the program of the authors a data qubit is idle only once in a round, not while the "
-            "ancillas are measured, and the data qubits are measured without errors at the end. This is so "
-            "here, too. The program leaves out the idle noise of the last step of gates in the last round. Here "
-            "it is in every round, as the article says. " + LAST_IDLE,
+            open="The article says that all idle qubits have noise. The authors' program has one idle error for each "
+            "data qubit and round, and none for the right block in the last round; their notebook says that only "
+            f"one is implemented ({NOTEBOOK}). The proved end is about this program, and so is the circuit that is "
+            "sampled here. The data qubits are measured without errors at the end.",
         ),
         "data qubits": Source("BitFlips", "Appendix A", "data qubit X-noise p_d", "q = 0"),
     },
@@ -617,9 +663,8 @@ PAPERS: dict[str, dict[str, Source]] = {
             "IdleOnce",
             "Section 4.3",
             "Idle qubits are subject to depolarizing errors with probability p.",
-            open="The circuit is that of arXiv:2403.18901, in which a data qubit is idle only once in a round. The "
-            "program of its authors leaves out the idle noise of the last step of gates in the last round. Here it "
-            "is in every round. " + LAST_IDLE,
+            open="The circuit is that of the program of arXiv:2403.18901: one idle error for each data qubit and round, "
+            "and none for the right block in the last round.",
         ),
         "surface codes": Source(
             "FourRates",
