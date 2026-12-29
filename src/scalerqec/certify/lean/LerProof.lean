@@ -232,6 +232,7 @@ import LerProof.TwoLayers
 import LerProof.ColorRate
 -- an end for a circuit is an end for each table of the same errors
 import LerProof.SameLaw
+import LerProof.SameQuick
 -- shots that are kept only if no detector fires
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold

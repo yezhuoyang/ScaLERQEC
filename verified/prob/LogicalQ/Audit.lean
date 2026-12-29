@@ -71,6 +71,9 @@ import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
+import LogicalQ.SpectrumEvents
+import LogicalQ.KeptRange
+import LerProof.SameQuick
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import ScalerCore.Audit
@@ -176,7 +179,10 @@ namespace LogicalQ
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
 #audit Noise.Spectrum.likely_cut Noise.Spectrum.counts_split Noise.Spectrum.counts_unique Noise.Spectrum.event_series Noise.Curves.Curve.part
 #audit H_decided H_numbers H_most H_rates H_often_low H_often_high H_given_low H_given_high Experiment.holds_rates Experiment.holds_rate_at
-#audit H_numbers_changed Noise.Spectrum.counts_changed
+#audit H_numbers_changed Noise.Spectrum.counts_changed LerProof.sameQuick_right
+#audit Noise.Spectrum.picked_mean Noise.Spectrum.shareFrom_right Noise.Spectrum.picked_steps Noise.Spectrum.picked_run Noise.Spectrum.picked_numbers Noise.Spectrum.EventExample.numbers Noise.Spectrum.EventExample.not_others Noise.Spectrum.EventExample.not_all
+#audit Digits.settled_right Priced.settled H_kept_range_class H_kept_range_own H_kept_numbers H_kept_top Curved.rates_right H_kept_often_low H_kept_often_high H_kept_given_low H_kept_given_high
+#audit Found.likely_mono H_kept_range_weaken_low H_kept_range_weaken_high Experiment.holds_kept_range Experiment.HoldsForKeptRange.point
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing

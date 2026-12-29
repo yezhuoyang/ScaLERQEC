@@ -22,6 +22,8 @@ from typing import Any
 from ...certify import _model, _strip
 from .near import _EACH, _PROPER, Near, _derivation
 
+MANY = 1500
+"""With more places than this, Lean sorts both lists of errors before it compares them."""
 LOWER, UPPER = "WalksProof", "Above"
 """The last file of each table."""
 _ABOVE = """\
@@ -121,20 +123,27 @@ class Walked(Near):
 
     @property
     def _also(self) -> list[str]:
-        return ["LerProof.SameLaw", *super()._also]
+        return ["LerProof.SameQuick" if self._many else "LerProof.SameLaw", *super()._also]
+
+    @property
+    def _many(self) -> bool:
+        return len(self.shares) > MANY
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         graph, up = "(refined Blossom.board.graph fine)", self.tolerance[0]
         low, high = (f"({x.numerator} / {x.denominator} : ℚ)" for x in (self.low, self.high))
+        same = "by decide +kernel"
+        if self._many:
+            same = f"LerProof.sameQuick_right ({same})"
         return (
             [self._circuit],
             [],
             [
                 _PROPER,
                 "/-- **The errors of the circuits in both tables flip the same as those of the program.** -/",
-                "theorem above_law : LerProof.sameLaw above.circuit circuit = true := by decide +kernel",
-                "theorem run_law : LerProof.sameLaw run.circuit circuit = true := by decide +kernel",
+                f"theorem above_law : LerProof.sameLaw above.circuit circuit = true := {same}",
+                f"theorem run_law : LerProof.sameLaw run.circuit circuit = true := {same}",
                 f"theorem order : {graph}.Perm above.graph := List.isPerm_iff.1 (by decide +kernel)",
                 "/-- How often every decoder gives another value than L(T), at least -/",
                 f"theorem lower (D : ℕ → Option ℕ) : {low} ≤ circuit.expect fun s l => LerProof.ind (D s ≠ some l) :=",
