@@ -17,11 +17,12 @@ from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, TypeVar
 
 from ...certify import _model, _strip
 from .near import _EACH, _PROPER, Near, _derivation
 
+W = TypeVar("W", bound="Walked")
 LOWER, UPPER = "WalksProof", "Above"
 """The last file of each table."""
 _ABOVE = """\
@@ -41,6 +42,11 @@ _ANY = replace(
     ),
     rules=("H_weaken_any le_rfl (line4 V h)", _EACH.rules[1]),
 )
+
+
+def _unit(bound: float | Fraction) -> int:
+    """The unit 1/10^k of a number with four digits."""
+    return 10 ** (3 - math.floor(math.log10(bound)))
 
 
 @dataclass(frozen=True)
@@ -65,24 +71,36 @@ class Walked(Near):
         return Fraction(self.ends[1])
 
     @classmethod
-    def of(cls, base: Near) -> Walked:
+    def of(cls: type[W], base: Near) -> W:
         """The same assertion with the ends that the search finds: the upper one rounded up to four digits."""
-        given = {name: getattr(base, name) for name in Near.__dataclass_fields__}
-        open_ = cls(**given)
-        walks, chains = open_.search
-        unit = 10 ** (3 - math.floor(math.log10(chains.bound)))
-        high = Fraction(math.ceil(Fraction(chains.bound) * unit), unit)
-        made = cls(**given, ends=(str(walks.bound), str(high)))
-        made.__dict__["search"] = open_.search
+        return cls(**{name: getattr(base, name) for name in Near.__dataclass_fields__})._closed()
+
+    def _closed(self: W) -> W:
+        bound = self._chains.bound
+        unit = _unit(bound)
+        high = Fraction(math.ceil(Fraction(bound) * unit), unit)
+        made = replace(self, ends=(str(self._found_low), str(high)))
+        made.__dict__.update(_chains=self._chains, _lowest=self._lowest)
         return made
 
+    @property
+    def _found_low(self) -> Fraction:
+        """The lower end of the theorem for this table."""
+        return Fraction(self._lowest.bound)
+
     @cached_property
-    def search(self) -> tuple[Any, Any]:
-        """The table of the lower end and the one of the upper end, as they are found."""
-        from scalerqec.certify import _fewest
+    def _lowest(self) -> Any:
+        """The table of the lower end, as it is found."""
         from scalerqec.certify._walks import proof
 
-        circuit = self.trial.circuit(noise=self.noise)
+        return proof.find_walks(self.noised, every=True, shared=True)
+
+    @cached_property
+    def _chains(self) -> Any:
+        """The table of the upper end, as it is found."""
+        from scalerqec.certify import _fewest
+
+        circuit = self.noised
         program, errors = _model.read_circuit(circuit), _model.error_model(circuit)[0]
         weight = {(tuple(sorted(at)), o): x for (at, o, _), x in zip(self.edges, self.fine)}
         strip = _strip.find_strip(
@@ -93,31 +111,49 @@ class Walked(Near):
                 for e in _model.matching_graph(errors)
             ]
         )
-        chains = _fewest.search(
+        return _fewest.search(
             strip, _strip.edge_prices(strip, program), tolerance=self.tolerance[0]
         )
-        return proof.find_walks(circuit, every=True, shared=True), chains
 
     @cached_property
     def files(self) -> dict[str, str]:
         """The files of both tables, by their names."""
         from scalerqec.certify import _fewest
-        from scalerqec.certify._walks import proof
 
-        walks, chains = self.search
-        if walks.bound != self.low:
-            raise ValueError(f"{self.name}: the search has the lower end {float(walks.bound)!r}")
+        low, chains = self._lowest, self._chains
+        if self._found_low != self.low:
+            raise ValueError(f"{self.name}: the search has the lower end {float(low.bound)!r}")
         if not self.high * Fraction(99, 100) < chains.bound < self.high * Fraction(101, 100):
             raise ValueError(f"{self.name}: the search has the upper end {chains.bound!r}")
+        out = {**self._low_files, "certificate.txt": _fewest.certificate_text(chains)}
+        return {f"{UPPER}.lean": _ABOVE, **dict(sorted(out.items()))}
+
+    @property
+    def _low_files(self) -> dict[str, str]:
+        """The files of the lower end."""
+        from scalerqec.certify._walks import proof
+
         with TemporaryDirectory() as folder:
-            proof.write_walks(Path(folder), walks)
+            proof.write_walks(Path(folder), self._lowest)
             out = {x.name: x.read_text(encoding="utf-8") for x in Path(folder).iterdir()}
         # Born's rule is applied to the program, and not to this circuit
         del out["WalksResults.lean"]
         last = out[f"{LOWER}.lean"].replace("import WalksResults\n", "")
         out[f"{LOWER}.lean"] = last[: last.index("/-- The lower end for every such decoder")]
-        out["certificate.txt"] = _fewest.certificate_text(chains)
-        return {f"{UPPER}.lean": _ABOVE, **dict(sorted(out.items()))}
+        return out
+
+    @property
+    def _low_lines(self) -> tuple[list[str], list[str]]:
+        """What the lower end uses, and the theorem about it."""
+        low = f"({self.low.numerator} / {self.low.denominator} : ℚ)"
+        return [
+            "/-- **The errors of the circuits in both tables flip the same as those of the program.** -/",
+            "theorem run_law : LerProof.sameLaw run.circuit circuit = true := by decide +kernel",
+        ], [
+            "/-- How often every decoder gives another value than L(T), at least -/",
+            f"theorem lower (D : ℕ → Option ℕ) : {low} ≤ circuit.expect fun s l => LerProof.ind (D s ≠ some l) :=",
+            "  LerProof.Circuit.none_or_other_same run_law (LerProof.Circuit.shows_all _root_.proper) (_root_.lower_errors D)",
+        ]
 
     @property
     def _also(self) -> list[str]:
@@ -126,19 +162,18 @@ class Walked(Near):
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         graph, up = "(refined Blossom.board.graph fine)", self.tolerance[0]
-        low, high = (f"({x.numerator} / {x.denominator} : ℚ)" for x in (self.low, self.high))
+        high = f"({self.high.numerator} / {self.high.denominator} : ℚ)"
+        (says, *laws), lower = self._low_lines
         return (
             [self._circuit],
             [],
             [
                 _PROPER,
-                "/-- **The errors of the circuits in both tables flip the same as those of the program.** -/",
+                says,
                 "theorem above_law : LerProof.sameLaw above.circuit circuit = true := by decide +kernel",
-                "theorem run_law : LerProof.sameLaw run.circuit circuit = true := by decide +kernel",
+                *laws,
                 f"theorem order : {graph}.Perm above.graph := List.isPerm_iff.1 (by decide +kernel)",
-                "/-- How often every decoder gives another value than L(T), at least -/",
-                f"theorem lower (D : ℕ → Option ℕ) : {low} ≤ circuit.expect fun s l => LerProof.ind (D s ≠ some l) :=",
-                "  LerProof.Circuit.none_or_other_same run_law (LerProof.Circuit.shows_all _root_.proper) (_root_.lower_errors D)",
+                *lower,
                 "/-- How often a set close to a lightest one gives another value than L(T), at most -/",
                 f"theorem upper : circuit.expect (fun s l => LerProof.ind (¬ ∀ x, {graph}.Best s x {up} → {graph}.observables x = l)) ≤ {high} :=",
                 "  Rat.le_trans (LerProof.Circuit.near_same above_law above.chains order (look := id) fun _ => rfl) (by decide +kernel)",

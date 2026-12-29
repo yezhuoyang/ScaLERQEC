@@ -17,7 +17,7 @@
   enough. [Before the proof](docs/claims.md#before-the-proof-a-forecast)
 - **The error rate of your own preparation circuit, after post-selection**: `kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])` finds both ends of the error rate of the shots that are kept, and of how often
   a shot is kept, as one theorem for every p. [The error rate of a circuit that prepares a state](docs/claims.md#the-error-rate-of-a-circuit-that-prepares-a-state)
-- **The general forms of theorems behind the papers** are in the package, to use them again: `scalerqec.claims.schemes`, for memories, whole curves, shots that are kept, color codes and codes with ties.
+- **The general forms of theorems behind the papers** are in the package, to use them again: `scalerqec.claims.schemes`, for memories, whole curves, programs with many detectors, shots that are kept, color codes and codes with ties.
 - **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
   checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)
 - **Lean stays**: in a notebook only the first proof waits until the rules are loaded. In one run a small code took 24 seconds at first and 3 seconds after it, and most of an answer is now the proof itself. `scalerqec lean --stay` does the
