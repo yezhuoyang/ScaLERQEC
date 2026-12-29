@@ -43,6 +43,9 @@ MOST_ROUNDS = 100_000
 GRAIN = 2**64 + 13
 """The numbers of `Fits` in Lean are multiples of its inverse."""
 DIGITS = 4
+SHORT = 4
+"""The kernel counts the ways that stay in a memory for so many rounds at most. Each further round adds as many ways as start in one layer, and hardly
+any way with few errors goes over more layers."""
 CLOSE = 1.02
 """The upper end with few coefficients is at most so many times the whole sum, for every p up to the limit."""
 
@@ -121,9 +124,12 @@ class RateCurve:
         distance: The distance of the code.
         limit: The theorem is about every ``p`` up to this one.
         weights: The name of the weights with which the program `matching` decodes, one of `WEIGHTS`.
-        coefficients: Of the upper end, ``(r + 1) · pʰ · (a₀ + a₁ p + …)`` with ``h = (d + 1) / 2``. It is about the program
-            `matching` with these weights, and about 1 to 100000 rounds: more do not fit into the 32 bits of its numbers for
-            each distance.
+        coefficients: Of the upper end, ``pʰ · ((r + 1) · (a₀ + a₁ p + …) − (m₀ + m₁ p + …))`` with ``h = (d + 1) / 2``. It is
+            about the program `matching` with these weights, and about 1 to 100000 rounds: more do not fit into the 32 bits of its
+            numbers for each distance.
+        leaving: The second bracket of the upper end, ``m₀, m₁, …``. It stands for the ways that would leave the memory at its first
+            or last round.
+        short: The second bracket is there from so many rounds on.
         sets: S and M of the lower end for the same program, ``Q · pʰ · (S (r + 1) − M)`` from d rounds on. They count the sets of
             h errors after which every lightest correction has another logical value, and Q is the probability that nothing else
             happens.
@@ -144,6 +150,8 @@ class RateCurve:
     limit: Fraction
     weights: str
     coefficients: tuple[Fraction, ...]
+    leaving: tuple[Fraction, ...]
+    short: int
     sets: tuple[Fraction, Fraction]
     window: int
     four: int
@@ -187,6 +195,8 @@ class RateCurve:
         """
         p, r = self._asked(p, rounds)
         high = (r + 1) * _upper(self.errors, self.coefficients, p)
+        if r >= self.short:
+            high -= _upper(self.errors, self.leaving, p)
         first, less = self.sets
         low = self.least(p, r)
         if r >= self.distance:
@@ -209,12 +219,13 @@ class RateCurve:
     @property
     def _formulas(self) -> Formulas:
         ph = _power("p", self.errors)
-        terms = [
-            _shown(a) + f" {_power('p', i)}" * (i > 0) for i, a in enumerate(self.coefficients)
-        ]
+        in_, out = (
+            " + ".join(_shown(a) + f" {_power('p', i)}" * (i > 0) for i, a in enumerate(some))
+            for some in (self.coefficients, self.leaving)
+        )
         first, less = map(_shown, self.sets)
         return Formulas(
-            high=f"(r + 1) · {ph} · ({' + '.join(terms)})",
+            high=f"{ph} · ((r + 1) · ({in_}) − [r ≥ {self.short}] · ({out}))",
             sure=f"Q · {ph} · ({first} (r + 1) − {less})",
             quiet=" · ".join(_quiet_text(self.distance)),
             low=f"½ (1 − (1 − 2A)^⌊(r + 1)/{self.window + 1}⌋)",
@@ -247,6 +258,7 @@ class RateCurve:
                 f"      A = {of.one}",
                 f"  {how}",
                 "  T: the errors.  s: the checks that they flip.  L(T) = 1 if they flip Z̄, and 0 if not.",
+                f"  [r ≥ {self.short}] = 1 from {self.short} rounds on, and 0 for fewer.",
                 f"  matching: a lightest set of errors, with the weights {WEIGHTS[self.weights].says}.",
             ]
         )
@@ -493,6 +505,8 @@ def read(distance: int, weights: str, one: Mapping[str, Any], version: str) -> R
         limit=Fraction(one["limit"]),
         weights=weights,
         coefficients=tuple(map(Fraction, own["coefficients"])),
+        leaving=tuple(map(Fraction, own["leaving"])),
+        short=own["short"],
         sets=(Fraction(own["sets"][0]), Fraction(own["sets"][1])),
         window=low["window"],
         four=low["four"],
@@ -515,6 +529,8 @@ def written(curve: RateCurve) -> dict[str, Any]:
         "limit": str(curve.limit),
         "matching": {
             "coefficients": [str(a) for a in curve.coefficients],
+            "leaving": [str(a) for a in curve.leaving],
+            "short": curve.short,
             "sets": [str(a) for a in curve.sets],
             "reach": [*curve.reach],
             "upper": [s.texts() for s in curve.upper],
@@ -543,7 +559,7 @@ def _reach(reach: tuple[int, int, int], of: Weights) -> str:
 
 
 HEAD = """import LerProof.EveryCertain
-import LerProof.EveryCurve
+import LerProof.EveryShort
 import LerProof.ShowDerivation
 open LerProof DecoderProof Memory Ways
 set_option maxRecDepth 100000
@@ -552,10 +568,14 @@ set_option maxRecDepth 100000
 
 def _theorem(c: RateCurve) -> str:
     d, h, p0, of, w = c.distance, c.errors, f"({_text(c.limit)})", WEIGHTS[c.weights], c.weights
-    listed = "[" + ", ".join(map(_text, c.coefficients)) + "]"
-    terms = " + ".join(
-        _text(a) + ("" if i == 0 else " * p" if i == 1 else f" * p ^ {i}")
-        for i, a in enumerate(c.coefficients)
+    both, few_ = (c.coefficients, c.leaving), h - 1 + len(c.leaving)
+    listed, leaving = ("[" + ", ".join(map(_text, some)) + "]" for some in both)
+    terms, out = (
+        " + ".join(
+            _text(a) + ("" if i == 0 else " * p" if i == 1 else f" * p ^ {i}")
+            for i, a in enumerate(some)
+        )
+        for some in both
     )
     given = f"(r a b : Nat) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ {_text(c.limit)})"
     most = f"(most : r ≤ {MOST_ROUNDS})"
@@ -576,13 +596,15 @@ def _theorem(c: RateCurve) -> str:
         f"""{HEAD}
 theorem counted : Counted {w} {d} {_reach(c.reach, of)} (Curve {c.reach[0]} {h} (({of.shrink.numerator} / {of.shrink.denominator}) ^ {of.load}) {p0} {listed}) = true := by decide +kernel
 
+theorem left : Counted {w} {d} {_reach((few_, *c.reach[1:]), of)} (fun N _ _ => Fewer {w} {d} {c.short} {few_} {leaving} N) = true := by decide +kernel
+
 theorem meets : Meets {w} {d} {d - 1} {of.spare} ({count}) ({less}) = true := by decide +kernel
 
 theorem windowed : Windowed {d} {window} (Least {d} {c.four} {c.ten} ({first}) ({second}) {p0}) = true := by decide +kernel
 
 theorem upper_derived {given} {most} (propose : Nat → List Nat) :
-    Derives {decoder} {noise} {noise}.otherAnswer .le ((r + 1) * ((a / b) ^ {h} * poly {listed} (a / b))) :=
-  memory_curve counted r a b (2 ^ 24) (by decide) (by decide) hr pos small (by decide +kernel) low (by omega) propose
+    Derives {decoder} {noise} {noise}.otherAnswer .le ((a / b) ^ {h} * ((r + 1) * poly {listed} (a / b) - if {c.short} ≤ r then poly {leaving} (a / b) else 0)) :=
+  memory_curve_inside counted left r a b (2 ^ 24) (by decide) (by decide) hr pos small (by decide +kernel) low (by omega) propose
 
 theorem sure_derived {given} {most} (long : {d} ≤ r) (propose : Nat → List Nat) :
     Derives {decoder} {noise} {noise}.noneOrOther .ge (calm {d} r (a / b) * ((a / b) ^ {h} * (({count}) * (r + 1) - {less}))) :=
@@ -595,10 +617,11 @@ theorem lower_derived {given} (D : Nat → Option Nat) :
 /-- The rotated surface code of distance {d}, `r` rounds, the noise SD6 with `p = a / b`, decoded by `matching`. -/
 theorem upper {given} {most} (propose : Nat → List Nat) : let p : Rat := a / b
     {noise}.risk {decoder} {noise}.otherAnswer ≤
-      (r + 1) * (p ^ {h} * ({terms})) := by
+      p ^ {h} * ((r + 1) * ({terms}) - if {c.short} ≤ r then {out} else 0) := by
   intro p
-  have e : p ^ {h} * ({terms}) = p ^ {h} * poly {listed} p := by simp only [poly]; grind
-  rw [e]; exact (upper_derived r a b hr pos small low most propose).sound
+  have e : {terms} = poly {listed} p := by simp only [poly]; grind
+  have e' : {out} = poly {leaving} p := by simp only [poly]; grind
+  rw [e, e']; exact (upper_derived r a b hr pos small low most propose).sound
 
 /-- The same memory and decoder, from {d} rounds on. -/
 theorem sure {given} {most} (long : {d} ≤ r) (propose : Nat → List Nat) : let p : Rat := a / b
@@ -653,8 +676,11 @@ def _inside(text: str, c: RateCurve) -> str:
     text = text.replace(f"({d} + 1) / 2", str(h)).replace(f"({h})", str(h))
     text = text.replace(f"({c.window} + 1)", str(c.window + 1))
     high, sure, _, low, _ = c._formulas
-    listed = ", ".join(map(_text, c.coefficients))
-    text = text.replace(f"(r + 1) * (p ^ {h} * poly [{listed}] p)", high)
+    listed, leaving = (", ".join(map(_text, some)) for some in (c.coefficients, c.leaving))
+    text = text.replace(
+        f"p ^ {h} * ((r + 1) * poly [{listed}] p - if {c.short} ≤ r then poly [{leaving}] p else 0)",
+        high,
+    )
     count, less = map(_text, c.sets)
     text = text.replace(f"calm {d} r p * (p ^ {h} * ({count} * (r + 1) - {less}))", sure)
     first, second = (
@@ -715,7 +741,7 @@ def numbers(text: str) -> list[Any]:
     at = Path(tempfile.mkdtemp(prefix="scalerqec-"))
     try:
         (at / "Numbers.lean").write_text(
-            f"import LerProof.EveryCertain\nimport LerProof.EveryCurve\nimport LerProof.ShowNumbers\nopen LerProof Memory Ways\n"
+            f"import LerProof.EveryCertain\nimport LerProof.EveryShort\nimport LerProof.ShowNumbers\nopen LerProof Memory Ways\n"
             f"set_option maxRecDepth 100000\nshow_numbers {text}\n",
             encoding="utf-8",
             newline="\n",
@@ -761,6 +787,23 @@ def few(
     raise ValueError(f"no few coefficients are close to the sum with {len(count)} numbers")
 
 
+def leave(
+    d: int, weights: str, count: list[int], limit: Fraction, rounds: int
+) -> tuple[Fraction, ...]:
+    """The second bracket of the upper end: the ways that begin in the memory and do not stay in it, in a memory with so many rounds."""
+    h, top = (d + 1) // 2, WEIGHTS[weights].load
+    most = h + 2
+    room = 2 ** (((rounds + 1) * count[most - 1]).bit_length() + 1) + 11400714819323198485
+    (stay,) = numbers(f"spins {weights} {d} {rounds} {most} {room} {most * top}")
+    out = [
+        rounded(Fraction((rounds + 1) * count[n] - stay[n], 15 ** (n + 1)), up=False)
+        for n in range(h - 1, most)
+    ]
+    while len(out) > 1 and out[-1] * limit ** (len(out) - 1) * 200 < out[0]:
+        out.pop()
+    return tuple(out)
+
+
 def search(
     distance: int,
     limit: Fraction = LIMIT,
@@ -779,12 +822,15 @@ def search(
         Fraction(numbers(f"certain {weights} {d} {s} {of.spare} {h}")[0], 15**h) for s in (d - 1, d)
     )
     each = rounded(more - fewer, up=False)
+    short = min(d, SHORT)
     tell(f"distance {d}: the sums were found in {time.time() - start_time:.0f} s")
     return RateCurve(
         distance=d,
         limit=limit,
         weights=weights,
         coefficients=few(h, count, rate, start, of.shrink**of.load, limit),
+        leaving=leave(d, weights, count, limit, short),
+        short=short,
         sets=(each, rounded((d + 1) * each - more, up=True)),
         window=window,
         four=four,

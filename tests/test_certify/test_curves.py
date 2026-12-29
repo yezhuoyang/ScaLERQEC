@@ -53,8 +53,13 @@ def test_the_ends(d, weights):
         # what the formulas say, with floats
         low, high = map(float, one.at(p))
         x = float(p)
-        a = sum(float(c) * x**i for i, c in enumerate(one.coefficients))
-        assert np.isclose(high, (d + 1) * x**h * a)
+        a, out = (
+            sum(float(c) * x**i for i, c in enumerate(some))
+            for some in (one.coefficients, one.leaving)
+        )
+        assert np.isclose(high, x**h * ((d + 1) * a - out))
+        for rounds in (1, one.short - 1):  # the second bracket is not about a shorter memory
+            assert np.isclose(float(one.at(p, rounds=rounds)[1]), x**h * (rounds + 1) * a)
         A = (1 - 4 * x / 15) ** one.four * (1 - 10 * x / 15) ** one.ten * x**h
         A *= float(one.first) - float(one.second) * x
         assert np.isclose(float(one.least(p)), (d + 1) // (one.window + 1) * A, rtol=0.01)
@@ -108,7 +113,7 @@ def test_it_can_be_read():
     assert "c ← matching(s)     for 1 ≤ r ≤ 100000\n" in text
     assert "}     for r ≥ 5\n" in text
     assert "c ← D(s)     for every r ≥ 1 and every decoder D\n" in text
-    assert "≤ (r + 1) · p³ · (6.652·10⁴ + 2.791·10⁷ p + 1.166·10¹⁰ p²)" in text
+    assert "≤ p³ · ((r + 1) · (6.652·10⁴ + 2.791·10⁷ p + 1.166·10¹⁰ p²) − [r ≥ 4] · (" in text
     assert "≥ Q · p³ · (3.969·10⁴ (r + 1) − 8.341·10⁴)" in text
     for d, weights in ALL:
         one = surface_memory(d, weights=weights)
@@ -152,7 +157,7 @@ def test_the_numbers_of_the_text_are_those_of_the_theorem():
     """A number is shown with four digits, and it has not more."""
     for d, weights in ALL:
         one = surface_memory(d, weights=weights)
-        for x in (*one.coefficients, *one.sets, one.first, one.second):
+        for x in (*one.coefficients, *one.leaving, *one.sets, one.first, one.second):
             shown = curves._shown(x)
             digits, _, power = shown.partition("·10")
             up = int(power.translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")) or 0)
@@ -263,7 +268,17 @@ def test_lean_proves_it_again(library):
 @pytest.mark.parametrize("weights", curves.WEIGHTS)
 def test_the_search_finds_what_is_recorded(library, weights):
     found, one = curves.search(3, weights=weights), surface_memory(3, weights=weights)
-    for name in ("coefficients", "sets", "first", "second", "four", "ten", "window"):
+    for name in (
+        "coefficients",
+        "leaving",
+        "short",
+        "sets",
+        "first",
+        "second",
+        "four",
+        "ten",
+        "window",
+    ):
         assert getattr(found, name) == getattr(one, name)
 
 
@@ -271,9 +286,12 @@ def test_the_search_finds_what_is_recorded(library, weights):
     "old, new",
     [
         pytest.param("3079 / 5", "3078 / 5", id="a smaller upper end"),
+        pytest.param("3286 / 5", "3287 / 5", id="more ways that leave the memory"),
+        pytest.param("3 ≤ r then", "2 ≤ r then", id="a second bracket for fewer rounds"),
+        pytest.param("Fewer uneven 3 3", "Fewer uneven 3 2", id="ways in a shorter memory"),
         pytest.param("(408)", "(409)", id="more sets in each round"),
         pytest.param("(3174 / 5)", "(3173 / 5)", id="more sets"),
-        pytest.param("3 ≤ r", "2 ≤ r", id="fewer rounds"),
+        pytest.param("(long : 3 ≤ r)", "(long : 2 ≤ r)", id="fewer rounds"),
         pytest.param("(24 * r)", "(23 * r)", id="fewer other errors"),
         pytest.param("(3061 / 5)", "(3063 / 5)", id="a larger lower end for every decoder"),
         pytest.param("(1 / 1000)", "(1 / 100)", id="more noise"),
