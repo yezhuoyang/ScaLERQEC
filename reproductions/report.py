@@ -70,8 +70,8 @@ error rate, and is counted apart.{why}
 
 {bare}
 
-| paper | numbers | reproduced | not reproduced | of these: both ends for the circuit | one end for the circuit |
-|---|---|---|---|---|---|
+| paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|---|---|
 {rows}
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
@@ -83,9 +83,11 @@ def proofs(studies: dict[str, Study]) -> str:
     from bounds import (
         ABOUT_CODE,
         KINDS,
+        OUTSIDE,
         REPRODUCED,
         all_closed,
         bare,
+        beside,
         programless,
         scoreboard,
         shut,
@@ -97,23 +99,30 @@ def proofs(studies: dict[str, Study]) -> str:
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
     rows, rest = [], []
     for paper, (kinds, count, _) in found.items():
-        good, both, one = (
-            sum(kinds[k] for k in some) for some in (REPRODUCED, KINDS[3:4], KINDS[2:5:2])
+        good, off, both, one = (
+            sum(kinds[k] for k in some)
+            for some in (REPRODUCED, (OUTSIDE,), KINDS[3:4], KINDS[2:5:2])
         )
-        if good or both or one:
+        if good or off or both or one:
             name = f"[{paper}](../reproductions/{script_of(paper).name})"
             rows.append(
-                f"| {name} | {count} | {good} | {count - good} | {both or ''} | {one or ''} |"
+                f"| {name} | {count} | {good} | {off or ''} | {count - good - off} | {both or ''} | {one or ''} |"
             )
         else:
             rest.append(count)
     if rest:
-        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | {sum(rest):,} | | |")
+        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | | {sum(rest):,} | | |")
     why = "" if done else f" So far there is none: {waits([*studies])}."
     for paper, (kinds, _, _) in found.items():
-        if n := sum(kinds[k] for k in (*REPRODUCED, ABOUT_CODE)):
+        n = sum(kinds[k] for k in (*REPRODUCED, ABOUT_CODE))
+        if n or kinds[OUTSIDE]:
             what = names(paper).format(n=n)
-            about = " ".join(filter(None, [f"{what}.", SAYS.get(paper), shown(paper)]))
+            off = (
+                f"{OUTSIDE[0].upper()}{OUTSIDE[1:]}: {'; '.join(x)}."
+                if (x := beside(paper, studies[paper]))
+                else ""
+            )
+            about = " ".join(filter(None, [f"{what}.", off, SAYS.get(paper), shown(paper)]))
             why += (
                 f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {about}{closed(paper)}"
             )

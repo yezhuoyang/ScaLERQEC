@@ -3,6 +3,7 @@
 import sys
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -210,6 +211,62 @@ def test_where_a_number_is_in_words():
     assert bounds.where(counted, {"≤": Fraction(1, 50)}).endswith(
         "by more than three standard deviations"
     )
+
+
+AVERAGES = {
+    # what the program with its noise has on average, to four digits
+    ("Shor", 0.01): "3.2168",
+    ("Shor", 1.0): "3.9534",
+    ("adaptive weak", 1.0): "1.9844",
+}
+"""The published averages of 2208.05601 with d = 3 that are not the rounded ones. The user has seen them."""
+
+
+def test_a_published_value_outside_of_the_proved_ends(monkeypatch):
+    """Without an error in the paper, a value stands for all numbers that are rounded to it. With one, three standard deviations belong to it."""
+    found = {}
+    some = bounds.numbers("2208.05601", ["Average number of rounds, d = 3"])
+    for number in some:
+        value = Fraction(
+            AVERAGES.get((number.known["rule"], number.known["p"]), number.point["value"])
+        )
+        by = SimpleNamespace(
+            name="a theorem", of=SimpleNamespace(name="Mean", decoder=SimpleNamespace(name=""))
+        )
+        line = bounds.by_theorem(
+            number,
+            bounds.theorems.Said(by, value, value, ""),
+            {"says": "", "seconds": 1, "lean": "4.29.1"},
+        )
+        found[number.known["rule"], number.known["p"]] = line["kind"]
+        shot = bounds.shots(line)
+        if line["kind"] == bounds.OUTSIDE:
+            assert bounds.where(number, shot) == "above the proved value, and no error is given"
+            assert " stands for " in bounds.facts(number, shot)
+    assert len(found) == 15
+    assert {k for k, kind in found.items() if kind == bounds.OUTSIDE} == AVERAGES.keys()
+    assert {kind for k, kind in found.items() if k not in AVERAGES} == {"exact"}
+    assert bounds.OUTSIDE not in bounds.REPRODUCED
+
+    shor = next(
+        x for x in bounds.numbers("2208.05601", ["rounds, d = 3", "rule = Shor", "p = 0.01"])
+    )
+    assert bounds.rounded(shor) == (Fraction("3.235"), Fraction("3.245"))
+    for end, out in (("3.235", False), ("3.2349", True), ("3.245", False), ("3.2451", True)):
+        assert bounds.outside(shor, {"≥": Fraction(end), "≤": Fraction(end)}) == out
+    assert not bounds.outside(shor, {"≥": Fraction(3), "≤": Fraction(4)})
+    counted = made_up("pymatching", failures=10, shots=100)
+    assert not bounds.outside(counted, {"≤": Fraction(1, 20)})
+    assert bounds.outside(counted, {"≤": Fraction(1, 50)})
+
+
+def test_no_other_number_is_outside():
+    """If the rule finds another one, somebody looks at it before a page says so."""
+    seen = {("Average number of rounds, d = 3", *x) for x in AVERAGES}
+    for paper in bounds.theorems.PAPERS:
+        for x in bounds.read(paper)["points"]:
+            if x["kind"] == bounds.OUTSIDE:
+                assert (x["item"], x["labels"].get("rule"), x["labels"]["p"]) in seen, x["labels"]
 
 
 def test_a_sample_of_a_rate_that_is_proved(monkeypatch):
