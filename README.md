@@ -171,7 +171,7 @@ One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)
 ```python
 from scalerqec.certify import surface_memory
 
-low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: both are proved, and you have them at once
+low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: both are proved, and you have them at once
 ```
 
 <p align="center">

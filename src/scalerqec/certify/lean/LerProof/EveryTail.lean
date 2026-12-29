@@ -230,18 +230,17 @@ theorem gaps_le {y : Rat} (y₀ : 0 ≤ y) (y₁ : y ≤ 1) (Y₁ : y ^ W.time <
   layers_rest (h := fun z => y ^ W.gap ((Q.1 : Int) - P.1) ((Q.2 : Int) - P.2) z) (fun _ => Rat.pow_nonneg y₀) (Rat.pow_nonneg y₀) Y₁
     (fun z => by rw [← pow_times, Nat.mul_comm]; exact pow_split y₀ y₁ (Weights.time_gap ..)) J T
 
-/-- **The upper end as a sum.**  `count n` is a limit for the ways with `n + 1` errors, for `n < M`, and zero for less than `k` errors.  The rest is
-for all ways with more errors. -/
-theorem net_sum (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {k M : Nat} (few : k ≤ M + 1) {count : Nat → Rat} {p₀ c x y rate start : Rat}
+/-- **The sum over all numbers of errors.**  `way n` is at most the ways with `n + 1` errors.  `count n` is a limit for these, for `n < M`, and zero for less than `k` errors.
+The rest is for all ways with more errors. -/
+theorem sum_fades (odd : d % 2 = 1) (hd : 3 ≤ d) {k M : Nat} (few : k ≤ M + 1) {count : Nat → Rat} {p₀ c x y rate start : Rat}
     {V : Check → Rat} (H : Fades W d y rate start V) (start₀ : 0 ≤ start) (x₀ : 0 ≤ x) (y₁ : y ≤ 1) (xy : x * y = 1)
     (limit : ∀ n < M, ∀ J, crossing W d J (upto ((n + 1) * W.top)) n ≤ count n) (none : ∀ n, n + 1 < k → count n = 0) (pos : 0 < p₀)
     (fade : p₀ / 15 * x ^ W.top * rate < 1)
     (sum : rsum (List.range M) (fun n => (p₀ / 15) ^ (n + 1) * count n) +
       p₀ / 15 * x ^ W.top * start * ((p₀ / 15 * x ^ W.top * rate) ^ M * (1 - p₀ / 15 * x ^ W.top * rate)⁻¹) ≤ c)
-    {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
-      (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
-    Pr ((heavy W d r).Bad 0) ≤ (r + 1) * c * (p / p₀) ^ k := by
-  obtain ⟨K, all⟩ := net_ways (r := r) good odd hd p₁ cover
+    {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {way : Nat → Rat} (way₀ : ∀ n, 0 ≤ way n)
+    (way_le : ∀ n, ∃ J, way n ≤ crossing W d J (upto ((n + 1) * W.top)) n) (K : Nat) :
+    rsum (List.range K) (fun n => (p / 15) ^ (n + 1) * way n) ≤ c * (p / p₀) ^ k := by
   let t := p / p₀
   have ne : p₀ ≠ 0 := Rat.ne_of_gt pos
   have inv₀ : 0 ≤ p₀⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 pos)
@@ -251,16 +250,14 @@ theorem net_sum (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {k M : Nat} (fe
     rw [Rat.div_def, ← Rat.mul_inv_cancel _ ne]; exact Rat.mul_le_mul_of_nonneg_right p₂ inv₀
   have p_eq : p / 15 = p₀ / 15 * t := by show _ = p₀ / 15 * (p / p₀); grind
   have q₀ : 0 ≤ p₀ / 15 := by rw [Rat.div_def]; exact Rat.mul_nonneg (Rat.le_of_lt pos) (by decide +kernel)
-  have r₀ : (0 : Rat) ≤ r + 1 := by have := Rat.natCast_nonneg (a := r); grind
   have T₀ : 0 ≤ t ^ k := Rat.pow_nonneg t₀
   let a := p₀ / 15 * x ^ W.top
   have a₀ : 0 ≤ a := Rat.mul_nonneg q₀ (Rat.pow_nonneg x₀)
-  let term (n : Nat) : Rat := (p / 15) ^ (n + 1) * crossing W d (d + r) (upto ((n + 1) * W.top)) n
-  have term₀ : ∀ n, 0 ≤ term n := fun n => Rat.mul_nonneg (Rat.pow_nonneg (by rw [p_eq]; exact Rat.mul_nonneg q₀ t₀))
-    (Rat.add_nonneg (rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg (upto_nonneg _) ..))
-      (rsum_nonneg fun _ _ => rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg (upto_nonneg _) ..)))
+  let term (n : Nat) : Rat := (p / 15) ^ (n + 1) * way n
+  have term₀ : ∀ n, 0 ≤ term n := fun n => Rat.mul_nonneg (Rat.pow_nonneg (by rw [p_eq]; exact Rat.mul_nonneg q₀ t₀)) (way₀ n)
   have first : ∀ n ∈ List.range M, term n ≤ t ^ k * ((p₀ / 15) ^ (n + 1) * count n) := fun n hn => by
-    have le := limit n (List.mem_range.1 hn) (d + r)
+    obtain ⟨J, hJ⟩ := way_le n
+    have le := Rat.le_trans hJ (limit n (List.mem_range.1 hn) J)
     have w₀ : 0 ≤ (p₀ / 15) ^ (n + 1) := Rat.pow_nonneg q₀
     simp only [term]
     rw [p_eq, mul_pow]
@@ -268,13 +265,13 @@ theorem net_sum (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {k M : Nat} (fe
     · rw [none n h] at le ⊢
       have := Rat.mul_le_mul_of_nonneg_left le (Rat.mul_nonneg w₀ (Rat.pow_nonneg (n := n + 1) t₀))
       grind
-    · have c₀ : 0 ≤ count n := Rat.le_trans (Rat.add_nonneg (rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg (upto_nonneg _) ..))
-        (rsum_nonneg fun _ _ => rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg (upto_nonneg _) ..))) le
+    · have c₀ : 0 ≤ count n := Rat.le_trans (way₀ n) le
       have h₁ := Rat.mul_le_mul_of_nonneg_left le (Rat.mul_nonneg w₀ (Rat.pow_nonneg (n := n + 1) t₀))
       have h₂ := Rat.mul_le_mul_of_nonneg_left (pow_split t₀ t₁ (show k ≤ n + 1 by omega)) (Rat.mul_nonneg w₀ c₀)
       grind
   have second : ∀ i, term (M + i) ≤ t ^ k * (a * start) * (a * rate) ^ (M + i) := fun i => by
-    have h := crossing_upto H odd (by omega) x₀ y₁ xy (d + r) (M + i) ((M + i + 1) * W.top)
+    obtain ⟨J, hJ⟩ := way_le (M + i)
+    have h := Rat.le_trans hJ (crossing_upto H odd (by omega) x₀ y₁ xy J (M + i) ((M + i + 1) * W.top))
     have w₀ : 0 ≤ (p₀ / 15) ^ (M + i + 1) := Rat.pow_nonneg q₀
     simp only [term]
     rw [p_eq, mul_pow]
@@ -302,8 +299,7 @@ theorem net_sum (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {k M : Nat} (fe
     refine Rat.le_trans cut (Rat.le_trans (add_le head (Rat.le_trans tail more)) (Rat.le_trans (le_of_same ?_) whole))
     show _ + _ * (a * start) * ((a * rate) ^ M * (1 - a * rate)⁻¹) = _ * (_ + a * start * ((a * rate) ^ M * (1 - a * rate)⁻¹))
     grind
-  refine Rat.le_trans all (Rat.le_trans (Rat.mul_le_mul_of_nonneg_left total r₀) (le_of_same ?_))
-  show _ = (r + 1) * c * t ^ k; grind
+  exact Rat.le_trans total (le_of_same (Rat.mul_comm ..))
 
 end Memory
 end LerProof
