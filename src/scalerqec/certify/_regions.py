@@ -82,8 +82,13 @@ class Regions:
     order: tuple[int, ...]
 
     @classmethod
-    def of(cls, program: Program, den: int, regions: Iterable[Iterable[int]]) -> Regions:
+    def of(
+        cls, program: Program, den: int, regions: Iterable[Iterable[int]], table: bool = False
+    ) -> Regions:
         """The end from these regions, for a circuit whose probabilities have the denominator `den`. Those where nothing is lost are left out.
+
+        Lean goes through the errors of a circuit in the order of what they flip, and with `table` in the order of the circuit. See `last`. Each step is rounded, so
+        the last digits of the flips depend on this.
 
         Raises:
             Unsupported: If a region has too many detectors, or if the circuit does not have one observable.
@@ -100,7 +105,7 @@ class Regions:
         names = [0] * len(order) + [1]
         for j, d in enumerate(order):
             names[d] = 2 << j
-        flips = _shorter(program, names, den, _FINE, exactly=True)
+        flips = _shorter(program, names, den, _FINE, exactly=not table)
         parts, first = [], 0
         for i, x in enumerate(sets):
             own = 1 | ((2 << len(x)) - 2) << first
@@ -110,11 +115,11 @@ class Regions:
             )
             first += len(x)
         if len(some := [x.detectors for x in parts if x.loses > 0]) < len(parts):
-            return cls.of(program, den, some)
+            return cls.of(program, den, some, table)
         return cls(tuple(parts), flips, order)
 
     @classmethod
-    def search(cls, program: Program, den: int, most: int = MOST) -> Regions:
+    def search(cls, program: Program, den: int, most: int = MOST, table: bool = False) -> Regions:
         """Regions with at most `most` detectors that begin as single detectors and are joined where an error of two detectors is likely, the likeliest first.
 
         They are often good, but not the best ones. The detectors that are not connected with the observable are in no region.
@@ -133,7 +138,7 @@ class Regions:
                     one |= two
                     at.update(dict.fromkeys(two, one))
         found = {min(x): sorted(x) for x in at.values()}
-        return cls.of(program, den, [found[d] for d in sorted(found)])
+        return cls.of(program, den, [found[d] for d in sorted(found)], table)
 
     @cached_property
     def bound(self) -> Fraction:
@@ -164,8 +169,12 @@ class Regions:
             ]
         return rows
 
-    def last(self, circuit: str = "circuit", name: str = "lower", space: str = "") -> list[str]:
-        """The regions are in the circuit, and what they lose together. `space` stands before the names of `tables`, if these are in another namespace."""
+    def last(
+        self, circuit: str = "circuit", name: str = "lower", space: str = "", table: str = ""
+    ) -> list[str]:
+        """The regions are in the circuit, and what they lose together. `space` stands before the names of `tables`, if these are in another namespace. If the
+        circuit is `asCircuit` of a table, `table` has its unit, how many detectors there are, and its name. Then Lean needs less memory.
+        """
         rows, first, proof = [], 0, "(.none _)"
         for i, x in enumerate(self.parts, 1):
             rows.append(f"⟨{first}, {space}flips{i}⟩")
@@ -173,12 +182,17 @@ class Regions:
         for i in range(len(self.parts), 0, -1):
             proof = f"(.more {space}region{i} {proof})"
         low = f"({self.bound.numerator} / {self.bound.denominator} : Rat)"
+        holds, rule = (
+            (f"Circuit.holdsTable {1 << _FINE} {table}", "regions_table")
+            if table
+            else (f"Syndromes.holds {1 << _FINE} {circuit}", "every_regions")
+        )
         return [
             "/-- These errors are among those of the circuit. -/",
-            f"theorem regions : LerProof.Syndromes.holds {1 << _FINE} {circuit} {self.flips.hints} {[*self.order]} [{', '.join(rows)}] {self.flips.loss} = true := by decide +kernel",
+            f"theorem regions : LerProof.{holds} {self.flips.hints} {[*self.order]} [{', '.join(rows)}] {self.flips.loss} = true := by decide +kernel",
             "/-- How often every decoder gives another value than L(T), at least -/",
             f"theorem {name} (D : Nat → Option Nat) : {low} ≤ {circuit}.expect fun s l => LerProof.ind (D s ≠ some l) :=",
-            f"  LerProof.Circuit.every_regions regions {proof} (by decide +kernel) D",
+            f"  LerProof.Circuit.{rule} regions {proof} (by decide +kernel) D",
         ]
 
 

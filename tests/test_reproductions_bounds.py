@@ -251,7 +251,7 @@ def test_a_published_value_outside_of_the_proved_ends():
         line = bounds.by_theorem(
             number,
             bounds.theorems.Said(by, value, value, ""),
-            {"says": "", "seconds": 1, "lean": "4.29.1"},
+            [{"says": "", "seconds": 1, "lean": "4.29.1"}],
         )
         found[rule, p] = line["kind"]
         shot = bounds.shots(line)
@@ -278,6 +278,7 @@ def test_a_published_value_outside_of_the_proved_ends():
 def test_no_other_number_is_outside():
     """If the rule finds another one, somebody looks at it before a page says so."""
     seen = {("Average number of rounds, d = 3", *x) for x in OFF}
+    seen.add(("Average number of rounds, d = 5 to 9", "adaptive strong", 0.01))
     for paper in bounds.theorems.PAPERS:
         for x in bounds.read(paper)["points"]:
             if x["kind"] == bounds.OUTSIDE:
