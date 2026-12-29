@@ -34,6 +34,9 @@ import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
 import LogicalQ.DecisionsExample
 import LogicalQ.DecisionNumbers
+import LogicalQ.OpsFast
+import LogicalQ.DecisionMean
+import LogicalQ.DecisionRates
 import LogicalQ.Average
 import LogicalQ.AverageExample
 import LogicalQ.Crossing
@@ -42,10 +45,28 @@ import LogicalQ.CounterText
 import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
+import LogicalQ.ColorLines
 import LogicalQ.KeptExactly
 import LogicalQ.Distillation
-import LogicalQ.ColorLines
 import LogicalQ.ToricText
+import LogicalQ.CondSums
+import LogicalQ.AverageCalls
+import LogicalQ.AverageCallsExample
+import LogicalQ.RateCalls
+import LogicalQ.EveryRate
+import LogicalQ.Digits
+import LogicalQ.KeptShare
+import LogicalQ.SpectrumRun
+import LogicalQ.Curve
+import LogicalQ.FewErrors
+import LogicalQ.CurveFew
+import LogicalQ.CurveTables
+import LogicalQ.RangeWeights
+import LogicalQ.RangeCurve
+import LogicalQ.RangeLines
+import LogicalQ.PerRound
+import LogicalQ.KeptCurve
+import LogicalQ.library.SurfaceWords
 /-!
 # LogicalQ: circuits with a specification
 
@@ -98,8 +119,16 @@ import LogicalQ.ToricText
 | `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `While.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
 | `DecisionNumbers` | from a sum of the kernel (`LerProof.Factors`) to the probability that a run takes a way through the program: `Model.ends_within` |
+| `OpsFast` | the operations of a program, quickly for the kernel |
+| `DecisionMean` | `Counted.Mean`: ends of the mean of a counter, for a program with `if`, from a sum of the kernel for each decision; and that a program is what stands beside the noise. Its first part is **to be read** |
+| `DecisionRates` | `Counted.Rate`: the same for the probability of an event about the final state and the bits that the program returns. Its first part is **to be read** |
 | `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
 | `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
+| `AverageCalls` | the same for the mean number of calls of a program with `if`: which calls there are after each decision. **To be read** up to its text |
+| `AverageCallsExample` | the smallest one: a third round of the repetition code if the first two differ, line by line |
+| `RateCalls` | the text of an assertion about an error rate for such a program, a last program without noise and a decoder, and the rule H-ways. **To be read** up to its text |
+| `EveryRate` | one table of errors for every p: the kernel compares it with the circuit at one p, and it holds for every smaller one |
+| `CondSums` | an XOR of results in an `if` is one sum: then the kernel needs little memory for such programs |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
 | `EachQubit` | ∀ and ∃ over the logical qubits of a block, and what Lean refuses: a qubit that is not there, or ∀ in the place of ∃ |
@@ -130,6 +159,17 @@ import LogicalQ.ToricText
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `ForSmallest` | the same assertion with smallest sets in the place of lightest ones, where all errors are equally likely. **To be read** up to `Experiment.HoldsForSmallest` |
 | `ColorLines` | its derivation, as lines with rules that people read |
+| `Digits` | one theorem for all `p`: the kernel adds up an event once, with a large number for the odds, and the digits of the result are the coefficients of the rate |
+| `Curve` | one theorem for all `p ≤ p₀`, also for places with several rates: a rate is the probability of no error times a series without negative coefficients, so its first terms are a lower end, and one upper end at `p₀` is enough for all smaller `p` |
+| `CurveTables` | the table of all patterns, with digits: how likely each pattern of a few detectors is, for all `p` at once |
+| `RangeNear` | which answers are sure for the weights of every `p ≤ p₀`: fewer edges win, and the rest of a weight has two whole numbers as its ends |
+| `RangeWeights` | these two numbers for each edge, checked by the kernel for all `p ≤ p₀` together |
+| `RangeTables` | the kernel counts the patterns with a sure answer: one table for each number of errors |
+| `RangeCurve` | from these counts to both ends of a rate, for every `p ≤ p₀` |
+| `ForRange` | the assertion for all small `p`: the decoder is made for any `p′ ≤ p₀`, and the ends are formulas in `p`. **To be read** up to `Experiment.textAt` |
+| `RangeEnds` | the kernel compares the counts with the numbers in these formulas, and one published `p` with the formulas |
+| `RangeLines` | the derivation of this assertion |
+| `PerRound` | the unit of a paper: the rate for each round, and for any of some copies. **To be read** up to `PerRound` |
 | `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
 | `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
 | `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |
@@ -167,5 +207,13 @@ import LogicalQ.ToricText
 | `Torus`, `ToricEvery` | the toric code of every distance: its rings, its loops, and what its program sees of the errors |
 | `ToricRate` | both ends for every distance, for every decoder and for each one with a smallest set. The upper one goes to 0 for `p ≤ 0.0285` |
 | `ToricText` | the same two theorems with their derivations, printed. **To be read** up to `upper`, and the text at the end |
+| `StepsShare`, `KeptShare` | an assertion about the share of the kept shots alone: its text, its lines and the theorem, with the smallest example |
+| `Spectrum`, `SpectrumTables`, `SpectrumRun` | `ℙ[ ∂T = 0 ]` for circuits with many checks: the mean over all sets `χ` of checks of a product over the places of errors, summed in a table with a slot for each bit of `χ` that later places need, with the smallest example |
+| `FewErrors` | both ends from the cases with two errors at most, for circuits with more detectors than a table of all patterns can have: the kernel searches for the lightest edges of each case |
+| `ProgramCurve` | the rate of any event of a program is a `Curve` in `p`, for every program without a rate of its own at a place |
+| `LightestForAll` | which sets of edges a decoder can take for every `p ≤ p₀`, if its weights are `ln((1 − P)/P)` at this `p`: a check with whole numbers at `p₀` |
+| `CurveFew` | from both of them two ends for all `p ≤ p₀`, with `p²` and `p³`, from the cases with two errors |
+| `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
+| `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
 | `Audit` | the axioms of the theorems |
 -/

@@ -7,12 +7,15 @@
 They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
 records are in theorems.json.
+
+The theorems about 2208.05601 import `CatStates`. In a checkout, `lake build CatStates` in verified/prob compiles it.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -26,14 +29,16 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+from cats import Crossing, Mean, Rate  # noqa: E402
 from colored import Colored  # noqa: E402
+from curved import At, Curved  # noqa: E402
 from kept import Kept  # noqa: E402
 from kept_exactly import KeptExactly  # noqa: E402
 from near import SHARE, Near, NearKept  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
 from parts import ask, divided, imports  # noqa: E402
 from ties import Ties  # noqa: E402
-from whole import whole  # noqa: E402
+from whole import Stated, whole  # noqa: E402
 
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
@@ -49,6 +54,7 @@ usual limit of 3500 MB ends these runs. This is only a limit: the process had at
 PAPERS = {
     "1108.5738": ("p1108_5738", "SquareOctagon"),
     "1905.06903": ("p1905_06903", "code"),
+    "2208.05601": ("p2208_05601", "code"),
     "2307.10147": ("p2307_10147", "code"),
     "2404.07482": ("p2404_07482", "code"),
     "2407.18490": ("p2407_18490", "Product"),
@@ -61,6 +67,7 @@ PAPERS = {
 WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
     "1905.06903": "all {n} output errors with perfect logical gates",
+    "2208.05601": "{n} averages of rounds, error rates and pseudothresholds at distance 3",
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
     "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
@@ -80,7 +87,9 @@ SAYS = {
     "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
     "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
     "detectors with the same probability as in the circuits of the authors.",
-    "2208.05601": "The paper gives no error and no number of shots for its averages.",
+    "2208.05601": "The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. "
+    "A pseudothreshold is where the error rate is 2/3·p: it is at most this at the first of two values of p and at least this at the second one. A search has found the two. "
+    "That there is only one such p is not proved.",
     "2404.07482": COLORS,
     "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
     "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
@@ -104,7 +113,7 @@ SAYS = {
 DECODERS = {
     "1108.5738": "`Fewest`: a smallest set of errors",
     "1905.06903": "none: only the shots with d = 0 count",
-    "2208.05601": "none: the averages of rounds need no decoder",
+    "2208.05601": "`Lookup`: a table with one error for each syndrome; the averages need none",
     "2307.10147": "every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
     "2404.07482": "every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
     "2409.17595": "none: only the shots with d = 0 count",
@@ -135,7 +144,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code
+    of: Stated
     code: Code
 
     @property
@@ -145,7 +154,13 @@ class Whole:
 
     @property
     def name(self) -> str:
-        return f"{self.paper} {self.of.name}"
+        of = self.of
+        return f"{self.paper} {of.title if isinstance(of, (Mean, Rate, Crossing)) else of.name}"
+
+    @property
+    def file(self) -> str:
+        """The name of its record. The theorem for all p and those for the published p are in one file."""
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, At) else self.name
 
     @property
     def text(self) -> str:
@@ -158,12 +173,12 @@ class Whole:
         if isinstance(self.of, NearKept):
             low, high = self.of.rate
             return [low], [high]
-        if isinstance(self.of, Near):
+        if isinstance(self.of, (Near, At)):
             low, high = self.of.printed
             return [low], [high]
         if isinstance(self.of, KeptExactly):
             return [self.of.value], [self.of.value]
-        if isinstance(self.of, Kept):
+        if isinstance(self.of, (Kept, Mean, Rate, Crossing)):
             low, high = self.of.ends
             return [low], [high]
         if isinstance(self.of, (Ties, Colored)):
@@ -185,6 +200,22 @@ def theorems(paper: str) -> Mapping[Hashable, Whole]:
     return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in every.items()}
 
 
+@cache
+def on_curves(paper: str) -> Mapping[Hashable, Whole]:
+    """The same from theorems for all small p, by the same labels."""
+    if paper not in PAPERS:
+        return {}
+    module, code = (import_module(PAPERS[paper][0]), PAPERS[paper][1])
+    some = getattr(module, "ON_CURVES", {})
+    return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in some.items()}
+
+
+def curves(paper: str) -> list[Whole]:
+    """The theorems for all small p."""
+    found = {x.file: replace(x, of=x.of.of) for x in on_curves(paper).values()}
+    return [*found.values()]
+
+
 @dataclass(frozen=True)
 class Said:
     """What a theorem says about a published number: both ends of it, and in words how they follow."""
@@ -201,12 +232,20 @@ class Said:
 
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     """The theorem about a published number, or None if there is none yet."""
+    if paper == "2208.05601":
+        return _adaptive(item, known)
     labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
     if paper == "2511.15177" and (found := _toric(item, known)):
         return found
-    of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
+    label = labels if len(labels) > 1 else labels[0]
+    of = on_curves(paper).get(label)
+    if of is None or not record(of):  # then there can be a theorem for this p alone
+        of = theorems(paper).get(label)
     if of is None:
         return None
+    if isinstance(of.of, At):
+        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.top}"
+        return Said(of, *of.of.printed, how, of.of.ends)
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
@@ -240,6 +279,25 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
                 of, first[0][1], first[1][1], f"the first term of both ends, · p^{first[0][0]}"
             )
     return None
+
+
+def _adaptive(item: str, known: dict[str, Any]) -> Said | None:
+    """What a theorem says about a published number of 2208.05601: an average, an error rate, or the two values of p around a pseudothreshold."""
+    begins = {"Average": "rounds", "Figure": "rate", "Pseudothresholds": "pseudothreshold"}
+    labels = (
+        begins[re.split(r"[ ,]", item)[0]],
+        *(known[x] for x in ("d", "rule", "p") if x in known),
+    )
+    if (of := theorems("2208.05601").get(labels)) is None:
+        return None
+    if isinstance(of.of, Crossing):
+        return Said(
+            of,
+            *of.of.ends,
+            "at the lower p the rate is at most 2/3·p, and at the upper one at least",
+        )
+    assert isinstance(of.of, (Mean, Rate))
+    return Said(of, *of.of.ends, f"at p = {of.of.p}")
 
 
 def _toric(item: str, known: dict[str, Any]) -> Said | None:
@@ -283,10 +341,10 @@ def _rules(imports: tuple[str, ...]) -> str:
 
 def record(of: Whole) -> dict[str, Any] | None:
     """The record of Lean's answer about this theorem, if it is for the rules of today. That the text is the one of today is tested."""
-    found = read().get(of.name)
+    found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return found
+    return {**found, "says": of.says} if isinstance(of.of, At) else found
 
 
 def check(of: Whole) -> str:
@@ -323,11 +381,15 @@ def derivation(of: Whole) -> list[str]:
     """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
     if isinstance(of.of, Code):
         return []
-    found = read_back(str(of.of.proof.lean if isinstance(of.of, Theorem) else of.of.lean))
-    rows = [*found.assertion, "", "where"]
-    if isinstance(of.of, Kept):
-        rows += [f"  {x}" for x in of.of.spelled]
-    rows += [*(f"  {x}" for x in found.about), ""]
+    if isinstance(of.of, Crossing):
+        return [*_lines(of.of.below), "", *_lines(of.of.above)]
+    return _lines(of.of)
+
+
+def _lines(of: Stated) -> list[str]:
+    found = read_back(str(of.proof.lean if isinstance(of, Theorem) else of.lean))
+    about = [*(of.spelled if isinstance(of, Kept) else ()), *found.about]
+    rows = [*found.assertion, "", *(["where", *(f"  {x}" for x in about), ""] if about else [])]
     for i, x in enumerate(found.lines, 1):
         by = f"by {x.rule}" if x.rule else "by the kernel"
         rows += [f"{i:3}  {x.text}", f"       {by}{_used(x.uses)}{f': {x.why}' if x.why else ''}"]
@@ -344,26 +406,39 @@ def _used(lines: Sequence[int]) -> str:
 
 def closed(paper: str) -> tuple[str, str]:
     """The name of the first theorem of a paper that has a record with a derivation, and its lines, for the closed part of a page."""
-    for x in theorems(paper).values():
+    for x in (*curves(paper), *theorems(paper).values()):
         if (found := record(x)) and (rows := found.get("derivation")):
             return x.of.name, "\n".join(rows)
     return "", ""
 
 
+ONE = ("1108.5738", "2307.10147", "2409.17595", "2502.07150", "2604.21472")
+"""Papers with many theorems of the same form. A page prints the formula of the first one."""
+
+
 def shown(paper: str) -> str:
-    """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
-    some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150", "2604.21472") else some
-    return ", ".join(
-        f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
-        for labels, x in some
-    )
+    """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one."""
+    if paper == "2208.05601":  # the first one of each kind
+        some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
+        first = {labels[0]: x for labels, x in reversed(some)}
+        return ", ".join(f"`{_formula(x.of)}`" for x in reversed([*first.values()]))
+    some = [x for x in (*curves(paper), *theorems(paper).values()) if record(x)]
+    some = some[:1] if paper in ONE else some
+    return ", ".join(f"`{_formula(x.of)}`" for x in some)
 
 
-def _formula(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code) -> str:
+def _formula(of: Stated) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
+    if isinstance(of, Curved):
+        low, high = of.formulas
+        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
+    if isinstance(of, Crossing):
+        return f"ℙ[E] ≤ 2/3·p at p = {of.below.p} and ℙ[E] ≥ 2/3·p at p = {of.above.p}"
+    if isinstance(of, (Mean, Rate)):
+        low, high = map(float, of.ends)
+        return f"{low:.10g} ≤ {of.what if isinstance(of, Mean) else 'ℙ[E]'} ≤ {high:.10g} at p = {of.p}"
     if isinstance(of, (Near, Kept)):
         ends = (
             of.rate if isinstance(of, NearKept) else of.printed if isinstance(of, Near) else of.ends
@@ -382,6 +457,7 @@ def _formula(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code) ->
 def every() -> Iterator[Whole]:
     """All theorems with all layers."""
     for paper in PAPERS:
+        yield from curves(paper)
         yield from theorems(paper).values()
 
 

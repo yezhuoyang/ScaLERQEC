@@ -1225,11 +1225,15 @@ To be trusted, because it is only tested:
 
 **With Lean.** Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. If the package has a record for exactly this text and for the same rules, you do not wait for Lean. Then the status begins with ○, as for people without Lean, and says `your own Lean: proof.check()`. This lets your Lean check the text now, and believes no record. For a large code it takes minutes: three for ⟦144, 12, 12⟧. After three seconds, a line says that Lean is at work, and Ctrl-C or the button that interrupts a notebook stops it.
 
+In a notebook these 20 seconds are only for the first proof. Most of them are for loading the rules, so Lean stays for five minutes and reads the next text at once. In a script, `with staying():` from `scalerqec.language.stay` does the same.
+`scalerqec lean --stay` starts one Lean that all your programs ask, until nobody has asked it for ten minutes. It keeps 1 to 3 GB of memory. Each text is still read as if it were alone.
+
 For all this, Lean has to be on the computer, and the rules have to be compiled once. The package has the files.
 
 ```bash
 scalerqec lean                     # what is here, what is missing, how large it is and how long it takes
 scalerqec lean --build logicalq    # downloads a part of mathlib, and compiles the rules
+scalerqec lean --check mine.lean   # what Lean says about a file of your own that imports them
 ```
 
 Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. On Windows, the path of your home folder can have up to 90 characters. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.

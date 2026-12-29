@@ -17,6 +17,9 @@ already known: ``x.proof.check()`` lets the Lean of this computer check it.
 A record belongs to the files that its text imports, directly or not, and to the versions of Lean and of its packages. If one of
 them changes, Lean is asked again. Other files of the rules do not matter.
 
+In a notebook Lean stays for some minutes, so that the next proof does not wait until the rules are loaded again: see
+`scalerqec.language.stay`.
+
 If Lean needs longer than `PATIENCE`, a line on the error output says that it is at work. Whatever stops the caller, such as Ctrl-C,
 stops Lean, too.
 
@@ -43,6 +46,8 @@ from tempfile import TemporaryFile
 from threading import Event, Thread, Timer, get_ident
 from time import monotonic, sleep
 from typing import IO
+
+from . import stay
 
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 """The three standard axioms. A proof that uses another one does not count."""
@@ -373,6 +378,13 @@ class Installation:
         """Such as ``v4.29.1``."""
         return self.toolchain.split(":")[-1]
 
+    @property
+    def _built(self) -> str:
+        """When the rules were compiled the last time. A Lean that has loaded others does not count any more."""
+        built = self.project / ".lake/build/lib/lean"
+        files = (built / f"{f}.olean" for f in self.library._all)
+        return str(max((f.stat().st_mtime_ns for f in files if f.exists()), default=0))
+
     def _command(self, *words: str) -> tuple[list[str], dict[str, str]]:
         """Lean with these words, and its environment."""
         places = [self.project, self.project.parent / "core"]
@@ -436,10 +448,11 @@ class Installation:
             text = file.read_text(encoding="utf-8")
             alone = (str(file),) * (FROM_OUTSIDE in text)
             groups.setdefault((*IMPORT.findall(text), *alone), []).append(file)
-        for left in groups.values():
+        for imports, left in groups.items():
+            outside = str(left[0]) in imports
             while left:
                 done, crowded = 0, []
-                if len(left) > 1:
+                if len(left) > 1 or (stay.on() and not outside):
                     with closing(self._session(left[:_AT_ONCE])) as answers:
                         for file, said, code in answers:
                             done += 1
@@ -456,6 +469,14 @@ class Installation:
 
     def _session(self, files: list[Path]) -> Generator[tuple[Path, str, int], None, None]:
         """One run of Lean for files with the same imports: what it says about each. It ends early if Lean does."""
+        if stay.on():
+            command, env = self._command("--run", str(_SEVERAL))
+            imports = IMPORT.findall(files[0].read_text(encoding="utf-8"))
+            while files and (found := stay.ask(command, env, imports, self._built, files[0])):
+                yield files[0], found["said"], int(found["wrong"])
+                files = files[1:]
+            if len(files) < 2:
+                return
         root = files[0].parents[1]
         names = {f.relative_to(root).as_posix(): f for f in files}
         command, env = self._command("--run", str(_SEVERAL), *names)
@@ -487,6 +508,7 @@ class _Running:
         env: dict[str, str],
         out: int | IO[str],
         errors: int | IO[str],
+        into: int | None = None,
     ) -> None:
         self._begun: SimpleQueue[subprocess.Popen[str] | BaseException] = SimpleQueue()
         self._over: SimpleQueue[None] = SimpleQueue()
@@ -494,7 +516,13 @@ class _Running:
         def run() -> None:
             try:
                 lean = subprocess.Popen(
-                    command, cwd=place, env=env, stdout=out, stderr=errors, encoding="utf-8"
+                    command,
+                    cwd=place,
+                    env=env,
+                    stdin=into,
+                    stdout=out,
+                    stderr=errors,
+                    encoding="utf-8",
                 )
             except BaseException as error:
                 self._begun.put(error)

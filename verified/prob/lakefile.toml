@@ -34,6 +34,10 @@ name = "BicycleSixZ"
 [[lean_lib]]
 name = "BicycleSixX"
 
+# Syndrome measurement with cat states and adaptive rounds, distance 3: from the numbers of the kernel to the assertion about each program.
+[[lean_lib]]
+name = "CatStates"
+
 # The decoders. Their own package has Lean 4.33.1, and they have to compile with this Lean, too: a theorem about an error rate has its decoder in it.
 [[lean_lib]]
 name = "DecoderProof"
