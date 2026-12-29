@@ -26,6 +26,7 @@ from typing import ClassVar
 import stim
 
 from scalerqec.certify import _kept, _spectrum, _spectrum_curve
+from scalerqec.claims.derived import Read, Step
 from scalerqec.claims.edges import shares_of
 from scalerqec.claims.schemes.form import HOLDS, AtP, EveryP
 from scalerqec.claims.schemes.near import Shares, _lines, _strings, _tenths
@@ -514,6 +515,21 @@ class Repeated(EveryP):
             f"#print axioms {self.name}",
         )
 
+    @cached_property
+    def read(self) -> Read:
+        """What the errors flip, on which side of the counter each sum is, both ends of each Eₖ, and the mean."""
+        said = _said_by_lean(self.lean)
+        runs, sums = len(self.rule.runs), len(self.rule.low) + len(self.rule.high)
+        noise, words = range(1, runs + 1), range(runs + 1, runs + sums + 1)
+        steps = [("flow", ())] * runs + [("words", (*noise,))] * sums
+        for i in range(runs):
+            digits = runs + sums + 4 * i + 1
+            steps += [("digits", (i + 1,)), ("top", (i + 1,))]
+            steps += [("curve", (digits, digits + 1))] * 2
+        ends = [x for x in range(words.stop, len(said)) if (x - words.stop) % 4 > 1]
+        steps.append(("mean", (*words, *ends)))
+        return _read(self.spec, self.rule.runs, said, steps, (len(said),))
+
     def _assertion(self) -> list[str]:
         of = self.curves
         table = [
@@ -864,6 +880,16 @@ class Limit(EveryP):
             f"#print axioms {self.name}",
         )
 
+    @cached_property
+    def read(self) -> Read:
+        """What the errors flip, an upper end of E₁ for all these p, and one line for each rule."""
+        runs, ranges = len(self.runs), len(self.ranges)
+        steps: list[tuple[str, tuple[int, ...]]] = [("flow", ())] * runs
+        steps += [("large", (i,)) for i in range(1, runs + 1) for _ in range(ranges)]
+        steps += [("words", (*range(1, runs + 1),))] * len(self.rules)
+        ends = (*range(runs + 1, len(steps) + 1),)
+        return _read(self.spec, self.runs, _said_by_lean(self.lean), steps, ends)
+
     @property
     def _range(self) -> str:
         a, b = self.least.numerator, self.least.denominator
@@ -964,6 +990,46 @@ class AtLimit(AtP):
         """The statement for this rule."""
         return [HOLDS if self.name == self.of.name else f"Stated.at_{self.name}.Holds"]
 
+
+def _said_by_lean(text: str) -> list[str]:
+    """The lines of the derivation, in their order: those that Lean compares with what it prints."""
+    guard = r'^#guard [^\n]*?\bline\b[^\n]*? = (?:"([^\n]*)"|\[\n(.*?)\])$'
+    found = re.findall(guard, text, re.MULTILINE | re.DOTALL)
+    return [x for one, some in found for x in ([one] if one else re.findall(r'"(.*)"', some))]
+
+
+def _read(
+    spec: str,
+    runs: Sequence[Run],
+    said: Sequence[str],
+    steps: Sequence[tuple[str, tuple[int, ...]]],
+    ends: tuple[int, ...],
+) -> Read:
+    """The derivation with these lines. For each of them there is the rule and which lines it uses."""
+    lines = [
+        Step(x, f"H-{rule}", uses, not uses, WHY[rule])
+        for x, (rule, uses) in zip(said, steps, strict=True)
+    ]
+    return Read(tuple(spec.splitlines()), tuple(map(_meant, runs)), tuple(lines), ends)
+
+
+def _meant(run: Run) -> str:
+    """``E₂ ≔ ℙ[ s[r] = s[r + 1] = s[r + 2] ]``: so many comparisons in a row see no change."""
+    first, k = run
+    some = [f"s[{i}]" if first else f"s[r{f' + {i}' * (i > 0)}]" for i in range(k + (not first))]
+    return f"{_name(run)} ≔ ℙ[ {' = '.join([*some, *['0'] * first])} ]"
+
+
+WHY = {
+    "flow": "the kernel carries each error through the calls",
+    "words": "for each word δ, and comparisons that are not neighbours are independent",
+    "digits": "the kernel counts the errors, once for all p",
+    "top": "the same sum at the largest p",
+    "curve": "the first numbers, and the largest p for all the others",
+    "large": "more noise makes it smaller, and the kernel has the sum for the least one",
+    "mean": "each Eₖ with a plus takes the end on its side, and with a minus the other end",
+}
+"""What each rule does, in a few words."""
 
 UNIT = 15
 """The shares are parts of p/15."""

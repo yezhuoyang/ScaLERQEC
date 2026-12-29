@@ -166,6 +166,7 @@ def test_both_ends_and_the_published_averages(published):
         if not (value - half <= of.high and of.low <= value + half):
             not_in.append((*labels[1:], value, of.low, of.high))
     assert [x[:4] for x in not_in] == [(5, "adaptive strong", 0.01, Fraction("4.96"))]
+    assert {("rounds", *x[:3]) for x in not_in} == rounds.OPEN
     assert not_in[0][4:] == (Fraction("4.9656"), Fraction("4.9802"))
 
 
@@ -217,3 +218,18 @@ def test_each_run_is_a_part_of_its_own():
     # one theorem for each rule
     assert of.proofs == ["Stated.ShorLimit5", "Stated.StrongLimit5", "Stated.WeakLimit5"]
     assert all(f"theorem {x.partition('.')[2]} : " in of.lean for x in of.proofs)
+
+
+def test_the_derivation_is_what_lean_prints():
+    """Each line stands in the file, where Lean compares it with its own text, and each one but the last is used."""
+    limit, curve = rounds.LIMITS[5], rounds.CURVES["adaptive weak"]
+    for of, rules in (
+        (limit, ["flow"] * 2 + ["large"] * 4 + ["words"] * 3),
+        (curve, ["flow"] * 4 + ["words"] * 2 + ["digits", "top", "curve", "curve"] * 4 + ["mean"]),
+    ):
+        found = of.read
+        assert [x.rule for x in found.lines] == [f"H-{x}" for x in rules]
+        assert all(f'"{x.text}"' in of.lean for x in found.lines)
+        used = {i for x in found.lines for i in x.uses} | {*found.ends}
+        assert used == {*range(1, len(found.lines) + 1)}
+    assert limit.read.about == ("E₁ ≔ ℙ[ s[r] = s[r + 1] ]", "E′₁ ≔ ℙ[ s[0] = 0 ]")

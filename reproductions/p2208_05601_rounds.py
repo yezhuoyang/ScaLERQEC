@@ -259,6 +259,8 @@ ON_CURVES = {
     if Fraction(str(p)) >= LEAST[d]
 }
 """What these theorems say about the published averages, by the labels of the published numbers"""
+OPEN = {("rounds", 5, "adaptive strong", 0.01)}
+"""These published values are not between the proved ends. Somebody looks at them before a page says so."""
 
 
 def code(labels):
@@ -269,7 +271,7 @@ ABOUT = About(
     "2208.05601",
     code,
     {},
-    ON_CURVES,
+    {labels: of for labels, of in ON_CURVES.items() if labels not in OPEN},
     labels=lambda item, known: ("rounds", *(known[x] for x in ("d", "rule", "p"))),
     items=("Average number of rounds, d = 5 to 9",),
     what="{n} average numbers of rounds at distance 5 to 9",
