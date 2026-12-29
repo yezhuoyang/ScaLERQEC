@@ -45,6 +45,7 @@ import LogicalQ.ForFewest
 import LogicalQ.KeptExactly
 import LogicalQ.Distillation
 import LogicalQ.KeptShare
+import LogicalQ.SpectrumRun
 /-!
 # LogicalQ: circuits with a specification
 
@@ -158,6 +159,7 @@ import LogicalQ.KeptShare
 | `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
 | `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
 | `StepsShare`, `KeptShare` | an assertion about the share of the kept shots alone: its text, its lines and the theorem, with the smallest example |
+| `Spectrum`, `SpectrumTables`, `SpectrumRun` | `ℙ[ ∂T = 0 ]` for circuits with many checks: the mean over all sets `χ` of checks of a product over the places of errors, summed in a table with a slot for each bit of `χ` that later places need, with the smallest example |
 | `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `Audit` | the axioms of the theorems |
 -/

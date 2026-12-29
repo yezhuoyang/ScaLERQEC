@@ -52,6 +52,7 @@ FILES = (
         "WeighsFast",
         "StepsKeptExact",
         "StepsShare",
+        "SpectrumRun",
         "Distillation",
     ),
 )
