@@ -19,6 +19,7 @@ import LogicalQ.StepsKept
 import LogicalQ.StepsTable
 import LogicalQ.ForColors
 import LogicalQ.StepsColors
+import LogicalQ.StepsKeptNear
 import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
 import LogicalQ.StepsStretch
@@ -109,6 +110,7 @@ import LogicalQ.Counter
 | `StepsNear`, `NearLines` | the same for every decoder whose set of edges is close to a lightest one, and its derivation line by line |
 | `WeighsFast` | the same check of the edges and their weights, for large tables: in parts, and with a table for the products of the edges |
 | `StepsKept`, `KeptShots` | the shots that are kept if all bits of the decoder are 0: how often this is, and the rate of an event in these shots, with the smallest example |
+| `StepsKeptNear`, `KeptDecoded` | the same if only the first bits have to be 0 and a decoder gets all of them: again both numbers in one theorem, with the smallest example |
 | `SetsExample` | a noise model with sets of qubits: the text says which ones, with other sets the assertion does not hold, and without them it has no proof |
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |

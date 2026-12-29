@@ -251,6 +251,7 @@ def Experiment.About (e : Experiment n) (V : Values) (T : List Fault) (D : ℕ) 
   | .sets w => w.About (e.noise.values V) T D e.decoder.decoder decoder
   | .every => True
   | .kept _ => False
+  | .keptSets w first _ => ∃ one, w.About (e.noise.values V) T D e.decoder.decoder one ∧ ∀ s, s % 2 ^ first = 0 → decoder s = one s
 
 /-- **Every event about the bits of the decoder and the parts** has the probability that it has for the table `W`, for one value of the parameters: `den·t = L`, where every
 rate is a multiple of `t/L`. -/
@@ -312,20 +313,22 @@ theorem Experiment.holds_shared (e : Experiment n) (f : Found) {names : Terms} {
     (right : e.Right := by exact Experiment.right_none rfl)
     (weighs : ∀ w, e.whose = .sets w → ∀ V, e.InRange V → ∀ T, sharesOf T (f.asked.bits.length + f.asked.parts.length) names L m α β = some W →
       w.Right (e.noise.values V) T f.asked.bits.length e.decoder.decoder := by exact fun _ h => nomatch h)
-    (lower : e.whose = .every → ∀ b ∈ e.ends, b.1 = .ge := by exact fun h => nomatch h) (some : ∀ l, e.whose ≠ .kept l := by exact fun _ h => nomatch h) : e.Holds := by
+    (lower : e.whose = .every → ∀ b ∈ e.ends, b.1 = .ge := by exact fun h => nomatch h) (some : ∀ l, e.whose ≠ .kept l := by exact fun _ h => nomatch h)
+    (all : ∀ w k l, e.whose ≠ .keptSets w k l := by exact fun _ _ _ h => nomatch h) : e.Holds := by
   simp only [Found.same, Bool.and_eq_true, decide_eq_true_eq] at same
   refine ⟨right, f.given, f.asked, f.operators, same.1, same.2, fun V fits_V inside x hx => ?_⟩
   obtain ⟨start, T, is, table, shares, told⟩ := e.told f known shared fits h0 h1 unit value fits_V inside x
-  have all : ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) start f.given
+  have these : ∀ decoder, e.About V T f.asked.bits.length decoder → ∀ b ∈ e.ends, e.noise.Ends e.resting (n + e.apart.length) start f.given
       (unroll e.circuit) V f.operators (f.asked.holds decoder) b.1 (b.2.at V) := fun decoder hd b hb =>
     (told fun d a => f.asked.at a (decoder d)).of_eq (ends V inside T shares decoder hd b hb)
   refine ⟨start, is, ?_⟩
   dsimp only
   split
-  · rename_i hw; exact all _ (by rw [Experiment.About, hw])
-  · rename_i w hw; exact ⟨T, table, weighs w hw V inside T shares, fun decoder hd => all decoder (by rw [Experiment.About, hw]; exact hd)⟩
-  · rename_i hw; exact ⟨lower hw, fun decoder => all decoder (by rw [Experiment.About, hw]; trivial)⟩
+  · rename_i hw; exact these _ (by rw [Experiment.About, hw])
+  · rename_i w hw; exact ⟨T, table, weighs w hw V inside T shares, fun decoder hd => these decoder (by rw [Experiment.About, hw]; exact hd)⟩
+  · rename_i hw; exact ⟨lower hw, fun decoder => these decoder (by rw [Experiment.About, hw]; trivial)⟩
   · rename_i l hw; exact (some l hw).elim
+  · rename_i w k l hw; exact (all w k l hw).elim
 
 /-- **For every decoder**: every function from the bits to an answer or `⊥` has at least this rate. -/
 theorem Experiment.holds_every (e : Experiment n) (f : Found) {names : Terms} {L m α β den : ℕ} {W : Shares} {t : ℝ} {low : ℚ} (every : e.whose = .every)
@@ -337,6 +340,7 @@ theorem Experiment.holds_every (e : Experiment n) (f : Found) {names : Terms} {L
     (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder _ b hb => ?_)
     (weighs := fun w hw => by rw [every] at hw; cases hw) (lower := fun _ => lower) (some := fun l hl => by rw [every] at hl; cases hl)
+    (all := fun w k l hl => by rw [every] at hl; cases hl)
   rw [lower b hb]
   exact (ends V inside b hb).trans (by exact_mod_cast least decoder)
 
@@ -351,11 +355,12 @@ theorem Experiment.holds_sum (e : Experiment n) (f : Found) {names : Terms} {L m
     (right : e.Right := by exact Experiment.right_none rfl)
     (weighs : ∀ w, e.whose = .sets w → ∃ scale, w.takes = .lightest scale ∧ w.graph = f.graph ∧ ∃ M, w.fits den f.asked.bits.length W M = true ∧
       Weighs.sharp den M scale (w.graph.map (·.w)) = true := by exact fun _ h => nomatch h)
-    (some : e.whose ≠ .every ∧ ∀ l, e.whose ≠ .kept l := by exact ⟨fun h => nomatch h, fun _ h => nomatch h⟩) : e.Holds := by
+    (some : e.whose ≠ .every ∧ ∀ l, e.whose ≠ .kept l := by exact ⟨fun h => nomatch h, fun _ h => nomatch h⟩)
+    (all : ∀ w k l, e.whose ≠ .keptSets w k l := by exact fun _ _ _ h => nomatch h) : e.Holds := by
   have least := least_of each one sum.proper asCircuit_detectors (asCircuit_observables.trans one) small (sum.lower id fun _ => rfl) lightest
   have most := most_of each one sum.proper asCircuit_detectors (asCircuit_observables.trans one) small (sum.upper id fun _ => rfl) lightest
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T _ decoder hd b hb => ?_) (weighs := fun w hw V inside T is => ?_) (lower := fun h => (some.1 h).elim)
-    (some := some.2)
+    (some := some.2) (all := all)
   · obtain rfl : decoder = e.decoder.decoder := by
       unfold Experiment.About at hd
       split at hd
@@ -363,6 +368,7 @@ theorem Experiment.holds_sum (e : Experiment n) (f : Found) {names : Terms} {L m
       · rename_i w hw; obtain ⟨_, takes, -⟩ := weighs w hw; rwa [Weighs.About, takes] at hd
       · rename_i hw; exact (some.1 hw).elim
       · exact hd.elim
+      · rename_i w k l hw; exact (all w k l hw).elim
     obtain ⟨s, q⟩ := b
     rcases ends V inside _ hb with ⟨rfl, h⟩ | ⟨rfl, h⟩
     · exact h.trans (by exact_mod_cast least)
