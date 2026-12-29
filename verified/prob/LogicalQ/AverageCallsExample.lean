@@ -170,20 +170,21 @@ theorem differ (r : ℕ → Bool) (v : List Bool) : asked.tells (fun d _ => deci
   simp [AverageCalls.differ, reads, xorOf]
 
 theorem line1 (V : Values) (h : assertion.InRange V) : assertion.fact R start V fact1 :=
-  H_way rfl differ (List.forall_mem_cons.2 ⟨by simpa [Rate.at] using two (range h).1 (range h).2, List.forall_mem_nil _⟩)
+  H_way rfl differ (List.forall_mem_cons.2 ⟨by simpa [Rate.at, differs] using two (range h).1 (range h).2, List.forall_mem_nil _⟩)
 
 theorem line2 (V : Values) : assertion.fact R start V fact2 :=
   H_calls (Plan.fine_right (by decide +kernel))
 
 theorem line3 (V : Values) (h : assertion.InRange V) : assertion.fact R start V fact3 :=
-  H_mean (line2 V) (qs := [(differs.at V, differs.at V), (0, 0)]) (fun ψ hψ => .cons (.inr (AverageCalls.equal (line1 V h) rfl hψ)) (.cons (.inl rfl) .nil))
+  AverageCalls.H_mean (line2 V) (qs := [(differs.at V, differs.at V), (0, 0)]) (fun ψ hψ => .cons (.inr (AverageCalls.equal (line1 V h) rfl hψ)) (.cons (.inl rfl) .nil))
     (List.forall_mem_cons.2 ⟨by
       constructor <;>
       · simp [R, plan, Plan.run, Deciding.visits, Deciding.begins, Straight.then, round, roundWith, differs, mean, Rate.at, Sign.Holds]
         ring, List.forall_mem_nil _⟩)
 
 theorem allows (V : Values) (h : assertion.InRange V) : flip.InRange V := by
-  simpa [Model.InRange, Model.numbers, Model.tables, flip, Rate.at] using range h
+  have := range h
+  simp [Model.InRange, Model.numbers, Model.tables, flip, Rate.at, this.1, this.2]
 
 /-- **The assertion**, from the last line -/
 theorem check_rounds : assertion.Holds :=

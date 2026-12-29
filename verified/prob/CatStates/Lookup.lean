@@ -186,8 +186,8 @@ theorem corrects_errors {B : Named.Board} [B.Good] {turns : Nat} (left : needed 
 /-- X on each of the seven qubits: the Z checks that see it, and whether it changes `Z̄(q)` -/
 def board : Named.Board := ⟨[⟨1, [1], [0]⟩, ⟨1, [0, 1], [0]⟩, ⟨1, [0], [0]⟩, ⟨1, [0, 1, 2], []⟩, ⟨1, [0, 2], []⟩, ⟨1, [1, 2], []⟩, ⟨1, [2], []⟩], 3, 1⟩
 /-- Its graph is that of the code: the three Z checks and `Z̄` are those of `before`, the state at the beginning. -/
-theorem board_right : ∀ q < 7, (board.ends q = (List.range 3).filter fun i => ((Noise.CatStates.operators.getD (3 + i) []).any (·.qubit = q))) ∧
-    board.flips q = ((Noise.CatStates.operators.getD 6 []).any (·.qubit = q)).toNat := by decide +kernel
+theorem board_right : ∀ q < 7, (board.ends q = (List.range 3).filter fun i => ((Noise.CatStates.before.getD (3 + i) ([], ⟨0, false⟩)).1.any (·.qubit = q))) ∧
+    board.flips q = ((Noise.CatStates.before.getD 6 ([], ⟨0, false⟩)).1.any (·.qubit = q)).toNat := by decide +kernel
 instance : board.Good := ⟨by decide, by decide⟩
 /-- The decoder for this code: its loops take 22 turns. -/
 def tabled : Tabled := with_tables (Named.tables plan board 22) board.detectors

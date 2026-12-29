@@ -1,18 +1,18 @@
+import LogicalQ.AverageCalls
+import CatStates.Noise
 import CatStates.Runs
 import CatStates.First
+import CatStates.Sums
 /-!
-# The mean number of rounds, for the three rules
+# From the sums of the kernel to the mean number of rounds
 
-From the numbers of the kernel to the assertion about the program.
+What the files about `𝔼[ rounds ]` have in common, for each `p = a/b`.
 -/
 set_option maxRecDepth 1000000
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise.CatStates
 open ScalerCore ScalerCore.Clifford
 open LerProof (Factors.Test Factors.Within)
-
-theorem adds (N : Cat) : (r₀ N).adds = 1 ∧ (r₁ N).adds = 1 ∧ (r₂ N).adds = 1 ∧ (r₃ N).adds = 1 := ⟨rfl, rfl, rfl, rfl⟩
-attribute [local irreducible] r₀ r₁ r₂ r₃
 
 /-- The first `k` bits of a table -/
 def first (k : ℕ) (C : LerProof.Circuit) : LerProof.Circuit := { C with detectors := C.detectors.take k, observables := [] }
@@ -36,45 +36,26 @@ theorem ends {N : Cat} {k n a b : ℕ} (hb : 0 < b) {c : Straight} (noise : N.mo
   show V.number "p" = _
   rw [hV.2]; simp
 
-/-- **The strong rule**: `2 + ℙ[ the first two rounds differ ]` -/
-theorem strong_mean {N : Cat} (hN : N ∈ both) {a b : ℕ} (hb : 0 < b) {C : LerProof.Circuit} (table : isTable 2 79 (Strong2.before N) a b C = true) {low high : ℚ} (w : Factors.Within C [differs 0 1] low high)
-    (same : sameBits C (first 12 C) [differs 0 1] = true) :
-    Checked.AdaptiveStrong.counted.Mean (beside N 79) ((strong N).run (bits 3)) (at_ a b) .ge (fun _ => ((2 + low : ℚ) : ℝ)) ∧
-      Checked.AdaptiveStrong.counted.Mean (beside N 79) ((strong N).run (bits 3)) (at_ a b) .le (fun _ => ((2 + high : ℚ) : ℝ)) := by
-  have both := fun V (hV : at_ a b V) ψ (hψ : (beside N 79).start.Of 79 ψ) => Plan.mean_ends (S := beside N 79) (P := strong N) (V := V) (strong_fine N hN) hψ (qs := [(low, high), (0, 0)])
-    (.cons (.inr (ends hb (Strong2.noise N hN) (Strong2.quiet N hN) table w same (by decide) (by decide) hV hψ)) (.cons (.inl rfl) .nil))
-  constructor
-  · refine ⟨rfl, rfl, strong_runs N hN, fun V _ hV ψ hψ => le_trans (le_of_eq ?_) (both V hV ψ hψ).1⟩
-    congr 1; simp [strong, Plan.begins, Plan.visits, nothing, Straight.then, adds N]; try ring
-  · refine ⟨rfl, rfl, strong_runs N hN, fun V _ hV ψ hψ => le_trans (both V hV ψ hψ).2 (le_of_eq ?_)⟩
-    congr 1; simp [strong, Plan.begins, Plan.visits, nothing, Straight.then, adds N]; try ring
+/-- What is known at the beginning: the six checks are 1. -/
+abbrev start : Start := known.at 0 []
+/-- A round has 24 results, and these four give each check. -/
+def roundReads : ℕ × List (List ℕ) := (24, (List.range 6).map fun i => (List.range 4).map fun j => 4 * place i + j)
 
-/-- **The weak rule**: `1 + ℙ[ the first round is not 0 ]` -/
-theorem weak_mean {N : Cat} (hN : N ∈ both) {a b : ℕ} (hb : 0 < b) {C : LerProof.Circuit} (table : isTable 1 55 (Weak1.before N) a b C = true) {low high : ℚ} (w : Factors.Within C [nonzero 0] low high)
-    (same : sameBits C (first 6 C) [nonzero 0] = true) :
-    Checked.AdaptiveWeak.counted.Mean (beside N 55) ((weak N).run (bits 3)) (at_ a b) .ge (fun _ => ((1 + low : ℚ) : ℝ)) ∧
-      Checked.AdaptiveWeak.counted.Mean (beside N 55) ((weak N).run (bits 3)) (at_ a b) .le (fun _ => ((1 + high : ℚ) : ℝ)) := by
-  have both := fun V (hV : at_ a b V) ψ (hψ : (beside N 55).start.Of 55 ψ) => Plan.mean_ends (S := beside N 55) (P := weak N) (V := V) (weak_fine N hN) hψ (qs := [(low, high), (0, 0), (0, 0), (0, 0)])
-    (.cons (.inr (ends hb (Weak1.noise N hN) (Weak1.quiet N hN) table w same (by decide) (by decide) hV hψ)) (.cons (.inl rfl) (.cons (.inl rfl) (.cons (.inl rfl) .nil))))
-  constructor
-  · refine ⟨rfl, rfl, weak_runs N hN, fun V _ hV ψ hψ => le_trans (le_of_eq ?_) (both V hV ψ hψ).1⟩
-    congr 1; simp [weak, Plan.begins, Plan.visits, nothing, Straight.then, adds N]
-  · refine ⟨rfl, rfl, weak_runs N hN, fun V _ hV ψ hψ => le_trans (both V hV ψ hψ).2 (le_of_eq ?_)⟩
-    congr 1; simp [weak, Plan.begins, Plan.visits, nothing, Straight.then, adds N]
+/-- The assertion says `x ≤ p ≤ x`, and the number `x` is `a/b`. -/
+theorem at_right {V : Values} {a b : ℕ} {x : Rate} (sets : data.Fits V) (range : ∀ r ∈ [[x, .name "p", x]], (r.map (·.at V)).Pairwise (· ≤ ·)) (value : x.at V = a / b) : at_ a b V := ⟨sets, by
+  have h := range _ (List.mem_singleton.2 rfl)
+  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h
+  have e : (Rate.name "p").at V = V.number "p" := rfl
+  rw [e] at h
+  exact (le_antisymm h.2.1 h.1.1).trans value⟩
 
-/-- **Shor's rule**: `2 + ℙ[ rounds 1 and 2 differ ] + ℙ[ rounds 1 and 2 differ, and rounds 2 and 3 ]` -/
-theorem shor_mean {N : Cat} (hN : N ∈ both) {a b : ℕ} (hb : 0 < b) {C C' : LerProof.Circuit} (table : isTable 2 103 (Shor2.before N) a b C = true) (table' : isTable 3 103 (Shor3.before N) a b C' = true) {low high low' high' : ℚ}
-    (w : Factors.Within C [differs 0 1] low high) (w' : Factors.Within C' [differs 0 1, differs 1 2] low' high') (same : sameBits C (first 12 C) [differs 0 1] = true)
-    (same' : sameBits C' (first 18 C') [differs 0 1, differs 1 2] = true) :
-    Checked.Shor.counted.Mean (beside N 103) ((shor N).run (bits 3)) (at_ a b) .ge (fun _ => ((2 + low + low' : ℚ) : ℝ)) ∧
-      Checked.Shor.counted.Mean (beside N 103) ((shor N).run (bits 3)) (at_ a b) .le (fun _ => ((2 + high + high' : ℚ) : ℝ)) := by
-  have both := fun V (hV : at_ a b V) ψ (hψ : (beside N 103).start.Of 103 ψ) => Plan.mean_ends (S := beside N 103) (P := shor N) (V := V) (shor_fine N hN) hψ (qs := [(low, high), (low', high'), (0, 0), (0, 0)])
-    (.cons (.inr (ends hb (Shor2.noise N hN) (Shor2.quiet N hN) table w same (by decide) (by decide) hV hψ)) (.cons (.inr (ends hb (Shor3.noise N hN) (Shor3.quiet N hN) table' w' same' (by decide) (by decide) hV hψ))
-      (.cons (.inl rfl) (.cons (.inl rfl) .nil))))
-  constructor
-  · refine ⟨rfl, rfl, shor_runs N hN, fun V _ hV ψ hψ => le_trans (le_of_eq ?_) (both V hV ψ hψ).1⟩
-    congr 1; simp [shor, Plan.begins, Plan.visits, nothing, Straight.then, adds N]; try ring
-  · refine ⟨rfl, rfl, shor_runs N hN, fun V _ hV ψ hψ => le_trans (both V hV ψ hψ).2 (le_of_eq ?_)⟩
-    congr 1; simp [shor, Plan.begins, Plan.visits, nothing, Straight.then, adds N]; try ring
+/-- `CatGates` allows p ≤ 3/4. -/
+theorem gates_allowed {V : Values} {a b : ℕ} (p : V.number "p" = a / b) (small : (a / b : ℝ) ≤ 3 / 4) : gates.InRange V := by
+  have : (0 : ℝ) ≤ a / b := by positivity
+  simp [Model.InRange, Model.numbers, Model.tables, gates, Rate.at, p, this, small]
+/-- `CatGatesTo1` allows p ≤ 1. -/
+theorem one_allowed {V : Values} {a b : ℕ} (p : V.number "p" = a / b) (small : (a / b : ℝ) ≤ 1) : gatesTo1.InRange V := by
+  have : (0 : ℝ) ≤ a / b := by positivity
+  simp [Model.InRange, Model.numbers, Model.tables, gatesTo1, Rate.at, p, this, small]
 
 end LogicalQ.Noise.CatStates

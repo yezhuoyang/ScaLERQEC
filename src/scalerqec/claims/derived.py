@@ -980,8 +980,12 @@ _WHY = {
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",
     "way": "the sum over the errors of the calls before this decision",
-    "way_between": "the kernel adds up the errors of the calls before this decision",
+    **dict.fromkeys(
+        ("way_between", "way_plan"),
+        "the kernel adds up the errors of the calls before this decision",
+    ),
     "calls": "the calls that are always there, and each other one as often as a run comes to it",
+    "mean_plan": "the lower ends added, and the upper ones",
 }
 
 

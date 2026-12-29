@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from fractions import Fraction
 from math import ceil, floor
+from string import ascii_lowercase
 from typing import TYPE_CHECKING, TypeAlias
 
 from ..language.expressions import Apply, Binary, Expression, Expressions, Index, Number
 from ..language.source import LanguageError
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
-from ..logicalq._syntax import Bind, For, If, Step
+from ..logicalq._syntax import Bind, For, If, Step, While
 from .derived import SIGNS
 from .ends import ended
 
@@ -56,7 +57,7 @@ def _empty(of: Calls) -> bool:
 
 
 def calls(of: Program) -> tuple[Program, Calls]:
-    """Which program it calls, and when.
+    """Which program it calls, and when. The calls have the names a, b, c, … in their order.
 
     Raises:
         LanguageError: If it calls none or several ones, or if a decision before a call is no comparison of the results of two calls.
@@ -64,6 +65,9 @@ def calls(of: Program) -> tuple[Program, Calls]:
     from ..logicalq import Program
 
     called = dict[str, Program]()
+    taken = {str(x) for x in of.definition.body[-1].names} if of.definition.body else set()
+    fresh = [x for x in ascii_lowercase if x not in taken]
+    Known: TypeAlias = "Mapping[str, str | tuple[str, str] | Expression]"
 
     def bits(name: str) -> int:
         """How many bits a call returns."""
@@ -71,7 +75,8 @@ def calls(of: Program) -> tuple[Program, Calls]:
         size = one.definition.results[1].type.size
         return int(str(size)) if size else 1
 
-    def compared(condition: Expression) -> tuple[str, str]:
+    def compared(condition: Expression, known: Known) -> tuple[str, str]:
+        """The two calls whose results are not the same if the condition holds, or a call and 0."""
         parts = condition.parts if isinstance(condition, Binary) and condition.sign == "∨" else ()
         pairs = [
             x.parts if isinstance(x, Binary) and x.sign == "≠" else (x, Number(0))
@@ -80,40 +85,64 @@ def calls(of: Program) -> tuple[Program, Calls]:
         names = {tuple(str(y.of) if isinstance(y, Index) else str(y) for y in x) for x in pairs}
         places = [{str(y.at) for y in x if isinstance(y, Index)} for x in pairs]
         if len(names) == 1:
-            ((a, b),) = names
-            every = [{str(i)} for i in range(bits(a))]
-            if places == every or (len(every) == 1 and places == [set()]):
-                return a, b
+            a, b = (known.get(x, x) for x in names.pop())
+            if a in fresh and (b in fresh or b == "0"):
+                every = [{str(i)} for i in range(bits(a))]
+                if places == every or (places == [set()] and (b != "0" or len(every) == 1)):
+                    return a, b
         raise LanguageError(
             f"'{condition}' does not compare all results of two calls", condition.place
         )
 
-    def walk(steps: Sequence[Step], names: Mapping[str, Expression]) -> Calls:
-        found, names = list[str | Differ](), dict(names)
+    def decided(condition: Expression, known: Known) -> bool | tuple[str, str]:
+        """What the condition compares, or its value if it is always the same."""
+        one = condition
+        if isinstance(one, Binary) and one.sign == "=" and one.parts[1:] == (Number(1),):
+            one = one.parts[0]
+        value = known.get(str(one), one)
+        if isinstance(value, tuple):
+            return value
+        return bool(value.value) if isinstance(value, Number) else compared(condition, known)
+
+    def walk(steps: Sequence[Step], known: Known, turn: int) -> Calls:
+        found, known = list[str | Differ](), dict(known)
         for number, step in enumerate(steps):
-            if isinstance(step, If):
-                condition = names.get(str(step.condition), step.condition)
-                rest = steps[number + 1 :]
-                if _any(walk(rest, names)):
+            rest = steps[number + 1 :]
+            if isinstance(step, While) and str(step.most) == "0":
+                continue
+            if isinstance(step, (If, While)):
+                if isinstance(step, While):
+                    again = replace(step, most=Number(int(str(step.most)) - 1))
+                    yes, no = (*step.body, again), ()
+                else:
+                    yes, no = step.yes, step.no
+                now = decided(step.condition, known)
+                if isinstance(now, bool):
+                    return (*found, *walk((*(yes if now else no), *rest), known, turn))
+                if _any(walk(rest, known, turn)):
                     raise LanguageError("no call can stand below a decision", rest[0].place)
-                yes, no = walk(step.yes, names), walk(step.no, names)
-                return (*found, Differ(*compared(condition), yes, no))
-            if isinstance(step, For) and _any(walk(step.body, names)):
+                return (*found, Differ(*now, walk(yes, known, turn), walk(no, known, turn)))
+            if isinstance(step, For) and _any(walk(step.body, known, turn)):
                 raise LanguageError("no call can stand in a loop", step.place)
             if not isinstance(step, Bind) or not isinstance(step.value, Expression):
                 continue
-            value = step.value
+            value, name = step.value, str(step.names[-1])
             one = of.library.get(str(value.head)) if isinstance(value, Apply) else None
             if isinstance(one, Program):
                 called[one.definition.name] = one
                 if len(called) > 1:
                     raise LanguageError(f"{of.definition.name} calls two programs", step.place)
-                found.append(str(step.names[-1]))
-            elif len(step.names) == 1:
-                names[str(step.names[0])] = value
+                known[name] = fresh[turn]
+                found.append(fresh[turn])
+                turn += 1
+            else:
+                try:
+                    known[name] = known.get(str(value)) or compared(value, known)
+                except LanguageError:
+                    known[name] = value
         return tuple(found)
 
-    tree = walk(of.definition.body, {})
+    tree = walk(of.definition.body, {}, 0)
     if not called:
         raise LanguageError(f"{of.definition.name} calls no program")
     return next(iter(called.values())), tree

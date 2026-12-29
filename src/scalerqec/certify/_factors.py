@@ -232,7 +232,17 @@ def _where(test: Test, how: dict[int, tuple[int, ...]], index: np.ndarray) -> np
 
 def chance(table: Table, tests: Sequence[Test], digits: int = 9, most: int = MOST) -> Chance:
     """Do the sums of Lean, with whole numbers that are rounded down, and count what is lost."""
-    found, slots = plan(table, tests)
+    return add_up(*plan(table, tests), tests, digits, most)
+
+
+def add_up(
+    found: Sequence[tuple],
+    slots: int,
+    tests: Sequence[Test],
+    digits: int = 9,
+    most: int = MOST,
+) -> Chance:
+    """The sums for these steps, which are those of `plan`, maybe with other shares."""
     if slots > most:
         raise Unsupported(
             f"{slots} sets of results are open at a time, at most {most} are practical"

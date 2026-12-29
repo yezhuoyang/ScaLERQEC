@@ -1,3 +1,4 @@
+import Mathlib.Data.List.GetD
 import LogicalQ.Average
 import LogicalQ.DecisionMean
 /-!
@@ -161,8 +162,8 @@ def lines : Calls → List String
   | .done => []
   | .call a next => s!"{e.block}, {a} ← {e.round}({e.block})" :: lines next
   | .differ a b yes no =>
-    let inside (x : Calls) := if x.any then (lines x).map ("  " ++ ·) else ["  …"]
-    if yes.any || no.any then s!"if {compared a "≠" b} \{" :: inside yes ++ (if no.any then "} else {" :: inside no else []) ++ ["}"]
+    let inside (x : Calls) (l : List String) := if x.any then l.map ("  " ++ ·) else ["  …"]
+    if yes.any || no.any then s!"if {compared a "≠" b} \{" :: inside yes (lines yes) ++ (if no.any then "} else {" :: inside no (lines no) else []) ++ ["}"]
     else [s!"if {compared a "≠" b} \{ … }"]
 
 /-- `S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}`, if the last lines of a specification differ only in this number -/
@@ -197,8 +198,8 @@ def ways : Calls → List (List String)
   | .done => []
   | .call _ next => ways next
   | .differ a b yes no =>
-    let way (sign : String) (x : Calls) := [compared a sign b] :: (ways x).map (compared a sign b :: ·)
-    way "≠" yes ++ way "=" no
+    let way (sign : String) (after : List (List String)) := [compared a sign b] :: after.map (compared a sign b :: ·)
+    way "≠" (ways yes) ++ way "=" (ways no)
 /-- `ℙ[ a ≠ b ∧ b ≠ c ]` -/
 def often (x : List String) : String := s!"ℙ[ {" ∧ ".intercalate x} ]"
 
@@ -339,12 +340,12 @@ theorem between {low high : Rate} (line : e.fact R start V (.way k [(.ge, low), 
     low.at V ≤ e.chance start V ψ x ∧ e.chance start V ψ x ≤ high.at V := by
   obtain ⟨y, hy, h⟩ := line
   obtain rfl := Option.some.inj (is.symm.trans hy)
-  exact ⟨h ψ hψ _ (by simp), h ψ hψ (.le, high) (by simp)⟩
+  exact ⟨(h ψ hψ (.ge, low) (by simp) : _ ≥ _), h ψ hψ (.le, high) (by simp)⟩
 theorem equal {q : Rate} (line : e.fact R start V (.way k [(.eq, q)])) (is : R.visits[k]? = some x) {ψ : ScalerCore.Clifford.State} (hψ : start.Of n ψ) :
     q.at V ≤ e.chance start V ψ x ∧ e.chance start V ψ x ≤ q.at V := by
   obtain ⟨y, hy, h⟩ := line
   obtain rfl := Option.some.inj (is.symm.trans hy)
-  have h : e.chance start V ψ y = q.at V := h ψ hψ _ (List.mem_singleton_self _)
+  have h : e.chance start V ψ x = q.at V := h ψ hψ _ (List.mem_singleton_self _)
   exact ⟨h.ge, h.le⟩
 
 /-- **H-calls**: the calls that are always there, and each other one as often as a run comes to it. -/
@@ -387,8 +388,8 @@ theorem H_way_plan {c : Straight} {tests : List LerProof.Factors.Test} {m : ℕ}
 /-- **H-mean**: `first` is the number of calls that are always there, and `counts` are those on each way. -/
 theorem H_mean_plan (split : e.fact (P.run B) start V .split) {first : ℕ} {counts : List ℕ} (begins : P.begins = first) (is : P.visits.map (·.2.2) = counts) {qs : List (ℝ × ℝ)}
     (ways : ∀ ψ, start.Of n ψ → List.Forall₂ (fun x q => x.2.2 = 0 ∨ q.1 ≤ e.chance start V ψ x ∧ e.chance start V ψ x ≤ q.2) (P.run B).visits qs)
-    (value : ∀ b ∈ ends, b.1.Holds (first + (List.zipWith (fun k q => (k : ℝ) * q.1) counts qs).sum) (b.2.at V) ∧
-      b.1.Holds (first + (List.zipWith (fun k q => (k : ℝ) * q.2) counts qs).sum) (b.2.at V)) : e.fact (P.run B) start V (.mean ends) := by
+    (value : ∀ b ∈ ends, b.1.Holds (first + (List.zipWith (fun (k : ℕ) q => (k : ℝ) * q.1) counts qs).sum) (b.2.at V) ∧
+      b.1.Holds (first + (List.zipWith (fun (k : ℕ) q => (k : ℝ) * q.2) counts qs).sum) (b.2.at V)) : e.fact (P.run B) start V (.mean ends) := by
   subst begins is
   refine H_mean split ways fun b hb => ?_
   have := value b hb
