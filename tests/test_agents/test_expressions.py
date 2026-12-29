@@ -242,7 +242,7 @@ FORBIDDEN = [
 ]
 
 
-@pytest.mark.parametrize("text", FORBIDDEN)
+@pytest.mark.parametrize("text", FORBIDDEN, ids=lambda text: text[:40])
 def test_everything_else_is_refused_with_a_sentence(text, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert is_expression(text) in (True, False)  # nor does this raise anything

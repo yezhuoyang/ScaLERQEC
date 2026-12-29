@@ -128,11 +128,19 @@ def test_the_small_circuits_are_those_of_today(paper):
                     assert said == found[word]["theorem"]
 
 
+OUTSIDE = {"2208.05601": {("Shor", 0.01, 3.24), ("Shor", 1.0, 3.96), ("adaptive weak", 1.0, 1.99)}}
+"""Averages of rounds that were looked at. The paper gives no error for them, and its page says that they are outside."""
+
+
 @pytest.mark.parametrize("paper", PAPERS)
 def test_no_published_number_is_far_beyond_an_end(paper):
     """A few may be beyond an end by chance. More than that has to be looked at: the circuit, the noise, the unit, the decoder."""
+    outside = set()
     for number, found in with_ends(paper, whole=True):
-        assert bounds.beyond(number, bounds.shots(found)) < bounds.RARE, bounds.shown(number, found)
+        far = bounds.beyond(number, bounds.shots(found)) >= bounds.RARE
+        if far or found["kind"] == bounds.OUTSIDE:
+            outside.add((number.point.get("rule"), number.point.get("p"), number.point["value"]))
+    assert outside == OUTSIDE.get(paper, set())
 
 
 @pytest.mark.parametrize("paper", PAPERS)

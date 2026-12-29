@@ -4,7 +4,7 @@
 has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
 and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
-## Reproduced by a proof: 93 of 1,825, and 8 statements about codes
+## Reproduced by a proof: 168 of 1,825, and 8 statements about codes
 
 A number is **reproduced** if Lean has checked a derivation for both ends of it, or for its exact value, and also everything that
 this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
@@ -14,15 +14,16 @@ Samples do not count.
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
+| [2208.05601](../reproductions/s2208_05601.py) | 71 of 221; 3 proved; the published value is outside the proved ends | 71 averages of rounds at distances 3 and 5, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
 | [2307.10147](../reproductions/s2307_10147.py) | 2 of 14 | 2 rates of the patches from 3 × 3 to 7 × 3 at p = 0.001 | less than 1.0001 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 17 of 28 | 17 rates of a Clifford state at distance 3 | less than 1.0001 | none: only the shots with d = 0 count |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 of 11 | 11 rates of nine surface codes of distance 3 | 1.01 | every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2511.15177](../reproductions/s2511_15177.py) | 17 of 93 | the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail | 5.67 | every one with a set of the fewest flips; that the paper's is one is not proved |
-| [2604.21472](../reproductions/s2604_21472.py) | 16 of 60 | 16 numbers of injected states at distance 3 | less than 1.0001 | every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved |
+| [2604.21472](../reproductions/s2604_21472.py) | 20 of 60 | 20 numbers of injected states and of a memory, all at distance 3 | 7.52 | every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none |
 
-<details><summary>The 93 numbers, each with its ends</summary>
+<details><summary>The 171 numbers, each with its ends</summary>
 
 | paper | number | published | proved | the published value is |
 |---|---|---|---|---|
@@ -53,38 +54,112 @@ Samples do not count.
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 15-to-1, error = Z | 3.501e-11 | 3.5010504e-11, rounded | the proved value, rounded |
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 15-to-1, error = X, Y, Z | 1.03724e-11 | 1.0372445e-11, rounded | the proved value, rounded |
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 20-to-4, error = Z | 5.505e-08 | 5.5051014e-08, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = Shor | 0.0004122 | 4.2380000e-04 to 4.2390000e-04 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = adaptive strong | 0.0003875 | 3.9180000e-04 to 3.9190000e-04 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = adaptive weak | 0.001636 | 1.6025000e-03 to 1.6026000e-03 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = Shor, p = 0.0001 | 2.02 | 2.0177024e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = Shor, p = 0.001 | 2.17 | 2.1717554e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = Shor, p = 0.01 | 3.24 | 3.2168017e+00, rounded | above the proved value, and no error is given |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = Shor, p = 0.1 | 3.95 | 3.9528428e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = Shor, p = 1.0 | 3.96 | 3.9533691e+00, rounded | above the proved value, and no error is given |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive strong, p = 0.0001 | 2.01 | 2.0123169e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive strong, p = 0.001 | 2.12 | 2.1160308e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive strong, p = 0.01 | 2.69 | 2.6889631e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive strong, p = 0.1 | 2.98 | 2.9841976e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive strong, p = 1.0 | 2.98 | 2.9843750e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive weak, p = 0.0001 | 1.01 | 1.0061793e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive weak, p = 0.001 | 1.06 | 1.0599733e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive weak, p = 0.01 | 1.45 | 1.4532501e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive weak, p = 0.1 | 1.98 | 1.9759289e+00, rounded | the proved value, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 3, d = 3, rule = adaptive weak, p = 1.0 | 1.99 | 1.9843750e+00, rounded | above the proved value, and no error is given |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 0.0001 | 3.13 | 3.1305000e+00 to 3.1429000e+00 | the end, rounded |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 0.001 | 4.55 | 4.2725000e+00 to 4.7128000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 0.01 | 8.98 | 8.9732000e+00 to 8.9814000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 0.1 | 9 | 8.9999000e+00 to 9 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = Shor, p = 1.0 | 9 | 8.9999000e+00 to 9 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.0001 | 3.07 | 3.0680000e+00 to 3.0736000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.001 | 3.64 | 3.6197000e+00 to 3.6750000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 0.1 | 5 | 4.9999000e+00 to 5 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive strong, p = 1.0 | 5 | 4.9999000e+00 to 5 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 0.0001 | 2.05 | 2.0489000e+00 to 2.0516000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 0.001 | 2.47 | 2.4558000e+00 to 2.4743000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 0.01 | 3.86 | 3.8562000e+00 to 3.8625000e+00 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 0.1 | 4 | 3.9999000e+00 to 4 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Average number of rounds, d = 5 to 9, d = 5, rule = adaptive weak, p = 1.0 | 4 | 3.9999000e+00 to 4 | between the ends |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0001 | 1.63e-05 | 1.5633200e-05 to 1.5633300e-05 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0001259 | 2.599e-05 | 2.4793600e-05 to 2.4793700e-05 | above the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0001585 | 4.027e-05 | 3.9322700e-05 to 3.9322800e-05 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0001995 | 6.594e-05 | 6.2349300e-05 to 6.2349400e-05 | above the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0002512 | 0.0001028 | 9.8951300e-05 to 9.8951400e-05 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0003162 | 0.0001597 | 1.5697300e-04 to 1.5697400e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0003981 | 0.0002573 | 2.4917200e-04 to 2.4917300e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0005012 | 0.0003977 | 3.9558700e-04 to 3.9558800e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.000631 | 0.0005958 | 6.2814600e-04 to 6.2814700e-04 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.0007943 | 0.001043 | 9.9723400e-04 to 9.9723500e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.001 | 0.001413 | 1.5835300e-03 to 1.5835400e-03 | below the end, within three standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.001259 | 0.002335 | 2.5137700e-03 to 2.5137800e-03 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.001585 | 0.003684 | 3.9867000e-03 to 3.9867200e-03 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, Shor, d = 3, d = 3, rule = Shor, p = 0.001995 | 0.0064 | 6.3098700e-03 to 6.3099300e-03 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 7.943e-05 | 1.085e-05 | 1.0855700e-05 to 1.0855800e-05 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0001 | 1.702e-05 | 1.7193600e-05 to 1.7193700e-05 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0001259 | 2.684e-05 | 2.7227900e-05 to 2.7228000e-05 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0001585 | 4.06e-05 | 4.3103200e-05 to 4.3103300e-05 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0001995 | 6.768e-05 | 6.8185500e-05 to 6.8185600e-05 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0002512 | 0.0001083 | 1.0790100e-04 to 1.0790200e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0003162 | 0.000165 | 1.7056100e-04 to 1.7056200e-04 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0003981 | 0.0002742 | 2.6954500e-04 to 2.6954600e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0005012 | 0.000427 | 4.2560500e-04 to 4.2560600e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.000631 | 0.0006914 | 6.7132000e-04 to 6.7132100e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.0007943 | 0.001028 | 1.0571800e-03 to 1.0571900e-03 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.001 | 0.00181 | 1.6624200e-03 to 1.6624300e-03 | above the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.001259 | 0.002535 | 2.6084700e-03 to 2.6084800e-03 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.001585 | 0.00427 | 4.0807200e-03 to 4.0807300e-03 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive strong, d = 3, d = 3, rule = adaptive strong, p = 0.001995 | 0.006169 | 6.3574500e-03 to 6.3574600e-03 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.0003981 | 6.445e-05 | 6.6344900e-05 to 6.6345000e-05 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.0005012 | 0.0001155 | 1.0511800e-04 to 1.0511900e-04 | above the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.000631 | 0.0001486 | 1.6652700e-04 to 1.6652800e-04 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.0007943 | 0.0002818 | 2.6368100e-04 to 2.6368200e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.001 | 0.0004433 | 4.1751000e-04 to 4.1751100e-04 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.001259 | 0.0006022 | 6.6083700e-04 to 6.6083800e-04 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.001585 | 0.001021 | 1.0452300e-03 to 1.0452400e-03 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.001995 | 0.00164 | 1.6510600e-03 to 1.6510700e-03 | below the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.002512 | 0.00265 | 2.6066100e-03 to 2.6066200e-03 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.003162 | 0.004109 | 4.1048400e-03 to 4.1048600e-03 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.003981 | 0.00604 | 6.4490000e-03 to 6.4490500e-03 | below the end, within two standard deviations |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.005012 | 0.0102 | 1.0091000e-02 to 1.0091500e-02 | above the end, within one standard deviation |
+| [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.00631 | 0.01623 | 1.5700400e-02 to 1.5703200e-02 | above the end, within two standard deviations |
 | [2307.10147](../reproductions/s2307_10147.py) | Rotated surface code, basis = X, h = 3, w = 3, p = 0.001 | 3.509e-04 | 3.5212610e-04 to 3.5212630e-04 | a sample of the proved rate, within one standard deviation |
 | [2307.10147](../reproductions/s2307_10147.py) | Rotated surface code, basis = Z, h = 3, w = 3, p = 0.001 | 3.635e-04 | 3.6508180e-04 to 3.6510760e-04 | a sample of the proved rate, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 3, p = 0.08 | 0.167 | 1.6714190e-01 to 1.6714200e-01 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.02 | 0.003949 | 3.9604650e-03 to 4.0652640e-03 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.05 | 0.04768 | 4.7739830e-02 to 4.9200660e-02 | below the end, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.0005 | 4.000e-08 | 4.1255977e-08, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.001 | 3.423e-07 | 3.4166265e-07, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.002 | 2.846e-06 | 2.9326106e-06, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.003 | 1.063e-05 | 1.0636330e-05, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.005 | 5.347e-05 | 5.7140839e-05, rounded | a sample of the proved rate, within three standard deviations |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.01 | 6.707e-04 | 6.8198220e-04, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.001 | 2.869e-07 | 2.8628449e-07, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.002 | 2.397e-06 | 2.4598466e-06, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.003 | 8.862e-06 | 8.9328525e-06, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.005 | 5.057e-05 | 4.8137651e-05, rounded | a sample of the proved rate, within two standard deviations |
-| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.01 | 5.991e-04 | 5.8058558e-04, rounded | a sample of the proved rate, within two standard deviations |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.0005 | 4.913e-08 | 4.8929610e-08, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.001 | 3.920e-07 | 3.9921477e-07, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.002 | 3.254e-06 | 3.3249210e-06, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.0005 | 7.276e-08 | 7.1685038e-08, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.001 | 5.792e-07 | 5.8366549e-07, rounded | a sample of the proved rate, within one standard deviation |
-| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.002 | 4.810e-06 | 4.8411398e-06, rounded | a sample of the proved rate, within one standard deviation |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0001, d = 3, copies = 9 | 2.242e-05 | 2.3675686e-05 to 2.3675696e-05 | a sample of the proved rate, within two standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0002, d = 3, copies = 9 | 8.839e-05 | 9.4443597e-05 to 9.4443658e-05 | a sample of the proved rate, within three standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0003, d = 3, copies = 9 | 2.206e-04 | 2.1191322e-04 to 2.1191332e-04 | a sample of the proved rate, within two standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0005, d = 3, copies = 9 | 5.617e-04 | 5.8538373e-04 to 5.8538434e-04 | a sample of the proved rate, within two standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.00075, d = 3, copies = 9 | 1.277e-03 | 1.3078752e-03 to 1.3078768e-03 | a sample of the proved rate, within one standard deviation |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.001, d = 3, copies = 9 | 2.282e-03 | 2.3085816e-03 to 2.3085832e-03 | a sample of the proved rate, within one standard deviation |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.002, d = 3, copies = 9 | 9.265e-03 | 8.9629334e-03 to 8.9769085e-03 | above the end, within two standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.003, d = 3, copies = 9 | 2.036e-02 | 1.9580541e-02 to 1.9580914e-02 | a sample of the proved rate, within three standard deviations |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.005, d = 3, copies = 9 | 5.051e-02 | 5.0935090e-02 to 5.0935678e-02 | a sample of the proved rate, within one standard deviation |
-| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0075, d = 3, copies = 9 | 1.095e-01 | 1.0492032e-01 to 1.0508078e-01 | above the end, within two standard deviations |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.0005 | 4.000e-08 | 4.1255934e-08 to 4.1256066e-08 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.001 | 3.423e-07 | 3.4166229e-07 to 3.4166341e-07 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.002 | 2.846e-06 | 2.9326076e-06 to 2.9326176e-06 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.003 | 1.063e-05 | 1.0636318e-05 to 1.0636358e-05 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.005 | 5.347e-05 | 5.7140639e-05 to 5.7141347e-05 | a sample of the proved rate, within three standard deviations |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.01 | 6.707e-04 | 6.8167288e-04 to 6.8260874e-04 | below the end, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.001 | 2.869e-07 | 2.8628383e-07 to 2.8628495e-07 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.002 | 2.397e-06 | 2.4598408e-06 to 2.4598509e-06 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.003 | 8.862e-06 | 8.9328306e-06 to 8.9328700e-06 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.005 | 5.057e-05 | 4.8137394e-05 to 4.8138119e-05 | a sample of the proved rate, within two standard deviations |
+| [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = Z, p = 0.01 | 5.991e-04 | 5.8028315e-04 to 5.8124984e-04 | above the end, within two standard deviations |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.0005 | 4.913e-08 | 4.8929166e-08 to 4.8931392e-08 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.001 | 3.920e-07 | 3.9918922e-07 to 3.9932427e-07 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = bell, d = 3, p = 0.002 | 3.254e-06 | 3.3232601e-06 to 3.3318293e-06 | below the end, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.0005 | 7.276e-08 | 7.1684372e-08 to 7.1688002e-08 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.001 | 5.792e-07 | 5.8362840e-07 to 5.8385325e-07 | a sample of the proved rate, within one standard deviation |
+| [2409.17595](../reproductions/s2409_17595.py) | Bell pairs and teleportation at distance 3, state S, injection = teleport, d = 3, p = 0.002 | 4.810e-06 | 4.8387365e-06 to 4.8530373e-06 | below the end, within one standard deviation |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0001, d = 3, copies = 9 | 2.242e-05 | 2.3674938e-05 to 2.3741861e-05 | below the end, within two standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0002, d = 3, copies = 9 | 8.839e-05 | 9.4437637e-05 to 9.4708445e-05 | below the end, within three standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0003, d = 3, copies = 9 | 2.206e-04 | 2.1189317e-04 to 2.1250943e-04 | above the end, within two standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0005, d = 3, copies = 9 | 5.617e-04 | 5.8529186e-04 to 5.8704173e-04 | below the end, within two standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.00075, d = 3, copies = 9 | 1.277e-03 | 1.3075685e-03 to 1.3116102e-03 | below the end, within one standard deviation |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.001, d = 3, copies = 9 | 2.282e-03 | 2.3078623e-03 to 2.3152284e-03 | below the end, within one standard deviation |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.002, d = 3, copies = 9 | 9.265e-03 | 8.9607280e-03 to 8.9928996e-03 | above the end, within two standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.003, d = 3, copies = 9 | 2.036e-02 | 1.9543412e-02 to 1.9621284e-02 | above the end, within three standard deviations |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.005, d = 3, copies = 9 | 5.051e-02 | 5.0820644e-02 to 5.1065996e-02 | below the end, within one standard deviation |
+| [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.0075, d = 3, copies = 9 | 1.095e-01 | 1.0466583e-01 to 1.0534417e-01 | above the end, within two standard deviations |
 | [2502.07150](../reproductions/s2502_07150.py) | Nine surface codes of distance 3, p = 0.01, d = 3, copies = 9 | 1.738e-01 | 1.6996252e-01 to 1.7170723e-01 | above the end, within one standard deviation |
 | [2511.15177](../reproductions/s2511_15177.py) | Toric codes, bit flips, P(p), code = RT, d = 6, p = 0.002 | 7.136e-06 | 5.7188820e-06 to 6.9157520e-06 | above the end, within one standard deviation |
 | [2511.15177](../reproductions/s2511_15177.py) | Toric codes, bit flips, P(p), code = RT, d = 6, p = 0.004 | 4.858e-05 | 4.4868520e-05 to 5.4737570e-05 | between the ends |
@@ -103,6 +178,10 @@ Samples do not count.
 | [2511.15177](../reproductions/s2511_15177.py) | Toric codes, bit flips, f(w), code = UT, d = 6, w = 5 | 0.04198 | 1.8396826e-02 to 1.0426240e-01 | between the ends |
 | [2511.15177](../reproductions/s2511_15177.py) | Sets of d/2 faults that cannot be corrected, code = UT, d = 4, noise = bit flips | 24 | 24 | the proved value |
 | [2511.15177](../reproductions/s2511_15177.py) | Sets of d/2 faults that cannot be corrected, code = UT, d = 6, noise = bit flips | 120 | 120 | the proved value |
+| [2604.21472](../reproductions/s2604_21472.py) | Memory of the surface code that is not rotated, basis = Z, d = 3, p = 0.001 | 7.752e-04 | 6.4710520e-04 to 1.9146740e-03 | between the ends |
+| [2604.21472](../reproductions/s2604_21472.py) | Memory of the surface code that is not rotated, basis = Z, d = 3, p = 0.002 | 3.091e-03 | 2.0416420e-03 to 1.1194992e-02 | between the ends |
+| [2604.21472](../reproductions/s2604_21472.py) | Memory of the surface code that is not rotated, basis = X, d = 3, p = 0.001 | 1.041e-03 | 6.2797340e-04 to 2.2523890e-03 | between the ends |
+| [2604.21472](../reproductions/s2604_21472.py) | Memory of the surface code that is not rotated, basis = X, d = 3, p = 0.002 | 3.333e-03 | 1.8901870e-03 to 1.4215912e-02 | between the ends |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection with post-selection, place = corner, state = Z, d = 3, p = 0.001 | 3.894e-03 | 4.1133115e-03 to 4.1133116e-03 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection with post-selection, place = corner, state = Z, d = 3, p = 0.005 | 2.208e-02 | 2.1476828e-02 to 2.1476830e-02 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection with post-selection, place = corner, state = X, d = 3, p = 0.001 | 2.189e-03 | 1.9978756e-03 to 1.9978757e-03 | a sample of the proved rate, within two standard deviations |
@@ -208,9 +287,75 @@ where
 
 </details>
 
+<details><summary>2208.05601: what the theorems say and a derivation</summary>
+
+Proved; the published value is outside the proved ends: d = 3, Shor, p = 0.01: published 3.24, proved 3.2168; d = 3, Shor, p = 1.0: published 3.96, proved 3.9534; d = 3, adaptive weak, p = 1.0: published 1.99, proved 1.9844. The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to p = 0.01 at least this. A search has found the two. For the averages at distance 5 to 9 the mean has two proved ends, for every p up to 0.01 at distance 5 and for large p at each distance. `L(p) ≤ ℙ[E] ≤ L(p) + 1.00·10¹⁷·p⁹ for all p ≤ 0.01, where L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + …`, `2.017702367 ≤ 𝔼[ rounds ] ≤ 2.017702369 at p = 0.0001`, `8.9732 ≤ 𝔼[ rounds ] ≤ 8.9814 at p = 1/100, and for every p ≤ 1/100 by a formula`, `8.9999 ≤ 𝔼[ rounds ] ≤ 9 for 1/10 ≤ p ≤ 1`
+
+The derivation of ShorRate, line by line:
+
+```text
+theorem ShorRate (p : ℝ) (x : 𝔹)
+0 ≤ p ≤ 0.01
+{ q : Color(3), Z̄(q) = (−1)^x }
+{ L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 99325722910333920·p⁹ }
+  L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + 1629011296·(p/15)³·(1 − p)²⁸⁵ + 3043931038924·(p/15)⁴·(1 − p)²⁸⁴ + 3522846349800936·(p/15)⁵·(1 − p)²⁸³ + 2992955897449568228·(p/15)⁶·(1 − p)²⁸² + 2029367467756456896336·(p/15)⁷·(1 − p)²⁸¹ + 1152552679635299934345756·(p/15)⁸·(1 − p)²⁸⁰
+(q, u ← Shor(q)) ∥ CatGates(p, data)
+  q, a ← ShorRound(q)
+  q, b ← ShorRound(q)
+  if a ≠ b {
+    q, c ← ShorRound(q)
+    if b ≠ c {
+      q, d ← ShorRound(q)
+      u ← d
+    } else {
+      u ← c
+    }
+  } else {
+    u ← b
+  }
+  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}
+  data ≔ {q[i] | i ∈ {0..6}}
+(q, s ← Checks(q)) ∥ nothing
+  Checks(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}
+f ← Lookup(u[3..5])
+g ← Lookup(u[3..5] ⊕ s[3..5])
+
+  1  Lookup: 000 ↦ 0, 100 ↦ 1, 010 ↦ 1, 110 ↦ 1, 001 ↦ 0, 101 ↦ 0, 011 ↦ 0, 111 ↦ 0
+       by H-decoder
+  2  L(p) ≤ ℙ[ a ≠ b ∧ b ≠ c ∧ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 33108574303444640·p⁹,  L(p) = 285034·(p/15)²·(1 − p)²⁸⁶ + 1449337519·(p/15)³·(1 − p)²⁸⁵ + 2795908564957·(p/15)⁴·(1 − p)²⁸⁴ + 3288746045851134·(p/15)⁵·(1 − p)²⁸³ + 2822388345922123992·(p/15)⁶·(1 − p)²⁸² + 1927005313053616818173·(p/15)⁷·(1 − p)²⁸¹ + 1099908661156563565621771·(p/15)⁸·(1 − p)²⁸⁰
+       by H-sum, line 1: the kernel counts the errors of the calls on this way, once for all p
+  3  L(p) ≤ ℙ[ a ≠ b ∧ b = c ∧ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 33108574303444640·p⁹,  L(p) = 52800·(p/15)²·(1 − p)²⁸⁶ + 138168439·(p/15)³·(1 − p)²⁸⁵ + 182423935631·(p/15)⁴·(1 − p)²⁸⁴ + 164572031030966·(p/15)⁵·(1 − p)²⁸³ + 114742927040791862·(p/15)⁶·(1 − p)²⁸² + 66058305869004178117·(p/15)⁷·(1 − p)²⁸¹ + 32701582945095366726477·(p/15)⁸·(1 − p)²⁸⁰
+       by H-sum, line 1: the kernel counts the errors of the calls on this way, once for all p
+  4  L(p) ≤ ℙ[ a = b ∧ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 33108574303444640·p⁹,  L(p) = 13122·(p/15)²·(1 − p)²⁸⁶ + 41505338·(p/15)³·(1 − p)²⁸⁵ + 65598538336·(p/15)⁴·(1 − p)²⁸⁴ + 69528272918836·(p/15)⁵·(1 − p)²⁸³ + 55824624486652374·(p/15)⁶·(1 − p)²⁸² + 36303848833835900046·(p/15)⁷·(1 − p)²⁸¹ + 19942435533641001997508·(p/15)⁸·(1 − p)²⁸⁰
+       by H-sum, line 1: the kernel counts the errors of the calls on this way, once for all p
+  5  L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + 99325722910333920·p⁹,  L(p) = 350956·(p/15)²·(1 − p)²⁸⁶ + 1629011296·(p/15)³·(1 − p)²⁸⁵ + 3043931038924·(p/15)⁴·(1 − p)²⁸⁴ + 3522846349800936·(p/15)⁵·(1 − p)²⁸³ + 2992955897449568228·(p/15)⁶·(1 − p)²⁸² + 2029367467756456896336·(p/15)⁷·(1 − p)²⁸¹ + 1152552679635299934345756·(p/15)⁸·(1 − p)²⁸⁰
+       by H-ways, lines 2, 3 and 4: each run takes one of these ways
+  ∴  the theorem, by Born's rule, line 5
+
+and so, by arithmetic,
+  p = 0.0001: 1.56332·10⁻⁵ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 1.56333·10⁻⁵
+  p = 0.0001259: 2.47936·10⁻⁵ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 2.47937·10⁻⁵
+  p = 0.0001585: 3.93227·10⁻⁵ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 3.93228·10⁻⁵
+  p = 0.0001995: 6.23493·10⁻⁵ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 6.23494·10⁻⁵
+  p = 0.0002512: 9.89513·10⁻⁵ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 9.89514·10⁻⁵
+  p = 0.0003162: 1.56973·10⁻⁴ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 1.56974·10⁻⁴
+  p = 0.0003981: 2.49172·10⁻⁴ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 2.49173·10⁻⁴
+  p = 0.0005012: 3.95587·10⁻⁴ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 3.95588·10⁻⁴
+  p = 0.000631: 6.28146·10⁻⁴ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 6.28147·10⁻⁴
+  p = 0.0007943: 9.97234·10⁻⁴ ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 9.97235·10⁻⁴
+  p = 0.001: 0.00158353 ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 0.00158354
+  p = 0.001259: 0.00251377 ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 0.00251378
+  p = 0.001585: 0.00398670 ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 0.00398672
+  p = 0.001995: 0.00630987 ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 0.00630993
+  0 ≤ p ≤ 0.0004238: ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ 2/3·p
+  0.0004239 ≤ p ≤ 0.01: ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≥ 2/3·p
+```
+
+</details>
+
 <details><summary>2307.10147: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for all patterns of the 3 × 3 patches, and for samples of patterns of the others. The published numbers are samples. For the four patches 3 × 3, Z 5 × 3 and X 3 × 5 Lean adds up all patterns of detectors, so the ends are close to each other, and the samples lie a little outside: 0.3 and 0.4 % below, and 0.09 and 0.05 % above. Their own error is 14 to 17 %, if the paper took the P^−1.5 shots that it names as the least. For the other patches the ends are a factor of 2 to 3.6 apart, and the samples lie between them. The lower end holds for every decoder. The two 7 × 7 patches have no theorem yet. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. This is tested for the ten patches whose circuits we have: all but 5 × 5. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for all patterns of the 3 × 3 patches, and for samples of patterns of the others. The published numbers are samples. For the four patches 3 × 3, Z 5 × 3 and X 3 × 5 Lean adds up all patterns of detectors, so the ends are close to each other, and the samples lie a little outside: 0.3 and 0.4 % below, and 0.09 and 0.05 % above. Their own error is 14 to 17 %, if the paper took the P^−1.5 shots that it names as the least. For the other patches the ends are a factor of 2 to 5.5 apart, and the samples lie between them. The lower end holds for every decoder. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. This is tested for the ten patches whose circuits we have: all but 5 × 5. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`, `4.5583479e-06 ≤ ℙ[ c ≠ L ] ≤ 1.1298000e-05`
 
 The derivation of Memory33Z, line by line:
 
@@ -311,16 +456,21 @@ The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of 
 
 <details><summary>2409.17595: what the theorems say and a derivation</summary>
 
-No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the program has T gates there, and no theorem is about them yet. `4.1255977e-08 ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.1255977e-08`
+No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the program has T gates there, and no theorem is about them yet. `(318.957·p³ + 21674·p⁴ + 1242030·p⁵ + 53124900·p⁶ + 2145450000·p⁷ + 77817600000·p⁸ + 2635720000000·p⁹ + 83156300000000·p¹⁰)/(1 + 768.165·p² + 10100·p³ + 514219·p⁴ + 13125200·p⁵ + 423144000·p⁶ + 12337300000·p⁷ + 362461000000·p⁸ + 10321900000000·p⁹ + 285557000000000·p¹⁰ + 10197200000000000·p¹¹) ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ (318.958·p³ + 21674.1·p⁴ + 1242040·p⁵ + 53125000·p⁶ + 2145460000·p⁷ + 77817700000·p⁸ + 2635730000000·p⁹ + 83156400000000·p¹⁰ + 10197200000000000·p¹¹)/(1 + 768.164·p² + 10099.9·p³ + 514218·p⁴ + 13125100·p⁵ + 423143000·p⁶ + 12337200000·p⁷ + 362460000000·p⁸ + 10321800000000·p⁹ + 285556000000000·p¹⁰) for all p ≤ 1/100`
 
-The derivation of StateS_0_0005, line by line:
+The derivation of StateS, line by line:
 
 ```text
-theorem StateS_0_0005 (p : ℝ)
-p = 1/2000
+theorem StateS (p : ℝ)
+0 ≤ p ≤ 1/100
 { any state }
-{ 0.8285996608 ≤ ℙ[ d = 0 ] ≤ 0.8285996609,
-  4.125597691·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.125597692·10⁻⁸ }
+{ P₀(p)·k(p) ≤ ℙ[ d = 0 ] ≤ P₀(p)·K(p),
+  f(p)/K(p) ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ F(p)/k(p) }
+  P₀(p) ≔ (1 − 2·p/3)⁶¹·(1 − 4·p/5)²¹·(1 − 14·p/15)¹⁷·(1 − p)³⁰³
+  k(p) ≔ 1 + 768.164·p² + 10099.9·p³ + 514218·p⁴ + 13125100·p⁵ + 423143000·p⁶ + 12337200000·p⁷ + 362460000000·p⁸ + 10321800000000·p⁹ + 285556000000000·p¹⁰
+  K(p) ≔ 1 + 768.165·p² + 10100·p³ + 514219·p⁴ + 13125200·p⁵ + 423144000·p⁶ + 12337300000·p⁷ + 362461000000·p⁸ + 10321900000000·p⁹ + 285557000000000·p¹⁰ + 10197200000000000·p¹¹
+  f(p) ≔ 318.957·p³ + 21674·p⁴ + 1242030·p⁵ + 53124900·p⁶ + 2145450000·p⁷ + 77817600000·p⁸ + 2635720000000·p⁹ + 83156300000000·p¹⁰
+  F(p) ≔ 318.958·p³ + 21674.1·p⁴ + 1242040·p⁵ + 53125000·p⁶ + 2145460000·p⁷ + 77817700000·p⁸ + 2635730000000·p⁹ + 83156400000000·p¹⁰ + 10197200000000000·p¹¹
 (q, s, c ← Cultivation(0)()) ∥ Uniform(p)
 (q, e ← FinalChecks(q)) ∥ nothing
   q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)
@@ -340,30 +490,36 @@ where
        by H-flow
   2  ∀ T: E ⇔ L(T) = 1
        by the kernel: the event is this comparison
-  3  ℙ[ ∂T = 0 ] ≥ 0.8285996608
-       by H-sum: the kernel adds up the errors with ∂T = 0
-  4  ℙ[ ∂T = 0 ] ≤ 0.8285996609
-       by H-sum: the kernel adds up the errors with ∂T = 0
-  5  ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 4.125597691·10⁻⁸
-       by H-sum: the kernel adds up the errors with ∂T = 0
-  6  ℙ[ L(T) = 1 | ∂T = 0 ] ≤ 4.125597692·10⁻⁸
-       by H-sum: the kernel adds up the errors with ∂T = 0
-  ∴  the theorem, by Born's rule, lines 3, 4, 5 and 6
+  3  ℙ[ ∂T = 0 ] = P₀(p)·Σ Nₖ·(p/15)ᵏ,  ℙ[ ∂T = 0, L(T) = 1 ] = P₀(p)·Σ Aₖ·(p/15)ᵏ,  0 ≤ Aₖ ≤ Nₖ,  N₀, N₁, … = 1, 0, 172837, 34087366, 26032287354, 9966914345657, 4819867688498972, 2107941725113187194, 928945931370101504881, 396808275664096475924784, 164666493983865975206883626, …,  A₀, A₁, … = 0, 0, 0, 1076481, 1097246913, 943169384394, 605126536866868, 366571415410633991, 199438057104008752082, 101325976589006182950945, 47952149828628727857145825, …
+       by H-sum: a sum over all sets χ of results. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same for these results and L(T) gives Nₖ − Aₖ
+  4  ℙ[ ∂T = 0 ] ≤ 0.02493317858  for p = 1/100
+       by H-sum: the kernel adds up all sets χ of results at this p
+  5  ℙ[ ∂T = 0 ] ≥ P₀(p)·k(p)
+       by H-weaken, lines 3 and 4: the other Nₖ are at least 0
+  6  ℙ[ ∂T = 0 ] ≤ P₀(p)·K(p)
+       by H-weaken, lines 3 and 4: all other terms together are at most what is left at the largest p
+  7  ℙ[ L(T) = 1 | ∂T = 0 ] ≥ f(p)/K(p)
+       by H-weaken, lines 3 and 4: the lower end of ℙ[ ∂T = 0, L(T) = 1 ] and the upper end of ℙ[ ∂T = 0 ]
+  8  ℙ[ L(T) = 1 | ∂T = 0 ] ≤ F(p)/k(p)
+       by H-weaken, lines 3 and 4: the upper end of ℙ[ ∂T = 0, L(T) = 1 ] and the lower end of ℙ[ ∂T = 0 ]
+  ∴  the theorem, by Born's rule, lines 5, 6, 7 and 8
 ```
 
 </details>
 
 <details><summary>2502.07150: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an assumption of the paper, and its formula is a part of the theorem. `2.3675686e-05 ≤ 1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/3))/2)⁹ ≤ 2.3675696e-05`
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an assumption of the paper, and its formula is a part of the theorem. `791.3422·p²·(1 − p)¹³⁹ + 88254.8·p³·(1 − p)¹³⁸ + 4662326·p⁴·(1 − p)¹³⁷ + 160374095·p⁵·(1 − p)¹³⁶ + 4120143416·p⁶·(1 − p)¹³⁵ + 85218961348·p⁷·(1 − p)¹³⁴ ≤ ℙ[ c ≠ L ] ≤ 793.5467·p²·(1 − p)¹³⁹ + 88824.72·p³·(1 − p)¹³⁸ + 4709644·p⁴·(1 − p)¹³⁷ + 162488415·p⁵·(1 − p)¹³⁶ + 4184981331·p⁶·(1 − p)¹³⁵ + 86750835922·p⁷·(1 − p)¹³⁴ + 8840013758548·p⁸·(1 − p)¹³³ for all p ≤ 1/130`, `1.6996252e-01 ≤ 1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/3))/2)⁹ ≤ 1.7170723e-01`
 
-The derivation of Surface3At10, line by line:
+The derivation of Surface3, line by line:
 
 ```text
-theorem Surface3At10 (p : ℝ)
-p = 1/10000
+theorem Surface3 (p : ℝ)
+0 ≤ p ≤ 1/130
 { any state }
-{ 7.891937·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 7.89194·10⁻⁶ }
+{ a(p) ≤ ℙ[ c ≠ L ] ≤ b(p) }
+  a(p) ≔ 791.3422·p²·(1 − p)¹³⁹ + 88254.8·p³·(1 − p)¹³⁸ + 4662326·p⁴·(1 − p)¹³⁷ + 160374095·p⁵·(1 − p)¹³⁶ + 4120143416·p⁶·(1 − p)¹³⁵ + 85218961348·p⁷·(1 − p)¹³⁴
+  b(p) ≔ 793.5467·p²·(1 − p)¹³⁹ + 88824.72·p³·(1 − p)¹³⁸ + 4709644·p⁴·(1 − p)¹³⁷ + 162488415·p⁵·(1 − p)¹³⁶ + 4184981331·p⁶·(1 − p)¹³⁵ + 86750835922·p⁷·(1 − p)¹³⁴ + 8840013758548·p⁸·(1 − p)¹³³
 L, s, e ← Memory(3, 3)(0)
   q : Surface(3), one logical qubit, prepared with Z̄(q) = 1
   (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}
@@ -373,7 +529,7 @@ FourRates(p)
 d ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}
 c ← D(d), for Blossom and every other decoder D with
   c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges
-  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)
+  an edge weighs ln((1 − P)/P), where P is its probability under FourRates(p′), for one p′ with 0 < p′ ≤ 1/130
 
 where
   E ≔ c ≠ L
@@ -381,21 +537,22 @@ where
   ∂T ≔ the bits of d that T flips
   L(T) ≔ 1 if T changes whether c = L, otherwise 0
   C ≔ a set of edges; ∂C and L(C) are what its edges flip together
-  near(s) ≔ the sets C with ∂C = s that are at most 1/20 heavier than any other such set
+  near(s, p′) ≔ the sets C with ∂C = s that are at most 1/20 heavier than any other such set, with the weights for p′
+  p′ ≔ a value with 0 < p′ ≤ 1/130
 
   1  { any state } L, s, e ← Memory(3, 3)(0) with errors T { d = ∂T, L(T) = L }
        by H-flow
-  2  ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
+  2  for one p′, ∀ s: { s = d } D { c = L(C) for a C ∈ near(s, p′) }
        by H-decoder: the theorem asks this of D
-  3  ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }
+  3  for one p′, ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s, p′) }
        by H-decoder
-  4  ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥ 7.891937·10⁻⁶
-       by H-sum: the kernel adds up all values of ∂T
-  5  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ 7.89194·10⁻⁶
-       by H-sum: the kernel adds up all values of ∂T
-  6  ℙ[E] ≥ 7.891937·10⁻⁶
+  4  ℙ[ L(C) ≠ L(T) for every p′ and every C ∈ near(∂T, p′) ] ≥ a(p)
+       by H-sum: for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T)
+  5  ℙ[ L(C) ≠ L(T) for a p′ and a C ∈ near(∂T, p′) ] ≤ b(p)
+       by H-sum: for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T), and the last term is for more errors
+  6  ℙ[E] ≥ a(p)
        by H-weaken, lines 2 and 4: c = L(C) for one such C
-  7  ℙ[E] ≤ 7.89194·10⁻⁶
+  7  ℙ[E] ≤ b(p)
        by H-weaken, lines 2 and 5: c = L(C) for one such C
   ∴  the theorem, by Born's rule, lines 6 and 7
 ```
@@ -462,28 +619,26 @@ where
 
 <details><summary>2604.21472: what the theorems say and a derivation</summary>
 
-Only the shots in which no check of the two rounds fires count. Each theorem has both numbers: how many shots these are, and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges at most 1/50 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. All 16 published numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of the 16 by less than one. `4.1133115e-03 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 4.1133116e-03`
+Only the shots in which no check of the two rounds fires count. Each theorem has both numbers: how many shots these are, and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges at most 1/50 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of the 16 by less than one. The theorems about the memory hold for every p ≤ 1/500 and for every decoder whose set of edges is at most 1/100 heavier than a lightest one. The four published numbers are samples, and they lie between the ends. For the decoder of the paper this is tested, not proved. For distance 5 and 7 the theorems are about how often a shot counts, for every p ≤ 1/200. This number needs no decoder. `4.1133115e-03 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 4.1133116e-03`, `(1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ for all p ≤ 1/500`
 
-The derivation of CornerZ_0_001, line by line:
+The derivation of Planar3Z, line by line:
 
 ```text
-theorem CornerZ_0_001 (p : ℝ)
-p = 1/1000
+theorem Planar3Z (p : ℝ)
+1/1000000000 ≤ p ≤ 1/500
 { any state }
-{ 0.90289666 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.90289667,
-  0.0041133115 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.0041133116 }
-L, s, e ← InjectZ(3, 2)(0)
-  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}
-  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}
+{ (1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ }
+L, s, e ← Memory(3, 3)(0)
+  q : Planar(3), one logical qubit, prepared with Z̄(q) = 1
+  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..11}
   (−1)^L ≔ Z̄(q), measured at the end
-  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}
+  (−1)^e[i] ≔ (−1)^s[2, i + 6] · S[i + 6](q), measured at the end | i ∈ {0..5}
 TurnedBases(p, data)
-  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}
-d ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}
-c ← D(d), for Blossom and every other decoder D with
-  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges
+  data ≔ {q[i] | i ∈ {0..12}}
+d ≔ s[0, i] | i ∈ {6..11}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..11}, e[i] | i ∈ {0..5}
+c ← D(d), for every decoder D with
+  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges
   an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)
-only the shots with d[0..10] = 0 count
 
 where
   E ≔ c ≠ L
@@ -491,27 +646,21 @@ where
   ∂T ≔ the bits of d that T flips
   L(T) ≔ 1 if T changes whether c = L, otherwise 0
   C ≔ a set of edges; ∂C and L(C) are what its edges flip together
-  near(s) ≔ the sets C with ∂C = s that are at most 1/50 heavier than any other such set
+  near(s) ≔ the sets C with ∂C = s that are at most 1/100 heavier than any other such set
 
-  1  { any state } L, s, e ← InjectZ(3, 2)(0) with errors T { d = ∂T, L(T) = L }
+  1  { any state } L, s, e ← Memory(3, 3)(0) with errors T { d = ∂T, L(T) = L }
        by H-flow
-  2  ∀ s with s[0..10] = 0: { s = d } D { c = L(C) for a C ∈ near(s) }
+  2  ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
        by H-decoder: the theorem asks this of D
-  3  ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }
-       by H-decoder
-  4  ℙ[ ∂T[0..10] = 0 ] ≥ 0.90289666
-       by H-sum: the kernel adds up the errors that flip none of these bits
-  5  ℙ[ ∂T[0..10] = 0 ] ≤ 0.90289667
-       by H-sum: the kernel adds up the errors that flip none of these bits
-  6  ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) | ∂T[0..10] = 0 ] ≥ 0.0041133115
-       by H-sum: the kernel adds up all values of ∂T with these bits 0
-  7  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) | ∂T[0..10] = 0 ] ≤ 0.0041133116
-       by H-sum: the kernel adds up all values of ∂T with these bits 0
-  8  ℙ[ E | ∂T[0..10] = 0 ] ≥ 0.0041133115
-       by H-weaken, lines 2 and 6: c = L(C) for one such C
-  9  ℙ[ E | ∂T[0..10] = 0 ] ≤ 0.0041133116
-       by H-weaken, lines 2 and 7: c = L(C) for one such C
-  ∴  the theorem, by Born's rule, lines 4, 5, 8 and 9
+  3  ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥ (1 − 174.4·p)·783.8·p²
+       by H-sum: the kernel looks at all pairs of errors, and nothing happens at the other places
+  4  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ 1030.6·p² + 884074·p³
+       by H-sum: the kernel looks at all pairs of errors, and three or more of them count as p³
+  5  ℙ[E] ≥ (1 − 174.4·p)·783.8·p²
+       by H-weaken, lines 2 and 3: c = L(C) for one such C
+  6  ℙ[E] ≤ 1030.6·p² + 884074·p³
+       by H-weaken, lines 2 and 4: c = L(C) for one such C
+  ∴  the theorem, by Born's rule, lines 5 and 6
 ```
 
 </details>
@@ -526,13 +675,14 @@ We keep the statement and its derivation, line by line, and not the long proof b
 |---|---|---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  | 15 |  |  |
 | [1905.06903](../reproductions/s1905_06903.py) | 23 | 3 |  | 20 |  |  |
+| [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 3 | 147 |  |  |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 |  | 12 |  |  |
 | [2404.07482](../reproductions/s2404_07482.py) | 46 | 3 |  | 43 |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 17 |  | 76 |  |  |
-| [2604.21472](../reproductions/s2604_21472.py) | 60 | 16 |  | 44 |  |  |
-| the other 42 papers | 1,511 | 0 | | 1,511 | | |
+| [2604.21472](../reproductions/s2604_21472.py) | 60 | 20 |  | 40 |  |  |
+| the other 41 papers | 1,290 | 0 | | 1,290 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 

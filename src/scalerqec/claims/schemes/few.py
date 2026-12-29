@@ -86,21 +86,21 @@ class Few(Near):
         ]
         edges.sort(key=lambda e: e[1].bit_length())
         table = [sorted(e for e in edges if e[1] >> b & 1) for b in range(len(order) + 1)]
-        light, one = min(w for w, _ in edges), 2**R
+        light, one, lightest = min(w for w, _ in edges), 2**R, _Lightest(table)
         heavy = 4 * max(w for w, _ in edges)
         odds, still = [], Fraction(1)
         for kind in joined:
             left = one - sum(p for p, _ in kind)
             still *= Fraction(left, one)
-            odds.append([(p * one // left, e, _lightest(table, e, heavy)) for p, e in kind])
+            odds.append([(p * one // left, e, lightest(e, heavy)) for p, e in kind])
         near = self.tolerance[0]
         most = max(t for kind in odds for _, _, t in kind)
         if most > heavy:
             raise ValueError(f"{self.name}: an error is no small set of edges")
         same = other = 0
         for share, v, budget in _cases(odds, one):
-            a = _lightest(table, v, budget)
-            b = _lightest(table, v ^ 1, a + near)
+            a = lightest(v, budget)
+            b = lightest(v ^ 1, a + near)
             same += share * (b > a + near and a <= budget)
             other += share * (b + near < a)
         return Pairs(
@@ -234,19 +234,30 @@ def _joined(rows, seen, den: int) -> tuple[list[Kind], int, list[list[int]]]:
     return found + others, lost, [[*k, *v] for k, v in hints.items() if v]
 
 
-def _lightest(table: list[Kind], flips: int, most: int) -> int:
-    """The weight of the lightest edges that flip this together, or `most` + 1 if they weigh more."""
+class _Lightest:
+    """The weight of the lightest edges that flip some bits together. What was found once is remembered, with every step of the way to it."""
 
-    def search(v: int, weight: int, best: int) -> int:
-        if not v:
-            return weight
-        for w, e in table[v.bit_length() - 1]:
-            if weight + w >= best:
+    def __init__(self, table: list[Kind]):
+        self.table = table
+        self.found: dict[int, int] = {0: 0}
+        self.beyond: dict[int, int] = {}
+
+    def __call__(self, flips: int, most: int) -> int:
+        """This weight, or `most` + 1 if it is more than `most`."""
+        if (known := self.found.get(flips)) is not None:
+            return min(known, most + 1)
+        if self.beyond.get(flips, -1) >= most:
+            return most + 1
+        best = most + 1
+        for w, e in self.table[flips.bit_length() - 1]:
+            if w >= best:
                 break
-            best = search(v ^ e, weight + w, best)
+            best = min(best, w + self(flips ^ e, best - w - 1))
+        if best <= most:
+            self.found[flips] = best
+        else:
+            self.beyond[flips] = most
         return best
-
-    return search(flips, 0, most + 1)
 
 
 def _cases(odds: list[list[tuple[int, int, int]]], one: int) -> Iterator[tuple[int, int, int]]:

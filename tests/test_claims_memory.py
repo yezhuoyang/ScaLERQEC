@@ -11,6 +11,7 @@ from scalerqec.claims import memory_rate
 from scalerqec.claims.schemes import memory as module
 from scalerqec.claims.schemes.few import Few
 from scalerqec.logicalq import *
+from scalerqec.logicalq import noises
 from scalerqec.logicalq.library import Surface
 from scalerqec.logicalq.rounds import SurfaceRound, direct_round, memory_program
 
@@ -142,3 +143,9 @@ def test_what_it_is_not_for(monkeypatch):
         match="Few: two errors never make every close set give another value; Certified: no numba",
     ):
         memory_rate(Memory(5, 2), SD6, p=0.001)
+
+
+def test_the_example_with_more_detectors_is_recorded():
+    curve = memory_rate(Memory(3, 5), noises.SD6, up_to="1/500", at=["1/1000", "1/10000"])
+    assert "(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³" in curve.spec
+    assert curve.proof.answer.good, "run verified/prob/large_records.py"

@@ -244,6 +244,10 @@ import LerProof.NamesWindows
 import LerProof.LoadWindows
 -- one curve for each distance of a memory: every `p` and every number of rounds in one theorem
 import LerProof.EveryCurve
+-- the same without the ways that leave the memory at its first or last round
+import LerProof.EveryInside
+import LerProof.EveryCube
+import LerProof.EveryShort
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
 import LerProof.ShowNumbers

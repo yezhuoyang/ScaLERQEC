@@ -7,6 +7,12 @@ FORMS = {
         "memories with two rounds or more. The decoder D is Blossom, or any other one that stays close to a lightest set of edges",
         'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000")',
     ),
+    "memory_curve": (
+        "both ends of the error rate of a memory of the rotated surface code, as one theorem for every number of rounds n and every p ≤ 1/1000",
+        "{ any state } L, s, e ← Memory(d, n)(0) ∥ SD6(p) ∥ c ← D(d) { low(n, p) ≤ ℙ[ c ≠ L ] ≤ high(n, p) }",
+        "distance 3 and 5. The decoder D is every one that answers with a lightest set of edges, for whole numbers as weights",
+        "from scalerqec.claims import memory_curve; memory_curve(3)",
+    ),
     "kept_rate": (
         "the error rate of the shots that are kept, by post-selection, of your own circuit that prepares a state, with your own noise, for one p or every p",
         "{ any state } q, s ← Prepare() ∥ noise(p) { low ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ high }, and both ends of ℙ[ d = 0 ]",

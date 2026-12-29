@@ -111,14 +111,14 @@ print(rate.derivation())        # both ends, line by line
 from scalerqec.certify import surface_memory
 
 memory = surface_memory(7)
-low, high = memory.at(1e-4, rounds=7)      # 1.69e-9 and 5.68e-9, proved, at once
+low, high = memory.at(1e-4, rounds=7)      # 1.69e-9 and 4.30e-9, proved, at once
 memory.decoder                             # the decoder of both ends: logical_error_rate(circuit, decoder=memory.decoder)
 memory.least(1e-4, rounds=7)               # 4.15e-10, for every decoder that reads the Z checks
 ```
 
 * It is about the rotated surface code with d = 3, 5, 7, 9 or 11, the noise SD6, every p up to 1/1000 and 1 to 100000 rounds. Take it before you ask Lean for one circuit.
 * Both ends are about the program `matching` with the weights that `print(memory)` names, not about PyMatching. For PyMatching and all other decoders only `least` is proved.
-* `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.6 to 2 for p ≤ 1e-5), and it fails up to twice as often.
+* `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.2 to 1.3 for p ≤ 1e-5 and d rounds), and it fails up to twice as often.
 * One theorem with p as a variable costs about as much as one for a single p. So write `p: ℝ` and a formula, not a theorem for each point of a curve.
 
 ## A memory with your own round or noise
@@ -139,7 +139,8 @@ rate.proof.check()  # only now they are proved: Lean needs two minutes or more, 
 * Take `memory_rate` before you write a theorem about a memory yourself. It picks the form of the theorem, and `print(rate)` says which one, and why the others are not for this case.
 * `scalerqec.logicalq.noises` has the models that many papers share, with proved promises: SD6, SI1000, bit and phase flips, and others. Import one before you write it again.
 * `up_to="1/200", at=[...]` instead of `p` gives one theorem for a whole curve. This costs about as much as one p, so do not prove the points one by one.
-* The ends are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
+* `memory_curve(3)` and `memory_curve(5)` are one theorem for every number of rounds and every p ≤ 1/1000: `curve.at("1/10000", rounds=100)`. They are recorded, so take them first for the rotated surface code with SD6. They are about every decoder that answers with a lightest set for their whole numbers as weights, such as `curve.decoder`.
+* The ends of `memory_rate` are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
 * Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 1.2e-4 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 1.88e-4.
 * More than 18 detectors that count for L need `pip install "scalerqec[proofs]"` for a good search. If no form is for this memory, there is an error with the reason: say that no bound is known.
 * **A circuit that prepares a state, with post-selection**: `kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])`. The program gives back a block `q`, its specification says which results are 0 and what the logical operator is (`1 >> Z̄(q)`), and `tick()` stands between its time steps. `rate.at(p)` has both ends of the error rate of the kept shots, `rate.often(p)` those of how often a shot is kept. Lean needs about a minute.

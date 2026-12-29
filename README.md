@@ -148,11 +148,11 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 **The same for surface codes.** Lean has checked both ends: L for every decoder that reads the Z checks, and U for [`blossom`](docs/decoders_reference.md#matching-as-one-program), a matching decoder with a proof:
 
 <!-- rates: SD6 short -->
-| d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
+| d | L ≤ ℙ[E] | ℙ[E] ≤ U | U / L |
 | --- | --- | --- | --- |
-| 3 | 1.029e-3 | 1.306e-3 | 1.27 |
-| 5 | 1.430e-4 | 2.396e-4 | 1.68 |
-| 7 | 1.556e-5 | 3.599e-5 | 2.31 |
+| 3 | 1.029e-3 | 1.305e-3 | 1.27 |
+| 5 | 1.430e-4 | 2.377e-4 | 1.66 |
+| 7 | 1.556e-5 | 3.514e-5 | 2.26 |
 <!-- end -->
 
 One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
@@ -171,7 +171,7 @@ One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)
 ```python
 from scalerqec.certify import surface_memory
 
-low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: both are proved, and you have them at once
+low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: both are proved, and you have them at once
 ```
 
 <p align="center">
@@ -183,6 +183,8 @@ low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: bot
 
 One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
 [The theorems](docs/certify.md#one-theorem-for-every-p)
+
+**All layers in one theorem**: `memory_curve(3)` and `memory_curve(5)` say it about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
 
 **Your own round and noise**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` finds both ends, 0.001517578 and 0.001517718, and writes the file for Lean. [How](docs/claims.md#the-error-rate-of-a-memory)
 
@@ -451,7 +453,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 93 numbers from eight papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
+* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 168 numbers from nine papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 12,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.

@@ -70,12 +70,14 @@ import LogicalQ.CurveUnits
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
-import LogicalQ.BridgeCurve
+import LogicalQ.BridgeQuick
+import LogicalQ.BridgeEdges
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.SameTable
+import LogicalQ.RepeatLines
 /-!
 # LogicalQ: circuits with a specification
 
@@ -232,6 +234,11 @@ import LogicalQ.SameTable
 | `BridgeSteps`, `BridgeStored`, `BridgeAsked`, `BridgeCalls` | an assertion about a memory for every number of rounds: its operations, the bits that the decoder gets, and that the circuit is that of the memory. The kernel looks at three parts |
 | `BridgeQuiet`, `BridgeRate` | without errors nothing is flipped, for every number of rounds; and so a bound for the circuit of LerProof is one for the program with its noise |
 | `BridgeCurve` | **the final theorem**: both ends for every number of rounds and every `p`, for every decoder with a lightest set of edges. Its header says what is left to do for one distance |
+| `BridgeFound`, `BridgeOrder` | the kernel finds the numbers of the three parts itself, and a program may number its checks in another order than the graph |
+| `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
+| `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
+| `LightestSure` | the second lower end of LerProof, for every decoder that answers with a lightest set of edges |
+| `BridgeFlips`, `BridgeEdges` | **the edges of the graph are what single errors flip**, in the circuit of LerProof for every odd distance, and in the program, for every number of rounds |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
@@ -241,5 +248,9 @@ import LogicalQ.SameTable
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
+| `RoundMeans`, `RepeatRounds`, `RepeatRules` | the mean number of rounds if a rule about equal results ends them: for each word of comparisons the counter is between two sums, and runs of equal results with a comparison between them are independent, so the number of rounds makes no table larger |
+| `AfterCalls`, `RepeatAny` | a few calls after any others: errors before them change the checks only by a sign, and the kernel looks at all signs at once. So `k + 1` calls are enough for a run of `k` equal results and any number of rounds |
+| `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
+| `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `Audit` | the axioms of the theorems |
 -/

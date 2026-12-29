@@ -28,6 +28,14 @@ scalerqec.claims.schemes.curved
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.every\_round
+-------------------------------------
+
+.. automodule:: scalerqec.claims.schemes.every_round
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.few
 ----------------------------
 

@@ -19,7 +19,7 @@ from functools import cached_property
 import stim
 
 from .curved import _fraction
-from .few import _lightest, _rows
+from .few import _Lightest, _rows
 from .form import AtP, EveryP
 from .near import (
     _ERRORS,
@@ -259,8 +259,8 @@ class Ranged(EveryP, Near):
         found = Pairs(order, prices, lists, [_squeezed(r, seen) for r in self.shares if any(seen(v) for v, _ in r)], [], 0, 0)  # fmt: skip
         if _cut(Fraction(found.total, self.parts), 1, up=True) * self.p >= 1:
             raise ValueError(f"with p = {self.p} there are too many errors, so take a smaller p")
-        above, below, ones = found.tables
-        fewest = _lightest(ones, 1, FEWEST + 1)
+        above, below, ones = map(_Lightest, found.tables)
+        fewest = ones(1, FEWEST + 1)
         if fewest > FEWEST:
             raise ValueError(
                 f"{FEWEST} edges are not enough to flip L and no detector, so it is for smaller patches"
@@ -272,9 +272,9 @@ class Ranged(EveryP, Near):
             if v not in known:
                 known[v] = "open"
                 for x, name in ((v, "same"), (v ^ 1, "other")):
-                    weight, many = divmod(_lightest(above, x, 1 << 30), 256)
-                    if _lightest(below, x ^ 1, weight + near) > weight + near and (
-                        not many or _lightest(ones, x ^ 1, many - 1) == many
+                    weight, many = divmod(above(x, 1 << 30), 256)
+                    if below(x ^ 1, weight + near) > weight + near and (
+                        not many or ones(x ^ 1, many - 1) == many
                     ):
                         known[v] = name
                         break
@@ -295,7 +295,7 @@ class Ranged(EveryP, Near):
                 verdict = judge(v ^ w)
                 other += a * b * (verdict == "other")
                 some += a * b * (verdict != "same")
-        entries = [(k, v, _lightest(above, v, 1 << 30)) for v, k in items]
+        entries = [(k, v, above(v, 1 << 30)) for v, k in items]
         return Pairs(
             order,
             prices,

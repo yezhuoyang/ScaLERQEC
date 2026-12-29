@@ -46,6 +46,7 @@ are right together with a probability of 0.999.
 
 from .forecasts import Forecast, forecast
 from .run import Test, test
+from .schemes.every_round import MemoryCurve, memory_curve
 from .schemes.memory import MemoryRate, memory_rate
 from .schemes.preparation import KeptRate, kept_rate
 from .syntax import Claim, Written
@@ -60,6 +61,7 @@ __all__ = [
     "Claim",
     "Forecast",
     "KeptRate",
+    "MemoryCurve",
     "MemoryRate",
     "Outcome",
     "Test",
@@ -67,6 +69,7 @@ __all__ = [
     "Written",
     "forecast",
     "kept_rate",
+    "memory_curve",
     "memory_rate",
     "test",
     "theorem",
