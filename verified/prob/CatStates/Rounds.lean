@@ -75,6 +75,8 @@ def data : Data := ⟨[("data", (List.range 7).map ([·]))], []⟩
 /-! ## A round beside its noise -/
 /-- The place of check `i` in a round: the Z checks are measured first. -/
 def place (i : ℕ) : ℕ := [4, 3, 5, 1, 0, 2].getD i 0
+/-- A round has 24 results, and these four give each check. -/
+def roundReads : ℕ × List (List ℕ) := (24, (List.range 6).map fun i => (List.range 4).map fun j => 4 * place i + j)
 def check (N : Cat) (g : Gate) (a : ℕ) (q : List ℕ) : List Noisy :=
   let on := (List.range 4).map fun j => [a + j]
   let pairs := (List.range 4).map fun j => [a + j, q.getD j 0]

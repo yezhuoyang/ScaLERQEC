@@ -1,10 +1,8 @@
 import CatStates.Code
 import CatStates.ShorRound
-import CatStates.Shor
-import CatStates.AdaptiveStrong
-import CatStates.AdaptiveWeak
+import LogicalQ.Counter
 /-!
-# The code and the programs, each with its proof
+# The code and the round, each with its proof, and what is proved about each rule
 
 They come from `reproductions/p2208_05601.py`.  Here they get short names, for the theorems with all layers.
 -/
@@ -25,15 +23,5 @@ structure Rule {n : ℕ} (P : Program n) (spec : List (Term × Term)) (c : Count
   plain : c.plain = P.circuit
   between : c.Between least most
   code : block = Checked.Steane.rows
-
-/-- Until two rounds in a row agree, at most four -/
-def Shor : Prop := Rule Checked.Shor.program Checked.Shor.spec Checked.Shor.counted Checked.Shor.code1 2 4
-theorem shor : Shor := ⟨Checked.Shor.meets, Checked.Shor.counted_right, Checked.Shor.bound1, rfl⟩
-/-- A third round if the first two differ -/
-def AdaptiveStrong : Prop := Rule Checked.AdaptiveStrong.program Checked.AdaptiveStrong.spec Checked.AdaptiveStrong.counted Checked.AdaptiveStrong.code1 2 3
-theorem adaptiveStrong : AdaptiveStrong := ⟨Checked.AdaptiveStrong.meets, Checked.AdaptiveStrong.counted_right, Checked.AdaptiveStrong.bound1, rfl⟩
-/-- A second round if a check is violated -/
-def AdaptiveWeak : Prop := Rule Checked.AdaptiveWeak.program Checked.AdaptiveWeak.spec Checked.AdaptiveWeak.counted Checked.AdaptiveWeak.code1 1 2
-theorem adaptiveWeak : AdaptiveWeak := ⟨Checked.AdaptiveWeak.meets, Checked.AdaptiveWeak.counted_right, Checked.AdaptiveWeak.bound1, rfl⟩
 
 end LogicalQ.Noise.CatStates

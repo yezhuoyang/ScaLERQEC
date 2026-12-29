@@ -1,6 +1,5 @@
 import LogicalQ.AverageCalls
 import CatStates.Noise
-import CatStates.Runs
 import CatStates.First
 import CatStates.Sums
 /-!
@@ -24,7 +23,8 @@ def at_ (a b : ℕ) (V : Values) : Prop := data.Fits V ∧ V.number "p" = a / b
 
 theorem ends {N : Cat} {k n a b : ℕ} (hb : 0 < b) {c : Straight} (noise : N.model.fits data (List.range n) c.circuit = true) (quiet : (asked k).known known c.does [] = true) {C : LerProof.Circuit} (table : isTable k n c a b C = true)
     {tests : List Factors.Test} {low high : ℚ} (w : Factors.Within C tests low high) (bits_same : sameBits C (first (6 * k) C) tests = true) (small : within (asked k).bits.length tests = true)
-    (three : (bits 3).take (asked k).bits.length = (bits k).take (asked k).bits.length) {V : Values} (hV : at_ a b V) {ψ : Clifford.State} (hψ : (beside N n).start.Of n ψ) :
+    (three : (bits 3).take (asked k).bits.length = (bits k).take (asked k).bits.length) {V : Values} (hV : at_ a b V) {ψ : Clifford.State} (hψ : (beside N n).start.Of n ψ)
+    (own : ∀ V, (N.model.values V).number "p" = V.number "p" := by intro V; rfl) :
     low ≤ (Deciding.ends c).chance N.model V (List.range n) n (beside N n).start ψ [] (fun r _ => allFor (bits 3) tests r = true) ∧
       (Deciding.ends c).chance N.model V (List.range n) n (beside N n).start ψ [] (fun r _ => allFor (bits 3) tests r = true) ≤ high := by
   have T : c.Table (beside N n) data known (asked k) [("p", 1, 1, 1)] (15 * a) 15 a b (15 * b) (first (6 * k) C) := ⟨rfl, noise, table, quiet⟩
@@ -33,13 +33,11 @@ theorem ends {N : Cat} {k n a b : ℕ} (hb : 0 < b) {c : Straight} (noise : N.mo
   intro x hx
   obtain rfl := List.mem_singleton.1 hx
   refine ⟨one_pos, ?_⟩
-  show V.number "p" = _
-  rw [hV.2]; simp
+  show (N.model.values V).number "p" = _
+  rw [own, hV.2]; simp
 
 /-- What is known at the beginning: the six checks are 1. -/
 abbrev start : Start := known.at 0 []
-/-- A round has 24 results, and these four give each check. -/
-def roundReads : ℕ × List (List ℕ) := (24, (List.range 6).map fun i => (List.range 4).map fun j => 4 * place i + j)
 
 /-- The assertion says `x ≤ p ≤ x`, and the number `x` is `a/b`. -/
 theorem at_right {V : Values} {a b : ℕ} {x : Rate} (sets : data.Fits V) (range : ∀ r ∈ [[x, .name "p", x]], (r.map (·.at V)).Pairwise (· ≤ ·)) (value : x.at V = a / b) : at_ a b V := ⟨sets, by

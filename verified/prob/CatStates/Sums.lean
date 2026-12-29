@@ -1,4 +1,5 @@
 import LerProof.Factors
+import Mathlib.Data.Nat.Notation
 /-!
 # What each error flips, and the order in which the kernel adds up the errors
 

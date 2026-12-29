@@ -15,7 +15,7 @@ from math import ceil, floor
 from string import ascii_lowercase
 from typing import TYPE_CHECKING, TypeAlias
 
-from ..language.expressions import Apply, Binary, Expression, Expressions, Index, Number
+from ..language.expressions import Apply, Binary, Expression, Expressions, Index, Name, Number
 from ..language.source import LanguageError
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
@@ -42,13 +42,24 @@ class Differ:
         return f"{self.a} ≠ {self.b}"
 
 
-Calls: TypeAlias = "tuple[str | Differ, ...]"
+@dataclass(frozen=True)
+class Gives:
+    """``u ← c`` or ``u ← 0``: what the program returns at an end."""
+
+    name: str
+    value: str
+
+    def __str__(self) -> str:
+        return f"{self.name} ← {self.value}"
+
+
+Calls: TypeAlias = "tuple[str | Differ | Gives, ...]"
 """The names of what the calls return, one after the other. A decision is the last one, and the calls after it are in its two parts."""
 
 
 def _any(of: Calls) -> bool:
-    """Whether there is a call."""
-    return any(isinstance(x, str) or _any(x.yes) or _any(x.no) for x in of)
+    """Whether there is a call, or a result."""
+    return any(not isinstance(x, Differ) or _any(x.yes) or _any(x.no) for x in of)
 
 
 def _empty(of: Calls) -> bool:
@@ -56,8 +67,8 @@ def _empty(of: Calls) -> bool:
     return any(not _any((x,)) or _empty(x.yes) or _empty(x.no) for x in of if isinstance(x, Differ))
 
 
-def calls(of: Program) -> tuple[Program, Calls]:
-    """Which program it calls, and when. The calls have the names a, b, c, … in their order.
+def calls(of: Program, gives: str = "") -> tuple[Program, Calls]:
+    """Which program it calls, and when. The calls have the names a, b, c, … in their order. With `gives`, each end says what this result is there.
 
     Raises:
         LanguageError: If it calls none or several ones, or if a decision before a call is no comparison of the results of two calls.
@@ -104,8 +115,41 @@ def calls(of: Program) -> tuple[Program, Calls]:
             return value
         return bool(value.value) if isinstance(value, Number) else compared(condition, known)
 
+    def copied(step: For, known: Known) -> dict[str, str | Expression]:
+        """``for i ∈ {0..5} { u[i] ← b[i] }`` is ``u ← b``, and ``u[i] ← 0`` is ``u ← 0``. Nothing is known after another loop."""
+        out = dict[str, str | Expression]()
+        for x in step.body:
+            to = x.names[0] if isinstance(x, Bind) else None
+            if isinstance(to, Index):
+                (one, *more), value = step.over, x.value
+                source = known.get(str(value.of), "") if isinstance(value, Index) else ""
+                whole = not more and str(to.at) == one.name and str(one.first) == "0"
+                whole = whole and one.where is None and int(str(one.last)) + 1 == bits("")
+                if whole and isinstance(value, Index) and str(value.at) == str(to.at) and source in fresh:
+                    out[str(to.of)] = source
+                else:
+                    zero = whole and str(value) == "0"
+                    out[str(to.of)] = "0" if zero else Name("?")
+        return out
+
+    def called_in(steps: Sequence[Step]) -> bool:
+        """Whether a program is called there."""
+        parts = [y for x in steps if isinstance(x, (For, While)) for y in x.body]
+        parts += [y for x in steps if isinstance(x, If) for y in (*x.yes, *x.no)]
+        values = [x.value for x in steps if isinstance(x, Bind)]
+        heads = {str(x.head) for x in values if isinstance(x, Apply)}
+        return any(isinstance(of.library.get(x), Program) for x in heads) or (
+            bool(parts) and called_in(parts)
+        )
+
+    def end(value: object) -> str:
+        """What is returned: the results of a call, or zeros."""
+        if value in fresh or value == "0":
+            return str(value)
+        raise LanguageError(f"at an end of {of.definition.name}, {gives} is no result of a call")
+
     def walk(steps: Sequence[Step], known: Known, turn: int) -> Calls:
-        found, known = list[str | Differ](), dict(known)
+        found, known = list[str | Differ | Gives](), dict(known)
         for number, step in enumerate(steps):
             rest = steps[number + 1 :]
             if isinstance(step, While) and str(step.most) == "0":
@@ -119,11 +163,14 @@ def calls(of: Program) -> tuple[Program, Calls]:
                 now = decided(step.condition, known)
                 if isinstance(now, bool):
                     return (*found, *walk((*(yes if now else no), *rest), known, turn))
-                if _any(walk(rest, known, turn)):
+                if called_in(rest):
                     raise LanguageError("no call can stand below a decision", rest[0].place)
-                return (*found, Differ(*now, walk(yes, known, turn), walk(no, known, turn)))
-            if isinstance(step, For) and _any(walk(step.body, known, turn)):
-                raise LanguageError("no call can stand in a loop", step.place)
+                ways = (walk((*way, *rest), known, turn) for way in (yes, no))
+                return (*found, Differ(*now, *ways))
+            if isinstance(step, For):
+                if called_in(step.body):
+                    raise LanguageError("no call can stand in a loop", step.place)
+                known |= copied(step, known)
             if not isinstance(step, Bind) or not isinstance(step.value, Expression):
                 continue
             value, name = step.value, str(step.names[-1])
@@ -140,7 +187,7 @@ def calls(of: Program) -> tuple[Program, Calls]:
                     known[name] = known.get(str(value)) or compared(value, known)
                 except LanguageError:
                     known[name] = value
-        return tuple(found)
+        return (*found, *([Gives(gives, end(known.get(gives)))] if gives else []))
 
     tree = walk(of.definition.body, {}, 0)
     if not called:
@@ -241,6 +288,8 @@ class Average:
         for x in of:
             if isinstance(x, str):
                 yield f"{self.block}, {x} ← {self.round}({self.block})"
+            elif isinstance(x, Gives):
+                yield str(x)
             elif not _any((x,)):
                 yield f"if {x} {{ … }}"
             else:
@@ -346,7 +395,9 @@ def tree(of: Calls) -> str:
     """The calls for Lean."""
     one = ".done"
     for x in reversed(of):
-        if isinstance(x, str):
+        if isinstance(x, Gives):
+            one = f".done (some ({quoted(x.name)}, {quoted(x.value)}))"
+        elif isinstance(x, str):
             one = f".call {quoted(x)} {one if one == '.done' else f'({one})'}"
         else:
             b = "none" if x.b == "0" else f"(some {quoted(x.b)})"

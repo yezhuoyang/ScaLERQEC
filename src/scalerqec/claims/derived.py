@@ -1025,7 +1025,7 @@ def read_back(text: str) -> Read:
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
-        rule = re.match(r"\s*H_(\w+)", proof)
+        rule = re.match(r"\s*(?:AverageCalls\.)?H_(\w+)", proof)
         assert rule
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
         why = _WHY.get(rule[1], "")

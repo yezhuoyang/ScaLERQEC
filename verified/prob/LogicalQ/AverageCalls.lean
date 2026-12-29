@@ -31,8 +31,8 @@ variable {m n : ℕ}
 
 /-- **What a program calls.**  It is always the same program, and each call has a name for its results. -/
 inductive Calls
-  /-- no call any more -/
-  | done
+  /-- no call any more.  `u ← c` or `u ← 0`: what the program returns here, if the assertion is about it -/
+  | done (gives : Option (String × String) := none)
   /-- `q, a ← Checks(q)`, and then the rest -/
   | call (a : String) (next : Calls)
   /-- `if a ≠ b { yes } else { no }`, and without `b` it is `if a ≠ 0 { yes } else { no }` -/
@@ -127,7 +127,7 @@ def differ (z : ℕ) (reads : ℕ × List (List ℕ)) (i : ℕ) (j : Option ℕ)
 
 /-- **The program beside the noise.**  `names` are those of the results so far, and `before` are the calls since the last decision. -/
 def runFrom (z : ℕ) (reads : ℕ × List (List ℕ)) : Calls → (names : List String) → (before : Option Straight) → Option Deciding
-  | .done, _, before => some (.ends (before.getD { is := rfl }))
+  | .done _, _, before => some (.ends (before.getD { is := rfl }))
   | .call a next, names, before => if a ∈ e.block :: e.counter :: names then none else
       e.turns[names.length]?.bind fun x => runFrom z reads next (names ++ [a]) (some (before.elim x (·.then x)))
   | .differ a b yes no, names, before => (names.idxOf? a).bind fun i => (b.elim (some none) fun b => (names.idxOf? b).map some).bind fun j =>
@@ -146,20 +146,21 @@ def Holds : Prop := e.right = true ∧ e.body.Meets e.spec ∧ (∀ V, e.InRange
 
 /-- `a ≠ b`, or `a = b` -/
 def compared (a : String) (sign : String) (b : Option String) : String := s!"{a} {sign} {b.getD "0"}"
-/-- Is there a call? -/
+/-- Is there a call, or a result? -/
 def _root_.LogicalQ.Calls.any : Calls → Bool
-  | .done => false
+  | .done gives => gives.isSome
   | .call .. => true
   | .differ _ _ yes no => yes.any || no.any
 /-- Is there a decision without a call? -/
 def _root_.LogicalQ.Calls.none : Calls → Bool
-  | .done => false
+  | .done _ => false
   | .call _ next => next.none
   | .differ _ _ yes no => !(yes.any || no.any) || yes.none || no.none
 
 /-- **The calls.**  A decision without a call after it has `…`. -/
 def lines : Calls → List String
-  | .done => []
+  | .done none => []
+  | .done (some x) => [s!"{x.1} ← {x.2}"]
   | .call a next => s!"{e.block}, {a} ← {e.round}({e.block})" :: lines next
   | .differ a b yes no =>
     let inside (x : Calls) (l : List String) := if x.any then l.map ("  " ++ ·) else ["  …"]
@@ -195,7 +196,7 @@ inductive Fact
 
 /-- **The ways after the decisions**: what the results are then.  They have the order of `Deciding.visits`. -/
 def ways : Calls → List (List String)
-  | .done => []
+  | .done _ => []
   | .call _ next => ways next
   | .differ a b yes no =>
     let way (sign : String) (after : List (List String)) := [compared a sign b] :: after.map (compared a sign b :: ·)
@@ -283,7 +284,7 @@ theorem test_holds {z : ℕ} {reads : ℕ × List (List ℕ)} {k i : ℕ} {j : O
 
 /-- `runFrom` as a plan, if each decision is about the first `k` calls.  Each call has `w` bits. -/
 def planFrom (w k : ℕ) : Calls → List String → Option Straight → Option Plan
-  | .done, _, before => some (.ends (before.getD { is := rfl }))
+  | .done _, _, before => some (.ends (before.getD { is := rfl }))
   | .call a next, names, before => if a ∈ e.block :: e.counter :: names then none else
       e.turns[names.length]?.bind fun x => planFrom w k next (names ++ [a]) (some (before.elim x (·.then x)))
   | .differ a b yes no, names, before => (names.idxOf? a).bind fun i => (b.elim (some none) fun b => (names.idxOf? b).map some).bind fun j =>
@@ -291,7 +292,7 @@ def planFrom (w k : ℕ) : Calls → List String → Option Straight → Option 
 
 theorem planFrom_run {z k : ℕ} {reads : ℕ × List (List ℕ)} : ∀ {t : Calls} {names : List String} {before : Option Straight} {P : Plan}, e.planFrom reads.2.length k t names before = some P →
     e.runFrom z reads t names before = some (P.run (bits z reads k))
-  | .done, _, _, _, h => by obtain rfl := Option.some.inj h; rfl
+  | .done _, _, _, _, h => by obtain rfl := Option.some.inj h; rfl
   | .call a next, names, before, P, h => by
     unfold planFrom at h; unfold runFrom
     split_ifs at h ⊢

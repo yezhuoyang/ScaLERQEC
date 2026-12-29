@@ -1,3 +1,4 @@
+import LogicalQ.CondSums
 import LogicalQ.CounterText
 import LogicalQ.Block
 import LogicalQ.Text
@@ -394,59 +395,743 @@ def given : List (Word 55) := [
   ⟨0, 0x0#55, 0x2b#55⟩,
   ⟨0, 0x0#55, 0x78#55⟩]
 
+def certain1_lines : Derivation 55 :=
+  -- { IXXXXII(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000000000000000000000000000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
+
 /-- Certain: ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] = 0 -/
 theorem certain1 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b1111000000000000000000000000000000000000) :=
-  H_short (A' := ⟨0, 0x1e#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel)
+  H_lines certain1_lines (A' := ⟨0, 0x1e#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel)
+
+def certain2_lines : Derivation 55 :=
+  -- { XXIXIXI(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000000000000000000000000000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- Certain: ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] = 0 -/
 theorem certain2 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b11110000000000000000000000000000) :=
-  H_short (A' := ⟨0, 0x2b#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel)
+  H_lines certain2_lines (A' := ⟨0, 0x2b#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel)
+
+def certain3_lines : Derivation 55 :=
+  -- { IIIXXXX(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  -- { (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000000000000000000000000000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- Certain: ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] = 0 -/
 theorem certain3 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b111100000000000000000000000000000000000000000000) :=
-  H_short (A' := ⟨0, 0x78#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel)
+  H_lines certain3_lines (A' := ⟨0, 0x78#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel)
+
+def certain4_lines : Derivation 55 :=
+  -- { IZZZZII(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b1111000000000000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- Certain: ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] = 0 -/
 theorem certain4 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b1111000000000000) :=
-  H_short (A' := ⟨0, 0x0#55, 0x1e#55⟩) 0b1000 (by decide +kernel) (by decide +kernel)
+  H_lines certain4_lines (A' := ⟨0, 0x0#55, 0x1e#55⟩) 0b1000 (by decide +kernel) (by decide +kernel)
+
+def certain5_lines : Derivation 55 :=
+  -- { ZZIZIZI(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b11110000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- Certain: ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] = 0 -/
 theorem certain5 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b11110000) :=
-  H_short (A' := ⟨0, 0x0#55, 0x2b#55⟩) 0b10000 (by decide +kernel) (by decide +kernel)
+  H_lines certain5_lines (A' := ⟨0, 0x0#55, 0x2b#55⟩) 0b10000 (by decide +kernel) (by decide +kernel)
+
+def certain6_lines : Derivation 55 :=
+  -- { IIIZZZZ(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  .done) (
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  -- { (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b111100000000000000000000) <|
+  .done) <|
+  .done) (
+  -- { 1 }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  -- { 1 }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- Certain: ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] = 0 -/
 theorem certain6 :
     OnIf given circuit [] (Word.one.sg false) (.is .one 0b111100000000000000000000) :=
-  H_short (A' := ⟨0, 0x0#55, 0x78#55⟩) 0b100000 (by decide +kernel) (by decide +kernel)
+  H_lines certain6_lines (A' := ⟨0, 0x0#55, 0x78#55⟩) 0b100000 (by decide +kernel) (by decide +kernel)
+
+def check1_lines : Derivation 55 :=
+  -- { IXXXXII(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IXXXXII(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { IXXXXII(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IXXXXII(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { IXXXXII(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  .done) (
+  -- { IXXXXII(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { IXXXXII(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  -- { IXXXXII(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ IXXXXII(q) -/
 theorem check1 : On given circuit .one (.is ⟨0, 0x1e#55, 0x0#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x1e#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check1_lines (A' := ⟨0, 0x1e#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel)
+
+def check2_lines : Derivation 55 :=
+  -- { XXIXIXI(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { XXIXIXI(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { XXIXIXI(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { XXIXIXI(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { XXIXIXI(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  .done) (
+  -- { XXIXIXI(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { XXIXIXI(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  -- { XXIXIXI(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ XXIXIXI(q) -/
 theorem check2 : On given circuit .one (.is ⟨0, 0x2b#55, 0x0#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x2b#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check2_lines (A' := ⟨0, 0x2b#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel)
+
+def check3_lines : Derivation 55 :=
+  -- { IIIXXXX(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IIIXXXX(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { IIIXXXX(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IIIXXXX(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { IIIXXXX(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  .done) (
+  -- { IIIXXXX(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { IIIXXXX(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  -- { IIIXXXX(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ IIIXXXX(q) -/
 theorem check3 : On given circuit .one (.is ⟨0, 0x78#55, 0x0#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x78#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check3_lines (A' := ⟨0, 0x78#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel)
+
+def check4_lines : Derivation 55 :=
+  -- { IZZZZII(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IZZZZII(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { IZZZZII(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IZZZZII(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { IZZZZII(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  .done) (
+  -- { IZZZZII(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { IZZZZII(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  -- { IZZZZII(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ IZZZZII(q) -/
 theorem check4 : On given circuit .one (.is ⟨0, 0x0#55, 0x1e#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x0#55, 0x1e#55⟩) 0b1000 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check4_lines (A' := ⟨0, 0x0#55, 0x1e#55⟩) 0b1000 (by decide +kernel) (by decide +kernel)
+
+def check5_lines : Derivation 55 :=
+  -- { ZZIZIZI(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { ZZIZIZI(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { ZZIZIZI(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { ZZIZIZI(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { ZZIZIZI(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  .done) (
+  -- { ZZIZIZI(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { ZZIZIZI(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  -- { ZZIZIZI(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ ZZIZIZI(q) -/
 theorem check5 : On given circuit .one (.is ⟨0, 0x0#55, 0x2b#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x0#55, 0x2b#55⟩) 0b10000 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check5_lines (A' := ⟨0, 0x0#55, 0x2b#55⟩) 0b10000 (by decide +kernel) (by decide +kernel)
+
+def check6_lines : Derivation 55 :=
+  -- { IIIZZZZ(q) }  rounds ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  q, a ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) (prepare 7 ;; prepare 8 ;; H 8 ;; prepare 9 ;; H 9 ;; prepare 10 ;; H 10 ;; CX 8 7 ;; CX 9 7 ;; CX 10 7 ;; H 7 ;; H 8 ;; H 9 ;; H 10 ;; CZ 7 0 ;; CZ 8 1 ;; CZ 9 3 ;; CZ 10 5 ;; .meas ⟨0, 0x80#55, 0x0#55⟩ ;; .meas ⟨0, 0x100#55, 0x0#55⟩ ;; .meas ⟨0, 0x200#55, 0x0#55⟩ ;; .meas ⟨0, 0x400#55, 0x0#55⟩ ;; prepare 11 ;; prepare 12 ;; H 12 ;; prepare 13 ;; H 13 ;; prepare 14 ;; H 14 ;; CX 12 11 ;; CX 13 11 ;; CX 14 11 ;; H 11 ;; H 12 ;; H 13 ;; H 14 ;; CZ 11 1 ;; CZ 12 2 ;; CZ 13 3 ;; CZ 14 4 ;; .meas ⟨0, 0x800#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000#55, 0x0#55⟩ ;; prepare 15 ;; prepare 16 ;; H 16 ;; prepare 17 ;; H 17 ;; prepare 18 ;; H 18 ;; CX 16 15 ;; CX 17 15 ;; CX 18 15 ;; H 15 ;; H 16 ;; H 17 ;; H 18 ;; CZ 15 3 ;; CZ 16 4 ;; CZ 17 5 ;; CZ 18 6 ;; .meas ⟨0, 0x8000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000#55, 0x0#55⟩ ;; prepare 19 ;; prepare 20 ;; H 20 ;; prepare 21 ;; H 21 ;; prepare 22 ;; H 22 ;; CX 20 19 ;; CX 21 19 ;; CX 22 19 ;; H 19 ;; H 20 ;; H 21 ;; H 22 ;; CX 19 0 ;; CX 20 1 ;; CX 21 3 ;; CX 22 5 ;; .meas ⟨0, 0x80000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000#55, 0x0#55⟩ ;; prepare 23 ;; prepare 24 ;; H 24 ;; prepare 25 ;; H 25 ;; prepare 26 ;; H 26 ;; CX 24 23 ;; CX 25 23 ;; CX 26 23 ;; H 23 ;; H 24 ;; H 25 ;; H 26 ;; CX 23 1 ;; CX 24 2 ;; CX 25 3 ;; CX 26 4 ;; .meas ⟨0, 0x800000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000#55, 0x0#55⟩ ;; prepare 27 ;; prepare 28 ;; H 28 ;; prepare 29 ;; H 29 ;; prepare 30 ;; H 30 ;; CX 28 27 ;; CX 29 27 ;; CX 30 27 ;; H 27 ;; H 28 ;; H 29 ;; H 30 ;; CX 27 3 ;; CX 28 4 ;; CX 29 5 ;; CX 30 6 ;; .meas ⟨0, 0x8000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IIIZZZZ(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  if a[0] ∨ a[1] ∨ a[2] ∨ a[3] ∨ a[4] ∨ a[5]
+  H_if (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))) (
+  -- { IIIZZZZ(q) }  q, b ← ShorRound(q)
+  H_seq (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) (prepare 31 ;; prepare 32 ;; H 32 ;; prepare 33 ;; H 33 ;; prepare 34 ;; H 34 ;; CX 32 31 ;; CX 33 31 ;; CX 34 31 ;; H 31 ;; H 32 ;; H 33 ;; H 34 ;; CZ 31 0 ;; CZ 32 1 ;; CZ 33 3 ;; CZ 34 5 ;; .meas ⟨0, 0x80000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000#55, 0x0#55⟩ ;; prepare 35 ;; prepare 36 ;; H 36 ;; prepare 37 ;; H 37 ;; prepare 38 ;; H 38 ;; CX 36 35 ;; CX 37 35 ;; CX 38 35 ;; H 35 ;; H 36 ;; H 37 ;; H 38 ;; CZ 35 1 ;; CZ 36 2 ;; CZ 37 3 ;; CZ 38 4 ;; .meas ⟨0, 0x800000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000#55, 0x0#55⟩ ;; prepare 39 ;; prepare 40 ;; H 40 ;; prepare 41 ;; H 41 ;; prepare 42 ;; H 42 ;; CX 40 39 ;; CX 41 39 ;; CX 42 39 ;; H 39 ;; H 40 ;; H 41 ;; H 42 ;; CZ 39 3 ;; CZ 40 4 ;; CZ 41 5 ;; CZ 42 6 ;; .meas ⟨0, 0x8000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000#55, 0x0#55⟩ ;; prepare 43 ;; prepare 44 ;; H 44 ;; prepare 45 ;; H 45 ;; prepare 46 ;; H 46 ;; CX 44 43 ;; CX 45 43 ;; CX 46 43 ;; H 43 ;; H 44 ;; H 45 ;; H 46 ;; CX 43 0 ;; CX 44 1 ;; CX 45 3 ;; CX 46 5 ;; .meas ⟨0, 0x80000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x100000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x200000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x400000000000#55, 0x0#55⟩ ;; prepare 47 ;; prepare 48 ;; H 48 ;; prepare 49 ;; H 49 ;; prepare 50 ;; H 50 ;; CX 48 47 ;; CX 49 47 ;; CX 50 47 ;; H 47 ;; H 48 ;; H 49 ;; H 50 ;; CX 47 1 ;; CX 48 2 ;; CX 49 3 ;; CX 50 4 ;; .meas ⟨0, 0x800000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x1000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x2000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x4000000000000#55, 0x0#55⟩ ;; prepare 51 ;; prepare 52 ;; H 52 ;; prepare 53 ;; H 53 ;; prepare 54 ;; H 54 ;; CX 52 51 ;; CX 53 51 ;; CX 54 51 ;; H 51 ;; H 52 ;; H 53 ;; H 54 ;; CX 51 3 ;; CX 52 4 ;; CX 53 5 ;; CX 54 6 ;; .meas ⟨0, 0x8000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x10000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x20000000000000#55, 0x0#55⟩ ;; .meas ⟨0, 0x40000000000000#55, 0x0#55⟩ ;; .skip) <|
+  -- { IIIZZZZ(q) }  rounds ← rounds + 1
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  if a ≠ b
+  H_if (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) (.or (.or (.or (.or (.or (.xor (.back 59) (.xor (.back 58) (.xor (.back 57) (.xor (.back 56) (.xor (.back 11) (.xor (.back 10) (.xor (.back 9) (.back 8)))))))) (.xor (.back 67) (.xor (.back 66) (.xor (.back 65) (.xor (.back 64) (.xor (.back 19) (.xor (.back 18) (.xor (.back 17) (.back 16))))))))) (.xor (.back 51) (.xor (.back 50) (.xor (.back 49) (.xor (.back 48) (.xor (.back 3) (.xor (.back 2) (.xor (.back 1) (.back 0))))))))) (.xor (.back 83) (.xor (.back 82) (.xor (.back 81) (.xor (.back 80) (.xor (.back 35) (.xor (.back 34) (.xor (.back 33) (.back 32))))))))) (.xor (.back 91) (.xor (.back 90) (.xor (.back 89) (.xor (.back 88) (.xor (.back 43) (.xor (.back 42) (.xor (.back 41) (.back 40))))))))) (.xor (.back 75) (.xor (.back 74) (.xor (.back 73) (.xor (.back 72) (.xor (.back 27) (.xor (.back 26) (.xor (.back 25) (.back 24))))))))) (
+  -- { IIIZZZZ(q) }  u[0] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[1] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[2] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[3] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[4] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[5] ← 0
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  .done) (
+  -- { IIIZZZZ(q) }  u[0] ← b[0]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[1] ← b[1]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[2] ← b[2]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[3] ← b[3]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[4] ← b[4]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[5] ← b[5]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  .done) <|
+  .done) (
+  -- { IIIZZZZ(q) }  u[0] ← a[0]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[1] ← a[1]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[2] ← a[2]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[3] ← a[3]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[4] ← a[4]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  -- { IIIZZZZ(q) }  u[5] ← a[5]
+  H_skip (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) <|
+  .done) <|
+  .done
 
 /-- 1 ↦ IIIZZZZ(q) -/
 theorem check6 : On given circuit .one (.is ⟨0, 0x0#55, 0x78#55⟩ 0b0) :=
-  .all <| H_short (A' := ⟨0, 0x0#55, 0x78#55⟩) 0b100000 (by decide +kernel) (by decide +kernel)
+  .all <| H_lines check6_lines (A' := ⟨0, 0x0#55, 0x78#55⟩) 0b100000 (by decide +kernel) (by decide +kernel)
 
 def flow1_lines : Derivation 55 :=
   -- { XXXIIII(q) }  rounds ← 0
@@ -574,37 +1259,49 @@ theorem flow2 : On given circuit (program.before line2) (program.after line2) :=
 theorem flow3 : On given circuit (program.before line3) (program.after line3) :=
   .all <| H_cases 0b1111000000000000000000000000000000000000
     (H_never certain1 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b1111000000000000000000000000000000000000
+      (H_never certain1 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b1 (by decide +kernel) (by decide +kernel)))
 
 /-- XXIXIXI(q) ↦ if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else −(−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else 1 -/
 theorem flow4 : On given circuit (program.before line4) (program.after line4) :=
   .all <| H_cases 0b11110000000000000000000000000000
     (H_never certain2 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b11110000000000000000000000000000
+      (H_never certain2 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b10 (by decide +kernel) (by decide +kernel)))
 
 /-- IIIXXXX(q) ↦ if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else −(−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else 1 -/
 theorem flow5 : On given circuit (program.before line5) (program.after line5) :=
   .all <| H_cases 0b111100000000000000000000000000000000000000000000
     (H_never certain3 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b111100000000000000000000000000000000000000000000
+      (H_never certain3 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b100 (by decide +kernel) (by decide +kernel)))
 
 /-- IZZZZII(q) ↦ if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else −(−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else 1 -/
 theorem flow6 : On given circuit (program.before line6) (program.after line6) :=
   .all <| H_cases 0b1111000000000000
     (H_never certain4 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b1000 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b1111000000000000
+      (H_never certain4 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b1000 (by decide +kernel) (by decide +kernel)))
 
 /-- ZZIZIZI(q) ↦ if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then −(−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else 1 -/
 theorem flow7 : On given circuit (program.before line7) (program.after line7) :=
   .all <| H_cases 0b11110000
     (H_never certain5 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b10000 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b11110000
+      (H_never certain5 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b10000 (by decide +kernel) (by decide +kernel)))
 
 /-- IIIZZZZ(q) ↦ if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] ⊕ ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] ⊕ ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatX.m[0] ⊕ ShorRound.CatX.m[1] ⊕ ShorRound.CatX.m[2] ⊕ ShorRound.CatX.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else if ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3] then 1 else (−1)^(ShorRound.CatZ.m[0] ⊕ ShorRound.CatZ.m[1] ⊕ ShorRound.CatZ.m[2] ⊕ ShorRound.CatZ.m[3]) else 1 -/
 theorem flow8 : On given circuit (program.before line8) (program.after line8) :=
   .all <| H_cases 0b111100000000000000000000
     (H_never certain6 (by decide +kernel) (by decide +kernel) (by decide +kernel))
-    (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b100000 (by decide +kernel) (by decide +kernel))
+    (H_cases 0b111100000000000000000000
+      (H_never certain6 (by decide +kernel) (by decide +kernel) (by decide +kernel))
+      (H_short (A' := ⟨0, 0x0#55, 0x0#55⟩) 0b100000 (by decide +kernel) (by decide +kernel)))
 
 /-- Checks of the blocks at the end. All others are products of these. -/
 def wanted : List (Word 55) := [

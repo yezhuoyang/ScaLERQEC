@@ -1,6 +1,6 @@
 import CatStates.Rounds
 import CatStates.Checks
-import LogicalQ.DecisionRates
+import LogicalQ.RateCalls
 /-!
 # The logical error rate of the three rules (arXiv:2208.05601)
 
@@ -34,10 +34,6 @@ def checks : Straight where
   circuit := known.map fun P => .line (.op .MPP [P.1.map (·.qubit)] true)
   does := known.map fun P => { first := [.measure false P.1] }
   is := rfl
-/-- The plan `P`, and then `a` wherever it ends -/
-def _root_.LogicalQ.Plan.followed (a : Straight) : Plan → Plan
-  | .ends b => .ends (b.then a)
-  | .decide b tests yes no => .decide b tests (yes.followed a) (no.followed a)
 /-- What the two programs return together: the bits `u` of the first one, which has `z` results, and then the results `s` of the checks -/
 def returned (u : List LogicalQ.Cond) (z : ℕ) : List LogicalQ.Cond := u ++ Checked.Checks.s.map (·.later z)
 
@@ -54,6 +50,9 @@ def fails (D : ℕ → Option ℕ) (x : Bool) (b v : List Bool) : Prop :=
 
 /-- What the decoder answers for each syndrome: the errors on one qubit give all seven of them, and three of them change `Z̄(q)`. -/
 def Answers (D : ℕ → Option ℕ) : Prop := ∀ a b c : Bool, D (word a b c) = some ((a || b || c) ^^ c).toNat
+
+/-- `Checks` has one result for each check. -/
+def lastReads : List (List ℕ) := (List.range 6).map ([·])
 
 /-! ## The event for the kernel -/
 

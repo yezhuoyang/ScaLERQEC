@@ -287,6 +287,7 @@ class Mean:
         begins = {x.k: f"{rule.plan.title()}{x.k}" for x in rule.means}
         out = [
             "import CatStates.Averages",
+            f"import CatStates.Runs{rule.plan.title()}",
             f"/-! {program}, p = {self.p}: `reproductions/p2208_05601.py` writes this file. -/",
             "set_option maxRecDepth 1000000",
             "set_option maxHeartbeats 0",
@@ -333,10 +334,10 @@ class Mean:
             f"theorem value {{V : Values}} (h : assertion.InRange V) : at_ {a} {b} V := at_right h.1 h.2 (by norm_num [Rate.at])",
             "",
         ]
-        for i, (x, (_, low, high)) in enumerate(zip(rule.means, self._sums, strict=True), 1):
+        for i, x in enumerate(rule.means, 1):
             out += [
                 f"theorem line{i} (V : Values) (h : assertion.InRange V) : assertion.fact R start V fact{i} :=",
-                f"  H_way_plan (a := {low}) (b := {high}) rfl (by norm_num [Rate.at]) (by norm_num [Rate.at]) fun ψ hψ =>",
+                "  H_way_plan rfl (by norm_num [Rate.at]) (by norm_num [Rate.at]) fun ψ hψ =>",
                 f"    ends (N := {noise}) (by decide) ({begins[x.k]}.noise _ {both}) ({begins[x.k]}.quiet _ {both}) table{x.k} sum{i} (by decide +kernel) (by decide) (by decide) (value h) hψ",
                 "",
             ]
@@ -432,6 +433,7 @@ def sums() -> str:
 
 
 SUMS_HEAD = """import LerProof.Factors
+import Mathlib.Data.Nat.Notation
 /-!
 # What each error flips, and the order in which the kernel adds up the errors
 
