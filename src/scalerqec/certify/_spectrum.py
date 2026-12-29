@@ -101,13 +101,9 @@ def _deals(order: list[int]) -> tuple[int, ...]:
     return tuple(out)
 
 
-def _steps(table: Table) -> tuple[list[Step], int, tuple[int, ...]]:
-    """The steps, the number of slots, and how the places are sorted."""
-    # Lean lists the places in the order of time, sorted by the last detector that they flip
-    rows = sorted(
-        (row for row in map(_row, table.rows) if row),
-        key=lambda row: max(flips for flips, _ in row).bit_length(),
-    )
+def _steps(table: Table, together: int = 1 << 30) -> tuple[list[Step], int, list[int]]:
+    """The steps, the number of slots, and the order of the places. At most so many places are together in one step."""
+    rows = [row for row in map(_row, table.rows) if row]
     groups: dict[tuple[int, ...], list[int]] = {}
     for i, row in enumerate(rows):
         groups.setdefault(_reduced(row), []).append(i)
@@ -160,16 +156,20 @@ def _steps(table: Table) -> tuple[list[Step], int, tuple[int, ...]]:
         places = [
             tuple((share, _product(flips, gens)) for flips, share in rows[r]) for r in groups_[i]
         ]
-        factor = Fraction(1)
-        for place in places:
-            hit = {_hits(place, x) for x in range(1, 1 << len(gens))}
-            if len(hit) > 1:
-                raise Unsupported("the products of the errors at a place are not equally likely")
-            factor *= 1 - Fraction(2 * hit.pop(), table.denominator)
-        if not 0 <= factor < 1:
-            raise Unsupported("an error is more likely than not")
-        number = math.floor(factor * (1 << BITS))
-        out.append(("times", number, tuple(entry(g) for g in gens), tuple(places)))
+        for start in range(0, len(places), together):
+            some = tuple(places[start : start + together])
+            factor = Fraction(1)
+            for place in some:
+                hit = {_hits(place, x) for x in range(1, 1 << len(gens))}
+                if len(hit) > 1:
+                    raise Unsupported(
+                        "the products of the errors at a place are not equally likely"
+                    )
+                factor *= 1 - Fraction(2 * hit.pop(), table.denominator)
+            if not 0 <= factor < 1:
+                raise Unsupported("an error is more likely than not")
+            number = math.floor(factor * (1 << BITS))
+            out.append(("times", number, tuple(entry(g) for g in gens), some))
         for j in [j for j in now if open_[j][1] == k]:
             now.remove(j)
             if slot[j] == size - 1:
@@ -185,7 +185,7 @@ def _steps(table: Table) -> tuple[list[Step], int, tuple[int, ...]]:
             else:
                 out.append(("next", slot[j], next_name(slot[j]), odd[j]))
     assert size == 0 and not now
-    return out, len(taken), _deals([r for i in order for r in groups_[i]])
+    return out, len(taken), [r for i in order for r in groups_[i]]
 
 
 def out_name(steps: list[Step], k: int) -> int:
@@ -232,20 +232,20 @@ def _sum(steps: list[Step]) -> float:
     return float(entries[0])
 
 
-def _work(step: Step, size: int) -> int:
-    """How many bytes the numbers of a step have."""
+def _work(step: Step, size: int, width: int = WIDTH) -> int:
+    """How many bytes the numbers of a step have, if an entry has so many bits."""
     many = {"grow": 3, "drop": 4, "cut": 1, "next": 9}.get(step[0]) or 6 + sum(
         1.5 * len(g) for g in step[2]
     )
-    return int(many * (WIDTH << size) / 8)
+    return int(many * (width << size) / 8)
 
 
-def _parts(steps: list[Step]) -> Iterator[tuple[Step, ...]]:
+def _parts(steps: list[Step], width: int = WIDTH) -> Iterator[tuple[Step, ...]]:
     now: list[Step] = []
     size = work = 0
     for step in steps:
         size += {"grow": 1, "drop": -1, "cut": -1}.get(step[0], 0)
-        cost = _work(step, size)
+        cost = _work(step, size, width)
         if now and work + cost > PART:
             yield tuple(now)
             now, work = [], 0
@@ -263,7 +263,8 @@ def only_detectors(table: Table) -> Table:
 
 def kept_share(table: Table, digits: int = 10) -> Spectrum:
     """The steps and both ends, with so many digits. What the errors do to the observable does not matter, and the steps are about the detectors alone."""
-    steps, slots, deals = _steps(only_detectors(table))
+    table = only_detectors(table)
+    steps, slots, order = _steps(table)
     if slots > MOST:
         raise Unsupported(
             f"{slots} sets of detectors are open at a time, and at most {MOST} are practical"
@@ -274,7 +275,11 @@ def kept_share(table: Table, digits: int = 10) -> Spectrum:
         Fraction(math.floor((value - lost) * unit), unit),
         Fraction(math.ceil((value + lost) * unit), unit),
     )
-    return Spectrum(tuple(_parts(steps)), deals, slots, ends)
+    # Lean lists the places in the order of time, sorted by the last detector that they flip
+    rows = [row for row in map(_row, table.rows) if row]
+    lasts = [max(flips for flips, _ in row).bit_length() for row in rows]
+    place = {r: k for k, r in enumerate(sorted(range(len(rows)), key=lasts.__getitem__))}
+    return Spectrum(tuple(_parts(steps)), _deals([place[r] for r in order]), slots, ends)
 
 
 def _text(x) -> str:

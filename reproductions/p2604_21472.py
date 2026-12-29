@@ -190,25 +190,29 @@ THEOREMS = {
 """The theorems by the labels of the published numbers."""
 
 
-def _share(place, state, d, p):
+def _share(place, state, d):
+    p = max(POINTS)
     return Share(
-        f"{place.title()}{state}{d}_{str(float(p)).replace('.', '_')}",
+        f"{place.title()}{state}{d}",
         injection(place, state, d),
         noise(d, p),
         p,
         rounds=2,
         unit=15 * p.denominator,
+        published=POINTS,
     )
 
 
-SHARES = {
-    (place, state, d, float(p)): _share(place, state, d, p)
+POINTS = Fraction(1, 1000), Fraction(1, 200)
+CURVES = {
+    (place, state, d): _share(place, state, d)
     for d in (5, 7)
     for place in ("corner", "middle")
     for state in "ZX"
-    for p in (Fraction(1, 1000), Fraction(1, 200))
 }
-"""For larger patches only how often a shot counts. No decoder is needed for this number."""
+"""For larger patches only how often a shot counts, for every p ≤ 1/200. No decoder is needed for this number."""
+SHARES = {(*labels, float(p)): of.points[p] for labels, of in CURVES.items() for p in POINTS}
+"""The theorems by the labels of the published numbers."""
 
 
 def code(labels):
@@ -216,8 +220,13 @@ def code(labels):
 
 
 if __name__ == "__main__":
-    for of in SHARES.values():
-        print(f"{of.name}: {float(of.low):.10f} ≤ {of.what} ≤ {float(of.high):.10f}")
+    for labels, of in CURVES.items():
+        for one in of.points.values():
+            print(f"{one.name}: {float(one.low):.7f} ≤ {one.what} ≤ {float(one.high):.7f}")
+        for folder in sys.argv[1:]:
+            (Path(folder) / f"{of.name}.lean").write_text(
+                whole(of, code(labels)), encoding="utf-8", newline="\n"
+            )
     for labels, of in THEOREMS.items():
         few, many = map(float, of.often)
         print(
