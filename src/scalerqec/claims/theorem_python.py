@@ -199,7 +199,7 @@ class Reader(Expressions[Expression]):
             elif isinstance(called, WrittenDecoder):
                 of.fail(f"a second decoder: {LATER}", node)
             else:
-                lets.append((self._one_name(to, "an event"), self.read(value)))
+                lets.append((self._one_name(to, "an event or a number"), self.read(value)))
         if not runs:
             at = of.body[0] if of.body else of.tree
             of.fail(

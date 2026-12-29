@@ -8,7 +8,7 @@ The first steps are on [the page about claims](claims.md).
 and for the two ends. The proof is the derivation, and nothing in it comes from a run or from a search.
 
 **What else a text can say.** `ℙ[ … ] ≤ …`, `≥ …`, or both. An event compares operators or bits with `=` and `≠`, and joins such comparisons with ∧, ∨ and ¬. `let E ≔ …`
-gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
+gives it a short name, and `let u ≔ 2·p·(1 − p)` gives one to a number. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
 the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
 
 **Many logical qubits.** `{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }` says what each of them is at the beginning, and the event `∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]` is that
@@ -64,10 +64,22 @@ others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this 
 | two rounds of three qubits, 0 ≤ p ≤ 1/2 | places | proved for `Fewest` |
 |---|---|---|
 | only qubits flip | 6 | ℙ = 6p²(1 − p)⁴ + 20p³(1 − p)³ + 6p⁴(1 − p)² = 2u(1 − u) |
-| results flip, too: `joint ↦ flip_result(p)` | 10 | 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³ |
+| results flip, too: `joint ↦ flip_result(p)` | 10 | ℙ = 3u² − 2u³ with u = 2p(1 − p) |
 
-In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises one of them, but not which one, so there are two ends.
-With `Blossom = decoders.blossom()`, minimum-weight matching, both lines are proved, too: if all errors weigh the same, the lightest errors are the fewest.
+In the second case two smallest sets can have the same d and another sign of Z̄. `Fewest` promises which one it takes: the first one, and flipped results come before errors on qubits. So Z̄ changes its sign
+if two or three of the three qubits have an odd number of flips, and u is the probability of this for one qubit. The theorem gives this number a name, in the text and in Python:
+
+```
+  ⊨ 0 ≤ p ≤ 1/2, let u ≔ 2·p·(1 − p), { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·u² − 2·u³ }
+```
+
+```py
+    u = 2 * p * (1 - p)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * u**2 - 2 * u**3)
+```
+
+`Blossom = decoders.blossom()`, minimum-weight matching, does not promise which one. If all errors weigh the same, the lightest errors are the fewest, so it has the same rate in the first case, and two ends
+in the second: 12p²(1 − p)⁸ ≤ ℙ ≤ 14p²(1 − p)⁸ + 120p³.
 `Lookup`, a table that knows each single error, has 15·p² and 45·p² as upper ends: C(6, 2) and C(10, 2) sets of two errors.
 
 For many rounds, the kernel goes back through one round and then uses the loop. Here are six rounds of the bicycle code [[72,12,6]]. E: one of the 12 logical qubits, or more of them, has another sign than

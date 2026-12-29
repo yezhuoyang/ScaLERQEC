@@ -112,7 +112,7 @@ class Assertion(Node):
         name: Its name.
         parameters: ``p : ℝ``, and ``x : 𝔹`` or ``x : 𝔹^12``.
         range: For which numbers it is, such as ``0 ≤ p ≤ 1/2``.
-        lets: Short names for events.
+        lets: Short names for events, and for numbers such as ``2·p·(1 − p)``.
         inputs: The registers at the beginning, such as ``q : Rep3``.
         known: What is known at the beginning, such as ``Z̄(q) = (−1)^x``.
         event: The event in ``ℙ[ … ]``, about the final state.
@@ -208,14 +208,24 @@ class Assertion(Node):
         parts = chain(*(run.results for run in self.every))
         return tuple(dict.fromkeys((x.of if isinstance(x, Index) else x).text for x in parts))
 
-    def says(self, event: Expression | str) -> str:
-        """The assertion for this event."""
-        of = f"ℙ[ {event} ]"
-        if self.value is not None:
-            return f"{of} = {self.value}"
-        if self.low is None:
-            return f"{of} ≤ {self.high}"
-        return f"{of} ≥ {self.low}" if self.high is None else f"{self.low} ≤ {of} ≤ {self.high}"
+    def says(self, event: Expression | str, whole: bool = False) -> str:
+        """The assertion for this event, also with the numbers instead of their short names."""
+        of, short = f"ℙ[ {event} ]", self.short if whole else {}
+        value, low, high = (x and filled(x, short) for x in (self.value, self.low, self.high))
+        if value is not None:
+            return f"{of} = {value}"
+        if low is None:
+            return f"{of} ≤ {high}"
+        return f"{of} ≥ {low}" if high is None else f"{low} ≤ {of} ≤ {high}"
+
+    @property
+    def short(self) -> dict[str, Expression]:
+        """The numbers with a short name: ``2·p·(1 − p)`` for ``u``."""
+        found: dict[str, Expression] = {}
+        for name, of in self.lets:
+            if _is_number(of):
+                found[name] = filled(of, found)
+        return found
 
     @property
     def whole(self) -> Expression:
@@ -264,9 +274,9 @@ class Assertion(Node):
 
     @property
     def ends(self) -> list[tuple[str, Expression]]:
-        """``("=", 3·p² − 2·p³)``, or a lower and an upper end."""
+        """``("=", 3·p² − 2·p³)``, or a lower and an upper end, without short names."""
         every = (("=", self.value), ("≥", self.low), ("≤", self.high))
-        return [(sign, of) for sign, of in every if of is not None]
+        return [(sign, filled(of, self.short)) for sign, of in every if of is not None]
 
 
 class Reader(Expressions):
@@ -298,10 +308,10 @@ class Reader(Expressions):
         lets: list[tuple[str, Expression]] = []
         while self.now.text != "{":
             if self.take("let"):
-                short = self.kind("word", "a short name for an event")
+                short = self.kind("word", "a short name for an event or a number")
                 if self.now.text == "(":
                     raise self.later(f"{short}(…), an event with a number")
-                self.need("≔", "and the event")
+                self.need("≔", "and the event, or a number such as 2·p·(1 − p)")
                 lets.append((short, self.event()))
             else:
                 given.append(self.expression(4))
@@ -560,6 +570,15 @@ def _check_set(run: Run) -> None:
             raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
 
 
+def _is_number(of: Expression) -> bool:
+    """Whether this is a number such as ``2·p·(1 − p)``, and no event."""
+    if isinstance(of, Unary):
+        return of.sign == "−" and _is_number(of.of)
+    if isinstance(of, Binary):
+        return of.sign in ("+", "−", "·", "/", "^") and all(map(_is_number, of.parts))
+    return isinstance(of, (Number, Name))
+
+
 def _size(of: Type) -> int:
     """12 for ``𝔹^12``, and 0 for all that is not like this."""
     many = of.size.value if isinstance(of.size, Number) and not of.columns else 0
@@ -578,7 +597,8 @@ def finished(of: Assertion) -> Assertion:
             raise LanguageError(
                 f"{part} says not for which numbers the theorem is, as 0 ≤ p ≤ 1/2 does", part.place
             )
-    every = (*of.known, of.event, *(event for _, event in of.lets))
+    events = {name for name, event in of.lets if not _is_number(event)}
+    every = (*of.known, of.event, *(event for name, event in of.lets if name in events))
     if again := next((r for r in chain(*map(ranges, every)) if r.name in of.names), None):
         raise LanguageError(f"two things have the name {again.name}", again.place)
     for part in of.known:
@@ -613,7 +633,7 @@ def finished(of: Assertion) -> Assertion:
                 typed.place,
             )
     numbers = {*of.named("ℝ")}
-    for part in (*of.range, *(of for _, of in of.ends)):
+    for part in (*of.range, *of.short.values(), *(of for _, of in of.ends)):
         for name in used(part):
             if name.text not in numbers:
                 raise LanguageError(
@@ -646,7 +666,10 @@ def finished(of: Assertion) -> Assertion:
         range=tuple(r for r in given if r.parts not in longer),
         known=tuple(all_folded(of.facts, of.letter)),
         event=folded(plain(of.event), of.letter),
-        lets=tuple((name, folded(plain(event), of.letter)) for name, event in of.lets),
+        lets=tuple(
+            (name, folded(plain(event), of.letter) if name in events else event)
+            for name, event in of.lets
+        ),
     )
 
 

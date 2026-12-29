@@ -8,7 +8,8 @@ import pytest
 from scalerqec import logical_error_rate, logicalq, theorem
 from scalerqec.claims.assertion import LATER, read
 from scalerqec.claims.derived import Derivation, about, says
-from scalerqec.claims.listed import ListedDerivation, derivation
+from scalerqec.claims.first import FirstDerivation
+from scalerqec.claims.listed import derivation
 from scalerqec.decoders import fewest
 from scalerqec.language.lean import Library
 from scalerqec.language.python import run
@@ -54,9 +55,8 @@ def test_a_decoder_that_finds_the_fewest_errors(no_lean):
     first, last = text.index("decoder Lookup"), text.index("theorem Own")
     of = theorem(f"{text[:first]}{fewest()}\n\n{text[last:].replace('Lookup(', 'Fewest(')}")
     made = derivation(of.experiment, of.built)
-    assert (
-        isinstance(made, ListedDerivation) and "E holds for no T with |T| ≤ 1" in made.lines[3].text
-    )
+    assert isinstance(made, FirstDerivation)
+    assert "E holds for no T except 6 with |T| = 2, 20 with |T| = 3," in made.lines[3].text
     assert f"{{ d = ∂T, {KNOWN.replace(' = 1', ' = (−1)^L(T)[i]')} }}" in made.lines[0].text
 
 
