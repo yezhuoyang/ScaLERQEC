@@ -8,11 +8,10 @@ no logical qubit. For that, the proof goes over all words of the classical code,
     python reproductions/p2407_18490.py folder   # writes a file for Lean for each of them
 """
 
-import sys
 from functools import cache
-from pathlib import Path
 
 import numpy as np
+from about import About, main
 
 from scalerqec.logicalq import Code
 from scalerqec.logicalq.library import product
@@ -46,10 +45,18 @@ def Product(code) -> Code:
 THEOREMS = {code: Product(code) for code in BASES}
 """The codes by the names that the paper gives them."""
 
+
+ABOUT = About(
+    "2407.18490",
+    Product,
+    THEOREMS,
+    labels=("code",),
+    facts={"Number of logical qubits": "k", "Distance": "d"},
+    what="k and the distance of the four codes",
+    says="The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at no "
+    "error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
+    each=True,
+)
+
 if __name__ == "__main__":
-    for of in THEOREMS.values():
-        print(of)
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                str(of.proof.lean), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)

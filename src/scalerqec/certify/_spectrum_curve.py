@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from . import _spectrum
@@ -208,12 +208,8 @@ def kept_curve(
     top = math.ceil(value * 10**11), 11
     while top[0] % 10 == 0:
         top = top[0] // 10, top[1] - 1
-    none = math.prod((1 - Fraction(rate, X)) ** many for rate, many in units)
-    known = sum(Fraction(n, X**k) for k, n in enumerate(numbers))
-    last = math.ceil((Fraction(top[0], 10 ** top[1]) / none - known) * X**count)
+    digit, last, low, high = _ends(numbers, units, top, unit, X, digits)
     halves = sum(step[0] in ("drop", "next") for step in steps)
-    all_ = sum(rate * many for rate, many in units) + 1
-    digit = max((all_ ** (count - 1)).bit_length(), max(numbers).bit_length()) + 1
     modulus = halves + digit * count
     room = max(
         math.prod(1 + f * (1 << digit) for f in _factors(step)).bit_length()
@@ -221,7 +217,6 @@ def kept_curve(
         if step[0] == "times"
     )
     width = modulus + room + 1
-    scaled = [Fraction(n, unit**k) for k, n in enumerate([*numbers, last])]
     return Curve(
         unit,
         X // unit,
@@ -235,6 +230,43 @@ def kept_curve(
         tuple(numbers),
         last,
         top,
-        tuple(_rounded(x, digits, False) for x in scaled[:-1]),
-        tuple(_rounded(x, digits, True) for x in scaled),
+        low,
+        high,
     )
+
+
+def with_units(of: Curve, units: tuple[tuple[int, int], ...], digits: int = 6) -> Curve:
+    """The same probability with another P₀, where each place has a rate that is not smaller."""
+    numbers = [*of.numbers]
+    for places, more in ((of.units, False), (units, True)):
+        for rate, many in places:
+            for _ in range(many):
+                # divided by 1 − rate·x, or times it
+                for k in range(1, len(numbers)) if more else range(len(numbers) - 1, 0, -1):
+                    numbers[k] += (rate if more else -rate) * numbers[k - 1]
+    if min(numbers) < 0:
+        raise AssertionError("a number is negative")
+    digit, last, low, high = _ends(numbers, units, of.top, of.unit, of.unit * of.largest, digits)
+    return replace(
+        of, units=units, numbers=tuple(numbers), digit=digit, last=last, low=low, high=high
+    )
+
+
+def _ends(
+    numbers: list[int],
+    units: tuple[tuple[int, int], ...],
+    top: Decimal,
+    unit: int,
+    X: int,
+    digits: int,
+) -> tuple[int, int, tuple[Decimal, ...], tuple[Decimal, ...]]:
+    """How many bits a digit needs, the last number, and the numbers of both ends."""
+    count = len(numbers)
+    none = math.prod((1 - Fraction(rate, X)) ** many for rate, many in units)
+    known = sum(Fraction(n, X**k) for k, n in enumerate(numbers))
+    last = math.ceil((Fraction(top[0], 10 ** top[1]) / none - known) * X**count)
+    all_ = sum(rate * many for rate, many in units) + 1
+    digit = max((all_ ** (count - 1)).bit_length(), max(numbers).bit_length()) + 1
+    scaled = [Fraction(n, unit**k) for k, n in enumerate([*numbers, last])]
+    low = tuple(_rounded(x, digits, False) for x in scaled[:-1])
+    return digit, last, low, tuple(_rounded(x, digits, True) for x in scaled)

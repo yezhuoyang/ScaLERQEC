@@ -51,12 +51,15 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 For the distances 3, 5, 7, 9 and 11, one theorem is about every p up to 1/1000 and each number of rounds. Its ends are formulas:
 
 ```python
+from scalerqec import SD6NoiseModel, codes, logical_error_rate
 from scalerqec.certify import surface_memory
 
 memory = surface_memory(7)
 print(memory)
-low, high = memory.at(1e-6, rounds=1000)                      # fractions
-answer = logical_error_rate(circuit, decoder=memory.decoder)  # the decoder of the theorem, for a circuit of this memory
+low, high = memory.at(1e-6, rounds=1000)  # fractions
+
+circuit = SD6NoiseModel(1e-3).apply(codes.surface_code(7).memory(7, common_readout=True))
+answer = logical_error_rate(circuit, decoder=memory.decoder)  # samples, with the decoder of the theorem
 ```
 
 ```text

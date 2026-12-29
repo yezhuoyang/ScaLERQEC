@@ -13,7 +13,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from p2604_21472_memory import THEOREMS, code  # noqa: E402
+from p2604_21472_memory import FEW, code  # noqa: E402
 
 from scalerqec.claims.schemes import few, parts  # noqa: E402
 from scalerqec.claims.schemes.whole import whole  # noqa: E402
@@ -37,11 +37,11 @@ def published():
 
 @pytest.fixture(scope="module")
 def one():
-    return THEOREMS[LABELS]
+    return FEW[LABELS]
 
 
 def test_the_ends_are_those_that_lean_has_checked(one):
-    assert set(THEOREMS) == set(CHECKED)
+    assert set(FEW) == set(CHECKED)
     assert (one.low, one.high) == tuple(Fraction(x) for x in CHECKED[LABELS])
 
 

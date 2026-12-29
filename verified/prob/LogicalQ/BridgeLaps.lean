@@ -193,12 +193,12 @@ theorem _root_.LogicalQ.Noise.asOps_append {a b : List Noisy} {S T : List Step} 
     | _ => cases h
 
 /-- The same operations, `j` results later -/
-def _root_.LogicalQ.Noise.laterBy (j : ℕ) (P : List LerProof.Op) : List LerProof.Op := P.map (renamed id (j + ·))
-theorem _root_.LogicalQ.Noise.laterBy_append (j : ℕ) (P Q : List LerProof.Op) : laterBy j (P ++ Q) = laterBy j P ++ laterBy j Q := List.map_append
-theorem _root_.LogicalQ.Noise.opAs_later (op : Op) (k j : ℕ) : opAs op (j + k) = laterBy j (opAs op k) := by
-  unfold opAs laterBy
+def _root_.LogicalQ.Noise.movedBy (j : ℕ) (P : List LerProof.Op) : List LerProof.Op := P.map (renamed id (j + ·))
+theorem _root_.LogicalQ.Noise.laterBy_append (j : ℕ) (P Q : List LerProof.Op) : movedBy j (P ++ Q) = movedBy j P ++ movedBy j Q := List.map_append
+theorem _root_.LogicalQ.Noise.opAs_later (op : Op) (k j : ℕ) : opAs op (j + k) = movedBy j (opAs op k) := by
+  unfold opAs movedBy
   split <;> (try split) <;> rfl
-theorem _root_.LogicalQ.Noise.opsAs_later (c : List Op) : ∀ (k j : ℕ), opsAs c (j + k) = laterBy j (opsAs c k) := by
+theorem _root_.LogicalQ.Noise.opsAs_later (c : List Op) : ∀ (k j : ℕ), opsAs c (j + k) = movedBy j (opsAs c k) := by
   induction c with
   | nil => exact fun _ _ => rfl
   | cons op c ih =>
@@ -206,11 +206,11 @@ theorem _root_.LogicalQ.Noise.opsAs_later (c : List Op) : ∀ (k j : ℕ), opsAs
     rw [opsAs, opsAs, laterBy_append, opAs_later, ← ih]
     congr 2
     cases op <;> simp [Op.next, Nat.add_assoc]
-theorem _root_.LogicalQ.Noise.Instruction.asOps_later (what : Instruction) (groups : List (List ℕ)) (j : ℕ) : laterBy j (what.asOps names L groups) = what.asOps names L groups := by
-  simp [laterBy, Instruction.asOps, renamed, faultOf, List.map_map, Function.comp_def]
-theorem _root_.LogicalQ.Noise.wrongs_later (share k j n : ℕ) : wrongs share (j + k) n = laterBy j (wrongs share k n) := by
-  simp [laterBy, wrongs, renamed, List.map_map, Function.comp_def, Nat.add_assoc]
-theorem _root_.LogicalQ.Noise.asOps_later (c : List Noisy) : ∀ (S : List Step) (k j : ℕ), asOps names L c S (j + k) = laterBy j (asOps names L c S k) := by
+theorem _root_.LogicalQ.Noise.Instruction.asOps_later (what : Instruction) (groups : List (List ℕ)) (j : ℕ) : movedBy j (what.asOps names L groups) = what.asOps names L groups := by
+  simp [movedBy, Instruction.asOps, renamed, faultOf, List.map_map, Function.comp_def]
+theorem _root_.LogicalQ.Noise.wrongs_later (share k j n : ℕ) : wrongs share (j + k) n = movedBy j (wrongs share k n) := by
+  simp [movedBy, wrongs, renamed, List.map_map, Function.comp_def, Nat.add_assoc]
+theorem _root_.LogicalQ.Noise.asOps_later (c : List Noisy) : ∀ (S : List Step) (k j : ℕ), asOps names L c S (j + k) = movedBy j (asOps names L c S k) := by
   induction c with
   | nil => intro S k j; cases S <;> rfl
   | cons x c ih =>
@@ -229,10 +229,10 @@ theorem _root_.LogicalQ.Noise.asOps_later (c : List Noisy) : ∀ (S : List Step)
       | cons s S =>
         have e1 : (after s.first ⟨j + k, 0⟩).recs = j + (after s.first ⟨k, 0⟩).recs := move _ _ ⟨k, 0⟩ 0
         have e2 : (after s.second (after s.first ⟨j + k, 0⟩)).recs = j + (after s.second (after s.first ⟨k, 0⟩)).recs := by rw [recs_from, e1, recs_from s.second (after _ _), Nat.add_assoc]
-        have e3 : (inside.flatMap fun x => x.1.asOps names L x.2) = laterBy j (inside.flatMap fun x => x.1.asOps names L x.2) := by
-          rw [laterBy, List.map_flatMap]; exact List.flatMap_congr fun x _ => (Instruction.asOps_later x.1 x.2 j).symm
-        have e4 : (p.toList.flatMap fun p => wrongs (shareOf names L p) (j + k) groups.length) = laterBy j (p.toList.flatMap fun p => wrongs (shareOf names L p) k groups.length) := by
-          rw [laterBy, List.map_flatMap]; exact List.flatMap_congr fun x _ => wrongs_later _ _ _ _
+        have e3 : (inside.flatMap fun x => x.1.asOps names L x.2) = movedBy j (inside.flatMap fun x => x.1.asOps names L x.2) := by
+          rw [movedBy, List.map_flatMap]; exact List.flatMap_congr fun x _ => (Instruction.asOps_later x.1 x.2 j).symm
+        have e4 : (p.toList.flatMap fun p => wrongs (shareIn names L p) (j + k) groups.length) = movedBy j (p.toList.flatMap fun p => wrongs (shareIn names L p) k groups.length) := by
+          rw [movedBy, List.map_flatMap]; exact List.flatMap_congr fun x _ => wrongs_later _ _ _ _
         rw [asOps, asOps, e1, e2, e4]
         simp only [laterBy_append, ← opsAs_later, ← ih, ← e3]
     | _ => rfl
@@ -250,11 +250,11 @@ theorem can_right (ok : l.can names L m α β = true) : Noise.can names L m α �
   | succ k ih => rw [List.replicate_succ, List.flatten_cons, List.replicate_succ, List.flatten_cons, List.append_assoc, List.append_assoc, can_append ok.2.1]; exact ih
 
 /-- **The operations of the circuit**: those of each part, with later results. -/
-theorem asOps (ok : l.can names L m α β = true) (s : ℕ) : Noise.asOps names L (unroll (l.circuit k)) (l.does k) s = laterBy s (l.first.asOps names L) ++
-    (((List.range k).flatMap fun t => laterBy (s + l.first.size + t * l.round.size) (l.round.asOps names L)) ++ laterBy (s + l.first.size + k * l.round.size) (l.last.asOps names L)) := by
+theorem asOps (ok : l.can names L m α β = true) (s : ℕ) : Noise.asOps names L (unroll (l.circuit k)) (l.does k) s = movedBy s (l.first.asOps names L) ++
+    (((List.range k).flatMap fun t => movedBy (s + l.first.size + t * l.round.size) (l.round.asOps names L)) ++ movedBy (s + l.first.size + k * l.round.size) (l.last.asOps names L)) := by
   simp only [can, Bool.and_eq_true] at ok
   have rest : ∀ (k s : ℕ), Noise.asOps names L ((List.replicate k l.round.lines).flatten ++ l.last.lines) ((List.replicate k l.round.does).flatten ++ l.last.does) s =
-      ((List.range k).flatMap fun t => laterBy (s + t * l.round.size) (l.round.asOps names L)) ++ laterBy (s + k * l.round.size) (l.last.asOps names L) := by
+      ((List.range k).flatMap fun t => movedBy (s + t * l.round.size) (l.round.asOps names L)) ++ movedBy (s + k * l.round.size) (l.last.asOps names L) := by
     intro k
     induction k with
     | zero => intro s; simp [Lap.asOps, ← asOps_later]
@@ -264,8 +264,8 @@ theorem asOps (ok : l.can names L m α β = true) (s : ℕ) : Noise.asOps names 
         List.flatMap_map, List.append_assoc]
       refine congrArg₂ _ ?_ (congrArg₂ _ (List.flatMap_congr fun t _ => ?_) ?_)
       · simp [Lap.asOps, ← asOps_later]
-      · exact congrArg (laterBy · _) (show s + l.round.size + t * l.round.size = s + (t + 1) * l.round.size by ring)
-      · exact congrArg (laterBy · _) (show s + l.round.size + k * l.round.size = s + (k + 1) * l.round.size by ring)
+      · exact congrArg (movedBy · _) (show s + l.round.size + t * l.round.size = s + (t + 1) * l.round.size by ring)
+      · exact congrArg (movedBy · _) (show s + l.round.size + k * l.round.size = s + (k + 1) * l.round.size by ring)
   rw [unrolled, does, asOps_append ok.1]
   refine congrArg₂ _ (by simp [Lap.asOps, ← asOps_later]) ?_
   exact rest k _

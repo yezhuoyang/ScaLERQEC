@@ -40,22 +40,8 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 
 ```python
 from scalerqec.claims import memory_rate
-from scalerqec.logicalq import *
+from scalerqec.logicalq.noises import SD6
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
-
-
-@noise
-def SD6(p: ℝ):
-    requires(p <= 3 / 4)
-    ensures(independent, local, each <= p, Pauli, implies(p == 0, ideal))
-    return {
-        gate2: after(depolarize2(p)),
-        gate1: after(depolarize(p)),
-        reset: after(flip(p)),
-        measure: before(flip(p)),
-        idle: depolarize(p),
-    }
-
 
 Memory = memory_program(SurfaceRound)  # a round of all checks, again and again
 rate = memory_rate(Memory(3, 3), SD6, p="1/1000")  # distance 3, three rounds
@@ -80,20 +66,114 @@ c ← D(d), for Blossom and every other decoder D with
 ```
 
 - **`rate.proof.check()`** asks the Lean of your computer. Until then `print(rate)` says that nothing is proved. The file has everything: the code, the program, the noise, the decoder and the rate. Lean needed 131 seconds for the theorem about every p below.
-- **Your own case** is another round, another noise model, or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
-- **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`.
+- **Your own case** is another round, [another noise model](noise.md#models-that-many-papers-share), or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
+- **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`. With more than 18 detectors the formulas are simpler, for example `(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³` for `Memory(3, 5)` and p ≤ 1/500.
 - **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors:
 
 | | detectors for L | p | both ends | found in |
 |---|---|---|---|---|
 | `Memory(3, 3)` | 16 | 1/1000 | 1.517578e-3 … 1.517718e-3 | 1 s |
-| `Memory(3, 5)` | 24 | 1/1000 | 1.98e-3 … 4.50e-3 | 6 s |
-| `Memory(3, 5)` | 24 | 1/10000 | 2.46e-5 … 3.43e-5 | 1 s |
-| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 1.11e-4 | 43 s |
-| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 2.45e-4 | 70 s |
-| `Memory(5, 3)` | 48 | 1/100 | 2.49e-5 … 0.777: this says nothing | 10 s |
+| `Memory(3, 5)` | 24 | 1/1000 | 2.25e-3 … 4.19e-3 | 1 s |
+| `Memory(3, 5)` | 24 | 1/10000 | 2.80e-5 … 3.03e-5 | 1 s |
+| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 9.21e-5 | 29 s |
+| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 1.88e-4 | 53 s |
+| `Memory(5, 3)` | 48 | 1/100 | 1.21e-4 … 0.777: this says nothing | 5 s |
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
+
+### Before the proof: a forecast
+
+How close can both ends be, and what does a proof have to count for it? The sampler knows this in seconds:
+
+```python
+from scalerqec.claims import forecast
+
+plan = forecast(Memory(5, 3), SD6, p="1/1000")
+print(plan)
+```
+
+```text
+Memory(5, 3) at p = 1/1000: ℙ[ c ≠ L ] ≈ 0.000146 (0.00013 to 0.00016), measured with PyMatching in 1 s
+
+errors   so many  then c ≠ L  of the rate   ends, if all up to here are counted   within ×2
+     2     5.7 %           –            –   0 … 0.00891
+     3     0.8 %       1.3 %         71 %   0.000104 … 0.00101      × 9.8         p ≤ 1.2e-04
+     4   0.084 %       4.5 %         25 %   0.000141 … 0.000216     × 1.5         p ≤ 1.0e-03
+     5   0.007 %       6.9 %        3.3 %   0.000146 … 0.000151     × 1           p ≤ 1.0e-03
+```
+
+So three errors are not enough at p = 1/1000, and from p = 1.2·10⁻⁴ on they are. `plan.enough(1e-4)` says this for any smaller p from the same run, and `plan.plot()` draws it.
+A forecast is no end: a value that was measured stands in no theorem.
+
+## The error rate of a circuit that prepares a state
+
+`kept_rate` takes a program that prepares one logical qubit, without a decoder. A shot counts only if every result is 0 that the specification says is 0, here `s`. At the end all checks of the code are measured without errors, and they have to be 1. This prepares |0̄⟩ of the Steane code, with SD6 from above:
+
+```python
+from scalerqec.claims import kept_rate
+from scalerqec.logicalq.library import Color
+
+
+@program
+def Zero():
+    q = qubits()
+    a = zero()
+    q[0] = plus()
+    q[2] = plus()
+    q[6] = plus()
+    q[1] = zero()
+    q[3] = zero()
+    q[4] = zero()
+    q[5] = zero()
+    tick()
+    CX(q[2], q[1])
+    CX(q[0], q[3])
+    CX(q[6], q[5])
+    tick()
+    CX(q[2], q[3])
+    CX(q[0], q[5])
+    CX(q[6], q[4])
+    tick()
+    CX(q[2], q[4])
+    CX(q[0], q[1])
+    CX(q[6], q[3])
+    tick()
+    CX(q[0], a)
+    tick()
+    CX(q[1], a)
+    tick()
+    CX(q[2], a)
+    tick()
+    s = measure(Z(a))  # Z̄ once more
+    ensures(q in Color(3), 1 >> Z̄(q), 1 >> (-1) ** s)
+    return q, s
+
+
+state = kept_rate(Zero, SD6, up_to="1/100", at=["1/1000"])  # one theorem for every p
+print(state.spec)
+```
+
+```text
+theorem Zero (p : ℝ)
+0 ≤ p ≤ 1/100
+{ any state }
+{ P₀(p)·k(p) ≤ ℙ[ d = 0 ] ≤ P₀(p)·K(p),
+  f(p)/K(p) ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ F(p)/k(p) }
+  P₀(p) ≔ (1 − 2·p/3)⁴·(1 − 4·p/5)³·(1 − 14·p/15)³·(1 − p)⁴²
+  k(p) ≔ 1 + 41.0577·p² + 268.655·p³ + 2914.34·p⁴ + 26850.9·p⁵ + 231636·p⁶
+  K(p) ≔ 1 + 41.0578·p² + 268.656·p³ + 2914.35·p⁴ + 26851·p⁵ + 231637·p⁶ + 1933590·p⁷
+  f(p) ≔ 0.288888·p² + 57.304·p³ + 836.669·p⁴ + 10051.6·p⁵ + 98946.8·p⁶
+  F(p) ≔ 0.288889·p² + 57.304·p³ + 836.67·p⁴ + 10051.7·p⁵ + 98946.9·p⁶ + 1933590·p⁷
+(q, s ← Zero()) ∥ SD6(p)
+(q, e ← FinalChecks(q)) ∥ nothing
+  q : Color(3), one logical qubit
+d ≔ s, e[i] | i ∈ {0..5}
+no decoder: only the shots with d = 0 count
+```
+
+- **At one p**: `state.at("1/1000")` is 3.4702447e-7 … 3.4702549e-7, and `state.often("1/1000")` is how often a shot is kept, 0.95137. With `p="1/1000"` instead of `up_to`, the theorem has these numbers.
+- **The event** is what the specification says about a logical operator, here `1 >> Z̄(q)`. For another one there is `event="YYYYYYY"`, one letter for each qubit.
+- **`state.proof.check()`** asks Lean for all of it: the code, the program, the noise, and both numbers. It needed 40 seconds and 2 GB.
 
 ## A claim that is measured
 

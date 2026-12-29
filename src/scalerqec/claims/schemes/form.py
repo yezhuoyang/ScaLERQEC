@@ -71,6 +71,11 @@ class Form:
     """What stands between two of the `claims`."""
 
     @property
+    def file(self) -> str:
+        """The name of its record."""
+        return self.name
+
+    @property
     def large(self) -> bool:
         """Whether Lean checks the file in parts, see `parts.py`. One run would need too much memory."""
         return False
@@ -129,6 +134,21 @@ class Form:
         raise NotImplementedError
 
     @property
+    def derived(self) -> str:
+        """The part of `lean` with the derivation, which a page shows."""
+        return self.lean
+
+    @property
+    def spelled(self) -> Sequence[str]:
+        """What the names in the statement mean, line by line, if the file does not say it."""
+        return ()
+
+    @property
+    def after(self) -> Sequence[str]:
+        """What follows from the theorem by arithmetic, line by line."""
+        return ()
+
+    @property
     def link(self) -> str:
         """The last part of the file: `ONE_PROGRAM`, `MEMORY`, or `THEN_CHECKS`."""
         return ONE_PROGRAM
@@ -174,11 +194,34 @@ class EveryP(Form):
     """One theorem about every p up to `top`, and theorems about single values of p in the same file."""
 
     joint = " ∧\n    "
+    published: Any
+    """The values of p that get a theorem with numbers: by the names of these theorems, unless `points` is written anew."""
+    at_one: ClassVar[type[Any]]
+    """The class of these theorems."""
+    least: Fraction = Fraction(0)
+    """The smallest p."""
 
-    @property
+    @cached_property
     def points(self) -> Mapping[Fraction, AtP]:
         """The theorems with numbers, by the value of p."""
-        raise NotImplementedError
+        return {p: self.at_one(name, self, p) for name, p in self.published.items()}
+
+    def single(self, p: Fraction) -> AtP:
+        """What this theorem says for one p, as numbers.
+
+        Raises:
+            ValueError: If it is not about this p.
+        """
+        if not (0 < p and self.least <= p <= self.top):
+            raise ValueError(
+                f"the theorem is about {self.least} ≤ p ≤ {self.top}, and not about {p}"
+            )
+        return self.points.get(p) or self.at_one("here", self, p)
+
+    @property
+    def singles(self) -> list[str]:
+        """The theorems about single values of p for Lean, line by line."""
+        return [line for one in self.points.values() for line in one.rows]
 
     @property
     def top(self) -> Fraction:
@@ -215,6 +258,11 @@ class AtP(Form):
     name: str
     of: Any
     p: Fraction
+
+    @property
+    def rows(self) -> list[str]:
+        """The theorem for Lean, line by line. `EveryP.singles` joins them."""
+        raise NotImplementedError
 
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:

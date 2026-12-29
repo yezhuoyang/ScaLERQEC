@@ -29,7 +29,7 @@ def recorded(monkeypatch):
 @pytest.mark.parametrize("p", surface.ON_CURVES)
 def test_the_curve_is_close_to_the_theorem_for_one_p(p):
     """The older theorem adds up all errors at this p with the weights for this p. The curve is for more decoders, so its ends are further out, but at most 0.3 %."""
-    of, one = surface.ON_CURVES[p], surface.THEOREMS[p]
+    of, one = surface.ON_CURVES[p], surface.ALONE[p]
     assert 0.997 * one.low < of.low <= one.low <= one.high <= of.high < 1.003 * one.high
     assert 0.997 * one.printed[0] < of.printed[0] <= one.printed[0]
     assert one.printed[1] <= of.printed[1] < 1.003 * one.printed[1]
@@ -89,17 +89,6 @@ def test_each_published_value_uses_the_curve(recorded):
         f"{PAPER} Surface3": [*surface.ON_CURVES],
         f"{PAPER} Surface3At1000": [0.01],
     }
-
-
-def test_without_a_record_of_the_curve_the_older_theorems_count(monkeypatch):
-    some = {"says": "a theorem", "lean": "v0", "seconds": 1}
-    monkeypatch.setattr(theorems, "record", lambda of: None if "At" not in of.file else some)
-    assert theorems.said(PAPER, *_first()).by.of is surface.THEOREMS[0.001]
-
-
-def _first():
-    (number,) = bounds.numbers(PAPER, ["p = 0.001"])
-    return number.item.name, number.known
 
 
 def test_the_derivation_of_the_curve():

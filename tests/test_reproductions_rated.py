@@ -33,7 +33,7 @@ def recorded(monkeypatch):
 @pytest.mark.parametrize("labels", states.ON_CURVES, ids=str)
 def test_the_curve_is_close_to_the_theorem_for_one_p(labels):
     """The older theorem adds up all errors at this p, up to an error of 10⁻⁹. The ends of the curve are further out, but at most 0.3 %."""
-    of, one = states.ON_CURVES[labels], states.THEOREMS[labels]
+    of, one = states.ON_CURVES[labels], states.ALONE[labels]
     for (low, high), (first, last) in ((of.often, one.often), (of.ends, one.ends)):
         assert low <= last and first <= high  # the ends of both are rounded
         assert 0.997 * first < low and high < 1.003 * last
@@ -41,7 +41,7 @@ def test_the_curve_is_close_to_the_theorem_for_one_p(labels):
 
 
 def test_every_published_value_has_a_curve():
-    assert states.ON_CURVES.keys() == states.THEOREMS.keys()
+    assert states.ON_CURVES.keys() == states.ALONE.keys()
     assert [len(x.points) for x in states.CURVES.values()] == [6, 5, 3, 3]
 
 
@@ -171,15 +171,6 @@ def test_each_published_value_uses_the_curve(recorded):
     assert {name: len(x) for name, x in files.items()} == {
         f"{PAPER} {of.name}": len(of.points) for of in states.CURVES.values()
     }
-
-
-def test_without_a_record_of_the_curve_the_older_theorems_count(monkeypatch):
-    curves = {f"{PAPER} {of.name}" for of in states.CURVES.values()}
-    some = {"says": "a theorem", "lean": "v0", "seconds": 1}
-    monkeypatch.setattr(theorems, "record", lambda of: None if of.file in curves else some)
-    for number in bounds.numbers(PAPER):
-        if said := theorems.said(PAPER, number.item.name, number.known):
-            assert said.by.of in states.THEOREMS.values()
 
 
 def test_the_largest_p_is_one_over_a_number():

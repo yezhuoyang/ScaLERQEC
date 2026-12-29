@@ -7,11 +7,11 @@ FORMS = {
         "memories with two rounds or more. The decoder D is Blossom, or any other one that stays close to a lightest set of edges",
         'from scalerqec.claims import memory_rate; memory_rate(Memory(3, 3), SD6, p="1/1000")',
     ),
-    "Kept": (
-        "the error rate of the shots that are kept, by post-selection, after a program that prepares a state",
-        "low ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ high, and both ends of ℙ[ d = 0 ]",
-        "programs without a decoder, one p",
-        "from scalerqec.claims.schemes.kept import Kept",
+    "kept_rate": (
+        "the error rate of the shots that are kept, by post-selection, of your own circuit that prepares a state, with your own noise, for one p or every p",
+        "{ any state } q, s ← Prepare() ∥ noise(p) { low ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ high }, and both ends of ℙ[ d = 0 ]",
+        "programs without a decoder that give back one logical qubit",
+        'from scalerqec.claims import kept_rate; kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])',
     ),
     "KeptExactly": (
         "the error rate of the shots that are kept, by post-selection, as a formula for every p",
@@ -20,13 +20,13 @@ FORMS = {
         "from scalerqec.claims.schemes.kept_exactly import KeptExactly",
     ),
     "Share": (
-        "how often a shot is kept, by post-selection, of a memory with an injected state, for every p",
+        "how often a shot of a memory with an injected state is kept, for every p",
         "low(p) ≤ ℙ[ d[0] = 0, …, d[k] = 0 ] ≤ high(p)",
         "memories that begin with an injected state",
         "from scalerqec.claims.schemes.share import Share",
     ),
     "Prepared": (
-        "how often a program that prepares a state is kept, by post-selection, for every p",
+        "how often a shot of a program that prepares a state is kept, for every p",
         "low(p) ≤ ℙ[ s = 0 ] ≤ high(p)",
         "programs with time steps that give a block and the results of its rounds",
         "from scalerqec.claims.schemes.share import Prepared",

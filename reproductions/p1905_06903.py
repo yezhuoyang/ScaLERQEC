@@ -1,11 +1,10 @@
 """Magic state distillation with perfect logical gates (Litinski 2019, arXiv:1905.06903), as Python functions with a specification."""
 
-import sys
 from fractions import Fraction
-from pathlib import Path
+
+from about import About, main
 
 from scalerqec.claims.schemes.kept_exactly import KeptExactly
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 
 HERE = Fraction(1, 10000)
@@ -167,11 +166,18 @@ def code(labels: tuple[float, str, str]) -> Code:
     return {"15-to-1": Fifteen, "20-to-4": Twenty}[labels[1]]
 
 
+ABOUT = About(
+    "1905.06903",
+    code,
+    THEOREMS,
+    labels=("p", "protocol", "error"),
+    what="all {n} output errors with perfect logical gates",
+    says="No decoder: only the shots with d = 0 count. The equations hold for 0 ≤ p ≤ 1, and each published number is their value at p = 10⁻⁴, rounded. The "
+    "noise is that of the paper: after each π/8 rotation a Pauli error with probability p. LogicalQ has no T gates, so the program has a qubit for each "
+    "rotation. Each file also has the paper's own definition with density matrices, and the proof that its output error is the rate in the assertion.",
+    decoders="none: only the shots with d = 0 count",
+    each=True,
+)
+
 if __name__ == "__main__":
-    for labels, of in THEOREMS.items():
-        if folder := sys.argv[1:]:
-            to = Path(folder[0], f"{of.name}.lean")
-            to.parent.mkdir(exist_ok=True)
-            to.write_text(whole(of, code(labels)), encoding="utf-8", newline="\n")
-        else:
-            print(of.spec, f"  at p = {of.p}: {float(of.value):.7g}", "", sep="\n")
+    main(ABOUT)

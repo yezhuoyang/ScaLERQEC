@@ -31,16 +31,16 @@ theorem step_scaled (a s : ℕ) : LerProof.Memory.step d a s = (LerProof.Memory.
   simp [LerProof.Memory.step, scaled, LerProof.Op.depolarize1, LerProof.Op.depolarize2, List.map_map, Function.comp_def, Nat.mul_comm 5 a]
 theorem start_scaled (a : ℕ) : LerProof.Memory.start d a = (first d).map (scaled a) := by
   simp [first, LerProof.Memory.start, scaled, LerProof.Op.flipX, LerProof.Op.flipZ, List.map_map, List.map_flatMap, Function.comp_def, Nat.mul_comm 15 a]
-theorem between_scaled (a t : ℕ) : LerProof.Memory.between d a t = (laterBy (t * lap d) (LerProof.Memory.between d 1 0)).map (scaled a) := by
-  simp [LerProof.Memory.between, scaled, laterBy, renamed, lap, result, LerProof.Op.flipX, LerProof.Op.flipZ, LerProof.Op.depolarize1, List.map_map, List.map_flatMap, Function.comp_def,
+theorem between_scaled (a t : ℕ) : LerProof.Memory.between d a t = (movedBy (t * lap d) (LerProof.Memory.between d 1 0)).map (scaled a) := by
+  simp [LerProof.Memory.between, scaled, movedBy, renamed, lap, result, LerProof.Op.flipX, LerProof.Op.flipZ, LerProof.Op.depolarize1, List.map_map, List.map_flatMap, Function.comp_def,
     Nat.mul_comm 15 a, Nat.mul_comm 5 a]
-theorem finish_scaled (a t : ℕ) : LerProof.Memory.finish d a t = (laterBy (t * lap d) (LerProof.Memory.finish d 1 0)).map (scaled a) := by
-  simp [LerProof.Memory.finish, scaled, laterBy, renamed, lap, result, LerProof.Op.flipX, LerProof.Op.flipZ, List.map_map, List.map_flatMap, Function.comp_def, Nat.mul_comm 15 a]
-theorem step_later (j s : ℕ) : laterBy j (LerProof.Memory.step d 1 s) = LerProof.Memory.step d 1 s := by
-  simp [LerProof.Memory.step, laterBy, renamed, LerProof.Op.depolarize1, LerProof.Op.depolarize2, List.map_map, Function.comp_def]
+theorem finish_scaled (a t : ℕ) : LerProof.Memory.finish d a t = (movedBy (t * lap d) (LerProof.Memory.finish d 1 0)).map (scaled a) := by
+  simp [LerProof.Memory.finish, scaled, movedBy, renamed, lap, result, LerProof.Op.flipX, LerProof.Op.flipZ, List.map_map, List.map_flatMap, Function.comp_def, Nat.mul_comm 15 a]
+theorem step_later (j s : ℕ) : movedBy j (LerProof.Memory.step d 1 s) = LerProof.Memory.step d 1 s := by
+  simp [LerProof.Memory.step, movedBy, renamed, LerProof.Op.depolarize1, LerProof.Op.depolarize2, List.map_map, Function.comp_def]
 
 theorem rounds_scaled (a : ℕ) : ∀ (k t : ℕ), LerProof.Memory.rounds d a t k =
-    (((List.range k).flatMap fun j => laterBy ((t + j) * lap d) (round d)) ++ laterBy ((t + k) * lap d) (last d)).map (scaled a)
+    (((List.range k).flatMap fun j => movedBy ((t + j) * lap d) (round d)) ++ movedBy ((t + k) * lap d) (last d)).map (scaled a)
   | 0, t => by
     rw [LerProof.Memory.rounds, step_scaled a 0, step_scaled a 1, step_scaled a 2, step_scaled a 3, finish_scaled]
     simp only [List.range_zero, List.flatMap_nil, List.nil_append, last, laterBy_append, step_later, Nat.add_zero, List.map_append, gates, List.append_assoc]
@@ -51,7 +51,7 @@ theorem rounds_scaled (a : ℕ) : ∀ (k t : ℕ), LerProof.Memory.rounds d a t 
 
 /-- **The circuit in parts**, for `k + 1` rounds -/
 theorem memory_ops (k a b : ℕ) : (LerProof.memory d (k + 1) a b).ops =
-    (first d ++ (((List.range k).flatMap fun t => laterBy (t * lap d) (round d)) ++ laterBy (k * lap d) (last d))).map (scaled a) := by
+    (first d ++ (((List.range k).flatMap fun t => movedBy (t * lap d) (round d)) ++ movedBy (k * lap d) (last d))).map (scaled a) := by
   show LerProof.Memory.start d a ++ LerProof.Memory.rounds d a 0 k = _
   rw [start_scaled, rounds_scaled]
   simp only [Nat.zero_add, List.map_append]
@@ -147,13 +147,13 @@ theorem parities_rounds {m m' : ℕ → Bool} {f f' : ℕ → List (List ℕ)} :
 
 /-- **What the decoder gets from a memory, and `Z̄`**, as numbers of results: `s` results are before the first round, and each round has `b`.  `cs` are the numbers of the checks `Z` in a round, `ds`
 those of the data qubits of each check at the end, and `row` those of the data qubits of `Z̄`. -/
-structure Reading where
+structure ReadsAs where
   b : ℕ
   cs : List ℕ
   ds : List (List ℕ)
   row : List ℕ
-namespace Reading
-variable (w : Reading) (s k : ℕ)
+namespace ReadsAs
+variable (w : ReadsAs) (s k : ℕ)
 def bits : List (List ℕ) := (w.cs.map fun m => [s + m]) ++ (((List.range k).flatMap fun t => w.cs.map fun m => [s + t * w.b + m, s + (t + 1) * w.b + m]) ++
   (w.cs.zip w.ds).map fun x => (s + k * w.b + x.1) :: x.2.map (s + k * w.b + ·))
 def value : List ℕ := w.row.map (s + k * w.b + ·)
@@ -221,10 +221,10 @@ theorem seen_same {d e : ℕ} {results : List ℕ} (h : w.ok d e results = true)
   · have e : (((datas d).filter fun q => q.1 = 1).map fun q => k * Surface.lap d + num d q) = (w.row.map (Same.named results)).map (k * Surface.lap d + ·) := by rw [three, List.map_map]; rfl
     rw [e]
     simp only [parities, value, many w.row row]
-end Reading
+end ReadsAs
 
 /-- **The program has the parts of the memory of distance `d`**, with the noise SD6, where `n` qubits have the places `qubits`, and the results of the last round the places `results`. -/
-structure Matches (l : Laps) (names : Terms) (d : ℕ) (w : Reading) (qubits results : List ℕ) : Prop where
+structure Matches (l : Laps) (names : Terms) (d : ℕ) (w : ReadsAs) (qubits results : List ℕ) : Prop where
   first : Same qubits.length 0 (Same.named qubits) (Same.named results) (l.first.asOps names 15) (Surface.first d)
   round : Same qubits.length w.b (Same.named qubits) (Same.named results) (l.round.asOps names 15) (Surface.round d)
   last : Same qubits.length l.last.size (Same.named qubits) (Same.named results) (l.last.asOps names 15) (Surface.last d)
@@ -232,14 +232,14 @@ structure Matches (l : Laps) (names : Terms) (d : ℕ) (w : Reading) (qubits res
   reading : w.ok d l.last.size results = true
 
 theorem Same.later {n m : ℕ} {π μ : ℕ → ℕ} {P Q : List LerProof.Op} (h : Same n m π μ P Q) {R R' : ℕ → ℕ} {i j : ℕ} (r : ∀ x < m, R (i + x) = R' (j + μ x)) :
-    Follows n π R R' (laterBy i P) (laterBy j Q) := Follows.results (h _ _ r)
+    Follows n π R R' (movedBy i P) (movedBy j Q) := Follows.results (h _ _ r)
 
 /-- **Then it has the same law**, for every number `k + 1` of rounds and every `p = a / b`. -/
-theorem Matches.expect {l : Laps} {names : Terms} {d m α β : ℕ} {w : Reading} {qubits results : List ℕ} (h : Matches l names d w qubits results) (ok : l.can names 15 m α β = true)
+theorem Matches.expect {l : Laps} {names : Terms} {d m α β : ℕ} {w : ReadsAs} {qubits results : List ℕ} (h : Matches l names d w qubits results) (ok : l.can names 15 m α β = true)
     {A : Asked} {s k : ℕ} (bits : A.bits = w.bits s k) (parts : A.parts.map (·.results) = [w.value s k]) (a b : ℕ) (f : ℕ → ℕ → ℚ) :
     (A.circuit names 15 (unroll (l.circuit k)) (l.does k) s a (b * 15)).expect f = (LerProof.memory d (k + 1) a b).expect f := by
   obtain ⟨nodup, len, le, lt, -⟩ := of_decide_eq_true h.reading
-  refine Follows.expect (n := qubits.length) (π := Same.named qubits) ?_ (Nat.mul_comm ..) (by show A.bits.length = _; rw [bits]; exact Reading.bits_length h.reading a b) f
+  refine Follows.expect (n := qubits.length) (π := Same.named qubits) ?_ (Nat.mul_comm ..) (by show A.bits.length = _; rw [bits]; exact ReadsAs.bits_length h.reading a b) f
   -- what a result flips
   have turns : ∀ t ≤ k, ∀ j, (j < w.b ∨ (t = k ∧ j < l.last.size)) → (A.circuit names 15 (unroll (l.circuit k)) (l.does k) s a (b * 15)).turns (s + t * w.b + j) =
       (LerProof.memory d (k + 1) a b).turns (t * Surface.lap d + Same.named results j) := by
@@ -247,7 +247,7 @@ theorem Matches.expect {l : Laps} {names : Terms} {d m α β : ℕ} {w : Reading
     have hj' : j < results.length := by omega
     show parities _ (A.bits ++ A.parts.map (·.results)) = parities _ _
     rw [bits, parts]
-    refine Reading.seen_same h.reading (fun u hu i hi => ?_) a b
+    refine ReadsAs.seen_same h.reading (fun u hu i hi => ?_) a b
     have hi' : i < results.length := by omega
     refine decide_eq_decide.2 ⟨fun e => ?_, fun e => ?_⟩
     · have : u = t ∧ i = j := by
@@ -277,12 +277,12 @@ theorem Matches.expect {l : Laps} {names : Terms} {d m α β : ℕ} {w : Reading
   refine Follows.scaled ?_ a
   refine .append ?_ (.append ?_ ?_)
   · have := h.first.later (R := (A.circuit names 15 (unroll (l.circuit k)) (l.does k) s a (b * 15)).turns) (R' := (LerProof.memory d (k + 1) a b).turns) (i := s) (j := 0) fun x hx => absurd hx (Nat.not_lt_zero x)
-    have id : laterBy 0 (Surface.first d) = Surface.first d := by
+    have id : movedBy 0 (Surface.first d) = Surface.first d := by
       have e : (fun x => 0 + x) = (_root_.id : ℕ → ℕ) := funext fun x => Nat.zero_add x
-      rw [laterBy, e]; exact renamed_id _
+      rw [movedBy, e]; exact renamed_id _
     rwa [id] at this
   · have : ∀ j ≤ k, Follows qubits.length (Same.named qubits) (A.circuit names 15 (unroll (l.circuit k)) (l.does k) s a (b * 15)).turns (LerProof.memory d (k + 1) a b).turns
-        ((List.range j).flatMap fun t => laterBy (s + 0 + t * w.b) (l.round.asOps names 15)) ((List.range j).flatMap fun t => laterBy (t * Surface.lap d) (Surface.round d)) := by
+        ((List.range j).flatMap fun t => movedBy (s + 0 + t * w.b) (l.round.asOps names 15)) ((List.range j).flatMap fun t => movedBy (t * Surface.lap d) (Surface.round d)) := by
       intro j
       induction j with
       | zero => exact fun _ => .nil

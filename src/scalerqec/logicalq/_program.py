@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import inspect
 import re
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
@@ -857,7 +858,14 @@ def _read(text: str, library: Mapping[str, Any]) -> Any:
 def _function(
     of: Callable[..., Any], what: str, most: int | None = None, then: str = LIMITS[0]
 ) -> Any:
-    """What a function with ``@program``, ``@code`` or ``@noise`` describes."""
+    """What a function with ``@program``, ``@code`` or ``@noise`` describes. ``help`` shows the comment of the function."""
+    made = _read_function(of, what, most, then)
+    if of.__doc__:
+        made.__doc__ = inspect.getdoc(of)
+    return made
+
+
+def _read_function(of: Callable[..., Any], what: str, most: int | None, then: str) -> Any:
     read = Function(of)
     if what == "noise":
         model = NoiseReader(read).definition()

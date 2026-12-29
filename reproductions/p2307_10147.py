@@ -11,15 +11,13 @@ errors, see `walked.py`.
     python reproductions/p2307_10147.py folder   # writes a file with all layers for each of them, and needs the extra "proofs"
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from s2307_10147 import default, noise
 
 from scalerqec.claims.schemes.near import Near
 from scalerqec.claims.schemes.walked import Walked
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import SurfaceRectangle
 
 P = Fraction(1, 1000)
@@ -76,10 +74,15 @@ def code(labels):
     return SurfaceRectangle(w, h)
 
 
+ABOUT = About(
+    "2307.10147",
+    code,
+    THEOREMS,
+    labels=("basis", "h", "w"),
+    what="{n} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001",
+    says=SAYS,
+    decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+)
+
 if __name__ == "__main__":
-    for labels, of in THEOREMS.items():
-        print(f"{of.name}: {float(of.low):.7e} ≤ ℙ[ c ≠ L ] ≤ {float(of.high):.7e}")
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(labels)), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)
