@@ -30,6 +30,7 @@ from scalerqec.certify import _decoders  # noqa: E402
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.schemes import (  # noqa: E402
     near,
+    walked,
     whole,
 )
 from scalerqec.claims.schemes.form import ONE_PROGRAM  # noqa: E402
@@ -468,11 +469,13 @@ def test_a_record_is_for_the_rules_of_today():
         assert found["says"] == known[name].says
 
 
-@pytest.mark.parametrize("name", ["1108.5738 Perfect3", "2511.15177 Toric4"])
+@pytest.mark.parametrize("name", theorems.read())
 def test_a_record_is_about_the_text_of_today(name):
-    if found := theorems.read().get(name):
-        (of,) = (x for x in theorems.every() if x.name == name)
-        assert fingerprint(of.record_text) == found["text"]
+    """If this fails, a program or a form writes another text: run `python reproductions/theorems.py NAME --again`."""
+    (of,) = (x for x in theorems.every() if x.name == name)
+    if isinstance(of.of, walked.Walked):
+        pytest.importorskip("numba", reason='it makes its tables, which needs the extra "proofs"')
+    assert fingerprint(of.record_text) == theorems.read()[name]["text"]
 
 
 def test_an_installation_has_every_file_that_a_theorem_imports():
