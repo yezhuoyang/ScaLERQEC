@@ -510,9 +510,10 @@ theorem program_tables : (program : Tabled) = with_tables (Named.tables plan boa
 """
         if proved or shipped or program.written.matched:
             text += _GOOD
+    quick = "rw [Named.Size.val_quick nears_right nears_size]; "
     need = fits = ""
     if asks:
-        need = "rw [Named.Size.val_quick nears_right nears_size]; "
+        need = quick
         fits = "try simp only [Named.Board.near_is nears_right]; "
         text += "" if long else _nears(g)
     if program.written.derivation is not None:
@@ -553,7 +554,7 @@ theorem program_lightest : (program : Tabled).promising.Lightest board.graph boa
         below = "in this case its answer is right if the errors in this circuit weigh less than half of the distance"
         claims |= {"program_answers": said, "program_corrects_half": below}
         text += f"""
-theorem program_enough : most.val board ≤ {turns} := by decide +kernel
+theorem program_enough : most.val board ≤ {turns} := by {quick * long}decide +kernel
 
 /-- {said}. -/
 theorem program_answers : (program : Tabled).promising.Answered board.graph (Named.Blossom.Few board) := by

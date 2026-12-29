@@ -398,7 +398,11 @@ theorem _root_.LerProof.Circuit.quantum_eq (C : Circuit) {n : Nat} (fits : Fits 
         have := fixed _ _ ⟨b, hb, rfl, h⟩ possible l hl
         rw [odd_xor, odd_xor, this]
         cases odd o l <;> cases odd m l <;> rfl
-      rw [parities_congr fun l hl => same l (List.mem_append_left _ hl), parities_congr fun l hl => same l (List.mem_append_right _ hl)]
+      have dets := parities_congr fun l hl => same l (List.mem_append_left _ hl)
+      have obs := parities_congr fun l hl => same l (List.mem_append_right _ hl)
+      show (if E (parities (fun i => (b.recs i ^^ m i) ^^ o i) C.detectors) (parities (fun i => (b.recs i ^^ m i) ^^ o i) C.observables) = true
+        then (1 : Int) else 0) = _
+      rw [dets, obs]
 
 /-! ## The rates of a decoder
 

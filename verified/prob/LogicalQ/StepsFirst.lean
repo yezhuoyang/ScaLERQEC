@@ -209,7 +209,7 @@ end FirstFact
 def FirstSet.text (e : Experiment n) (f : Found) (S : FirstSet) : List String := f.text e ++
   [if (List.range (2 ^ f.asked.parts.length)).all fun a => f.asked.at a none then "c = ⊥ if the decoder has no answer, and then E happens" else "?",
     "first smallest set C ≔ |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) for each T with ∂T = ∂C",
-    s!"C ≼ T ≔ at the first bit of {(port e.outputs e.reads).name} that is 1, C has the edge with the smaller number, or both have the same edge and C ≼ T without it"] ++
+    s!"C ≼ T ≔ at the first bit of {e.gets} that is 1, C has the edge with the smaller number, or both have the same edge and C ≼ T without it"] ++
   if S.parts.isEmpty then [] else [
     if S.parts = e.onQubits then "e(T) ≔ the qubits on which T has an odd number of errors" else "?",
     s!"{S.name} ≔ {S.chance.text}"]

@@ -7,6 +7,10 @@ finds out what the lightest corrections flip. If two of them flip different obse
 does not say which one the decoder takes. So the rate lies between two ends, which differ by the
 probability of these patterns.
 
+A circuit has hundreds of noisy operations, but they flip only some dozens of different sets. So the
+operations are joined first: a depolarized pair of qubits is the same as three independent flips, and
+flips of the same set are one flip.
+
 The decoder is never run, neither here nor in Lean. This module computes the two ends with
 floating-point numbers, and Lean checks slightly wider ones.
 """
@@ -23,24 +27,23 @@ from pathlib import Path
 import numpy as np
 import stim
 
-from ..certified import CertifiedMatching
 from . import _lean as lean
 from . import _quantum as quantum
+from ._decoders import OURS, Ours
 from ._model import (
     Program,
     Unsupported,
     circuit_text,
     denominator,
     error_model,
-    matching_graph,
     noisy_operations,
     read_circuit,
 )
 from ._strip import Strip, find_strip
 
-MOST = 16
-"""So many detectors are practical: each one more doubles the memory and the time of Lean, and 16 need
-2 gigabytes and a few seconds.
+MOST = 18
+"""So many detectors are practical: each one more doubles the memory of Lean. 16 need 1.6 gigabytes and
+18 need 4.5, and the kernel adds up all patterns within 10 seconds.
 """
 _PROOF = """import LerProof.LoadSyndromes
 import LerProof.Show
@@ -52,7 +55,7 @@ exact_rate run "circuit.stim" "sum.txt"
 show_statement run "statement.txt"
 """
 _CLAIM = """import Proof
-import LerProof.LoadQuantum
+{imports}import LerProof.LoadQuantum
 import LerProof.ShowBorn
 open DecoderProof LerProof
 
@@ -60,11 +63,10 @@ set_option Elab.async false
 set_option maxHeartbeats 0
 set_option maxRecDepth 100000
 
-theorem ready : Checker.ready run.graph {sizes} = true := by decide +kernel
+{before}
 
 {last}
 """
-_BINDERS = "{G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat)"
 _FAR = 1 << 40  # as `far` in LerProof.Syndromes
 _CLOSE = 1e-7  # the ends for Lean are wider by this part of them
 
@@ -77,8 +79,10 @@ class Exact:
     high: int
     unit: int
     detectors: list[int]  # in the order of time, as the tables have them
-    sizes: tuple[int, int, int, int, int]
+    sizes: tuple[int, int, int, int, int, int]
+    hints: list[list[int]]  # how to split a depolarized pair of qubits into three flips
     ties: float  # probability of the patterns for which the promise does not decide
+    near: int = 0  # how much more than a lightest correction the one of the answer may weigh
 
     @property
     def lower(self) -> Fraction:
@@ -91,34 +95,113 @@ class Exact:
         return Fraction(self.high, self.unit)
 
 
-def _tables(strip: Strip, program: Program, order: list[int]) -> tuple[np.ndarray, np.ndarray, int]:
-    """For each value of the observable (bit 0) and of the detectors: its probability, and the
-    lightest weight of a set of edges that flips it. Also the number of noisy operations.
+@dataclass(frozen=True)
+class Flips:
+    """The noisy operations of a circuit as independent flips, one for each set that they flip, and
+    ``others`` that are none. All numbers have the denominator ``1 << r``, and ``loss`` over it is
+    what Lean allows for rounding. ``hints`` say how to split an operation into three flips.
     """
-    sets = len(program.detectors)
-    names = [0] * sets + [1] * len(program.observables)
-    for j, d in enumerate(order):
-        names[d] = 2 << j
-    values = np.arange(2 << len(order))
+
+    flips: dict[int, int]
+    others: list[dict[int, int]]
+    loss: int
+    r: int
+    hints: list[list[int]]
+
+
+def _three_flips(shares: tuple[int, ...], den: int, r: int) -> list[int] | None:
+    """The probabilities, over ``1 << r``, of independent flips of a, b and a ⊕ b that flip a, b and
+    a ⊕ b with these ``shares`` over ``den``. The numbers are rounded down, and ``splits`` in Lean says
+    how much this may change.
+    """
+    x, y, z = shares
+    keep = [den - 2 * (x + z), den - 2 * (x + y), den - 2 * (y + z)]  # (1-2p)(1-2r), ...
+    if min(keep) <= 0:
+        return None
+    one, places = 1 << r, 1 << 2 * (r + 20)
+    root = [
+        math.isqrt(places * keep[i] * keep[j] // (den * keep[k])) >> 20
+        for i, j, k in ((0, 1, 2), (1, 2, 0), (0, 2, 1))
+    ]
+    p, q, s = ((one - a - 1) // 2 for a in root)
+    if min(p, q, s) < 0:
+        return None
+    np_, nq, ns = one - p, one - q, one - s
+    both = one**4
+    split = [
+        (np_ * nq * ns + p * q * s, den - x - y - z),
+        (p * nq * ns + np_ * q * s, x),
+        (np_ * q * ns + p * nq * s, y),
+        (np_ * nq * s + p * q * ns, z),
+    ]
+    return [p, q, s] if all((one - 8) * a * den <= both * b for a, b in split) else None
+
+
+def _shorter(program: Program, names: list[int], den: int, r: int) -> Flips:
+    """The noisy operations of the program, joined. This is ``shorten`` in Lean, step by step."""
+    one = 1 << r
+    flips: dict[int, int] = {}
+    others: list[dict[int, int]] = []
+    hints: dict[tuple[int, ...], list[int] | None] = {}
+    loss = 0
+
+    def join(q: int, e: int) -> None:
+        p = flips.get(e)
+        flips[e] = q if p is None else max(0, p + q - 2 * p * q // one - 1)
+
+    for faults in noisy_operations(program, names):
+        shares: dict[int, int] = {}
+        for p, e in reversed(faults):
+            if e:
+                shares[e] = shares.get(e, 0) + int(p * den)
+        sets, parts = list(shares), tuple(shares.values())
+        if 2 * sum(parts) > den:
+            raise Unsupported(
+                "the exact sum needs operations that flip something at most half the time"
+            )
+        if len(sets) == 1:
+            join(parts[0] * one // den, sets[0])
+            loss += 4
+            continue
+        if len(sets) == 3 and sets[2] == sets[0] ^ sets[1]:
+            if parts not in hints:
+                hints[parts] = _three_flips(parts, den, r)
+            if split := hints[parts]:
+                for q, e in zip(split, sets, strict=True):
+                    join(q, e)
+                loss += 14
+                continue
+        if sets:
+            others.append({e: p * one // den for e, p in shares.items()})
+            loss += 2 * len(sets)
+    return Flips(flips, others, loss, r, [[*k, *v] for k, v in hints.items() if v])
+
+
+def _tables(strip: Strip, names: list[int], flips: Flips) -> tuple[np.ndarray, np.ndarray]:
+    """For each value of the observable (bit 0) and of the detectors: its probability, and the
+    lightest weight of a set of edges that flips it.
+    """
+    values = np.arange(2 << strip.n)
     chance = np.zeros(len(values))
     chance[0] = 1
-    count = 0
-    for faults in noisy_operations(program, names):
-        count += 1
-        total = float(sum(p for p, e in faults if e))
-        chance = (1 - total) * chance + sum(
-            (float(p) * chance[values ^ e] for p, e in faults if e), np.zeros(len(values))
+    for shares in [*({e: p} for e, p in flips.flips.items()), *flips.others]:
+        parts = [(e, math.ldexp(p, -flips.r)) for e, p in shares.items()]
+        chance = (1 - sum(p for _, p in parts)) * chance + sum(
+            p * chance[values ^ e] for e, p in parts
         )
     weight = np.full(len(values), _FAR, np.int64)
     weight[0] = 0
     for edge in strip.edges:
         e = sum(names[d] for d in edge.detectors) + len(edge.observables) % 2
         weight = np.minimum(weight, weight[values ^ e] + edge.weight)
-    return chance, weight, count
+    return chance, weight
 
 
-def search(strip: Strip, program: Program, den: int) -> Exact:
+def search(strip: Strip, program: Program, den: int, near: int = 0) -> Exact:
     """The two ends, for a circuit whose probabilities have the denominator ``den``.
+
+    With ``near``, they hold for every decoder whose answer belongs to a correction that weighs at most
+    so much more than a lightest one.
 
     Raises:
         Unsupported: if the observable is connected with too many detectors, or if an edge is too
@@ -135,23 +218,32 @@ def search(strip: Strip, program: Program, den: int) -> Exact:
         raise Unsupported("the weights are too large for the exact sum")
     last = {d: max(program.detectors[d], default=0) for d in strip.detectors}
     order = sorted(strip.detectors, key=lambda d: (last[d], d))
-    chance, weight, count = _tables(strip, program, order)
+    names = [0] * len(program.detectors) + [1]
+    for j, d in enumerate(order):
+        names[d] = 2 << j
+    flips = _shorter(program, names, den, 64)
+    chance, weight = _tables(strip, names, flips)
     other = weight[np.arange(len(weight)) ^ 1]
-    low = float(chance[other < weight].sum())
-    high = low + float(chance[other == weight].sum())
+    low = float(chance[other + near < weight].sum())
+    high = low + float(chance[abs(other - weight) <= near].sum())
     if low <= 0:
         raise Unsupported("a lightest correction never flips something else than the errors")
     unit = 10 ** (6 - math.floor(math.log10(low)))
-    r = den.bit_length() + 7
-    # what is lost by rounding: one unit in the last place for each entry and each operation
-    s = math.ceil(math.log2(count * len(chance) * 10 / (_CLOSE * low)))
+    # what is lost by rounding: the loss of the shorter list, and one unit in the last place for each
+    # entry and each operation
+    small = _CLOSE * low / 10
+    r = math.ceil(math.log2(flips.loss / small))
+    flips = _shorter(program, names, den, r)
+    s = math.ceil(math.log2((len(flips.flips) + len(flips.others)) * len(chance) / small))
     return Exact(
         math.floor(low * (1 - _CLOSE) * unit),
         math.ceil(high * (1 + _CLOSE) * unit),
         unit,
         order,
-        (n + 1, max(43, s + r + 2), s, r, (1 << r) // den),
+        (n + 1, max(43, s + r + 2), s, r, 1, 1 << r),
+        flips.hints,
         high - low,
+        near,
     )
 
 
@@ -161,48 +253,66 @@ def sum_text(exact: Exact, strip: Strip) -> str:
         [e.weight, sum(1 << o for o in e.observables), *e.detectors]
         for e in [*strip.edges, *strip.rest]
     ]
-    rows = [[len(edges)], *edges, exact.detectors, exact.sizes, (exact.low, exact.high, exact.unit)]
-    return "syndromes 1\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
+    ends = [exact.low, exact.high, exact.unit, *([exact.near] if exact.near else [])]
+    rows = [
+        [len(edges)],
+        *edges,
+        exact.detectors,
+        exact.sizes,
+        ends,
+        [len(exact.hints)],
+        *exact.hints,
+    ]
+    return "syndromes 2\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
 
 
-def _claim(circuit: stim.Circuit, exact: Exact, sizes: str, mask: int) -> str:
+def _claim(circuit: stim.Circuit, ours: Ours, exact: Exact, mask: int) -> str:
     """The four theorems about the results: both ends, for all detectors and for those in the mask."""
     step = quantum.last_step(circuit)
-    matching = f"matching G {sizes} propose"
     seen = {
-        "": (f"({matching})", "(Circuit.shows_all run.proper)", "(fun _ => rfl)"),
+        "": (f"({ours.answers})", "(Circuit.shows_all run.proper)", "(fun _ => rfl)"),
         "_one_basis": (
-            f"(fun d => {matching} (d &&& {mask}))",
+            f"(fun d => {ours.answers} (d &&& {mask}))",
             f"(Circuit.shows_only run.proper {mask})",
             "(Syndromes.select_mask (by decide +kernel))",
         ),
     }
     text = [step.head]
     for name, (decoder, shows, same) in seen.items():
-        for end, bound in (
-            ("lower", f".ge ({exact.low} / {exact.unit})"),
-            ("upper", f".le ({exact.high} / {exact.unit})"),
+        for end, bound, silent in (
+            ("lower", f".ge ({exact.low} / {exact.unit})", True),
+            ("upper", f".le ({exact.high} / {exact.unit})", ours.silent),
         ):
-            premise = f"Syndromes.matching_sum_{end} (propose := propose) run.sum {shows} {same} order ready rfl"
-            text.append(step.theorem(end + name, premise, _BINDERS, decoder, shows, bound))
+            premise = f"{ours.sums}_{end} {'(propose := propose) ' * bool(ours.names)}run.sum {shows} {same} {ours.given}"
+            text.append(
+                step.theorem(
+                    end + name, premise, ours.binders, decoder, shows, bound, silent=silent
+                )
+            )
             text.append(f'#print axioms {end}{name}\nshow_born {end}{name} "{end}{name}.txt"\n')
-    return "\n".join(text)
+    return _CLAIM.format(
+        imports="import Decoder\nimport LerProof.SyndromesBlossom\n" * bool(ours.decoder),
+        before=ours.before,
+        last="\n".join(text),
+    )
 
 
 def prove_sum(
     folder: Path,
     circuit: stim.Circuit,
+    decoder: str = "matching",
     *,
     tell: Callable[[str], None] = lean.say,
     compare: Callable[[Fraction, Fraction], None] = lambda low, high: None,
 ) -> dict[tuple[str, str], lean.Proved]:
-    """Have Lean check both ends for ``matching`` from the sum over all syndromes, and both for
-    ``matching`` that gets only the detectors on the side of the observable. The keys of the answer are
-    the sign and this name.
+    """Have Lean check both ends for ``matching`` or ``blossom`` from the sum over all syndromes, and
+    both for the same decoder if it gets only the detectors on the side of the observable. The keys of
+    the answer are the sign and this name.
 
     Args:
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
+        decoder: ``"matching"`` or ``"blossom"``, whose two ends are about one event.
         tell: Gets a message before Lean starts.
         compare: Gets both ends before Lean starts.
 
@@ -212,33 +322,36 @@ def prove_sum(
             circuit.
     """
     program, model = read_circuit(circuit), error_model(circuit)[0]
-    graph = matching_graph(model)
-    strip = find_strip(graph)
+    ours = OURS[decoder](model)
+    if ours.few:
+        raise Unsupported("with more than 64 detectors `blossom` does not promise an answer")
+    strip = find_strip(ours.graph)
     exact = search(strip, program, denominator(circuit))
     compare(exact.lower, exact.upper)
     lean.require()
     start = time.time()
     tell(f"the sum over all syndromes gives {float(exact.lower):.6g}, and now Lean checks it")
     folder.mkdir(parents=True, exist_ok=True)
-    decoder = CertifiedMatching(model, edges=graph)
     mask = sum(1 << d for d in strip.detectors)
-    sizes = f"{decoder.num_detectors} {decoder.longest}"
     files = {
         "circuit.stim": circuit_text(circuit),
         "sum.txt": sum_text(exact, strip),
         "Proof.lean": _PROOF,
-        "Claim.lean": _CLAIM.format(sizes=sizes, last=_claim(circuit, exact, sizes, mask)),
-    }
+        "Claim.lean": _claim(circuit, ours, exact, mask),
+    } | ({"Decoder.lean": ours.decoder} if ours.decoder else {})
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf8", newline="\n")
     lean.compile_file(folder, "Proof")
-    lean.compare(folder / "statement.txt", program, graph)
+    lean.compare(folder / "statement.txt", program, ours.graph)
+    if ours.decoder:
+        lean.compile_file(folder, "Decoder")
     said = lean.compile_file(folder, "Claim")
     quantum.compare(folder, circuit)
     seconds = time.time() - start
-    names = {"matching": "", "matching on one basis": "_one_basis"}
     return {
-        (sign, kind): lean.proved(folder, end + name, said, seconds)
-        for kind, name in names.items()
+        (sign, decoder + kind.replace("_", " ").replace(" one", " on one")): lean.proved(
+            folder, end + kind, said, seconds
+        )
+        for kind in ("", "_one_basis")
         for sign, end in (("≥", "lower"), ("≤", "upper"))
     }

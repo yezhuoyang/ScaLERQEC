@@ -5,7 +5,8 @@ usual rotated surface code of the same size. Here is only the latter. The rate i
 in two rounds. The noise is the one of arXiv:2312.11605.
 
 The memory is one program in LogicalQ, with the gates CZ and H of the paper. The circuits of the authors
-are those of the library if the names X and Z are exchanged.
+are those of the library if the names X and Z are exchanged: the paper's basis X is the memory of Z̄ here,
+and its basis Z is the memory of X̄.
 """
 
 from functools import lru_cache

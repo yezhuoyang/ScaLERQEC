@@ -7,7 +7,7 @@ from scalerqec import SD6NoiseModel, codes
 from scalerqec.certify import error_rate
 
 circuit = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3, common_readout=True))
-rate = error_rate(circuit, "matching on one basis", at_least="1/1000", at_most="1/700")
+rate = error_rate(circuit, "blossom on one basis", at_least="1/1000", at_most="1/700")
 print(rate.claim)
 print(rate)
 ```
@@ -15,7 +15,7 @@ print(rate)
 ```text
 proved
 ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1.029e-3   proved, for every decoder that gets the detectors of one basis
-ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1.306e-3   proved, for matching on one basis
+ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1.305e-3   proved, for blossom on one basis
 m[i] is the last result of qubit i, measured in Z; c is the answer of the decoder, and ⊥ if it has none
 ```
 
@@ -29,7 +29,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 | input | \|0̄⟩, prepared by a reset of all data qubits; the table has no row for \|1̄⟩ |
 | program | d rounds of all checks, then every data qubit is measured in Z, with the results m[i] |
 | noise | `SD6(1/1000)`: every gate, preparation, measurement and waiting step has an error with probability 1/1000, also the first reset and the last measurement |
-| event E | (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
+| event E | c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none |
 
 <!-- rates: SD6 -->
 | d | L ≤ ℙ[ c = ⊥ ∨ E ], any decoder that reads one basis | L, any decoder | ℙ[ c ≠ ⊥ ∧ E ] ≤ U, `matching` | U / L | Lean, for U |
@@ -39,11 +39,10 @@ You need no Lean for this: the package has a record of each theorem in the table
 | 7 | 1.556e-5 | not proved | 3.599e-5 | 2.31 | 60 s |
 <!-- end -->
 
-- **L, any decoder that reads one basis**: ℙ[ c = ⊥ ∨ E ] ≥ L for every function c of the detectors that see Z̄, so for every program, too. `"matching on one basis"` is such a program.
-- **L, any decoder**: ℙ[ c = ⊥ ∨ E ] ≥ L for every function c of all detectors.
-- **U**: ℙ[ c ≠ ⊥ ∧ E ] ≤ U for `"matching"` and for `"matching on one basis"`.
-- **The two ends name two events**: no answer, c = ⊥, counts for L and not for U. In [the cross-check](certify_reference.md#cross-check-by-measurement) c = ⊥ never happened, but that is measured, and not proved.
-- **Born's rule**: all three are probabilities of the results of this circuit, from its state vector, with all gates and signs.
+- **c reads** the detectors of the Z checks, which see Z̄, or those of all checks. `"blossom on one basis"` reads the first ones, and `"blossom"` all. More detectors can help a decoder, so L is smaller for all checks.
+- **L**: for every function c of these detectors, so for every program, too.
+- **U**: for the program of `blossom`. For `matching` it is the same without c = ⊥: nothing is proved about how often its check refuses an answer. In [the cross-check](certify_reference.md#cross-check-by-measurement) this never happened.
+- **Born's rule**: these are probabilities of the results of this circuit, from its state vector, with all gates and signs.
 
 The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measurement of Z̄⊗Z̄ by lattice surgery](certify_reference.md#lattice-surgery) and [other noise](certify_reference.md#other-noise).
 
@@ -51,15 +50,16 @@ The same for [the X basis](certify_reference.md#memory-in-the-x-basis), [a measu
 
 | | Rules | What the decoder has to do with it |
 |---|---|---|
-| **U** | H-decoder, H-sum, H-weaken, H-promise, H-born | its program has a proof: c = ⊥, or c is what a lightest correction C with ∂C = s does to Z̄ |
+| **U** | H-decoder, H-union, H-weaken, H-promise, H-born | its program has a proof: c is what a lightest correction C with ∂C = s does to Z̄, if at most 64 detectors fired |
 | **L** | H-twins, H-weaken, H-noise, H-born | nothing: two sets of errors look the same to every decoder, and do different things to Z̄ |
 
 | Which decoder? | Upper end | Lower end |
 |---|---|---|
-| `"matching"`, `"matching on one basis"` | yes | yes |
+| `"blossom"`, `"blossom on one basis"` | yes, for the same event as the lower end | yes |
+| `"matching"`, `"matching on one basis"` | yes, for c ≠ ⊥. It decodes hundreds of times faster | yes |
 | PyMatching, union-find, BP+OSD, correlated matching and all others | no: about the program of PyMatching nothing is proved, and no derivation starts from the proofs of the others yet | yes, the one for any decoder |
 
-`"matching on one basis"` is the program of `matching`, and it gets only the detectors that see the observable. So the closer lower end holds for it.
+For more than 64 detectors, `"blossom"` has an upper end only on one basis.
 
 ## What you have to trust
 

@@ -481,10 +481,11 @@ theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (abo
 theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
-    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V) : e.Holds := by
+    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
+    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.weighs = none := by rfl) : e.Holds := by
   have all := checked
   simp only [Found.checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at all
-  refine ⟨f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
+  refine ⟨right, f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
   have h := all.2 x (Found.mem_vectors hx)
   split at h
   · rename_i start c h1 h2
@@ -492,7 +493,10 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
     obtain ⟨h3, h4⟩ := h
     split at h4
     · rename_i T h5
-      refine ⟨start, h1, fun b hb => ?_⟩
+      refine ⟨start, h1, ?_⟩
+      dsimp only
+      rw [plain]
+      intro b hb
       obtain ⟨h0, h6⟩ := range V inside
       have line := lines V inside b hb
       simp only [Fact.Holds, Bound, Found.sources] at line
@@ -682,12 +686,12 @@ def sign : Sign → String
   | .le => "≤"
   | .ge => "≥"
 /-- A line about all decoders is about those that get the same bits as this one: what else has been measured, they do not know. -/
-def everyOne : String := s!"for every decoder that reads {(port e.outputs e.reads).name}"
+def everyOne : String := s!"for every decoder that reads {e.gets}"
 def front (every : Bool) : String := if every then s!"{everyOne e}: " else ""
 def text : Fact → String
   | flow => let input := (e.text.drop 2).headD "?"
     if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
-      s!"{input} {e.call} with errors T \{ {comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
+      s!"{input} {e.call} with errors T \{ {comma (s!"{e.gets} = ∂T" :: equations e (effect e) e.event)} }"
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | given t Z => s!"∀ T ⊆ g{if t.isNone && Z.isEmpty then "" else ", "}{" ∧ ".intercalate ((t.map (s!"|T| ≤ {·}")).toList ++ Z.map (s!"T[{·}] = 0"))}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
@@ -705,7 +709,7 @@ end Fact
 
 /-- The lines above a derivation: what `E`, `T`, `|T|`, `∂T`, `L(T)` and `g` are. -/
 def Found.text (e : Experiment n) (f : Found) : List String :=
-  let d := (port e.outputs e.reads).name
+  let d := e.gets
   [s!"E ≔ {(e.event.text e.after).text}",
     s!"T ≔ the errors that happen, {e.happening f}",
     "|T| ≔ the number of errors in T",

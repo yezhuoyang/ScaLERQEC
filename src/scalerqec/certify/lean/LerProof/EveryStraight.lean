@@ -87,7 +87,7 @@ theorem HasPairs.loses {E : (Nat → Rat) → Rat} {Λ : Nat} {A : Rat} (h : Has
   have htwo : ∀ a ∈ two, a.2 < n := fun a ha => small _ (List.mem_map_of_mem (List.mem_append_right _ ha))
   refine ⟨T, (List.range n).map fun x => (at_ μ x - at_ two x, x), T₀, fun a ha => ?_, weight, fun f => ?_⟩
   · obtain ⟨x, -, rfl⟩ := List.mem_map.1 ha
-    have := le (fun y => if y = x then 1 else 0) fun u => by split <;> decide
+    have := le (fun y => if y = x then 1 else 0) fun u => by show (0 : Rat) ≤ if u = x then 1 else 0; split <;> decide
     rw [law, twice fun y => if y = x then 1 else 0] at this
     show 0 ≤ at_ μ x - at_ two x
     simp only [at_]; grind
@@ -662,13 +662,13 @@ theorem HasPairs.straight {Ls : List (List (Rung V))} {U F k : Nat} (x₀ : 0 < 
       exact rsum_congr fun π _ => by simp only [a]; grind
     · -- each piece has a way
       have pos := pieces_pos (fun L hL e he => (rates L hL e he).1) (w.map (!·)) ((w.map (!·)).headD false) 0 (fun _ => 1) 1 none
-        (fun _ _ => by decide) (by decide) π hπ
+        (fun _ _ => Nat.one_pos) (by decide) π hπ
       refine Rat.mul_pos (Rat.pow_pos x₀) (weigh_pos fun p hp => ?_)
       have := pos p hp
       match p, this with
       | (true, _), _ => exact (by decide : (0 : Rat) < 1)
       | (false, _, n), h => exact Rat.inv_pos.2 (by exact_mod_cast h)
-    · have pos := pieces_pos (fun L hL e he => (rates L hL e he).1) w (w.headD false) 0 (fun _ => 1) 1 none (fun _ _ => by decide) (by decide) π hπ
+    · have pos := pieces_pos (fun L hL e he => (rates L hL e he).1) w (w.headD false) 0 (fun _ => 1) 1 none (fun _ _ => Nat.one_pos) (by decide) π hπ
       obtain ⟨hw, count⟩ := mem_words hw
       have swap : cut Ls (w.map (!·)) π = (cut Ls w π).map fun p => (!p.1, p.2) := by
         have head : (w.map (!·)).headD false = !w.headD false := by cases w with | nil => simp at hw; exact absurd (List.length_eq_zero_iff.1 hw.symm) ne | cons _ _ => rfl

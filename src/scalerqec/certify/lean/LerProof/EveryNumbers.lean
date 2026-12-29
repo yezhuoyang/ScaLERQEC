@@ -385,7 +385,7 @@ noncomputable def numbers (M z B : Nat) (G : List (List (List Nat))) : List Nat 
 
 theorem nth_idxOf {f : Check → Nat} {P : Check} {l : List Check} (h : P ∈ l) : nth (l.idxOf P) (l.map f) = f P := by
   have lt := List.idxOf_lt_length_iff.2 h
-  rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem lt, List.getElem_idxOf]; rfl
+  rw [nth_getD, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem lt, at_idxOf h lt]; rfl
 
 theorem nsum_mod {α : Type} {B : Nat} {l : List α} {f g : α → Nat} (h : ∀ a ∈ l, f a % B = g a % B) : nsum l f % B = nsum l g % B := by
   induction l with
@@ -827,7 +827,7 @@ theorem memory_count {W : Memory.Weights} {d : Nat} {E : Memory.Reach} {p₀ c :
       ((r + 1) * c * (a / b / p₀) ^ ((d + 1) / 2)) := by
   have light := Memory.fits_light H
   exact Memory.matching_end (w := fun i => W.weight d ((Memory.steps d r).getD i default))
-    (fun i => by have := Memory.weight_le (W := W) (d := d) ((Memory.steps d r).getD i default); omega) odd (by omega) hr pos small fits
+    (fun i => by have := Memory.weight_le (W := W) (d := d) ((Memory.steps d r).getD i default); (try dsimp only); omega) odd (by omega) hr pos small fits
     (Memory.net_numbers H odd hd r (ratio_nonneg a b) low fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos small).cover 𝓕 hA) propose
 
 end LerProof

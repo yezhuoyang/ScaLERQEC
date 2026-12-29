@@ -145,7 +145,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 </p>
 <p align="center"><sub>Recorded in JupyterLab. Only the waiting is cut short: the first cell took 2 s, the others 1 s each. Lean has checked this proof, and the package has the record. If you have Lean, it is checked again on your computer.</sub></p>
 
-**The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
+**The same for surface codes.** Lean has checked both ends: L for every decoder that reads the Z checks, and U for [`blossom`](docs/decoders_reference.md#matching-as-one-program), a matching decoder with a proof:
 
 <!-- rates: SD6 short -->
 | d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
@@ -155,7 +155,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 | 7 | 1.556e-5 | 3.599e-5 | 2.31 |
 <!-- end -->
 
-One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
+One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
 
 | You write | It can promise | In the library |
 |---|---|---|

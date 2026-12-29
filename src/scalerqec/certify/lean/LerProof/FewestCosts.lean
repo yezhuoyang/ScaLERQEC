@@ -191,6 +191,7 @@ theorem enter_le (h : C.Sites near far) {a : Nat} (ha : a ≤ C.n + 1) (hf : a �
   have zero (j : Nat) : lane C.k 0 j = 0 := by simp [lane]
   have T₁ := lane_fold (k := C.k) (C.longPart a) (fun r => C.longLoad a r * 2 ^ C.cap) (z := 0) (B := 0) (by simp [lane])
     (l := longs) (fun r hr j => by
+      show _ ≤ C.longLoad a r * 2 ^ C.cap
       rw [long hr, longLoad, Nat.add_mul]
       obtain ⟨sx, sy⟩ := first_shapes h r.a
       exact Nat.add_le_add (Nat.mul_le_mul_left _ (sx.le _)) (Nat.mul_le_mul_left _ (sy.le _)))

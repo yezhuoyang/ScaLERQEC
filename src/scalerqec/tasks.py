@@ -22,7 +22,8 @@ to this module. In Python, the functions of the package itself are the better ch
   long, such as SI1000, needs it.
 * noise, p: a noise model and its strength, instead of the noise in the circuit.
 * decoder: "pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified",
-  "matching" or "matching on one basis". By default the one that suits the circuit.
+  "matching", "matching on one basis", "blossom" or "blossom on one basis". By default the one that
+  suits the circuit.
 * postselect: numbers or tags of detectors that discard a shot when they fire ("detectors" means
   all), and names of observables, such as "L2", that discard it when they are wrong.
 
@@ -108,6 +109,10 @@ DECODERS = {
     "matching": "only the matching of certified: error_rate has proved ends for it",
     "matching on one basis": "the same program, which gets only the detectors that are connected with "
     "an observable: it has the closest proved ends",
+    "blossom": "one proved program that finds the matching itself, slower than matching: error_rate has "
+    "proved ends for it, both for one event",
+    "blossom on one basis": "the same program, which gets only the detectors that are connected with an "
+    "observable: it has the closest proved ends",
 }
 PER = ("auto", "shot", "round", "observable")
 OF_CODES = ("rounds", "basis", "common_readout")  # settings that a complete circuit cannot have

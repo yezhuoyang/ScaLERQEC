@@ -1,5 +1,6 @@
 import LogicalQ.AllFlows
 import LogicalQ.Certificate
+import LogicalQ.Memory
 /-!
 # Every true specification of the language has a proof
 
@@ -29,8 +30,6 @@ inductive Expr
   | xor (e f : Expr)
   | eq (e f : Expr)
   | ne (e f : Expr)
-
-deriving instance DecidableEq for Cond
 
 namespace Cond
 /-! A condition is written as short as it is easy: the sum of two sums is one sum, and 0 and 1 disappear. -/
@@ -248,7 +247,7 @@ def Circuit.then : Circuit n → Circuit n → Circuit n
   | _, d => d
 
 /-- The names after a decision.  A name that has a value in only one branch is not there any more. -/
-def joined (e : Cond) (yes no : Names) : Names :=
+def either (e : Cond) (yes no : Names) : Names :=
   yes.filterMap fun (x, _) => do return (x, e.choose (← yes.lookup x) (← no.lookup x))
 /-- The meaning of some names -/
 def Names.of (names : Names) (l : List (String × Expr)) : Option Names := l.mapM fun (x, e) => (e.cond names).map (x, ·)
@@ -281,7 +280,7 @@ def Steps.read : Steps n → Names → ℕ → Option (Circuit n × Names)
       else
         let (a, names₁) ← yes.read names N
         let (b, names₂) ← no.read names N
-        let (c, names') ← next.read (joined f names₁ names₂) (N + max a.size b.size)
+        let (c, names') ← next.read (either f names₁ names₂) (N + max a.size b.size)
         return (.seq (.ite (f.rel N) a b) c, names')
   | call given body found next, names, N => do
       let own ← names.of given
@@ -353,7 +352,7 @@ theorem Plain.then {V V' V₂ : Set Cond} {N : ℕ} {c d : Circuit n} (p : Plain
 
 theorem gate_quiet {V : Set Cond} {N : ℕ} : ∀ {g : Circuit n}, g.gate = true → Quiet V N g
   | rot _, h => .rot h
-  | seq c d, h => by rw [gate, Bool.and_eq_true] at h; exact .seq (gate_quiet h.1) (gate_quiet h.2)
+  | seq c d, h => by rw [Circuit.gate, Bool.and_eq_true] at h; exact .seq (gate_quiet h.1) (gate_quiet h.2)
   | .skip, h | .abort, h | .meas _, h | .ite _ _ _, h => by cases h
 
 theorem mapM_mem {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r → ∀ y ∈ r, ∃ x ∈ l, f x = some y
@@ -461,7 +460,7 @@ theorem Steps.plain : ∀ (t : Steps n) {names names' : Names} {N : ℕ} {c : Ci
     · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq, Prod.exists] at h
       obtain ⟨a, names₁, r₁, b, names₂, r₂, d, _, r, rfl, rfl⟩ := h
       obtain ⟨p₁, l₁⟩ := hy r₁ low; obtain ⟨p₂, l₂⟩ := hn r₂ low
-      have mem : ∀ y g, (y, g) ∈ joined f names₁ names₂ → ∃ u v, (y, u) ∈ names₁ ∧ (y, v) ∈ names₂ ∧ g = f.choose u v := fun y g i => by
+      have mem : ∀ y g, (y, g) ∈ either f names₁ names₂ → ∃ u v, (y, u) ∈ names₁ ∧ (y, v) ∈ names₂ ∧ g = f.choose u v := fun y g i => by
         obtain ⟨⟨z, w⟩, -, k⟩ := List.mem_filterMap.1 i
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at k
         obtain ⟨u, hu, v, hv, rfl, rfl⟩ := k
@@ -472,7 +471,7 @@ theorem Steps.plain : ∀ (t : Steps n) {names names' : Names} {N : ℕ} {c : Ci
       have p₁ := p₁.keep {f}; have p₂ := p₂.keep {f}
       have out : ∀ l, Knows l names.conds → Knows l (names.conds ∪ {f}) := fun l k g i => i.elim (k g) fun i => by cases i; exact o.known l k
       have at_ : ∀ s, ((f.rel N).early N).at s = f.at s := fun s => Cond.rel_early s o.abs
-      refine ⟨.bits out (.ite (V₃ := (joined f names₁ names₂).conds) ⟨Cond.rel_low o.abs, f, .inr rfl, at_⟩ p₁ p₂ (fun g i => ?_) q),
+      refine ⟨.bits out (.ite (V₃ := (either f names₁ names₂).conds) ⟨Cond.rel_low o.abs, f, .inr rfl, at_⟩ p₁ p₂ (fun g i => ?_) q),
         by rwa [Circuit.size, Circuit.size, ← Nat.add_assoc]⟩
       obtain ⟨y, i⟩ := i
       obtain ⟨u, v, hu, hv, rfl⟩ := mem y g i

@@ -36,7 +36,7 @@ private theorem code_number (odd : d % 2 = 1) {P : Point} (h : P.1 = 0 ∨ P.1 =
     · obtain ⟨lt, back⟩ := number_lt h h₁ h₂
       rw [if_pos lt, Nat.one_shiftLeft, id, Nat.testBit_two_pow]
       refine decide_eq_decide.2 ⟨fun e => ?_, fun e => ?_⟩
-      · rw [number, if_neg (by omega), if_neg (by omega), ← e]; exact places_nodup.idxOf_getElem k hk
+      · rw [number, if_neg (by omega), if_neg (by omega), ← e]; exact idxOf_at places_nodup k hk
       · subst e
         have hk' : number d r P < (places d r).length := hk
         have at_number : place d r (number d r P) = (places d r)[number d r P] := by
@@ -54,7 +54,7 @@ theorem pick_signs (odd : d % 2 = 1) (hd : 2 ≤ d) (y : Choice) :
       (code d r (steps d r)[i].1 ^^^ code d r (steps d r)[i].2).testBit k =
         if k < (net d r).n then (net d r).graph[i].dets.testBit k else (net d r).graph[i].obs.testBit (k - (net d r).n) := by
     have mem := List.getElem_mem hi
-    have at_index : index d r (steps d r)[i] = i := steps_nodup.idxOf_getElem i hi
+    have at_index : index d r (steps d r)[i] = i := idxOf_at steps_nodup i hi
     have u := net_u mem
     have v := net_v mem
     rw [at_index] at u v
@@ -222,7 +222,7 @@ theorem memory_matching (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) 
       ((r + 1) * (d + 1) / 11 * (1000 * (a / b)) ^ k / 2 ^ d) := by
   have b₀ : (0 : Rat) < b := by exact_mod_cast pos
   have h : (1000 * a : Rat) ≤ b := by exact_mod_cast small
-  refine Memory.matching_end (w := fun _ => 1) (fun _ => by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad d r k odd hd hk (ratio_nonneg a b) ?_
+  refine Memory.matching_end (w := fun _ => 1) (fun _ => show 2 * 1 < 4294967296 by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad d r k odd hd hk (ratio_nonneg a b) ?_
     fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos (by omega)).cover 𝓕 hA) propose
   have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
   rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this
@@ -237,7 +237,7 @@ theorem memory_matching_small (d r a b k long : Nat) (odd : d % 2 = 1) (hd : 3 �
       ((r + 1) * (d + 1) / 5 * (10000 * (a / b)) ^ k / 10 ^ d) := by
   have b₀ : (0 : Rat) < b := by exact_mod_cast pos
   have h : (10000 * a : Rat) ≤ b := by exact_mod_cast small
-  refine Memory.matching_end (w := fun _ => 1) (fun _ => by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad_small d r k odd hd hk (ratio_nonneg a b) ?_
+  refine Memory.matching_end (w := fun _ => 1) (fun _ => show 2 * 1 < 4294967296 by decide) odd (by omega) hr pos (by omega) fits (Memory.net_bad_small d r k odd hd hk (ratio_nonneg a b) ?_
     fun 𝓕 _ hA => (Memory.memory_coupling odd (by omega) hr pos (by omega)).cover 𝓕 hA) propose
   have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.2 b₀))
   rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt b₀)] at this
