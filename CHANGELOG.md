@@ -48,6 +48,9 @@
 - **The mean number of rounds of a program with `if`**, for the program itself: `{ any state of the code } rounds ← Shor(q) ∥ CatGates(0.001, data) { 2.171755431 ≤ 𝔼[ rounds ] ≤ 2.171755433 }`. H-if at every decision
   leaves circuits without decisions, and the kernel adds up their probabilities. For three rules of measuring the checks of the Steane code with cat states, and every p that is a decimal up to 0.75.
   [CatStates.lean](verified/prob/CatStates.lean), [p2208_05601.py](reproductions/p2208_05601.py)
+- **The error rate of such a program for all p ≤ 0.01, in one theorem**: `L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + C·p⁹`, and L(p) stands in it with all its numbers. There is one for each of the three rules. The 42
+  published rates and the three pseudothresholds are lines in them. All rounds have the same noise, so the kernel counts the errors of one round and then goes from round to round. A file takes about a minute and
+  4 GB. [CurveRounds.lean](verified/prob/LogicalQ/CurveRounds.lean), [CurveRoundsExample.lean](verified/prob/LogicalQ/CurveRoundsExample.lean)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)

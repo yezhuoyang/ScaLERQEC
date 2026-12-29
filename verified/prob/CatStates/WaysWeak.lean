@@ -1,5 +1,6 @@
 import CatStates.RunsWeak
 import CatStates.Rates
+import LogicalQ.QuickTable
 /-!
 # What the program returns, and each way through it
 
@@ -21,7 +22,7 @@ def both0 : List Factors.Test := [(.not (.and (.not (.bit [0])) (.and (.not (.bi
 theorem order0 : sameAll both0 (tests0' ++ same 0 1) = true := by decide +kernel
 def way0 : Straight := (r₀ usual).then ((r₁ usual).then (nothing.then checks))
 theorem checked0 : Checked 2 55 way0 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way0.does, op.isFault = false ∧ op.physical 55 from by decide +kernel⟩
-theorem table0 : isTableZ 2 55 way0 1 2 (after2 1 2) = true := by decide +kernel
+theorem table0 : isTableZ 2 55 way0 1 2 (after2 1 2) = true := Asked.quickAs_right (by decide +kernel)
 def tests1 : List Factors.Test := [(.not (.and (.not (.bit [0])) (.and (.not (.bit [1])) (.and (.not (.bit [2])) (.and (.not (.bit [3])) (.and (.not (.bit [4])) (.not (.bit [5])))))))), (.not (.bit [0, 6])), (.not (.bit [1, 7])), (.not (.bit [2, 8])), (.not (.bit [3, 9])), (.not (.bit [4, 10])), (.not (.bit [5, 11])), (.xor (.xor (.bit [18]) (.xor (.not (.and (.not (.not (.and (.not (.bit [9])) (.not (.bit [10]))))) (.not (.bit [11])))) (.bit [11]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [15])) (.not (.bit [16]))))) (.not (.bit [17])))) (.bit [17])))]
 def way1 : Straight := (r₀ usual).then ((r₁ usual).then (nothing.then checks))
 theorem checked1 : Checked 2 55 way1 := checked0
@@ -29,7 +30,7 @@ theorem table1 : isTableZ 2 55 way1 1 2 (after2 1 2) = true := table0
 def tests2 : List Factors.Test := [(.not (.bit [0])), (.not (.bit [1])), (.not (.bit [2])), (.not (.bit [3])), (.not (.bit [4])), (.not (.bit [5])), (.xor (.bit [12]) (.xor (.not (.and (.not (.not (.and (.not (.bit [3, 9])) (.not (.bit [4, 10]))))) (.not (.bit [5, 11])))) (.bit [5, 11])))]
 def way2 : Straight := (r₀ usual).then (nothing.then checks)
 theorem checked2 : Checked 1 55 way2 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way2.does, op.isFault = false ∧ op.physical 55 from by decide +kernel⟩
-theorem table2 : isTableZ 1 55 way2 1 2 (after1 1 2) = true := by decide +kernel
+theorem table2 : isTableZ 1 55 way2 1 2 (after1 1 2) = true := Asked.quickAs_right (by decide +kernel)
 theorem paths : ((weak usual).followed checks).paths = [(way0, [([nonzero 0], true), ([differs 0 1], true)]), (way1, [([nonzero 0], true), ([differs 0 1], false)]), (way2, [([nonzero 0], false)])] := rfl
 theorem runs : (Counted.seq Checked.AdaptiveWeak.counted (.run (Checked.Checks.on 55))).Runs 7 (((weak usual).followed checks).run (sums 4)) := Plan.isOfFast_right (by decide +kernel)
 /-- The bits `u` that the program returns -/

@@ -68,6 +68,9 @@ import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
+import LogicalQ.QuickTable
+import LogicalQ.CurveCrossing
+import LogicalQ.CurveRoundsExample
 /-!
 # LogicalQ: circuits with a specification
 
@@ -217,5 +220,10 @@ import LogicalQ.library.SurfaceWords
 | `SpectrumDigits`, `SpectrumCurve` | the same sum with `p = −L·2^b`: its digits are the first numbers of the curve, for every `p`, with the smallest example |
 | `CurveShare`, `KeptCurve` | the assertion for every `p ≤ p₀`, with both ends as in `Curve`, its lines, the theorem, and each single `p` from it, with the smallest example |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
+| `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
+| `CurveRounds` | the same for rounds with the same noise: one matrix for a round, so that the work grows with the number of rounds. Its header says how to use it, and `CurveRoundsExample` is the smallest example |
+| `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
+| `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
+| `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
 | `Audit` | the axioms of the theorems |
 -/

@@ -45,7 +45,7 @@ sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
 import theorems  # noqa: E402
-from cats import Crossing, Mean, Rate  # noqa: E402
+from cats import Mean  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
 from run import load, studies  # noqa: E402
 
@@ -475,8 +475,6 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     share = isinstance(one, NearKept) and not said.often
     if share or isinstance(one, (Code, Kept, KeptAt, KeptExactly, Mean)):
         decoders = ""
-    elif isinstance(one, (Rate, Crossing)):
-        decoders = "Lookup"
     else:
         decoders = one.decoders if isinstance(one, (Near, At, Ties, Colored)) else one.decoder.name
     ends = {
