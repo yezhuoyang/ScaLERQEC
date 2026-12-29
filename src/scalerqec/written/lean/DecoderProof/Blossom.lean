@@ -61,15 +61,20 @@ private theorem below [good : B.Good] (first : M.arrays[0]? = some (true, .detec
   have : words B false e = e.val B := rfl
   omega
 
-/-- The numbers of the edges and of the nodes are words, because there is an array for them. -/
-theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B turns p).sized = true) : Suits B := by
-  have one : B.graph.length < 1073741824 := below P.compiles.first sized P.one P.has_one
-  have far : B.detectors + 1 < 1073741824 := below P.compiles.first sized P.far P.has_far
-  refine ⟨?_, ?_, pairs⟩ <;> · rw [show size = 4294967296 from rfl]; fit
-
 omit [Limits] in
+/-- The numbers of the edges and of the nodes are words, if there is an array for them. -/
+theorem suits_of [good : B.Good] (first : M.arrays[0]? = some (true, .detectors)) {i j : Nat} (one : M.arrays[i]? = some (false, .edges))
+    (far : M.arrays[j]? = some (false, .add .detectors (.num 1))) (has_one : .of i ∈ M.keys) (has_far : .of j ∈ M.keys) (pairs : B.Pairs)
+    (sized : (tabled M B turns p).sized = true) : Suits B := by
+  have one : B.graph.length < 1073741824 := below first sized one has_one
+  have far : B.detectors + 1 < 1073741824 := below first sized far has_far
+  refine ⟨?_, ?_, pairs⟩ <;> · rw [show size = 4294967296 from rfl]; omega
+
+theorem suits [B.Good] (P : Planned M p) (pairs : B.Pairs) (sized : (tabled M B turns p).sized = true) : Suits B :=
+  suits_of P.compiles.first P.one P.far P.has_one P.has_far pairs sized
+
 /-- What is given is true at the start. -/
-theorem start_given (s : Nat) : Given s (start s turns) := ⟨funext fun i => by simp [start], fun _ => ⟨rfl, rfl, rfl⟩⟩
+theorem start_given (s : Nat) : Given s (start s turns) := ⟨funext fun i => by simp [start], fun _ _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- **`Blossom ⊨ lightest`**, for every graph whose edges have at most two detectors. -/
 theorem lightest [good : B.Good] (P : Planned M p) (pairs : B.Pairs) (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :

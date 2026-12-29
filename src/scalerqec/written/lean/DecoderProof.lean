@@ -36,6 +36,7 @@ import DecoderProof.Formula
 import DecoderProof.GraphSums
 import DecoderProof.Derived
 import DecoderProof.Placed
+import DecoderProof.PlacedExample
 import DecoderProof.Simulated
 import DecoderProof.Laid
 import DecoderProof.Promised
