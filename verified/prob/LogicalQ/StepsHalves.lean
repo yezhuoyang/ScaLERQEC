@@ -147,7 +147,7 @@ theorem Experiment.holds_first (e : Experiment n) (f : Found) (S : Unseen) (g : 
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (simple : e.range = [[.num 0 0, .name f.parameter, .div (.num f.most.1 0) (.num f.most.2 0)]]) (most : (Nat.blt 0 f.most.1 && Nat.blt f.most.1 f.most.2) = true)
     (parameter : f.parameter ∈ e.numbers) (parts : f.parts = 1) (fitting : S.fits f = true)
-    (kinds : e.noise.oneKind f.parameter (Placed.sites (placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
+    (kinds : e.noise.oneKind f.parameter (Placed.sites (Noise.placed e.resting (clean (unroll e.circuit)))) f.places.length = true)
     (small : (Nat.ble g.errors f.places.length && Nat.blt 0 g.sets) = true) (each : f.asked.each = true)
     (exactly : (Nat.beq g.errors S.half₁ && (Nat.beq g.low S.lost && (Nat.beq g.high S.lost && (Nat.beq (quotient S.graph.length S.half₁) g.sets &&
       (Nat.blt S.half₁ S.half₂ && Nat.ble S.half₁ S.most))))) = true)
