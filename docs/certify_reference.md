@@ -247,6 +247,7 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 | 7 | Z checks | not proved | 2.623e-9 |  | 2.643e-9 | 3 min |
 | 9 | Z checks | not proved | not proved |  | 2.881e-11 |  |
 | 13 | Z checks | not proved | not proved |  | 2.938e-15 |  |
+| 17 | Z checks | not proved | not proved |  | 2.411e-19 |  |
 <!-- end -->
 
 `SI1000(1/1000)`, the noise of superconducting qubits:
