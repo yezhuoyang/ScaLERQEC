@@ -55,8 +55,8 @@ def test_a_size_without_a_record_names_one_that_has_it(no_lean, monkeypatch):
     )
     assert "is not proved: " in (round_ := SurfaceRound(12).proof.missing)
     assert round_.endswith("The largest one with a record is Surface(9)")
-    experiment = memory_program(SurfaceRound)(11, 2).proof.missing
-    assert experiment.endswith("The largest one with a record is memory_program(SurfaceRound)(9)")
+    code = memory_program(SurfaceRound)(11, 2).proof.missing
+    assert code.startswith("the code Surface(11) is not proved") and code.endswith(" Surface(9)")
     # how to get Lean, if nobody has switched it off
     monkeypatch.delenv("SCALERQEC_LEAN")
     monkeypatch.setattr("scalerqec.language.lean.tool", lambda name: None)

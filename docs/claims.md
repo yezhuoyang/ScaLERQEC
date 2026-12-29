@@ -95,6 +95,30 @@ c ← D(d), for Blossom and every other decoder D with
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
 
+### Before the proof: a forecast
+
+How close can both ends be, and what does a proof have to count for it? The sampler knows this in seconds:
+
+```python
+from scalerqec.claims import forecast
+
+plan = forecast(Memory(5, 3), SD6, p="1/1000")
+print(plan)
+```
+
+```text
+Memory(5, 3) at p = 1/1000: ℙ[ c ≠ L ] ≈ 0.000146 (0.00013 to 0.00016), measured with PyMatching in 1 s
+
+errors   so many  then c ≠ L  of the rate   ends, if all up to here are counted   within ×2
+     2     5.7 %           –            –   0 … 0.00891
+     3     0.8 %       1.3 %         71 %   0.000104 … 0.00101      × 9.8         p ≤ 1.2e-04
+     4   0.084 %       4.5 %         25 %   0.000141 … 0.000216     × 1.5         p ≤ 1.0e-03
+     5   0.007 %       6.9 %        3.3 %   0.000146 … 0.000151     × 1           p ≤ 1.0e-03
+```
+
+So three errors are not enough at p = 1/1000, and from p = 1.2·10⁻⁴ on they are. `plan.enough(1e-4)` says this for any smaller p from the same run, and `plan.plot()` draws it.
+A forecast is no end: a value that was measured stands in no theorem.
+
 ## A claim that is measured
 
 `Test` puts together a program with its noise and its decoder, and what is claimed about them:

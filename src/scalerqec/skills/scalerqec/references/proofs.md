@@ -131,7 +131,9 @@ low, high = rate.at()  # both ends, found in a second
 rate.proof.check()  # only now they are proved: Lean needs two minutes or more, and up to 5 GB
 ```
 
-* Take this before you write a theorem about a memory yourself. It picks the form of the theorem, and `print(rate)` says which one, and why the others are not for this case.
+* **Ask `print(forecast(Memory(5, 3), SD6, p="1/1000"))` first**, also from `scalerqec.claims`. In seconds it says from samples how many errors a proof has to count, how close its ends will be, and up to which p a smaller number is enough.
+  It costs no Lean and few words. If it says that nine errors are needed, take a smaller p or `surface_memory`, and do not start a search. Never write its numbers as ends.
+* Take `memory_rate` before you write a theorem about a memory yourself. It picks the form of the theorem, and `print(rate)` says which one, and why the others are not for this case.
 * `up_to="1/200", at=[...]` instead of `p` gives one theorem for a whole curve. This costs about as much as one p, so do not prove the points one by one.
 * The ends are about every decoder that stays within 1/20 of a lightest set of edges. `Blossom` is proved to be one. PyMatching is only tested to be one: say so.
 * Look how far apart the ends are. They hold in any case, but for distance 5 with three rounds at p = 1/100 they are 2.5e-5 and 0.78, which says nothing. For p = 1/1000 they are 4.07e-5 and 2.45e-4.
