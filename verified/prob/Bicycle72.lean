@@ -7,7 +7,7 @@ import DecoderProof.Meant
 import DecoderProof.LoadQuick
 import LogicalQ.NoiseLoops
 import LogicalQ.NoiseText
-import LogicalQ.StepsFewest
+import LogicalQ.StepsHalves
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxRecDepth 1000000
@@ -1642,4 +1642,28 @@ theorem BicycleMemory : assertion.Holds :=
     fun V h => let b := range V h; List.forall_mem_cons.2 ⟨H_every ((line14 V b.1 b.2)), List.forall_mem_cons.2 ⟨((line13 V b.1 b.2)), List.forall_mem_nil _⟩⟩
 
 #print axioms BicycleMemory
+
+/-- Each place has at most one kind of error, always with the rate p, and 72 places have one. -/
+theorem one_kind : assertion.noise.oneKind found.parameter (Placed.sites (placed assertion.resting (clean (unroll assertion.circuit)))) found.places.length = true := by decide +kernel
+-- What T is here
+#guard assertion.placesGiven found.parameter = "T ⊆ {0..71}, each qubit with probability p, independent"
+
+def given3 : Given := { name := "BicycleMemoryGiven3", errors := 3, low := 744, high := 744, sets := 59640 }
+#guard assertion.textGiven given3 = [
+  "theorem BicycleMemoryGiven3 (p : ℝ)",
+  "0 < p ≤ 1/2",
+  "{ q : Bicycle, ∀ i ∈ {0..11}, Z̄[i](q) = 1 }",
+  "{ ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] | |T| = 3 ] = 744/59640 }",
+  "  the value is the same for every such p",
+  "q, d ← Wait(q)",
+  "Flip(p)",
+  "  T ≔ the places where Flip(p) puts an error",
+  "c ← D(d), for Fewest and every other decoder D with",
+  "  c = L(C), where C is a smallest set of errors with ∂C = d"]
+/-- **H-share**, for each decoder of a smallest set, from the lines 2, 3, 4 and 5 -/
+theorem BicycleMemoryGiven3 : assertion.HoldsGiven given3 :=
+  assertion.holds_first found unseen given3 checked Noise.Checked.fits Fewest.program_sound Fewest.program_sized (fun _ => rfl) rfl (by decide +kernel) (by decide) rfl
+    fitting one_kind (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun V h => line2 V (range V h).1 (range V h).2) (fun V h => line3 V (range V h).1 (range V h).2) (fun V h => line4 V (range V h).1 (range V h).2) (fun V h => line5 V (range V h).1 (range V h).2)
+#print axioms BicycleMemoryGiven3
 end LogicalQ.Stated

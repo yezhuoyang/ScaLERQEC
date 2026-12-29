@@ -22,7 +22,8 @@ from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
-from .derived import ONE, Derivation, _power, _times
+from .derived import ONE, _power, _times
+from .given import GivenDerivation
 from .runs import NoRule, OtherEnd
 
 NODES = 2500
@@ -358,10 +359,9 @@ def _sum(*of: Expression) -> Expression:
     )
 
 
-class FewestDerivation(Derivation):
+class FewestDerivation(GivenDerivation):
     """A derivation that uses that no set with this syndrome has fewer errors than the one of the answer."""
 
-    imports = ("import LogicalQ.StepsFewest",)
     facts, about = "FewestFact", "assertion found unseen"
     flow, of_flow, whole = "(.fact .flow)", "H_flow_fewest", "(.fact {})"
     own = ("fewest", "lightest", "answers")
@@ -371,6 +371,11 @@ class FewestDerivation(Derivation):
 
     halves = False
     """Whether it uses the groups of halves."""
+
+    @property
+    def imports(self) -> tuple[str, ...]:  # type: ignore[override]
+        """The theorem about exactly `k` errors stands in a file of its own."""
+        return (f"import LogicalQ.{'StepsHalves' if self.shared else 'StepsFewest'}",)
 
     @property
     def meanings(self) -> tuple[str, ...]:  # type: ignore[override]
@@ -444,6 +449,27 @@ class FewestDerivation(Derivation):
             f"      rw [c, rate_is, ← mul_assoc]; unfold {rate}; values"
         )
         return of, f"Σ (|F| − 1)·{one} = {of}", value
+
+    @property
+    def shared_by(self) -> tuple[str, str, tuple[int, ...]]:
+        """From what the decoder promises, all small sets, and their halves."""
+        at = {line.fact: i for i, line in enumerate(self.lines, 1)}
+        used = [at.get(x, 0) for x in (".fewest", ".answers", ".unseen", ".alike")]
+        return (
+            "assertion.holds_first found unseen",
+            "fitting one_kind (by decide +kernel)",
+            (*used,),
+        )
+
+    @property
+    def shared(self) -> dict[int, tuple[int, int]]:
+        """For the halves of the smallest sets: of each family all but one, for every decoder of a smallest set.
+
+        Nothing if errors have several kinds or probabilities, or if the derivation does not say what the decoder promises.
+        """
+        if not self.one_kind or not all(self.shared_by[2]):
+            return {}
+        return {self.unseen.sizes[0][0] // 2: (self.unseen.lost,) * 2}
 
     def _under(self, wanted: Expression, both: bool) -> int:
         """``ℙ[E] ≥ …``, for every decoder."""

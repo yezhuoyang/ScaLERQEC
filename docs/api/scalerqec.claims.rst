@@ -68,6 +68,14 @@ scalerqec.claims.first
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.given
+----------------------
+
+.. automodule:: scalerqec.claims.given
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.listed
 -----------------------
 
