@@ -41,6 +41,7 @@ FILES = (
         "NearLines",
         "StepsKept",
         *("StepsTable", "ForColors", "StepsColors"),
+        "StepsKeptNear",
         "WeighsFast",
     ),
 )

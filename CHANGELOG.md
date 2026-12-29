@@ -17,9 +17,9 @@
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Small ends that can be read**: `ℙ[ … ] ≤ 4.1·10⁻⁸` in a theorem, and `0.000000041` is printed like this. A block that begins in the program has a line of its own: `r : Rep3, one logical qubit`.
-- **Three more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
+- **Four more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; the same if only `d[0]` has to be 0 and a decoder gets `d`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
   one; and a mean, `𝔼[ rounds ] = 1 + u + u²`, for a loop that ends when a check is 1, or after three turns. Each one is derived line by line. Theorems in Python do not have them yet.
-  [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
+  [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [KeptDecoded.lean](verified/prob/LogicalQ/KeptDecoded.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)

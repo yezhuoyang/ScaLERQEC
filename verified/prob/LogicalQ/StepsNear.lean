@@ -239,7 +239,7 @@ theorem Experiment.holds_near (e : Experiment n) (f : Found) {names : Terms} {L 
     (ends : ∀ V, e.InRange V → ∀ b ∈ e.ends, b.1 = .ge ∧ b.2.at V ≤ low ∨ b.1 = .le ∧ high ≤ b.2.at V)
     (right : e.Right := by exact Experiment.right_none rfl) : e.Holds := by
   refine e.holds_shared f same known shared fits h0 h1 unit value (right := right) (fun V inside T is decoder hd b hb => ?_) (weighs := fun w' hw V inside T is => ?_)
-    (lower := fun h => by rw [weighs] at h; cases h) (some := fun l h => by rw [weighs] at h; cases h)
+    (lower := fun h => by rw [weighs] at h; cases h) (some := fun l h => by rw [weighs] at h; cases h) (all := fun w k l h => by rw [weighs] at h; cases h)
   · obtain ⟨-, round⟩ := Weighs.fitted fitted is (value V inside) h0 h1 unit
     rw [Experiment.About, weighs] at hd
     simp only [Weighs.About, near] at hd

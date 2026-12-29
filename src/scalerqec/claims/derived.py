@@ -888,6 +888,9 @@ _RULES = {
     **dict.fromkeys(("decoder_near", "class"), "decoder"),
     **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
+    "kept_class": "decoder",
+    **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
+    **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -959,6 +962,12 @@ _WHY = {
     "sum_given": "the kernel adds up the errors with ∂T = 0",
     "weaken_every": "c = L(C) for one such C",
     "weaken_some": "c = L(C) for one such C",
+    "kept_class": "the theorem asks this of D",
+    "kept_often": "the kernel adds up the errors that flip none of these bits",
+    "kept_every": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_some": "the kernel adds up all values of ∂T with these bits 0",
+    "kept_weaken_every": "c = L(C) for one such C",
+    "kept_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",
