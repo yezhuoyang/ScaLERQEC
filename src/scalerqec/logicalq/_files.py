@@ -16,7 +16,13 @@ FILES = (
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
     *("Counter", "CounterText", "CondSums"),
     "Complete",  # for a proof about a code that somebody else writes
-    *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
+    *(
+        "library/Parts",
+        "library/Surface",
+        "library/SurfaceWords",
+        "library/Iceberg",
+        "library/Product",
+    ),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
     *("library/ParityY", "library/Concatenated", "library/Qubits"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
@@ -51,8 +57,16 @@ FILES = (
         "StepsKeptNear",
         "WeighsFast",
         "StepsKeptExact",
+        "StepsShare",
+        "SpectrumRun",
         "Distillation",
         "Digits",
+        "Curve",
+        "FewErrors",
+        "CurveTables",
+        *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
+        *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
+        "CurveShare",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""

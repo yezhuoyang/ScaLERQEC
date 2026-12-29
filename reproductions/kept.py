@@ -323,30 +323,14 @@ no decoder: only the shots with d = 0 count"""
     def _programs(self) -> Iterator[str]:
         """Both programs on the same qubits, with their proofs, each in a namespace of its own, and the time steps of the first one."""
         q = self._side["q"]
-        first = str(self.program.proof.lean)
-        n = int(re.search(r"^def program : Program (\d+)", first, re.MULTILINE)[1])
-        steps = f"/-- The time steps. -/\ndef steps : List (Circuit {n}) := {_lines(self._steps(first))}\n"
-        second = _placed(self.checks, q, n)
-        for head, text, more in zip(self.heads, (first, second), (steps, ""), strict=True):
+        first = timed(self.program)
+        second = _placed(
+            self.checks, q, int(re.search(r"^def program : Program (\d+)", first, re.MULTILINE)[1])
+        )
+        for head, text in zip(self.heads, (first, second), strict=True):
             yield text.replace(
                 "namespace LogicalQ.Checked\n", f"namespace LogicalQ.Checked.{head}\n"
-            ).replace("end LogicalQ.Checked\n", f"{more}end LogicalQ.Checked.{head}\n")
-
-    def _steps(self, lean: str) -> list[str]:
-        """The circuit of the program, cut at each `tick`."""
-        start = lean.index(":=", lean.index("\ndef circuit : ")) + 2
-        words = [w.strip(" ()\n") for w in lean[start : lean.index("\n\n", start)].split(";;")]
-        words, out = [w for w in words if w != ".skip"], [[]]
-        parts = iter(words)
-        for row in self.program.cases[0].timed:
-            for command in row.commands:
-                if isinstance(command, Tick):
-                    out.append([])
-                else:
-                    # |+⟩ is |0⟩ and then H
-                    out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
-        assert next(parts, None) is None
-        return [" ;; ".join([*(f"{w}" for w in step), ".skip"]) for step in out]
+            ).replace("end LogicalQ.Checked\n", f"end LogicalQ.Checked.{head}\n")
 
     @property
     def _derivation(self) -> list[str]:
@@ -511,6 +495,33 @@ no decoder: only the shots with d = 0 count"""
 NOTES = ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS")
 SIGN = re.compile(r"\(−1\)\^(\w+\[\d+\]|\([^()]*\))(?:·(.*))?")
 BIT = re.compile(r"(\w+)\[(\d+)\]")
+
+
+def timed(program: Program) -> str:
+    """The Lean text of a program with its proof, and with its time steps: the circuit, cut at each `tick`."""
+    lean = str(program.proof.lean)
+    # a long circuit is written in pieces, circuit0 (rest), circuit1 (rest) and so on
+    pieces = re.findall(
+        r"^def circuit\d+ \(rest .*?:=(.*?)^  rest$", lean, re.MULTILINE | re.DOTALL
+    )
+    if not pieces:
+        start = lean.index(":=", lean.index("\ndef circuit : ")) + 2
+        pieces = [lean[start : lean.index("\n\n", start)]]
+    words = [w.strip(" ()\n") for piece in pieces for w in piece.split(";;")]
+    words, out = [w for w in words if w not in (".skip", "")], [[]]
+    parts = iter(words)
+    for row in program.cases[0].timed:
+        for command in row.commands:
+            if isinstance(command, Tick):
+                out.append([])
+            else:
+                # |+⟩ is |0⟩ and then H
+                out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
+    assert next(parts, None) is None
+    n = int(re.search(r"^def program : Program (\d+)", lean, re.MULTILINE)[1])
+    rows = [" ;; ".join([*step, ".skip"]) for step in out]
+    steps = f"/-- The time steps. -/\ndef steps : List (Circuit {n}) := {_lines(rows)}\n"
+    return lean.replace("end LogicalQ.Checked\n", f"{steps}end LogicalQ.Checked\n")
 
 
 def _placed(program: Program, q: tuple[int, ...], n: int) -> str:

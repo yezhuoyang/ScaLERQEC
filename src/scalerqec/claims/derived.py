@@ -923,7 +923,9 @@ _RULES = {
     **dict.fromkeys(("decoder_smallest", "class_smallest"), "decoder"),
     **dict.fromkeys(("sum_answers_every", "sum_answers_some"), "sum"),
     **dict.fromkeys(("weaken_answers_every", "weaken_answers_some"), "weaken"),
-    **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(
+        ("sum_every", "sum_some", "sum_any", "sum_often", "sum_zeros", "sum_given"), "sum"
+    ),
     **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
     "kept_class": "decoder",
@@ -933,6 +935,9 @@ _RULES = {
     **dict.fromkeys(("way", "way_between", "way_plan", "way_sum"), "sum"),
     "ways_lines": "ways",
     "mean_plan": "mean",
+    **dict.fromkeys(("range_class", "range_own"), "decoder"),
+    **dict.fromkeys(("range_every", "range_some"), "sum"),
+    **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -1007,6 +1012,7 @@ _WHY = {
     "sum_some": "the kernel adds up all values of ∂T",
     "sum_any": "the kernel adds up a lower end for each value of ∂T",
     "sum_often": "the kernel adds up the errors with ∂T = 0",
+    "sum_zeros": "ℙ[ ∂T = 0 ] is the mean over all χ of 𝔼[ (−1)^(χ·∂T) ], a product over the places",
     "sum_given": "the kernel adds up the errors with ∂T = 0",
     "sum_least": "the kernel adds up all values of ∂T",
     "sum_most": "the kernel adds up all values of ∂T",
@@ -1020,6 +1026,11 @@ _WHY = {
     "kept_weaken_some": "c = L(C) for one such C",
     "weaken_least": "for each s, c = L(C) for one such C",
     "weaken_most": "for each s, c = L(C) for one such C",
+    "range_class": "the theorem asks this of D",
+    "range_every": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T)",
+    "range_some": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T), and the last term is for more errors",
+    "range_weaken_every": "c = L(C) for one such C",
+    "range_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",

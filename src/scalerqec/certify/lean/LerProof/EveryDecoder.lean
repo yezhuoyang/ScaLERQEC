@@ -27,11 +27,11 @@ private theorem twin_values (u n : Nat) : (u ^^^ 2 ^ n) % 2 ^ n = u % 2 ^ n ∧ 
     simp only [Nat.testBit_div_two_pow, Nat.zero_add, Nat.testBit_xor, Nat.testBit_two_pow_self] at this
     cases h : u.testBit n <;> simp [h] at this
 
-/-- **What a circuit loses, every decoder loses**: by H-twins and H-noise. -/
-theorem Loses.derives {C : Circuit} (proper : C.Proper) {A : Rat}
-    (h : Loses (fun f => outcome C.den (fun s => f (C.seen s.m)) C.ops .none) (2 ^ C.detectors.length) A) (D : Nat → Option Nat) :
+/-- What a circuit loses with these pairs `T` and this rest `V`, every decoder loses. -/
+private theorem derives_pairs {C : Circuit} (proper : C.Proper) {A : Rat} (T V : List (Rat × Nat)) (T₀ : ∀ a ∈ T, 0 ≤ a.1) (V₀ : ∀ a ∈ V, 0 ≤ a.1)
+    (weight : rsum T (·.1) = A) (is : ∀ f : Nat → Rat, outcome C.den (fun s => f (C.seen s.m)) C.ops .none =
+      rsum T (fun a => a.1 * (f a.2 + f (a.2 ^^^ 2 ^ C.detectors.length))) + rsum V fun a => a.1 * f a.2) (D : Nat → Option Nat) :
     Derives D (C.withNoise proper) (C.withNoise proper).noneOrOther .ge A := by
-  obtain ⟨T, V, T₀, V₀, weight, is⟩ := h
   have law (g : Nat → Nat → Rat) : (C.withNoise proper).E (fun T => g ((C.withNoise proper).seen T) ((C.withNoise proper).flips T)) =
       outcome C.den (fun s => g (C.seen s.m % 2 ^ C.detectors.length) (C.seen s.m / 2 ^ C.detectors.length)) C.ops .none :=
     (Draw.law C.seen_views C.seen_none C.den (fun v => g (v % 2 ^ C.detectors.length) (v / 2 ^ C.detectors.length)) C.ops).symm
@@ -63,6 +63,13 @@ theorem Loses.derives {C : Circuit} (proper : C.Proper) {A : Rat}
   refine .lower (s := .ge) nofun (fun _ _ h => h) this ?_
   show A ≤ rsum T fun a => a.1 * 1
   simp only [Rat.mul_one, weight]; exact Rat.le_refl
+
+/-- **What a circuit loses, every decoder loses**: by H-twins and H-noise. -/
+theorem Loses.derives {C : Circuit} (proper : C.Proper) {A : Rat}
+    (h : Loses (fun f => outcome C.den (fun s => f (C.seen s.m)) C.ops .none) (2 ^ C.detectors.length) A) (D : Nat → Option Nat) :
+    Derives D (C.withNoise proper) (C.withNoise proper).noneOrOther .ge A :=
+  have found := h.choose_spec.choose_spec
+  derives_pairs proper h.choose h.choose_spec.choose found.1 found.2.1 found.2.2.1 found.2.2.2 D
 
 namespace Memory
 open DecoderProof Track

@@ -227,8 +227,9 @@ noncomputable def fewAt (D R : List Four) (d s B A i : Nat) : Bool :=
   layered D R s (Nat.beq (i + 1)) (·.2.1) 1 fun all => Nat.blt all B &&
     layered D R s (Nat.beq (i + 1)) (fun e => e.2.1 * B ^ e.2.2.1) (B ^ wide d) fun M => digits B A M fun l => l.all fun n => Nat.ble n most
 
-/-- **What the kernel computes** for windows of `s` rounds: `c` is at most what one window loses at `p₀`. -/
-noncomputable def Straight (d s : Nat) (p₀ c : Rat) : Bool :=
+/-- **What the kernel computes** for windows of `s` rounds, for any use `k` of the results: the two sums over all ways, and how many flips of `4 x` and of
+`10 x` a window has. -/
+noncomputable def Windowed (d s : Nat) (k : Nat → Nat → Nat → Nat → Bool) : Bool :=
   let fours := each (γ := Bool) fun e k => force e.key fun a => force e.1 fun b => force (address d e.start) fun u => force (address d e.stop) fun v => k (a, b, u, v)
   fours (dataFlips d 0) fun D => fours (firstRound d) fun R => force ((s + 1) * wide d) fun A => force ((d + 1) / 2) fun h =>
     force (room (32 * d + 32)) fun y => force (room (7 * d + 12)) fun B =>
@@ -236,10 +237,14 @@ noncomputable def Straight (d s : Nat) (p₀ c : Rat) : Bool :=
         rowsAt D R d s B A fun rows => layered D R s (Nat.beq 1) (fun e => e.2.1 * B ^ e.2.2.2) (B ^ wide d) fun P =>
           coefficient h y (fun y => number B (counts₁ y) rows P) fun S₁ => coefficient h y (fun y => number B (counts₂ 65536 y) rows P) fun S₂ =>
             layered D R s (fun n => !Nat.beq n 0) (fun e => cond (Nat.beq e.2.1 4) 1 0) 1 fun m₄ =>
-              layered D R s (fun n => !Nat.beq n 0) (fun e => cond (Nat.beq e.2.1 10) 1 0) 1 fun m₁₀ =>
-                decide (0 < p₀ ∧ 4 * p₀ ≤ 1 ∧ 0 ≤ c ∧
-                  0 ≤ (p₀ / 15) ^ h * S₁ - (p₀ / 15) ^ (h + 1) / 4 * (S₂ / 65536 ^ (d - h)) ∧
-                  c ≤ (1 - 4 * (p₀ / 15)) ^ m₄ * (1 - 10 * (p₀ / 15)) ^ m₁₀ * ((p₀ / 15) ^ h * S₁ - (p₀ / 15) ^ (h + 1) / 4 * (S₂ / 65536 ^ (d - h))))
+              layered D R s (fun n => !Nat.beq n 0) (fun e => cond (Nat.beq e.2.1 10) 1 0) 1 fun m₁₀ => k S₁ S₂ m₄ m₁₀
+
+/-- `c` is at most what one window of `s` rounds loses at `p₀`. -/
+noncomputable def Straight (d s : Nat) (p₀ c : Rat) : Bool := Windowed d s fun S₁ S₂ m₄ m₁₀ =>
+  decide (0 < p₀ ∧ 4 * p₀ ≤ 1 ∧ 0 ≤ c ∧
+    0 ≤ (p₀ / 15) ^ ((d + 1) / 2) * S₁ - (p₀ / 15) ^ ((d + 1) / 2 + 1) / 4 * (S₂ / 65536 ^ (d - (d + 1) / 2)) ∧
+    c ≤ (1 - 4 * (p₀ / 15)) ^ m₄ * (1 - 10 * (p₀ / 15)) ^ m₁₀ *
+      ((p₀ / 15) ^ ((d + 1) / 2) * S₁ - (p₀ / 15) ^ ((d + 1) / 2 + 1) / 4 * (S₂ / 65536 ^ (d - (d + 1) / 2))))
 
 /-! ### What it says -/
 
@@ -405,12 +410,18 @@ theorem rows_spec (out : ∀ i < d, ∀ j < (s + 1) * wide d, nsum (((level (fli
     · simp only [cond_true, Nat.one_pow]; ac_rfl
 end
 
-theorem straight_spec {p₀ c : Rat} (h : Straight d s p₀ c = true) (hd : 3 ≤ d) : ∃ (m₄ m₁₀ : Nat) (S₁ S₂ : Rat),
+/-- One window of `s` rounds loses at least `c` at `p₀`: from sums over its ways and from the number of its flips. -/
+def Window (d s : Nat) (p₀ c : Rat) : Prop := ∃ (m₄ m₁₀ : Nat) (S₁ S₂ : Rat),
     ((flipsFrom d 0 s).countP (fun e => e.key ≠ 0 ∧ e.1 = 4) ≤ m₄ ∧ (flipsFrom d 0 s).countP (fun e => e.key ≠ 0 ∧ e.1 = 10) ≤ m₁₀) ∧
     (S₁ ≤ waySum d ((d + 1) / 2) (flipsFrom d 0 s) share ∧ waySum d ((d + 1) / 2) (flipsFrom d 0 s) square ≤ S₂ ∧ 0 ≤ S₂) ∧ 0 < p₀ ∧ 4 * p₀ ≤ 1 ∧ 0 ≤ c ∧
     0 ≤ (p₀ / 15) ^ ((d + 1) / 2) * S₁ - (p₀ / 15) ^ ((d + 1) / 2 + 1) / 4 * S₂ ∧ c ≤ (1 - 4 * (p₀ / 15)) ^ m₄ * (1 - 10 * (p₀ / 15)) ^ m₁₀ *
-      ((p₀ / 15) ^ ((d + 1) / 2) * S₁ - (p₀ / 15) ^ ((d + 1) / 2 + 1) / 4 * S₂) := by
-  rw [Straight, each_eq (g := four d) (fun e k => by simp only [force_eq]; rfl), each_eq (g := four d) (fun e k => by simp only [force_eq]; rfl), firstRound_eq] at h
+      ((p₀ / 15) ^ ((d + 1) / 2) * S₁ - (p₀ / 15) ^ ((d + 1) / 2 + 1) / 4 * S₂)
+
+theorem windowed_spec {k : Nat → Nat → Nat → Nat → Bool} (h : Windowed d s k = true) (hd : 3 ≤ d) : ∃ m₄ m₁₀ S₁ S₂ : Nat,
+    ((flipsFrom d 0 s).countP (fun e => e.key ≠ 0 ∧ e.1 = 4) ≤ m₄ ∧ (flipsFrom d 0 s).countP (fun e => e.key ≠ 0 ∧ e.1 = 10) ≤ m₁₀) ∧
+    ((S₁ : Rat) ≤ waySum d ((d + 1) / 2) (flipsFrom d 0 s) share ∧ waySum d ((d + 1) / 2) (flipsFrom d 0 s) square ≤ (S₂ : Rat) / 65536 ^ (d - (d + 1) / 2) ∧
+      0 ≤ (S₂ : Rat) / 65536 ^ (d - (d + 1) / 2)) ∧ k S₁ S₂ m₄ m₁₀ = true := by
+  rw [Windowed, each_eq (g := four d) (fun e k => by simp only [force_eq]; rfl), each_eq (g := four d) (fun e k => by simp only [force_eq]; rfl), firstRound_eq] at h
   simp only [force_eq] at h
   rw [Bool.and_eq_true, Bool.and_eq_true] at h
   obtain ⟨⟨lanes, few⟩, h⟩ := h
@@ -440,7 +451,6 @@ theorem straight_spec {p₀ c : Rat} (h : Straight d s p₀ c = true) (hd : 3 �
   have h := coefficient_spec (ψ := counts₁ 1) (fun y k => (spec (first_zero y) k).trans (by rw [first_scaled])) (by omega) h
   have h := coefficient_spec (ψ := counts₂ 65536 1) (fun y k => (spec (second_zero 65536 y) k).trans (by rw [second_scaled])) (by omega) h
   rw [layered_eq rfl fun _ _ _ _ _ => by rw [Nat.one_pow, Nat.mul_one], layered_eq rfl fun _ _ _ _ _ => by rw [Nat.one_pow, Nat.mul_one]] at h
-  have h := of_decide_eq_true h
   have tail : Fine ((s + 1) * wide (n + 1)) most (levels (n + 1) (flipsFrom (n + 1) 0 s) 1 n) 1 := fine.2
   have one := masses_words (R := fun a b => b ≤ a) (fun _ => Rat.le_refl) (fun h h' => Rat.le_trans h' h) (fun h h' => by grind)
     (fun h h' => Rat.mul_le_mul_of_nonneg_left h' h) share_nonneg first_counts ((n + 1 + 1) / 2) (L := (level (flipsFrom (n + 1) 0 s) 0).map (Entry.rung (n + 1))) tail
@@ -471,16 +481,18 @@ theorem straight_spec {p₀ c : Rat} (h : Straight d s p₀ c = true) (hd : 3 �
     rw [Rat.div_def]; exact this
   · rw [Rat.div_def]; exact Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (Rat.inv_pos.2 z₀))
 
+theorem straight_spec {p₀ c : Rat} (h : Straight d s p₀ c = true) (hd : 3 ≤ d) : Window d s p₀ c := by
+  obtain ⟨m₄, m₁₀, S₁, S₂, counts, sums, h⟩ := windowed_spec h hd
+  exact ⟨m₄, m₁₀, S₁, _, counts, sums, of_decide_eq_true h⟩
+
 /-! ## The theorem -/
 
-/-- **SD6, every decoder, every number of rounds, every `p = a / b ≤ p₀`.**  Whatever the decoder is, it answers `⊥` or another value than `L(T)` with at
-least this probability.  The kernel computes `Straight` once for a distance `d` and windows of `s` rounds. -/
-theorem _root_.LerProof.memory_straight {d s : Nat} {p₀ c : Rat} (H : Straight d s p₀ c = true) (r a b : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r)
-    (pos : 0 < b) (small : (a : Rat) / b ≤ p₀) (le : a ≤ b) (D : Nat → Option Nat) :
-    Derives D ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le))
-      ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le)).noneOrOther .ge
+/-- What a memory loses if one window loses `c` at `p₀`. -/
+theorem _root_.LerProof.memory_loses {d s : Nat} {p₀ c : Rat} (H : Window d s p₀ c) (r a b : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r)
+    (pos : 0 < b) (small : (a : Rat) / b ≤ p₀) (le : a ≤ b) :
+    Loses (fun f => outcome (memory d r a b).den (fun s => f ((memory d r a b).seen s.m)) (memory d r a b).ops .none) (2 ^ (memory d r a b).detectors.length)
       ((1 - (1 - 2 * (c * (a / b / p₀) ^ ((d + 1) / 2))) ^ ((r + 1) / (s + 1))) / 2) := by
-  obtain ⟨m₄, m₁₀, S₁, S₂, ⟨four, ten⟩, ⟨one, two, S₂₀⟩, p₀pos, fourth, c₀, some, enough⟩ := straight_spec H hd
+  obtain ⟨m₄, m₁₀, S₁, S₂, ⟨four, ten⟩, ⟨one, two, S₂₀⟩, p₀pos, fourth, c₀, some, enough⟩ := H
   have b₀ : (0 : Rat) < b := by exact_mod_cast pos
   let p : Rat := a / b
   have p_nonneg : 0 ≤ p := ratio_nonneg a b
@@ -559,11 +571,28 @@ theorem _root_.LerProof.memory_straight {d s : Nat} {p₀ c : Rat} (H : Straight
   obtain ⟨F, -, μ, nonneg, unit, law⟩ := memory_all (r := r) pos quarter odd hr
   rw [x_eq] at law
   have size : (memory d r a b).detectors.length = (places d r).length := List.length_map _
-  refine Loses.derives _ (size ▸ ((Loses.zero nonneg _).piece all ?_ (flipping_one _)).congr (fun f => ?_) ?_) D
+  refine size ▸ ((Loses.zero nonneg _).piece all ?_ (flipping_one _)).congr (fun f => ?_) ?_
   · simp only [Rat.mul_one, unit]
   · refine (law f .none).trans ?_
     have zero : (memory d r a b).seen PauliFrame.none.m = 0 := (memory d r a b).seen_none
     simp only [Sweep.finish_none, zero, Nat.zero_xor]
   · grind
+
+/-- **SD6, every decoder, every number of rounds, every `p = a / b ≤ p₀`.**  Whatever the decoder is, it answers `⊥` or another value than `L(T)` with at
+least this probability. -/
+theorem _root_.LerProof.memory_window {d s : Nat} {p₀ c : Rat} (H : Window d s p₀ c) (r a b : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r)
+    (pos : 0 < b) (small : (a : Rat) / b ≤ p₀) (le : a ≤ b) (D : Nat → Option Nat) :
+    Derives D ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le))
+      ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le)).noneOrOther .ge
+      ((1 - (1 - 2 * (c * (a / b / p₀) ^ ((d + 1) / 2))) ^ ((r + 1) / (s + 1))) / 2) :=
+  Loses.derives _ (memory_loses H r a b odd hd hr pos small le) D
+
+/-- The same from `Straight`, which the kernel computes once for a distance `d` and windows of `s` rounds. -/
+theorem _root_.LerProof.memory_straight {d s : Nat} {p₀ c : Rat} (H : Straight d s p₀ c = true) (r a b : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r)
+    (pos : 0 < b) (small : (a : Rat) / b ≤ p₀) (le : a ≤ b) (D : Nat → Option Nat) :
+    Derives D ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le))
+      ((memory d r a b).withNoise (memory_proper odd (by omega) hr pos le)).noneOrOther .ge
+      ((1 - (1 - 2 * (c * (a / b / p₀) ^ ((d + 1) / 2))) ^ ((r + 1) / (s + 1))) / 2) :=
+  memory_window (straight_spec H hd) r a b odd hd hr pos small le D
 
 end LerProof.Memory.Ways

@@ -110,6 +110,7 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | a circuit that fails too often | {func}`~scalerqec.diagnosis.diagnose` |
 | two designs | {func}`~scalerqec.comparison.compare` |
 | a family of codes | {func}`~scalerqec.curves.sweep`, {func}`~scalerqec.thresholds.threshold` |
+| published numbers, samples and proved ends | {class}`~scalerqec.summary.Summary`, one picture of all of them |
 | check matrices, or the name of a code | {mod}`scalerqec.codes` |
 | a logical circuit | {class}`~scalerqec.logical.Program` |
 | a circuit with `if` and `while` | {func}`~scalerqec.feedback.program.dynamic` |

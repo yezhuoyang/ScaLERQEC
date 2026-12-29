@@ -67,6 +67,9 @@ const words = (findings) => (findings.length ? h("div", { class: "card" }, h("h3
 const facts = (rows) => h("div", { class: "card" }, h("h3", { text: "What was simulated" }), h("table", { class: "facts" }, h("tbody", {}, rows.filter(Boolean).map(([name, value]) => h("tr", {}, h("td", { text: name }), h("td", { text: value }))))));
 
 /* Charts */
+/* A green check mark in a circle: Lean has checked this end of a rate. No measured point has this sign. */
+const proved = (x, y, r = 7) => s("g", { class: "proved" }, s("circle", { cx: x, cy: y, r, fill: "var(--surface)", stroke: "var(--proved)", "stroke-width": r / 4.4 }),
+  s("path", { d: `M${x - 0.46 * r} ${y + 0.05 * r}L${x - 0.11 * r} ${y + 0.39 * r}L${x + 0.5 * r} ${y - 0.37 * r}`, fill: "none", stroke: "var(--proved)", "stroke-width": r / 3.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
 const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, colour instanceof Node ? colour : round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
 const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
 const choice = (label, options, now, pick) => h("div", { class: "switch", role: "group", "aria-label": label }, Object.entries(options).map(([name, text]) => h("button", { "aria-pressed": String(now === name), text, onclick: () => pick(name) })));

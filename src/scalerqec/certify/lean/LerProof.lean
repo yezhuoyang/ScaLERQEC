@@ -202,6 +202,10 @@ import LerProof.EveryStraight
 import LerProof.EveryWays
 import LerProof.EveryWindow
 import LerProof.EveryLeast
+import LerProof.EveryCut
+import LerProof.EveryCalm
+import LerProof.EveryBridge
+import LerProof.EveryMeets
 -- the rate itself, for few detectors: a sum over all their patterns
 import LerProof.Syndromes
 import LerProof.SyndromesLaw
@@ -233,3 +237,6 @@ import LerProof.SourceWindows
 import LerProof.ValuesWindows
 import LerProof.NamesWindows
 import LerProof.LoadWindows
+-- one curve for each distance of a memory: every `p` and every number of rounds in one theorem
+import LerProof.EveryCurve
+import LerProof.ShowNumbers

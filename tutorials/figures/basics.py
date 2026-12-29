@@ -28,6 +28,7 @@ from style import (
 )
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
+from scalerqec.summary import check_mark
 
 
 def course():
@@ -554,7 +555,9 @@ def bounds():
     ax.plot(p, upper, color=GREY, lw=1)
     ax.plot(p, lower, color=GREY, lw=1)
     for curve, text in ((upper, "10·p²"), (exact, "exact rate"), (lower, "10·p²·(1 − p)³")):
-        ax.text(0.203, curve[-1], text, va="center", fontsize=11)
+        ax.text(0.2055, curve[-1], text, va="center", fontsize=11)
+    for curve in (lower, upper):  # Lean has checked both ends, for every p
+        check_mark(ax, p[[50, 75, 100]], curve[[50, 75, 100]], 10)
     ax.spines[["top", "right"]].set_visible(False)
     ax.set(xlim=(0, 0.2), ylim=(0, 0.42), xlabel="p", ylabel="probability that X̄ or Z̄ differs")
     ax.set(xticks=[0, 0.05, 0.1, 0.15, 0.2], yticks=[0, 0.1, 0.2, 0.3, 0.4])

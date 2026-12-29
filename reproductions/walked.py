@@ -17,7 +17,7 @@ from functools import cached_property
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from near import _EACH, Near, _derivation
+from near import _EACH, _PROPER, Near, _derivation
 
 from scalerqec.certify import _model, _strip
 
@@ -103,16 +103,17 @@ class Walked(Near):
 
     @property
     def _also(self) -> list[str]:
-        return ["LerProof.SameLaw"]
+        return ["LerProof.SameLaw", *super()._also]
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         graph, up = "(refined Blossom.board.graph fine)", self.tolerance[0]
         low, high = (f"({x.numerator} / {x.denominator} : ℚ)" for x in (self.low, self.high))
         return (
-            [],
+            [self._circuit],
             [],
             [
+                _PROPER,
                 "/-- **The errors of the circuits in both tables flip the same as those of the program.** -/",
                 "theorem above_law : LerProof.sameLaw above.circuit circuit = true := by decide +kernel",
                 "theorem run_law : LerProof.sameLaw run.circuit circuit = true := by decide +kernel",
