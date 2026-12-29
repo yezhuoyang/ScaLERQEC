@@ -125,8 +125,8 @@ def _cultivated():
 def test_the_rates_of_the_shots_that_are_kept(recorded):
     """Each theorem has both numbers, and the counts of the paper are close to them."""
     some = [*_cultivated()]
-    assert len(some) == 12
-    assert {x.known.get("state") for x, _ in some} == {"S", None}
+    assert len(some) == 17
+    assert {x.known.get("state") for x, _ in some} == {"S", "Z", None}
     for number, said in some:
         assert said.by.of.p == Fraction(str(number.known["p"]))
         line = bounds.line(number, {})
@@ -149,7 +149,8 @@ def test_the_rates_of_the_shots_that_are_kept(recorded):
 
 
 @pytest.mark.parametrize(
-    "which", [("S", 0, 0, 0.001), (0, "bell", 3, 0.001), (0, "teleport", 3, 0.001)]
+    "which",
+    [("S", 0, 0, 0.001), ("Z", 0, 0, 0.001), (0, "bell", 3, 0.001), (0, "teleport", 3, 0.001)],
 )
 def test_a_theorem_is_about_the_circuit_of_the_study(which):
     """The study has the perfect measurements of its own trial. Its rate and the share of its shots are those of the theorem."""

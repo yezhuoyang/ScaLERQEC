@@ -39,7 +39,7 @@ class Kept:
         name: The name of the theorem.
         program: The program. Its last output but the bits is a block `q` of `code`. A result has to be 0 if its specification says so.
         checks: A program that measures all checks of the code, ``q, e ← FinalChecks(q)``. It runs beside `nothing`.
-        event: The operator that has the value 1 without errors: one letter for each qubit of the block.
+        event: An operator, with one letter for each qubit of the block. Its value without errors is 1, or −1 if there is a minus in front, as in ``−XXX``.
         noise: The noise. The value of p is in it.
         p: The same value.
         digits: Both ends have so many digits.
@@ -57,6 +57,14 @@ class Kept:
     def heads(self) -> tuple[str, str]:
         """The names of both programs."""
         return self.program.definition.name, self.checks.definition.name
+
+    @property
+    def letters(self) -> str:
+        return self.event.removeprefix("−")
+
+    @property
+    def minus(self) -> bool:
+        return self.event.startswith("−")
 
     @property
     def title(self) -> str:
@@ -170,7 +178,7 @@ class Kept:
         number."""
         circuit = stim.Circuit(str(self.noisy.without))
         q = self._side["q"]
-        letters = "*".join(f"{a}{i}" for a, i in zip(self.event, q, strict=True))
+        letters = "*".join(f"{a}{i}" for a, i in zip(self.letters, q, strict=True))
         circuit.append_from_stim_program_text(f"MPP[ideal] {letters}")
         count = circuit.num_measurements
         for bit in self.bits:
@@ -194,7 +202,7 @@ class Kept:
     @property
     def what(self) -> str:
         """What the second pair of ends is about."""
-        return f"ℙ[ {self.event}(q) ≠ 1 | d = 0 ]"
+        return f"ℙ[ {self.letters}(q) ≠ {'−1' if self.minus else '1'} | d = 0 ]"
 
     @cached_property
     def often(self) -> tuple[Fraction, Fraction]:
@@ -298,8 +306,8 @@ no decoder: only the shots with d = 0 count"""
             "[.measure false [" + ", ".join(f"⟨{i}, {factors[a]}⟩" for a, i in one) + "]]"
             for one in self.measured
         ]
-        event = sorted(zip(q, self.event, strict=True))
-        letters = ", ".join(f".{a}" for a in self.event)
+        event = sorted(zip(q, self.letters, strict=True))
+        letters = ", ".join(f".{a}" for a in self.letters)
         results = [sorted(1 + self._numbers[x] for x in bit) for bit in self.bits]
         found = self.found
         lines = [
@@ -323,7 +331,7 @@ no decoder: only the shots with d = 0 count"""
             '  numbers := ["p"]',
             f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
             "  input := []",
-            f"  event := .differ (.on [{letters}] [.all 0]) .one",
+            f"  event := .differ (.on [{letters}] [.all 0]) {'(.neg .one)' if self.minus else '.one'}",
             f"  ends := [(.ge, {_number(low)}), (.le, {_number(high)})]",
             "  runs := [",
             f'    {{ calls := [{{ returns := [{given}], calls := "{self.title}", takes := [], program := .timed Checked.{head}.program Checked.{head}.steps }}] }},',
@@ -338,7 +346,7 @@ no decoder: only the shots with d = 0 count"""
             "/-- What the proof uses. -/",
             "def found : Found where",
             f"  given := (((clean (unroll Noise.Checked.circuit)).drop {count}).map fun _ => []) ++ [{', '.join(measured)}, []]",
-            f"  asked := {{ bits := {results}, parts := [⟨[0], [], []⟩], event := .unequal 0 }}",
+            f"  asked := {{ bits := {results}, parts := [⟨[0], [], []⟩], event := .unequal 0{', minus := [0]' * self.minus} }}",
             f"  operators := [[{', '.join(f'⟨{i}, {factors[a]}⟩' for i, a in event)}]]",
             "  places := []",
             "  errors := 1",

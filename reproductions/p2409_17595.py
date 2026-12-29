@@ -8,12 +8,16 @@ Each theorem in `THEOREMS` is about one published number. It has all layers: the
 how often a shot is kept, and the rate of the shots that are kept. There is no decoder.
 
     python reproductions/p2409_17595.py          # both ends of each number
+    python reproductions/p2409_17595.py folder   # writes a file with all layers for each of them
 """
 
+import sys
 from fractions import Fraction
+from pathlib import Path
 
 from kept import Kept
 from noises import noise_of
+from whole import whole
 
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
@@ -594,10 +598,15 @@ def _kept(name, program, event, p):
     return Kept(f"{name}_{float(p)}".replace(".", "_"), program, FinalChecks(), event, noise, p)
 
 
-Y, WEAK = "Y" * 7, (0.0005, 0.001, 0.002)
+Y, X_MINUS = "Y" * 7, "−" + "X" * 7
+WEAK, STRONG = (0.0005, 0.001, 0.002), (0.003, 0.005, 0.01)
 THEOREMS = {
-    ("S", 0, 0, p): _kept("StateS", Cultivation(0), Y, Fraction(str(p)))
-    for p in (*WEAK, 0.003, 0.005, 0.01)
+    (state, 0, 0, p): _kept(f"State{state}", Cultivation(z), event, Fraction(str(p)))
+    for state, z, event, some in (
+        ("S", 0, Y, (*WEAK, *STRONG)),
+        ("Z", 1, X_MINUS, (*WEAK[1:], *STRONG)),
+    )
+    for p in some
 } | {
     (0, name, 3, p): _kept(title, program(), Y, Fraction(str(p)))
     for name, title, program in (
@@ -614,6 +623,9 @@ def code(labels):
 
 
 if __name__ == "__main__":
-    for of in THEOREMS.values():
+    for labels, of in THEOREMS.items():
+        for folder in sys.argv[1:]:
+            text = whole(of, code(labels))
+            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
         few, many, low, high = map(float, (*of.often, *of.ends))
         print(f"{of.name}: {few:.9f} ≤ ℙ[ d = 0 ] ≤ {many:.9f}, {low:.9e} ≤ {of.what} ≤ {high:.9e}")
