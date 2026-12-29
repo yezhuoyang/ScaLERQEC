@@ -312,7 +312,7 @@ def test_a_wrong_bound_for_errors_without_a_report_has_an_example():
     model = noise(NOISES["Lossy"].replace("(1 − R)·p, Pauli", "(1 − R)·p/2, Pauli"))
     found = mistake(model.definition)
     assert found.text == (
-        "unreported ≤ (1 − R)·p/2 is wrong: for p = 1/2 and R = 0, something happens without a report "
+        "unreported ≤ (1 − R)·p/2 does not hold: for p = 1/2 and R = 0, something happens without a report "
         "with probability 1/2 at CX 0 1, and (1 − R)·p/2 is 1/4"
     )
     assert found.found == ("unreported ≤ (1 − R)·p/2", Fraction(1, 2), Fraction(1, 4))

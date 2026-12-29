@@ -447,7 +447,7 @@ def test_the_injection_has_one_proof_for_every_number_of_rounds(basis):
     for many in (2, 5):
         q = of(3, many)
         assert not q.proof._open and not q.proof.again
-        text = str(q.proof.lean)
+        text = str(q.proof._written)
         assert "basis := [4, 5, 6, 7]" in text if basis == "Z" else "basis := [0, 1, 2, 3]" in text
         assert ("known := [4, 5, 6, 7]" in text) == (basis == "X")
 

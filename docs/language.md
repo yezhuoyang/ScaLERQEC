@@ -309,7 +309,7 @@ print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
 ```
 
 ```text
-the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit, so distance ≥ 3 is wrong
+the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit, so distance ≥ 3 does not hold
 ```
 
 For a large code, all of them can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
