@@ -111,14 +111,14 @@ print(rate.derivation())        # both ends, line by line
 from scalerqec.certify import surface_memory
 
 memory = surface_memory(7)
-low, high = memory.at(1e-4, rounds=7)      # 1.69e-9 and 5.68e-9, proved, at once
+low, high = memory.at(1e-4, rounds=7)      # 1.69e-9 and 4.30e-9, proved, at once
 memory.decoder                             # the decoder of both ends: logical_error_rate(circuit, decoder=memory.decoder)
 memory.least(1e-4, rounds=7)               # 4.15e-10, for every decoder that reads the Z checks
 ```
 
 * It is about the rotated surface code with d = 3, 5, 7, 9 or 11, the noise SD6, every p up to 1/1000 and 1 to 100000 rounds. Take it before you ask Lean for one circuit.
 * Both ends are about the program `matching` with the weights that `print(memory)` names, not about PyMatching. For PyMatching and all other decoders only `least` is proved.
-* `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.6 to 2 for p ≤ 1e-5), and it fails up to twice as often.
+* `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.2 to 1.3 for p ≤ 1e-5 and d rounds), and it fails up to twice as often.
 * One theorem with p as a variable costs about as much as one for a single p. So write `p: ℝ` and a formula, not a theorem for each point of a curve.
 
 ## A memory with your own round or noise

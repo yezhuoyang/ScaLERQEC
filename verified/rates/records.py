@@ -209,11 +209,13 @@ def jobs() -> list[tuple[int, str, str]]:
     for name in circuits():
         d = int(name.rpartition("-d")[2])
         out.append((d, name, "upper"))
-        if d <= 7:
+        if d <= (
+            5 if name.startswith("surgery") else 7
+        ):  # a surgery with d = 7 needs too much memory
             out.append((2 * d, name, "blossom"))
-        if d <= (5 if name.startswith("surgery") else 7):
+        if d <= 5 or name == "SD6-d7":  # the others with d = 7 need 25 minutes each, too
             out.append((2 * d + 1, name, "strip"))
-        if d <= 3 or name == "SD6-d5":  # the others with d = 5 need about 30 minutes each, too
+        if d <= 3:  # with d = 5 it needs more memory than a small computer has
             out.append((2 * d + 2, name, "every"))
     return sorted(out, key=lambda x: x[0])
 

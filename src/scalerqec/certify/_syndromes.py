@@ -140,8 +140,12 @@ def _three_flips(shares: tuple[int, ...], den: int, r: int) -> list[int] | None:
     return [p, q, s] if all((one - 8) * a * den <= both * b for a, b in split) else None
 
 
-def _shorter(program: Program, names: list[int], den: int, r: int) -> Flips:
-    """The noisy operations of the program, joined. This is ``shorten`` in Lean, step by step."""
+def _shorter(program: Program, names: list[int], den: int, r: int, exactly: bool = False) -> Flips:
+    """The noisy operations of the program, joined. This is ``shorten`` in Lean, step by step.
+
+    Lean first sorts the operations by the highest bit that they flip. With `exactly` this is done here, too. Without it, some flips can differ from those in
+    Lean by a few units, because each step is rounded.
+    """
     one = 1 << r
     flips: dict[int, int] = {}
     others: list[dict[int, int]] = []
@@ -152,7 +156,10 @@ def _shorter(program: Program, names: list[int], den: int, r: int) -> Flips:
         p = flips.get(e)
         flips[e] = q if p is None else max(0, p + q - 2 * p * q // one - 1)
 
-    for faults in noisy_operations(program, names):
+    operations = list(noisy_operations(program, names))
+    if exactly:
+        operations.sort(key=lambda faults: -max((e.bit_length() for _, e in faults), default=0))
+    for faults in operations:
         shares: dict[int, int] = {}
         for p, e in reversed(faults):
             if e:

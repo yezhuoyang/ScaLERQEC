@@ -261,8 +261,10 @@ def test_a_theorem_is_about_the_circuit_of_the_study(which):
 
 
 def _injected(memory=False):
-    """The published numbers of 2604.21472 about injected states, or about the memory, and what a theorem says about them."""
+    """The published numbers of 2604.21472 about injected states at distance 3, or about the memory, and what a theorem says about them."""
     for number in bounds.numbers("2604.21472"):
+        if number.known.get("d") != 3:
+            continue
         said = theorems.said("2604.21472", number.item.name, number.known)
         if said and ("basis" in number.known) == memory:
             yield number, said
@@ -459,7 +461,11 @@ def test_an_installation_has_every_file_that_a_theorem_imports():
     used = {name: {*one["imports"]} for name, one in theorems.read().items()}
     assert "LerProof.ToldCircuit" in set().union(*used.values())
     for name, some in used.items():  # for this paper `lake build CatStates` in a checkout is needed
-        own = ("CatStates.", "LogicalQ.CurveCrossing") if name.startswith("2208.05601 ") else ()
+        own = (
+            ("CatStates.", "LogicalQ.CurveCrossing", "LogicalQ.RepeatLines")
+            if name.startswith("2208.05601 ")
+            else ()
+        )
         assert not [x for x in some - found if not x.startswith(("Mathlib.", "Lean", *own))], name
 
 

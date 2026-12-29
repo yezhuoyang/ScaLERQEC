@@ -67,6 +67,21 @@ def test_the_parts_together_are_the_text():
     ]
 
 
+def test_a_namespace_in_the_assertion_is_a_part_of_its_own():
+    """Each has the tables of one sum, and what comes after it uses them all."""
+    some = "namespace E{0}\ndef sum : ℕ := {0}\nend E{0}\n"
+    text = TEXT.replace("theorem «Rate»", f"{some.format(1)}{some.format(2)}theorem «Rate»")
+    assert together(text, "Rate") == text
+    found = parts.divided(text, "Rate", fine=True)
+    assert [x.name for x in found[-5:]] == ["Shares", "Lines", "Lines2", "Lines3", ""]
+    assert [[f"namespace E{k}" in x.body for k in (1, 2)] for x in found[-4:-1]] == [
+        [True, False],
+        [False, True],
+        [False, False],
+    ]
+    assert "theorem «Rate»" in found[-2].body
+
+
 def test_a_small_theorem_has_one_part_of_its_own(tmp_path):
     """Lean needs 10 to 20 seconds for what a part imports, so only what others can use, too, stands alone."""
     some = parts.divided(TEXT, "Rate")

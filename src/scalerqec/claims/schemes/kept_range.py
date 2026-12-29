@@ -275,11 +275,11 @@ class KeptRange(Formulas, Curved):
         ]
         return (
             f".numbers {event.patterns} {[*of.numbers]} {happens}",
-            f"ℙ[ {zero} ] = P₀(p)·Σ Nₖ·{y}ᵏ,  ℙ[ {zero}, {self._event(index)} ] = P₀(p)·Σ Aₖ·{y}ᵏ,  0 ≤ Aₖ ≤ Nₖ,  {',  '.join(named)}",
+            f"ℙ[ {zero} ] = P₀(p)·Σ Nₖ·{y}ᵏ,  ℙ[ {zero}, {self._fails(index)} ] = P₀(p)·Σ Aₖ·{y}ᵏ,  0 ≤ Aₖ ≤ Nₖ,  {',  '.join(named)}",
             "\n".join(proof),
         )
 
-    def _event(self, index: int) -> str:
+    def _fails(self, index: int) -> str:
         """What happens in the shots that count."""
         two = len(self.events) > 1 and index == 0
         return "a(∂T) ≠ ?, L(T) ≠ a(∂T)" if two else "L(T) ≠ a(∂T)"
@@ -310,8 +310,8 @@ class KeptRange(Formulas, Curved):
             (f".top (.num {of.top[0]} {of.top[1]})", f"ℙ[ {zero} ] ≤ {top}  for p = {self.top}", f"H_kept_top (c := curve) (q := ({of.top[0]}, {of.top[1]})) shared places rfl {kernel} most {kernel}"),
             ('.often .ge (.curve "p" kinds k)', f"ℙ[ {zero} ] ≥ P₀(p)·k(p)", f"H_kept_often_low {ends[0]}"),
             ('.often .le (.curve "p" kinds K)', f"ℙ[ {zero} ] ≤ P₀(p)·K(p)", f"H_kept_often_high {ends[0]}"),
-            (f".given {no} .ge ({f_K})", f"ℙ[ {self._event(0)} | {zero} ] ≥ f(p)/K(p)", f"H_kept_given_low {ends[0]}"),
-            (f".given {yes} .le ({F_k})", f"ℙ[ {self._event(1)} | {zero} ] ≤ F(p)/k(p)", f"H_kept_given_high {ends[1]}"),
+            (f".given {no} .ge ({f_K})", f"ℙ[ {self._fails(0)} | {zero} ] ≥ f(p)/K(p)", f"H_kept_given_low {ends[0]}"),
+            (f".given {yes} .le ({F_k})", f"ℙ[ {self._fails(1)} | {zero} ] ≤ F(p)/k(p)", f"H_kept_given_high {ends[1]}"),
             (f".bound .ge ({f_K})", f"ℙ[ E | {zero} ] ≥ f(p)/K(p)", f"H_kept_range_weaken_low {weak} (line{at + 3} V h)"),
             (f".bound .le ({F_k})", f"ℙ[ E | {zero} ] ≤ F(p)/k(p)", f"H_kept_range_weaken_high {weak} (line{at + 4} V h)"),
         ]  # fmt: skip

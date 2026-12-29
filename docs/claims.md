@@ -69,15 +69,16 @@ c ← D(d), for Blossom and every other decoder D with
 - **Your own case** is another round, [another noise model](noise.md#models-that-many-papers-share), or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
 - **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`. With more than 18 detectors the formulas are simpler, for example `(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³` for `Memory(3, 5)` and p ≤ 1/500.
 - **Only the quiet shots**: `keep="rounds"` is post-selection. A shot counts if no detector of the rounds fires, and the decoder gets those of the last measurements. `rate.often(p)` has both ends of how often this is, and `rate.at(p)` those of the error rate of these shots. `keep=12` says how many of the detectors have to be 0, and then the decoder gets the others.
-- **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors:
+- **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors. For chains, `d` has only the checks of the same kind as L:
 
 | | detectors for L | p | both ends | found in |
 |---|---|---|---|---|
 | `Memory(3, 3)` | 16 | 1/1000 | 1.517578e-3 … 1.517718e-3 | 1 s |
 | `Memory(3, 5)` | 24 | 1/1000 | 2.25e-3 … 4.19e-3 | 1 s |
 | `Memory(3, 5)` | 24 | 1/10000 | 2.80e-5 … 3.03e-5 | 1 s |
-| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 9.21e-5 | 29 s |
-| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 1.88e-4 | 53 s |
+| `Memory(5, 2)` | 36 | 1/1000 | 5.90e-5 … 9.20e-5 | 13 s |
+| `Memory(5, 3)` | 48 | 1/1000 | 1.12e-4 … 1.87e-4 | 17 s |
+| `Memory(5, 5)` | 72 | 1/1000 | 2.17e-4 … 3.91e-4 | 41 s |
 | `Memory(5, 3)` | 48 | 1/100 | 1.21e-4 … 0.777: this says nothing | 5 s |
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
@@ -98,8 +99,11 @@ low, high = curve.at("1/10000", rounds=100)
 theorem SurfaceMemory_3 (n : ℕ) (p : ℝ)
 n ≥ 1, 0 ≤ p ≤ 1/1000
 { any state }
-{ (1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ (n + 1)·p²·(615.8 + 1.008·10⁵·p) }
+{ (1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ (n + 1)·p²·U }
+{ ℙ[ c ≠ L ] ≤ p²·((n + 1)·U − V), if n ≥ 3 }
 { Q·p²·(408·(n + 1) − 634.8) ≤ ℙ[ c ≠ L ], if n ≥ 3 }
+  U ≔ 615.8 + 1.008·10⁵·p
+  V ≔ 657.2 + 1.636·10⁵·p + 2.855·10⁷·p²
   A ≔ (1 − 4·p/15)¹⁴⁴·(1 − 10·p/15)⁷⁵·p²·(612.2 − 2408·p)
   m ≔ ⌊(n + 1)/4⌋
   Q ≔ (1 − (8·p/15)²)^(24·n)·(1 − p)^(8·n)·(1 − 2·p/5)¹⁸·(1 − 4·p/15)^(64·n)·(1 − 2·p/3)^(25·n + 9)
@@ -112,17 +116,17 @@ SD6(p)
 d ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..n − 2}, i ∈ {4..7}, e[i] | i ∈ {0..3}
 c ← D(d), for every decoder D with
   c = L(C), where ∂C = d, and C is a lightest such set of edges
-  an edge is what one error of SD6(p) flips: one or two bits of d, and maybe L (checked by running for n ≤ 3)
+  an edge is what one error of SD6(p) flips: one or two bits of d, and maybe L
   it weighs 5 from a level to the next one, 6 in a level, 4 in time, and 4 if it flips one bit alone
   a check on the columns l − 1 and l of the qubits has the level l
 ```
 
 | d | n | p = 1/1000 | p = 1/10000 | p = 1/1000000 |
 |---|---|---|---|---|
-| 3 | 3 | 8.68e-4 … 2.87e-3 | 9.83e-6 … 2.51e-5 | 9.97e-10 … 2.47e-9 |
-| 3 | 100 | 1.37e-2 … 7.24e-2 | 2.66e-4 … 6.33e-4 | 4.04e-8 … 6.23e-8 |
-| 5 | 5 | 8.31e-5 … 6.37e-4 | 1.45e-7 … 4.17e-7 | 1.54e-13 … 4.00e-13 |
-| 5 | 100 | 7.72e-4 … 1.08e-2 | 1.21e-6 … 7.02e-6 | 3.87e-12 … 6.73e-12 |
+| 3 | 3 | 8.68e-4 … 2.02e-3 | 9.83e-6 … 1.83e-5 | 9.97e-10 … 1.81e-9 |
+| 3 | 100 | 1.37e-2 … 7.16e-2 | 2.66e-4 … 6.26e-4 | 4.04e-8 … 6.16e-8 |
+| 5 | 5 | 8.31e-5 … 4.52e-4 | 1.45e-7 … 3.11e-7 | 1.54e-13 … 3.00e-13 |
+| 5 | 100 | 7.72e-4 … 1.06e-2 | 1.21e-6 … 6.91e-6 | 3.87e-12 … 6.63e-12 |
 
 - It is there for the distances 3 and 5. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas up to distance 11. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.
@@ -135,7 +139,7 @@ How close can both ends be, and what does a proof have to count for it? The samp
 ```python
 from scalerqec.claims import forecast
 
-plan = forecast(Memory(5, 3), SD6, p="1/1000")
+plan = forecast(Memory(5, 3), SD6, p="1/1000", decoder="pymatching")   # for a paper: its decoder
 print(plan)
 ```
 

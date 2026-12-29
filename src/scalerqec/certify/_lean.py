@@ -81,6 +81,7 @@ RULES = Library(
         "LoadWindows",
         "ShowBorn",
         "EveryCurve",
+        "EveryShort",
         "EveryCertain",
         "ShowNumbers",
     ),

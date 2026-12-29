@@ -73,15 +73,10 @@ CUTS = {
     "fitted": "Fitted",
     "sharp": "Sharp",
     "S": "Lines",
-    # one theorem for every number of rounds
-    "counts": "Counts",
-    "isIn": "Fits",
-    "calm0": "Calm",
-    "round0": "Round",
-    "last0": "LastRound",
-    "links": "Links",
 }
-"""In the namespace of the assertion, a new part begins with each of these names."""
+"""In the namespace of the assertion, a new part begins with each of these names, and at a line `-- part NAME`. A namespace in it is a
+part of its own."""
+MARK = re.compile(r"-- part (\w+)\n")
 _IMPORT = re.compile(r"^import (\S+)", re.MULTILINE)
 FILE = re.compile(r"^-- file (\S+)\n", re.MULTILINE)
 SCOPES = ("open", "local", "variable", "attribute [local", "universe", "set_option")
@@ -193,6 +188,7 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
         ("", [])
     ]  # a section without a name has the name "section"
     now, before, body, seen = "", "", "", set[str]()
+    left = False  # whether a namespace in the assertion has just ended
 
     def ends() -> str:
         return "".join(
@@ -232,15 +228,20 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
             cut("Graph")
         elif scopes[-1][0] == "LogicalQ.Stated" and what in CUTS and word in ("def", "theorem"):
             cut(CUTS[what])
+        elif mark := MARK.match(command):
+            cut(mark[1])
+        elif scopes[-1][0] == "LogicalQ.Stated" and word != "end" and (word == "namespace" or left):
+            cut("Lines")
         elif word == "#guard" and what.startswith("assertion.text"):
             cut("Text")
         body += command
+        left = False
         if word in ("namespace", "section"):
             if word == "section" and what:
                 raise ValueError("a section with a name")
             scopes.append((what or "section", []))
         elif word == "end" and len(scopes) > 1:
-            scopes.pop()
+            left = scopes.pop()[0] != "section"
         elif any(command.lstrip().startswith(x) for x in SCOPES):
             scopes[-1][1].append(command.strip("\n") + "\n")
     rows.append((now, before, body, ends()))

@@ -786,13 +786,36 @@ theorem Counted.fits {E : Reach} {k : List Nat → Nat → Nat → Bool} (H : Co
   obtain ⟨check, few, zero, last⟩ := H
   exact ⟨check, few, zero, decide_eq_true (use _ _ _ last)⟩
 
-/-- **From the kernel's answer to the end on the graph**, for every number of rounds and every `p ≤ p₀`. -/
-theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) (r : Nat) {p : Rat} (p₁ : 0 ≤ p)
-    (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
-      (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
-    Pr ((heavy W d r).Bad 0) ≤ (r + 1) * c * (p / p₀) ^ ((d + 1) / 2) := by
+/-- **The numbers that the kernel reads off are the ways**, if `Z` is large enough for them. -/
+theorem read_ways {E : Reach} {T rate start Z : Nat} {V : Check → Rat} (odd : d % 2 = 1) (hd : 3 ≤ d) (num₀ : 0 < E.num) (le : E.num ≤ E.den)
+    (fades : Fades W d ((E.num : Rat) / E.den) rate (start * ((grain : Rat)⁻¹ * ((grain : Rat)⁻¹ * (grain : Rat)⁻¹))) V)
+    (few : ∀ n ∈ List.range E.errors, Nat.blt (atMost grain E W.top rate start n + 1) Z = true) {n : Nat} (hn : n < E.errors) :
+    nth n ((List.range E.errors).map fun n => nth n (numbers W d E.errors Z (Z ^ (E.errors * W.top + 1)) (tableOf W d T)) % Z ^ ((n + 1) * W.top + 1) % (Z - 1)) =
+      ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n := by
+  have num' : (0 : Rat) < E.num := by exact_mod_cast num₀
+  have den' : (0 : Rat) < E.den := by exact_mod_cast Nat.lt_of_lt_of_le num₀ le
+  have x₀ : (0 : Rat) ≤ E.den / E.num := by rw [Rat.div_def]; exact Rat.mul_nonneg (Rat.le_of_lt den') (Rat.le_of_lt (Rat.inv_pos.2 num'))
+  have y₁ : (E.num : Rat) / E.den ≤ 1 := by
+    rw [Rat.div_def, ← Rat.mul_inv_cancel _ (Rat.ne_of_gt den')]
+    exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 le) (Rat.le_of_lt (Rat.inv_pos.2 den'))
+  have xy : (E.den : Rat) / E.num * (E.num / E.den) = 1 := by have := Rat.ne_of_gt num'; have := Rat.ne_of_gt den'; grind
+  have cast : ((ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n : Nat) : Rat) = crossing W d T (upto ((n + 1) * W.top)) n := by
+    rw [ways_cast]; congr 1; funext g; unfold upto; split <;> rfl
+  have small : ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n + 1 < Z := by
+    have few := few n (List.mem_range.2 hn)
+    rw [Nat.blt_eq] at few
+    refine Nat.lt_of_le_of_lt (Nat.add_le_add_right (Rat.natCast_le_natCast.1 ?_) 1) few
+    rw [cast]
+    exact Rat.le_trans (crossing_upto fades odd (by omega) x₀ y₁ xy T n ((n + 1) * W.top)) (atMost_ge (by decide) num₀)
+  rw [nth_map _ _ hn]
+  exact (ways_numbers odd (by omega) hn (Nat.mul_le_mul_right _ hn) small).symm
+
+/-- **From the kernel's answer to the sum over all numbers of errors**, for every `p ≤ p₀`. -/
+theorem sum_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀)
+    {way : Nat → Rat} (way₀ : ∀ n, 0 ≤ way n) (way_le : ∀ n, ∃ J, way n ≤ crossing W d J (upto ((n + 1) * W.top)) n) (K : Nat) :
+    rsum (List.range K) (fun n => (p / 15) ^ (n + 1) * way n) ≤ c * (p / p₀) ^ ((d + 1) / 2) := by
   rw [Fits, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true, decide_eq_true_eq] at H
-  obtain ⟨⟨good, -, long, wide, pos, num₀, le, Y₁, rest⟩, H⟩ := H
+  obtain ⟨⟨-, -, long, wide, pos, num₀, le, Y₁, rest⟩, H⟩ := H
   generalize E.errors * W.top / W.time = T at wide rest H
   generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at rest H
   obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
@@ -823,18 +846,10 @@ theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (o
   have cast : ∀ m n, ((ways W d T (fun g => if g ≤ m then 1 else 0) n : Nat) : Rat) = crossing W d T (upto m) n := fun m n => by
     rw [ways_cast]; congr 1; funext g; unfold upto; split <;> rfl
   generalize room _ = Z at few zero sum
-  have small : ∀ n < E.errors, ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n + 1 < Z := fun n hn => by
-    have few := few n (List.mem_range.2 hn)
-    rw [Nat.blt_eq] at few
-    refine Nat.lt_of_le_of_lt (Nat.add_le_add_right (Rat.natCast_le_natCast.1 ?_) 1) few
-    rw [cast]
-    exact Rat.le_trans (crossing_upto fades odd (by omega) x₀ y₁ xy T n ((n + 1) * W.top)) (atMost_ge s₀ num₀)
   have value : ∀ n < E.errors, nth n ((List.range E.errors).map fun n => nth n (numbers W d E.errors Z (Z ^ (E.errors * W.top + 1)) (tableOf W d T)) %
-      Z ^ ((n + 1) * W.top + 1) % (Z - 1)) = ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n := fun n hn => by
-    rw [nth_map _ _ hn]
-    exact (ways_numbers odd (by omega) hn (Nat.mul_le_mul_right _ hn) (small n hn)).symm
+      Z ^ ((n + 1) * W.top + 1) % (Z - 1)) = ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n := fun n hn => read_ways odd hd num₀ le fades few hn
   let N (n : Nat) : Rat := if n < E.errors then (ways W d T (fun g => if g ≤ (n + 1) * W.top then 1 else 0) n : Nat) else 0
-  refine net_sum (count := N) good odd hd long fades start₀ x₀ y₁ xy (fun n hn J => ?_) (fun n hn => ?_) pos fade ?_ p₁ p₂ cover
+  refine sum_fades (count := N) odd hd long fades start₀ x₀ y₁ xy (fun n hn J => ?_) (fun n hn => ?_) pos fade ?_ p₁ p₂ way₀ way_le K
   · refine Rat.le_trans (crossing_cut (upto_nonneg _) (fun g hg => if_neg (Nat.not_le.2 hg)) (T := T)
       (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hn) wide) n) (le_of_same ?_)
     simp only [N]; rw [if_pos hn, cast]
@@ -849,6 +864,67 @@ theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (o
     refine congrArg (· + _) (rsum_congr fun n hn => ?_)
     have hn := List.mem_range.1 hn
     simp only [N]; rw [if_pos hn, value n hn]
+
+/-- Another use of the same three results. -/
+theorem Counted.mono {E : Reach} {k k' : List Nat → Nat → Nat → Bool} (h : ∀ N rate start, k N rate start = true → k' N rate start = true)
+    (H : Counted W d E k = true) : Counted W d E k' = true := by
+  rw [Counted, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true] at H ⊢
+  refine ⟨H.1, ?_⟩
+  obtain ⟨-, H⟩ := H
+  generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at H ⊢
+  obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
+    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high)
+  rw [settled] at H ⊢; clear settled
+  rw [again_eq, force_eq, force_eq] at H ⊢
+  rw [Bool.and_eq_true, force_eq, force_eq, table_eq, each_self, each_eq (g := fun n => nth n _ % _ % _) fun _ _ => force_eq ..,
+    Bool.and_eq_true, Bool.and_eq_true] at H ⊢
+  exact ⟨H.1, H.2.1, H.2.2.1, h _ _ _ H.2.2.2⟩
+
+/-- **What the numbers mean** that `Counted` gives on: `N` are the ways, however many layers a gap may have. -/
+theorem Counted.numbers {E : Reach} {k : List Nat → Nat → Nat → Bool} (H : Counted W d E k = true) (odd : d % 2 = 1) (hd : 3 ≤ d) :
+    ∃ (N : List Nat) (rate start T : Nat), k N rate start = true ∧
+      ∀ n < E.errors, (∀ J, crossing W d J (upto ((n + 1) * W.top)) n ≤ (nth n N : Nat)) ∧ ((nth n N : Nat) : Rat) = crossing W d T (upto ((n + 1) * W.top)) n := by
+  rw [Counted, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, table_eq, links_eq, Bool.and_eq_true, decide_eq_true_eq] at H
+  obtain ⟨⟨-, -, -, wide, num₀, le, Y₁, rest⟩, H⟩ := H
+  generalize E.errors * W.top / W.time = T at wide H
+  generalize 2 * grain * (E.num ^ W.time) ^ (E.layers + 1) / ((E.den ^ W.time) ^ E.layers * (E.den ^ W.time - E.num ^ W.time)) + 1 = R at rest H
+  obtain ⟨V, settled⟩ := settle_some (γ := Bool) grain (linksOf W d (fine grain E.num E.den)) (hopsOf W d E.layers (fine grain E.num E.den) (· + R))
+    (farsOf W d (fine grain E.num E.den)) E.turns ((checks d).map fun _ => grain * E.high)
+  rw [settled] at H; clear settled
+  rw [again_eq, force_eq, force_eq] at H
+  generalize most _ _ _ = rate at H
+  rw [Bool.and_eq_true, force_eq, force_eq, table_eq, each_self, each_eq (g := fun n => nth n _ % _ % _) fun _ _ => force_eq ..,
+    Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true] at H
+  obtain ⟨check, few, -, last⟩ := H
+  have fades := fades_listed (W := W) (d := d) (T := E.layers) (by decide) (Nat.lt_of_lt_of_le num₀ le) le Y₁ rest (pass_spec check)
+  have start_eq : dot (endsOf W d fun g => fine grain E.num E.den g) ((checks d).map fun Q =>
+      nsum (errors W d Q) fun e => e.1 * fine grain E.num E.den e.2.1 * nth (slot d e.2.2) (grain :: V))
+      (grain * gather (grain :: V) (nearOf W d fun g => fine grain E.num E.den g) 0) = begins W d grain E.num E.den V := by
+    simp only [endsOf, nearOf, gather_map, dot_map, Nat.add_zero]; rfl
+  rw [start_eq] at few last
+  generalize room _ = Z at few last
+  have value : ∀ n < E.errors, ((nth n ((List.range E.errors).map fun n => nth n (Memory.numbers W d E.errors Z (Z ^ (E.errors * W.top + 1)) (tableOf W d T)) %
+      Z ^ ((n + 1) * W.top + 1) % (Z - 1)) : Nat) : Rat) = crossing W d T (upto ((n + 1) * W.top)) n := fun n hn => by
+    rw [read_ways odd hd num₀ le fades few hn, ways_cast]; congr 1; funext g; unfold upto; split <;> rfl
+  refine ⟨_, _, _, T, last, fun n hn => ⟨fun J => ?_, value n hn⟩⟩
+  rw [value n hn]
+  exact crossing_cut (upto_nonneg _) (fun g hg => if_neg (Nat.not_le.2 hg)) (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hn) wide) n
+
+theorem fits_good {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) : W.Good := by
+  rw [Fits, force_eq, force_eq, force_eq, force_eq, force_eq, force_eq, Bool.and_eq_true, decide_eq_true_eq] at H
+  exact H.1.1
+
+/-- **From the kernel's answer to the end on the graph**, for every number of rounds and every `p ≤ p₀`. -/
+theorem net_numbers {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) (odd : d % 2 = 1) (hd : 3 ≤ d) (r : Nat) {p : Rat} (p₁ : 0 ≤ p)
+    (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
+      (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
+    Pr ((heavy W d r).Bad 0) ≤ (r + 1) * c * (p / p₀) ^ ((d + 1) / 2) := by
+  obtain ⟨K, all⟩ := net_ways (r := r) (fits_good H) odd hd p₁ cover
+  have r₀ : (0 : Rat) ≤ r + 1 := by have := Rat.natCast_nonneg (a := r); grind
+  have sum := sum_numbers H odd hd p₁ p₂ (way := fun n => crossing W d (d + r) (upto ((n + 1) * W.top)) n) (fun n => crossing_nonneg (upto_nonneg _) n)
+    (fun n => ⟨_, Rat.le_refl⟩) K
+  refine Rat.le_trans all (Rat.le_trans (Rat.mul_le_mul_of_nonneg_left sum r₀) (le_of_same ?_))
+  rw [Rat.mul_assoc]
 
 /-- No weight is too large for the program. -/
 theorem fits_light {E : Reach} {p₀ c : Rat} (H : Fits W d E p₀ c = true) : 2 * W.top < 4294967296 := by

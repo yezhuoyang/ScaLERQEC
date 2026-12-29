@@ -6,20 +6,18 @@ detector of these rounds fires. The paper has the states |+⟩, without this gat
 After these rounds the code grows to distance 15 and waits. What happens then changes no result of the rounds before, so the program ends here. "Grown" is the other
 way of the paper: the code has distance 15 from the start, and only the checks in the corner count.
 
-Each theorem in `SHARES` is about one published number: how often a shot is kept. There is no decoder.
+The theorems are about how often a shot is kept. There is one for each program, for every p up to the largest published value, and there is no decoder.
 
     python reproductions/p2302_12292.py          # both ends of each number
     python reproductions/p2302_12292.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from noises import noise_of
 
 from scalerqec.claims.schemes.share import Prepared
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Surface
 
@@ -331,10 +329,17 @@ def code(labels):
     return Surface(15 if labels[-1] else labels[1])
 
 
+ABOUT = About(
+    PAPER,
+    code,
+    {},
+    SHARES,
+    labels=("state", "small", "checked", "p", "grown"),
+    items=("Share of the shots that are kept",),
+    what="{n} shares of the shots that are kept",
+    says="A shot is kept if no check of the first rounds fires. This number needs no decoder.",
+    decoders="none: the numbers are about the program and its noise",
+)
+
 if __name__ == "__main__":
-    for labels, of in CURVES.items():
-        for folder in sys.argv[1:]:
-            text = whole(of, code(labels))
-            (Path(folder) / f"{of.name}.lean").write_text(text, encoding="utf-8", newline="\n")
-        for one in of.points.values():
-            print(f"{one.name}: {float(one.low):.7f} ≤ {one.what} ≤ {float(one.high):.7f}")
+    main(ABOUT)

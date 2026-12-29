@@ -11,6 +11,7 @@ import pytest
 
 from scalerqec import SD6NoiseModel, codes
 from scalerqec.certify import LeanError
+from scalerqec.certify import _curves as curves
 from scalerqec.certify import _lean as lean
 
 TEXT = Path(__file__).with_name("count.lean").read_text(encoding="utf-8")
@@ -79,11 +80,14 @@ def steps(start: int, weights: Edges, most: int, end: int) -> dict[int, int]:
     return out
 
 
-def ways(d: int, n: int) -> int:
-    """All ways from side to side with ``n`` errors that weigh at least as much as the free steps, and whose first check is in one
-    given layer. An error counts 15 times its price. A piece of free steps is a lightest path, and only its ends count.
+def ways(d: int, n: int, rounds: int | None = None) -> int:
+    """All ways from side to side with ``n`` errors that weigh at least as much as the free steps, in a memory with so many rounds, or
+    those of a long memory whose first check is in one given layer. An error counts 15 times its price. A piece of free steps is a
+    lightest path, and only its ends count.
     """
-    around, weights, layer = graph(d, 2 * (d + 2 * n) + 1)
+    around, weights, layer = graph(d, rounds or 2 * (d + 2 * n) + 1)
+    if rounds:
+        layer = [v for v in around if v >= 0]
     inside = {u: {v: x for v, x in ends.items() if v != NEAR} for u, ends in around.items()}
     light = {u: {v: w for v, w in ends.items() if v != NEAR} for u, ends in weights.items()}
     most = HEAVIEST * n
@@ -129,6 +133,15 @@ def test_every_count(library, tmp_path):
     ]
     for (d, n), count in zip([(3, 1), (3, 2), (3, 3), (5, 2), (5, 3)], counts, strict=True):
         assert ways(d, n) <= count <= 1.09 * ways(d, n)
+
+
+@pytest.mark.parametrize("d, rounds, n", [(3, 3, 3), (5, 3, 3)])
+def test_the_ways_that_stay_in_a_memory(library, d, rounds, n):
+    """The second bracket of the upper end is what is left of (r + 1) times the ways of one layer."""
+    (inside,) = curves.numbers(f"spins uneven {d} {rounds} {n} {2**64 + 13} {6 * n}")
+    for i, count in enumerate(inside, start=1):
+        assert ways(d, i, rounds) <= count <= 1.25 * ways(d, i, rounds)
+        assert count <= (rounds + 1) * 1.09 * ways(d, i)
 
 
 SUM = "Fits uneven 3 { errors := 12 } (1 / 1000) (717 / 1000000)"

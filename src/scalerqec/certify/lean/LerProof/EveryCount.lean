@@ -809,14 +809,18 @@ private theorem load_le {F : List Nat} {g : Nat} (h : g ≤ (heavy W d r).len F)
     have : (heavy W d r).w i ≤ W.top := weight_le _
     rw [Net.len, nsum_cons, List.length_cons, Nat.add_mul, Nat.one_mul, ← ih, spare]; omega
 
-/-- **The upper end as a count, for every odd distance and every number of rounds**: if any set of steps is hit with probability at most the product of
-their prices times `p`, a lightest set with the same ends differs from the errors at the near side with probability at most
+theorem crossing_nonneg {J : Nat} {f : Nat → Rat} (f₀ : ∀ g, 0 ≤ f g) (n : Nat) : 0 ≤ crossing W d J f n :=
+  Rat.add_nonneg (rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg f₀ ..))
+    (rsum_nonneg fun _ _ => rsum_nonneg fun _ _ => Rat.mul_nonneg Rat.natCast_nonneg (ride_nonneg f₀ ..))
 
-    (r + 1) · Σ (p/15)^n · (the ways with `n` errors, in which the free steps weigh at most as much as the errors). -/
-theorem net_ways (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {p : Rat} (p₀ : 0 ≤ p)
+/-- **The upper end as a sum over lists of errors**: if any set of steps is hit with probability at most the product of their prices times `p`, a lightest
+set with the same ends differs from the errors at the near side with probability at most the sum over the listed ways from side to side, in which the free
+steps weigh at most as much as the errors. -/
+theorem net_lists (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {p : Rat} (p₀ : 0 ≤ p)
     {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
       (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
-    ∃ K, Pr ((heavy W d r).Bad 0) ≤ (r + 1) * rsum (List.range K) fun n => (p / 15) ^ (n + 1) * crossing W d (d + r) (upto ((n + 1) * W.top)) n := by
+    ∃ K, Pr ((heavy W d r).Bad 0) ≤ rsum (List.range K) fun n => (p / 15) ^ (n + 1) *
+      rsum ((sides W d r good odd hd).starts (heavy W d r).m) (carries W d r (upto ((n + 1) * W.top)) (n + 1) 0) := by
   let S := sides W d r good odd hd
   let l := S.starts (heavy W d r).m
   let fine (w : List Nat × Nat) : Bool := decide (w.1 ≠ [] ∧ w.2 ≤ (heavy W d r).len w.1)
@@ -861,13 +865,26 @@ theorem net_ways (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {p : Rat} (p�
           rw [rsum_cons, e, rsum_append, rsum_cons, one]
           grind
         · grind
-    · rw [rsum_comm, ← rsum_mul]
-      refine rsum_le fun n _ => ?_
-      rw [rsum_mul]
-      have := Rat.mul_le_mul_of_nonneg_left (starts_ride (r := r) (upto_nonneg ((n + 1) * W.top)) good odd hd (Nat.le_refl _) n (heavy W d r).m)
-        (Rat.pow_nonneg (n := n + 1) q₀)
-      refine Rat.le_trans this (le_of_same ?_)
-      grind
+    · rw [rsum_comm]
+      exact le_of_same (rsum_congr fun n _ => rsum_mul ..)
+
+/-- **The upper end as a count, for every odd distance and every number of rounds**: if any set of steps is hit with probability at most the product of
+their prices times `p`, a lightest set with the same ends differs from the errors at the near side with probability at most
+
+    (r + 1) · Σ (p/15)^n · (the ways with `n` errors, in which the free steps weigh at most as much as the errors). -/
+theorem net_ways (good : W.Good) (odd : d % 2 = 1) (hd : 3 ≤ d) {p : Rat} (p₀ : 0 ≤ p)
+    {Pr : (Choice → Prop) → Rat} (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop},
+      (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) → Pr A ≤ rsum 𝓕 (wgt fun i => p * price d r i)) :
+    ∃ K, Pr ((heavy W d r).Bad 0) ≤ (r + 1) * rsum (List.range K) fun n => (p / 15) ^ (n + 1) * crossing W d (d + r) (upto ((n + 1) * W.top)) n := by
+  obtain ⟨K, h⟩ := net_lists (r := r) good odd hd p₀ cover
+  have q₀ : 0 ≤ p / 15 := by rw [Rat.div_def]; exact Rat.mul_nonneg p₀ (by decide +kernel)
+  refine ⟨K, Rat.le_trans h ?_⟩
+  rw [← rsum_mul]
+  refine rsum_le fun n _ => ?_
+  have := Rat.mul_le_mul_of_nonneg_left (starts_ride (r := r) (upto_nonneg ((n + 1) * W.top)) good odd hd (Nat.le_refl _) n (heavy W d r).m)
+    (Rat.pow_nonneg (n := n + 1) q₀)
+  refine Rat.le_trans this (le_of_same ?_)
+  grind
 
 end Memory
 end LerProof

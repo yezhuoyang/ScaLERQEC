@@ -102,6 +102,7 @@ def _order(rows: list[Row], detectors: int, begun: int = 0) -> list[int]:
     for flips in kinds:
         used |= flips
     names = [d for d in range(detectors) if used >> d & 1]
+    about = {d: [(flips, many) for flips, many in kinds.items() if flips >> d & 1] for d in names}
     ways: dict[int, tuple[float, int, tuple[int, ...]]] = {0: (0.0, begun, ())}
     for _ in names:
         longer: dict[int, tuple[float, int, tuple[int, ...]]] = {}
@@ -110,8 +111,8 @@ def _order(rows: list[Row], detectors: int, begun: int = 0) -> list[int]:
                 if done >> d & 1:
                     continue
                 price, now = cost, seen
-                for flips, many in kinds.items():
-                    if flips >> d & 1 and not flips & done:
+                for flips, many in about[d]:
+                    if not flips & done:
                         now |= flips
                         price += many * 2.0 ** (now & ~done).bit_count()
                 key = done | 1 << d

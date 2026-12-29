@@ -118,10 +118,11 @@ def test_a_shorter_proof_of_a_decoder():
 
 def test_a_proof_for_another_circuit():
     proof = rates()
-    assert proof.view().changes(proof).same == {str(i): str(i) for i in range(1, 10)}
+    assert proof.view().changes(proof).same == {str(i): str(i) for i in range(1, 14)}
     other = replace(proof, about={**proof.about, "noise": "SD6(1/2000)"})
     found = proof.view().changes(other)
-    assert found.parts == ["noise"] and not found.same and len(found.again) == 9
+    # line 10 does not name the noise
+    assert found.parts == ["noise"] and found.same == {"10": "10"} and len(found.again) == 12
     assert proof.view().changes(replace(proof, rows=proof.rows[1:])).parts == ["faults"]
 
 

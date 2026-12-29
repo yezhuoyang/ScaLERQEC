@@ -7,8 +7,8 @@ The paper has two states: a = |0⟩, where Z̄(q) is read at the end, and a = |+
 and the detectors of the last measurements go into the decoder.
 
 Each theorem has both numbers for d = 3 and every p ≤ 1/50: how often a shot counts, and the rate of a wrong logical qubit among those that do. The paper decodes with
-PyMatching. So they are about every decoder whose set of edges weighs at most 1 more than a lightest one. For d = 5 and d = 7 the theorems are only about how often a shot counts, and
-there is no decoder.
+PyMatching. So they are about every decoder whose set of edges weighs at most 1 more than a lightest one. For d = 5 and d = 7 see
+p2604_21472_shares.py.
 
     python reproductions/p2604_21472.py          # both ends of each number
     python reproductions/p2604_21472.py folder   # writes a file with all layers for each of them
@@ -22,7 +22,6 @@ from noises import noise_of
 
 from scalerqec.claims.schemes.kept_range import KeptRange
 from scalerqec.claims.schemes.near import NearKept
-from scalerqec.claims.schemes.share import Share
 from scalerqec.logicalq import *
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.library import Surface
@@ -213,30 +212,6 @@ ON_CURVES = {
 """The published values from them, by the labels of the published numbers"""
 ALONE = {(*labels, float(p)): _alone(*labels[:2], p) for labels in INJECTED for p in POINTS}
 """A theorem for each published value alone. The four curves say the same, so these are only for the tests."""
-
-
-def _share(place, state, d):
-    p = max(POINTS)
-    return Share(
-        f"{place.title()}{state}{d}",
-        injection(place, state, d),
-        noise(d, p),
-        p,
-        rounds=2,
-        unit=15 * p.denominator,
-        published=POINTS,
-    )
-
-
-CURVES = {
-    (place, state, d): _share(place, state, d)
-    for d in (5, 7)
-    for place in ("corner", "middle")
-    for state in "ZX"
-}
-"""For larger patches only how often a shot counts, for every p ≤ 1/200. No decoder is needed for this number."""
-SHARES = {(*labels, float(p)): of.points[p] for labels, of in CURVES.items() for p in POINTS}
-"""The theorems by the labels of the published numbers."""
 
 
 def code(labels):

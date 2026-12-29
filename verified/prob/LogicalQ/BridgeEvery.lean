@@ -1,11 +1,12 @@
 import LogicalQ.BridgeOrder
-import LerProof.EveryLightestSure
+import LogicalQ.LightestSure
 /-!
 # One theorem for a memory: every number of rounds `n`, every `p`, and every decoder that answers with a lightest set
 
 `Every` has the program, the noise and the numbers of the ends for one distance, and `Every.holds` is the theorem.  The ends are formulas with the names `n` and `p`:
 
     (1 − (1 − 2·A)^m)/2  ≤  ℙ[ c ≠ L ]  ≤  (n + 1)·p^h·(a₀ + a₁·p + …)        for every n ≥ 1
+    ℙ[ c ≠ L ]  ≤  p^h·((n + 1)·(a₀ + a₁·p + …) − (m₀ + m₁·p + …))            for every n ≥ s, where s is 3 or 4
     Q·p^h·(S·(n + 1) − M)  ≤  ℙ[ c ≠ L ]                                     for every n ≥ d
 
 The kernel checks three parts of the program and three counts, whatever `n` is.
@@ -64,6 +65,9 @@ structure Ends where
   top : ℕ × ℕ
   /-- `a₀, a₁, …` of the upper end -/
   coefficients : List Short
+  /-- `m₀, m₁, …`: what the ways that leave the memory at its first or last round have too much, from `short` rounds on -/
+  leaving : List Short
+  short : ℕ
   /-- `S` and `M` of the lower end from `distance` rounds on -/
   sets : Short × Short
   /-- One window has so many rounds, and one more layer. -/
@@ -90,8 +94,14 @@ def sum : ℕ → Rate → List Short → Rate
 def poly : List Short → Rate
   | [] => whole 0
   | a :: as => sum 1 a.rate as
-/-- `(n + 1)·p^h·(a₀ + a₁·p + …)` -/
-def high : Rate := .mul (.mul layers E.ph) (poly E.coefficients)
+/-- `(n + 1)·p^h·U` -/
+def high : Rate := .mul (.mul layers E.ph) (.name "U")
+/-- `p^h·((n + 1)·U − V)` -/
+def inside : Rate := .mul E.ph (.sub (.mul layers (.name "U")) (.name "V"))
+/-- `a₀ + a₁·p + …` -/
+def U : Rate := poly E.coefficients
+/-- `m₀ + m₁·p + …` -/
+def V : Rate := poly E.leaving
 /-- `(1 − (1 − 2·A)^m)/2` -/
 def low : Rate := .div (.sub one (.pow (.sub one (.mul (whole 2) (.name "A"))) (.name "m"))) (whole 2)
 /-- `Q·p^h·(S·(n + 1) − M)` -/
@@ -106,9 +116,10 @@ def Q : Rate :=
     (.pow (.sub one (.div (.mul (whole 2) p) (whole 5))) (whole (2 * d ^ 2)))) (.pow (quiet 4) (times ((d - 1) * (11 * d - 1))))) (.pow (.sub one (.div (.mul (whole 2) p) (whole 3))) (times (d ^ 2 + 6 * d - 2) (d ^ 2)))
 /-- The names of the formulas, for `r` rounds: `m = ⌊(r + 1)/(window + 1)⌋` -/
 def at_ (r : ℕ) (x : String) : Option Rate := if x = "n" then some (whole r) else if x = "m" then some (whole ((r + 1) / (E.window + 1))) else none
-def names (x : String) : Option Rate := if x = "A" then some E.A else if x = "Q" then some E.Q else none
+def names (x : String) : Option Rate := if x = "A" then some E.A else if x = "Q" then some E.Q else if x = "U" then some E.U else if x = "V" then some E.V else none
 /-- **The ends for `r` rounds** -/
 def ends (r : ℕ) : List (Sign × Rate) := [(.ge, (low.fill E.names).fill (E.at_ r)), (.le, (E.high.fill E.names).fill (E.at_ r))] ++
+  (if E.short ≤ r then [(.le, (E.inside.fill E.names).fill (E.at_ r))] else []) ++
   if E.distance ≤ r then [(.ge, (E.sure.fill E.names).fill (E.at_ r))] else []
 end Ends
 
@@ -117,6 +128,11 @@ noncomputable def curveSure (d : ℕ) (u v : ℚ) (r : ℕ) (p : ℝ) : ℝ :=
   (1 - (8 * p / 15) ^ 2) ^ (4 * d * (d - 1) * r) * (1 - p) ^ ((d ^ 2 - 1) * r) * (1 - 2 * p / 5) ^ (2 * d ^ 2) *
     ((1 - 4 * p / 15) ^ ((d - 1) * (11 * d - 1) * r) * (1 - 2 * p / 3) ^ ((d ^ 2 + 6 * d - 2) * r + d ^ 2)) * (p ^ ((d + 1) / 2) * (u * (r + 1) - v))
 theorem curveSure_continuous (d : ℕ) (u v : ℚ) (r : ℕ) : Continuous (curveSure d u v r) := by unfold curveSure; fun_prop
+
+/-- `p^h·((r + 1)·(a₀ + a₁·p + …) − (m₀ + m₁·p + …))` -/
+noncomputable def curveInside (h : ℕ) (as ms : List ℚ) (r : ℕ) (p : ℝ) : ℝ := p ^ h * ((r + 1) * LogicalQ.poly as p - LogicalQ.poly ms p)
+theorem curveInside_continuous (h : ℕ) (as ms : List ℚ) (r : ℕ) : Continuous (curveInside h as ms r) :=
+  (continuous_id.pow h).mul ((continuous_const.mul (poly_continuous as)).sub (poly_continuous ms))
 
 /-! ## Their values -/
 
@@ -174,8 +190,12 @@ theorem poly_at (as : List Short) : (poly as).at V = LogicalQ.poly (as.map Short
   | nil => simp [poly, whole, Rate.at, LogicalQ.poly]
   | cons a as => rw [poly, sum_at as 1 _ (by omega), Short.at_, List.map_cons, LogicalQ.poly, pow_one]
 
-theorem high_at (h : V.number "n" = r) : E.high.at V = curveHigh ((E.distance + 1) / 2) (E.coefficients.map Short.value) r (V.number "p") := by
-  rw [high, Rate.at, Rate.at, layers_at h, ph_at, poly_at, curveHigh, mul_assoc]
+theorem U_at : E.U.at V = LogicalQ.poly (E.coefficients.map Short.value) (V.number "p") := poly_at _
+theorem V_at : E.V.at V = LogicalQ.poly (E.leaving.map Short.value) (V.number "p") := poly_at _
+theorem high_at (h : V.number "n" = r) : E.high.at V = (r + 1) * (V.number "p" ^ ((E.distance + 1) / 2) * V.number "U") := by
+  rw [high, mul_at, mul_at, layers_at h, ph_at, mul_assoc]; rfl
+theorem inside_at (h : V.number "n" = r) : E.inside.at V = V.number "p" ^ ((E.distance + 1) / 2) * ((r + 1) * V.number "U" - V.number "V") := by
+  rw [inside, mul_at, sub_at, mul_at, layers_at h, ph_at]; rfl
 theorem A_at : E.A.at V = (1 - 4 * V.number "p" / 15) ^ E.four * (1 - 10 * V.number "p" / 15) ^ E.ten * (V.number "p" ^ ((E.distance + 1) / 2) * (E.first.value - E.second.value * V.number "p")) := by
   simp only [A, mul_at, sub_at, pow_at, quiet_at, ph_at, Short.at_, p_at]; push_cast; ring
 theorem low_at {k : ℕ} (h : V.number "m" = k) : low.at V = (1 - (1 - 2 * V.number "A") ^ k) / 2 := by
@@ -190,6 +210,7 @@ theorem sure_at (h : V.number "n" = r) : E.sure.at V = V.number "Q" * (V.number 
 /-- **The ends for `r` rounds are the ends of LerProof.** -/
 theorem ends_at (E : Ends) (V : Values) (r : ℕ) : ∀ b ∈ E.ends r, (b.1 = .ge ∧ b.2.at V = curveLow ((E.distance + 1) / 2) E.four E.ten E.window E.first.value E.second.value r (V.number "p")) ∨
     (b.1 = .le ∧ b.2.at V = curveHigh ((E.distance + 1) / 2) (E.coefficients.map Short.value) r (V.number "p")) ∨
+    (b.1 = .le ∧ E.short ≤ r ∧ b.2.at V = curveInside ((E.distance + 1) / 2) (E.coefficients.map Short.value) (E.leaving.map Short.value) r (V.number "p")) ∨
     (b.1 = .ge ∧ E.distance ≤ r ∧ b.2.at V = curveSure E.distance E.sets.1.value E.sets.2.value r (V.number "p")) := by
   have n₁ : (V.filled (E.at_ r)).number "n" = r := whole_at (V := V) r
   have m₁ : (V.filled (E.at_ r)).number "m" = ((r + 1) / (E.window + 1) : ℕ) := whole_at (V := V) _
@@ -199,17 +220,25 @@ theorem ends_at (E : Ends) (V : Values) (r : ℕ) : ∀ b ∈ E.ends r, (b.1 = .
   have p₂ : ((V.filled (E.at_ r)).filled E.names).number "p" = V.number "p" := rfl
   have A₂ : ((V.filled (E.at_ r)).filled E.names).number "A" = E.A.at (V.filled (E.at_ r)) := rfl
   have Q₂ : ((V.filled (E.at_ r)).filled E.names).number "Q" = E.Q.at (V.filled (E.at_ r)) := rfl
+  have U₂ : ((V.filled (E.at_ r)).filled E.names).number "U" = E.U.at (V.filled (E.at_ r)) := rfl
+  have V₂ : ((V.filled (E.at_ r)).filled E.names).number "V" = E.V.at (V.filled (E.at_ r)) := rfl
   intro b hb
   simp only [ends, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hb
-  rcases hb with (rfl | rfl) | hb
+  rcases hb with ((rfl | rfl) | hb) | hb
   · refine .inl ⟨rfl, ?_⟩
     rw [Noise.Rate.fill_at, Noise.Rate.fill_at, low_at m₂, A₂, A_at, p₁, curveLow]
   · refine .inr (.inl ⟨rfl, ?_⟩)
-    rw [Noise.Rate.fill_at, Noise.Rate.fill_at, high_at n₂, p₂]
+    rw [Noise.Rate.fill_at, Noise.Rate.fill_at, high_at n₂, p₂, U₂, U_at, p₁, curveHigh]
   · split at hb
     · next le =>
       obtain rfl := List.mem_singleton.1 hb
-      refine .inr (.inr ⟨rfl, le, ?_⟩)
+      refine .inr (.inr (.inl ⟨rfl, le, ?_⟩))
+      rw [Noise.Rate.fill_at, Noise.Rate.fill_at, inside_at n₂, p₂, U₂, V₂, U_at, V_at, p₁, curveInside]
+    · cases hb
+  · split at hb
+    · next le =>
+      obtain rfl := List.mem_singleton.1 hb
+      refine .inr (.inr (.inr ⟨rfl, le, ?_⟩))
       rw [Noise.Rate.fill_at, Noise.Rate.fill_at, sure_at n₂, p₂, Q₂, ← p₁, Q_at n₁]
     · cases hb
 end Ends
@@ -258,6 +287,8 @@ structure Counts (reach : Reach) (spare : ℕ) : Prop where
   odd : M.ends.distance % 2 = 1 ∧ 3 ≤ M.ends.distance ∧ 0 < M.ends.top.1 ∧ 0 < M.ends.top.2 ∧ 4 * M.ends.top.1 ≤ M.ends.top.2
   upper : Counted M.weights M.ends.distance reach (Curve reach.errors ((M.ends.distance + 1) / 2) (((reach.den : ℚ) / reach.num) ^ M.weights.top) ((M.ends.top.1 : ℚ) / M.ends.top.2)
     (M.ends.coefficients.map Short.value)) = true
+  left : Counted M.weights M.ends.distance { reach with errors := (M.ends.distance + 1) / 2 - 1 + M.ends.leaving.length }
+    (fun N _ _ => LerProof.Memory.Fewer M.weights M.ends.distance M.ends.short ((M.ends.distance + 1) / 2 - 1 + M.ends.leaving.length) (M.ends.leaving.map Short.value) N) = true
   sure : LerProof.Memory.Ways.Meets M.weights M.ends.distance (M.ends.distance - 1) spare M.ends.sets.1.value M.ends.sets.2.value = true
   lower : Windowed M.ends.distance M.ends.window (Least M.ends.distance M.ends.four M.ends.ten M.ends.first.value M.ends.second.value ((M.ends.top.1 : ℚ) / M.ends.top.2)) = true
 
@@ -331,7 +362,7 @@ theorem holds {reach : Reach} {spare : ℕ} {qubits results : List ℕ} (counts 
   show S.noise.Ends S.resting n [([], false)] (S.laps.given k) (Noise.unroll (S.laps.circuit k)) V [] ((S.told_ w k).holds D) b.1 (b.2.at V)
   rw [event]
   have range : 0 < 15 ∧ 0 < M.ends.top.2 ∧ 15 * M.ends.top.1 ≤ M.ends.top.2 * 15 := ⟨by omega, β₀, by omega⟩
-  rcases M.ends.ends_at V (k + 1) b hb with ⟨sign, value⟩ | ⟨sign, value⟩ | ⟨sign, long, value⟩
+  rcases M.ends.ends_at V (k + 1) b hb with ⟨sign, value⟩ | ⟨sign, value⟩ | ⟨sign, long, value⟩ | ⟨sign, long, value⟩
   · rw [sign, value]
     refine Stored.law_ordered h g r c turns links.same links.can range α₀ noise _ (curveLow_continuous _ _ _ _ _ _ (k + 1)) (s := .ge) (fun a b hb le => ?_) fitted names h0 h1
     refine le_trans (le_of_eq ?_) (Rat.cast_le (K := ℝ).2 (both a b hb le).1)
@@ -340,6 +371,12 @@ theorem holds {reach : Reach} {spare : ℕ} {qubits results : List ℕ} (counts 
     refine Stored.law_ordered h g r c turns links.same links.can range α₀ noise _ (curveHigh_continuous _ _ (k + 1)) (s := .le) (fun a b hb le => ?_) fitted names h0 h1
     refine le_trans (Rat.cast_le (K := ℝ).2 (both a b hb le).2) (le_of_eq ?_)
     rw [curveHigh]; push_cast; rw [poly_cast]; push_cast; rfl
+  · rw [sign, value]
+    refine Stored.law_ordered h g r c turns links.same links.can range α₀ noise _ (curveInside_continuous _ _ _ (k + 1)) (s := .le) (fun a b hb le => ?_) fitted names h0 h1
+    refine le_trans (Rat.cast_le (K := ℝ).2 (LerProof.memory_curve_inside_lightest counts.upper counts.left (k + 1) a b odd hd (Nat.le_add_left 1 k) hb
+      (by have := quarter a b hb le; omega) (div_pos (by exact_mod_cast α₀) β₁) (low a b le) hD')) (le_of_eq ?_)
+    have long : M.ends.short ≤ k + 1 := long
+    rw [curveInside, if_pos long]; push_cast; rw [poly_cast, poly_cast]; push_cast; rfl
   · rw [sign, value]
     refine Stored.law_ordered h g r c turns links.same links.can range α₀ noise _ (curveSure_continuous _ _ _ (k + 1)) (s := .ge) (fun a b hb le => ?_) fitted names h0 h1
     refine le_trans (le_of_eq ?_) (Rat.cast_le (K := ℝ).2 (LerProof.memory_meets_lightest counts.sure (k + 1) a b odd hd (by have := long; omega) hb (quarter a b hb le) hD'))

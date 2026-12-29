@@ -165,11 +165,11 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(direct_round(Surface(3)), SD6, p=0.001)
     # the search for larger patches needs the extra "proofs"
     monkeypatch.setattr(
-        module.Walked, "of", lambda base: (_ for _ in ()).throw(ImportError("no numba"))
+        module.Certified, "of", lambda base: (_ for _ in ()).throw(ImportError("no numba"))
     )
     with pytest.raises(
         ValueError,
-        match="Few: two errors never make every close set give another value; Walked: no numba",
+        match="Few: two errors never make every close set give another value; Certified: no numba",
     ):
         memory_rate(Memory(5, 2), SD6, p=0.001)
 

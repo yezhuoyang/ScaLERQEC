@@ -21,11 +21,14 @@ def curve():
 
 
 def test_the_theorem_has_formulas_for_every_n(curve):
-    assert "ℙ[ c ≠ L ] ≤ (n + 1)·p²·(615.8 + 1.008·10⁵·p) }" in curve.spec
+    assert "{ ℙ[ c ≠ L ] ≤ p²·((n + 1)·U − V), if n ≥ 3 }\n" in curve.spec
+    assert "  U ≔ 615.8 + 1.008·10⁵·p\n" in curve.spec
+    assert curve.by.formula.endswith("ℙ[ c ≠ L ] ≤ (n + 1)·p²·(615.8 + 1.008·10⁵·p)")
     assert "L, s, e ← Memory(3, n)(0)" in curve.spec
     assert "  an edge is what one error of SD6(p) flips" in curve.spec
     low, high = curve.at("1/10000", rounds=100)
-    assert high == 101 * Fraction(1, 10**8) * (Fraction("615.8") + Fraction("10.08"))
+    more, less = Fraction("615.8") + Fraction("10.08"), Fraction("657.2") + Fraction("16.36")
+    assert high == Fraction(1, 10**8) * (101 * more - less - Fraction("0.2855"))
     assert low < high < 3 * low
 
 
@@ -73,6 +76,8 @@ def test_a_large_file_is_cut_into_parts(curve):
     text = str(curve.proof.lean)
     names = [x.name for x in divided(text, curve.name, fine=True)]
     assert names[-1] == "" and {"Counts", "Fits", "Calm", "Round", "LastRound", "Links"} <= {*names}
+    more = [x.name for x in divided(str(memory_curve(9).proof.lean), "SurfaceMemory_9", fine=True)]
+    assert more[-1] == "" and {"Fits4", "Calm4", "Round5", "LastRound5"} <= {*more}
 
 
 def test_the_decoder_has_the_graph_of_the_theorem(curve):

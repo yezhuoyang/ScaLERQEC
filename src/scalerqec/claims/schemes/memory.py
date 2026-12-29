@@ -7,7 +7,8 @@ the same and count in different ways, so each one is good for other sizes. `memo
 * `Curved` is one theorem for every p up to a limit, for the same sizes.
 * `Ranged` is one, too, for more detectors: it adds up all cases with two errors at most, so it is good for distance 3.
 * `Few` adds up all cases with two errors at most. It has no limit for the detectors, and is good for little noise and distance 3.
-* `Walked` adds up chains of errors, for larger patches. The ends are a factor of 2 to 4 apart, and the search needs the extra "proofs".
+* `Certified` adds up chains of errors, for larger patches. The decoder gets only the checks of the kind of L. The ends are a factor of about 2 apart if there is
+  little noise, and the search needs the extra "proofs".
 
 If only some shots count, `NearKept` has both numbers for one p, and `KeptRange` for every p up to a limit.
 """
@@ -21,6 +22,7 @@ from fractions import Fraction
 from typing import Any, Literal
 
 from ...logicalq import Code, Noise, Program, Trial
+from .certified import Certified
 from .curved import Curved
 from .few import Few
 from .form import EveryP
@@ -28,7 +30,6 @@ from .found import FoundRate, Way, exact
 from .kept_range import KeptRange
 from .near import Near, NearKept
 from .ranged import Ranged
-from .walked import Walked
 
 ALL = 18
 """So many detectors that count for L can have all their patterns added up."""
@@ -160,7 +161,8 @@ def _ways(base: Near) -> Iterator[Way[Near]]:
     few = _tried("Few", says, lambda: Few(**shared))
     yield few
     if few.ends is None or _apart(*few.ends) > 2:
-        yield _tried("Walked", "chains of errors", lambda: Walked.of(Near(**shared)))
+        says = "chains of errors, for a decoder that gets the checks of the kind of L"
+        yield _tried("Certified", says, lambda: Certified.of(base))
 
 
 def _names(base: Near, top: Fraction, at: list[Fraction]) -> dict[str, Fraction]:

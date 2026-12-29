@@ -153,3 +153,16 @@ def test_the_page(tmp_path):
     exec(compile(text, str(file), "exec", dont_inherit=True), space)
     assert space["Agree"].proof.gap == ""
     assert "while again = 1 max 3 then go on {" in str(space["Agree"])
+
+
+def test_many_results_in_a_condition_are_checked_twice_in_no_time():
+    """Lean's text is read again by a second checker. A sum of 24 results is one sum there, not 2²⁴ cases."""
+    parity = " ⊕ ".join(f"s{i}" for i in range(24))
+    steps = " ; ".join(f"q, s{i} ← ZZ(q)" for i in range(24))
+    made = program(
+        ZZ_TEXT
+        + f"""
+def Flip (q : 𝒬²) : 𝒬² ⊨ Z(q[0])·Z(q[1]) ↦ Z(q[0])·Z(q[1]) ≔
+  {steps} ; if {parity} = 1 {{ X(q[0]) ; X(q[1]) }} ; return q"""
+    )
+    assert made.proof.gap == made.proof.again == ""

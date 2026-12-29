@@ -210,7 +210,7 @@ def test_two_ends_if_smallest_sets_differ():
 
 
 def test_one_file_with_all_layers(paper):
-    text = paper.whole(paper.Perfect3, paper.SquareOctagon(3))
+    text = next(x.text for x in paper.ABOUT.files if x.name.endswith("Perfect3"))
     assert "theorem same_code : rows = Checked.code1 := rfl" in text
     assert (
         text.index("theorem layers") > text.index("theorem Perfect3") > text.index("theorem meets")

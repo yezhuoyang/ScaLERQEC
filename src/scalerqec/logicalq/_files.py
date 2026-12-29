@@ -69,7 +69,8 @@ FILES = (
         "CurveShare",
         "RangedLines",
         *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
-        "BridgeQuick",
+        *("BridgeQuick", "BridgeEdges"),
+        "WeighsShort",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
@@ -86,9 +87,10 @@ RATES = tuple(
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
         *("SyndromesHalves", "ShowBorn", "SameQuick"),
+        *("SameLaw", "Regions"),
     )
 )
-"""What the text of a theorem about chains of errors can import, or about a sum in halves."""
+"""What the text of a theorem about chains of errors can import, or about a sum in halves or in regions."""
 
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _OPTIONS = re.compile(r"^\[leanOptions\]\n((?:\w.*\n?)+)", re.MULTILINE)

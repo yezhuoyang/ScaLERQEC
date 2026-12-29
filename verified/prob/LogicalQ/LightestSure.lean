@@ -1,10 +1,12 @@
 import LerProof.EveryLightest
+import LerProof.EveryShort
 import LerProof.EveryCertain
 /-!
-# The second lower end, for every decoder that answers with a lightest set
+# Two more ends, for every decoder that answers with a lightest set
 
 `memory_meets` is about the program `matching`: `calm(p, r) · p ^ h · (u (r + 1) - v)`.  Here is the same end for every decoder that answers with a lightest set of edges:
-`memory_meets_lightest`.  It counts the errors for which every lightest set has another `L`.
+`memory_meets_lightest`.  It counts the errors for which every lightest set has another `L`.  And `memory_curve_inside_lightest` is the upper end of `memory_curve_inside`, which
+leaves out the ways that leave the memory at its first or last round.
 -/
 namespace LerProof
 open DecoderProof
@@ -74,6 +76,27 @@ theorem heavy_one (y : Choice) : (heavy W d r).graph.observables y < 2 := flips_
   dsimp only
   split <;> decide) y
 end Memory.Ways
+
+open Memory in
+/-- **The upper end without the ways that leave the memory**, for every decoder that answers with a lightest set of edges. -/
+theorem memory_curve_inside_lightest {W : Weights} {d s : Nat} {E F : Reach} {p₀ : Rat} {as ms : List Rat}
+    (H : Counted W d E (Curve E.errors ((d + 1) / 2) (((E.den : Rat) / E.num) ^ W.top) p₀ as) = true) (H' : Counted W d F (fun N _ _ => Fewer W d s F.errors ms N) = true)
+    (r a b : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (top : 0 < p₀) (low : (a : Rat) / b ≤ p₀)
+    {D : Nat → Option Nat} (hD : Memory.Lightest (heavy W d r).graph D) :
+    ((memory d r a b).expect fun x l => if otherBit l (D x) then 1 else 0) ≤ (a / b) ^ ((d + 1) / 2) * ((r + 1) * poly as (a / b) - if s ≤ r then poly ms (a / b) else 0) := by
+  have proper := memory_proper (r := r) (a := a) odd (by omega) hr pos small
+  refine Rat.le_trans ?_ (lightest_end (w := fun i => W.weight d ((steps d r).getD i default)) odd (by omega) hr pos small
+    (net_every H H' odd hd (ratio_nonneg a b) low top fun 𝓕 _ hA => (memory_coupling odd (by omega) hr pos small).cover 𝓕 hA) hD)
+  rw [Circuit.expect_eq, Circuit.expect_eq]
+  refine Cmd.E_mono proper.fair (fun q => ?_) _
+  generalize parities q.frame.m (memory d r a b).detectors = x
+  generalize parities q.frame.m (memory d r a b).observables = l
+  show (if otherBit l (D x) then (1 : Rat) else 0) ≤ ind (D x ≠ some l)
+  split
+  · rename_i h
+    refine Ways.le_of_same (ind_true fun e => ?_).symm
+    rw [e, otherBit, Bool.xor_self] at h; cases h
+  · exact ind_nonneg _
 
 open Memory Memory.Ways in
 /-- **A memory of the rotated surface code with the noise SD6: one curve from below for every decoder that answers with a lightest set of edges**, for the weights `W`.  The numbers
