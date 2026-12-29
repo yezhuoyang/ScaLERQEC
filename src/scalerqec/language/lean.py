@@ -420,10 +420,11 @@ class Installation:
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
         if code == 0 and len(used) == theorems and axioms <= AXIOMS:
             return self._answer(True, rules=rules)
-        error = rf"^{re.escape(file.name)}:\d+:\d+: error.*"
-        errors = re.findall(error, said, re.MULTILINE)
-        first = re.search(error, said, re.MULTILINE)
-        text = _PATH.sub("", said[first.start() if first else 0 :].strip())[:2000]
+        # each message with all its lines: that the memory was not enough can stand in the third one
+        place = rf"^{re.escape(file.name)}:\d+:\d+: "
+        messages = re.split(rf"(?={place})", said, flags=re.MULTILINE)
+        errors = [m for m in messages if re.match(rf"{place}error", m)]
+        text = _PATH.sub("", said[said.index(errors[0]) if errors else 0 :].strip())[:2000]
         ran = code == 0 or any(not _TOO_MUCH.search(e) for e in errors)
         text = text or f"it ended with the code {code}"
         return self._answer(False, text, rules=rules, ran=ran)
