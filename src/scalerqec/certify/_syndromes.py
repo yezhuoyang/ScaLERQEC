@@ -82,6 +82,7 @@ class Exact:
     sizes: tuple[int, int, int, int, int, int]
     hints: list[list[int]]  # how to split a depolarized pair of qubits into three flips
     ties: float  # probability of the patterns for which the promise does not decide
+    near: int = 0  # how much more than a lightest correction the one of the answer may weigh
 
     @property
     def lower(self) -> Fraction:
@@ -196,8 +197,11 @@ def _tables(strip: Strip, names: list[int], flips: Flips) -> tuple[np.ndarray, n
     return chance, weight
 
 
-def search(strip: Strip, program: Program, den: int) -> Exact:
+def search(strip: Strip, program: Program, den: int, near: int = 0) -> Exact:
     """The two ends, for a circuit whose probabilities have the denominator ``den``.
+
+    With ``near``, they hold for every decoder whose answer belongs to a correction that weighs at most
+    so much more than a lightest one.
 
     Raises:
         Unsupported: if the observable is connected with too many detectors, or if an edge is too
@@ -220,8 +224,8 @@ def search(strip: Strip, program: Program, den: int) -> Exact:
     flips = _shorter(program, names, den, 64)
     chance, weight = _tables(strip, names, flips)
     other = weight[np.arange(len(weight)) ^ 1]
-    low = float(chance[other < weight].sum())
-    high = low + float(chance[other == weight].sum())
+    low = float(chance[other + near < weight].sum())
+    high = low + float(chance[abs(other - weight) <= near].sum())
     if low <= 0:
         raise Unsupported("a lightest correction never flips something else than the errors")
     unit = 10 ** (6 - math.floor(math.log10(low)))
@@ -239,6 +243,7 @@ def search(strip: Strip, program: Program, den: int) -> Exact:
         (n + 1, max(43, s + r + 2), s, r, 1, 1 << r),
         flips.hints,
         high - low,
+        near,
     )
 
 
@@ -248,7 +253,7 @@ def sum_text(exact: Exact, strip: Strip) -> str:
         [e.weight, sum(1 << o for o in e.observables), *e.detectors]
         for e in [*strip.edges, *strip.rest]
     ]
-    ends = (exact.low, exact.high, exact.unit)
+    ends = [exact.low, exact.high, exact.unit, *([exact.near] if exact.near else [])]
     rows = [
         [len(edges)],
         *edges,

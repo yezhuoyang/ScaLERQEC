@@ -209,5 +209,6 @@ import LerProof.SyndromesLeast
 import LerProof.SyndromesShort
 import LerProof.SyndromesEnds
 import LerProof.SyndromesBlossom
+import LerProof.SyndromesNear
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes

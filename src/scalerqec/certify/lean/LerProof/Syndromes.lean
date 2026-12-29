@@ -211,15 +211,20 @@ end tables
 noncomputable def fits (L : Sizes) (den n : Nat) : Bool :=
   Nat.blt (Nat.add (Nat.add L.s L.r) 1) L.w &&! Nat.ble 43 L.w &&! Nat.ble (Nat.mul L.c den) (Nat.pow 2 L.r) &&! Nat.blt 0 (Nat.mul L.c den) &&! Nat.ble n L.q
 
-/-- **The check.**  `N` is the number of bits that are looked at.  For at least `low / unit` of the probability, all lightest corrections flip the
-observable differently from the errors, and for at least `1 - high / unit` all of them flip it as the errors do. -/
-noncomputable def ok (L : Sizes) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (G : Graph) (low high unit : Nat) : Bool :=
-  force (Nat.succ sel.length) fun N => fits L L.d N &&! Nat.ble 8 L.d &&! Nat.blt 0 C.den &&! Nat.blt 0 unit &&! Nat.beq C.observables.length 1 &&! force (scope sel) fun mask => gather sel mask G fun E =>
+/-- **The check, with a tolerance `κ`.**  `N` is the number of bits that are looked at.  For at least `low / unit` of the probability, all corrections
+that weigh at most `κ` more than a lightest one flip the observable differently from the errors, and for at least `1 - high / unit` all of them flip it
+as the errors do. -/
+noncomputable def close (κ : Nat) (L : Sizes) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (G : Graph) (low high unit : Nat) : Bool :=
+  force (Nat.succ sel.length) fun N => fits L L.d N &&! Nat.blt κ far &&! Nat.ble 8 L.d &&! Nat.blt 0 C.den &&! Nat.blt 0 unit &&! Nat.beq C.observables.length 1 &&!
+    force (scope sel) fun mask => gather sel mask G fun E =>
     pass L.q (turned C sel) C.ops fun _ _ S => shorten L.d C.den hints S fun F O l => Nat.blt l L.d &&! sorted F O fun S =>
     spread L L.d S 0 (Nat.pow 2 L.s) fun n P => light L E 0 0 fun m W =>
-      if! (Nat.beq m N) then (if! (Nat.ble n N) then (turn L N 1 W fun F =>
-        force (total L N P W F) fun less => force (total L N P F W) fun more =>
+      if! (Nat.beq m N) then (if! (Nat.ble n N) then (turn L N 1 W fun F => force (rep L.w κ N) fun K =>
+        force (total L N P W (Nat.add F K)) fun less => force (total L N P F (Nat.add W K)) fun more =>
           force (Nat.mul L.d (Nat.mul (Nat.pow 2 L.s) (Nat.pow (Nat.mul L.c L.d) S.length))) fun a =>
           force (Nat.mul (Nat.sub L.d l) (Nat.mul unit (Nat.pow 2 (Nat.mul L.r S.length)))) fun b =>
             Nat.ble (Nat.mul low a) (Nat.mul less b) &&! Nat.ble (Nat.mul (Nat.sub unit high) a) (Nat.mul more b)) else false) else false
+
+/-- **The check** for the lightest corrections only. -/
+noncomputable def ok : Sizes → Circuit → List (List Nat) → List Nat → Graph → Nat → Nat → Nat → Bool := close 0
 end LerProof.Syndromes
