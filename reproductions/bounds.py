@@ -29,6 +29,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from fractions import Fraction
 from functools import cache, cached_property
 from itertools import pairwise
@@ -79,12 +80,15 @@ KINDS = (
     "proved for the circuit",
     "one end for the circuit",
     "about the code",
+    "proved; the published value is outside the proved ends",
     "not yet",
 )
 REPRODUCED = KINDS[:2]
 """Only these count: Lean has accepted both ends, and every layer is proved."""
 ABOUT_CODE = KINDS[5]
 """Numbers such as a distance, with a proof. They are no error rates, and they are counted apart."""
+OUTSIDE = KINDS[6]
+"""Lean has accepted both ends, every layer is proved, and `outside` says that the published value is not there. It is not reproduced."""
 FAR = 5
 """An end that is further from the published number than this factor says little, so Lean is not asked for it."""
 SUM = "the rate itself"
@@ -496,8 +500,40 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
         "layers": on,
         "kind": ABOUT_CODE
         if alone
+        else OUTSIDE
+        if outside(number, dict(zip("≥≤", said.shot or (said.low, said.high))))
         else kind_of({"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on),
     }
+
+
+ROUNDING = "the rounding to the last digit"
+"""So a file in published/ says that a paper gives no error. The digits are those of its table."""
+
+
+def rounded(number: Number) -> tuple[Fraction, Fraction] | None:
+    """All numbers that are printed as this one, if the paper gives no error of it. A table has as many digits after the point for each of its numbers."""
+    if {"shots", "low"} & number.point.keys():
+        return None
+    table = number.study.published()[number.item.name]
+    if not table["errors"].startswith((ROUNDING, "none")):
+        return None
+    points = table["points"] if table["errors"].startswith(ROUNDING) else [number.point]
+    digits = max(-int(Decimal(repr(x["value"])).as_tuple().exponent) for x in points)
+    value, half = Fraction(repr(number.point["value"])), Fraction(1, 2 * 10 ** max(digits, 0))
+    return value - half, value + half
+
+
+def outside(number: Number, shot: dict[Sign, Fraction]) -> bool:
+    """Whether the proved ends for a shot and the published value have no common point.
+
+    The value is taken with the error that the paper gives, up to `RARE` standard deviations. If it gives none, the value stands for all numbers
+    that are rounded to it.
+    """
+    if not (some := rounded(number)):
+        return beyond(number, shot) > RARE
+    low, high = some
+    ends = {sign: Fraction(number.convert(end)) for sign, end in shot.items()}
+    return ("≥" in ends and high < ends["≥"]) or ("≤" in ends and ends["≤"] < low)
 
 
 def kind_of(
@@ -754,6 +790,12 @@ def where(number: Number, shot: dict[Sign, Fraction]) -> str:
         value = number.point["value"]
         if abs(value - p) <= number.point.get("reading", 0) * value:
             return "the proved value" if value == p else "the proved value, rounded"
+    if rounded(number) and chance(number, shot) is not None:
+        end = "proved value" if p else "end"
+        if not outside(number, shot):
+            return f"the {end}, rounded"
+        high = "≤" in shot and number.point["value"] > number.convert(float(shot["≤"]))
+        return f"{'above' if high else 'below'} the {end}, and no error is given"
     far = NEAR[min(math.ceil(beyond(number, shot)), RARE + 1)]
     if itself(shot, 3) and number.point.get("shots"):
         return f"a sample of the proved rate, {far}"
@@ -779,6 +821,9 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
 
     if where(number, shot).startswith("the proved value"):
         return ""
+    if (some := rounded(number)) and outside(number, shot):
+        low, high = map(float, some)
+        return f"the published value {number.point['value']} stands for {low:g} to {high:g}"
     if (p := itself(shot, 3)) and (sample := counted(number)):
         failures, tries = sample
         more = failures > p * tries
@@ -865,6 +910,23 @@ def shots(found: dict[str, Any]) -> dict[Sign, Fraction]:
     return {sign: Fraction(found[word]["shot"]) for sign, word in WORDS.items() if word in found}
 
 
+def beside(paper: str, study: Study | None = None) -> list[str]:
+    """The numbers of a paper that are `OUTSIDE`, each with the published value and the proved one, for a page."""
+    points, rows = {_key(x): x for x in read(paper)["points"]}, []
+    if any(x["kind"] == OUTSIDE for x in points.values()):
+        for number in numbers(paper, study=study):
+            found = points.get(_key({"item": number.item.name, "labels": number.known}))
+            if found and found["kind"] == OUTSIDE:
+                ends = dict.fromkeys(f"{float(found[x]['value']):.5g}" for x in WORDS.values())
+                name = ", ".join(
+                    str(v) if k == "rule" else f"{k} = {v}" for k, v in number.known.items()
+                )
+                rows.append(
+                    f"{name}: published {number.point['value']}, proved {' to '.join(ends)}"
+                )
+    return rows
+
+
 def shown(number: Number, found: dict[str, Any]) -> str:
     """A row of text for a number."""
     ends = [found[w]["value"] if w in found else "?" for w in ("lower", "upper")]
@@ -940,6 +1002,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
             "codes": 0,
             "both": 0,
             "one": 0,
+            "outside": 0,
             "waits": "nobody has looked for a proof yet",
             "rows": [],
             "samples": {},
@@ -980,9 +1043,10 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
         "codes": (codes := kinds[ABOUT_CODE]),
         "what": theorems.names(paper).format(n=done),
-        "says": theorems.SAYS.get(paper, "") if done or codes else "",
+        "says": theorems.SAYS.get(paper, "") if done or codes or kinds[OUTSIDE] else "",
         "both": kinds[KINDS[3]],
         "one": kinds[KINDS[2]] + kinds[KINDS[4]],
+        "outside": kinds[OUTSIDE],
         "waits": waits([paper]),
         "rows": rows,
         "samples": {name: said for name, some in samples.items() if (said := together(some))},
@@ -997,6 +1061,8 @@ def told(found: dict[str, Any], count: int) -> str:
         text += f", and {found['codes']} statement{'s' * (found['codes'] > 1)} about codes"
     done = found["reproduced"] or found["codes"]
     text += f": {found['what']}. {found['says']}".rstrip() if done else "."
+    if n := found["outside"]:
+        text += f" {n} more {'are' if n > 1 else 'is'} {OUTSIDE}."
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:

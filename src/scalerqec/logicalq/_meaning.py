@@ -35,7 +35,7 @@ from ..language.reader import BARS
 from ..language.source import LanguageError, Node, Place
 from . import _algebra as algebra
 from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Is, Not, Sum, Word, bits
-from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, things
+from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, While, things
 
 MOST_STEPS = 200_000
 LONGEST = 16  # registers with more qubits are printed qubit by qubit
@@ -233,6 +233,7 @@ class Line(Node):
     commands: tuple[Command, ...]
     first: int
     called: bool = False  # whether it is another program
+    adds: int = 0  # what ``rounds ← rounds + 1`` adds to its counter
 
     @cached_property
     def qubits(self) -> int:
@@ -388,7 +389,32 @@ class Open:
     """A number of the type ℕ without a value: the proof is for all of them."""
 
 
-Value: TypeAlias = int | Qubits | Bits | Lost | Open | Condition
+@dataclass(frozen=True)
+class Count:
+    """What a counter is, such as `rounds`: `always`, and `k` more for each (condition, k) in `more` whose condition holds.
+
+    It is between `least` and `most`. Nothing in the program can depend on it.
+    """
+
+    always: int
+    more: tuple[tuple[Condition, int], ...]
+    least: int
+    most: int
+
+    def plus(self, k: int) -> Count:
+        """After ``rounds ← rounds + k``."""
+        return Count(self.always + k, self.more, self.least + k, self.most + k)
+
+    def joined(self, condition: Condition, no: Count) -> Count:
+        """After a decision, where this is the counter if the condition holds."""
+        always, found = min(self.always, no.always), list[tuple[Condition, int]]()
+        for taken, one in ((condition, self), (algebra.negated(condition), no)):
+            found += [(taken, one.always - always)] * (one.always > always)
+            found += [(algebra.both("∧", taken, c), k) for c, k in one.more]
+        return Count(always, tuple(found), min(self.least, no.least), max(self.most, no.most))
+
+
+Value: TypeAlias = int | Qubits | Bits | Lost | Open | Count | Condition
 
 
 def signed(p: Word, sign: Condition) -> Assertion:
@@ -421,7 +447,8 @@ class Meaning:
         qubits: A name for every qubit.
         results: A name for every result of a measurement, or "" if it has none.
         inputs, outputs: What the names in the specification stand for, before and after.
-        returned: The names and types of the results.
+        returned: The names and types of the results, without counters.
+        counts: The counters that are returned, such as `rounds`.
         given: The checks of the blocks at the beginning that have the value 1, with their names.
         wanted: The checks of the blocks at the end. Their types say what values they have: first those that are 1.
         codes: The codes of these blocks.
@@ -437,6 +464,7 @@ class Meaning:
     inputs: dict[str, Value] = field(default_factory=dict)
     outputs: dict[str, Value] = field(default_factory=dict)
     returned: tuple[Typed, ...] = ()
+    counts: dict[str, Count] = field(default_factory=dict)
     given: list[tuple[str, Word]] = field(default_factory=list)
     wanted: list[Check] = field(default_factory=list)
     codes: dict[str, Anything] = field(default_factory=dict)
@@ -585,6 +613,8 @@ def whole(e: Expression, names: Mapping[str, Value]) -> int:
         value = look(e, names)
         if isinstance(value, Open):
             raise wrong(f"{e} has no value here. Give it one, as in {e}=5", e)
+        if isinstance(value, Count):
+            raise _counts(e, value)
         if type(value) is not int:
             raise wrong(f"{e} is not a number", e)
         return value
@@ -612,6 +642,14 @@ def whole(e: Expression, names: Mapping[str, Value]) -> int:
             }[e.sign](total, v)
         return total
     raise wrong(f"{e} is not a number", e)
+
+
+def _counts(e: Expression, value: Count) -> LanguageError:
+    return wrong(
+        f"{e} counts what the program does, so no step can depend on it. A line such as {value.least} ≤ {e} ≤ {value.most} "
+        "belongs to the specification",
+        e,
+    )
 
 
 def look(e: Name | Index, names: Mapping[str, Value]) -> Value:
@@ -704,6 +742,8 @@ def bit(e: Expression, names: Mapping[str, Value]) -> Condition:
         value = look(e, names)
         if isinstance(value, Bits) and len(value) == 1:
             return value[0]
+        if isinstance(value, Count):
+            raise _counts(e, value)
         if not is_bit(value):
             raise wrong(f"{e} is not a bit", e)
         return value
@@ -720,6 +760,11 @@ def bit(e: Expression, names: Mapping[str, Value]) -> Condition:
     if isinstance(e, Binary) and e.sign in COMPARED:
         if e.sign == "≠" and len(e.parts) > 2:
             raise wrong(f"{e} can be read in two ways", e)
+        if e.sign in "=≠" and any(rows := [_register(p, names) for p in e.parts]):
+            if len({len(row) for row in rows}) > 1:
+                raise wrong(f"{e} compares lists of bits with different lengths", e)
+            different = [reduce(either, map(algebra.xor, a, b)) for a, b in pairwise(rows)]
+            return different[0] if e.sign == "≠" else reduce(both, map(algebra.negated, different))
         if e.sign not in "≤≥" and any(measured(p, names) for p in e.parts):
             bits = [bit(p, names) for p in e.parts]
             other = [algebra.xor(a, b) for a, b in pairwise(bits)]
@@ -769,6 +814,16 @@ def _within(e: Within, names: Mapping[str, Value], code: Anything) -> Condition:
     for q, b in enumerate(value):
         total = algebra.xor(total, b) if word.qubits >> q & 1 else total
     return total if word == algebra.plain(word) else algebra.negated(total)
+
+
+def _register(e: Expression, names: Mapping[str, Value]) -> Bits:
+    """The bits of a list with this name. None if it is something else."""
+    value = look(e, names) if isinstance(e, (Name, Index)) else None
+    return value if isinstance(value, Bits) and len(value) > 1 else Bits()
+
+
+def either(left: Condition, right: Condition) -> Condition:
+    return algebra.both("∨", left, right)
 
 
 def both(left: Condition, right: Condition) -> Condition:
@@ -1023,6 +1078,7 @@ class _Builder:
         self.again: Def | None = None  # its recursion is not unrolled
         self.ticks = 0  # the time step
         self.deciding = 0  # how many decisions we are in
+        self.counters: frozenset[str] = frozenset()  # the names of the numbers that it counts with
         self.own: list[int] = []  # the qubits that this program has made
         # The qubits that a program has left behind, with the first time step in which they are free.
         self.left: dict[str, list[tuple[int, int]]] = {}
@@ -1122,6 +1178,10 @@ class _Builder:
             names.clear()
             names.update(self.joined(condition, yes, no, step.condition))
             yield Fork(text, condition, made[0], made[1], first, place=place)
+        elif isinstance(step, While):
+            if (most := whole(step.most, names)) < 1:
+                raise wrong(f"this loop runs at most {most} times. Give it 1 or more", step.most)
+            yield from self.turns(step, most, names, first, inside)
         elif isinstance(step, Match):
             n = names.get(step.of)
             if isinstance(n, Open):
@@ -1151,6 +1211,31 @@ class _Builder:
             what = self.do(step.what, names, first, inside)
             text, called = str(settled(step.what, names)), self.called(step.what)
             yield Line(text, what, first, called is not None, place=place)
+
+    def turns(
+        self, step: While, left: int, names: dict[str, Value], first: int, inside: str
+    ) -> tuple[Row, ...]:
+        """The next turn of a loop and those after it, `left` at most: ``if`` inside of ``if``."""
+        condition = self.bit(step.condition, names)
+        if condition == FALSE:
+            return ()
+        text, inner = f"while {settled(step.condition, names)}", names
+        if condition != TRUE:
+            inner = dict(names)
+            self.deciding += 1
+        if left:
+            rows = self.body(step.body, inner, first, inside)
+            rows += self.turns(step, left - 1, inner, first + size(commands(rows)), inside)
+        else:  # the limit
+            stop = Line("abort", (Abort(),), first, place=step.place)
+            rows, text = (stop,) * (step.then == "discard"), f"if {settled(step.condition, names)}"
+        if condition == TRUE:
+            return rows
+        self.deciding -= 1
+        after = self.joined(condition, inner, dict(names), step.condition)
+        names.clear()
+        names.update(after)
+        return (Fork(text, condition, rows, (), first, place=step.place),) if rows else ()
 
     def loop(
         self, over: Sequence[Range], body: tuple[Step, ...], names: dict[str, Value], first: int, inside: str
@@ -1206,6 +1291,11 @@ class _Builder:
                 found[name] = Lost(f"only one branch of 'if {where}' gives it a value")
             elif is_bit(a) and is_bit(b):
                 found[name] = algebra.choose(condition, a, b)
+            elif isinstance(a, Bits) and isinstance(b, Bits) and _shape(a) == _shape(b):
+                each = (algebra.choose(condition, x, y) for x, y in zip(a, b))
+                found[name] = Bits(each, a.columns)
+            elif isinstance(a, Count) and isinstance(b, Count):
+                found[name] = a.joined(condition, b)
             else:
                 lost = [v for v in (a, b) if isinstance(v, Lost)]
                 found[name] = (
@@ -1280,6 +1370,9 @@ class _Builder:
             if len(targets) != 1:
                 raise LanguageError("a bit has one name", place)
             made = []
+            if targets[0] in self.counters:
+                adds = self.count(targets[0], value, names)
+                return Line(text + str(settled(value, names)), (), first, adds=adds, place=place)
             old_name = str(settled(value, names))
             moved = names.get(old_name)
             if isinstance(moved, Qubits) and len(moved) == 1:  # a qubit gets another name
@@ -1292,10 +1385,34 @@ class _Builder:
                     f"{value} cannot get another name: only one qubit with a name of its own can, such as b",
                     value,
                 )
+            elif isinstance(given[0], Name) and (bits := _register(value, names)):
+                text += old_name
+                for one in [n for n in names if n.startswith(f"{targets[0]}[")]:
+                    del names[one]
+                names[targets[0]] = bits
+                return Line(text, (), first, place=place)
             else:
                 names[targets[0]] = self.bit(value, names)
         text += str(settled(value, names))
         return Line(text, tuple(made), first, place=place)
+
+    def count(self, name: str, value: Expression, names: dict[str, Value]) -> int:
+        """``rounds ← 0``, or ``rounds ← rounds + 1``. Gives back what is added."""
+        have = names.get(name)
+        if isinstance(have, Lost):
+            raise wrong(f"{name} cannot be used here: {have.why}", value)
+        if isinstance(have, Count):
+            of = value.parts if isinstance(value, Binary) and value.sign == "+" else ()
+            if len(of) != 2 or of[0] != Name(name) or (more := whole(of[1], names)) < 0:
+                raise wrong(
+                    f"{name} counts, so its next step can only be {name} ← {name} + 1", value
+                )
+            names[name] = have.plus(more)
+            return more
+        if have is not None or (start := whole(value, names)) < 0:
+            raise wrong(f"{name} counts, so it begins with {name} ← 0", value)
+        names[name] = Count(start, (), start, start)
+        return start
 
     def renamed(self, value: Value, name: str, old: str) -> None:
         """The qubits and results whose names begin with `old` get the name of the value."""
@@ -1405,6 +1522,11 @@ class _Builder:
     ) -> tuple[tuple[Command, ...], list[Value]]:
         """The commands of another program, and what it returns. Its qubits have no name after it."""
         definition: Def = self.library[str(e.head)].definition
+        if definition.counters:
+            raise wrong(
+                f"{e.head} counts with {min(definition.counters)}, and such a program cannot be a step of another one",
+                e,
+            )
         types = [p.type.name for p in definition.parameters for _ in p.names]
         given: list[Value] = []
         for i, a in enumerate(e.arguments):
@@ -1427,8 +1549,10 @@ class _Builder:
         if self.again is definition:
             made: tuple[Command, ...] = (Again(),)
         else:
-            label = f"{inside}{e.head}."
+            label, counters = f"{inside}{e.head}.", self.counters
+            self.counters = frozenset()
             made = commands(self.body(definition.steps, own, first, label))
+            self.counters = counters
         found: list[Value] = []
         for t, (_, value) in zip(definition.outputs, self.returned(definition, own)):
             one = isinstance(value, Bits) and t.type.size is None  # a bit, and no list of one bit
@@ -1524,6 +1648,11 @@ class _Builder:
         taken: set[int] = set()
         for t, e in zip(typed, given):
             value = look(e, names)
+            if t.type.name == "ℕ":
+                if not isinstance(value, Count):
+                    raise wrong(f"{e} is not of the type ℕ", e if e.place.line else definition)
+                found.append((t.type, t.names[0], value))
+                continue
             n, code = self.kind(t.type, names)
             if is_bit(value):
                 value = Bits([value])
@@ -1593,14 +1722,14 @@ class _Builder:
 
     def program(self, definition: Def, steps: Iterable[Step], own: dict[str, Value]) -> Meaning:
         """The lines, for parameters with these values."""
-        made = self.made
+        made, self.counters = self.made, definition.counters
         made.timed = self.body(steps, own, made.known, "")
         made.rows += tuple(untimed(made.timed))
-        made.returned = definition.outputs
-        made.outputs = {
-            **{n: v for n, v in own.items() if type(v) is int},
-            **dict(self.returned(definition, own)),
-        }
+        made.returned = tuple(t for t in definition.outputs if t.type.name != "ℕ")
+        returned = self.returned(definition, own)
+        made.counts = {n: v for n, v in returned if isinstance(v, Count)}
+        made.outputs = {n: v for n, v in own.items() if type(v) is int}
+        made.outputs |= {n: v for n, v in returned if n not in made.counts}
         made.wanted = checks(made.outputs)
         return made
 
@@ -1633,6 +1762,10 @@ def checks(names: Mapping[str, Value]) -> list[Check]:
         for name, block in blocks
         for i, (p, sign) in enumerate(zip(block.code.checks, block.bits))
     ]
+
+
+def _shape(value: Bits) -> tuple[int, int]:
+    return len(value), value.columns
 
 
 def _same(value: Value, bits: Bits) -> bool:

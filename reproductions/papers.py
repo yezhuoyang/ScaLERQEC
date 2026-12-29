@@ -62,7 +62,10 @@ class Papers(Shown):
         from bounds import all_closed, told, waits
 
         found = [x.proved for x in self.papers]
-        all_ = {k: sum(x[k] for x in found) for k in ("bare", "reproduced", "codes", "both", "one")}
+        all_ = {
+            k: sum(x[k] for x in found)
+            for k in ("bare", "reproduced", "codes", "both", "one", "outside")
+        }
         out = {
             **all_,
             "what": listed([x["what"] for x in found if x["reproduced"] or x["codes"]]),

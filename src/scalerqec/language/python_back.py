@@ -158,7 +158,17 @@ class Normal(ast.NodeTransformer):
         whole.body = whole.body or [_at(ast.Pass(), node)]
         return whole
 
-    visit_If = visit_While = visit_For = visit_With = _block
+    visit_If = visit_For = visit_With = _block
+
+    def visit_While(self, node: ast.While) -> ast.stmt:
+        """``while again == 1`` is ``while again``."""
+        whole: ast.While = self._block(node)
+        test = whole.test
+        if isinstance(test, ast.Compare) and isinstance(test.ops[0], ast.Eq):
+            one = test.comparators[0]
+            if isinstance(one, ast.Constant) and one.value == 1:
+                whole.test = test.left
+        return whole
 
     def visit_AugAssign(self, node: ast.AugAssign) -> ast.stmt:
         """``x += y``."""

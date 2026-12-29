@@ -138,10 +138,10 @@ def P(event: Any) -> Any:
 
 
 class Sized(type):
-    """``𝔹**n`` is 𝔹^n, and ``𝔹 ** (n, m)`` a table with m columns."""
+    """``𝔹**n`` is 𝔹^n, and ``𝔹 ** (n, m)`` a table with m columns. Before Python 3.14 the type of a parameter has a value, too."""
 
     def __pow__(cls, size: Any) -> Any:
-        return outside(f"{cls.__name__}**n")
+        return Thing(f"{cls.__name__}**{size}")
 
     def __contains__(cls, value: Any) -> bool:
         return outside(f"x in {cls.__name__}")

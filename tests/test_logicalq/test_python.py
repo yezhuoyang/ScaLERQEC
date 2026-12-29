@@ -419,7 +419,7 @@ REFUSED = [
     (
         P + "while a:\n        H(a)\n    return a",
         3,
-        "there is no while: a program ends for every n",
+        "say how often this loop runs at most: @program(most=3)",
     ),
     (P + "for i in [0, 1]:\n        H(a)\n    return a", 3, "write for i in range(n)"),
     (P + "for i in range(0, 4, 2):\n        H(a)\n    return a", 3, "and then if i % 2 == 0"),
@@ -594,7 +594,13 @@ def test_decoders_are_loaded_when_they_are_needed():
 
 def test_words_are_only_read():
     """A word outside of such a function says where it belongs."""
-    for call in (zero, tick, lambda: parameters(3, 1), lambda: 𝔹**3, lambda: after(flip(0.1))):
+    for call in (
+        zero,
+        tick,
+        lambda: parameters(3, 1),
+        lambda: bool(𝔹**3),
+        lambda: after(flip(0.1)),
+    ):
         with pytest.raises(ValueError, match="can only stand in a function with @code, @program"):
             call()
 

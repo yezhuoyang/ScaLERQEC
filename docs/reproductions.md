@@ -339,14 +339,14 @@ where
 
 773 of the 1,825 numbers have no program in LogicalQ yet: nothing says what the code and the circuit promise. 179 of the 1,825 numbers: the paper's decoder is not public. 116 of the 1,825 numbers: the paper does not say what its decoder does after more than t errors.
 
-| paper | numbers | reproduced | not reproduced | of these: both ends for the circuit | one end for the circuit |
-|---|---|---|---|---|---|
-| [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 | 15 |  |  |
-| [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 | 12 |  |  |
-| [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 | 11 |  |  |
-| [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 | 0 |  |  |
-| [2511.15177](../reproductions/s2511_15177.py) | 93 | 7 | 86 |  |  |
-| the other 45 papers | 1,640 | 0 | 1,640 | | |
+| paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|---|---|
+| [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  | 15 |  |  |
+| [2307.10147](../reproductions/s2307_10147.py) | 14 | 2 |  | 12 |  |  |
+| [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |
+| [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
+| [2511.15177](../reproductions/s2511_15177.py) | 93 | 7 |  | 86 |  |  |
+| the other 45 papers | 1,640 | 0 | | 1,640 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 

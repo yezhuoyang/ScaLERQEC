@@ -23,6 +23,7 @@ from ._meaning import (
     Bits,
     Block,
     Command,
+    Count,
     Decide,
     Meaning,
     Measure,
@@ -174,8 +175,8 @@ def experiment(
         certain: The lines about something that is known. They are the detectors.
         logical: X̄ and Z̄ of every logical qubit that goes in.
         seen: Whether the decoder sees a check.
-        returned: What the program returns. If a line says of a bit there that it is known, such as whether another round
-            was needed, then it is counted how often it is 1, under the name of its register.
+        returned: What the program returns. The mean of a counter such as `rounds` has its name. If a line says of a bit there that
+            it is known, such as whether another round was needed, then it is counted how often it is 1, under the name of its register.
     """
     n, writer = len(made.qubits), _Ways(made)
 
@@ -233,6 +234,11 @@ def experiment(
         lines += writer.by_way(sign, mark("OBSERVABLE_INCLUDE", (number,), known[-1], start), {})
     told = {sign for a, b, sign in certain if not a.qubits and not b.qubits}
     for name, value in returned.items():
+        if isinstance(value, Count):
+            once = (clifford.Count(name),)
+            lines += once * value.always
+            lines += [clifford.If(((writer.condition(c), once * k),), None) for c, k in value.more]
+            continue
         for bit in value if isinstance(value, Bits) else [value]:
             if bit in told and isinstance(bit, (Not, Both)):
                 count = clifford.Count(name)

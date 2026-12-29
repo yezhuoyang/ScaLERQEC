@@ -398,7 +398,7 @@ class Trial(Shown):
             [lines[i] for i in certain],
             _logical(made.inputs),
             _seen(self.detectors, made),
-            made.outputs,
+            {**made.outputs, **made.counts},
         )
         return from_text(text, name=of.name)
 
