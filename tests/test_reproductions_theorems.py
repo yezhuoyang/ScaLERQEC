@@ -24,6 +24,7 @@ from ties import Ties  # noqa: E402
 
 from scalerqec import logical_error_rate  # noqa: E402
 from scalerqec.certify import _decoders  # noqa: E402
+from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.language.lean import fingerprint  # noqa: E402
 
 ABOUT = {"1108.5738": 24, "2511.15177": 2}
@@ -310,3 +311,38 @@ def test_an_old_record_does_not_count(monkeypatch, tmp_path):
     assert theorems.record(of) is None
     assert theorems.said("1108.5738", "another item", {"d": 3}) is None
     assert Fraction(1, 2) not in of.ends[0]
+
+
+DERIVATIONS = {
+    ("2409.17595", ("S", 0, 0, 0.0005)): (
+        "∀ T: E ⇔ L(T) = 1",
+        ["ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 4.125597691·10⁻⁸", "ℙ[ L(T) = 1 | ∂T = 0 ] ≤ 4.125597692·10⁻⁸"],
+    ),
+    ("2307.10147", ("X", 3, 3)): (
+        "ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ] ≥",
+        ["ℙ[E] ≥", "ℙ[E] ≤"],
+    ),
+    ("2511.15177", ("RT", 6, 0.01)): (
+        "∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ 6.609137·10⁻⁴",
+        ["ℙ[E] ≥ 6.609137·10⁻⁴", "ℙ[E] ≤ 8.250006·10⁻⁴"],
+    ),
+}
+"""For one theorem of each kind: a line of it, and the two lines that Born's rule needs."""
+
+
+@pytest.mark.parametrize("paper, number", DERIVATIONS)
+def test_each_theorem_is_a_derivation(paper, number):
+    """People can read it line by line: every line has a rule, and uses only lines above it."""
+    line, last = DERIVATIONS[paper, number]
+    of = theorems.theorems(paper)[number]
+    found = read_back(of.of.lean)
+    assert found.assertion == tuple(of.of.spec.splitlines())
+    says = [x.text for x in found.lines]
+    assert any(x.startswith(line) for x in says)
+    assert says[0].startswith("{ ") and " with errors T { d = ∂T, " in says[0]
+    assert len(found.ends) == 2
+    for i, end in zip(found.ends, last, strict=True):
+        assert says[i - 1].startswith(end)
+    for i, x in enumerate(found.lines, 1):
+        assert x.rule.removeprefix("H-") in {"flow", "decoder", "flipped", "sum", "weaken"}
+        assert all(j < i for j in x.uses)

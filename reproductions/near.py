@@ -397,7 +397,7 @@ c ← D(d), for Blossom and every other decoder D with
         value = f"{self.p.numerator} / {self.p.denominator}"
         lines = [
             *imports,
-            "import LogicalQ.StepsNear",
+            "import LogicalQ.NearLines",
             *["import LerProof.SyndromesHalves"] * (len(self.halves) > 1),
             "set_option autoImplicit false",
             "set_option Elab.async false",
@@ -448,7 +448,7 @@ c ← D(d), for Blossom and every other decoder D with
             "  graph := Blossom.board.graph",
             "",
             "-- This text is the one that people read.",
-            f"#guard assertion.text == {_strings(self.spec.splitlines())}",
+            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
@@ -486,21 +486,145 @@ c ← D(d), for Blossom and every other decoder D with
             f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := by decide +kernel",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
             f"theorem sharp : Weighs.sharp {self.unit} within ({_SCALE}) fine = true := by decide +kernel",
-            f"def both := near_ends (A := found.asked) (G := refined Blossom.board.graph fine) (κ := {up}) (low := {low} / {unit}) (high := {high} / {unit})",
-            f"  (den := {self.unit}) (W := shares) (sel := {order}) (by decide +kernel) rfl (by decide +kernel) sum",
-            f"/-- {self.name} -/",
-            f"theorem {self.name} : assertion.Holds :=",
-            f"  assertion.holds_near found (den := {self.unit}) (t := 1 / {self.p.denominator}) (κ := {up}) (κ' := {down}) (low := {low} / {unit}) (high := {high} / {unit})",
-            "    rfl rfl rfl same known shared Noise.Checked.fits lightest fitted sharp (by decide +kernel) (by norm_num) dets heavy both.1 both.2 close",
-            "    (fun V _ => by norm_num [Rate.at, found])",
-            "    (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (fun V _ => by",
-            "      exact List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩) right",
-            "",
+            *_derivation(
+                self,
+                self.unit,
+                f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}",
+                ["E ≔ c ≠ L", *_ERRORS, "L(T) ≔ 1 if T changes whether c = L, otherwise 0"],
+                _EACH,
+                right=" right",
+            ),
             f"#print axioms {self.name}",
             "end LogicalQ.Stated",
             "",
         ]
         return "\n".join(lines)
+
+
+_ERRORS = ("T ≔ the errors that happen", "∂T ≔ the bits of d that T flips")
+
+
+@dataclass(frozen=True)
+class Sums:
+    """Both sums over all patterns `s` of the bits `d`, as facts and as rules.
+
+    Attributes:
+        kind: The type of these facts.
+        facts: Their names, for the lower end and for the upper one.
+        texts: What Lean prints for them, without the end.
+        extra: What stands behind the name in the text for Lean.
+        before: What the rules use.
+        sums: The rules with the sums of the kernel.
+        rules: The rules that go on from there to the event.
+    """
+
+    kind: str
+    facts: tuple[str, str]
+    texts: tuple[str, str]
+    extra: str
+    before: tuple[str, ...]
+    sums: tuple[str, str]
+    rules: tuple[str, str]
+
+
+_ROOM = "(whole V h) heavy (by norm_num [S, Rate.at, found])"
+_EACH = Sums(
+    "NearFact",
+    ("every", "some"),
+    ("ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) ]", "ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ]"),
+    " assertion found",
+    (),
+    (
+        f"H_sum_every (sum.lower id fun _ => rfl) proper {_ROOM} (by norm_num [Rate.at])",
+        f"H_sum_some (sum.upper id fun _ => rfl) proper {_ROOM} (by norm_num [Rate.at])",
+    ),
+    (
+        "H_weaken_every (by decide +kernel) rfl proper (by decide +kernel) le_rfl (line2 V) (line4 V h)",
+        "H_weaken_some (by decide +kernel) rfl proper (by decide +kernel) le_rfl (line2 V) (line5 V h)",
+    ),
+)
+
+
+def _derivation(
+    of: Any, unit: int, flow: str, about: list[str], sums: Sums, right: str = ""
+) -> list[str]:
+    """The lines of an assertion about every decoder close to a lightest set, as Lean prints them, each with its proof, and then the theorem."""
+    low, high = _number(of.low), _number(of.high)
+    (up, down), value = of.tolerance, f"{of.p.numerator} / {of.p.denominator}"
+    one, most, a, b = _limits(of.shares, unit, of.p).split()
+    delta = _rate(of.delta)
+    lines = [
+        ("NearFact", ".flow", flow, "H_flow_known known shared"),
+        (
+            "NearFact",
+            ".takes",
+            "∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }",
+            "H_class rfl rfl",
+        ),
+        (
+            "NearFact",
+            ".own",
+            "∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }",
+            f"H_decoder_near lightest rfl close (whole V h) (fun a h => lt_trans (by norm_num : {down} < {up}) (heavy a h)) (by norm_num [S, Rate.at, found])",
+        ),
+    ]
+    ends = ((low, "≥", of.low), (high, "≤", of.high))
+    for name, what, rule, (lean, sign, end) in zip(
+        sums.facts, sums.texts, sums.sums, ends, strict=True
+    ):
+        lines.append((sums.kind, f".{name} {lean}", f"{what} {sign} {_tenths(end)}", rule))
+    for rule, (lean, sign, end) in zip(sums.rules, ends, strict=True):
+        side = ".ge" if sign == "≥" else ".le"
+        lines.append(("NearFact", f".bound {side} {lean}", f"ℙ[E] {sign} {_tenths(end)}", rule))
+    behind = [" assertion found" if kind == "NearFact" else sums.extra for kind, *_ in lines]
+    return [
+        "/-- What the kernel has to know about the edges and the errors. -/",
+        f"def S : Priced := {{ weighs := ⟨Blossom.board.graph, split, .near {delta}⟩, δ := {delta}, names := names, L := {one}, m := {most}, α := {a}, β := {b}, den := {unit}, shares := shares }}",
+        *(f"def fact{i} : {kind} := {fact}" for i, (kind, fact, _, _) in enumerate(lines, 1)),
+        "#guard S.text assertion = "
+        + _strings(
+            [
+                *about,
+                "C ≔ a set of edges; ∂C and L(C) are what its edges flip together",
+                f"near(s) ≔ the sets C with ∂C = s that are at most {of.delta} heavier than any other such set",
+            ]
+        ),
+        f"#guard [{', '.join(f'fact{i}.text{x}' for i, x in enumerate(behind, 1))}] = {_strings([text for _, _, text, _ in lines])}",
+        "",
+        "/-- The weights as whole numbers -/",
+        f"theorem whole (V : Values) (h : assertion.InRange V) : S.Rounded assertion found V ({_SCALE}) fine ({value}) where",
+        "  fitted := ⟨within, fitted, sharp⟩",
+        "  length := by decide +kernel",
+        "  pos := by norm_num",
+        "  dets := dets",
+        "  value := by simpa [S, names, Terms.Right] using value V h",
+        "  low := by norm_num",
+        "  high := by norm_num [S]",
+        "  unit := by norm_num [S]",
+        *sums.before,
+        "",
+        *_proved([(proof, i > 1) for i, (*_, proof) in enumerate(lines)], "assertion found S"),
+        f"/-- **{of.name}**, from these lines, by Born's rule -/",
+        f"theorem {of.name} : assertion.Holds :=",
+        f"  assertion.holds_lines found S (t := {value}) rfl rfl same known shared Noise.Checked.fits fitted (by norm_num) (by norm_num [S]) (by norm_num [S])",
+        "    (fun V h => by simpa [S, names, Terms.Right] using value V h) (fun V h => line3 V h)",
+        f"    (fun V h => {_each('line6 V h', 'line7 V h')}){right}",
+        "",
+    ]
+
+
+def _proved(proofs: list[tuple[str, bool]], about: str) -> list[str]:
+    """``theorem line1 …`` for each proof. The second part says whether it needs the values of the parameters."""
+    out = []
+    for i, (proof, values) in enumerate(proofs, 1):
+        h = " (h : assertion.InRange V)" * values
+        out += [f"theorem line{i} (V : Values){h} : fact{i}.Holds {about} V :=", f"  {proof}", ""]
+    return out
+
+
+def _each(first: str, second: str) -> str:
+    """What holds for both elements of a list."""
+    return f"List.forall_mem_cons.2 ⟨{first}, List.forall_mem_cons.2 ⟨{second}, List.forall_mem_nil _⟩⟩"
 
 
 def _limits(shares: Shares, unit: int, p: Fraction) -> str:

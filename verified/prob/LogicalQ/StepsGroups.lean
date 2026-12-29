@@ -1,4 +1,4 @@
-import LogicalQ.StepsNear
+import LogicalQ.NearLines
 import LerProof.SyndromesGroups
 /-!
 # Both ends for several observables at once
@@ -129,5 +129,143 @@ theorem group_ends {A : Asked} (each : A.each = true) {den : ℕ} {W : Shares} {
     · rw [rate, ← law]; exact lower
     · rw [rate, ← law]; exact upper
   exact ⟨fun d is => (key d is).1, fun d is => (key d is).2⟩
+
+/-! ## The derivation that people read -/
+
+theorem expect_sum {ι : Type} (C : LerProof.Circuit) (S : Finset ι) (f : ι → ℕ → ℕ → ℚ) : (C.expect fun s l => ∑ i ∈ S, f i s l) = ∑ i ∈ S, C.expect (f i) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    rw [C.expect_eq]
+    exact congrFun (LerProof.Cmd.E_const _ 0) _
+  | insert a S h ih =>
+    simp only [Finset.sum_insert h]
+    rw [← ih, C.expect_eq, C.expect_eq, C.expect_eq, ← LerProof.Cmd.E_add]
+
+open LerProof (ind)
+variable {n : ℕ}
+
+/-- `ℙ[ ∂T = s ∧ o ≠ L(T) ]`: what the answer `o` for `s` loses. -/
+noncomputable def lost (C : LerProof.Circuit) (s o : ℕ) : ℚ := C.expect fun t l => ind (t = s ∧ o ≠ l)
+
+/-- **The rate is a sum over all values of `d`**, and a decoder has one answer for each of them. -/
+theorem rate_split {A : Asked} (each : A.each = true) {C : LerProof.Circuit} (proper : C.Proper) (detectors : C.detectors.length = A.bits.length)
+    (observables : C.observables.length = A.parts.length) {d : ℕ → Option ℕ} {o : ℕ → ℕ} (answers : ∀ s < 2 ^ A.bits.length, d s = some (o s) ∧ o s < 2 ^ A.parts.length) :
+    A.rate C d = ∑ s ∈ Finset.range (2 ^ A.bits.length), lost C s (o s) := by
+  rw [Noise.Asked.rate, show (∑ s ∈ Finset.range (2 ^ A.bits.length), lost C s (o s)) = _ from (expect_sum C _ fun s t l => ind (t = s ∧ o s ≠ l)).symm]
+  refine expect_same proper fun s hs l hl => ?_
+  rw [detectors] at hs; rw [observables] at hl
+  obtain ⟨answer, small⟩ := answers s hs
+  rw [Finset.sum_eq_single s (fun t _ other => LerProof.ind_false fun h => other h.1.symm) (fun h => absurd (Finset.mem_range.2 hs) h), answer, Noise.Asked.many_at each hl small]
+  by_cases h : o s = l
+  · rw [LerProof.ind_false (by simp [h])]; simp [h]
+  · rw [LerProof.ind_true ⟨rfl, h⟩]; simp [h]
+
+/-- What a line says about all sets with the same `∂T`. -/
+inductive GroupFact
+  /-- `∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ q` -/
+  | least (q : Rate)
+  /-- `∑ s, max { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≤ q` -/
+  | most (q : Rate)
+
+section
+variable (e : Experiment n) (f : Found) (S : Priced)
+/-- `{ ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) }` -/
+def Priced.Loses (V : Values) (T : List Fault) (s : ℕ) : Set ℝ := {x | ∃ C, S.Near e V T s C ∧ (lost (S.circuit f) s (S.weighs.graph.observables C) : ℝ) = x}
+
+noncomputable def GroupFact.Holds (V : Values) : GroupFact → Prop
+  | least q => ∀ T, S.Table f T → q.at V ≤ ∑ s ∈ Finset.range (2 ^ f.asked.bits.length), sInf (S.Loses e f V T s)
+  | most q => ∀ T, S.Table f T → ∑ s ∈ Finset.range (2 ^ f.asked.bits.length), sSup (S.Loses e f V T s) ≤ q.at V
+
+def GroupFact.text : GroupFact → String
+  | least q => s!"∑ s, min \{ ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≥ {q.short}"
+  | most q => s!"∑ s, max \{ ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) } ≤ {q.short}"
+end
+
+theorem observables_lt {G : Graph} {k : ℕ} (small : (G.all fun g => decide (g.obs < 2 ^ k)) = true) : ∀ x : DecoderProof.Choice, G.observables x < 2 ^ k := by
+  induction G with
+  | nil => exact fun _ => Nat.two_pow_pos _
+  | cons g G ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at small
+    intro x
+    show (if x 0 then g.obs else 0) ^^^ Graph.observables G _ < 2 ^ _
+    exact Nat.xor_lt_two_pow (by split <;> [exact small.1; exact Nat.two_pow_pos _]) (ih small.2 _)
+
+section
+variable {e : Experiment n} {f : Found} {S : Priced} {V : Values} (small : (S.weighs.graph.all fun g => decide (g.obs < 2 ^ f.asked.parts.length)) = true)
+include small
+
+/-- There are only as many answers as values of `L`. -/
+theorem Priced.loses_finite (T : List Fault) (s : ℕ) : (S.Loses e f V T s).Finite :=
+  ((Set.finite_Iio (2 ^ f.asked.parts.length)).image fun o => (lost (S.circuit f) s o : ℝ)).subset fun _ ⟨C, _, h⟩ => ⟨_, observables_lt small C, h⟩
+
+variable (each : f.asked.each = true) (proper : (S.circuit f).Proper)
+include each proper
+
+section
+variable {κ k : ℕ} {l : List ℕ} {t : ℝ} (whole : S.Rounded e f V k l t) (light : ∀ a ∈ l, κ < a) (room : k * S.δ.at (e.noise.values V) + f.asked.bits.length ≤ κ)
+  (own : NearFact.own.Holds e f S V)
+include whole light room own
+
+/-- If each `s` has one of these numbers, then there is a decoder that the sum of the kernel is about, and it loses exactly these. -/
+theorem Priced.reached {T : List Fault} (is : S.Table f T) {x : ℕ → ℝ} (one : ∀ s < 2 ^ f.asked.bits.length, (S.Loses e f V T s).Nonempty → x s ∈ S.Loses e f V T s) :
+    ∃ d, CloseTo (refined S.weighs.graph l) f.asked.bits.length κ d ∧ (f.asked.rate (S.circuit f) d : ℝ) = ∑ s ∈ Finset.range (2 ^ f.asked.bits.length), x s := by
+  have some : ∀ s, ∃ C, s < 2 ^ f.asked.bits.length → S.Near e V T s C ∧ (lost (S.circuit f) s (S.weighs.graph.observables C) : ℝ) = x s := fun s => by
+    by_cases hs : s < 2 ^ f.asked.bits.length
+    · obtain ⟨C, near, -⟩ := own T is s hs
+      obtain ⟨C, h⟩ := one s hs ⟨_, C, near, rfl⟩
+      exact ⟨C, fun _ => h⟩
+    · exact ⟨fun _ => false, fun h => absurd h hs⟩
+  choose C hC using some
+  refine ⟨fun s => some (S.weighs.graph.observables (C s)), fun s hs => ⟨C s, S.best is whole light room (hC s hs).1, by simp only [refined_observables whole.length]⟩, ?_⟩
+  rw [rate_split each proper asCircuit_detectors asCircuit_observables (o := fun s => S.weighs.graph.observables (C s)) fun s _ => ⟨rfl, observables_lt small _⟩, Rat.cast_sum]
+  exact Finset.sum_congr rfl fun s hs => (hC s (Finset.mem_range.1 hs)).2
+
+/-- **By the kernel**: for each value `s` of `d`, the set in `near(s)` that loses least. -/
+theorem H_sum_least {low : ℚ} {q : Rate} (sum : ∀ d, CloseTo (refined S.weighs.graph l) f.asked.bits.length κ d → low ≤ f.asked.rate (S.circuit f) d) (le : q.at V ≤ low) :
+    (GroupFact.least q).Holds e f S V := fun T is => by
+  obtain ⟨d, close, rate⟩ := S.reached small each proper whole light room own is (x := fun s => sInf (S.Loses e f V T s))
+    fun s _ some => some.csInf_mem (S.loses_finite small T s)
+  rw [← rate]
+  exact le.trans (Rat.cast_le.2 (sum d close))
+
+/-- The same with the set that loses most -/
+theorem H_sum_most {high : ℚ} {q : Rate} (sum : ∀ d, CloseTo (refined S.weighs.graph l) f.asked.bits.length κ d → f.asked.rate (S.circuit f) d ≤ high) (le : high ≤ q.at V) :
+    (GroupFact.most q).Holds e f S V := fun T is => by
+  obtain ⟨d, close, rate⟩ := S.reached small each proper whole light room own is (x := fun s => sSup (S.Loses e f V T s))
+    fun s _ some => some.csSup_mem (S.loses_finite small T s)
+  rw [← rate]
+  exact (Rat.cast_le.2 (sum d close)).trans le
+end
+
+/-- What a decoder loses for each `s` is one of these numbers. -/
+theorem Priced.taken {T : List Fault} {decoder : ℕ → Option ℕ} (takes : S.Takes e f V T decoder) :
+    ∃ x : ℕ → ℝ, (∀ s < 2 ^ f.asked.bits.length, x s ∈ S.Loses e f V T s) ∧ (f.asked.rate (S.circuit f) decoder : ℝ) = ∑ s ∈ Finset.range (2 ^ f.asked.bits.length), x s := by
+  have some : ∀ s, ∃ C, s < 2 ^ f.asked.bits.length → S.Near e V T s C ∧ decoder s = .some (S.weighs.graph.observables C) := fun s => by
+    by_cases hs : s < 2 ^ f.asked.bits.length
+    · obtain ⟨C, h⟩ := takes s hs
+      exact ⟨C, fun _ => h⟩
+    · exact ⟨fun _ => false, fun h => absurd h hs⟩
+  choose C hC using some
+  refine ⟨fun s => lost (S.circuit f) s (S.weighs.graph.observables (C s)), fun s hs => ⟨C s, (hC s hs).1, rfl⟩, ?_⟩
+  rw [rate_split each proper asCircuit_detectors asCircuit_observables (o := fun s => S.weighs.graph.observables (C s)) fun s hs => ⟨(hC s hs).2, observables_lt small _⟩, Rat.cast_sum]
+
+/-- **H-weaken**: for each `s` a decoder has one answer, `L(C)` for a `C ∈ near(s)`, so it loses at least the least. -/
+theorem H_weaken_least {q r : Rate} (le : r.at V ≤ q.at V) (takes : NearFact.takes.Holds e f S V) (least : (GroupFact.least q).Holds e f S V) : (NearFact.bound .ge r).Holds e f S V :=
+    fun T is decoder about => by
+  obtain ⟨x, one, rate⟩ := S.taken small each proper (takes T is decoder about)
+  show r.at V ≤ _
+  rw [rate]
+  exact (le.trans (least T is)).trans (Finset.sum_le_sum fun s hs => csInf_le (S.loses_finite small T s).bddBelow (one s (Finset.mem_range.1 hs)))
+
+/-- **H-weaken**: and at most the most. -/
+theorem H_weaken_most {q r : Rate} (le : q.at V ≤ r.at V) (takes : NearFact.takes.Holds e f S V) (most : (GroupFact.most q).Holds e f S V) : (NearFact.bound .le r).Holds e f S V :=
+    fun T is decoder about => by
+  obtain ⟨x, one, rate⟩ := S.taken small each proper (takes T is decoder about)
+  show _ ≤ r.at V
+  rw [rate]
+  exact (Finset.sum_le_sum fun s hs => le_csSup (S.loses_finite small T s).bddAbove (one s (Finset.mem_range.1 hs))).trans ((most T is).trans le)
+end
 
 end LogicalQ

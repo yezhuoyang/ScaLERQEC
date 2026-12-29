@@ -17,10 +17,13 @@ from functools import cached_property
 
 import stim
 from near import (
+    _ERRORS,
     _SCALE,
     SCALE,
     Edge,
     Shares,
+    Sums,
+    _derivation,
     _edge,
     _limits,
     _lines,
@@ -33,7 +36,7 @@ from near import (
 
 from scalerqec import decoders
 from scalerqec.certify import _groups, _model
-from scalerqec.claims.derived import _event, _numbers, _product
+from scalerqec.claims.derived import Derivation, _changes, _event, _numbers, _product, calls
 from scalerqec.claims.theorems import Theorem
 from scalerqec.decoder_lean import CircuitProof
 from scalerqec.decoder_names import Graph
@@ -178,6 +181,16 @@ d ≔ {tree.decoder.arguments[0]}[i] | i ∈ {{{self.first}..{last}}}
   {answer} = L(C), where ∂C = d, and C is at most {self.delta} heavier than a lightest such set of edges
   an edge with the probability P under {noise} weighs ln((1 − P)/P)"""
 
+    @property
+    def _words(self) -> tuple[str, list[str]]:
+        """What Lean prints for the program with the errors T, and what E, T and L(T) are."""
+        seen = Derivation.__new__(Derivation)  # only its words: here is nothing to search for
+        seen.of = self.of.experiment
+        tree = seen.of.tree
+        ends = ", ".join(["d = ∂T", *seen._equations()])
+        flow = f"{{ {tree.input} }} {calls(seen.of)} with errors T {{ {ends} }}"
+        return flow, [f"E ≔ {seen.event}", *_ERRORS, *_changes(seen)]
+
     @cached_property
     def lean(self) -> str:
         """The file: the program, the decoder, the noise, and the theorem."""
@@ -263,7 +276,7 @@ d ≔ {tree.decoder.arguments[0]}[i] | i ∈ {{{self.first}..{last}}}
             "  graph := Blossom.board.graph",
             "",
             "-- This text is the one that people read.",
-            f"#guard assertion.text == {_strings(self.spec.splitlines())}",
+            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what it flips, and its probability in 1/{unit}. -/",
@@ -308,19 +321,38 @@ d ≔ {tree.decoder.arguments[0]}[i] | i ∈ {{{self.first}..{last}}}
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
             f"theorem sharp : Weighs.sharp {unit} within ({_SCALE}) fine = true := by decide +kernel",
             f"def both := group_ends (A := found.asked) (by decide +kernel) (den := {unit}) (W := shares) setting summed (by decide +kernel) dets' (by decide +kernel)",
-            f"/-- {self.name} -/",
-            f"theorem {self.name} : assertion.Holds :=",
-            f"  assertion.holds_near found (den := {unit}) (t := 1 / {unit}) (κ := {up}) (κ' := {down}) (low := {found.low} / {found.unit}) (high := {found.high} / {found.unit})",
-            "    rfl rfl rfl same known shared Noise.Checked.fits lightest fitted sharp (by decide +kernel) (by norm_num) dets heavy both.1 both.2 close",
-            "    (fun V _ => by norm_num [Rate.at, found])",
-            "    (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (fun V _ => by",
-            "      exact List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩)",
-            "",
+            *_derivation(self, unit, *self._words, _GROUPS),
             f"#print axioms {self.name}",
             "end LogicalQ.Stated",
             "",
         ]
         return "\n".join(lines)
+
+
+_ROOM = "(whole V h) heavy (by norm_num [S, Rate.at, found]) (line3 V h)"
+_SMALL = "small (by decide +kernel) fair"
+_GROUPS = Sums(
+    "GroupFact",
+    ("least", "most"),
+    (
+        "∑ s, min { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) }",
+        "∑ s, max { ℙ[ ∂T = s ∧ L(C) ≠ L(T) ] | C ∈ near(s) }",
+    ),
+    "",
+    (
+        "theorem small : (S.weighs.graph.all fun g => decide (g.obs < 2 ^ found.asked.parts.length)) = true := by decide +kernel",
+        "theorem fair : (S.circuit found).Proper := setting.proper",
+    ),
+    (
+        f"H_sum_least {_SMALL} {_ROOM} both.1 (by norm_num [Rate.at])",
+        f"H_sum_most {_SMALL} {_ROOM} both.2 (by norm_num [Rate.at])",
+    ),
+    (
+        f"H_weaken_least {_SMALL} le_rfl (line2 V) (line4 V h)",
+        f"H_weaken_most {_SMALL} le_rfl (line2 V) (line5 V h)",
+    ),
+)
+"""Several sets with the same checks can flip different operators, so each pattern of checks has its own likeliest answer."""
 
 
 def _statement(of: Theorem) -> list[str]:

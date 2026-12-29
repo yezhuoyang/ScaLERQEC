@@ -19,7 +19,18 @@ from operator import mul
 from typing import Any
 
 import stim
-from near import _commas, _limits, _lines, _number, _rate, _strings, _table, _tenths
+from near import (
+    _commas,
+    _each,
+    _limits,
+    _lines,
+    _number,
+    _proved,
+    _rate,
+    _strings,
+    _table,
+    _tenths,
+)
 
 from scalerqec.certify import _kept
 from scalerqec.claims.edges import shares_of
@@ -322,6 +333,46 @@ no decoder: only the shots with d = 0 count"""
         assert next(parts, None) is None
         return [" ;; ".join([*(f"{w}" for w in step), ".skip"]) for step in out]
 
+    @property
+    def _derivation(self) -> list[str]:
+        """The lines that the theorem follows from, as Lean prints them, each with its proof."""
+        few, many, low, high = (*self.often, *self.ends)
+        names = ", ".join(n for typed in self.program.cases[0].returned for n in typed.names)
+        both = f"{names} ← {self.title}() ; q, {self._names[-1]} ← {self.heads[1]}(q)"
+        sign, no_errors = ("−", "−1") if self.minus else ("", "1")
+        operator = f"{self.letters}(q)"
+        about = [
+            f"E ≔ {operator} ≠ {no_errors}",
+            "T ≔ the errors that happen",
+            "∂T ≔ the bits of d that T flips",
+            f"L(T) ≔ 1 if T changes the sign of {operator}, otherwise 0",
+        ]
+        flow = f"{{ any state }} {both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
+        lines = [
+            (".flow", flow, "H_flow_known known shared"),
+            (".decided", "∀ T: E ⇔ L(T) = 1", "H_flipped rfl rfl rfl"),
+        ]
+        for fact, what, rule, ends in (
+            ("often", "∂T = 0", "H_sum_often rate", (few, many)),
+            ("given", "L(T) = 1 | ∂T = 0", "H_sum_given rate (by norm_num)", (low, high)),
+        ):
+            for end, (name, is_) in zip(ends, ((".ge", "≥"), (".le", "≤")), strict=True):
+                side = "l" if name == ".ge" else "r"
+                lines.append(
+                    (
+                        f".{fact} {name} {_number(end)}",
+                        f"ℙ[ {what} ] {is_} {_tenths(end)}",
+                        f"{rule} (.in{side} ⟨rfl, by norm_num [Rate.at]⟩)",
+                    )
+                )
+        return [
+            *(f"def fact{i} : KeptFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
+            f"#guard assertion.keptText = {_strings(about)}",
+            f"#guard [{', '.join(f'fact{i + 1}' for i in range(len(lines)))}].map (·.text assertion) = {_strings([text for _, text, _ in lines])}",
+            "",
+            *_proved([(proof, False) for _, _, proof in lines], "assertion found errors"),
+        ]
+
     @cached_property
     def lean(self) -> str:
         """The file: both programs, the noise, and the theorem."""
@@ -408,7 +459,7 @@ no decoder: only the shots with d = 0 count"""
             "  graph := []",
             "",
             "-- This text is the one that people read.",
-            f"#guard assertion.text == {_strings(self.spec.splitlines())}",
+            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{unit}. -/",
@@ -416,9 +467,8 @@ no decoder: only the shots with d = 0 count"""
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
             f"theorem shared : found.shared assertion names {_limits(shares, unit, self.p)} shares = true := by decide +kernel",
             f"def steps : List LerProof.Kept.Step := {_kept.steps_text(found)}",
-            _kept.theorem_text(
-                found, "rate", f"(asCircuit {unit} {len(self.bits)} 1 shares)", "steps"
-            ).strip(),
+            f"abbrev errors : LerProof.Circuit := asCircuit {unit} {len(self.bits)} 1 shares",
+            _kept.theorem_text(found, "rate", "errors", "steps").strip(),
             f'theorem value (V : Values) (h : assertion.InRange V) : V.number "p" = {self.p.numerator} / {self.p.denominator} := by',
             "  have h := h _ (List.mem_singleton.2 rfl)",
             "  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h",
@@ -427,12 +477,13 @@ no decoder: only the shots with d = 0 count"""
             "  values",
             "  exact fun a b => le_antisymm b a",
             "",
-            f"/-- {self.name} -/",
+            *self._derivation,
+            f"/-- **{self.name}**, from these lines, by Born's rule -/",
             f"theorem {self.name} : assertion.Holds :=",
-            f"  assertion.holds_kept found (den := {unit}) (t := {t}) rfl same known shared Noise.Checked.fits rfl rfl rfl rate (by norm_num)",
-            "    (by norm_num) (by norm_num) (by norm_num) (fun V h => by simpa [names, Terms.Right] using value V h) (by simp)",
-            "    (fun V _ => List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩)",
-            "    (fun V _ => List.forall_mem_cons.2 ⟨.inl ⟨rfl, by norm_num [Rate.at]⟩, List.forall_mem_cons.2 ⟨.inr ⟨rfl, by norm_num [Rate.at]⟩, fun _ h => absurd h List.not_mem_nil⟩⟩)",
+            f"  assertion.holds_shots found (den := {unit}) (t := {t}) rfl same known shared Noise.Checked.fits (by simp [found]) (by norm_num) (by norm_num) (by norm_num)",
+            "    (fun V h => by simpa [names, Terms.Right] using value V h) (by simp) (fun V _ => line2 V)",
+            f"    (fun V _ => {_each('line3 V', 'line4 V')})",
+            f"    (fun V _ => {_each('line5 V', 'line6 V')})",
             "",
             f"#print axioms {self.name}",
             "end LogicalQ.Stated",
