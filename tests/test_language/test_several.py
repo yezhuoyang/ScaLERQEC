@@ -49,6 +49,8 @@ for file in files:
         said, wrong = "Proof.lean:2:0: error: no\\n", True
     if word == "large" and together and len(files) > 1:
         said, wrong = "Proof.lean:2:0: error: (kernel) excessive memory consumption detected\\n", True
+    if word == "decide" and together and len(files) > 1:  # Lean 4.29.1 says it like this, with a gap
+        said, wrong = "Proof.lean:2:0: error: Tactic `decide` failed. The kernel fails with:\\n\\n  (kernel) excessive memory consumption detected\\n", True
     if word == "sorry":
         said = "'a' depends on axioms: [sorryAx]\\n"
     if word == "breaks":
@@ -114,9 +116,10 @@ def test_lean_ends_in_the_middle(library):
     assert asked(library, "breaks") == [UNKNOWN]
 
 
-def test_a_text_that_needs_all_of_the_memory_is_read_alone(library):
-    assert asked(library, "large", "good") == [YES, YES]
-    assert runs(library) == ["large good", "large"]
+@pytest.mark.parametrize("word", ["large", "decide"])
+def test_a_text_that_needs_all_of_the_memory_is_read_alone(library, word):
+    assert asked(library, word, "good") == [YES, YES]
+    assert runs(library) == [f"{word} good", word]
 
 
 def test_texts_with_other_imports_are_read_in_another_run(library):

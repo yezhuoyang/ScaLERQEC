@@ -31,6 +31,7 @@ from ..logicalq._meaning import Block, Qubits, Value
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
+from .alike import Alike
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
 from .each import Members, all_folded, instance, numbers, plain
 from .ends import Places, Polynomial, ended, nonnegative, plus, polynomial, power, times
@@ -221,6 +222,11 @@ class Derivation:
         """What each error flips. The rules here are for noise that is the same at every place."""
         return self.of.errors
 
+    @property
+    def source(self) -> Derivation:
+        """The same with the noise of the theorem, if the lines are about a parameter ``u`` of their own."""
+        return _Source(self) if isinstance(self.of, Alike) else self
+
     def _range(self) -> Fraction:
         """The largest number in the range."""
         e, found = self.of, None
@@ -240,8 +246,13 @@ class Derivation:
             raise NoRule(
                 f"for {e.parameter} = {found} the probabilities of the errors at one place are more than 1 together"
             )
-        for end in (Fraction(0), found):
-            if outside := e.noise(**{e.parameter: end}).outside:
+        # the noise has the parameter of the theorem
+        name, last = e.parameter, found
+        if isinstance(e, Alike):
+            name = e.source.parameter
+            last = found / polynomial(e.means, name)[1]
+        for end in (Fraction(0), last):
+            if outside := e.noise(**{name: end}).outside:
                 raise NoRule(f"{e.noise.name} does not allow this range: {outside}")
         return found
 
@@ -275,7 +286,8 @@ class Derivation:
             raise NoRule("the noise is on other qubits in one program than in another one")
         given = f"{{ {e.tree.input} }} {calls(e)} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
-        self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")
+        rule = "H_flow_flips" if isinstance(e, Alike) else self.of_flow
+        self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{rule} checked")
         wanted = dict(e.tree.ends)
         if (value := wanted.get("=")) is not None and (line := self._decided(value)):
             self.high, self.low = line, None
@@ -786,6 +798,21 @@ class Derivation:
 # The text that Lean has accepted, read back
 
 
+class _Source(Derivation):
+    """A derivation about ``u`` with the noise of its theorem."""
+
+    def __init__(self, of: Derivation) -> None:
+        self.__dict__.update(of.__dict__)
+        assert isinstance(of.of, Alike)
+        self.of = of.of.source
+        self.most = of.most * self.of.places.parts / of.of.share
+
+    @property
+    def errors(self) -> Places:
+        """What each error flips, with its part of the probability."""
+        return self.of.places
+
+
 @dataclass(frozen=True)
 class Step:
     """A line of a derivation, as it stands in the text for Lean.
@@ -884,7 +911,11 @@ _RULES = {
     "ties_below": "promise",
     "all_above": "weaken",
     "all_below": "weaken",
-    "flow_known": "flow",
+    **dict.fromkeys(("flow_known", "flow_flips"), "flow"),
+    "fewest_cycles": "weaken",
+    **dict.fromkeys(("ties_cycles", "twins_cycles"), "twins"),
+    **dict.fromkeys(("union_cycles", "cycles_few", "cycles_union", "cycles_least"), "union"),
+    "cycles_many": "sum",
     **dict.fromkeys(("decoder_near", "class"), "decoder"),
     **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
     **dict.fromkeys(("sum_least", "sum_most"), "sum"),
@@ -909,10 +940,12 @@ _FACTS = (
         "unique",
         "flipped",
         "counted",
+        "search_cycles",
+        "search_apart",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
-_COMPUTED = ("flow", "flow_fewest", "flow_known", "for", "alone")
+_COMPUTED = ("flow", "flow_fewest", "flow_known", "flow_flips", "for", "alone")
 _WHY = {
     "places": "no error that can happen is such an edge",
     "one": "a tree of cases that the search has found",
@@ -975,18 +1008,39 @@ _WHY = {
     "weaken_least": "for each s, c = L(C) for one such C",
     "weaken_most": "for each s, c = L(C) for one such C",
     "flipped": "the event is this comparison",
+    "fewest_cycles": "C has at most as many errors as T",
+    "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
+    "union_cycles": "the sum over all z",
+    "cycles_few": "the sum over k",
+    "cycles_union": "few errors, or more",
+    "twins_cycles": "one answer for T and T ⊕ z, if half of z is in T",
+    "cycles_least": "the sum over k, as T has one number of errors",
     "still": "the sum over the errors of these turns",
     "split": "one turn, and one more for each time that again = 1",
+    "noise": "the probabilities of outcomes with the same effect, added",
 }
 
 
-def _printed_by_lean(text: str, given: bool = False) -> list[list[str]]:
-    """The strings that Lean compares with what it prints. `given`: those of the theorems about exactly so many errors."""
+def _printed_by_lean(text: str, only: str = "") -> list[list[str]]:
+    """The strings that Lean compares with what it prints. `only`: those of the other theorems, which this function of Lean prints."""
     guards = re.findall(r"^#guard ([^\n]*) = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
     return [
         [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
         for what, body in guards
-        if ("textGiven" in what) == given
+        if (re.findall(r"\.(textGiven|textForFewest)\b", what) or [""])[0] == only
+    ]
+
+
+def for_every_other(text: str) -> list[str]:
+    """The theorem about the rate for every decoder with the same promise in the text for Lean, if there is one, with the lines that it uses."""
+    uses = re.findall(
+        r"^/-- \*\*(H-union)\*\* .* from the lines ([\d, ]*\d+ and \d+) -/$", text, re.MULTILINE
+    )
+    return [
+        "\n".join([*says, "", f"  by {rule} over the number of errors, lines {used}"])
+        for says, (rule, used) in zip(
+            _printed_by_lean(text, only="textForFewest"), uses, strict=True
+        )
     ]
 
 
@@ -998,7 +1052,7 @@ def exactly_so_many(text: str) -> list[str]:
     able = re.search(r'^#guard assertion\.placesGiven .* = "(.*)"$', text, re.MULTILINE)
     return [
         "\n".join([*says, "", f"  {able[1] if able else ''}", f"  by {rule}, lines {used}"])
-        for says, (rule, used) in zip(_printed_by_lean(text, given=True), uses, strict=True)
+        for says, (rule, used) in zip(_printed_by_lean(text, only="textGiven"), uses, strict=True)
     ]
 
 
@@ -1026,7 +1080,7 @@ def read_back(text: str) -> Read:
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
     last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
-    ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) V b|⟨line(\d+) V", last))
+    ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V", last))
     return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
 
 
@@ -1370,12 +1424,40 @@ def _everywhere(d: Derivation) -> list[str]:
 
 def _last(d: Derivation, line: int) -> str:
     """A line for the values of the parameters in the range."""
-    return f"({d.used(line).replace(f'line{line}', f'(line{line} V b.1 b.2)')})"
+    if not isinstance(d.of, Alike):
+        return f"({d.used(line).replace(f'line{line}', f'(line{line} V b.1 b.2)')})"
+    one = f"(line{len(d.lines) + 1} V b.1 b.2)"
+    found = f"({d.used(line).replace(f'line{line}', f'(line{line} U c.1 c.2)')})"
+    rate = re.findall(r"rate\d+", d.lines[line - 1].fact)[-1]  # the end that the line has
+    return (
+        f"({one}.last {found} (by unfold {rate}; values; rw [u_is V]; unfold u; values; try ring))"
+    )
+
+
+def _alike(of: Alike, p: str, most: Fraction) -> list[str]:
+    """For lines about ``u``: the errors, and what ``u`` is."""
+    name, share, parts = quoted(of.parameter), of.share, of.source.places.parts
+    written, u = (
+        Writer({of.source.parameter: "ℝ"}).rate(of.means),
+        f"(source.seen {name} {share} V)",
+    )
+    return [
+        f"/-- What flips the same is one error: each place has one, with probability {of.parameter} = {of.means}. The lines are about these errors. -/",
+        f"def found : Found := source.flips {name}",
+        f"theorem even : source.even {share} = true := by decide +kernel",
+        f"def u : Rate := {written}   -- {of.means}",
+        f"theorem u_is (V : Values) : {u}.number {name} = u.at V := by",
+        f"  rw [Found.seen_here]; show (({share} : ℕ) : ℝ) * ({p} / (({parts} : ℕ) : ℝ)) = _; unfold u; values; push_cast; ring",
+        f"theorem u_range (V : Values) (h : 0 ≤ {p} ∧ {p} ≤ {_number(most)}) : 0 ≤ {u}.number {name} ∧ {u}.number {name} ≤ {_number(most * share / parts)} := by",
+        "  rw [u_is]; unfold u; values; constructor <;> linarith [h.1, h.2]",
+        "",
+    ]
 
 
 def lean(d: Derivation) -> str:
     """The whole text: the program, the decoder and the noise with their proofs, and then the theorem."""
-    e, tree, name = d.of, d.of.tree, d.name
+    real, one = d.source, d.of if isinstance(d.of, Alike) else None
+    e, tree, name, found = real.of, real.of.tree, d.name, "source" if one else "found"
     programs = [
         x.proof.lean.text.replace("LogicalQ.Checked", _space(e, head))
         for head, x in e.programs.items()
@@ -1401,6 +1483,7 @@ def lean(d: Derivation) -> str:
     lines = [
         *imports,
         *d.imports,
+        *["import LogicalQ.StepsFlips"] * bool(one),
         "set_option autoImplicit false",
         "set_option Elab.async false",
         "set_option maxRecDepth 1000000",
@@ -1438,23 +1521,24 @@ def lean(d: Derivation) -> str:
         "",
         *d.data,
         "/-- What the proof uses. Lean computes it again (`checked`). -/",
-        "def found : Found where",
-        f"  given := {d.given}",
+        f"def {found} : Found where",
+        f"  given := {real.given}",
         f"  asked := {{ bits := {row([_numbers(x) for x in e.asked])}, parts := {row(asked)}, event := {_event(d.event)} }}",
         f"  operators := {row([_product(w) for w in e.operators])}",
-        f"  places := {d.places}",
-        *([f"  shares := {d.shares}"] if d.errors.shares else []),
-        f"  errors := {d.errors.errors}",
-        f"  parts := {d.errors.parts}",
+        f"  places := {real.places}",
+        *([f"  shares := {real.shares}"] if real.errors.shares else []),
+        f"  errors := {real.errors.errors}",
+        f"  parts := {real.errors.parts}",
         f"  parameter := {quoted(e.parameter)}",
-        f"  most := ({d.most.numerator}, {d.most.denominator})",
+        f"  most := ({real.most.numerator}, {real.most.denominator})",
         f"  graph := {name}.board.graph",
         *_everywhere(d),
         "",
         *d.computed,
-        "/-- The circuit is the program, the errors flip what `found` says, and without errors nothing is flipped. -/",
-        f"theorem checked : found.checked assertion = true := {d.checked}",
+        f"/-- The circuit is the program, the errors flip what `{found}` says, and without errors nothing is flipped. -/",
+        f"theorem checked : {found}.checked assertion = true := {d.checked}",
         "",
+        *(_alike(one, p, real.most) if one else []),
     ]
     lines += [
         f"def rate{i} : Rate := {write.rate(of)}   -- {of}" for i, of in enumerate(d.rates, 1)
@@ -1466,23 +1550,34 @@ def lean(d: Derivation) -> str:
         rows = ",\n  ".join(map(quoted, of))
         return [f"#guard {what} = [\n  {rows}]"]
 
+    above, meanings, texts = d.shown, [*about(real), *d.meanings], [x.text for x in d.lines]
+    facts = f"[{', '.join(f'fact{i}' for i in range(1, len(d.lines) + 1))}].map (·.text {d.about})"
+    if one:
+        above = f"source.aboutOne assertion {quoted(one.parameter)} {one.share} ({above})"
+        meanings = [*about(real), f"{one.parameter} ≔ {one.means}", *d.meanings]
+        facts, texts = f"{facts} ++ [source.oneText assertion]", [*texts, e.effects]
     lines += [
         "",
         "-- Lean prints the assertion, and the lines of the derivation. These are the texts that people read.",
-        *guard("assertion.text", says(d)),
-        *guard(d.shown, [*about(d), *d.meanings]),
-        *guard(
-            f"[{', '.join(f'fact{i}' for i in range(1, len(d.lines) + 1))}].map (·.text {d.about})",
-            [x.text for x in d.lines],
-        ),
+        *guard("assertion.text", says(real)),
+        *guard(above, meanings),
+        *guard(facts, texts),
         "",
     ]
-    small = f"(h0 : 0 ≤ {p}) (h1 : {p} ≤ {_number(d.most)})"
+    u = f"V.number {quoted(d.of.parameter)}"
+    small = f"(h0 : 0 ≤ {u}) (h1 : {u} ≤ {_number(d.most)})"
     for i, line in enumerate(d.lines, 1):
         proof = re.sub(r"\bline(\d+)\b", r"(line\1 V h0 h1)", line.proof)
         lines += [
             f"/-- {i}  {line.text} -/",
             f"theorem line{i} (V : Values) {small} : fact{i}.Holds {d.about} V :=\n    {proof}",
+            "",
+        ]
+    if one:
+        lines += [
+            f"/-- {len(texts)}  {texts[-1]} -/",
+            f"theorem line{len(texts)} (V : Values) (h0 : 0 ≤ {p}) (h1 : {p} ≤ {_number(real.most)}) : source.One assertion {quoted(one.parameter)} {one.share} V :=\n"
+            "    H_noise checked even rfl h0 (h1.trans (le_of_eq (by simp [source])))",
             "",
         ]
     last = ["H_every " * d._every(d.low) + _last(d, d.low)] if d.low else []
@@ -1492,9 +1587,14 @@ def lean(d: Derivation) -> str:
         + "List.forall_mem_nil _"
         + "⟩" * len(last)
     )
+    inner = (
+        f"let U := source.seen {quoted(one.parameter)} {one.share} V; let c := u_range V b; "
+        if one
+        else ""
+    )
     lines += [
         f"/-- The {e.parameter} of the range -/",
-        f"theorem range (V : Values) (h : assertion.InRange V) : 0 ≤ {p} ∧ {p} ≤ {_number(d.most)} := by",
+        f"theorem range (V : Values) (h : assertion.InRange V) : 0 ≤ {p} ∧ {p} ≤ {_number(real.most)} := by",
         "  have h := h _ (List.mem_singleton.2 rfl)",
         "  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h",
         "  obtain ⟨⟨a, -⟩, b, -⟩ := h",
@@ -1504,9 +1604,9 @@ def lean(d: Derivation) -> str:
         "",
         f"/-- {tree.name} -/",
         f"theorem {tree.name} : assertion.Holds :=",
-        f"  assertion.holds found checked Noise.Checked.fits {name}.program_sound {name}.program_sized (fun _ => rfl)",
-        "    (fun V h => ⟨(range V h).1, (range V h).2.trans (le_of_eq (by simp [found]))⟩)",
-        f"    fun V h => let b := range V h; {members}",
+        f"  assertion.holds {found} checked Noise.Checked.fits {name}.program_sound {name}.program_sized (fun _ => rfl)",
+        f"    (fun V h => ⟨(range V h).1, (range V h).2.trans (le_of_eq (by simp [{found}]))⟩)",
+        f"    fun V h => let b := range V h; {inner}{members}",
         "",
         f"#print axioms {tree.name}",
         *d.after,

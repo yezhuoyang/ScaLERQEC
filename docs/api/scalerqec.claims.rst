@@ -4,6 +4,14 @@ scalerqec.claims
 .. automodule:: scalerqec.claims
    :no-members:
 
+scalerqec.claims.alike
+----------------------
+
+.. automodule:: scalerqec.claims.alike
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.assertion
 --------------------------
 
@@ -16,6 +24,14 @@ scalerqec.claims.counted
 ------------------------
 
 .. automodule:: scalerqec.claims.counted
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.cycles
+-----------------------
+
+.. automodule:: scalerqec.claims.cycles
    :members:
    :show-inheritance:
    :undoc-members:

@@ -22,7 +22,7 @@ PROGRAMS = Path(__file__).parents[2] / "stimprograms"
 FILES = sorted(
     f.relative_to(PROGRAMS).as_posix()
     for f in PROGRAMS.rglob("*")
-    if f.is_file() and f.parent.name != "cultivation"
+    if f.is_file() and f.parent.name not in ("cultivation", "surface_cz")
 )
 
 

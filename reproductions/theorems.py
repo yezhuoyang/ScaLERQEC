@@ -57,7 +57,7 @@ WHAT = {
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
     "2502.07150": "{n} rates of nine surface codes of distance 3",
-    "2511.15177": "the counts 24 and 120, and the five rates of the rotated torus with d = 6",
+    "2511.15177": "the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail",
 }
 """How a page says what is reproduced."""
 SAYS = {
@@ -75,11 +75,12 @@ SAYS = {
     "2502.07150": "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. "
     "Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an "
     "assumption of the paper, and its formula is a part of the theorem.",
-    "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
-    "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Both ends are 21 to 31 % apart, because several smallest "
-    "sets can flip different logical operators, and the paper does not say which one its decoder takes. At p = 0.002 the published value is a sample, 3 % "
-    "above the upper end, and its own error is 13 %. That the paper's program is such a decoder is not proved. In these theorems X and Z are exchanged "
-    "compared with the paper; the toric code is the same after this exchange.",
+    "2511.15177": "The rates and the shares are about every decoder that answers with a set of the fewest flips: so the paper defines a minimum-weight decoder. `Fewest` and "
+    "`Blossom` are proved to be such. That PyMatching, which the paper uses, is one is not proved. Several smallest sets can flip different logical operators, and the paper does "
+    "not say which one its decoder takes. So both ends are apart: by 21 to 31 % for P(p) of RT(6), and by up to a factor of 5.7 for f(5) of UT(6). f(3) of UT(6) is exactly "
+    "120/59640. This is the formula of the paper; the point in its figure is a sample, 12 % below, and its error bar contains the exact value. P(0.002) of RT(6) is a sample, too, "
+    "3 % above the upper end, and its own error is 13 %. In the theorems Toric4, Toric6 and RotatedToric6 X and Z are exchanged compared with the paper; the toric code is the same "
+    "after this exchange.",
 }
 """What the theorems say about these numbers."""
 DECODERS = {
@@ -151,7 +152,8 @@ def theorems(paper: str) -> Mapping[Hashable, Whole]:
     if paper not in PAPERS:
         return {}
     module, code = (import_module(PAPERS[paper][0]), PAPERS[paper][1])
-    return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in module.THEOREMS.items()}
+    every = {**module.THEOREMS, **getattr(module, "MORE", {})}
+    return {d: Whole(paper, of, getattr(module, code)(d)) for d, of in every.items()}
 
 
 @dataclass(frozen=True)
@@ -171,6 +173,8 @@ class Said:
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     """The theorem about a published number, or None if there is none yet."""
     labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
+    if paper == "2511.15177" and (found := _toric(item, known)):
+        return found
     of = theorems(paper).get(labels if len(labels) > 1 else labels[0])
     if of is None:
         return None
@@ -197,6 +201,21 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
                 of, first[0][1], first[1][1], f"the first term of both ends, · p^{first[0][0]}"
             )
     return None
+
+
+def _toric(item: str, known: dict[str, Any]) -> Said | None:
+    """What a theorem about every p says about a published rate or share of 2511.15177."""
+    module = import_module(PAPERS["2511.15177"][0])
+    share = "w" in known
+    labels = (known["code"], known["d"], known.get("w" if share else "p", 0))
+    if item == COUNTS or not (at_p := (module.SHARES if share else module.RATES).get(labels)):
+        return None
+    of = theorems("2511.15177")[at_p]
+    if share:
+        ends = of.of.proof.given.get(known["w"])  # nothing without a record of the code
+        return Said(of, *ends, f"given that {known['w']} qubits are flipped") if ends else None
+    p = Fraction(str(known["p"]))
+    return Said(of, *(at(end, p) for end in of.ends), f"the polynomials at p = {p}")
 
 
 def _distance(code: Code) -> int:

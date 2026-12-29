@@ -42,6 +42,8 @@
 - **Noise at every operation of six rounds of [[72,12,6]]**: `ℙ[E] ≥ 113334·p³ − 11000000·p⁴ − …` with gates, preparations, measurements and resting qubits that have errors, for every decoder that reads the 252 bits
   of the X checks. The program stands in the derivation with its time steps. [Noise at every operation](docs/claims_reference.md#noise-at-every-operation)
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
+- **X, Y and Z errors with a decoder of one kind of checks**: X and Y flip the same Z checks, so a derivation is about one error with probability `u = 2·p/3` on each qubit, and says so in its last line. A bicycle code
+  with 30 qubits and four logical qubits has both ends within 0.1 % at p = 0.001. [X, Y and Z](docs/claims_reference.md#given-k-errors)
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
 - **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped
@@ -55,7 +57,7 @@
   every decoder and of an upper end for `fewest()`: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
 - **Given that there are exactly k errors**: `729/7140 ≤ ℙ[ E | |T| = 3 ] ≤ 873/7140` says how often three flips on the 36 qubits of a rotated toric code with d = 6 are too many. T is the set of places where the noise puts an error. The theorem is about every
   decoder that takes a smallest set of errors, and the value is the same for every p. The numbers come from counting, in the kernel of Lean. For larger codes there is the first k that is too many: 744 of the 59640 sets of three flips for ⟦72, 12, 6⟧, and 120 for the toric code with d = 6.
-  [Given k errors](docs/claims_reference.md#given-k-errors)
+  After the first k there are two ends that can be counted by hand: 7920 to 20700 of the 1028790 sets of four flips for the toric code with d = 6. `theorem.proof.given` has them as numbers. [Given k errors](docs/claims_reference.md#given-k-errors)
 - Every true bound for ℙ[E] has a derivation, also for a decoder that sometimes answers ⊥ (`Derives.complete`).
 - **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
 - `blossom()`: minimum-weight matching as one program, with Edmonds' algorithm. A derivation in Hoare logic on the whole program proves that no lighter set of errors has the same

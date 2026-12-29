@@ -9,6 +9,10 @@ flips are lost by this decoder.
 **The rates P(p)** of the rotated toric code with d = 6. The theorems are about every decoder that answers with a set of the fewest flips, such as `Blossom`.
 Several such sets can flip different logical operators, and the decoders differ there. So the ends are 20 to 31 % apart.
 
+**The shares f(w)**: how likely a failure is, given exactly w flips. All sets with w flips are equally likely, so f(w) is a share of all sets, the same for
+every p. `UT6` and `RT6` have these theorems, too, for every decoder that answers with a set of the fewest flips. Both are written as in the paper: Z errors
+and X checks. The older theorems have X errors and Z checks, and the toric code is the same after this exchange.
+
     python reproductions/p2511_15177.py          # the theorems, and whether they are proved
     python reproductions/p2511_15177.py folder   # writes a file with all layers for each of them
 """
@@ -56,6 +60,7 @@ def RotatedToric(d: ℕ):
 Checks4, Checks6 = direct_round(Toric(4)), direct_round(Toric(6))
 Checks = direct_round(RotatedToric(6), "RotatedToricChecks")
 Fewest3, Fewest4 = decoders.fewest(3), decoders.fewest(4)
+Fewest5, Fewest8 = decoders.fewest(5), decoders.fewest(8)
 Blossom = decoders.blossom()
 
 
@@ -64,6 +69,13 @@ def Flip(p: ℝ):
     requires(p <= 1 / 2)
     ensures(independent, local, Pauli, at.round == p)
     return {at.round: {X: p}, joint: nothing}
+
+
+@noise
+def PhaseFlip(p: ℝ):
+    requires(p <= 1 / 2)
+    ensures(independent, local, Pauli, at.round == p)
+    return {at.round: {Z: p}, joint: nothing}
 
 
 @theorem
@@ -93,6 +105,46 @@ def Toric6(p: ℝ, q: Toric(6)):
 
 
 @theorem
+def UT6(p: ℝ, q: Toric(6)):
+    requires(p <= 1 / 2, all(X̄[i](q) == 1 for i in range(2)))
+    with PhaseFlip(p):
+        q, s = Checks6(q)
+    c = Fewest5(s)
+    ensures(
+        120 * p**3 * (1 - p) ** 69 + 7920 * p**4 * (1 - p) ** 68 + 257400 * p**5 * (1 - p) ** 67
+        <= ℙ(any(X̄[i](q) != (-1) ** c[i] for i in range(2)))
+        <= 120 * p**3 * (1 - p) ** 69
+        + 20700 * p**4 * (1 - p) ** 68
+        + 1458792 * p**5 * (1 - p) ** 67
+        + 156238908 * p**6
+    )
+
+
+@theorem
+def RT6(p: ℝ, q: RotatedToric(6)):
+    requires(p <= 1 / 2, all(X̄[i](q) == 1 for i in range(2)))
+    with PhaseFlip(p):
+        q, s = Checks(q)
+    c = Fewest8(s)
+    ensures(
+        729 * p**3 * (1 - p) ** 33
+        + 17010 * p**4 * (1 - p) ** 32
+        + 185139 * p**5 * (1 - p) ** 31
+        + 1224432 * p**6 * (1 - p) ** 30
+        + 5864733 * p**7 * (1 - p) ** 29
+        + 22276278 * p**8 * (1 - p) ** 28
+        <= ℙ(any(X̄[i](q) != (-1) ** c[i] for i in range(2)))
+        <= 873 * p**3 * (1 - p) ** 33
+        + 24606 * p**4 * (1 - p) ** 32
+        + 256239 * p**5 * (1 - p) ** 31
+        + 1459644 * p**6 * (1 - p) ** 30
+        + 6328377 * p**7 * (1 - p) ** 29
+        + 23049234 * p**8 * (1 - p) ** 28
+        + 94143280 * p**9
+    )
+
+
+@theorem
 def Rotated6(p: ℝ, q: RotatedToric(6)):
     requires(p <= 1 / 2, all(Z̄[i](q) == 1 for i in range(2)))
     with Flip(p):
@@ -113,6 +165,15 @@ THEOREMS = {
     },
 }
 """The theorems by the labels of the published numbers: the code, the distance and p."""
+MORE = {("UT", 6, "p"): UT6, ("RT", 6, "p"): RT6}
+"""These two are about every p, and say something about f(w), too."""
+RATES = {("UT", 6, p): ("UT", 6, "p") for p in (0.003, 0.004, 0.01)}
+"""The published rates that a theorem about every p is for."""
+SHARES = {
+    **{("UT", 6, w): ("UT", 6, "p") for w in (3, 4, 5)},
+    **{("RT", 6, w): ("RT", 6, "p") for w in (3, 4, 5, 8)},
+}
+"""The same for the published f(w), by the code, the distance and w. Both ends are `.proof.given[w]`."""
 
 
 def code(labels):
@@ -121,7 +182,7 @@ def code(labels):
 
 
 if __name__ == "__main__":
-    for labels, of in THEOREMS.items():
+    for labels, of in {**THEOREMS, **MORE}.items():
         print(of.spec, "\n")
         if folder := sys.argv[1:]:
             to = Path(folder[0], f"{of.name}.lean")
