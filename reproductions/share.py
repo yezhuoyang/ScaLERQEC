@@ -46,6 +46,8 @@ from scalerqec.logicalq import Noise, Program
 from scalerqec.logicalq._meaning import Measure, Plus, Prepare
 from scalerqec.logicalq._noise_on import NoisyCircuit
 
+ROWS = 2000
+
 
 class Often:
     """What all these assertions have: the sum over all sets of detectors, and both ends for every p.
@@ -247,7 +249,7 @@ class Often:
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of p/{of.unit}. -/",
-            f"def shares : Shares := {_table(self.shares)}",
+            *_rows(self.shares),
             f'theorem shared : found.shared assertion [("p", 1, 1, 1)] {_limits(self.shares, self.unit, self.p)} shares = true := by decide +kernel',
             *self._sum_lines,
             "",
@@ -329,6 +331,21 @@ class Point:
 
 LOWERED = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def _rows(shares: Shares) -> list[str]:
+    """This table for Lean. A long one has parts, because the interpreter puts all rows of a list on its stack."""
+    parts = [shares[i : i + ROWS] for i in range(0, len(shares), ROWS)]
+    if len(parts) == 1:
+        return [f"def shares : Shares := {_table(shares)}"]
+    names = [f"shares{i}" for i in range(1, len(parts) + 1)]
+    return [
+        *(
+            f"def {name} : Shares := {_table(part)}"
+            for name, part in zip(names, parts, strict=True)
+        ),
+        f"def shares : Shares := {' ++ '.join(names)}",
+    ]
 
 
 def _none(of: _spectrum_curve.Curve) -> str:
