@@ -224,7 +224,7 @@ ABOUT = About(
     {},
     ON_CURVES,
     labels=("place", "state", "d", "p"),
-    what="{n} numbers of injected states and of a memory, all at distance 3",
+    what="{n} numbers of injected states at distances 3 and 5, and of a memory at distance 3",
     says="Only the shots in which no check of the two rounds fires count. Each theorem is about every p ≤ 1/50, and has both numbers: how many shots these are, "
     "and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges that weighs at most 1 more than a "
     "lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published "

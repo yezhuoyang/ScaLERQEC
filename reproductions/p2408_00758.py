@@ -392,7 +392,9 @@ def _said(item, known):
     if not x or not z:
         return None
     low, high = (1 - (1 - a[0]) * (1 - b[0]) for a, b in zip(x.ends, z.ends))
-    return Said(x, low, high, "calculated from two proved ends each: 1 − (1 − P_X)·(1 − P_Z)", also=(z,))
+    return Said(
+        x, low, high, "calculated from two proved ends each: 1 − (1 − P_X)·(1 − P_Z)", also=(z,)
+    )
 
 
 SAYS = (

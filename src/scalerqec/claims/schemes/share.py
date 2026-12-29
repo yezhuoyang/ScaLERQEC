@@ -154,7 +154,9 @@ class Often(EveryP):
         """The derivation line by line. Both ends come from one theorem, so its proof is read in the place of its name."""
         found = re.search(r"^  H_curve .*$", self.derived, re.MULTILINE)
         assert found
-        return read_back(re.sub(r"^  \(ends V h\)\.[12]$", found[0], self.derived, flags=re.MULTILINE))
+        return read_back(
+            re.sub(r"^  \(ends V h\)\.[12]$", found[0], self.derived, flags=re.MULTILINE)
+        )
 
     def _lines_of(self, flow: str) -> list[tuple[str, str, str]]:
         """The lines: the fact, its text, and the proof."""

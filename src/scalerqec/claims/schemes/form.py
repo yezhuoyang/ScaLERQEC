@@ -249,6 +249,11 @@ class EveryP(Form):
         return found
 
     @property
+    def formula(self) -> str:
+        """What it says for the largest p, in one line. A form whose formulas in p are short writes them here."""
+        return self.single(self.top).formula
+
+    @property
     def claim(self) -> str:
         """The statement about every p, for Lean."""
         return HOLDS
