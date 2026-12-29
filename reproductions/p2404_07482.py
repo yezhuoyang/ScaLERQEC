@@ -11,9 +11,9 @@ Lean checks such a file in verified/prob, after `lake build LogicalQ`:
     lake env lean -M 6000 folder/ColorFlips3.lean
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
+
+from about import About, main
 
 from scalerqec.claims.schemes.colored import Colored
 from scalerqec.logicalq.library import Color
@@ -38,10 +38,17 @@ def code(labels):
     return Color(labels[0])
 
 
+ABOUT = About(
+    "2404.07482",
+    code,
+    THEOREMS,
+    labels=("d", "p"),
+    items=("Bit flips",),
+    what="{n} rates of the color codes with d = 3 and 5 under bit flips",
+    says=SAYS,
+    decoders="every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+    each=True,
+)
+
 if __name__ == "__main__":
-    for of in THEOREMS.values():
-        print(f"{of.name}: {float(of.low):.7g} ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ {float(of.high):.7g}")
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                of.whole(), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)

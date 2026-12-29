@@ -20,14 +20,13 @@ with a set of the fewest flips. Lean has a proof of both for an open d. The uppe
     python reproductions/p2511_15177.py folder   # writes a file with all layers for each of them
 """
 
-import sys
 from fractions import Fraction
 from math import comb, sqrt
-from pathlib import Path
+
+from about import About, Said, main
 
 from scalerqec import decoders
 from scalerqec.claims.schemes.ties import Ties
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.rounds import direct_round
 
@@ -202,10 +201,48 @@ def ends_for_every_distance(d: int, p: float) -> tuple[float, float | None]:
     return low, 2 * d / 3 * t**d / (1 - t) if p <= 0.0285 else None
 
 
+COUNTS = "Sets of d/2 faults that cannot be corrected"
+
+
+def _labels(item, known):
+    """The labels of the theorem about a published number."""
+    if item == COUNTS:
+        return None
+    labels = known["code"], known["d"], known.get("p", 0)
+    return RATES.get(labels, labels)
+
+
+def _said(item, known):
+    """What the theorems say about a count and about a share. Both are in the theorem about every p."""
+    if "w" in known:
+        of = ABOUT.theorem(SHARES.get((known["code"], known["d"], known["w"])))
+        ends = of and of.of.proof.given.get(known["w"])  # nothing without a record of the code
+        return Said(of, *ends, f"given that {known['w']} qubits are flipped") if ends else None
+    if item == COUNTS and known["code"] == "UT":
+        of = ABOUT.theorem(("UT", known["d"], 0))
+        first = [next((k, c) for k, c in enumerate(end) if c) for end in of.ends]
+        if first[0][0] == first[1][0] == known["d"] // 2:
+            power = f"the first term of both ends, · p^{first[0][0]}"
+            return Said(of, first[0][1], first[1][1], power)
+    return None
+
+
+ABOUT = About(
+    "2511.15177",
+    code,
+    {**THEOREMS, **MORE},
+    labels=_labels,
+    said=_said,
+    what="the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail",
+    says="The rates and the shares are about every decoder that answers with a set of the fewest flips: so the paper defines a minimum-weight decoder. "
+    "`Fewest` and `Blossom` are proved to be such. That PyMatching, which the paper uses, is one is not proved. Several smallest sets can flip different "
+    "logical operators, and the paper does not say which one its decoder takes. So both ends are apart: by 21 to 31 % for P(p) of RT(6), and by up to a "
+    "factor of 5.7 for f(5) of UT(6). f(3) of UT(6) is exactly 120/59640. This is the formula of the paper; the point in its figure is a sample, 12 % "
+    "below, and its error bar contains the exact value. P(0.002) of RT(6) is a sample, too, 3 % above the upper end, and its own error is 13 %. In the "
+    "theorems Toric4, Toric6 and RotatedToric6 X and Z are exchanged compared with the paper; the toric code is the same after this exchange.",
+    decoders="every one with a set of the fewest flips; that the paper's is one is not proved",
+    each=True,
+)
+
 if __name__ == "__main__":
-    for labels, of in {**THEOREMS, **MORE}.items():
-        print(of.spec, "\n")
-        if folder := sys.argv[1:]:
-            to = Path(folder[0], f"{of.name}.lean")
-            to.parent.mkdir(exist_ok=True)
-            to.write_text(whole(of, code(labels)), encoding="utf-8", newline="\n")
+    main(ABOUT)

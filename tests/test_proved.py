@@ -66,6 +66,8 @@ def test_the_python_of_an_entry_runs(entry):
         ("surface memory for all p", "curve", "surface_memory(3)"),
         ("15-to-1 distillation", "paper", "Fifteen_to_one"),
         ("error rate of my own circuit", "form", "memory_rate"),
+        ("SI1000 noise model", "noise", "SI1000"),
+        ("phase flips noise", "noise", "PhaseFlips"),
         ("post-selection", "form", "kept_rate"),
         ("union bound for two events", "rule", "H-union"),
         ("H-promise", "rule", "H-promise"),

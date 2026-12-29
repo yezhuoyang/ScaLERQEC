@@ -139,13 +139,13 @@ def Letter.hasZ : Letter → Bool
   | _ => false
 
 /-- A rate as a multiple of `t/L`. -/
-def shareOf (names : Terms) (L : ℕ) (r : Rate) : ℕ := match r.term names with
+def shareIn (names : Terms) (L : ℕ) (r : Rate) : ℕ := match r.term names with
   | some (a, b, _) => a * (L / b)
   | none => 0
 
 /-- A word of errors on these qubits. -/
 def faultOf (names : Terms) (L : ℕ) (word : List Letter) (qs : List ℕ) (r : Rate) : LerProof.Fault :=
-  ⟨shareOf names L r, ((word.zip qs).filter (·.1.hasX)).map (·.2), ((word.zip qs).filter (·.1.hasZ)).map (·.2), []⟩
+  ⟨shareIn names L r, ((word.zip qs).filter (·.1.hasX)).map (·.2), ((word.zip qs).filter (·.1.hasZ)).map (·.2), []⟩
 /-- A line with noise: one operation for each group of qubits. -/
 def Instruction.asOps (names : Terms) (L : ℕ) (what : Instruction) (groups : List (List ℕ)) : List LerProof.Op :=
   groups.map fun qs => .noise (what.outcomes.map fun x => faultOf names L x.1 qs x.2)
@@ -178,7 +178,7 @@ def asOps (names : Terms) (L : ℕ) : List Noisy → List Step → ℕ → List 
   | [], _, _ => []
   | .noise what groups :: c, S, k => what.asOps names L groups ++ asOps names L c S k
   | .line _ :: c, s :: S, k => opsAs s.first k ++ (opsAs s.second (after s.first ⟨k, 0⟩).recs ++ asOps names L c S (after s.second (after s.first ⟨k, 0⟩)).recs)
-  | .reads p _ groups inside :: c, s :: S, k => opsAs s.first k ++ ((p.toList.flatMap fun p => wrongs (shareOf names L p) k groups.length) ++
+  | .reads p _ groups inside :: c, s :: S, k => opsAs s.first k ++ ((p.toList.flatMap fun p => wrongs (shareIn names L p) k groups.length) ++
       ((inside.flatMap fun x => x.1.asOps names L x.2) ++
         (opsAs s.second (after s.first ⟨k, 0⟩).recs ++ asOps names L c S (after s.second (after s.first ⟨k, 0⟩)).recs)))
   | _, _, _ => []
@@ -188,10 +188,10 @@ def Instruction.can (names : Terms) (L m α β : ℕ) (what : Instruction) : Boo
   (what.outcomes.all fun x => match x.2.term names with
     | some (_, b, e) => Nat.beq e 1 && Nat.beq (L % b) 0
     | none => false) &&
-  (let all := (what.outcomes.map fun x => shareOf names L x.2).sum; decide (all ≤ m ∧ 0 < what.most.2 ∧ all * α * what.most.2 ≤ what.most.1 * (β * L)))
+  (let all := (what.outcomes.map fun x => shareIn names L x.2).sum; decide (all ≤ m ∧ 0 < what.most.2 ∧ all * α * what.most.2 ≤ what.most.1 * (β * L)))
 def Rate.can (names : Terms) (L m α β : ℕ) (r : Rate) : Bool := (match r.term names with
     | some (_, b, e) => Nat.beq e 1 && Nat.beq (L % b) 0
-    | none => false) && decide (shareOf names L r ≤ m ∧ shareOf names L r * α ≤ β * L)
+    | none => false) && decide (shareIn names L r ≤ m ∧ shareIn names L r * α ≤ β * L)
 def measures : List Op → ℕ
   | [] => 0
   | .measure .. :: c => measures c + 1
@@ -250,7 +250,7 @@ theorem opAs_right {R : ℕ → ℕ} {D : ℕ} {op : Op} (can : canOp op = true)
   · cases can
 
 theorem next_recs (op : Op) (p : Pos) : (op.next p).recs = (op.next ⟨p.recs, 0⟩).recs := by cases op <;> rfl
-theorem after_recs (c : List Op) (p : Pos) : (after c p).recs = (after c ⟨p.recs, 0⟩).recs := by
+theorem recs_after (c : List Op) (p : Pos) : (after c p).recs = (after c ⟨p.recs, 0⟩).recs := by
   induction c generalizing p with
   | nil => rfl
   | cons op c ih => show (after c (op.next p)).recs = (after c (op.next ⟨p.recs, 0⟩)).recs; rw [ih, next_recs, ← ih]
@@ -321,23 +321,23 @@ theorem Adds.of_map {B : Type*} {l : List B} {f : B → Fault} {g : B → List (
   | cons b l ih => exact .append (each b (.head _)) (ih fun b hb => each b (.tail _ hb))
 
 theorem setWeights_shares {l : List (ℕ × Rate)} (h : ∀ x ∈ l, ∃ a b, x.2.term names = some (a, b, 1) ∧ L % b = 0) :
-    setWeights names L l = some (l.map fun x => (x.1, shareOf names L x.2)) := by
+    setWeights names L l = some (l.map fun x => (x.1, shareIn names L x.2)) := by
   induction l with
   | nil => rfl
   | cons x l ih =>
     simp only [List.mem_cons, forall_eq_or_imp] at h
     obtain ⟨⟨a, b, e, h0⟩, h⟩ := h
     rw [setWeights, e, ih h]
-    simp [h0, shareOf, e]
+    simp [h0, shareIn, e]
 
 theorem Adds.one {f : Fault} (h : ∀ x ∈ f.sets, ∃ a b, x.2.term names = some (a, b, 1) ∧ L % b = 0)
-    (fits : let all := (f.sets.map fun x => shareOf names L x.2).sum; all ≤ m ∧ 0 < f.most.2 ∧ all * α * f.most.2 ≤ f.most.1 * (β * L)) :
-    Adds names L m α β [f] [f.sets.map fun x => (x.1, shareOf names L x.2)] := by
+    (fits : let all := (f.sets.map fun x => shareIn names L x.2).sum; all ≤ m ∧ 0 < f.most.2 ∧ all * α * f.most.2 ≤ f.most.1 * (β * L)) :
+    Adds names L m α β [f] [f.sets.map fun x => (x.1, shareIn names L x.2)] := by
   intro T W hW
   obtain ⟨W', e, rfl⟩ := Option.map_eq_some_iff.1 hW
   show (weights names L m α β (f :: T)).map _ = _
   rw [weights, setWeights_shares h, e]
-  have : (List.map (fun x : ℕ × ℕ => x.2) (f.sets.map fun x => (x.1, shareOf names L x.2))) = f.sets.map fun x => shareOf names L x.2 := by rw [List.map_map]; rfl
+  have : (List.map (fun x : ℕ × ℕ => x.2) (f.sets.map fun x => (x.1, shareIn names L x.2))) = f.sets.map fun x => shareIn names L x.2 := by rw [List.map_map]; rfl
   simp only [Option.bind_some, this]
   rw [if_pos fits]; rfl
 
@@ -357,7 +357,7 @@ theorem Instruction.adds {R : ℕ → ℕ} {s : Sens} {t : Below} (h : Shown R s
   refine .of_map fun qs _ => ?_
   have := Adds.one (names := names) (L := L) (m := m) (α := α) (β := β) (f := Source.seen l 0 r (.fault gap qs what.most what.outcomes)) (fun x hx => by
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx; exact term_can (can.1 y hy)) (by
-    have e : (Source.seen l 0 r (.fault gap qs what.most what.outcomes)).sets.map (fun x => shareOf names L x.2) = what.outcomes.map fun x => shareOf names L x.2 := by
+    have e : (Source.seen l 0 r (.fault gap qs what.most what.outcomes)).sets.map (fun x => shareIn names L x.2) = what.outcomes.map fun x => shareIn names L x.2 := by
       show List.map _ (List.map _ _) = _; rw [List.map_map]; rfl
     simp only [e]; exact can.2)
   convert this using 2
@@ -370,7 +370,7 @@ theorem Instruction.adds {R : ℕ → ℕ} {s : Sens} {t : Below} (h : Shown R s
 /-- The results of a line that are wrong. -/
 theorem wrongs_adds {R : ℕ → ℕ} {l : List Seen} {i k n : ℕ} {p : Rate} (t : Below) (can : p.can names L m α β = true) (results : (l.getD i {}).results = (List.range n).map fun j => R (k + j))
     (r : ℕ) (groups : List (List ℕ)) (len : groups.length = n) :
-    Adds names L m α β ((groups.zipIdx.map fun x => Source.wrong i x.2 p).map (·.seen l 0 r)) ((List.range n).map fun j => [(⟨shareOf names L p, [], [], [k + j]⟩ : LerProof.Fault)].map
+    Adds names L m α β ((groups.zipIdx.map fun x => Source.wrong i x.2 p).map (·.seen l 0 r)) ((List.range n).map fun j => [(⟨shareIn names L p, [], [], [k + j]⟩ : LerProof.Fault)].map
       fun a => (LerProof.Track.effect t.x t.z R a, a.p)) := by
   simp only [Rate.can, Bool.and_eq_true, decide_eq_true_eq] at can
   have e : (groups.zipIdx.map fun x => Source.wrong i x.2 p) = (List.range n).map fun j => Source.wrong i j p := by
@@ -383,7 +383,7 @@ theorem wrongs_adds {R : ℕ → ℕ} {l : List Seen} {i k n : ℕ} {p : Rate} (
     simp only [Source.seen, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.mul_one, Nat.one_mul]
     exact ⟨can.2.1, Nat.one_pos, can.2.2⟩)
   refine (congrArg (Adds names L m α β _) ?_).mp this
-  refine congrArg (fun v => [[(v, shareOf names L p)]]) ?_
+  refine congrArg (fun v => [[(v, shareIn names L p)]]) ?_
   show Seen.result l i j <<< 0 = _
   rw [Nat.shiftLeft_zero, Seen.result, results, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (List.mem_range.1 hj)]
   simp [LerProof.Track.effect, combine]
@@ -460,8 +460,8 @@ theorem asOps_right {R : ℕ → ℕ} {D : ℕ} {tail : List Op} (c : List Noisy
         obtain ⟨shown, adds⟩ := ih (pre := pre ++ [(lookTo D tail (s :: S) p).headD {}]) h2 h rows
         obtain ⟨b2, -⟩ := opsAs_right (D := D) s.second c2 (p := after s.first p) shown
         obtain ⟨b1, -⟩ := opsAs_right (D := D) s.first c1 (p := p) b2
-        have k1 : (after s.first ⟨p.recs, 0⟩).recs = (after s.first p).recs := (after_recs _ _).symm
-        have k2 : (after s.second (after s.first ⟨p.recs, 0⟩)).recs = (after s.second (after s.first p)).recs := by rw [after_recs, k1, ← after_recs]
+        have k1 : (after s.first ⟨p.recs, 0⟩).recs = (after s.first p).recs := (recs_after _ _).symm
+        have k2 : (after s.second (after s.first ⟨p.recs, 0⟩)).recs = (after s.second (after s.first p)).recs := by rw [recs_after, k1, ← recs_after]
         rw [asOps, Below.all_append, Below.all_append, k2, k1]
         refine ⟨b1, ?_⟩
         rw [opsAs_rows, opsAs_rows, split, sources]
@@ -480,8 +480,8 @@ theorem asOps_right {R : ℕ → ℕ} {D : ℕ} {tail : List Op} (c : List Noisy
           rw [List.append_assoc]; rfl
         obtain ⟨shown, adds⟩ := ih (pre := pre ++ [(lookTo D tail (s :: S) p).headD {}]) h2 h rows
         obtain ⟨b2, -⟩ := opsAs_right (D := D) s.second c2 (p := after s.first p) shown
-        have k1 : (after s.first ⟨p.recs, 0⟩).recs = (after s.first p).recs := (after_recs _ _).symm
-        have k2 : (after s.second (after s.first ⟨p.recs, 0⟩)).recs = (after s.second (after s.first p)).recs := by rw [after_recs, k1, ← after_recs]
+        have k1 : (after s.first ⟨p.recs, 0⟩).recs = (after s.first p).recs := (recs_after _ _).symm
+        have k2 : (after s.second (after s.first ⟨p.recs, 0⟩)).recs = (after s.second (after s.first p)).recs := by rw [recs_after, k1, ← recs_after]
         rw [asOps, Below.all_append, Below.all_append, Below.all_append, Below.all_append, k2, k1]
         have there : Seen.at (pre ++ lookTo D tail (s :: S) p) ⟨pre.length, true⟩ = (goBack D s.second (after s.first p) ((lookTo D tail S (after s.second (after s.first p))).headD {}).before).2 := by
           unfold Seen.at; simp only [if_true]
@@ -506,8 +506,8 @@ theorem asOps_right {R : ℕ → ℕ} {D : ℕ} {tail : List Op} (c : List Noisy
         cases q with
         | none => exact ⟨b1, rest⟩
         | some q =>
-          have w : (some q).toList.flatMap (fun p' => wrongs (shareOf names L p') p.recs groups.length) =
-              ((List.range groups.length).map fun j => [(⟨shareOf names L q, [], [], [p.recs + j]⟩ : LerProof.Fault)]).map .noise := by
+          have w : (some q).toList.flatMap (fun p' => wrongs (shareIn names L p') p.recs groups.length) =
+              ((List.range groups.length).map fun j => [(⟨shareIn names L q, [], [], [p.recs + j]⟩ : LerProof.Fault)]).map .noise := by
             rw [List.map_map]; exact List.append_nil _
           rw [w, Below.all_noise _ _ _ rfl]
           refine ⟨(opsAs_right (D := D) s.first c1 (p := p) (Shown.rows b3 _)).1, ?_⟩
@@ -522,7 +522,7 @@ end
 /-! ## What is asked at the end -/
 
 /-- What the result `i` flips, if these are the sets of results for the decoder and for the parts of the event. -/
-def flipsAt (bits parts : List (List ℕ)) (i : ℕ) : ℕ := parities (fun k => decide (k = i)) (bits ++ parts)
+def flippedAt (bits parts : List (List ℕ)) (i : ℕ) : ℕ := parities (fun k => decide (k = i)) (bits ++ parts)
 
 theorem look_get (n : ℕ) (v i : ℕ) (ks : List ℕ) (small : ∀ k ∈ ks, k < n) (s : Sens) :
     (s.look n (ks.map (n - ·)) v).recs.get i = s.recs.get i ^^^ if ks.foldr (fun k b => decide (k = i) ^^ b) false then v else 0 := by
@@ -566,7 +566,7 @@ theorem parities_step (m : ℕ → Bool) (l : List ℕ) (L : List (List ℕ)) (j
 
 /-- **What the end says about the results**, if no operators are measured there. -/
 theorem asking_shown {L L' : List (List ℕ)} {n D : ℕ} (hD : D = L.length) (h : ∀ l ∈ L, ∀ k ∈ l, k < n) (h' : ∀ l ∈ L', ∀ k ∈ l, k < n) :
-    Shown (flipsAt L L') (goBack D (asking (L.map fun l => l.map (n - ·)) (L'.map fun l => l.map (n - ·))) ⟨n, 0⟩ {}).2 {} := by
+    Shown (flippedAt L L') (goBack D (asking (L.map fun l => l.map (n - ·)) (L'.map fun l => l.map (n - ·))) ⟨n, 0⟩ {}).2 {} := by
   have second : ∀ (L' : List (List ℕ)), (∀ l ∈ L', ∀ k ∈ l, k < n) → ∀ j d, let s := (goBack D (((L'.map fun l => l.map (n - ·)).zipIdx j).map fun x => .observable x.2 x.1 []) ⟨n, d⟩ {}).2
       (∀ q, s.x.get q = 0) ∧ (∀ q, s.z.get q = 0) ∧ ∀ i, s.recs.get i = parities (fun k => decide (k = i)) L' <<< (D + j) := by
     intro L' h'
@@ -700,7 +700,7 @@ theorem Asked.shares {A : Asked} {n : ℕ} {start : Start} {given : List (List O
   rw [← tail, ← last] at shown
   have adds := (asOps_right (names := names) (L := L) (m := m) (α := α) (β := β) (D := A.bits.length) (pre := []) (tail := A.tail [] base) circuit ok shown rfl).2 [] [] rfl
   rw [List.append_nil, List.append_nil, List.nil_append, List.length_nil] at adds
-  have small : (Below.all (flipsAt A.bits (A.parts.map (·.results))) (asOps names L circuit c start.length) {}).Small (A.bits.length + A.parts.length) :=
+  have small : (Below.all (flippedAt A.bits (A.parts.map (·.results))) (asOps names L circuit c start.length) {}).Small (A.bits.length + A.parts.length) :=
     Below.small (fun i => by have := LerProof.Tables.parities_lt (fun k => decide (k = i)) (A.bits ++ A.parts.map (·.results)); rwa [List.length_append, List.length_map] at this) _
       ⟨fun _ => Nat.two_pow_pos _, fun _ => Nat.two_pow_pos _, fun _ h => absurd h List.not_mem_nil⟩
   have same : rowsOf (lookTo A.bits.length (A.tail [] base) c (after (start.map fun x => (.pad x.2 : Op)))) 0 (sources circuit) 0 =

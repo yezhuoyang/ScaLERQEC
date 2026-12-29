@@ -14,7 +14,7 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 import s2404_07482 as study  # noqa: E402
-from p2404_07482 import SAYS, THEOREMS  # noqa: E402
+from p2404_07482 import ABOUT, THEOREMS  # noqa: E402
 
 from scalerqec import decoders  # noqa: E402
 from scalerqec.claims.schemes import colored  # noqa: E402
@@ -120,7 +120,7 @@ def test_one_round_by_hand():
         for x in range(1 << 7)
         if ((x ^ right[tuple((x & f).bit_count() % 2 for f in faces)]) & 0b111).bit_count() % 2
     )
-    assert f"r = {r:.8f}" in SAYS and f"= {2 * r * (1 - r):.8f}" in SAYS
+    assert f"r = {r:.8f}" in ABOUT.says and f"= {2 * r * (1 - r):.8f}" in ABOUT.says
     assert THEOREMS[3, 0.08].low < 2 * r * (1 - r) < THEOREMS[3, 0.08].high
 
 
@@ -193,4 +193,7 @@ def test_how_far_the_samples_are_from_the_ends():
     some = [(points[labels], float(of.low)) for labels, of in THEOREMS.items()]
     assert [round(100 * (1 - x["value"] / low), 2) for x, low in some] == [0.08, 0.29, 0.13]
     assert [round(100 * (1 - x["low"] / x["value"]), 1) for x, _ in some] == [0.5, 3.8, 3.8]
-    assert "0.08, 0.3 and 0.13 % below the lower ends" in SAYS and "±0.5, ±3.8 and ±3.8 %" in SAYS
+    assert (
+        "0.08, 0.3 and 0.13 % below the lower ends" in ABOUT.says
+        and "±0.5, ±3.8 and ±3.8 %" in ABOUT.says
+    )

@@ -91,10 +91,7 @@ class Rated(EveryP, Kept):
     published: dict[str, Fraction] = field(default_factory=dict, hash=False)
     count: int = _spectrum_curve.NUMBERS
 
-    @cached_property
-    def points(self) -> dict[Fraction, KeptAt]:
-        """The theorems with numbers, by the value of p."""
-        return {p: KeptAt(name, self, p) for name, p in self.published.items()}
+    at_one = KeptAt
 
     @property
     def formula(self) -> str:
@@ -107,7 +104,7 @@ class Rated(EveryP, Kept):
         """The theorems for the published values of p."""
         return "\n".join(
             ["", "namespace LogicalQ.Stated", "open Noise"]
-            + [line for one in self.points.values() for line in one.rows]
+            + self.singles
             + ["end LogicalQ.Stated", ""]
         )
 

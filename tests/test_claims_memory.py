@@ -1,5 +1,6 @@
 """`memory_rate`: the form of theorem for a memory is chosen, and its ends hold for what is sampled."""
 
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -56,7 +57,7 @@ def test_one_theorem_for_every_p(exact):
     assert low <= exact.at()[0] and exact.at()[1] <= high < 1.25 * low
     assert curve.at(0.0003)[0] > 0
     assert "theorem Memory_3_3_at_1_1000 :" in curve.proof.lean
-    with pytest.raises(ValueError, match="every p, so `at` needs one"):
+    with pytest.raises(ValueError, match="every p, so this needs one"):
         curve.at()
     with pytest.raises(ValueError, match="not about 1/50"):
         curve.at("1/50")
@@ -79,6 +80,34 @@ def test_more_rounds_need_another_form():
     assert 1 < high / low < 1.5
     # more rounds fail more often
     assert low > memory_rate(Memory(3, 3), SD6, p="1/10000").at()[1]
+
+
+def test_the_weights_are_fine_enough_for_the_decoders():
+    """If their rounding were larger than `within`, the theorem could not be about these decoders, and Lean would say no after some minutes."""
+    few = memory_rate(Memory(3, 5), SD6, p="1/10000").by
+    assert few.graph.detectors == 40 and few.tolerance[1] >= 0
+    with pytest.raises(ValueError, match="with 40 detectors .* they need the scale 800"):
+        assert replace(few, scale=100).tolerance
+
+
+def test_one_theorem_for_every_p_with_more_detectors():
+    curve = memory_rate(Memory(3, 4), SD6, up_to="1/500", at=["1/1000", "1/10000"], copies=2)
+    assert [way.form for way in curve.ways] == ["Ranged", "Curved"]
+    assert "1/1000000000 ≤ p ≤ 1/500" in curve.spec and "for every decoder D with" in curve.spec
+    # the ends for one p come from another count of the same errors
+    one = memory_rate(Memory(3, 4), SD6, p="1/10000", copies=2).at()
+    low, high = curve.at("1/10000")
+    assert 0.9 * high < low <= one[1] and one[0] <= high
+    assert curve.at("1/500")[1] < 5 * curve.at("1/500")[0]
+    lean = curve.proof.lean
+    assert "theorem unit_Memory_3_4_at_1_1000 : InUnitMemory_3_4_at_1_1000" in lean
+    assert "Stated.unit_Memory_3_4_at_1_10000⟩" in lean
+    with pytest.raises(ValueError, match="about 1/1000000000 ≤ p ≤ 1/500, and not about 1/400"):
+        curve.at("1/400")
+    with pytest.raises(ValueError, match="Ranged: with p = 1/100 there are too many errors"):
+        memory_rate(Memory(3, 4), SD6, up_to="1/100")
+    with pytest.raises(ValueError, match="Ranged: 4 edges are not enough to flip L"):
+        memory_rate(Memory(5, 2), SD6, up_to="1/2000")
 
 
 def test_the_file_has_all_layers(exact):
@@ -104,8 +133,6 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(Memory(3, 1), SD6, p=0.001)
     with pytest.raises(ValueError, match="no memory of one code with two rounds or more"):
         memory_rate(direct_round(Surface(3)), SD6, p=0.001)
-    with pytest.raises(ValueError, match="24 detectors count for L, and 18 are the most"):
-        memory_rate(Memory(3, 5), SD6, up_to="1/200")
     # the search for larger patches needs the extra "proofs"
     monkeypatch.setattr(
         module.Walked, "of", lambda base: (_ for _ in ()).throw(ImportError("no numba"))

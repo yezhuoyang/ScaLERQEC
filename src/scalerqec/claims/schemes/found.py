@@ -13,7 +13,7 @@ from ...language.lean import Answer
 from ...language.shown import Shown, Text
 from ...logicalq import Code
 from ...logicalq._lean import RULES
-from .form import Form
+from .form import EveryP, Form
 from .parts import ask
 from .whole import whole
 
@@ -113,6 +113,20 @@ class FoundRate(Shown, Generic[Of]):
     def spec(self) -> Text:
         """What the theorem says. Lean prints these lines, too, and compares them."""
         return Text(self.by.spec)
+
+    def at(self, p: float | Fraction | str | None = None) -> tuple[Fraction, Fraction]:
+        """Both ends at one p. A theorem for every p has them for those of `at`, and the others are calculated from its formulas."""
+        return self._at(p).printed
+
+    def _at(self, p: float | Fraction | str | None) -> Form:
+        of: Form = self.by
+        if isinstance(of, EveryP):
+            if p is None:
+                raise ValueError("the theorem is about every p, so this needs one")
+            return of.single(exact(p))
+        if p is not None and exact(p) != of.p:
+            raise ValueError(f"the theorem is about p = {of.p}. `up_to` gives one for every p")
+        return of
 
     @property
     def text(self) -> str:

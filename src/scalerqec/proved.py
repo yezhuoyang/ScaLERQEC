@@ -1,4 +1,4 @@
-"""What is proved already, to use it again: decoders, codes, programs, error rates and rules.
+"""What is proved already, to use it again: decoders, codes, programs, noise models, error rates and rules.
 
 Look here before you write a decoder or a proof of your own::
 
@@ -33,7 +33,7 @@ from . import decoders
 from .language import hoare
 from .language.shown import Text
 
-KINDS = ("decoder", "code", "program", "rate", "curve", "paper", "form", "rule")
+KINDS = ("decoder", "code", "program", "noise", "rate", "curve", "paper", "form", "rule")
 """What an entry can be. ``rate`` is an error rate of one circuit, ``curve`` of a family for every p, ``paper`` a theorem about
 published numbers, and ``form`` a general form of theorem, with which a case of your own is proved."""
 PAPERS = Path(__file__).with_name("proved.json")
@@ -71,6 +71,9 @@ _WANTED = {
     "rule": "rule",
     "rules": "rule",
     "round": "program",
+    "noise": "noise",
+    "model": "noise",
+    "models": "noise",
     "circuit": "program",
     "own": "form",
     "form": "form",
@@ -223,7 +226,16 @@ def of(name: str) -> Entry:
 @cache
 def every() -> tuple[Entry, ...]:
     """All entries."""
-    return (*_decoders(), *_library(), *_curves(), *_rates(), *_papers(), *_forms(), *_rules())
+    return (
+        *_decoders(),
+        *_library(),
+        *_noises(),
+        *_curves(),
+        *_rates(),
+        *_papers(),
+        *_forms(),
+        *_rules(),
+    )
 
 
 def _plain(text: str) -> str:
@@ -379,6 +391,28 @@ def _library() -> list[Entry]:
                 covers or "each size when Lean has checked it",
                 use,
                 day,
+            )
+        )
+    return found
+
+
+def _noises() -> list[Entry]:
+    """The noise models that many papers share."""
+    from .logicalq import library, noises
+
+    records = json.loads(Path(library.__file__).with_name("proofs.json").read_text("utf-8"))
+    found = []
+    for name in noises.__all__:
+        model = getattr(noises, name)
+        found.append(
+            Entry(
+                "noise",
+                name,
+                (model.__doc__ or "").rstrip("."),
+                str(model).partition(" ≔")[0],
+                f"every circuit, and {model.proof.status.partition('every circuit and ')[2].partition(' recorded')[0]}",
+                f"from scalerqec.logicalq.noises import {name}",
+                _day(records),
             )
         )
     return found

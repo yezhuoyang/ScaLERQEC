@@ -936,9 +936,10 @@ _RULES = {
     "ways_lines": "ways",
     "ways_curve": "ways",
     "mean_plan": "mean",
-    **dict.fromkeys(("range_class", "range_own"), "decoder"),
-    **dict.fromkeys(("range_every", "range_some"), "sum"),
+    **dict.fromkeys(("range_class", "range_own", "class_curve"), "decoder"),
+    **dict.fromkeys(("range_every", "range_some", "pairs_every", "pairs_some"), "sum"),
     **dict.fromkeys(("range_weaken_every", "range_weaken_some"), "weaken"),
+    **dict.fromkeys(("weaken_curve_every", "weaken_curve_some"), "weaken"),
     **dict.fromkeys(("numbers", "numbers_changed", "most"), "sum"),
     **dict.fromkeys(("often_low", "often_high", "given_low", "given_high"), "weaken"),
 }
@@ -1033,6 +1034,10 @@ _WHY = {
     "range_class": "the theorem asks this of D",
     "range_every": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T)",
     "range_some": "for k = 0, 1, 2, … errors, the kernel counts the ways to flip each ∂T with L(T), and the last term is for more errors",
+    "class_curve": "the theorem asks this of D",
+    "pairs_every": "the kernel looks at all pairs of errors, and nothing happens at the other places",
+    "pairs_some": "the kernel looks at all pairs of errors, and three or more of them count as p³",
+    **dict.fromkeys(("weaken_curve_every", "weaken_curve_some"), "c = L(C) for one such C"),
     "range_weaken_every": "c = L(C) for one such C",
     "range_weaken_some": "c = L(C) for one such C",
     "flipped": "the event is this comparison",
@@ -1112,7 +1117,9 @@ def read_back(text: str) -> Read:
     """The derivation from the text for Lean. The strings are those that Lean compares with what it prints, and each rule is the theorem
     that stands in the proof of its line.
     """
-    assertion, *about, says = _printed_by_lean(text)[-3:]  # a mean has no E and no T
+    start = [*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start()
+    # behind it there can be theorems about single values of p; and a mean has no E and no T
+    assertion, *about, says = _printed_by_lean(text[:start])[-3:]
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
@@ -1125,7 +1132,7 @@ def read_back(text: str) -> Read:
             assert few and many
             why = why.format(few=few[1], many=many[1])
         lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
-    last = text[[*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start() :]
+    last = text[start:]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V", last))
     if not ends:  # one line has both ends
         ends = tuple(map(int, re.findall(r"fun V h => line(\d+) V h\)", last)[-1:]))

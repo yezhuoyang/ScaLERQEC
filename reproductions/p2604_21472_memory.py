@@ -3,7 +3,7 @@
 The code has 13 qubits, and three rounds measure its 12 checks. One of the published experiments ends with Z̄ and the other one with X̄. The paper decodes with PyMatching. So the
 theorems are about every decoder whose set of edges is at most 1/100 heavier than a lightest one. PyMatching is tested to be one of them.
 
-`CURVES` has one theorem for each basis, about every p ≤ 1/500. Its ends are functions of p, and each published number is one line behind it. `THEOREMS` has the same for one value of p,
+`CURVES` has one theorem for each basis, about every p ≤ 1/500. Its ends are functions of p, and each published number is one line behind it. `FEW` has the same for one value of p,
 with ends that are a little closer, and there `blossom` is proved to be one of the decoders.
 
 An error on an ancilla can spread to two qubits that have no check in common. Then it is a pair of edges, and the tables of `walked.py` cannot have it. For d = 3 the cases with two
@@ -13,15 +13,13 @@ errors at most are enough, see `few.py`.
     python reproductions/p2604_21472_memory.py folder   # writes a file with all layers for each curve
 """
 
-import sys
 from fractions import Fraction
-from pathlib import Path
 
+from about import About, main
 from s2604_21472 import memory, noise
 
 from scalerqec.claims.schemes.few import Few
 from scalerqec.claims.schemes.ranged import Ranged
-from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq.library import Planar
 
 VALUES = [(basis, 3, p) for basis in "ZX" for p in (0.001, 0.002)]
@@ -59,21 +57,25 @@ CURVES = {(basis, 3): curve(basis, 3) for basis in "ZX"}
 """Both ends for every p, by the basis and the distance."""
 ON_CURVES = {(*labels, float(p)): of for labels, x in CURVES.items() for p, of in x.points.items()}
 """The published values from the theorems for all p"""
-THEOREMS = {labels: theorem(*labels) for labels in VALUES}
-"""The theorems by these labels."""
+FEW = {labels: theorem(*labels) for labels in VALUES}
+"""The same for one p each, by these labels."""
 
 
 def code(labels):
     return Planar(labels[1])
 
 
+ABOUT = About(
+    "2604.21472",
+    code,
+    {},
+    ON_CURVES,
+    labels=("basis", "d", "p"),
+    items=("Memory of the surface code that is not rotated",),
+    says="The theorems about the memory hold for every p ≤ 1/500 and for every decoder whose set of edges is at most 1/100 heavier than a lightest one. The four published "
+    "numbers are samples, and they lie between the ends. For the decoder of the paper this is tested, not proved.",
+    decoders="for the memory every one at most 1/100 from a lightest set",
+)
+
 if __name__ == "__main__":
-    for labels, of in CURVES.items():
-        print(of.spec, end="\n\n")
-        for one in of.points.values():
-            low, high = map(float, one.printed)
-            print(f"{one.name}: {low:.6e} ≤ ℙ[ c ≠ L ] ≤ {high:.6e}")
-        for folder in sys.argv[1:]:
-            (Path(folder) / f"{of.name}.lean").write_text(
-                whole(of, code(labels)), encoding="utf-8", newline="\n"
-            )
+    main(ABOUT)
