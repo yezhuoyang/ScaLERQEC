@@ -84,7 +84,7 @@ class Near:
 
     def _marked(self, circuit: stim.Circuit) -> stim.Circuit:
         """The circuit with a mark where each round of the program begins: before it prepares its ancillas."""
-        code, out, begins = sorted(self.trial.program.cases[0].data), stim.Circuit(), 0
+        code, out, begins = [q for q, _ in self._block], stim.Circuit(), 0
         for op in circuit:
             qubits = [t.value for t in op.targets_copy()] if op.name == "R" else []
             if ancillas := [q for q in qubits if q not in code]:
@@ -352,7 +352,7 @@ class Near:
             sums = f"s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{self.rounds - 2}}}, i ∈ {{0..{m - 1}}}"
         (memory,) = re.findall(r"def code1 : Rows where\n  name := \"(.*?)\"", self._memory)[:1]
         state, last = ("X̄", "") if first == 0 else ("Z̄", f" + {first}")
-        delta, noise = str(self.delta), self.noise.name.partition("(")[0] + "(p)"
+        delta, noise, of_noise = str(self.delta), self._noise[0], "\n".join(self._noise)
         gets = [
             *(f"s[0, i] | i ∈ {{{a}..{b}}}" if a < b else f"s[0, {a}]" for a, b in _runs(known)),
             sums,
@@ -370,11 +370,38 @@ L, s, e ← {self.title}(0)
   (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {{0..{self.rounds - 1}}}, i ∈ {{0..{m - 1}}}
   (−1)^L ≔ {state}(q), measured at the end
   (−1)^e[i] ≔ (−1)^s[{self.rounds - 1}, i{last}] · S[i{last}](q), measured at the end | i ∈ {{0..{len(last_) - 1}}}
-{noise}
+{of_noise}
 {_commas("d ≔ ", gets)}
 c ← D(d), for Blossom and every other decoder D with
   c = L(C){self._only}, where ∂C = d, and C is at most {delta} heavier than a lightest such set of edges
   an edge with the probability P under {noise} weighs ln((1 − P)/P){end}"""
+
+    @cached_property
+    def _block(self) -> list[tuple[int, str]]:
+        """The qubits of the code in the order of the code, each with its name ``q[i]``."""
+        case = self.trial.program.cases[0]
+        names = {q: case.qubits[q] for q in sorted(case.data)}
+        every = [f"q[{i}]" for i in range(len(names))]
+        # a qubit that goes in has another name in the preparation, and in the block it is the one that is left
+        left = [x for x in every if x not in names.values()]
+        for q, name in names.items():
+            if name not in every:
+                names[q] = left.pop()
+        return sorted(names.items(), key=lambda x: every.index(x[1]))
+
+    @property
+    def _noise(self) -> list[str]:
+        """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``, qubit by qubit."""
+        given = self.noise.definition.parameters
+        names = [n for typed in given for n in typed.names]
+        rows, block = [], dict(self._block)
+        for typed in given:
+            if str(typed.type).startswith("Set"):
+                for name in typed.names:
+                    some = [block[q] for q in sorted(self.noise.numbers[name])]
+                    rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
+                    rows[-1] += "}"
+        return [f"{self.noise.name.partition('(')[0]}({', '.join(names)})", *rows]
 
     @property
     def _only(self) -> str:
@@ -425,7 +452,9 @@ c ← D(d), for Blossom and every other decoder D with
             )
         )
         noisy = self.noisy(bare)
-        built = decoders.blossom(**({"scale": self.scale} if self.scale else {})).compile(unproved=True)
+        built = decoders.blossom(**({"scale": self.scale} if self.scale else {})).compile(
+            unproved=True
+        )
         parts = [
             self._memory,
             str(CircuitProof(built(self._model)).lean),
