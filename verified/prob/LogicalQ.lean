@@ -22,6 +22,7 @@ import LogicalQ.DecisionPaths
 import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
 import LogicalQ.DecisionsExample
+import LogicalQ.DecisionNumbers
 import LogicalQ.Average
 import LogicalQ.AverageExample
 import LogicalQ.Crossing
@@ -76,6 +77,7 @@ import LogicalQ.Counter
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
 | `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `While.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
+| `DecisionNumbers` | from a sum of the kernel (`LerProof.Factors`) to the probability that a run takes a way through the program: `Model.ends_within` |
 | `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
 | `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
