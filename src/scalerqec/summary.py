@@ -309,7 +309,7 @@ class Summary(Shown):
         import matplotlib.pyplot as plt
 
         axes = plt.subplots(figsize=(7.5, 5.5))[1] if axes is None else axes
-        names = self.names
+        names, pairs = self.names, []
         for i, name in enumerate(names):
             at = 2 if len(names) == 1 else round(i * (len(SHADES) - 1) / (len(names) - 1))
             shade, mine = SHADES[at], [e for e in self.ends if e.name == name]
@@ -333,8 +333,7 @@ class Summary(Shown):
                         lw=9,
                         solid_capstyle="butt",
                     )
-                known = [float(y) for y in (e.low, e.high) if y]
-                check_mark(axes, [e.x] * len(known), known)
+                pairs.append(e)
             for by in dict.fromkeys(v.by for v in self.values if v.name == name):
                 some = [v for v in self.values if v.name == name and v.by == by and v.value > 0]
                 shape, fill, size, _ = STYLES.get(by, RARE)
@@ -359,12 +358,14 @@ class Summary(Shown):
             axes.annotate(
                 name,
                 (first.x, height),
-                xytext=(-9, 0),
+                xytext=(-22 if any(e.x == first.x for e in mine) else -9, 0),
                 textcoords="offset points",
                 ha="right",
                 va="center",
             )
         axes.set(xscale="log", yscale="log", xlabel=self.x, ylabel=self.rate)
+        for e in pairs:
+            _both(axes, e)
         axes.set_title(self.title, loc="left")
         axes.margins(x=0.12)
         axes.legend(
@@ -407,13 +408,37 @@ def _float(x: Fraction | float | None) -> float | None:
     return None if x is None else float(x)
 
 
-def check_mark(axes: Any, x: Any, y: Any, size: float = 9.0) -> None:
-    """Draws the green check mark in a circle at these places. Only for ends that Lean has checked."""
-    from matplotlib.path import Path
+def _both(axes: Any, e: Ends, size: float = 9.0) -> None:
+    """The check marks of both ends. If these are nearly the same, the marks stand left and right of the place, each at the height of its end."""
+    known = [float(y) for y in (e.low, e.high) if y]
+    if len(known) == 2:
+        (_, a), (_, b) = axes.transData.transform([(e.x, y) for y in known])
+        if (b - a) * 72 / axes.figure.dpi < 1.6 * size:
+            for y, shift in zip(known, (-1.1 * size, 1.1 * size), strict=True):
+                check_mark(axes, [e.x], [y], size, shift)
+            return
+    check_mark(axes, [e.x] * len(known), known, size)
 
+
+def check_mark(axes: Any, x: Any, y: Any, size: float = 9.0, shift: float = 0.0) -> None:
+    """Draws the green check mark in a circle at these places. Only for ends that Lean has checked. `shift` is how many points further right."""
+    from matplotlib.path import Path
+    from matplotlib.transforms import offset_copy
+
+    at = offset_copy(axes.transData, axes.figure, x=shift, units="points")
     tick = Path(TICK, [Path.MOVETO, Path.LINETO, Path.LINETO])
     axes.plot(
-        x, y, "o", ms=size, mfc="white", mec=GREEN, mew=size / 7, zorder=8, ls="", clip_on=False
+        x,
+        y,
+        "o",
+        ms=size,
+        mfc="white",
+        mec=GREEN,
+        mew=size / 7,
+        zorder=8,
+        ls="",
+        clip_on=False,
+        transform=at,
     )
     axes.plot(
         x,
@@ -426,4 +451,5 @@ def check_mark(axes: Any, x: Any, y: Any, size: float = 9.0) -> None:
         zorder=9,
         ls="",
         clip_on=False,
+        transform=at,
     )

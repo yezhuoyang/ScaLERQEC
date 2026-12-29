@@ -32,9 +32,9 @@ const ratesOf = (DATA) => {
         }
         for (const e of mine.filter((e) => !e.every)) {
           if (e.low > 0 && e.high > 0) svg.append(s("line", { x1: X(e.x), x2: X(e.x), y1: Y(e.high), y2: Y(e.low), stroke: c, "stroke-width": 10, opacity: 0.32 }));
-          /* If both ends are nearly the same, the signs stand above and below them */
-          const close = e.low > 0 && e.high > 0 && Y(e.low) - Y(e.high) < 22, [a, b] = close ? [Y(e.high) - 11, Y(e.low) + 11] : [Y(e.high), Y(e.low)];
-          if (e.high > 0) over.push(proved(X(e.x), a, 6)); if (e.low > 0) over.push(proved(X(e.x), b, 6));
+          /* If both ends are nearly the same, the signs stand left and right of the place, each at the height of its end */
+          const beside = e.low > 0 && e.high > 0 && Y(e.low) - Y(e.high) < 22 ? 13 : 0;
+          if (e.high > 0) over.push(proved(X(e.x) + beside, Y(e.high), 6)); if (e.low > 0) over.push(proved(X(e.x) - beside, Y(e.low), 6));
         }
         const places = [...DATA.values.filter((v) => v.name === name && v.value > 0).map((v) => [v.x, v.value]), ...mine.filter((e) => e.low > 0 || e.high > 0).map((e) => [e.x, e.low > 0 && e.high > 0 ? Math.sqrt(e.low * e.high) : e.high || e.low])].sort((a, b) => b[0] - a[0]);
         if (places.length) tails.push({ name, y: Y(places[0][1]) });

@@ -210,7 +210,7 @@ where
 
 <details><summary>2307.10147: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. basis X: `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`, basis Z: `3.6508180e-04 ≤ ℙ[ c ≠ L ] ≤ 3.6510760e-04`
+The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`
 
 The derivation of Memory33Z, line by line:
 

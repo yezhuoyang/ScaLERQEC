@@ -1,6 +1,6 @@
 """The curves of a paper with everything that is known about them: published, measured with each method, and proved.
 
-`pictures(paper, rows, proved)` gives a `scalerqec.Summary` for each chart. The page of a paper draws them, and
+`pictures(study, rows, proved)` gives a `scalerqec.Summary` for each chart. The page of a paper draws them, and
 `papers.opened(["2204.13834"]).papers[0].pictures` gives them to a program.
 """
 
@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import methods
+from compare import Study
 from compare import labels as labels_of
 from rows import Row, _value
 
@@ -141,18 +142,17 @@ def _charts(
     return [chart]
 
 
-def pictures(paper: str, rows: Sequence[Row], proved: dict[str, Any]) -> dict[str, list[Summary]]:
+def pictures(study: Study, rows: Sequence[Row], proved: dict[str, Any]) -> dict[str, list[Summary]]:
     """For each curve or table of the paper its charts. A table with few places has none."""
-    from run import load
-
-    published = load(paper).published()
+    measured = methods.results(study.paper)
+    published = study.published() if measured else {}  # a study can have no file
     known, ends = _Known(), _Known()
     values = {
         (name, methods.text_of(point)): point["value"]
         for name, item in published.items()
         for point in item["points"]
     }
-    for x in methods.results(paper):
+    for x in measured:
         if value := values.get((x["item"], methods.text_of(x["labels"]))):
             known.add(value, x["labels"], x["methods"])
     for x in proved["rows"]:
