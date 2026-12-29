@@ -29,6 +29,12 @@ theorem nsum_filter (l : List α) (p : α → Bool) (f : α → Nat) : nsum (l.f
   | nil => rfl
   | cons a l ih => rw [List.filter_cons, nsum_cons, ← ih]; split <;> simp
 
+theorem nsum_comm {β : Type} (l : List α) (k : List β) (f : α → β → Nat) :
+    nsum l (fun a => nsum k fun b => f a b) = nsum k fun b => nsum l fun a => f a b := by
+  induction l with
+  | nil => exact (nsum_zero fun _ _ => rfl).symm
+  | cons a l ih => rw [nsum_cons, ih, ← nsum_add]; rfl
+
 theorem nsum_le {l : List α} {f g : α → Nat} (h : ∀ a ∈ l, f a ≤ g a) : nsum l f ≤ nsum l g := by
   induction l with
   | nil => exact Nat.le_refl _
@@ -239,7 +245,11 @@ end
 theorem _root_.LerProof.Adds.at_ {s : (Nat → Nat) → Nat} (h : Adds s) {y k : Nat} (few : s (fun _ => 1) + 1 < y) (k₁ : 1 ≤ k) :
     s (fun g => if g = k then 1 else 0) = s (fun g => y ^ g) % y ^ (k + 1) % (y - 1) - s (fun g => y ^ g) % y ^ k % (y - 1) := by
   obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
-  rw [← h.low few, ← h.low (n := j) few]
+  have few (n : Nat) : s (fun g => if g ≤ n then 1 else 0) + 1 < y := by
+    refine Nat.lt_of_le_of_lt (Nat.add_le_add_right ?_ 1) few
+    obtain ⟨l, h⟩ := h
+    rw [h, h]; exact nsum_le fun x _ => Nat.mul_le_mul_left _ (by split <;> omega)
+  rw [← h.low (few _), ← h.low (few j)]
   obtain ⟨l, h⟩ := h
   rw [h, h, h]
   have : (nsum l fun x => x.1 * if x.2 ≤ j + 1 then 1 else 0) =

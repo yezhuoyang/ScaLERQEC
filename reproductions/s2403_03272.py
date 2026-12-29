@@ -1,6 +1,6 @@
 """Correlated decoding of logical algorithms with transversal gates (Cain et al. 2024).
 
-Reproduced: Figure 2(b), the example that explains the idea. Two surface codes are in the states +
+Measured again: Figure 2(b), the example that explains the idea. Two surface codes are in the states +
 and 0, all data qubits get errors, and a transversal CNOT makes a Bell pair. It copies the X errors
 of the first block to the second one and the Z errors of the second block to the first one, so one
 of the blocks has twice as many errors as if it stood alone. If each block is decoded by itself, the

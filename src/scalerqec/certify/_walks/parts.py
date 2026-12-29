@@ -11,7 +11,8 @@ strip flip the observable, also if it is the outcome of a surgery, which is a pr
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import combinations_with_replacement, pairwise, product
@@ -21,10 +22,16 @@ import stim
 
 from .._model import Unsupported, read_circuit
 from .._strip import Strip
-from .grid import Place, Spot, fits, levels
+from .grid import SIDEWAYS, UP, Place, Spot, fits, levels
 
 _APART = 6
 """How far the coordinates of two parts are from each other, at least."""
+
+_STARTS = 12
+"""From how many nodes the search for places begins."""
+
+_Laid = tuple[Fraction | int, dict[int, tuple[int, int]]]
+"""The price of all edges that do not fit, and the coordinates of the nodes."""
 
 Map = Callable[[int, int], tuple[int, int]]
 """The coordinates of a node, from its number in the strip and its level."""
@@ -190,6 +197,88 @@ def _blocks(strip: Strip, at: Sequence[Spot]) -> list[list[int]]:
     ]
 
 
+def _laid_out(strip: Strip, level: Sequence[int], price: Sequence[Fraction], start: int) -> _Laid:
+    """Places that come from the graph alone, one node after the other from ``start`` on.
+
+    An edge to a node that has its place allows four places for the other end. The next node is the one
+    whose best place is ahead of its second best by the largest price of edges that fit.
+    """
+    top = level[strip.far]
+    near: dict[int, dict[int, float]] = {x: {} for x in range(strip.n) if 0 < level[x] < top}
+    for (a, b, _), chance in zip(strip.links, price, strict=True):
+        if a in near and b in near:
+            near[a][b] = near[b][a] = float(chance)
+    at: dict[int, tuple[int, int]] = {}
+    used: set[Place] = set()
+    votes: dict[int, defaultdict[tuple[int, int], float]] = {}
+
+    def put(x: int, spot: tuple[int, int]) -> None:
+        at[x] = spot
+        used.add((level[x], *spot))
+        votes.pop(x, None)
+        for y, chance in near[x].items():
+            if y not in at:
+                count = votes.setdefault(y, defaultdict(float))
+                turn = 1 if level[y] >= level[x] else -1
+                for i, j in SIDEWAYS if level[y] == level[x] else UP:
+                    count[spot[0] + turn * i, spot[1] + turn * j] += chance
+
+    while len(at) < len(near):
+        if not votes:
+            # the first node, or one that no edge connects with the others
+            put(start if not at else min(near.keys() - at.keys()), (_far(at), _far(at)))
+            continue
+        best: tuple[float, float, int, tuple[int, int]] | None = None
+        for x, count in votes.items():
+            free = sorted(((v, q) for q, v in count.items() if (level[x], *q) not in used))[::-1]
+            if free:
+                ahead = free[0][0] - (free[1][0] if len(free) > 1 else 0)
+                best = max(best or (-1.0, 0.0, 0, (0, 0)), (ahead, free[0][0], -x, free[0][1]))
+        if best is None:
+            votes.clear()
+        else:
+            put(-best[2], best[3])
+    lost = sum(
+        chance
+        for (a, b, _), chance in zip(strip.links, price, strict=True)
+        if a in near and b in near and not fits((level[a], *at[a]), (level[b], *at[b]))
+    )
+    return lost, at
+
+
+def _far(at: Mapping[int, tuple[int, int]]) -> int:
+    """A coordinate that is far from all these places."""
+    return max((max(spot) for spot in at.values()), default=-_APART) + _APART
+
+
+def drawn(strip: Strip, price: Sequence[Fraction]) -> tuple[Strip, list[Place]] | None:
+    """The part of the strip that has the form of a surface code, with places from the graph alone.
+    It needs no coordinates in the circuit, and usually it is all of the strip.
+
+    Args:
+        strip: The part of the matching graph that the observable crosses.
+        price: How likely each edge of the strip is.
+    """
+    level = levels(strip)
+    inner = [x for x in range(strip.n) if 0 < level[x] < level[strip.far]]
+    best: _Laid | None = None
+    for start in inner[:: len(inner) // _STARTS + 1]:
+        tried = _laid_out(strip, level, price, start)
+        if best is None or tried[0] < best[0]:
+            best = tried
+        if not best[0]:
+            break
+    if best is None:
+        return None
+    at = best[1]
+    part = _grown(strip, inner, lambda x, _: at[x], price)
+    if part is None:
+        return None
+    if len(part.nodes) == strip.n and len(part.edges) == len(strip.edges):
+        return strip, part.places
+    return within(strip, part.nodes, part.edges), part.places
+
+
 def parts_of(
     strip: Strip, circuit: stim.Circuit, price: Sequence[Fraction]
 ) -> tuple[Strip, list[Place]]:
@@ -237,3 +326,29 @@ def parts_of(
         edges += part.edges
     nodes = sorted(places)
     return within(strip, nodes, sorted(edges)), [places[x] for x in nodes]
+
+
+def likely_part(
+    strip: Strip, circuit: stim.Circuit, price: Sequence[Fraction]
+) -> tuple[Strip, list[Place]]:
+    """The strip or the part of it that counts, with its places: from the graph alone, or with the
+    coordinates of the qubits if that is about as good.
+
+    Raises:
+        Unsupported: if nothing in the strip has the form of a surface code.
+    """
+    alone = drawn(strip, price)
+    if alone and alone[0] is strip:
+        return alone
+    try:
+        found = parts_of(strip, circuit, price)
+    except Unsupported:
+        if alone:
+            return alone
+        raise
+    chance = {id(edge): x for edge, x in zip(strip.edges, price, strict=True)}
+
+    def worth(part: Strip) -> float:
+        return _worth(part, levels(part), [chance[id(edge)] for edge in part.edges])
+
+    return alone if alone and worth(alone[0]) > 1.1 * worth(found[0]) else found

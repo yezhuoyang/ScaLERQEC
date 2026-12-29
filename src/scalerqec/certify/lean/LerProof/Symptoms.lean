@@ -30,9 +30,10 @@ include h
 
 /-- The symptoms determine what happens, so events and choices are equally likely. -/
 theorem event_eq (A : Nat → Nat → Prop) : C.expect (fun s l => ind (A s l)) = h.Pr fun y => A (pick dets y) (pick obs y) := by
-  have upper := h.event_le (A := A) (B := fun y => A (pick dets y) (pick obs y)) fun s l y shows a => shows.1 ▸ shows.2 ▸ a
+  have upper := h.event_le (A := A) (B := fun y => A (pick dets y) (pick obs y)) fun s l y shows a =>
+    show A (pick dets y) (pick obs y) from shows.1 ▸ shows.2 ▸ a
   have lower := h.event_le (A := fun s l => ¬ A s l) (B := fun y => ¬ A (pick dets y) (pick obs y))
-    fun s l y shows a => shows.1 ▸ shows.2 ▸ a
+    fun s l y shows a => show ¬ A (pick dets y) (pick obs y) from shows.1 ▸ shows.2 ▸ a
   have left := C.expect_not A
   have right : h.Pr (fun y => A (pick dets y) (pick obs y)) + h.Pr (fun y => ¬ A (pick dets y) (pick obs y)) = 1 := by
     have sum := flipped_rsum C.den h.channels [true, false]

@@ -347,8 +347,8 @@ def modules(of: Families, space: str, folder: str, by: str, about: str) -> dict[
 
 {written}  `table` has {n:,} different effects of errors, each with its share.  `places` are the {len(sites):,} places of the circuit where something can happen.
 -/
-{head}noncomputable def table : Table := {trees(0, n, table, lambda i: i)}
-noncomputable def places : List (List Ways.Site) := sitesOf table {depth(-(-len(sites) // 64))} {packed(44, sites)}
+{head}def table : Table := {trees(0, n, table, lambda i: i)}
+def places : List (List Ways.Site) := sitesOf table {depth(-(-len(sites) // 64))} {packed(44, sites)}
 theorem table_right : tableOk table {n} ({d} + {k}) places = true := by decide +kernel
 theorem sites_right : sitesOk {of.top} {of.twice} places = true := by decide +kernel
 {end}""",

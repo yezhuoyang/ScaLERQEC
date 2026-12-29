@@ -20,6 +20,7 @@ from ..QEC.ldpc import BICYCLE_STEPS, _proven, _x_then_z
 from ._code import Code
 from ._matrices import Beside, Generators, Plus, Where, value
 from ._meaning import whole
+from ._memory import Memory, Parts
 from ._program import Program, program
 from .library import LIBRARY, bicycle
 
@@ -455,7 +456,7 @@ def bicycle_round(
     name = name or f"{code.title}Round"
     if steps == 8:
         half, checks = l * m, len(code.sheet.checks)
-        layers[0] = layers[0].replace("{ CX", "{ x[i, j] ← |+⟩ ; CX", 1)
+        layers[0] = f"for {every} {{ x[i, j] ← |+⟩ }} ;\n  {layers[0]}"
         layers[-1] += f" ;\n  t ← ⟨M(Z(z[{m}·i + j])) | {every}⟩"
         body = " ;\n  tick ;\n  ".join(layers).replace("z[i, j]", f"z[{m}·i + j]")
         return program(
@@ -608,6 +609,7 @@ def memory_program(
     even: bool = False,
     detectors: str = "XZ",
     apart: str = "",
+    turned: str = "",
 ) -> Program:
     """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
 
@@ -638,6 +640,9 @@ def memory_program(
         detectors: Which checks have lines, and so detectors: "XZ", or only those of the basis. The other checks are measured, too.
         apart: "start" if the qubits of the code are prepared in a time step before the ancillas, and not together with them. "end" if they
             are measured in a step after the ancillas. "start end" for both.
+        turned: For a machine that prepares and measures only in Z. "start" if the qubits of the code are prepared apart from the ancillas,
+            with a time step for H gates in between. "end" if they are measured apart, with such a step before. "start end" for both.
+            For the basis Z, all qubits wait in these steps.
 
     Raises:
         ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
@@ -709,17 +714,40 @@ def memory_program(
         f"for i ∈ {{{r.begin}..{r.end}}} {{ e[i] ← s[n − 1, i{r.shift}] ⊕ {block}.S[i{r.shift}](m) }} ;"
         for r in runs
     ]
-    if {*apart.split()} - {"start", "end"}:
-        raise ValueError(f"apart={apart!r}: it is 'start', 'end' or 'start end'")
+    for option, sides in ("apart", apart), ("turned", turned):
+        if {*sides.split()} - {"start", "end"}:
+            raise ValueError(f"{option}={sides!r}: it is 'start', 'end' or 'start end'")
     between = "tick ; " if tick else ""
     alone = ["tick ;\n  " if side in apart.split() else "" for side in ("start", "end")]
-    start = "Zero" if basis == "Z" else "Plus"
+    start, first_step = "Zero" if basis == "Z" else "Plus", f"q[j] ← {ket}"
+    every, letter, turn = f"j ∈ {{0..{_less(n)}}}", basis, ""
+    if "start" in turned:
+        alone[0] = "tick ;\n  " if basis == "X" else "tick ;\n  tick ;\n  "
+        if basis == "X":
+            first_step, turn = "q[j] ← |0⟩", f" ; tick ; for {every} {{ H(q[j]) }}"
+    if "end" in turned:
+        alone[1] = "tick ;\n  tick ;\n  "
+        if basis == "X":
+            alone[1], letter = f"tick ;\n  for {every} {{ H(q[j]) }} ;\n  tick ;\n  ", "Z"
     text = f"""
 {open_}
 
 def {start}{head} : (q : {replace(block, signs="?")})
   ⊨ 1 ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
-  for j ∈ {{0..{_less(n)}}} {{ q[j] ← {ket} }} ; return q
+  for {every} {{ {first_step} }}{turn} ; return q
+
+def {name}Start{head} (x : {bits_}) : (q : {replace(block, signs="?")})
+  ⊨ (−1)^x{a} ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
+  q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
+  {each.format(f"{flip}{a}(q)^x{a}")} ;
+  {alone[0]}return q
+
+def {name}End{head} (q : {replace(block, signs="?")}) : (L : {bits_}, c : 𝔹^({runs[-1].total}))
+  ⊨ {bar}{a}(q) ↦ (−1)^L{a}{several}, {", ".join(f"S[i{r.shift}](q) ↦ (−1)^c[i] | i ∈ {{{r.begin}..{r.end}}}" for r in runs)} ≔
+  {alone[1]}m ← ⟨M({letter}(q[j])) | {every}⟩ ;
+  {(chr(10) + "  ").join(f"for i ∈ {{{r.begin}..{r.end}}} {{ c[i] ← {block}.S[i{r.shift}](m) }} ;" for r in runs)}
+  {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
+  return L, c
 
 def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, s : 𝔹^(n × ({number})), e : 𝔹^({runs[-1].total}))
   ⊨ {("," + chr(10) + "    ").join(lines)} ≔
@@ -727,12 +755,15 @@ def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, 
   {each.format(f"{flip}{a}(q)^x{a}")} ;
   {alone[0]}q, s[0] ← Round({given}q) ;
   for r ∈ {{1..n − 1}} {{ {between}q, s[r] ← Round({given}q) }} ;
-  {alone[1]}m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
+  {alone[1]}m ← ⟨M({letter}(q[j])) | {every}⟩ ;
   {(chr(10) + "  ").join(ends)}
   {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
   return L, s, e
 """
-    return program(text, **{n: v for n, v in round.library.items() if n not in LIBRARY})
+    made = program(text, **{n: v for n, v in round.library.items() if n not in LIBRARY})
+    start_, round_, finish = (made.library[n] for n in (f"{name}Start", "Round", f"{name}End"))
+    parts = Parts(start_, round_, finish, X=basis == "X", every=detectors == "XZ", between=tick)
+    return Memory(made.definition, made.library, parts=parts)
 
 
 @dataclass(frozen=True)

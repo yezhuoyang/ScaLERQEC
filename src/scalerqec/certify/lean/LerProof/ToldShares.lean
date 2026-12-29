@@ -500,7 +500,8 @@ theorem Facts.split (s : Nat) (p : List Arc) (ms : List Nat) (V : Nat → Rat) (
   by_cases z : ∀ m ∈ ms, P.eventNo m = 0
   · refine Rat.le_trans (rsum_le (g := fun x => P.lead (P.crew s).held ms * U *
       if x.lot.arcs = p ∧ x.pick.marks = ms ∧ x.pick.others = [] then V x.fan.next else 0) fun x hx => ?_) ?_
-    · by_cases h : x.lot.arcs = p ∧ x.pick.marks = ms
+    · show _ ≤ (P.lead (P.crew s).held ms : Rat) * U * if x.lot.arcs = p ∧ x.pick.marks = ms ∧ x.pick.others = [] then V x.fan.next else 0
+      by_cases h : x.lot.arcs = p ∧ x.pick.marks = ms
       · rw [if_pos h]
         rcases (F.item hx).partner with ⟨o, _, _, le⟩ | ⟨c, _, ev, even, _⟩
         · rw [if_pos ⟨h.1, h.2, o⟩]

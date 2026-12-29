@@ -550,7 +550,7 @@ theorem gather_le {x h : Nat} (hx : T.size x < T.count) {A : Tree Nat} {gs : Gro
     (by rw [List.nodup_iff_pairwise_ne, List.pairwise_map]
         exact (List.nodup_iff_pairwise_ne.1 nodup).imp fun ne e => ne (Prod.mk.inj e).2) fun z hz => by
       rcases cover z hz with ⟨g, hg, m, e⟩ | far
-      · exact Or.inr (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨z, m, by rw [e]⟩⟩)
+      · exact Or.inr (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨z, m, by show (g.1, z) = (T.sheet.grid.lost z h, z); rw [e]⟩⟩)
       · exact Or.inl (by simp only [f]; rw [late, if_neg (by omega)])
   refine Rat.le_trans one ?_
   rw [rsum_flatMap, gatherN]

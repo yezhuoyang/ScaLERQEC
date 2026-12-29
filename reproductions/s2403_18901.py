@@ -1,7 +1,7 @@
 """Low-latency decoding of bicycle codes under circuit noise (Gong, Cammerer and Renes,
 arXiv:2403.18901).
 
-Reproduced: the numbers of failures of BP+OSD, for all rounds at once and in sliding windows, and
+Measured again: the numbers of failures of BP+OSD, for all rounds at once and in sliding windows, and
     with errors of the data qubits only.
 
 The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as

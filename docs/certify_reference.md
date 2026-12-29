@@ -9,7 +9,7 @@ from scalerqec import SD6NoiseModel, codes
 from scalerqec.certify import error_rate
 
 circuit = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3, common_readout=True))
-print(error_rate(circuit, "matching on one basis").derivation())
+print(error_rate(circuit, "blossom on one basis").derivation())
 ```
 
 ```text
@@ -20,55 +20,63 @@ The letters (written by ScaLERQEC, and not part of what Lean has checked):
   noise     SD6(1/1000)
   T         the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip
   L(T)      1 if the errors flip Z̄(q), and 0 if not
+  Z̄(q)     the sum m[0] ⊕ m[3] ⊕ m[6]. m[i] is the last result of qubit i, measured in Z
   s         what the decoder gets of ∂T. On one basis it gets 16 of the 24 detectors, the detectors of the Z
             checks: 0-3, 8-11, 16-23 (the mask 16715535)
   e         an edge of the matching graph for SD6(1/1000): one or two detectors that some faults flip, and
             whether these faults flip the logical value
-  C, E, F   sets of edges. ∂C are the detectors that C flips, and L(C) is 1 if C flips the logical value
-  W         a walk: a set of edges with ∂W = 0 and L(W) = 1. E ⊕ W are the edges that are in one of E and W
+  C, E, E'  sets of edges, and so is F. ∂C are the detectors that C flips, and L(C) is 1 if C flips the
+            logical value
+  share     share(E, E') is what E and E' give of ℙ[E] and ℙ[E'] for this pair, a number of the table. No E
+            gives more than ℙ[E]
   lightest  no set of edges with the same ∂C weighs less than C. An edge weighs ln((1 − p)/p) in whole units,
             where p is the probability for SD6(1/1000) that its faults flip it
 
 The lower end, as Lean has checked it:
-  program   T ← noise ; s := ∂T &&& 16715535 ; c ← D(s)   for every function D : s ↦ c, so for every program
-  H-twins   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares
-              because: the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E)
-                       ≠ L(E ⊕ W); no E gives away more than ℙ[E]
-  H-weaken  ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
-              because: the table: its walks lead through 107 doors at 16 places, 55 edges; the kernel has
-                       checked its inequalities
-  H-noise   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
-              because: only the law of (s, L(T)) matters
-  H-born    ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 51464283/50000000000
-              because: Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable
-                       are 0 without noise
+     program   T ← noise ; s := ∂T &&& 16715535 ; c ← D(s)   for every function D : s ↦ c, so for every program
+   1 kernel    ∂E = ∂E' ∧ L(E) ≠ L(E')
+   2 H-twins   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ Σ {E, E'}, share(E, E')
+                 because: line 1
+   3 kernel    Σ {E, E'}, share(E, E') ≥ 51464283/50000000000
+                 because: from the inequalities of the table, whose walks lead through 107 doors at 16 places,
+                          55 edges
+   4 H-weaken  ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
+                 because: lines 2 and 3
+   5 H-noise   ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 51464283/50000000000
+                 because: line 4; only the law of (s, L(T)) matters
+   6 H-born    ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 51464283/50000000000
+                 because: line 5; Born's rule for the circuit in the file, on 17 qubits; all detectors and the
+                          observable are 0 without noise
 
 The upper end, as Lean has checked it:
-  program   T ← noise ; s := ∂T &&& 16715535 ; c ← matching(s)
-  H-decoder {s < 2 ^ 24} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}
-              because: proved about the program of the decoder, with invariants for its loops, for every s
-  H-sum     ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T
-  H-weaken  ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table
-              because: the union bound; p(e) is at least the probability of the faults that flip e
-  H-weaken  ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 13051/10000000
-              because: the table: one row of numbers for each of 18 places, 55 edges; the kernel has checked
-                       its inequalities
-  H-weaken  ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 13051/10000000
-              because: if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain
-  H-promise ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 13051/10000000
-  H-born    ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 13051/10000000
-              because: Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable
-                       are 0 without noise
+     program   T ← noise ; s := ∂T &&& 16715535 ; c ← blossom(s)
+   1 H-decoder { any s } blossom { ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }
+                 because: one derivation about its program, for all s at once, with invariants for its loops
+   2 kernel    C is lightest ∧ ∂E = ∂C ∧ L(E) ≠ L(C) → ∃ F, F ⊆ E
+                 because: from the inequalities of the table
+   3 H-union   ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → ∃ F, F ⊆ E] ≤ Σ F, ∏ e ∈ F, p(e)
+                 because: p(e) is at least the probability of the faults that flip e
+   4 kernel    Σ F, ∏ e ∈ F, p(e) ≤ 13049/10000000
+                 because: from the inequalities of the table, one row of numbers for each of 18 places, 55
+                          edges
+   5 H-weaken  ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 13049/10000000
+                 because: lines 2, 3 and 4
+   6 H-promise ℙ[c = ⊥ ∨ c ≠ L(T)] ≤ 13049/10000000
+                 because: lines 1 and 5
+   7 H-born    ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 13049/10000000
+                 because: line 6; Born's rule for the circuit in the file, on 17 qubits; all detectors and the
+                          observable are 0 without noise
 ```
 
-Lean writes these lines from the proof that it has checked, and the last one is the bound. The numbers after "because" are read from the proof, and the words belong to the theorem that is used at this step.
+Lean writes these lines from the proof that it has checked, and the last one is the bound. The numbers after "because" are read from the proof, and the words belong to the theorem that is used at this step. A line `kernel` is no rule: the kernel of Lean has computed it.
 
 | Rule | |
 |---|---|
 | H-decoder | the triple about the program of the decoder: one for all s, from invariants for its loops. The program is not run |
-| H-sum | the probability of an event is the sum over the errors |
-| H-weaken | a larger event, or a larger number, for an upper end; the other way round for a lower end. The kernel compares the numbers |
+| H-union | an event for which one of some sets F of edges must be flipped is at most as likely as all of them together: Σ F, ∏ e ∈ F, p(e). And ℙ[A ∨ B] ≤ ℙ[A] + ℙ[B] |
+| H-weaken | a larger event, or a larger number, for an upper end; the other way round for a lower end |
 | H-promise | if the errors do not have the property A, then the triple says that c is not such an answer. So the event is at most as likely as A |
+| H-differ | the other way round: if the errors have the property A, then the triple says that c is such an answer. So the event is at least as likely as A |
 | H-twins | T and T' give the same s, and L(T) ≠ L(T'), so each function c differs from one of them. Each T gives away shares of its probability, at most all of it |
 | H-noise | two descriptions of the noise with the same law of (s, L(T)) give each event the same probability |
 | H-born | from the errors T to the results m[i] of the circuit, by Born's rule: a state vector, the matrix of each gate, and all signs. The kernel checks that the errors move through this circuit as the lines before say, and that all detectors and the logical value are 0 without noise |
@@ -82,7 +90,7 @@ A search finds the table of chains and the table of walks. Nothing is taken from
 | Field | |
 |---|---|
 | `differs`, `names` | the event, with nothing implicit: which results make the logical value, on which qubits and in which basis, and its value without errors |
-| `claim` | `"proved"`, `"refuted"` or `"open"`; `why` says why it is open. The two ends of `matching` are about different events, so neither refutes a claim about the other: `why` then says how often c = ⊥ would have to be |
+| `claim` | `"proved"`, `"refuted"` or `"open"`; `why` says why it is open. The two ends of `blossom` are about one event, so each of them can refute a claim. Those of `matching` are about two events, so neither refutes a claim about the other: `why` then says how often c = ⊥ would have to be |
 | `upper`, `lower` | the best end that holds for this decoder: an exact fraction, its class of decoders, the theorem as one formula (`statement`), its derivation (`steps`), how long Lean needed |
 | `ends` | all known ends for this circuit, also those for other decoders |
 | `about` | what the letters in the derivations stand for |
@@ -108,10 +116,32 @@ A theorem is about the errors of a circuit. If yours differs from a recorded one
 |---|---|
 | Needed | [Lean 4](https://lean-lang.org/install), and `pip install "scalerqec[proofs]"` |
 | The first time | the theorems are compiled. This took 6 minutes on a busy desktop computer, and 203 MB. A message says so, and `scalerqec lean --build rates` does it at once |
-| Upper end | one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
-| Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code with coordinates, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
+| Upper end | for `matching` and `blossom`: one observable at a time, and each error flips at most two detectors of a basis: surface codes, repetition codes, lattice surgery |
+| Lower end | the same. It is close if parts of the matching graph have the form of a rotated surface code, such as a memory, a block, or the rounds in which two blocks are joined. The decoder is told all other errors, which can only help it |
 | H-born | the results have the names m[i] or r[k] if the circuit has only R, RX, M, MX, MR, MRX, H and CX, and no inverted target. Otherwise the last line is about x, the logical value compared with a run without noise, and one row says which instruction is the reason |
 | Time and memory | see the tables; a proof that was interrupted goes on |
+
+## The rate itself, for few detectors
+
+If at most 18 detectors are connected with the logical value, both ends come from one sum and are almost equal. [The circuit above](#the-derivations), distance 3 with three rounds, has 16:
+
+```py
+print(error_rate(circuit, "blossom", check=True))
+```
+
+```text
+the sum over all syndromes gives 0.00118333, and now Lean checks it
+ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 1.18333e-3   proved, for blossom
+ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 1.18334e-3   proved, for blossom
+```
+
+The kernel finds two weights for each of the 65,536 values of s: of the lightest C with L(C) = 0 and with L(C) = 1. The smaller one says what c is, because the program of `blossom` promises that c belongs to a lightest C. The decoder is not run. Then the kernel adds up the probabilities of the values with c ≠ L(T).
+
+If both weights are equal, the promise does not say what c is. Here this happens for 6 values of s. They count for the upper end only, and the derivation says how many there are.
+
+`matching` has this sum, too, but it may have no answer. So its lower end is about c = ⊥ ∨ E, and its upper end about c ≠ ⊥ ∧ E.
+
+`error_rate(circuit, decoder, check=True)` takes this way by itself where it can. It needs Lean, and not the extra `proofs`. Lean needs 1.6 GB for 16 detectors and 4.5 GB for 18.
 
 ## More proved cases
 
@@ -169,7 +199,7 @@ program.idle(1)
 program.measure(a, "Z")
 program.measure(b, "Z")
 circuit = SD6NoiseModel(0.001).apply(program.circuit())
-print(error_rate(circuit, "matching on one basis", observable=0))
+print(error_rate(circuit, "blossom on one basis", observable=0))
 ```
 
 ### Other noise
@@ -209,16 +239,16 @@ Memory of Z̄, as in the short page. `SD6(1/10000)`:
 For `SD6(1/1000)` and d = 3, without the proofs:
 
 ```lean
-theorem upper_one_basis {G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    run.source.Rate run.qubits (fun d => matching G 24 16777216 propose (d &&& 16715535))
-      (fun r c => ∃ a, c = some a ∧ run.source.m r 0 ^^^ run.source.m r 3 ^^^ run.source.m r 6 ^^^ a ≠ 0) .le (13051 / 10000000)
+theorem upper_one_basis :
+    run.source.Rate run.qubits (fun d => blossom plan board 79541447042 source (d &&& 16715535))
+      (fun r c => ∀ a, c = some a → run.source.m r 0 ^^^ run.source.m r 3 ^^^ run.source.m r 6 ^^^ a ≠ 0) .le (13049 / 10000000)
 
 theorem lower (D : Nat → Option Nat) :
     run.source.Rate run.qubits (fun d => D (d &&& 16715535))
       (fun r c => ∀ a, c = some a → run.source.m r 0 ^^^ run.source.m r 3 ^^^ run.source.m r 6 ^^^ a ≠ 0) .ge (51464283 / 50000000000)
 ```
 
-`r` are the results, `run.source.m r 3` is the last one of qubit 3, and `c` is the answer to the detectors `d`. 16715535 is the set of the 16 detectors in one basis, as a bit mask; without `&&&` the decoder gets all of them. `propose` is the fast search that suggests corrections to the program `matching`: the theorem holds for any search. `none` is c = ⊥; then ScaLERQEC stops with an error. `run.source` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+`r` are the results, `run.source.m r 3` is the last one of qubit 3, and `c` is the answer to the detectors `d`. 16715535 is the set of the 16 detectors in one basis, as a bit mask; without `&&&` the decoder gets all of them. `source` is the program of `blossom`, compiled to machine code, `plan` its places in the memory, `board` the graph, and the number is how many turns its loops may take. `none` is c = ⊥; then ScaLERQEC stops with an error. `run.source` and `run.graph` are read from the circuit file. The theorems use only the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
 | To judge them, read | |
 |---|---|
@@ -233,7 +263,7 @@ The number is an end for the probability of this event. The rules before H-born 
 
 `verified/rates/records.py` in the repository has made them. Each one stands for one circuit, with its noise, and for the Lean files that its proof uses. If one of these files changes, a test fails until Lean has checked the theorem again.
 
-The certificates are not in the package. `error_rate(circuit, "matching on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record. For d = 7 its lower end comes out about 0.6 % smaller than the recorded one, because the record was made with a finer search.
+The certificates are not in the package. `error_rate(circuit, "blossom on one basis", check=True, directory="proof")` makes both in this folder, and Lean checks them, also for a circuit that has a record. For d = 7 its lower end comes out about 0.6 % smaller than the recorded one, because the record was made with a finer search.
 
 A certificate is a small file. Lean computes the large tables from it, and nothing has to be trusted for that: the tables are data, and the kernel compares every number in them with those that it follows from. A memory with d = 7 and `SD6(1/1000)`:
 

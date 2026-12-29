@@ -114,6 +114,8 @@ def Net.joins (N : Net) (i a c : Nat) : Bool :=
 namespace Net
 variable {N : Net}
 
+theorem joins_lt {i a c : Nat} (h : N.joins i a c = true) : i < N.m := of_decide_eq_true (Bool.and_eq_true_iff.1 h).1
+
 theorem joins_symm {i a c : Nat} : N.joins i a c = N.joins i c a := by
   simp only [joins]; grind
 

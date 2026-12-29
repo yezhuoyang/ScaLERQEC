@@ -1,11 +1,9 @@
 """Inplace access to the surface code Y basis (Gidney 2024): preparing and measuring logical Y,
 compared to logical X and Z.
 
-The noise is SI1000. The circuits of the paper have CZ gates and four layers of Hadamard gates in
-each round. In this noise model a Hadamard gate fails like a qubit that waits. So a circuit with CX
-gates, and with time steps in which nothing happens instead of the Hadamard gates, has the same
-errors, and this is what is built here for the first two experiments: the usual memory for d rounds,
-and three rounds between perfect measurements of the checks and of logical X, Y or Z.
+The noise is SI1000. The round of the first two experiments is a program in LogicalQ, `patches.py`,
+with CZ gates and four layers of H gates as in the paper: the usual memory for d rounds, and three
+rounds between perfect measurements of the checks and of logical X, Y or Z.
 
 The third experiment is the subject of the paper. A patch of the surface code is prepared in an
 eigenstate of logical Y and measured in this basis after d rounds: in the new way, with boundaries
@@ -19,71 +17,39 @@ import io
 import urllib.request
 import zipfile
 
-import numpy as np
 import stim
 from compare import Item, Study
+from noises import noise_of
+from patches import MirroredRoundCZ, MirroredRoundY
 
-from scalerqec import SI1000NoiseModel, codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import memory_program
 
-
-def patch(d):
-    """The surface code, with the gates of the checks in the order of the library, but with left and
-    right exchanged.
-    """
-    code = codes.surface_code(d)
-    mirrored = (
-        np.array([0, 3, 4, 1, 2])[code.schedule[0]],
-        np.array([0, 2, 1, 4, 3])[code.schedule[1]],
-    )
-    return codes.CheckMatrices(code.hx, code.hz, mirrored)
+PAPER = "2302.07395"
 
 
-def memory(basis, d, p):
-    circuit = patch(d).memory(d, basis, common_readout="two steps").flattened()
-    result, step = stim.Circuit(), 0  # of a round: reset, 1, 2, 3, 4, measurement
-    for operation in circuit:
-        result.append(operation)
-        if operation.name == "TICK":
-            if step in (0, 1, 3, 4):
-                result.append("TICK")
-            step = (step + 1) % 6
-    return SI1000NoiseModel(p).apply(result)
+one_round = functools.lru_cache(maxsize=8)(MirroredRoundCZ)
+one_round_y = functools.lru_cache(maxsize=8)(MirroredRoundY)
 
 
-def three_rounds(basis, d, p):
-    """Logical X is the first row of data qubits, and logical Z is the first column."""
-    code = patch(d)
-    steps, checks = np.vstack(code.schedule), len(code.hx) + len(code.hz)
-    of_x, data = np.arange(checks) < len(code.hx), steps.shape[1]
-    ancillas = data + np.arange(checks)
-    logical = {
-        "X": "*".join(f"X{q}" for q in range(d)),
-        "Z": "*".join(f"Z{q}" for q in range(0, d * d, d)),
-    }
-    logical["Y"] = "Y0*" + logical["X"][3:] + "*" + logical["Z"][3:]
-    products = [
-        "*".join(f"{'X' if kind else 'Z'}{q}" for q in np.flatnonzero(row))
-        for kind, row in zip(of_x, steps)
-    ]
-    perfect = stim.Circuit(f"MPP {' '.join(products)}")
-    ends = stim.Circuit(f"MPP {logical[basis]}\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    unchanged = stim.Circuit(
-        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + checks}]" for i in range(1, checks + 1))
-    )
+@functools.lru_cache(maxsize=16)
+def program_of(basis, d):
+    """The proof is about every number of rounds."""
+    return memory_program(MirroredRoundCZ, basis)(d, d)
 
-    one = stim.Circuit()
-    one.append("RX", ancillas[of_x])
-    one.append("R", ancillas[~of_x])
-    one.append("TICK")
-    for step in "waiting", 1, "waiting", 2, 3, "waiting", 4, "waiting":
-        for check, qubit in np.argwhere(steps == step) if step != "waiting" else ():
-            one.append("CX", [ancillas[check], qubit] if of_x[check] else [qubit, ancillas[check]])
-        one.append("TICK")
-    one.append("MX", ancillas[of_x])
-    one.append("M", ancillas[~of_x])
-    one += unchanged
-    one.append("TICK")
-    return ends + perfect + SI1000NoiseModel(p).apply(one * 3) + perfect + unchanged + ends
+
+def memory(basis, d) -> Trial:
+    return program_of(basis, d).trial(unproved=True)
+
+
+def three_rounds(basis, d) -> Trial:
+    if basis == "Y":
+        return one_round_y(d).memory(3, unproved=True)
+    return one_round(d).memory(3, basis, unproved=True)
+
+
+def strength(p):
+    return noise_of(PAPER)(p=p)
 
 
 @functools.cache
@@ -110,15 +76,16 @@ matching = dict(
     "implementation of this idea.",
 )
 study = Study(
-    paper="2302.07395",
+    paper=PAPER,
     title="Inplace access to the surface code Y basis",
     authors="C. Gidney",
     journal="Quantum 8, 1310 (2024)",
     items=[
-        Item("Memory of logical X and Z", build=memory, **matching),
+        Item("Memory of logical X and Z", build=memory, noise=strength, **matching),
         Item(
             "Three rounds between perfect measurements",
             build=three_rounds,
+            noise=strength,
             decoder="correlated",
             tolerance=0.2,
             why=matching["why"]

@@ -408,8 +408,13 @@ theorem Fact.Holds.decided_on {t : ℕ} {Z : List ℕ} (more : (Fact.happens (.m
 theorem H_promise_happens {A : Many} {q : Rate} (happens : (Fact.happens A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) : (Fact.over false .ge A q).Holds e f V :=
   ⟨.differ (A := A.Holds) happens (.lower (by simp) (fun _ h => h) (.sum A.Holds) (ge_of_eq sum)), sum⟩
 /-- **H-promise** in both directions. -/
-theorem H_promise_decided {A : Many} {q r : Rate} (value : q.at V = r.at V) (decided : (Fact.decided A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) :
-    (Fact.over false .eq A r).Holds e f V := ⟨.decided decided (sum.trans value), sum.trans value⟩
+theorem H_promise_decided {A : Many} {q : Rate} (decided : (Fact.decided A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) :
+    (Fact.over false .eq A q).Holds e f V := ⟨.decided decided sum, sum⟩
+
+/-- The same number, written as in the theorem. -/
+theorem Fact.Holds.same {every : Bool} {s : Sign} {A : Many} {q r : Rate} (over : (Fact.over every s A q).Holds e f V) (value : q.at V = r.at V) :
+    (Fact.over every s A r).Holds e f V := by
+  simpa only [Fact.Holds, Bound, value] using over
 
 /-- The table of errors: all of them together. -/
 theorem H_opposite {o : ℕ} {l : List ℕ} (h : f.places = single l) (all : all l = 2 ^ f.bits * o) (one : f.asked.oneOf f.asked.parts.length o = true) (plain : f.shares = [] := by rfl) :
@@ -461,32 +466,35 @@ theorem H_below {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound true .
 /-- What is true for every decoder is true for this one. -/
 theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : (Fact.bound false s q).Holds e f V := h _ _
 
-/-- **H-both** -/
-theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound true .ge b).Holds e f V) :
-    (Fact.bound false .eq q).Holds e f V := by
-  simp only [Fact.Holds, Bound, ha] at above
-  simp only [Fact.Holds, Bound, hb] at below
-  exact .both above (below _ _)
-
 /-- **H-weaken** for a lower end of this decoder -/
 theorem H_below_own {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound false .ge q).Holds e f V) : (Fact.bound false .ge r).Holds e f V :=
   .lower (s := .ge) (by simp) (fun _ h => h) bound h
 
-/-- **H-both** for two ends of this decoder -/
-theorem H_both_own {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
+/-- **H-both** -/
+theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
     (Fact.bound false .eq q).Holds e f V := by
   simp only [Fact.Holds, Bound, ha] at above
   simp only [Fact.Holds, Bound, hb] at below
   exact .both above below
 
+/-- **Each function is what some program answers**: the answer is there before the program begins, and it only says `⊥` if there is none.  So a bound for all programs and all their
+inputs is a bound for all functions. -/
+theorem every_function (decoder : ℕ → Option ℕ) : ∃ C : DecoderProof.IR.Decoder Unit, Computes C () decoder := by
+  let C : DecoderProof.IR.Decoder Unit := ⟨.check (.var 0), fun s _ => ⟨fun x => if x = 0 then (decoder s).isSome.toNat else (decoder s).getD 0, fun _ => 0, 0⟩⟩
+  refine ⟨C, fun s o => ?_⟩
+  unfold DecoderProof.IR.Decoder.Answers DecoderProof.IR.Ends
+  simp only [C, DecoderProof.IR.run, DecoderProof.IR.Exp.ok, DecoderProof.IR.Exp.val, if_true]
+  cases decoder s <;> simp
+
 /-- **From the last lines to the assertion**, by Born's rule. -/
 theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
     (sound : e.decoder.sound = true) (sized : e.decoder.sized = true) (named : ∀ V, (e.noise.values V).number f.parameter = V.number f.parameter)
     (range : ∀ V, e.InRange V → 0 ≤ V.number f.parameter ∧ V.number f.parameter ≤ f.most.1 / f.most.2)
-    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V) : e.Holds := by
+    (lines : ∀ V, e.InRange V → ∀ b ∈ e.ends, (Fact.bound false b.1 b.2).Holds e f V)
+    (right : e.Right := by exact Experiment.right_none rfl) (plain : e.whose = .own := by rfl) : e.Holds := by
   have all := checked
   simp only [Found.checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at all
-  refine ⟨f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
+  refine ⟨right, f.given, f.asked, f.operators, all.1.1, all.1.2, fun V fits_V inside x hx => ?_⟩
   have h := all.2 x (Found.mem_vectors hx)
   split at h
   · rename_i start c h1 h2
@@ -494,7 +502,10 @@ theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e =
     obtain ⟨h3, h4⟩ := h
     split at h4
     · rename_i T h5
-      refine ⟨start, h1, fun b hb => ?_⟩
+      refine ⟨start, h1, ?_⟩
+      dsimp only
+      rw [plain]
+      intro b hb
       obtain ⟨h0, h6⟩ := range V inside
       have line := lines V inside b hb
       simp only [Fact.Holds, Bound, Found.sources] at line
@@ -610,7 +621,9 @@ def namesOf (f : Found) (i : ℕ) : List String := match { e with circuit := f.w
 /-- `T ≔ …` -/
 def happening (f : Found) : String :=
   let rate := s!"each with probability {f.parameter}{if f.parts = 1 then "" else s!"/{f.parts}"}"
-  if !f.shares.isEmpty then s!"out of {(e.ownKinds f).getD "?"}, independent" else
+  if !f.shares.isEmpty then match e.ownKinds f with
+    | some l => s!"out of {l}, independent"
+    | none => s!"at most one at each of {f.places.length} places, independent at different places" else
   match e.errors with
   | some ([l], qs) => s!"out of {short ", " (qs.map fun q => ((e.errorAt l q).map fun t => (t.text e.before).text).getD "?")}, {rate}, independent"
   | some (ls, qs) => s!"at most one of {comma (ls.map (·.name.1))} on each of {short ", " (qs.map fun q => ((e.site q).map (·.text e.before)).getD "?")}, " ++
@@ -684,12 +697,12 @@ def sign : Sign → String
   | .le => "≤"
   | .ge => "≥"
 /-- A line about all decoders is about those that get the same bits as this one: what else has been measured, they do not know. -/
-def everyOne : String := s!"for every decoder that reads {(port e.outputs e.reads).name}"
+def everyOne : String := s!"for every decoder that reads {e.gets}"
 def front (every : Bool) : String := if every then s!"{everyOne e}: " else ""
 def text : Fact → String
   | flow => let input := (e.text.drop 2).headD "?"
     if (List.range f.asked.parts.length).all fun k => (f.asked.parts.map (·.answer)).getD k [] = [k] then
-      s!"{input} {e.call} with errors T \{ {comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
+      s!"{input} {e.call} with errors T \{ {comma (s!"{e.gets} = ∂T" :: equations e (effect e) e.event)} }"
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
   | given t Z => s!"∀ T ⊆ g{if t.isNone && Z.isEmpty then "" else ", "}{" ∧ ".intercalate ((t.map (s!"|T| ≤ {·}")).toList ++ Z.map (s!"T[{·}] = 0"))}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
@@ -707,13 +720,15 @@ end Fact
 
 /-- The lines above a derivation: what `E`, `T`, `|T|`, `∂T`, `L(T)` and `g` are. -/
 def Found.text (e : Experiment n) (f : Found) : List String :=
-  let d := (port e.outputs e.reads).name
+  let d := e.gets
   [s!"E ≔ {(e.event.text e.after).text}",
     s!"T ≔ the errors that happen, {e.happening f}",
     "|T| ≔ the number of errors in T",
     s!"∂T ≔ the bits of {d} that T flips"] ++
   e.event.rows e.after (e.event.count = 1) 0 ++
   let edges := s!"a vertex for each bit of {d}, an edge for each error that flips something"
+  -- A derivation from families of sets has no graph.
+  if f.graph.isEmpty && !f.places.isEmpty then [] else
   [if !e.partly then (if f.drawn then s!"g ≔ the graph of these errors: {edges}" else "?") else match e.on, e.everywhere f with
     | some l, true => s!"g ≔ the graph of {e.noiseText} on all qubits of {comma (e.inputs.map (·.name))}: {edges}; the errors happen only on {
         comma (l.map fun x => s!"{x.1}[{x.2}]")}"

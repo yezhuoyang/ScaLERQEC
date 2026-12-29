@@ -29,7 +29,7 @@ from scalerqec.logicalq import (
     program,
 )
 from scalerqec.logicalq._check import Refused, check
-from scalerqec.logicalq.rounds import SurfaceRound
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
 from . import test_codes, test_inputs, test_lean, test_matrices, test_signs
 from .changes import changes, harmless
@@ -180,6 +180,7 @@ def test_the_rules_are_in_the_table():
         )
         seen |= names
     seen |= set(re.findall("H-[a-z]+", SurfaceRound(3).repeated.text))
+    seen |= set(re.findall("H-[a-z]+", memory_program(SurfaceRound)(3).proof.text))
     assert seen == {n for n, rule in TABLE.items() if "LogicalQ" in rule.kinds}
     assert "\nP·A = A·P\n─" in program(TELEPORT).proof.rules
 

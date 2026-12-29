@@ -573,6 +573,7 @@ theorem Facts.limit_ok {e : Arc} (he : e ∈ Q.sheet.grid.arcs) : Packs Q.wide Q
       else 3 + Q.sheet.grid.lift (Q.arc i)) = g i) :=
       (hy.keep far fun _ _ => Nat.sub_le _ _).congr (g := fun i => Q.bar e (Q.arc i)) fun i hi => by
     have := up i
+    show _ = Q.bar e (Q.arc i)
     rw [bar, e' i hi]
     by_cases c : Q.sheet.grid.spare e (Q.arc i) = true
     · rw [if_pos c]

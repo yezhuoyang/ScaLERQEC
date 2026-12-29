@@ -1,7 +1,7 @@
 """Localized statistics decoding (Hillmann, Berent, Quintavalle, Eisert, Wille and Roffe, Nature
 Communications 16 (2025)).
 
-Reproduced: the logical error rates of BP+LSD and BP+OSD for bivariate bicycle codes and surface
+Measured again: the logical error rates of BP+LSD and BP+OSD for bivariate bicycle codes and surface
 codes with circuit noise, and for a generalized hypergraph product code with one layer of noise. The
 authors have published the numbers of shots and failures.
 

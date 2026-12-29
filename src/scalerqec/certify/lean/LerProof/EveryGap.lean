@@ -1,4 +1,4 @@
-import LerProof.EveryDistance
+import LerProof.EveryWay
 /-!
 # One bound for every distance, with gaps
 
@@ -245,6 +245,7 @@ theorem box_sum {μ y s : Rat} (μ₀ : 0 ≤ μ) (y₀ : 0 ≤ y) (y₁ : y ≤
 other end (`none` is the far side); `first` lists the edges at the near side, and `row l` the places on level `l`.  The
 prices of the edges at one place, each with `μ ^ level` of its other end, are at most `error` together. -/
 structure Spaced (N : Net) (d A B W : Nat) (μ : Rat) (price : Nat → Rat) (side error : Rat) where
+  unit : ∀ i < N.m, N.w i = 1
   spot : Nat → Point
   steps : Point → List (Nat × Option Point)
   first : List (Nat × Point)
@@ -266,19 +267,50 @@ structure Spaced (N : Net) (d A B W : Nat) (μ : Rat) (price : Nat → Rat) (sid
 namespace Spaced
 variable {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → Rat} {side error : Rat} (S : Spaced N d A B W μ price side error)
 
-/-- What may follow after an error that ends at a place: the other errors up to the far side, at most `n`, and how many steps
-the gaps between them have, at least. -/
-def legs : Nat → Option Point → List (List Nat × Nat)
-  | _, none => [([], 0)]
-  | 0, some _ => []
-  | n + 1, some P => ([], d - P.1) :: (box d A B).flatMap fun Q =>
-      (S.steps Q).flatMap fun s => (legs n s.2).map fun w => (s.1 :: w.1, P.apart Q + w.2)
+/-- The ways through such a graph: a gap weighs at least as much as its ends are apart. -/
+def ways : Ways N Point where
+  spot := S.spot
+  board := box d A B
+  row := (List.range d).flatMap fun l => S.row (l + 1)
+  steps := S.steps
+  first := S.first
+  gap := Point.apart
+  near P := P.1
+  far P := d - P.1
+  on_board a ha := (S.inside a ha).2
+  on_row a ha := by
+    obtain ⟨pos, inside⟩ := S.inside a ha
+    have low := (mem_box.1 inside).1
+    obtain ⟨l, hl⟩ : ∃ l, (S.spot a).1 = l + 1 := ⟨(S.spot a).1 - 1, by omega⟩
+    exact List.mem_flatMap.2 ⟨l, List.mem_range.2 (by omega), hl ▸ S.row_all a ha⟩
+  first_all := S.first_all
+  last_all i a ha h := (S.far_last i a ha h).2
+  all := S.all
+  gap_self := Point.apart_self
+  gap_step P i a ha c hc h := by
+    have := S.one a ha c hc i h
+    have := Point.apart_le P (S.spot a) (S.spot c)
+    have := S.unit i (Net.joins_lt h)
+    omega
+  gap_far P i a ha h := by
+    have := (S.far_last i a ha h).1
+    have := Point.level_le P (S.spot a)
+    have := S.unit i (Net.joins_lt h)
+    omega
+  near_first i c h := by rw [S.unit i (Net.joins_lt h)]; exact Nat.le_of_eq (S.first_level _ (S.first_all i c h).2)
+  near_step i a ha c hc h := by
+    have := S.one a ha c hc i h
+    have := Point.level_le (S.spot a) (S.spot c)
+    have := S.unit i (Net.joins_lt h)
+    omega
 
-/-- The same from the near side. -/
-def starts (n : Nat) : List (List Nat × Nat) :=
-  (S.first.flatMap fun s => (S.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) ++
+theorem legs_succ (n : Nat) (P : Point) : S.ways.legs (n + 1) (some P) = ([], d - P.1) :: (box d A B).flatMap fun Q =>
+    (S.steps Q).flatMap fun s => (S.ways.legs n s.2).map fun w => (s.1 :: w.1, P.apart Q + w.2) := rfl
+
+theorem starts_eq (n : Nat) : S.ways.starts n = (S.first.flatMap fun s => (S.ways.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) ++
     (List.range d).flatMap fun l => (S.row (l + 1)).flatMap fun Q =>
-      (S.steps Q).flatMap fun s => (S.legs n s.2).map fun w => (s.1 :: w.1, l + 1 + w.2)
+      (S.steps Q).flatMap fun s => (S.ways.legs n s.2).map fun w => (s.1 :: w.1, Q.1 + w.2) := by
+  rw [← List.flatMap_assoc]; rfl
 
 /-- An error costs `c` times its price, and a step in a gap costs `y`. -/
 def worth (price : Nat → Rat) (c y : Rat) (w : List Nat × Nat) : Rat := wgt (fun i => c * price i) w.1 * y ^ w.2
@@ -296,12 +328,12 @@ variable {S} {ν y s c : Rat} (inv : μ * ν = 1) (μ₀ : 0 ≤ μ) (ν₀ : 0 
 include y₀ c₀ in
 /-- One error at the place `Q` and what follows. -/
 private theorem error_le {n g : Nat} {Q : Point}
-    (ih : ∀ o : Option Point, (∀ P, o = some P → P.1 < d) → rsum (S.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1))) :
-    rsum ((S.steps Q).flatMap fun s => (S.legs n s.2).map fun w => (s.1 :: w.1, g + w.2)) (worth price c y) * μ ^ d ≤
+    (ih : ∀ o : Option Point, (∀ P, o = some P → P.1 < d) → rsum (S.ways.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1))) :
+    rsum ((S.steps Q).flatMap fun s => (S.ways.legs n s.2).map fun w => (s.1 :: w.1, g + w.2)) (worth price c y) * μ ^ d ≤
       y ^ g * (c * error * μ ^ Q.1) := by
   have k₀ : 0 ≤ y ^ g * c := Rat.mul_nonneg (Rat.pow_nonneg y₀) c₀
   rw [rsum_flatMap, Rat.mul_comm, ← rsum_mul]
-  have each : ∀ s ∈ S.steps Q, μ ^ d * rsum ((S.legs n s.2).map fun w => (s.1 :: w.1, g + w.2)) (worth price c y) ≤
+  have each : ∀ s ∈ S.steps Q, μ ^ d * rsum ((S.ways.legs n s.2).map fun w => (s.1 :: w.1, g + w.2)) (worth price c y) ≤
       y ^ g * c * (price s.1 * μ ^ (s.2.elim d (·.1))) := fun s hs => by
     rw [rsum_map, rsum_congr fun w _ => worth_cons price c y s.1 g w, rsum_mul]
     have := Rat.mul_le_mul_of_nonneg_left (ih s.2 (S.steps_level Q s hs)) (Rat.mul_nonneg k₀ (S.price_nonneg s.1))
@@ -314,24 +346,24 @@ private theorem error_le {n g : Nat} {Q : Point}
 include inv μ₀ ν₀ y₀ y₁ s₀ hs c₀ e₀ z₁ z₂ close far in
 /-- **The invariant**: what may follow after an error that ends on level `i` costs at most `μ ^ i / μ ^ d`. -/
 theorem legs_le (n : Nat) : ∀ o : Option Point, (∀ P, o = some P → P.1 < d) →
-    rsum (S.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1)) := by
+    rsum (S.ways.legs n o) (worth price c y) * μ ^ d ≤ μ ^ (o.elim d (·.1)) := by
   induction n with
   | zero =>
     intro o _
     cases o with
-    | none => simp [legs, worth, wgt, Rat.pow_zero, Rat.add_zero, Rat.one_mul]
-    | some P => rw [legs, rsum_nil, Rat.zero_mul]; exact Rat.pow_nonneg μ₀
+    | none => simp [Ways.legs, worth, wgt, Rat.pow_zero, Rat.add_zero, Rat.one_mul]
+    | some P => show 0 * μ ^ d ≤ _; rw [Rat.zero_mul]; exact Rat.pow_nonneg μ₀
   | succ n ih =>
     intro o ho
     cases o with
-    | none => simp [legs, worth, wgt, Rat.pow_zero, Rat.add_zero, Rat.one_mul]
+    | none => simp [Ways.legs, worth, wgt, Rat.pow_zero, Rat.add_zero, Rat.one_mul]
     | some P =>
       have hP : P.1 < d := ho P rfl
       have z₀ : 0 ≤ μ * y := Rat.mul_nonneg μ₀ y₀
       have E₀ : 0 ≤ c * error := Rat.mul_nonneg c₀ e₀
       obtain ⟨m, hm⟩ : ∃ m, d = P.1 + (m + 1) := ⟨d - P.1 - 1, by omega⟩
-      rw [legs, rsum_cons, rsum_flatMap, Rat.add_mul]
-      have gaps : rsum (box d A B) (fun Q => rsum ((S.steps Q).flatMap fun s => (S.legs n s.2).map fun w =>
+      rw [legs_succ, rsum_cons, rsum_flatMap, Rat.add_mul]
+      have gaps : rsum (box d A B) (fun Q => rsum ((S.steps Q).flatMap fun s => (S.ways.legs n s.2).map fun w =>
           (s.1 :: w.1, P.apart Q + w.2)) (worth price c y)) * μ ^ d ≤ c * error * rsum (List.range d) (layer μ y (1 + 2 * s) P.1) := by
         rw [Rat.mul_comm, ← rsum_mul]
         refine Rat.le_trans (rsum_le fun Q _ => ?_)
@@ -383,14 +415,14 @@ private theorem powers_le {z : Rat} (z₀ : 0 ≤ z) (z₁ : z < 1) (n : Nat) :
 
 include inv μ₀ ν₀ y₀ y₁ s₀ hs c₀ e₀ z₁ z₂ close far in
 /-- All lists of errors with their gaps, from the near side to the far side. -/
-theorem starts_le (hd : 2 ≤ d) (n : Nat) : rsum (S.starts n) (worth price c y) * μ ^ d ≤
+theorem starts_le (hd : 2 ≤ d) (n : Nat) : rsum (S.ways.starts n) (worth price c y) * μ ^ d ≤
     W * (c * side * μ + c * error * (μ * y * (1 - μ * y)⁻¹)) := by
   have legs := legs_le (S := S) inv μ₀ ν₀ y₀ y₁ s₀ hs c₀ e₀ z₁ z₂ close far n
-  rw [starts, rsum_append, Rat.add_mul, rsum_flatMap, rsum_flatMap]
-  have a : rsum S.first (fun s => rsum ((S.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) (worth price c y)) * μ ^ d ≤
+  rw [starts_eq, rsum_append, Rat.add_mul, rsum_flatMap, rsum_flatMap]
+  have a : rsum S.first (fun s => rsum ((S.ways.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) (worth price c y)) * μ ^ d ≤
       W * (c * side * μ) := by
     rw [Rat.mul_comm, ← rsum_mul]
-    have each : ∀ s ∈ S.first, μ ^ d * rsum ((S.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) (worth price c y) ≤
+    have each : ∀ s ∈ S.first, μ ^ d * rsum ((S.ways.legs n (some s.2)).map fun w => (s.1 :: w.1, w.2)) (worth price c y) ≤
         c * μ * price s.1 := fun s hs => by
       have one := S.first_level s hs
       have := legs (some s.2) fun P e => by cases e; omega
@@ -406,19 +438,18 @@ theorem starts_le (hd : 2 ≤ d) (n : Nat) : rsum (S.starts n) (worth price c y)
     have := Rat.mul_le_mul_of_nonneg_left S.first_price (Rat.mul_nonneg c₀ μ₀)
     grind
   have b : rsum (List.range d) (fun l => rsum ((S.row (l + 1)).flatMap fun Q => (S.steps Q).flatMap fun s =>
-      (S.legs n s.2).map fun w => (s.1 :: w.1, l + 1 + w.2)) (worth price c y)) * μ ^ d ≤
+      (S.ways.legs n s.2).map fun w => (s.1 :: w.1, Q.1 + w.2)) (worth price c y)) * μ ^ d ≤
         W * (c * error * (μ * y * (1 - μ * y)⁻¹)) := by
     have E₀ : 0 ≤ c * error := Rat.mul_nonneg c₀ e₀
     have W₀ : (0 : Rat) ≤ W := by exact_mod_cast Nat.zero_le W
     rw [Rat.mul_comm, ← rsum_mul]
     have each : ∀ l ∈ List.range d, μ ^ d * rsum ((S.row (l + 1)).flatMap fun Q => (S.steps Q).flatMap fun s =>
-        (S.legs n s.2).map fun w => (s.1 :: w.1, l + 1 + w.2)) (worth price c y) ≤ W * (c * error) * (μ * y) ^ (l + 1) :=
+        (S.ways.legs n s.2).map fun w => (s.1 :: w.1, Q.1 + w.2)) (worth price c y) ≤ W * (c * error) * (μ * y) ^ (l + 1) :=
       fun l _ => by
         rw [rsum_flatMap, ← rsum_mul]
         refine Rat.le_trans (rsum_le_length (B := c * error * (μ * y) ^ (l + 1)) fun Q hQ => ?_) ?_
-        · have := error_le (S := S) (Q := Q) (g := l + 1) y₀ c₀ legs
-          rw [S.row_level (l + 1) Q hQ] at this
-          rw [mul_pow]; grind
+        · have := error_le (S := S) (Q := Q) (g := Q.1) y₀ c₀ legs
+          rw [mul_pow, ← S.row_level (l + 1) Q hQ]; grind
         · have : ((S.row (l + 1)).length : Rat) ≤ W := by exact_mod_cast S.row_le (l + 1)
           have := Rat.mul_le_mul_of_nonneg_right this
             (Rat.mul_nonneg E₀ (Rat.pow_nonneg (n := l + 1) (Rat.mul_nonneg μ₀ y₀)))
@@ -431,137 +462,8 @@ theorem starts_le (hd : 2 ≤ d) (n : Nat) : rsum (S.starts n) (worth price c y)
 
 end
 
-/-! ## Each chain is one of the lists -/
+/-! ## A chain has at least `d` steps -/
 
-open Net (edges)
-
-/-- How many of the edges belong to the smallest set. -/
-abbrev rest (e : Choice) (T : List Dart) : Nat := ((edges T).filter fun i => !e i).length
-
-theorem ends (hN : N.Ok) {t : Dart} (use : N.Uses t) : t.b = N.far ∨ t.b < N.n := by
-  have := Leveled.inside hN (Net.joins_symm ▸ use.joins)
-  have := use.2.2.2
-  simp only [Net.far, Net.near] at *; omega
-
-/-- A chain from a place `a` that is reached by `j` steps of a gap from `P`. -/
-theorem walk_legs (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a : Nat) (P : Point) (j : Nat), N.Walk a T N.far → T.length < n →
-    (a = N.far ∧ d ≤ P.1 + j ∨ a < N.n ∧ P.apart (S.spot a) ≤ j) →
-    ∃ w ∈ S.legs n (some P), w.1 = (edges T).filter e ∧ w.2 ≤ j + rest e T := by
-  induction T with
-  | nil =>
-    intro n a P j hT hn h
-    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
-    cases hT
-    rcases h with ⟨_, h⟩ | ⟨h, _⟩
-    · exact ⟨_, List.mem_cons_self, rfl, by simp only; omega⟩
-    · exact absurd h (Nat.lt_irrefl _)
-  | cons t T ih =>
-    intro n a P j hT hn h
-    obtain ⟨use, rfl, more⟩ := hT
-    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    rw [List.length_cons] at hn
-    obtain ⟨ha, h⟩ := h.resolve_left fun h => use.2.2.1 h.1
-    have join := use.joins
-    cases c : e t.i with
-    | false =>
-      -- one more step of the gap
-      have next : t.b = N.far ∧ d ≤ P.1 + (j + 1) ∨ t.b < N.n ∧ P.apart (S.spot t.b) ≤ j + 1 := by
-        rcases ends hN use with far | near
-        · have := (S.far_last t.i t.a ha (far ▸ join)).1
-          have := Point.level_le P (S.spot t.a)
-          exact .inl ⟨far, by omega⟩
-        · have := S.one t.a ha t.b near t.i join
-          have := Point.apart_le P (S.spot t.a) (S.spot t.b)
-          exact .inr ⟨near, by omega⟩
-      obtain ⟨w, hw, h₁, h₂⟩ := ih (n + 1) t.b P (j + 1) more (by omega) next
-      refine ⟨w, hw, ?_, ?_⟩
-      · rw [h₁]; simp [c]
-      · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_false, if_true, List.length_cons] at h₂ ⊢; omega
-    | true =>
-      -- an error ends the gap
-      have after : ∃ s ∈ S.steps (S.spot t.a), s.1 = t.i ∧ ∃ w ∈ S.legs n s.2, w.1 = (edges T).filter e ∧ w.2 ≤ rest e T := by
-        rcases ends hN use with far | near
-        · refine ⟨_, (S.far_last t.i t.a ha (far ▸ join)).2, rfl, ([], 0), by cases n <;> simp [legs], ?_, Nat.zero_le _⟩
-          cases T with
-          | nil => rfl
-          | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
-        · obtain ⟨w, hw, h₁, h₂⟩ := ih n t.b (S.spot t.b) 0 more (by omega) (.inr ⟨near, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
-          exact ⟨_, S.all t.i t.a ha t.b near join, rfl, w, hw, h₁, by omega⟩
-      obtain ⟨s, hs, e₁, w, hw, h₁, h₂⟩ := after
-      refine ⟨(s.1 :: w.1, P.apart (S.spot t.a) + w.2), List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨_, (S.inside t.a ha).2,
-        List.mem_flatMap.2 ⟨s, hs, List.mem_map.2 ⟨w, hw, rfl⟩⟩⟩), ?_, ?_⟩
-      · simp [e₁, h₁, c]
-      · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_true, Bool.false_eq_true, if_false] at h₂ ⊢; omega
-
-/-- A chain that begins with a gap at the near side, and has come to the place `a` by `j` steps. -/
-theorem walk_gap (hN : N.Ok) (e : Choice) (T : List Dart) : ∀ (n a j : Nat), N.Walk a T N.far → T.length ≤ n → a < N.n →
-    (S.spot a).1 ≤ j → (edges T).filter e = [] ∨ ∃ w ∈ S.starts n, w.1 = (edges T).filter e ∧ w.2 ≤ j + rest e T := by
-  induction T with
-  | nil => exact fun _ _ _ _ _ _ _ => .inl rfl
-  | cons t T ih =>
-    intro n a j hT hn ha h
-    obtain ⟨use, rfl, more⟩ := hT
-    rw [List.length_cons] at hn
-    have join := use.joins
-    cases c : e t.i with
-    | false =>
-      rcases ends hN use with far | near
-      · refine .inl ?_
-        cases T with
-        | nil => simp [c]
-        | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
-      · have := S.one t.a ha t.b near t.i join
-        have := Point.level_le (S.spot t.a) (S.spot t.b)
-        rcases ih n t.b (j + 1) more (by omega) near (by omega) with none | ⟨w, hw, h₁, h₂⟩
-        · exact .inl (by simp only [edges, List.map_cons, List.filter_cons, c]; exact none)
-        · refine .inr ⟨w, hw, ?_, ?_⟩
-          · rw [h₁]; simp [c]
-          · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_false, if_true, List.length_cons] at h₂ ⊢; omega
-    | true =>
-      have after : ∃ s ∈ S.steps (S.spot t.a), s.1 = t.i ∧ ∃ w ∈ S.legs n s.2, w.1 = (edges T).filter e ∧ w.2 ≤ rest e T := by
-        rcases ends hN use with far | near
-        · refine ⟨_, (S.far_last t.i t.a ha (far ▸ join)).2, rfl, ([], 0), by cases n <;> simp [legs], ?_, Nat.zero_le _⟩
-          cases T with
-          | nil => rfl
-          | cons t' T => exact absurd (more.2.1.trans far) more.1.2.2.1
-        · obtain ⟨w, hw, h₁, h₂⟩ := walk_legs S hN e T n t.b (S.spot t.b) 0 more (by omega)
-            (.inr ⟨near, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
-          exact ⟨_, S.all t.i t.a ha t.b near join, rfl, w, hw, h₁, by omega⟩
-      obtain ⟨s, hs, e₁, w, hw, h₁, h₂⟩ := after
-      obtain ⟨pos, inside⟩ := S.inside t.a ha
-      have low := (mem_box.1 inside).1
-      obtain ⟨l, hl⟩ : ∃ l, (S.spot t.a).1 = l + 1 := ⟨(S.spot t.a).1 - 1, by omega⟩
-      refine .inr ⟨(s.1 :: w.1, l + 1 + w.2), List.mem_append_right _ (List.mem_flatMap.2 ⟨l, List.mem_range.2 (by omega),
-        List.mem_flatMap.2 ⟨_, hl ▸ S.row_all t.a ha, List.mem_flatMap.2 ⟨s, hs, List.mem_map.2 ⟨w, hw, rfl⟩⟩⟩⟩), ?_, ?_⟩
-      · simp [e₁, h₁, c]
-      · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_true, Bool.false_eq_true, if_false] at h₂ ⊢; omega
-
-/-- Every chain from side to side: its errors are one of the lists, with at most as many steps in gaps as there are other
-edges in the chain. -/
-theorem walk_starts (hN : N.Ok) (e : Choice) {T : List Dart} {n : Nat} (hT : N.Walk N.near T N.far) (hn : T.length ≤ n) :
-    (edges T).filter e = [] ∨ ∃ w ∈ S.starts n, w.1 = (edges T).filter e ∧ w.2 ≤ rest e T := by
-  cases T with
-  | nil => exact (Nat.succ_ne_self N.n hT).elim
-  | cons t T =>
-    obtain ⟨use, ha, more⟩ := hT
-    rw [List.length_cons] at hn
-    obtain ⟨hb, first⟩ := S.first_all t.i t.b (ha ▸ use.joins)
-    have one := S.first_level _ first
-    cases c : e t.i with
-    | false =>
-      rcases walk_gap S hN e T n t.b 1 more (by omega) hb (Nat.le_of_eq one) with none | ⟨w, hw, h₁, h₂⟩
-      · exact .inl (by simp only [edges, List.map_cons, List.filter_cons, c]; exact none)
-      · refine .inr ⟨w, hw, ?_, ?_⟩
-        · rw [h₁]; simp [c]
-        · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_false, if_true, List.length_cons] at h₂ ⊢; omega
-    | true =>
-      obtain ⟨w, hw, h₁, h₂⟩ := walk_legs S hN e T n t.b (S.spot t.b) 0 more (by omega)
-        (.inr ⟨hb, by rw [Point.apart_self]; exact Nat.le_refl 0⟩)
-      refine .inr ⟨(t.i :: w.1, w.2), List.mem_append_left _ (List.mem_flatMap.2 ⟨_, first, List.mem_map.2 ⟨w, hw, rfl⟩⟩), ?_, ?_⟩
-      · simp [h₁, c]
-      · simp only [rest, edges, List.map_cons, List.filter_cons, c, Bool.not_true, Bool.false_eq_true, if_false] at h₂ ⊢; omega
-
-/-- A chain has at least `d` steps. -/
 theorem length_ge (hN : N.Ok) (T : List Dart) : ∀ a < N.n, N.Walk a T N.far → d ≤ (S.spot a).1 + T.length := by
   induction T with
   | nil => intro a ha hT; cases hT; exact absurd ha (Nat.lt_irrefl _)
@@ -569,7 +471,7 @@ theorem length_ge (hN : N.Ok) (T : List Dart) : ∀ a < N.n, N.Walk a T N.far �
     intro a ha hT
     obtain ⟨use, rfl, more⟩ := hT
     rw [List.length_cons]
-    rcases ends hN use with far | near
+    rcases Ways.ends hN use with far | near
     · have := (S.far_last t.i t.a ha (far ▸ use.joins)).1; omega
     · have := S.one t.a ha t.b near t.i use.joins
       have := Point.level_le (S.spot t.a) (S.spot t.b)
@@ -622,26 +524,25 @@ def enough (k : Nat) (w : List Nat × Nat) : Bool := decide (w.2 ≤ w.1.length)
 
 /-- If a smallest set with the same ends differs from the errors at the near side, then the errors contain one of the lists with
 at least `k` errors. -/
-theorem Spaced.bad_listed {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
-    {side error : Rat} (S : Spaced N d A B W μ price side error) {k : Nat} (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {e : Choice}
-    (he : N.Bad 0 e) : ∃ F ∈ ((S.starts N.m).filter (enough k)).map (·.1), F.Nodup ∧ ∀ i ∈ F, e i = true := by
-  obtain ⟨T, hT, hn, hl, half⟩ := covers_half hN unit he
+theorem Spaced.bad_listed {N : Net} (hN : N.Ok) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
+    {side error : Rat} (S : Spaced N d A B W μ price side error) {k : Nat} (hk : 2 * k ≤ d + 1) {e : Choice}
+    (he : N.Bad 0 e) : ∃ F ∈ ((S.ways.starts N.m).filter (enough k)).map (·.1), F.Nodup ∧ ∀ i ∈ F, e i = true := by
+  obtain ⟨w, hw, -, free, nodup, all, T, hT, errors, half⟩ := S.ways.bad_listed hN he
   have long := S.length_ge_near hN hT
-  have len : (Net.edges T).length = T.length := List.length_map ..
   have two := length_split e (Net.edges T)
-  rcases S.walk_starts hN e hT hl with none | ⟨w, hw, h₁, h₂⟩
-  · rw [none, List.length_nil] at half; omega
-  · refine ⟨w.1, List.mem_map.2 ⟨w, List.mem_filter.2 ⟨hw, ?_⟩, rfl⟩, h₁ ▸ hn.sublist List.filter_sublist,
-      fun i hi => (List.mem_filter.1 (h₁ ▸ hi)).2⟩
-    simp only [enough, Bool.and_eq_true, decide_eq_true_eq, h₁]
-    simp only [Spaced.rest] at h₂
-    omega
+  have within : ∀ p : Nat → Bool, ∀ i ∈ (Net.edges T).filter p, i < N.m := fun p i hi => hT.lt i (List.mem_filter.1 hi).1
+  rw [errors, Net.len_unit S.unit (within e)] at free half
+  rw [Ways.rest, Net.len_unit S.unit (within _)] at half
+  refine ⟨w.1, List.mem_map.2 ⟨w, List.mem_filter.2 ⟨hw, ?_⟩, rfl⟩, nodup, all⟩
+  have : (Net.edges T).length = T.length := List.length_map ..
+  simp only [enough, Bool.and_eq_true, decide_eq_true_eq, errors]
+  omega
 
 /-- All lists with at least `k` errors, for any `k`. -/
 theorem Spaced.enough_le {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
     {side error : Rat} (S : Spaced N d A B W μ price side error) {x p₀ K : Rat} (H : Closes x μ p₀ side error K)
     (hd : 2 ≤ d) (k : Nat) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) :
-    rsum ((S.starts N.m).filter (enough k)) (fun w => wgt (fun i => p * price i) w.1) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
+    rsum ((S.ways.starts N.m).filter (enough k)) (fun w => wgt (fun i => p * price i) w.1) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
   have x₀ : 0 < x := by have := H.x_large; grind
   have p₀' := H.p_pos
   have μ₀ := H.μ_pos
@@ -670,7 +571,7 @@ theorem Spaced.enough_le {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → R
   have worth₀ : ∀ w, 0 ≤ Spaced.worth price (p₀ * x) x⁻¹ w := fun w =>
     Rat.mul_nonneg (wgt_nonneg (fun i => Rat.mul_nonneg c₀ (S.price_nonneg i)) _) (Rat.pow_nonneg (Rat.le_of_lt y₀))
   have tk : 0 ≤ (p / p₀) ^ k := Rat.pow_nonneg t₀
-  have each : ∀ w ∈ (S.starts N.m).filter (enough k), wgt (fun i => p * price i) w.1 ≤
+  have each : ∀ w ∈ (S.ways.starts N.m).filter (enough k), wgt (fun i => p * price i) w.1 ≤
       (p / p₀) ^ k * Spaced.worth price (p₀ * x) x⁻¹ w := fun w hw => by
     have hw := (List.mem_filter.1 hw).2
     simp only [enough, Bool.and_eq_true, decide_eq_true_eq] at hw
@@ -689,7 +590,7 @@ theorem Spaced.enough_le {N : Net} {d A B W : Nat} {μ : Rat} {price : Nat → R
   have mi₀ : 0 ≤ (μ ^ d)⁻¹ := Rat.le_of_lt (Rat.inv_pos.2 pow)
   have W₀ : (0 : Rat) ≤ W := by exact_mod_cast Nat.zero_le W
   have h₁ := Rat.le_trans (Rat.le_trans (Rat.mul_le_mul_of_nonneg_right
-    (rsum_filter_le' (S.starts N.m) (enough k) worth₀) (Rat.le_of_lt pow)) all) (Rat.mul_le_mul_of_nonneg_left H.constant W₀)
+    (rsum_filter_le' (S.ways.starts N.m) (enough k) worth₀) (Rat.le_of_lt pow)) all) (Rat.mul_le_mul_of_nonneg_left H.constant W₀)
   have h₂ := Rat.mul_le_mul_of_nonneg_left (Rat.mul_le_mul_of_nonneg_right h₁ mi₀) tk
   rw [Rat.mul_assoc _ (μ ^ d), minv, Rat.mul_one] at h₂
   refine Rat.le_trans h₂ (le_of_same ?_)
@@ -701,13 +602,13 @@ and at most `W` places on each level, and let the numbers close at `p₀`.  Edge
 edges is hit with probability at most the product of its prices times `p`, for one `p ≤ p₀` (`cover`; the edges need not be
 independent).  Then the probability that a smallest set with the same ends differs from the errors at the near side is at
 most `W K (p / p₀) ^ k / μ ^ d`, where `2 k ≤ d + 1`. -/
-theorem every_gap {N : Net} (hN : N.Ok) (unit : ∀ i < N.m, N.w i = 1) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
+theorem every_gap {N : Net} (hN : N.Ok) {d A B W : Nat} {μ : Rat} {price : Nat → Rat}
     {side error : Rat} (S : Spaced N d A B W μ price side error) {x p₀ K : Rat} (H : Closes x μ p₀ side error K)
-    (hd : 2 ≤ d) {k : Nat} (k₁ : 1 ≤ k) (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat}
+    (hd : 2 ≤ d) {k : Nat} (hk : 2 * k ≤ d + 1) {p : Rat} (p₁ : 0 ≤ p) (p₂ : p ≤ p₀) {Pr : (Choice → Prop) → Rat}
     (cover : ∀ (𝓕 : List (List Nat)) {A : Choice → Prop}, (∀ e, A e → ∃ F ∈ 𝓕, F.Nodup ∧ ∀ i ∈ F, e i = true) →
       Pr A ≤ rsum 𝓕 (wgt fun i => p * price i)) :
     Pr (N.Bad 0) ≤ W * K * (p / p₀) ^ k / μ ^ d := by
-  refine Rat.le_trans (cover _ fun e he => S.bad_listed hN unit k₁ hk he) ?_
+  refine Rat.le_trans (cover _ fun e he => S.bad_listed hN hk he) ?_
   rw [rsum_map]
   exact S.enough_le H hd k p₁ p₂
 

@@ -4,51 +4,48 @@ qubit are enough.
 A memory for 4 d rounds in the usual circuit, on the square grid, is compared to a circuit for the
 hexagonal grid. There, each ancilla has gates with only three of its neighbours: first in the role
 that it had in the last round, then in the other one. So the bulk ancillas change between X and Z
-checks from round to round. The library has no such circuit; it is generated here.
+checks from round to round.
 
-The noise is uniform (SD6) or SI1000. For SI1000 the paper has CZ gates and layers of Hadamard
-gates. In this noise model a Hadamard gate fails like a qubit that waits, so CX gates, with time
-steps in which nothing happens in place of these layers, have the same errors.
+The square grid is a program in LogicalQ (`patches.py`), with the data measured after the ancillas.
+For SI1000 it has CZ gates and layers of H gates, as in the paper. |+⟩ stands for |0⟩ with its H gate
+in the first of these layers: in this noise model an H gate fails like a qubit that waits.
+
+The hexagonal grid is a circuit from Python. It has CX gates, and time steps in which nothing happens
+in place of the layers of H gates, with the same errors.
 """
 
-import numpy as np
+from functools import lru_cache
+
 import stim
 from compare import Item, Study
+from noises import noise_of
+from patches import MirroredRound, MirroredRoundCZ
 
-from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec import SD6NoiseModel, SI1000NoiseModel
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import memory_program
 
+PAPER = "2302.02192"
 NOISE = {"uniform": SD6NoiseModel, "SI1000": SI1000NoiseModel}
+ROUNDS = {
+    "uniform": (MirroredRound, {"apart": "end"}),
+    "SI1000": (MirroredRoundCZ, {"turned": "end"}),
+}
 
 
-def square_grid(noise, basis, d, p):
-    """The library's memory with two changes: the gate order has left and right exchanged, and the
-    data are measured after the ancillas.
-    """
-    code = codes.surface_code(d)
-    mirrored = (
-        np.array([0, 3, 4, 1, 2])[code.schedule[0]],
-        np.array([0, 2, 1, 4, 3])[code.schedule[1]],
-    )
-    circuit = (
-        codes.CheckMatrices(code.hx, code.hz, mirrored)
-        .memory(4 * d, basis, common_readout="two steps")
-        .flattened()
-    )
-    pause = noise == "SI1000"
-    result, step = stim.Circuit(), 0  # of a round: reset, 1, 2, 3, 4, measurement
-    for operation in circuit:
-        targets = [target.value for target in operation.targets_copy()]
-        if operation.name in ("M", "MX") and min(targets) < d * d:
-            result.append(operation.name, [q for q in targets if q >= d * d])
-            result += stim.Circuit("TICK\n" * (1 + pause))
-            result.append(operation.name, [q for q in targets if q < d * d])
-        else:
-            result.append(operation)
-        if operation.name == "TICK":
-            if pause and step in (0, 1, 3, 4):
-                result.append("TICK")
-            step = (step + 1) % 6
-    return NOISE[noise](p).apply(result)
+@lru_cache(maxsize=16)
+def program_of(noise, basis, d):
+    """The proof is about every number of rounds."""
+    round_, end = ROUNDS[noise]
+    return memory_program(round_, basis, **end)(d, 4 * d)
+
+
+def square_grid(noise, basis, d) -> Trial:
+    return program_of(noise, basis, d).trial(unproved=True)
+
+
+def strength(noise, p):
+    return noise_of(PAPER, noise)(p=p)
 
 
 def hexagonal_grid(noise, basis, d, p):
@@ -142,12 +139,12 @@ matching = dict(
     "implementation of this idea.",
 )
 study = Study(
-    paper="2302.02192",
+    paper=PAPER,
     title="Relaxing hardware requirements for surface code circuits using time-dynamics",
     authors="M. McEwen, D. Bacon, C. Gidney",
     journal="Quantum 7, 1172 (2023)",
     items=[
-        Item("Square grid", build=square_grid, **matching),
+        Item("Square grid", build=square_grid, noise=strength, **matching),
         Item("Hexagonal grid", build=hexagonal_grid, **matching),
     ],
 )

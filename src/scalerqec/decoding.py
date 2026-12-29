@@ -46,6 +46,7 @@ from .confidence import Gap
 from .corrects import Corrects, far
 from .decoder_language import Graph, HeraldedProgram, WrittenDecoder, WrittenProgram
 from .decoders import OurDecoder, OutsideDecoder
+from .decoders import blossom as our_blossom
 from .decoders import matching as our_matching
 from .language.shown import Text, listed
 from .promised import Checks, Run, try_sets
@@ -247,7 +248,7 @@ STEADY = (
 )
 NAMES = (
     *("pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified"),
-    *("matching", "matching on one basis"),
+    *("matching", "matching on one basis", "blossom", "blossom on one basis"),
 )
 """The names of decoders. `scalerqec.logical_error_rate` and `scalerqec.certify.error_rate` mean the
 same by them."""
@@ -358,8 +359,10 @@ class Decoder:
         `CertifiedMatching`) where None would take PyMatching, and an exact search for the fewest
         errors where None would take BP+OSD (see `scalerqec.searched.CertifiedHypergraph`);
       * "matching": only this matching, `scalerqec.decoders.matching()`. "matching on one basis": the
-        same program, but it gets only the detectors that are connected with an observable. These two
-        have proved ends in `scalerqec.certify.error_rate`;
+        same program, but it gets only the detectors that are connected with an observable;
+      * "blossom" and "blossom on one basis": the same with `scalerqec.decoders.blossom()`, one proved
+        program without a search from outside. It is slower. These four have proved ends in
+        `scalerqec.certify.error_rate`;
       * a function that builds a decoder from a stim.DetectorErrorModel;
       * a sinter.Decoder;
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
@@ -620,6 +623,8 @@ class Decoder:
             known(decoder)
             if decoder.startswith("matching"):
                 decoder = our_matching(one_basis=decoder != "matching")
+            elif decoder.startswith("blossom"):
+                decoder = our_blossom(one_basis=decoder != "blossom")
         exactly = isinstance(decoder, OurDecoder)  # this one, or none
         if exactly:
             decoder = decoder.given

@@ -1,0 +1,942 @@
+{
+ "lean": "v4.33.1",
+ "circuits": {
+  "792fe216985945f43f42f2de71e813cc1e1ee18ca474d07d7b7e580a6526ad9f": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "201/200000",
+     "decoders": "matching",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 10050/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 10050/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 10050/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 10050/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "201/200000",
+     "decoders": "matching on one basis",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4705004841388506812175 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 10050/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 10050/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 10050/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 10050/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≥",
+     "value": "417926523/500000000000",
+     "decoders": "one basis",
+     "seconds": 106,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.AnyDecoder",
+      "LerProof.Blocks",
+      "LerProof.DerivesQuantum",
+      "LerProof.LoadQuantum",
+      "LerProof.LoadSymptoms",
+      "LerProof.LoadWays",
+      "LerProof.ShowBorn",
+      "LerProof.Task"
+     ],
+     "rules": "d312170a76cb69506937827874b7126229d575292e42807fe0aba755822e1a11",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4705004841388506812175 ; c ← D(s)   for every function D : s ↦ c, so for every program",
+       ""
+      ],
+      [
+       "H-twins",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ the sum of the shares",
+       "the pairs: sets of edges E and E ⊕ W for a walk W of the table, ∂E = ∂(E ⊕ W) and L(E) ≠ L(E ⊕ W); no E gives away more than ℙ[E]"
+      ],
+      [
+       "H-weaken",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 417926523/500000000000",
+       "the table: its walks lead through 299 doors at 40 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-noise",
+       "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ 417926523/500000000000",
+       "only the law of (s, L(T)) matters"
+      ],
+      [
+       "H-born",
+       "ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 417926523/500000000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SD6, d = 3, basis = Z, p = 0.0003",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "d658d45d2ce9e4d91af48db4d586126b026504e84c81411927fadd2ad589f3a7",
+   "graph": "dbef7026cb8c12cc5c4e15ba12876c07bfea58a765c011cbd6db604e17d52fdc"
+  },
+  "0a7f0bdee159673198991843cb503d05bce8ba02ffa4d3bed390966fe7008175": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "25779/500000",
+     "decoders": "matching",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 51558/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 51558/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 51558/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 51558/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "25779/500000",
+     "decoders": "matching on one basis",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4444580219171430789375 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 51558/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 51558/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 51558/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 51558/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SD6, d = 3, basis = X, p = 0.002",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "f12568fe7a9e95b60eee54b888121963a66ae1db3a0a1b516cba0db8f3a62c09",
+   "graph": "e8b4becd46694f5728af9869c41fae308387ca52bfdf28affe9f3f9433d27608"
+  },
+  "dd93bb85dfb04740c6110066c9c793818ba5303147f188d12716cdf7bbb4b2dc": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "11559/10000000",
+     "decoders": "matching",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 11559/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 11559/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 11559/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 11559/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "11559/10000000",
+     "decoders": "matching on one basis",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4705004841388506812175 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 11559/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 11559/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 11559/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 11559/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = Z, p = 0.0003",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "2d2b10967680f94202a5bd5fb89d4c3b864b4d3bd5c67bac7035a695ed7cf82e",
+   "graph": "0d160e6be176fe48d4826fa98dad62e2000c5574b70da67488a28559e41bf4b1"
+  },
+  "0ef93428b3d06609d5a313ea2c955148f1f388163b798497ced4e334a7dd2ee7": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "6143/100000",
+     "decoders": "matching",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 61430/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 61430/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 61430/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 61430/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "6143/100000",
+     "decoders": "matching on one basis",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4444580219171430789375 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 61430/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 61430/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 61430/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 61430/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = X, p = 0.002",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "416e8fbc8572704f0dcc1137d42a739959db31353091795d2e444750d7f8fec1",
+   "graph": "5a4211223f1198ee87f95d17d3ce772d32818d119bb9d6fe43dccd865f15bc57"
+  },
+  "8ab44e4b0c640c40d864c494dc1cb25288f0e99c328b69a72615486cf87bca98": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "60383/1000000",
+     "decoders": "matching",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 60383/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 60383/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 60383/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 60383/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "60383/1000000",
+     "decoders": "matching on one basis",
+     "seconds": 15,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4705004841388506812175 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 60383/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 60383/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 60383/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 60383/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = Z, p = 0.002",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "d05037730a950cd3b2bca11f8fb7bb8b03e4d711fd360cfd872e75a767dbb813",
+   "graph": "b04eead999686fe2914885faee784824c7f2513cd211cd0ffd57b13b8620d933"
+  },
+  "2b51133f55e79b93d1c55fc1807529148c0b45346854e792f5d0da1ab3802a37": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "49867/1000000",
+     "decoders": "matching",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 49867/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 49867/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 49867/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 49867/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "49867/1000000",
+     "decoders": "matching on one basis",
+     "seconds": 14,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4705004841388506812175 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 49867/1000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 49867/1000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 49867/1000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 49867/1000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SD6, d = 3, basis = Z, p = 0.002",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "907530302a43d102b223f118ef88da1bcce727ad800dfe78166d2433a0bed77c",
+   "graph": "bdc1d43acd10a5db8cf03c7c06f4b91a511f72e27f00cf8cfdbaca6ac59f4f67"
+  },
+  "3a230b22bcd2a0d18336842c933a3db284e93de6f04c13d26c1740036d4b7522": {
+   "name": "2108.10457, Surface code, SD6 and SI1000, matching",
+   "ends": [
+    {
+     "sign": "≤",
+     "value": "11773/10000000",
+     "decoders": "matching",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 11773/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 11773/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 11773/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 11773/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    },
+    {
+     "sign": "≤",
+     "value": "11773/10000000",
+     "decoders": "matching on one basis",
+     "seconds": 16,
+     "day": "2026-12-28",
+     "imports": [
+      "LerProof.LoadFewest",
+      "LerProof.LoadQuantum",
+      "LerProof.Show",
+      "LerProof.ShowBorn"
+     ],
+     "rules": "907195f9f8acb76665b5bfb31eaf1dbd46b4dacb0889fe77a183f8c38d30d099",
+     "steps": [
+      [
+       "program",
+       "T ← noise ; s := ∂T &&& 4444580219171430789375 ; c ← matching(s)",
+       ""
+      ],
+      [
+       "H-decoder",
+       "{s < 2 ^ 72} matching {c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C)}",
+       "proved about the program of the decoder, with invariants for its loops, for every s"
+      ],
+      [
+       "H-sum",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] = the sum of the probabilities of these T",
+       ""
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ Σ F ∏ e ∈ F, p(e)   for the chains F of the table",
+       "the union bound; p(e) is at least the probability of the faults that flip e"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∀ E, ∂E = s ∧ L(E) = L(T) → E contains a chain of the table] ≤ 11773/10000000",
+       "the table: one row of numbers for each of 42 places, 151 edges; the kernel has checked its inequalities"
+      ],
+      [
+       "H-weaken",
+       "ℙ[∃ C, ∂C = s ∧ C is lightest ∧ L(C) ≠ L(T)] ≤ 11773/10000000",
+       "if C is lightest, ∂E = ∂C and L(E) ≠ L(C), then E contains a chain"
+      ],
+      [
+       "H-promise",
+       "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 11773/10000000",
+       ""
+      ],
+      [
+       "H-born",
+       "ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 11773/10000000",
+       "Born's rule for the circuit in the file, on 17 qubits; all detectors and the observable are 0 without noise"
+      ]
+     ]
+    }
+   ],
+   "about": {
+    "circuit": "arXiv:2108.10457, Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = X, p = 0.0003",
+    "input": "|0…0⟩",
+    "noise": "the noise of the paper",
+    "operator": "the logical value",
+    "basis": "one basis"
+   },
+   "text": "fcac04c9e2444ec70374f8d6994e2911f7af0006e8a63331416d2f54308362cd",
+   "graph": "88a6e7c1a8a83f3746c5379f661da280044c06c569f59dfa9ce2f9553308b57b"
+  }
+ },
+ "points": [
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SD6", "d": 3, "basis": "X", "p": 0.0003}, "decoder": "matching", "circuit": "501b4b9435436b6b9628b01ee9c673c6ec8d1d5993f53c65edc6e5d3c1ef7905", "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["missing", "no end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "not yet", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SD6", "d": 3, "basis": "Z", "p": 0.0003}, "decoder": "matching", "circuit": "792fe216985945f43f42f2de71e813cc1e1ee18ca474d07d7b7e580a6526ad9f", "lower": {"value": "2.787e-4", "shot": "417926523/500000000000", "decoders": "one basis", "theorem": "∀ D: {|0…0⟩} ↦ {ℙ[c = ⊥ ∨ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≥ 417926523/500000000000} ≔ circuit ∥ the noise of the paper ∥ c ← D(∂T on one basis)", "seconds": 106}, "upper": {"value": "3.353e-4", "shot": "201/200000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 201/200000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 15}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "both ends"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "proved for the circuit"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SD6", "d": 3, "basis": "X", "p": 0.002}, "decoder": "matching", "circuit": "0a7f0bdee159673198991843cb503d05bce8ba02ffa4d3bed390966fe7008175", "upper": {"value": "1.782e-2", "shot": "25779/500000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 25779/500000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 15}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SD6", "d": 3, "basis": "Z", "p": 0.002}, "decoder": "matching", "circuit": "2b51133f55e79b93d1c55fc1807529148c0b45346854e792f5d0da1ab3802a37", "upper": {"value": "1.721e-2", "shot": "49867/1000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 49867/1000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 14}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SI1000", "d": 3, "basis": "X", "p": 0.0003}, "decoder": "matching", "circuit": "3a230b22bcd2a0d18336842c933a3db284e93de6f04c13d26c1740036d4b7522", "upper": {"value": "3.928e-4", "shot": "11773/10000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 11773/10000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 16}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SI1000", "d": 3, "basis": "Z", "p": 0.0003}, "decoder": "matching", "circuit": "dd93bb85dfb04740c6110066c9c793818ba5303147f188d12716cdf7bbb4b2dc", "upper": {"value": "3.856e-4", "shot": "11559/10000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 11559/10000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 16}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SI1000", "d": 3, "basis": "X", "p": 0.002}, "decoder": "matching", "circuit": "0ef93428b3d06609d5a313ea2c955148f1f388163b798497ced4e334a7dd2ee7", "upper": {"value": "2.138e-2", "shot": "6143/100000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[1] ⊕ m[2] ⊕ c ≠ 0] ≤ 6143/100000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 16}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"},
+  {"item": "Surface code, SD6 and SI1000, matching", "labels": {"noise": "SI1000", "d": 3, "basis": "Z", "p": 0.002}, "decoder": "matching", "circuit": "8ab44e4b0c640c40d864c494dc1cb25288f0e99c328b69a72615486cf87bca98", "upper": {"value": "2.100e-2", "shot": "60383/1000000", "decoders": "matching on one basis", "theorem": "{|0…0⟩} ↦ {ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ 60383/1000000} ≔ circuit ∥ the noise of the paper ∥ c ← matching(∂T on one basis)", "seconds": 15}, "layers": {"code": ["missing", "the experiment is written with the Python interface, so it has no specification"], "program": ["missing", "the experiment is written with the Python interface, so it has no specification"], "noise": ["tested", "a test compares the circuit with the text of the noise in LogicalQ"], "decoder": ["proved", "matching: its program returns a lightest correction, or none (matching_spec)"], "rate": ["proved", "one end"], "link": ["missing", "the experiment is written with the Python interface, so it has no specification"]}, "kind": "one end for the circuit", "why": "found by the search, and not checked by Lean yet"}
+ ]
+}

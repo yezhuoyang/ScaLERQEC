@@ -1,5 +1,5 @@
 import LogicalQ.WaysPacked
-import LogicalQ.StepsRounds
+import LogicalQ.StepsStretch
 /-!
 # The derivation of a lower end, with noise at every operation
 
@@ -98,9 +98,9 @@ section
 variable {e : Experiment n} {f : Found} {F : Families} {d : Families.Data} {V : Values}
 
 /-- **Outcomes with the same effect** are one error: the law of the flipped bits is that of the noise of the circuit. -/
-theorem H_merged (h : f.checked e = true) (own : f.shares ≠ []) (named : (e.noise.values V).number f.parameter = V.number f.parameter)
+theorem H_merged (h : f.Right e) (named : (e.noise.values V).number f.parameter = V.number f.parameter)
     (h0 : 0 ≤ V.number f.parameter) (h1 : V.number f.parameter ≤ f.most.1 / f.most.2) : FamiliesFact.effects.Holds e f F d V :=
-  H_effects (S := ⟨0, 0, 0, 0, fun _ => 0, 0, [], [], [], [], 0, 0, (1, 1), 4⟩) h own named h0 h1
+  fun _ _ hs hT event => h.merged named h0 h1 hs hT event
 
 /-- **Errors at one place are independent errors**, if `p` is small: `4·top·p/parts ≤ 1`. -/
 theorem H_independent (fits : F.Fits d f) (h0 : 0 ≤ f.rate V) (few : 4 * (F.top * f.rate V) ≤ 1) : FamiliesFact.independent.Holds e f F d V := by
@@ -140,8 +140,20 @@ def FamiliesFact.text (e : Experiment n) (f : Found) (F : Families) : FamiliesFa
   | independent => s!"the errors at each place have the same law as independent ones: {F.size} errors, one that has k·u here has at least k·u·(1 − k·u) and at most k·u·(1 + {F.twice}·u), for u = {(f.part 1).text}"
   | families => s!"{F.count} families F with {F.sets} sets; Σ over F: the shares of all parts but the largest one = {F.lost}"
 
+/-- `c[i] ≔ 1 if D says that the errors changed the sign of X̄[i](q), otherwise 0`: what the answer of the decoder is about. -/
+def Experiment.answers (e : Experiment n) : List String := (e.event.rows e.after (e.event.count = 1) 0).map fun s =>
+  (s.replace "L(T)" e.answer.1).replace "if T changes" s!"if {e.decoded} says that the errors changed"
+/-- `left = {q[0], …, q[35]}`: the sets of qubits in the name of the noise. -/
+def Experiment.sets (e : Experiment n) : List String :=
+  let name (q : ℕ) : String := match e.outputs.find? fun p => (p.qubits.map (·.val)).contains q with
+    | some p => s!"{p.name}[{(p.qubits.map (·.val)).idxOf q}]"
+    | none => s!"{q}"
+  e.data.sets.map fun x =>
+    let l := x.2.flatten
+    let names := x.2.map fun g => comma (g.map name)
+    s!"{x.1} = \{{if l = List.range' (l.headD 0) x.2.length then short ", " names else comma names}}"
 /-- The lines above the derivation. -/
-def Families.text (e : Experiment n) (f : Found) (_ : Families) : List String := f.text e ++ [
+def Families.text (e : Experiment n) (f : Found) (_ : Families) : List String := e.sets ++ f.text e ++ e.answers ++ [
   "c = ⊥ if the decoder has no answer, and then E happens",
   "F ranges over families of sets of 3 errors, with one ∂ for all sets of F, and another L in each part of F"]
 end LogicalQ

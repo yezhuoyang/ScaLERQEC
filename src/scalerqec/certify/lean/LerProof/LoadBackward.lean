@@ -281,7 +281,7 @@ def findRoute (C : Circuit) (mask : Nat) (part : Array Edge) (to : Nat := 2 ^ 62
   if let some (_, K₀, _) := resume then K := K₀
   -- then relative to the first detector that matters
   let mut span := 1
-  let mut legs := #[]
+  let mut legs : Array Leg := #[]
   let mut total := Array.replicate part.size 0
   for h : j in [0:found.size] do
     let (codes, t) := found[j]

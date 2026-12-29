@@ -45,8 +45,9 @@ theorem step (hd : 0 < d) (hs : s < 4) (h : P ops (flip d r t (s + 1))) :
 theorem betweenZ (odd : d % 2 = 1) (ht : t < r) (h : P ops (flip d r (t + 1) 0)) :
     P ((checksZ d).flatMap (fun q => [.M (num d q) (result d t q), .R (num d q)]) ++ ops) (flip d r t 4) :=
   each checksZ_nodup (fun q hq {ops G G'} e e' off now => by
-    refine T.m (F := fun q' => if q' = q then 0 else G q') _ (right_Z hq) ?_ (fun q' h => by rw [if_neg h, off q' h])
+    refine T.m (F := fun q' => if q' = q then 0 else G q') _ (right_Z hq) ?_ (fun q' h => by show G' q' = if q' = q then 0 else G q'; rw [if_neg h, off q' h])
       (T.r (right_Z hq) (if_pos rfl) (fun q' h => if_neg h) now)
+    show G' q = (if q = q then 0 else G q) ^^^ _
     rw [if_pos rfl, Nat.zero_xor, e', turns_Z odd ht (mem_checksZ.1 hq), flip_Z (mem_checksZ.1 hq)])
     (fun q hq => flip_next fun h => hq (mem_checksZ.2 h)) h
 

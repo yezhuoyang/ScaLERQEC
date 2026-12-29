@@ -469,6 +469,11 @@ class Proof(Proved):
         raise first
 
     @property
+    def size(self) -> int:
+        """How much work the proof is, roughly: qubits times lines of the specification."""
+        return len(self.of.cases[0].qubits) * len(self.of.instances)
+
+    @property
     def certain(self) -> list[proof_.Never]:
         """What the proof uses about the results: which ones never happen."""
         return proof_.used(d for each in (*self.derivations, *self.checks) for d in each)

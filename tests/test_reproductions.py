@@ -16,7 +16,17 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from compare import Item, Ours, compare, decoder_of, deviation, labels  # noqa: E402
+from compare import (  # noqa: E402
+    AGREES,
+    DIFFERS,
+    WEAK,
+    Item,
+    Ours,
+    compare,
+    decoder_of,
+    deviation,
+    labels,
+)
 from report import DOCUMENT, page  # noqa: E402
 from run import load, measure, studies, verdict  # noqa: E402
 
@@ -71,16 +81,16 @@ def test_verdicts():
             for _ in range(100)
         ]
 
-    assert verdicts(1).count("reproduced") >= 97  # 99.8 are expected
-    assert verdicts(1.3).count("not reproduced") >= 97
-    assert verdicts(1.3, 0.1).count("not reproduced") >= 90
-    assert set(verdicts(1.05, 0.15)) <= {"reproduced", "reproduced within 15 %"}
-    assert set(verdicts(1, shots=5)) == {"too weak"}
+    assert verdicts(1).count(AGREES) >= 97  # 99.8 are expected
+    assert verdicts(1.3).count(DIFFERS) >= 97
+    assert verdicts(1.3, 0.1).count(DIFFERS) >= 90
+    assert set(verdicts(1.05, 0.15)) <= {AGREES, f"{AGREES} within 15 %"}
+    assert set(verdicts(1, shots=5)) == {WEAK}
     assert compare([]).text == "not measured" and not compare([]).good
     zero = {"p": 1, "value": 0.0, "low": 0.0, "high": 3e-6, "shots": 10**6, "failures": 0}
-    assert compare([(zero, Ours(1e-7, 0.9e-7, 1.1e-7))]).text == "too weak"
+    assert compare([(zero, Ours(1e-7, 0.9e-7, 1.1e-7))]).text == WEAK
     many = Ours(1e-4, 0.9e-4, 1.1e-4)  # 100 failures were to be expected
-    assert deviation(zero, many) > 10 and compare([(zero, many)]).text == "not reproduced"
+    assert deviation(zero, many) > 10 and compare([(zero, many)]).text == DIFFERS
     some = {"p": 1, "value": 1e-4, "low": 0.8e-4, "high": 1.2e-4}
     # no failure was found
     assert (
@@ -88,10 +98,10 @@ def test_verdicts():
     )
     # every one is right, but not all together
     near = [({"value": 1.0, "low": 0.85, "high": 1.17}, Ours(1.12, 1.11, 1.13))] * 12
-    assert compare(near).text == "not reproduced" and compare(near[:3]).text == "reproduced"
+    assert compare(near).text == DIFFERS and compare(near[:3]).text == AGREES
     # no precise ratio, but clearly another number
     few = [({"value": 1.0, "low": 0.5, "high": 2.0}, Ours(30.0, 15.0, 60.0))]
-    assert compare(few).text == "not reproduced"
+    assert compare(few).text == DIFFERS
 
 
 def ratios(*values, error=0.05):
@@ -103,15 +113,15 @@ def ratios(*values, error=0.05):
 @pytest.mark.parametrize(
     "points, verdict",
     [
-        (ratios(*[0.87] * 8), "reproduced within 25 %"),
+        (ratios(*[0.87] * 8), f"{AGREES} within 25 %"),
         # every point alone could be within 25 %, but the average is not
-        (ratios(*[0.76] * 8), "not reproduced"),
-        (ratios(*[1 / 0.76] * 8), "not reproduced"),
+        (ratios(*[0.76] * 8), DIFFERS),
+        (ratios(*[1 / 0.76] * 8), DIFFERS),
         # the average is right, and each point is 2 standard deviations beyond the tolerance
-        (ratios(*[1.25 * 1.11, 0.8 / 1.11] * 4), "not reproduced"),
+        (ratios(*[1.25 * 1.11, 0.8 / 1.11] * 4), DIFFERS),
         # one point is far off, and many others are right
-        (ratios(*[0.98, 1.02] * 6, 1.5), "not reproduced"),
-        (ratios(*[0.98, 1.02] * 6, 1.3), "reproduced within 25 %"),
+        (ratios(*[0.98, 1.02] * 6, 1.5), DIFFERS),
+        (ratios(*[0.98, 1.02] * 6, 1.3), f"{AGREES} within 25 %"),
     ],
 )
 def test_a_tolerance_is_for_all_points_together(points, verdict):
@@ -120,10 +130,10 @@ def test_a_tolerance_is_for_all_points_together(points, verdict):
 
 def test_the_ratio_must_be_known_to_ten_percent():
     """Four points with a standard error of 8 % give the average to 8 % (95 %)."""
-    assert compare(ratios(1, 1, 1, 1, error=0.08)).text == "reproduced"
-    assert compare(ratios(1, 1, 1, 1, error=0.12)).text == "too weak"
-    assert compare(ratios(1.3, 1.3, 0.9, 0.9, error=0.12), 0.25).text == "too weak"
-    assert compare(ratios(2, 2, 2, 2, error=0.12)).text == "not reproduced"
+    assert compare(ratios(1, 1, 1, 1, error=0.08)).text == AGREES
+    assert compare(ratios(1, 1, 1, 1, error=0.12)).text == WEAK
+    assert compare(ratios(1.3, 1.3, 0.9, 0.9, error=0.12), 0.25).text == WEAK
+    assert compare(ratios(2, 2, 2, 2, error=0.12)).text == DIFFERS
 
 
 def test_large_deviations_are_not_exaggerated():
@@ -181,7 +191,10 @@ def test_the_page_is_that_of_the_results():
     text = DOCUMENT.read_text(encoding="utf-8")
     assert text == page({paper: load(paper) for paper in studies()})
     rows = [line for line in text.splitlines() if line.startswith("| | ")]
-    assert rows and all("| reproduced" in line for line in rows)
+    assert rows and all(f"| {AGREES}" in line for line in rows)
+    # the proofs come first, and "reproduced" is said of them only
+    first, second = text.split("## Cross-check by measurement")
+    assert "## Reproduced by a proof: " in first and "reproduced" not in second.casefold()
 
 
 @pytest.mark.parametrize("experiment, d, ancilla", [("memory", 5, 0), ("stability", 4, 1)])

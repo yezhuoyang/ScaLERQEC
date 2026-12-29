@@ -221,6 +221,7 @@ What commutes with P stays. Afterwards P is (−1)^m, so it can be added with th
 | H-cases, H-never | one proof for each value of some results, and results that never happen |
 | H-rec | a program that calls itself |
 | H-repeat | any number of rounds of the same program |
+| H-loop | a loop with an invariant, between a preparation and the last measurements |
 
 Decoders have rules of the same family. Each rule for programs is a theorem. The table at the top of [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean) says which one.
 
@@ -567,7 +568,7 @@ Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line b
 | `bicycle("[[72,12,6]]")` and the others with up to 144 qubits | `⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS` | each size | |
 | `bicycle("[[288,12,18]]")` and the larger ones | `⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS` | each size, but the distance is assumed | The search for the distance takes too long. The number is that of the paper |
 | `SurfaceRound(d)` and all other rounds | `S[i](q) ↦ (−1)^s[i]`, X̄ and Z̄ stay | each size. One proof is for every number of rounds between perfect measurements | A theorem for every size is not written yet |
-| `memory_program(round)(d, n)` | `(−1)^x ↦ (−1)^L` | each size with each number of rounds, with the preparation and the last measurements | A theorem for every number of rounds is not written yet |
+| `memory_program(round)(d, n)` | `(−1)^x ↦ (−1)^L` | each size. One proof is for every number of rounds, with the preparation and the last measurements | A theorem for every size is not written yet |
 
 ## Programs between codes
 
@@ -816,7 +817,7 @@ def Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : �
   for i ∈ {0..(d² − 1)/2 − 1} { e[i] ← s[n − 1, i + (d² − 1)/2] ⊕ Surface(d).S[i + (d² − 1)/2](m) } ;
   L ← Surface(d).Z̄(m) ;
   return L, s, e
--- each d and n has a proof of its own, such as Memory(d=3, n=3).proof
+-- each d has a proof of its own, for every n ≥ 1, such as Memory(d=3).proof
 ```
 
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the

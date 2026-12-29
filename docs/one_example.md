@@ -208,13 +208,12 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 
   1  { q : Rep3, Z̄(q) = (−1)^x }
        q, d ← Wait(q) with errors T
-     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                                        by H-flow, computed by the kernel
+     { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }                                  by H-flow, computed by the kernel
   2  A ≔ X(q[0])·X(q[1])·X(q[2]) = X̄(q);
-     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|                  by the kernel
-  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                                          by H-sum
-  4  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³   by H-twins, lines 1, 2 and 3: the smaller one of ℙ[T] and ℙ[T·A]
-  5  for every decoder that reads d: ℙ[E] ≥ 3·p² − 2·p³                        by H-weaken, line 4
-  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }                                by Born's rule, line 5
+     for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T|            by the kernel
+  3  ℙ[ |T| > 1 ] = 3·p²·(1 − p) + p³                                    by H-sum
+  4  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p² − 2·p³   by H-twins, lines 1, 2 and 3: the smaller one of ℙ[T] and ℙ[T·A]
+  ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }                          by Born's rule, line 4
 
   Wait       ○ proved       used: its lines, not its specification
   Flip       ○ proved       used: its places and rates

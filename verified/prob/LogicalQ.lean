@@ -12,7 +12,12 @@ import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
 import LogicalQ.StepsFirst
 import LogicalQ.StepsExact
+import LogicalQ.StepsSum
+import LogicalQ.StepsNear
 import LogicalQ.PieceSame
+import LogicalQ.StepsStretch
+import LogicalQ.StepsSame
+import LogicalQ.StretchExample
 import LogicalQ.StepsWays
 /-!
 # LogicalQ: circuits with a specification
@@ -32,6 +37,7 @@ import LogicalQ.StepsWays
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Repeat` | the same program again and again: one round is proved, and then every number of rounds is |
 | `Rounds` | the same as `Repeat`, computed quickly: for programs with many checks |
+| `Memory` | a preparation, any number of rounds, and the last measurements: a loop with an invariant |
 | `Example` | right and wrong derivations |
 | `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
 | `Certificate` | one rule for each of these promises, for a code that is written down |
@@ -73,6 +79,10 @@ import LogicalQ.StepsWays
 | `AllSets`, `StepsSets` | the same for a small code: all sets of errors stand in the text, and both ends come from counting them |
 | `FirstSets`, `StepsFirst` | the exact rate for a small code, if the decoder promises the first smallest set: then the errors decide whether the event happens |
 | `LongSum`, `Losing`, `StepsExact` | the exact rate for a code with few checks, such as 31 qubits and 15 checks, if smallest sets with one syndrome flip the same: one number holds what all sets of errors flip |
+| `AsCircuit`, `StepsSum` | both ends from a sum over all syndromes that the kernel does (`LerProof.Syndromes`), why the weights of a decoder are those of the noise, and lower ends for every function that could be a decoder |
+| `StepsNear` | the same for every decoder whose set of edges is close to a lightest one |
+| `Logarithms` | a check that a whole number is `k·ln((1 − P)/P)`, rounded |
+| `Backwards`, `BackwardsFast` | random results whose comparisons are known: the kernel goes back through the circuit, with all signs, and with one walk for all comparisons |
 | `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
 | `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
 | `PieceSame` | the same graph with other names of its qubits and checks, such as that of the X checks: no second search |
@@ -88,6 +98,9 @@ import LogicalQ.StepsWays
 | `Overlaps`, `Near`, `Sharing` | a lower end for the probability that one of many sets of errors happens, if the sets have errors in common |
 | `Ways`, `WaysLost`, `WaysShared`, `WaysTable`, `WaysPacked` | families of sets of three errors with one syndrome, and what flips what: the checks for the kernel |
 | `WaysLower`, `WaysRule` | a lower end for every decoder from these families |
+| `StepsStretch` | the table of errors, one round after the other, for circuits with gates |
+| `StepsSame` | a quick check that a long circuit is the one of the text, if its operations are in the order of the program |
+| `StretchExample` | an example by hand: two rounds of three qubits with flipped results |
 | `StepsWays` | the lines of a derivation with noise at every operation |
 | `Audit` | the axioms of the theorems |
 -/

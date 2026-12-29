@@ -11,6 +11,10 @@ namespace LerProof.Tables
 open DecoderProof
 variable {C : Tables}
 
+private theorem left_eq (m n : Nat) : Nat.shiftLeft m n = m <<< n := rfl
+
+private theorem right_eq (m n : Nat) : Nat.shiftRight m n = m >>> n := rfl
+
 /-- What `potOk` says about the potential after a run that ended at `a`. -/
 structure PotFacts (C : Tables) (a : Nat) : Prop where
   dip_le : C.dip a ≤ C.shape.z
@@ -79,7 +83,7 @@ theorem pot_facts (h : C.Nodes) {a : Nat} (ha : a ≤ C.shape.n + 1) : C.PotFact
     rw [Nat.shiftLeft_eq, Nat.mul_comm, lane_copies hs.k_pos (room_one hs (by omega))]
   have ok := h.node a ha
   simp only [nodeOk, potOk, Bool.and_eq_true, Bool.or_eq_true, Nat.blt_eq, Nat.ble_eq, Nat.beq_eq, Nat.add_eq,
-    Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.shiftLeft_eq', Nat.shiftRight_eq', cut_eq, hs.H, hs.unit, part,
+    Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, left_eq, right_eq, cut_eq, hs.H, hs.unit, part,
     capAt_eq h ha, closeAt_eq h, dipAt_eq h ha] at ok
   obtain ⟨-, ⟨⟨⟨⟨h₁, h₂⟩, -⟩, h₃⟩, h₄⟩, h₅⟩ := ok
   obtain ⟨lt, le⟩ := fits_sound hs.k_pos (Nat.le_refl _) h₃
@@ -238,7 +242,7 @@ theorem gap_lane (h : C.Nodes) {g : Nat} (hg : g ≤ C.shape.n + 1) (hg' : g ≠
   have facts := pot_facts h hg
   have top := facts.cap_lt
   have ok := h.gap g hg
-  simp only [gapPart, Bool.or_eq_true, Bool.cond_eq_ite, Nat.ble_eq, Nat.beq_eq, ← Nat.min_def, Nat.shiftLeft_eq',
+  simp only [gapPart, Bool.or_eq_true, Bool.cond_eq_ite, Nat.ble_eq, Nat.beq_eq, ← Nat.min_def, left_eq,
     hs.H, capAt_eq h hg, closeAt_eq h, hg', false_or] at ok
   have le := le_sound hs.k_pos (by omega) ok j (by omega)
   rw [gap_sum h hg', Nat.shiftLeft_eq, Nat.mul_comm, lane_mul fun j => ?_, Nat.mul_comm] at le

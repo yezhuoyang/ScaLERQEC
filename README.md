@@ -19,7 +19,7 @@
   <a href="#ai-native-ask-your-own-agent">For AI agents</a> ·
   <a href="tutorials/README.md">Tutorials</a> ·
   <a href="https://yezhuoyang.github.io/ScaLERQEC/">Documentation</a> ·
-  <a href="docs/reproductions.md">Published results, measured again</a> ·
+  <a href="docs/reproductions.md">Published results</a> ·
   <a href="https://github.com/yezhuoyang/ScaLERQEC/discussions">Discussions</a>
 </p>
 
@@ -145,7 +145,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 </p>
 <p align="center"><sub>Recorded in JupyterLab. Only the waiting is cut short: the first cell took 2 s, the others 1 s each. Lean has checked this proof, and the package has the record. If you have Lean, it is checked again on your computer.</sub></p>
 
-**The same for surface codes.** Lean has checked a lower end L for every decoder that reads one basis, and an upper end U for matching:
+**The same for surface codes.** Lean has checked both ends: L for every decoder that reads the Z checks, and U for [`blossom`](docs/decoders_reference.md#matching-as-one-program), a matching decoder with a proof:
 
 <!-- rates: SD6 short -->
 | d | L ≤ ℙ[ c = ⊥ ∨ E ] | ℙ[ c ≠ ⊥ ∧ E ] ≤ U | U / L |
@@ -155,7 +155,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 | 7 | 1.556e-5 | 3.599e-5 | 2.31 |
 <!-- end -->
 
-One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
+One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)`, and all data qubits measured in Z. E is c = ⊥ ∨ (⊕ i ∈ Z̄, m[i]) ⊕ c ≠ 0, where c is the answer of the decoder, and ⊥ if it has none. [What exactly is proved, lattice surgery, and other noise](docs/certify.md)
 
 | You write | It can promise | In the library |
 |---|---|---|
@@ -431,7 +431,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results come out again.** [1,825 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
+* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is reproduced only if Lean has proved both of its ends and all that they rest on. The same page counts these. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 12,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
@@ -443,7 +443,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 | You want to | Read |
 |---|---|
 | start from zero | [the course](tutorials/README.md): eighteen short notebooks with pictures |
-| repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
+| repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#repeat-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | prove a logical error rate, line by line | [one example](docs/one_example.md), [theorems and claims](docs/claims.md), [proved rates of surface codes](docs/certify.md) |
 | claim a number, and have it confirmed or refuted | [claims](docs/claims.md) |

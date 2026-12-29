@@ -13,7 +13,7 @@ them. ``print(hoare.TABLE["H-while"])`` shows one.
 all             H-weaken
 both programs   H-skip, H-seq, H-if
 programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
-                H-repeat
+                H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
                 H-union, H-both, H-noise
@@ -159,6 +159,13 @@ RULES = (
         ("{ A } c { (−1)^e A }",),
         "{ A } repeat n { c } { (−1)^(e[0] ⊕ … ⊕ e[n − 1]) A }",
         "The same commands n times, each time with their own results: e[r] is the sum e of round r. It is true for every n.",
+        QUBITS,
+    ),
+    Rule(
+        "H-loop",
+        ("{ A } b { I(0) }", "{ I(r) } c { I(r + 1) }", "{ I(n) } d { B }"),
+        "{ A } b ; repeat n { c } ; d { B }",
+        "I is the invariant: it is true after b, every turn of the loop keeps it, and d turns it into B. It is true for every n.",
         QUBITS,
     ),
     Rule(

@@ -100,6 +100,12 @@ def without_time(made: Meaning) -> list[str]:
     return str(Writer(names(made)).program(made.own, made.known)).splitlines()
 
 
+def with_time(made: Meaning) -> list[str]:
+    """The lines of the circuit with its time steps, and with R and H for RX."""
+    body = (p for c in commands(made.timed) for p in (c.parts if isinstance(c, Plus) else (c,)))
+    return str(clifford.Program(tuple(Writer(names(made)).lines(body, made.known)))).splitlines()
+
+
 def names(made: Meaning) -> dict[int, str]:
     """A name for every result that is read. The name in the program, if the circuit allows it."""
     used = _read(commands(made.rows)) | (1 << made.known) - 1

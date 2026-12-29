@@ -59,6 +59,18 @@ theorem risk_eq (proper : C.Proper) (D : Nat → Option Nat) (B : Nat → Nat �
 
 end Circuit
 
+/-- An experiment about the circuit: the circuit with its noise, or that for a decoder which gets only some of the detectors.  `look` is what it
+sees of them. -/
+structure Circuit.Shows (C : Circuit) (X : Experiment) (look : Nat → Nat) : Prop where
+  law : ∀ g : Nat → Nat → Rat, X.E (fun T => g (X.seen T) (X.flips T)) = C.expect fun s l => g (look s) l
+  small : ∀ T, X.seen T < 2 ^ C.detectors.length
+
+theorem Circuit.shows_all {C : Circuit} (proper : C.Proper) : C.Shows (C.withNoise proper) id :=
+  ⟨Circuit.withNoise_law proper, fun _ => Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+
+theorem Circuit.shows_only {C : Circuit} (proper : C.Proper) (mask : Nat) : C.Shows ((C.withNoise proper).only mask) (· &&& mask) :=
+  ⟨fun g => Circuit.withNoise_law proper fun s l => g (s &&& mask) l, fun _ => Nat.lt_of_le_of_lt Nat.and_le_left (Nat.mod_lt _ (Nat.two_pow_pos _))⟩
+
 namespace Derives
 variable {C : Circuit} {proper : C.Proper} {D : Nat → Option Nat} {s : Sign} {q : Rat}
 

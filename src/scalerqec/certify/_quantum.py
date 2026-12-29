@@ -185,7 +185,15 @@ class LastStep:
     compared: str
 
     def theorem(
-        self, name: str, premise: str, binders: str, decoder: str, shows: str, bound: str
+        self,
+        name: str,
+        premise: str,
+        binders: str,
+        decoder: str,
+        shows: str,
+        bound: str,
+        *,
+        silent: bool = True,
     ) -> str:
         """The theorem ``name``, from the theorem ``premise`` with the same bound.
 
@@ -195,17 +203,18 @@ class LastStep:
             binders: What both theorems are about.
             decoder: The answers of the decoder, as a function of the detectors.
             shows: The proof that the decoder sees these detectors.
-            bound: ``.le q`` for the event that the decoder has another answer, or ``.ge q`` for the
-                event that it has another one or none.
+            bound: ``.le q`` or ``.ge q``.
+            silent: Whether no answer counts: then the event is that the decoder has another answer or
+                none, and otherwise that it has another one.
         """
-        rule = "other" if bound.startswith(".le") else "none_or_other"
+        rule = "none_or_other" if silent else "other"
         event = "∃ a, c = some a ∧" if rule == "other" else "∀ a, c = some a →"
         if self.compared:
             judgement, given, rule, more = "RateCompared", "x", f"compared_{rule}", ""
         else:
             judgement, given, rule, more = "Rate", "r", f"born_{rule}", " run.zero run.names"
         return (
-            f"theorem {name} {binders} :\n"
+            f"theorem {name}{binders and ' '}{binders} :\n"
             f"    run.source.{judgement} run.qubits {decoder}\n"
             f"      (fun {given} c => {event} {self.flips} ^^^ a ≠ 0) {bound} :=\n"
             f"  ({premise}).{rule} run.reduces run.fixed {shows}{more}\n"

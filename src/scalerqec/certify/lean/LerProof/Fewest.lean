@@ -188,7 +188,7 @@ private theorem account (hN : N.Ok) (hJ : N.Joined) {e x : Choice} (hx : N.Light
         have gap := Rules.Account.skip hc.1 he (p := 0) (by simpa [Net.len] using this)
         refine ((gap.gate fit hx hn hT (hc.1.le hN)).run fit ha (sees hac)).mono fun b hb => ?_
         obtain ⟨-, rs, h₁, h₂, h₃, p⟩ := hb
-        exact ⟨[], d.a, rs, rfl, by simp, h₁, by simpa using h₂.cons d.i, by simpa using h₃.cons_cons d.a, p⟩
+        exact ⟨[], d.a, rs, rfl, by simp, h₁, by simpa using h₂.cons d.i, by simpa using (List.cons_sublist_cons (a := d.a)).2 h₃, p⟩
       · refine ((runs a d.b ha (hac.trans hc.1.reach) hc.2.2).pass he).mono fun b hb => ?_
         obtain ⟨P, c, rs, hP, hf, h₁, h₂, h₃, p⟩ := hb
         exact ⟨d :: P, c, rs, ⟨hc.1, rfl, hP⟩, by simpa [he] using hf, h₁, by simpa using h₂, by simpa using h₃, p⟩

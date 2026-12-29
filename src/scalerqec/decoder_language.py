@@ -128,7 +128,7 @@ from . import decoder_ir as ir
 from . import decoder_names as names
 from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
-from .certified import CompiledDecoder
+from .certified import CompiledDecoder, connected
 from .corrects import Corrects
 from .decoder_lines import lines
 from .decoder_names import (
@@ -1090,9 +1090,11 @@ class WrittenDecoder(Specified):
         promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
         source: The function that it was read from, or "".
+        one_basis: Whether it gets only the detectors that the graph connects with an observable.
     """
 
     TURNS, TOTAL = _TURNS, _TOTAL
+    one_basis = False
     _read: Read | None = None
 
     def __init__(self, text: str):
@@ -1153,7 +1155,7 @@ class WrittenDecoder(Specified):
             return _in_python(make, _Translator(self._read.tree).named)
 
     def __reduce__(self) -> tuple:
-        return type(self), (self._text,), {"doubt": self.doubt}
+        return type(self), (self._text,), {"doubt": self.doubt, "one_basis": self.one_basis}
 
     @property
     def program(self) -> Text:
@@ -1552,7 +1554,7 @@ class WrittenDecoder(Specified):
 
     def __call__(self, model: stim.DetectorErrorModel) -> WrittenProgram:
         """The decoder for a circuit, with the methods of ``pymatching.Matching``."""
-        return WrittenProgram(self, self.graph(model))
+        return (OneBasisProgram if self.one_basis else WrittenProgram)(self, self.graph(model))
 
 
 _HALF = 0.5 - 1e-9  # the most that the probability of an error counts
@@ -1624,6 +1626,26 @@ class WrittenProgram(CompiledDecoder):
 
     def __reduce__(self) -> tuple:
         return type(self), (self.written, self.graph)
+
+
+class OneBasisProgram(WrittenProgram):
+    """The same, but the program gets only the detectors that the graph connects with an observable. In a memory these are the
+    detectors of one basis.
+    """
+
+    def __init__(self, written: WrittenDecoder, graph: Graph):
+        super().__init__(written, graph)
+        self.name += " on one basis"
+        self.seen = connected(graph.detectors, ((ends, flips) for ends, flips, _ in graph.edges))
+
+    def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return super()._run(det & self.seen, threads)
+
+    def _memory(self, det: np.ndarray) -> list[int]:
+        return super()._memory(det & self.seen)
+
+    def _refused(self, det: np.ndarray, shot: int) -> Exception:
+        return super()._refused(det & self.seen, shot)
 
 
 class HeraldedProgram(WrittenProgram):
@@ -1780,15 +1802,20 @@ def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
     )
 
 
-def blossom() -> WrittenDecoder:
+def blossom(one_basis: bool = False) -> WrittenDecoder:
     """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
     lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
     together, and it is ``L(T)`` if they also weigh less than half of the distance.
 
     PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
     algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.
+
+    ``decoder="blossom"`` is the same. With ``one_basis``, or ``decoder="blossom on one basis"``, the program gets only the detectors
+    that the graph connects with an observable, such as those of the Z checks for Z̄.
     """
-    return WrittenDecoder(_BLOSSOM.read_text(encoding="utf-8"))
+    made = WrittenDecoder(_BLOSSOM.read_text(encoding="utf-8"))
+    made.one_basis = one_basis
+    return made
 
 
 def union_find() -> WrittenDecoder:

@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scalerqec.claims.ends import Places, at
+from scalerqec.claims.ends import Places, at, merged
+from scalerqec.language.expressions import Name
 
 FOLDER = Path(__file__).parents[1] / "verified/prob"
 DETECTORS, OBSERVABLES = 5, 1
@@ -88,3 +89,15 @@ def test_packed_numbers_have_all_digits(ways):
     assert [number >> 38 * i & (1 << 38) - 1 for i in range(100)] == digits
     with pytest.raises(ValueError, match="more than 4 bits"):
         ways.packed(4, [16])
+
+
+def test_outcomes_with_the_same_effect_are_one_error():
+    """After a gate on two qubits, outcomes with the same effect are one error, and the others are errors at the same place."""
+    p = Name("p")
+    gate = [(v, p, 15) for v in (1, 0, 3, 1, 2, 3, 2)]
+    made = merged([gate, [(4, p, 1)]], "p", 2, 1, several=True)
+    assert isinstance(made, Places)
+    assert (made.flips, made.shares, made.parts) == (((2, 3, 1), (4,)), (2, 15), 15)
+    assert merged([gate], "p", 2, 1) == "the noise is not the same at every place"
+    uneven = merged([[(1, p, 15), (2, p, 3)]], "p", 2, 1, several=True)
+    assert uneven == "the errors at one place do not have the same probability"

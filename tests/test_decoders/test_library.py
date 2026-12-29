@@ -39,7 +39,7 @@ def test_theorems_about_error_rates_can_use_every_decoder():
     """`verified/prob` has an older Lean. All files have to compile with both, and its `lake build` tries it."""
     lake = (Path(__file__).parents[2] / "verified/prob/lakefile.toml").read_text(encoding="utf-8")
     targets = re.search(r"^defaultTargets = (.*)$", lake, re.MULTILINE)
-    assert targets is not None and '"DecoderProof"' in targets[1]
+    assert targets is not None and '"DecoderProof"' in targets[1] and '"LerProof"' in targets[1]
     text = Path(decoder_lean.__file__).read_text(encoding="utf-8")
     imports = {*re.findall(r"import DecoderProof\.(\w+)", text), *(x.lean for x in LIBRARY)}
     assert {"Blossom", "Sized", "UnionFind", "Elimination"} <= imports

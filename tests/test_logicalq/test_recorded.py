@@ -53,10 +53,8 @@ def test_a_size_without_a_record_names_one_that_has_it(no_lean, monkeypatch):
     )
     assert "is not proved: " in (round_ := SurfaceRound(12).proof.missing)
     assert round_.endswith("The largest one with a record is Surface(9)")
-    experiment = memory_program(SurfaceRound)(5, 2).proof.missing
-    assert experiment.endswith(
-        "The largest one with a record is memory_program(SurfaceRound)(7, 7)"
-    )
+    experiment = memory_program(SurfaceRound)(11, 2).proof.missing
+    assert experiment.endswith("The largest one with a record is memory_program(SurfaceRound)(9)")
     # how to get Lean, if nobody has switched it off
     monkeypatch.delenv("SCALERQEC_LEAN")
     monkeypatch.setattr("scalerqec.language.lean.tool", lambda name: None)
@@ -76,7 +74,7 @@ def test_the_table():
         if "   " in line.strip()
     )
     assert rows["Surface(d)"].strip() == "1 to 9"
-    assert rows["memory_program(SurfaceRound)(d, n)"].strip().startswith("(3, 1), (3, 2)")
+    assert rows["memory_program(SurfaceRound)(d)"].strip() == "3, 5, 7, 9"
     assert '  bicycle("[[144,12,12]]")' in recorded().text.splitlines()
     assert "Surface(5)" in RULES.names
 

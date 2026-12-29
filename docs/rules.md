@@ -54,6 +54,7 @@ The three basic rules are enough for every true `ℙ[E] ≤ v` and `ℙ[E] ≥ v
 | H-never | `{ A } c { e = 1 → B }` | The sum e is always 0. So nothing has to be known for e = 1. |
 | H-rec | `{ A } c(n) { B }` | The program calls itself with the number before, and what is said of it can be used for this call. |
 | H-repeat | `{ A } repeat n { c } { (−1)^(e[0] ⊕ … ⊕ e[n − 1]) A }` | The same commands n times, each time with their own results: e[r] is the sum e of round r. It is true for every n. |
+| H-loop | `{ A } b ; repeat n { c } ; d { B }` | I is the invariant: it is true after b, every turn of the loop keeps it, and d turns it into B. It is true for every n. |
 
 **Only decoders.** P and Q are formulas about the variables.
 

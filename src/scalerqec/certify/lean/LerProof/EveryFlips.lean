@@ -345,7 +345,7 @@ theorem does (odd : d % 2 = 1) (hd : 2 ≤ d) (ht : t < r) (q : Cell) : Does (si
     split
     · next mem =>
       have at_index : (steps d r)[index d r e]? = some e :=
-        (List.getElem?_eq_getElem (index_lt mem)).trans (congrArg some (List.getElem_idxOf (index_lt mem)))
+        (List.getElem?_eq_getElem (index_lt mem)).trans (congrArg some (at_idxOf mem (index_lt mem)))
       exact .edge (by rw [signs, List.getElem?_map, at_index]; rfl)
     · next no =>
       rw [(ends_step odd hd ht h).resolve_left no]; exact .nothing _

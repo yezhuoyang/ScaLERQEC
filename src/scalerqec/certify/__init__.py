@@ -8,7 +8,7 @@ is there at once; with ``check=True`` Lean checks others.
 
     from scalerqec.certify import error_rate
 
-    rate = error_rate("surface_d3.stim", "matching on one basis")
+    rate = error_rate("surface_d3.stim", "blossom on one basis")
     print(rate)
     print(rate.derivation())
 

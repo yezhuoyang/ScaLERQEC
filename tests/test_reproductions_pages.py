@@ -454,7 +454,7 @@ def test_the_points_are_measured_and_kept(folder, monkeypatch, capsys):
     kept = run.results_of(study).read_text(encoding="utf-8")
     assert kept.count("\n") == 2 and '"scalerqec": ' in kept and '"circuits": ' in kept
     assert first == says(NAME, "--item", "0")  # nothing is measured twice
-    assert "not reproduced: 1 of 1 points, ours / published = 2.000" in says(NAME)
+    assert "measured, does not agree: 1 of 1 points, ours / published = 2.000" in says(NAME)
     assert run.results_of(study).read_text(encoding="utf-8").startswith(kept)
     before = len(run.results_of(study).read_text(encoding="utf-8"))
     says(NAME, "--show")
@@ -566,7 +566,7 @@ def test_the_counts_of_the_real_papers():
     numbers, count = sum(len(x.rows) for x in every.papers), len(every.papers)
     folder = Path(papers.__file__).parent.parent
     report = (folder / "docs/reproductions.md").read_text(encoding="utf-8")
-    assert f"measures {numbers} published numbers from {count} papers again" in report
+    assert f"{numbers:,} published numbers from {count} papers" in report
     readme = (folder / "README.md").read_text(encoding="utf-8")
     assert f"[{numbers:,} numbers from {count} papers]" in readme
 

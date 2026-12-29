@@ -130,6 +130,7 @@ theorem prob_le_one (j k : Nat) : π j k ≤ 1 := by
   have := h.indep j k (fun _ => 1) (Skips.const 1 j)
   rw [h.one, Rat.mul_one] at this
   have le := h.mono (F := fun o => shows j k o * 1) (G := fun _ => 1) fun o => by
+    show shows j k o * 1 ≤ 1
     rw [Rat.mul_one]; exact shows_le_one j k o
   rwa [this, h.one] at le
 
@@ -319,7 +320,7 @@ private theorem once_le {ws : List Window} (ok : ∀ w ∈ ws, w.Ok E bad) (apar
 `Σ_t f_t Π_{t' ≠ t} (1 - W_t')`: the failures in which exactly one window shows a listed outcome. -/
 theorem floor_once {ws : List Window} (ok : ∀ w ∈ ws, w.Ok E bad) (apart : Window.Apart ws) :
     Window.gain ws ≤ E fun o => ind (bad o) := by
-  have := (h.once_le ok apart (fun _ => 1) (fun _ => by decide) fun _ _ _ _ => Skips.const 1 _).1
+  have := (h.once_le ok apart (fun _ => 1) (fun _ => (by decide : (0 : Rat) ≤ 1)) fun _ _ _ _ => Skips.const 1 _).1
   rw [h.one, Rat.mul_one] at this
   refine Rat.le_trans this (h.mono fun o => ?_)
   obtain ⟨a, b, c⟩ := none_once ok o
@@ -340,8 +341,8 @@ theorem gain_ge {ws : List Window} (ok : ∀ w ∈ ws, w.Ok E bad) :
     have f₀ := okw.f_nonneg
     have w₁ : 0 ≤ 1 - w.W := by have := okw.W_le; grind
     have W₀ : 0 ≤ w.W := by
-      have m := okw.floor.mass (fun _ => 1) (fun _ => by decide) fun _ _ => Skips.const 1 _
-      have n := h.nonneg (F := fun o => w.L o * 1) fun o => by rw [Rat.mul_one]; exact okw.floor.nonneg o
+      have m := okw.floor.mass (fun _ => 1) (fun _ => (by decide : (0 : Rat) ≤ 1)) fun _ _ => Skips.const 1 _
+      have n := h.nonneg (F := fun o => w.L o * 1) fun o => by show 0 ≤ w.L o * 1; rw [Rat.mul_one]; exact okw.floor.nonneg o
       rw [h.one, Rat.mul_one] at m
       exact Rat.le_trans n m
     simp only [Window.floors, Window.masses, Window.gain, Window.miss]
@@ -387,14 +388,14 @@ private theorem pairs_le {ws : List Window} (ok : ∀ w ∈ ws, w.Ok E bad) (apa
     have okw := ok w List.mem_cons_self
     have oks : ∀ v ∈ ws, v.Ok E bad := fun v hv => ok v (List.mem_cons_of_mem _ hv)
     obtain ⟨c, t, f⟩ := ih oks apart
-    have one := okw.floor.mass (fun _ => 1) (fun _ => by decide) fun _ _ => Skips.const 1 _
+    have one := okw.floor.mass (fun _ => 1) (fun _ => (by decide : (0 : Rat) ≤ 1)) fun _ _ => Skips.const 1 _
     have own : E w.L ≤ w.W := by
       have same : (fun o => w.L o * 1) = w.L := funext fun o => Rat.mul_one _
       rwa [same, h.one, Rat.mul_one] at one
     have W₀ : 0 ≤ w.W := Rat.le_trans (h.nonneg okw.floor.nonneg) own
     have both := okw.floor.mass (Window.count ws) (fun o => (count_twice oks o).1)
       fun j hj => (skips_tail oks fun v hv => hw v hv j hj).2.2
-    have fl := okw.floor.floor (fun _ => 1) (fun _ => by decide) fun _ _ => Skips.const 1 _
+    have fl := okw.floor.floor (fun _ => 1) (fun _ => (by decide : (0 : Rat) ≤ 1)) fun _ _ => Skips.const 1 _
     have fl' : w.f ≤ E fun o => ind (bad o) * w.L o := by
       have same : (fun o => ind (bad o) * (w.L o * 1)) = fun o => ind (bad o) * w.L o := funext fun o => by rw [Rat.mul_one]
       rwa [same, h.one, Rat.mul_one] at fl
@@ -416,6 +417,7 @@ theorem floor_pairs {ws : List Window} (ok : ∀ w ∈ ws, w.Ok E bad) (apart : 
   have point := h.mono (F := fun o => ind (bad o) * Window.count ws o - Window.twice ws o) (G := fun o => ind (bad o))
     fun o => by
       obtain ⟨c₀, t₀, le⟩ := count_twice ok o
+      show ind (bad o) * Window.count ws o - Window.twice ws o ≤ ind (bad o)
       by_cases b : bad o
       · rw [ind_true b]; grind
       · rw [ind_false b]; grind

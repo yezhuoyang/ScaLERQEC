@@ -1,7 +1,7 @@
 """Tesseract (Aghababaie Beni, Higgott and Shutty, arXiv:2503.10988): the decoder that the authors
 compare theirs with.
 
-Reproduced: the logical error rates of bivariate bicycle codes with BP+OSD. The noise is SI1000, so
+Measured again: the logical error rates of bivariate bicycle codes with BP+OSD. The noise is SI1000, so
 the circuits have CZ gates and Hadamard gates. The paper shows rates per round, with two formulas in
 two figures. So the rates are compared per shot.
 
@@ -45,7 +45,7 @@ def bp_osd():
     """BP+OSD of the package ldpc: product-sum, 30 iterations and a combination sweep of order 60.
 
     The paper does not state the settings. These are the defaults of stimbposd, a package of one of
-    its authors, and they reproduce the figure of the appendix, about [[72,12,6]] with uniform
+    its authors, and they agree with the figure of the appendix, about [[72,12,6]] with uniform
     noise: 0.0262(30) and 0.0035(3) for the published 0.0233 and 0.0035. The defaults of ldpc itself
     (min-sum, OSD-0 and as many iterations as there are errors) do so too, with 0.0232(22) and
     0.0039(5), but take much longer. Other settings give 0.8 to 2.5 times the published rates.
@@ -62,7 +62,7 @@ study = Study(
     others=1,
     choices=[
         Choice(
-            "The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They reproduce "
+            "The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They agree with "
             "another figure of the paper.",
             "Other settings give 0.8 to 2.5 times the rates of that figure.",
             looked=True,

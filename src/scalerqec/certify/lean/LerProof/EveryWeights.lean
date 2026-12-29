@@ -199,6 +199,12 @@ theorem ends_inv {x y : Nat} {P Q : Point} (hs : s < 5) (h : ends d t s (x, y) =
     · cases h
   · rw [if_neg h₃] at h; cases h
 
+/-- `A`, `B`: the step begins at the near side, or ends at the far one.  `C`, `D`: the qubit misses one of its two checks `X`. -/
+private theorem sum_110 (a : Nat) {A B C D : Prop} [Decidable A] [Decidable B] [Decidable C] [Decidable D] (h : ¬ (A ∧ B)) (h' : ¬ (C ∧ D)) :
+    (if ¬ A then 4 * a else 10 * a) + ((if ¬ D then 4 * a else 10 * a) + ((if ¬ C then 4 * a else 10 * a) + if ¬ B then 4 * a else 0)) ≤
+      ((if A then 22 else if B then 12 else 16) + if C ∨ D then 6 else 0) * a := by
+  by_cases A <;> by_cases B <;> by_cases C <;> by_cases D <;> simp_all <;> omega
+
 section
 variable {l p b : Nat} (odd : d % 2 = 1) (hd : 2 ≤ d) (here : Here d r (l, p, b)) (low : l < d)
 include odd hd here low
@@ -233,7 +239,10 @@ private theorem price_110 (he : ((l, p, b), (l + 1, p + 1, b)) ∈ steps d r) (h
        obtain ⟨rfl, rfl, rfl, rfl | rfl | rfl⟩ := k <;> simp)
   · obtain ⟨-, w₁, w₂, w₃, -⟩ := weights_A (r := r) (a := a) (t := b - p - 1) h (by omega)
     simp only [fifteenths, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, w₁, w₂, w₃]
-    grind
+    simp only [show 3 ≤ 2 * l + 1 ↔ ¬ l = 0 by omega, show 4 * p - 2 * l + 1 + 3 ≤ 2 * d ↔ ¬ 2 * p + 1 = l + d by omega,
+      show 3 ≤ 4 * p - 2 * l + 1 ↔ ¬ 2 * p = l by omega, show 2 * l + 1 + 3 ≤ 2 * d ↔ ¬ l + 1 = d by omega]
+    rw [if_neg (Nat.ne_of_lt (Nat.lt_succ_self l)), if_neg (Nat.ne_of_lt (Nat.lt_succ_self p)), if_pos trivial]
+    exact sum_110 a (A := l = 0) (B := l + 1 = d) (C := 2 * p = l) (D := 2 * p + 1 = l + d) (by omega) (by omega)
 
 /-- One level across `x + y`, in the same layer: an `X` on a data qubit before both or after both of its checks, or on a check `X` that spreads to
 such an `X`. -/
