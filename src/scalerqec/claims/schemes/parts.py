@@ -73,13 +73,6 @@ CUTS = {
     "fitted": "Fitted",
     "sharp": "Sharp",
     "S": "Lines",
-    # sets of errors that no decoder can tell apart
-    "perfect0": "Sum",
-    "is_the_text": "Circuit",
-    "is_asked": "Asked",
-    "walks": "Quiet",
-    "reading": "Rounds",
-    "fitting": "Ways",
 }
 """In the namespace of the assertion, a new part begins with each of these names, and at a line `-- part NAME`. A namespace in it is a
 part of its own."""

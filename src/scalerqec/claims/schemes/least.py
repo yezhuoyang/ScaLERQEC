@@ -510,6 +510,7 @@ class Least(EveryP):
             flow = f"((Stretch.of round{j}).next {flow})"
         return [
             "",
+            "-- part Sum",
             "/-! What the lines of the circuit measure besides single qubits -/",
             *(f"def perfect{i} : List (List Op) := {x}" for i, x in enumerate(kinds)),
             f"def given : List (List Op) := {chain(given)}",
@@ -532,13 +533,17 @@ class Least(EveryP):
             "def state (t : ℕ) : Flat := states.getD t {}",
             "def part_ (k : ℕ) : List Noisy := (Noise.Checked.circuit.getD k ⟨0, []⟩).lines",
             "def at_ (results : ℕ) : Pos := ⟨results, 0⟩",
+            "-- part Circuit",
             "/-- The circuit is the one of the text. -/",
             "theorem is_the_text : assertion.same found.given = true := Experiment.same_of (by decide +kernel)",
+            "-- part Asked",
             "/-- What the decoder reads, and the event -/",
             "theorem is_asked : assertion.asked = some (found.asked, found.operators) := by decide +kernel",
+            "-- part Quiet",
             "/-- Without errors nothing is flipped: back from the end, with one rule for each operation. -/",
             "theorem walks : found.walk assertion = true := by decide +kernel",
             "",
+            "-- part Rounds",
             f"def reading : Reading := found.reading {self.qubits}",
             "def start : Start := (assertion.start []).getD []",
             "theorem begins : assertion.start [] = some start := by decide +kernel",
@@ -551,6 +556,7 @@ class Least(EveryP):
                 for j, n in enumerate(sizes[:-1])
                 for x in ("places", "shares")
             ),
+            "-- part Round",
             *(
                 f"theorem round{j} : stretch reading {given[j]} ({text}) {ranges[j]}{take[j]} = true := by decide +kernel"
                 for j, (text, _) in enumerate(self.segments)
@@ -632,6 +638,7 @@ class Least(EveryP):
         limit = f"{top.numerator} / {top.denominator}"
         return [
             "open LogicalQ.Errors Ways Layers",
+            "-- part Ways",
             "/-- What an error flips, and its share, are in the certificate. -/",
             "theorem fitting : families.Fits data found where",
             "  places := rfl",
