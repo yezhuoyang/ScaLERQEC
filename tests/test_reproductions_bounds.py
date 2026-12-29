@@ -301,6 +301,8 @@ def test_numbers_whose_decoder_nobody_can_write():
     """The papers say so themselves, and only of matching with correlations. Plain matching is public."""
     found = bounds.all_closed(map(bounds.load, ("2206.12780", "2312.08813")))
     assert found == {bounds.PRIVATE: 22 + 8}
+    found = bounds.all_closed([bounds.load("2302.12292")])
+    assert found == {bounds.PRIVATE: 11}  # and not the share of the shots that are kept
     found = bounds.summary("2206.12780")
     assert bounds.told(found, 22).endswith("All 22 numbers: the paper's decoder is not public.")
     # for d = 3, each syndrome is that of at most one error, and the number of rounds needs no decoder

@@ -527,6 +527,8 @@ def closed(number: Number) -> str:
     paper = number.study.paper
     if paper in CORRELATED and number.item.decoder == "correlated":
         return PRIVATE
+    if paper == "2302.12292" and "Error rate" in number.item.name:  # with post-selection
+        return PRIVATE
     if paper == "2208.05601" and number.known["d"] > 3 and "rounds" not in number.item.name:
         return UNSAID
     return ""
