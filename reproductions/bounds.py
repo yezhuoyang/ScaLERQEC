@@ -189,9 +189,7 @@ def circuit_of(model: stim.DetectorErrorModel) -> stim.Circuit:
     return stim.Circuit("\n".join(lines))
 
 
-def numbers(
-    paper: str, only: Sequence[str] = (), study: Study | None = None
-) -> Iterator[Number]:
+def numbers(paper: str, only: Sequence[str] = (), study: Study | None = None) -> Iterator[Number]:
     """The published numbers of a paper, in the order of the file published/<paper>.json.
 
     With `only` those whose text has all of these parts, such as ["Surface code", "d = 3"].
