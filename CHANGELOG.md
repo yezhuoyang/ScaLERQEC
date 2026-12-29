@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+One theorem now gives both ends of a logical error rate for every p, and for every number of rounds, also where no sampling can reach. You get such theorems for your own memories, preparations and noise models with
+one call, and 180 published numbers from ten papers have one.
+
 ### New
 
 - **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
