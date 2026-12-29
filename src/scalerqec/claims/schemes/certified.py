@@ -25,17 +25,18 @@ import stim
 
 from ...certify import Unsupported, _model
 from ...certify._regions import MOST, Regions
+from ...decoder_language import longest
 from ...logicalq import Noise, Program
 from .form import ONE_PROGRAM
 from .kept import NOTES, timed
-from .near import Near, bits_of
+from .near import USUAL, Near, bits_of
 from .outputs import parities
 from .walked import Walked, _unit
 
 C = TypeVar("C", bound="Certified")
 P = TypeVar("P", bound="CertifiedProgram")
 SCALE = 10_000
-"""`Blossom` and the table of the upper end have the same weights: 10000·ln((1 − P)/P), rounded. For more than 64 detectors they are ten times finer."""
+"""`Blossom` and the table of the upper end have the same weights: 10000·ln((1 − P)/P), rounded. For more than 64 detectors they are as fine as `Blossom` allows."""
 SIZES = (16, 18, MOST)
 """The search tries regions with so many detectors at most."""
 BELOW = "Below"
@@ -61,7 +62,7 @@ class Certified(Walked):
 
     def set_up(self: C, ends: tuple[str, str] | None = None) -> C:
         """The same with weights that are fine enough and a common unit of the shares, and then with these ends, or with the best ones that the search finds."""
-        base = replace(self, scale=10 * SCALE) if len(self.bits[0]) > 64 else self
+        base = replace(self, scale=self._finest)
         rates = [(x / self.p).denominator for row in base._errors.shares for _, x in row]
         # Lean does not reduce a number such as 1.248/3: it is 1248/3000. The noise divides a rate by 15 at most.
         numbers = re.findall(r"\.num \d+ (\d+)", str(base.noisy(base.plain).proof.lean))
@@ -69,6 +70,17 @@ class Certified(Walked):
         parts = math.lcm(*rates, 15 * 10**digits if digits else 1)
         base = replace(base, unit=parts * self.p.denominator)
         return replace(base, ends=ends) if ends else base._best()
+
+    @property
+    def _finest(self) -> int:
+        """The scale of the weights. For many detectors it has two digits and is the largest one for which so many errors weigh less than the paths of `Blossom` may."""
+        n = len(self.bits[0])
+        if n <= USUAL:
+            return SCALE
+        heavy = max(math.log((1 - p) / p) for p in self._errors.chances)
+        most = math.floor((longest(n + n % 2) - 1) / ((n + 1) // 2) / heavy) - 1
+        unit = 10 ** (len(str(most)) - 2)
+        return most // unit * unit
 
     def _best(self: C) -> C:
         """The lower end is that of the largest regions, or of smaller ones, or from pairs of sets of errors. A quicker way counts if it is nearly as good."""
