@@ -176,10 +176,14 @@ def find_walks(
     while True:
         join_gaps(route, loss)
         table = Table(route, Forms(route, limits), width)
-        if not (isinstance(route, Shares) and route.trim()):
+        if isinstance(route, Shares) and route.trim():
+            continue
+        while table.needs > table.width:
+            table = Table(route, table.forms, table.needs)
+        # wider lanes have other weights, and small ones can be zero again
+        if table.width == width or not (isinstance(route, Shares) and route.trim()):
             break
-    while table.needs > table.width:
-        table = Table(route, table.forms, table.needs)
+        width = table.width
     return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
 
 
