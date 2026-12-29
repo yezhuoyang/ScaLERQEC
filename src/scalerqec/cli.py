@@ -514,6 +514,20 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     to = command(
+        "proved",
+        "what is proved already: decoders, codes, programs, error rates, theorems about papers, rules",
+        "Look here before you write a decoder or a proof of your own.",
+    )
+    to.add_argument("what", nargs="?", default="", help='words, such as "union find"')
+    to.add_argument(
+        "--kind",
+        choices=("decoder", "code", "program", "rate", "curve", "paper", "rule"),
+        help="only these",
+    )
+    to.add_argument("--name", help="the whole statement of this entry, such as Blossom")
+    to.add_argument("--most", type=_whole, default=8, help="at most so many lines (default 8)")
+
+    to = command(
         "serve",
         "the MCP server for AI agents, on the standard input and output",
         'It needs Python 3.11 or newer and: pip install "scalerqec[mcp]"',

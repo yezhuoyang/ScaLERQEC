@@ -121,6 +121,11 @@ The files themselves are described in docs/diagnosis_reference.md of the reposit
 | `missing_detectors` | only if there are any: `DETECTOR` lines for the end of the circuit. These sums of outcomes are certain without noise, faults can flip them, and no detector compares them. They are a problem if fewer faults make a logical error without them, else a note |
 | `code`, `same_as` | with `--code`: `right` and `reason`. With `--same-as`: `same` and `reason` |
 
+## `scalerqec proved`
+
+"scalerqec proved 1": `entries`, each with `kind`, `name`, `about`, `covers` (for which sizes and circuits it holds), `use` (the Python that gives it) and `status`, and `unknown`: the words that
+no entry has. With `--name`: `entry`, which has the statement in `says`, too.
+
 ## `scalerqec circuit` and `scalerqec codes`
 
 "scalerqec circuit 1": `source`, `rounds`, `common_readout`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.

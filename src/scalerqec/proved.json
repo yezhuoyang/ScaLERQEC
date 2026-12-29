@@ -1,0 +1,1032 @@
+[
+ {
+  "kind": "code",
+  "name": "bicycle [[72,12,6]]",
+  "about": "the bivariate bicycle code [[72,12,6]]",
+  "says": "Bicycle ⊨ ⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS\n  -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows",
+  "covers": "this code",
+  "use": "from scalerqec.logicalq import bicycle; bicycle('[[72,12,6]]')",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "bicycle_round [[72,12,6]]",
+  "about": "a round of all checks: the bivariate bicycle code [[72,12,6]]",
+  "says": "BicycleRound (q : Bicycle) : (q : Bicycle, s : 𝔹^72)\n             ⊨ X̄[i](q) ↦ X̄[i](q) | i ∈ {0..11},\n               Z̄[i](q) ↦ Z̄[i](q) | i ∈ {0..11},\n               S[i](q) ↦ (−1)^s[i] | i ∈ {0..71}",
+  "covers": "this code",
+  "use": "from scalerqec.logicalq.rounds import bicycle_round; bicycle_round('[[72,12,6]]')",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "code",
+  "name": "bicycle [[144,12,12]]",
+  "about": "the bivariate bicycle code [[144,12,12]]",
+  "says": "Bicycle ⊨ ⟦144, 12, 12⟧, weight ≤ 6, degree ≤ 6, CSS\n  -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows",
+  "covers": "this code",
+  "use": "from scalerqec.logicalq import bicycle; bicycle('[[144,12,12]]')",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "bicycle_round [[144,12,12]]",
+  "about": "a round of all checks: the bivariate bicycle code [[144,12,12]]",
+  "says": "BicycleRound (q : Bicycle) : (q : Bicycle, s : 𝔹^144)\n             ⊨ X̄[i](q) ↦ X̄[i](q) | i ∈ {0..11},\n               Z̄[i](q) ↦ Z̄[i](q) | i ∈ {0..11},\n               S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
+  "covers": "this code",
+  "use": "from scalerqec.logicalq.rounds import bicycle_round; bicycle_round('[[144,12,12]]')",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Perfect3",
+  "about": "a published number of Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "theorem Perfect3 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(3), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p⁷ + 7·p⁶·(1 − p) + 28·p⁴·(1 − p)³ + 7·p³·(1 − p)⁴ + 21·p²·(1 − p)⁵ }",
+  "covers": "the circuit and the p in the statement; decoder: `Fewest`: a smallest set of errors",
+  "use": "reproductions/p1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Perfect5",
+  "about": "a published number of Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "theorem Perfect5 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(5), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p¹⁷ + 17·p¹⁶·(1 − p) + 136·p¹⁵·(1 − p)² + 348·p¹⁴·(1 − p)³ + 725·p¹³·(1 − p)⁴ + 3861·p¹²·(1 − p)⁵ + 4764·p¹¹·(1 − p)⁶ + 12136·p¹⁰·(1 − p)⁷ + 9747·p⁹·(1 − p)⁸ + 14563·p⁸·(1 − p)⁹ + 7312·p⁷·(1 − p)¹⁰ + 7612·p⁶·(1 − p)¹¹ + 2327·p⁵·(1 − p)¹² + 1655·p⁴·(1 − p)¹³ + 332·p³·(1 − p)¹⁴ }",
+  "covers": "the circuit and the p in the statement; decoder: `Fewest`: a smallest set of errors",
+  "use": "reproductions/p1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Perfect7",
+  "about": "a published number of Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "theorem Perfect7 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : SquareOctagon(7), Z̄(q) = 1 }\n    ↦ { ℙ[ Z̄(q) ≠ (−1)^c ] = p³¹ + 31·p³⁰·(1 − p) + 465·p²⁹·(1 − p)² + 4495·p²⁸·(1 − p)³ + 25658·p²⁷·(1 − p)⁴ + 96790·p²⁶·(1 − p)⁵ + 344858·p²⁵·(1 − p)⁶ + 1288630·p²⁴·(1 − p)⁷ + 3742943·p²³·(1 − p)⁸ + 10488241·p²²·(1 − p)⁹ + 21436239·p²¹·(1 − p)¹⁰ + 44259329·p²⁰·(1 − p)¹¹ + 67781868·p¹⁹·(1 − p)¹² + 106951476·p¹⁸·(1 − p)¹³ + 127137964·p¹⁷·(1 − p)¹⁴ + 155845748·p¹⁶·(1 − p)¹⁵ + 144694447·p¹⁵·(1 − p)¹⁶ + 138044561·p¹⁴·(1 − p)¹⁷ + 99301599·p¹³·(1 − p)¹⁸ + 73338657·p¹²·(1 − p)¹⁹ + 40412986·p¹¹·(1 − p)²⁰ + 22915926·p¹⁰·(1 − p)²¹ + 9671834·p⁹·(1 − p)²² + 4145782·p⁸·(1 − p)²³ + 1340945·p⁷·(1 − p)²⁴ + 391423·p⁶·(1 − p)²⁵ + 73121·p⁵·(1 − p)²⁶ + 5807·p⁴·(1 − p)²⁷ }",
+  "covers": "the circuit and the p in the statement; decoder: `Fewest`: a smallest set of errors",
+  "use": "reproductions/p1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Fifteen_to_one",
+  "about": "a published number of Magic state distillation: not as costly as you think, arXiv:1905.06903",
+  "says": "theorem Fifteen_to_one (p : ℝ)\n0 ≤ p ≤ 1\n{ q : Fifteen, X̄(q) = 1 }\n{ ℙ[ d = 0 ] = (1 + 15·(1 − 2·p)⁸)/16,\n  ℙ[ X̄(q) ≠ 1 | d = 0 ] = (1 − 15·(1 − 2·p)⁷ + 15·(1 − 2·p)⁸ − (1 − 2·p)¹⁵)/(2·(1 + 15·(1 − 2·p)⁸)) }\nq, d ← Distill15(q)\nRotations(p)\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p1905_06903.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Fifteen_to_one_XYZ",
+  "about": "a published number of Magic state distillation: not as costly as you think, arXiv:1905.06903",
+  "says": "theorem Fifteen_to_one_XYZ (p : ℝ)\n0 ≤ p ≤ 1\n{ q : Fifteen, X̄(q) = 1 }\n{ ℙ[ d = 0 ] = (1 + 15·(1 − 4·p/3)⁸)/16,\n  ℙ[ X̄(q) ≠ 1 | d = 0 ] = (1 − 15·(1 − 4·p/3)⁷ + 15·(1 − 4·p/3)⁸ − (1 − 4·p/3)¹⁵)/(2·(1 + 15·(1 − 4·p/3)⁸)) }\nq, d ← Distill15(q)\nPaulis(p)\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p1905_06903.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Twenty_to_four",
+  "about": "a published number of Magic state distillation: not as costly as you think, arXiv:1905.06903",
+  "says": "theorem Twenty_to_four (p : ℝ)\n0 ≤ p ≤ 1\n{ q : Twenty, ∀ i ∈ {0..3}, X̄[i](q) = 1 }\n{ ℙ[ d = 0 ] = (1 + (1 − 2·p)⁸ + 6·(1 − 2·p)¹²)/8,\n  ℙ[ ∃ i ∈ {0..3}, X̄[i](q) ≠ 1 | d = 0 ] = (15 − 6·(1 − 2·p)⁶ − 8·(1 − 2·p)⁷ + 9·(1 − 2·p)⁸ − 24·(1 − 2·p)⁹ − 36·(1 − 2·p)¹⁰ − 24·(1 − 2·p)¹¹ + 89·(1 − 2·p)¹² − 8·(1 − 2·p)¹³ − 6·(1 − 2·p)¹⁴ − (1 − 2·p)²⁰)/(16·(1 + (1 − 2·p)⁸ + 6·(1 − 2·p)¹²)) }\nq, d ← Distill20(q)\nRotations(p)\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p1905_06903.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory33X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory33X (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.650818·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 3.651076·10⁻⁴ }\nL, s, e ← Memory(3, 3, 2)(0)\n  q : SurfaceRectangle(3, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory33Z",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory33Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.521261·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 3.521263·10⁻⁴ }\nL, s, e ← Memory(3, 3, 2)(0)\n  q : SurfaceRectangle(3, 3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "ColorFlips3",
+  "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
+  "says": "theorem ColorFlips3 (p : ℝ)\np = 2/25\n{ q : Color(3), Z̄(q) = 1 }\n{ 0.1671419 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.167142 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2404_07482.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "ColorFlips5High",
+  "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
+  "says": "theorem ColorFlips5High (p : ℝ)\np = 1/20\n{ q : Color(5), Z̄(q) = 1 }\n{ 0.04773983 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.04920066 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2404_07482.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "ColorFlips5Low",
+  "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
+  "says": "theorem ColorFlips5Low (p : ℝ)\np = 1/50\n{ q : Color(5), Z̄(q) = 1 }\n{ 0.003960465 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.004065264 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2404_07482.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "code",
+  "name": "Product117",
+  "about": "a code of Fast and Parallelizable Logical Computation with Homological Product Codes, arXiv:2407.18490",
+  "says": "code Product117 ⊨ ⟦117, 9, 4⟧, weight ≤ 5, CSS",
+  "covers": "this code",
+  "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "code",
+  "name": "Product225",
+  "about": "a code of Fast and Parallelizable Logical Computation with Homological Product Codes, arXiv:2407.18490",
+  "says": "code Product225 ⊨ ⟦225, 9, 6⟧, weight ≤ 7, CSS",
+  "covers": "this code",
+  "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "code",
+  "name": "Product400",
+  "about": "a code of Fast and Parallelizable Logical Computation with Homological Product Codes, arXiv:2407.18490",
+  "says": "code Product400 ⊨ ⟦400, 16, 8⟧, weight ≤ 7, CSS",
+  "covers": "this code",
+  "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "code",
+  "name": "Product625",
+  "about": "a code of Fast and Parallelizable Logical Computation with Homological Product Codes, arXiv:2407.18490",
+  "says": "code Product625 ⊨ ⟦625, 25, 9⟧, weight ≤ 6, CSS",
+  "covers": "this code",
+  "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "BellPairs_0_0005",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem BellPairs_0_0005 (p : ℝ)\np = 1/2000\n{ any state }\n{ 0.8462679561 ≤ ℙ[ d = 0 ] ≤ 0.8462679562,\n  4.892961018·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.892961019·10⁻⁸ }\n(q, m, s, c ← CultivationBell()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6},\n  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "BellPairs_0_001",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem BellPairs_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.7162874286 ≤ ℙ[ d = 0 ] ≤ 0.7162874287,\n  3.992147732·10⁻⁷ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 3.992147733·10⁻⁷ }\n(q, m, s, c ← CultivationBell()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6},\n  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "BellPairs_0_002",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem BellPairs_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.5134159926 ≤ ℙ[ d = 0 ] ≤ 0.5134159927,\n  3.324921024·10⁻⁶ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 3.324921025·10⁻⁶ }\n(q, m, s, c ← CultivationBell()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..2}, s[0], m[4] ⊕ s[1], s[2], m[3] ⊕ s[3], m[3] ⊕ s[4], s[5], c[i] | i ∈ {0..6},\n  m[4] ⊕ e[0], m[4] ⊕ e[1], e[2], m[3] ⊕ e[3], m[3] ⊕ e[4], e[5]\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_0005",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_0005 (p : ℝ)\np = 1/2000\n{ any state }\n{ 0.8285996608 ≤ ℙ[ d = 0 ] ≤ 0.8285996609,\n  4.125597691·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.125597692·10⁻⁸ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_001",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.6867848977 ≤ ℙ[ d = 0 ] ≤ 0.6867848978,\n  3.416626469·10⁻⁷ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 3.41662647·10⁻⁷ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_002",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.4722592597 ≤ ℙ[ d = 0 ] ≤ 0.4722592598,\n  2.932610626·10⁻⁶ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 2.932610627·10⁻⁶ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_003",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_003 (p : ℝ)\np = 3/1000\n{ any state }\n{ 0.3251689451 ≤ ℙ[ d = 0 ] ≤ 0.3251689452,\n  1.063633018·10⁻⁵ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 1.063633019·10⁻⁵ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_005",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.1548128999 ≤ ℙ[ d = 0 ] ≤ 0.1548129,\n  5.714083897·10⁻⁵ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 5.714083898·10⁻⁵ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateS_0_01",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateS_0_01 (p : ℝ)\np = 1/100\n{ any state }\n{ 0.02493317853 ≤ ℙ[ d = 0 ] ≤ 0.02493317854,\n  6.819821956·10⁻⁴ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 6.819821957·10⁻⁴ }\n(q, s, c ← Cultivation(0)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateZ_0_001",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateZ_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.6868076236 ≤ ℙ[ d = 0 ] ≤ 0.6868076237,\n  2.862844863·10⁻⁷ ≤ ℙ[ XXXXXXX(q) ≠ −1 | d = 0 ] ≤ 2.862844864·10⁻⁷ }\n(q, s, c ← Cultivation(1)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, XXXXXXX(q) = X̄(q)·S[2](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateZ_0_002",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateZ_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.4723239434 ≤ ℙ[ d = 0 ] ≤ 0.4723239435,\n  2.459846594·10⁻⁶ ≤ ℙ[ XXXXXXX(q) ≠ −1 | d = 0 ] ≤ 2.459846595·10⁻⁶ }\n(q, s, c ← Cultivation(1)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, XXXXXXX(q) = X̄(q)·S[2](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateZ_0_003",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateZ_0_003 (p : ℝ)\np = 3/1000\n{ any state }\n{ 0.3252726521 ≤ ℙ[ d = 0 ] ≤ 0.3252726522,\n  8.93285251·10⁻⁶ ≤ ℙ[ XXXXXXX(q) ≠ −1 | d = 0 ] ≤ 8.932852511·10⁻⁶ }\n(q, s, c ← Cultivation(1)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, XXXXXXX(q) = X̄(q)·S[2](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateZ_0_005",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateZ_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.1549598236 ≤ ℙ[ d = 0 ] ≤ 0.1549598237,\n  4.813765062·10⁻⁵ ≤ ℙ[ XXXXXXX(q) ≠ −1 | d = 0 ] ≤ 4.813765063·10⁻⁵ }\n(q, s, c ← Cultivation(1)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, XXXXXXX(q) = X̄(q)·S[2](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "StateZ_0_01",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem StateZ_0_01 (p : ℝ)\np = 1/100\n{ any state }\n{ 0.02504547869 ≤ ℙ[ d = 0 ] ≤ 0.0250454787,\n  5.805855765·10⁻⁴ ≤ ℙ[ XXXXXXX(q) ≠ −1 | d = 0 ] ≤ 5.805855766·10⁻⁴ }\n(q, s, c ← Cultivation(1)()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, XXXXXXX(q) = X̄(q)·S[2](q)\nd ≔ s[i] | i ∈ {0..6}, c[i] | i ∈ {0..6}, e[i] | i ∈ {0..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Teleportation_0_0005",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem Teleportation_0_0005 (p : ℝ)\np = 1/2000\n{ any state }\n{ 0.8036501691 ≤ ℙ[ d = 0 ] ≤ 0.8036501692,\n  7.168503821·10⁻⁸ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 7.168503822·10⁻⁸ }\n(q, m, n, s, c ← CultivationTeleport()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..3}, n[i] | i ∈ {0..3}, n[5], m[4] ⊕ n[8], m[5] ⊕ n[7], m[6] ⊕ n[4], m[7] ⊕ n[9],\n  n[8] ⊕ s[0], n[7] ⊕ s[1], n[4] ⊕ s[2], s[i] | i ∈ {3..5}, n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0],\n  c[0] ⊕ c[3], c[i] | i ∈ {1..2}, c[i] | i ∈ {4..6}, c[0] ⊕ s[1] ⊕ e[0], c[0] ⊕ s[0] ⊕ s[1] ⊕ e[1],\n  c[0] ⊕ e[2], e[i] | i ∈ {3..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Teleportation_0_001",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem Teleportation_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.6459964539 ≤ ℙ[ d = 0 ] ≤ 0.645996454,\n  5.836654904·10⁻⁷ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 5.836654905·10⁻⁷ }\n(q, m, n, s, c ← CultivationTeleport()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..3}, n[i] | i ∈ {0..3}, n[5], m[4] ⊕ n[8], m[5] ⊕ n[7], m[6] ⊕ n[4], m[7] ⊕ n[9],\n  n[8] ⊕ s[0], n[7] ⊕ s[1], n[4] ⊕ s[2], s[i] | i ∈ {3..5}, n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0],\n  c[0] ⊕ c[3], c[i] | i ∈ {1..2}, c[i] | i ∈ {4..6}, c[0] ⊕ s[1] ⊕ e[0], c[0] ⊕ s[0] ⊕ s[1] ⊕ e[1],\n  c[0] ⊕ e[2], e[i] | i ∈ {3..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Teleportation_0_002",
+  "about": "a published number of Magic state cultivation: growing T states as cheap as CNOT gates, arXiv:2409.17595",
+  "says": "theorem Teleportation_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.4176901661 ≤ ℙ[ d = 0 ] ≤ 0.4176901662,\n  4.841139814·10⁻⁶ ≤ ℙ[ YYYYYYY(q) ≠ 1 | d = 0 ] ≤ 4.841139815·10⁻⁶ }\n(q, m, n, s, c ← CultivationTeleport()) ∥ Uniform(p)\n(q, e ← FinalChecks(q)) ∥ nothing\n  q : Color(3), one logical qubit, YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)\nd ≔ m[i] | i ∈ {0..3}, n[i] | i ∈ {0..3}, n[5], m[4] ⊕ n[8], m[5] ⊕ n[7], m[6] ⊕ n[4], m[7] ⊕ n[9],\n  n[8] ⊕ s[0], n[7] ⊕ s[1], n[4] ⊕ s[2], s[i] | i ∈ {3..5}, n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0],\n  c[0] ⊕ c[3], c[i] | i ∈ {1..2}, c[i] | i ∈ {4..6}, c[0] ⊕ s[1] ⊕ e[0], c[0] ⊕ s[0] ⊕ s[1] ⊕ e[1],\n  c[0] ⊕ e[2], e[i] | i ∈ {3..5}\nno decoder: only the shots with d = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: none: only the shots with d = 0 count",
+  "use": "reproductions/p2409_17595.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At10",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At10 (p : ℝ)\np = 1/10000\n{ any state }\n{ 7.891937·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 7.89194·10⁻⁶ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At100",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At100 (p : ℝ)\np = 1/1000\n{ any state }\n{ 7.699224·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.699229·10⁻⁴ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At1000",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At1000 (p : ℝ)\np = 1/100\n{ any state }\n{ 0.05897304 ≤ ℙ[ c ≠ L ] ≤ 0.05960454 }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At20",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At20 (p : ℝ)\np = 1/5000\n{ any state }\n{ 3.148186·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 3.148188·10⁻⁵ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At200",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At200 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.002993619 ≤ ℙ[ c ≠ L ] ≤ 0.002998296 }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At30",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At30 (p : ℝ)\np = 3/10000\n{ any state }\n{ 7.064107·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 7.06411·10⁻⁵ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At300",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At300 (p : ℝ)\np = 3/1000\n{ any state }\n{ 0.006555497 ≤ ℙ[ c ≠ L ] ≤ 0.006555622 }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At50",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At50 (p : ℝ)\np = 1/2000\n{ any state }\n{ 1.951533·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 1.951535·10⁻⁴ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At500",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At500 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.01717502 ≤ ℙ[ c ≠ L ] ≤ 0.01717522 }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At75",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At75 (p : ℝ)\np = 3/4000\n{ any state }\n{ 4.360852·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 4.360857·10⁻⁴ }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Surface3At750",
+  "about": "a published number of Computing Efficiently in QLDPC Codes, arXiv:2502.07150",
+  "says": "theorem Surface3At750 (p : ℝ)\np = 3/400\n{ any state }\n{ 0.03582931 ≤ ℙ[ c ≠ L ] ≤ 0.03588548 }\nL, s, e ← Memory(3, 3)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nFourRates(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges\n  an edge with the probability P under FourRates(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2502_07150.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RT6",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RT6 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : RotatedToric(6), ∀ i ∈ {0..1}, X̄[i](q) = 1 }\n    ↦ { 729·p³·(1 − p)³³ + 17010·p⁴·(1 − p)³² + 185139·p⁵·(1 − p)³¹ + 1224432·p⁶·(1 − p)³⁰ + 5864733·p⁷·(1 − p)²⁹ + 22276278·p⁸·(1 − p)²⁸ ≤ ℙ[ ∃ i ∈ {0..1}, X̄[i](q) ≠ (−1)^c[i] ] ≤ 873·p³·(1 − p)³³ + 24606·p⁴·(1 − p)³² + 256239·p⁵·(1 − p)³¹ + 1459644·p⁶·(1 − p)³⁰ + 6328377·p⁷·(1 − p)²⁹ + 23049234·p⁸·(1 − p)²⁸ + 94143280·p⁹ }",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RotatedToric6_0_002",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RotatedToric6_0_002 (p : ℝ)\np = 1/500\n{ q : RotatedToric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n{ 5.718882·10⁻⁶ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 6.915752·10⁻⁶ }\nq, s ← RotatedToricChecks(q)\nFlip(p)\nd ≔ s[i] | i ∈ {18..34}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Flip(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RotatedToric6_0_004",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RotatedToric6_0_004 (p : ℝ)\np = 1/250\n{ q : RotatedToric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n{ 4.486852·10⁻⁵ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 5.473757·10⁻⁵ }\nq, s ← RotatedToricChecks(q)\nFlip(p)\nd ≔ s[i] | i ∈ {18..34}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Flip(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RotatedToric6_0_01",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RotatedToric6_0_01 (p : ℝ)\np = 1/100\n{ q : RotatedToric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n{ 6.609137·10⁻⁴ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 8.250006·10⁻⁴ }\nq, s ← RotatedToricChecks(q)\nFlip(p)\nd ≔ s[i] | i ∈ {18..34}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Flip(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RotatedToric6_0_03",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RotatedToric6_0_03 (p : ℝ)\np = 3/100\n{ q : RotatedToric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n{ 0.01456982 ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 0.01906026 }\nq, s ← RotatedToricChecks(q)\nFlip(p)\nd ≔ s[i] | i ∈ {18..34}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Flip(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "RotatedToric6_0_08",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem RotatedToric6_0_08 (p : ℝ)\np = 2/25\n{ q : RotatedToric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n{ 0.1603097 ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 0.2098215 }\nq, s ← RotatedToricChecks(q)\nFlip(p)\nd ≔ s[i] | i ∈ {18..34}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Flip(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Toric4",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem Toric4 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(4), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 24·p²·(1 − p)³⁰ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 24·p² + 960·p³ + 35960·p⁴ }",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Toric6",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem Toric6 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(6), ∀ i ∈ {0..1}, Z̄[i](q) = 1 }\n    ↦ { 120·p³·(1 − p)⁶⁹ ≤ ℙ[ ∃ i ∈ {0..1}, Z̄[i](q) ≠ (−1)^c[i] ] ≤ 120·p³ + 12600·p⁴ + 13991544·p⁵ }",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "UT6",
+  "about": "a published number of Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "theorem UT6 (p : ℝ)\n  ⊨ 0 ≤ p ≤ 1/2, { q : Toric(6), ∀ i ∈ {0..1}, X̄[i](q) = 1 }\n    ↦ { 120·p³·(1 − p)⁶⁹ + 7920·p⁴·(1 − p)⁶⁸ + 257400·p⁵·(1 − p)⁶⁷ ≤ ℙ[ ∃ i ∈ {0..1}, X̄[i](q) ≠ (−1)^c[i] ] ≤ 120·p³·(1 − p)⁶⁹ + 20700·p⁴·(1 − p)⁶⁸ + 1458792·p⁵·(1 − p)⁶⁷ + 156238908·p⁶ }",
+  "covers": "the circuit and the p in the statement; decoder: every one with a set of the fewest flips; that the paper's is one is not proved",
+  "use": "reproductions/p2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "CornerX_0_001",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem CornerX_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90289666 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.90289667,\n  0.0019978756 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.0019978757 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "CornerX_0_005",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem CornerX_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.60237995 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.60237996,\n  0.011290725 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.011290726 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "CornerZ_0_001",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem CornerZ_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90289666 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.90289667,\n  0.0041133115 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.0041133116 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "CornerZ_0_005",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem CornerZ_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.60237995 ≤ ℙ[ d[0..10] = 0 ] ≤ 0.60237996,\n  0.021476828 ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ 0.02147683 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {1, 3, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[0], q[1], q[2], q[4], q[5], q[8], q[3], q[6], q[7]}\nd ≔ s[0, 1], s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..10] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..10] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "MiddleX_0_001",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleX_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90163768 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.90163769,\n  0.0021843021 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.0021843022 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "MiddleX_0_005",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleX_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.5982477 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.59824771,\n  0.011972479 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.01197248 }\nL, s, e ← InjectX(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "MiddleZ_0_001",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleZ_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 0.90163768 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.90163769,\n  0.0019823968 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.0019823969 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "MiddleZ_0_005",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleZ_0_005 (p : ℝ)\np = 1/200\n{ any state }\n{ 0.5982477 ≤ ℙ[ d[0..11] = 0 ] ≤ 0.59824771,\n  0.010903241 ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ 0.010903242 }\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under TurnedBases(p, data) weighs ln((1 − P)/P)\nonly the shots with d[0..11] = 0 count",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "SquareOctagonChecks, d = 3",
+  "about": "Perfect syndromes, exact polynomials, in Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "SquareOctagonChecks (q : SquareOctagon(3)) : (q : SquareOctagon(3), s : 𝔹^6)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "SquareOctagonChecks, d = 7",
+  "about": "Perfect syndromes, exact polynomials, in Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "SquareOctagonChecks (q : SquareOctagon(7)) : (q : SquareOctagon(7), s : 𝔹^30)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..29}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "SquareOctagonChecks",
+  "about": "Perfect syndromes, d = 9, in Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "SquareOctagonChecks (q : SquareOctagon(9)) : (q : SquareOctagon(9), s : 𝔹^48)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..47}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "5 times SquareOctagonChecks",
+  "about": "Noisy syndromes, d rounds, in Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "SquareOctagonChecks (q : SquareOctagon(5)) : (q : SquareOctagon(5), s : 𝔹^16)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..15}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "9 times SquareOctagonChecks",
+  "about": "Noisy syndromes, d rounds, in Fault-tolerant quantum computing with color codes, arXiv:1108.5738",
+  "says": "SquareOctagonChecks (q : SquareOctagon(9)) : (q : SquareOctagon(9), s : 𝔹^48)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..47}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s1108_5738.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "A2Checks, code A2 [[126,28,8]]",
+  "about": "BP alone, in Degenerate quantum LDPC codes with good finite length performance, arXiv:1904.02703",
+  "says": "A2Checks (q : A2) : (q : A2, s : 𝔹^126)\n         ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..27},\n           Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..27},\n           S[i](q) ↦ (−1)^s[i] | i ∈ {0..125}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s1904_02703.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "SemiTopologicalChecks, code g=1",
+  "about": "Semi-topological codes, BP+OSD-CS, in Decoding across the quantum LDPC code landscape, arXiv:2005.07016",
+  "says": "SemiTopologicalChecks (q : SemiTopological) : (q : SemiTopological, s : 𝔹^144)\n                      ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..4},\n                        Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..4},\n                        S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2005_07016.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "ToricRound(d = 3)",
+  "about": "Threshold, perfect syndromes, in PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching, arXiv:2105.13082",
+  "says": "ToricRound (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n           ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n             Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n             S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2105_13082.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "3 times ToricRound(d = 3)",
+  "about": "Threshold, noisy syndromes, in PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching, arXiv:2105.13082",
+  "says": "ToricRound (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n           ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n             Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n             S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2105_13082.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 9)",
+  "about": "Surface code, SD6 and SI1000, matching, in A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 11, n = 33)",
+  "about": "Surface code, SD6 and SI1000, matching, in A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Rounds(d = 5, n = 5)",
+  "about": "Surface code, matching, in Improved decoding of circuit noise and fragile boundaries of tailored surface codes, arXiv:2203.04948",
+  "says": "Rounds (d n : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(n × (d² − 1)))\n       ⊨ X̄(q) ↦ X̄(q),\n         Z̄(q) ↦ Z̄(q),\n         S[i](q) ↦ (−1)^s[0, i] | i ∈ {0..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2}",
+  "covers": "this distance and this number of rounds, ends perfect",
+  "use": "reproductions/s2203_04948.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 5, n = 10)",
+  "about": "Memory experiment, in Stability experiments: the overlooked dual of memory experiments, arXiv:2204.13834",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2204_13834.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 5, n = 5)",
+  "about": "Different noise for measurements and gates, in Stability experiments: the overlooked dual of memory experiments, arXiv:2204.13834",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2204_13834.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Stability(d = 4, n = 5)",
+  "about": "Different noise for measurements and gates, in Stability experiments: the overlooked dual of memory experiments, arXiv:2204.13834",
+  "says": "Stability (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(((d − 1)² + 1)/2))\n          ⊨ 1 ↦ (−1)^L,\n            1 ↦ (−1)^s[0, i] | i ∈ {0..((d − 1)² + 1)/2 − 1},\n            1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n            1 ↦ (−1)^e[i] | i ∈ {0..((d − 1)² + 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2204_13834.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(a = 3, b = 3, n = 2)",
+  "about": "Rotated surface code, in Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "Memory (a b n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (a·b − 1)), e : 𝔹^((a + 1)·(b − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(a − 1)·(b + 1)/2..a·b − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..a·b − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(a + 1)·(b − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(a = 7, b = 7, n = 2)",
+  "about": "Rotated surface code, in Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "Memory (a b n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (a·b − 1)), e : 𝔹^((a − 1)·(b + 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(a − 1)·(b + 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..a·b − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(a − 1)·(b + 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "20 times SurfaceRoundCZ(d = 5)",
+  "about": "Logical errors of one patch, plain matching, in Yoked surface codes, arXiv:2312.04522",
+  "says": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_04522.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "36 times SurfaceRoundCZ(d = 9)",
+  "about": "Logical errors of one patch, plain matching, in Yoked surface codes, arXiv:2312.04522",
+  "says": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_04522.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 3, n = 12)",
+  "about": "Surface code with circuit noise, plain matching, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 9, n = 36)",
+  "about": "Surface code with circuit noise, plain matching, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 9, n = 36), basis = X",
+  "about": "Surface code with circuit noise, matching with correlations, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "12 times RepetitionChecks, code repetition",
+  "about": "Surface code and repetition code with noisy checks, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "RepetitionChecks (q : Repetition(3)) : (q : Repetition(3), s : 𝔹^2)\n                 ⊨ X̄(q) ↦ X̄(q),\n                   Z̄(q) ↦ Z̄(q),\n                   S[i](q) ↦ (−1)^s[i] | i ∈ {0..1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "36 times SurfaceChecks, code surface",
+  "about": "Surface code and repetition code with noisy checks, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "SurfaceChecks (q : Surface(9)) : (q : Surface(9), s : 𝔹^80)\n              ⊨ X̄(q) ↦ X̄(q),\n                Z̄(q) ↦ Z̄(q),\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..79}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "24 times Thinned(d = 6)",
+  "about": "Toric color code with fewer checks, plain matching, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "Thinned (d : ℕ, q : ToricColor(d)) : (q : ToricColor(d), s : 𝔹^(4·d²/9))\n        ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n          Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n          S[i](q) ↦ (−1)^s[i] | i ∈ {0..4·d²/9 − 1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "48 times Thinned(d = 12)",
+  "about": "Toric color code with fewer checks, plain matching, in New circuits for an open source color code, arXiv:2312.08813",
+  "says": "Thinned (d : ℕ, q : ToricColor(d)) : (q : ToricColor(d), s : 𝔹^(4·d²/9))\n        ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n          Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n          S[i](q) ↦ (−1)^s[i] | i ∈ {0..4·d²/9 − 1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2312_08813.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "BicycleChecks, code 72",
+  "about": "Errors of data qubits, in Toward low-latency iterative decoding of QLDPC codes under circuit-level noise, arXiv:2403.18901",
+  "says": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^72)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..11},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..11},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..71}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2403_18901.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "BicycleChecks, code 144",
+  "about": "Errors of data qubits, in Toward low-latency iterative decoding of QLDPC codes under circuit-level noise, arXiv:2403.18901",
+  "says": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^144)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..11},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..11},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2403_18901.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "2 times ColorChecks(d = 3)",
+  "about": "Bit flips, in Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
+  "says": "ColorChecks (d : ℕ, q : Color(d)) : (q : Color(d), s : 𝔹^(3·(d² − 1)/4))\n            ⊨ X̄(q) ↦ X̄(q),\n              Z̄(q) ↦ Z̄(q),\n              S[i](q) ↦ (−1)^s[i] | i ∈ {0..3·(d² − 1)/4 − 1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2404_07482.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "2 times ColorChecks(d = 9)",
+  "about": "Bit flips, in Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
+  "says": "ColorChecks (d : ℕ, q : Color(d)) : (q : Color(d), s : 𝔹^(3·(d² − 1)/4))\n            ⊨ X̄(q) ↦ X̄(q),\n              Z̄(q) ↦ Z̄(q),\n              S[i](q) ↦ (−1)^s[i] | i ∈ {0..3·(d² − 1)/4 − 1}",
+  "covers": "every number of rounds, ends perfect",
+  "use": "reproductions/s2404_07482.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "BicycleChecks, code [[30,4,5]] w7",
+  "about": "Seven codes, errors of data qubits, in Multivariate bicycle codes, arXiv:2406.19151",
+  "says": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^30)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..29}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2406_19151.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "BicycleChecks, code [[112,8,5]] w4",
+  "about": "Seven codes, errors of data qubits, in Multivariate bicycle codes, arXiv:2406.19151",
+  "says": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^112)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..7},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..7},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..111}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2406_19151.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "WithOne(d = 4, n = 4)",
+  "about": "Stability, noisy measurements, in Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "WithOne (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(d²/2 − d + 1))\n        ⊨ 1 ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {d·(d + 2)/2..d²},\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − d}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "WithTwo(d = 4, n = 4)",
+  "about": "Stability, noisy measurements, in Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "WithTwo (d n : ℕ) : (L : 𝔹, s t : 𝔹^(n × (d² + 1)), e : 𝔹^(d²/2 − d + 1))\n        ⊨ 1 ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {d·(d + 2)/2..d²},\n          1 ↦ (−1)^(s[r, i] ⊕ t[r, i]) | r ∈ {0..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^(t[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − d}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "WithTwo(d = 5, n = 5)",
+  "about": "SI1000 noise, in Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "WithTwo (d n : ℕ, x : 𝔹) : (L : 𝔹, s t : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n          1 ↦ (−1)^(s[r, i] ⊕ t[r, i]) | r ∈ {0..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^(t[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "RT(d = 6)",
+  "about": "Toric codes, bit flips, P(p), in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "RT(d = 12)",
+  "about": "Toric codes, bit flips, P(p), in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "Memory(d = 4, n = 4), code RS",
+  "about": "Sets of d/2 faults that cannot be corrected, in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^(d²/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − 1}",
+  "covers": "this distance and this number of rounds, ends included",
+  "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "program",
+  "name": "UT(d = 6)",
+  "about": "Sets of d/2 faults that cannot be corrected, in Fail fast: techniques to probe rare events in quantum error correction, arXiv:2511.15177",
+  "says": "UT (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
+  "covers": "one run, ends perfect",
+  "use": "reproductions/s2511_15177.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ }
+]

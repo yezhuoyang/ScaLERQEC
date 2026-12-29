@@ -54,6 +54,7 @@ If the client does not find the command, give its whole path: `where scalerqec` 
 | `sweep` | how a family of codes scales, and the size for a target |
 | `threshold` | the noise below which larger codes help |
 | `list_codes`, `make_circuit` | what there is, and a circuit as a file |
+| `find_proved` | what Lean has already checked: decoders, codes, circuits, error rates, theorems about papers, rules, and the Python that gives each |
 | `wait_for` | the result of a long run |
 | `guide` | the texts of the skill, for clients without skills |
 
@@ -71,6 +72,7 @@ scalerqec diagnose "surface_code(3)" --rounds 3 --noise SD6 --p 0.002 --seconds 
 scalerqec report d3.json --what-if "readout=0.5"
 scalerqec compare "surface_code(3)" "common_readout=true; name=together" --rounds 3 --noise SI1000 --p 0.002 --seconds 10
 scalerqec sweep "surface_code(d)" --sizes 3,5 --p 0.001 --noise SD6 --target 1e-9 --seconds 10
+scalerqec proved "matching decoder for a surface code"
 ```
 
 `--common-readout` measures all ancillas of a code together, which SI1000 needs. `scalerqec --help` lists all commands, `scalerqec COMMAND --help` their options, and `scalerqec --version` tells the version. With `--json` the answer is an object whose fields have fixed meanings. They are described in
