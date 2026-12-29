@@ -34,6 +34,67 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 - [What a theorem can say, and what you have to trust](claims_reference.md#theorems)
 - [Proved error rates of surface codes and lattice surgery](certify.md)
 
+## The error rate of a memory
+
+`memory_rate` takes a memory and a noise model, and finds both ends. You write no proof. This is the noise SD6 on distance 3 with three rounds:
+
+```python
+from scalerqec.claims import memory_rate
+from scalerqec.logicalq import *
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
+
+
+@noise
+def SD6(p: ℝ):
+    requires(p <= 3 / 4)
+    ensures(independent, local, each <= p, Pauli, implies(p == 0, ideal))
+    return {
+        gate2: after(depolarize2(p)),
+        gate1: after(depolarize(p)),
+        reset: after(flip(p)),
+        measure: before(flip(p)),
+        idle: depolarize(p),
+    }
+
+
+Memory = memory_program(SurfaceRound)  # a round of all checks, again and again
+rate = memory_rate(Memory(3, 3), SD6, p="1/1000")  # distance 3, three rounds
+print(rate.spec)
+```
+
+```text
+theorem Memory_3_3 (p : ℝ)
+p = 1/1000
+{ any state }
+{ 0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718 }
+L, s, e ← Memory(3, 3)(0)
+  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1
+  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..2}, i ∈ {0..7}
+  (−1)^L ≔ Z̄(q), measured at the end
+  (−1)^e[i] ≔ (−1)^s[2, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}
+SD6(p)
+d ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..1}, i ∈ {0..7}, e[i] | i ∈ {0..3}
+c ← D(d), for Blossom and every other decoder D with
+  c = L(C), where ∂C = d, and C is at most 1/20 heavier than a lightest such set of edges
+  an edge with the probability P under SD6(p) weighs ln((1 − P)/P)
+```
+
+- **`rate.proof.check()`** asks the Lean of your computer. Until then `print(rate)` says that nothing is proved. The file has everything: the code, the program, the noise, the decoder and the rate. Lean needed 131 seconds for the theorem about every p below.
+- **Your own case** is another round, another noise model, or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
+- **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`.
+- **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors:
+
+| | detectors for L | p | both ends | found in |
+|---|---|---|---|---|
+| `Memory(3, 3)` | 16 | 1/1000 | 1.517578e-3 … 1.517718e-3 | 1 s |
+| `Memory(3, 5)` | 24 | 1/1000 | 1.98e-3 … 4.50e-3 | 6 s |
+| `Memory(3, 5)` | 24 | 1/10000 | 2.46e-5 … 3.43e-5 | 1 s |
+| `Memory(5, 2)` | 36 | 1/1000 | 2.84e-5 … 1.11e-4 | 43 s |
+| `Memory(5, 3)` | 48 | 1/1000 | 4.07e-5 … 2.45e-4 | 70 s |
+| `Memory(5, 3)` | 48 | 1/100 | 2.49e-5 … 0.777: this says nothing | 10 s |
+
+- For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
+
 ## A claim that is measured
 
 `Test` puts together a program with its noise and its decoder, and what is claimed about them:

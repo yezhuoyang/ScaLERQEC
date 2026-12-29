@@ -15,7 +15,7 @@ def test_every_entry_says_what_it_is():
     assert {x.kind for x in ALL} == set(proved.KINDS)
     for x in ALL:
         assert x.name and x.about and x.says and x.covers, x
-        assert x.status.startswith("Lean 4.") or x.kind == "rule", x
+        assert x.status.startswith("Lean 4.") or x.kind in ("rule", "form"), x
     assert len({(x.kind, x.name, x.says) for x in ALL}) == len(ALL)
 
 
@@ -44,7 +44,9 @@ def test_the_python_of_an_entry_runs(entry):
     exec("\n".join(lines), names)
     if last.startswith("from "):
         exec(last, names)
-    elif entry.kind != "program" and not entry.name.startswith("bicycle"):  # these take seconds
+    elif entry.kind not in ("program", "form") and not entry.name.startswith(
+        "bicycle"
+    ):  # they need more, or take seconds
         assert eval(last, names) is not None
 
 
@@ -63,6 +65,8 @@ def test_the_python_of_an_entry_runs(entry):
         ("SI1000 distance 5", "rate", "SI1000-d5"),
         ("surface memory for all p", "curve", "surface_memory(3)"),
         ("15-to-1 distillation", "paper", "Fifteen_to_one"),
+        ("error rate of my own circuit", "form", "memory_rate"),
+        ("post-selection", "form", "Kept"),
         ("union bound for two events", "rule", "H-union"),
         ("H-promise", "rule", "H-promise"),
     ],

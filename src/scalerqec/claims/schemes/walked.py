@@ -11,11 +11,13 @@ A file of this kind has the text of the theorem and then the files of the two ta
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from ...certify import _model, _strip
 from .near import _EACH, _PROPER, Near, _derivation
@@ -62,9 +64,21 @@ class Walked(Near):
         """The upper end."""
         return Fraction(self.ends[1])
 
+    @classmethod
+    def of(cls, base: Near) -> Walked:
+        """The same assertion with the ends that the search finds: the upper one rounded up to four digits."""
+        given = {name: getattr(base, name) for name in Near.__dataclass_fields__}
+        open_ = cls(**given)
+        walks, chains = open_.search
+        unit = 10 ** (3 - math.floor(math.log10(chains.bound)))
+        high = Fraction(math.ceil(Fraction(chains.bound) * unit), unit)
+        made = cls(**given, ends=(str(walks.bound), str(high)))
+        made.__dict__["search"] = open_.search
+        return made
+
     @cached_property
-    def files(self) -> dict[str, str]:
-        """The files of both tables, by their names."""
+    def search(self) -> tuple[Any, Any]:
+        """The table of the lower end and the one of the upper end, as they are found."""
         from scalerqec.certify import _fewest
         from scalerqec.certify._walks import proof
 
@@ -82,7 +96,15 @@ class Walked(Near):
         chains = _fewest.search(
             strip, _strip.edge_prices(strip, program), tolerance=self.tolerance[0]
         )
-        walks = proof.find_walks(circuit, every=True, shared=True)
+        return proof.find_walks(circuit, every=True, shared=True), chains
+
+    @cached_property
+    def files(self) -> dict[str, str]:
+        """The files of both tables, by their names."""
+        from scalerqec.certify import _fewest
+        from scalerqec.certify._walks import proof
+
+        walks, chains = self.search
         if walks.bound != self.low:
             raise ValueError(f"{self.name}: the search has the lower end {float(walks.bound)!r}")
         if not self.high * Fraction(99, 100) < chains.bound < self.high * Fraction(101, 100):

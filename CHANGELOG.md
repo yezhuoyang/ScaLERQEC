@@ -7,6 +7,9 @@
 - **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
   3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.16e-26 and 6.35e-25. The upper end is about the program `matching`, and the lower end holds for every decoder that reads the Z checks. Lean needs 4 to 40 seconds for each one.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
+  the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
+- **The general forms of theorems behind the papers** are in the package, to use them again: `scalerqec.claims.schemes`, for memories, whole curves, shots that are kept, color codes and codes with ties.
 - **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
   checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)
 - **Lean stays**: in a notebook only the first proof waits until the rules are loaded. In one run a small code took 24 seconds at first and 3 seconds after it, and most of an answer is now the proof itself. `scalerqec lean --stay` does the
