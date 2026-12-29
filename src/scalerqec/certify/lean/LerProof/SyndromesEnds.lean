@@ -119,22 +119,30 @@ theorem fits_sound {L : Sizes} {den n : Nat} (h : fits L den n = true) : Fits L 
   obtain ⟨h₄, h₅⟩ := if_true'.1 h
   exact ⟨⟨Nat.blt_eq ▸ h₁, Nat.ble_eq ▸ h₂, Nat.ble_eq ▸ h₃, Nat.blt_eq ▸ h₄⟩, Nat.ble_eq ▸ h₅⟩
 
-/-- **The check of the kernel is the sum over all syndromes**, with a tolerance. -/
-theorem close_sound {κ : Nat} {L : Sizes} {C : Circuit} (proper : C.Proper) {hints : List (List Nat)} {sel : List Nat} {G : Graph} {low high unit : Nat}
-    (h : close κ L C hints sel G low high unit = true) :
-    Near C sel G κ (low / unit) (high / unit) := by
-  rw [close, force_true] at h
+/-- What the tables say. -/
+structure Facts (κ : Nat) (L : Sizes) (C : Circuit) (sel : List Nat) (G : Graph) (P W l m : Nat) : Prop where
+  fits : Fits L L.d
+  tolerance : κ < far
+  small : ∀ v, lane L.w P v ≤ 2 ^ L.s
+  one : C.observables.length = 1
+  loss : l < L.d
+  weights : ∃ E, Edges sel G E ∧ Least L E (sel.length + 1) W
+  lt : P < 2 ^ (L.w * 2 ^ (sel.length + 1))
+  room : tot (2 ^ (sel.length + 1)) (lane L.w P) ≤ 2 ^ L.s
+  below : ∀ g : Nat → Rat, (∀ v, 0 ≤ g v) → rsum (List.range (2 ^ (sel.length + 1))) (fun v => (lane L.w P v : Rat) * g v)
+    ≤ scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * C.expect fun s l => g (look sel s l)
+
+theorem tables_sound {κ : Nat} {L : Sizes} {C : Circuit} {hints : List (List Nat)} {sel : List Nat} {G : Graph} {k : Nat → Nat → Nat → Nat → Nat → Bool}
+    (h : tables κ L C hints sel G k = true) : ∃ P W l m, Facts κ L C sel G P W l m ∧ k (sel.length + 1) P W l m = true := by
+  rw [tables, force_true] at h
   obtain ⟨fits, h⟩ := if_true'.1 h
   obtain ⟨tolerance, h⟩ := if_true'.1 h
-  have tolerance : κ < far := Nat.blt_eq ▸ tolerance
   obtain ⟨fits, wide⟩ := fits_sound fits
   obtain ⟨eight, h⟩ := if_true'.1 h
   have eight : 8 ≤ L.d := Nat.ble_eq ▸ eight
   obtain ⟨den₀, h⟩ := if_true'.1 h
   have den₀ : 0 < C.den := Nat.blt_eq ▸ den₀
-  obtain ⟨positive, h⟩ := if_true'.1 h
   obtain ⟨one, h⟩ := if_true'.1 h
-  have one : C.observables.length = 1 := Nat.eq_of_beq_eq_true one
   obtain ⟨E, edges, h⟩ := gather_sound sel G (force_true.1 h)
   obtain ⟨X, Z, S, seen, h⟩ := pass_sound (turned_views C sel) (fun i => Nat.lt_of_lt_of_le (look_lt _ _) (Nat.pow_le_pow_right (by decide) wide)) C.ops h
   have d₀ : 0 < L.d := Nat.lt_of_lt_of_le (by decide) eight
@@ -150,61 +158,103 @@ theorem close_sound {κ : Nat} {L : Sizes} {C : Circuit} (proper : C.Proper) {hi
   obtain ⟨hn, last⟩ := if_true'.1 rest
   obtain rfl : m = sel.length + 1 := Nat.eq_of_beq_eq_true hm
   have hn : n ≤ sel.length + 1 := Nat.ble_eq ▸ hn
-  have hw : 0 < L.w := Nat.lt_of_lt_of_le (by decide) fits.wide
-  have half : 4 * far ≤ 2 ^ (L.w - 1) := Nat.le_trans (by decide : 4 * far ≤ 2 ^ 42) (Nat.pow_le_pow_right (by decide) (by have := fits.wide; omega))
-  obtain ⟨F, hF, h⟩ := turn_sound hw (packs_self least.lt) (Nat.one_lt_two_pow (Nat.succ_ne_zero _)) last
-  rw [force_true, force_true, force_true, force_true, force_true] at h
-  obtain ⟨hl, hu⟩ := if_true'.1 h
-  have hl := Nat.ble_eq ▸ hl
-  have hu := Nat.ble_eq ▸ hu
-  -- the table of probabilities as a sum
-  have hP := packs_self (Nat.lt_of_lt_of_le below.lt (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hn))))
-  have small (v : Nat) : lane L.w W v < 2 ^ (L.w - 1) := by have := least.most v; have : far = 1099511627776 := rfl; omega
-  have whole : 2 ^ (L.w - 1) < 2 ^ L.w := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hK : Packs L.w (2 ^ (sel.length + 1)) (rep L.w κ (sel.length + 1)) fun _ => κ := rep_eq .. ▸ Packs.const (by omega)
-  have most (v : Nat) : lane L.w W v + κ < 2 ^ (L.w - 1) := by have := least.most v; have : far = 1099511627776 := rfl; omega
-  have hF' := hF.add hK fun j _ => Nat.lt_trans (most _) whole
-  have hW' := (packs_self (w := L.w) least.lt).add hK fun j _ => Nat.lt_trans (most _) whole
-  have room : tot (2 ^ (sel.length + 1)) (lane L.w P) < 2 ^ L.w - 1 := by
-    have := below.le _ hn (fun _ => 1) fun _ => (by decide : (0 : Rat) ≤ 1)
-    rw [mean_one, Rat.mul_one, rsum_congr fun v _ => Rat.mul_one _, rsum_tot] at this
-    have := Rat.le_trans this (scale_le fits _)
-    have : tot (2 ^ (sel.length + 1)) (lane L.w P) ≤ 2 ^ L.s := by exact_mod_cast this
-    have : 2 ^ (L.s + 1) < 2 ^ L.w := Nat.pow_lt_pow_right (by decide) (by have := fits.room; omega)
-    have := Nat.two_pow_pos L.s
-    rw [Nat.pow_succ] at *; omega
-  have sum (f g : Nat → Nat) : ((tot (2 ^ (sel.length + 1)) fun v => if g v < f v then lane L.w P v else 0 : Nat) : Rat)
-      ≤ scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) * mean C.den S (fun v => ind (g v < f v)) 0 := by
-    have := below.le _ hn (fun v => ind (g v < f v)) fun _ => ind_nonneg _
-    rw [perm.length_eq, mean_perm _ perm, mean_perm _ sorted] at this
-    refine Rat.le_trans ?_ (Rat.le_trans this ?_)
-    rotate_left
-    · rw [Rat.mul_assoc]
-      exact Rat.mul_le_mul_of_nonneg_left (under.back d₀ small_loss (fun _ => ind_nonneg _) 0) (Rat.le_of_lt (scale_pos fits _))
-    rw [← rsum_tot]
-    refine rsum_le fun v _ => ?_
-    show ((if g v < f v then lane L.w P v else 0 : Nat) : Rat) ≤ lane L.w P v * ind (g v < f v)
-    by_cases lt : g v < f v
-    · rw [if_pos lt, ind_true lt, Rat.mul_one]; exact Rat.le_refl
-    · rw [if_neg lt, ind_false lt, Rat.mul_zero]; exact Rat.le_refl
-  rw [show Nat.add F (rep L.w κ (sel.length + 1)) = F + rep L.w κ (sel.length + 1) from rfl, total_sound hw hP (packs_self least.lt) hF' (fun j _ => small j) (fun j _ => most _) room] at hl
-  rw [show Nat.add W (rep L.w κ (sel.length + 1)) = W + rep L.w κ (sel.length + 1) from rfl, total_sound hw hP hF hW' (fun j _ => small _) (fun j _ => most j) room] at hu
-  have t₀ : 0 < L.d - l := by omega
-  have b₀ : 0 < unit * 2 ^ (L.r * M.length) := Nat.mul_pos (Nat.blt_eq ▸ positive) (Nat.two_pow_pos _)
-  have unit₀ : 0 < unit := Nat.blt_eq ▸ positive
-  have scale := scale_eq L L.d M.length
-  have scale : LerProof.Syndromes.scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) * (((L.d - l) * (unit * 2 ^ (L.r * M.length)) : Nat) : Rat)
-      = ((L.d * (2 ^ L.s * (L.c * L.d) ^ M.length) : Nat) : Rat) * unit := by
-    have inv := Rat.inv_mul_cancel _ (Rat.ne_of_gt (Rat.natCast_pos.2 t₀))
-    rw [Rat.natCast_mul L.d, ← scale, Rat.natCast_mul, Rat.natCast_mul unit, Rat.div_def]
-    generalize ((L.d - l : Nat) : Rat) = t at *; grind
-  have scale₀ : 0 < LerProof.Syndromes.scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) :=
-    Rat.mul_pos (scale_pos fits _) (by rw [Rat.div_def]; exact Rat.mul_pos (Rat.natCast_pos.2 d₀) (Rat.inv_pos.2 (Rat.natCast_pos.2 t₀)))
-  -- the law of the circuit
   have law (g : Nat → Rat) : C.expect (fun s l => g (look sel s l)) = mean C.den S g 0 := by
     have := seen.law C.den g .none
     rw [Sweep.finish_none] at this
     exact this.trans (congrArg _ (view_none C sel))
+  refine ⟨P, W, l, M.length, ⟨fits, Nat.blt_eq ▸ tolerance, below.small, Nat.eq_of_beq_eq_true one, small_loss, ⟨E, edges, least⟩, ?_, ?_, fun g g₀ => ?_⟩, last⟩
+  · exact Nat.lt_of_lt_of_le below.lt (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hn)))
+  · have := below.le _ hn (fun _ => 1) fun _ => (by decide : (0 : Rat) ≤ 1)
+    rw [mean_one, Rat.mul_one, rsum_congr fun v _ => Rat.mul_one _, rsum_tot] at this
+    exact_mod_cast Rat.le_trans this (scale_le fits _)
+  · have := below.le _ hn g g₀
+    rw [perm.length_eq, mean_perm _ perm, mean_perm _ sorted] at this
+    refine Rat.le_trans this ?_
+    rw [law, Rat.mul_assoc]
+    exact Rat.mul_le_mul_of_nonneg_left (under.back d₀ small_loss g₀ 0) (Rat.le_of_lt (scale_pos fits _))
+
+section
+variable {κ : Nat} {L : Sizes} {C : Circuit} {sel : List Nat} {G : Graph} {P W l m : Nat}
+
+theorem Facts.lane_lt (f : Facts κ L C sel G P W l m) (v : Nat) : lane L.w W v + κ < 2 ^ (L.w - 1) := by
+  obtain ⟨E, -, least⟩ := f.weights
+  have half : 4 * far ≤ 2 ^ (L.w - 1) := Nat.le_trans (by decide : 4 * far ≤ 2 ^ 42) (Nat.pow_le_pow_right (by decide) (by have := f.fits.wide; omega))
+  have := least.most v; have := f.tolerance; have : far = 1099511627776 := rfl; omega
+
+/-- A sum over some of the entries. -/
+theorem Facts.sum (f : Facts κ L C sel G P W l m) (g h : Nat → Nat) : ((tot (2 ^ (sel.length + 1)) fun v => if h v < g v then lane L.w P v else 0 : Nat) : Rat)
+    ≤ scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * C.expect fun s l => ind (h (look sel s l) < g (look sel s l)) := by
+  refine Rat.le_trans ?_ (f.below (fun v => ind (h v < g v)) fun _ => ind_nonneg _)
+  rw [← rsum_tot]
+  refine rsum_le fun v _ => ?_
+  show ((if h v < g v then lane L.w P v else 0 : Nat) : Rat) ≤ lane L.w P v * ind (h v < g v)
+  by_cases lt : h v < g v
+  · rw [if_pos lt, ind_true lt, Rat.mul_one]; exact Rat.le_refl
+  · rw [if_neg lt, ind_false lt, Rat.mul_zero]; exact Rat.le_refl
+
+/-- **From the tables to the two ends**: `p` is the probability of the event, and `q` that of the opposite. -/
+theorem Facts.between (f : Facts κ L C sel G P W l m) {k less more low high unit : Nat} {p q : Rat} (h : between L l m k less more low high unit = true) (k₀ : 0 < k)
+    (hp : (less : Rat) ≤ scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * (k * p)) (hq : (more : Rat) ≤ scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * (k * q)) :
+    (low : Rat) / unit ≤ p ∧ ((unit - high : Nat) : Rat) / unit ≤ q ∧ 1 - (high : Rat) / unit ≤ ((unit - high : Nat) : Rat) / unit := by
+  rw [Syndromes.between, force_true, force_true] at h
+  obtain ⟨positive, h⟩ := if_true'.1 h
+  obtain ⟨hl, hu⟩ := if_true'.1 h
+  have hl := Nat.ble_eq ▸ hl
+  have hu := Nat.ble_eq ▸ hu
+  have t₀ : 0 < L.d - l := by have := f.loss; omega
+  have d₀ : 0 < L.d := by have := f.loss; omega
+  have b₀ : 0 < unit * 2 ^ (L.r * m) := Nat.mul_pos (Nat.blt_eq ▸ positive) (Nat.two_pow_pos _)
+  have unit₀ : 0 < unit := Nat.blt_eq ▸ positive
+  have scale := scale_eq L L.d m
+  have scale : LerProof.Syndromes.scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * k * (((L.d - l) * (unit * 2 ^ (L.r * m)) : Nat) : Rat)
+      = ((k * (L.d * (2 ^ L.s * (L.c * L.d) ^ m)) : Nat) : Rat) * unit := by
+    have inv := Rat.inv_mul_cancel _ (Rat.ne_of_gt (Rat.natCast_pos.2 t₀))
+    rw [Rat.natCast_mul k, Rat.natCast_mul L.d, ← scale, Rat.natCast_mul, Rat.natCast_mul unit, Rat.div_def]
+    generalize ((L.d - l : Nat) : Rat) = t at *; grind
+  have scale₀ : 0 < LerProof.Syndromes.scale L L.d m * (L.d / ((L.d - l : Nat) : Rat)) * k :=
+    Rat.mul_pos (Rat.mul_pos (scale_pos f.fits _) (by rw [Rat.div_def]; exact Rat.mul_pos (Rat.natCast_pos.2 d₀) (Rat.inv_pos.2 (Rat.natCast_pos.2 t₀))))
+      (Rat.natCast_pos.2 k₀)
+  rw [← Rat.mul_assoc] at hp hq
+  refine ⟨rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hl hp, rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hu hq, ?_⟩
+  have u₀ : (0 : Rat) < unit := Rat.natCast_pos.2 unit₀
+  have big : (unit : Rat) - high ≤ ((unit - high : Nat) : Rat) := by
+    have : unit ≤ unit - high + high := by omega
+    have : (unit : Rat) ≤ ((unit - high : Nat) : Rat) + high := by exact_mod_cast this
+    grind
+  have := Rat.mul_le_mul_of_nonneg_right big (Rat.le_of_lt (Rat.inv_pos.2 u₀))
+  have inv := Rat.mul_inv_cancel _ (Rat.ne_of_gt u₀)
+  rw [Rat.div_def, Rat.div_def]
+  grind
+end
+
+/-- **The check of the kernel is the sum over all syndromes**, with a tolerance. -/
+theorem close_sound {κ : Nat} {L : Sizes} {C : Circuit} (proper : C.Proper) {hints : List (List Nat)} {sel : List Nat} {G : Graph} {low high unit : Nat}
+    (h : close κ L C hints sel G low high unit = true) :
+    Near C sel G κ (low / unit) (high / unit) := by
+  obtain ⟨P, W, l, m, f, last⟩ := tables_sound h
+  obtain ⟨E, edges, least⟩ := f.weights
+  have hw : 0 < L.w := Nat.lt_of_lt_of_le (by decide) f.fits.wide
+  obtain ⟨F, hF, h⟩ := turn_sound hw (packs_self least.lt) (Nat.one_lt_two_pow (Nat.succ_ne_zero _)) last
+  rw [force_true, force_true, force_true] at h
+  have hP := packs_self f.lt
+  have most := f.lane_lt
+  have small (v : Nat) : lane L.w W v < 2 ^ (L.w - 1) := by have := most v; omega
+  have whole : 2 ^ (L.w - 1) < 2 ^ L.w := Nat.pow_lt_pow_right (by decide) (by omega)
+  have hK : Packs L.w (2 ^ (sel.length + 1)) (rep L.w κ (sel.length + 1)) fun _ => κ := rep_eq .. ▸ Packs.const (by have := most 0; omega)
+  have hF' := hF.add hK fun j _ => Nat.lt_trans (most _) whole
+  have hW' := (packs_self (w := L.w) least.lt).add hK fun j _ => Nat.lt_trans (most _) whole
+  have room : tot (2 ^ (sel.length + 1)) (lane L.w P) < 2 ^ L.w - 1 := by
+    have := f.room
+    have : 2 ^ (L.s + 1) < 2 ^ L.w := Nat.pow_lt_pow_right (by decide) (by have := f.fits.room; omega)
+    have := Nat.two_pow_pos L.s
+    rw [Nat.pow_succ] at *; omega
+  rw [show Nat.add F (rep L.w κ (sel.length + 1)) = F + rep L.w κ (sel.length + 1) from rfl, total_sound hw hP (packs_self least.lt) hF' (fun j _ => small j) (fun j _ => most _) room,
+    show Nat.add W (rep L.w κ (sel.length + 1)) = W + rep L.w κ (sel.length + 1) from rfl, total_sound hw hP hF hW' (fun j _ => small _) (fun j _ => most j) room] at h
+  have once (x : Rat) : ((1 : Nat) : Rat) * x = x := Rat.one_mul x
+  obtain ⟨hl, hq, hu⟩ := f.between (p := C.expect fun s l => ind (lane L.w W (look sel s l ^^^ 1) + κ < lane L.w W (look sel s l)))
+    (q := C.expect fun s l => ind (lane L.w W (look sel s l) + κ < lane L.w W (look sel s l ^^^ 1))) h Nat.one_pos
+    (by rw [once]; exact f.sum (lane L.w W) fun v => lane L.w W (v ^^^ 1) + κ) (by rw [once]; exact f.sum (fun v => lane L.w W (v ^^^ 1)) fun v => lane L.w W v + κ)
+  replace hu := Rat.le_trans hu hq
   have lt (s l : Nat) : look sel s l < 2 ^ (sel.length + 1) := look_lt s l
   have lt' (s l : Nat) : look sel s l ^^^ 1 < 2 ^ (sel.length + 1) := Nat.xor_lt_two_pow (lt s l) (Nat.one_lt_two_pow (Nat.succ_ne_zero _))
   have mono {f g : Nat → Nat → Rat} (le : ∀ s l, f s l ≤ g s l) : C.expect f ≤ C.expect g := by
@@ -214,49 +264,28 @@ theorem close_sound {κ : Nat} {L : Sizes} {C : Circuit} (proper : C.Proper) {hi
   have part_eq {part : Nat → Nat} (same : ∀ s, select sel (part s) = select sel s) (s l : Nat) : look sel (part s) l = look sel s l := by
     rw [look_eq, look_eq, same]
   refine ⟨proper, fun part same => ?_, fun part same => ?_⟩
-  · refine Rat.le_trans (rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hl (sum _ _)) ?_
-    rw [← law]
-    refine mono fun s l => ind_mono fun less x best equal => ?_
+  · refine Rat.le_trans hl (mono fun s l => ind_mono fun less x best equal => ?_)
     have := edges.best least best (lt' s l) ((half_eq s l).trans ((halves ..).trans (congrArg (· / 2) (part_eq same s _).symm)))
     rw [part_eq same, equal] at this
     exact Nat.not_lt.2 this less
-  · have sum_le := rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hu (sum _ _)
-    -- the observable of a run is a bit
+  · -- the observable of a run is a bit
     have bit : C.expect (fun s l => ind (¬ ∀ x, G.Best (part s) x κ → G.observables x = l)) = C.expect fun s l => ind (¬ ∀ x, G.Best (part s) x κ → G.observables x = l % 2) := by
       show outcome _ _ _ _ = outcome _ _ _ _
       congr 1; funext s
       dsimp only
-      rw [Nat.mod_eq_of_lt (one_lt one)]
+      rw [Nat.mod_eq_of_lt (one_lt f.one)]
     have rest : C.expect (fun s l => ind (¬ ∀ x, G.Best (part s) x κ → G.observables x = l % 2))
-        ≤ C.expect fun s l => (fun v => 1 - ind (lane L.w W v + κ < lane L.w W (v ^^^ 1))) (look sel s l) := by
-      refine mono fun s l => ?_
-      by_cases less : lane L.w W (look sel s l) + κ < lane L.w W (look sel s l ^^^ 1)
-      · have agree : ∀ x, G.Best (part s) x κ → G.observables x = l % 2 := fun x best => Classical.byContradiction fun ne => by
-          have flip := other (Nat.mod_lt l (by decide)) (edges.small x) ne sel s
-          have look_mod : look sel s (l % 2) = look sel s l := by simp only [look_eq, Nat.mod_mod]
-          rw [look_mod] at flip
-          have := edges.best least best (lt s l) ((halves ..).trans (congrArg (· / 2) (part_eq same s _).symm))
-          rw [part_eq same, flip] at this
-          exact Nat.not_lt.2 this less
-        rw [ind_false (not_not_intro agree)]
-        have := ind_le_one (lane L.w W (look sel s l) + κ < lane L.w W (look sel s l ^^^ 1))
-        show 0 ≤ 1 - ind _
-        grind
-      · show _ ≤ 1 - ind _
-        rw [ind_false less]
-        have := ind_le_one (¬ ∀ x, G.Best (part s) x κ → G.observables x = l % 2)
-        grind
+        ≤ C.expect fun s l => ind (¬ lane L.w W (look sel s l) + κ < lane L.w W (look sel s l ^^^ 1)) := by
+      refine mono fun s l => ind_mono fun some less => some fun x best => Classical.byContradiction fun ne => ?_
+      have flip := other (Nat.mod_lt l (by decide)) (edges.small x) ne sel s
+      have look_mod : look sel s (l % 2) = look sel s l := by simp only [look_eq, Nat.mod_mod]
+      rw [look_mod] at flip
+      have := edges.best least best (lt s l) ((halves ..).trans (congrArg (· / 2) (part_eq same s _).symm))
+      rw [part_eq same, flip] at this
+      exact Nat.not_lt.2 this less
     rw [bit]
     refine Rat.le_trans rest ?_
-    rw [law fun v => 1 - ind (lane L.w W v + κ < lane L.w W (v ^^^ 1)), mean_minus]
-    have u₀ : (0 : Rat) < unit := Rat.natCast_pos.2 unit₀
-    have big : (unit : Rat) - high ≤ ((unit - high : Nat) : Rat) := by
-      have : unit ≤ unit - high + high := by omega
-      have : (unit : Rat) ≤ ((unit - high : Nat) : Rat) + high := by exact_mod_cast this
-      grind
-    have := Rat.mul_le_mul_of_nonneg_right big (Rat.le_of_lt (Rat.inv_pos.2 u₀))
-    have inv := Rat.mul_inv_cancel _ (Rat.ne_of_gt u₀)
-    rw [Rat.div_def] at sum_le ⊢
+    have both := C.expect_not fun s l => lane L.w W (look sel s l) + κ < lane L.w W (look sel s l ^^^ 1)
     grind
 
 /-- **The check of the kernel is the sum over all syndromes.** -/
