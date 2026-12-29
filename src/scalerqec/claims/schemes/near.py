@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
@@ -28,6 +29,7 @@ from ...logicalq import Noise, Trial
 from ...logicalq._noise_on import NoisyCircuit
 from ..edges import Edges, edges_of
 from ..ends import ended
+from .form import HOLDS, MEMORY, Form
 
 SCALE = 1 << 20
 _SCALE = "2 ^ 20"
@@ -43,8 +45,51 @@ Edge = tuple[list[int], int, int]
 """The detectors of an edge, its observables as bits, and its weight."""
 
 
+UNIT = """
+namespace LogicalQ.Paper
+/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «rounds» rounds, the rate at which any of «copies» copies fails
+in one round. The formula is increasing, so both ends of P give both ends of this number. -/
+def InUnit : Prop := ∀ P : ℝ, «low» ≤ P → P ≤ «high» →
+  «a» ≤ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ∧ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ≤ «b»
+theorem unit : InUnit := fun P low high => by
+  have pos : (0 : ℝ) ≤ 1 - 2 * P := by linarith [(by norm_num : («high» : ℝ) ≤ 1 / 2)]
+  obtain ⟨t, t₀, root, is⟩ : ∃ t : ℝ, 0 ≤ t ∧ t ^ «rounds» = 1 - 2 * P ∧ (1 - 2 * P) ^ (1 / «rounds» : ℝ) = t :=
+    ⟨_, Real.rpow_nonneg pos _, by rw [← Real.rpow_natCast, ← Real.rpow_mul pos]; norm_num, rfl⟩
+  rw [is]
+  have small : t ≤ 1 - 2 * «less» := le_of_pow_le_pow_left₀ (n := «rounds») (by norm_num) (by norm_num) (root.trans_le (by norm_num; linarith))
+  have large : 1 - 2 * «more» ≤ t := le_of_pow_le_pow_left₀ (n := «rounds») (by norm_num) t₀ (le_of_le_of_eq (by norm_num; linarith) root.symm)
+  have up := pow_le_pow_left₀ (by linarith) (by linarith : (1 + t) / 2 ≤ 1 - «less») «copies»
+  have down := pow_le_pow_left₀ (by norm_num) (by linarith : 1 - «more» ≤ (1 + t) / 2) «copies»
+  norm_num at up down ⊢
+  constructor <;> linarith
+end LogicalQ.Paper
+"""
+
+
+def _unit(of: Near) -> str:
+    """The theorem about the unit of the paper."""
+    text = UNIT
+    values: dict[str, Fraction | int] = {
+        "low": of.low,
+        "high": of.high,
+        "a": of.printed[0],
+        "b": of.printed[1],
+        "less": of.round_[0],
+        "more": of.round_[1],
+        "rounds": of.rounds,
+        "copies": of.copies or 1,
+    }
+    for name, value in values.items():
+        text = text.replace(f"«{name}»", _fraction(value))
+    return text
+
+
+def _fraction(x: Fraction | int) -> str:
+    return str(x) if x == int(x) else f"({x})".replace("/", " / ")
+
+
 @dataclass(frozen=True)
-class Near:
+class Near(Form):
     """An assertion about a memory with two or more rounds, for every decoder that is at most `delta` heavier than a lightest set of edges.
 
     Attributes:
@@ -144,7 +189,34 @@ class Near:
             (list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges
         ]
 
-    claim = "Stated.assertion.Holds"
+    link = MEMORY
+
+    @property
+    def needs(self) -> Sequence[str]:
+        """For the unit of the paper the file needs real powers."""
+        return () if self.copies is None else ("Mathlib.Analysis.SpecialFunctions.Pow.Real",)
+
+    @property
+    def more(self) -> str:
+        """The theorem about the unit of the paper."""
+        return "" if self.copies is None else _unit(self)
+
+    @property
+    def claims(self) -> list[str]:
+        """Both ends of ℙ[ c ≠ L ], and the same in the unit of the paper."""
+        return [HOLDS, "InUnit"][: 1 + (self.copies is not None)]
+
+    @property
+    def proofs(self) -> list[str]:
+        """The names of the proofs."""
+        return [f"Stated.{self.name}", "unit"][: len(self.claims)]
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        low, high = map(float, self.printed)
+        return f"{low:.7e} ≤ {self.what} ≤ {high:.7e}"
+
     """What the theorem says, in Lean."""
 
     @property

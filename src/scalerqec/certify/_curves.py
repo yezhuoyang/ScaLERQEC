@@ -356,7 +356,7 @@ def _quiet_text(d: int) -> list[str]:
     ]
 
 
-RAISED_R = {**RAISED, ord("r"): "ʳ"}
+RAISED_R: dict[int, str | int | None] = {**RAISED, ord("r"): "ʳ"}
 
 
 def _sets_text(c: RateCurve) -> list[str]:
@@ -683,7 +683,7 @@ def prove(curve: RateCurve, folder: Path | None = None) -> RateCurve:
             used = lean.axioms_of(said.messages, name)
             if not used <= lean.AXIOMS:
                 raise LeanError(f"the proof uses other axioms: {sorted(used - lean.AXIOMS)}")
-        ends = {
+        ends: dict[str, Any] = {
             name: tuple(_steps((at / f"{name}.txt").read_text(encoding="utf-8"), curve))
             for name in ENDS
         }

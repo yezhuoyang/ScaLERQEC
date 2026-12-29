@@ -112,7 +112,7 @@ def test_the_pseudothresholds_are_near_the_published_ones():
         of = paper.ON_CURVES["pseudothreshold", 3, x["rule"]]
         low, high = of.ends
         assert x["low"] < low < high < x["high"]
-        assert of.of.high(low) < Fraction(2, 3) * low and of.of.low(high) > Fraction(2, 3) * high
+        assert of.of.upper(low) < Fraction(2, 3) * low and of.of.lower(high) > Fraction(2, 3) * high
 
 
 def test_a_point_and_the_pseudothreshold_have_the_text_of_the_curve():
@@ -212,7 +212,7 @@ def test_a_curve_goes_through_the_sums_for_one_p():
     exact = cats.Sum("shortest", 1, (*cats.zero, bit(12) ^ last), "").at(1, 1000)[0]
     terms = zip(of.events[2][0], range(9), strict=True)
     low = sum(x * (p / 15) ** k * (1 - p) ** (of.places - k) for x, k in terms)
-    assert low <= exact.high and exact.low <= low + of.more * p**9
+    assert low <= exact.high and exact.low <= low + of.beyond * p**9
     assert abs(float(low / exact.low) - 1) < 1e-6 and event.rounds == 1
 
 

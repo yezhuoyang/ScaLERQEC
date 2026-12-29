@@ -20,6 +20,7 @@ from fractions import Fraction
 from functools import cached_property
 
 from ...certify import _kept, _spectrum, _spectrum_curve
+from .form import AtP, EveryP
 from .kept import Kept
 from .near import _each, _limits, _lines, _number, _proved, _rounded, _strings, _table, _tenths
 from .share import _none, sum_text
@@ -29,20 +30,10 @@ DIGITS = 8
 
 
 @dataclass(frozen=True)
-class KeptAt:
-    """A published value of p, with the ends that the formulas have there. It is a theorem in the file of the curve.
+class KeptAt(AtP):
+    """A published value of p, with the ends that the formulas have there. It is a theorem in the file of the curve."""
 
-    Attributes:
-        name: The name of the theorem.
-        of: The theorem for all p.
-        p: This value.
-    """
-
-    name: str
     of: Rated
-    p: Fraction
-
-    decoders = "none"
 
     @cached_property
     def often(self) -> tuple[Fraction, Fraction]:
@@ -55,21 +46,6 @@ class KeptAt:
         """Both ends of the rate of the shots that are kept, rounded outward."""
         k, K, f, F = (_value(x, self.p) for x in self.of.polynomials)
         return _rounded((f / K, F / k), DIGITS)
-
-    @property
-    def low(self) -> Fraction:
-        """The lower end of the rate."""
-        return self.ends[0]
-
-    @property
-    def high(self) -> Fraction:
-        """The upper end of the rate."""
-        return self.ends[1]
-
-    @property
-    def what(self) -> str:
-        """What these ends are about."""
-        return self.of.what
 
     @property
     def _says(self) -> list[str]:
@@ -89,17 +65,7 @@ class KeptAt:
         )
 
     @property
-    def says(self) -> list[str]:
-        """The statement for Lean."""
-        return [f"Stated.at_{self.name}.Holds"]
-
-    @property
-    def names(self) -> list[str]:
-        """The name of its theorem."""
-        return [f"Stated.{self.name}"]
-
-    @property
-    def lean(self) -> list[str]:
+    def rows(self) -> list[str]:
         """The theorem, and what Lean prints for it."""
         few, many, low, high = (_pair(x) for x in (*self.often, *self.ends))
         p, at = f"({self.p.numerator}, {self.p.denominator})", f"at_{self.name}"
@@ -114,7 +80,7 @@ class KeptAt:
 
 
 @dataclass(frozen=True)
-class Rated(Kept):
+class Rated(EveryP, Kept):
     """The assertion of `Kept` for all p up to the value `p`, which has to be 1/n.
 
     Attributes:
@@ -131,11 +97,17 @@ class Rated(Kept):
         return {p: KeptAt(name, self, p) for name, p in self.published.items()}
 
     @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        k, K, f, F = map(sum_text, self.polynomials)
+        return f"({f})/({K}) ≤ {self.what} ≤ ({F})/({k}) for all p ≤ {self.p}"
+
+    @property
     def more(self) -> str:
         """The theorems for the published values of p."""
         return "\n".join(
             ["", "namespace LogicalQ.Stated", "open Noise"]
-            + [line for one in self.points.values() for line in one.lean]
+            + [line for one in self.points.values() for line in one.rows]
             + ["end LogicalQ.Stated", ""]
         )
 

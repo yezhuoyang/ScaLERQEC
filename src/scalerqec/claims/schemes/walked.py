@@ -120,11 +120,6 @@ class Walked(Near):
         return {f"{UPPER}.lean": _ABOVE, **dict(sorted(out.items()))}
 
     @property
-    def more(self) -> str:
-        """These files, as they stand behind the text of the theorem."""
-        return "".join(f"-- file {name}\n{text}" for name, text in self.files.items())
-
-    @property
     def _also(self) -> list[str]:
         return ["LerProof.SameLaw", *super()._also]
 

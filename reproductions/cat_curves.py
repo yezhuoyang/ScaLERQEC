@@ -20,7 +20,7 @@ from math import ceil, comb, floor
 from cats import LOOKUP, NEW, PROVED, RULES, table
 
 from scalerqec.claims.call_rates import Answer, CallRate, answers
-from scalerqec.claims.schemes.curved import At
+from scalerqec.claims.schemes.form import AtP, Form
 from scalerqec.language.reader import RAISED
 from scalerqec.logicalq import Code, Program
 from scalerqec.logicalq._noise_lean import text as quoted
@@ -178,7 +178,7 @@ def _printed(x: tuple[int, int]) -> str:
 
 
 @dataclass(frozen=True)
-class CatCurve:
+class CatCurve(Form):
     """The logical error rate of a program for all p up to 0.01: `Z̄` after the program, the perfect checks at the end, and the corrections of `Lookup`.
 
     Attributes:
@@ -198,8 +198,6 @@ class CatCurve:
     what = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ]"
     decoders = "Lookup"
     top = "0.01"
-    copies = None
-    large = False
 
     @property
     def rule(self) -> str:
@@ -235,18 +233,18 @@ class CatCurve:
         return [sum(k) for k in zip(*self.parts)]
 
     @property
-    def more(self) -> int:
+    def beyond(self) -> int:
         """At p, more than eight errors on one way are at most so likely, times p⁹."""
         return comb(self.places, MOST + 1)
 
-    def low(self, p: Fraction) -> Fraction:
+    def lower(self, p: Fraction) -> Fraction:
         """The lower end."""
         terms = zip(self.numbers, range(MOST + 1))
         return sum((x * (p / 15) ** k * (1 - p) ** (self.places - k) for x, k in terms), Fraction())
 
-    def high(self, p: Fraction) -> Fraction:
+    def upper(self, p: Fraction) -> Fraction:
         """The upper end."""
-        return self.low(p) + len(self.parts) * self.more * p ** (MOST + 1)
+        return self.lower(p) + len(self.parts) * self.beyond * p ** (MOST + 1)
 
     # The published values
 
@@ -274,13 +272,13 @@ class CatCurve:
 
     def _ends(self, numbers: Sequence[int], ways: int = 1) -> Ends:
         low = self._terms(numbers)
-        return ("≥", low), ("≤", f"{low} + {ways * self.more}·p{_raised(MOST + 1)}")
+        return ("≥", low), ("≤", f"{low} + {ways * self.beyond}·p{_raised(MOST + 1)}")
 
     @property
     def formula(self) -> str:
         """Both ends, for a page."""
         first = self._terms(self.numbers).partition(" + ")[0]
-        size = len(self.parts) * self.more
+        size = len(self.parts) * self.beyond
         after = 2 - len(str(size))
         rest = f"{_printed((ceil(size * Fraction(10) ** after), after))}·p{_raised(MOST + 1)}"
         return f"L(p) ≤ ℙ[E] ≤ L(p) + {rest} for all p ≤ {self.top}, where L(p) = {first} + …"
@@ -375,7 +373,7 @@ class CatCurve:
 
         def ends(numbers: str, ways: int = 1) -> str:
             p = '(.name "p")'
-            return f"[(.ge, least {n} 15 {p} {numbers}), (.le, most {n} 15 {p} {numbers} {ways * self.more} {MOST + 1})]"
+            return f"[(.ge, least {n} 15 {p} {numbers}), (.le, most {n} 15 {p} {numbers} {ways * self.beyond} {MOST + 1})]"
 
         many = len(self.parts)
         out += [
@@ -416,7 +414,7 @@ class CatCurve:
         last = many + 2
         out += [
             f"theorem line{last} (V : Values) (h : assertion.InRange V) : {fact} fact{last} :=",
-            f"  H_ways_curve fine (comparison_small (by decide)) (cs := [{', '.join(f'(N{i}, {self.more})' for i in range(many))}])",
+            f"  H_ways_curve fine (comparison_small (by decide)) (cs := [{', '.join(f'(N{i}, {self.beyond})' for i in range(many))}])",
             f"    ({lines}List.forall_mem_nil _{'⟩' * many}) rfl (by decide +kernel) (upTo_right h.2).1 (by decide)",
             "",
             "/-- **The assertion**, from the last line -/",
@@ -434,7 +432,7 @@ class CatCurve:
             f"⟨{_pair(_decimal(x.p))}, {x.digits[0]}, {x.digits[1]}⟩" for x in points
         )
         lines = f",{NEW}".join(quoted(x.line) for x in points)
-        below, above = cross.lean
+        below, above = cross.sides
         low, high, cuts = cross.numbers
         out = [
             "/-! ## The published values of p, and the pseudothreshold -/",
@@ -471,15 +469,15 @@ def _decimal(x: Fraction) -> str:
 
 
 @dataclass(frozen=True)
-class CatPoint(At):
+class CatPoint(AtP):
     """The rate at a published p, with numbers as its ends. It is a line in the file of the curve."""
 
-    of: CatCurve  # type: ignore[assignment]
+    of: CatCurve
 
     @cached_property
     def digits(self) -> tuple[tuple[int, int], tuple[int, int]]:
         """Both ends, rounded outward: whole numbers, and how many digits stand after the point."""
-        low, high = self.of.low(self.p), self.of.high(self.p)
+        low, high = self.of.lower(self.p), self.of.upper(self.p)
         after = next(k for k in range(400) if low * 10**k >= 10 ** (self.of.digits - 1))
         return (floor(low * 10**after), after), (ceil(high * 10**after), after)
 
@@ -509,10 +507,10 @@ CUTS = 10**4
 
 
 @dataclass(frozen=True)
-class CatCrossing(At):
+class CatCrossing(AtP):
     """The pseudothreshold: the p for which the rate is 2/3·p. It is between two neighbouring values of p."""
 
-    of: CatCurve  # type: ignore[assignment]
+    of: CatCurve
 
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:
@@ -537,7 +535,7 @@ class CatCrossing(At):
         return self.of.written(self.name, self.lines)
 
     @property
-    def lean(self) -> tuple[str, str]:  # type: ignore[override]
+    def sides(self) -> tuple[str, str]:
         """The two ranges, with the sign and 2/3."""
         below, above = (_pair(x) for x in self.of.beside)
         return f"(0, 0) {below} .le (2, 3)", f"{above} {_pair(self.of.top)} .ge (2, 3)"
@@ -548,7 +546,7 @@ class CatCrossing(At):
         factor of the lower end is enough for all larger p.
         """
         of, (below, above) = self.of, self.ends
-        low, high = of.low(above), of.high(below)
+        low, high = of.lower(above), of.upper(below)
         assert high <= below * 2 / 3 and low >= above * 2 / 3
         after = next(k for k in range(400) if low * 10**k >= 10**7)
         cuts, end = [CUTS // (of.places - 1)], int(Fraction(of.top) * CUTS)

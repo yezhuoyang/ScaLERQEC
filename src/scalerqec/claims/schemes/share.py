@@ -30,6 +30,7 @@ from ...logicalq import Noise, Program
 from ...logicalq._noise_on import NoisyCircuit
 from ..edges import shares_of
 from . import outputs
+from .form import AtP, EveryP
 from .kept import timed
 from .near import (
     Near,
@@ -49,7 +50,7 @@ from .near import (
 ROWS = 2000
 
 
-class Often:
+class Often(EveryP):
     """What all these assertions have: the sum over all sets of detectors, and both ends for every p.
 
     Attributes:
@@ -66,9 +67,8 @@ class Often:
     digits: int
     unit: int
 
-    large = False
     what = "ℙ[ d = 0 ]"
-    decoders = "none"
+    joint = " ∧ "
 
     @property
     def detectors(self) -> Sequence[Sequence[int]]:
@@ -101,7 +101,8 @@ class Often:
     @cached_property
     def points(self) -> dict[Fraction, Point]:
         """The theorems with numbers, by the value of p."""
-        return {p: Point(self, p) for p in self.published}
+        names = (f"{self.name}_{str(float(p)).replace('.', '_')}" for p in self.published)
+        return {p: Point(name, self, p) for name, p in zip(names, self.published, strict=True)}
 
     def ends(self, p: Fraction) -> tuple[Fraction, Fraction]:
         """Both ends at this p, rounded outward."""
@@ -288,53 +289,28 @@ class Often:
 
 
 @dataclass(frozen=True)
-class Point:
+class Point(AtP):
     """The same assertion at one p, with numbers as its ends. It is a theorem in the file of the curve."""
 
     of: Often
-    p: Fraction
-
-    large = False
-    what = Often.what
-    decoders = Often.decoders
-
-    @property
-    def name(self) -> str:
-        """The name of the theorem."""
-        return f"{self.of.name}_{str(float(self.p)).replace('.', '_')}"
 
     @cached_property
-    def often(self) -> tuple[Fraction, Fraction]:
+    def ends(self) -> tuple[Fraction, Fraction]:
         """Both ends, rounded outward."""
         return self.of.ends(self.p)
 
     @property
-    def low(self) -> Fraction:
-        """The lower end."""
-        return self.often[0]
-
-    @property
-    def high(self) -> Fraction:
-        """The upper end."""
-        return self.often[1]
-
-    @property
     def spec(self) -> str:
         """The assertion as people read it."""
-        low, high = (f"{float(x):.{self.of.digits}f}" for x in self.often)
+        low, high = (f"{float(x):.{self.of.digits}f}" for x in self.ends)
         ends = [f"{{ {low} ≤ {self.what} ≤ {high} }}"]
         return self.of._written(self.name, f"p = {self.p}", ends)
-
-    @property
-    def lean(self) -> str:
-        """The file of the curve. This theorem is in it, too."""
-        return self.of.lean
 
     def lines(self, qubits: int) -> list[str]:
         """The theorem for Lean."""
         p = f"(.div (.num {self.p.numerator} 0) (.num {self.p.denominator} 0))"[1:-1]
         digits = self.of.digits
-        few, many = (f"(.num {int(x * 10**digits)} {digits})" for x in self.often)
+        few, many = (f"(.num {int(x * 10**digits)} {digits})" for x in self.ends)
         at = "at_" + self.name
         return [
             "",
