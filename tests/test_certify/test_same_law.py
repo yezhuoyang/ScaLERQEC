@@ -5,13 +5,15 @@ from dataclasses import replace
 import pytest
 
 from scalerqec.certify import LeanError
-from scalerqec.certify import _fewest as fewest
 from scalerqec.certify import _lean as lean
 from scalerqec.certify._kept import table_of
 from scalerqec.certify._model import circuit_text, read_circuit
 from scalerqec.certify._strip import edge_prices
 
 from .circuits import lean_table, strip_of, surface
+
+pytest.importorskip("numba", reason='it makes new tables, which needs the extra "proofs"')
+from scalerqec.certify import _fewest as fewest
 
 _TABLE = """import LerProof.LoadFewest
 import LerProof.SameLaw

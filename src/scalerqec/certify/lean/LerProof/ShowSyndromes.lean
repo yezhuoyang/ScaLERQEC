@@ -50,20 +50,39 @@ def ties (n W : Nat) : Nat :=
   let F := Vec.flip width n 0 W
   (le n W F &&& le n F W &&& le n W (rep width (Syndromes.far - 1) n)) % (2 ^ width - 1)
 
+/-- For so many values of the detectors only one value of the first `K` bits is at most `κ` heavier than the lightest one. -/
+def single (n K κ W : Nat) : Nat :=
+  let each (f : Nat → Nat → Nat) (x : Nat) := (List.range K).foldl (fun x i => f x (Vec.flip width n i x)) x
+  let full := 2 ^ width - 1
+  let least := each (fun x y => let c := le n x y; (x &&& c * full) ||| (y &&& (rep width 1 n - c) * full)) W
+  let allowed := each (· + ·) (le n W (least + rep width κ n))
+  le n allowed (rep width 1 n) % full / 2 ^ K
+
 end LightTable
 
 /-- `4096` as `4,096` -/
 def commas (n : Nat) : String :=
   if n < 1000 then toString n else commas (n / 1000) ++ "," ++ (toString (1000 + n % 1000)).drop 1
 
+/-- The edges of a closed graph for `LightTable.of`: the weight, and what each one flips of the detectors in `sel` and of the observable. -/
+def lightEdges (sel G : Expr) : MetaM (List (Nat × Nat)) := do
+  let edges ← (← closedList G).mapM fun g => return (← sizeOf (← mkAppM ``DecoderProof.Edge.w #[g]), ← sizeOf (← mkAppM ``Syndromes.look
+    #[sel, ← mkAppM ``DecoderProof.Edge.dets #[g], ← mkAppM ``DecoderProof.flips #[← mkAppM ``DecoderProof.Edge.L #[g]]]))
+  return edges.filter (·.2 != 0)
+
+/-- What a sum over all groups rests on, from its statement `Syndromes.groups κ L C hints sel G K low high unit = true`. -/
+def groupReason (κ sel G K : Expr) : MetaM String := do
+  let (κ, K, n) := (← sizeOf κ, ← sizeOf K, (← closedList sel).length + 1)
+  let all := 2 ^ (n - K)
+  let fixed := LightTable.single n K κ (LightTable.of n (← lightEdges sel G))
+  return s!"o ranges over the values that the promise allows for s. There are {commas all} values of s, and for {commas fixed} of them only one o"
+
 /-- What a sum over all syndromes rests on, from its statement `Syndromes.Sum C sel G low high`.  `counts` says whether the syndromes for which the
 promise does not fix the answer are in the sum. -/
 def sumReason (sel G : Expr) (counts : Bool) : MetaM String := do
   let names ← (← closedList sel).mapM sizeOf
   let n := names.length + 1
-  let edges ← (← closedList G).mapM fun g => return (← sizeOf (← mkAppM ``DecoderProof.Edge.w #[g]), ← sizeOf (← mkAppM ``Syndromes.look
-    #[sel, ← mkAppM ``DecoderProof.Edge.dets #[g], ← mkAppM ``DecoderProof.flips #[← mkAppM ``DecoderProof.Edge.L #[g]]]))
-  let edges := edges.filter (·.2 != 0)
+  let edges ← lightEdges sel G
   let W := LightTable.of n edges
   let at_ (v : Nat) : Nat := lane LightTable.width W v
   let all := 2 ^ names.length
