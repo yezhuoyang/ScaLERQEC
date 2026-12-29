@@ -46,6 +46,7 @@ import LogicalQ.CondSums
 import LogicalQ.AverageCalls
 import LogicalQ.AverageCallsExample
 import LogicalQ.RateCalls
+import LogicalQ.EveryRate
 /-!
 # LogicalQ: circuits with a specification
 
@@ -106,6 +107,7 @@ import LogicalQ.RateCalls
 | `AverageCalls` | the same for the mean number of calls of a program with `if`: which calls there are after each decision. **To be read** up to its text |
 | `AverageCallsExample` | the smallest one: a third round of the repetition code if the first two differ, line by line |
 | `RateCalls` | the text of an assertion about an error rate for such a program, a last program without noise and a decoder, and the rule H-ways. **To be read** up to its text |
+| `EveryRate` | one table of errors for every p: the kernel compares it with the circuit at one p, and it holds for every smaller one |
 | `CondSums` | an XOR of results in an `if` is one sum: then the kernel needs little memory for such programs |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |

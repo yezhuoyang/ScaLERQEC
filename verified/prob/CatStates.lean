@@ -18,6 +18,7 @@ import CatStates.RateSums
 | `Event` | the event of the logical error rate, `fails`, after the correction for `u` and one more without noise. Its first part is **to be read** |
 | `Lookup` | the decoder `Lookup`, its promise, and its answers for this code, which follow from the promise |
 | `Rates` | from the sums of the kernel to a line `a ≤ ℙ[ a ≠ b ∧ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ b` |
+| `TablesShor` | the ways through the program of Shor, and that their errors are those of the tables, once for every p ≤ 1/2 |
 | `WaysShor`, `WaysStrong`, `WaysWeak` | what each program returns, the ways through it, and the assertion `asks` about its rate. `asks` is **to be read** |
 
 The numbers are not here. `reproductions/p2208_05601.py` writes a short file for each published number, with its assertion, its derivation, and a theorem with all layers.

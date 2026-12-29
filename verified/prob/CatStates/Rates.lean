@@ -1,4 +1,5 @@
 import CatStates.Averages
+import LogicalQ.EveryRate
 import CatStates.Lookup
 /-!
 # From the sums of the kernel to the logical error rate
@@ -66,19 +67,29 @@ theorem within_order {C : LerProof.Circuit} {T T' : List Factors.Test} {low high
     rw [this]
   exact ⟨e ▸ w.low, e ▸ w.high⟩
 
-/-- **The way number `i` through the program**: after `k` rounds it is at the end, its circuit is `way`, and `tests` say for the kernel that a run takes this way and that the event happens. -/
-structure OnWay (n : ℕ) (tree : Calls) (P : Plan) (i k : ℕ) (way : Straight) (tests : List Factors.Test) : Prop where
+/-- **The table for `p = 1/2` is one for every `p ≤ 1/2`.** -/
+theorem table_every {k n bits : ℕ} {c : Straight} {rows : List (List (ℕ × ℕ))} (h : isTableZ k n c 1 2 (after bits rows 1 2) = true) {a b : ℕ} (ha : 0 < a) (hab : 2 * a ≤ b) : isTableZ k n c a b (after bits rows a b) = true := by
+  have e : (split k (after bits rows 1 2)).scaled a (15 * b) = split k (after bits rows a b) := by
+    simp [split, after, LerProof.Circuit.scaled, LerProof.Syndromes.louder, List.map_map, Function.comp_def]
+  have every := Asked.sameAs_every h ha hab (d := 15 * b) (by omega)
+  rw [e] at every
+  exact every
+
+/-- **The way number `i` through the program**: after `k` rounds it is at the end, its circuit is `way`, its errors are those of the table `rows`, and `tests` say for the kernel that a run takes this way and that the event happens. -/
+structure OnWay (n : ℕ) (tree : Calls) (P : Plan) (i k : ℕ) (way : Straight) (rows : List (List (ℕ × ℕ))) (tests : List Factors.Test) : Prop where
   is : ∃ o K w, RateCalls.agrees o 7 roundReads lastReads tree [] [] = true ∧ (P.followed checks).paths[i]? = some (way, K) ∧ isWay o K k w tests = true
   few : k ≤ 4
   block : 3 ≤ n
   fits : Checked k n way
+  table : isTableZ k n way 1 2 (after (6 * k + 6) rows 1 2) = true
 
 /-- **H-sum** for one way: from the sum of the kernel to the line of the derivation -/
-theorem H_way_sum {n : ℕ} {e : RateCalls 31 7 n} {P : Plan} {i k : ℕ} {way : Straight} {tests : List Factors.Test} {V : Values} (on : OnWay n e.tree P i k way tests) (told : e.fact roundReads lastReads comparison startZ ((P.followed checks).run (sums 4)) V (.answers 3 [0, 1, 1, 1, 0, 0, 0, 0]))
-    {a b : ℕ} (hb : 0 < b) {C : LerProof.Circuit} (table : isTableZ k n way a b C = true) {low high : ℚ} (sum : Factors.Within C tests low high) (hV : at_ a b V) {low' high' : Rate} (least : low'.at V ≤ (low : ℝ)) (most : (high : ℝ) ≤ high'.at V)
-    (noise : e.noise = gates := by rfl) (names : (e.answers, e.gives, e.left) = (lookups, "u", "s") := by rfl) :
+theorem H_way_sum {n : ℕ} {e : RateCalls 31 7 n} {P : Plan} {i k : ℕ} {way : Straight} {rows : List (List (ℕ × ℕ))} {tests : List Factors.Test} {V : Values} (on : OnWay n e.tree P i k way rows tests) (told : e.fact roundReads lastReads comparison startZ ((P.followed checks).run (sums 4)) V (.answers 3 [0, 1, 1, 1, 0, 0, 0, 0]))
+    {a b : ℕ} (ha : 0 < a) (hab : 2 * a ≤ b) {C : LerProof.Circuit} {low high : ℚ} (sum : Factors.Within C tests low high) (hV : at_ a b V) {low' high' : Rate} (least : low'.at V ≤ (low : ℝ)) (most : (high : ℝ) ≤ high'.at V)
+    (noise : e.noise = gates := by rfl) (names : (e.answers, e.gives, e.left) = (lookups, "u", "s") := by rfl) (errors : C = after (6 * k + 6) rows a b := by rfl) :
     e.fact roundReads lastReads comparison startZ ((P.followed checks).run (sums 4)) V (.way i [(.ge, low'), (.le, high')]) := by
-  obtain ⟨⟨o, K, w, agree, is, h⟩, hk, hn, T⟩ := on
+  obtain ⟨⟨o, K, w, agree, is, h⟩, hk, hn, T, table⟩ := on
+  subst errors
   have hD : Answers e.decoder.decoder := by
     intro a b c
     have := told.2
@@ -88,7 +99,7 @@ theorem H_way_sum {n : ℕ} {e : RateCalls 31 7 n} {P : Plan} {i k : ℕ} {way :
     exacts [h0, h4, h2, h6, h1, h5, h3, h7]
   simp only [Prod.mk.injEq] at names
   refine RateCalls.H_way (way := (way, Plan.decided (sums 4) K)) (by rw [Plan.paths_run, List.getElem?_map, is]; rfl) least most fun x ψ hψ => ?_
-  have := way_ends hD hk hb hn T table h sum hV (x := x) hψ
+  have := way_ends hD hk (by omega) hn T (table_every table ha hab) h sum hV (x := x) hψ
   have same : (fun (r : ℕ → Bool) (v : List Bool) => Plan.decided (sums 4) K r = true ∧ e.Fails roundReads lastReads comparison (startZ x).length x r v) =
       fun r v => Plan.decided (sums 4) K r = true ∧ fails e.decoder.decoder x (o.at r) v := by
     funext r v

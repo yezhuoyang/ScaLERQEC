@@ -138,7 +138,7 @@ theorem fine_weak : ((weak usual).followed checks).fine 55 (sums 4) { recs := 7 
 /-- The table `C`, where the last bit is about the final state -/
 def split (k : ℕ) (C : LerProof.Circuit) : LerProof.Circuit := { C with detectors := (C.detectors ++ C.observables).take (6 * k + 6), observables := (C.detectors ++ C.observables).drop (6 * k + 6) }
 noncomputable def isTableZ (k n : ℕ) (c : Straight) (a b : ℕ) (C : LerProof.Circuit) : Bool :=
-  (ending k).sameAs n (before.at 1 [false]) c.given c.circuit operators [("p", 1, 1, 1)] (15 * a) 15 a b (15 * b) (split k C)
+  (ending k).sameAs n (before.at 1 [false]) c.given c.circuit operators [("p", 1, 1, 1)] (15 * a) (15 * a) a b (15 * b) (split k C)
 /-- What does not depend on `p` -/
 structure Checked (k n : ℕ) (c : Straight) : Prop where
   noise : gates.fits data (List.range n) c.circuit = true
@@ -151,7 +151,7 @@ theorem way_ends {D : ℕ → Option ℕ} (hD : Answers D) {o : Outs} {K : List 
     {V : Values} (hV : data.Fits V ∧ V.number "p" = a / b) {x : Bool} {ψ : Clifford.State} (hψ : (besideZ n x).start.Of n ψ) :
     low ≤ (Deciding.ends c).chance gates V (List.range n) n (besideZ n x).start ψ operators (fun r v => Plan.decided (sums 4) K r = true ∧ fails D x (o.at r) v) ∧
       (Deciding.ends c).chance gates V (List.range n) n (besideZ n x).start ψ operators (fun r v => Plan.decided (sums 4) K r = true ∧ fails D x (o.at r) v) ≤ high := by
-  have F : c.Fits (besideZ n x) data before 1 [x] operators (ending k) [("p", 1, 1, 1)] (15 * a) 15 a b (15 * b) (split k C) :=
+  have F : c.Fits (besideZ n x) data before 1 [x] operators (ending k) [("p", 1, 1, 1)] (15 * a) (15 * a) a b (15 * b) (split k C) :=
     ⟨rfl, T.noise, (Asked.sameAs_signs ..).trans table, T.known, T.right⟩
   have hb' : (b : ℝ) ≠ 0 := by exact_mod_cast hb.ne'
   have small : within (6 * k + 7) tests = true := by simp only [isWay, Bool.and_eq_true] at h; exact h.1.2

@@ -1,5 +1,5 @@
 import CatStates.RunsShor
-import CatStates.Rates
+import CatStates.TablesShor
 /-!
 # What the program returns, and each way through it
 
@@ -19,13 +19,10 @@ def tests0 : List Factors.Test := tests0' ++ [.not (.every (same 1 2))]
 /-- The same event together with the second decision, in the order of the kernel -/
 def both0 : List Factors.Test := [(.not (.and (.not (.bit [0, 6])) (.and (.not (.bit [1, 7])) (.and (.not (.bit [2, 8])) (.and (.not (.bit [3, 9])) (.and (.not (.bit [4, 10])) (.not (.bit [5, 11])))))))), (.not (.bit [6, 12])), (.not (.bit [7, 13])), (.not (.bit [8, 14])), (.not (.bit [9, 15])), (.not (.bit [10, 16])), (.not (.bit [11, 17])), (.xor (.xor (.bit [30]) (.xor (.not (.and (.not (.not (.and (.not (.bit [21])) (.not (.bit [22]))))) (.not (.bit [23])))) (.bit [23]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [27])) (.not (.bit [28]))))) (.not (.bit [29])))) (.bit [29])))]
 theorem order0 : sameAll both0 (tests0' ++ same 1 2) = true := by decide +kernel
-def way0 : Straight := ((r₀ usual).then (r₁ usual)).then ((r₂ usual).then ((r₃ usual).then checks))
 theorem checked0 : Checked 4 103 way0 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way0.does, op.isFault = false ∧ op.physical 103 from by decide +kernel⟩
 def tests1 : List Factors.Test := [(.not (.and (.not (.bit [0, 6])) (.and (.not (.bit [1, 7])) (.and (.not (.bit [2, 8])) (.and (.not (.bit [3, 9])) (.and (.not (.bit [4, 10])) (.not (.bit [5, 11])))))))), (.not (.bit [6, 12])), (.not (.bit [7, 13])), (.not (.bit [8, 14])), (.not (.bit [9, 15])), (.not (.bit [10, 16])), (.not (.bit [11, 17])), (.xor (.xor (.bit [24]) (.xor (.not (.and (.not (.not (.and (.not (.bit [15])) (.not (.bit [16]))))) (.not (.bit [17])))) (.bit [17]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [21])) (.not (.bit [22]))))) (.not (.bit [23])))) (.bit [23])))]
-def way1 : Straight := ((r₀ usual).then (r₁ usual)).then ((r₂ usual).then (nothing.then checks))
 theorem checked1 : Checked 3 103 way1 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way1.does, op.isFault = false ∧ op.physical 103 from by decide +kernel⟩
 def tests2 : List Factors.Test := [(.not (.bit [0, 6])), (.not (.bit [1, 7])), (.not (.bit [2, 8])), (.not (.bit [3, 9])), (.not (.bit [4, 10])), (.not (.bit [5, 11])), (.xor (.xor (.bit [18]) (.xor (.not (.and (.not (.not (.and (.not (.bit [9])) (.not (.bit [10]))))) (.not (.bit [11])))) (.bit [11]))) (.xor (.not (.and (.not (.not (.and (.not (.bit [15])) (.not (.bit [16]))))) (.not (.bit [17])))) (.bit [17])))]
-def way2 : Straight := ((r₀ usual).then (r₁ usual)).then (nothing.then checks)
 theorem checked2 : Checked 2 103 way2 := ⟨by decide +kernel, by decide +kernel, show ∀ op ∈ allOps way2.does, op.isFault = false ∧ op.physical 103 from by decide +kernel⟩
 theorem paths : ((shor usual).followed checks).paths = [(way0, [([differs 0 1], true), ([differs 1 2], true)]), (way1, [([differs 0 1], true), ([differs 1 2], false)]), (way2, [([differs 0 1], false)])] := rfl
 theorem runs : (Counted.seq Checked.Shor.counted (.run (Checked.Checks.on 103))).Runs 7 (((shor usual).followed checks).run (sums 4)) := Plan.isOfFast_right (by decide +kernel)
@@ -40,17 +37,17 @@ theorem right : ∃ o, (Counted.seq Checked.Shor.counted (.run (Checked.Checks.o
   simp only [Bool.and_eq_true, and_assoc] at h
   exact ⟨o, ho, h⟩
 
-theorem on0 : OnWay 103 tree (shor usual) 0 4 way0 tests0 := by
+theorem on0 : OnWay 103 tree (shor usual) 0 4 way0 rows4 tests0 := by
   obtain ⟨o, ho, agree, w0, w1, w2⟩ := right
-  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w0⟩, by decide, by decide, checked0⟩
+  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w0⟩, by decide, by decide, checked0, table0⟩
 
-theorem on1 : OnWay 103 tree (shor usual) 1 3 way1 tests1 := by
+theorem on1 : OnWay 103 tree (shor usual) 1 3 way1 rows3 tests1 := by
   obtain ⟨o, ho, agree, w0, w1, w2⟩ := right
-  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w1⟩, by decide, by decide, checked1⟩
+  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w1⟩, by decide, by decide, checked1, table1⟩
 
-theorem on2 : OnWay 103 tree (shor usual) 2 2 way2 tests2 := by
+theorem on2 : OnWay 103 tree (shor usual) 2 2 way2 rows2 tests2 := by
   obtain ⟨o, ho, agree, w0, w1, w2⟩ := right
-  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w2⟩, by decide, by decide, checked2⟩
+  exact ⟨⟨o, _, _, agree, by rw [paths]; rfl, w2⟩, by decide, by decide, checked2, table2⟩
 
 /-- **H-minus**: the event on way 0 is `tests0'` without the runs where the last two rounds agree. -/
 theorem rest {C : LerProof.Circuit} {low high low' high' : ℚ} (w : Factors.Within C tests0' low high) (w' : Factors.Within C both0 low' high') : Factors.Within C tests0 (low - high') (high - low') :=

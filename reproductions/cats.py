@@ -569,7 +569,6 @@ class Rate:
             )
 
         out = [
-            "import CatStates.RateSums",
             f"import CatStates.Ways{rule.plan.title()}",
             f"/-! {program}, p = {self.p}: `reproductions/p2208_05601.py` writes this file. -/",
             "set_option maxRecDepth 1000000",
@@ -580,11 +579,6 @@ class Rate:
             "",
             "/-! ## The sums of the kernel -/",
         ]
-        for i, way in enumerate(rule.ways):
-            k = way[0].k
-            out += [
-                f"theorem table{i} : isTableZ {k} {rule.qubits} way{i} {a} {b} (after{k} {a} {b}) = true := by decide +kernel"
-            ]
         out += [line for way in self._sums for lines, _, _ in way for line in lines]
         ways = self._ways[:-1]
         out += [
@@ -621,7 +615,7 @@ class Rate:
             sum_ = f"({rule.plan}Ways.rest {' '.join(some)})" if len(some) > 1 else some[0]
             out += [
                 f"theorem line{i + 2} (V : Values) (h : assertion.InRange V) : {about} fact{i + 2} :=",
-                f"  H_way_sum on{i} (line1 V) (by decide) table{i} {sum_} (value h) (by norm_num [Rate.at]) (by norm_num [Rate.at])",
+                f"  H_way_sum on{i} (line1 V) (by decide) (by decide) {sum_} (value h) (by norm_num [Rate.at]) (by norm_num [Rate.at])",
                 "",
             ]
         last = len(facts)

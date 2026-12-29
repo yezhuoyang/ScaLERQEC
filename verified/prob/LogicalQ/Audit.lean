@@ -55,6 +55,7 @@ import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
 import LogicalQ.RateCalls
+import LogicalQ.EveryRate
 /-!
 # The axioms behind LogicalQ
 
@@ -117,4 +118,5 @@ namespace LogicalQ
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 #audit Checked.H_lines Checked.H_short AverageCalls.H_way AverageCalls.H_way_plan AverageCalls.H_calls AverageCalls.H_mean AverageCalls.H_mean_plan AverageCalls.holds
 #audit RateCalls.H_way RateCalls.H_decoder RateCalls.H_ways RateCalls.H_ways_lines RateCalls.agrees_right RateCalls.holds
+#audit LerProof.sameLaw_scaled Noise.Asked.sameAs_every
 end LogicalQ
