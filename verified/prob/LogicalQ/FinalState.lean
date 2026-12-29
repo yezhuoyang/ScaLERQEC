@@ -125,6 +125,8 @@ structure Asked where
   bits : List (List ℕ)
   parts : List Unequal
   event : Asked.Event
+  /-- the numbers of the parts with the other sign, `P·Q·… ≠ −(−1)^(…)` -/
+  minus : List ℕ := []
 
 /-- The bits that the decoder gets, as a number. -/
 def Asked.word (A : Asked) (r : ℕ → Bool) : ℕ := Nat.ofBits fun i : Fin A.bits.length => xorOf A.bits[i] r
@@ -136,7 +138,10 @@ def Asked.at (A : Asked) (a : ℕ) (c : Option ℕ) : Bool := A.event.at fun k =
 
 /-- What the parts are for the results `r` and the values `v`, without the answer. -/
 def Asked.values (A : Asked) (r : ℕ → Bool) (v : List Bool) : ℕ := Nat.ofBits fun k : Fin A.parts.length =>
-  xorOf A.parts[k].operators (v.getD · false) ^^ xorOf A.parts[k].results r
+  xorOf A.parts[k].operators (v.getD · false) ^^ xorOf A.parts[k].results r ^^ decide ((k : ℕ) ∈ A.minus)
+
+/-- The sign of the output `i`: first the bits that the decoder gets, and then the parts -/
+def Asked.sign (A : Asked) (i : ℕ) : Bool := decide (A.bits.length ≤ i ∧ i - A.bits.length < A.parts.length ∧ i - A.bits.length ∈ A.minus)
 
 /-- **The event about the results `r` and the values `v`**, if `c ← decoder(bits)` is the answer. -/
 def Asked.holds (A : Asked) (decoder : ℕ → Option ℕ) (r : ℕ → Bool) (v : List Bool) : Prop := A.at (A.values r v) (decoder (A.word r)) = true
@@ -329,7 +334,7 @@ theorem Asked.reads_right (A : Asked) (φ : ℕ → ℕ → Bool) {base m : ℕ}
     (v : List Bool) :
     let o : ℕ → Bool := fun i => lookback (base + m) ((A.bits.map fun l => l.map (base + m - ·)).getD i []) (record r base v) ^^
       (decide (A.bits.length ≤ i) &&
-        lookback (base + m) ((A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + m - ·)).getD (i - A.bits.length) []) (record r base v))
+        lookback (base + m) ((A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + m - ·)).getD (i - A.bits.length) []) (record r base v)) ^^ A.sign i
     A.reads φ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i) = true ↔ A.tells φ r v := by
   intro o
   simp only [Asked.fits, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at fits
@@ -341,7 +346,7 @@ theorem Asked.reads_right (A : Asked) (φ : ℕ → ℕ → Bool) {base m : ℕ}
     refine congrArg Nat.ofBits (funext fun i => ?_)
     have mem : A.bits[i] ∈ A.bits := List.getElem_mem _
     have h : (A.bits.map fun l => l.map (base + m - ·)).getD i [] = A.bits[i].map (base + m - ·) := by simp
-    simp only [o, h, show ¬ A.bits.length ≤ i by omega, decide_false, Bool.false_and, Bool.xor_false]
+    simp only [o, h, Asked.sign, show ¬ A.bits.length ≤ i by omega, decide_false, false_and, Bool.false_and, Bool.xor_false]
     rw [lookback_xorOf _ fun j hj => by have := f1 _ mem j hj; omega, old _ (f1 _ mem)]
   have parts : Nat.ofBits (fun i : Fin A.parts.length => o (A.bits.length + i)) = A.values r v := by
     refine congrArg Nat.ofBits (funext fun i => ?_)
@@ -350,7 +355,8 @@ theorem Asked.reads_right (A : Asked) (φ : ℕ → ℕ → Bool) {base m : ℕ}
     have h : (A.bits.map fun l => l.map (base + m - ·)).getD (A.bits.length + i) [] = [] := by simp
     have h' : (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + m - ·)).getD i [] =
       (A.parts[i].operators.map (base + ·) ++ A.parts[i].results).map (base + m - ·) := by simp
-    simp only [o, h, Nat.add_sub_cancel_left, h', Nat.le_add_right, decide_true, Bool.true_and]
+    simp only [o, h, Asked.sign, Nat.add_sub_cancel_left, h', Nat.le_add_right, decide_true, Bool.true_and, true_and, i.2]
+    congr 1
     rw [lookback_xorOf _ fun j hj => by
       rcases List.mem_append.1 hj with hj | hj
       · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hj; have := g1 k hk; show base + k ≤ _; omega
@@ -403,7 +409,7 @@ theorem born_mean {n : ℕ} {start : Start} {c : List Step} {Ps : List Product} 
     (simple : ∀ op ∈ withErrors n E 0 c, plain op = true) (physical : ∀ P ∈ Ps, ∀ a ∈ P, a.qubit < n) (fits : A.fits base Ps.length = true)
     (ψ : Clifford.State) : born n Ps (A.tells φ) (finalState n start c E ψ) =
       mean n (whole n start c (A.tail Ps base) E) ψ fun _ o =>
-        if A.reads φ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i) = true then 1 else 0 := by
+        if A.reads φ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i ^^ A.sign i) = true then 1 else 0 := by
   set W := (start.map fun x => (.pad x.2 : Op)) ++ withErrors n E 0 c with hW
   have simple : ∀ op ∈ W, plain op = true := fun op h => by
     rcases List.mem_append.1 h with h | h
@@ -438,17 +444,17 @@ theorem born_mean {n : ℕ} {start : Start} {c : List Step} {Ps : List Product} 
     exact this m (hb ▸ hm)
   -- one branch
   have key : ∀ (Ψ : ℕ → Prop) [DecidablePred Ψ], ∀ b ∈ finalState n start c E ψ,
-      Clifford.weight n (fun _ o => if Ψ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i) then 1 else 0)
+      Clifford.weight n (fun _ o => if Ψ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i ^^ A.sign i) then 1 else 0)
         (Clifford.branches A.bits.length (A.tail Ps base) (after W) b) =
       part n Ps (fun v => Ψ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) =>
         lookback (base + Ps.length) ((A.bits.map fun l => l.map (base + Ps.length - ·)).getD i []) (record b.recs base v) ^^
         (decide (A.bits.length ≤ i) && lookback (base + Ps.length) ((A.parts.map fun u =>
-          (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) []) (record b.recs base v)))) b.state := fun Ψ _ b hb' => by
+          (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) []) (record b.recs base v)) ^^ A.sign i)) b.state := fun Ψ _ b hb' => by
     have := reading (n := n) (D := A.bits.length) (L := asking (A.bits.map fun l => l.map (base + Ps.length - ·))
         (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)))
       (g := fun r o i => (o i ^^ lookback (after (Ps.map (Op.measure false)) (after W)).recs ((A.bits.map fun l => l.map (base + Ps.length - ·)).getD i []) r) ^^
         (decide (A.bits.length ≤ i) && lookback (after (Ps.map (Op.measure false)) (after W)).recs ((A.parts.map fun u =>
-          (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) []) r)) Ps (after W) b (fun o => Ψ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i))
+          (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) []) r)) Ps (after W) b (fun o => Ψ (Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) => o i ^^ A.sign i))
       (fun b' => asking_branches (D := A.bits.length) (A.bits.map fun l => l.map (base + Ps.length - ·))
         (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)) (after (Ps.map (Op.measure false)) (after W))
         (by rw [after_measures]; exact hdets) b')
@@ -554,11 +560,11 @@ theorem withErrors_plain {n : ℕ} {c : List Step} (h : ∀ op ∈ allOps c, pla
     · exact h op (.inr (.inl hop))
     · exact ih (fun o ho => h o (.inr (.inr ho))) _ op hop
 
-/-- Without errors, each course of events that can happen has the value 0 for all bits that the decoder gets and for all parts of the event. -/
+/-- Without errors, in each course of events that can happen all bits that the decoder gets are 0, and no part of the event is unequal. -/
 def Asked.Quiet (A : Asked) (n : ℕ) (start : Start) (c : List Step) (Ps : List Product) : Prop :=
   let first := start.map fun x => (.pad x.2 : Op)
   ∀ ψ, start.Of n ψ → ∀ b ∈ Clifford.branches A.bits.length (first ++ allOps c ++ A.tail Ps (after (first ++ allOps c)).recs) {}
-    ⟨fun _ => false, fun _ => false, ψ⟩, norm n b.state ≠ 0 → ∀ i, b.out i = false
+    ⟨fun _ => false, fun _ => false, ψ⟩, norm n b.state ≠ 0 → ∀ i, b.out i = A.sign i
 
 theorem factors_ne {n : ℕ} {c : List Op} (h : ∀ op ∈ c, op.physical n) : (c.map Op.factor).foldr (· * ·) 1 ≠ 0 := by
   induction c with
@@ -574,13 +580,13 @@ theorem factors_ne {n : ℕ} {c : List Op} (h : ∀ op ∈ c, op.physical n) : (
     | _ => simp [Op.factor]
 
 open Classical in
-/-- With the errors `E`, the outputs are what `E` flips. -/
+/-- With the errors `E`, the outputs are what `E` flips, if they are `s` without errors. -/
 theorem mean_whole {n : ℕ} {start : Start} {c : List Step} {tail : List Op} (h : IsIdeal (allOps c ++ tail)) (hw : Paired (allOps c ++ tail))
-    (physical : ∀ op ∈ allOps c ++ tail, op.physical n) {ψ : Clifford.State} (hψ : norm n ψ ≠ 0) {D : ℕ}
+    (physical : ∀ op ∈ allOps c ++ tail, op.physical n) {ψ : Clifford.State} (hψ : norm n ψ ≠ 0) {D : ℕ} {s : ℕ → Bool}
     (hD : (after (start.map (fun x => (.pad x.2 : Op)) ++ allOps c ++ tail)).dets = D)
     (quiet : ∀ b ∈ Clifford.branches D (start.map (fun x => (.pad x.2 : Op)) ++ allOps c ++ tail) {} ⟨fun _ => false, fun _ => false, ψ⟩,
-      norm n b.state ≠ 0 → ∀ i, b.out i = false) (E : Errors) (N : ℕ) (Ψ : ℕ → Prop) :
-    mean n (whole n start c tail E) ψ (fun _ o => if Ψ (Nat.ofBits fun i : Fin N => o i) then 1 else 0) =
+      norm n b.state ≠ 0 → ∀ i, b.out i = s i) (E : Errors) (N : ℕ) (Ψ : ℕ → Prop) :
+    mean n (whole n start c tail E) ψ (fun _ o => if Ψ (Nat.ofBits fun i : Fin N => o i ^^ s i) then 1 else 0) =
       if Ψ (Nat.ofBits fun i : Fin N => decide (effect n E 0 (lookTo D tail c (after (start.map fun x => (.pad x.2 : Op)))) i = 1)) then 1 else 0 := by
   have h1 : IsIdeal (allOps c) := fun o ho => h o (by simp [ho])
   have h2 : IsIdeal tail := fun o ho => h o (by simp [ho])
@@ -609,7 +615,7 @@ theorem mean_whole {n : ℕ} {start : Start} {c : List Step} {tail : List Op} (h
   generalize Clifford.branches D (first ++ allOps c ++ tail) {} ⟨fun _ => false, fun _ => false, ψ⟩ = l
   intro quiet ne
   set x : ℤ := if Ψ (Nat.ofBits fun i : Fin N => decide (effect n E 0 (lookTo D tail c (after first)) i = 1)) then 1 else 0 with hx
-  have same : Clifford.weight n (fun _ o => if Ψ (Nat.ofBits fun i : Fin N => o i ^^ decide (effect n E 0 (lookTo D tail c (after first)) i = 1)) then 1 else 0) l =
+  have same : Clifford.weight n (fun _ o => if Ψ (Nat.ofBits fun i : Fin N => (o i ^^ decide (effect n E 0 (lookTo D tail c (after first)) i = 1)) ^^ s i) then 1 else 0) l =
       x * Clifford.weight n (fun _ _ => 1) l := by
     clear ne
     induction l with
@@ -622,7 +628,9 @@ theorem mean_whole {n : ℕ} {start : Start} {c : List Step} {tail : List Op} (h
       congr 1
       by_cases z : norm n b.state = 0
       · simp [z]
-      · simp only [quiet.1 z, Bool.false_xor, hx, one_mul]
+      · have same : ∀ i, ((b.out i ^^ decide (effect n E 0 (lookTo D tail c (after first)) i = 1)) ^^ s i) = decide (effect n E 0 (lookTo D tail c (after first)) i = 1) := fun i => by
+          rw [quiet.1 z i]; cases s i <;> simp
+        simp only [same, hx, one_mul]
   rw [same]
   have ne' : ((Clifford.weight n (fun _ _ => 1) l : ℤ) : ℚ) ≠ 0 := by exact_mod_cast ne
   push_cast
@@ -839,6 +847,36 @@ theorem keeps_after {start : Start} {c : List Op} {v : List Bool} (h : keeps sta
       exact ih hw (Op.next (.measure neg P) p)
     | _ => simp [keeps] at h
 
+/-- What the comparisons at the end give, if the results `r` of the measurements have the values that are asked for -/
+theorem Asked.outputs (A : Asked) {base m : ℕ} (fits : A.fits base m = true) {r : ℕ → Bool} (h1 : ∀ l ∈ A.bits, xorOf l r = false)
+    (h2 : ∀ u ∈ A.parts.zipIdx, xorOf (u.1.operators.map (base + ·) ++ u.1.results) r = decide (u.2 ∈ A.minus)) (i : ℕ) :
+    (lookback (base + m) ((A.bits.map fun l => l.map (base + m - ·)).getD i []) r ^^ (decide (A.bits.length ≤ i) &&
+      lookback (base + m) ((A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + m - ·)).getD (i - A.bits.length) []) r)) = A.sign i := by
+  simp only [Asked.fits, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at fits
+  obtain ⟨f1, f2⟩ := fits
+  have a1 : lookback (base + m) ((A.bits.map fun l => l.map (base + m - ·)).getD i []) r = false := by
+    by_cases e : i < A.bits.length
+    · have mem : A.bits[i] ∈ A.bits := List.getElem_mem _
+      have h : (A.bits.map fun l => l.map (base + m - ·)).getD i [] = A.bits[i].map (base + m - ·) := by simp [e]
+      rw [h, lookback_xorOf _ fun j hj => by have := f1 _ mem j hj; omega]
+      exact h1 _ mem
+    · rw [getD_none (by simpa using e)]; rfl
+  rw [a1, Bool.false_xor, Asked.sign]
+  by_cases d : A.bits.length ≤ i
+  swap
+  · simp [d]
+  by_cases e : i - A.bits.length < A.parts.length
+  · have mem : A.parts[i - A.bits.length] ∈ A.parts := List.getElem_mem _
+    obtain ⟨g1, g2⟩ := f2 _ mem
+    have h : (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + m - ·)).getD (i - A.bits.length) [] =
+      (A.parts[i - A.bits.length].operators.map (base + ·) ++ A.parts[i - A.bits.length].results).map (base + m - ·) := by simp [e]
+    rw [h, lookback_xorOf _ fun j hj => by
+      rcases List.mem_append.1 hj with hj | hj
+      · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hj; have := g1 k hk; show base + k ≤ _; omega
+      · have := g2 j hj; omega, h2 (A.parts[i - A.bits.length], i - A.bits.length) (List.mem_zipIdx_iff_getElem?.2 (by simp [e]))]
+    simp [d, e]
+  · rw [getD_none (by simpa using e)]; simp [e, lookback]
+
 /-- The check for `Asked.Quiet`, for programs that measure operators whose values are known. -/
 def Asked.settled (A : Asked) (start : Start) (c : List Step) (Ps : List Product) : Bool :=
   match keeps start (allOps c ++ Ps.map (Op.measure false)) with
@@ -846,14 +884,15 @@ def Asked.settled (A : Asked) (start : Start) (c : List Step) (Ps : List Product
   | some v =>
     let base := (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs
     let r := fun i => (start.map (·.2) ++ v).getD i false
-    A.fits base Ps.length && A.bits.all (fun l => !xorOf l r) && A.parts.all fun u => !(xorOf u.operators (fun i => r (base + i)) ^^ xorOf u.results r)
+    A.fits base Ps.length && A.bits.all (fun l => !xorOf l r) &&
+      A.parts.zipIdx.all fun u => (xorOf u.1.operators (fun i => r (base + i)) ^^ xorOf u.1.results r) == decide (u.2 ∈ A.minus)
 
 theorem Asked.quiet {A : Asked} {start : Start} {c : List Step} {Ps : List Product} (h : A.settled start c Ps = true) (n : ℕ) : A.Quiet n start c Ps := by
   unfold Asked.settled at h
   split at h
   · simp at h
   rename_i v hv
-  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', beq_iff_eq] at h
   obtain ⟨⟨h0, h1⟩, h2⟩ := h
   unfold Asked.Quiet
   intro first ψ hψ b hb hn
@@ -885,33 +924,10 @@ theorem Asked.quiet {A : Asked} {start : Start} {c : List Step} {Ps : List Produ
       rw [this]; simp [show ¬ start.length ≤ m by omega]
     · have : (S ++ v).getD m false = v.getD (m - S.length) false := by simp [List.getD_eq_getElem?_getD, List.getElem?_append, e]
       rw [this, getD_none (l := S) (by omega)]; simp [show start.length ≤ m by omega, len]
-  simp only [Asked.fits, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h0
-  obtain ⟨f1, f2⟩ := h0
   intro i
   rw [hb]
   simp only [o, p1, r, Bool.false_xor]
-  have a1 : lookback (base + Ps.length) ((A.bits.map fun l => l.map (base + Ps.length - ·)).getD i []) (fun i => (S ++ v).getD i false) = false := by
-    by_cases e : i < A.bits.length
-    · have mem : A.bits[i] ∈ A.bits := List.getElem_mem _
-      have h : (A.bits.map fun l => l.map (base + Ps.length - ·)).getD i [] = A.bits[i].map (base + Ps.length - ·) := by simp [e]
-      rw [h, lookback_xorOf _ fun j hj => by have := f1 _ mem j hj; omega]
-      exact h1 _ mem
-    · rw [getD_none (by simpa using e)]; rfl
-  have a2 : lookback (base + Ps.length) ((A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD
-      (i - A.bits.length) []) (fun i => (S ++ v).getD i false) = false := by
-    by_cases e : i - A.bits.length < A.parts.length
-    · have mem : A.parts[i - A.bits.length] ∈ A.parts := List.getElem_mem _
-      obtain ⟨g1, g2⟩ := f2 _ mem
-      have h : (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) [] =
-        (A.parts[i - A.bits.length].operators.map (base + ·) ++ A.parts[i - A.bits.length].results).map (base + Ps.length - ·) := by simp [e]
-      rw [h, lookback_xorOf _ fun j hj => by
-        rcases List.mem_append.1 hj with hj | hj
-        · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hj; have := g1 k hk; show base + k ≤ _; omega
-        · have := g2 j hj; omega]
-      rw [xorOf_append, xorOf_map]
-      exact h2 _ mem
-    · rw [getD_none (by simpa using e)]; rfl
-  rw [a1, a2]; simp
+  exact A.outputs h0 h1 (fun u hu => by rw [xorOf_append, xorOf_map]; exact h2 u hu) i
 
 /-! ## The same noise at every place -/
 

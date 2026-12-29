@@ -237,7 +237,8 @@ def Asked.settledAll (A : Asked) (start : SignSums) (c : List Step) (Ps : List P
   | some v =>
     let base := (after ((start.map fun _ => (.pad false : Op)) ++ allOps c)).recs
     let r := fun i => (start.map (·.2) ++ v).getD i ⟨0, false⟩
-    A.fits base Ps.length && A.bits.all (fun l => decide (xorAll l r = ⟨0, false⟩)) && A.parts.all fun u => decide (xorAll u.operators (fun i => r (base + i)) = xorAll u.results r)
+    A.fits base Ps.length && A.bits.all (fun l => decide (xorAll l r = ⟨0, false⟩)) && 
+      A.parts.zipIdx.all fun u => decide (xorAll u.1.operators (fun i => r (base + i)) = (xorAll u.1.results r).xor ⟨0, decide (u.2 ∈ A.minus)⟩)
 
 theorem after_signs (start : SignSums) (x : List Bool) (k : ℕ) (p : Pos) : after ((start.at k x).map fun l => (.pad l.2 : Op)) p = after (start.map fun _ => (.pad false : Op)) p := by
   rw [(pads_branches 0 (start.at k x) p {recs := fun _ => false, out := fun _ => false, state := fun _ => 0}).2]
@@ -259,10 +260,10 @@ theorem Asked.settledAll_right {A : Asked} {start : SignSums} {c : List Step} {P
     rw [after_append, after_append, after_signs]
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨h0, h1⟩, h2⟩ := h
-  simp only [Asked.settled, keeps_at hv, base, at', Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true']
+  simp only [Asked.settled, keeps_at hv, base, at', Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', beq_iff_eq]
   refine ⟨⟨h0, fun l hl => ?_⟩, fun u hu => ?_⟩
   · rw [← xorAll_at, h1 l hl, SignSum.at_const]
-  · rw [← xorAll_at, ← xorAll_at, h2 u hu, Bool.xor_self]
+  · rw [← xorAll_at, ← xorAll_at, h2 u hu, SignSum.at_xor, SignSum.at_const, Bool.xor_right_comm, Bool.xor_self, Bool.false_xor]
 
 /-- What the errors flip does not depend on the signs at the beginning. -/
 theorem Asked.table_signs (A : Asked) (n : ℕ) (start : SignSums) (k : ℕ) (x y : List Bool) (given : List (List Op)) (circuit : List Noisy) (Ps : List Product) :

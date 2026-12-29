@@ -359,16 +359,16 @@ theorem act_perm {P Q : Product} (h : P.Perm Q) : P.distinct → ∀ ψ : Cliffo
   | trans p _ ih ih' =>
     exact fun d ψ => (ih d ψ).trans (ih' (decide_eq_true ((p.map _).nodup_iff.1 (of_decide_eq_true d))) ψ)
 
-/-- Without errors the comparison of the results with the numbers `M` has the value 0, for all `x`. -/
-def knows (start : SignSums) (c : List Op) (M : List ℕ) : Bool := match back M c ⟨start.length, 0⟩ with
+/-- Without errors the XOR of the results with the numbers `M` is `no`, for all `x`. -/
+def knows (start : SignSums) (c : List Op) (M : List ℕ) (no : Bool := false) : Bool := match back M c ⟨start.length, 0⟩ with
   | none => false
   | some (P, e) => ((([], ⟨0, false⟩) : Product × SignSum) :: start).any fun l => l.1.isPerm P &&
-      decide (l.2.xor (xorAll (M.filter (· < start.length)) fun i => (start.map (·.2)).getD i ⟨0, false⟩) = ⟨0, e⟩)
+      decide (l.2.xor (xorAll (M.filter (· < start.length)) fun i => (start.map (·.2)).getD i ⟨0, false⟩) = ⟨0, e ^^ no⟩)
 
-theorem knows_right {n D k : ℕ} {x : List Bool} {start : SignSums} {c : List Op} {M : List ℕ} (h : knows start c M = true) (hi : IsIdeal c)
+theorem knows_right {n D k : ℕ} {x : List Bool} {start : SignSums} {c : List Op} {no : Bool} {M : List ℕ} (h : knows start c M no = true) (hi : IsIdeal c)
     (hc : ∀ op ∈ c, op.physical n) (fits : ∀ m ∈ M, m < (after c ⟨start.length, 0⟩).recs) {ψ : Clifford.State} (hψ : (start.at k x).Of n ψ) {o : ℕ → Bool}
     {a : Branch} (ha : a ∈ Clifford.branches D c ⟨start.length, 0⟩ ⟨record (fun _ => false) 0 ((start.at k x).map (·.2)), o, ψ⟩) (hn : norm n a.state ≠ 0) :
-    xorOf M a.recs = false := by
+    xorOf M a.recs = no := by
   unfold knows at h
   split at h
   · cases h
@@ -394,8 +394,11 @@ theorem knows_right {n D k : ℕ} {x : List Bool} {start : SignSums} {c : List O
     exact xorOf_congr fun m hm => ((recs_later D hi ha).1 m (by simpa using (List.mem_filter.1 hm).2)).trans (val m)
   have sum := congrArg (·.at k x) sum
   simp only [SignSum.at_xor, SignSum.at_const] at sum
-  rw [xorOf_split M start.length, first, ← same, show xorOf M' a.recs = Clifford.parity M' a.recs from rfl, later, ← sum]
-  cases l.2.at k x <;> simp
+  rw [xorOf_split M start.length, first, ← same, show xorOf M' a.recs = Clifford.parity M' a.recs from rfl, later]
+  revert sum
+  generalize l.2.at k x = u
+  generalize (xorAll _ _).at k x = v
+  cases u <;> cases v <;> cases e <;> cases no <;> simp
 
 end LogicalQ.Noise.Back
 
@@ -407,7 +410,8 @@ theorem Asked.quiet_of {A : Asked} {n : ℕ} {start : Start} {c : List Step} {Ps
     (fits : A.fits (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs Ps.length = true)
     (h : ∀ ψ, start.Of n ψ → ∀ a ∈ Clifford.branches A.bits.length (allOps c ++ Ps.map (Op.measure false)) ⟨start.length, 0⟩
         ⟨record (fun _ => false) 0 (start.map (·.2)), fun _ => false, ψ⟩, norm n a.state ≠ 0 → (∀ l ∈ A.bits, xorOf l a.recs = false) ∧
-      ∀ u ∈ A.parts, xorOf (u.operators.map ((after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs + ·) ++ u.results) a.recs = false) : A.Quiet n start c Ps := by
+      ∀ u ∈ A.parts.zipIdx, xorOf (u.1.operators.map ((after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs + ·) ++ u.1.results) a.recs = decide (u.2 ∈ A.minus)) :
+    A.Quiet n start c Ps := by
   unfold Asked.Quiet
   intro first ψ hψ b hb hn
   set base := (after (first ++ allOps c)).recs with hbase
@@ -427,37 +431,15 @@ theorem Asked.quiet_of {A : Asked} {n : ℕ} {start : Start} {c : List Step} {Ps
   rw [asking_branches _ _ _ p2, List.mem_singleton] at hb
   subst hb
   obtain ⟨h1, h2⟩ := h ψ hψ a ha hn
-  simp only [Asked.fits, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at fits
-  obtain ⟨f1, f2⟩ := fits
   intro i
   simp only [o, p1, Bool.false_xor]
-  have a1 : lookback (base + Ps.length) ((A.bits.map fun l => l.map (base + Ps.length - ·)).getD i []) a.recs = false := by
-    by_cases e : i < A.bits.length
-    · have mem : A.bits[i] ∈ A.bits := List.getElem_mem _
-      have h : (A.bits.map fun l => l.map (base + Ps.length - ·)).getD i [] = A.bits[i].map (base + Ps.length - ·) := by simp [e]
-      rw [h, lookback_xorOf _ fun j hj => by have := f1 _ mem j hj; omega]
-      exact h1 _ mem
-    · rw [getD_none (by simpa using e)]; rfl
-  have a2 : lookback (base + Ps.length) ((A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD
-      (i - A.bits.length) []) a.recs = false := by
-    by_cases e : i - A.bits.length < A.parts.length
-    · have mem : A.parts[i - A.bits.length] ∈ A.parts := List.getElem_mem _
-      obtain ⟨g1, g2⟩ := f2 _ mem
-      have h : (A.parts.map fun u => (u.operators.map (base + ·) ++ u.results).map (base + Ps.length - ·)).getD (i - A.bits.length) [] =
-        (A.parts[i - A.bits.length].operators.map (base + ·) ++ A.parts[i - A.bits.length].results).map (base + Ps.length - ·) := by simp [e]
-      rw [h, lookback_xorOf _ fun j hj => by
-        rcases List.mem_append.1 hj with hj | hj
-        · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hj; have := g1 k hk; show base + k ≤ _; omega
-        · have := g2 j hj; omega]
-      exact h2 _ mem
-    · rw [getD_none (by simpa using e)]; rfl
-  rw [a1, a2]; simp
+  exact A.outputs fits h1 h2 i
 
 /-- **The check for `Asked.Quiet`**, for programs with random results, for all `x` -/
 def Asked.known (A : Asked) (start : SignSums) (c : List Step) (Ps : List Product) : Bool :=
   let base := (after ((start.map fun _ => (.pad false : Op)) ++ allOps c)).recs
   let c := allOps c ++ Ps.map (Op.measure false)
-  A.bits.all (Back.knows start c) && A.parts.all fun u => Back.knows start c (u.operators.map (base + ·) ++ u.results)
+  A.bits.all (fun l => Back.knows start c l) && A.parts.zipIdx.all fun u => Back.knows start c (u.1.operators.map (base + ·) ++ u.1.results) (u.2 ∈ A.minus)
 
 theorem Asked.known_right {A : Asked} {n k : ℕ} {x : List Bool} {start : SignSums} {given : List (List Op)} {circuit : List Noisy} {Ps : List Product}
     {T : List Fault} (table : A.table n (start.at k x) given circuit Ps = some T) {c : List Step} (hc : steps given (clean circuit) = some c)
@@ -479,14 +461,15 @@ theorem Asked.known_right {A : Asked} {n k : ℕ} {x : List Bool} {start : SignS
   simp only [Asked.known, Bool.and_eq_true, List.all_eq_true] at h
   simp only [Asked.fits, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h4
   rw [size] at ha
+  have part (u : Unequal × ℕ) (hu : u ∈ A.parts.zipIdx) : u.1 ∈ A.parts := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hu)
   refine ⟨fun l hl => Back.knows_right (h.1 l hl) (fun o ho => (body o ho).1) (fun o ho => (body o ho).2) (fun m hm => ?_) hψ ha hn,
     fun u hu => Back.knows_right (base ▸ h.2 u hu) (fun o ho => (body o ho).1) (fun o ho => (body o ho).2) (fun m hm => ?_) hψ ha hn⟩
   · rw [last]; have := h4.1 l hl m hm; omega
   · rw [last]
     rcases List.mem_append.1 hm with hm | hm
     · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hm
-      have := (h4.2 u hu).1 i hi; show _ + i < _; omega
-    · have := (h4.2 u hu).2 m hm; omega
+      have := (h4.2 u.1 (part u hu)).1 i hi; show _ + i < _; omega
+    · have := (h4.2 u.1 (part u hu)).2 m hm; omega
 
 /-! ## Examples -/
 section

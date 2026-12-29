@@ -82,6 +82,10 @@ def steps : Body n → List (Circuit n)
   | program p => [p.circuit]
   | timed _ l => l
   | memory m k => m.steps k
+/-- For a memory: the qubits of its block, and its time steps, cut where a round begins. -/
+def turns : Body n → Option (List ℕ × List (List (Circuit n)))
+  | memory m k => some ((m.round.inputs.flatMap (·.qubits)).map (·.val), m.turns k)
+  | _ => none
 /-- The time steps, one after the other, are the program. -/
 def fits (b : Body n) : Bool := match b with
   | program _ => true
@@ -225,6 +229,8 @@ structure Did where
   steps : List (List Op)
   /-- the qubits that go in, if the call has noise -/
   noisy : Option (List ℕ)
+  /-- for a memory: the qubits of its block, and the operations, cut where a round begins -/
+  turns : Option (List ℕ × Option (List (List Op))) := none
 
 /-- What the calls do up to here. -/
 structure Course (n : ℕ) where
@@ -281,6 +287,11 @@ def Body.step : Body n → List Op → List Op
   | program _, l => l
   | _, l => joined l
 
+/-- The operations of parts of a program, one part after the other. -/
+def turnsOf : List (List (Circuit n)) → List Result → ℕ → Option (List (List Op))
+  | [], _, _ => some []
+  | c :: l, s, k => (opsOf c s k).bind fun x => (turnsOf l x.2.1 x.2.2).map (x.1.flatMap joined :: ·)
+
 /-- **One call.**  The qubits that go in are those with the same name, and so are the bits.  Each bit that goes in is 0 or a result of a measurement, and in the program these are the
 results 0, 1, 2, … -/
 def Call.go (c : Call n) (t : Option (String × ℕ)) (w : Course n) : Option (Course n) := do
@@ -289,13 +300,14 @@ def Call.go (c : Call n) (t : Option (String × ℕ)) (w : Course n) : Option (C
   let own := inputs.filter fun x => !x.2.qubits.isEmpty
   let given ← (inputs.filter fun x => x.2.qubits.isEmpty).mapM fun x => if x.1 = "0" then some (x.2.bits.map fun _ => .sum 0) else w.bits x.1
   let known ← given.flatten.mapM Course.one
-  let first := p.inputs.flatMap fun p => if p.qubits.isEmpty then p.bits.map Cond.xors else []
+  let bits := p.inputs.flatMap fun p => if p.qubits.isEmpty then p.bits.map Cond.xors else []
   if !(c.program.fits && c.takes.length = p.inputs.length && c.returns.length = p.outputs.length && (own.all fun x => w.qubits x.1 = some x.2.qubits) &&
-      first = ((List.range p.known).map fun i => some (2 ^ i, false)) && known.length = p.known) then none
-  let (steps, s, k) ← opsOf c.program.steps known.reverse w.size
+      bits = ((List.range p.known).map fun i => some (2 ^ i, false)) && known.length = p.known) then none
+  let first := w.size
+  let (steps, s, k) ← opsOf c.program.steps known.reverse first
   let places ← c.noise.qubits (own.map fun x => (x.1, x.2.qubits))
   let left := w.known.filter fun k => !(own.any fun x => x.1 = k.name) || c.returns.any fun y => y.name = k.name
-  let w := { known := left, size := k, done := w.done ++ [⟨steps.map c.program.step, places⟩] }
+  let w := { known := left, size := k, done := w.done ++ [⟨steps.map c.program.step, places, c.program.turns.map fun x => (x.1, turnsOf x.2 known.reverse first)⟩] }
   (c.returns.zip p.outputs).foldlM (init := w) fun w x => do
     let part ← match x.1.part, t with
       | none, _ => some none
@@ -443,10 +455,9 @@ def place (i : ℕ) : Option ℕ := e.lines.findIdx? fun c => match c with
   | some c => c.sum = 2 ^ i && !c.sign
   | none => false
 
-/-- A comparison in the event.  Its operator has the number `k`. -/
+/-- A comparison in the event.  Its operator has the number `k`.  The sign is in `Asked.minus`. -/
 def part (size k : ℕ) (c : Compared) : Option (Unequal × List Product) := do
   let xs ← (ones (c.sum >>> size) e.bits.length).mapM e.place
-  if c.sign then none
   let operators := if c.operator = [] then [] else [c.operator]
   return ({ operators := operators.map fun _ => k, results := (ones c.sum size).map (e.lines.length + ·) ++ xs,
             answer := ones (c.sum >>> (size + e.bits.length)) e.answer.2 }, operators)
@@ -467,8 +478,10 @@ def asked : Option (Asked × List Product) := do
   let bits ← (← e.given).mapM fun b => do
     let (m, a) ← b.xors
     if a then none else some ((ones m w.size).map (e.lines.length + ·))
-  let (parts, Ps) ← e.partsFrom w.size 0 (e.event.parts e.after)
-  return ({ bits, parts, event := e.event.tree 0 }, Ps)
+  let compared := e.event.parts e.after
+  let (parts, Ps) ← e.partsFrom w.size 0 compared
+  let minus := (List.range compared.length).filter fun k => (compared[k]?.bind id).any (·.sign)
+  return ({ bits, parts, event := e.event.tree 0, minus }, Ps)
 
 /-! ## What the assertion means -/
 
@@ -490,18 +503,30 @@ def cut : ℕ → List (Line × Step) → List (Line × Step) × List (Line × S
   | k + 1, x :: l => let (a, b) := cut (k + 1 - (Noise.allOps [x.2]).length) l; (x :: a, b)
 /-- No line is a mark or ideal. -/
 def plain (l : List Line) : Bool := !l.any fun l => isMark l || isIdeal l
-/-- **These lines are these calls**, one after the other.  Each call has its own lines, with its operations.  In a call with noise no operation is ideal, and if there can be noise at
-marks, it begins with `at round`, on the qubits that go in.  In a call beside `nothing`, there are only ideal operations, and time steps with only these have no
-noise. -/
+/-- **There is a mark where a round begins**, on these qubits, and nowhere else.  `same` compares the operations of each part with those of its lines. -/
+def atRounds (same : List Op → List Op → Bool) (groups : List (List ℕ)) : List (List Op) → List (Line × Step) → Bool
+  | [], _ => false
+  | [part], c => plain (c.map (·.1)) && same part (Noise.allOps (c.map (·.2)))
+  | part :: more, c => let (own, rest) := c.span fun x => !isMark x.1
+    plain (own.map (·.1)) && same part (Noise.allOps (own.map (·.2))) && match rest with
+    | (.mark "round" groups', _) :: rest => groups' = groups && atRounds same groups more rest
+    | _ => false
+/-- **The noise of a call is where the text says.**  In a call with noise no operation is ideal.  If there can be noise at marks, the call begins with `at round`, on the qubits that go
+in, and in a memory each round begins with it, on the qubits of the block.  In a call beside `nothing`, there are only ideal operations, and time steps with only these have no noise. -/
+def placed (same : List Op → List Op → Bool) (marks : Bool) (did : Did) (own : List (Line × Step)) : Bool :=
+  let lines := own.map (·.1)
+  match did.noisy, did.turns with
+  | some _, some (block, parts) => if marks then (parts.map fun l => atRounds same (block.map ([·])) l own).getD false else plain lines
+  | some qubits, none => match lines with
+    | .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
+    | _ => !marks && plain lines
+  | none, _ => lines.all fun l => isIdeal l || isTick l
+/-- **These lines are these calls**, one after the other.  Each call has its own lines, with its operations and its noise. -/
 def fits (marks : Bool) : List Did → List (Line × Step) → Bool
   | [], c => c.isEmpty
   | did :: more, c =>
     let (own, rest) := if more.isEmpty then (c, []) else cut did.steps.flatten.length c
-    sameOps n did.steps.flatten (Noise.allOps (own.map (·.2))) && fits marks more rest &&
-    match did.noisy, (own.map (·.1) : List Line) with
-    | some qubits, .mark "round" groups :: rest => groups = qubits.map ([·]) && plain rest
-    | some _, own => !marks && plain own
-    | none, own => own.all fun l => isIdeal l || isTick l
+    sameOps n did.steps.flatten (Noise.allOps (own.map (·.2))) && fits marks more rest && placed (sameOps n) marks did own
 /-- The operations of each time step.  A time step ends with `TICK`. -/
 def inTime : List (Line × Step) → List (List Op)
   | [] => [[]]
@@ -574,7 +599,7 @@ end Experiment
 
 /-- Are these the time steps of the circuit?  The program has one qubit. -/
 private def timeTest (steps : List (Circuit 1)) (c : List Line) : Bool := match opsOf steps [] 0, Noise.steps (c.map fun _ => []) c with
-  | some (l, _), some s => Experiment.sameTime (n := 1) [⟨l.map joined, some []⟩] (c.zip s)
+  | some (l, _), some s => Experiment.sameTime (n := 1) [{ steps := l.map joined, noisy := some [] }] (c.zip s)
   | _, _ => false
 example : timeTest [.prepare 0, .H 0] [.op .R [[0]], .tick, .op .H [[0]], .tick] = true := by decide +kernel
 -- one step more, one step less, and a step that does not end
@@ -587,7 +612,7 @@ example : timeTest [.prepare 0, .H 0] [.op .RX [[0]], .tick] = false := by decid
 example : timeTest [.seq (.prepare 0) (.S 0)] [.op .RX [[0]], .tick] = false := by decide +kernel
 /-- Is this circuit `|0⟩`, and then H beside `nothing`? -/
 private def callsTest (c : List Line) : Bool := match opsOf [(.prepare 0 : Circuit 1)] [] 0, opsOf [(.H 0 : Circuit 1)] [] 0, Noise.steps (c.map fun _ => []) c with
-  | some (a, _), some (b, _), some s => let calls := [⟨a, some []⟩, ⟨b, none⟩]; Experiment.fits (n := 1) false calls (c.zip s) && Experiment.sameTime (n := 1) calls (c.zip s)
+  | some (a, _), some (b, _), some s => let calls := [{ steps := a, noisy := some [] }, { steps := b, noisy := none }]; Experiment.fits (n := 1) false calls (c.zip s) && Experiment.sameTime (n := 1) calls (c.zip s)
   | _, _, _ => false
 example : callsTest [.op .R [[0]], .tick, .op .H [[0]] true, .tick] = true := by decide +kernel
 -- H has noise, |0⟩ has none, and both in one time step
