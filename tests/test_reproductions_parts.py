@@ -154,6 +154,7 @@ def test_the_files_behind_a_text_are_modules_for_the_sum():
     )
     assert [x for x in by if not by[x].beside and "import Above" in by[x].text] == ["Sum"]
     assert "-- file" not in by[""].text
+    assert parts.imports(BEHIND) == ["LogicalQ.StepsNear", "LerProof.LoadFewest", "LerProof.Walks"]
 
 
 def test_the_files_behind_a_text_are_checked_first(tmp_path):

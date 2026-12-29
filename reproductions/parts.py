@@ -132,6 +132,12 @@ def _behind(text: str) -> list[Part]:
     return out
 
 
+def imports(text: str) -> list[str]:
+    """The modules that a text needs, without those that stand behind it."""
+    behind = {x.removesuffix(".lean") for x in FILE.findall(text)}
+    return [x for x in dict.fromkeys(_IMPORT.findall(text)) if x not in behind]
+
+
 def divided(text: str, name: str) -> list[Part]:
     """The parts of a text, in their order. `name` is the name of the whole. The modules behind it come first."""
     text, behind = text[: at.start()] if (at := FILE.search(text)) else text, _behind(text)
