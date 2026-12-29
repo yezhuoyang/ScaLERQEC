@@ -32,7 +32,7 @@ from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, Loop, Run, Runs, comparisons, used
-from .each import all_folded, instance, numbers, plain
+from .each import Members, all_folded, instance, numbers, plain
 from .ends import Places, Polynomial, ended, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, letters, parts_of, short
 from .runs import NoRule, OtherEnd
@@ -808,6 +808,8 @@ class Read:
 
 
 _RULES = {
+    "still": "sum",
+    "split": "turns",
     "flow_fewest": "flow",
     "for": "flow",
     "decoder_fewest": "decoder",
@@ -869,6 +871,10 @@ _RULES = {
     "ties_below": "promise",
     "all_above": "weaken",
     "all_below": "weaken",
+    "flow_known": "flow",
+    **dict.fromkeys(("decoder_near", "class"), "decoder"),
+    **dict.fromkeys(("sum_every", "sum_some", "sum_any", "sum_often", "sum_given"), "sum"),
+    **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -883,10 +889,11 @@ _FACTS = (
         "lighter",
         "reaches",
         "unique",
+        "flipped",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
-_COMPUTED = ("flow", "flow_fewest", "for", "alone")
+_COMPUTED = ("flow", "flow_fewest", "flow_known", "for", "alone")
 _WHY = {
     "places": "no error that can happen is such an edge",
     "one": "a tree of cases that the search has found",
@@ -926,6 +933,17 @@ _WHY = {
     "weaken_ties": "c = L(C) for one such C",
     "sum_all": "the kernel adds up all sets T",
     "promise_all": "with the answer of the decoder, E is this statement about T",
+    "class": "the theorem asks this of D",
+    "sum_every": "the kernel adds up all values of ∂T",
+    "sum_some": "the kernel adds up all values of ∂T",
+    "sum_any": "the kernel adds up a lower end for each value of ∂T",
+    "sum_often": "the kernel adds up the errors with ∂T = 0",
+    "sum_given": "the kernel adds up the errors with ∂T = 0",
+    "weaken_every": "c = L(C) for one such C",
+    "weaken_some": "c = L(C) for one such C",
+    "flipped": "the event is this comparison",
+    "still": "the sum over the errors of these turns",
+    "split": "one turn, and one more for each time that again = 1",
 }
 
 
@@ -937,13 +955,13 @@ def read_back(text: str) -> Read:
         [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
         for body in re.findall(r"^#guard [^\n]* = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
     ]
-    assertion, about, says = prints[-3:]
+    assertion, *about, says = prints[-3:]  # a mean has no E and no T
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
         rule = re.match(r"\s*H_(\w+)", proof)
         assert rule
-        uses = tuple(map(int, re.findall(r"\(line(\d+) V h0 h1\)", proof)))
+        uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
         name, why = _RULES.get(rule[1], rule[1]), _WHY.get(rule[1], "")
         if rule[1] == "weaken_opposite":  # the promise is the second line that it uses
             few, many = (re.search(r"\|T\| [≤>] (\d+)", y) for y in (says[uses[1] - 1], x))
@@ -951,9 +969,9 @@ def read_back(text: str) -> Read:
             why = why.format(few=few[1], many=many[1])
         name = "" if rule[1] in _FACTS else f"H-{name}"
         lines.append(Step(x, name, uses, rule[1] in _COMPUTED, why))
-    last = text[text.rindex("  assertion.holds found") :]
-    ends = tuple(map(int, re.findall(r"line(\d+) V b", last)))
-    return Read(tuple(assertion), tuple(about), tuple(lines), ends)
+    last = text[[*re.finditer(r"^  assertion\.holds", text, re.MULTILINE)][-1].start() :]
+    ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) V b|⟨line(\d+) V", last))
+    return Read(tuple(assertion), tuple(x for y in about for x in y), tuple(lines), ends)
 
 
 # The text for Lean
@@ -1145,6 +1163,40 @@ def _blocks(e: Experiment) -> list[str]:
     return list(found.values())
 
 
+def _commas(first: str, of: Sequence[str]) -> list[str]:
+    """Several parts in lines of at most 100 letters, if there is a comma to end them."""
+    rows = [first]
+    for x in of:
+        if rows == [first]:
+            rows[-1] += x
+        elif len(rows[-1]) + len(x) + 2 > 100:
+            rows[-1] += ","
+            rows.append(f"  {x}")
+        else:
+            rows[-1] += f", {x}"
+    return rows
+
+
+def _sets(e: Experiment) -> list[str]:
+    """The sets of qubits of the noise, as Lean prints them below it: ``left ≔ {q[i] | i ∈ {0..35}}``."""
+    registers = [
+        (Name(n), v)
+        for n, v in chain(_outputs(e).items(), e.before.items())
+        if isinstance(v, Qubits)
+    ]
+
+    def qubit(wire: int) -> Expression:
+        return next(Index(n, Number(v.index(wire))) for n, v in registers if wire in v)
+
+    found = []
+    for name in (n for n in e.noise.types if n in e.sets):
+        of = Members(tuple(map(qubit, sorted(e.sets[name])))).folded("i")
+        *others, last = [""] if of.over else [*map(str, of.parts)] or [""]
+        rows = [f"{name} ≔ {of}"] if of.over else _commas(f"{name} ≔ {{", [*others, f"{last}}}"])
+        found += [f"  {x}" for x in rows]
+    return found
+
+
 def says(d: Derivation) -> list[str]:
     """The parts of the assertion, as Lean prints them."""
     e, tree = d.of, d.of.tree
@@ -1160,9 +1212,9 @@ def says(d: Derivation) -> list[str]:
     inputs = [f"{n} : {types[n]}" for n in [*first, *e.apart]]
     known = map(str, _known(e))
     if tree.only:
-        programs = [tree.one.call, *_blocks(e), tree.one.errors]
+        programs = [tree.one.call, *_blocks(e), tree.one.errors, *_sets(e)]
     else:
-        programs = [*(_printed(run, str) for run in tree.runs), *_blocks(e)]
+        programs = [*(_printed(run, str) for run in tree.runs), *_blocks(e), *_sets(e)]
     return [
         head,
         ", ".join(map(str, tree.range)),

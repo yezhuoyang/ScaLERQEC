@@ -27,7 +27,9 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 | H-minus | `ℙ[A ∧ B] ≤ a − b` | What A has without B is missing in A ∧ B. | **basic** |
 | H-groups | `ℙ[E] ≥ k·w, if each T ∈ F has ℙ[T] ≥ w, and the sum of these over many families F` | The decoder gives all of them the same answer. If its promise excludes some answers, the others are the possible ones. | **basic** |
 | H-noise | `ℙ[E] is the same number for both` | For E it does not matter which error it was, only what it flips. | what the noise is, not which errors are named |
-| H-unit | `f(ℙ[E]) ≤ f(v)` | f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies. | what `≤` means |
+| H-unit | `f(ℙ[E]) ≤ f(v)` | f is the formula of a paper for one of several rounds or copies. It is a statement about the number ℙ[E], not about the copies. For 3 rounds, ℙ[E] ≤ 0.01 gives (1 − 0.98^(1/3))/2 ≤ 0.00336 for one. | what `≤` means |
+| H-turns | `𝔼[ rounds ] = 1 + ℙ[ again = 1 after turn 1 ] + … + ℙ[ again = 1 after turns 1, …, m − 1 ]` | The mean number of turns is 1 plus the probabilities of further turns. | what a mean and a loop with a limit are |
+| H-mean | `𝔼[N] = q(1) + … + q(m)` | N ≤ m, and `ℙ[ j ≤ N ] = q(j)`. The mean of a number that counts is the sum of the probabilities that it is 1 or more, 2 or more, and so on. If one more turn of at most 3 has probability u = 0.18 each time, `𝔼[ rounds ] = 1 + u + u² = 1.2124`. | what a mean is |
 | Born's rule | `{ input } ↦ { ℙ[φ] ≤ v }` | The probability of φ in the final state is that of the event E about the errors and the answer. | what a state and a measurement are |
 | by the kernel | such as `∀ T, \|T\| = 2: ∃ T', …` | No rule, but a fact about the errors and what each of them flips: for example, X and Y on a qubit flip the same results, so they are one error with probability 2·p/3. No decoder runs there. | the table of the errors, computed by Lean |
 

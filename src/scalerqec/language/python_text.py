@@ -112,9 +112,10 @@ def _text(node: ast.expr, level: int) -> str:
             + ", ".join(f"{line(k)}: {line(v)}" for k, v in zip(node.keys, node.values) if k)
             + "}"
         )
-    elif isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+    elif isinstance(node, (ast.GeneratorExp, ast.ListComp, ast.SetComp)):
         text = " ".join([line(node.elt), *(x for g in node.generators for x in _over(g))])
-        text = f"[{text}]" if isinstance(node, ast.ListComp) else f"({text})"
+        around = {ast.GeneratorExp: "()", ast.ListComp: "[]", ast.SetComp: "{}"}[type(node)]
+        text = f"{around[0]}{text}{around[1]}"
     elif isinstance(node, ast.Starred):
         text = f"*{_text(node.value, 7)}"
     else:

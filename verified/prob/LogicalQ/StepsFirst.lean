@@ -205,11 +205,20 @@ def text : FirstFact → String
   | exact qubits q _ => s!"ℙ[E] = {if qubits then s!"ℙ[ |e(T)| ≥ {S.least} ] = " else ""}{q.text}"
 end FirstFact
 
+/-- Which numbers the edges of g have. -/
+def Found.numbers (e : Experiment n) (f : Found) : String := match e.rowsOfNoise f with
+  | none => "?"
+  | some T =>
+    let rows (result : Bool) := (T.filter fun x => (match x.1 with | .wrong .. => true | _ => false) = result).flatMap fun x => (x.2.sets.map (·.1)).filter (· ≠ 0)
+    if (rows true ++ rows false).map (fun v => (v % 2 ^ f.bits, v / 2 ^ f.bits)) ≠ f.graph.map (fun g => (g.dets, g.obs)) then "?" else
+    s!"numbers of the edges of g ≔ {if (rows true).isEmpty then "" else "first the flipped results, then the errors on qubits, each "}in the order of the program"
+
 /-- The lines above the derivation: what no answer means, what the first smallest set is, and what `e(T)` and its probability are. -/
 def FirstSet.text (e : Experiment n) (f : Found) (S : FirstSet) : List String := f.text e ++
   [if (List.range (2 ^ f.asked.parts.length)).all fun a => f.asked.at a none then "c = ⊥ if the decoder has no answer, and then E happens" else "?",
     "first smallest set C ≔ |C| < |T| ∨ (|C| = |T| ∧ C ≼ T) for each T with ∂T = ∂C",
-    s!"C ≼ T ≔ at the first bit of {e.gets} that is 1, C has the edge with the smaller number, or both have the same edge and C ≼ T without it"] ++
+    s!"C ≼ T ≔ at the first bit of {e.gets} that is 1, C has the edge with the smaller number, or both have the same edge and C ≼ T without it",
+    f.numbers e] ++
   if S.parts.isEmpty then [] else [
     if S.parts = e.onQubits then "e(T) ≔ the qubits on which T has an odd number of errors" else "?",
     s!"{S.name} ≔ {S.chance.text}"]

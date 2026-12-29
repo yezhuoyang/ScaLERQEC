@@ -7,7 +7,7 @@ out again. A range has two numbers or more.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from ..language.expressions import (
     Apply,
@@ -20,7 +20,7 @@ from ..language.expressions import (
     Range,
     Unary,
 )
-from ..language.source import LanguageError
+from ..language.source import LanguageError, Node
 from .syntax import fraction, names
 
 SIGNS = {"∧": "∀", "∨": "∃"}
@@ -139,6 +139,38 @@ def all_folded(parts: Sequence[Expression], letter: str, sign: str = "∀") -> l
     return found
 
 
+@dataclass(frozen=True)
+class Members(Node):
+    """A set of qubits: ``{q[0], q[2]}``, or ``{q[i] | i ∈ {0..35}}``.
+
+    Attributes:
+        parts: The qubits, or one for each number of the range.
+        over: The range, if there is one.
+    """
+
+    parts: tuple[Expression, ...]
+    over: Range | None = None
+
+    def __str__(self) -> str:
+        return f"{{{', '.join(map(str, self.parts))}{f' | {self.over}' if self.over else ''}}}"
+
+    @property
+    def plain(self) -> Members:
+        """The same with each qubit written out."""
+        if self.over is None:
+            return self
+        name = self.over.name
+        found = [instance(x, name, k) for k in numbers(self.over) for x in self.parts]
+        return replace(self, parts=tuple(found), over=None)
+
+    def folded(self, letter: str) -> Members:
+        """The same with a range, if the qubits have the numbers k, k + 1, … of one register."""
+        found = all_folded(self.plain.parts, letter)
+        if len(found) == 1 and isinstance(one := found[0], Quantified):
+            return replace(self, parts=(one.of,), over=one.over)
+        return self.plain
+
+
 def _same(a: Expression, b: Expression, letter: str) -> tuple[int, Expression] | None:
     """If `b` says for a number k + 1 what `a` says for k: k, and the same for `letter`."""
     at = set[int]()
@@ -173,4 +205,4 @@ def _same(a: Expression, b: Expression, letter: str) -> tuple[int, Expression] |
     return (at.pop(), of) if of and len(at) == 1 else None
 
 
-__all__ = ["LETTERS", "all_folded", "all_plain", "folded", "numbers", "plain", "ranges"]
+__all__ = ["LETTERS", "Members", "all_folded", "all_plain", "folded", "numbers", "plain", "ranges"]

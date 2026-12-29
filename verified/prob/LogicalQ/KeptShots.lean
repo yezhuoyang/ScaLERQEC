@@ -103,12 +103,31 @@ def fact6 : KeptFact := .given .le (.num 137 5)
   "ℙ[ L(T) = 1 | ∂T = 0 ] ≥ 0.00136",
   "ℙ[ L(T) = 1 | ∂T = 0 ] ≤ 0.00137"]
 
-theorem line1 (V : Values) : fact1.Holds assertion found circuit V := H_flow_known (V := V) (names := [("p", 1, 1, 1)]) (L := 1) (m := 1) (α := 1) (β := 10) (W := shares) (by decide +kernel) (by decide +kernel)
-theorem line2 (V : Values) : fact2.Holds assertion found circuit V := H_flipped rfl rfl rfl
-theorem line3 (V : Values) : fact3.Holds assertion found circuit V := H_sum_often rate (.inl ⟨rfl, by norm_num [Rate.at]⟩)
-theorem line4 (V : Values) : fact4.Holds assertion found circuit V := H_sum_often rate (.inr ⟨rfl, by norm_num [Rate.at]⟩)
-theorem line5 (V : Values) : fact5.Holds assertion found circuit V := H_sum_given rate (by norm_num) (.inl ⟨rfl, by norm_num [Rate.at]⟩)
-theorem line6 (V : Values) : fact6.Holds assertion found circuit V := H_sum_given rate (by norm_num) (.inr ⟨rfl, by norm_num [Rate.at]⟩)
+theorem line1 (V : Values) : fact1.Holds assertion found circuit V :=
+  H_flow_known (V := V) (names := [("p", 1, 1, 1)]) (L := 1) (m := 1) (α := 1) (β := 10) (W := shares) (by decide +kernel) (by decide +kernel)
+
+theorem line2 (V : Values) : fact2.Holds assertion found circuit V :=
+  H_flipped rfl rfl rfl
+
+theorem line3 (V : Values) : fact3.Holds assertion found circuit V :=
+  H_sum_often rate (.inl ⟨rfl, by norm_num [Rate.at]⟩)
+
+theorem line4 (V : Values) : fact4.Holds assertion found circuit V :=
+  H_sum_often rate (.inr ⟨rfl, by norm_num [Rate.at]⟩)
+
+theorem line5 (V : Values) : fact5.Holds assertion found circuit V :=
+  H_sum_given rate (by norm_num) (.inl ⟨rfl, by norm_num [Rate.at]⟩)
+
+theorem line6 (V : Values) : fact6.Holds assertion found circuit V :=
+  H_sum_given rate (by norm_num) (.inr ⟨rfl, by norm_num [Rate.at]⟩)
+
+/-- The assertion from these lines, by Born's rule -/
+theorem kept_lines : assertion.Holds :=
+  assertion.holds_shots found (names := [("p", 1, 1, 1)]) (L := 1) (m := 1) (α := 1) (β := 10) (den := 10) (t := 1 / 10) rfl (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (Model.fitsAll_right (by decide +kernel)) (by simp [found]) (by norm_num) (by norm_num) (by norm_num)
+    (fun V h => by simpa [Terms.Right, assertion, asks] using value h) (by simp) (fun V _ => line2 V)
+    (fun V _ => List.forall_mem_cons.2 ⟨line3 V, List.forall_mem_cons.2 ⟨line4 V, List.forall_mem_nil _⟩⟩)
+    (fun V _ => List.forall_mem_cons.2 ⟨line5 V, List.forall_mem_cons.2 ⟨line6 V, List.forall_mem_nil _⟩⟩)
 
 /-! ## The other sign -/
 
@@ -135,6 +154,9 @@ def renamed (event : Event) : Experiment 3 :=
 #guard (renamed (.differ (.zbar none 0) .one)).programs.take 2 = ["r, d ← Wait(q)", "  r : Rep3, one logical qubit"]
 #guard (renamed (.differ (.on [.Y, .Y, .Y] [.all 0]) .one)).blocks = ["  r : Rep3, one logical qubit, YYY(r) = −Ȳ(r)"]
 #guard (renamed (.differ (.on [.Z] [.part 0 0]) .one)).blocks = ["  r : Rep3, one logical qubit, Z(r[0]) = Z̄(r)·S[1](r)"]
+-- and behind it, which operators these are
+#guard (renamed (.differ (.on [.Z] [.part 0 0]) .one)).spelled = ["Z̄(r) = ZZZ(r[0], r[1], r[2])", "S[1](r) = ZZ(r[1], r[2])"]
+#guard (renamed (.differ (.on [.Y, .Y, .Y] [.all 0]) .one)).spelled = ["Ȳ(r) = −YYY(r[0], r[1], r[2])"]
 -- `X(r[0])` anticommutes with a check, so it is no operator of the logical qubit
 #guard (renamed (.differ (.on [.X] [.part 0 0]) .one)).blocks = ["  r : Rep3, one logical qubit"]
 

@@ -30,7 +30,7 @@ from ..logicalq._statement import written
 from .assertion import Assertion, comparisons
 from .each import folded
 from .ends import Places, merged, places
-from .runs import Course, NoRule, Once, course
+from .runs import Course, NoRule, Once, course, wires
 
 CASES = 200_000
 """So many cases are looked at one by one."""
@@ -213,9 +213,20 @@ class Experiment:
                 f"write {self.noise.title}({', '.join(names)}): the parameters of a theorem have the names of those of the noise",
                 noise.place,
             )
-        if len(names) != 1:
-            raise NoRule(f"{self.noise.title} has {len(names)} parameters")
-        self.parameter = names[0]
+        kinds, numbers = self.noise.types, [n for n in names if n in self.tree.named("ℝ")]
+        for name, kind in kinds.items():
+            if kind not in ("ℝ", "Set 𝒬"):
+                raise NoRule(f"{name} : {kind}, and a theorem has only numbers and sets of qubits")
+            if (kind == "ℝ") != (name in numbers):
+                what = "a number" if kind == "ℝ" else "a set of qubits"
+                raise LanguageError(f"{name} is {what} in {self.noise.title}", noise.place)
+        if len(numbers) != 1:
+            raise NoRule(f"{self.noise.title} has {len(numbers)} numbers as parameters")
+        self.parameter = numbers[0]
+        self.sets = {n: wires(of.plain.parts, self.before) for n, of in self.tree.sets}
+        """The qubits in each set that the noise has."""
+        if self.sets:
+            self.noise = self.noise(**{n: {*of} for n, of in self.sets.items()})
 
     def _with_noise_on(self, qubits: Callable[[Once], Sequence[int]]) -> stim.Circuit:
         """The programs, with the place ``at round`` on these qubits at the beginning of each one that has noise."""

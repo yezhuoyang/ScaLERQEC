@@ -19,6 +19,17 @@ With the parameter `(x : 𝔹^12)`, in Python `x: 𝔹**12`, each of them has a 
 **Noise on some of the qubits.** `Flip(p) on {q[0], q[1]}` in a text, and `with Flip(p).on(q[0], q[1]):` in Python: nothing happens to the other qubits. The decoder does not
 know the set. Its graph is the one of `Flip(p)` on all qubits, and the proof says so in the row of `g`.
 
+**A noise model with sets of qubits.** The theorem says which qubits they are: `let left ≔ {q[i] | i ∈ {0..35}}, let right ≔ {q[36], q[40]}` in a text, and in Python, above the noise,
+
+```py
+    left = {q[i] for i in range(36)}
+    right = {q[36], q[40]}
+    with Flips(p, left, right):
+        q, d = Wait(q)
+```
+
+An empty set is `{}`, in Python `set()`. In the proof, both lines stand below the noise. Lean has no proof of an assertion that does not say which qubits are in a set.
+
 **A decoder for one case.** Its condition can name an edge of the graph. This one promises something only if nothing has happened to `q[2]`:
 
 ```py

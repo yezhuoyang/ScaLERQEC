@@ -23,6 +23,7 @@ import LogicalQ.SameCircuit
 import LogicalQ.EachQubit
 import LogicalQ.SameNoise
 import LogicalQ.KeptShots
+import LogicalQ.SetsExample
 import LogicalQ.WeighsFast
 import LogicalQ.Seen
 import LogicalQ.library.Concatenated
@@ -37,6 +38,7 @@ import LogicalQ.StepsRounds
 import LogicalQ.StepsSets
 import LogicalQ.StepsSum
 import LogicalQ.NearLines
+import LogicalQ.AverageExample
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -83,8 +85,8 @@ namespace LogicalQ
 #audit Event.at_any Event.at_all EachQubit.same_start EachQubit.same_event EachQubit.too_long EachQubit.too_long' EachQubit.not_one EachQubit.not_all EachQubit.not_all'
 #audit H_table Noise.sureIn_le H_conseq_smallest H_groups_least H_groups_few H_groups_most H_sum_many H_union_many
 #audit Noise.Model.ends_certified Noise.Back.back_right Noise.Asked.known_right Noise.Back.knowsAll_right Found.known_of every_function rounded_right Weighs.fitted Experiment.holds_shared Experiment.holds_every Experiment.holds_sum Experiment.holds_near
-#audit Weighs.Close.whole H_flow_known H_class H_decoder_near H_sum_every H_sum_some H_weaken_every H_weaken_some H_weaken_any Experiment.holds_lines H_flipped H_sum_often H_sum_given Experiment.holds_shots
-#audit Noise.every_of Noise.Model.ends_if Experiment.told Experiment.holds_kept KeptShots.kept_shots KeptShots.minus_same KeptShots.minus_one KeptShots.no_answer Weighs.fits_of Weighs.sharp_of
+#audit Weighs.Close.whole H_flow_known H_class H_decoder_near H_sum_every H_sum_some H_sum_any H_weaken_every H_weaken_some H_weaken_any Experiment.holds_lines H_flipped H_sum_often H_sum_given Experiment.holds_shots
+#audit Noise.every_of Noise.Model.ends_if Experiment.told Experiment.holds_kept Experiment.holds_lower KeptShots.kept_shots KeptShots.kept_lines SetsExample.flips12 SetsExample.flips21 SetsExample.not_mixed SetsExample.not_missing SetsExample.not_twice Average.holds Noise.H_split Noise.H_mean Noise.Repeat.pair_rounds KeptShots.minus_same KeptShots.minus_one KeptShots.no_answer Weighs.fits_of Weighs.sharp_of
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

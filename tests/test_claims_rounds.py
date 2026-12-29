@@ -241,6 +241,12 @@ def test_the_exact_rate_is_derived():
 
 def test_the_exact_rate_with_all_that_the_decoder_promises():
     """A decision for each round alone: it fails for 6 sets with two errors, 20 with three and 6 with four."""
+    of = FirstDerivation(TWO.experiment, TWO.built)
+    assert of.meanings[-1] == "numbers of the edges of g ≔ in the order of the program"
+    of.decoder.graph.edges[:2] = of.decoder.graph.edges[1::-1]
+    with pytest.raises(NoRule, match="another order"):
+        _ = FirstDerivation(of.of, of.decoder).numbers
+    of.decoder.graph.edges[:2] = of.decoder.graph.edges[1::-1]
     lines = [x.text for x in FirstDerivation(TWO.experiment, TWO.built).lines]
     assert "C is the first smallest set with ∂C = s" in lines[1] or "C ≼ T" in lines[1]
     assert lines[3:] == [
@@ -268,6 +274,10 @@ def test_the_exact_rate_with_flipped_results():
     text = str(of.proof.derived)
     assert "  u ≔ 2·p·(1 − p)\n" in text and f"{{ {EXACT} }}" in text
     assert "e(T) ≔ the qubits on which T has an odd number of errors" in text
+    assert (
+        "  numbers of the edges of g ≔ first the flipped results, then the errors on qubits, each"
+        in text
+    )
     p = (Fraction(0), Fraction(1))
     u = ends.times((Fraction(0), Fraction(2)), ends.plus((Fraction(1),), p, -1))
     by_hand = ends.plus(ends.times((Fraction(3),), ends.power(u, 2)), ends.power(u, 3), -2)
