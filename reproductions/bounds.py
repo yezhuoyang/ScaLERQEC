@@ -423,10 +423,10 @@ def prove(number: Number, circuit: stim.Circuit, kind: str) -> None:
 
 def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str, Any]:
     """What is known about a published number, as it stands in bounds/<paper>.json."""
-    if (said := theorems.said(number.study.paper, number.item.name, number.known)) and (
-        record := theorems.record(said.by)
-    ):
-        return by_theorem(number, said, record)
+    if said := theorems.said(number.study.paper, number.item.name, number.known):
+        records = [x for of in (said.by, *said.also) if (x := theorems.record(of))]
+        if len(records) == 1 + len(said.also):
+            return by_theorem(number, said, records)
     out: dict[str, Any] = {"item": number.item.name, "labels": number.known}
     out["decoder"] = number.decoder
     classes_of = CLASSES[number.decoder]
@@ -463,8 +463,11 @@ def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str,
     return out
 
 
-def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> dict[str, Any]:
-    """The same as `line`, if one theorem has all layers of this number."""
+def by_theorem(
+    number: Number, said: theorems.Said, records: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The same as `line`, if one theorem has all layers of this number, or if several have together."""
+    record, names = records[0], " and ".join(x.of.name for x in (said.by, *said.also))
     one = said.by.of
     alone = isinstance(one, Code)
     share = isinstance(one, NearKept) and not said.often
@@ -474,14 +477,14 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
             "shot": str(shot),
             "decoders": decoders,
-            "theorem": record["says"],
-            "seconds": record["seconds"],
+            "theorem": "\n\n".join(x["says"] for x in records),
+            "seconds": sum(x["seconds"] for x in records),
         }
         for word, value, shot in zip(
             ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
         )
     }
-    with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
+    with_all = f"in the theorem layers about {names}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
     if not (alone or decoders):
         on["decoder"] = [NEEDLESS, NO_DECODER if isinstance(one, Mean) else NO_ALARM]

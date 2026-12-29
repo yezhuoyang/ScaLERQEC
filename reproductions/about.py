@@ -85,6 +85,8 @@ class Said:
     """Both ends for a shot, if the paper has another unit."""
     often: tuple[Fraction, Fraction] | None = None
     """Both ends of how often a shot is kept, if only some count."""
+    also: tuple[Whole, ...] = ()
+    """More theorems, if the number needs several."""
 
 
 @dataclass(frozen=True)

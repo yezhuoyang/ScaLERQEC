@@ -73,12 +73,12 @@ class Certified(Walked):
 
     @property
     def _finest(self) -> int:
-        """The scale of the weights. For many detectors it has two digits and is the largest one for which so many errors weigh less than the paths of `Blossom` may."""
+        """The scale of the weights. For many detectors it has two digits and is the largest one for which so many edges weigh less than the paths of `Blossom` may."""
         n = len(self.bits[0])
         if n <= USUAL:
             return SCALE
         heavy = max(math.log((1 - p) / p) for p in self._errors.chances)
-        most = math.floor((longest(n + n % 2) - 1) / ((n + 1) // 2) / heavy) - 1
+        most = math.floor((longest(n + n % 2) - 1) / n / heavy) - 1
         unit = 10 ** (len(str(most)) - 2)
         return most // unit * unit
 
@@ -140,7 +140,7 @@ class Certified(Walked):
     @cached_property
     def regions(self) -> Regions:
         """The regions of the lower end, and what every decoder loses there."""
-        return Regions.search(self._table, self.unit, self.most)
+        return Regions.search(self._table, self.unit, self.most, table=True)
 
     @property
     def _table(self) -> _model.Program:
@@ -177,21 +177,31 @@ class Certified(Walked):
             f"{BELOW}.lean": "\n".join([*lines, *self.regions.tables(), f"end {BELOW}", ""]),
         }
 
+    # The table of the program has its rows in the order of the circuit, so Lean compares both in one walk. To sort the errors would need 4 GB for 1500 places.
+    _linked = "table"
+
+    def _law(self, name: str, table: str) -> str:
+        return f"theorem {name} : LerProof.sameTable {table} {self.unit} {self.graph.detectors} 1 shares = true := by decide +kernel"
+
     @property
     def _low_lines(self) -> tuple[list[str], list[str]]:
         if not self.most:
             laws, lines = super()._low_lines
             return laws, [*lines[:-1], f"  Rat.le_trans (by decide +kernel) ({lines[-1].strip()})"]
         says = "/-- **The errors of the circuit in the table flip the same as those of the program.** -/"
-        return [says], self.regions.last(space=f"{BELOW}.")
+        table = f"{self.unit} {self.graph.detectors} shares"
+        return [says], self.regions.last(space=f"{BELOW}.", table=table)
 
-    # The rates can have many digits, so the weights come from the first 100 binary digits of each probability
-    _sharp = "Weighs.sharp_short 100 3 (by decide +kernel)"
+    @property
+    def _sharp(self) -> str:
+        """The rates can have many digits, so the weights come from the first 60 binary digits of each probability. The number after it says how many edges there are."""
+        return f"Weighs.sharp_short 60 {(len(self.edges) - 1).bit_length() - 1} (by decide +kernel)"
 
     @property
     def _also(self) -> list[str]:
         return [
             *(["LerProof.Regions"] * bool(self.most)),
+            "LogicalQ.SameTable",
             "LogicalQ.WeighsShort",
             *super()._also,
         ]

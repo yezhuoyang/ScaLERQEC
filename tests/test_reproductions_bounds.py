@@ -236,7 +236,7 @@ def test_a_published_value_outside_of_the_proved_ends():
         line = bounds.by_theorem(
             number,
             bounds.theorems.Said(by, value, value, ""),
-            {"says": "", "seconds": 1, "lean": "4.29.1"},
+            [{"says": "", "seconds": 1, "lean": "4.29.1"}],
         )
         found[rule, p] = line["kind"]
         shot = bounds.shots(line)

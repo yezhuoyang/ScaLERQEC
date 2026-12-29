@@ -143,7 +143,7 @@ def test_the_regions_have_a_file_of_their_own(loop):
     by = {x.name: x for x in parts.divided(text, loop.name)}
     assert {"Above", "Below"} <= {*by}
     assert "LerProof.Syndromes.lost" in by["Below"].body
-    assert "LerProof.Circuit.every_regions" in loop.lean and "Below.region1" in loop.lean
+    assert "LerProof.Circuit.regions_table" in loop.lean and "Below.region1" in loop.lean
     assert not any(x in text for x in ("sorry", "axiom ", "native_decide"))
 
 
@@ -160,11 +160,11 @@ def test_ends_that_the_search_does_not_find_are_refused(loop):
 
 
 def test_more_than_64_detectors_have_the_finest_weights_that_blossom_allows():
-    """36 errors of this program can flip 72 detectors. They have to weigh less than 2²³ together."""
+    """A lightest set for 72 detectors can have 72 edges. They have to weigh less than 2²³ together."""
     of = CertifiedProgram.at("Loop19", Loop(19), SD6(p=P), P, ends=("0", "1"))
     heaviest = max(w for *_, w in of.edges)
     assert len(of.bits[0]) == of.graph.detectors == 72
-    assert of.scale % 1000 == 0 and 0.95 * 2**23 < 36 * heaviest < 2**23
+    assert of.scale % 1000 == 0 and 0.9 * 2**23 < 72 * heaviest < 2**23
     # and they are fine enough for sets that are up to 1/100 heavier than a lightest one
     assert of.tolerance == (of.scale // 100 + 72, of.scale // 100 - 72)
     assert of.lean  # with larger weights, the text of Blossom is refused
