@@ -11,8 +11,10 @@ from fractions import Fraction
 
 from colored import Colored
 from kept import Kept
+from kept_exactly import KeptExactly
 from near import Near
 from ties import Ties
+from walked import Walked
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
@@ -111,7 +113,7 @@ def linked(link: str, theorem: str, name: str) -> str:
     return link.replace("Stated.NAME", ", ".join(names))
 
 
-def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
+def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Colored | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -125,8 +127,13 @@ def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
         theorem, link = (
             (of.lean, MEMORY)
             if isinstance(of, Near)
-            else (of.lean if isinstance(of, Ties) else str(of.proof.lean), LINK)
+            else (of.lean if isinstance(of, (Ties, KeptExactly)) else str(of.proof.lean), LINK)
         )
+    if isinstance(of, KeptExactly) and of.figure:
+        link = link.replace(
+            "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
+        )
+        link = link.replace("Stated.NAME⟩", "Stated.NAME, Stated.density⟩")
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:
         layer = "import Mathlib.Analysis.SpecialFunctions.Pow.Real\n" + layer
@@ -143,4 +150,7 @@ def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
     )
     for word in ("namespace", "end"):
         layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-    return "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name)
+    more = of.more if isinstance(of, Walked) else ""
+    return (
+        "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name) + more
+    )

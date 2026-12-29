@@ -74,7 +74,10 @@ def test_the_whole_proof(person, agent):
     assert lines.count("example:") == 1
 
 
-def test_the_noise_has_changed(person, agent):
+def test_the_noise_has_changed(person, agent, tmp_path, monkeypatch):
+    # nobody has asked Lean about the new theorem, also if this computer has
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     person.run(THEOREM).raise_error()
     person.run(WHY).raise_error()
     person.run(THEOREM.replace("{X: p}", "{Y: p}")).raise_error()

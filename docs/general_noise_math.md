@@ -15,7 +15,7 @@ nothing, or one of several errors. An error is called a *fault*. A *history* h s
 | `X_ERROR(q)`, `Y_ERROR(q)`, `Z_ERROR(q)` | 1 |
 | `DEPOLARIZE1(q)`, `DEPOLARIZE2(q)` | 3 or 15, equally likely |
 | `PAULI_CHANNEL_1(...)`, `PAULI_CHANNEL_2(...)` | 3 or 15, with the given probabilities |
-| `M(q)`, `MR(q)`, `MXX(q)`, `MPP(q)`, `MPAD(q)`, ... | 1: the result is recorded wrongly |
+| `M(q)`, `MR(q)`, `MXX(q)`, `MPP(q)`, `MPAD(q)`, ... | 1: the record of the result is flipped |
 | `HERALDED_ERASE(q)`, `HERALDED_PAULI_CHANNEL_1(...)` | 4: I, X, Y or Z, always with a herald |
 | `E(q)` and the `ELSE_CORRELATED_ERROR(q)` after it | one for each of these instructions |
 
@@ -38,7 +38,7 @@ The locations are independent, so P_p(h) is the product over all of them. No pro
 which is 1 divided by the largest c.
 
 Two numbers describe the size of a history. K(h) is the number of faults. W(h) is the Pauli weight, the number of
-Pauli errors that were inserted: XX from a `DEPOLARIZE2` is one fault of weight 2. A wrongly recorded result and a heralded I have
+Pauli errors that were inserted: XX from a `DEPOLARIZE2` is one fault of weight 2. A flipped record of a result and a heralded I have
 weight 0.
 
 ## 2. What a history does

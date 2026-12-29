@@ -63,13 +63,13 @@ o0 = Parity m0 m1 m2           observable 0: logical Z of logical qubit 0
 
 What the logical error rate of this circuit means:
 
-* It is the probability that at least one logical outcome is wrong **at the end of all rounds**, not per round.
+* It is the probability that at least one logical outcome differs from the answer of the decoder **at the end of all rounds**, not per round.
 * `basis = "Z"` only sees errors that flip logical Z. A code that must keep every state needs the runs with
   `basis = "Z"` and `basis = "X"`. For a CSS code, logical X follows from logical Z; for others, use
   `set_logical_X`.
 
 **Some codes are refused.** The preparation and the readout protect logical Z only through checks of pure Z
-type. If logical Z acts on a qubit without such a check, one wrong readout flips the outcome unnoticed, and
+type. If logical Z acts on a qubit without such a check, one flipped readout flips the outcome unnoticed, and
 the experiment says nothing about the code. This is so for the five-qubit code and for the repetition code
 with `basis = "X"`. `construct_circuit()` raises `ValueError` then. If you want the circuit anyway, declare
 `d = 1`.

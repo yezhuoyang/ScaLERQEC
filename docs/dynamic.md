@@ -153,12 +153,12 @@ LER = 5.243e-05, 95 % interval [4.76e-05, 5.78e-05]
 Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one flipped result
 does not change the answer.
 
-**What if the answer is wrong?** The program goes on with it, as a real machine would, and only the end decides whether the shot has
+**What if the answer in the middle differs from the error that happened?** The program goes on with it, as a real machine would, and only the end decides whether the shot has
 failed. If the answer chose a Pauli operator, as here, little is lost: the decoder at the end knows what the program has done, and
 undoes it on paper. After any other gate it is too late for that. The report below says in how many of the failing shots an answer in the
-middle was wrong.
+middle differed from the error.
 
-This is not the same as to count every wrong decision, which gives a larger number. If you want that number, make the decision itself what
+This is not the same as to count every such decision, which gives a larger number. If you want that number, make the decision itself what
 the program is judged by: measure the truth without noise, and let the shot fail if the answer is another one.
 
 ```python
@@ -178,7 +178,7 @@ LER = 2.072e-04, 95 % interval [2.072e-04, 2.072e-04]
 ```
 
 The start matters here. The majority is the logical value only if the checks are +1 without errors. After `RX 0 1 2` as above they are
-random, and this program would call one right answer in four wrong.
+random, and the majority would differ from the logical value in one shot of four, whatever the decoder says.
 
 ## As text
 
@@ -251,8 +251,8 @@ report.what_if({"idle": 0.5})
 * **The decisions**: how often every `if` and `while` was answered with yes, in all shots and in the failing ones, and the logical error
   rate after a yes.
 * **The paths** that failing shots take.
-* **How failing shots end**: a wrong observable, `c.fail()`, or a loop that went on for too long. With `c.decode`, also in how many of them
-  the decoder in the program was wrong, and where.
+* **How failing shots end**: an observable that differs from the answer of the decoder, `c.fail()`, or a loop that went on for too long. With `c.decode`, also in how many of them
+  the answer of the decoder in the program differed from the error, and where.
 * **How it fails**: the smallest sets of faults, each with its line and the turn of the loop ("time 2").
 
 `diagnose` can also tell if a program is not fault-tolerant: "One fault alone can cause a logical error", with an example.
@@ -268,7 +268,7 @@ The page is one file that needs nothing else. The JSON file has the format `"sca
 | `decisions` | for each line that asks: `name`, `text`, and pairs [all shots, failing shots]: `asked` and `yes`, how often in a shot it was asked and answered with yes; `some`, the part of the shots with at least one yes; `turns`, a list with the parts of the shots that said yes 0, 1, 2, … times (the last one: 12 or more); and `ler`, the logical error rate after a yes, or null if too few ordinary shots had one (then the first number of `some` may be too small) |
 | `ways` | the paths that failing shots take most often: `answers`, a list of [line, 0 or 1], `share` in all and in failing shots, and `ler` |
 | `ends` | how failing shots end, each with its share |
-| `mistakes` | with `c.decode`: in which part of the failing shots a decoder was wrong at each line, and in which part it never was |
+| `mistakes` | with `c.decode`: in which part of the failing shots the answer of a decoder differed from the error at each line, and in which part it never was |
 | `source` | for each file its name and its `lines`, each with `name` and `text` |
 
 `ProgramDiagnosis.load("x.json")` in {mod}`scalerqec.feedback.diagnosis` reads the file again.

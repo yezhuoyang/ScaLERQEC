@@ -142,7 +142,7 @@ noise "uniform" in the tables of [scale.md](scale.md) is another one, see the en
 | one-qubit gate | depolarizing, after the gate | `p_1q` | p |
 | reset | flip, after the reset | `p_reset` | p |
 | measurement | flip, before the measurement | `p_meas` | p |
-| parity measurement (`MPP`, `MXX`, `MYY`, `MZZ`) | the result is reported wrongly | `p_meas` | p |
+| parity measurement (`MPP`, `MXX`, `MYY`, `MZZ`) | the reported result is flipped | `p_meas` | p |
 | qubit without an operation in a time step | depolarizing | `p_idle` | 0 |
 | qubit that waits while others are measured or reset | depolarizing, on top | `p_resonator_idle` | 0 |
 
@@ -152,7 +152,7 @@ Stim, `before_round_data_depolarization`, also equal to p it is the noise "unifo
 [scale.md](scale.md): the data qubits are depolarized once more at the beginning of every round. The function
 `uniform` in `benchmark/scale.py` writes this noise into other circuits, such as those of qLDPC codes.
 
-With `p_after_meas` the measurement becomes that of arXiv:2302.02192: the result is wrong with `p_meas`,
+With `p_after_meas` the measurement becomes that of arXiv:2302.02192: the reported result is flipped with `p_meas`,
 and the measured qubits are depolarized with `p_after_meas` afterwards. This gives two more published models:
 
 | Model of arXiv:2302.02192 | Here |
@@ -171,7 +171,7 @@ from scalerqec import CustomNoiseModel
 noise = CustomNoiseModel(
     after={"two-qubit gate": "DEPOLARIZE2(0.003)", "one-qubit gate": "DEPOLARIZE1(0.0003)", "reset": "FLIP(0.002)"},
     before={"M": "X_ERROR(0.005)"},
-    wrong={"M": 0.01},                                             # the result is reported wrongly
+    wrong={"M": 0.01},                                             # the reported result is flipped
     idle={"measurement": "Z_ERROR(0.02)", "any": "Z_ERROR(0.001)"},   # longer while others are measured
 )
 print(noise.apply(ideal))
@@ -252,7 +252,7 @@ The methods of this package work with every circuit that Stim can read, so any n
 common kinds need only a small step.
 
 **Phenomenological noise.** All gates are perfect. Between two rounds every data qubit has an error with probability p, and every result
-is wrong with probability p:
+is flipped with probability p:
 
 ```python
 circuit = bicycle_code("[[72,12,6]]").memory(rounds=6, common_readout=True)

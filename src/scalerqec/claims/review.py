@@ -22,7 +22,7 @@ from ..rare.estimate import Share
 from ..rare.experiment import Experiment
 from .parts import value
 from .run import UNKNOWN, Test
-from .syntax import ACCEPT, FAIL, WIDTH, Block
+from .syntax import FAIL, KEPT, WIDTH, Block
 from .words import number
 
 INDENT = 20
@@ -88,12 +88,12 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         "The noise": about.noise(),
         "The decoder": about.decoder(),
         "A failure is": about.failure(),
-        ACCEPT: about.accept(),
+        KEPT: about.kept(),
         **({FAIL: _fail(test)} if test.answer or not test.found else {}),
         **{
             name: [", ".join(filter(None, (number(x), test.how.get(name))))]
             for name, x in test.found.items()
-            if name != ACCEPT and not (name == FAIL and test.answer)
+            if name != KEPT and not (name == FAIL and test.answer)
         },
     }
     return rows, _joint(about)
@@ -220,11 +220,11 @@ class _About:
         """When a shot fails."""
         return [self.of.event, BY_HAND]
 
-    def accept(self) -> list[str]:
+    def kept(self) -> list[str]:
         """Which shots count, with and without noise."""
         if not self.of.postselect:
             return ["= 1: nothing is discarded"]
-        found, quiet = self.test.found.get(ACCEPT), self.quiet()
+        found, quiet = self.test.found.get(KEPT), self.quiet()
         return [
             UNKNOWN if found is None else number(found),
             f"Without noise it is {quiet:.3g}",

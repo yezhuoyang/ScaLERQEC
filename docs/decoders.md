@@ -151,9 +151,9 @@ some shots, these are counted as logical errors, and each result says how many t
 
 ### Without a proof
 
-`Majority` runs on every computer, because the package has a record that Lean has accepted just this program. If you change one line of it, there
+`Majority` runs on every computer, because the package has a record that Lean has checked just this program. If you change one line of it, there
 is no record. Then Lean is asked when the decoder is used for the first time, and the answer is kept on your computer. If Lean is not there or
-does not accept it, `logical_error_rate` and all other functions raise `Unproved`:
+finds no proof for it, `logical_error_rate` and all other functions raise `Unproved`:
 
 ```text
 Majority: NOT PROVED. Lean has not checked that the machine code is this program, nor any of its promises: the proof is written

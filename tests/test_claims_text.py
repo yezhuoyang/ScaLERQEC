@@ -66,18 +66,18 @@ MEMORY = "memory(surface_code(d), d)  |  SI1000(p)  |  pymatching"
         (
             f"""test T with a long name (d : Nat) (p : Real) |=
                     P[fail] <= 1/100 for d in {{3 .. 5}}, p in {{1/1000, p}} -- a comment := {{
-                    , 1e-3 <= P[accept] for 3 <= d <= 9 := {MEMORY}""",
+                    , 1e-3 <= P[kept] for 3 <= d <= 9 := {MEMORY}""",
             None,
         ),
         (
             f"""test T with a long name (d : Nat) (p : Real) |= -- a comment := {{
                     P[fail] <= d/100 for d in {{3 .. 5}}, p in {{1/1000}} by measure,
-                    1e-3 <= P[accept] <= 1 for 3 <= d <= 9, p <= 1/100,
+                    1e-3 <= P[kept] <= 1 for 3 <= d <= 9, p <= 1/100,
                     P[fail] = 2/3*p at p = 4.12e-4 +- 0.9e-4 for d in {{3, 5}} by paper [2208.05601, Table I],
                     E[repair turns 2] = 1.5 +- 1% for d = 3, p = 1 by paper [Fig. 3a] within 10^-2 := {MEMORY}""",
             "test T with a long name (d : ℕ) (p : ℝ) ⊨\n"
             "  ℙ[fail] ≤ d/100 for d ∈ {3..5}, p = 1/1000 by measure,\n"
-            "  10⁻³ ≤ ℙ[accept] ≤ 1 for 3 ≤ d ≤ 9, p ≤ 1/100,\n"
+            "  10⁻³ ≤ ℙ[kept] ≤ 1 for 3 ≤ d ≤ 9, p ≤ 1/100,\n"
             "  ℙ[fail] = 2/3·p at p = 4.12·10⁻⁴ ± 0.9·10⁻⁴ for d ∈ {3, 5} by paper [2208.05601, Table I],\n"
             "  𝔼[repair turns 2] = 1.5 ± 1 % for d = 3, p = 1 by paper [Fig. 3a] within 10⁻² ≔\n"
             f"  {MEMORY}",
@@ -636,7 +636,7 @@ def test_only_the_means_of_a_program():
     assert family.confirmed
     for case in family.cases:
         assert case.answer is None and case.found.keys() == {
-            "ℙ[accept]",
+            "ℙ[kept]",
             "ℙ[given up]",
             "𝔼[attempts]",
         }

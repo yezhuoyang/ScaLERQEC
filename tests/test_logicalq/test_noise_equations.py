@@ -188,10 +188,10 @@ def test_a_wrong_equation_says_what_happens_and_what_it_should_be():
     """In both directions. A place without noise has the number 0."""
     unchecked = "Python finds an example against it, and Lean has not checked it: "
     for promises, why in {
-        "measure = 4·p": "measure = 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
-        "measure = 6·p": "measure = 6·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 6·p is 6/5",
-        "gate₂ = 0": "gate₂ = 0 is wrong: for p = 1/5, something happens with probability 1/5 at CX 0 1, and it should be 0",
-        "idle = p/10": "idle = p/10 is wrong: for p = 1/5, something happens with probability 103/250 at qubit 0 during M 1, "
+        "measure = 4·p": "measure = 4·p does not hold: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
+        "measure = 6·p": "measure = 6·p does not hold: for p = 1/5, something happens with probability 1 at M 0, and 6·p is 6/5",
+        "gate₂ = 0": "gate₂ = 0 does not hold: for p = 1/5, something happens with probability 1/5 at CX 0 1, and it should be 0",
+        "idle = p/10": "idle = p/10 does not hold: for p = 1/5, something happens with probability 103/250 at qubit 0 during M 1, "
         "and p/10 is 1/50. 'idle' is also about qubits that rest while others are measured: "
         f"write '{BOTH}' before it",
     }.items():
@@ -207,7 +207,7 @@ def test_a_model_without_noise_keeps_every_upper_bound_and_no_equation():
     rules = "gate₁, gate₂, reset, measure ↦ nothing"
     promises = "independent, local, each ≤ p, Pauli, ideal if p = 0"
     assert not model(promises, rules).proof.gap
-    assert "gate₂ = p is wrong" in model(f"{promises}, gate₂ = p", rules).proof.gap
+    assert "gate₂ = p does not hold" in model(f"{promises}, gate₂ = p", rules).proof.gap
 
 
 def test_an_equation_without_a_place_says_nothing():
@@ -364,7 +364,7 @@ def test_an_equation_in_python():
     assert [str(e) for e in equations(of.definition)] == ["gate₂ = p", "measure = p"]
     assert not of.proof.gap
     of.before("measure", flip(p))
-    assert "measure = p is wrong" in of.proof.gap
+    assert "measure = p does not hold" in of.proof.gap
 
 
 MODELS = [

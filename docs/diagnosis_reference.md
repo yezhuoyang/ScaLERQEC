@@ -98,9 +98,9 @@ ScaLERQEC that wrote it.
 | `couplers` | the same for pairs of qubits that have noise together, with `name` such as "3-7" and `qubits` |
 | `cells` | `[qubit, round, share]`: the parts of the faults in cores |
 | `detectors` | for each detector `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires) and `in_failures` (how often in failing shots) |
-| `observables` | for each observable, the part of the failures in which the decoder is wrong about it |
+| `observables` | for each observable, the part of the failures in which the answer of the decoder differs from its measured value |
 | `sizes` | the part of the cores with so many faults |
-| `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` that are wrong in some of them, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors`, wrong `observables` and `share` |
+| `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` whose answer differs from the measured value in some of them, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors`, the `observables` that differ, and `share` |
 | `smallest` | the smallest logical error that was found that no detector notices: its `faults` and the `observables` that it flips. Null if there was no search (more than 200,000 places for faults, or a decoder that sees other errors than matching) |
 | `links`, `layers`, `reweight` | which qubits have gates with each other, names for copies of the map if several detectors of an error model have the same place, and the sample for the sliders. Only the page needs them |
 

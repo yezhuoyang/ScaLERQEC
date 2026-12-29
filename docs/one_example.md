@@ -42,7 +42,7 @@ print(Rep3)
 ```text
 code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = X[0]·X[1]·X[2], Z̄ = Z[0] ≔
   ⟨Z[0]·Z[1], Z[1]·Z[2]⟩
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 ```
 
 **The circuit** measures both checks. X̄ and Z̄ stay as they are, and without noise each result is 0:
@@ -66,7 +66,7 @@ def Wait (q : Rep3) : (q : Rep3, d : 𝔹^2)
        1 ↦ (−1)^d[i] | i ∈ {0..1} ≔
   for i ∈ {0..1} { d[i] ← M(S[i](q)) } ;
   return q, d
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 ```
 
 **The noise** flips each qubit with probability p, and the measurements are ideal:
@@ -85,7 +85,7 @@ print(Flip)
 noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
   at round ↦ {X : p} ;
   joint ↦ nothing
--- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-29), not checked here
 ```
 
 **The decoder** promises: if fewer than half of the qubits have flipped, the answer is whether qubit 0 has. T is the set of flipped qubits, ∂T what the checks see of it, and L(T)
@@ -130,7 +130,7 @@ decoder Majority (g : Graph, s : Syndrome)
   } ;
   return w > g.detectors − w
 }
--- ○ proof for every graph recorded (Lean 4.33.1, 2026-12-27), not checked here
+-- ○ proof for every graph recorded (Lean 4.33.1, 2026-12-29), not checked here
 -- (∂T)[v] = ⊕ e ∈ g.near[v], T[e]; L(T) = ⊕ e < g.edges, T[e]·g.flips[e]; |T| = Σ e < g.edges, T[e]
 -- c is what the program returns, ⊥ if nothing
 ```
@@ -157,7 +157,7 @@ print(Rep3Memory.proof)
 theorem Rep3Memory (p : ℝ) (x : 𝔹)
   ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
-  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-29), not checked here
 
   E ≔ Z̄(q) ≠ (−1)^(x ⊕ c)
   T ≔ the errors that happen, out of X(q[0]), X(q[1]), X(q[2]), each with probability p, independent
@@ -197,7 +197,7 @@ print(Rep3Memory.proof.every_decoder)
 theorem Rep3Memory (p : ℝ) (x : 𝔹)
   ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
-  ✗ NOT PROVED: the proof is written down, but there is no Lean here to check it, and there is no record that it was checked
+  ○ proof for every x and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-29), not checked here
 
   E ≔ Z̄(q) ≠ (−1)^(x ⊕ c)
   T ≔ the errors that happen, out of X(q[0]), X(q[1]), X(q[2]), each with probability p, independent
@@ -215,9 +215,9 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
   4  for every decoder that reads d: ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p² − 2·p³   by H-twins, lines 1, 2 and 3: the smaller one of ℙ[T] and ℙ[T·A]
   ∴  { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³ }                          by Born's rule, line 4
 
-  Wait       ○ proved       used: its lines, not its specification
-  Flip       ○ proved       used: its places and rates
-  Majority   ✗ not proved   not used: total, ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+  Wait       ○ proved   used: its lines, not its specification
+  Flip       ○ proved   used: its places and rates
+  Majority   ○ proved   not used: total, ∀ T, 2·|T| < g.edges ∧ G(g): { s = ∂T } ↦ { c = L(T) }
 ```
 
 </details>
@@ -317,7 +317,7 @@ theorem FiveMemory (p : ℝ)
   ⊨ 0 ≤ p ≤ 1/3, { q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }
     ↦ { 10·p²·(1 − p)³ ≤ ℙ[ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r) ] ≤ 10·p² }
   ≔ q, d ← Wait(q) ∥ Depolarize(p) ∥ c ← Lookup(d)
-  ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-27), not checked here
+  ○ proof for every p with 0 ≤ p ≤ 1/3 recorded (Lean 4.29.1, 2026-12-29), not checked here
 
   E ≔ X̄(q) ≠ (−1)^c[0]·X(r) ∨ Z̄(q) ≠ (−1)^c[1]·Z(r)
   T ≔ the errors that happen, at most one of X, Y, Z on each of q[0], …, q[4], each with probability p/3, independent

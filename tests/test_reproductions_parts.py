@@ -77,7 +77,7 @@ def lean(answers):
     """In the place of Lean: what it says about each part, and the parts that it was asked about."""
     asked = []
 
-    def run(folder, file, out):
+    def run(folder, file, out, places):
         asked.append(file)
         out.write_bytes(b"")
         return answers.get(file, (0, ""))
@@ -123,6 +123,64 @@ def test_after_an_error_nothing_that_needs_the_part_is_checked(tmp_path):
     assert "Rate/Text.lean" not in asked and LAST not in asked
 
 
+BEHIND = (
+    TEXT.replace("theorem «Rate»", "def above_law : ℕ := 5\ntheorem «Rate»")
+    + """\
+-- file Above.lean
+import LerProof.LoadFewest
+circuit_certificate above "circuit.stim" "certificate.txt"
+-- file WalksData.lean
+import LerProof.Walks
+def rows : ℕ := 3
+-- file WalksProof.lean
+import WalksData
+theorem three : rows = 3 := rfl
+-- file certificate.txt
+1 2 3
+-- file circuit.stim
+M 0
+"""
+)
+
+
+def test_the_files_behind_a_text_are_modules_for_the_sum():
+    by = {x.name: x for x in parts.divided(BEHIND, "Rate")}
+    assert [x for x in by if by[x].beside] == ["Above", "WalksData", "WalksProof"]
+    assert by["Above"].reads == (("certificate.txt", "1 2 3\n"), ("circuit.stim", "M 0\n"))
+    assert by["WalksProof"].needs == ("WalksData",) and by["WalksData"].reads == ()
+    # only the sum imports them, and those that another one imports are left out
+    assert by["Sum"].text.startswith(
+        "import LogicalQ.StepsNear\nimport Above\nimport WalksProof\nimport Rate.Code\n"
+    )
+    assert [x for x in by if not by[x].beside and "import Above" in by[x].text] == ["Sum"]
+    assert "-- file" not in by[""].text
+    assert parts.imports(BEHIND) == ["LogicalQ.StepsNear", "LerProof.LoadFewest", "LerProof.Walks"]
+
+
+def test_the_files_behind_a_text_are_checked_first(tmp_path):
+    run, asked = lean({LAST: (0, SAID)})
+    assert parts.check(BEHIND, "Rate", tmp_path, run, workers=1) == ""
+    order = {x: i for i, x in enumerate(asked)}
+    assert order["WalksData.lean"] < order["WalksProof.lean"] < order["Rate/Sum.lean"]
+    assert (tmp_path / "Rate" / "circuit.stim").read_text(encoding="utf-8") == "M 0\n"
+    # what Lean reads for a module belongs to it: only this module and those that need it are checked again
+    before = len(asked)
+    assert parts.check(BEHIND.replace("1 2 3", "1 2 4"), "Rate", tmp_path, run, workers=1) == ""
+    assert asked[before:] == ["Above.lean", "Rate/Sum.lean", LAST]
+
+
+@pytest.mark.parametrize(
+    "text, why",
+    [
+        (BEHIND.replace("import LerProof.Walks", "import WalksProof"), "need each other"),
+        (BEHIND.replace("above_law", "below"), "no part uses"),
+    ],
+)
+def test_files_that_nothing_can_use_are_an_error(text, why):
+    with pytest.raises(ValueError, match=why):
+        parts.divided(text, "Rate")
+
+
 def test_a_theorem_that_is_there_has_the_same_text_in_parts():
     from p2307_10147 import THEOREMS, code
     from whole import whole
@@ -130,3 +188,35 @@ def test_a_theorem_that_is_there_has_the_same_text_in_parts():
     for labels, of in THEOREMS.items():
         text = whole(of, code(labels))
         assert together(text, of.name) == text
+
+
+def test_the_answer_is_like_that_of_one_run(tmp_path, monkeypatch):
+    """So a record of a theorem in several files is the same as one of a theorem in one file."""
+
+    class Lean:
+        version = "v0"
+
+        def rules(self, text):
+            return "the rules"
+
+        def find(self):
+            return self
+
+    run, asked = lean({LAST: (0, SAID)})
+    monkeypatch.setattr(parts, "folder", lambda: tmp_path)
+    monkeypatch.setattr(parts, "lean_of", lambda project: run)
+    answer = parts.ask(Lean(), TEXT, "Rate")
+    assert (answer.good, answer.text, answer.here) == (True, "", True)
+    assert (answer.lean, answer.rules) == ("v0", "the rules")
+    some = [parts.place_of(tmp_path / "parts", "Rate", x) for x in parts.divided(TEXT, "Rate")]
+    assert answer.seconds == sum(parts.kept(at)["seconds"] for at in some) and len(asked) == 8
+
+    run, _ = lean({"Rate/Same.lean": (1, "Rate/Same.lean:3:0: error: no")})
+    answer = parts.ask(Lean(), TEXT.replace("5", "6"), "Rate")
+    assert not answer.good and answer.text.startswith("Rate/Same: ")
+
+
+def test_without_lean_there_is_no_answer():
+    from types import SimpleNamespace
+
+    assert parts.ask(SimpleNamespace(find=lambda: None), TEXT, "Rate") is None

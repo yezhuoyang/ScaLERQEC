@@ -43,6 +43,9 @@ import LogicalQ.ForSmallest
 import LogicalQ.StepsFlips
 import LogicalQ.ForFewest
 import LogicalQ.ToricText
+import LogicalQ.KeptExactly
+import LogicalQ.Distillation
+import LogicalQ.ColorLines
 /-!
 # LogicalQ: circuits with a specification
 
@@ -126,6 +129,7 @@ import LogicalQ.ToricText
 | `StepsTable` | both ends if the promise of the decoder leaves several answers open: a table has the possible ones for each syndrome |
 | `ForColors`, `StepsColors` | the assertion about a decoder for color codes and every other one with the same promise, and both ends for all of them |
 | `ForSmallest` | the same assertion with smallest sets in the place of lightest ones, where all errors are equally likely. **To be read** up to `Experiment.HoldsForSmallest` |
+| `ColorLines` | its derivation, as lines with rules that people read |
 | `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
 | `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
 | `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |
@@ -161,5 +165,7 @@ import LogicalQ.ToricText
 | `Torus`, `ToricEvery` | the toric code of every distance: its rings, its loops, and what its program sees of the errors |
 | `ToricRate` | both ends for every distance, for every decoder and for each one with a smallest set. The upper one goes to 0 for `p ≤ 0.0285` |
 | `ToricText` | the same two theorems with their derivations, printed. **To be read** up to `upper`, and the text at the end |
+| `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
+| `Distillation` | magic state distillation with density matrices, as in arXiv:1905.06903: the error of the output is a quotient of two polynomials. **To be read** up to `Protocol.error` |
 | `Audit` | the axioms of the theorems |
 -/
