@@ -67,6 +67,8 @@ def test_the_python_of_an_entry_runs(entry):
         ("15-to-1 distillation", "paper", "Fifteen_to_one"),
         ("error rate of my own circuit", "form", "memory_rate"),
         ("post-selection", "form", "Kept"),
+        ("SI1000 noise model", "noise", "SI1000"),
+        ("phase flips noise", "noise", "PhaseFlips"),
         ("union bound for two events", "rule", "H-union"),
         ("H-promise", "rule", "H-promise"),
     ],

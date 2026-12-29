@@ -40,22 +40,8 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
 
 ```python
 from scalerqec.claims import memory_rate
-from scalerqec.logicalq import *
+from scalerqec.logicalq.noises import SD6
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
-
-
-@noise
-def SD6(p: ℝ):
-    requires(p <= 3 / 4)
-    ensures(independent, local, each <= p, Pauli, implies(p == 0, ideal))
-    return {
-        gate2: after(depolarize2(p)),
-        gate1: after(depolarize(p)),
-        reset: after(flip(p)),
-        measure: before(flip(p)),
-        idle: depolarize(p),
-    }
-
 
 Memory = memory_program(SurfaceRound)  # a round of all checks, again and again
 rate = memory_rate(Memory(3, 3), SD6, p="1/1000")  # distance 3, three rounds
@@ -80,7 +66,7 @@ c ← D(d), for Blossom and every other decoder D with
 ```
 
 - **`rate.proof.check()`** asks the Lean of your computer. Until then `print(rate)` says that nothing is proved. The file has everything: the code, the program, the noise, the decoder and the rate. Lean needed 131 seconds for the theorem about every p below.
-- **Your own case** is another round, another noise model, or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
+- **Your own case** is another round, [another noise model](noise.md#models-that-many-papers-share), or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
 - **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`. With more than 18 detectors the formulas are simpler, for example `(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³` for `Memory(3, 5)` and p ≤ 1/500.
 - **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors:
 
@@ -94,6 +80,30 @@ c ← D(d), for Blossom and every other decoder D with
 | `Memory(5, 3)` | 48 | 1/100 | 2.49e-5 … 0.777: this says nothing | 10 s |
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
+
+### Before the proof: a forecast
+
+How close can both ends be, and what does a proof have to count for it? The sampler knows this in seconds:
+
+```python
+from scalerqec.claims import forecast
+
+plan = forecast(Memory(5, 3), SD6, p="1/1000")
+print(plan)
+```
+
+```text
+Memory(5, 3) at p = 1/1000: ℙ[ c ≠ L ] ≈ 0.000146 (0.00013 to 0.00016), measured with PyMatching in 1 s
+
+errors   so many  then c ≠ L  of the rate   ends, if all up to here are counted   within ×2
+     2     5.7 %           –            –   0 … 0.00891
+     3     0.8 %       1.3 %         71 %   0.000104 … 0.00101      × 9.8         p ≤ 1.2e-04
+     4   0.084 %       4.5 %         25 %   0.000141 … 0.000216     × 1.5         p ≤ 1.0e-03
+     5   0.007 %       6.9 %        3.3 %   0.000146 … 0.000151     × 1           p ≤ 1.0e-03
+```
+
+So three errors are not enough at p = 1/1000, and from p = 1.2·10⁻⁴ on they are. `plan.enough(1e-4)` says this for any smaller p from the same run, and `plan.plot()` draws it.
+A forecast is no end: a value that was measured stands in no theorem.
 
 ## A claim that is measured
 

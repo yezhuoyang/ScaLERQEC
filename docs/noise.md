@@ -164,6 +164,30 @@ A **place** is one operation on its qubits, a qubit that rests in one time step,
 
 A model without `⊨` promises nothing.
 
+## Models that many papers share
+
+You do not have to write these. Each one is a `@noise` function in `scalerqec.logicalq.noises`, and its promises are proved for every circuit and every p:
+
+```python
+from scalerqec.logicalq.noises import SI1000
+
+print(SI1000)              # its promises and its rules
+model = SI1000(p=0.001)    # for logical_error_rate(..., noise=model)
+```
+
+| | |
+|---|---|
+| `SD6(p)` | every step fails with the probability p: gates, resets, measurements, waiting qubits |
+| `SI1000(p)` | superconducting qubits: measurements with 5·p, resets and waiting for them with 2·p, gates on one qubit with p/10 |
+| `SI1000M(p)` | SI1000, and the qubit is depolarized after its measurement |
+| `Uniform(p)` | every step fails with p, and a measurement gives a flipped result and leaves an error |
+| `WithoutIdle(p)` | SD6 without errors of waiting qubits |
+| `Depolarizing(p)` | depolarized qubits after two-qubit gates and resets and before measurements |
+| `Phenomenological(p, q)` | each qubit is depolarized once in a round with p, and each result is flipped with q |
+| `BitFlips(p, q)`, `PhaseFlips(p, q)`, `BitAndPhaseFlips(p, q)` | the same with X, with Z, or with both, each with p |
+
+Theorems take the function itself, because p stays open there: `memory_rate(memory, SI1000, p="1/1000")`.
+
 ## See the proof
 
 In a real circuit, every operation has noise. This is SI1000, a model of superconducting qubits:

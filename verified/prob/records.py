@@ -100,10 +100,13 @@ def named(name: str) -> Any:
 def visit() -> None:
     """Look at every proof that the documentation, the noise models with a name and the library need."""
     from scalerqec import EM3NoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
+    from scalerqec.logicalq import noises
     from scalerqec.logicalq.library import LIBRARY
 
     for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
         print(model(0.001).written.proof.status)
+    for name in noises.__all__:
+        print(getattr(noises, name).proof.status)
     families = [f for f in LIBRARY.values() if not getattr(f, "_each", False)]
     for c in (*families, *map(named, NAMES)):
         print(c.proof.status)
