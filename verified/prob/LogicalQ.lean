@@ -27,6 +27,7 @@ import LogicalQ.StepsStretch
 import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
+import LogicalQ.Least
 import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
@@ -79,6 +80,7 @@ import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.RepeatLines
+import LogicalQ.SameTable
 /-!
 # LogicalQ: circuits with a specification
 
@@ -249,10 +251,11 @@ import LogicalQ.RepeatLines
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
 | `CurveCrossing` | a pseudothreshold: the rate is at most `c·p` up to one `p`, and at least `c·p` from another one |
 | `QuickTable` | the errors of a circuit and its table are compared in one walk back through the circuit |
-| `WeighsShort` | the weights of the edges from the first 100 binary digits of each probability: for rates with many digits, where the exact numbers take minutes |
 | `RoundMeans`, `RepeatRounds`, `RepeatRules` | the mean number of rounds if a rule about equal results ends them: for each word of comparisons the counter is between two sums, and runs of equal results with a comparison between them are independent, so the number of rounds makes no table larger |
 | `AfterCalls`, `RepeatAny` | a few calls after any others: errors before them change the checks only by a sign, and the kernel looks at all signs at once. So `k + 1` calls are enough for a run of `k` equal results and any number of rounds |
 | `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
+| `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
+| `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
 | `Audit` | the axioms of the theorems |
 -/

@@ -144,17 +144,27 @@ class Walked(Near):
         out[f"{LOWER}.lean"] = last[: last.index("/-- The lower end for every such decoder")]
         return out
 
+    # The rules about two circuits with the same law
+    _linked = "same"
+
+    def _law(self, name: str, table: str) -> str:
+        """That the errors of the circuit in a table flip the same as those of the program"""
+        proof = "by decide +kernel"
+        if self._many:
+            proof = f"LerProof.sameQuick_right ({proof})"
+        return f"theorem {name} : LerProof.sameLaw {table} circuit = true := {proof}"
+
     @property
     def _low_lines(self) -> tuple[list[str], list[str]]:
         """What the lower end uses, and the theorem about it."""
         low = f"({self.low.numerator} / {self.low.denominator} : ℚ)"
         return [
             "/-- **The errors of the circuits in both tables flip the same as those of the program.** -/",
-            f"theorem run_law : LerProof.sameLaw run.circuit circuit = true := {self._same}",
+            self._law("run_law", "run.circuit"),
         ], [
             "/-- How often every decoder gives another value than L(T), at least -/",
             f"theorem lower (D : ℕ → Option ℕ) : {low} ≤ circuit.expect fun s l => LerProof.ind (D s ≠ some l) :=",
-            "  LerProof.Circuit.none_or_other_same run_law (LerProof.Circuit.shows_all _root_.proper) (_root_.lower_errors D)",
+            f"  LerProof.Circuit.none_or_other_{self._linked} run_law (LerProof.Circuit.shows_all _root_.proper) (_root_.lower_errors D)",
         ]
 
     @property
@@ -164,12 +174,6 @@ class Walked(Near):
     @property
     def _many(self) -> bool:
         return len(self.shares) > MANY
-
-    @property
-    def _same(self) -> str:
-        """The proof that the errors of two circuits flip the same."""
-        proof = "by decide +kernel"
-        return f"LerProof.sameQuick_right ({proof})" if self._many else proof
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
@@ -182,13 +186,13 @@ class Walked(Near):
             [
                 _PROPER,
                 says,
-                f"theorem above_law : LerProof.sameLaw above.circuit circuit = true := {self._same}",
+                self._law("above_law", "above.circuit"),
                 *laws,
                 f"theorem order : {graph}.Perm above.graph := List.isPerm_iff.1 (by decide +kernel)",
                 *lower,
                 "/-- How often a set close to a lightest one gives another value than L(T), at most -/",
                 f"theorem upper : circuit.expect (fun s l => LerProof.ind (¬ ∀ x, {graph}.Best s x {up} → {graph}.observables x = l)) ≤ {high} :=",
-                "  Rat.le_trans (LerProof.Circuit.near_same above_law above.chains order (look := id) fun _ => rfl) (by decide +kernel)",
+                f"  Rat.le_trans (LerProof.Circuit.near_{self._linked} above_law above.chains order (look := id) fun _ => rfl) (by decide +kernel)",
             ],
         )
 

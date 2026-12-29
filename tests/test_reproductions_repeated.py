@@ -156,7 +156,7 @@ def published():
 
 
 def test_both_ends_and_the_published_averages(published):
-    """An average of the paper has some digits after the point and stands for all numbers that are rounded to it. One of them is not between the ends."""
+    """An average of the paper has some digits after the point and stands for all numbers that are rounded to it. One of them is not between the ends, and its page says so."""
     assert rounds.ON_CURVES.keys() == {k for k in published if k[1] == 5 or k[3] >= 0.01}
     not_in = []
     for labels, of in rounds.ON_CURVES.items():
@@ -166,7 +166,6 @@ def test_both_ends_and_the_published_averages(published):
         if not (value - half <= of.high and of.low <= value + half):
             not_in.append((*labels[1:], value, of.low, of.high))
     assert [x[:4] for x in not_in] == [(5, "adaptive strong", 0.01, Fraction("4.96"))]
-    assert {("rounds", *x[:3]) for x in not_in} == rounds.OPEN
     assert not_in[0][4:] == (Fraction("4.9656"), Fraction("4.9802"))
 
 

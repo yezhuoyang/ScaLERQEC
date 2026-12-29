@@ -43,3 +43,8 @@ def whole(of: Stated, code: Code) -> str:
         return of.whole(code)
     text = str(of.proof.lean)
     return joined(code, text, linked(ONE_PROGRAM, text, of.name))
+
+
+def record_text(of: Stated, code: Code) -> str:
+    """What the record of a statement is about: the whole file, or for some forms only what it says. See `Form.record_text`."""
+    return of.record_text(code) if isinstance(of, Form) else whole(of, code)

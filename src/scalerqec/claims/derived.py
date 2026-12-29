@@ -849,6 +849,10 @@ _RULES = {
     "still": "sum",
     "split": "turns",
     "flow_fewest": "flow",
+    "flow_circuit": "flow",
+    "merged": "effects",
+    "families": "search",
+    "parts": "groups",
     "for": "flow",
     "decoder_fewest": "decoder",
     "decoder_first": "decoder",
@@ -974,7 +978,7 @@ _FACTS = (
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
-_COMPUTED = ("flow", "flow_fewest", "flow_known", "flow_flips", "for", "alone")
+_COMPUTED = ("flow", "flow_fewest", "flow_circuit", "flow_known", "flow_flips", "for", "alone")
 _WHY = {
     "words": "the kernel counts the places for each χ",
     "sum_words": "ℙ[ v = 0 ] is the mean of all (−1)^(χ·v), and each of the m places has a factor of its own",
@@ -983,6 +987,11 @@ _WHY = {
     "one": "a tree of cases that the search has found",
     "groups_search": "a list of families that the search has found",
     "effects": "the probabilities of outcomes with the same effect, added",
+    "merged": "the probabilities of outcomes with the same effect, added",
+    "flow_circuit": "back through the whole circuit, one round after the other",
+    "independent": "at most one error happens at each place",
+    "families": "a list of families that the search has found",
+    "parts": "one answer for all T ∈ F",
     "rounds": "a set of all rounds is one of these in one round, and flipped results",
     "alone": "without what the other families take away",
     "for": "back through one round, for every number of rounds",
@@ -1135,7 +1144,7 @@ def read_back(text: str) -> Read:
     """The derivation from the text for Lean. The strings are those that Lean compares with what it prints, and each rule is the theorem
     that stands in the proof of its line.
     """
-    start = [*re.finditer(r"^  (?:\w+\.)?holds", text, re.MULTILINE)][-1].start()
+    start = [*re.finditer(r"^  (?:\w+\.)?(?:holds|every )", text, re.MULTILINE)][-1].start()
     # behind it there can be theorems about single values of p; and a mean has no E and no T
     assertion, *about, says = _printed_by_lean(text[:start])[-3:]
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)

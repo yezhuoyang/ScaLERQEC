@@ -79,7 +79,7 @@ ABOUT = About(
     code,
     THEOREMS,
     labels=("basis", "h", "w"),
-    what="{n} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001",
+    what="{n} rates of the patches from 3 × 3 to 7 × 7 at p = 0.001",
     says=SAYS,
     decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
 )

@@ -485,6 +485,13 @@ class Repeated(EveryP):
             ("≤", self._written(self.rule.high, True)),
         )
 
+    @property
+    def formula(self) -> str:
+        """Both ends at the largest published p. The formulas need the names of the ends of each Eₖ."""
+        p = max(self.published.values())
+        low, high = map(float, self.ends(p))
+        return f"{low} ≤ {self.what} ≤ {high} at p = {p}, and for every p ≤ {self.p} by a formula"
+
     # The text
 
     def _between(self, low: str, high: str) -> str:
@@ -789,6 +796,11 @@ class Limit(EveryP):
     def high(self) -> Fraction:
         """The upper end for the first rule."""
         return Fraction(self.rules[self.name].most)
+
+    @property
+    def formula(self) -> str:
+        """The statement for the first rule in one line."""
+        return f"{float(self.low)} ≤ {self.what} ≤ {self.high} for {self.least} ≤ p ≤ 1"
 
     @cached_property
     def runs(self) -> list[Run]:
