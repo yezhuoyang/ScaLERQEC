@@ -26,7 +26,7 @@ from typing import Any
 
 from scalerqec.claims.ends import Polynomial, polynomial
 from scalerqec.claims.schemes.form import AtP, Form
-from scalerqec.claims.schemes.whole import Stated, whole
+from scalerqec.claims.schemes.whole import Stated, record_text, whole
 from scalerqec.logicalq import Code
 
 Known = Mapping[str, Any]
@@ -61,6 +61,11 @@ class Whole:
         return whole(self.of, self.code)
 
     @property
+    def record_text(self) -> str:
+        """What its record is about: this file, or only what it says if the rest needs a search."""
+        return record_text(self.of, self.code)
+
+    @property
     def ends(self) -> tuple[Polynomial, Polynomial]:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
         if isinstance(self.of, Form):
@@ -85,6 +90,8 @@ class Said:
     """Both ends for a shot, if the paper has another unit."""
     often: tuple[Fraction, Fraction] | None = None
     """Both ends of how often a shot is kept, if only some count."""
+    also: tuple[Whole, ...] = ()
+    """More theorems, if the number needs several."""
 
 
 @dataclass(frozen=True)

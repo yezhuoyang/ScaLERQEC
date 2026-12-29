@@ -50,12 +50,12 @@ HEADS = {
     "LogicalQ.Noise.Checked": "Noise",
     "LogicalQ.Stated": "Assertion",
 }
-"""The names of the parts by the namespace in which they stand. The first four do not need each other."""
+"""The names of the parts by the namespace in which they stand, or by the first words of it. The first four do not need each other."""
 FREE = ("Code", "Program", "Decoder", "Noise")
 GRAPH = ("words_0", "board")
 """In the namespace of a decoder, what it does on one graph begins with the first of these."""
 SHARED = {
-    "Code": r"LogicalQ\.(?:Text|Block|Certificate|Many|library\.\w+)",
+    "Code": r"LogicalQ\.(?:Text|Block|Certificate|Many|TableProof|Branch|library\.\w+)",
     "Program": r"LogicalQ\.(?:Text|Block|Certificate|Many|Loop|Memory|CounterText|library\.\w+)",
     "Decoder": r"DecoderProof\.\w+",
     "Graph": r"(?:DecoderProof|LerProof)\.\w+",
@@ -140,6 +140,11 @@ def _word(command: str) -> tuple[str, str]:
     return (found[1], found[2]) if found else ("", "")
 
 
+def _head(space: str) -> str | None:
+    """The part of a namespace, or None if it is no beginning of one."""
+    return next((HEADS[x] for x in HEADS if space == x or space.startswith(f"{x}.")), None)
+
+
 def _only_scopes(body: str) -> bool:
     return all(not x.strip() or x.startswith(SCOPES) for x in body.splitlines())
 
@@ -218,9 +223,8 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
 
     for command in given:
         word, what = _word(command)
-        if word == "namespace" and len(scopes) == 1 and what in HEADS:
-            head = HEADS[what]
-            if what == "LogicalQ.Paper" and "Assertion" in seen:
+        if word == "namespace" and len(scopes) == 1 and (head := _head(what)):
+            if head == "Code" and "Assertion" in seen:
                 head = "Last"
             if now != head:
                 cut(head)

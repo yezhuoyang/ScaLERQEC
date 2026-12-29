@@ -1,27 +1,26 @@
 """A lower end for every decoder, with noise at every operation: the search for the ways to lose, and their certificate for Lean.
 
 A *way* is a set of three errors. All ways of a family flip the same detectors, and in each part of a family they flip other observables. Whatever a
-decoder answers for a family, the event happens for all of its parts but one. `search` finds the families; nothing about it has to be trusted, because
-the kernel of Lean checks all of them (LogicalQ/Ways.lean and the files after it).
+decoder answers for a family, the event happens for all of its parts but one. `search` finds the families, and `end` a short formula below their sum. Nothing about it
+has to be trusted, because the kernel of Lean checks all of them (LogicalQ/Ways.lean and the files after it).
 """
 
 from __future__ import annotations
 
-import pickle
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import cached_property
-from pathlib import Path
+from itertools import combinations
+from math import ceil
 
-import numpy as np
-
-from scalerqec.claims.ends import Places, Polynomial, plus, power, times
+from ...language.reader import RAISED
+from ..ends import Places, Polynomial, both, plus, power, times
 
 Way = tuple[int, int, int]
-SEED = 1
-PARTS = 256
-"""The search is made in so many parts, because all pairs with one more error do not fit in the memory."""
+WAY = 3
+"""So many errors are a way."""
 BLOCK = 1100
 """So many families are in one theorem."""
 SMALL = 8
@@ -76,6 +75,7 @@ class Families:
 
     @cached_property
     def totals(self) -> tuple[int, int, int]:
+        """`sums` of all families."""
         return self.sums(self.groups)
 
     @property
@@ -85,6 +85,7 @@ class Families:
 
     @cached_property
     def most_reach(self) -> int:
+        """The largest `reach` of a family."""
         return max(map(self.reach, self.groups))
 
     @cached_property
@@ -129,15 +130,15 @@ class Families:
     def twice_least(self) -> Polynomial:
         """Twice the lower end, as a polynomial in ``u = p/parts``: `endOf` in LogicalQ/WaysRule.lean."""
         (lost, near, every), w = self.totals, self.twice
-        found: Polynomial = power((0, 1), 3)
-        found = tuple(2 * lost * x for x in found)
+        u, one = (Fraction(0), Fraction(1)), Fraction(1)
+        found: Polynomial = tuple(2 * lost * x for x in power(u, WAY))
         for size, k, more in (
             (2 * near, 4, 1),
             (self.two, 4, 4),
             (3 * self.most * every, 5, 5),
             (every**2, 6, 6),
         ):
-            found = plus(found, times(power((0, 1), k), power((1, w), more)), -size)
+            found = plus(found, times(power(u, k), power((one, Fraction(w)), more)), -size)
         return found
 
 
@@ -151,6 +152,8 @@ def begin(places: Places) -> Families:
     for flips, share in sites:
         for x in flips:
             shares[x] += share
+    if any(len(flips) not in (1, 3) for flips, _ in sites):
+        raise ValueError("a place has other numbers of errors than one or three")
     values = sorted(shares)
     if len(values) > 4096 or max(shares.values()) > 255:
         raise ValueError(
@@ -161,75 +164,33 @@ def begin(places: Places) -> Families:
     )
 
 
-def search(
-    places: Places, keep: Path | None = None, say: Callable[[str], None] = print
-) -> Families:
-    """All families of ways. For 2232 errors this takes about 20 minutes and 0.8 GB.
+def search(places: Places) -> Families:
+    """All families of ways.
 
-    `keep` is a file with what has been found so far.
+    Two ways with the same detectors and other observables have no common error, if there is no set with four errors or fewer that flips observables alone.
+    Then both together are such a set with six errors, so these sets give all families.
+
+    Raises:
+        ValueError: If there is such a smaller set. Then sets of three errors are not the best ones.
     """
+    from .unseen import unseen  # numba is slow to import
+
     of = begin(places)
-    n, low = len(of.values), (1 << of.detectors) - 1
-    if any(not x & low for x in of.values):
-        raise ValueError("one error flips observables and no detector: there is a better lower end")
-    rng = np.random.default_rng(SEED)
-
-    def names(values: list[int]) -> np.ndarray:
-        """A random linear name with 62 bits. Two sets with different flips can have the same one, but then the kernel says so."""
-        bit = [int(x) for x in rng.integers(1 << 62, size=of.detectors + of.observables)]
-        found = []
-        for x in values:
-            name = 0
-            while x:
-                name ^= bit[(x & -x).bit_length() - 1]
-                x &= x - 1
-            found.append(name)
-        return np.array(found, dtype=np.int64)
-
-    seen, other = names([x & low for x in of.values]), names([x & ~low for x in of.values])
-    i, j = (x.astype(np.int16) for x in np.triu_indices(n, 1))
-    pair_seen, pair_other = seen[i] ^ seen[j], other[i] ^ other[j]
-    order = np.argsort(pair_seen >> 54, kind="stable")
-    i, j, pair_seen, pair_other = i[order], j[order], pair_seen[order], pair_other[order]
-    cut = np.searchsorted(pair_seen >> 54, np.arange(PARTS + 1))
-    found: list[list[list[Way]]] = []
-    first = 0
-    if keep and keep.exists():
-        found, first = pickle.loads(keep.read_bytes())
-    for part in range(first, PARTS):
-        columns = []
-        for f in range(n):
-            at = part ^ int(seen[f] >> 54)
-            a, b = cut[at], cut[at + 1]
-            a += np.searchsorted(i[a:b], f, side="right")
-            columns.append(
-                (
-                    pair_seen[a:b] ^ seen[f],
-                    pair_other[a:b] ^ other[f],
-                    np.full(b - a, f, np.int16),
-                    i[a:b],
-                    j[a:b],
-                )
-            )
-        s, o, *way = (np.concatenate(x) for x in zip(*columns, strict=True))
-        if not len(s):
-            continue
-        order = np.lexsort((o, s))
-        s, o, way = s[order], o[order], [x[order] for x in way]
-        starts = np.flatnonzero(np.append(True, s[1:] != s[:-1]))
-        differ = np.minimum.reduceat(o, starts) != np.maximum.reduceat(o, starts)
-        ends = np.append(starts[1:], len(s))
-        for a, b in zip(starts[differ], ends[differ], strict=True):
-            group: dict[int, list[Way]] = defaultdict(list)
-            for k in range(a, b):
-                x, y, z = (int(v[k]) for v in way)
-                group[int(o[k])].append((x, y, z))
-            found.append(list(group.values()))
-        if part % 16 == 15:
-            say(f"{part + 1} of {PARTS} parts, {len(found)} families")
-            if keep:
-                keep.write_bytes(pickle.dumps((found, part + 1)))
-    of.groups = in_order(of, found)
+    if small := unseen(of.values, of.detectors, of.observables, 2 * WAY - 2):
+        raise ValueError(
+            f"{len(min(small, key=len))} errors flip an observable and no detector: this form is for programs where fewer than {2 * WAY - 1} never do"
+        )
+    sets = unseen(of.values, of.detectors, of.observables, 2 * WAY)
+    if not sets:
+        raise ValueError(f"no {2 * WAY} errors flip an observable and no detector")
+    low = (1 << of.detectors) - 1
+    found: dict[int, dict[int, set[Way]]] = defaultdict(lambda: defaultdict(set))
+    for one in sets:
+        if len(one) == 2 * WAY:
+            for a, b, c in combinations(one, WAY):
+                x = of.flips((a, b, c))
+                found[x & low][x >> of.detectors].add((a, b, c))
+    of.groups = in_order(of, [[[*part] for part in group.values()] for group in found.values()])
     return of
 
 
@@ -243,6 +204,75 @@ def in_order(of: Families, groups: list[list[list[Way]]]) -> list[list[list[Way]
     low = (1 << of.detectors) - 1
     ready.sort(key=lambda group: of.flips(group[0][0]) & low)
     return ready
+
+
+# The end of the theorem
+
+
+@dataclass(frozen=True)
+class End:
+    """The lower end as a polynomial: ``c[0]·p³ − c[1]·p⁴ − c[2]·p⁵ − c[3]·p⁶``."""
+
+    terms: tuple[int, ...]
+    """The four numbers."""
+
+    def at(self, p: Fraction) -> Fraction:
+        """Its value."""
+        first, *rest = self.terms
+        return first * p**WAY - sum(c * p**k for k, c in enumerate(rest, WAY + 1))
+
+    def __str__(self) -> str:
+        first, *rest = (f"{c}·p{str(k).translate(RAISED)}" for k, c in enumerate(self.terms, WAY))
+        return " − ".join([first, *rest])
+
+    @property
+    def lean(self) -> str:
+        """The rate of the assertion."""
+
+        def term(c: int, k: int) -> str:
+            return f'(.mul (.num {c} 0) (.pow (.name "p") (.num {k} 0)))'
+
+        text = term(self.terms[0], WAY)
+        for k, c in enumerate(self.terms[1:], WAY + 1):
+            text = f"(.sub {text} {term(c, k)})"
+        return text
+
+    def shares(self, parts: int) -> list[int]:
+        """The same polynomial in ``u = p/parts``."""
+        signs = [1, *[-1] * (len(self.terms) - 1)]
+        some = (s * c * parts**k for k, (s, c) in enumerate(zip(signs, self.terms), WAY))
+        return [0] * WAY + [*some]
+
+    def below(self, of: Families, parts: int, most: Fraction) -> tuple[int, list[int], list[int]]:
+        """What the kernel needs to see that this is not above the sum of the families, for each ``p ≤ most``.
+
+        Raises:
+            ValueError: If it is, or if both are too close.
+        """
+        twice = [2 * x for x in self.shares(parts)]
+        twice[WAY] += 1
+        rest = plus(of.twice_least, tuple(map(Fraction, twice)), -1)
+        return both([int(x) for x in rest], [-x for x in twice], most / parts)
+
+
+def end(of: Families, parts: int, most: Fraction) -> End:
+    """An end with short numbers that is not above the sum of the families, for each ``p ≤ most``."""
+
+    def short(x: Fraction) -> int:
+        """This number or a little more, with three digits."""
+        unit = 10 ** max(0, len(str(int(x))) - 3)
+        return -(-x // unit) * unit
+
+    first, *rest = (abs(of.twice_least[k]) / 2 / parts**k for k in range(WAY, 2 * WAY + 1))
+    for more in range(30):
+        some = (*rest[:-1], rest[-1] * (1 + Fraction(more, 10)))
+        found = End((ceil(first) - 1, *map(short, some)))  # the kernel wants a little room
+        try:
+            found.below(of, parts, most)
+        except ValueError:
+            continue
+        return found
+    raise ValueError("no short numbers were found")
 
 
 # The files for Lean
@@ -309,13 +339,12 @@ set_option Elab.async false
 """
 
 
-def modules(of: Families, space: str, folder: str, by: str, about: str) -> dict[str, str]:
+def modules(of: Families, space: str, about: str) -> dict[str, str]:
     """The text of each file: the table, the pairs, the families, and all together."""
     n, d, k = len(of.values), of.detectors, of.observables
     lost, near, every = of.totals
     head = f"{HEAD}namespace {space}\nopen Ways\n"
     end = f"end {space}\n"
-    written = f"Written by `verified/prob/{by}`."
     index = {x: i for i, x in enumerate(of.values)}
 
     def table(low: int, high: int, size: int) -> str:
@@ -345,18 +374,18 @@ def modules(of: Families, space: str, folder: str, by: str, about: str) -> dict[
 /-!
 # {about}: what each error flips
 
-{written}  `table` has {n:,} different effects of errors, each with its share.  `places` are the {len(sites):,} places of the circuit where something can happen.
+`table` has {n:,} different effects of errors, each with its share.  `places` are the {len(sites):,} places of the circuit where something can happen.
 -/
 {head}def table : Table := {trees(0, n, table, lambda i: i)}
 def places : List (List Ways.Site) := sitesOf table {depth(-(-len(sites) // 64))} {packed(44, sites)}
 theorem table_right : tableOk table {n} ({d} + {k}) places = true := by decide +kernel
 theorem sites_right : sitesOk {of.top} {of.twice} places = true := by decide +kernel
 {end}""",
-        "Pairs": f"""import {folder}.Table
+        "Pairs": f"""import Table
 /-!
 # {about}: which errors make three with two others
 
-{written}  Two sets of three errors can have two errors in common.  `pairs` has all pairs of errors that are in such a set, each with the third ones.
+Two sets of three errors can have two errors in common.  `pairs` has all pairs of errors that are in such a set, each with the third ones.
 -/
 {head}noncomputable def pairs : Pairs := {full(0, len(keys), lambda i: keys[i], pairs)}
 theorem pairs_right : pairs.sum ≤ {of.two} := Nat.le_of_ble_eq_true (by decide +kernel)
@@ -376,11 +405,11 @@ theorem part{many} : partOk table {n} {d} pairs {of.most_reach} {start} {stop} g
     for i in reversed(range(many)):
         chain = f"(partOk_right part{i}).append ({chain})"
     lists = ", ".join(f"g{i}" for i in range(many))
-    files["Groups"] = f"""import {folder}.Pairs
+    files["Groups"] = f"""import Pairs
 /-!
 # {about}: the families
 
-{written}  Each family has sets of three errors that flip the same detectors, and in each of its parts another set of observables.  A decoder has one answer for a family,
+Each family has sets of three errors that flip the same detectors, and in each of its parts another set of observables.  A decoder has one answer for a family,
 so the event happens for all of its parts but one.  `whole` puts the parts of the check together.
 -/
 {head}{"".join(families)}theorem tally : tallyOk [{lists}] {of.most} = true := by decide +kernel

@@ -10,7 +10,7 @@ import pytest
 
 from scalerqec import theorem
 from scalerqec.claims.derived import lean, read_back
-from scalerqec.claims.ends import at
+from scalerqec.claims.ends import at, both, lowest
 
 FOLDER = Path(__file__).parents[1] / "verified/prob"
 
@@ -165,19 +165,15 @@ def test_the_families_of_the_lower_end(six):
     assert six.BOTH.startswith(f"{six.ROUNDS * 744}·p³")
 
 
-def test_the_polynomials_for_the_kernel(six):
+def test_the_polynomials_for_the_kernel():
     """`lowest` is a lower end, and `both` cuts the range where it is not negative."""
-    import rounds
-
-    whole, small, large = rounds.both([0, 0, 1, -8], [-1, 10], Fraction(1, 2))
+    whole, small, large = both([0, 0, 1, -8], [-1, 10], Fraction(1, 2))
     assert small[0] == 0 and small[-1] == large[0] and large[-1] == whole // 2
     for low, high in pairwise(small):
         for u in (Fraction(low, whole), Fraction(low + high, 2 * whole), Fraction(high, whole)):
-            assert (
-                0 <= rounds.lowest([0, 0, 1, -8], low, high, whole) <= whole**4 * (u**2 - 8 * u**3)
-            )
+            assert 0 <= lowest([0, 0, 1, -8], low, high, whole) <= whole**4 * (u**2 - 8 * u**3)
     with pytest.raises(ValueError, match="negative"):
-        rounds.both([0, -1], [-1, 4], Fraction(1, 2))
+        both([0, -1], [-1, 4], Fraction(1, 2))
 
 
 def test_a_large_graph_has_its_lists_in_the_text(six):

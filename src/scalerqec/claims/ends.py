@@ -135,6 +135,40 @@ def nonnegative(a: Polynomial, most: Fraction) -> list[Fraction] | None:
     return None
 
 
+def lowest(a: Sequence[int], low: int, high: int, whole: int) -> int:
+    """A lower end for ``a₀ + a₁·u + a₂·u² + …`` times a power of `whole`, if ``low ≤ whole·u ≤ high``: `lowest` in LogicalQ/Polys.lean."""
+    found, power_ = 0, 1
+    for x in reversed(a):
+        power_ *= whole
+        found = x * power_ + (low if found >= 0 else high) * found
+    return found
+
+
+def cuts(a: Sequence[int], low: int, high: int, whole: int) -> list[int]:
+    """Where to cut the range from `low` to `high`, so that `lowest` shows for each part that the polynomial is not negative."""
+    if lowest(a, low, high, whole) >= 0:
+        return [low, high]
+    if high - low < 2:
+        raise ValueError(f"the polynomial is negative at {low}/{whole}, or almost")
+    middle = (low + high) // 2
+    return cuts(a, low, middle, whole)[:-1] + cuts(a, middle, high, whole)
+
+
+def both(a: Sequence[int], b: Sequence[int], most: Fraction) -> tuple[int, list[int], list[int]]:
+    """``D, cuts, more``: up to some point `a` is not negative, and from there on to `most` it is `b`."""
+    whole = most.denominator << 24
+    high = int(most * whole)
+    first, last = 0, high
+    while last - first > 1:  # from where on is `b` not negative?
+        middle = (first + last) // 2
+        if lowest(b, middle, middle, whole) >= 0:
+            last = middle
+        else:
+            first = middle
+    rest = cuts(b, last, high, whole) if last < high else [high]
+    return whole, cuts(a, 0, last, whole), rest
+
+
 @dataclass(frozen=True)
 class Places:
     """Noise that is the same at every place, or that has one error at each place with a probability of its own.
@@ -254,6 +288,7 @@ __all__ = [
     "Places",
     "Polynomial",
     "at",
+    "both",
     "merged",
     "nonnegative",
     "places",

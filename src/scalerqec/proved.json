@@ -371,6 +371,16 @@
  },
  {
   "kind": "paper",
+  "name": "Least_Cycle_6_X",
+  "about": "a published number of High-threshold and low-overhead fault-tolerant quantum memory, arXiv:2308.07915",
+  "says": "theorem Least_Cycle_6_X (p : ℝ)\n0 ≤ p ≤ 1/100\n{ q : Bicycle, z : Zeros(36), ∀ i ∈ {0..11}, X̄[i](q) = 1 }\n{ ℙ[ ∃ i ∈ {0..11}, X̄[i](q) ≠ (−1)^c[i] ] ≥ 113334·p³ − 11000000·p⁴ − 1380000000·p⁵ − 36200000000·p⁶ }\nfor t ∈ {0..5} { (q, z, s[t] ← Cycle(q, z)) ∥ SD6(p) }\n(q, d ← Checks(q, s)) ∥ nothing\nc ← D(d), for every decoder D",
+  "covers": "the circuit and the p in the statement; decoder: every decoder that reads d",
+  "use": "reproductions/p2308_07915.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "ColorFlips3",
   "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
   "says": "theorem ColorFlips3 (p : ℝ)\np = 2/25\n{ q : Color(3), Z̄(q) = 1 }\n{ 0.1671419 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.167142 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
@@ -436,6 +446,16 @@
   "says": "code Product625 ⊨ ⟦625, 25, 9⟧, weight ≤ 6, CSS",
   "covers": "this code",
   "use": "reproductions/p2407_18490.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability5_0_001",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Stability5_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.445·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.708·10⁻⁴ }\nL, d, e ← Stability(5, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
  },

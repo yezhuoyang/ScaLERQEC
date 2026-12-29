@@ -338,29 +338,30 @@ theorem Lost.more {L : Sizes} {n o : Nat} {F : Kind} {low unit : Nat} (one : los
     refine Eq.trans this (congrArg (fun g => mean L.d _ g 0) (funext fun u => ?_))
     exact mean_from d₀ (single others.1) f _
 
+/-- Whether the regions are among these errors -/
+noncomputable def within (D den : Nat) (hints : List (List Nat)) (R : List Region) (l : Nat) (S : List Kind) : Bool :=
+  shorten D den hints S fun F _ l' => Nat.beq l' l &&! (flipsOf R).isSublist F
+
 /-- **The check for the whole circuit**: the errors of the regions are among its errors.  `sel` has the numbers of the detectors, those of the first region first.
 `l / D` is what is lost because the shares of the errors are rounded. -/
 noncomputable def holds (D : Nat) (C : Circuit) (hints : List (List Nat)) (sel : List Nat) (R : List Region) (l : Nat) : Bool :=
   Nat.ble 8 D &&! Nat.blt l D &&! Nat.blt 0 C.den &&! Nat.beq C.observables.length 1 &&! Nat.beq (scope sel) (Nat.sub (Nat.pow 2 C.detectors.length) 1) &&!
-    pass (Nat.succ sel.length) (turned C sel) C.ops fun _ _ S => shorten D C.den hints S fun F _ l' => Nat.beq l' l &&! (flipsOf R).isSublist F
+    pass (Nat.succ sel.length) (turned C sel) C.ops fun _ _ S => within D C.den hints R l S
 
 end Syndromes
 
 open Syndromes in
-/-- **Every decoder that gets the detectors of the circuit gives another value than the observable, or none, at least so often.** -/
-theorem Circuit.every_regions {C : Circuit} {D : Nat} {hints : List (List Nat)} {sel : List Nat} {R : List Region} {l : Nat} (inside : holds D C hints sel R l = true)
+/-- The same from a list `S` of what the errors of the circuit flip -/
+theorem Circuit.every_within {C : Circuit} {D : Nat} {hints : List (List Nat)} {sel : List Nat} {R : List Region} {l : Nat} {S : List Kind}
+    (eight : Nat.ble 8 D = true) (loss : Nat.blt l D = true) (den₀ : Nat.blt 0 C.den = true) (one : Nat.beq C.observables.length 1 = true)
+    (cover : Nat.beq (scope sel) (Nat.sub (Nat.pow 2 C.detectors.length) 1) = true)
+    (listed : ∀ g, outcome C.den (fun s => g (Syndromes.view C sel s.m)) C.ops .none = Syndromes.mean C.den S g 0) (h : within D C.den hints R l S = true)
     {A low : Rat} (lost : Lost D R A) (le : low ≤ (1 - (l : Rat) / D) * A) (decoder : Nat → Option Nat) :
     low ≤ C.expect fun s o => ind (decoder s ≠ some o) := by
-  obtain ⟨eight, h⟩ := if_true'.1 inside
-  obtain ⟨loss, h⟩ := if_true'.1 h
-  obtain ⟨den₀, h⟩ := if_true'.1 h
-  obtain ⟨one, h⟩ := if_true'.1 h
-  obtain ⟨cover, h⟩ := if_true'.1 h
   have eight : 8 ≤ D := Nat.ble_eq ▸ eight
   have D₀ : 0 < D := Nat.lt_of_lt_of_le (by decide) eight
   have one := Nat.eq_of_beq_eq_true one
   have cover : scope sel = 2 ^ C.detectors.length - 1 := Nat.eq_of_beq_eq_true cover
-  obtain ⟨X, Z, S, seen, h⟩ := pass_sound (turned_views C sel) (fun i => look_lt _ _) C.ops h
   obtain ⟨-, F, O, l', under, h⟩ := shorten_sound D₀ (Nat.blt_eq ▸ den₀) eight S h
   obtain ⟨same, sub⟩ := if_true'.1 h
   obtain rfl : l' = l := Nat.eq_of_beq_eq_true same
@@ -377,9 +378,7 @@ theorem Circuit.every_regions {C : Circuit} {D : Nat} {hints : List (List Nat)} 
   let g : Nat → Rat := fun v => ind (decoder (back (v / 2)) ≠ some (v % 2))
   have g₀ (v : Nat) : 0 ≤ g v := ind_nonneg _
   have law : C.expect (fun s o => ind (decoder s ≠ some o)) = Syndromes.mean C.den S g 0 := by
-    have := seen.law C.den g .none
-    rw [Sweep.finish_none] at this
-    refine Eq.trans ?_ (this.trans (congrArg _ (view_none C sel)))
+    refine Eq.trans ?_ (listed g)
     show outcome _ _ _ _ = outcome _ _ _ _
     congr 1; funext s
     show _ = g (look sel (parities s.m C.detectors) (parities s.m C.observables))
@@ -430,6 +429,22 @@ theorem Circuit.every_regions {C : Circuit} {D : Nat} {hints : List (List Nat)} 
   have := Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 (Nat.le_of_lt (Nat.blt_eq ▸ loss : l' < D))) (Rat.le_of_lt (Rat.inv_pos.2 D'))
   rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt D')] at this
   rw [Rat.div_def]; grind
+
+open Syndromes in
+/-- **Every decoder that gets the detectors of the circuit gives another value than the observable, or none, at least so often.** -/
+theorem Circuit.every_regions {C : Circuit} {D : Nat} {hints : List (List Nat)} {sel : List Nat} {R : List Region} {l : Nat} (inside : holds D C hints sel R l = true)
+    {A low : Rat} (lost : Lost D R A) (le : low ≤ (1 - (l : Rat) / D) * A) (decoder : Nat → Option Nat) :
+    low ≤ C.expect fun s o => ind (decoder s ≠ some o) := by
+  obtain ⟨eight, h⟩ := if_true'.1 inside
+  obtain ⟨loss, h⟩ := if_true'.1 h
+  obtain ⟨den₀, h⟩ := if_true'.1 h
+  obtain ⟨one, h⟩ := if_true'.1 h
+  obtain ⟨cover, h⟩ := if_true'.1 h
+  obtain ⟨X, Z, S, seen, h⟩ := pass_sound (turned_views C sel) (fun i => look_lt _ _) C.ops h
+  refine every_within eight loss den₀ one cover (fun g => ?_) h lost le decoder
+  have := seen.law C.den g .none
+  rw [Sweep.finish_none] at this
+  exact this.trans (congrArg _ (view_none C sel))
 
 /-! ## An example -/
 section

@@ -423,10 +423,10 @@ def prove(number: Number, circuit: stim.Circuit, kind: str) -> None:
 
 def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str, Any]:
     """What is known about a published number, as it stands in bounds/<paper>.json."""
-    if (said := theorems.said(number.study.paper, number.item.name, number.known)) and (
-        record := theorems.record(said.by)
-    ):
-        return by_theorem(number, said, record)
+    if said := theorems.said(number.study.paper, number.item.name, number.known):
+        records = [x for of in (said.by, *said.also) if (x := theorems.record(of))]
+        if len(records) == 1 + len(said.also):
+            return by_theorem(number, said, records)
     out: dict[str, Any] = {"item": number.item.name, "labels": number.known}
     out["decoder"] = number.decoder
     classes_of = CLASSES[number.decoder]
@@ -463,8 +463,11 @@ def line(number: Number, data: dict[str, Any], large: bool = False) -> dict[str,
     return out
 
 
-def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> dict[str, Any]:
-    """The same as `line`, if one theorem has all layers of this number."""
+def by_theorem(
+    number: Number, said: theorems.Said, records: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The same as `line`, if one theorem has all layers of this number, or if several have together."""
+    record, names = records[0], " and ".join(x.of.name for x in (said.by, *said.also))
     one = said.by.of
     alone = isinstance(one, Code)
     share = isinstance(one, NearKept) and not said.often
@@ -474,14 +477,16 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
             "shot": str(shot),
             "decoders": decoders,
-            "theorem": record["says"],
-            "seconds": record["seconds"],
+            "theorem": "\n\n".join(x["says"] for x in records),
+            "seconds": sum(x["seconds"] for x in records),
         }
         for word, value, shot in zip(
             ("lower", "upper"), (said.low, said.high), said.shot or (said.low, said.high)
         )
     }
-    with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
+    if isinstance(one, Form) and not one.upper:
+        del ends["upper"]
+    with_all = f"in the theorem layers about {names}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
     if not (alone or decoders):
         on["decoder"] = [NEEDLESS, NO_DECODER if isinstance(one, Mean) else NO_ALARM]
@@ -490,6 +495,9 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     if alone:
         on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
         on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
+    shot = dict(zip("≥≤", said.shot or (said.low, said.high)))
+    if "upper" not in ends:
+        del shot["≤"]
     return {
         "item": number.item.name,
         "labels": number.known,
@@ -502,8 +510,9 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
         "kind": ABOUT_CODE
         if alone
         else OUTSIDE
-        if outside(number, dict(zip("≥≤", said.shot or (said.low, said.high))))
-        else kind_of({"≥": "", "≤": ""}, {"≥": {"value": said.low}, "≤": {"value": said.high}}, on),
+        if outside(number, shot)
+        else kind_of(dict.fromkeys(shot, ""), {k: {"value": x} for k, x in shot.items()}, on),
+        **({} if "upper" in ends else {"why": NO_PROGRAM}),
     }
 
 
@@ -991,7 +1000,7 @@ def waits(papers: Sequence[str]) -> str:
 def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
     """What is proved about the numbers of a paper, for its page: how many are reproduced, why the others are not, and those with an end.
 
-    ``bare`` counts the numbers without a program, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
+    ``bare`` counts the numbers without a program, ``least`` those with one end and with a proof of every layer, and ``layers`` says for each of the `LAYERS` how many of the numbers with an end have a proof of it.
     """
     study = study or load(paper)
     count, never = bare(study), all_closed([study])
@@ -1005,6 +1014,7 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
             "codes": 0,
             "both": 0,
             "one": 0,
+            "least": 0,
             "outside": 0,
             "waits": "nobody has looked for a proof yet",
             "rows": [],
@@ -1047,9 +1057,10 @@ def summary(paper: str, study: Study | None = None) -> dict[str, Any]:
         "reproduced": (done := sum(kinds[k] for k in REPRODUCED)),
         "codes": (codes := kinds[ABOUT_CODE]),
         "what": theorems.names(paper).format(n=done),
-        "says": theorems.says(paper) if done or codes or kinds[OUTSIDE] else "",
+        "says": theorems.says(paper) if done or codes or kinds[OUTSIDE] or kinds[KINDS[2]] else "",
         "both": kinds[KINDS[3]],
-        "one": kinds[KINDS[2]] + kinds[KINDS[4]],
+        "one": kinds[KINDS[4]],
+        "least": kinds[KINDS[2]],
         "outside": kinds[OUTSIDE],
         "waits": waits([paper]),
         "rows": rows,
@@ -1067,6 +1078,8 @@ def told(found: dict[str, Any], count: int) -> str:
     text += f": {found['what']}. {found['says']}".rstrip() if done else "."
     if n := found["outside"]:
         text += f" {n} more {'are' if n > 1 else 'is'} {OUTSIDE}."
+    if n := found["least"]:
+        text += f" One end of {n}{' more' * bool(done)}, with every layer proved.{'' if done else ' ' + found['says']}"
     ends = [f"both ends of {found['both']}"] * (found["both"] > 0)
     ends += [f"one end of {found['one']}"] * (found["one"] > 0)
     if ends:

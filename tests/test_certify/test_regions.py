@@ -147,3 +147,15 @@ def test_a_region_where_nothing_is_lost_is_left_out():
     assert [x.detectors for x in found.parts] == [(6, 7, 8, 9)]
     assert found.bound == regions(circuit, [6, 7, 8, 9]).bound
     assert not regions(circuit, [0, 2]).parts and regions(circuit, [0, 2]).bound == 0
+
+
+def test_the_errors_of_a_table_are_in_the_order_of_the_circuit():
+    """Each step is rounded, so the flips differ by a few units. What Lean gets has to be from the same order, see `Regions.of`."""
+    circuit = chain(3, 4, 0.02)
+    program, den = read_circuit(circuit), denominator(circuit)
+    one, two = (Regions.search(program, den, 6, table=x) for x in (False, True))
+    assert one.order == two.order and one.flips.loss == two.flips.loss
+    assert {*one.flips.flips} == {*two.flips.flips}
+    assert max(abs(p - two.flips.flips[e]) for e, p in one.flips.flips.items()) < 50
+    assert float(two.bound) == pytest.approx(float(one.bound), rel=1e-3)
+    assert "Circuit.holdsTable" in "".join(two.last(table="1000 8 shares"))

@@ -41,12 +41,14 @@ are right together with a probability of 0.999.
     rate = memory_rate(memory_program(SurfaceRound)(3, 3), SI1000, p="1/1000")
     rate.proof.check()   # Lean checks the code, the program, the noise, the decoder and the rate
 
-`kept_rate` does the same for a program that prepares a state, and for the shots that are kept.
+`kept_rate` does the same for a program that prepares a state, and for the shots that are kept. `least_rate` finds a lower end for every decoder that reads the
+results of the checks, also for one of which nothing is proved, such as BP+OSD.
 """
 
 from .forecasts import Forecast, forecast
 from .run import Test, test
 from .schemes.every_round import MemoryCurve, memory_curve
+from .schemes.least import LeastRate, least_rate
 from .schemes.memory import MemoryRate, memory_rate
 from .schemes.preparation import KeptRate, kept_rate
 from .syntax import Claim, Written
@@ -61,6 +63,7 @@ __all__ = [
     "Claim",
     "Forecast",
     "KeptRate",
+    "LeastRate",
     "MemoryCurve",
     "MemoryRate",
     "Outcome",
@@ -69,6 +72,7 @@ __all__ = [
     "Written",
     "forecast",
     "kept_rate",
+    "least_rate",
     "memory_curve",
     "memory_rate",
     "test",
