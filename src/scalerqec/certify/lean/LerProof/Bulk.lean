@@ -386,7 +386,8 @@ theorem doorOwn_eq (wide : A.Wide) {s : Nat} (small : A.overFans A.capOwn (A.rou
     (few : ∀ f ∈ (A.route.stop s).fans, ∀ ts ∈ A.runTerms (A.forms.run f.run), ∀ p ∈ ts, p.1 < 2 + 2 * A.ops.length) :
     A.doorOwn (A.route.stop s).fans = ((A.route.stop s).fans.map A.fanOwn).sum := by
   rw [doorOwn, pools_eq wide.1 (fun i _ => pool_lt wide (g := A.capOwn) (m := fun f => A.most (A.runTerms (A.forms.run f.run)) +
-    (2 ^ A.fine + A.route.ruler.total)) (fun f => rfl) (fun f => by have := Nat.two_pow_pos A.fine; omega) small pages turns i) few,
+    (2 ^ A.fine + A.route.ruler.total)) (fun f => rfl) (fun f => by
+      have := Nat.two_pow_pos A.fine; show 1 ≤ _ + (2 ^ A.fine + _); omega) small pages turns i) few,
     show A.overFans A.later (A.route.stop s).fans = ((A.route.stop s).fans.map A.later).sum from list_sum _ _, sum_mul_right, sum_add]
   rfl
 
@@ -396,7 +397,7 @@ theorem doorGap_eq (wide : A.Wide) {s : Nat} (small : A.overFans A.capGap (A.rou
     (few : ∀ f ∈ (A.route.stop s).fans, ∀ ts ∈ A.gapTerms (A.forms.gap f.form), ∀ p ∈ ts, p.1 < 2 + A.ops.length) :
     A.doorGap (A.route.stop s).fans = ((A.route.stop s).fans.map A.fanGap).sum := by
   rw [doorGap, pools_eq wide.1 (fun i _ => pool_lt wide (g := A.capGap) (m := fun f => A.most (A.gapTerms (A.forms.gap f.form)) +
-    2 ^ A.fine) (fun f => rfl) (fun f => by have := Nat.two_pow_pos A.fine; omega) small pages turns i) few,
+    2 ^ A.fine) (fun f => rfl) (fun f => by have := Nat.two_pow_pos A.fine; show 1 ≤ _ + 2 ^ A.fine; omega) small pages turns i) few,
     show A.overFans A.other (A.route.stop s).fans = ((A.route.stop s).fans.map A.other).sum from list_sum _ _, sum_add]
   rfl
 
@@ -407,7 +408,7 @@ theorem class_le {t p : Nat} {g : Nat → Nat} (h : ∀ k, g k ≤ p) : dot (fun
   | zero => simp
   | succ n ih =>
     rw [List.range_succ, List.map_append, List.sum_append, Nat.succ_mul]
-    exact Nat.add_le_add ih (by rw [List.map_singleton, List.sum_singleton, Nat.mul_one]; exact h n)
+    exact Nat.add_le_add ih (by simpa using h n)
 
 theorem and_bit (x k : Nat) : x &&& 2 ^ k = (x.testBit k).toNat * 2 ^ k := by
   refine Nat.eq_of_testBit_eq fun i => ?_
@@ -527,6 +528,7 @@ theorem door_facts (R : A.route.Facts) (Q : A.route.ruler.Facts) (wide : A.Wide)
   have smallOwn : ∀ ts ∈ A.ownRows, A.caps s ts < 2 ^ A.width := fun ts hts => by
     refine Nat.lt_of_le_of_lt (caps_le (g := A.capOwn) (m := fun f => A.most (A.runTerms (A.forms.run f.run)) + (2 ^ A.fine + T))
       (fun f => rfl) fun f hf l hl => ?_) co
+    show _ ≤ A.most (A.runTerms (A.forms.run f.run)) + (2 ^ A.fine + T)
     have most := A.most_le (A.runTerms (A.forms.run f.run))
     generalize A.most (A.runTerms (A.forms.run f.run)) = m at *
     rw [runTerms] at most
@@ -547,6 +549,7 @@ theorem door_facts (R : A.route.Facts) (Q : A.route.ruler.Facts) (wide : A.Wide)
   have smallGap : ∀ ts ∈ A.gapRows s, A.caps s ts < 2 ^ A.width := fun ts hts => by
     refine Nat.lt_of_le_of_lt (caps_le (g := A.capGap) (m := fun f => A.most (A.gapTerms (A.forms.gap f.form)) + 2 ^ A.fine)
         (fun f => rfl) fun f hf l hl => ?_) cg
+    show _ ≤ A.most (A.gapTerms (A.forms.gap f.form)) + 2 ^ A.fine
     have most := A.most_le (A.gapTerms (A.forms.gap f.form))
     generalize A.most (A.gapTerms (A.forms.gap f.form)) = m at *
     rw [gapTerms] at most

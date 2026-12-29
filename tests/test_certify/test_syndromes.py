@@ -53,9 +53,50 @@ def test_the_file_is_hexadecimal():
     circuit = four()
     strip = find_strip(matching_graph(error_model(circuit)[0]))
     first, *lines = syndromes.sum_text(total(circuit), strip).splitlines()
-    assert first == "syndromes 1"
-    assert int(lines[0], 16) == len(strip.edges) == len(lines) - 4
-    assert int(lines[-1].split()[2], 16) == total(circuit).unit
+    assert first == "syndromes 2"
+    # after the edges: the detectors, the widths, the ends, and no operation to split
+    assert int(lines[0], 16) == len(strip.edges) == len(lines) - 5
+    assert int(lines[-2].split()[2], 16) == total(circuit).unit and lines[-1] == "0"
+
+
+@pytest.mark.parametrize("shares", [(4, 4, 4), (10, 80, 30), (150, 100, 100)])
+def test_a_depolarized_pair_is_three_flips(shares):
+    """The numbers are for flips of a, b and a ⊕ b."""
+    den, r = 1000, 60
+    p, q, s = (x / 2**r for x in syndromes._three_flips(shares, den, r))
+    again = [
+        p * (1 - q) * (1 - s) + (1 - p) * q * s,
+        q * (1 - p) * (1 - s) + (1 - q) * p * s,
+        s * (1 - p) * (1 - q) + (1 - s) * p * q,
+    ]
+    assert again == pytest.approx([x / den for x in shares], abs=1e-14)
+
+
+def test_not_every_operation_is_three_flips():
+    assert syndromes._three_flips((300, 100, 200), 1000, 60) is None
+    assert (
+        syndromes._three_flips((1, 200, 200), 1000, 60) is None
+    )  # flips of b and a ⊕ b bring more of a
+
+
+def test_an_operation_that_is_more_likely_than_not():
+    text = str(four()).replace("M 0", "DEPOLARIZE2(0.9) 1 2\nM 0")
+    with pytest.raises(Unsupported, match="half the time"):
+        total(stim.Circuit(text))
+
+
+def one_of_two():
+    """Four qubits with one more operation: X on qubit 1 or 2, but never on both."""
+    text = str(four()).replace(
+        "M 0", "PAULI_CHANNEL_2(0.02,0,0,0.01,0,0,0,0,0,0,0,0,0,0,0) 1 2\nM 0"
+    )
+    return stim.Circuit(text)
+
+
+def test_an_operation_that_is_no_three_flips():
+    circuit = one_of_two()
+    flips = syndromes._shorter(read_circuit(circuit), [2, 4, 8, 1], denominator(circuit), 50)
+    assert [sorted(shares) for shares in flips.others] == [[6, 12]] and not flips.hints
 
 
 def test_lean_proves_both_ends(library, tmp_path):
@@ -91,13 +132,20 @@ def test_the_print_says_how_many_ties(library, tmp_path):
         assert f"two lightest C differ in L(C), and they {word} here" in why
 
 
+def test_lean_takes_an_operation_that_is_no_three_flips(library, tmp_path):
+    circuit = one_of_two()
+    found = syndromes.prove_sum(tmp_path, circuit, tell=lambda m: None)
+    lower, upper = (found[sign, "matching"].value for sign in "≥≤")
+    assert lower * (1 - 1e-9) <= total(circuit).lower and total(circuit).upper <= upper * (1 + 1e-9)
+
+
 def test_lean_refuses_a_smaller_interval(library, tmp_path, monkeypatch):
     exact = syndromes.search
 
     def closer(*args):
         found = exact(*args)
         return syndromes.Exact(
-            found.high + 1, found.high + 2, found.unit, found.detectors, found.sizes, 0
+            found.high + 1, found.high + 2, found.unit, found.detectors, found.sizes, found.hints, 0
         )
 
     monkeypatch.setattr(syndromes, "search", closer)

@@ -7,6 +7,10 @@ finds out what the lightest corrections flip. If two of them flip different obse
 does not say which one the decoder takes. So the rate lies between two ends, which differ by the
 probability of these patterns.
 
+A circuit has hundreds of noisy operations, but they flip only some dozens of different sets. So the
+operations are joined first: a depolarized pair of qubits is the same as three independent flips, and
+flips of the same set are one flip.
+
 The decoder is never run, neither here nor in Lean. This module computes the two ends with
 floating-point numbers, and Lean checks slightly wider ones.
 """
@@ -38,9 +42,9 @@ from ._model import (
 )
 from ._strip import Strip, find_strip
 
-MOST = 16
-"""So many detectors are practical: each one more doubles the memory and the time of Lean, and 16 need
-2 gigabytes and a few seconds.
+MOST = 18
+"""So many detectors are practical: each one more doubles the memory of Lean. 16 need 1.6 gigabytes and
+18 need 4.5, and the kernel adds up all patterns within 10 seconds.
 """
 _PROOF = """import LerProof.LoadSyndromes
 import LerProof.Show
@@ -77,7 +81,8 @@ class Exact:
     high: int
     unit: int
     detectors: list[int]  # in the order of time, as the tables have them
-    sizes: tuple[int, int, int, int, int]
+    sizes: tuple[int, int, int, int, int, int]
+    hints: list[list[int]]  # how to split a depolarized pair of qubits into three flips
     ties: float  # probability of the patterns for which the promise does not decide
 
     @property
@@ -91,30 +96,106 @@ class Exact:
         return Fraction(self.high, self.unit)
 
 
-def _tables(strip: Strip, program: Program, order: list[int]) -> tuple[np.ndarray, np.ndarray, int]:
-    """For each value of the observable (bit 0) and of the detectors: its probability, and the
-    lightest weight of a set of edges that flips it. Also the number of noisy operations.
+@dataclass(frozen=True)
+class Flips:
+    """The noisy operations of a circuit as independent flips, one for each set that they flip, and
+    ``others`` that are none. All numbers have the denominator ``1 << r``, and ``loss`` over it is
+    what Lean allows for rounding. ``hints`` say how to split an operation into three flips.
     """
-    sets = len(program.detectors)
-    names = [0] * sets + [1] * len(program.observables)
-    for j, d in enumerate(order):
-        names[d] = 2 << j
-    values = np.arange(2 << len(order))
+
+    flips: dict[int, int]
+    others: list[dict[int, int]]
+    loss: int
+    r: int
+    hints: list[list[int]]
+
+
+def _three_flips(shares: tuple[int, ...], den: int, r: int) -> list[int] | None:
+    """The probabilities, over ``1 << r``, of independent flips of a, b and a ⊕ b that flip a, b and
+    a ⊕ b with these ``shares`` over ``den``. The numbers are rounded down, and ``splits`` in Lean says
+    how much this may change.
+    """
+    x, y, z = shares
+    keep = [den - 2 * (x + z), den - 2 * (x + y), den - 2 * (y + z)]  # (1-2p)(1-2r), ...
+    if min(keep) <= 0:
+        return None
+    one, places = 1 << r, 1 << 2 * (r + 20)
+    root = [
+        math.isqrt(places * keep[i] * keep[j] // (den * keep[k])) >> 20
+        for i, j, k in ((0, 1, 2), (1, 2, 0), (0, 2, 1))
+    ]
+    p, q, s = ((one - a - 1) // 2 for a in root)
+    if min(p, q, s) < 0:
+        return None
+    np_, nq, ns = one - p, one - q, one - s
+    both = one**4
+    split = [
+        (np_ * nq * ns + p * q * s, den - x - y - z),
+        (p * nq * ns + np_ * q * s, x),
+        (np_ * q * ns + p * nq * s, y),
+        (np_ * nq * s + p * q * ns, z),
+    ]
+    return [p, q, s] if all((one - 8) * a * den <= both * b for a, b in split) else None
+
+
+def _shorter(program: Program, names: list[int], den: int, r: int) -> Flips:
+    """The noisy operations of the program, joined. This is ``shorten`` in Lean, step by step."""
+    one = 1 << r
+    flips: dict[int, int] = {}
+    others: list[dict[int, int]] = []
+    hints: dict[tuple[int, ...], list[int] | None] = {}
+    loss = 0
+
+    def join(q: int, e: int) -> None:
+        p = flips.get(e)
+        flips[e] = q if p is None else max(0, p + q - 2 * p * q // one - 1)
+
+    for faults in noisy_operations(program, names):
+        shares: dict[int, int] = {}
+        for p, e in reversed(faults):
+            if e:
+                shares[e] = shares.get(e, 0) + int(p * den)
+        sets, parts = list(shares), tuple(shares.values())
+        if 2 * sum(parts) > den:
+            raise Unsupported(
+                "the exact sum needs operations that flip something at most half the time"
+            )
+        if len(sets) == 1:
+            join(parts[0] * one // den, sets[0])
+            loss += 4
+            continue
+        if len(sets) == 3 and sets[2] == sets[0] ^ sets[1]:
+            if parts not in hints:
+                hints[parts] = _three_flips(parts, den, r)
+            if split := hints[parts]:
+                for q, e in zip(split, sets, strict=True):
+                    join(q, e)
+                loss += 14
+                continue
+        if sets:
+            others.append({e: p * one // den for e, p in shares.items()})
+            loss += 2 * len(sets)
+    return Flips(flips, others, loss, r, [[*k, *v] for k, v in hints.items() if v])
+
+
+def _tables(strip: Strip, names: list[int], flips: Flips) -> tuple[np.ndarray, np.ndarray]:
+    """For each value of the observable (bit 0) and of the detectors: its probability, and the
+    lightest weight of a set of edges that flips it.
+    """
+    values = np.arange(2 << strip.n)
     chance = np.zeros(len(values))
     chance[0] = 1
-    count = 0
-    for faults in noisy_operations(program, names):
-        count += 1
-        total = float(sum(p for p, e in faults if e))
-        chance = (1 - total) * chance + sum(
-            (float(p) * chance[values ^ e] for p, e in faults if e), np.zeros(len(values))
+    for shares in [*({e: p} for e, p in flips.flips.items()), *flips.others]:
+        parts = [(e, math.ldexp(p, -flips.r)) for e, p in shares.items()]
+        chance = (1 - sum(p for _, p in parts)) * chance + sum(
+            p * chance[values ^ e] for e, p in parts
         )
     weight = np.full(len(values), _FAR, np.int64)
     weight[0] = 0
     for edge in strip.edges:
         e = sum(names[d] for d in edge.detectors) + len(edge.observables) % 2
         weight = np.minimum(weight, weight[values ^ e] + edge.weight)
-    return chance, weight, count
+    return chance, weight
 
 
 def search(strip: Strip, program: Program, den: int) -> Exact:
@@ -135,22 +216,30 @@ def search(strip: Strip, program: Program, den: int) -> Exact:
         raise Unsupported("the weights are too large for the exact sum")
     last = {d: max(program.detectors[d], default=0) for d in strip.detectors}
     order = sorted(strip.detectors, key=lambda d: (last[d], d))
-    chance, weight, count = _tables(strip, program, order)
+    names = [0] * len(program.detectors) + [1]
+    for j, d in enumerate(order):
+        names[d] = 2 << j
+    flips = _shorter(program, names, den, 64)
+    chance, weight = _tables(strip, names, flips)
     other = weight[np.arange(len(weight)) ^ 1]
     low = float(chance[other < weight].sum())
     high = low + float(chance[other == weight].sum())
     if low <= 0:
         raise Unsupported("a lightest correction never flips something else than the errors")
     unit = 10 ** (6 - math.floor(math.log10(low)))
-    r = den.bit_length() + 7
-    # what is lost by rounding: one unit in the last place for each entry and each operation
-    s = math.ceil(math.log2(count * len(chance) * 10 / (_CLOSE * low)))
+    # what is lost by rounding: the loss of the shorter list, and one unit in the last place for each
+    # entry and each operation
+    small = _CLOSE * low / 10
+    r = math.ceil(math.log2(flips.loss / small))
+    flips = _shorter(program, names, den, r)
+    s = math.ceil(math.log2((len(flips.flips) + len(flips.others)) * len(chance) / small))
     return Exact(
         math.floor(low * (1 - _CLOSE) * unit),
         math.ceil(high * (1 + _CLOSE) * unit),
         unit,
         order,
-        (n + 1, max(43, s + r + 2), s, r, (1 << r) // den),
+        (n + 1, max(43, s + r + 2), s, r, 1, 1 << r),
+        flips.hints,
         high - low,
     )
 
@@ -161,8 +250,17 @@ def sum_text(exact: Exact, strip: Strip) -> str:
         [e.weight, sum(1 << o for o in e.observables), *e.detectors]
         for e in [*strip.edges, *strip.rest]
     ]
-    rows = [[len(edges)], *edges, exact.detectors, exact.sizes, (exact.low, exact.high, exact.unit)]
-    return "syndromes 1\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
+    ends = (exact.low, exact.high, exact.unit)
+    rows = [
+        [len(edges)],
+        *edges,
+        exact.detectors,
+        exact.sizes,
+        ends,
+        [len(exact.hints)],
+        *exact.hints,
+    ]
+    return "syndromes 2\n" + "".join(" ".join(f"{x:x}" for x in row) + "\n" for row in rows)
 
 
 def _claim(circuit: stim.Circuit, exact: Exact, sizes: str, mask: int) -> str:

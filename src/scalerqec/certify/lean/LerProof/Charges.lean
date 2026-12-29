@@ -252,6 +252,7 @@ theorem Facts.gap_head {t : Nat} {w : List Leg} (go : (R.plan calm).Goes R.sheet
     rw [F.fan_eq hg]
     exact ⟨F.gap_fine f hg hl, under⟩
 
+set_option maxHeartbeats 2000000 in
 /-- **The prices are limits for the single rivals.** -/
 theorem Facts.fees_ok : R.fees.Ok R.sheet.grid (R.plan calm) R.sheet.π R.Ends where
   enter s r hr := by

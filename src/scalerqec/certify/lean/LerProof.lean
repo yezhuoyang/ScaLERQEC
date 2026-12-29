@@ -205,6 +205,7 @@ import LerProof.Syndromes
 import LerProof.SyndromesLaw
 import LerProof.SyndromesTables
 import LerProof.SyndromesLeast
+import LerProof.SyndromesShort
 import LerProof.SyndromesEnds
 import LerProof.ShowSyndromes
 import LerProof.LoadSyndromes

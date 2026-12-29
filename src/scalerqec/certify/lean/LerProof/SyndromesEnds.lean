@@ -1,4 +1,5 @@
 import LerProof.SyndromesLeast
+import LerProof.SyndromesShort
 import LerProof.Ends
 /-!
 # The exact sum over all syndromes: both ends
@@ -112,17 +113,27 @@ theorem fits_sound {L : Sizes} {den n : Nat} (h : fits L den n = true) : Fits L 
   exact ⟨⟨Nat.blt_eq ▸ h₁, Nat.ble_eq ▸ h₂, Nat.ble_eq ▸ h₃, Nat.blt_eq ▸ h₄⟩, Nat.ble_eq ▸ h₅⟩
 
 /-- **The check of the kernel is the sum over all syndromes.** -/
-theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {sel : List Nat} {G : Graph} {low high unit : Nat} (h : ok L C sel G low high unit = true) :
+theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {hints : List (List Nat)} {sel : List Nat} {G : Graph} {low high unit : Nat}
+    (h : ok L C hints sel G low high unit = true) :
     Sum C sel G (low / unit) (high / unit) := by
   rw [ok, force_true] at h
   obtain ⟨fits, h⟩ := if_true'.1 h
   obtain ⟨fits, wide⟩ := fits_sound fits
+  obtain ⟨eight, h⟩ := if_true'.1 h
+  have eight : 8 ≤ L.d := Nat.ble_eq ▸ eight
+  obtain ⟨den₀, h⟩ := if_true'.1 h
+  have den₀ : 0 < C.den := Nat.blt_eq ▸ den₀
   obtain ⟨positive, h⟩ := if_true'.1 h
   obtain ⟨one, h⟩ := if_true'.1 h
   have one : C.observables.length = 1 := Nat.eq_of_beq_eq_true one
   obtain ⟨E, edges, h⟩ := gather_sound sel G (force_true.1 h)
   obtain ⟨X, Z, S, seen, h⟩ := pass_sound (turned_views C sel) (fun i => Nat.lt_of_lt_of_le (look_lt _ _) (Nat.pow_le_pow_right (by decide) wide)) C.ops h
-  obtain ⟨S', n, P, perm, below, h⟩ := spread_sound fits S (below_start fits) h
+  have d₀ : 0 < L.d := Nat.lt_of_lt_of_le (by decide) eight
+  obtain ⟨-, O₁, O₂, l, under, h⟩ := shorten_sound d₀ den₀ eight S h
+  obtain ⟨small_loss, h⟩ := if_true'.1 h
+  have small_loss : l < L.d := Nat.blt_eq ▸ small_loss
+  obtain ⟨M, sorted, h⟩ := sorted_sound O₁ O₂ h
+  obtain ⟨S', n, P, perm, below, h⟩ := spread_sound fits M (below_start fits) h
   rw [List.append_nil] at perm
   obtain ⟨m, W, least, h⟩ := light_sound fits.wide E least_start h
   rw [List.append_nil] at least
@@ -149,10 +160,13 @@ theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {sel : List Nat} 
     have := Nat.two_pow_pos L.s
     rw [Nat.pow_succ] at *; omega
   have sum (f g : Nat → Nat) : ((tot (2 ^ (sel.length + 1)) fun v => if g v < f v then lane L.w P v else 0 : Nat) : Rat)
-      ≤ scale L C.den S.length * mean C.den S (fun v => ind (g v < f v)) 0 := by
+      ≤ scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) * mean C.den S (fun v => ind (g v < f v)) 0 := by
     have := below.le _ hn (fun v => ind (g v < f v)) fun _ => ind_nonneg _
-    rw [perm.length_eq, mean_perm _ perm] at this
-    refine Rat.le_trans ?_ this
+    rw [perm.length_eq, mean_perm _ perm, mean_perm _ sorted] at this
+    refine Rat.le_trans ?_ (Rat.le_trans this ?_)
+    rotate_left
+    · rw [Rat.mul_assoc]
+      exact Rat.mul_le_mul_of_nonneg_left (under.back d₀ small_loss (fun _ => ind_nonneg _) 0) (Rat.le_of_lt (scale_pos fits _))
     rw [← rsum_tot]
     refine rsum_le fun v _ => ?_
     show ((if g v < f v then lane L.w P v else 0 : Nat) : Rat) ≤ lane L.w P v * ind (g v < f v)
@@ -161,11 +175,17 @@ theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {sel : List Nat} 
     · rw [if_neg lt, ind_false lt, Rat.mul_zero]; exact Rat.le_refl
   rw [total_sound hw hP (packs_self least.lt) hF (fun j _ => small j) (fun j _ => small _) room] at hl
   rw [total_sound hw hP hF (packs_self least.lt) (fun j _ => small _) (fun j _ => small j) room] at hu
-  have b₀ : 0 < 2 ^ (L.r * S.length) := Nat.two_pow_pos _
+  have t₀ : 0 < L.d - l := by omega
+  have b₀ : 0 < unit * 2 ^ (L.r * M.length) := Nat.mul_pos (Nat.blt_eq ▸ positive) (Nat.two_pow_pos _)
   have unit₀ : 0 < unit := Nat.blt_eq ▸ positive
-  have scale := scale_eq L C.den S.length
-  have scale : LerProof.Syndromes.scale L C.den S.length * ((unit * 2 ^ (L.r * S.length) : Nat) : Rat) = ((2 ^ L.s * (L.c * C.den) ^ S.length : Nat) : Rat) * unit := by
-    rw [← scale, Rat.natCast_mul]; grind
+  have scale := scale_eq L L.d M.length
+  have scale : LerProof.Syndromes.scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) * (((L.d - l) * (unit * 2 ^ (L.r * M.length)) : Nat) : Rat)
+      = ((L.d * (2 ^ L.s * (L.c * L.d) ^ M.length) : Nat) : Rat) * unit := by
+    have inv := Rat.inv_mul_cancel _ (Rat.ne_of_gt (Rat.natCast_pos.2 t₀))
+    rw [Rat.natCast_mul L.d, ← scale, Rat.natCast_mul, Rat.natCast_mul unit, Rat.div_def]
+    generalize ((L.d - l : Nat) : Rat) = t at *; grind
+  have scale₀ : 0 < LerProof.Syndromes.scale L L.d M.length * (L.d / ((L.d - l : Nat) : Rat)) :=
+    Rat.mul_pos (scale_pos fits _) (by rw [Rat.div_def]; exact Rat.mul_pos (Rat.natCast_pos.2 d₀) (Rat.inv_pos.2 (Rat.natCast_pos.2 t₀)))
   -- the law of the circuit
   have law (g : Nat → Rat) : C.expect (fun s l => g (look sel s l)) = mean C.den S g 0 := by
     have := seen.law C.den g .none
@@ -180,13 +200,13 @@ theorem ok_sound {L : Sizes} {C : Circuit} (proper : C.Proper) {sel : List Nat} 
   have part_eq {part : Nat → Nat} (same : ∀ s, select sel (part s) = select sel s) (s l : Nat) : look sel (part s) l = look sel s l := by
     rw [look_eq, look_eq, same]
   refine ⟨proper, fun part same => ?_, fun part same => ?_⟩
-  · refine Rat.le_trans (rational (scale_pos fits _) scale (Nat.mul_pos unit₀ b₀) unit₀ hl (sum _ _)) ?_
+  · refine Rat.le_trans (rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hl (sum _ _)) ?_
     rw [← law]
     refine mono fun s l => ind_mono fun less x best equal => ?_
     have := edges.best least best (lt' s l) ((half_eq s l).trans ((halves ..).trans (congrArg (· / 2) (part_eq same s _).symm)))
     rw [part_eq same, equal] at this
     exact Nat.not_lt.2 this less
-  · have sum_le := rational (scale_pos fits _) scale (Nat.mul_pos unit₀ b₀) unit₀ hu (sum _ _)
+  · have sum_le := rational scale₀ scale (Nat.mul_pos t₀ b₀) unit₀ hu (sum _ _)
     -- the observable of a run is a bit
     have bit : C.expect (fun s l => ind (¬ ∀ x, G.Best (part s) x 0 → G.observables x = l)) = C.expect fun s l => ind (¬ ∀ x, G.Best (part s) x 0 → G.observables x = l % 2) := by
       show outcome _ _ _ _ = outcome _ _ _ _

@@ -95,6 +95,7 @@ theorem gates {l : List (Cell × Cell)} (nodup : l.Nodup) (here : ∀ g ∈ l, g
       (fun g' hg' g'' hg'' => once g' (.tail _ hg') g'' (.tail _ hg'')) (fun g' hg' g'' hg'' => apart g' (.tail _ hg') g'' (.tail _ hg''))
       (fun g' hg' => by simp only [if_neg (fresh g' hg')]; exact on g' (.tail _ hg'))
       (fun q hq => by
+        show (if q = g.1 then F g.1 else F' q) = F q
         split
         · next e => rw [e]
         · next e => exact off q (List.forall_mem_cons.2 ⟨e, hq⟩))
@@ -119,6 +120,7 @@ theorem each {l : List Cell} (nodup : l.Nodup) {B : Cell → List Op}
     have rest := ih (F' := fun q' => if q' = q then F q else F' q') nodup
       (fun q' hq' {_ _ _} e e' => one q' (.tail _ hq') e (e'.trans (if_neg fun same => by subst same; exact new hq')))
       (fun q' hq' => by
+        show (if q' = q then F q else F' q') = F q'
         split
         · next e => rw [e]
         · next e => exact off q' fun h => (List.mem_cons.1 h).elim e hq')

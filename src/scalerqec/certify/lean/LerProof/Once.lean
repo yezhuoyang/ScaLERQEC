@@ -448,8 +448,8 @@ theorem own_le {n : Nat} (rest : ∀ t es, rsum (sib t) (fun t' => 𝓖.sumOther
         by_cases b : ∃ r ∈ (D s).runs, M r ∧ i + 1 ≤ r.arcs.length
         · obtain ⟨r₂, hr₂, h₂, l₂⟩ := b
           have path := ((doors s).runs r₂ hr₂).path
-          have at₂ : r₂.arcs = r₂.arcs.take i ++ r₂.arcs[i] :: r₂.arcs.drop (i + 1) := by
-            rw [← List.drop_eq_getElem_cons (by omega), List.take_append_drop]
+          have at₂ : r₂.arcs = r₂.arcs.take i ++ r₂.arcs[i] :: r₂.arcs.drop (i + 1) :=
+            (List.take_append_drop i r₂.arcs).symm.trans (congrArg (r₂.arcs.take i ++ ·) (List.drop_eq_getElem_cons (by omega)))
           have to₁ : r₂.arcs.take i = r₁.arcs := by
             rw [prefix' r₂ r₁ hr₂ hr₁ h₂ h₁ i (by omega) (by omega), List.take_of_length_le (by omega)]
           rw [at₂, to₁] at path

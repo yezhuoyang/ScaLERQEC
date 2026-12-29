@@ -15,18 +15,20 @@ open Lean Elab Command
 /-- The sum for `base.circuit`. -/
 def exactSum (base : Name) (path : String) : CommandElabM Unit := do
   let start ← IO.monoMsNow
-  let file : Pull (Array Edge × List Nat × List Nat × List Nat) := do
-    unless (← Pull.next) == "syndromes 1" do throw <| IO.userError "another format"
-    return (← Pull.block shortEdge, ← Pull.line, ← Pull.line, ← Pull.line)
-  let (edges, sel, sizes, ends) ← file.run (← Lines.of path)
-  let [q, w, s, r, c] := sizes | throwError "bad sizes"
+  let file : Pull (Array Edge × List Nat × List Nat × List Nat × Array (List Nat)) := do
+    unless (← Pull.next) == "syndromes 2" do throw <| IO.userError "another format"
+    return (← Pull.block shortEdge, ← Pull.line, ← Pull.line, ← Pull.line, ← Pull.block some)
+  let (edges, sel, sizes, ends, hints) ← file.run (← Lines.of path)
+  let [q, w, s, r, c, d] := sizes | throwError "bad sizes"
   let [low, high, unit] := ends | throwError "bad ends"
   let edge := mkConst ``Edge
   let (_, graph) ← pieces base "edges" edge (edges.map edgeExpr) longSize
   define (base ++ `graph) (mkConst ``Graph) graph
   define (base ++ `sel) (mkApp (mkConst ``List [0]) nat) (natList sel)
-  define (base ++ `sizes) (mkConst ``Syndromes.Sizes) (mkAppN (mkConst ``Syndromes.Sizes.mk) #[lit q, lit w, lit s, lit r, lit c])
-  evaluate (base ++ `summed) (mkAppN (mkConst ``Syndromes.ok) #[mkConst (base ++ `sizes), mkConst (base ++ `circuit), mkConst (base ++ `sel),
+  define (base ++ `sizes) (mkConst ``Syndromes.Sizes) (mkAppN (mkConst ``Syndromes.Sizes.mk) #[lit q, lit w, lit s, lit r, lit c, lit d])
+  let line := mkApp (mkConst ``List [0]) nat
+  define (base ++ `hints) (mkApp (mkConst ``List [0]) line) (hints.toList.foldr (fun x l => mkApp3 (mkConst ``List.cons [0]) line (natList x) l) (mkApp (mkConst ``List.nil [0]) line))
+  evaluate (base ++ `summed) (mkAppN (mkConst ``Syndromes.ok) #[mkConst (base ++ `sizes), mkConst (base ++ `circuit), mkConst (base ++ `hints), mkConst (base ++ `sel),
     mkConst (base ++ `graph), lit low, lit high, lit unit])
   let id (a : Name) := mkIdent (`_root_ ++ base ++ a)
   elabCommand <| ← `(/-- The circuit is a circuit with noise. -/

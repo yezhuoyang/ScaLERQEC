@@ -142,7 +142,7 @@ _OURS = {
         (
             "everything about c: that c = L(C) for a set C of errors with ∂C = s, and how likely C is. "
             "They are those of the decoder \"bposd\" in all shots that were compared",
-            "how long it takes. It has a limit of 2^32 turns",
+            "how long it takes. It has a limit of 2^64 - 1 turns",
             _MEMORY,
         ),
         "Nothing is proved about its answers",

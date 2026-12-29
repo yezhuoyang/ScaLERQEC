@@ -431,7 +431,7 @@ def Model.tables (M : Model) : List Nat :=
   let entries := (M.columns.map (·.checks.length)).sum
   let header := [D, N, S, max M.order 1, M.further, M.parallel.toNat, (near.filter (· ≠ [])).length, (D + 31) / 32,
     place 0, place 1, place 2, place 3, place 4, place 5, place 6, place 7, place 8, place 34, place 10, place 11, place 12, place 13,
-    place 14, entries + 3 * N + 2 * D] ++ ((List.range 19).map fun k => place (15 + k)) ++ [IR.size - 1, 0, place 34 + (D + 31) / 32]
+    place 14, entries + 3 * N + 2 * D] ++ ((List.range 19).map fun k => place (15 + k)) ++ [IR.size - 1, IR.size - 1, place 34 + (D + 31) / 32]
   header ++ List.replicate (62 - header.length) 0 ++ [M.kind, M.order] ++ heads 0 (near.map (·.length)) ++ near.flatten ++
     heads 0 (M.columns.map (·.checks.length)) ++ M.columns.flatMap (·.checks) ++ M.columns.map (·.prior) ++ M.columns.map (·.limit) ++
     M.columns.map (·.weight) ++ M.columns.map (·.flips) ++
@@ -439,7 +439,7 @@ def Model.tables (M : Model) : List Nat :=
     (List.range 32).map placeOf ++ List.replicate (place 34 - place 11) 0
 
 /-- **The decoder BP+OSD**: `M.loaded.decoder s` is its answer for the syndrome `s`.  It has none for a syndrome that no errors explain, or
-after `2^32 - 1` turns, and belief propagation alone has none if it finds no solution. -/
+after `2^64 - 1` turns, and belief propagation alone has none if it finds no solution. -/
 def Model.loaded (M : Model) : Tabled := ⟨steps, 64, 43, 45, M.tables, M.checks⟩
 
 /-- The code does not depend on the errors.  So `Tabled.runs` holds for every circuit: the machine code is the decoder. -/

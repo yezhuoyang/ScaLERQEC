@@ -1,6 +1,6 @@
 name = "scaler-prob"
 version = "0.1.0"
-defaultTargets = ["ScalerProb", "LogicalQ", "DecoderProof"]
+defaultTargets = ["ScalerProb", "LogicalQ", "DecoderProof", "LerProof"]
 
 [leanOptions]
 autoImplicit = false
@@ -39,7 +39,7 @@ name = "BicycleSixX"
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"
 
-# Numbers with a lane for each syndrome. Only `LerProof.Vec` is needed here: it has to compile with this Lean, too.
+# The ends of error rates and the tables behind them. Their own package has Lean 4.33.1, too.
 [[lean_lib]]
 name = "LerProof"
 srcDir = "../../src/scalerqec/certify/lean"
