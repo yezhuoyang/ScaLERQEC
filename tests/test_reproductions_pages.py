@@ -265,7 +265,15 @@ def test_whole_numbers_and_lists():
 
 def test_statements_about_codes_are_counted_apart():
     """A distance is no error rate."""
-    found = {"reproduced": 0, "codes": 8, "both": 0, "one": 0, "bare": 4, "closed": {}}
+    found = {
+        "reproduced": 0,
+        "codes": 8,
+        "both": 0,
+        "one": 0,
+        "outside": 0,
+        "bare": 4,
+        "closed": {},
+    }
     found |= {"what": "k and the distance of the four codes", "says": "", "waits": ""}
     assert told(found, 12).startswith(
         "Reproduced by a proof: 0 of 12 numbers, and 8 statements about codes: k and the distance of the four codes. 4 of the 12"

@@ -143,6 +143,7 @@ A specification says nothing about shots that the program discards with `abort`.
 | `d = bits(2)`, then `d[0] = measure(P)` | a table of results |
 | `H(a)`, `CX(a, b)`, `X(b, when=m)` | gates, and a correction `X(b)^m` |
 | `if m:`, `for i in range(n):`, `match n:` | decisions, loops, and [recursion](#a-program-for-every-number) |
+| `while again:` with `@program(most=3)` | [a loop that ends by its results](#a-loop-that-ends-by-its-results) |
 | `q, s = Check(q)` | another program |
 | `Xbar(q)`, `S[0](q)`, `Letters("XZZXI")(a)` | the same as `X̄(q)`, a check, and many letters |
 
@@ -827,6 +828,38 @@ With `begin=Corner`, a memory begins with the injection of a state: `Corner (d :
 
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
 
+### A loop that ends by its results
+
+`ZZ` measures Z·Z of two qubits with an ancilla. This program repeats it until two results in a row are the same, but at most three times:
+
+```python
+@program
+def ZZ(q: 𝒬**2):
+    a = zero()
+    CX(q[0], a)
+    CX(q[1], a)
+    s = measure(Z(a))
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s)
+    return q, s
+
+@program(most=3)
+def Agree(q: 𝒬**2):
+    rounds, again = 0, 1
+    while again:
+        q, s = ZZ(q)
+        q, t = ZZ(q)
+        rounds = rounds + 1
+        again = s != t
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s, 1 <= rounds <= 3)
+    return q, s, rounds
+```
+
+- After the last turn the program goes on with what it has. With `@program(most=3, then="discard")`, a shot that needs more does not count. In a text this is `while again = 1 max 3 then go on { … }` or `then discard`.
+- The triple holds for every way through the loop.
+- `rounds` counts: it begins with a number, and only `rounds = rounds + 1` changes it. `1 <= rounds <= 3` is a line of the specification with a proof of its own. `logical_error_rate(Agree.trial(), noise=…)` gives its mean, in `details["program"]["counts"]`.
+
+[`@dynamic`](dynamic.md) has the same loop. There, a shot that reaches the limit is a failure, unless `then` says something else.
+
 ### A program for every number
 
 A recursion over a number, `match n { 0 ⇒ … | n + 1 ⇒ … }`, has one proof for all numbers. So far this works for programs that call themselves in their last step, and that have no block of a code as input.
@@ -1132,16 +1165,18 @@ code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] e
 checks  ::=  family  |  type "∘" type  |  "⟨" "X:" matrix "," "Z:" matrix "⟩" ["where" name "=" matrix "," …]
 promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
 family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
-program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
+program ::=  "def" name params ":" results ["⊨" (flow | bound) "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
 type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"])
              ["^" (expr | "(" expr "×" expr ")")]
 flow    ::=  expr "↦" expr ["|" range "," …]
+bound   ::=  expr "≤" name "≤" expr  |  name ("≤" | "=") expr
 step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program
           |  "if" expr "{" steps "}" ["else" ("{" steps "}" | "if" …)]
           |  "for" range "," … "{" steps "}"
+          |  "while" expr "max" expr ["then" ("go on" | "discard")] "{" steps "}"
           |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
           |  "return" name "," …  |  "abort"  |  "skip"  |  "tick"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]

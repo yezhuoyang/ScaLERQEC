@@ -50,6 +50,7 @@ import LogicalQ.StepsSum
 import LogicalQ.NearLines
 import LogicalQ.StepsGroups
 import LogicalQ.AverageExample
+import LogicalQ.CounterText
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -108,6 +109,7 @@ namespace LogicalQ
 #audit Noise.sum_happen Noise.sum_just Noise.same_numbers Noise.Model.kindAt_right Noise.Model.share_of_rates Noise.risk_ofCount Noise.risk_ofCount_just weights_sets smallests_iff Experiment.inRange_iff Experiment.holds_given
 #audit Experiment.allowed_right RangeExample.not_beyond RangeExample.nothing
 #audit Noise.BySyndrome.Smallest.tie Noise.in_halves Noise.Derives.halves_least Noise.Derives.halves_most Experiment.holds_first
+#audit Counted.of_plain Counted.between
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

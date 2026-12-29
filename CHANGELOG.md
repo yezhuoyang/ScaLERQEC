@@ -16,6 +16,9 @@
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
 - **Error rates of programs that decide by their results**: `logical_error_rate(program, noise=...)` takes programs with `if m { ... }`, such as teleportation with its corrections, or a round that is repeated if a check fails. A returned bit that says which way it was is counted: `𝔼[more]`.
+- **Loops that end by their results** in LogicalQ: `while again:` with `@program(most=3)`, in a text `while again = 1 max 3 then go on { … }`. The program can count its turns, `rounds = rounds + 1`, and `1 <= rounds <= 3`
+  is a line of the specification with a proof of its own. [A loop that ends by its results](docs/language.md#a-loop-that-ends-by-its-results)
+- **`@dynamic(most=20, then="go on")`**: a shot that reaches the limit of a loop leaves it and goes on, in a text `WHILE bad MAX 20 THEN GO ON {`. The default is still that it is a failure. [Dynamic circuits](docs/dynamic.md)
 - **Injection of a state**: `memory_program(SurfaceRound, begin=Corner)`, where `Corner` takes a qubit in any state, `X(a) ↦ X̄(q), Z(a) ↦ Z̄(q)`. The step `q[0] ← a` makes a qubit a part of a block.
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)

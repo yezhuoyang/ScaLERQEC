@@ -4,8 +4,9 @@
 The paper is about SHYPS codes, and compares a memory of [[49,9,4]] with nine patches of the rotated
 surface code with distance 3. The numbers of shots and failures are in the repository of the
 authors. The circuit is the one of Stim with d rounds, and all four kinds of noise have the strength
-p. Here it is a program in LogicalQ, which has the same errors with the same probabilities. The rate is
-that of a failure of any patch in one round.
+p: the circuit of the authors for p = 0.001 is this one, line by line. Here it is a program in
+LogicalQ, which has the same errors with the same probabilities. The rate is that of a failure of any
+patch in one round.
 """
 
 from functools import lru_cache

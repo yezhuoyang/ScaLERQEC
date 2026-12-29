@@ -70,8 +70,8 @@ Samples do not count.{why}
 
 {bare}
 
-| paper | numbers | reproduced | not reproduced | of these: both ends for the circuit | one end for the circuit |
-|---|---|---|---|---|---|
+| paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |
+|---|---|---|---|---|---|---|
 {rows}
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
@@ -80,17 +80,17 @@ Samples do not count.{why}
 
 def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
     """A row for each paper, and closed: each number between its ends, and for each paper what its theorems say with a derivation."""
-    from bounds import ABOUT_CODE, REPRODUCED, _key, numbers, read, shots, where
+    from bounds import ABOUT_CODE, OUTSIDE, REPRODUCED, _key, beside, numbers, read, shots, where
     from theorems import DECODERS, SAYS, closed, names, shown
 
-    first, each, texts = [], [], []
+    first, each, texts = list[str](), list[str](), list[str]()
     for paper, (kinds, count, _) in found.items():
         link = f"[{paper}](../reproductions/{script_of(paper).name})"
         done, codes, apart = sum(kinds[k] for k in REPRODUCED), kinds[ABOUT_CODE], [1.0]
         points = {_key(x): x for x in read(paper)["points"]}
         for number in numbers(paper, study=studies[paper]):
             point = points.get(_key({"item": number.item.name, "labels": number.known}))
-            if point is None or point["kind"] not in REPRODUCED:
+            if point is None or point["kind"] not in (*REPRODUCED, OUTSIDE):
                 continue
             low, high = (point[word]["value"] for word in ("lower", "upper"))
             apart.append(float(high) / float(low))
@@ -106,10 +106,15 @@ def ends_of_papers(found: dict[str, Any], studies: dict[str, Study]) -> str:
         far = f"{max(apart):.3g}" if max(apart) > 1.005 else "less than 1.0001"
         if done == kinds["exact"]:
             far = "exact" if done else ""
-        share = f"{done} of {count}" if done else f"{codes} statements about codes"
+        share = f"{codes} statements about codes" if codes else f"{done} of {count}"
+        if kinds[OUTSIDE]:
+            share += f"; {kinds[OUTSIDE]} {OUTSIDE}"
         first.append(f"| {link} | {share} | {what} | {far} | {DECODERS.get(paper, '')} |")
         name, rows = closed(paper)
-        about = " ".join(filter(None, [SAYS.get(paper), shown(paper)]))
+        off = ""
+        if kinds[OUTSIDE]:
+            off = f"{OUTSIDE[0].upper()}{OUTSIDE[1:]}: {'; '.join(beside(paper, studies[paper]))}."
+        about = " ".join(filter(None, [off, SAYS.get(paper), shown(paper)]))
         lines = (
             f"\n\nThe derivation of {name}, line by line:\n\n```text\n{rows}\n```" if rows else ""
         )
@@ -139,6 +144,7 @@ def proofs(studies: dict[str, Study]) -> str:
     from bounds import (
         ABOUT_CODE,
         KINDS,
+        OUTSIDE,
         REPRODUCED,
         all_closed,
         bare,
@@ -152,21 +158,24 @@ def proofs(studies: dict[str, Study]) -> str:
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
     rows, rest = [], []
     for paper, (kinds, count, _) in found.items():
-        good, both, one = (
-            sum(kinds[k] for k in some) for some in (REPRODUCED, KINDS[3:4], KINDS[2:5:2])
+        good, off, both, one = (
+            sum(kinds[k] for k in some)
+            for some in (REPRODUCED, (OUTSIDE,), KINDS[3:4], KINDS[2:5:2])
         )
-        if good or both or one:
+        if good or off or both or one:
             name = f"[{paper}](../reproductions/{script_of(paper).name})"
             rows.append(
-                f"| {name} | {count} | {good} | {count - good} | {both or ''} | {one or ''} |"
+                f"| {name} | {count} | {good} | {off or ''} | {count - good - off} | {both or ''} | {one or ''} |"
             )
         else:
             rest.append(count)
     if rest:
-        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | {sum(rest):,} | | |")
+        rows.append(f"| the other {len(rest)} papers | {sum(rest):,} | 0 | | {sum(rest):,} | | |")
     why = "" if done else f" So far there is none: {waits([*studies])}."
     some = [
-        x for x, (kinds, _, _) in found.items() if any(kinds[k] for k in (*REPRODUCED, ABOUT_CODE))
+        x
+        for x, (kinds, _, _) in found.items()
+        if any(kinds[k] for k in (*REPRODUCED, OUTSIDE, ABOUT_CODE))
     ]
     if some:
         why += "\n\n" + ends_of_papers({paper: found[paper] for paper in some}, studies)

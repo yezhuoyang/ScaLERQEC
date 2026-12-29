@@ -27,8 +27,10 @@ from ...language.expressions import (
 )
 from ...language.python_text import call, function, line, raw
 from ...language.reader import SUBSCRIPTS
+from ...language.shown import listed
 from .. import _matrices as matrices
 from .._syntax import (
+    LIMITS,
     Bind,
     CodeDef,
     Def,
@@ -42,6 +44,8 @@ from .._syntax import (
     Return,
     Step,
     Stop,
+    While,
+    every,
 )
 from .expressions import one_less, one_more
 from .programs import kinds
@@ -356,12 +360,25 @@ class ProgramWriter(Writer):
                 continue
             if known.get(name) != t or name in declared or name in said:
                 told.append(ast.Compare(self.name(name), [ast.In()], [self.type(t)]))
-        body += _said("ensures", [*told, *map(self.flow, of.flows)])
+        lines = [*map(self.flow, of.flows), *map(self.expression, of.bounds)]
+        body += _said("ensures", [*told, *lines])
         if have:
             names = [self.name(n) for n in have]
             body.append(ast.Return(names[0] if len(names) == 1 else ast.Tuple(names)))
         self.done()
-        return function("program", identifier(of.name), parameters, body, doc)
+        return function(f"program{self.limit(of)}", identifier(of.name), parameters, body, doc)
+
+    def limit(self, of: Def) -> str:
+        """``(most=3)``, if there is a loop with ``while``."""
+        limits = {(str(s.most), s.then) for s in every(of.body) if isinstance(s, While)}
+        if not limits:
+            return ""
+        (most, then), *others = sorted(limits)
+        if others or not most.isdigit():
+            raise ValueError(
+                f"the loops of {of.name} have the limits {listed(sorted(m for m, _ in limits))}, and a function has one number for all"
+            )
+        return f"(most={most})" if then == LIMITS[0] else f'(most={most}, then="{then}")'
 
     def declared(self, of: Def, results: Mapping[str, Type]) -> dict[str, Type]:
         """The names of tables, of which only parts get a value: ``d = bits(2)``."""
@@ -372,7 +389,7 @@ class ProgramWriter(Writer):
             for step in steps:
                 if isinstance(step, If):
                     look((*step.yes, *step.no))
-                elif isinstance(step, For):
+                elif isinstance(step, (For, While)):
                     look(step.body)
                 elif isinstance(step, Match):
                     look((*step.zero, *step.more))
@@ -423,6 +440,11 @@ class ProgramWriter(Writer):
                     made = [ast.If(self.expression(r.where), made, [])]
                 made = [ast.For(self.name(r.name), self.span(r), made, [])]
             return made[0]
+        if isinstance(s, While):
+            test, one = s.condition, Number(1)
+            if isinstance(test, Binary) and test.sign == "=" and test.parts[1:] == (one,):
+                test = test.parts[0]
+            return ast.While(self.expression(test), self.steps(s.body) or [ast.Pass()], [])
         if isinstance(s, Match):
             return self.match(s)
         if isinstance(s, Do):
