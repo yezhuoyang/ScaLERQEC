@@ -17,7 +17,7 @@ programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-re
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
                 H-union, H-both, H-noise, H-unit, H-share
-how many        H-turns, H-mean
+how many        H-turns, H-calls, H-mean
 ==============  ===================================================================================
 
 In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
@@ -305,6 +305,16 @@ RULES = (
         ("rounds is 0 before the loop, and each turn adds 1", "at most m turns"),
         "𝔼[ rounds ] = 1 + ℙ[ again = 1 after turn 1 ] + … + ℙ[ again = 1 after turns 1, …, m − 1 ]",
         "The mean number of turns is 1 plus the probabilities of further turns.",
+        RATES,
+    ),
+    Rule(
+        "H-calls",
+        (
+            "k calls come before the first decision",
+            "each other call stands on a way W of decisions",
+        ),
+        "𝔼[ rounds ] = k + ℙ[ W₁ ] + ℙ[ W₂ ] + …",
+        "The mean number of calls: those that are always there, and each other one with the probability that a run takes its way. For example, 𝔼[ rounds ] = 2 + ℙ[ a ≠ b ] + ℙ[ a ≠ b ∧ b ≠ c ].",
         RATES,
     ),
     Rule(
