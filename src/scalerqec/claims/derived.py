@@ -843,6 +843,9 @@ class Read:
 
 
 _RULES = {
+    "values": "weaken",
+    "sum_words": "sum",
+    "minus_kept": "minus",
     "still": "sum",
     "split": "turns",
     "flow_fewest": "flow",
@@ -942,11 +945,15 @@ _FACTS = (
         "counted",
         "search_cycles",
         "search_apart",
+        "words",
     ),
 )
 """Theorems about the errors and what they flip. For people these are no rules: the kernel computes them."""
 _COMPUTED = ("flow", "flow_fewest", "flow_known", "flow_flips", "for", "alone")
 _WHY = {
+    "words": "the kernel counts the places for each χ",
+    "sum_words": "ℙ[ v = 0 ] is the mean of all (−1)^(χ·v), and each of the m places has a factor of its own",
+    "minus_kept": "without the kept shots with L(T) = 0",
     "places": "no error that can happen is such an edge",
     "one": "a tree of cases that the search has found",
     "groups_search": "a list of families that the search has found",
