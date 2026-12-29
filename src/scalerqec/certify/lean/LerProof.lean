@@ -163,6 +163,11 @@ import LerProof.ShowDerivation
 import LerProof.Born
 import LerProof.Fixed
 import LerProof.LoadQuantum
+import LerProof.FixedWindows
+import LerProof.SourceWindows
+import LerProof.ValuesWindows
+import LerProof.NamesWindows
+import LerProof.LoadWindows
 import LerProof.GateFrames
 import LerProof.ProductFrames
 import LerProof.Source

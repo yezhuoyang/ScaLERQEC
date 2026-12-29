@@ -14,6 +14,8 @@
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
   page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Born's rule for larger circuits**: `error_rate(circuit, check=True)` lets the kernel take 128 detectors at a time if there are many. A lattice surgery with 489 qubits, 3076 detectors and 87971 operations takes
+  150 seconds and 2 GB. Before, it needed more than 6 GB. [LoadWindows.lean](src/scalerqec/certify/lean/LerProof/LoadWindows.lean)
 - **Many logical qubits** in a theorem: `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]`, and `∀ i ∈ {0..11}, …`, in Python `any(... for i in range(12))` and `all(...)`. `(x : 𝔹^12)` has a bit for each of them. [Many logical qubits](docs/claims_reference.md#theorems)
 - **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
 - **Small ends that can be read**: `ℙ[ … ] ≤ 4.1·10⁻⁸` in a theorem, and `0.000000041` is printed like this. A block that begins in the program has a line of its own: `r : Rep3, one logical qubit`.
