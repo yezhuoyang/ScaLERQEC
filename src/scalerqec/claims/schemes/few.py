@@ -17,7 +17,7 @@ from fractions import Fraction
 from functools import cached_property
 
 from ...certify._syndromes import _three_flips
-from .near import Near
+from .near import _PROPER, Near
 
 R = 64
 """The probabilities of the joined errors are whole numbers divided by 2^64."""
@@ -156,7 +156,7 @@ class Few(Near):
         light = min(w for w, _ in found.edges)
         kinds = "List LerProof.Syndromes.Kind"
         return (
-            [],
+            [self._circuit],
             [
                 "/-- The detectors that count for L -/",
                 f"def side : List ℕ := {found.order}",
@@ -170,6 +170,7 @@ class Few(Near):
                 f"def odds : List (List Few.Entry) := {_rows(found.odds)}",
             ],
             [
+                _PROPER,
                 f"theorem joins : Few.joins circuit {found.hints} side (2 ^ {R}) {found.lost} joint = true := by decide +kernel",
                 f"theorem gathered : LerProof.Syndromes.gather side (LerProof.scope side) {graph} (fun E => decide (E = light)) = true := by decide +kernel",
                 f"theorem listed : Few.listed {light} light table = true := by decide +kernel",

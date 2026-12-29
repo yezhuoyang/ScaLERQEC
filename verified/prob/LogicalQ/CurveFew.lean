@@ -189,9 +189,9 @@ theorem count_le (W : Shares) (j : ℕ) : (j.factorial : ℝ) * Shares.count j W
 /-- For the case `v`, a set of edges that flips `v` has the number `256·W + n`: `n` edges, and together they weigh `W`.  Has every set with the other value of the observable `n` edges or
 more, and does it weigh more than `W + κ`? -/
 noncomputable def heavier (Tm To : List Kind) (f κ top v a : ℕ) (yes no : Bool) : Bool :=
-  force (Nat.mod a 256) fun n => force (Nat.succ (Nat.add (Nat.div a 256) κ)) fun best => if! (Nat.beq n 0) then no else
-    (if! (Nat.ble best top) then (if! (Nat.ble n f) then (lightest Tm f (Nat.xor v 1) 0 best fun c => if! (Nat.beq c best) then
-      (lightest To f (Nat.xor v 1) 0 n fun m => if! (Nat.beq m n) then yes else no) else no) else no) else no)
+  force (Nat.mod a 256) fun n => force (Nat.succ (Nat.add (Nat.div a 256) κ)) fun best =>
+    if! (Nat.ble best top) then (if! (Nat.ble n f) then (lightest Tm f (Nat.xor v 1) 0 best fun c => if! (Nat.beq c best) then
+      (if! (Nat.beq n 0) then yes else (lightest To f (Nat.xor v 1) 0 n fun m => if! (Nat.beq m n) then yes else no)) else no) else no) else no
 
 /-- **One case**: `same`, `other`, or it is open. -/
 noncomputable def judges (Tp Tm To : List Kind) (f κ high top v B : ℕ) (same other open_ : Bool) : Bool :=
@@ -214,23 +214,22 @@ include lists h2
 
 theorem heavier_sound {v a : ℕ} {yes no : Bool} (found : Sub Ep v a) (ok : heavier Tm To f κ top v a yes no = true) : yes = true ∧ Settled Ep Em Eo κ v ∨ no = true := by
   rw [heavier, force_true, force_true, sel_rec] at ok
-  split at ok
-  · exact .inr ok
+  split at ok <;> [rename_i t; exact .inr ok]
+  rw [sel_rec] at ok; split at ok <;> [rename_i s; exact .inr ok]
+  have t : a / 256 + κ + 1 ≤ top := Nat.le_of_ble_eq_true t
+  have s : a % 256 ≤ f := Nat.le_of_ble_eq_true s
+  obtain ⟨c, ok, -, -, least⟩ := lightest_sound lists.below f (Nat.succ_pos _) (by show a / 256 + κ + 1 ≤ _; omega) ok
+  rw [sel_rec] at ok; split at ok <;> [rename_i e; exact .inr ok]
+  obtain rfl := Nat.eq_of_beq_eq_true e
+  have weigh : ∀ w, Sub Em (v ^^^ 1) w → a / 256 + κ < w := fun w hw => by have := least w hw; rw [Nat.zero_add] at this; exact this
+  rw [sel_rec] at ok; split at ok
+  · next z => exact .inl ⟨ok, a, found, weigh, fun m _ => by rw [show a % 256 = 0 from Nat.eq_of_beq_eq_true z]; exact Nat.zero_le _⟩
   · next pos =>
     have pos : a % 256 ≠ 0 := fun e => pos (by rw [show Nat.mod a 256 = a % 256 from rfl, e]; rfl)
-    rw [sel_rec] at ok; split at ok <;> [rename_i t; exact .inr ok]
-    rw [sel_rec] at ok; split at ok <;> [rename_i s; exact .inr ok]
-    have t : a / 256 + κ + 1 ≤ top := Nat.le_of_ble_eq_true t
-    have s : a % 256 ≤ f := Nat.le_of_ble_eq_true s
-    obtain ⟨c, ok, -, -, least⟩ := lightest_sound lists.below f (Nat.succ_pos _) (by show a / 256 + κ + 1 ≤ _; omega) ok
-    rw [sel_rec] at ok; split at ok <;> [rename_i e; exact .inr ok]
-    obtain rfl := Nat.eq_of_beq_eq_true e
     obtain ⟨m, ok, -, -, least'⟩ := lightest_sound lists.ones f (acc := 0) (Nat.pos_of_ne_zero pos) (by show a % 256 ≤ _; omega) ok
     rw [sel_rec] at ok; split at ok <;> [rename_i e; exact .inr ok]
     obtain rfl := Nat.eq_of_beq_eq_true e
-    refine .inl ⟨ok, a, found, fun w hw => ?_, fun m hm => ?_⟩
-    · have := least w hw; rw [Nat.zero_add] at this; exact this
-    · have := least' m hm; rw [Nat.zero_add] at this; exact this
+    exact .inl ⟨ok, a, found, weigh, fun m hm => by have := least' m hm; rw [Nat.zero_add] at this; exact this⟩
 
 include h1 in
 theorem judges_sound {v B : ℕ} {same other open_ : Bool} (ok : judges Tp Tm To f κ high top v B same other open_ = true) :
@@ -273,6 +272,10 @@ noncomputable def withEach (J : ℕ → ℕ → Bool → Bool → Bool → Bool)
 /-- All pairs -/
 noncomputable def allPairs (J : ℕ → ℕ → Bool → Bool → Bool → Bool) (Q : List Entry) (k : ℕ → ℕ → Bool) : ℕ → ℕ → Bool :=
   List.rec (motive := fun _ => ℕ → ℕ → Bool) k (fun a Q next => withEach J a Q next) Q
+
+/-- The first `m` errors, each together with all behind it. -/
+noncomputable def firstPairs (J : ℕ → ℕ → Bool → Bool → Bool → Bool) (k : ℕ → ℕ → Bool) (m : ℕ) : List Entry → ℕ → ℕ → Bool :=
+  Nat.rec (motive := fun _ => List Entry → ℕ → ℕ → Bool) (fun _ => k) (fun _ next Q => List.rec (motive := fun _ => ℕ → ℕ → Bool) k (fun a Q _ => withEach J a Q (next Q)) Q) m
 
 /-- Each error alone is `same`. -/
 noncomputable def allSame (J : ℕ → ℕ → Bool → Bool → Bool → Bool) (Q : List Entry) : Bool := List.rec true (fun a _ next => J a.2.1 (Nat.succ a.2.2) next false false) Q
@@ -338,6 +341,20 @@ theorem allPairs_sound {Q : List Entry} {k : ℕ → ℕ → Bool} {x y : ℕ} (
     obtain ⟨x₂, y₂, ok, l₂, l₂'⟩ := ih ok
     refine ⟨x₂, y₂, ok, ?_, ?_⟩ <;> · rw [flat, List.map_cons, pairSum, ← flat]; dsimp only; linarith
 
+theorem firstPairs_sound {k : ℕ → ℕ → Bool} (m : ℕ) {Q : List Entry} {x y : ℕ} (ok : firstPairs J k m Q x y = true) : ∃ x' y', k x' y' = true ∧
+    x + pairSum (fun v => one (¬ Good v)) (flat Q) ≤ x' + pairSum (fun v => one (¬ Good v)) (flat (Q.drop m)) ∧
+    (y' : ℝ) + pairSum (fun v => one (Bad v ∧ v ≠ 0)) (flat (Q.drop m)) ≤ y + pairSum (fun v => one (Bad v ∧ v ≠ 0)) (flat Q) := by
+  induction m generalizing Q x y with
+  | zero => exact ⟨x, y, ok, le_refl _, le_refl _⟩
+  | succ m ih =>
+    cases Q with
+    | nil => exact ⟨x, y, ok, le_refl _, le_refl _⟩
+    | cons a Q =>
+      obtain ⟨x₁, y₁, ok, l₁, l₁'⟩ := withEach_sound judge ok
+      obtain ⟨x₂, y₂, ok, l₂, l₂'⟩ := ih ok
+      have e : flat (a :: Q) = (a.2.1, a.1) :: flat Q := rfl
+      refine ⟨x₂, y₂, ok, ?_, ?_⟩ <;> · rw [List.drop_succ_cons, e, pairSum]; dsimp only; linarith
+
 theorem allSame_sound {Q : List Entry} (ok : allSame J Q = true) : ∀ q ∈ Q, Good q.2.1 := by
   induction Q with
   | nil => exact fun _ h => nomatch h
@@ -347,16 +364,36 @@ theorem allSame_sound {Q : List Entry} (ok : allSame J Q = true) : ∀ q ∈ Q, 
     · cases h
     · cases h
 
+/-- **All pairs of `Q`**: from `x` and `y` on, those that are not settled as `same` give at most `x'`, and those that are `other` at least `y'`. -/
+def Summed (J : ℕ → ℕ → Bool → Bool → Bool → Bool) (Q : List Entry) (x y x' y' : ℕ) : Prop := ∀ Good Bad : ℕ → Prop, Judge J Good Bad →
+  x + pairSum (fun v => one (¬ Good v)) (flat Q) ≤ x' ∧ (y' : ℝ) ≤ y + pairSum (fun v => one (Bad v ∧ v ≠ 0)) (flat Q)
+
+omit judge in
+/-- By one computation -/
+theorem Summed.all {Q : List Entry} {x y x' y' : ℕ} (ok : allPairs J Q (fun x y => Nat.ble x x' &&! Nat.ble y' y) x y = true) : Summed J Q x y x' y' := fun _ _ judge => by
+  obtain ⟨a, b, ok, l, l'⟩ := allPairs_sound judge ok
+  obtain ⟨h, h'⟩ := if_true'.1 ok
+  have h : (a : ℝ) ≤ x' := by exact_mod_cast Nat.le_of_ble_eq_true h
+  have h' : (y' : ℝ) ≤ b := by exact_mod_cast Nat.le_of_ble_eq_true h'
+  exact ⟨l.trans h, h'.trans l'⟩
+
+omit judge in
+/-- One part after the other: the kernel of Lean has no room for a very long computation. -/
+theorem Summed.part {Q : List Entry} {x y x₁ y₁ x' y' : ℕ} (m : ℕ) (ok : firstPairs J (fun x y => Nat.ble x x₁ &&! Nat.ble y₁ y) m Q x y = true) (rest : Summed J (Q.drop m) x₁ y₁ x' y') :
+    Summed J Q x y x' y' := fun Good Bad judge => by
+  obtain ⟨a, b, ok, l, l'⟩ := firstPairs_sound judge m ok
+  obtain ⟨h, h'⟩ := if_true'.1 ok
+  have h : (a : ℝ) ≤ x₁ := by exact_mod_cast Nat.le_of_ble_eq_true h
+  have h' : (y₁ : ℝ) ≤ b := by exact_mod_cast Nat.le_of_ble_eq_true h'
+  obtain ⟨r, r'⟩ := rest Good Bad judge
+  constructor <;> linarith
+
 /-- **Both ends of the curve**, for one `u`: `Good` and `Bad` are about the sets of edges that are close to a lightest one for this `u`. -/
 theorem two_errors {W : Shares} {Q : List Entry} {u u₀ : ℝ} (strict : ∀ r ∈ W, rate r * u₀ < 1) (h0 : 0 ≤ u) (h1 : u ≤ u₀) (tally : W.flatten.foldr (fun x l => put x.1 x.2 l) [] = flat Q) (nothing : Good 0)
-    (singles : allSame J Q = true) (rows : closed W Q = true) {hi lo : ℕ} (ok : allPairs J Q (fun x y => Nat.ble x hi &&! Nat.ble lo y) 0 0 = true) {g : ℕ → ℝ} (g₀ : ∀ v, 0 ≤ g v) (g₁ : ∀ v, g v ≤ 1)
-    (most : ∀ v, Good v → g v = 0) (least : ∀ v, Bad v → g v = 1) :
-    (1 - (W.map rate).sum * u) * (lo * u ^ 2) ≤ W.mean u g 0 ∧ W.mean u g 0 ≤ hi * u ^ 2 + ((W.map rate).sum : ℕ) ^ 3 / 6 * u ^ 3 := by
+    (singles : allSame J Q = true) (rows : closed W Q = true) {hi lo : ℕ} (ok : Summed J Q 0 0 hi lo) (apart : ∀ v, Bad v → ¬ Good v) :
+    (1 - (W.map rate).sum * u) * (lo * u ^ 2) ≤ W.mean u (fun v => one (Bad v)) 0 ∧ W.mean u (fun v => one (¬ Good v)) 0 ≤ hi * u ^ 2 + ((W.map rate).sum : ℕ) ^ 3 / 6 * u ^ 3 := by
   have fair : W.Fair u := Shares.Fair.less ⟨h0.trans h1, fun r hr => (strict r hr).le⟩ h0 h1
-  obtain ⟨x, y, ok, hx, hy⟩ := allPairs_sound judge ok
-  obtain ⟨hx', hy'⟩ := if_true'.1 ok
-  have hx' : (x : ℝ) ≤ hi := by exact_mod_cast Nat.le_of_ble_eq_true hx'
-  have hy' : (lo : ℝ) ≤ y := by exact_mod_cast Nat.le_of_ble_eq_true hy'
+  obtain ⟨hx, hy⟩ := ok Good Bad judge
   simp only [Nat.cast_zero, zero_add] at hx hy
   have one_error := allSame_sound judge singles
   -- the entries of all sources are those of `Q`
@@ -407,19 +444,18 @@ theorem two_errors {W : Shares} {Q : List Entry} {u u₀ : ℝ} (strict : ∀ r 
       · rw [if_neg (by simpa using c)]; exact (one_false c).symm
     have h1 := Shares.least (fun v => @decide ((Bad v ∧ v ≠ 0) ∧ ¬ Good v) (Classical.propDecidable _)) strict h0 h1 3
     rw [is] at h1
-    have h2 := Shares.mean_mono fair (g := h) (h := g) (fun v => by
+    have h2 := Shares.mean_mono fair (g := h) (h := fun v => one (Bad v)) (fun v => by
       by_cases c : (Bad v ∧ v ≠ 0) ∧ ¬ Good v
-      · rw [show h v = 1 from one_true c, least v c.1.1]
-      · rw [show h v = 0 from one_false c]; exact g₀ v) 0
+      · exact ((one_true c).trans (one_true c.1.1).symm).le
+      · rw [show h v = 0 from one_false c]; exact one_nonneg _) 0
     have h3 : (lo : ℝ) ≤ W.count 2 h 0 := by
       have e := count_two_eq (zero 0 nothing) W
       rw [none zero, add_zero, pairs (zero 0 nothing)] at e
       -- the same without `¬ Good`: no case is both
-      refine hy'.trans (hy.trans (le_of_eq (e ▸ ?_)))
+      refine hy.trans (le_of_eq (e ▸ ?_))
       congr 1; funext v
       by_cases c : Bad v ∧ v ≠ 0
-      · have : ¬ Good v := fun is => by have a := most v is; rw [least v c.1] at a; exact one_ne_zero a
-        rw [one_true c]; exact (one_true ⟨c, this⟩).symm
+      · rw [one_true c]; exact (one_true ⟨c, apart v c.1⟩).symm
       · rw [one_false c]; exact (one_false fun a => c a.1).symm
     rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one, single zero, show W.count 0 h 0 = h 0 from by rw [Shares.count], zero 0 nothing, zero_mul, zero_mul, zero_add, zero_add] at h1
     refine le_trans ?_ (h1.trans h2)
@@ -429,16 +465,12 @@ theorem two_errors {W : Shares} {Q : List Entry} {u u₀ : ℝ} (strict : ∀ r 
   · let h : ℕ → ℝ := fun v => one (¬ Good v)
     have zero : ∀ v, Good v → h v = 0 := fun v is => one_false (not_not_intro is)
     have h1 := Shares.most fair (fun v => one_nonneg _) (fun v => one_le _) 3 0 (g := h)
-    have h2 := Shares.mean_mono fair (g := g) (h := h) (fun v => by
-      by_cases c : Good v
-      · rw [most v c]; exact one_nonneg _
-      · rw [show h v = 1 from one_true c]; exact g₁ v) 0
     have h3 : W.count 2 h 0 ≤ hi := by
       have e := count_two_eq (zero 0 nothing) W
       rw [none zero, add_zero, pairs (zero 0 nothing)] at e
-      exact e ▸ hx.trans hx'
+      exact e ▸ hx
     rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one, single zero, show W.count 0 h 0 = h 0 from by rw [Shares.count], zero 0 nothing, zero_mul, zero_mul, zero_add, zero_add] at h1
-    refine h2.trans (h1.trans (add_le_add (mul_le_mul_of_nonneg_right h3 (by positivity)) (mul_le_mul_of_nonneg_right ?_ (by positivity))))
+    refine h1.trans (add_le_add (mul_le_mul_of_nonneg_right h3 (by positivity)) (mul_le_mul_of_nonneg_right ?_ (by positivity)))
     have := count_le W 3
     rw [show ((3 : ℕ).factorial : ℝ) = 6 by norm_num [Nat.factorial]] at this
     linarith

@@ -144,6 +144,9 @@ class Near:
             (list(at), int(flips), int(weight)) for at, flips, weight in self.graph.edges
         ]
 
+    claim = "Stated.assertion.Holds"
+    """What the theorem says, in Lean."""
+
     @property
     def _graph(self) -> str:
         """The name of these edges in Lean."""

@@ -16,6 +16,7 @@ from .curved import At, Curved
 from .kept import Kept
 from .kept_exactly import KeptExactly
 from .near import Near
+from .ranged import Ranged, RangedAt
 from .rated import KeptAt, Rated
 from .share import Often, Point
 from .ties import Ties
@@ -35,7 +36,18 @@ class Own(Protocol):
 
 
 Stated: TypeAlias = (
-    Theorem | Near | At | Often | Point | Ties | Kept | KeptAt | KeptExactly | Own | Code
+    Theorem
+    | Near
+    | At
+    | RangedAt
+    | Often
+    | Point
+    | Ties
+    | Kept
+    | KeptAt
+    | KeptExactly
+    | Own
+    | Code
 )
 """Every kind of statement."""
 
@@ -137,7 +149,7 @@ def linked(link: str, theorem: str, name: str) -> str:
 
 def whole(of: Stated, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
-    if isinstance(of, (At, Point, KeptAt)):
+    if isinstance(of, (At, RangedAt, Point, KeptAt)):
         return whole(of.of, code)
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -164,6 +176,8 @@ def whole(of: Stated, code: Code) -> str:
                 LINK,
             )
         )
+    if isinstance(of, Near):
+        link = link.replace("Stated.assertion.Holds", of.claim)
     if isinstance(of, KeptExactly) and of.figure:
         link = link.replace(
             "Stated.assertion.Holds :=", "Stated.assertion.Holds ∧ Stated.Density :="
@@ -175,6 +189,13 @@ def whole(of: Stated, code: Code) -> str:
         says = ["Stated.assertion.Holds", *(f"Stated.at_{name}.Holds" for name in names)]
         link = link.replace("Stated.assertion.Holds", " ∧ ".join(says))
         link = link.replace("Stated.NAME", ", ".join(f"Stated.{x}" for x in ("NAME", *names)))
+    if isinstance(of, Ranged):
+        # the theorem for every p, and those for the published ones
+        ranged = list(of.points.values())
+        says = [of.claim, *(x for one in ranged for x in one.says)]
+        names = [f"Stated.{of.name}", *(x for one in ranged for x in one.names)]
+        link = link.replace(of.claim, " ∧\n    ".join(says))
+        link = link.replace("Stated.NAME", ", ".join(names))
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Curved):
         # the theorem for every p, and those for the published ones
