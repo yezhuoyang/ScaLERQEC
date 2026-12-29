@@ -50,6 +50,8 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.CurveTables
+import LogicalQ.RangeWeights
+import LogicalQ.RangeCurve
 /-!
 # LogicalQ: circuits with a specification
 
@@ -137,6 +139,10 @@ import LogicalQ.CurveTables
 | `Digits` | one theorem for all `p`: the kernel adds up an event once, with a large number for the odds, and the digits of the result are the coefficients of the rate |
 | `Curve` | one theorem for all `p ≤ p₀`, also for places with several rates: a rate is the probability of no error times a series without negative coefficients, so its first terms are a lower end, and one upper end at `p₀` is enough for all smaller `p` |
 | `CurveTables` | the table of all patterns, with digits: how likely each pattern of a few detectors is, for all `p` at once |
+| `RangeNear` | which answers are sure for the weights of every `p ≤ p₀`: fewer edges win, and the rest of a weight has two whole numbers as its ends |
+| `RangeWeights` | these two numbers for each edge, checked by the kernel for all `p ≤ p₀` together |
+| `RangeTables` | the kernel counts the patterns with a sure answer: one table for each number of errors |
+| `RangeCurve` | from these counts to both ends of a rate, for every `p ≤ p₀` |
 | `Cycles`, `StepsCycles` | both ends for a larger code from the small sets `z` that no check sees: more than half of one, or half of it and one of the answers for `T` and `T ⊕ z` |
 | `StepsFlips` | X, Y and Z on each qubit, seen in one basis: one error with probability `u = 2·p/3`, so all rules for one error at each place are rules for this noise |
 | `ForFewest` | the rate for every decoder that takes a smallest set, from the same lines as for the one of the text. **To be read** up to `Experiment.textForFewest` |

@@ -62,6 +62,8 @@ import LogicalQ.SpectrumRun
 import LogicalQ.Digits
 import LogicalQ.Curve
 import LogicalQ.CurveTables
+import LogicalQ.RangeWeights
+import LogicalQ.RangeCurve
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -135,4 +137,5 @@ namespace LogicalQ
 #audit Digits.digit Digits.curve Digits.curve_lower Digits.curve_upper Digits.weight_curve Digits.polyOf_eval Digits.polyOf_under Digits.Under.mul
 #audit Noise.Curves.Curve.lower Noise.Curves.Curve.upper Noise.Curves.Curve.of_places Noise.Curves.Curve.of_errors Noise.Curves.Curve.of_poly Noise.Curves.likely_eq Noise.Curves.likely_series Noise.Curves.counts_le Noise.Curves.counts_of_mod Noise.Curves.Example.curve
 #audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
+#audit Digits.sure Digits.sums_sound Weighs.ranged_right Digits.seen_curve Digits.curves_sound
 end LogicalQ

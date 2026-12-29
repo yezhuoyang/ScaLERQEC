@@ -57,6 +57,7 @@ FILES = (
         "Digits",
         "Curve",
         "CurveTables",
+        *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
