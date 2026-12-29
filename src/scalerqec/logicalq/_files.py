@@ -43,7 +43,7 @@ FILES = (
         "NearLines",
         "StepsGroups",
         "StepsKept",
-        *("StepsTable", "ForColors", "StepsColors"),
+        *("StepsTable", "ForColors", "ForSmallest", "StepsColors"),
         "StepsKeptNear",
         "WeighsFast",
     ),

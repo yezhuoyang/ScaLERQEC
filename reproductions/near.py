@@ -83,16 +83,18 @@ class Near:
         return self.noise.on(self._marked(circuit) if "round" in self.noise.marks else circuit)
 
     def _marked(self, circuit: stim.Circuit) -> stim.Circuit:
-        """The circuit with a mark where each round of the program begins: before it prepares its ancillas."""
-        code, out, begins = [q for q, _ in self._block], stim.Circuit(), 0
+        """The circuit with a mark where each round of the program begins: before it prepares its first ancillas."""
+        code, out, begins, ready = [q for q, _ in self._block], stim.Circuit(), 0, True
         for op in circuit:
-            qubits = [t.value for t in op.targets_copy()] if op.name == "R" else []
-            if ancillas := [q for q in qubits if q not in code]:
+            prepares = op.name in ("R", "RX", "RY")
+            qubits = [t.value for t in op.targets_copy()] if prepares else []
+            ready |= op.name.startswith("M")
+            if ready and (ancillas := [q for q in qubits if q not in code]):
                 if own := [q for q in qubits if q in code]:
-                    out.append("R", own)
+                    out.append(op.name, own)
                 out.append("I_ERROR", code, tag="round")
-                out.append("R", ancillas)
-                begins += 1
+                out.append(op.name, ancillas)
+                begins, ready = begins + 1, False
             else:
                 out.append(op)
         if begins != self.rounds:

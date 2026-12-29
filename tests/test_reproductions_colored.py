@@ -171,3 +171,14 @@ def test_the_published_numbers(labels):
     of = THEOREMS[labels]
     assert point["low"] < of.high and of.low < point["high"]
     assert (of.d, float(of.p)) == labels
+
+
+@pytest.mark.parametrize("labels", THEOREMS)
+def test_all_errors_weigh_the_same(labels):
+    """So a lightest set is a smallest one. The file has the proof of it, and the theorem says it with smallest sets."""
+    of = THEOREMS[labels]
+    (one,), (part,) = {*of.errors.values()}, {w for pairs in of.pairs for w in pairs.values()}
+    text = of.whole()
+    assert f"theorem even : colored.even {one} {part} = true" in text
+    assert "with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors" in of.spec
+    assert "weigh" not in of.spec and "HoldsForSmallest" in text
