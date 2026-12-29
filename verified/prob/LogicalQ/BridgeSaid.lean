@@ -52,10 +52,13 @@ def decoders : List String := [
   s!"  an edge is what one error of {M.noise.name}{Noise.given (M.noise.parameters.flatMap (·.1))} flips: one or two bits of d, and maybe L",
   s!"  it weighs {M.weights.text}",
   "  a check on the columns l − 1 and l of the qubits has the level l"]
-/-- `(1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ …`, and the second lower end -/
+/-- `(1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ (n + 1)·p^h·U`, and both ends for more rounds -/
 def endsText : List String := [
   "{ " ++ s!"{Ends.low.text} ≤ ℙ[ c ≠ L ] ≤ {M.ends.high.text}" ++ " }",
+  "{ " ++ s!"ℙ[ c ≠ L ] ≤ {M.ends.inside.text}, if n ≥ {M.ends.short}" ++ " }",
   "{ " ++ s!"{M.ends.sure.text} ≤ ℙ[ c ≠ L ], if n ≥ {M.ends.distance}" ++ " }",
+  s!"  U ≔ {M.ends.U.text}",
+  s!"  V ≔ {M.ends.V.text}",
   s!"  A ≔ {M.ends.A.text}",
   s!"  m ≔ ⌊{Ends.layers.text}/{M.ends.window + 1}⌋" |>.replace "⌊n + 1/" "⌊(n + 1)/",
   s!"  Q ≔ {M.ends.Q.text}"]

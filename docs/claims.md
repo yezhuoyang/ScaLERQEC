@@ -97,8 +97,11 @@ low, high = curve.at("1/10000", rounds=100)
 theorem SurfaceMemory_3 (n : ℕ) (p : ℝ)
 n ≥ 1, 0 ≤ p ≤ 1/1000
 { any state }
-{ (1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ (n + 1)·p²·(615.8 + 1.008·10⁵·p) }
+{ (1 − (1 − 2·A)^m)/2 ≤ ℙ[ c ≠ L ] ≤ (n + 1)·p²·U }
+{ ℙ[ c ≠ L ] ≤ p²·((n + 1)·U − V), if n ≥ 3 }
 { Q·p²·(408·(n + 1) − 634.8) ≤ ℙ[ c ≠ L ], if n ≥ 3 }
+  U ≔ 615.8 + 1.008·10⁵·p
+  V ≔ 657.2 + 1.636·10⁵·p + 2.855·10⁷·p²
   A ≔ (1 − 4·p/15)¹⁴⁴·(1 − 10·p/15)⁷⁵·p²·(612.2 − 2408·p)
   m ≔ ⌊(n + 1)/4⌋
   Q ≔ (1 − (8·p/15)²)^(24·n)·(1 − p)^(8·n)·(1 − 2·p/5)¹⁸·(1 − 4·p/15)^(64·n)·(1 − 2·p/3)^(25·n + 9)
@@ -118,10 +121,10 @@ c ← D(d), for every decoder D with
 
 | d | n | p = 1/1000 | p = 1/10000 | p = 1/1000000 |
 |---|---|---|---|---|
-| 3 | 3 | 8.68e-4 … 2.87e-3 | 9.83e-6 … 2.51e-5 | 9.97e-10 … 2.47e-9 |
-| 3 | 100 | 1.37e-2 … 7.24e-2 | 2.66e-4 … 6.33e-4 | 4.04e-8 … 6.23e-8 |
-| 5 | 5 | 8.31e-5 … 6.37e-4 | 1.45e-7 … 4.17e-7 | 1.54e-13 … 4.00e-13 |
-| 5 | 100 | 7.72e-4 … 1.08e-2 | 1.21e-6 … 7.02e-6 | 3.87e-12 … 6.73e-12 |
+| 3 | 3 | 8.68e-4 … 2.02e-3 | 9.83e-6 … 1.83e-5 | 9.97e-10 … 1.81e-9 |
+| 3 | 100 | 1.37e-2 … 7.16e-2 | 2.66e-4 … 6.26e-4 | 4.04e-8 … 6.16e-8 |
+| 5 | 5 | 8.31e-5 … 4.52e-4 | 1.45e-7 … 3.11e-7 | 1.54e-13 … 3.00e-13 |
+| 5 | 100 | 7.72e-4 … 1.06e-2 | 1.21e-6 … 6.91e-6 | 3.87e-12 … 6.63e-12 |
 
 - It is there for the distances 3 and 5. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas up to distance 11. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.

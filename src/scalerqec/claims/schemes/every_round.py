@@ -3,7 +3,7 @@
 `scalerqec.certify.surface_memory` has both ends of this rate for a circuit. Here they are about the program in LogicalQ, with its noise, its code and its decoders,
 all in one file. The program is only a value: another round of checks can stand here if its circuit has the same errors, and Lean compares the two.
 
-Lean looks at three parts of the memory, its start, a round and its end, and at the numbers in both ends. So the work does not grow with n or with p.
+Lean looks at three parts of the memory, its start, a round and its end, and at the numbers in the ends. So the work does not grow with n or with p.
 """
 
 from __future__ import annotations
@@ -29,6 +29,8 @@ from .found import FoundRate, Way, exact
 
 SMALL = 5
 """Lean checks the file for a larger distance in parts."""
+MIDDLE = 7
+"""For a larger distance the parts are smaller, so that each of them needs less memory."""
 PIECE = 4
 """So many checks of the code are in one computation of Lean."""
 STEPS = 5
@@ -107,16 +109,19 @@ class EveryRound(EveryP):
     @property
     def formula(self) -> str:
         """The statement in one line, without its parts."""
-        return self._formulas[0].strip("{ }")
+        named = dict(x.strip().split(" ≔ ") for x in self._formulas if " ≔ " in x)
+        return self._formulas[0].strip("{ }").replace("U", f"({named['U']})")
 
     @cached_property
     def _formulas(self) -> list[str]:
         c, d, h = self.curve, self.distance, self.curve.errors
         ph = _power("p", h)
-        terms = [
-            _shown(a) + ("" if i == 0 else f"·{_power('p', i)}")
-            for i, a in enumerate(c.coefficients)
-        ]
+        in_, out = (
+            " + ".join(
+                _shown(a) + ("" if i == 0 else f"·{_power('p', i)}") for i, a in enumerate(some)
+            )
+            for some in (c.coefficients, c.leaving)
+        )
         first, less = map(_shown, c.sets)
 
         def rounds(k: int, more: int = 0) -> str:
@@ -130,8 +135,11 @@ class EveryRound(EveryP):
             f"(1 − 2·p/3){rounds(d * d + 6 * d - 2, d * d)}",
         ]
         return [
-            f"{{ (1 − (1 − 2·A)^m)/2 ≤ {self.what} ≤ (n + 1)·{ph}·({' + '.join(terms)}) }}",
+            f"{{ (1 − (1 − 2·A)^m)/2 ≤ {self.what} ≤ (n + 1)·{ph}·U }}",
+            f"{{ {self.what} ≤ {ph}·((n + 1)·U − V), if n ≥ {c.short} }}",
             f"{{ Q·{ph}·({first}·(n + 1) − {less}) ≤ {self.what}, if n ≥ {d} }}",
+            f"  U ≔ {in_}",
+            f"  V ≔ {out}",
             f"  A ≔ (1 − 4·p/15){_raised(c.four)}·(1 − 10·p/15){_raised(c.ten)}·{ph}·({_shown(c.first)} − {_shown(c.second)}·p)",
             f"  m ≔ ⌊(n + 1)/{c.window + 1}⌋",
             f"  Q ≔ {'·'.join(quiet)}",
@@ -333,6 +341,7 @@ class EveryRound(EveryP):
             f"  order := {self._order}",
             "  ends := {",
             f"    distance := {d}, top := ({c.limit.numerator}, {c.limit.denominator}), coefficients := [{', '.join(map(_short, c.coefficients))}],",
+            f"    leaving := [{', '.join(map(_short, c.leaving))}], short := {c.short},",
             f"    sets := ({first}, {less}), window := {c.window}, four := {c.four}, ten := {c.ten}, first := {_short(c.first)}, second := {_short(c.second)} }}",
             "-- This is the theorem, and for 3 and 4 rounds it is what the assertion says about itself.",
             f"#guard every.said = [\n  {text}]",
@@ -344,15 +353,20 @@ class EveryRound(EveryP):
             "",
         ]
 
+    def _apart(self, part: str) -> list[str]:
+        """The line at which a further part begins, for a large distance."""
+        return [f"-- part {part}"] if self.distance > MIDDLE else []
+
     @property
     def _counts(self) -> list[str]:
         """The numbers in both ends."""
         c = self.curve
         of = WEIGHTS[c.weights]
         return [
+            "-- part Counts",
             "/-- **The numbers in both ends** -/",
             f"theorem counts : every.Counts {_reach(c.reach, of)} {of.spare} :=",
-            "  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩",
+            "  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩",
             "",
         ]
 
@@ -361,12 +375,16 @@ class EveryRound(EveryP):
         """What the three parts do, and what the decoder gets."""
         five, six = (", ".join(["by decide +kernel"] * k) for k in (5, 6))
         return [
+            "-- part Fits",
             "/-- **What the three parts do**, and what the decoder gets from them -/",
             "theorem isIn : every.stored.runs_ = true := by decide +kernel",
+            *self._apart("Fits"),
             "theorem fits : every.stored.Fits every.stored.found where",
             "  inputs := onlyBit_right (by decide +kernel)",
             *(f"  {x} := {_KNOWN.get(x, 'by decide +kernel')}" for x in _FITS.split()),
+            *self._apart("Fits"),
             f"theorem gets : every.stored.Gets every.stored.found := ⟨{five}⟩",
+            *self._apart("Fits"),
             f"theorem runs : every.stored.Runs every.stored.found := ⟨{six}⟩",
             "",
         ]
@@ -377,6 +395,8 @@ class EveryRound(EveryP):
         many = -(-self._first // PIECE)
         end, rest, out = "(by decide +kernel)", "checks", []
         for i in range(many):
+            if i and i % 3 == 0:
+                out += self._apart("Calm")
             out.append(
                 f"theorem calm{i} : ((({rest}).take {PIECE}).all fun x => every.stored.laps.quick x.1 x.2) = true := by decide +kernel"
             )
@@ -384,6 +404,7 @@ class EveryRound(EveryP):
         for i in reversed(range(many)):
             end = f"(all_next {PIECE} calm{i} {end})"
         return [
+            "-- part Calm",
             "/-- The results of each check in a round and at the end -/",
             "def reading : ReadsAs := every.stored.found.reading every.stored.first every.stored.more",
             "def checks : List (ℕ × List ℕ) := reading.cs.zip reading.ds",
@@ -396,6 +417,7 @@ class EveryRound(EveryP):
     def _same(self, name: str, at: int) -> list[str]:
         """This part of the program has the errors of the circuit, one time step after the other."""
         steps, n = [], 0
+        part = "LastRound" if name == "last" else "Round"
         for line in self._laps[at]:
             if line.name == "TICK":
                 steps.append(n)
@@ -412,10 +434,13 @@ class EveryRound(EveryP):
         )
         end, out = f"(Same.of_meets {name}{STEPS - 1})", []
         for i, k in enumerate(steps[:-1]):
+            if i:
+                out += self._apart(part)
             out.append(
                 f"theorem {name}{i} : Same.meets qubits results {size} (({own}).take {k}) (({other}).take {k}) = true := by decide +kernel"
             )
             own, other = f"({own}).drop {k}", f"({other}).drop {k}"
+        out += self._apart(part)
         out.append(
             f"theorem {name}{STEPS - 1} : Same.meets qubits results {size} ({own}) ({other}) = true := by decide +kernel"
         )
@@ -423,6 +448,7 @@ class EveryRound(EveryP):
             end = f"(Same.next {k} {k} (Same.of_meets {name}{i}) {end})"
         what = "The last round" if name == "last" else "A round"
         return [
+            f"-- part {part}",
             *out,
             f"/-- **{what} of the program has the errors of the circuit.** -/",
             f"theorem {name}Same : {about} := {end}",
@@ -432,6 +458,7 @@ class EveryRound(EveryP):
     @property
     def _links(self) -> list[str]:
         return [
+            "-- part Links",
             "/-- **The program with its noise is the circuit that the numbers are about.** -/",
             "theorem links : every.Links qubits results where",
             "  fits := fits",

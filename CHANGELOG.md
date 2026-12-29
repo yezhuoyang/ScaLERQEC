@@ -5,8 +5,8 @@
 ### New
 
 - **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
-  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.35e-25 and 6.35e-25. Both ends are about the program `matching` with fixed weights, `memory.decoder`. With `weights="balanced"` they are closer: 7.85e-25 and 1.26e-24.
-  `memory.least(p, rounds)` is a lower end for every decoder that reads the Z checks. Lean needs 4 to 124 seconds for each theorem.
+  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. Both ends are about the program `matching` with fixed weights, `memory.decoder`. With `weights="balanced"` they are closer: 7.85e-25 and 9.65e-25.
+  `memory.least(p, rounds)` is a lower end for every decoder that reads the Z checks. Lean needs 6 to 128 seconds for each theorem.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)

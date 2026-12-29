@@ -171,7 +171,7 @@ One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)
 ```python
 from scalerqec.certify import surface_memory
 
-low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: both are proved, and you have them at once
+low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: both are proved, and you have them at once
 ```
 
 <p align="center">
@@ -183,6 +183,8 @@ low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: bot
 
 One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
 [The theorems](docs/certify.md#one-theorem-for-every-p)
+
+**All layers in one theorem**: `memory_curve(3)` and `memory_curve(5)` say it about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
 
 **Your own round and noise**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` finds both ends, 0.001517578 and 0.001517718, and writes the file for Lean. [How](docs/claims.md#the-error-rate-of-a-memory)
 
