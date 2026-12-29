@@ -149,8 +149,19 @@ def asksRate : String := s!"ℙ[ {e.eventText} ]"
 /-- `Checks(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), …` -/
 def promise (name block results : String) (flows : List String) : String := s!"  {name}({block}) : ({block}, {results}) ⊨ {comma (AverageCalls.ranged flows)}"
 
+/-- **Ends about all `p`**, where the upper one is the lower one and a rest: `L(p) ≤ ℙ[ … ] ≤ L(p) + C·p⁹`, and what `L(p)` is -/
+def curved (asks : String) : List (Sign × Rate) → Option (String × String)
+  | [(.ge, a), (.le, .add b rest)] =>
+    let L := s!"L({comma e.numbers})"
+    if a = b then some (s!"{L} ≤ {asks} ≤ {L} + {rest.text}", s!"{L} = {a.text}") else none
+  | _ => none
+/-- Both ends: `{ 0.1 ≤ ℙ[ … ] ≤ 0.2 }`, or those of `curved` -/
+def endsText : List String := match e.curved e.asksRate e.ends with
+  | some (both, what) => ["{ " ++ both ++ " }", "  " ++ what]
+  | none => ["{ " ++ Experiment.endsOf e.asksRate e.ends ++ " }"]
+
 /-- **The assertion that people read** -/
-def text : List String := e.alone.text.take 3 ++ ["{ " ++ Experiment.endsOf e.asksRate e.ends ++ " }", s!"({e.block}, {e.gives} ← {e.calls}({e.block})) ∥ {e.one.noiseText}"] ++ (e.lines e.tree).map ("  " ++ ·) ++
+def text : List String := e.alone.text.take 3 ++ e.endsText ++ [s!"({e.block}, {e.gives} ← {e.calls}({e.block})) ∥ {e.one.noiseText}"] ++ (e.lines e.tree).map ("  " ++ ·) ++
   [promise e.round e.block e.results (e.body.says e.spec)] ++ e.one.sets ++
   [s!"({e.block}, {e.left} ← {e.after}({e.block})) ∥ nothing", promise e.after e.block e.left (e.check.says e.checkSpec)] ++ e.answers.map (·.text e.decoded)
 
@@ -169,11 +180,15 @@ def paths : Calls → List (List String)
   | .done _ => [[]]
   | .call _ next => paths next
   | .differ a b yes no => (paths yes).map (AverageCalls.compared a "≠" b :: ·) ++ (paths no).map (AverageCalls.compared a "=" b :: ·)
+/-- Both ends in one line -/
+def inOneLine (asks : String) (ends : List (Sign × Rate)) : String := match e.curved asks ends with
+  | some (both, what) => s!"{both},  {what}"
+  | none => Experiment.endsOf asks ends
 /-- **A line of the derivation** -/
 def line : Fact → String
   | .answers size l => s!"{e.decoded}: {comma (l.zipIdx.map fun x => s!"{String.join ((List.range size).map fun i => if x.2.testBit i then "1" else "0")} ↦ {x.1}")}"
-  | .way i ends => Experiment.endsOf (((paths e.tree)[i]?.map fun x => s!"ℙ[ {" ∧ ".intercalate (x ++ [e.eventText])} ]").getD "?") ends
-  | .rate ends => Experiment.endsOf e.asksRate ends
+  | .way i ends => e.inOneLine (((paths e.tree)[i]?.map fun x => s!"ℙ[ {" ∧ ".intercalate (x ++ [e.eventText])} ]").getD "?") ends
+  | .rate ends => e.inOneLine e.asksRate ends
 
 variable (reads : ℕ × List (List ℕ)) (last : List (List ℕ)) (c : Compared) (start : Bool → Start) (R : Deciding) (V : Values)
 /-- `ℙ[ a run takes this way ∧ the event ]`, in the circuit of all calls on this way, which has no decisions -/

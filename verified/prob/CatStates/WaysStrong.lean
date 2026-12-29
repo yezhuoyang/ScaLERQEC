@@ -1,6 +1,5 @@
 import CatStates.RunsStrong
 import CatStates.Rates
-import CatStates.RateSums
 /-!
 # What the program returns, and each way through it
 
@@ -45,11 +44,11 @@ theorem on1 : OnWay 79 tree (strong usual) 1 2 way1 rows2 tests1 := by
 
 /-! ## The assertion -/
 
-/-- **The assertion about the rate**, for one value `p` and with these ends.  `#guard` compares its text in each file with a number. -/
-def asks (name : String) (p : Rate) (ends : List (Sign × Rate)) : RateCalls 31 7 79 where
+/-- **The assertion about the rate**, for this range of `p` and with these ends.  `#guard` compares its text in each file with a number. -/
+def asks (name : String) (range : List (List Rate)) (ends : List (Sign × Rate)) : RateCalls 31 7 79 where
   name
   numbers := ["p"]
-  range := [[p, .name "p", p]]
+  range
   ends
   calls := "AdaptiveStrong"
   program := Checked.AdaptiveStrong.counted
@@ -79,15 +78,15 @@ def R : Deciding := ((strong usual).followed checks).run (sums 4)
 theorem fine (x : Bool) : R.Right 79 { recs := (startZ x).length } := Plan.fine_right fine_strong
 theorem size : Circuit.size Checked.AdaptiveStrong.counted.plain = 144 := by decide +kernel
 /-- **From the last line to the assertion**: what does not depend on `p` -/
-theorem holds {name : String} {p : Rate} {ends : List (Sign × Rate)} (fits : (asks name p ends).fits = true) (allows : ∀ V, (asks name p ends).InRange V → gates.InRange V) (some' : ends ≠ [])
-    (line : ∀ V, (asks name p ends).InRange V → (asks name p ends).fact roundReads lastReads comparison startZ R V (.rate ends)) : (asks name p ends).Holds := by
+theorem holds {name : String} {range : List (List Rate)} {ends : List (Sign × Rate)} (fits : (asks name range ends).fits = true) (allows : ∀ V, (asks name range ends).InRange V → gates.InRange V) (some' : ends ≠ [])
+    (line : ∀ V, (asks name range ends).InRange V → (asks name range ends).fact roundReads lastReads comparison startZ R V (.rate ends)) : (asks name range ends).Holds := by
   obtain ⟨o, outs, agree, _⟩ := right
-  have begins : ∀ x, (asks "" (.num 0 0) []).alone.start [x] = some (startZ x) ∧ (startZ x).length = 7 := by intro x; cases x <;> decide +kernel
-  have gives : (asks "" (.num 0 0) []).reads = some roundReads := by decide +kernel
-  have gives' : (asks "" (.num 0 0) []).checkReads = some lastReads := by decide +kernel
-  have differ : (asks "" (.num 0 0) []).differ = some comparison := by decide +kernel
+  have begins : ∀ x, (asks "" [] []).alone.start [x] = some (startZ x) ∧ (startZ x).length = 7 := by intro x; cases x <;> decide +kernel
+  have gives : (asks "" [] []).reads = some roundReads := by decide +kernel
+  have gives' : (asks "" [] []).checkReads = some lastReads := by decide +kernel
+  have differ : (asks "" [] []).differ = some comparison := by decide +kernel
   have table : AverageCalls.bits 7 roundReads 4 = sums 4 := by decide +kernel
-  refine (asks name p ends).holds fits Checked.ShorRound.meets Checked.Checks.meets allows some' (start := startZ) (z := 7) (reads := roundReads) (last := lastReads) (c := comparison) begins gives gives' differ (j := 4) (P := strong usual) rfl table (o := o) ?_ agree runs line
+  refine (asks name range ends).holds fits Checked.ShorRound.meets Checked.Checks.meets allows some' (start := startZ) (z := 7) (reads := roundReads) (last := lastReads) (c := comparison) begins gives gives' differ (j := 4) (P := strong usual) rfl table (o := o) ?_ agree runs line
   show (Counted.seq Checked.AdaptiveStrong.counted (.run (Checked.Checks.on _))).returnsOuts 7 (u ++ Checked.Checks.s.map (·.later (Circuit.size Checked.AdaptiveStrong.counted.plain))) = some o
   rw [size]; exact outs
 end strongWays

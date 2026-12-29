@@ -8,7 +8,7 @@ counted with its shares.  `Coefficients` says that these numbers are right up to
 So one line of a derivation is about all `p`.
 -/
 set_option linter.dupNamespace false
-namespace LogicalQ.Noise.Curve
+namespace LogicalQ.Noise.Signs
 open Finset
 open LerProof (Factors.Test Factors.read Factors.testBit_read)
 
@@ -164,4 +164,4 @@ theorem first_add {n S M : ℕ} {x : ℝ} {Ns Ks Ls : List ℕ} (h : ((List.rang
   rw [h k (mem_range.1 hk)]; push_cast; ring
 
 #guard (most 216 15 (.name "p") [0, 0, 7, 0, 12] 5 5).text = "7·(p/15)²·(1 − p)²¹⁴ + 12·(p/15)⁴·(1 − p)²¹² + 5·p⁵"
-end LogicalQ.Noise.Curve
+end LogicalQ.Noise.Signs

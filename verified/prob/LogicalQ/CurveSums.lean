@@ -16,7 +16,7 @@ and the kernel only counts `i`, `j`, `k`, for all `χ` at once: one large number
 The digits of the sum are the coefficients (`Digits.digit`).
 -/
 set_option linter.dupNamespace false
-namespace LogicalQ.Noise.Curve
+namespace LogicalQ.Noise.Signs
 open Finset Characters
 open LerProof (force force_eq Factors.Test Factors.read Factors.read_zero Factors.read_xor Factors.read_lt)
 
@@ -603,4 +603,4 @@ theorem counts_right {U : Shares} {Z Y : List (List ℕ)} {g : Factors.Test} {S 
   rw [h k (by omega), scale] at this
   exact (Nat.eq_of_mul_eq_mul_left (by positivity) this).symm
 end sound
-end LogicalQ.Noise.Curve
+end LogicalQ.Noise.Signs
