@@ -404,7 +404,7 @@ c ← D(d), for Blossom and every other decoder D with
 
     @property
     def _noise(self) -> list[str]:
-        """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``, qubit by qubit."""
+        """``OneTenth(p)``, or ``TurnedBases(p, data)`` and then the set ``data``: ``{q[i] | i ∈ {0..12}}``, or qubit by qubit."""
         given = self.noise.definition.parameters
         names = [n for typed in given for n in typed.names]
         rows, block = [], dict(self._block)
@@ -412,6 +412,11 @@ c ← D(d), for Blossom and every other decoder D with
             if str(typed.type).startswith("Set"):
                 for name in typed.names:
                     some = [block[q] for q in sorted(self.noise.numbers[name])]
+                    first = some[0].partition("[")[2].rstrip("]") if some else ""
+                    last = f"{{{first}..{int(first or 0) + len(some) - 1}}}"
+                    if len(some) > 1 and some == [f"q[{int(first) + j}]" for j in range(len(some))]:
+                        rows.append(f"  {name} ≔ {{q[i] | i ∈ {last}}}")
+                        continue
                     rows += ["  " + x for x in _commas(f"{name} ≔ {{", some).split("\n")]
                     rows[-1] += "}"
         return [f"{self.noise.name.partition('(')[0]}({', '.join(names)})", *rows]
