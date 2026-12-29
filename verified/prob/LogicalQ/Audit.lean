@@ -51,6 +51,7 @@ import LogicalQ.NearLines
 import LogicalQ.StepsGroups
 import LogicalQ.AverageExample
 import LogicalQ.CounterText
+import LogicalQ.KeptExactly
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -112,4 +113,5 @@ namespace LogicalQ
 #audit Counted.of_plain Counted.between
 #audit SameNoise.whole SameNoise.not_ideal SameNoise.on_two SameNoise.not_one SameNoise.nothing SameNoise.not_a_noisy_result SameNoise.two_rounds SameNoise.not_one_round SameNoise.in_rounds SameNoise.not_once SameNoise.not_two_qubits SameNoise.not_late SameNoise.not_before SameNoise.not_after
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
+#audit Noise.Characters.prob_zero Noise.Characters.prob_tallied H_values H_words H_sum_words H_minus_kept Found.tells Experiment.holds_exactly KeptExactly.kept_exactly KeptExactly.not_two KeptExactly.not_there
 end LogicalQ

@@ -10,6 +10,7 @@ import re
 from fractions import Fraction
 
 from kept import Kept
+from kept_exactly import KeptExactly
 from near import Near
 from ties import Ties
 
@@ -103,7 +104,7 @@ def linked(link: str, theorem: str, name: str) -> str:
     return link.replace("Stated.NAME", ", ".join(f"Stated.{one}" for one, _ in found))
 
 
-def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
+def whole(of: Theorem | Near | Ties | Kept | KeptExactly | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
         return str(of.proof.lean)
@@ -115,7 +116,7 @@ def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
         theorem, link = (
             (of.lean, MEMORY)
             if isinstance(of, Near)
-            else (of.lean if isinstance(of, Ties) else str(of.proof.lean), LINK)
+            else (of.lean if isinstance(of, (Ties, KeptExactly)) else str(of.proof.lean), LINK)
         )
     layer, unit = str(code.proof.lean), ""
     if isinstance(of, Near) and of.copies is not None:

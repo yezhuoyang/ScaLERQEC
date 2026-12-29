@@ -39,6 +39,7 @@ import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
 import LogicalQ.CounterText
+import LogicalQ.KeptExactly
 /-!
 # LogicalQ: circuits with a specification
 
@@ -146,5 +147,6 @@ import LogicalQ.CounterText
 | `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
 | `StepsHalves` | the same for larger codes and the first `k`: `ℙ[ E \| \|T\| = k ] = Σ (\|F\| − 1) / C(n, k)`, where `F` are the families of halves of the smallest sets that no check sees |
+| `Characters`, `StepsKeptExact`, `KeptExactly` | the shots that are kept, exactly and for every `p`: both probabilities are sums over all XORs of the bits, with the smallest example |
 | `Audit` | the axioms of the theorems |
 -/
