@@ -91,6 +91,7 @@ def twice(root: str, folders: list[Path]) -> dict[str, list[str]]:
         "LogicalQ",
         "BicycleSix",
         "BicycleSixX",
+        "CatStates",
     ],
 )
 def test_no_name_is_in_two_files(root):

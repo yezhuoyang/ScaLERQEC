@@ -20,6 +20,9 @@
 - **Three more kinds of assertions, in Lean**: the rate of the shots that are kept, `0.00136 ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ 0.00137`; a rate for every decoder whose set of edges is at most 1/100 heavier than a lightest
   one; and a mean, `𝔼[ rounds ] = 1 + u + u²`, for a loop that ends when a check is 1, or after three turns. Each one is derived line by line. Theorems in Python do not have them yet.
   [KeptShots.lean](verified/prob/LogicalQ/KeptShots.lean), [NearLines.lean](verified/prob/LogicalQ/NearLines.lean), [AverageExample.lean](verified/prob/LogicalQ/AverageExample.lean)
+- **The mean number of rounds of a program with `if`**, for the program itself: `{ any state of the code } rounds ← Shor(q) ∥ CatGates(0.001, data) { 2.171755431 ≤ 𝔼[ rounds ] ≤ 2.171755433 }`. H-if at every decision
+  leaves circuits without decisions, and the kernel adds up their probabilities. For three rules of measuring the checks of the Steane code with cat states, and every p that is a decimal up to 0.75.
+  [CatStates.lean](verified/prob/CatStates.lean), [cat_states.py](verified/rates/cat_states.py)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)

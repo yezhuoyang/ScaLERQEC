@@ -23,10 +23,14 @@ import LogicalQ.DecisionProgram
 import LogicalQ.DecisionLines
 import LogicalQ.DecisionsExample
 import LogicalQ.DecisionNumbers
+import LogicalQ.OpsFast
+import LogicalQ.DecisionMean
+import LogicalQ.DecisionRates
 import LogicalQ.Average
 import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
+import LogicalQ.CounterText
 /-!
 # LogicalQ: circuits with a specification
 
@@ -72,12 +76,16 @@ import LogicalQ.Counter
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
+| `CounterText` | the counter of a program that Python has written: `counted` is the circuit with what each step adds, and `shown` prints it |
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |
 | `DecisionLines` | the lines of a derivation about a loop, with a rule for each: H-sum, H-turns, H-mean. `While.Mean` is the theorem, **to be read** |
 | `DecisionsExample` | `Pair`: prepare two qubits until their check is 1, at most three times. `PairRounds` is the mean number of rounds for every rate `p`, line by line |
 | `DecisionNumbers` | from a sum of the kernel (`LerProof.Factors`) to the probability that a run takes a way through the program: `Model.ends_within` |
+| `OpsFast` | the operations of a program, quickly for the kernel |
+| `DecisionMean` | `Counted.Mean`: ends of the mean of a counter, for a program with `if`, from a sum of the kernel for each decision; and that a program is what stands beside the noise. Its first part is **to be read** |
+| `DecisionRates` | `Counted.Rate`: the same for the probability of an event about the final state and the bits that the program returns. Its first part is **to be read** |
 | `Average` | the text of an assertion about a mean, `{ 𝔼[ rounds ] = 1 + u + u² }`, and of the lines of its derivation. **To be read** |
 | `AverageExample` | `PairRounds` as it is printed, with the theorem behind each line |
 | `Crossing` | a probability is continuous in `p`, so it is equal to `p` between two values of `p` where it is smaller and larger |
