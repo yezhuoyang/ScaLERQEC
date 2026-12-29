@@ -29,7 +29,7 @@ from .source import Call, Places, last_line, placed
 
 LONGEST = 10_000_000  # operations in one text without its loops
 MOST_ASKED = 10_000  # decisions on one path
-ENDS = ("fail", "discard")
+ENDS = ("fail", "discard", "go on")
 DEFAULTS = (100, "fail", 0)  # most, then and wait
 FEEDBACK = {"CX": "X", "CY": "Y", "CZ": "Z", "XCZ": "X", "YCZ": "Y"}  # Paulis with rec[-1]
 FOREIGN = (
@@ -644,7 +644,8 @@ def dynamic(
         function: Its first argument is a `Machine`.
         most: So often a `while` in it may run its body, counted anew each time that the program
             comes to this `while`. Default: 100.
-        then: What a shot is that needs more: "fail" or "discard". Default: "fail".
+        then: What happens to a shot that needs more. "fail": it is a failure. "discard": it does not count.
+            "go on": the loop ends, and the program goes on with what it has. Default: "fail".
         wait: The time steps that every decision takes. All qubits wait in them, with the noise of
             the noise model. Default: 0.
         functions: Only for a text: what the names after ``CALL`` and ``DECODE`` mean.
@@ -654,7 +655,7 @@ def dynamic(
     if most is not None and not (isinstance(most, (int, np.integer)) and most >= 1):
         raise ValueError(f"most is how often a loop may run its body, at least 1, not {most!r}")
     if then is not None and then not in ENDS:
-        raise ValueError(f'then must be "fail" or "discard", not {then!r}')
+        raise ValueError(f'then must be "fail", "discard" or "go on", not {then!r}')
     if wait is not None and not (isinstance(wait, (int, np.integer)) and wait >= 0):
         raise ValueError(f"wait is a number of time steps, not {wait!r}")
     if isinstance(function, (str, Program)):

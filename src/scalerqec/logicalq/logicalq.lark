@@ -36,7 +36,8 @@ cyclic    : _INTEGERS index
 side_by_side : matrix ("|" matrix)+
 
 // ---- programs ----
-program   : "def" NAME given* ":" results (_MEETS flow ("," flow)*)? _IS steps
+program   : "def" NAME given* ":" results (_MEETS line ("," line)*)? _IS steps
+?line     : flow | expr                                            -> counted  // 2 ≤ rounds ≤ 4 or rounds = 3, for a counter that it returns
 flow      : expr _MAPS expr ("|" ranges)?                          // the specification: P ↦ Q, or one for each i
 given     : "(" typed ("," typed)* ")"
 results   : "(" (typed ("," typed)*)? ")"
@@ -53,6 +54,7 @@ steps     : (step ";")* (step | return_ ";"?)?
           | expr                                                   -> do          // H(a), X(b)^m or another program
           | if_
           | "for" ranges block                                     -> for_
+          | "while" expr MAX expr (THEN (GO ON | DISCARD))? block  -> while_    // while again = 1 max 3 then go on { … }
           | "match" NAME "{" "|"? ZERO _THEN steps "|" NAME PLUS ONE _THEN steps "}"  -> match  // twice the same name
           | STOP                                                   -> stop
 listing   : _LEFT (each ("," each)*)? _RIGHT                       // s ← ⟨M(P), M(Q)⟩ gives s[0] and s[1]
@@ -60,6 +62,8 @@ if_       : "if" expr block ("else" (block | if_))?
 block     : "{" steps "}"
 return_   : "return" NAME ("," NAME)*
 target    : NAME index?
+
+// Between "while" and "{" the words max, then, go, on and discard are no names.
 
 // ---- noise models ----
 // What stands here in capital letters without a definition below is the same word in small letters, such as AFTER.
@@ -176,7 +180,7 @@ MODULO      : "%"
 ZERO.2      : /0(?!\.?\d)/
 ONE.2       : /1(?!\.?\d)/
 NUMBER      : /[0-9]+(\.[0-9]+)?/
-%declare IDLE WAIT AT DURING BEFORE AFTER NOTHING OTHERS ERASED SET EACH UNREPORTED TOTAL IDEAL INDEPENDENT LOCAL PAULI
+%declare MAX THEN GO ON DISCARD IDLE WAIT AT DURING BEFORE AFTER NOTHING OTHERS ERASED SET EACH UNREPORTED TOTAL IDEAL INDEPENDENT LOCAL PAULI
 SUBSCRIPT   : /[₀-₉]+/
 SUPERSCRIPT : /[⁰¹²³⁴-⁹]+/
 NAME        : /[^\W\d₀-₉⁰¹²³⁴-⁹ᵀ](?:(?![₀-₉⁰¹²³⁴-⁹ᵀ])\w)*'*/     // letters, digits, _ and at the end '

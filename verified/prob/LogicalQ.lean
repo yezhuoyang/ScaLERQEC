@@ -27,6 +27,7 @@ import LogicalQ.Average
 import LogicalQ.AverageExample
 import LogicalQ.Crossing
 import LogicalQ.Counter
+import LogicalQ.CounterText
 /-!
 # LogicalQ: circuits with a specification
 
@@ -72,6 +73,7 @@ import LogicalQ.Counter
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `Counter` | a program that counts, such as `rounds ← rounds + 1`: the triples are about its circuit, and the counter is between two numbers. Its first part is **to be read** |
+| `CounterText` | the counter of a program that Python has written: `counted` is the circuit with what each step adds, and `shown` prints it |
 | `Decisions` | programs with `if` and loops beside noise: what they mean, and the rules H-if, H-mean and H-turns as theorems about it. Its first part is **to be read** |
 | `DecisionPaths` | the rules H-if and H-mean for all decisions of a program at once: sums over circuits without decisions. The ways through a program are **to be read** |
 | `DecisionProgram` | a program with a counter as a tree of decisions, and when it is the same as one with time steps and noise. **To be read** |

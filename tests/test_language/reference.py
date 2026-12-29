@@ -108,7 +108,7 @@ class Build(lark.Transformer):
     def while_(self, parts):
         condition, most, *body = parts
         then = str(body.pop(0)) if body and isinstance(body[0], lark.Token) else "FAIL"
-        return c.While(condition, most, tuple(body), then)
+        return c.While(condition, most, tuple(body), " ".join(then.split()))
 
     def stop(self, parts):
         return c.Stop(str(parts[0]), parts[1])

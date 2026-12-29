@@ -2,7 +2,7 @@
 
 A round measures the six checks of the Steane code one after the other, the Z checks first, each with four qubits in a
 cat state. There is one program for each of the three rules of the paper. It returns the results `u` that the decoder
-gets, and `more`: whether another round was needed.
+gets, and the number of `rounds`.
 
 The decoder is a table: each error on one qubit has a syndrome of its own. It is used twice, for the results `u` and then for the
 perfect checks after them, as the paper does.
@@ -138,88 +138,57 @@ def Rounds(n: ℕ, q: Color(3)):
     return q, s
 
 
-@program
+@program(most=3)
 def Shor(q: Color(3)):
     # Until two syndromes in a row are equal, or four rounds are over. The last one counts.
-    u = bits(6)
-    more = bits(2)
-    q, a = ShorRound(q)
-    q, b = ShorRound(q)
-    more[0] = (
-        a[0] != b[0] or a[1] != b[1] or a[2] != b[2] or a[3] != b[3] or a[4] != b[4] or a[5] != b[5]
-    )
-    if more[0]:
-        q, c = ShorRound(q)
-        more[1] = (
-            b[0] != c[0]
-            or b[1] != c[1]
-            or b[2] != c[2]
-            or b[3] != c[3]
-            or b[4] != c[4]
-            or b[5] != c[5]
-        )
-        if more[1]:
-            q, e = ShorRound(q)
-            for i in range(6):
-                u[i] = e[i]
-        else:
-            for i in range(6):
-                u[i] = c[i]
-    else:
-        more[1] = 0
-        for i in range(6):
-            u[i] = b[i]
+    rounds, again = 0, 1
+    q, u = ShorRound(q)
+    rounds += 1
+    while again:
+        q, v = ShorRound(q)
+        rounds += 1
+        again = u != v
+        u = v
     ensures(
         X̄(q) >> X̄(q),
         Z̄(q) >> Z̄(q),
         all(S[i](q) >> (-1) ** u[i] for i in range(6)),
-        1 >> (-1) ** more[0],
-        1 >> (-1) ** more[1],
+        2 <= rounds <= 4,
     )
-    return q, u, more
+    return q, u, rounds
 
 
 @program
 def AdaptiveStrong(q: Color(3)):
     # A third round if the first two differ. The last one counts.
-    u = bits(6)
+    rounds = 0
     q, a = ShorRound(q)
-    q, b = ShorRound(q)
-    more = (
-        a[0] != b[0] or a[1] != b[1] or a[2] != b[2] or a[3] != b[3] or a[4] != b[4] or a[5] != b[5]
-    )
-    if more:
-        q, c = ShorRound(q)
-        for i in range(6):
-            u[i] = c[i]
-    else:
-        for i in range(6):
-            u[i] = b[i]
+    rounds += 1
+    q, u = ShorRound(q)
+    rounds += 1
+    if a != u:
+        q, u = ShorRound(q)
+        rounds += 1
     ensures(
         X̄(q) >> X̄(q),
         Z̄(q) >> Z̄(q),
         all(S[i](q) >> (-1) ** u[i] for i in range(6)),
-        1 >> (-1) ** more,
+        2 <= rounds <= 3,
     )
-    return q, u, more
+    return q, u, rounds
 
 
 @program
 def AdaptiveWeak(q: Color(3)):
     # A second round if a check of the first one is violated. If the two differ, there is no correction.
     u = bits(6)
+    rounds = 0
     q, a = ShorRound(q)
-    more = a[0] or a[1] or a[2] or a[3] or a[4] or a[5]
-    if more:
+    rounds += 1
+    if a[0] or a[1] or a[2] or a[3] or a[4] or a[5]:
         q, b = ShorRound(q)
-        if (
-            a[0] != b[0]
-            or a[1] != b[1]
-            or a[2] != b[2]
-            or a[3] != b[3]
-            or a[4] != b[4]
-            or a[5] != b[5]
-        ):
+        rounds += 1
+        if a != b:
             for i in range(6):
                 u[i] = 0
         else:
@@ -232,6 +201,6 @@ def AdaptiveWeak(q: Color(3)):
         X̄(q) >> X̄(q),
         Z̄(q) >> Z̄(q),
         all(S[i](q) >> (-1) ** u[i] for i in range(6)),
-        1 >> (-1) ** more,
+        1 <= rounds <= 2,
     )
-    return q, u, more
+    return q, u, rounds

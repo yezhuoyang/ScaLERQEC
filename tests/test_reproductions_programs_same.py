@@ -322,13 +322,12 @@ def test_the_rules_of_2208_05601_have_their_rates(rule, exact):
 @pytest.mark.filterwarnings("ignore:.*NOT PROVED", "ignore:.*is not proved")
 @pytest.mark.parametrize("rule", ["Shor", "adaptive strong", "adaptive weak"])
 def test_the_programs_have_the_average_number_of_rounds_of_2208_05601(rule):
-    """`more` says how many rounds came after those that every shot has. The study counts them with its own circuits."""
+    """The programs count their `rounds`. The study counts them with its own circuits."""
     study, p = import_module("s2208_05601"), 0.01
     each = dict(noise=study.cats(p), decoder=study.Twice, unproved=True, workers=2)
-    more = experiment(study.by_program(rule), **each).means(2, 0)["𝔼[more]"]
+    ours = experiment(study.by_program(rule), **each).means(2, 0)["𝔼[rounds]"]
     theirs = study.rounds(3, rule, p, 2, 2, 1)
-    first = 1 if rule == "adaptive weak" else 2
-    assert first + float(more) == pytest.approx(theirs.value, rel=0.004)
+    assert float(ours) == pytest.approx(theirs.value, rel=0.004)
 
 
 def test_the_table_of_2208_05601():
