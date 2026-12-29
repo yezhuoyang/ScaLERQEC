@@ -515,7 +515,7 @@ PAPERS: dict[str, dict[str, Source]] = {
             "Ancilla qubits for a measurement of weight-w generator are initially prepared in a cat state "
             "and each qubit is subjected to the 1-qubit symmetric depolarizing noise with error "
             "probability p.",
-            open="The same errors as for d = 3, each written with its probability. The paper has the average number of "
+            open="The same errors as CatGates for p ≤ 3/4 (tested), each written with its probability. The paper has the average number of "
             "rounds for p = 1, too, and `depolarize(p)` ends at p = 3/4.",
         ),
     },

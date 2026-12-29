@@ -14,6 +14,9 @@ The Hadamard gates before the measurements have no errors. The order of the chec
 decoder does after more than t errors matter: see the choices of the study, and what differs.
 
 For d = 3, the three rules are programs with a specification, in `p2208_05601`.
+
+Two noise models describe their errors: `CatGates` for p ≤ 3/4, and `CatGatesTo1` for the averages at
+p = 1. Both have the same errors for p ≤ 3/4. This is tested, not proved.
 """
 
 from functools import reduce
