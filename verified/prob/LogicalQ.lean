@@ -13,6 +13,7 @@ import LogicalQ.StepsSets
 import LogicalQ.StepsFirst
 import LogicalQ.StepsExact
 import LogicalQ.PieceSame
+import LogicalQ.StepsWays
 /-!
 # LogicalQ: circuits with a specification
 
@@ -82,5 +83,11 @@ import LogicalQ.PieceSame
 | `RoundNumbers`, `Polys` | both ends as polynomials, and the kernel compares them |
 | `Together` | outcomes with the same effect, such as X and Y in front of a Z check, are one error with the sum of their probabilities |
 | `StepsRounds` | the lines of a derivation with a loop of rounds |
+| `Independent`, `OwnRates` | the errors at one gate, of which at most one happens, have the same law as independent errors, if `p` is small |
+| `Every` | what is true for every table of answers can be derived for every decoder, with the rule H-groups |
+| `Overlaps`, `Near`, `Sharing` | a lower end for the probability that one of many sets of errors happens, if the sets have errors in common |
+| `Ways`, `WaysLost`, `WaysShared`, `WaysTable`, `WaysPacked` | families of sets of three errors with one syndrome, and what flips what: the checks for the kernel |
+| `WaysLower`, `WaysRule` | a lower end for every decoder from these families |
+| `StepsWays` | the lines of a derivation with noise at every operation |
 | `Audit` | the axioms of the theorems |
 -/
