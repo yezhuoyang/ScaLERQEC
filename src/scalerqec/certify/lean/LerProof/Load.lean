@@ -202,6 +202,13 @@ def atomically {α : Type} (x : CommandElabM α) : CommandElabM α := do
     throwAbortCommand
   return a
 
+set_option linter.unusedVariables false in
+/-- The kernel checks a declaration.  Lean 4.29 has no limit for the depth here. -/
+def addCore (env : Environment) (beats depth : USize) (decl : Declaration) : Except Kernel.Exception Environment := by
+  first
+  | exact env.addDeclCore beats depth decl none
+  | exact env.addDeclCore beats decl none
+
 /-- Have the kernel check a declaration, and add it to the environment.  `Lean.addDecl` does this too, and on its way it keeps
 records for an editor and for elaboration on several threads: four kilobytes and much of the time for each declaration, and a
 certificate has hundreds of thousands of them.  A declaration that the kernel rejects is not added in any form. -/
@@ -212,7 +219,7 @@ def addChecked (decl : Declaration) : CommandElabM Unit := do
     | .str p@(.str ..) _ => spaces (env.registerNamespace p) p
     | _ => env
   let env := decl.getNames.foldl spaces (← getEnv)
-  match env.addDeclCore (Core.getMaxHeartbeats opts).toUSize (maxRecDepth.get opts).toUSize decl none with
+  match addCore env (Core.getMaxHeartbeats opts).toUSize (maxRecDepth.get opts).toUSize decl with
   | .ok env => setEnv env
   | .error e => liftCoreM <| throwKernelException e
 

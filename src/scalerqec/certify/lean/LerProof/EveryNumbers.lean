@@ -1,3 +1,4 @@
+import LerProof.Rules
 import LerProof.EveryTail
 import LerProof.EveryCircuit
 /-!

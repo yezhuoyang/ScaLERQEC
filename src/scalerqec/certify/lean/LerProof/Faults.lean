@@ -144,7 +144,7 @@ theorem Circuit.corrects_of_weaker {C : Circuit} (h₀ : 0 < C.den) {D : Nat →
   have scale := ratio_unit pos (show C.den ≤ den by omega)
   have rate := weaker scale.1 scale.2 (Circuit.below_rescale h₀ (show C.den ≤ den by omega))
   have some := run_le (f := fun s => if D (parities s.m C.detectors) = parities s.m C.observables then 0 else 1) pos hm
-    (fun s => by split <;> decide) run (Nat.le_of_eq all.symm) (by rw [if_neg wrong]; exact Rat.le_refl)
+    (fun s => by (try dsimp only); split <;> decide) run (Nat.le_of_eq all.symm) (by (try dsimp only); rw [if_neg wrong]; exact Rat.le_refl)
   have below : (1 / (den : Rat)) ^ j * (1 - (m : Rat) / den) ^ C.ops.length ≤ ((C.den : Rat) / den) ^ t * hi :=
     Rat.le_trans some rate
   -- the operations without a fault cost at most a factor of two

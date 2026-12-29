@@ -1,3 +1,4 @@
+import LerProof.Rules
 import LerProof.Walks
 import LerProof.Sheet
 import LerProof.Splits

@@ -86,6 +86,7 @@ theorem either (A B : Choice → Prop) : h.Pr (fun y => A y ∨ B y) ≤ h.Pr A 
   refine Rat.le_trans (flipped_mono h.exclusive (g := fun y => ind (A y) + ind (B y)) (fun y => ?_) quiet)
     (sum ▸ Rat.le_refl)
   have a0 := ind_nonneg (A y); have b0 := ind_nonneg (B y)
+  show ind (A y ∨ B y) ≤ ind (A y) + ind (B y)
   by_cases a : A y
   · rw [ind_true (Or.inl a), ind_true a]; grind
   · by_cases b : B y
