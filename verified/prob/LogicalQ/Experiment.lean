@@ -789,7 +789,9 @@ def memoryText (c : Call n) (m : Memory n) (rounds : ℕ) : List String :=
     let row := m.basis = (List.range m.basis.length).map (a + ·)
     let check := if row then if a = 0 then "i" else s!"i + {a}" else "k"
     let those := if row then s!"i ∈ {setText (List.range m.basis.length)}" else s!"(i, k) ∈ \{{comma (m.basis.zipIdx.map fun x => s!"({x.2}, {x.1})")}}"
-    [s!"  {block.name} : {code.name}, {many}, prepared with {prepared}",
+    -- only if the state is injected: the checks that are known are not those of the last measurements
+    let more := if m.known = m.basis then "" else s!" and S[i]({block.name}) = 1 | i ∈ {setText m.known}"
+    [s!"  {block.name} : {code.name}, {many}, prepared with {prepared}{more}",
       s!"  (−1)^{s}[r, i] ≔ S[i]({block.name}), measured in round r | r ∈ {setText (List.range rounds)}, i ∈ {setText (List.range m.checks)}",
       "  " ++ last,
       s!"  (−1)^{e}[i] ≔ (−1)^{s}[{rounds - 1}, {check}] · S[{check}]({block.name}), measured at the end | {those}"]
