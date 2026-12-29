@@ -254,9 +254,9 @@ class Kept:
         assert isinstance(block, Block) and block.code.k == 1
         return block
 
-    @property
-    def _logical(self) -> str:
-        """What the operator of the event is for the logical qubit: ``YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)``."""
+    @cached_property
+    def _logical(self) -> tuple[str, list[tuple[str, Word]]]:
+        """What the operator of the event is for the logical qubit, ``YYYYYYY(q) = −Ȳ(q)·S[2](q)·S[5](q)``, and the operators in it."""
         code = self._block.code
         n = code.n
 
@@ -282,9 +282,23 @@ class Kept:
                 some = [i for i in range(len(code.checks)) if used >> i & 1]
                 found = reduce(mul, (code.checks[i] for i in some), logical)
                 assert whole in (found, -found)
-                parts = "·".join([f"{name}(q)", *(f"S[{i}](q)" for i in some)])
-                return f"{self.letters}(q) = {'−' * (whole != found)}{parts}"
+                named = [(f"{name}(q)", logical), *((f"S[{i}](q)", code.checks[i]) for i in some)]
+                parts = "·".join(x for x, _ in named)
+                return f"{self.letters}(q) = {'−' * (whole != found)}{parts}", named
         raise ValueError(f"{self.letters} is no logical operator of {code.name}")
+
+    @property
+    def spelled(self) -> list[str]:
+        """These operators qubit by qubit: ``S[2](q) = XXXX(q[3], q[4], q[5], q[6])``."""
+        out = []
+        for name, word in self._logical[1]:
+            on = [i for i in range(self._block.code.n) if (word.x | word.z) >> i & 1]
+            letters = "".join("IXZY"[(word.x >> i & 1) + 2 * (word.z >> i & 1)] for i in on)
+            plain = reduce(mul, (at(LETTERS[a], i) for a, i in zip(letters, on, strict=True)))
+            assert word in (plain, -plain)
+            qubits = ", ".join(f"q[{i}]" for i in on)
+            out.append(f"{name} = {'−' * (word != plain)}{letters}({qubits})")
+        return out
 
     @property
     def spec(self) -> str:
@@ -301,7 +315,7 @@ p = {self.p}
   {low} ≤ {self.what} ≤ {high} }}
 ({names} ← {self.title}()) ∥ {noise}
 (q, {self._names[-1]} ← {self.heads[1]}(q)) ∥ nothing
-  q : {self._block.code.name}, one logical qubit, {self._logical}
+  q : {self._block.code.name}, one logical qubit, {self._logical[0]}
 {_commas("d ≔ ", self.gets)}
 no decoder: only the shots with d = 0 count"""
 
@@ -458,6 +472,7 @@ no decoder: only the shots with d = 0 count"""
             f"  most := ({self.p.numerator}, {self.p.denominator})",
             "  graph := []",
             "",
+            f"#guard assertion.spelled = {_strings(self.spelled)}",
             "-- This text is the one that people read.",
             f"#guard assertion.text = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",

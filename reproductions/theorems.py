@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Hashable, Iterator, Mapping
+from collections.abc import Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
@@ -31,6 +31,7 @@ from near import Near  # noqa: E402
 from ties import Ties  # noqa: E402
 from whole import whole  # noqa: E402
 
+from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
 from scalerqec.language.lean import Installation, fingerprint  # noqa: E402
@@ -233,6 +234,7 @@ def check(of: Whole) -> str:
         "lean": answer.lean,
         "day": str(date.today()),
         "seconds": round(answer.seconds),
+        "derivation": derivation(of),
     }
     every = dict(sorted({**read(), of.name: found}.items()))
     RECORDS.write_text(
@@ -244,6 +246,38 @@ def check(of: Whole) -> str:
 def names(paper: str) -> str:
     """The words for what is reproduced of a paper, with the place {n} for how many numbers."""
     return WHAT.get(paper, "{n} numbers")
+
+
+def derivation(of: Whole) -> list[str]:
+    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
+    if isinstance(of.of, Code):
+        return []
+    found = read_back(str(of.of.proof.lean if isinstance(of.of, Theorem) else of.of.lean))
+    rows = [*found.assertion, "", "where"]
+    if isinstance(of.of, Kept):
+        rows += [f"  {x}" for x in of.of.spelled]
+    rows += [*(f"  {x}" for x in found.about), ""]
+    for i, x in enumerate(found.lines, 1):
+        by = f"by {x.rule}" if x.rule else "by the kernel"
+        rows += [f"{i:3}  {x.text}", f"       {by}{_used(x.uses)}{f': {x.why}' if x.why else ''}"]
+    return [*rows, f"  ∴  the theorem, by Born's rule{_used(found.ends)}"]
+
+
+def _used(lines: Sequence[int]) -> str:
+    """``, lines 2 and 4``"""
+    some = [*map(str, sorted({*lines}))]
+    if len(some) < 2:
+        return f", line {some[0]}" if some else ""
+    return f", lines {', '.join(some[:-1])} and {some[-1]}"
+
+
+def closed(paper: str) -> str:
+    """The first derivation of a paper that has a record, for the closed part of a page."""
+    for x in theorems(paper).values():
+        if (found := record(x)) and (rows := found.get("derivation")):
+            text = "\n".join(rows)
+            return f"\n\n<details><summary>The derivation of {x.of.name}, line by line</summary>\n\n```text\n{text}\n```\n\n</details>"
+    return ""
 
 
 def shown(paper: str) -> str:

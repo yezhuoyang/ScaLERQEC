@@ -91,7 +91,7 @@ def proofs(studies: dict[str, Study]) -> str:
         shut,
         waits,
     )
-    from theorems import SAYS, names, shown
+    from theorems import SAYS, closed, names, shown
 
     found = {paper: scoreboard(paper, study) for paper, study in studies.items()}
     done = sum(kinds[k] for kinds, _, _ in found.values() for k in REPRODUCED)
@@ -114,7 +114,9 @@ def proofs(studies: dict[str, Study]) -> str:
         if n := sum(kinds[k] for k in (*REPRODUCED, ABOUT_CODE)):
             what = names(paper).format(n=n)
             about = " ".join(filter(None, [f"{what}.", SAYS.get(paper), shown(paper)]))
-            why += f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {about}"
+            why += (
+                f"\n\n* [{paper}](../reproductions/{script_of(paper).name}): {about}{closed(paper)}"
+            )
     every = sum(n for _, n, _ in found.values())
     less = programless(sum(map(bare, studies.values())), every)
     less = " ".join([less, *shut(all_closed(studies.values()), every)])
