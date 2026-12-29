@@ -95,6 +95,76 @@ c ← D(d), for Blossom and every other decoder D with
 
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
 
+## The error rate of a circuit that prepares a state
+
+`kept_rate` takes a program that prepares one logical qubit, without a decoder. A shot counts only if every result is 0 that the specification says is 0, here `s`. At the end all checks of the code are measured without errors, and they have to be 1. This prepares |0̄⟩ of the Steane code, with SD6 from above:
+
+```python
+from scalerqec.claims import kept_rate
+from scalerqec.logicalq.library import Color
+
+
+@program
+def Zero():
+    q = qubits()
+    a = zero()
+    q[0] = plus()
+    q[2] = plus()
+    q[6] = plus()
+    q[1] = zero()
+    q[3] = zero()
+    q[4] = zero()
+    q[5] = zero()
+    tick()
+    CX(q[2], q[1])
+    CX(q[0], q[3])
+    CX(q[6], q[5])
+    tick()
+    CX(q[2], q[3])
+    CX(q[0], q[5])
+    CX(q[6], q[4])
+    tick()
+    CX(q[2], q[4])
+    CX(q[0], q[1])
+    CX(q[6], q[3])
+    tick()
+    CX(q[0], a)
+    tick()
+    CX(q[1], a)
+    tick()
+    CX(q[2], a)
+    tick()
+    s = measure(Z(a))  # Z̄ once more
+    ensures(q in Color(3), 1 >> Z̄(q), 1 >> (-1) ** s)
+    return q, s
+
+
+state = kept_rate(Zero, SD6, up_to="1/100", at=["1/1000"])  # one theorem for every p
+print(state.spec)
+```
+
+```text
+theorem Zero (p : ℝ)
+0 ≤ p ≤ 1/100
+{ any state }
+{ P₀(p)·k(p) ≤ ℙ[ d = 0 ] ≤ P₀(p)·K(p),
+  f(p)/K(p) ≤ ℙ[ Z̄(q) ≠ 1 | d = 0 ] ≤ F(p)/k(p) }
+  P₀(p) ≔ (1 − 2·p/3)⁴·(1 − 4·p/5)³·(1 − 14·p/15)³·(1 − p)⁴²
+  k(p) ≔ 1 + 41.0577·p² + 268.655·p³ + 2914.34·p⁴ + 26850.9·p⁵ + 231636·p⁶
+  K(p) ≔ 1 + 41.0578·p² + 268.656·p³ + 2914.35·p⁴ + 26851·p⁵ + 231637·p⁶ + 1933590·p⁷
+  f(p) ≔ 0.288888·p² + 57.304·p³ + 836.669·p⁴ + 10051.6·p⁵ + 98946.8·p⁶
+  F(p) ≔ 0.288889·p² + 57.304·p³ + 836.67·p⁴ + 10051.7·p⁵ + 98946.9·p⁶ + 1933590·p⁷
+(q, s ← Zero()) ∥ SD6(p)
+(q, e ← FinalChecks(q)) ∥ nothing
+  q : Color(3), one logical qubit
+d ≔ s, e[i] | i ∈ {0..5}
+no decoder: only the shots with d = 0 count
+```
+
+- **At one p**: `state.at("1/1000")` is 3.4702447e-7 … 3.4702549e-7, and `state.often("1/1000")` is how often a shot is kept, 0.95137. With `p="1/1000"` instead of `up_to`, the theorem has these numbers.
+- **The event** is what the specification says about a logical operator, here `1 >> Z̄(q)`. For another one there is `event="YYYYYYY"`, one letter for each qubit.
+- **`state.proof.check()`** asks Lean for all of it: the code, the program, the noise, and both numbers. It needed 40 seconds and 2 GB.
+
 ## A claim that is measured
 
 `Test` puts together a program with its noise and its decoder, and what is claimed about them:

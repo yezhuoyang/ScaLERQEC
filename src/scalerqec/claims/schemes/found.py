@@ -13,15 +13,14 @@ from ...language.lean import Answer
 from ...language.shown import Shown, Text
 from ...logicalq import Code
 from ...logicalq._lean import RULES
-from .kept import Kept
-from .near import Near
+from .form import Form
 from .parts import ask
 from .whole import whole
 
 LARGE = replace(RULES, memory=8000)
 """A file with all layers needs up to 5 GB. This is only a limit."""
 
-Of = TypeVar("Of", bound="Near | Kept")
+Of = TypeVar("Of", bound=Form)
 
 
 @dataclass(frozen=True)
@@ -57,7 +56,7 @@ class RateProof(Checked):
     library = LARGE
     gap = ""
 
-    def __init__(self, by: Near | Kept, code: Code) -> None:
+    def __init__(self, by: Form, code: Code) -> None:
         self.by, self.code = by, code
 
     @cached_property
@@ -73,7 +72,7 @@ class RateProof(Checked):
     @property
     def answer(self) -> Answer | None:
         """What Lean says. A file that is too large for one run is checked in parts."""
-        if not (isinstance(self.by, Near) and self.by.large):
+        if not self.by.large:
             return super().answer
         self._answer = (
             self._answer

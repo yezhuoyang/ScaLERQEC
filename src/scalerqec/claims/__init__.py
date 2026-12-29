@@ -40,10 +40,13 @@ are right together with a probability of 0.999.
 
     rate = memory_rate(memory_program(SurfaceRound)(3, 3), SI1000, p="1/1000")
     rate.proof.check()   # Lean checks the code, the program, the noise, the decoder and the rate
+
+`kept_rate` does the same for a program that prepares a state, and for the shots that are kept.
 """
 
 from .run import Test, test
 from .schemes.memory import MemoryRate, memory_rate
+from .schemes.preparation import KeptRate, kept_rate
 from .syntax import Claim, Written
 from .theorems import Theorem, theorem
 from .words import CONFIRMED, OPEN, REFUTED, SURE, Outcome
@@ -54,11 +57,13 @@ __all__ = [
     "REFUTED",
     "SURE",
     "Claim",
+    "KeptRate",
     "MemoryRate",
     "Outcome",
     "Test",
     "Theorem",
     "Written",
+    "kept_rate",
     "memory_rate",
     "test",
     "theorem",

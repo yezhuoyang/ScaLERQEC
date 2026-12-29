@@ -10,6 +10,8 @@
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
+- **The error rate of your own preparation circuit, after post-selection**: `kept_rate(Prepare, SD6, up_to="1/100", at=["1/1000"])` finds both ends of the error rate of the shots that are kept, and of how often
+  a shot is kept, as one theorem for every p. [The error rate of a circuit that prepares a state](docs/claims.md#the-error-rate-of-a-circuit-that-prepares-a-state)
 - **The general forms of theorems behind the papers** are in the package, to use them again: `scalerqec.claims.schemes`, for memories, whole curves, shots that are kept, color codes and codes with ties.
 - **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
   checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)

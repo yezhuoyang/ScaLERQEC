@@ -70,6 +70,7 @@ import LogicalQ.RangeCurve
 import LogicalQ.RangeLines
 import LogicalQ.PerRound
 import LogicalQ.CurveRate
+import LogicalQ.CurveUnits
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import ScalerCore.Audit
@@ -175,6 +176,7 @@ namespace LogicalQ
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
 #audit Noise.Spectrum.likely_cut Noise.Spectrum.counts_split Noise.Spectrum.counts_unique Noise.Spectrum.event_series Noise.Curves.Curve.part
 #audit H_decided H_numbers H_most H_rates H_often_low H_often_high H_given_low H_given_high Experiment.holds_rates Experiment.holds_rate_at
+#audit H_numbers_changed Noise.Spectrum.counts_changed
 #audit Surface.tile_word Surface.words_code Surface.code_of_words
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing

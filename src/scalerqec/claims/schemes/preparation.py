@@ -18,11 +18,11 @@ import stim
 from ...certify import Unsupported
 from ...logicalq import Code, Noise, Program, program
 from ...logicalq._algebra import Is, Word
-from ...logicalq._meaning import Bits, Qubits, Tick
+from ...logicalq._meaning import LETTERS, Bits, Qubits, Tick
 from ...logicalq.rounds import _for_every_size
 from . import outputs
 from .found import FoundRate, Way, exact
-from .kept import Kept
+from .kept import BARS, Kept
 from .rated import KeptAt, Rated
 
 COUNTS = (7, 9, 11, 13)
@@ -103,7 +103,14 @@ def events(prepare: Program) -> Iterator[str]:
 
 
 def _quiet(of: Kept) -> None:
-    """Without errors every bit of d is 0, and the operator of the event has its value."""
+    """The event is about a logical operator. Without errors every bit of d is 0, and this operator has its value."""
+    code = of._block.code
+    if of.letters not in BARS:
+        if len(of.letters) != code.n or {*of.letters} - {*LETTERS}:
+            raise ValueError(
+                f"the event {of.event} is neither X̄, Ȳ or Z̄ nor one of the letters I, X, Y and Z for each of the {code.n} qubits"
+            )
+        _ = of._logical  # if it is no logical operator, this says so
     circuit = stim.Circuit(str(of.noisy.without))
     circuit.append_from_stim_program_text(
         "MPP " + "*".join(f"{a}{of._block[i]}" for i, a in of._on)

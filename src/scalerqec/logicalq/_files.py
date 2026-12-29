@@ -67,7 +67,7 @@ FILES = (
         *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
-        "CurveRate",
+        *("CurveRate", "CurveUnits"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
