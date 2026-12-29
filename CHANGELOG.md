@@ -119,7 +119,7 @@
   event of a proved rate. `blossom(scale=1024)` has finer weights. [Matching as one program](docs/decoders_reference.md#matching-as-one-program)
 - `blossom().python` works, too.
 - For a circuit with S or an inverted target, for example, the logical value `x` is compared with a run without noise, and one row says which instruction is the reason.
-- **Published numbers between proved ends**: `python reproductions/bounds.py` counts how many of the 1,825 published numbers are reproduced by a proof: 154 numbers from nine papers, and 8 statements about codes. A number
+- **Published numbers between proved ends**: `python reproductions/bounds.py` counts how many of the 1,825 published numbers are reproduced by a proof: 168 numbers from nine papers, and 8 statements about codes. A number
   counts if Lean has checked both ends of it, and also the code, the program, the noise and the decoder. `--prove` lets Lean check the ends for the circuit of a script alone, and these do not count. The [pages of the papers](https://yezhuoyang.github.io/ScaLERQEC/papers/) show each number between its ends.
   [Published results](docs/reproductions.md)
 
