@@ -55,6 +55,7 @@ FILES = (
         "SpectrumRun",
         "Distillation",
         "Digits",
+        "Curve",
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
