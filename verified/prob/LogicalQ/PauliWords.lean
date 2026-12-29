@@ -75,6 +75,16 @@ theorem places_word (w : Word n) : Noise.OneLayer.places n w.factors = univ.filt
   simp only [List.mem_filter, List.mem_range, q.isLt, true_and, w.bit_x, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true]
   tauto
 
+/-- **What the decoder gets** is the same for two sets of errors if and only if they flip the same checks. -/
+theorem seen_iff {S : List Product} (T U : Finset (Fin n)) : Noise.OneLayer.seen S T = Noise.OneLayer.seen S U ↔ ∀ P ∈ S, Noise.OneLayer.turns T P = Noise.OneLayer.turns U P := by
+  unfold Noise.OneLayer.seen
+  constructor
+  · intro h P hP
+    obtain ⟨i, l, rfl⟩ := List.getElem_of_mem hP
+    have := congrArg (Nat.testBit · i) h
+    simpa [Nat.testBit_ofBits_lt _ _ l] using this
+  · intro h; exact congrArg Nat.ofBits (funext fun i => h _ (List.getElem_mem _))
+
 /-- Products of X have values together. -/
 theorem together_x : ∀ {l : List (Word n)}, (∀ w ∈ l, w.pauli.z = 0) → Noise.together (l.map Word.factors) = true
   | [], _ => rfl
