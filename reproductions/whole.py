@@ -93,6 +93,16 @@ def _fraction(x: Fraction | int) -> str:
     return str(x) if x == int(x) else f"({x})".replace("/", " / ")
 
 
+def linked(link: str, theorem: str, name: str) -> str:
+    """The last theorem, for this one. A file can have several about the same assertion, each for so many errors: then all of them stand in it."""
+    found = re.findall(r"^theorem (\w+) : assertion\.HoldsGiven (\w+) :=", theorem, re.MULTILINE)
+    if not found:
+        return link.replace("NAME", name)
+    says = " ∧ ".join(f"Stated.assertion.HoldsGiven Stated.{given}" for _, given in found)
+    link = link.replace("Stated.assertion.Holds", says)
+    return link.replace("Stated.NAME", ", ".join(f"Stated.{one}" for one, _ in found))
+
+
 def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
     """The text for Lean. `code` is the only code of the theorem."""
     if isinstance(of, Code):
@@ -123,4 +133,4 @@ def whole(of: Theorem | Near | Ties | Kept | Code, code: Code) -> str:
     )
     for word in ("namespace", "end"):
         layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-    return "\n".join(imports) + "\n" + layer + theorem + unit + link.replace("NAME", of.name)
+    return "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name)

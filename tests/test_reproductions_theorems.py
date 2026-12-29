@@ -20,6 +20,7 @@ import near  # noqa: E402
 import p2502_07150 as nine  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
+import whole  # noqa: E402
 from ties import Ties  # noqa: E402
 
 from scalerqec import logical_error_rate  # noqa: E402
@@ -346,3 +347,18 @@ def test_each_theorem_is_a_derivation(paper, number):
     for i, x in enumerate(found.lines, 1):
         assert x.rule.removeprefix("H-") in {"flow", "decoder", "flipped", "sum", "weaken"}
         assert all(j < i for j in x.uses)
+
+
+def test_a_file_with_several_theorems_about_one_assertion():
+    """The last theorem has all of them, each for its number of errors, and the file has one record."""
+    file = "\n".join(
+        f"theorem Ring{k} : assertion.HoldsGiven given{k} :=\n  proof{k}\n" for k in (3, 4)
+    )
+    link = whole.linked(whole.LINK, file, "Ring")
+    assert (
+        "Meets Checked.spec ∧ Stated.assertion.HoldsGiven Stated.given3 ∧ Stated.assertion.HoldsGiven Stated.given4 :="
+        in link
+    )
+    assert "Checked.meets, Stated.Ring3, Stated.Ring4⟩" in link
+    one = whole.linked(whole.LINK, "theorem Ring : assertion.Holds :=\n  proof\n", "Ring")
+    assert "Stated.assertion.Holds :=" in one and "Checked.meets, Stated.Ring⟩" in one
