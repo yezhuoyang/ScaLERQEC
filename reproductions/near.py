@@ -303,7 +303,9 @@ class Near:
     def _close(self) -> str:
         """The step that compares the two weights."""
         if self.scale:
-            return "fun _ _ best => (show refined Blossom.board.graph fine = Blossom.board.graph by decide +kernel) ▸ ⟨best.1, fun y is => le_add_right (best.2 y is)⟩"
+            even = "refined Blossom.board.graph fine = Blossom.board.graph"
+            same = "fun _ _ best => ⟨best.1, fun y is => (best.2 y is).trans (Nat.add_le_add_left (Nat.zero_le _) _)⟩"
+            return f"by rw [show {even} by decide +kernel]; exact {same}"
         if len(self.halves) == 1:
             return f"LerProof.Syndromes.near_of (w := 43) (sel := List.range {self.graph.detectors}) (M := {_SCALE}) (by decide +kernel)"
         (one, _), (two, excess) = self.halves

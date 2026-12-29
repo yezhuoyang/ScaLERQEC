@@ -13,6 +13,7 @@ from colored import Colored
 from kept import Kept
 from near import Near
 from ties import Ties
+from walked import Walked
 
 from scalerqec.claims.theorems import Theorem
 from scalerqec.logicalq import Code
@@ -136,4 +137,7 @@ def whole(of: Theorem | Near | Ties | Kept | Colored | Code, code: Code) -> str:
     )
     for word in ("namespace", "end"):
         layer = layer.replace(f"{word} LogicalQ.Checked", f"{word} LogicalQ.Paper")
-    return "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name)
+    more = of.more if isinstance(of, Walked) else ""
+    return (
+        "\n".join(imports) + "\n" + layer + theorem + unit + linked(link, theorem, of.name) + more
+    )

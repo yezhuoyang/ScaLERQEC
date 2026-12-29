@@ -5,6 +5,9 @@ Lean module of its own. A part can use what stands in the parts before. Nothing 
 a module needs, are the text. The last part ends with the theorem `layers`, which is about the code, the program, the noise, the decoder and the rate together.
 So Lean's answer to `#print axioms layers` in it is about all parts.
 
+A text can have more files behind it, each after a line `-- file NAME`: Lean modules, such as those of a table, and what they read. A module that no other one
+of them needs is for the part `Sum`.
+
     python reproductions/parts.py folder/Memory35X.lean            # writes folder/Memory35X/Code.lean, …, and folder/Memory35X.lean stays
     python reproductions/parts.py folder/Memory35X.lean --check    # and Lean checks them, those without a common part side by side
 
@@ -45,6 +48,7 @@ CUTS = {
     "shares": "Shares",
     "edges": "Edges",
     "summed": "Sum",
+    "above_law": "Sum",
     "close": "Weights",
     "within": "Within",
     "fitted": "Fitted",
@@ -52,6 +56,8 @@ CUTS = {
     "S": "Lines",
 }
 """In the namespace of the assertion, a new part begins with each of these names."""
+_IMPORT = re.compile(r"^import (\S+)", re.MULTILINE)
+FILE = re.compile(r"^-- file (\S+)\n", re.MULTILINE)
 SCOPES = ("open", "local", "variable", "attribute [local", "universe", "set_option")
 """Lines that hold until the end of a namespace or a section. A part repeats those of the namespaces that it stands in."""
 
@@ -65,12 +71,16 @@ class Part:
         body: What it has of the text.
         needs: The parts that it can use.
         text: The file for Lean.
+        reads: The files that Lean reads for it, with what is in them.
+        beside: Whether it is one of the files behind the text. Its name in Lean is the name of its file.
     """
 
     name: str
     body: str
     needs: tuple[str, ...]
     text: str
+    reads: tuple[tuple[str, str], ...] = ()
+    beside: bool = False
 
 
 def commands(text: str) -> list[str]:
@@ -103,8 +113,30 @@ def _only_scopes(body: str) -> bool:
     return all(not x.strip() or x.startswith(SCOPES) for x in body.splitlines())
 
 
+def _behind(text: str) -> list[Part]:
+    """The modules behind a text, each after those that it needs."""
+    found = FILE.split(text)[1:]
+    files = dict(zip(found[::2], found[1::2], strict=True))
+    left = {x.removesuffix(".lean"): y for x, y in files.items() if x.endswith(".lean")}
+    out: list[Part] = []
+    needs = {x: [y for y in _IMPORT.findall(text) if y in left] for x, text in left.items()}
+    while left:
+        done = {x.name for x in out}
+        ready = [x for x in left if done.issuperset(needs[x])]
+        if not ready:
+            raise ValueError(f"these files need each other: {', '.join(left)}")
+        for x in ready:
+            body = left.pop(x)
+            reads = tuple((y, files[y]) for y in files if f'"{y}"' in body)
+            out.append(Part(x, body, tuple(needs[x]), body, reads, beside=True))
+    return out
+
+
 def divided(text: str, name: str) -> list[Part]:
-    """The parts of a text, in their order. `name` is the name of the whole."""
+    """The parts of a text, in their order. `name` is the name of the whole. The modules behind it come first."""
+    text, behind = text[: at.start()] if (at := FILE.search(text)) else text, _behind(text)
+    used = {y for x in behind for y in x.needs}
+    last = tuple(x.name for x in behind if x.name not in used)
     imports = "".join(re.findall(r"^import .+\n", text, re.MULTILINE))
     given = commands(re.sub(r"^import .+\n", "", text, flags=re.MULTILINE))
     rows: list[tuple[str, str, str, str]] = []  # the name, what is repeated, the body, the end
@@ -161,22 +193,27 @@ def divided(text: str, name: str) -> list[Part]:
         needs = tuple(
             x.name for x in out if not free or x.name.startswith(part.rstrip("0123456789"))
         )
-        used = "".join(f"import {name}.{x}\n" for x in needs)
-        whole = imports + used + first + middle + end
-        out.append(Part("" if i == len(rows) - 1 else part, middle, needs, whole))
-    return out
+        mine = last if part == "Sum" else ()
+        some = "".join(f"import {x}\n" for x in mine)
+        some += "".join(f"import {name}.{x}\n" for x in needs)
+        whole = imports + some + first + middle + end
+        out.append(Part("" if i == len(rows) - 1 else part, middle, (*mine, *needs), whole))
+    if last and not any(set(last) <= {*x.needs} for x in out):
+        raise ValueError(f"no part uses {', '.join(last)}")
+    return behind + out
 
 
-Run = Callable[[Path, str, Path], tuple[int, str]]
-"""Lean for one file: the folder, the name of the file in it, and where the compiled module goes. The exit code, and what Lean says."""
+Run = Callable[[Path, str, Path, tuple[Path, ...]], tuple[int, str]]
+"""Lean for one file: the folder in which it runs, the name of the file in it, where the compiled module goes, and the folders with the other parts. The exit
+code, and what Lean says."""
 
 
 def lean_of(project: Installation, compiled: str = "") -> Run:
     """Lean with the rules of this project, or with those that are `compiled` in these folders."""
 
-    def run(folder: Path, file: str, out: Path) -> tuple[int, str]:
+    def run(folder: Path, file: str, out: Path, places: tuple[Path, ...]) -> tuple[int, str]:
         command, env = project._command("-R", ".", "-o", str(out), file)
-        env["LEAN_PATH"] = os.pathsep.join([str(folder), compiled or env["LEAN_PATH"]])
+        env["LEAN_PATH"] = os.pathsep.join([*map(str, places), compiled or env["LEAN_PATH"]])
         said = run_lean(command, folder, env)
         return said.returncode, said.stdout + said.stderr
 
@@ -186,6 +223,12 @@ def lean_of(project: Installation, compiled: str = "") -> Run:
 def place_of(folder: Path, name: str, part: Part) -> Path:
     """The file of a part, without its ending. The module with the last theorem stands beside the folder with the others."""
     return folder / name / part.name if part.name else folder / f"{name}_layers"
+
+
+def write(part: Part, at: Path) -> None:
+    """The file of a part, and those that Lean reads for it."""
+    for file, text in ((f"{at.name}.lean", part.text), *part.reads):
+        (at.parent / file).write_text(text, encoding="utf-8", newline="\n")
 
 
 def kept(at: Path) -> dict[str, Any]:
@@ -228,7 +271,7 @@ def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers
     asked = text.count("#print axioms ")
     keys: dict[str, str] = {}
     for part in parts:
-        before = "".join(keys[x] for x in part.needs)
+        before = "".join(keys[x] for x in part.needs) + "".join(y for x in part.reads for y in x)
         keys[part.name] = hashlib.sha256((rules + before + part.text).encode()).hexdigest()
     (folder / name).mkdir(parents=True, exist_ok=True)
 
@@ -241,9 +284,12 @@ def check(text: str, name: str, folder: Path, run: Run, rules: str = "", workers
         if kept(at).get("key") == keys[part.name] and at.with_suffix(".olean").exists():
             return True, log.read_text(encoding="utf-8")
         key.unlink(missing_ok=True)
-        at.with_suffix(".lean").write_text(part.text, encoding="utf-8", newline="\n")
+        write(part, at)
+        place_, file = (
+            (at.parent, f"{at.name}.lean") if part.beside else (folder, f"{place(part)}.lean")
+        )
         start = monotonic()
-        code, said = run(folder, f"{place(part)}.lean", at.with_suffix(".olean"))
+        code, said = run(place_, file, at.with_suffix(".olean"), (folder, folder / name))
         log.write_text(said, encoding="utf-8", newline="\n")
         good = code == 0 and not re.search(r"(^|: )error[:(]|[Ss]orry", said)
         took = monotonic() - start
@@ -302,10 +348,10 @@ def main() -> None:
         print(why or f"{name}: Lean has checked all {len(divided(text, name))} parts")
         sys.exit(bool(why))
     for part in divided(text, name):
-        at = folder / (f"{name}/{part.name}.lean" if part.name else f"{name}_layers.lean")
+        at = place_of(folder, name, part)
         at.parent.mkdir(parents=True, exist_ok=True)
-        at.write_text(part.text, encoding="utf-8", newline="\n")
-        print(at)
+        write(part, at)
+        print(at.with_suffix(".lean"))
 
 
 if __name__ == "__main__":
