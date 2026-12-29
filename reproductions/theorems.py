@@ -46,6 +46,7 @@ PAPERS = {
     "2307.10147": ("p2307_10147", "code"),
     "2407.18490": ("p2407_18490", "Product"),
     "2409.17595": ("p2409_17595", "code"),
+    "2502.07150": ("p2502_07150", "code"),
     "2511.15177": ("p2511_15177", "code"),
 }
 """The file with the theorems of a paper, and their code."""
@@ -54,6 +55,7 @@ WHAT = {
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
+    "2502.07150": "{n} rates of nine surface codes of distance 3",
     "2511.15177": "the counts 24 and 120, and the five rates of the rotated torus with d = 6",
 }
 """How a page says what is reproduced."""
@@ -65,6 +67,9 @@ SAYS = {
     "its basis Z the memory of X̄.",
     "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
     "program has T gates there, and no theorem is about them yet.",
+    "2502.07150": "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/20 heavier than a lightest one. "
+    "Blossom is proved to be one. For PyMatching this is tested for every pattern of detectors, not proved. That rounds and codes are independent is an "
+    "assumption of the paper, and its formula is a part of the theorem.",
     "2511.15177": "Both ends of ℙ[E] begin with 24·p² for d = 4, and with 120·p³ for d = 6. So exactly so many sets of d/2 flips are lost by `Fewest`. "
     "The rates are about every decoder that answers with a set of the fewest flips, such as `Blossom`. Some checks have several such sets, which flip different "
     "logical operators. So the upper end is 1.21 to 1.31 times the lower one. The paper decodes with matching. That its program is such a decoder is not proved.",
@@ -76,6 +81,7 @@ KEYS = {
     "2307.10147": ("basis", "h", "w"),
     "2407.18490": ("code",),
     "2409.17595": ("state", "injection", "d", "p"),
+    "2502.07150": ("p",),
     "2511.15177": ("code", "d", "p"),
 }
 """The labels of a number that say which theorem is about it. For the other papers it is the distance d."""

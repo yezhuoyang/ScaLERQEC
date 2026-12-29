@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 import pymatching
 import pytest
-import stim
 
 from scalerqec import codes
 from scalerqec.logicalq import Noise, Trial

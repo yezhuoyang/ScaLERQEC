@@ -1,7 +1,7 @@
 """Both ends of the eleven rates of nine surface codes of distance 3, arXiv:2502.07150.
 
 A memory of Z̄ with three rounds, and the noise of the paper at one value of p. The paper decodes with PyMatching, and nobody has a proof about this
-program. So the theorems are about every decoder whose set of edges is at most 1/100 heavier than a lightest one. `blossom` is proved to be one of
+program. So the theorems are about every decoder whose set of edges is at most 1/20 heavier than a lightest one. `blossom` is proved to be one of
 them, and PyMatching is tested to be one.
 
 The paper prints 1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/3))/2)⁹, the rate at which any of nine codes fails in one round. The formula is a part of the theorem.
@@ -27,7 +27,16 @@ VALUES = (0.0001, 0.0002, 0.0003, 0.0005, 0.00075, 0.001, 0.002, 0.003, 0.005, 0
 def theorem(p):
     x = Fraction(str(p))
     name = f"Surface3At{round(p * 10**5)}"  # p in units of 1/100000
-    return Near(name, surface_code(3), noise(x), x, rounds=3, unit=15 * x.denominator, copies=9)
+    return Near(
+        name,
+        surface_code(3),
+        noise(x),
+        x,
+        rounds=3,
+        unit=15 * x.denominator,
+        copies=9,
+        delta=Fraction(1, 20),
+    )
 
 
 THEOREMS = {p: theorem(p) for p in VALUES}

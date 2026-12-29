@@ -17,6 +17,7 @@ sys.path.insert(0, str(FOLDER))
 
 import bounds  # noqa: E402
 import near  # noqa: E402
+import p2502_07150 as nine  # noqa: E402
 import s2409_17595 as study  # noqa: E402
 import theorems  # noqa: E402
 from ties import Ties  # noqa: E402
@@ -127,30 +128,51 @@ def test_other_numbers_of_2307_10147_have_no_theorem_yet():
     assert {x.known["basis"] for x in some} == {"X", "Z"} and len(some) == 2
 
 
-@pytest.mark.parametrize("basis", SAMPLES)
-def test_pymatching_is_close_to_a_lightest_set(basis):
-    """For each of the 65,536 patterns of detectors: the edges of PyMatching are at most 1/100 heavier than the lightest ones with the exact weights,
-    and its answer is what they flip. The paper decodes with PyMatching."""
-    of = theorems.theorems("2307.10147")[basis, 3, 3].of
-    edges = [(sum(1 << d for d in at), flips) for at, flips, _ in of.edges]
-    count, weights = 1 << of.graph.detectors, [x / near.SCALE for x in of.fine]
-    lightest = np.full(count, np.inf)
-    lightest[0] = 0
-    for (at, _), weight in zip(edges, weights):
-        lightest = np.minimum(lightest, lightest[np.arange(count) ^ at] + weight)
-    model = of.trial.circuit(noise=of.noise).detector_error_model(decompose_errors=True)
-    matching = pymatching.Matching(model)
+@pytest.mark.parametrize(
+    "paper, number",
+    [*(("2307.10147", (b, 3, 3)) for b in "XZ"), *(("2502.07150", p) for p in nine.VALUES)],
+)
+def test_pymatching_is_close_to_a_lightest_set(paper, number):
+    """For each pattern of the detectors that count for L, and each one of the others: the edges of PyMatching weigh at most `delta` more than the
+    lightest ones with the exact weights, and its answer is what they flip. The papers decode with PyMatching."""
+    of = theorems.theorems(paper)[number].of
+    weights = [x / near.SCALE for x in of.fine]
     number_of = {tuple(sorted(at)): i for i, (at, _, _) in enumerate(of.edges)}
-    assert len(number_of) == len(edges)
-    patterns = (np.arange(count)[:, None] >> np.arange(of.graph.detectors) & 1).astype(np.uint8)
-    answers = matching.decode_batch(patterns)[:, 0]
-    heavier = 0.0
-    for s, pattern in enumerate(patterns):
-        pairs = matching.decode_to_edges_array(pattern)
-        chosen = [number_of[tuple(sorted(int(d) for d in pair if d >= 0))] for pair in pairs]
-        assert sum(edges[i][1] for i in chosen) % 2 == answers[s]
-        heavier = max(heavier, sum(weights[i] for i in chosen) - lightest[s])
+    assert len(number_of) == len(of.edges)
+    matching = pymatching.Matching(
+        of.trial.circuit(noise=of.noise).detector_error_model(decompose_errors=True)
+    )
+    heavier, parts = 0.0, [part for part, _ in of.halves]
+    assert sorted(d for part in parts for d in part) == [*range(of.graph.detectors)]
+    for part in parts:
+        bit = {d: 1 << i for i, d in enumerate(part)}
+        count = 1 << len(part)
+        lightest = np.full(count, np.inf)
+        lightest[0] = 0
+        for (at, _, _), weight in zip(of.edges, weights):
+            assert {*at} <= bit.keys() or not {*at} & bit.keys()
+            if {*at} <= bit.keys():
+                other = np.arange(count) ^ sum(bit[d] for d in at)
+                lightest = np.minimum(lightest, lightest[other] + weight)
+        patterns = np.zeros((count, of.graph.detectors), np.uint8)
+        patterns[:, part] = np.arange(count)[:, None] >> np.arange(len(part)) & 1
+        answers, most = matching.decode_batch(patterns)[:, 0], 0.0
+        for s, pattern in enumerate(patterns):
+            pairs = matching.decode_to_edges_array(pattern)
+            chosen = [number_of[tuple(sorted(int(d) for d in pair if d >= 0))] for pair in pairs]
+            assert sum(of.edges[i][1] for i in chosen) % 2 == answers[s]
+            most = max(most, sum(weights[i] for i in chosen) - lightest[s])
+        heavier += most
     assert heavier <= of.delta
+
+
+def test_blossom_has_to_be_close_enough():
+    """The weights of `Blossom` are whole numbers, 100·ln((1 − P)/P) rounded. For p = 0.005 this is not within 1/100."""
+    of = nine.THEOREMS[0.005]
+    assert [len(part) for part, _ in of.halves] == [16, 8] and of.delta == Fraction(1, 20)
+    assert "LerProof.Syndromes.near_halves" in of._close
+    with pytest.raises(ValueError, match="Blossom is only within 0.041"):
+        _ = replace(of, delta=Fraction(1, 100)).halves
 
 
 def _cultivated():

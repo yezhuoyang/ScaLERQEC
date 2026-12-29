@@ -16,6 +16,7 @@ from fractions import Fraction
 from functools import cached_property
 from typing import Any
 
+import numpy as np
 import stim
 
 from scalerqec import decoders
@@ -151,6 +152,38 @@ class Near:
         exactly, most = SCALE * self.delta, self.graph.detectors
         return math.ceil(exactly) + most, math.floor(exactly) - most
 
+    @cached_property
+    def halves(self) -> list[tuple[list[int], int]]:
+        """The detectors that count for L and the others, if no edge has some of both. With each half, how much its lightest set for the
+        weights of `Blossom` weighs more than a lightest one for `fine`, at most. These two numbers have to be `delta` or less together."""
+        order = list(self.found[0].detectors)
+        parts = [order, [d for d in range(self.graph.detectors) if d not in order]]
+        found = [(part, self._excess(part)) for part in parts if part]
+        if (excess := sum(x for _, x in found)) > self.tolerance[1]:
+            raise ValueError(f"{self.name}: Blossom is only within {excess / SCALE:.3f}")
+        return found
+
+    def _excess(self, part: list[int]) -> int:
+        place = {d: 1 << i for i, d in enumerate(part)}
+        edges = [
+            (sum(place[d] for d in at), SCALE * weight, x)
+            for (at, _, weight), x in zip(self.edges, self.fine)
+            if set(at) <= place.keys()
+        ]
+        index = np.arange(1 << len(part))
+
+        def lightest(weights: list[int]) -> Any:
+            """The weight of a lightest set, for each pattern of these detectors."""
+            table = np.full(len(index), 1 << 40)
+            table[0] = 0
+            for (flips, _, _), weight in zip(edges, weights):
+                table = np.minimum(table, table[index ^ flips] + weight)
+            return table
+
+        rounded, exact = [w for _, w, _ in edges], [x for _, _, x in edges]
+        both = lightest([w - x for w, x in zip(rounded, exact)])
+        return int((lightest(rounded) - both - lightest(exact)).max())
+
     @property
     def what(self) -> str:
         """What both ends are about, in the unit of the paper."""
@@ -200,6 +233,15 @@ class Near:
                 q += Fraction(2 * more - 1, digits)
             out.append(q)
         return out[0], out[1]
+
+    @property
+    def _close(self) -> str:
+        """The step that compares the two weights."""
+        if len(self.halves) == 1:
+            return f"LerProof.Syndromes.near_of (w := 43) (sel := List.range {self.graph.detectors}) (M := {_SCALE}) (by decide +kernel)"
+        (one, _), (two, excess) = self.halves
+        first = self.tolerance[1] - excess
+        return f"LerProof.Syndromes.near_halves (w := 43) (one := {one}) (two := {two}) (M := {_SCALE}) (κ₁ := {first}) (κ₂ := {excess}) (by decide +kernel)"
 
     @cached_property
     def forest(self) -> tuple[list[Edge], list[int]]:
@@ -333,6 +375,7 @@ c ← D(d), for Blossom and every other decoder D with
         lines = [
             *imports,
             "import LogicalQ.StepsNear",
+            *["import LerProof.SyndromesHalves"] * (len(self.halves) > 1),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -402,7 +445,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"theorem sum : LerProof.Syndromes.Near circuit {order} (refined Blossom.board.graph fine) {up} ({low} / {unit}) ({high} / {unit}) := .perm order (LerProof.Syndromes.close_sound proper summed)",
             "/-- What is lightest for Blossom is close to a lightest one for these weights. -/",
             f"theorem close : ∀ s x, Blossom.board.graph.Best s x 0 → (refined Blossom.board.graph fine).Best s x {down} :=",
-            f"  LerProof.Syndromes.near_of (w := 43) (sel := List.range {detectors}) (M := {_SCALE}) (by decide +kernel)",
+            f"  {self._close}",
             f"theorem dets : ∀ g ∈ Blossom.board.graph, g.dets < 2 ^ {detectors} := by decide +kernel",
             "theorem lightest : assertion.Lightest Blossom.board.graph Blossom.board.detectors :=",
             "  assertion.lightest_blossom Blossom.program_lightest Blossom.program_answers Blossom.program_sound Blossom.program_sized reaches (by decide) dets",
