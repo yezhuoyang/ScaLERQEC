@@ -249,7 +249,7 @@ def test_the_numbers_of_injected_states(recorded):
     some = [*_injected()]
     assert len(some) == 16 and len({said.by.name for _, said in some}) == 8
     for number, _ in some:
-        line, share = bounds.line(number, {}), number.item.name == theorems.SHARE
+        line, share = bounds.line(number, {}), number.item.name == near.SHARE
         assert line["kind"] == "both ends" and ("kept" in line) == (not share)
         words = {layer: word for layer, (word, _) in line["layers"].items()}
         assert words.pop("decoder") == (bounds.NEEDLESS if share else bounds.PROVED)
@@ -259,6 +259,35 @@ def test_the_numbers_of_injected_states(recorded):
         count, tries = number.point["failures"], number.point["shots"]
         assert abs(count - low * tries) < 3 * (float(low * (1 - low)) * tries) ** 0.5
         assert ("kept shots of" in bounds.shown(number, line)) == share
+
+
+def test_how_far_the_samples_of_injected_states_are_from_the_ends():
+    """None of them is between its ends, which are narrow. The page says so."""
+    apart = []
+    for number, said in _injected():
+        count, tries, value = (number.point[x] for x in ("failures", "shots", "value"))
+        assert value == pytest.approx(count / tries, rel=1e-5)
+        assert not said.low <= value <= said.high
+        own = (value * (1 - value) / tries) ** 0.5
+        apart.append(min(abs(value - float(end)) for end in (said.low, said.high)) / own)
+    assert round(max(apart), 1) == 2.1 and sum(x < 1 for x in apart) == 9
+    text = theorems.SAYS["2604.21472"]
+    assert "outside of the ends" in text
+    assert "2.1 standard deviations of the paper's own counts, and 9 of the 16 by less" in text
+
+
+def test_the_three_rates_of_color_codes(recorded):
+    """The theorems are about bit flips. The circuit noise of the same paper has other numbers, and no theorem."""
+    done = {}
+    for number in bounds.numbers("2404.07482"):
+        if said := theorems.said("2404.07482", number.item.name, number.known):
+            assert number.item.name == "Bit flips"
+            done[number.known["d"], number.known["p"]] = bounds.line(number, {})
+            assert said.low <= said.high < Fraction(11, 10) * said.low
+    assert {*done} == {*theorems.theorems("2404.07482")} == {(3, 0.08), (5, 0.02), (5, 0.05)}
+    for line in done.values():
+        assert line["kind"] == "both ends"
+        assert {word for word, _ in line["layers"].values()} == {bounds.PROVED}
 
 
 @pytest.mark.parametrize(

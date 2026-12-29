@@ -45,9 +45,10 @@ sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
 import theorems  # noqa: E402
+from colored import Colored  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
 from kept import Kept  # noqa: E402
-from near import Near, NearKept  # noqa: E402
+from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
 from ties import Ties  # noqa: E402
 
@@ -471,7 +472,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     if share or isinstance(one, (Code, Kept)):
         decoders = ""
     else:
-        decoders = one.decoders if isinstance(one, (Near, Ties)) else one.decoder.name
+        decoders = one.decoders if isinstance(one, (Near, Ties, Colored)) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
@@ -835,7 +836,7 @@ def facts(number: Number, shot: dict[Sign, Fraction]) -> str:
             stats.binom.sf(failures - 1, tries, p) if more else stats.binom.cdf(failures, tries, p)
         )
         assumed = "" if number.said else ", a number of shots that we assume"
-        what = "kept shots" if number.item.name == theorems.SHARE else "failures"
+        what = "kept shots" if number.item.name == SHARE else "failures"
         rate = (
             f"exact: {p:.5e}"
             if itself(shot)

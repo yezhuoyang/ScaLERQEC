@@ -26,8 +26,11 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+from colored import Colored  # noqa: E402
 from kept import Kept  # noqa: E402
-from near import Near  # noqa: E402
+from near import SHARE, Near, NearKept  # noqa: E402
+from p2404_07482 import SAYS as COLORS  # noqa: E402
+from parts import ask, divided, imports  # noqa: E402
 from ties import Ties  # noqa: E402
 from whole import whole  # noqa: E402
 
@@ -45,19 +48,23 @@ usual limit of 3500 MB ends these runs. This is only a limit: the process had at
 PAPERS = {
     "1108.5738": ("p1108_5738", "SquareOctagon"),
     "2307.10147": ("p2307_10147", "code"),
+    "2404.07482": ("p2404_07482", "code"),
     "2407.18490": ("p2407_18490", "Product"),
     "2409.17595": ("p2409_17595", "code"),
     "2502.07150": ("p2502_07150", "code"),
     "2511.15177": ("p2511_15177", "code"),
+    "2604.21472": ("p2604_21472", "code"),
 }
 """The file with the theorems of a paper, and their code."""
 WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
     "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
     "2502.07150": "{n} rates of nine surface codes of distance 3",
     "2511.15177": "the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail",
+    "2604.21472": "{n} numbers of injected states at distance 3",
 }
 """How a page says what is reproduced."""
 SAYS = {
@@ -68,6 +75,7 @@ SAYS = {
     "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
     "detectors with the same probability as in the circuits of the authors.",
     "2208.05601": "The paper gives no error and no number of shots for its averages.",
+    "2404.07482": COLORS,
     "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
     "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
     "2409.17595": "No decoder: only the shots with d = 0 count. Each theorem says how often this is, too. The six points of the state T are not among these numbers: the "
@@ -81,25 +89,33 @@ SAYS = {
     "120/59640. This is the formula of the paper; the point in its figure is a sample, 12 % below, and its error bar contains the exact value. P(0.002) of RT(6) is a sample, too, "
     "3 % above the upper end, and its own error is 13 %. In the theorems Toric4, Toric6 and RotatedToric6 X and Z are exchanged compared with the paper; the toric code is the same "
     "after this exchange.",
+    "2604.21472": "Only the shots in which no check of the two rounds fires count. Each theorem has both numbers: how many shots these are, and their error rate. "
+    "The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges at most 1/50 heavier than a lightest one. "
+    "Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. All 16 published numbers are "
+    "samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of the 16 by less than one.",
 }
 """What the theorems say about these numbers."""
 DECODERS = {
     "1108.5738": "`Fewest`: a smallest set of errors",
     "2208.05601": "none: the averages of rounds need no decoder",
     "2307.10147": "every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    "2404.07482": "every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
     "2409.17595": "none: only the shots with d = 0 count",
     "2502.07150": "every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved",
     "2511.15177": "every one with a set of the fewest flips; that the paper's is one is not proved",
+    "2604.21472": "every one at most 1/50 from a lightest set; for the paper's PyMatching this is tested, not proved",
 }
 """Which decoders the theorems are about, for the table at the top of the page."""
 CODES = {"2407.18490": {"Number of logical qubits": "k", "Distance": "d"}}
 """Numbers that are only about a code: no program, noise, decoder or rate. They are counted apart."""
 KEYS = {
     "2307.10147": ("basis", "h", "w"),
+    "2404.07482": ("d", "p"),
     "2407.18490": ("code",),
     "2409.17595": ("state", "injection", "d", "p"),
     "2502.07150": ("p",),
     "2511.15177": ("code", "d", "p"),
+    "2604.21472": ("place", "state", "d", "p"),
 }
 """The labels of a number that say which theorem is about it. For the other papers it is the distance d."""
 POLYNOMIALS = "Perfect syndromes, exact polynomials"
@@ -111,7 +127,7 @@ class Whole:
     """A theorem about a paper, with its code."""
 
     paper: str
-    of: Theorem | Near | Ties | Kept | Code
+    of: Theorem | Near | Ties | Kept | Colored | Code
     code: Code
 
     @property
@@ -131,13 +147,16 @@ class Whole:
     @property
     def ends(self) -> tuple[Polynomial, Polynomial]:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
+        if isinstance(self.of, NearKept):
+            low, high = self.of.rate
+            return [low], [high]
         if isinstance(self.of, Near):
             low, high = self.of.printed
             return [low], [high]
         if isinstance(self.of, Kept):
             low, high = self.of.ends
             return [low], [high]
-        if isinstance(self.of, Ties):
+        if isinstance(self.of, (Ties, Colored)):
             return [self.of.low], [self.of.high]
         assert not isinstance(self.of, Code)
         tree = self.of.tree
@@ -184,8 +203,15 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
     if isinstance(of.of, Kept):
         return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
-    if isinstance(of.of, Ties):
+    if isinstance(of.of, (Ties, Colored)):
+        if isinstance(of.of, Colored) and item != "Bit flips":
+            return None
         return Said(of, of.of.low, of.of.high, f"at p = {of.of.p}")
+    if isinstance(of.of, NearKept):
+        at_p, often = f"at p = {of.of.p}", of.of.often
+        if item == SHARE:
+            return Said(of, *often, f"how often a shot counts {at_p}")
+        return Said(of, *of.of.rate, at_p, often=often)
     low, high = of.ends
     if isinstance(of.of, Near):
         same = Fraction(str(known["p"])) == of.of.p
@@ -252,21 +278,25 @@ def record(of: Whole) -> dict[str, Any] | None:
 
 def check(of: Whole) -> str:
     """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
-    text = of.text
-    answer = LARGE.ask(text, text.count("#print axioms "), again=True, name=of.name)
+    text, large = of.text, isinstance(of.of, Near) and of.of.large
+    if large:
+        answer = ask(LARGE, text, of.of.name)
+    else:
+        answer = LARGE.ask(text, text.count("#print axioms "), again=True, name=of.name)
     if answer is None or not (answer.good and answer.here):
         return answer.text if answer else "there is no Lean here"
-    imports = [x.split()[1] for x in text.splitlines() if x.startswith("import ")]
     found = {
         "says": of.says,
         "text": fingerprint(text),
-        "imports": imports,
+        "imports": imports(text),
         "rules": answer.rules,
         "lean": answer.lean,
         "day": str(date.today()),
         "seconds": round(answer.seconds),
         "derivation": derivation(of),
     }
+    if large:
+        found["parts"] = len(divided(text, of.of.name))
     every = dict(sorted({**read(), of.name: found}.items()))
     RECORDS.write_text(
         json.dumps(every, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
@@ -280,8 +310,8 @@ def names(paper: str) -> str:
 
 
 def derivation(of: Whole) -> list[str]:
-    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
-    if isinstance(of.of, Code):
+    """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code and a color code's rate have none."""
+    if isinstance(of.of, (Code, Colored)):
         return []
     found = read_back(str(of.of.proof.lean if isinstance(of.of, Theorem) else of.of.lean))
     rows = [*found.assertion, "", "where"]
@@ -313,21 +343,24 @@ def closed(paper: str) -> tuple[str, str]:
 def shown(paper: str) -> str:
     """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one if a paper prints them."""
     some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150") else some
+    some = some[:1] if paper in ("1108.5738", "2409.17595", "2502.07150", "2604.21472") else some
     return ", ".join(
         f"basis {labels[0]}: `{_formula(x.of)}`" if paper == "2307.10147" else f"`{_formula(x.of)}`"
         for labels, x in some
     )
 
 
-def _formula(of: Theorem | Near | Ties | Kept | Code) -> str:
+def _formula(of: Theorem | Near | Ties | Kept | Colored | Code) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
     if isinstance(of, (Near, Kept)):
-        low, high = map(float, of.printed if isinstance(of, Near) else of.ends)
+        ends = (
+            of.rate if isinstance(of, NearKept) else of.printed if isinstance(of, Near) else of.ends
+        )
+        low, high = map(float, ends)
         return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
-    if isinstance(of, Ties):
+    if isinstance(of, (Ties, Colored)):
         return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")
