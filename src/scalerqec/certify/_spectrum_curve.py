@@ -76,7 +76,9 @@ class Curve:
     def at(self, p: Fraction, numbers: tuple[Decimal, ...]) -> Fraction:
         """One end at this p."""
         none = math.prod((1 - Fraction(rate, self.unit) * p) ** many for rate, many in self.units)
-        return none * sum(Fraction(n, 10**d) * p**k for k, (n, d) in enumerate(numbers))
+        return none * sum(
+            (Fraction(n, 10**d) * p**k for k, (n, d) in enumerate(numbers)), Fraction()
+        )
 
     def ends(self, p: Fraction, digits: int) -> tuple[Fraction, Fraction]:
         """Both ends at this p, rounded outward to so many digits after the point."""
@@ -149,11 +151,13 @@ def _coefficients(steps: list[_spectrum.Step], count: int) -> list[int]:
     return [(-1) ** k * (table >> (digit * k) & (base - 1)) for k in range(count)]
 
 
-def _units(table: Table) -> tuple[tuple[int, int], ...]:
-    """The kinds of places: each place has the smallest whole rate that is enough for its errors that flip a detector."""
+def _units(table: Table, exact: bool = False) -> tuple[tuple[int, int], ...]:
+    """The kinds of places: each place has the smallest whole rate that is enough for its errors that flip a detector, or just the rate of these errors."""
     seen = [row for row in table.rows if any(flips for flips, _ in row)]
+    rates = [sum(share for flips, share in row if flips) for row in seen]
+    if exact:
+        return tuple(sorted(Counter(rates).items()))
     whole = sorted({sum(share for _, share in row) for row in seen})
-    rates = (sum(share for flips, share in row if flips) for row in seen)
     return tuple(sorted(Counter(next(k for k in whole if k >= r) for r in rates).items()))
 
 
@@ -169,7 +173,9 @@ def _rounded(value: Fraction, digits: int, up: bool) -> Decimal:
     return (number, after) if after >= 0 else (number * 10**-after, 0)
 
 
-def kept_curve(table: Table, unit: int, count: int = NUMBERS, digits: int = 6) -> Curve:
+def kept_curve(
+    table: Table, unit: int, count: int = NUMBERS, digits: int = 6, exact: bool = False
+) -> Curve:
     """The steps and both ends of ℙ[ no detector fires ] for every p up to unit/denominator.
 
     Args:
@@ -177,6 +183,7 @@ def kept_curve(table: Table, unit: int, count: int = NUMBERS, digits: int = 6) -
         unit: The shares are parts of p/unit.
         count: So many numbers N are found.
         digits: The numbers of both ends have so many digits.
+        exact: P₀ is the probability that no error flips a detector. Otherwise it can be a little less, with fewer kinds of places.
     """
     if table.denominator % unit:
         raise ValueError("the largest p has to be 1/n")
@@ -186,7 +193,7 @@ def kept_curve(table: Table, unit: int, count: int = NUMBERS, digits: int = 6) -
         raise Unsupported(
             f"{slots} sets of detectors are open at a time, and at most {_spectrum.MOST} are practical"
         )
-    units, X = _units(table), table.denominator
+    units, X = _units(table, exact), table.denominator
     # ℙ / P₀
     numbers = _coefficients(steps, count)
     for rate, many in units:

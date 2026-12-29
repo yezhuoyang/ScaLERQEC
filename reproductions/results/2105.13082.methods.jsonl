@@ -1,0 +1,2 @@
+{"item": "Failures, perfect syndromes", "labels": {"L": 60, "p": 0.1}, "methods": {"monte_carlo": [0.16865, 0.14901, 0.18974]}, "seconds": 21.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:42"}
+{"item": "Failures, noisy syndromes", "labels": {"L": 20, "p": 0.029}, "methods": {"monte_carlo": [0.080076, 0.06719, 0.09454]}, "seconds": 7.6, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:42"}

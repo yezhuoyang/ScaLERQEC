@@ -261,7 +261,7 @@ class Paper(Shown):
         """Each curve or table with all that is known about it: the published numbers, those of each method, and the proved ends."""
         from pictures import pictures
 
-        return pictures(self.study.paper, self.rows, self.proved)
+        return pictures(self.study, self.rows, self.proved)
 
     @property
     def counts(self) -> str:

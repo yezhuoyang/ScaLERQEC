@@ -7,8 +7,9 @@ gets, and the number of `rounds`.
 The decoder is a table: each error on one qubit has a syndrome of its own. It is used twice, for the results `u` and then for the
 perfect checks after them, as the paper does.
 
-Each theorem in `THEOREMS` is about one published number and has all layers: the Steane code, the round and the program that calls it, the noise at this
-p, and the assertion. A rate has the perfect checks and `Lookup` with their promises, too. `cats.py` finds the numbers in the files.
+There is one theorem for each rule about its logical error rate, for all p ≤ 0.01 (`cat_curves.py`). Each published rate and pseudothreshold is a line in it. An
+average number of rounds has a theorem of its own for each p, up to p = 1 (`cats.py`). Each theorem has all layers: the Steane code, the round and the program that calls it, the noise,
+and the assertion. A rate has the perfect checks and `Lookup` with their promises, too.
 
     python reproductions/p2208_05601.py FOLDER                # writes the files for Lean
     python reproductions/p2208_05601.py FOLDER rounds Shor    # only those whose labels have these words
@@ -20,6 +21,7 @@ from pathlib import Path
 
 import cats
 import stim
+from cat_curves import CatCurve
 
 from scalerqec.logicalq import *
 from scalerqec.logicalq.library import Color
@@ -246,36 +248,35 @@ POINTS = {
     "adaptive weak": (*BOTH, *MANY),
 }
 """The points of figure 3 for d = 3"""
-NEIGHBOURS = {
+BESIDE = {
     "Shor": ("0.0004238", "0.0004239"),
     "adaptive strong": ("0.0003918", "0.0003919"),
     "adaptive weak": ("0.0016025", "0.0016026"),
 }
-"""Two neighbouring points for each pseudothreshold, found by a search: the rate is below 2/3·p at the first one and above 2/3·p at the second one."""
+"""Two neighbouring points for each pseudothreshold, found by a search: up to the first one the rate is at most 2/3·p, and from the second one at least."""
 
 
 def _decimal(p):
     return f"{Decimal(str(p)):f}".removesuffix(".0")
 
 
-THEOREMS = (
-    {
-        ("rounds", 3, rule, p): cats.Mean(f"{name}Rounds", program, _decimal(p))
-        for rule, (name, program) in PROGRAMS.items()
-        for p in (0.0001, 0.001, 0.01, 0.1, 1.0)
-    }
-    | {
-        ("rate", 3, rule, p): cats.Rate(f"{name}Rate", program, _decimal(p))
-        for rule, (name, program) in PROGRAMS.items()
-        for p in POINTS[rule]
-    }
-    | {
-        ("pseudothreshold", 3, rule): cats.Crossing.of(name, program, *NEIGHBOURS[rule])
-        for rule, (name, program) in PROGRAMS.items()
-    }
-)
-"""The theorems by the labels of the published numbers: what the number is, the distance, the rule, and p. A theorem about a pseudothreshold is about two points, one
-below and one above it."""
+CURVES = {
+    rule: CatCurve(f"{name}Rate", program, tuple(map(_decimal, POINTS[rule])), BESIDE[rule])
+    for rule, (name, program) in PROGRAMS.items()
+}
+"""One theorem for each rule: its logical error rate for all p ≤ 0.01"""
+ON_CURVES = {
+    ("rate", 3, rule, p): of.points[_decimal(p)]
+    for rule, of in CURVES.items()
+    for p in POINTS[rule]
+} | {("pseudothreshold", 3, rule): of.crossing for rule, of in CURVES.items()}
+"""What these theorems say about the published error rates and pseudothresholds, by the labels of the published numbers: what the number is, the distance, the rule, and p"""
+THEOREMS = {
+    ("rounds", 3, rule, p): cats.Mean(f"{name}Rounds", program, _decimal(p))
+    for rule, (name, program) in PROGRAMS.items()
+    for p in (0.0001, 0.001, 0.01, 0.1, 1.0)
+}
+"""The theorems about the average numbers of rounds, by the same labels"""
 
 
 def code(labels):
@@ -284,7 +285,9 @@ def code(labels):
 
 if __name__ == "__main__":
     folder, *words = sys.argv[1:]
-    for labels, of in THEOREMS.items():
+    every = {**{("rate", 3, rule): of for rule, of in CURVES.items()}, **THEOREMS}
+    for labels, of in every.items():
         if all(x in map(str, labels) for x in words):
-            (Path(folder) / f"{of.title}.lean").write_text(of.lean, encoding="utf-8", newline="\n")
-            print(of.title, *map(float, of.ends))
+            name = of.title if isinstance(of, cats.Mean) else of.name
+            (Path(folder) / f"{name}.lean").write_text(of.lean, encoding="utf-8", newline="\n")
+            print(name)

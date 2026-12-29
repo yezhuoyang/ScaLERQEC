@@ -45,19 +45,15 @@ sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
 import theorems  # noqa: E402
-from cats import Crossing, Mean, Rate  # noqa: E402
-from colored import Colored  # noqa: E402
+from cats import Mean  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
-from curved import At  # noqa: E402
-from kept import Kept  # noqa: E402
-from kept_exactly import KeptExactly  # noqa: E402
-from near import SHARE, Near, NearKept  # noqa: E402
 from run import load, studies  # noqa: E402
-from ties import Ties  # noqa: E402
 
 from scalerqec.certify import _lean as lean  # noqa: E402
 from scalerqec.certify import _rates as rates  # noqa: E402
 from scalerqec.certify._model import Unsupported, read_circuit  # noqa: E402
+from scalerqec.claims.schemes.form import Form  # noqa: E402
+from scalerqec.claims.schemes.near import SHARE, NearKept  # noqa: E402
 from scalerqec.language.checked import Checked  # noqa: E402
 from scalerqec.language.lean import Installation, builds  # noqa: E402
 from scalerqec.language.shown import listed  # noqa: E402
@@ -472,12 +468,7 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     one = said.by.of
     alone = isinstance(one, Code)
     share = isinstance(one, NearKept) and not said.often
-    if share or isinstance(one, (Code, Kept, KeptExactly, Mean)):
-        decoders = ""
-    elif isinstance(one, (Rate, Crossing)):
-        decoders = "Lookup"
-    else:
-        decoders = one.decoders if isinstance(one, (Near, At, Ties, Colored)) else one.decoder.name
+    decoders = "" if share or alone else one.decoders if isinstance(one, Form) else one.decoder.name
     ends = {
         word: {
             "value": str(value) if value.denominator == 1 else f"{float(value):.7e}",
@@ -492,10 +483,8 @@ def by_theorem(number: Number, said: theorems.Said, record: dict[str, Any]) -> d
     }
     with_all = f"in the theorem layers about {one.name}, checked by Lean {record['lean']}"
     on = {layer: [PROVED, with_all] for layer in LAYERS}
-    if isinstance(one, (Kept, KeptExactly)):
-        on["decoder"] = [NEEDLESS, NO_ALARM]
-    if isinstance(one, Mean):
-        on["decoder"] = [NEEDLESS, NO_DECODER]
+    if not (alone or decoders):
+        on["decoder"] = [NEEDLESS, NO_DECODER if isinstance(one, Mean) else NO_ALARM]
     if share:
         on["decoder"] = [NEEDLESS, BEFORE]
     if alone:
@@ -900,12 +889,8 @@ def keeps(number: Number, found: dict[str, Any]) -> str:
     if "kept" not in found:
         return ""
     low, high = map(Fraction, found["kept"])
-    p = (
-        f"{float(low):.6g}"
-        if high - low < low / 10**6
-        else f"{float(low):.6g} to {float(high):.6g}"
-    )
-    text = f"A shot is kept with the probability {p}"
+    ends = dict.fromkeys(f"{float(x):.6g}" for x in (low, high))
+    text = f"A shot is kept with the probability {' to '.join(ends)}"
     if taken := number.point.get("taken"):
         count, q = number.point["shots"], float(low)
         more = count > q * taken

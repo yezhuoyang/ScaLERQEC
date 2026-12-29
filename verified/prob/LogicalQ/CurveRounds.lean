@@ -2,13 +2,25 @@ import LogicalQ.CurveLines
 /-!
 # Many rounds with the same noise: one matrix
 
-`CurveSums.lean` goes through all sets `χ` of parities, and their number doubles with each parity.  Here the program has rounds.  Each round compares its results with those of the round before, and an error
-changes only the comparisons of its own round and of the next one.  So the mean of a sign is a product of one number for each round, `t(c₀, c₁)·t(c₁, c₂)·…`, where `cᵣ` is the part of `χ` for the comparisons of
-round `r`.  The kernel calculates the matrix `t` for one round, and then goes from round to round, as one multiplies matrices.  The work grows with the number of rounds, not with the number of sets.
+**What it proves.**  `Coefficients.of_rounds`: the numbers `N₀, …, N_M` of an event after some rounds, so that for every `p` it has the probability `N₀·(1 − p)ⁿ + N₁·(p/S)·(1 − p)ⁿ⁻¹ + …`, up to more
+than `M` errors.  The event says that some comparisons between rounds find no difference, and `g` of a few other parities.
 
-* `nodes`: for each round the parities that compare it with the round before, and last those that compare the end with the last round.
-* `free`: the rounds where nothing may differ.  There the kernel adds up all `cᵣ`.
-* `forms`: what the event asks for, as parities of these comparisons.
+**What it needs.**
+* `SameRounds`: the table of all errors is that of one round, again and again.  An error of a round changes only two comparisons: of its results with those of the round before, and of the next round with
+  it.  `SameRounds.of_pieces` checks this for a table that comes from the program (`QuickTable.lean`).
+* At each place something happens with the same probability `p`, and the shares of all errors there add up to `S`.
+* For a sign that some of these errors change, their shares add up to one of three numbers `C`.  `cls` says to which one.  For `S = 15` they are 8 (two qubits), 10 (one qubit) and 15 (a result).
+* `Asks`, one for each event: the comparisons `nodes` (the last one first), `free` (those that find no difference), the other parities `forms`, the event `g`, and the numbers.  Python finds the numbers
+  in the same way (`reproductions/cat_curves.py`).
+
+**What it costs.**  The kernel counts once in one round.  Then the work grows with the number of rounds, and all events in the list use the same matrix.  With 6 checks, 72 places in a round and `M = 8`,
+seven events after 2 to 4 rounds take about 5 seconds and 0.5 GB more than the imports.  A matrix has `4^checks` entries.
+
+**The smallest example** is in `CurveRoundsExample.lean`: one bit that is measured twice.  With `minus` and `neither` (not all of these conditions) one gets other events, and from the numbers both ends of a
+rate for all `p` (`CurveLines.lean`, `CurveCalls.lean`) and where the rate passes `c·p` (`CurveCrossing.lean`).
+
+**How.**  The mean of a sign is a product of one number for each round, `t(c₀, c₁)·t(c₁, c₂)·…`, where `cᵣ` is the part of the sign for the comparisons of round `r`.  So the kernel calculates the matrix `t`
+for one round, and then goes from round to round, as one multiplies matrices.  Where nothing may differ it adds up all `cᵣ`.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise.Signs

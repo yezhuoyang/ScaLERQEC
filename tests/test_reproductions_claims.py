@@ -236,9 +236,9 @@ def test_one_look_is_enough(paper, tmp_path):
   document.querySelectorAll("script").forEach((x) => x.remove());"""
     page = seen(paper, 1280, tmp_path, SEND % keep)
     seen_at_once = dict(re.findall(r'<section id="(\w+)" data-words="(\d+)"', page))
-    first = ["header", "proofs", "measured", "together"]
+    first = ["header", "proofs", "curves", "ends", "measured", "together"]
     assert [*seen_at_once] == [*first, "numbers", "details"]
-    assert sum(int(seen_at_once[name]) for name in first) < 120
+    assert sum(int(seen_at_once[name]) for name in first) < 150  # with the numbers at the axes
     assert (
         seen_at_once["details"] == "1" and "It could be of glass." in page.split('id="details"')[1]
     )

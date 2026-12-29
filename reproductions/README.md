@@ -5,6 +5,7 @@ One script per paper: `s<arXiv number>.py`. It builds the circuits of the paper 
 [docs/reproductions.md](../docs/reproductions.md) has both.
 
     python reproductions/bounds.py                                # what is proved, for all papers
+    python reproductions/theorems.py --again ColorFlips3          # Lean makes the proof of this theorem again
     python reproductions/run.py                                   # what is measured, for all papers
     python reproductions/run.py 2204.13834 --seconds 30           # one paper
     python reproductions/papers.py --show                         # all papers as pages with plots, in the browser

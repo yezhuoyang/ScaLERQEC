@@ -97,11 +97,23 @@ class CallRate:
         """``ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ]``"""
         return f"ℙ[ {self.event} ]"
 
+    def told(self, of: str, ends: Sequence[tuple[str, str]]) -> tuple[str, ...]:
+        """Both ends of ``ℙ[ … ]``. For all p, where the upper one is the lower one and a rest, these are two lines: ``L(p) ≤ ℙ[ … ] ≤ L(p) + 100·p⁹``, and what
+        L(p) is.
+        """
+        said = dict(ends)
+        low, high = (said.get(x, "") for x in "≥≤")
+        if not (low and high.startswith(f"{low} + ")):
+            return (between(of, ends),)
+        name = f"L({', '.join(self.calls.numbers)})"
+        return f"{name} ≤ {of} ≤ {name}{high.removeprefix(low)}", f"{name} = {low}"
+
     @property
     def lines(self) -> tuple[str, ...]:
         """The lines of the text, as Lean prints them."""
         own, q = self.calls, self.calls.block
         round_ = f"{own.round}({q}) : ({q}, {own.results}) ⊨ {', '.join(own.spec)}"
+        both, *what = self.told(self.asks, self.ends)
         return (
             " ".join(
                 [
@@ -112,7 +124,8 @@ class CallRate:
             ),
             ", ".join(own.range),
             f"{{ {own.input}, {self.known} }}",
-            f"{{ {between(self.asks, self.ends)} }}",
+            f"{{ {both} }}",
+            *(INSIDE + x for x in what),
             f"({q}, {self.gives} ← {own.calls}({q})) ∥ {own.noise}",
             *(INSIDE + x for x in own._calls(own.tree)),
             INSIDE + round_,

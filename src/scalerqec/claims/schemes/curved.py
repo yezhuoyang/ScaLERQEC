@@ -11,13 +11,16 @@ smaller, and what is lightest for every p′ can be read from two whole numbers 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
 from typing import Any
 
 import numpy as np
-from near import Near, _rate, _strings, _tenths, one_round, per_round
+
+from .form import AtP, EveryP
+from .near import Near, _rate, _strings, _tenths, one_round, per_round
 
 LOG = 1 << 16
 """The two whole numbers of an edge are about LOG·ln((1 − P)/P)."""
@@ -29,18 +32,10 @@ FAR = 1 << 40
 
 
 @dataclass(frozen=True)
-class At:
-    """A published value of p, with the ends that the curve has there. It is a theorem in the file of the curve.
+class At(AtP):
+    """A published value of p, with the ends that the curve has there. It is a theorem in the file of the curve."""
 
-    Attributes:
-        name: The name of the theorem.
-        of: The theorem for all p.
-        p: This value.
-    """
-
-    name: str
     of: Curved
-    p: Fraction
 
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:
@@ -48,24 +43,6 @@ class At:
         low, high = (self.of.at(end, self.p) for end in self.of.series)
         ten = 10 ** (7 - math.floor(math.log10(low)))
         return Fraction(math.floor(low * ten), ten), Fraction(math.ceil(high * ten), ten)
-
-    @property
-    def low(self) -> Fraction:
-        return self.ends[0]
-
-    @property
-    def high(self) -> Fraction:
-        return self.ends[1]
-
-    @property
-    def what(self) -> str:
-        """What both ends of `printed` are about, in the unit of the paper."""
-        return self.of.what
-
-    @property
-    def decoders(self) -> str:
-        """The decoders that it is about."""
-        return self.of.decoders
 
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
@@ -89,20 +66,20 @@ class At:
         return f"{{ {_tenths(self.low)} ≤ ℙ[ c ≠ L ] ≤ {_tenths(self.high)} }}"
 
     @property
-    def says(self) -> list[str]:
-        """The statements for Lean, and next to each one the name of its theorem."""
+    def claims(self) -> list[str]:
+        """The statements for Lean."""
         out = [f"Stated.at_{self.name}.HoldsForRange Stated.assertion.range"]
         if self.of.copies is not None:
             out.append(f"Stated.InUnit{self.name}")
         return out
 
     @property
-    def names(self) -> list[str]:
+    def proofs(self) -> list[str]:
         """The names of the theorems."""
-        return [f"Stated.{self.name}", f"Stated.unit_{self.name}"][: len(self.says)]
+        return [f"Stated.{self.name}", f"Stated.unit_{self.name}"][: len(self.claims)]
 
     @property
-    def lean(self) -> list[str]:
+    def rows(self) -> list[str]:
         """The theorem, and what Lean prints for it."""
         low, high = map(_pair, self.ends)
         of = f'(assertion.point "{self.name}" "p" ({self.p.numerator}, {self.p.denominator}) {low} {high})'
@@ -127,7 +104,7 @@ class At:
 
 
 @dataclass(frozen=True)
-class Curved(Near):
+class Curved(EveryP, Near):
     """The assertion of `Near` for all p up to `top`. The value `p` is the one for which `Blossom` has its weights.
 
     Attributes:
@@ -145,12 +122,25 @@ class Curved(Near):
         """The theorems with numbers, by the value of p."""
         return {p: At(name, self, p) for name, p in self.published.items()}
 
+    claim = "Stated.assertion.HoldsForRange Stated.assertion.range"
+
+    @property
+    def needs(self) -> Sequence[str]:
+        """For the unit of the paper there is a module."""
+        return () if self.copies is None else ("LogicalQ.PerRound",)
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        low, high = self.formulas
+        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {self.top}"
+
     @property
     def more(self) -> str:
         """The theorems for the published values of p."""
         return "\n".join(
             ["", "namespace LogicalQ.Stated", "open Noise"]
-            + [line for one in self.points.values() for line in one.lean]
+            + [line for one in self.points.values() for line in one.rows]
             + ["end LogicalQ.Stated", ""]
         )
 
@@ -246,7 +236,8 @@ class Curved(Near):
     @cached_property
     def counts(self) -> tuple[list[int], list[int]]:
         """For k = 0, 1, …, `terms` errors, the weight of the patterns where every decoder is sure to give another L than the errors, and of those where it
-        is not sure to give the same. One error at a place has the weight `one`."""
+        is not sure to give the same. One error at a place has the weight `one`.
+        """
         index = np.arange(2 << len(self.side))
         tables = np.zeros((self.terms + 1, len(index)), dtype=np.uint64)
         tables[0, 0] = 1
@@ -296,6 +287,7 @@ class Curved(Near):
 
     @property
     def low(self) -> Fraction:
+        """The lower end."""
         raise ValueError(f"{self.name}: the ends are formulas in p")
 
     high = low
@@ -304,6 +296,7 @@ class Curved(Near):
 
     @property
     def spec(self) -> str:
+        """The assertion as people read it."""
         text = super().spec.replace(f"p = {self.p}\n", f"0 ≤ p ≤ {self.top}\n", 1)
         last = text.rindex("\n")
         name = self._noise[0].replace("(p", "(p′", 1)

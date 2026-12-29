@@ -26,7 +26,7 @@
 ---
 
 How often does your circuit fail? Write the code, the circuit, the noise and the decoder as Python functions that say what they promise. Lean proves the promises, and from them the logical error rate.
-Where no proof reaches yet, ScaLERQEC measures, down to 10<sup>-17</sup>.
+Both ends of a rate are proved even at 10<sup>-25</sup>. Where no proof reaches yet, ScaLERQEC measures, down to 10<sup>-17</sup>.
 
 ```bash
 pip install scalerqec
@@ -165,6 +165,26 @@ One block of the rotated surface code with input |0̄⟩, d rounds, `SD6(1/1000)
 | [a decoder](docs/decoders.md) | it always stops; its correction explains the syndrome; no other one weighs less | BP+OSD: the first; union-find: two; matching: all three |
 
 [From paper to proof, and how to do it for your own case](docs/one_example.md)
+
+## Rates that are too small to count
+
+```python
+from scalerqec.certify import surface_memory
+
+low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 6.35e-25: both are proved, and you have them at once
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/surface_memory-dark.svg">
+    <img src="docs/images/surface_memory-light.svg" alt="Logical error rate of the rotated surface code against p, for the distances 3 to 11 with d rounds: a narrow band between two proved ends for every p up to 1/1000, down to 10^-19 at p = 10^-5, and samples inside the bands" width="760">
+  </picture>
+</p>
+
+One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
+[The theorems](docs/certify.md#one-theorem-for-every-p)
+
+**Your own round and noise**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` finds both ends, 0.001517578 and 0.001517718, and writes the file for Lean. [How](docs/claims.md#the-error-rate-of-a-memory)
 
 ## Rates that are measured
 

@@ -16,9 +16,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 
-from near import Near
-
-from scalerqec.certify._syndromes import _three_flips
+from ...certify._syndromes import _three_flips
+from .near import _PROPER, Near
 
 R = 64
 """The probabilities of the joined errors are whole numbers divided by 2^64."""
@@ -127,19 +126,23 @@ class Few(Near):
         return sorted(side)
 
     @cached_property
-    def _ends(self) -> tuple[int, int, int]:
+    def _parts(self) -> tuple[int, int, int]:
         """Both ends with seven digits, and what they are divided by."""
         low, good = self.pairs.shares
+        if not low:
+            raise ValueError("two errors never make every close set give another value")
         unit = 10 ** (6 - math.floor(math.log10(low)))
         return math.floor(low * unit), math.ceil((1 - good) * unit), unit
 
     @property
     def low(self) -> Fraction:
-        return Fraction(self._ends[0], self._ends[2])
+        """The lower end."""
+        return Fraction(self._parts[0], self._parts[2])
 
     @property
     def high(self) -> Fraction:
-        return Fraction(self._ends[1], self._ends[2])
+        """The upper end."""
+        return Fraction(self._parts[1], self._parts[2])
 
     @property
     def _also(self) -> list[str]:
@@ -149,11 +152,11 @@ class Few(Near):
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         found, up = self.pairs, self.tolerance[0]
         graph = "(refined Blossom.board.graph fine)"
-        low, high, unit = self._ends
+        low, high, unit = self._parts
         light = min(w for w, _ in found.edges)
         kinds = "List LerProof.Syndromes.Kind"
         return (
-            [],
+            [self._circuit],
             [
                 "/-- The detectors that count for L -/",
                 f"def side : List ℕ := {found.order}",
@@ -167,6 +170,7 @@ class Few(Near):
                 f"def odds : List (List Few.Entry) := {_rows(found.odds)}",
             ],
             [
+                _PROPER,
                 f"theorem joins : Few.joins circuit {found.hints} side (2 ^ {R}) {found.lost} joint = true := by decide +kernel",
                 f"theorem gathered : LerProof.Syndromes.gather side (LerProof.scope side) {graph} (fun E => decide (E = light)) = true := by decide +kernel",
                 f"theorem listed : Few.listed {light} light table = true := by decide +kernel",

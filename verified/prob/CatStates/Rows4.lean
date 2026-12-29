@@ -297,4 +297,5 @@ def rows4 : List (List (ℕ × ℕ)) := [[(532610, 5), (532626, 5), (16, 5)],
   [(68157440, 15)],
   [(68157440, 15)]]
 def after4 : ℕ → ℕ → LerProof.Circuit := after 30 rows4
+
 end LogicalQ.Noise.CatStates

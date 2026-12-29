@@ -24,8 +24,15 @@ from fractions import Fraction
 from functools import cached_property
 
 import stim
-from kept import timed
-from near import (
+
+from ...certify import _kept, _spectrum, _spectrum_curve
+from ...logicalq import Noise, Program
+from ...logicalq._noise_on import NoisyCircuit
+from ..edges import shares_of
+from . import outputs
+from .form import AtP, EveryP
+from .kept import timed
+from .near import (
     Near,
     Shares,
     _commas,
@@ -40,16 +47,10 @@ from near import (
     _tenths,
 )
 
-from scalerqec.certify import _kept, _spectrum, _spectrum_curve
-from scalerqec.claims.edges import shares_of
-from scalerqec.logicalq import Noise, Program
-from scalerqec.logicalq._meaning import Measure, Plus, Prepare
-from scalerqec.logicalq._noise_on import NoisyCircuit
-
 ROWS = 2000
 
 
-class Often:
+class Often(EveryP):
     """What all these assertions have: the sum over all sets of detectors, and both ends for every p.
 
     Attributes:
@@ -58,10 +59,6 @@ class Often:
         published: The values of p for which there is a theorem with numbers.
         digits: These numbers have so many digits after the point.
         unit: The shares are parts of 1/unit at the largest p.
-        detectors: The results whose sum is each bit of d.
-        shares: What the errors of each place flip.
-        spec: The assertion as people read it.
-        reads: The bits of d for Lean.
         several: The ends have so many numbers Hₖ, and the upper one has one more. Fewer of them need less memory, and then the ends are not as close.
     """
 
@@ -70,14 +67,30 @@ class Often:
     published: tuple[Fraction, ...]
     digits: int
     unit: int
-    detectors: Sequence[Sequence[int]]
-    shares: Shares
-    reads: str
     several: int
 
-    large = False
     what = "ℙ[ d = 0 ]"
-    decoders = "none"
+    joint = " ∧ "
+
+    @property
+    def detectors(self) -> Sequence[Sequence[int]]:
+        """The results whose sum is each bit of d."""
+        raise NotImplementedError
+
+    @property
+    def shares(self) -> Shares:
+        """What the errors of each place flip."""
+        raise NotImplementedError
+
+    @property
+    def reads(self) -> str:
+        """The bits of d for Lean."""
+        raise NotImplementedError
+
+    @property
+    def lean(self) -> str:
+        """The file: the program, the noise, and the theorem."""
+        raise NotImplementedError
 
     @cached_property
     def curve(self) -> _spectrum_curve.Curve:
@@ -90,7 +103,8 @@ class Often:
     @cached_property
     def points(self) -> dict[Fraction, Point]:
         """The theorems with numbers, by the value of p."""
-        return {p: Point(self, p) for p in self.published}
+        names = (f"{self.name}_{str(float(p)).replace('.', '_')}" for p in self.published)
+        return {p: Point(name, self, p) for name, p in zip(names, self.published, strict=True)}
 
     def ends(self, p: Fraction) -> tuple[Fraction, Fraction]:
         """Both ends at this p, rounded outward."""
@@ -277,50 +291,28 @@ class Often:
 
 
 @dataclass(frozen=True)
-class Point:
+class Point(AtP):
     """The same assertion at one p, with numbers as its ends. It is a theorem in the file of the curve."""
 
     of: Often
-    p: Fraction
-
-    large = False
-    what = Often.what
-    decoders = Often.decoders
-
-    @property
-    def name(self) -> str:
-        return f"{self.of.name}_{str(float(self.p)).replace('.', '_')}"
 
     @cached_property
-    def often(self) -> tuple[Fraction, Fraction]:
+    def ends(self) -> tuple[Fraction, Fraction]:
         """Both ends, rounded outward."""
         return self.of.ends(self.p)
 
     @property
-    def low(self) -> Fraction:
-        return self.often[0]
-
-    @property
-    def high(self) -> Fraction:
-        return self.often[1]
-
-    @property
     def spec(self) -> str:
         """The assertion as people read it."""
-        low, high = (f"{float(x):.{self.of.digits}f}" for x in self.often)
+        low, high = (f"{float(x):.{self.of.digits}f}" for x in self.ends)
         ends = [f"{{ {low} ≤ {self.what} ≤ {high} }}"]
         return self.of._written(self.name, f"p = {self.p}", ends)
-
-    @property
-    def lean(self) -> str:
-        """The file of the curve. This theorem is in it, too."""
-        return self.of.lean
 
     def lines(self, qubits: int) -> list[str]:
         """The theorem for Lean."""
         p = f"(.div (.num {self.p.numerator} 0) (.num {self.p.denominator} 0))"[1:-1]
         digits = self.of.digits
-        few, many = (f"(.num {int(x * 10**digits)} {digits})" for x in self.often)
+        few, many = (f"(.num {int(x * 10**digits)} {digits})" for x in self.ends)
         at = "at_" + self.name
         return [
             "",
@@ -361,6 +353,11 @@ def _none(of: _spectrum_curve.Curve) -> str:
 
 def _end(of: _spectrum_curve.Curve, numbers: Sequence[_spectrum_curve.Decimal]) -> str:
     """``(1 − p)³⁷⁵·(1 + 49.0666·p + 1868.82·p² + …)``, as Lean writes it."""
+    return f"{_none(of)}·({sum_text(numbers)})"
+
+
+def sum_text(numbers: Sequence[_spectrum_curve.Decimal]) -> str:
+    """``1 + 49.0666·p + 1868.82·p² + …``, as Lean writes it."""
     out = []
     for k, (n, d) in enumerate(numbers):
         if n:
@@ -368,7 +365,7 @@ def _end(of: _spectrum_curve.Curve, numbers: Sequence[_spectrum_curve.Decimal]) 
             number = f"{digits[:-d]}.{digits[-d:]}" if d else digits
             power = "p" if k == 1 else f"p{str(k).translate(RAISED)}"
             out.append(number if k == 0 else power if number == "1" else f"{number}·{power}")
-    return f"{_none(of)}·({' + '.join(out)})"
+    return " + ".join(out)
 
 
 @dataclass(frozen=True)
@@ -397,6 +394,7 @@ class Share(Often, Near):
 
     @cached_property
     def noisy_memory(self) -> NoisyCircuit:
+        """The memory with its noise."""
         return self.noisy(self._bare)
 
     @cached_property
@@ -492,6 +490,7 @@ class Prepared(Often):
 
     @property
     def head(self) -> str:
+        """The name of the program."""
         return self.program.definition.name
 
     @cached_property
@@ -519,10 +518,11 @@ class Prepared(Often):
     @property
     def _checks(self) -> int:
         """How many checks a round has."""
-        return len(self.program.cases[0].outputs["q"].code.checks)
+        return len(outputs.block(self.program).code.checks)
 
     @cached_property
     def detectors(self) -> list[list[int]]:
+        """The results whose sum is each bit of d."""
         return [
             [1 + self._numbers[k * self._checks + i] for k in rounds]
             for rounds, first, more in self.rows
@@ -532,12 +532,7 @@ class Prepared(Often):
     @cached_property
     def _numbers(self) -> list[int]:
         """The number of the measurement that each bit of s is."""
-        commands = [c for row in self.program.cases[0].timed for c in row.commands]
-        # |0⟩ is a measurement and a correction, too, but its result has no name
-        results = [
-            isinstance(c, Measure) for c in commands if isinstance(c, (Measure, Prepare, Plus))
-        ]
-        return [sum(results[: b.of.bit_length() - 1]) for b in self.program.cases[0].outputs["s"]]
+        return outputs.numbers(self.program, "s")
 
     @cached_property
     def plain(self) -> stim.Circuit:
@@ -551,6 +546,7 @@ class Prepared(Often):
 
     @cached_property
     def noisy(self) -> NoisyCircuit:
+        """The program with its noise."""
         return self.noise.on(self.plain)
 
     @cached_property
@@ -565,7 +561,8 @@ class Prepared(Often):
         return unit, [[(v, int(k * unit)) for v, k in row] for row in rows]
 
     @property
-    def unit(self) -> int:
+    def unit(self) -> int:  # type: ignore[override]
+        """The shares are parts of 1/unit at the largest p."""
         return self._found[0]
 
     @property
@@ -586,12 +583,13 @@ class Prepared(Often):
         return f"""\
 {{ any state }}
 {self._call}
-  q : {self.program.cases[0].outputs["q"].code.name}, one logical qubit
+  q : {outputs.block(self.program).code.name}, one logical qubit
 {self.noise.name.partition("(")[0]}(p)
 {_commas("d ≔ ", gets)}""".splitlines()
 
     @property
     def reads(self) -> str:
+        """The bits of d for Lean."""
         place, rows = self._names.index("s"), []
         for rounds, first, more in self.rows:
             bits = [

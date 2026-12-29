@@ -1,0 +1,20 @@
+{"item": "BP alone", "labels": {"code": "A1 [[254,28]]", "p": 0.04}, "methods": {}, "seconds": 6.2, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:38"}
+{"item": "BP alone", "labels": {"code": "A2 [[126,28,8]]", "p": 0.03}, "methods": {"monte_carlo": [0.00028405, 3.4402e-05, 0.0010257]}, "seconds": 13.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:38"}
+{"item": "BP alone", "labels": {"code": "B1 [[882,24]]", "p": 0.08}, "methods": {}, "seconds": 8.4, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:38"}
+{"item": "BP alone", "labels": {"code": "B2 [[882,48,16]]", "p": 0.12}, "methods": {"monte_carlo": [0.5, 0.067586, 0.93241]}, "seconds": 13.6, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:38"}
+{"item": "BP alone", "labels": {"code": "D [[1024,30]]", "p": 0.1}, "methods": {"monte_carlo": [0.16667, 0.0042107, 0.64123]}, "seconds": 11.3, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "BP-OSD-0", "labels": {"code": "A1 [[254,28]]", "osd": 0, "p": 0.04}, "methods": {}, "seconds": 5.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "BP-OSD-0", "labels": {"code": "A1 [[254,28]]", "osd": 0, "p": 0.1}, "methods": {"monte_carlo": [0.26667, 0.077872, 0.551]}, "seconds": 6.1, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "BP-OSD-0", "labels": {"code": "B1 [[882,24]]", "osd": 0, "p": 0.09}, "methods": {}, "seconds": 7.4, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "BP-OSD-0", "labels": {"code": "D [[1024,30]]", "osd": 0, "p": 0.09}, "methods": {}, "seconds": 9.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "BP-OSD-0", "labels": {"code": "D [[1024,30]]", "osd": 0, "p": 0.12}, "methods": {}, "seconds": 10.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "[[882,48,16]], order of the OSD", "labels": {"code": "B2 [[882,48,16]]", "osd": 0, "p": 0.06}, "methods": {}, "seconds": 9.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "[[882,48,16]], order of the OSD", "labels": {"code": "B2 [[882,48,16]]", "osd": 4, "p": 0.07}, "methods": {}, "seconds": 7.3, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:39"}
+{"item": "[[882,48,16]], order of the OSD", "labels": {"code": "B2 [[882,48,16]]", "osd": 4, "p": 0.12}, "methods": {"monte_carlo": [0.25, 0.0063095, 0.80588]}, "seconds": 10.0, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "[[882,48,16]], order of the OSD", "labels": {"code": "B2 [[882,48,16]]", "osd": 10, "p": 0.09}, "methods": {}, "seconds": 7.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "[[882,48,16]], order of the OSD", "labels": {"code": "B2 [[882,48,16]]", "osd": 15, "p": 0.12}, "methods": {"monte_carlo": [0.5, 0.012579, 0.98742]}, "seconds": 10.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "labels": {"code": "A5 [[180,10]]", "osd": 10, "p": 0.04}, "methods": {"monte_carlo": [0.0002642, 6.689e-06, 0.0014711]}, "seconds": 4.5, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "labels": {"code": "A5 [[180,10]]", "osd": 10, "p": 0.08}, "methods": {"monte_carlo": [0.045455, 0.0094737, 0.12714]}, "seconds": 4.0, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "labels": {"code": "A6 [[900,50,15]]", "osd": 10, "p": 0.08}, "methods": {"monte_carlo": [0.0028944, 0.00035071, 0.010416]}, "seconds": 12.1, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "labels": {"code": "A6 [[900,50,15]]", "osd": 10, "p": 0.1}, "methods": {"monte_carlo": [0.016077, 0.0052403, 0.037118]}, "seconds": 9.1, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:40"}
+{"item": "Codes with 180, 900 and 1922 qubits, BP-OSD-10", "labels": {"code": "C2 [[1922,50,16]]", "osd": 10, "p": 0.12}, "methods": {}, "seconds": 11.7, "seed": 1, "scalerqec": "1.5.0", "when": "2026-12-29 08:41"}

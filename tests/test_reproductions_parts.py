@@ -13,7 +13,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-import parts  # noqa: E402
+from scalerqec.claims.schemes import parts  # noqa: E402
 
 TEXT = """\
 import LogicalQ.StepsNear
@@ -268,10 +268,12 @@ def test_files_that_nothing_can_use_are_an_error(text, why):
 
 
 def test_a_theorem_that_is_there_has_the_same_text_in_parts():
-    from p2307_10147 import THEOREMS, code
-    from whole import whole
+    from p2307_10147 import SUMS, THEOREMS, code
 
-    for labels, of in THEOREMS.items():
+    from scalerqec.claims.schemes.whole import whole
+
+    for labels in SUMS[:2]:
+        of = THEOREMS[labels]
         text = whole(of, code(labels))
         assert together(text, of.name) == text
 

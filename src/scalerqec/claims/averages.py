@@ -19,7 +19,7 @@ from ..language.expressions import Apply, Binary, Expression, Expressions, Index
 from ..language.source import LanguageError
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
-from ..logicalq._syntax import Bind, For, If, Step, While
+from ..logicalq._syntax import Bind, For, If, Return, Step, While
 from .derived import SIGNS
 from .ends import ended
 
@@ -76,7 +76,8 @@ def calls(of: Program, gives: str = "") -> tuple[Program, Calls]:
     from ..logicalq import Program
 
     called = dict[str, Program]()
-    taken = {str(x) for x in of.definition.body[-1].names} if of.definition.body else set()
+    last = of.definition.body[-1] if of.definition.body else None
+    taken = {str(x) for x in last.names} if isinstance(last, (Bind, Return)) else set()
     fresh = [x for x in ascii_lowercase if x not in taken]
     Known: TypeAlias = "Mapping[str, str | tuple[str, str] | Expression]"
 
@@ -119,8 +120,7 @@ def calls(of: Program, gives: str = "") -> tuple[Program, Calls]:
         """``for i ∈ {0..5} { u[i] ← b[i] }`` is ``u ← b``, and ``u[i] ← 0`` is ``u ← 0``. Nothing is known after another loop."""
         out = dict[str, str | Expression]()
         for x in step.body:
-            to = x.names[0] if isinstance(x, Bind) else None
-            if isinstance(to, Index):
+            if isinstance(x, Bind) and isinstance(to := x.names[0], Index):
                 (one, *more), value = step.over, x.value
                 source = known.get(str(value.of), "") if isinstance(value, Index) else ""
                 whole = not more and str(to.at) == one.name and str(one.first) == "0"
@@ -155,6 +155,8 @@ def calls(of: Program, gives: str = "") -> tuple[Program, Calls]:
 
     def walk(steps: Sequence[Step], known: Known, turn: int) -> Calls:
         found, known = list[str | Differ | Gives](), dict(known)
+        yes: tuple[Step, ...]
+        no: tuple[Step, ...]
         for number, step in enumerate(steps):
             rest = steps[number + 1 :]
             if isinstance(step, While) and str(step.most) == "0":

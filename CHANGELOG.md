@@ -5,8 +5,12 @@
 ### New
 
 - **One theorem for every p**: `surface_memory(7)` from `scalerqec.certify` gives both ends of the logical error rate as formulas, for every p up to 1/1000 and 1 to 100000 rounds, with the noise SD6. It is there for the distances
-  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.16e-26 and 6.35e-25. The upper end is about the program `matching`, and the lower end holds for every decoder that reads the Z checks. Lean needs 4 to 40 seconds for each one.
+  3, 5, 7, 9 and 11: for d = 11 and p = 10⁻⁶ the rate is between 2.35e-25 and 6.35e-25. Both ends are about the program `matching` with fixed weights, `memory.decoder`. With `weights="balanced"` they are closer: 7.85e-25 and 1.26e-24.
+  `memory.least(p, rounds)` is a lower end for every decoder that reads the Z checks. Lean needs 4 to 124 seconds for each theorem.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
+  the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
+- **The general forms of theorems behind the papers** are in the package, to use them again: `scalerqec.claims.schemes`, for memories, whole curves, shots that are kept, color codes and codes with ties.
 - **What is proved, to use it again**: `proved.find("union find")`, `scalerqec proved "[[72,12,6]]"` and the tool `find_proved` for AI agents search in all decoders, codes, circuits, error rates, theorems about papers and rules that Lean has
   checked. Each line has the Python that gives it. Words that nothing is proved about are named. [Agents](docs/agents.md)
 - **Lean stays**: in a notebook only the first proof waits until the rules are loaded. In one run a small code took 24 seconds at first and 3 seconds after it, and most of an answer is now the proof itself. `scalerqec lean --stay` does the
@@ -21,6 +25,8 @@
   In LogicalQ the same is `group_ends`: five published rates of the rotated toric code with d = 6, for every decoder that answers with a set of the fewest flips: [reproductions/p2511_15177.py](reproductions/p2511_15177.py).
 - **The rate in the unit of a paper**: `error_rate(circuit, rounds=3, copies=9, check=True)` proves both ends of `1 − ((1 + (1 − 2·ℙ[E])^(1/3))/2)^9`, and says what this formula assumes.
   [In the unit of a paper](docs/certify_reference.md#in-the-unit-of-a-paper)
+- **One theorem for a curve of a paper**: the ends are formulas in p, and each published value of p is one more line of the same file. Ten rates of the surface code in [2502.07150](reproductions/p2502_07150.py) come from one theorem for all
+  p ≤ 1/130 and every decoder close to a lightest set, for weights of any such p. The 17 numbers of a Clifford state in [2409.17595](reproductions/p2409_17595.py) come from four: how often a shot is kept, and the rate of the kept ones.
 - **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved
   error rates have views. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
 - **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
@@ -42,6 +48,9 @@
 - **The mean number of rounds of a program with `if`**, for the program itself: `{ any state of the code } rounds ← Shor(q) ∥ CatGates(0.001, data) { 2.171755431 ≤ 𝔼[ rounds ] ≤ 2.171755433 }`. H-if at every decision
   leaves circuits without decisions, and the kernel adds up their probabilities. For three rules of measuring the checks of the Steane code with cat states, and every p that is a decimal up to 0.75.
   [CatStates.lean](verified/prob/CatStates.lean), [p2208_05601.py](reproductions/p2208_05601.py)
+- **The error rate of such a program for all p ≤ 0.01, in one theorem**: `L(p) ≤ ℙ[ Z̄(q) ≠ (−1)^(x ⊕ f ⊕ g) ] ≤ L(p) + C·p⁹`, and L(p) stands in it with all its numbers. There is one for each of the three rules. The 42
+  published rates and the three pseudothresholds are lines in them. All rounds have the same noise, so the kernel counts the errors of one round and then goes from round to round. A file takes about a minute and
+  4 GB. [CurveRounds.lean](verified/prob/LogicalQ/CurveRounds.lean), [CurveRoundsExample.lean](verified/prob/LogicalQ/CurveRoundsExample.lean)
 - **Noise models with sets of qubits** in a theorem: `let left ≔ {q[i] | i ∈ {0..35}}`, in Python `left = {q[i] for i in range(36)}` above `with IdleOnce(p, left, right):`. The assertion that Lean prints says it
   below the noise, and without it there is no proof. [SetsExample.lean](verified/prob/LogicalQ/SetsExample.lean) proves such an assertion, and that it does not hold with the two sets exchanged.
   [Sets of qubits](docs/claims_reference.md#theorems)

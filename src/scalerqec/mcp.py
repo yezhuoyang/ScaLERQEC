@@ -794,9 +794,9 @@ async def find_proved(
         ),
     ] = "",
     kind: Annotated[
-        Literal["decoder", "code", "program", "rate", "curve", "paper", "rule"] | None,
+        Literal["decoder", "code", "program", "rate", "curve", "paper", "form", "rule"] | None,
         Field(
-            description="Only these. rate: of one circuit, curve: for every p, paper: a theorem about published numbers."
+            description="Only these. rate: of one circuit, curve: for every p, paper: a theorem about published numbers, form: a general form of theorem for a case of your own."
         ),
     ] = None,
     name: Annotated[

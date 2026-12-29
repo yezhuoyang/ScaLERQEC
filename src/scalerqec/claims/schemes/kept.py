@@ -19,7 +19,26 @@ from operator import mul
 from typing import Any
 
 import stim
-from near import (
+
+from ...certify import _kept
+from ...logicalq import Noise, Program
+from ...logicalq._algebra import Word
+from ...logicalq._meaning import (
+    LETTERS,
+    Bits,
+    Block,
+    Line,
+    Measure,
+    Plus,
+    Row,
+    Tick,
+    at,
+)
+from ...logicalq._noise_on import NoisyCircuit
+from ..edges import shares_of
+from . import outputs
+from .form import THEN_CHECKS, Form
+from .near import (
     _commas,
     _each,
     _limits,
@@ -33,30 +52,12 @@ from near import (
     _tenths,
 )
 
-from scalerqec.certify import _kept
-from scalerqec.claims.edges import shares_of
-from scalerqec.logicalq import Noise, Program
-from scalerqec.logicalq._algebra import Word
-from scalerqec.logicalq._meaning import (
-    LETTERS,
-    Bits,
-    Block,
-    Line,
-    Measure,
-    Plus,
-    Prepare,
-    Row,
-    Tick,
-    at,
-)
-from scalerqec.logicalq._noise_on import NoisyCircuit
-
 Bit = tuple[tuple[str, int], ...]
 """An XOR of results, each with its name and its number, such as ``m[4] ⊕ s[1]``."""
 
 
 @dataclass(frozen=True)
-class Kept:
+class Kept(Form):
     """An assertion about a program that prepares a state, for the shots in which all results are 0 that have to be 0.
 
     Attributes:
@@ -84,10 +85,12 @@ class Kept:
 
     @property
     def letters(self) -> str:
+        """The letter for each qubit of the block."""
         return self.event.removeprefix("−")
 
     @property
     def minus(self) -> bool:
+        """Whether the operator is −1 without errors."""
         return self.event.startswith("−")
 
     @property
@@ -95,11 +98,6 @@ class Kept:
         """``Cultivation(0)``: the program with its numbers."""
         numbers = ", ".join(map(str, self.program.numbers.values()))
         return f"{self.heads[0]}({numbers})" if numbers else self.heads[0]
-
-    @cached_property
-    def _side(self) -> Mapping[str, tuple]:
-        """What comes out: the qubits of the block, and the bits."""
-        return self.program.cases[0].outputs
 
     @cached_property
     def _names(self) -> list[str]:
@@ -128,7 +126,7 @@ class Kept:
         zero, signs = self._zero
         (last,) = self._names[-1:]
         return zero + [
-            (*signs.get(i, ()), (last, i)) for i in range(len(self.checks.cases[0].outputs[last]))
+            (*signs.get(i, ()), (last, i)) for i in range(len(outputs.bits(self.checks, last)))
         ]
 
     @cached_property
@@ -147,18 +145,14 @@ class Kept:
     @cached_property
     def _numbers(self) -> dict[tuple[str, int], int]:
         """The number of each result, first those of the program and then those of the checks."""
-        commands = [c for row in self.program.cases[0].timed for c in row.commands]
-        # |0⟩ is a measurement and a correction, too, but its result has no name
-        results = [
-            isinstance(c, Measure) for c in commands if isinstance(c, (Measure, Prepare, Plus))
-        ]
-        out, size = {}, sum(results)
-        for name, bits in self._side.items():
-            if isinstance(bits, Bits):
-                out |= {
-                    (name, i): sum(results[: b.of.bit_length() - 1]) for i, b in enumerate(bits)
-                }
-        assert size == self.plain.num_measurements
+        size = self.plain.num_measurements
+        given = self.program.cases[0].outputs
+        out = {
+            (name, i): number
+            for name in given
+            if isinstance(given[name], Bits)
+            for i, number in enumerate(outputs.numbers(self.program, name))
+        }
         for i in range(len(self.bits) - len(self._zero[0])):
             out[self._names[-1], i] = size + i
         return out
@@ -177,9 +171,9 @@ class Kept:
     @cached_property
     def measured(self) -> list[list[tuple[str, int]]]:
         """The operators of the perfect checks, on the qubits of the program."""
-        made, q = self.checks.cases[0], self._side["q"]
+        q = self._block
         found = [re.findall(r"([XYZ])(\d+)", line) for line in self._perfect]
-        assert len(found) == len(made.outputs[self._names[-1]])
+        assert len(found) == len(outputs.bits(self.checks, self._names[-1]))
         return [sorted(((a, q[int(i)]) for a, i in one), key=lambda x: x[1]) for one in found]
 
     @property
@@ -199,9 +193,10 @@ class Kept:
     @cached_property
     def shares(self) -> tuple[int, list[list[tuple[int, int]]]]:
         """What the errors of each place flip, the bits that have to be 0 and then the event, and their probabilities as whole numbers, divided by the first
-        number."""
+        number.
+        """
         circuit = stim.Circuit(str(self.noisy.without))
-        q = self._side["q"]
+        q = self._block
         letters = "*".join(f"{a}{i}" for a, i in zip(self.letters, q, strict=True))
         circuit.append_from_stim_program_text(f"MPP[ideal] {letters}")
         count = circuit.num_measurements
@@ -233,6 +228,28 @@ class Kept:
         """Both ends of the probability that a shot is kept, rounded outward."""
         return _rounded(self.found.kept, self.digits)
 
+    @property
+    def low(self) -> Fraction:
+        """The lower end of the rate."""
+        return self.ends[0]
+
+    @property
+    def high(self) -> Fraction:
+        """The upper end of the rate."""
+        return self.ends[1]
+
+    @property
+    def link(self) -> str:
+        """The proof of the code is joined to the program and to the perfect checks after it."""
+        first, last = self.heads
+        return THEN_CHECKS.replace("«first»", first).replace("«last»", last)
+
+    @property
+    def formula(self) -> str:
+        """The statement in one line, without its parts."""
+        low, high = map(float, self.ends)
+        return f"{low:.7e} ≤ {self.what} ≤ {high:.7e}"
+
     @cached_property
     def ends(self) -> tuple[Fraction, Fraction]:
         """Both ends of the rate of the shots that are kept, rounded outward."""
@@ -248,11 +265,11 @@ class Kept:
             for bit, more in self.rows
         ]
 
-    @property
+    @cached_property
     def _block(self) -> Block:
         """The block that comes out. It has one logical qubit."""
-        block = self.program.cases[0].outputs["q"]
-        assert isinstance(block, Block) and block.code.k == 1
+        block = outputs.block(self.program)
+        assert block.code.k == 1
         return block
 
     @cached_property
@@ -307,13 +324,11 @@ class Kept:
         noise = self.noise.name.partition("(")[0] + "(p)"
         given = self.program.cases[0].returned
         names = ", ".join(n for typed in given for n in typed.names)
-        few, many, low, high = map(_tenths, (*self.often, *self.ends))
         return f"""\
 theorem {self.name} (p : ℝ)
-p = {self.p}
+{self._says[0]}
 {{ any state }}
-{{ {few} ≤ ℙ[ d = 0 ] ≤ {many},
-  {low} ≤ {self.what} ≤ {high} }}
+{self._says[1]}
 ({names} ← {self.title}()) ∥ {noise}
 (q, {self._names[-1]} ← {self.heads[1]}(q)) ∥ nothing
   q : {self._block.code.name}, one logical qubit, {self._logical[0]}
@@ -322,31 +337,38 @@ no decoder: only the shots with d = 0 count"""
 
     def _programs(self) -> Iterator[str]:
         """Both programs on the same qubits, with their proofs, each in a namespace of its own, and the time steps of the first one."""
-        q = self._side["q"]
         first = timed(self.program)
-        second = _placed(
-            self.checks, q, int(re.search(r"^def program : Program (\d+)", first, re.MULTILINE)[1])
-        )
+        second = _placed(self.checks, self._block, _qubits(first))
         for head, text in zip(self.heads, (first, second), strict=True):
             yield text.replace(
                 "namespace LogicalQ.Checked\n", f"namespace LogicalQ.Checked.{head}\n"
             ).replace("end LogicalQ.Checked\n", f"end LogicalQ.Checked.{head}\n")
 
     @property
-    def _derivation(self) -> list[str]:
-        """The lines that the theorem follows from, as Lean prints them, each with its proof."""
-        few, many, low, high = (*self.often, *self.ends)
+    def _both(self) -> str:
+        """Both programs, one after the other."""
         names = ", ".join(n for typed in self.program.cases[0].returned for n in typed.names)
-        both = f"{names} ← {self.title}() ; q, {self._names[-1]} ← {self.heads[1]}(q)"
-        sign, no_errors = ("−", "−1") if self.minus else ("", "1")
+        return f"{names} ← {self.title}() ; q, {self._names[-1]} ← {self.heads[1]}(q)"
+
+    @property
+    def _about(self) -> list[str]:
+        """The names in the lines of the derivation."""
         operator = f"{self.letters}(q)"
-        about = [
-            f"E ≔ {operator} ≠ {no_errors}",
+        return [
+            f"E ≔ {operator} ≠ {'−1' if self.minus else '1'}",
             "T ≔ the errors that happen",
             "∂T ≔ the bits of d that T flips",
             f"L(T) ≔ 1 if T changes the sign of {operator}, otherwise 0",
         ]
-        flow = f"{{ any state }} {both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
+
+    @property
+    def _derivation(self) -> list[str]:
+        """The lines that the theorem follows from, as Lean prints them, each with its proof."""
+        few, many, low, high = (*self.often, *self.ends)
+        operator, sign = f"{self.letters}(q)", "−" if self.minus else ""
+        flow = (
+            f"{{ any state }} {self._both} with errors T {{ d = ∂T, {operator} = {sign}(−1)^L(T) }}"
+        )
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".decided", "∀ T: E ⇔ L(T) = 1", "H_flipped rfl rfl rfl"),
@@ -366,7 +388,7 @@ no decoder: only the shots with d = 0 count"""
                 )
         return [
             *(f"def fact{i} : KeptFact := {fact}" for i, (fact, _, _) in enumerate(lines, 1)),
-            f"#guard assertion.keptText = {_strings(about)}",
+            f"#guard assertion.keptText = {_strings(self._about)}",
             f"#guard [{', '.join(f'fact{i + 1}' for i in range(len(lines)))}].map (·.text assertion) = {_strings([text for _, text, _ in lines])}",
             "",
             *_proved([(proof, False) for _, _, proof in lines], "assertion found errors"),
@@ -383,7 +405,7 @@ no decoder: only the shots with d = 0 count"""
             re.sub(r"^(set_option|import) .*\n", "", text, flags=re.MULTILINE).strip()
             for text in parts
         )
-        resting, (unit, shares), q = len(self.noisy.resting), self.shares, self._side["q"]
+        resting, (unit, shares), q = len(self.noisy.resting), self.shares, self._block
         place = {name: i for i, name in enumerate(self._names)}
         head, last = self.heads
         given = ", ".join(
@@ -400,8 +422,7 @@ no decoder: only the shots with d = 0 count"""
                 for x in one[1:]:
                     tree = f"(.xor {tree} {x})"
                 rows.append(f".one {tree}")
-        p, t = _rate(self.p), f"1 / {self.p.denominator}"
-        few, many, low, high = (*self.often, *self.ends)
+        range_, event_ends, often_ends = self._ends
         count = len(self.measured) + 1
         factors = {"X": "true, false", "Y": "true, true", "Z": "false, true"}
         measured = [
@@ -411,10 +432,9 @@ no decoder: only the shots with d = 0 count"""
         event = sorted(zip(q, self.letters, strict=True))
         letters = ", ".join(f".{a}" for a in self.letters)
         results = [sorted(1 + self._numbers[x] for x in bit) for bit in self.bits]
-        found = self.found
         lines = [
             *imports,
-            "import LogicalQ.StepsKept",
+            f"import LogicalQ.{self._rules}",
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -427,14 +447,15 @@ no decoder: only the shots with d = 0 count"""
             "",
             "namespace LogicalQ.Stated",
             "open Noise",
+            *self._numbers_of_the_ends,
             "/-- The assertion. -/",
             f"def assertion : Experiment {resting} where",
             f'  name := "{self.name}"',
             '  numbers := ["p"]',
-            f'  range := [[{p[1:-1]}, .name "p", {p[1:-1]}]]',
+            f"  range := [[{range_}]]",
             "  input := []",
             f"  event := .differ (.on [{letters}] [.all 0]) {'(.neg .one)' if self.minus else '.one'}",
-            f"  ends := [(.ge, {_number(low)}), (.le, {_number(high)})]",
+            f"  ends := [{event_ends}]",
             "  runs := [",
             f'    {{ calls := [{{ returns := [{given}], calls := "{self.title}", takes := [], program := .timed Checked.{head}.program Checked.{head}.steps }}] }},',
             f'    {{ calls := [{{ returns := [⟨"q", none⟩, ⟨"{self._names[-1]}", none⟩], calls := "{last}", takes := ["q"], program := Checked.{last}.program, noise := .nothing }}] }}]',
@@ -442,7 +463,7 @@ no decoder: only the shots with d = 0 count"""
             "  data := Noise.Checked.data",
             "  resting := Noise.Checked.resting",
             "  circuit := Noise.Checked.circuit",
-            f"  whose := .kept [(.ge, {_number(few)}), (.le, {_number(many)})]",
+            f"  whose := .kept [{often_ends}]",
             f'  reads := .rows "d" [{", ".join(rows)}]',
             "",
             "/-- What the proof uses. -/",
@@ -459,9 +480,51 @@ no decoder: only the shots with d = 0 count"""
             "",
             f"#guard assertion.spelled = {_strings(self.spelled)}",
             "-- This text is the one that people read.",
-            f"#guard assertion.text = {_strings(self.spec.splitlines())}",
+            f"#guard assertion.{self._text} = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
+            *self._proof(unit, shares),
+            "",
+            f"#print axioms {self.name}",
+            "end LogicalQ.Stated",
+            "",
+        ]
+        return "\n".join(lines)
+
+    # What a theorem for all p says and proves in another way
+
+    _rules = "StepsKept"
+    _text = "text"
+
+    @property
+    def _says(self) -> tuple[str, str]:
+        """The range of p and the ends, as people read them."""
+        few, many, low, high = map(_tenths, (*self.often, *self.ends))
+        return (
+            f"p = {self.p}",
+            f"{{ {few} ≤ ℙ[ d = 0 ] ≤ {many},\n  {low} ≤ {self.what} ≤ {high} }}",
+        )
+
+    @property
+    def _numbers_of_the_ends(self) -> list[str]:
+        """Names for the numbers in both ends, for Lean."""
+        return []
+
+    @property
+    def _ends(self) -> tuple[str, str, str]:
+        """For Lean: the range of p, both ends of the rate, and both ends of how often a shot is kept."""
+        p = _rate(self.p)[1:-1]
+        (few, many), (low, high) = ((_number(x) for x in ends) for ends in (self.often, self.ends))
+        return (
+            f'{p}, .name "p", {p}',
+            f"(.ge, {low}), (.le, {high})",
+            f"(.ge, {few}), (.le, {many})",
+        )
+
+    def _proof(self, unit: int, shares: list[list[tuple[int, int]]]) -> list[str]:
+        """The proof of the assertion, from what the errors flip."""
+        found, t = self.found, f"1 / {self.p.denominator}"
+        return [
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{unit}. -/",
             f"def shares : Shares := {_table(shares)}",
             f'def names : Terms := [("p", {self.p.numerator}, 1, 1)]',
@@ -484,12 +547,7 @@ no decoder: only the shots with d = 0 count"""
             "    (fun V h => by simpa [names, Terms.Right] using value V h) (by simp) (fun V _ => line2 V)",
             f"    (fun V _ => {_each('line3 V', 'line4 V')})",
             f"    (fun V _ => {_each('line5 V', 'line6 V')})",
-            "",
-            f"#print axioms {self.name}",
-            "end LogicalQ.Stated",
-            "",
         ]
-        return "\n".join(lines)
 
 
 NOTES = ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS")
@@ -508,20 +566,27 @@ def timed(program: Program) -> str:
         start = lean.index(":=", lean.index("\ndef circuit : ")) + 2
         pieces = [lean[start : lean.index("\n\n", start)]]
     words = [w.strip(" ()\n") for piece in pieces for w in piece.split(";;")]
-    words, out = [w for w in words if w not in (".skip", "")], [[]]
-    parts = iter(words)
-    for row in program.cases[0].timed:
-        for command in row.commands:
-            if isinstance(command, Tick):
-                out.append([])
-            else:
-                # |+⟩ is |0⟩ and then H
-                out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
+    parts = iter(w for w in words if w not in (".skip", ""))
+    out: list[list[str]] = [[]]
+    for command in outputs.commands(program, timed=True):
+        if isinstance(command, Tick):
+            out.append([])
+        else:
+            # |+⟩ is |0⟩ and then H
+            out[-1] += [next(parts) for _ in range(1 + isinstance(command, Plus))]
     assert next(parts, None) is None
-    n = int(re.search(r"^def program : Program (\d+)", lean, re.MULTILINE)[1])
     rows = [" ;; ".join([*step, ".skip"]) for step in out]
-    steps = f"/-- The time steps. -/\ndef steps : List (Circuit {n}) := {_lines(rows)}\n"
+    steps = (
+        f"/-- The time steps. -/\ndef steps : List (Circuit {_qubits(lean)}) := {_lines(rows)}\n"
+    )
     return lean.replace("end LogicalQ.Checked\n", f"{steps}end LogicalQ.Checked\n")
+
+
+def _qubits(lean: str) -> int:
+    """How many qubits the program of this text has."""
+    found = re.search(r"^def program : Program (\d+)", lean, re.MULTILINE)
+    assert found
+    return int(found[1])
 
 
 def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
@@ -539,11 +604,13 @@ def _placed(program: Program, q: tuple[int, ...], n: int) -> str:
             for name, v in values.items()
         }
 
-    def rows(some: tuple[Row, ...]) -> tuple[Row, ...]:
-        out = []
-        for row in some:
-            assert isinstance(row, Line) and all(isinstance(c, Measure) for c in row.commands)
-            commands = tuple(replace(c, word=word(c.word)) for c in row.commands)
+    def rows(rows_: tuple[Row, ...]) -> tuple[Row, ...]:
+        out: list[Row] = []
+        for row in rows_:
+            assert isinstance(row, Line)
+            some = [c for c in row.commands if isinstance(c, Measure)]
+            assert len(some) == len(row.commands)
+            commands = tuple(replace(c, word=word(c.word)) for c in some)
             out.append(replace(row, commands=commands))
         return tuple(out)
 

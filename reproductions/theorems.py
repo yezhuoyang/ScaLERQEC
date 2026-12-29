@@ -1,12 +1,13 @@
 """The theorems about papers that have all layers in one file for Lean, and what each of them says about the published numbers.
 
-    python reproductions/theorems.py            # each theorem, and whether Lean has accepted its file with the rules of today
+    python reproductions/theorems.py            # each theorem, and whether there is a record that Lean has checked it with the rules of today
     python reproductions/theorems.py --check    # Lean checks those without such a record
     python reproductions/theorems.py --check "d = 3"    # only those whose name has this in it
+    python reproductions/theorems.py --again Shor       # Lean makes the proof again, although there is a record
 
 They are in p<paper>.py, as Python functions with @theorem, and a code with its specification is a theorem, too. `whole.py` writes the file: the code with its specification, the program
 with its triple, the noise, the decoder in DecoderIR with its promise, the rate, and that all of them are about the same code. The
-records are in theorems.json.
+records are in theorems.json: the statement, its derivation line by line, and which Lean has checked it. The proof itself is not kept, because it is long, mechanical, and can be made again at any time.
 
 The theorems about 2208.05601 import `CatStates`. In a checkout, `lake build CatStates` in verified/prob compiles it.
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import sys
 from collections.abc import Hashable, Iterator, Mapping, Sequence
@@ -29,19 +31,19 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
-from cats import Crossing, Mean, Rate  # noqa: E402
-from colored import Colored  # noqa: E402
-from curved import At, Curved  # noqa: E402
-from kept import Kept  # noqa: E402
-from kept_exactly import KeptExactly  # noqa: E402
-from near import SHARE, Near, NearKept  # noqa: E402
+from cat_curves import CatCurve  # noqa: E402
+from cats import Mean  # noqa: E402
+from p2307_10147 import SAYS as PATCHES  # noqa: E402
 from p2404_07482 import SAYS as COLORS  # noqa: E402
-from parts import ask, divided, imports  # noqa: E402
-from ties import Ties  # noqa: E402
-from whole import Stated, whole  # noqa: E402
 
 from scalerqec.claims.derived import read_back  # noqa: E402
 from scalerqec.claims.ends import Polynomial, at, polynomial  # noqa: E402
+from scalerqec.claims.schemes.curved import At  # noqa: E402
+from scalerqec.claims.schemes.form import AtP, Form  # noqa: E402
+from scalerqec.claims.schemes.kept import Kept  # noqa: E402
+from scalerqec.claims.schemes.near import SHARE, Near  # noqa: E402
+from scalerqec.claims.schemes.parts import ask, divided, imports  # noqa: E402
+from scalerqec.claims.schemes.whole import Stated, whole  # noqa: E402
 from scalerqec.claims.theorems import Theorem  # noqa: E402
 from scalerqec.language.lean import Installation, fingerprint  # noqa: E402
 from scalerqec.logicalq import Code  # noqa: E402
@@ -68,7 +70,7 @@ WHAT = {
     "1108.5738": "{n} numbers of 3 polynomials",
     "1905.06903": "all {n} output errors with perfect logical gates",
     "2208.05601": "{n} averages of rounds, error rates and pseudothresholds at distance 3",
-    "2307.10147": "the 3 × 3 patch at p = 0.001 in both bases",
+    "2307.10147": "{n} rates of the patches from 3 × 3 to 7 × 3 at p = 0.001",
     "2404.07482": "{n} rates of the color codes with d = 3 and 5 under bit flips",
     "2407.18490": "k and the distance of the four codes",
     "2409.17595": "{n} rates of a Clifford state at distance 3",
@@ -82,14 +84,10 @@ SAYS = {
     "1905.06903": "No decoder: only the shots with d = 0 count. The equations hold for 0 ≤ p ≤ 1, and each published number is their value at p = 10⁻⁴, rounded. The noise is that of "
     "the paper: after each π/8 rotation a Pauli error with probability p. LogicalQ has no T gates, so the program has a qubit for each rotation. Each file also has the paper's "
     "own definition with density matrices, and the proof that its output error is the rate in the assertion.",
-    "2307.10147": "The paper decodes with PyMatching. The theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. "
-    "Blossom is proved to be one. For PyMatching this is tested, not proved. Both published numbers are samples, 0.3 and 0.4 % below the lower "
-    "end. Their own error is about 14 %, if the paper took the P^−1.5 shots that it names as the least. In these theorems X and Z are exchanged "
-    "compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same "
-    "detectors with the same probability as in the circuits of the authors.",
+    "2307.10147": PATCHES,
     "2208.05601": "The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the paper draws. "
-    "A pseudothreshold is where the error rate is 2/3·p: it is at most this at the first of two values of p and at least this at the second one. A search has found the two. "
-    "That there is only one such p is not proved.",
+    "A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to p = 0.01 at least this. A search has "
+    "found the two.",
     "2404.07482": COLORS,
     "2407.18490": "The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at "
     "no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words.",
@@ -155,12 +153,12 @@ class Whole:
     @property
     def name(self) -> str:
         of = self.of
-        return f"{self.paper} {of.title if isinstance(of, (Mean, Rate, Crossing)) else of.name}"
+        return f"{self.paper} {of.title if isinstance(of, Mean) else of.name}"
 
     @property
     def file(self) -> str:
         """The name of its record. The theorem for all p and those for the published p are in one file."""
-        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, At) else self.name
+        return f"{self.paper} {self.of.of.name}" if isinstance(self.of, AtP) else self.name
 
     @property
     def text(self) -> str:
@@ -170,19 +168,9 @@ class Whole:
     @property
     def ends(self) -> tuple[Polynomial, Polynomial]:
         """The lower and the upper end, as polynomials in p. They are the same if the theorem says ℙ[E] = …"""
-        if isinstance(self.of, NearKept):
-            low, high = self.of.rate
-            return [low], [high]
-        if isinstance(self.of, (Near, At)):
+        if isinstance(self.of, Form):
             low, high = self.of.printed
             return [low], [high]
-        if isinstance(self.of, KeptExactly):
-            return [self.of.value], [self.of.value]
-        if isinstance(self.of, (Kept, Mean, Rate, Crossing)):
-            low, high = self.of.ends
-            return [low], [high]
-        if isinstance(self.of, (Ties, Colored)):
-            return [self.of.low], [self.of.high]
         assert not isinstance(self.of, Code)
         tree = self.of.tree
         low, high = (tree.value or x for x in (tree.low, tree.high))
@@ -232,9 +220,7 @@ class Said:
 
 def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     """The theorem about a published number, or None if there is none yet."""
-    if paper == "2208.05601":
-        return _adaptive(item, known)
-    labels = tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
+    labels = _labels(paper, item, known)
     if paper == "2511.15177" and (found := _toric(item, known)):
         return found
     label = labels if len(labels) > 1 else labels[0]
@@ -243,32 +229,20 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
         of = theorems(paper).get(label)
     if of is None:
         return None
-    if isinstance(of.of, At):
-        how = f"at p = {of.of.p}, from the theorem for all p ≤ {of.of.of.top}"
-        return Said(of, *of.of.printed, how, of.of.ends)
     if isinstance(of.of, Code):
         what = CODES[paper].get(item)
         value = {"k": of.of.sheet.k, "d": _distance(of.of)}.get(what or "")
         return Said(of, Fraction(value), Fraction(value), f"{what} of the code") if value else None
-    if isinstance(of.of, Kept):
-        return Said(of, *of.of.ends, f"at p = {of.of.p}", often=of.of.often)
-    if isinstance(of.of, KeptExactly):
-        each = f", divided by the {of.of.each} logical qubits" if of.of.each > 1 else ""
-        return Said(of, of.of.value, of.of.value, f"the formula at p = {of.of.p}{each}")
-    if isinstance(of.of, (Ties, Colored)):
-        if isinstance(of.of, Colored) and item != "Bit flips":
+    if isinstance(form := of.of, Form):
+        if item == SHARE and form.often:
+            return Said(of, *form.often, f"how often a shot counts {form.how}")
+        if paper == "2404.07482" and item != "Bit flips":
             return None
-        return Said(of, of.of.low, of.of.high, f"at p = {of.of.p}")
-    if isinstance(of.of, NearKept):
-        at_p, often = f"at p = {of.of.p}", of.of.often
-        if item == SHARE:
-            return Said(of, *often, f"how often a shot counts {at_p}")
-        return Said(of, *of.of.rate, at_p, often=often)
+        if isinstance(form, Near) and Fraction(str(known["p"])) != form.p:
+            return None
+        shot = (form.low, form.high) if isinstance(form, (Near, At)) else None
+        return Said(of, *form.printed, form.how, shot, form.often)
     low, high = of.ends
-    if isinstance(of.of, Near):
-        same = Fraction(str(known["p"])) == of.of.p
-        shot = (of.of.low, of.of.high)
-        return Said(of, *of.of.printed, f"at p = {of.of.p}", shot) if same else None
     if (paper, item) == ("1108.5738", POLYNOMIALS):
         p = Fraction(str(known["p"]))
         return Said(of, at(low, p), at(high, p), f"the polynomial for d = {known['d']} at p = {p}")
@@ -281,23 +255,13 @@ def said(paper: str, item: str, known: dict[str, Any]) -> Said | None:
     return None
 
 
-def _adaptive(item: str, known: dict[str, Any]) -> Said | None:
-    """What a theorem says about a published number of 2208.05601: an average, an error rate, or the two values of p around a pseudothreshold."""
+def _labels(paper: str, item: str, known: dict[str, Any]) -> tuple[Any, ...]:
+    """The labels of a published number that say which theorem is about it."""
+    if paper != "2208.05601":
+        return tuple(known.get(x, 0) for x in KEYS.get(paper, ("d",)))
     begins = {"Average": "rounds", "Figure": "rate", "Pseudothresholds": "pseudothreshold"}
-    labels = (
-        begins[re.split(r"[ ,]", item)[0]],
-        *(known[x] for x in ("d", "rule", "p") if x in known),
-    )
-    if (of := theorems("2208.05601").get(labels)) is None:
-        return None
-    if isinstance(of.of, Crossing):
-        return Said(
-            of,
-            *of.of.ends,
-            "at the lower p the rate is at most 2/3·p, and at the upper one at least",
-        )
-    assert isinstance(of.of, (Mean, Rate))
-    return Said(of, *of.of.ends, f"at p = {of.of.p}")
+    first = begins[re.split(r"[ ,]", item)[0]]
+    return (first, *(known[x] for x in ("d", "rule", "p") if x in known))
 
 
 def _toric(item: str, known: dict[str, Any]) -> Said | None:
@@ -344,13 +308,14 @@ def record(of: Whole) -> dict[str, Any] | None:
     found = read().get(of.file)
     if not found or found["rules"] != _rules(tuple(found["imports"])):
         return None
-    return {**found, "says": of.says} if isinstance(of.of, At) else found
+    return {**found, "says": of.says} if isinstance(of.of, AtP) else found
 
 
 def check(of: Whole) -> str:
     """Lean checks the file now. The answer is an error, or nothing and then there is a record."""
-    text, large = of.text, isinstance(of.of, Near) and of.of.large
-    answer = ask(LARGE, text, of.of.name, fine=large)
+    text, large = of.text, isinstance(of.of, Form) and of.of.large
+    name = of.file.partition(" ")[2]
+    answer = ask(LARGE, text, name, fine=large)
     if answer is None or not (answer.good and answer.here):
         return answer.text if answer else "there is no Lean here"
     found = {
@@ -364,7 +329,7 @@ def check(of: Whole) -> str:
         "derivation": derivation(of),
     }
     if large:
-        found["parts"] = len(divided(text, of.of.name, fine=True))
+        found["parts"] = len(divided(text, name, fine=True))
     every = dict(sorted({**read(), of.name: found}.items()))
     RECORDS.write_text(
         json.dumps(every, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
@@ -381,19 +346,21 @@ def derivation(of: Whole) -> list[str]:
     """The lines of its derivation, as Lean prints them, with the rule and the lines that it uses. A code has none."""
     if isinstance(of.of, Code):
         return []
-    if isinstance(of.of, Crossing):
-        return [*_lines(of.of.below), "", *_lines(of.of.above)]
     return _lines(of.of)
 
 
 def _lines(of: Stated) -> list[str]:
-    found = read_back(str(of.proof.lean if isinstance(of, Theorem) else of.lean))
+    text = of.derived if isinstance(of, CatCurve) else of.lean
+    found = read_back(str(of.proof.lean if isinstance(of, Theorem) else text))
     about = [*(of.spelled if isinstance(of, Kept) else ()), *found.about]
     rows = [*found.assertion, "", *(["where", *(f"  {x}" for x in about), ""] if about else [])]
     for i, x in enumerate(found.lines, 1):
         by = f"by {x.rule}" if x.rule else "by the kernel"
         rows += [f"{i:3}  {x.text}", f"       {by}{_used(x.uses)}{f': {x.why}' if x.why else ''}"]
-    return [*rows, f"  ∴  the theorem, by Born's rule{_used(found.ends)}"]
+    rows += [f"  ∴  the theorem, by Born's rule{_used(found.ends)}"]
+    if isinstance(of, CatCurve):
+        rows += ["", "and so, by arithmetic,", *(f"  {x}" for x in of.after)]
+    return rows
 
 
 def _used(lines: Sequence[int]) -> str:
@@ -418,11 +385,9 @@ ONE = ("1108.5738", "2307.10147", "2409.17595", "2502.07150", "2604.21472")
 
 def shown(paper: str) -> str:
     """What is reproduced of a paper, for a page: the formula of each theorem that has a record, or of the first one."""
-    if paper == "2208.05601":  # the first one of each kind
-        some = [(labels, x) for labels, x in theorems(paper).items() if record(x)]
-        first = {labels[0]: x for labels, x in reversed(some)}
-        return ", ".join(f"`{_formula(x.of)}`" for x in reversed([*first.values()]))
     some = [x for x in (*curves(paper), *theorems(paper).values()) if record(x)]
+    if paper == "2208.05601":  # the first one of each kind
+        some = [*{type(x.of): x for x in reversed(some)}.values()][::-1]
     some = some[:1] if paper in ONE else some
     return ", ".join(f"`{_formula(x.of)}`" for x in some)
 
@@ -431,24 +396,8 @@ def _formula(of: Stated) -> str:
     """``24·p² ≤ ℙ[E] ≤ …`` from ``{ input } ↦ { 24·p² ≤ ℙ[E] ≤ … }``, with a short name for the event."""
     if isinstance(of, Code):
         return f"⟦{of.sheet.n}, {of.sheet.k}, {_distance(of)}⟧"
-    if isinstance(of, Curved):
-        low, high = of.formulas
-        return f"{low} ≤ ℙ[ c ≠ L ] ≤ {high} for all p ≤ {of.top}"
-    if isinstance(of, Crossing):
-        return f"ℙ[E] ≤ 2/3·p at p = {of.below.p} and ℙ[E] ≥ 2/3·p at p = {of.above.p}"
-    if isinstance(of, (Mean, Rate)):
-        low, high = map(float, of.ends)
-        return f"{low:.10g} ≤ {of.what if isinstance(of, Mean) else 'ℙ[E]'} ≤ {high:.10g} at p = {of.p}"
-    if isinstance(of, (Near, Kept)):
-        ends = (
-            of.rate if isinstance(of, NearKept) else of.printed if isinstance(of, Near) else of.ends
-        )
-        low, high = map(float, ends)
-        return f"{low:.7e} ≤ {of.what} ≤ {high:.7e}"
-    if isinstance(of, KeptExactly):
-        return f"ℙ[E | d = 0] = {of.shown_rate}"
-    if isinstance(of, (Ties, Colored)):
-        return f"{float(of.low):.6e} ≤ ℙ[E] ≤ {float(of.high):.6e} at p = {of.p}"
+    if isinstance(of, Form):
+        return of.formula
     text = str(of.spec).rpartition("↦ { ")[2].removesuffix(" }")
     before, _, rest = text.partition("ℙ[ ")
     return f"{before}ℙ[E]{rest[rest.rindex(' ]') + 2 :]}"
@@ -465,11 +414,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("only", nargs="?", default="", help="a part of the name")
     parser.add_argument("--check", action="store_true", help="let Lean check what has no record")
+    parser.add_argument("--again", action="store_true", help="let Lean check all of them")
     given = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     for of in every():
         if given.only not in of.name:
             continue
-        why = check(of) if given.check and not record(of) else ""
+        why = check(of) if given.again or (given.check and not record(of)) else ""
+        if why and given.again:
+            print(f"{of.name}: NOT PROVED this time: {why}", flush=True)
+            continue
         if found := record(of):
             print(
                 f"{of.name}: all layers checked by Lean {found['lean']}, {found['seconds']} s",

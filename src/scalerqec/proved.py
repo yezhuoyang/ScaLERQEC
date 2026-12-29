@@ -33,9 +33,9 @@ from . import decoders
 from .language import hoare
 from .language.shown import Text
 
-KINDS = ("decoder", "code", "program", "rate", "curve", "paper", "rule")
-"""What an entry can be. ``rate`` is an error rate of one circuit, ``curve`` of a family for every p, and ``paper`` a theorem about
-published numbers."""
+KINDS = ("decoder", "code", "program", "rate", "curve", "paper", "form", "rule")
+"""What an entry can be. ``rate`` is an error rate of one circuit, ``curve`` of a family for every p, ``paper`` a theorem about
+published numbers, and ``form`` a general form of theorem, with which a case of your own is proved."""
 PAPERS = Path(__file__).with_name("proved.json")
 """The theorems about published papers. ``reproductions/catalogue.py`` writes this file from the records."""
 SOURCE = "https://github.com/yezhuoyang/ScaLERQEC/blob/main/"
@@ -51,6 +51,8 @@ _SAME = {
     "rotated": "surface",
     "bell": "bellpairs",
     "threshold": "every p",
+    "postselection": "post selection",
+    "postselected": "post selection",
     "msd": "distillation",
 }
 """Other words for the same thing."""
@@ -70,6 +72,8 @@ _WANTED = {
     "rules": "rule",
     "round": "program",
     "circuit": "program",
+    "own": "form",
+    "form": "form",
     "extraction": "program",
     "rate": "rate curve paper",
     "rates": "rate curve paper",
@@ -219,7 +223,7 @@ def of(name: str) -> Entry:
 @cache
 def every() -> tuple[Entry, ...]:
     """All entries."""
-    return (*_decoders(), *_library(), *_curves(), *_rates(), *_papers(), *_rules())
+    return (*_decoders(), *_library(), *_curves(), *_rates(), *_papers(), *_forms(), *_rules())
 
 
 def _plain(text: str) -> str:
@@ -385,16 +389,20 @@ def _curves() -> list[Entry]:
     from .certify import _curves as curves
 
     found = []
-    for d in sorted(curves._records()):
-        x = curves.surface_memory(d)
+    for (d, weights), x in curves._records().items():
+        call = (
+            f"surface_memory({d})"
+            if weights == "uneven"
+            else f"surface_memory({d}, weights={weights!r})"
+        )
         found.append(
             Entry(
                 "curve",
-                f"surface_memory({d})",
+                call,
                 f"both ends of the error rate of the rotated surface code with distance {d} under circuit noise SD6, for every p",
                 str(x),
                 f"every p up to {x.limit}, and 1 to {curves.MOST_ROUNDS} rounds",
-                f"from scalerqec.certify import surface_memory; surface_memory({d}).at(1e-4, rounds={d})",
+                f"from scalerqec.certify import surface_memory; {call}.at(1e-4, rounds={d})",
                 f"Lean {x.lean}, {x.day}",
             )
         )
@@ -442,6 +450,13 @@ def _papers() -> list[Entry]:
         )
         for x in json.loads(PAPERS.read_text("utf-8"))
     ]
+
+
+def _forms() -> list[Entry]:
+    """The general forms of theorems."""
+    from .claims.schemes import FORMS
+
+    return [Entry("form", name, *what) for name, what in FORMS.items()]
 
 
 def _rules() -> list[Entry]:

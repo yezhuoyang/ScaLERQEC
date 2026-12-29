@@ -25,10 +25,9 @@ from fractions import Fraction
 from math import comb, sqrt
 from pathlib import Path
 
-from ties import Ties
-from whole import whole
-
 from scalerqec import decoders
+from scalerqec.claims.schemes.ties import Ties
+from scalerqec.claims.schemes.whole import whole
 from scalerqec.logicalq import *
 from scalerqec.logicalq.rounds import direct_round
 
