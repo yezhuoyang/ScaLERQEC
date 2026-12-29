@@ -20,6 +20,14 @@ scalerqec.logicalq.library
 .. automodule:: scalerqec.logicalq.library
    :no-members:
 
+scalerqec.logicalq.noises
+-------------------------
+
+.. automodule:: scalerqec.logicalq.noises
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.logicalq.rounds
 -------------------------
 

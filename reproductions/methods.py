@@ -28,8 +28,11 @@ from compare import Item, Study, call, decoder_of, labels, name_of  # noqa: E402
 from run import load, studies  # noqa: E402
 
 from scalerqec import rare  # noqa: E402
+from scalerqec.inputs import experiment  # noqa: E402
 from scalerqec.pages import version  # noqa: E402
 
+READ = ("postselect",)
+"""Options that say what is measured. Others, such as how many shots at most, are for the method that `run.py` takes."""
 WIDEST = 30
 """A result is left out if its 95 % interval ends so many times above its value: it would say nothing in a picture."""
 
@@ -61,9 +64,11 @@ def some(study: Study, item: Item, most: int) -> list[dict[str, Any]]:
 def measure(item: Item, point: dict[str, Any], seconds: float, seed: int) -> dict[str, list[float]]:
     """What each method finds for this number, with its 95 % interval, in the unit of the paper."""
     known = labels(point)
-    circuit = item.circuit(known)
-    experiment = rare.Experiment(circuit, decoder_of(item, known), workers=1)
-    report = rare.cross_check(experiment, seconds=seconds, seed=seed)
+    # as `logical_error_rate` reads it: a circuit, a list of errors, or a program that decides by its results
+    made, noise = item.experiment(known)
+    options = {k: v for k, v in item.options.items() if k in READ}
+    asked = experiment(made, noise=noise, decoder=decoder_of(item, known), workers=1, **options)
+    report = rare.cross_check(asked, seconds=seconds, seed=seed)
     found = {}
     for method, estimate in report.estimates.items():
         one = estimate.at(1.0)
@@ -79,8 +84,8 @@ def suits(item: Item) -> str:
     """Why the methods cannot say something about this curve, or nothing."""
     if item.measure is not None:
         return "its numbers are no rates of one circuit"
-    if item.options:
-        return f"it has options: {', '.join(item.options)}"
+    if more := [k for k in item.options if k not in READ and k != "method"]:
+        return f"it has options: {', '.join(more)}"
     return ""
 
 

@@ -27,6 +27,7 @@ from noises import PAPERS, TEXTS, WITHOUT_A_TEXT, noise_of  # noqa: E402
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel  # noqa: E402
 from scalerqec.claims.edges import shares_of  # noqa: E402
+from scalerqec.logicalq import noises  # noqa: E402
 
 P = 0.004
 MODELS = ["EM3NoiseModel", "SD6NoiseModel", "SI1000NoiseModel", "NoiseModel", "CustomNoiseModel"]
@@ -626,7 +627,8 @@ def test_every_paper_has_a_noise_model_or_a_reason():
     }
     named = {re.sub("[^0-9a-z]", "_", paper) for paper in [*PAPERS, *WITHOUT_A_TEXT]}
     assert scripts == named
-    assert {source.model for models in PAPERS.values() for source in models.values()} == set(TEXTS)
+    used = {source.model for models in PAPERS.values() for source in models.values()}
+    assert used - {*noises.__all__} == {*TEXTS} and not {*noises.__all__} & {*TEXTS}
 
 
 def test_every_model_is_compared_with_the_circuit_of_its_paper():

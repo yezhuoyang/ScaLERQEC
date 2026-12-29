@@ -15,40 +15,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from scalerqec.language import check_all
-from scalerqec.logicalq import Noise, noise
+from scalerqec.logicalq import Noise, noise, noises
 
 RECORDS = Path(__file__).with_name("proofs.json")
 
 TEXTS = {
+    # the models that many papers share, such as SD6 and SI1000, are in scalerqec.logicalq.noises
     # the three models of Gidney, Newman, Fowler and Broughton, and close relatives
-    "SD6": """
-        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset, measure = p, idle = p ≔
-          gate₁   ↦ depolarize(p) after ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip(p) before ;
-          idle    ↦ depolarize(p)""",
-    "SI1000": """
-        noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0,
-            gate₂ = p, gate₁ = p/10, reset = 2·p, measure = 5·p,
-            idle and wait = 1 − (1 − p/10)·(1 − 2·p), idle = p/10, wait = 2·p ≔
-          gate₁   ↦ depolarize(p/10) after ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ flip(2·p) after ;
-          measure ↦ flip(5·p) before ;
-          idle    ↦ depolarize(p/10) ;
-          wait    ↦ depolarize(2·p)""",
-    "SI1000M": """
-        noise SI1000M (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 6·p, Pauli, ideal if p = 0,
-            gate₂ = p, gate₁ = p/10, reset = 2·p, measure = 1 − (1 − 5·p)·(1 − p),
-            idle and wait = 1 − (1 − p/10)·(1 − 2·p), idle = p/10, wait = 2·p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p/10) after ;
-          reset   ↦ flip(2·p) after ;
-          measure ↦ flip_result(5·p), depolarize(p) after ;
-          idle    ↦ depolarize(p/10) ;
-          wait    ↦ depolarize(2·p)""",
     "EM3": """
         noise EM3 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             joint(a) = 7/8·p, joint(a, b) = 31/32·p, gate₁ = p, reset, measure = p/2, idle = p ≔
@@ -56,21 +29,6 @@ TEXTS = {
           reset   ↦ flip(p/2) after ;
           measure ↦ flip(p/2) before ;
           gate₁   ↦ depolarize(p) after ;
-          idle    ↦ depolarize(p)""",
-    "WithoutIdle": """
-        noise WithoutIdle (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset, measure = p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip(p) before""",
-    "Uniform": """
-        noise Uniform (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ 2·p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset = p, measure = 1 − (1 − p)², idle = p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip_result(p), depolarize(p) after ;
           idle    ↦ depolarize(p)""",
     "FourRates": """
         noise FourRates (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
@@ -104,13 +62,6 @@ TEXTS = {
             gate₂ = p, reset, measure = 0 ≔
           gate₂ ↦ depolarize₂(p) after ;
           reset, measure ↦ nothing""",
-    "Depolarizing": """
-        noise Depolarizing (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            SWAP, gate₁ = 0, gate₂, reset, measure = p ≔
-          SWAP, gate₁ ↦ nothing ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ depolarize(p) after ;
-          measure ↦ depolarize(p) before""",
     "TwoThirds": """
         noise TwoThirds (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 2·p/3, idle = p ≔
@@ -233,13 +184,6 @@ TEXTS = {
             at round = p, gate₁, gate₂, reset, measure, joint = 0 ≔
           at round ↦ depolarize(p) ;
           gate₁, gate₂, reset, measure, joint ↦ nothing""",
-    "BitFlips": """
-        noise BitFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {X : p} ;
-          measure, joint ↦ flip_result(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
     "SomeBitFlips": """
         noise SomeBitFlips (p : ℝ) (data : Set 𝒬)
           ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
@@ -260,32 +204,14 @@ TEXTS = {
             gate₂ = p, gate₁, reset, measure, joint = 0 ≔
           gate₂(a, b) ↦ {erased : R·p, others : (1 − R)·p/15} after ;
           gate₁, reset, measure, joint ↦ nothing""",
-    "PhaseFlips": """
-        noise PhaseFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {Z : p} ;
-          measure, joint ↦ flip_result(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
-    "BitAndPhaseFlips": """
-        noise BitAndPhaseFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(2·p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = 1 − (1 − p)², measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {X : p}, {Z : p} ;
-          measure, joint ↦ flip_result(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
-    "Phenomenological": """
-        noise Phenomenological (p q : ℝ)
-          ⊨ p ≤ 3/4, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ depolarize(p) ;
-          measure, joint ↦ flip_result(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
 }
 
 
 def written(name: str) -> Noise:
-    """The model with this name in `TEXTS`. Its proof has a record beside this file."""
+    """The model with this name. If it is one of `TEXTS`, its proof has a record beside this file, and else in the package."""
+    if name in noises.__all__:
+        shared: Noise = getattr(noises, name)
+        return shared
     model = noise(TEXTS[name])
     model.proof.library = replace(model.proof.library, more=(RECORDS,))
     return model
@@ -296,7 +222,7 @@ class Source:
     """Where a paper defines a noise model.
 
     Args:
-        model: The name of a text in `TEXTS`.
+        model: Its name in `TEXTS` or in `scalerqec.logicalq.noises`.
         where: The section, table or figure of the paper.
         words: What decides, in the words of the paper. Empty if the paper does not say it.
         values: The numbers for the parameters, if they are not those of the published points.
