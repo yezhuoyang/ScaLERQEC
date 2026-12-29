@@ -552,7 +552,8 @@ class Proof(Proved):
 
     @property
     def theorems(self) -> int:
-        return 1  # `Program.Meets`, with all flows
+        # `Program.Meets`, with all flows, and one for each counter
+        return 1 + len(self.of.bounds)
 
     @property
     def assumed(self) -> tuple[str, ...]:

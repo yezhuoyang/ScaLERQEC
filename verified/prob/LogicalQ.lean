@@ -72,7 +72,7 @@ import LogicalQ.KeptRange
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
-import LogicalQ.BridgeCurve
+import LogicalQ.BridgeQuick
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
@@ -232,6 +232,9 @@ import LogicalQ.CurveRoundsExample
 | `BridgeSteps`, `BridgeStored`, `BridgeAsked`, `BridgeCalls` | an assertion about a memory for every number of rounds: its operations, the bits that the decoder gets, and that the circuit is that of the memory. The kernel looks at three parts |
 | `BridgeQuiet`, `BridgeRate` | without errors nothing is flipped, for every number of rounds; and so a bound for the circuit of LerProof is one for the program with its noise |
 | `BridgeCurve` | **the final theorem**: both ends for every number of rounds and every `p`, for every decoder with a lightest set of edges. Its header says what is left to do for one distance |
+| `BridgeFound`, `BridgeOrder` | the kernel finds the numbers of the three parts itself, and a program may number its checks in another order than the graph |
+| `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
+| `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
 | `SpectrumEvents` | the first numbers of an event about the last few bits, if the others are 0: the same sum with another table at the start, with the smallest example |

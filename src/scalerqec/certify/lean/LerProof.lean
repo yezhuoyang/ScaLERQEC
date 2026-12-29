@@ -247,4 +247,6 @@ import LerProof.LoadWindows
 import LerProof.EveryCurve
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
+-- the second lower end for these decoders: many rounds of a memory, and a number of errors that is sure
+import LerProof.EveryLightestSure
 import LerProof.ShowNumbers
