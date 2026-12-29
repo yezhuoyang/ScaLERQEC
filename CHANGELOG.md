@@ -81,6 +81,8 @@
   [published results](docs/reproductions.md) and on that of each paper.
 - The text of a noise model says `flip_result(p)`, as in Python, where 1.5.0 said `wrong(p)`. Texts with `wrong(p)` are still read.
 - `logical_error_rate` and `error_rate` know the same names of decoders. `"matching"` and `"blossom"`, each also with `" on one basis"`, have proved error rates and can be measured, too. `error_rate` refuses a name that it does not know.
+- The circuits of arXiv:2403.18901 and arXiv:2406.18655 have one idle error for each data qubit and round, and none for the right block in the last round, as the program of the authors of the first article has it. The article itself
+  says that all idle qubits have noise. All 65 values are counted again, and they agree with the published ones as before: [the script](reproductions/s2403_18901.py) has the numbers before and after.
 
 ### Fixed
 
