@@ -8,8 +8,15 @@ The article says that all idle qubits have noise. The authors' program has one i
 qubit and round, and none for the right block in the last round; their notebook says that only one is
 implemented (IBM.ipynb, linked in noises.py). The proved end is about this program, and so is the
 circuit here. In the program of Bravyi et al. a data qubit is idle twice in a round, so the rates here
-are lower than theirs. The decoder is min-sum belief propagation with the parallel
-schedule and ordered statistics decoding (OSD-CS):
+are lower than theirs.
+
+Counted before with idle errors on both blocks in every round, ours / published was 0.989 (0.954 to
+1.024) for all rounds at once and 0.956 (0.919 to 0.994) in windows, with the probabilities 0.61 and
+0.22. With the circuit of the program it is 0.961 (0.928 to 0.996) and 0.946 (0.909 to 0.984), with
+0.42 and 0.30. So the samples agree with both circuits, and this one does not fit better.
+
+The decoder is min-sum belief propagation with the parallel schedule and ordered statistics decoding
+(OSD-CS):
 
 * all rounds at once: 1000 iterations, factor 1, order 10;
 * windows of three rounds, of which one is kept: 200 iterations, factor 1, order 10;
