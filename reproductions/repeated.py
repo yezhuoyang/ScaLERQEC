@@ -1019,7 +1019,7 @@ def _read(
 ) -> Read:
     """The derivation with these lines. For each of them there is the rule and which lines it uses."""
     lines = [
-        Step(x, f"H-{rule}", uses, not uses, WHY[rule])
+        Step(x, RULE.get(rule, f"H-{rule}"), uses, not uses, WHY[rule])
         for x, (rule, uses) in zip(said, steps, strict=True)
     ]
     return Read(tuple(spec.splitlines()), tuple(map(_meant, runs)), tuple(lines), ends)
@@ -1042,6 +1042,8 @@ WHY = {
     "mean": "each Eₖ with a plus takes the end on its side, and with a minus the other end",
 }
 """What each rule does, in a few words."""
+RULE = {"digits": "H-sum", "top": "H-sum", "curve": "H-weaken"}
+"""The names for people of those that are special cases"""
 
 UNIT = 15
 """The shares are parts of p/15."""

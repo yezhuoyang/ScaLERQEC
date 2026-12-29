@@ -455,6 +455,14 @@ def test_a_record_is_about_the_text_of_today(name):
     assert fingerprint(of.record_text) == theorems.read()[name]["text"]
 
 
+def test_each_rule_in_a_derivation_is_on_the_page_of_the_rules():
+    page = (FOLDER.parent / "docs/rules.md").read_text(encoding="utf-8")
+    known = {x.split("|")[1].strip() for x in page.splitlines() if x.startswith("| H-")}
+    for name, found in theorems.read().items():
+        lines = "\n".join(found.get("derivation", []))
+        assert {*re.findall(r"by (H-[\w-]+)", lines)} <= known, name
+
+
 def test_an_installation_has_every_file_that_a_theorem_imports():
     """``scalerqec lean --build logicalq`` puts these files on the disk, and Lean checks a theorem with them."""
     verified = FOLDER.parent / "verified"

@@ -414,13 +414,13 @@ where
   1  { any state } q, s ← Hook(5, 2, 0)() with errors T { d = ∂T }
        by H-flow
   2  ℙ[ ∂T = 0 ] = P₀·(N₀ + N₁·(p/30) + N₂·(p/30)² + …),  all Nₖ ≥ 0,  N₀, …, N₆ = 1, 992, 2961261, 3709113236, 5779707578427, 7186911488080992, 8866060950465481604
-       by H-digits: a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value
+       by H-sum: a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value
   3  ℙ[ ∂T = 0 ] ≤ 0.27355006251  for p = 1/500
-       by H-top: the same sum at the largest p
+       by H-sum: the same sum at the largest p
   4  ℙ[ ∂T = 0 ] ≥ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0666·p + 3290.29·p² + 137374·p³ + 7135440·p⁴ + 295757000·p⁵ + 12161900000·p⁶)
-       by H-curve, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
+       by H-weaken, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
   5  ℙ[ ∂T = 0 ] ≤ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0667·p + 3290.29·p² + 137375·p³ + 7135450·p⁴ + 295758000·p⁵ + 12162000000·p⁶ + 501275000000·p⁷)
-       by H-curve, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
+       by H-weaken, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
   ∴  the theorem, by Born's rule, lines 4 and 5
 ```
 

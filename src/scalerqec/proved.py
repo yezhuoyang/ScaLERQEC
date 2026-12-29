@@ -57,7 +57,7 @@ _SAME = {
 }
 """Other words for the same thing."""
 _SMALL = (
-    "a an and any are as at be by can everything for from have how i in is it me my of on one or that the there this to use want what "
+    "a all an and any are as at be by can everything for from have how i in is it me my of on one or that the there this to use want what "
     "which with proof proofs prove proved theorem theorems lean please find logical"
 )
 _COMMON = frozenset(_SMALL.split())

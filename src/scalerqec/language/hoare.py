@@ -16,8 +16,8 @@ programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-re
                 H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
-                H-union, H-both, H-noise, H-unit, H-share
-how many        H-turns, H-calls, H-mean
+                H-union, H-both, H-noise, H-independent, H-large, H-unit, H-share
+how many        H-turns, H-calls, H-words, H-mean
 which way       H-ways
 ==============  ===================================================================================
 
@@ -285,6 +285,20 @@ RULES = (
         RATES,
     ),
     Rule(
+        "H-independent",
+        ("at each place at most one of some errors happens",),
+        "ℙ[E] is the same number for independent errors",
+        "At most one of X, Y and Z happens at a place. If instead each one happens by itself with a probability q, the same is flipped equally often. For p/3 each, (1 − 2·q)² = 1 − 4·p/3.",
+        RATES,
+    ),
+    Rule(
+        "H-large",
+        ("ℙ[ ∂T = 0 ] ≤ v for p = r", "every error is likelier for a larger p"),
+        "ℙ[ ∂T = 0 ] ≤ v for r ≤ p ≤ u",
+        "The probability that nothing is seen is a mean of products, with a factor for each place. More noise makes no factor larger in size. So the value for the least p is an end for all the others.",
+        RATES,
+    ),
+    Rule(
         "H-unit",
         ("ℙ[E] ≤ v", "f(x) ≤ f(y) for x ≤ y"),
         "f(ℙ[E]) ≤ f(v)",
@@ -316,6 +330,13 @@ RULES = (
         ),
         "𝔼[ rounds ] = k + ℙ[ W₁ ] + ℙ[ W₂ ] + …",
         "The mean number of calls: those that are always there, and each other one with the probability that a run takes its way. For example, 𝔼[ rounds ] = 2 + ℙ[ a ≠ b ] + ℙ[ a ≠ b ∧ b ≠ c ].",
+        RATES,
+    ),
+    Rule(
+        "H-words",
+        ("a rule ends the rounds by which neighbouring results differ",),
+        "𝔼[ rounds ] ≤ a sum of products of E₁, E₂, …",
+        "A round is measured until a rule ends it, and the rule only looks at which neighbouring results differ. For each such pattern the number of rounds is known. Eₖ is the probability that k comparisons in a row see no difference, and comparisons that are not neighbours are independent. For example, 𝔼[ rounds ] ≤ 5 − E₁ + 2·E₁² − 3·E₂.",
         RATES,
     ),
     Rule(

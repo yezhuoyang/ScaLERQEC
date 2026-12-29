@@ -224,7 +224,7 @@ def test_the_derivation_is_what_lean_prints():
     limit, curve = rounds.LIMITS[5], rounds.CURVES["adaptive weak"]
     for of, rules in (
         (limit, ["flow"] * 2 + ["large"] * 4 + ["words"] * 3),
-        (curve, ["flow"] * 4 + ["words"] * 2 + ["digits", "top", "curve", "curve"] * 4 + ["mean"]),
+        (curve, ["flow"] * 4 + ["words"] * 2 + ["sum", "sum", "weaken", "weaken"] * 4 + ["mean"]),
     ):
         found = of.read
         assert [x.rule for x in found.lines] == [f"H-{x}" for x in rules]
