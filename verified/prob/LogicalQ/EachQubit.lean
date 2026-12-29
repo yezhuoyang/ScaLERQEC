@@ -60,6 +60,10 @@ def uneven : Event := .any "i" 0 1 fun i => if i = 1 then .same (.zbar (some i) 
 #guard (uneven.text each.after).text = "∃ i ∈ {0..1}, ?"
 #guard ((Event.any "q" 0 1 other).text each.after).text = "∃ q ∈ {0..1}, ?"
 
+-- The block has the logical qubits 0 and 1, and the qubits 0 and 1.
+#guard wait.says [one 1, (.zbar (some 2) 0, .check 0 0), (.on [.Z] [.part 0 1], .on [.Z] [.part 0 2])] =
+  ["Z̄[1](q) ↦ 1", "? ↦ ?", "Z(q[1]) ↦ ?"]
+
 /-! ## The meaning -/
 
 /-- **Both forms begin with the same states, and ask for the same.** -/

@@ -327,7 +327,7 @@ def test_every_decoder():
     """A proof of its own, for the lower end alone, without a promise of the decoder."""
     three, five = theorem(THREE), theorem(FIVE)
     for of, line, low in (
-        (three, "ℙ[E] ≥ 3·p² − 2·p³", "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³"),
+        (three, "ℙ[E] ≥ ℙ[ |T| > 1 ] = 3·p² − 2·p³", "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] ≥ 3·p² − 2·p³"),
         (five, "ℙ[E] ≥ ℙ[ |T| = 2 ] = 10·p²·(1 − p)³", "≥ 10·p²·(1 − p)³"),
     ):
         proof = of.proof.every_decoder

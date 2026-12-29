@@ -408,8 +408,13 @@ theorem Fact.Holds.decided_on {t : ℕ} {Z : List ℕ} (more : (Fact.happens (.m
 theorem H_promise_happens {A : Many} {q : Rate} (happens : (Fact.happens A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) : (Fact.over false .ge A q).Holds e f V :=
   ⟨.differ (A := A.Holds) happens (.lower (by simp) (fun _ h => h) (.sum A.Holds) (ge_of_eq sum)), sum⟩
 /-- **H-promise** in both directions. -/
-theorem H_promise_decided {A : Many} {q r : Rate} (value : q.at V = r.at V) (decided : (Fact.decided A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) :
-    (Fact.over false .eq A r).Holds e f V := ⟨.decided decided (sum.trans value), sum.trans value⟩
+theorem H_promise_decided {A : Many} {q : Rate} (decided : (Fact.decided A).Holds e f V) (sum : (Fact.sum A q).Holds e f V) :
+    (Fact.over false .eq A q).Holds e f V := ⟨.decided decided sum, sum⟩
+
+/-- The same number, written as in the theorem. -/
+theorem Fact.Holds.same {every : Bool} {s : Sign} {A : Many} {q r : Rate} (over : (Fact.over every s A q).Holds e f V) (value : q.at V = r.at V) :
+    (Fact.over every s A r).Holds e f V := by
+  simpa only [Fact.Holds, Bound, value] using over
 
 /-- The table of errors: all of them together. -/
 theorem H_opposite {o : ℕ} {l : List ℕ} (h : f.places = single l) (all : all l = 2 ^ f.bits * o) (one : f.asked.oneOf f.asked.parts.length o = true) (plain : f.shares = [] := by rfl) :
@@ -461,19 +466,12 @@ theorem H_below {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound true .
 /-- What is true for every decoder is true for this one. -/
 theorem H_every {s : Sign} {q : Rate} (h : (Fact.bound true s q).Holds e f V) : (Fact.bound false s q).Holds e f V := h _ _
 
-/-- **H-both** -/
-theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound true .ge b).Holds e f V) :
-    (Fact.bound false .eq q).Holds e f V := by
-  simp only [Fact.Holds, Bound, ha] at above
-  simp only [Fact.Holds, Bound, hb] at below
-  exact .both above (below _ _)
-
 /-- **H-weaken** for a lower end of this decoder -/
 theorem H_below_own {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound false .ge q).Holds e f V) : (Fact.bound false .ge r).Holds e f V :=
   .lower (s := .ge) (by simp) (fun _ h => h) bound h
 
-/-- **H-both** for two ends of this decoder -/
-theorem H_both_own {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
+/-- **H-both** -/
+theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
     (Fact.bound false .eq q).Holds e f V := by
   simp only [Fact.Holds, Bound, ha] at above
   simp only [Fact.Holds, Bound, hb] at below

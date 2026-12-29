@@ -326,8 +326,8 @@ def test_many_facts_of_the_kernel_are_a_number_and_three_of_them():
 def test_open_shows_what_is_behind_a_line():
     view = theorem(THREE).proof.every_decoder.view()
     why = "     H-twins: the smaller one of ℙ[T] and ℙ[T·A]"
-    assert why not in view.text and "by H-weaken   ▸ why" in view.text
-    assert f"by H-weaken   ▾ why\n{why}\n  ∴  " in view.open(5).text
+    assert why not in view.text and "lines 1, 2 and 3   ▸ why" in view.text
+    assert f"lines 1, 2 and 3   ▾ why\n{why}\n  ∴  " in view.open(4).text
     assert view.open("other letters").text.endswith("▸ used: Wait, Flip, Majority")
     assert "      g ≔ the graph of these errors" in view.open("other letters").text
     assert view.open(1).text == view.text  # nothing is behind it

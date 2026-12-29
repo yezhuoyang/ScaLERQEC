@@ -285,7 +285,7 @@ class Derivation:
         self.low = self._under(low, "=" in wanted) if low is not None else None
         if value is not None and self.high and self.low:
             a, b = (self.rates[i] for i in self._both)
-            proof = f"H_both{'' if self._every(self.low) else '_own'} " + " ".join(
+            proof = "H_both " + " ".join(
                 "rfl"
                 if x == value
                 else f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)"
@@ -495,14 +495,21 @@ class Derivation:
             line, found = self._sum(">", t), more(self.of, t)
             if any(plus(self.poly(value), self.poly(found), -1)):
                 raise NoRule(f"the rules give ℙ[E] = {found}, and this is not {value}")
-            a, b = self.rate(found), self.rate(value)
-            same = "rfl" if found == value else f"(by unfold {a} {b}; values; ring)"
-            return self.add(
-                f"(.over false .eq (.more {t}) {b})",
-                f"ℙ[E] = ℙ[ |T| > {t} ] = {value}",
-                f"H_promise_decided {same} line{decided} line{line}",
-            )
+            proof = f"H_promise_decided line{decided} line{line}"
+            return self._as(value, found, self._over(False, "=", line, f"> {t}", found, proof))
         return None
+
+    def _as(self, wanted: Expression, found: Expression, line: int) -> int:
+        """The line ``ℙ[E] ≥ ℙ[ |T| > 1 ] = …`` with its number written as in the theorem, if it is the same one."""
+        last = self.lines[line - 1]
+        if found != wanted:
+            a, b = self.rate(found), self.rate(wanted)
+            self.lines[line - 1] = Line(
+                f"{last.fact.removesuffix(f' {a})')} {b})",
+                f"{last.text.removesuffix(f'{found}')}{wanted}",
+                f"{last.proof} |>.same (by unfold {a} {b}; values; ring)",
+            )
+        return line
 
     def _happens(self, given: int, t: int, noise: str) -> Iterator[tuple[str, int, str]]:
         """For which numbers of errors the answer that the decoder promises makes E happen, such as ``|T| > 1``, each with its proof."""
@@ -619,8 +626,9 @@ class Derivation:
             if any(gap):
                 raise NoRule(f"the rules give ℙ[E] {how} {found}, and this is not {wanted}")
             return line
-        if found == wanted:
-            return line
+        over = self.lines[line - 1].fact.startswith("(.over")
+        if found == wanted or (over and not any(gap)):
+            return self._as(wanted, found, line)
         a, b = (found, wanted) if sign == 1 else (wanted, found)
         proof = below(self.of, self.most, gap, f"unfold {self.rate(a)} {self.rate(b)}; values")
         if proof is None:
