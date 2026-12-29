@@ -34,9 +34,11 @@ _SCALE = "2 ^ 20"
 """The weights in the sum are whole numbers, round(SCALE·ln((1 − P)/P))."""
 
 Shares = list[list[tuple[int, int]]]
+"""For each place of an error: what its errors flip or which edges they are, as bits, and their shares."""
 MOST = 20
 """A theorem with more detectors than this is checked in parts."""
-"""For each place of an error: what its errors flip or which edges they are, as bits, and their shares."""
+USUAL = 64
+"""So many detectors may fire in the usual program of `Blossom`. For more of them it gets a larger limit."""
 Edge = tuple[list[int], int, int]
 """The detectors of an edge, its observables as bits, and its weight."""
 
@@ -450,7 +452,8 @@ c ← D(d), for Blossom and every other decoder D with
     @property
     def _also(self) -> list[str]:
         """The Lean modules that only some theorems need."""
-        return ["LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1)
+        halves = ["LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1)
+        return halves + ["LogicalQ.WeighsFast"] * self.large
 
     @property
     def _checks(self) -> int:
@@ -468,9 +471,10 @@ c ← D(d), for Blossom and every other decoder D with
             )
         )
         noisy = self.noisy(bare)
-        built = decoders.blossom(**({"scale": self.scale} if self.scale else {})).compile(
-            unproved=True
-        )
+        limits = {"scale": self.scale} if self.scale else {}
+        if self.graph.detectors > USUAL:
+            limits["most"] = self.graph.detectors + self.graph.detectors % 2
+        built = decoders.blossom(**limits).compile(unproved=True)
         parts = [
             self._memory,
             str(CircuitProof(built(self._model)).lean),
@@ -494,6 +498,11 @@ c ← D(d), for Blossom and every other decoder D with
         if self.unseen:
             board, inside = ".unseen rfl <| ", "(fun g h => dets g (List.mem_cons_of_mem _ h))"
         value = f"{self.p.numerator} / {self.p.denominator}"
+        fits = sharp = "by decide +kernel"
+        if (
+            self.large
+        ):  # then the kernel looks only at the errors of each edge, and at the edges of each error
+            fits, sharp = f"Weighs.fits_of {detectors + 1} ({fits})", f"Weighs.sharp_of 3 ({sharp})"
         lines = [
             *imports,
             f"import LogicalQ.{self._rules}",
@@ -585,9 +594,9 @@ c ← D(d), for Blossom and every other decoder D with
             "",
             "theorem right : assertion.Right := Experiment.right_one rfl LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel)",
             f"def within : Shares := {_table(self.within)}",
-            f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := by decide +kernel",
+            f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := {fits}",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
-            f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := by decide +kernel",
+            f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := {sharp}",
             *self._derived(
                 f"{{ any state }} L, s, e ← {self.title}(0) with errors T {{ d = ∂T, L(T) = L }}",
                 ["E ≔ c ≠ L", *_ERRORS, "L(T) ≔ 1 if T changes whether c = L, otherwise 0"],

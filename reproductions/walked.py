@@ -103,7 +103,7 @@ class Walked(Near):
 
     @property
     def _also(self) -> list[str]:
-        return ["LerProof.SameLaw"]
+        return ["LerProof.SameLaw", *super()._also]
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
