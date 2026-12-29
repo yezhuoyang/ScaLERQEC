@@ -728,8 +728,8 @@ class NearKept(Near):
         weak = "(by decide +kernel) rfl fair (by decide +kernel) le_rfl (line2 V)"
         lines = [
             *near,
-            (f".often .ge {few}", f"ℙ[ {zero} ] {rate[0]}", "H_kept_often sum (.inl ⟨rfl, by norm_num [Rate.at]⟩)"),
-            (f".often .le {many}", f"ℙ[ {zero} ] {rate[1]}", "H_kept_often sum (.inr ⟨rfl, by norm_num [Rate.at]⟩)"),
+            (f".often .ge {few}", f"ℙ[ {zero} ] {rate[0]}", "H_kept_often (e := assertion) (f := found) (S := S) (V := V) sum (.inl ⟨rfl, by norm_num [Rate.at]⟩)"),
+            (f".often .le {many}", f"ℙ[ {zero} ] {rate[1]}", "H_kept_often (e := assertion) (f := found) (S := S) (V := V) sum (.inr ⟨rfl, by norm_num [Rate.at]⟩)"),
             (f".every {low}", f"ℙ[ L(C) ≠ L(T) for every C ∈ near(∂T) | {zero} ] {rate[2]}", f"H_kept_every {some}"),
             (f".some {high}", f"ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) | {zero} ] {rate[3]}", f"H_kept_some {some}"),
             (f".bound .ge {low}", f"ℙ[ E | {zero} ] {rate[2]}", f"H_kept_weaken_every {weak} (line6 V h)"),
