@@ -131,8 +131,10 @@ c ← D(d), for every decoder D with
 | 7 | 100 | 3.37e-5 … 1.54e-3 | 5.18e-9 … 7.04e-8 | 3.53e-16 … 6.52e-16 |
 | 9 | 9 | 1.55e-7 … 1.73e-5 | 1.60e-11 … 5.23e-11 | 2.27e-21 … 4.70e-21 |
 | 9 | 100 | 1.55e-6 … 2.19e-4 | 3.94e-11 … 6.72e-10 | 3.05e-20 … 5.98e-20 |
+| 11 | 11 | 6.62e-9 … 3.09e-6 | 1.25e-13 … 5.82e-13 | 2.35e-25 … 4.99e-25 |
+| 11 | 100 | 5.51e-8 … 3.09e-5 | 1.60e-13 … 6.12e-12 | 2.51e-24 … 5.21e-24 |
 
-- It is there for the distances 3, 5, 7 and 9. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas up to distance 11. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
+- It is there for the distances 3, 5, 7, 9 and 11. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.
 - **Your own round** can take the place of `SurfaceRound`, as `memory_curve(3, memory=Memory)`, if its circuit has the same errors.
 

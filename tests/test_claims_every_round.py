@@ -131,7 +131,7 @@ def test_the_decoder_has_the_graph_of_the_theorem(curve):
 def test_the_page_shows_it(curve):
     page = (Path(__file__).parents[1] / "docs/claims.md").read_text(encoding="utf-8")
     assert f"```text\n{curve.spec}\n```" in page
-    for d, rounds in ((x, n) for x in (3, 5, 7, 9) for n in (x, 100)):
+    for d, rounds in ((x, n) for x in (3, 5, 7, 9, 11) for n in (x, 100)):
         ends = [memory_curve(d).at(p, rounds) for p in ("1/1000", "1/10000", "1/1000000")]
         row = [f"{digits(low, '≥', 3)} … {digits(high, '≤', 3)}" for low, high in ends]
         assert f"\n| {d} | {rounds} | {' | '.join(row)} |\n" in page
