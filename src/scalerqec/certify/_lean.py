@@ -83,6 +83,7 @@ RULES = Library(
         "EveryCurve",
         "EveryShort",
         "EveryCertain",
+        "EveryStrength",
         "ShowNumbers",
     ),
     records=Path(__file__).with_name("records.json"),

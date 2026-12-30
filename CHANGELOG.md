@@ -17,6 +17,10 @@
   [Both ends for BP+OSD](docs/claims_reference.md#both-ends-for-bposd)
 - **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
   edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
+- **Which distance is enough?** `distance_for(1e-12, p=1e-4)` from `scalerqec.certify` answers at once: d = 11 is enough, and 9 is not, whatever the decoder. Both are proved, and the answer has the decoder with it.
+  [Which distance is enough](docs/certify.md#which-distance-is-enough)
+- **One theorem for every distance**: `every_surface_memory()` has both ends for each odd d and each number of rounds, for p up to 1/580. So the threshold of every decoder that answers with a lightest set is at least 0.17 % for the noise SD6.
+  [One theorem for every distance](docs/certify.md#one-theorem-for-every-distance)
 - **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
   likely it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. For d = 11 and p = 1/2000 it was 96, and now it is 12. With 110 rounds and p = 1/10000 it was 39, and now it is 2.8.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)

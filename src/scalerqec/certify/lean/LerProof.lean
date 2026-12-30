@@ -291,6 +291,8 @@ import LerProof.EveryCube
 import LerProof.EveryShort
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
+-- the same for every distance, with its constants for each strength of the noise
+import LerProof.EveryStrength
 import LerProof.ShowNumbers
 -- a lower end for every decoder, from regions of detectors
 import LerProof.Regions

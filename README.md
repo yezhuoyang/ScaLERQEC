@@ -188,6 +188,8 @@ low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: bot
   </picture>
 </p>
 
+**Which distance do I need?** `distance_for(1e-12, p=1e-4)` says that d = 11 is enough, and that 9 is not. Both are proved. [How](docs/certify.md#which-distance-is-enough)
+
 One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
 [The theorems](docs/certify.md#one-theorem-for-every-p)
 

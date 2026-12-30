@@ -494,7 +494,7 @@ def surface_memory(
         known = ", ".join(str(d) for d, w in _records() if w == weights)
         raise KeyError(
             f"no theorem for distance {distance} up to p = {most or LIMIT}: the records have the distances {known} up to "
-            f"p = {LIMIT}. With check=True, Lean looks for this one"
+            f"p = {LIMIT}. With check=True, Lean looks for this one, and every_surface_memory() is about every distance"
         )
     lean.library()
     return prove(search(distance, most or LIMIT, weights))

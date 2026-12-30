@@ -143,6 +143,75 @@ and with the option `weights="balanced"`, a decoder for which they are closer to
 
 `memory.summary(rounds=9)` is a picture for one number of rounds, and `.measured(...)` adds your own numbers to it.
 
+## Which distance is enough
+
+```python
+from scalerqec.certify import distance_for
+
+found = distance_for(1e-12, p=1e-4)  # with d rounds, or rounds=1000
+print(found)
+found.distance, found.decoder  # 11, and the decoder for which this is proved
+```
+
+```text
+The rotated surface code with d rounds and the noise SD6, p = 1/10000: which distance d has a rate of at most 1e-12?
+  ✓ d = 11 is enough:   ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ 5.82e-13   with the decoder of surface_memory(11)
+  ✓ d = 3 to 9 are not:   ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ 3.94e-12 for d = 9   with every decoder
+```
+
+This needs no Lean and no sample: it asks the theorems. In each cell stands the smallest distance that is proved to be enough for this rate, and then the largest one that is proved not to be:
+
+<!-- distances -->
+| rate | p = 1/1000 | p = 1/2000 | p = 1/10000 | p = 1/100000 |
+|---|---|---|---|---|
+| 1e-6 | 21, 7 | 9, 5 | 5, 3 | 3, – |
+| 1e-9 | 31, 11 | 19, 11 | 9, 7 | 5, 3 |
+| 1e-12 | 39, 11 | 25, 11 | 11, 9 | 7, 5 |
+| 1e-15 | 47, 11 | 29, 11 | 17, 11 | 9, 7 |
+<!-- end -->
+
+For the distances between them neither is proved. In a notebook, `found` is a picture with both ends for each distance.
+
+### One theorem for every distance
+
+`surface_memory(d)` counts all ways for one distance. In this theorem d is a variable, too, so it is there for each size, and for more noise:
+
+```python
+from scalerqec.certify import every_surface_memory
+
+every = every_surface_memory()
+low, high = every.at(1e-4, distance=25)  # with 25 rounds
+```
+
+```text
+theorem SurfaceMemory   for every odd d ≥ 3 and every r ≥ 1
+  { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← matching(s)     for p ≤ p₀, with one of these lines, and (r + 1) (42d² + 39d − 3) < 1056964597
+      { ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ (r + 1) · h · K · (p/p₀)ʰ / μᵈ }     with h = (d + 1)/2
+      p₀ = 1/580      μ = 1.121   K = 0.1565
+      p₀ = 1/1000     μ = 2.412   K = 0.2868
+      p₀ = 1/10000    μ = 10.59   K = 0.4569
+      p₀ = 1/100000   μ = 35.77   K = 0.5015
+      p₀ = 1/1000000  μ = 115.3   K = 0.5175
+      and 17 more lines: `strengths`
+  { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← D(s)     for p ≤ p₀, every size, and every D with { ∃ C, ∂C = s } c ← D(s) { ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }
+      { ℙ[ c ≠ L(T) ] ≤ the same }
+  { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← D(s)     for p ≤ 1/2 and every decoder D
+      { ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ ½ (1 − (1 − 2A)⁽ʳ⁺¹⁾ᵈ) }
+      A = (d choose h) · (2p/3)ʰ · (1 − 2p/3)ʰ⁻¹
+  ○ proof recorded (Lean 4.33.1, 2026-12-30), not checked here
+  T: the errors.  s: the checks that they flip.  L(T) = 1 if they flip Z̄, and 0 if not.
+  C is lightest: no other set that flips the same checks has fewer errors. matching is the program of such a decoder.
+  Every μ is larger than 1, so for p ≤ 1/580 the rate goes to 0 for large d: the threshold is at least 0.17%.
+```
+
+- **How it is derived**: a set that changes the answer has a way from side to side, and at least half of its edges are errors. Between the errors it has gaps. A gap is counted by its two ends only, so three numbers are enough for all ways of all
+  lengths. Lean's kernel checks two inequalities for them: all gaps behind one error, with the next error, cost at most 1. Each line of the theorem has other numbers, and `at` takes the best one.
+- **The threshold**: each μ is larger than 1. So below p = 1/580 every decoder that answers with a lightest set gets better with d. [Fowler's proof for matching](https://arxiv.org/abs/1206.0800) has 7.4·10⁻⁴ for a similar noise. [Simulations](https://arxiv.org/abs/0905.0531) find
+  7.8·10⁻³. The proof adds up all ways from side to side, so it counts many sets of errors more than once.
+- **For d ≤ 11** the ends of `surface_memory(d)` are much closer, and `distance_for` takes those.
+- **The lower end** counts only errors in one straight row of data qubits. It is far below the rate of a decoder.
+- The circuit is a family in Lean with d and r as variables. That it is the circuit of `codes.surface_code(d).memory(r, common_readout=True)` with `SD6NoiseModel` is compared for four sizes, and not proved for all.
+
 ## How it is derived
 
 | | Rules | What the decoder has to do with it |

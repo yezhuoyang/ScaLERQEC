@@ -65,6 +65,7 @@ def test_the_python_of_an_entry_runs(entry):
         ("lattice surgery error rate", "rate", "surgery-ZZ-d3"),
         ("SI1000 distance 5", "rate", "SI1000-d5"),
         ("surface memory for all p", "curve", "surface_memory(3)"),
+        ("one theorem for every distance", "curve", "every_surface_memory()"),
         ("15-to-1 distillation", "paper", "Fifteen_to_one"),
         ("error rate of my own circuit", "form", "memory_rate"),
         ("SI1000 noise model", "noise", "SI1000"),
@@ -89,7 +90,12 @@ def test_words_that_nothing_is_proved_about_are_named():
 
 def test_a_kind_alone_gives_all_of_it():
     assert [x.name for x in proved.find(kind="curve")] == [
-        f"surface_memory({d}{of})" for of in ("", ", weights='balanced'") for d in (3, 5, 7, 9, 11)
+        *(
+            f"surface_memory({d}{of})"
+            for of in ("", ", weights='balanced'")
+            for d in (3, 5, 7, 9, 11)
+        ),
+        "every_surface_memory()",
     ]
     with pytest.raises(ValueError, match="kind must be one of"):
         proved.find(kind="lemma")

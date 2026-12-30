@@ -459,6 +459,7 @@ def _noises() -> list[Entry]:
 def _curves() -> list[Entry]:
     """The memories with one theorem for every p."""
     from .certify import _curves as curves
+    from .certify import every_surface_memory
 
     found = []
     for (d, weights), x in curves._records().items():
@@ -478,6 +479,18 @@ def _curves() -> list[Entry]:
                 f"Lean {x.lean}, {x.day}",
             )
         )
+    every = every_surface_memory()
+    found.append(
+        Entry(
+            "curve",
+            "every_surface_memory()",
+            "both ends of the error rate of the rotated surface code under circuit noise SD6, one theorem for every distance",
+            str(every),
+            f"every odd distance, every number of rounds, and every p up to {every.limit}",
+            "from scalerqec.certify import every_surface_memory; every_surface_memory().at(1e-4, distance=25)",
+            f"Lean {every.lean}, {every.day}",
+        )
+    )
     return found
 
 
