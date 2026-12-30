@@ -66,8 +66,10 @@ def memory_rate(
         rate = memory_rate(memory, SI1000, p="1/1000")
         rate.at()                                         # both ends
         rate.proof.check()                                # Lean checks everything, in a few minutes
-        memory_rate(memory, SI1000, up_to="1/200", at=["1/1000", "1/500"])    # one theorem for every p
-        memory_rate(memory, SI1000, up_to="1/200", keep="rounds")             # only the shots with no detector in the rounds
+        memory_rate(memory, SD6, up_to="1/200", at=["1/1000", "1/500"])       # one theorem for every p
+        memory_rate(memory, SD6, up_to="1/200", keep="rounds")                # only the shots with no detector in the rounds
+
+    One theorem for every p needs a noise model with at most p errors at each place. The measurements of SI1000 have 5·p, so it has a theorem for each p.
 
     The theorem is about every decoder that answers with a set of edges at most `within` heavier than a lightest one. `Blossom` is proved to be one of them.
 
