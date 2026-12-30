@@ -95,6 +95,29 @@ def test_fewer_bits_to_keep():
     assert memory_rate(Memory(3, 2), SD6, p="1/100").often() == (1, 1)
 
 
+def test_quiet_shots_with_many_detectors(monkeypatch):
+    """One and two errors are counted exactly, and the others only as shots that count. So the ends have those of the sum over all patterns between them."""
+    quiet = {"up_to": "1/200", "at": ["1/1000"], "keep": "rounds"}
+    all_ = memory_rate(Memory(3, 2), SD6, **quiet)
+    monkeypatch.setattr(module, "ALL", 3)
+    few = memory_rate(Memory(3, 2), SD6, **quiet)
+    assert [x.ways[0].form for x in (all_, few)] == ["KeptRange", "KeptFew"]
+    for wide, narrow in (
+        (few.often("1/1000"), all_.often("1/1000")),
+        (few.at("1/1000"), all_.at("1/1000")),
+    ):
+        assert wide[0] <= narrow[0] <= narrow[1] <= wide[1] < 1.2 * wide[0]
+    monkeypatch.undo()
+    rounds = memory_rate(Memory(3, 5), SD6, **quiet)
+    assert rounds.ways[0].form == "KeptFew"
+    low, high = rounds.at("1/1000")
+    assert 5.4e-5 < low < high < 6.6e-5
+    with pytest.raises(ValueError, match="18 are the most for one p"):
+        memory_rate(Memory(3, 5), SD6, p="1/1000", keep="rounds")
+    with pytest.raises(ValueError, match="the lower end would be 0"):
+        memory_rate(Memory(5, 2), SD6, **quiet)
+
+
 def test_few_errors_say_less_and_nothing_else():
     """The two forms count in other ways, so one is a check of the other one."""
     near = memory_rate(Memory(3, 3), SD6, p="1/2000").by
