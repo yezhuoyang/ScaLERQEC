@@ -14,7 +14,7 @@ from ..language.lines import wide
 from ..language.shown import DARK, pieces
 from ._links import esc as _esc
 from ._links import linked, marked, wider
-from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, depth, every, touched
+from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, depth, every
 
 ROW, MONO, SMALL = 44, 13, 11
 """From wire to wire, and the sizes of the letters, in pixels."""
@@ -66,8 +66,8 @@ _CSS = """
 .dg .b{font-weight:600}.dg .w{stroke:var(--wire);stroke-width:1.6;fill:none}.dg .c{stroke:var(--wire);stroke-width:1.2;fill:none}
 .dg .X{fill:var(--x)}.dg .Y{fill:var(--y)}.dg .Z{fill:var(--z)}.dg .L{fill:var(--l)}.dg .result{fill:var(--measure)}.dg .keyword{fill:var(--decoder)}
 .dg .rule{fill:var(--gate)}.dg .brace,.dg .note{fill:var(--soft)}.dg .good{fill:var(--good)}.dg .bad{fill:var(--open)}
-.dg .cut{stroke:var(--good);stroke-width:1.6;stroke-dasharray:5 4;fill:none}.dg .cut.o{stroke:var(--open)}
-.dg .tag{fill:var(--goodfill);stroke:var(--good);stroke-width:1.2}.dg .tag.o{fill:var(--openfill);stroke:var(--open)}
+.dg .cut{stroke:var(--good);stroke-width:1.6;stroke-dasharray:5 4;fill:none}.dg .cut.o{stroke:var(--open)}.dg .cut.c{stroke:var(--measure)}
+.dg .tag{fill:var(--goodfill);stroke:var(--good);stroke-width:1.2}.dg .tag.o{fill:var(--openfill);stroke:var(--open)}.dg .tag.c{fill:var(--measurefill);stroke:var(--measure)}
 .dg .fr{fill:none;stroke-width:1.4}.dg .web{stroke-width:9;stroke-linecap:round;opacity:.34;fill:none}
 """.strip()
 
@@ -506,7 +506,7 @@ class Layout:
     def _tags(self) -> None:
         for tag in self.tags:
             y = self.top - 14 - sum(self.heights[: tag.level]) - 12 * tag.level - tag.height
-            bad = " o" if tag.cut.state == "open" else ""
+            bad = {"open": " o", "checked": " c"}.get(tag.cut.state, "")
             low = self.bottom - 4
             self.draw.cuts.append(
                 f'<path class="cut{bad}" d="M{tag.x:.1f} {y + tag.height:.1f}V{low:.1f}"/>'
@@ -626,8 +626,8 @@ def _caption(x: Cut) -> str:
         "always": "in every turn",
         "circuits": "in every circuit",
     }.get(x.kind, "here")
-    state = {"proved": ", proved by Lean", "open": ", not proved", "given": ""}.get(x.state, "")
-    return said + state
+    known = {"proved": ", proved by Lean", "open": ", not proved", "checked": ", not proved: every answer is checked"}
+    return said + known.get(x.state, "")
 
 
 def _pauli(x: float, y: float, letter: str) -> str:

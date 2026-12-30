@@ -306,8 +306,8 @@ def of_text(of: Any, title: str = "a circuit") -> Diagram:
     return Diagram(title, (drawn(main, "main", title, noise=d.channels),))
 
 
-def of_stim(of: Any, title: str = "a circuit") -> Diagram:
-    """A circuit, and the graph of its detectors. A click on a star shows what this error flips, and what PyMatching says."""
+def of_stim(of: Any, title: str = "a circuit", decoder: Any = None) -> Diagram:
+    """A circuit, and the graph of its detectors. A click on a star shows what this error flips, and what the decoder says."""
     from . import _errors
     from ._text import Drawer, lines_of
 
@@ -327,7 +327,17 @@ def of_stim(of: Any, title: str = "a circuit") -> Diagram:
     if not errors:
         return Diagram(title, tuple(parts), "", {}, _graph.play(graph))
     errors += _errors.silent(main.items, errors)
-    return Diagram(title, tuple(parts), "", {}, _errors.play(errors, graph, model))
+    return Diagram(title, tuple(parts), "", {}, _errors.play(errors, graph, model, decoder))
+
+
+def of_wrapped(of: Any) -> Diagram:
+    """A `scalerqec.Decoder`: what it promises if it has a specification, and its circuit or its graph with its answers."""
+    source = of._source
+    title = f"What {of.name} decodes"
+    made = of_model(source, title, of) if hasattr(source, "num_errors") else of_stim(source, title, of)
+    if of.specified is None:
+        return made
+    return replace(made, parts=(*made.parts, *of_decoder(of.specified).parts))
 
 
 def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
@@ -347,13 +357,18 @@ def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
     return Diagram(of.__name__, tuple(parts))
 
 
-def of_model(of: Any, title: str = "The graph that a decoder sees") -> Diagram:
+def of_model(of: Any, title: str = "The graph that a decoder sees", decoder: Any = None) -> Diagram:
+    from . import _errors
+
     graph = _graph.of_model(of)
     svg = _graph.svg(_graph.Drawing(graph), title, "")
-    return Diagram(title, (Part("graph", title, svg, kind="graph"),), "", {}, _graph.play(graph))
+    shown = _graph.play(graph)
+    if decoder is not None:
+        shown.update(_errors.answers(of, [e["d"] for e in shown["errors"]], decoder))
+    return Diagram(title, (Part("graph", title, svg, kind="graph"),), "", {}, shown)
 
 
-def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
+def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diagram:
     """The pictures of anything that ScaLERQEC has a program for.
 
     Args:
@@ -362,12 +377,15 @@ def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
             ``IF`` and ``WHILE``, or a `scalerqec.dynamic` program.
         args: The arguments of a `scalerqec.dynamic` program.
         noise: A noise model for a `scalerqec.dynamic` program or a circuit.
+        decoder: Who answers when a click on the diagram of a circuit or of its errors makes an error: whatever `scalerqec.Decoder` takes, such
+            as ``"bposd"``. Otherwise it is PyMatching.
 
     Raises:
         TypeError: If there is no picture for it.
     """
     import stim
 
+    from .. import decoding
     from ..claims.theorems import Theorem
     from ..feedback.program import Dynamic
     from ..language import clifford
@@ -386,12 +404,19 @@ def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
         raise TypeError("only a dynamic program has arguments")
     if noise is not None:
         circuit = stim.Circuit(str(of))
-        of = noise.on(circuit) if isinstance(noise, Noise) else noise.apply(circuit)
+        of = noise.on(circuit) if isinstance(noise, Noise) and decoder is None else noise.apply(circuit)
+    if decoder is not None:
+        if isinstance(of, str):
+            of = stim.Circuit(of)
+        if not isinstance(of, (stim.Circuit, stim.DetectorErrorModel)):
+            raise TypeError("a decoder is asked about a circuit or a stim.DetectorErrorModel")
+        of = decoding.Decoder(of, decoder)
     kinds: list[tuple[type, Callable[[Any], Diagram]]] = [
         (Theorem, of_theorem),
         (Program, of_program),
         (Code, of_code),
         (Specified, of_decoder),
+        (decoding.Decoder, of_wrapped),
         (NoisyCircuit, of_circuit),
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
         (MeasurementCode, of_layers),

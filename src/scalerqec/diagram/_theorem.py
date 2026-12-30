@@ -19,7 +19,7 @@ from . import _decoder
 from ._channels import Channel
 from ._circuit import channels, errors
 from ._links import known, register
-from ._model import Band, Cut, Flow, Frame, Item, Mark, Op, Picture, Wire
+from ._model import Band, Cut, Flow, Frame, Item, Mark, Op, Picture, Wire, state
 
 QUBITS, STEPS = 12, 24
 """With more qubits, or more measurements in a program, a program is a box."""
@@ -262,12 +262,13 @@ class Drawer:
         items.append(Op("decoder", marks, head, line, self.number, head))
         self.text.append((self.number, line))
         status = str(self.of.proof.status)
-        good = status[:1] in "✓○"
+        how = state(status)
+        good = how == "proved"
         given = [str(tree.input), *map(str, tree.range)]
         said = [f"{name} ≔ {of}" for name, of in (*tree.sets, *tree.lets)]
         items.insert(0, Cut(tuple(given), "before", "given"))
         items.append(
-            Cut((str(tree.says(tree.event)), *said), "after", "proved" if good else "open", status)
+            Cut((str(tree.says(tree.event)), *said), "after", how, status)
         )
         head_line = f"theorem {tree.name} {' '.join(f'({t})' for t in tree.parameters)}"
         text = (

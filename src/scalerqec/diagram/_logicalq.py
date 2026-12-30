@@ -10,7 +10,7 @@ from ..logicalq import _meaning as m
 from ..logicalq import _proof as derivations
 from ..logicalq._program import Program
 from ..logicalq._syntax import Flow as Said
-from ._model import Band, Cut, Flow, Frame, Item, Mark, Op, Picture, Wire
+from ._model import Band, Cut, Flow, Frame, Item, Mark, Op, Picture, Wire, state
 
 NUMBERS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 _DOTS = {"CX": ("dot", "⊕"), "CY": ("dot", "Y"), "CZ": ("dot", "dot"), "SWAP": ("×", "×")}
@@ -225,15 +225,15 @@ def picture(of: Program) -> Picture:
     definition = of.definition
     before, after = promises(definition.flows)
     status = of.proof.status
-    good = status.text[:1] in "✓○"
-    state = "proved" if good else "open"
+    how = state(status)
+    good = how == "proved"
     ways = tuple(flows(of, names))
     there = [f"{f.before} ↦ {f.after}" for f in definition.flows]
     named = tuple(x if any(w.name == x for w in ways) else "" for x in there)
     items: list[Item] = [Cut(tuple(before), "before", "given", flows=named)] if before else []
     items += steps(names, made.own)
     if after:
-        items.append(Cut(tuple(after), "after", state, status.text, named))
+        items.append(Cut(tuple(after), "after", how, status.text, named))
     return Picture(
         of.name,
         "program",

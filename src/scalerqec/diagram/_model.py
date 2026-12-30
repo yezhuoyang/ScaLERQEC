@@ -12,6 +12,18 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 
+def state(status: object) -> str:
+    """What a picture says about a promise, from the line that says how it is known.
+
+    Returns:
+        ``"proved"`` only if Lean has checked all of it, ``"checked"`` if it is looked at while the program runs, and otherwise ``"open"``.
+    """
+    said = str(status)
+    if not said or said[0] not in "✓○" or "NOT PROVED" in said or "ASSUMED" in said:
+        return "open"
+    return "checked" if "checked in every shot" in said or "checked once for each" in said else "proved"
+
+
 @dataclass(frozen=True)
 class Wire:
     """One line of the diagram.
@@ -94,7 +106,7 @@ class Cut:
         kind: ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, ``"circuits"`` for what holds in every
             circuit, or ``"here"``.
             ``"tick"`` is no assertion, but the end of a time step.
-        state: ``"given"``, ``"proved"``, ``"open"`` for one without a proof, or ``""``.
+        state: ``"given"``, or what `state` says, or ``""``.
         note: More about it, such as the status of its proof.
         flows: For each line of `text` the name of its operator, see `Flow`.
     """

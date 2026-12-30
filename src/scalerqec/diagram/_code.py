@@ -17,6 +17,7 @@ from typing import Any
 from ..language.shown import many
 from . import _tables
 from ._links import esc as _esc
+from ._model import state
 from ._places import Places, Point, arrange, hull
 from ._svg import burst, check, spans, style, titled, width
 
@@ -795,4 +796,4 @@ def of_code(code: Any) -> tuple[Drawing, bool]:
     sheet, status = code.sheet, str(code.proof.status)
     text = " ".join(str(code.spec).partition("--")[0].split())
     title = text.partition(", X̄")[0]
-    return Drawing(of_sheet(sheet), title, status), status[:1] in "✓○"
+    return Drawing(of_sheet(sheet), title, status), state(status) == "proved"

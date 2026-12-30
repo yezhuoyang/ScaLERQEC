@@ -13,7 +13,7 @@ from typing import Any
 from .. import decoder_tree as t
 from ..decoder_text import MemoryProgram
 from ._logicalq import NUMBERS
-from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, every, touched
+from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, every, state, touched
 
 SIGNS = {"⊕": "⊕", "+": "+", "-": "−", "∨": "∨", "∧": "∧", "&": "∧", "|": "∨", "·": "·"}
 """The updates that are a circle with their sign."""
@@ -349,11 +349,11 @@ def promises(spec: str) -> tuple[list[str], list[str], list[str], list[str]]:
 def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
     """The diagram of a decoder, and those that its boxes open."""
     status = str(of.proof.status)
-    good = status[:1] in "✓○"
-    state = "proved" if good else "open"
+    how = state(status)
+    good = how == "proved"
     before, after, others, where = promises(str(of.spec))
     first: tuple[Item, ...] = (Cut(tuple(before), "before", "given"),) if before else ()
-    last: tuple[Item, ...] = (Cut(tuple(after), "after", state, status),) if after else ()
+    last: tuple[Item, ...] = (Cut(tuple(after), "after", how, status),) if after else ()
     said = " ".join((*before, *after))
     notes = [words for sign, words in LETTERS.items() if re.search(sign, said)]
     notes += where
@@ -366,7 +366,7 @@ def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
     if isinstance(program, MemoryProgram):
         from ._memory import MemoryDrawer
 
-        memory = MemoryDrawer(program, of.name, state)
+        memory = MemoryDrawer(program, of.name, how)
         main = memory.picture(of.name, memory.program.body)
         items, wires, parts = main.items, main.wires, memory.parts
         end = f"return {memory.program.answer}"
@@ -377,7 +377,7 @@ def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
         wires = (Wire("s", "s", "bit"), Wire("c", "c", "bit", False))
         text = ((1, f"c ← {of.name}(s)"),)
     else:
-        draw = Drawer(program, str(of.program), of.name, state)
+        draw = Drawer(program, str(of.program), of.name, how)
         main = draw.picture(of.name, program.body)
         items, wires, parts = main.items, main.wires, draw.parts
         text = ((0, str(program.spec)), *draw.text, (draw.last, f"return {program.answer}"))

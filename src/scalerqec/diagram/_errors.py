@@ -6,8 +6,9 @@ So a click on a star shows its line in the graph, and the mouse on a detector sh
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from itertools import combinations, islice
+from time import monotonic
 from typing import Any
 
 import stim
@@ -17,6 +18,8 @@ from ._model import Item, Op, every
 
 ERRORS, ANSWERS = 6000, 2048
 """More errors than this are not looked for, and a page has the answers of a decoder for so many sets of detectors."""
+SECONDS = 4.0
+"""A slow decoder is not asked any more after this time."""
 Flips = tuple[tuple[int, ...], tuple[int, ...]]
 
 
@@ -107,16 +110,20 @@ def silent(items: tuple[Item, ...], known: Iterable[dict[str, Any]]) -> list[dic
     return out
 
 
-def answers(model: Any, some: Sequence[Sequence[int]]) -> Mapping[str, Any]:
-    """What PyMatching says about these errors, and about each two of them."""
+def answers(model: Any, some: Sequence[Sequence[int]], decoder: Any = None) -> Mapping[str, Any]:
+    """What a decoder says about these errors, and about each two of them. Without another one, it is PyMatching.
+
+    Args:
+        model: The errors in parts.
+        some: The detectors that each error flips.
+        decoder: A `scalerqec.Decoder`.
+    """
     import numpy as np
-    import pymatching
 
     if model.num_observables > 30 or not model.num_observables:
         return {}
-    try:
-        matching = pymatching.Matching.from_detector_error_model(model)
-    except ValueError:
+    ask = _asked(model, decoder)
+    if ask is None:
         return {}
     sets = {(): frozenset[int]()}
     for d in some:
@@ -129,22 +136,47 @@ def answers(model: Any, some: Sequence[Sequence[int]]) -> Mapping[str, Any]:
     shots = np.zeros((len(asked), model.num_detectors), np.uint8)
     for row, d in zip(shots, asked, strict=True):
         row[[*d]] = 1
-    try:
-        found = matching.decode_batch(shots)
-    except ValueError:  # a set of detectors that no errors have
-        return {}
+    found, start = np.zeros((0, model.num_observables), np.uint8), monotonic()
+    for i in range(0, len(shots), 64):
+        try:
+            found = np.vstack([found, ask(shots[i : i + 64])])
+        except ValueError:  # a set of detectors that no errors have
+            return {}
+        if monotonic() - start > SECONDS:
+            break
     weights = 1 << np.arange(found.shape[1])
     return {
-        "decoder": "PyMatching",
+        "decoder": decoder.name if decoder else "PyMatching",
         "answer": "L",
-        "answers": {",".join(map(str, d)): int(row @ weights) for d, row in zip(asked, found, strict=True)},
+        "answers": {",".join(map(str, d)): int(row @ weights) for d, row in zip(asked, found, strict=False)},
         "happens": None,
         "none": True,
         "event": "a logical error",
     }
 
 
-def play(errors: Sequence[dict[str, Any]], graph: Graph, model: Any) -> dict[str, Any]:
+def _asked(model: Any, decoder: Any) -> Callable[[Any], Any] | None:
+    """A function from 0 or 1 for each detector to 0 or 1 for each observable."""
+    import numpy as np
+
+    if decoder is not None:
+
+        def ask(shots: Any) -> Any:
+            found = decoder(np.packbits(shots, axis=1, bitorder="little"))
+            return np.unpackbits(found, axis=1, count=model.num_observables, bitorder="little")
+
+        return ask
+    import pymatching
+
+    try:
+        return pymatching.Matching.from_detector_error_model(model).decode_batch  # type: ignore[no-any-return]
+    except ValueError:
+        return None
+
+
+def play(
+    errors: Sequence[dict[str, Any]], graph: Graph, model: Any, decoder: Any = None
+) -> dict[str, Any]:
     """What a page needs to show what a click on a star does. `model` has the errors in parts, as a decoder for graphs takes them."""
     parts = dict[Flips, list[list[list[int]]]]()
     for line in model.flattened():
@@ -172,7 +204,7 @@ def play(errors: Sequence[dict[str, Any]], graph: Graph, model: Any) -> dict[str
         "errors": every_,
         "edges": [[[*e.detectors], [*e.values]] for e in graph.errors],
         "begin": [],
-        **answers(model, [e["d"] for e in errors]),
+        **answers(model, [e["d"] for e in errors], decoder),
     }
 
 

@@ -17,7 +17,7 @@ from ..language import clifford as c
 from ..language.source import LanguageError, Place
 from ..logicalq._noise_on import Line, NoisyCircuit, shown
 from ._channels import Channel, channel, erased
-from ._model import Cut, Mark, Op
+from ._model import Cut, Mark, Op, state
 from ._text import Marked, Ruled, kinds
 
 PIECES = (
@@ -181,7 +181,7 @@ def promised(noise: Any) -> tuple[Cut, ...]:
     """The specification of a noise model, as an assertion that holds in every circuit."""
     status = str(noise.proof.status)
     said = ", ".join(map(str, noise.definition.promises))
-    return (Cut((said,), "circuits", "proved" if status[:1] in "✓○" else "open", status),) if said else ()
+    return (Cut((said,), "circuits", state(status), status),) if said else ()
 
 
 def given(noise: Any) -> tuple[str, ...]:
