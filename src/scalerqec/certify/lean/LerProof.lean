@@ -214,6 +214,10 @@ import LerProof.EveryCertain
 import LerProof.EveryHarris
 import LerProof.EveryApart
 import LerProof.EveryEdges
+import LerProof.EveryArcs
+import LerProof.EveryTours
+import LerProof.EveryOnce
+import LerProof.EveryUnion
 -- the rate itself, for few detectors: a sum over all their patterns
 import LerProof.Syndromes
 import LerProof.SyndromesLaw
