@@ -24,6 +24,9 @@ from .theorems import FIVE
 
 LEAN = RULES.find()
 
+FEWEST = str(fewest())
+"""Its last line says whether Lean has checked it, and this can change while the tests run."""
+
 TEXT = (
     """\
 code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
@@ -45,7 +48,7 @@ noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
   at round ↦ {X : p} ; joint ↦ nothing
 
 """
-    f"{fewest()}\n"
+    f"{FEWEST}\n"
 )
 EVENT = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]"
 RATE = f"{EVENT} = 6·p² − 4·p³ − 18·p⁴ + 24·p⁵ − 8·p⁶"
@@ -328,7 +331,7 @@ def test_a_short_name_for_a_number():
 def matched(rate, front=(), bits="d"):
     """Two rounds with minimum-weight matching. It promises one of the smallest sets, but not which one."""
     text = changed((RATE, rate), ("Fewest(d)", f"Blossom({bits})"), front=front)
-    return theorem(text.replace(str(fewest()), str(blossom())))
+    return theorem(text.replace(FEWEST, str(blossom())))
 
 
 def test_matching_has_the_exact_rate():
@@ -401,6 +404,22 @@ def test_lean_accepts_matching(monkeypatch, tmp_path):
     assert first.good, first.text
     for name, answer in zip(changes, answers, strict=True):
         assert answer.ran and not answer.good, name
+
+
+def test_the_table_names_a_flipped_result():
+    """Its name has the operator that was measured. One round has 3 qubits and 2 results, and so 2⁵ cases."""
+    one = THEOREM.replace(
+        "for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;\n    (q, d ← Checks(q, a)) ∥ nothing",
+        "(q, d ← Wait(q)) ∥ Flip(p)",
+    )
+    text = TEXT.replace(*NOISY[0]) + one.replace(RATE, f"{EVENT} ≤ 20·p")
+    of = theorem(text)
+    rows = [re.split("  +", x.strip()) for x in str(of.table).splitlines()]
+    assert len([x for x in rows if len(x) == 6]) == 1 + 2**5
+    assert ["flip(ZZ(q[0], q[1]))", "10", "0", "0", "no", "p·(1 − p)⁴"] in rows
+    assert ["X(q[2])·flip(ZZ(q[1], q[2]))", "00", "0", "0", "no", "p²·(1 − p)³"] in rows
+    flipped = of.experiment.choice(["flip(ZZ(q[1], q[2]))"])
+    assert of.experiment.names(flipped) == "flip(ZZ(q[1], q[2]))"
 
 
 @pytest.mark.parametrize(
