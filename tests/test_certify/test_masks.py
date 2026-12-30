@@ -60,8 +60,9 @@ def test_lean_makes_the_same_sets(library, tmp_path):
 theorem same : {_masks.masks_of(ROWS)} = {ROWS} := by decide +kernel
 theorem shares : {_masks.shares_of(SHARES)} = {SHARES} := by decide +kernel
 #print axioms same
+#print axioms shares
 """
     (tmp_path / "Masks.lean").write_text(text, encoding="utf-8", newline="\n")
-    assert "does not depend on any axioms" in " ".join(
-        lean.compile_file(tmp_path, "Masks").messages
-    )
+    said = lean.compile_file(tmp_path, "Masks").messages
+    for name in ("same", "shares"):
+        assert lean.axioms_of(said, name) <= lean.AXIOMS
