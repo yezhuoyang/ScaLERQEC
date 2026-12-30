@@ -972,12 +972,18 @@ def scoreboard(paper: str, study: Study | None = None) -> tuple[Counter[str], in
 
 
 def bare(study: Study) -> int:
-    """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit."""
-    published, codes = study.published() if study.items else {}, theorems.facts(study.paper)
+    """How many published numbers of a paper have no program in LogicalQ, and so no specification of a code and of a circuit.
+
+    A theorem can have a program where the script of the paper is written in Python. Such a number is not counted.
+    """
+    if not study.items:
+        return 0
+    codes = theorems.facts(study.paper)
+    without = {x.name for x in study.items if written(study, x) != "program"} - {*codes}
+    have = {_key(x) for x in read(study.paper)["points"] if x["layers"]["program"][0] == PROVED}
     return sum(
-        len(published[x.name]["points"])
-        for x in study.items
-        if written(study, x) != "program" and x.name not in codes
+        x.item.name in without and _key({"item": x.item.name, "labels": x.known}) not in have
+        for x in numbers(study.paper, study=study)
     )
 
 

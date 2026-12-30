@@ -1,5 +1,6 @@
 """Error correction with a flag qubit (arXiv:2305.00784): the theorems are about the circuits of the script, and the numbers follow from them."""
 
+import math
 import random
 import re
 import sys
@@ -246,7 +247,7 @@ def test_the_noise_is_that_of_the_script(monkeypatch, key):
 
 
 def test_the_published_pseudothresholds(monkeypatch):
-    """As if Lean had a record of each theorem. The paper gives no errors: `reading` is what its 10,000,000 shots have."""
+    """As if Lean had a record of each theorem. The paper gives no errors: `reading` is that of the crossing, from one point with its 10,000,000 trials."""
     monkeypatch.setattr(theorems, "record", lambda of: {"says": of.says, "lean": "", "seconds": 1})
     numbers = {tuple(x.known.values()): x for x in bounds.numbers("2305.00784")}
     assert numbers.keys() == set(KEYS) == flags.ABOUT.curves.keys()
@@ -254,8 +255,9 @@ def test_the_published_pseudothresholds(monkeypatch):
         low, high = flags.ABOUT.on_curve(key).of.ends
         assert high - low == Fraction(1, 10**7)
         point = number.point
-        far = abs(float(low) / point["value"] - 1) / point["reading"]
-        assert far < (1 if key[0] == "[[5,1,3]]" else 2.1)
+        assert point["reading"] == pytest.approx(flags.error(key), rel=1e-3)
+        far = abs(math.log(point["value"] / low)) / point["reading"]
+        assert far < 0.5 if key[0] == "[[5,1,3]]" else 1.99 < far < 2.01
         line = bounds.line(number, {})
         assert line["kind"] == "both ends"
         assert line["layers"]["decoder"] == [bounds.NEEDLESS, bounds.BY_ITSELF]

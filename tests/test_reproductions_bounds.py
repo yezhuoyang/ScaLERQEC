@@ -424,6 +424,10 @@ def test_numbers_without_a_program_are_counted():
         bounds.written(bounds.load("2307.10147"), x) == "program"
         for x in bounds.load("2307.10147").items
     )
+    # the script is written in Python, and the three theorems have programs in LogicalQ
+    study = bounds.load("2305.00784")
+    assert [bounds.written(study, x) == "program" for x in study.items] == [False]
+    assert bounds.bare(study) == 0
     assert bounds.programless(1, 1).startswith("The number has no program in LogicalQ yet")
-    found = bounds.summary("2108.10457", study)
+    found = bounds.summary("2108.10457")
     assert bounds.programless(found["bare"], 82) in bounds.told(found, 82)

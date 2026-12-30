@@ -13,6 +13,7 @@ There is one theorem for each protocol about its logical error rate for every p 
 """
 
 import itertools
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -265,6 +266,27 @@ RATES = {
     )
     for key, name in NAMES.items()
 }
+TRIALS = 10**7
+"""The paper has so many trials for each point above p = 10⁻³."""
+
+
+def error(key: tuple[str, str]) -> float:
+    """The relative standard deviation of a published pseudothreshold. This is our calculation: the paper gives no error, and does not say how it finds the crossing.
+
+    It is for one point at the crossing. The rate there is p, so n trials have about n·p failures, and the logarithm of the measured rate has the error √((1 − p)/(n·p)). The crossing is where
+    ln(rate/p) = 0. If the rate grows like p^s there, this logarithm has the slope s − 1 over ln p, so the crossing has the error of the rate divided by s − 1. The slope s is that of the proved rate: 1.93 to 1.94.
+    On a line between two such points the error would be 0.71 to 1 times as large, and with more points it could be smaller.
+    """
+    of = RATES[key]
+    p = sum(of.beside) / 2
+
+    def rate(q: Fraction) -> float:
+        return math.log((of.lower(q) + of.upper(q)) / 2)
+
+    slope = (rate(p * Fraction(1001, 1000)) - rate(p * Fraction(999, 1000))) / math.log(1001 / 999)
+    return math.sqrt((1 - p) / (TRIALS * p)) / (slope - 1)
+
+
 ABOUT = About(
     "2305.00784",
     lambda labels: CODES[labels[0]],
@@ -272,7 +294,7 @@ ABOUT = About(
     {key: of.crossing for key, of in RATES.items()},
     labels=("code", "protocol"),
     what="{n} pseudothresholds",
-    says="The logical error rate has two proved ends for every p up to 0.01. They show that the pseudothreshold is between two neighbouring values of p.",
+    says="The logical error rate has two proved ends for every p up to 0.01. They show that the pseudothreshold is between two neighbouring values of p. For the Steane code the paper has 0.0021927, and the proved ends are 0.0021613 and 0.0021614: they are 1.4 % apart. The paper gives no error. By our calculation for one point with its 10,000,000 trials, this is 2.0 standard deviations.",
 )
 
 if __name__ == "__main__":
