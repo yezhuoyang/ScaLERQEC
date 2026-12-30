@@ -481,6 +481,16 @@
  },
  {
   "kind": "paper",
+  "name": "Memory77X",
+  "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
+  "says": "theorem Memory77X (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.92909669·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1302·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2307_10147.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "Memory77Z",
   "about": "a published number of Tangling schedules eases hardware connectivity requirements for quantum error correction, arXiv:2307.10147",
   "says": "theorem Memory77Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.89070422·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1169·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 24] · S[i + 24](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {24..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
