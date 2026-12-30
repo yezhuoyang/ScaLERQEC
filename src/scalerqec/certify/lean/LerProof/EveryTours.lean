@@ -261,53 +261,63 @@ end
 
 /-! ## Sums of a function of the loss -/
 
-/-- **A sum of a falling function** `φ` of the loss, for the losses from `L` on, less than `L + n`: it is enough to know how likely it is to lose at most `m`, for each `m`. -/
-theorem cake {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {φ : Nat → Rat} (φ₀ : ∀ j, 0 ≤ φ j) (falls : ∀ j, φ (j + 1) ≤ φ j) {l : List (Int × List Nat)} {c : Nat → Rat} {L : Int}
-    (le : ∀ j : Nat, upTo q l (L + j) ≤ c j) (n : Nat) :
-    (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + n then φ (t.1 - L).toNat * wgt q t.2 else 0) ≤
-      rsum (List.range n) (fun j => (φ j - φ (j + 1)) * c j) + φ n * if n = 0 then 0 else c (n - 1) := by
-  -- the same with the sums themselves
-  suffices key : ∀ n : Nat, (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + n then φ (t.1 - L).toNat * wgt q t.2 else 0) ≤
-      rsum (List.range n) (fun j => (φ j - φ (j + 1)) * upTo q l (L + j)) + φ n * if n = 0 then 0 else upTo q l (L + (n - 1 : Nat)) by
-    refine Rat.le_trans (key n) (add_le (rsum_le fun j _ => Rat.mul_le_mul_of_nonneg_left (le j) (by have := falls j; grind)) (Rat.mul_le_mul_of_nonneg_left ?_ (φ₀ n)))
-    split
-    · exact Rat.le_refl
-    · exact le _
-  clear le n
+/-- **A sum of a falling function** `φ` of the loss, for the losses from `L` on, less than `L + n`: it is at most the sum of `D j · φ j`, if for each `j` it is at most
+`D 0 + … + D j` likely to lose at most `L + j`. -/
+theorem rows_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {φ : Nat → Rat} (φ₀ : ∀ j, 0 ≤ φ j) (falls : ∀ j, φ (j + 1) ≤ φ j) {l : List (Int × List Nat)} {D : Nat → Rat} {L : Int} (n : Nat)
+    (le : ∀ j < n, upTo q l (L + j) ≤ rsum (List.range (j + 1)) D) :
+    (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + n then φ (t.1 - L).toNat * wgt q t.2 else 0) ≤ rsum (List.range n) fun j => φ j * D j := by
   have up₀ (m : Int) : 0 ≤ upTo q l m := rsum_nonneg fun t _ => by split; exact wgt_nonneg q₀ _; exact Rat.le_refl
-  intro n
-  induction n with
+  -- with one more term both sides can be compared
+  suffices key : ∀ m ≤ n, (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + m then φ (t.1 - L).toNat * wgt q t.2 else 0) +
+      φ m * (rsum (List.range m) D - if m = 0 then 0 else upTo q l (L + (m - 1 : Nat))) ≤ rsum (List.range m) fun j => φ j * D j by
+    have := key n (Nat.le_refl _)
+    have rest : 0 ≤ rsum (List.range n) D - if n = 0 then 0 else upTo q l (L + (n - 1 : Nat)) := by
+      split
+      · next e => subst e; rw [List.range_zero, rsum_nil]; grind
+      · have := le (n - 1) (by omega); rw [show n - 1 + 1 = n by omega] at this; grind
+    have := Rat.mul_nonneg (φ₀ n) rest
+    grind
+  intro m hm
+  induction m with
   | zero =>
-    rw [rsum_congr (g := fun _ => 0) fun t _ => if_neg (by omega), rsum_zero, if_pos rfl, Rat.mul_zero, List.range_zero, rsum_nil, Rat.add_zero]; exact Rat.le_refl
-  | succ n ih =>
-    rw [List.range_succ, rsum_append, rsum_cons, rsum_nil, if_neg (by omega), show n + 1 - 1 = n by omega]
-    have split : (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + (n + 1 : Nat) then φ (t.1 - L).toNat * wgt q t.2 else 0) =
-        (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + n then φ (t.1 - L).toNat * wgt q t.2 else 0) + φ n * rsum l fun t => if t.1 = L + n then wgt q t.2 else 0 := by
+    rw [rsum_congr (g := fun _ => 0) fun t _ => if_neg (by omega), rsum_zero, if_pos rfl, List.range_zero, rsum_nil, rsum_nil]
+    grind
+  | succ m ih =>
+    have ih := ih (by omega)
+    have more := le m (by omega)
+    rw [List.range_succ, rsum_append, rsum_cons, rsum_nil] at more
+    rw [List.range_succ, rsum_append, rsum_append, rsum_cons, rsum_cons, rsum_nil, rsum_nil, if_neg (by omega), show m + 1 - 1 = m by omega]
+    have split : (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + (m + 1 : Nat) then φ (t.1 - L).toNat * wgt q t.2 else 0) =
+        (rsum l fun t => if L ≤ t.1 ∧ t.1 < L + m then φ (t.1 - L).toNat * wgt q t.2 else 0) + φ m * rsum l fun t => if t.1 = L + m then wgt q t.2 else 0 := by
       rw [← rsum_mul, ← rsum_add]
       refine rsum_congr fun t _ => ?_
-      by_cases a : t.1 = L + n
-      · rw [if_pos (by omega), if_neg (by omega), if_pos a, show (t.1 - L).toNat = n by omega]; grind
+      by_cases a : t.1 = L + m
+      · rw [if_pos (by omega), if_neg (by omega), if_pos a, show (t.1 - L).toNat = m by omega]; grind
       · rw [if_neg a]
-        by_cases b : L ≤ t.1 ∧ t.1 < L + n
+        by_cases b : L ≤ t.1 ∧ t.1 < L + m
         · rw [if_pos (by omega), if_pos b]; grind
         · rw [if_neg (by omega), if_neg b]; grind
-    have last : (rsum l fun t => if t.1 = L + n then wgt q t.2 else 0) + (if n = 0 then 0 else upTo q l (L + (n - 1 : Nat))) ≤ upTo q l (L + n) := by
+    have last : (rsum l fun t => if t.1 = L + m then wgt q t.2 else 0) + (if m = 0 then 0 else upTo q l (L + (m - 1 : Nat))) ≤ upTo q l (L + m) := by
       split
       · rw [Rat.add_zero]
         refine rsum_le fun t _ => ?_
-        by_cases a : t.1 = L + n
+        by_cases a : t.1 = L + m
         · rw [if_pos a, if_pos (by omega)]; exact Rat.le_refl
         · rw [if_neg a]; split; exact wgt_nonneg q₀ _; exact Rat.le_refl
       · rw [upTo, ← rsum_add]
         refine rsum_le fun t _ => ?_
-        by_cases a : t.1 = L + n
+        by_cases a : t.1 = L + m
         · rw [if_pos a, if_neg (by omega), if_pos (by omega)]; grind
         · rw [if_neg a]
-          by_cases b : t.1 ≤ L + (n - 1 : Nat)
+          by_cases b : t.1 ≤ L + (m - 1 : Nat)
           · rw [if_pos b, if_pos (by omega)]; grind
           · rw [if_neg b, if_neg (by omega)]; grind
     rw [split]
-    have a := Rat.mul_le_mul_of_nonneg_left last (φ₀ n)
-    have b := φ₀ (n + 1)
+    generalize (rsum l fun t => if t.1 = L + m then wgt q t.2 else 0) = one at *
+    generalize (if m = 0 then 0 else upTo q l (L + (m - 1 : Nat))) = before at *
+    generalize upTo q l (L + m) = now at *
+    generalize rsum (List.range m) D = sum at *
+    have a := Rat.mul_le_mul_of_nonneg_left last (φ₀ m)
+    have b := Rat.mul_nonneg (show 0 ≤ φ m - φ (m + 1) by have := falls m; grind) (show 0 ≤ sum + D m - now by grind)
     grind
 end LerProof
