@@ -458,10 +458,12 @@ def _every(rates: Rates) -> EveryDistance:
 def read(data: Mapping[str, Any]) -> EveryDistance:
     """The theorem from its record."""
     unit, gate, idle, waits, measure, reset = data["noise"]
+    upper, lower = (tuple(map(Step.read, data[name])) for name in ENDS)
     return EveryDistance(
         Rates(unit, gate, idle, tuple(waits), measure, reset),
         tuple(Strength(*map(Fraction, x)) for x in data["strengths"]),
-        *(tuple(map(Step.read, data[name])) for name in ENDS),
+        upper,
+        lower,
         seconds=data["seconds"],
         day=data["day"],
         lean=data["lean"],

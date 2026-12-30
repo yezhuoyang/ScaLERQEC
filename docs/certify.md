@@ -181,6 +181,7 @@ from scalerqec.certify import every_surface_memory
 
 every = every_surface_memory()
 low, high = every.at(1e-4, distance=25)  # with 25 rounds
+print(every)
 ```
 
 ```text

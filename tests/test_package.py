@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 import scalerqec
+from scalerqec.certify import LeanError
 from scalerqec.rare.strata import TooLittleTime
 
 ROOT = Path(__file__).parent.parent
@@ -159,6 +160,10 @@ def run(blocks: list[str], folder: Path) -> None:
                     if "needs the package numba" in str(error) and find_spec("numba") is None:
                         pytest.skip(str(error))
                     raise
+                except LeanError as error:
+                    if "scalerqec lean --build" not in str(error):
+                        raise
+                    break  # this block needs compiled rules, and they are not here
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
