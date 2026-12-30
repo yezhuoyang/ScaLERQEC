@@ -1,4 +1,4 @@
-"""To reset the ancillas, or not to reset them (Geher et al. 2024): stability experiments, proved."""
+"""To reset the ancillas, or not to reset them (Geher et al. 2024): stability experiments and memories, proved."""
 
 import math
 from fractions import Fraction
@@ -355,22 +355,25 @@ def durations(p):
 
 
 ENDS = {
-    (0.001, 5, True): ("0.0003445", "0.0007708", 0),
-    (0.003162, 5, False): ("0.01672", "0.05829", 16),
+    (0.001, 5, True): ("0.0003445", "0.0007708", 0, 100),
+    (0.003162, 5, False): ("0.01672", "0.05829", 16, 100),
+    (0.001, 5, True, "Z"): ("0.0004016", "0.001015", 0, 100),
+    (0.001, 5, True, "X"): ("0.0004", "0.00101", 0, 100),
 }
-"""Both ends of the theorems, as the search finds them, by p, the rounds, and whether the ancillas are reset, and for a memory by its basis, too. The last number is the
-largest number of detectors in a region of the lower end, or 0 if it is from pairs of sets of errors."""
+"""Both ends of the theorems, as the search finds them, by p, the rounds, and whether the ancillas are reset, and for a memory by its basis, too. Then the largest
+number of detectors in a region of the lower end follows, or 0 if it is from pairs of sets of errors. The last number n says that the edges of a decoder may be 1/n
+heavier than a lightest set. For many detectors n has to be smaller, because Lean has whole numbers as weights."""
 
 
 def _theorem(p, rounds, reset, basis=""):
-    low, high, most = ENDS[(p, rounds, reset, basis) if basis else (p, rounds, reset)]
+    low, high, most, within = ENDS[(p, rounds, reset, basis) if basis else (p, rounds, reset)]
     k = 1 if reset else 2
     return CertifiedProgram.at(
         f"{'Memory' if basis else 'Stability'}{rounds}{basis}{'' if reset else 'NoReset'}_{str(p).replace('.', '_')}",
         Memory(rounds, rounds, k, "ZX".index(basis)) if basis else Stability(rounds, k),
         durations(Fraction(str(p))),
         Fraction(str(p)),
-        delta=Fraction(1, 100 if rounds < 11 else 50),
+        delta=Fraction(1, within),
         ends=(low, high),
         most=most,
     )
@@ -398,8 +401,8 @@ def _said(item, known):
 
 
 SAYS = (
-    "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one, or 1/50 for 11 "
-    "rounds. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower "
+    "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one"
+    ". Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower "
     "end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best "
     "decoder loses in regions of the detectors. In the stability experiment L is the product of all Z checks in the first round, which is 1 without errors. The "
     "checks of the other kind are measured, too, but no part of an error flips only them and L, so matching does not use them for L. A memory of the paper is two "
@@ -414,9 +417,9 @@ ABOUT = About(
     THEOREMS,
     labels=_labels,
     said=_said,
-    what="{n} rates of stability experiments, with and without a reset",
+    what="{n} rates of stability experiments and memories, with and without a reset",
     says=SAYS,
-    decoders="every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+    decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
 )
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 
 import stim
 
@@ -42,17 +43,19 @@ class Edges:
     split: tuple[tuple[int, ...], ...]
     detectors: int
 
-    @property
+    @cached_property
     def chances(self) -> tuple[Fraction, ...]:
         """The probability of each edge: ``(1 − ∏(1 − 2q))/2``, where q is the probability of the errors with it at one place."""
-        out = []
-        for e in range(len(self.ends)):
-            most = Fraction(1)
-            for errors, masks in zip(self.shares, self.split, strict=True):
-                q = sum(p for (_, p), mask in zip(errors, masks, strict=True) if mask >> e & 1)
-                most *= 1 - 2 * q
-            out.append((1 - most) / 2)
-        return tuple(out)
+        most = [Fraction(1)] * len(self.ends)
+        for errors, masks in zip(self.shares, self.split, strict=True):
+            here: dict[int, Fraction] = {}
+            for (_, p), mask in zip(errors, masks, strict=True):
+                for e in range(mask.bit_length()):
+                    if mask >> e & 1:
+                        here[e] = here.get(e, Fraction(0)) + p
+            for e, q in here.items():
+                most[e] *= 1 - 2 * q
+        return tuple((1 - x) / 2 for x in most)
 
     def weights(self, scale: int) -> tuple[int, ...]:
         """``round(scale·ln((1 − P)/P))`` for each edge."""
