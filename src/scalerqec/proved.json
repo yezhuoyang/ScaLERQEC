@@ -331,6 +331,16 @@
  },
  {
   "kind": "paper",
+  "name": "HookX7_2",
+  "about": "a published number of Cleaner magic states with hook injection, arXiv:2302.12292",
+  "says": "theorem HookX7_2 (p : ℝ)\n0 ≤ p ≤ 1/1000\n{ any state }\n{ (1 − p/10)⁹⁶⁰·(1 − p)³¹³·(1 − 2·p)²⁴³·(1 − 5·p)⁹⁶·(1 + 64.4666·p + 7204.54·p² + 453049·p³ + 30484100·p⁴ + 1718310000·p⁵ + 93421200000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p/10)⁹⁶⁰·(1 − p)³¹³·(1 − 2·p)²⁴³·(1 − 5·p)⁹⁶·(1 + 64.4667·p + 7204.55·p² + 453050·p³ + 30484200·p⁴ + 1718320000·p⁵ + 93421300000·p⁶ + 5402000000000·p⁷) }\nq, s ← Hook(7, 2, 0)()\n  q : Surface(7), one logical qubit\nSI1000M(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[0, i] | i ∈ {5..7}, s[0, i] | i ∈ {10..11}, s[0, i] | i ∈ {14..15},\n  s[0, 19], s[0, 23], s[0, 33], s[0, 36], s[0, i] | i ∈ {39..40}, s[0, i] | i ∈ {42..43},\n  s[0, i] | i ∈ {45..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}\nno decoder",
+  "covers": "the circuit and the p in the statement; decoder: none: the numbers are about the program and its noise",
+  "use": "reproductions/p2302_12292.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "HookY3_2",
   "about": "a published number of Cleaner magic states with hook injection, arXiv:2302.12292",
   "says": "theorem HookY3_2 (p : ℝ)\n0 ≤ p ≤ 1/1000\n{ any state }\n{ (1 − p/10)²⁰¹·(1 − p)⁴⁵·(1 − 2·p)⁴³·(1 − 5·p)¹⁶·(1 + 12.0666·p + 1135.83·p² + 28431·p³ + 985530·p⁴ + 27086000·p⁵ + 719971000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p/10)²⁰¹·(1 − p)⁴⁵·(1 − 2·p)⁴³·(1 − 5·p)¹⁶·(1 + 12.0667·p + 1135.84·p² + 28431.1·p³ + 985531·p⁴ + 27086100·p⁵ + 719972000·p⁶ + 43878000000·p⁷) }\nq, s ← Hook(3, 2, 1)()\n  q : Surface(3), one logical qubit\nSI1000M(p)\nd ≔ s[0, i] | i ∈ {0..1}, s[0, 3], s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}\nno decoder",
@@ -354,6 +364,16 @@
   "name": "HookY5_3",
   "about": "a published number of Cleaner magic states with hook injection, arXiv:2302.12292",
   "says": "theorem HookY5_3 (p : ℝ)\n0 ≤ p ≤ 1/1000\n{ any state }\n{ (1 − p/10)⁸³¹·(1 − p)²²⁹·(1 − 2·p)¹⁹⁷·(1 − 5·p)⁷²·(1 + 39.1333·p + 2989.28·p² + 138005·p³ + 6534130·p⁴ + 278152000·p⁵ + 11284000000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p/10)⁸³¹·(1 − p)²²⁹·(1 − 2·p)¹⁹⁷·(1 − 5·p)⁷²·(1 + 39.1334·p + 2989.28·p² + 138006·p³ + 6534140·p⁴ + 278153000·p⁵ + 11284100000·p⁶ + 766429000000·p⁷) }\nq, s ← Hook(5, 3, 1)()\n  q : Surface(5), one logical qubit\nSI1000M(p)\nd ≔ s[0, i] | i ∈ {0..2}, s[0, i] | i ∈ {4..5}, s[0, 8], s[0, 11], s[0, 18], s[0, 20],\n  s[0, i] | i ∈ {22..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}, s[1, i] ⊕ s[2, i] | i ∈ {0..23}\nno decoder",
+  "covers": "the circuit and the p in the statement; decoder: none: the numbers are about the program and its noise",
+  "use": "reproductions/p2302_12292.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "HookY7_2",
+  "about": "a published number of Cleaner magic states with hook injection, arXiv:2302.12292",
+  "says": "theorem HookY7_2 (p : ℝ)\n0 ≤ p ≤ 1/1000\n{ any state }\n{ (1 − p/10)¹⁰⁵⁷·(1 − p)³¹³·(1 − 2·p)²⁴³·(1 − 5·p)⁹⁶·(1 + 65.1333·p + 7320.68·p² + 463706·p³ + 31405200·p⁴ + 1781500000·p⁵ + 97473000000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p/10)¹⁰⁵⁷·(1 − p)³¹³·(1 − 2·p)²⁴³·(1 − 5·p)⁹⁶·(1 + 65.1334·p + 7320.69·p² + 463707·p³ + 31405300·p⁴ + 1781510000·p⁵ + 97473100000·p⁶ + 5708520000000·p⁷) }\nq, s ← Hook(7, 2, 1)()\n  q : Surface(7), one logical qubit\nSI1000M(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[0, i] | i ∈ {5..7}, s[0, i] | i ∈ {10..11}, s[0, i] | i ∈ {14..15},\n  s[0, 19], s[0, 23], s[0, 33], s[0, 36], s[0, i] | i ∈ {39..40}, s[0, i] | i ∈ {42..43},\n  s[0, i] | i ∈ {45..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}\nno decoder",
   "covers": "the circuit and the p in the statement; decoder: none: the numbers are about the program and its noise",
   "use": "reproductions/p2302_12292.py",
   "lean": "v4.29.1",
@@ -841,6 +861,16 @@
  },
  {
   "kind": "paper",
+  "name": "MiddleX7",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleX7 (p : ℝ)\n0 ≤ p ≤ 1/200\n{ any state }\n{ (1 − p)⁷⁶⁹·(1 + 100.2·p + 6317.46·p² + 305534·p³ + 12391700·p⁴ + 440990000·p⁵ + 14164000000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p)⁷⁶⁹·(1 + 100.2·p + 6317.47·p² + 305535·p³ + 12391800·p⁴ + 440991000·p⁵ + 14164100000·p⁶ + 484552000000·p⁷) }\nL, s, e ← InjectX(7, 2)(0)\n  q : Centered(7), one logical qubit, prepared with X̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 8, 16, 4, 12, 9, 14, 11, 19, 7, 15, 23, 24, 25, 26, 28, 29, 31, 40, 42, 43, 45, 46, 47}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..23}\nTurnedBases(p, data)\n  data ≔ {q[24], q[1], q[2], q[3], q[4], q[5], q[6], q[9], q[10], q[11], q[12], q[17], q[18], q[30],\n    q[31], q[36], q[37], q[38], q[39], q[42], q[43], q[44], q[45], q[46], q[47], q[0], q[7], q[14],\n    q[21], q[28], q[35], q[8], q[15], q[22], q[29], q[16], q[23], q[25], q[32], q[19], q[26], q[33],\n    q[40], q[13], q[20], q[27], q[34], q[41], q[48]}\nd ≔ s[0, 0], s[0, 8], s[0, 16], s[0, 4], s[0, 12], s[0, 9], s[0, 14], s[0, 11], s[0, 19], s[0, 7],\n  s[0, 15], s[0, i] | i ∈ {23..26}, s[0, i] | i ∈ {28..29}, s[0, 31], s[0, 40],\n  s[0, i] | i ∈ {42..43}, s[0, i] | i ∈ {45..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}\nno decoder",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "MiddleZ",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
   "says": "theorem MiddleZ (p : ℝ)\n0 ≤ p ≤ 1/50\n{ any state }\n{ P₀(p)·k(p) ≤ ℙ[ d[0..11] = 0 ] ≤ P₀(p)·K(p),\n  f(p)/K(p) ≤ ℙ[ c ≠ L | d[0..11] = 0 ] ≤ F(p)/k(p) }\n  P₀(p) ≔ (1 − 2·p/3)²⁵·(1 − 4·p/5)²²·(1 − 14·p/15)²²·(1 − p)⁶³\n  k(p) ≔ 1 + 14.0666·p + 341.995·p² + 5337.88·p³ + 82082.9·p⁴ + 1129000·p⁵ + 14445400·p⁶\n  K(p) ≔ 1 + 14.0667·p + 341.996·p² + 5337.89·p³ + 82083·p⁴ + 1129010·p⁵ + 14445500·p⁶ + 220936000·p⁷\n  f(p) ≔ 1.93333·p + 76.1555·p² + 1454.01·p³ + 27927.8·p⁴ + 428258·p⁵ + 5986730·p⁶\n  F(p) ≔ 1.93334·p + 76.1556·p² + 1454.02·p³ + 27927.9·p⁴ + 428259·p⁵ + 5986740·p⁶ + 220936000·p⁷\nL, s, e ← InjectZ(3, 2)(0)\n  q : Centered(3), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 3, 4, 7}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nTurnedBases(p, data)\n  data ≔ {q[4], q[1], q[2], q[6], q[7], q[0], q[3], q[5], q[8]}\nd ≔ s[0, 0], s[0, i] | i ∈ {3..4}, s[0, 7], s[0, i] ⊕ s[1, i] | i ∈ {0..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C) if d[0..11] = 0, where ∂C = d, and C is at most 1 heavier than a lightest such set of edges\n  an edge weighs ln((1 − P)/P), where P is its probability under TurnedBases(p′, data), for one p′ with 0 < p′ ≤ 1/50\nonly the shots with d[0..11] = 0 count",
@@ -854,6 +884,16 @@
   "name": "MiddleZ5",
   "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
   "says": "theorem MiddleZ5 (p : ℝ)\n0 ≤ p ≤ 1/200\n{ any state }\n{ (1 − p)³⁷⁷·(1 + 50.4666·p + 1946.39·p² + 59500.4·p³ + 1586150·p⁴ + 37988100·p⁵ + 837143000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p)³⁷⁷·(1 + 50.4667·p + 1946.4·p² + 59500.5·p³ + 1586160·p⁴ + 37988200·p⁵ + 837144000·p⁶ + 19066500000·p⁷) }\nL, s, e ← InjectZ(5, 2)(0)\n  q : Centered(5), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 6, 3, 8, 5, 11, 12, 13, 15, 20, 22, 23}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..23}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 12] · S[i + 12](q), measured at the end | i ∈ {0..11}\nTurnedBases(p, data)\n  data ≔ {q[12], q[1], q[2], q[3], q[4], q[7], q[8], q[16], q[17], q[20], q[21], q[22], q[23], q[0],\n    q[5], q[10], q[15], q[6], q[11], q[13], q[18], q[9], q[14], q[19], q[24]}\nd ≔ s[0, 0], s[0, 6], s[0, 3], s[0, 8], s[0, 5], s[0, i] | i ∈ {11..13}, s[0, 15], s[0, 20],\n  s[0, i] | i ∈ {22..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}\nno decoder",
+  "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
+  "use": "reproductions/p2604_21472.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "MiddleZ7",
+  "about": "a published number of LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction, arXiv:2604.21472",
+  "says": "theorem MiddleZ7 (p : ℝ)\n0 ≤ p ≤ 1/200\n{ any state }\n{ (1 − p)⁷⁶⁹·(1 + 100.2·p + 6317.46·p² + 305534·p³ + 12391700·p⁴ + 440990000·p⁵ + 14164000000·p⁶)\n  ≤ ℙ[ d = 0 ] ≤\n  (1 − p)⁷⁶⁹·(1 + 100.2·p + 6317.47·p² + 305535·p³ + 12391800·p⁴ + 440991000·p⁵ + 14164100000·p⁶ + 484552000000·p⁷) }\nL, s, e ← InjectZ(7, 2)(0)\n  q : Centered(7), one logical qubit, prepared with Z̄(q) = 1 and S[i](q) = 1 | i ∈ {0, 8, 16, 4, 12, 9, 14, 11, 19, 7, 15, 23, 24, 25, 26, 28, 29, 31, 40, 42, 43, 45, 46, 47}\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 24] · S[i + 24](q), measured at the end | i ∈ {0..23}\nTurnedBases(p, data)\n  data ≔ {q[24], q[1], q[2], q[3], q[4], q[5], q[6], q[9], q[10], q[11], q[12], q[17], q[18], q[30],\n    q[31], q[36], q[37], q[38], q[39], q[42], q[43], q[44], q[45], q[46], q[47], q[0], q[7], q[14],\n    q[21], q[28], q[35], q[8], q[15], q[22], q[29], q[16], q[23], q[25], q[32], q[19], q[26], q[33],\n    q[40], q[13], q[20], q[27], q[34], q[41], q[48]}\nd ≔ s[0, 0], s[0, 8], s[0, 16], s[0, 4], s[0, 12], s[0, 9], s[0, 14], s[0, 11], s[0, 19], s[0, 7],\n  s[0, 15], s[0, i] | i ∈ {23..26}, s[0, i] | i ∈ {28..29}, s[0, 31], s[0, 40],\n  s[0, i] | i ∈ {42..43}, s[0, i] | i ∈ {45..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}\nno decoder",
   "covers": "the circuit and the p in the statement; decoder: every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none",
   "use": "reproductions/p2604_21472.py",
   "lean": "v4.29.1",
