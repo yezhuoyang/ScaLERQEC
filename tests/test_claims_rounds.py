@@ -480,7 +480,8 @@ def test_lean_looks_for_the_first_smallest_sets_again(monkeypatch, tmp_path):
         "another answer": (twice[0], twice[0][:-2] + str(1 - int(twice[3])) + ")"),
         "a syndrome less": (f"{twice[0]}, ", ""),
         "three qubits": ("least := 2", "least := 3"),
-        "another probability": ("2·u³", "2·u²"),
+        "another probability": ('(.pow (.name "u") (.num 3 0))', '(.pow (.name "u") (.num 2 0))'),
+        "another line": ('|e(T)| ≥ 2 ] = 3·u² − 2·u³"]', '|e(T)| ≥ 2 ] = 3·u² − 2·u²"]'),
     }
     refused(monkeypatch, tmp_path, proof, changes)
 
