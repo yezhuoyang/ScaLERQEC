@@ -293,6 +293,8 @@ import LerProof.EveryShort
 import LerProof.EveryLightest
 -- the same for every distance, with its constants for each strength of the noise
 import LerProof.EveryStrength
+import LerProof.EveryModel
+import LerProof.EveryModelLeast
 import LerProof.ShowNumbers
 -- a lower end for every decoder, from regions of detectors
 import LerProof.Regions
