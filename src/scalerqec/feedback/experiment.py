@@ -384,6 +384,7 @@ class ProgramExperiment(Experiment):
         from GROUPS numbers.
         """
         size, took = 16, 0.0  # how long do they take?
+        self._ordinary_shots(size, seed)  # the first ones also wait for what is prepared only once
         while took < seconds / 10 and size < MOST_KEPT:
             start, size = time.perf_counter(), 4 * size
             self._ordinary_shots(size, seed)
