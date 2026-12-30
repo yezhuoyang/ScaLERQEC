@@ -86,7 +86,7 @@ class RateProof(Checked):
         if (
             self._answer is None and LARGE.find()
         ):  # the text can need a search, so it is only written for Lean
-            self._answer = ask(LARGE, self.lean, self.by.name, fine=True)
+            self._answer = ask(LARGE, self.lean, self.by.name, fine=self.by.small_parts)
         return self._answer
 
     @property

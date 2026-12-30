@@ -6,7 +6,8 @@ a module needs, are the text. The last part ends with the theorem `layers`, whic
 So Lean's answer to `#print axioms layers` in it is about all parts.
 
 A text can have more files behind it, each after a line `-- file NAME`: Lean modules, such as those of a table, and what they read. A module that no other one
-of them needs is for the part `Sum`.
+of them needs is for the part that names it, as in `NAME.holds`, or else for the part `Sum`. Such a file imports only what it needs. If this is not mathlib, Lean needs
+one gigabyte less for it, and no time to read mathlib.
 
 
 A part that Lean has checked is not checked again as long as its text, the parts that it uses and the rules are the same. The code, the program, the noise, the
@@ -257,12 +258,16 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
         whole = "Sum" if any(part == "Sum" for part, *_ in rest) else "Rest"
         pieces = pieces[: -len(rest)]
         pieces.append((whole, "".join(x for _, x, _ in rest), "".join(x for _, _, x in rest)))
+    named = {
+        x: next((i for i, (_, _, y) in enumerate(pieces) if re.search(rf"\b{x}\.\w", y)), None)
+        for x in last
+    }
     for i, (part, piece, middle) in enumerate(pieces):
         kind = part.rstrip("0123456789")
         # the decoder on a graph needs the decoder, and else these parts only those of their own kind
         wanted = {"Graph": ("Decoder", "Graph")}.get(kind, (kind,) if kind in FREE else ())
         some = [x for x in out if not wanted or x.name.rstrip("0123456789") in wanted]
-        mine = last if part == "Sum" else ()
+        mine = tuple(x for x in last if named[x] == i or (part == "Sum" and named[x] is None))
         own = imports
         if kind in SHARED:
             own = "".join(re.findall(rf"^import {SHARED[kind]}\n", imports, re.MULTILINE))
@@ -275,7 +280,7 @@ def divided(text: str, name: str, fine: bool = False) -> list[Part]:
         else:
             module = f"{name}.{part}"
         out.append(Part(part, middle, needs, whole, module))
-    if last and not any(set(last) <= {*x.needs} for x in out):
+    if not set(last) <= {y for x in out for y in x.needs}:
         raise ValueError(f"no part uses {', '.join(last)}")
     return behind + out
 
