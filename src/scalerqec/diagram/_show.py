@@ -244,6 +244,18 @@ def of_checks(checks: Sequence[str], title: str = "a code") -> Diagram:
     return _of_drawing(_code.Drawing(_code.of_words(checks, title)), False)
 
 
+def of_layers(of: Any) -> Diagram:
+    """A code that is made of measurements: its checks, and what each layer measures."""
+    title = f"a code of {len(of.layers)} layers of measurements ⟦{of.n}, {of.k}⟧"
+    return _of_drawing(_code.Drawing(_code.of_layers(of, "a code"), title), False)
+
+
+def of_old(of: Any) -> Diagram:
+    """A `StabCode`: its checks, and its logical operators if they are set."""
+    shape = _code.of_stab(of)
+    return _of_drawing(_code.Drawing(shape, f"{type(of).__name__} ⟦{shape.n}, {shape.k}⟧"), False)
+
+
 def of_circuit(of: Any, title: str = "") -> Diagram:
     """A circuit with the noise of a model: each star knows its rule."""
     from . import _circuit
@@ -363,7 +375,9 @@ def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
     from ..logicalq._noise import Noise
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
+    from ..QEC.floquet import MeasurementCode
     from ..QEC.ldpc import CheckMatrices
+    from ..QEC.qeccircuit import StabCode
     from ..specified import Specified
 
     if isinstance(of, Dynamic):
@@ -380,6 +394,8 @@ def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
         (Specified, of_decoder),
         (NoisyCircuit, of_circuit),
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
+        (MeasurementCode, of_layers),
+        (StabCode, of_old),
         (stim.DetectorErrorModel, of_model),
         (stim.Circuit, of_stim),
         (Noise, of_noise),

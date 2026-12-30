@@ -39,6 +39,7 @@ class Panel:
         name: The operator, such as ``Z̄`` or ``X̄[0]``, so that a page can find it.
         star: A check that is drawn with lines to its qubits, or -1.
         table: A matrix, instead of the qubits.
+        measured: Products that are measured at the same time, each with its letters.
     """
 
     title: str
@@ -50,6 +51,7 @@ class Panel:
     name: str = ""
     star: int = -1
     table: _tables.Table | None = None
+    measured: tuple[Mapping[int, str], ...] = ()
 
 
 Letters = Mapping[int, str]
@@ -66,6 +68,8 @@ class Shape:
         X, Z: Those of the logical operators. There can be fewer than k of them.
         places: Where the qubits stand, and then the checks, if somebody has chosen it.
         chosen: Whether the logical operators are only one choice of many.
+        around: The size of the torus on which these places are.
+        layers: For a code without fixed checks: what is measured, step after step.
     """
 
     name: str
@@ -76,6 +80,8 @@ class Shape:
     Z: tuple[Letters, ...] = ()
     places: tuple[Point, ...] = ()
     chosen: bool = False
+    around: Point | None = None
+    layers: tuple[tuple[Letters, ...], ...] = ()
 
 
 def of_sheet(sheet: Any) -> Shape:
@@ -125,18 +131,7 @@ def of_words(words: Sequence[str], name: str = "") -> Shape:
         [w / w.sign for w in made], allow_redundant=True, allow_underconstrained=True
     )
     rank = _rank([_bits(w) for w in made])
-
-    def few(word: Any) -> dict[int, str]:
-        """The same operator with fewer qubits, by products with checks."""
-        better = True
-        while better:
-            better = False
-            for w in made:
-                if (other := word * w).weight < word.weight:
-                    word, better = other, True
-        return {q: "_XYZ"[p] for q, p in enumerate(word) if p}
-
-    some = [(few(table.x_output(q)), few(table.z_output(q))) for q in range(rank, n)]
+    some = [[_fewer(w, made) for w in (table.x_output(q), table.z_output(q))] for q in range(rank, n)]
     letters = [{q: "_XYZ"[p] for q, p in enumerate(w) if p} for w in made]
     return Shape(
         name or "a code",
@@ -147,6 +142,66 @@ def of_words(words: Sequence[str], name: str = "") -> Shape:
         tuple(z for _, z in some),
         chosen=True,
     )
+
+
+def of_stab(code: Any) -> Shape:
+    """A `scalerqec.StabCode`, with the logical operators and the places that it has."""
+    shape = of_words(code.stabilizers, type(code).__name__)
+    where = [code._qubit_coords.get(q) for q in range(code.n)]
+    if all(where):
+        shape = replace(shape, places=tuple((float(p[0]), float(p[1])) for p in where if p))
+    if len(code._logicalZ) < max(1, code.k):
+        return shape
+    some = ([of(i) for i in range(code.k)] for of in (code.logical_X, code._logicalZ.__getitem__))
+    rows = (tuple({q: x for q, x in enumerate(w) if x != "I"} for w in ws) for ws in some)
+    return replace(shape, X=next(rows), Z=next(rows), chosen=False)
+
+
+def of_layers(code: Any, name: str = "") -> Shape:
+    """A code that is made of measurements, such as `scalerqec.codes.honeycomb_code`. Its checks are the products that all layers respect."""
+    import stim
+
+    place = {q: i for i, q in enumerate(code.qubits)}
+    layers = tuple(tuple({place[q]: x for q, x in m} for m in layer) for layer in code.layers)
+    checks = tuple(
+        {place[int(w[1:])]: w[0] for w in s.lstrip("+").split("*")} for s in code.stabilizers
+    )
+    words = []
+    for g in code.told[-1]:  # what the last layer leaves: a code for one moment
+        word = stim.PauliString(code.n)
+        for q, x in g:
+            word[place[q]] = x
+        words.append(word)
+    table = stim.Tableau.from_stabilizers(words, allow_redundant=True, allow_underconstrained=True)
+    some = [
+        [_fewer(w, words) for w in (table.x_output(q), table.z_output(q))]
+        for q in range(code.n - code.k, code.n)
+    ]
+    where = tuple((float(p[0]), float(p[1]) if len(p) > 1 else 0.0) for p in map(code.coordinates.get, code.qubits) if p)
+    around = tuple(map(float, code.around)) if code.around and len(code.around) == 2 else None
+    return Shape(
+        name or "a code",
+        code.n,
+        code.k,
+        checks,
+        tuple(x for x, _ in some),
+        tuple(z for _, z in some),
+        where if len(where) == code.n else (),
+        True,
+        around if len(where) == code.n else None,  # type: ignore[arg-type]
+        layers,
+    )
+
+
+def _fewer(word: Any, checks: Sequence[Any]) -> dict[int, str]:
+    """The same operator on fewer qubits, by products with checks."""
+    better = True
+    while better:
+        better = False
+        for w in checks:
+            if (other := word * w).weight < word.weight:
+                word, better = other, True
+    return {q: "_XYZ"[p] for q, p in enumerate(word) if p}
 
 
 def _bits(word: Any) -> int:
@@ -185,7 +240,12 @@ class Drawing:
         self.checks = of.checks
         self.kinds = [c[min(c)] if len({*c.values()}) == 1 else "" for c in self.checks]
         self.mixed = "" in self.kinds
-        self.at: Places = arrange(self.checks, of.n, of.places)
+        if of.layers:  # what is measured is small, and the checks may be large
+            pairs = [m for layer in of.layers for m in layer]
+            found = Places(of.places, of.around) if of.places else arrange(pairs, of.n)
+            self.at = replace(found, local=True, sites=())
+        else:
+            self.at = arrange(self.checks, of.n, of.places)
         self.local = self.at.local
         xs, ys = (
             [p[i] for p in (*self.at.at, *(() if self.local else self.at.sites))] for i in (0, 1)
@@ -340,11 +400,29 @@ class Drawing:
                     f'stroke-width:{0.9 * self.r:.1f};stroke-linecap:round"/>'
                 )
 
+    def _measured(self, letters: Letters) -> str:
+        """One measurement: a line from qubit to qubit, in the color of each letter."""
+        some = [*letters]
+        name = "measure " + "·".join(f"{x}({self.block}[{q}])" for q, x in letters.items())
+        points = self.at.near(some)
+        if len(some) == 1:
+            x, y = self.xy(points[0])
+            r = 1.5 * self.r
+            body = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" style="fill:none;stroke:var(--{letters[some[0]].lower()});stroke-width:2.5"/>'
+        else:
+            middle = tuple(sum(p[i] for p in points) / len(points) for i in (0, 1))
+            body = "".join(
+                part
+                for q, p in zip(some, points, strict=True)
+                for part in self._link(p, middle, letters[q])  # type: ignore[arg-type]
+            )
+        return f"<g><title>{_esc(name)}</title>{body}</g>"
+
     def panel(self, of: Panel) -> tuple[str, float, float]:
         """The drawing of a panel, and how wide and high it is."""
         if of.table:
             return _tables.draw(of.table)
-        faint = bool(of.letters or of.errors)
+        faint = bool(of.letters or of.errors or of.measured)
         faces = (
             "".join(self.face(i, faint, of.lit) for i in range(len(self.faces)))
             if self.of.n <= MANY
@@ -353,6 +431,7 @@ class Drawing:
         # the links of a chain overlap: they are transparent together
         behind = (
             f'{faces}<g style="opacity:.4">{self._chain(of.letters) if of.star < 0 else ""}</g>'
+            f"{''.join(map(self._measured, of.measured))}"
         )
         if self.at.around:  # a drawing in the drawing cuts off what is outside of it
             box = f'width="{self.across:.1f}" height="{self.down:.1f}"'
@@ -572,7 +651,10 @@ class Drawing:
             most = 2
         else:
             first = [self._checks()]
+        if s.layers:
+            first = [*(first[:1] if self.checks else ()), *self._layers()]
         out = list[Panel]()
+        after = (f"after layer {len(s.layers) - 1}: each layer changes it",) * bool(s.layers)
         for i in range(min(len(s.X), len(s.Z))):
             at = f"[{i}]" if s.k > 1 else ""
             bit = "the logical bit" if s.k == 1 else f"logical bit {i}"
@@ -581,13 +663,13 @@ class Drawing:
                 Panel(
                     f"X̄{at} = {spelled(s.X[i])}",
                     s.X[i],
-                    says=(f"flips {bit}{weigh[0]}",),
+                    says=(f"flips {bit}{weigh[0]}", *after),
                     name=f"X̄{at}",
                 ),
                 Panel(
                     f"Z̄{at} = {spelled(s.Z[i])}",
                     s.Z[i],
-                    says=(f"{bit}: 1 is 0, −1 is 1{weigh[1]}",),
+                    says=(f"{bit}: 1 is 0, −1 is 1{weigh[1]}", *after),
                     name=f"Z̄{at}",
                 ),
             ]
@@ -598,6 +680,16 @@ class Drawing:
                 out[-1], says=(*out[-1].says, f"and {many(left, 'more logical qubit')}")
             )
         return [*first, *out, *(() if self.local or few else self._matrices())]
+
+    def _layers(self) -> list[Panel]:
+        """What is measured in each layer of a period."""
+        out = []
+        for t, layer in enumerate(self.of.layers):
+            kinds = dict.fromkeys("·".join(sorted(m.values())) for m in layer)
+            what = " and ".join([*kinds][:3]) + " …" * (len(kinds) > 3)
+            says = f"{many(len(layer), 'measurement')} at the same time"
+            out.append(Panel(f"Layer {t}: {what}", says=(says,), measured=layer))
+        return out if len(out) <= 12 else out[:12]
 
     def _middle(self, letter: str) -> int:
         """The check of this letter with its place nearest to the middle, and its qubits not across the border."""
