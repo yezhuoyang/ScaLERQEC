@@ -1362,7 +1362,7 @@ def test_attempt_collects_the_warnings():
             4,
         ),
         (dict(source="SurfaceRound(3)", basis="Z", noise="SD6", p=0.001), "SurfaceRound(d = 3)", 4),
-        (dict(source="Blossom"), "Blossom", 1),
+        (dict(source="Blossom"), "Blossom", 2),  # an example, then the program
         (dict(source="SI1000"), "SI1000", 1),
         (dict(source="M 0\nIF rec[-1] {\n    X 0\n}\n"), "", 1),
         (dict(source="M 0\nIF rec[-1] {\n    X 0\n}\n", noise="SD6", p=0.01), "", 1),
