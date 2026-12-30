@@ -326,6 +326,7 @@ ENDS = {
     ("stability", 2, 4, 0.0014, 1): ("0.001392", "0.004073", 0, 100),
     ("stability", 1, 4, 0.0014, 5): ("0.007519", "0.01411", 18, 100),
     ("stability", 1, 4, 0.0014, 20): ("0.04326", "0.08851", 18, 100),
+    ("stability", 1, 4, 0.0014, 0): ("0.005896", "0.009991", 18, 100),
     ("memory", 1, 5, 0.00095, 0): ("0.0004843", "0.001257", 0, 100),
 }
 """Both ends of the theorems, as the search finds them, by the labels of the published numbers: the experiment, the ancillas of each check, the size of the patch, p, and
