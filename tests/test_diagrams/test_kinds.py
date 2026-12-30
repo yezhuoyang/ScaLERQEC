@@ -188,7 +188,8 @@ def test_blocks_of_a_code():
     p.cx(a, b)
     p.idle(1)
     d = sound(p.diagram())
-    assert [x.kind for x in d.parts][-1] == "code" and "q0, q1" in d.parts[-1].title
+    (code,) = (x for x in d.parts if x.kind == "code")  # one drawing for both blocks
+    assert "q0, q1" in code.title
 
 
 @dynamic

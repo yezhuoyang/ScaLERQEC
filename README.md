@@ -291,12 +291,13 @@ If plain counting is good enough in the time that you give, it is used, because 
 ### Look at any program, code, noise model or decoder
 
 ```python
-from scalerqec import codes, diagram
+from scalerqec import codes, diagram, schemes
 from scalerqec.logicalq.rounds import SurfaceRound
 from scalerqec.logicalq.noises import SI1000
 
 diagram(codes.bicycle_code("[[72,12,6]]"))                   # any code, also your own, with its logical operators
 diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))    # an experiment, its code, and the graph that the decoder sees
+diagram(schemes.knill())                                     # a way to measure checks, or your Program with logical operations
 ```
 
 <table>
@@ -325,6 +326,20 @@ diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))    # an experiment, it
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_bicycle-dark.svg">
         <img src="docs/images/diagram_bicycle-light.svg" alt="The bicycle code with 72 qubits on a torus: an X check, a Z check and logical operators" width="410">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/surgery.html">Lattice surgery: which checks give the outcome</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_surgery-dark.svg">
+        <img src="docs/images/diagram_surgery-light.svg" alt="Two blocks as thick wires with a joint measurement of Z̄(a) and Z̄(b), and below the two patches, joined by three new qubits. Eight marked checks multiply to Z̄(a)·Z̄(b)" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/experiment.html">The graph that a decoder sees</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_experiment-dark.svg">
+        <img src="docs/images/diagram_experiment-light.svg" alt="The detectors of three rounds of the surface code as points, and an edge for each error. The red ones also flip the logical value" width="410">
       </picture>
     </td>
   </tr>

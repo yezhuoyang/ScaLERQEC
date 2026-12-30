@@ -12,6 +12,8 @@ print(answer)
 print(answer.kept)  # the share of the shots that are kept, with its 95 % interval
 ```
 
+`diagram(schemes.flag())` draws how a scheme measures a check: [flag](https://yezhuoyang.github.io/ScaLERQEC/diagrams/scheme_flag.html), [Shor](https://yezhuoyang.github.io/ScaLERQEC/diagrams/scheme_shor.html), [superdense](https://yezhuoyang.github.io/ScaLERQEC/diagrams/scheme_superdense.html), [Steane](https://yezhuoyang.github.io/ScaLERQEC/diagrams/scheme_steane.html), [Knill](https://yezhuoyang.github.io/ScaLERQEC/diagrams/scheme_knill.html). It works for your own scheme, too.
+
 ## Schemes
 
 `scheme=` works for every CSS code, in `code.memory(...)`, `code.stability(...)`, `css_memory(...)` and `Program(scheme=...)`. It is a name, or an object of

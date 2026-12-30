@@ -117,6 +117,8 @@ This is the probability that X̄(q) or Z̄(q), multiplied by the decoder's answe
 
 ○ is the [status, as for programs](language.md#with-and-without-lean).
 
+`diagram(Flip)` draws where the errors strike: [SI1000](https://yezhuoyang.github.io/ScaLERQEC/diagrams/si1000.html), [all noise models](https://yezhuoyang.github.io/ScaLERQEC/diagrams/).
+
 ## Read a specification
 
 `review` says every promise in words. It also says what the model leaves open: operations without a rule, and when a qubit counts as idle.

@@ -71,6 +71,7 @@ class Shape:
         chosen: Whether the logical operators are only one choice of many.
         around: The size of the torus on which these places are.
         layers: For a code without fixed checks: what is measured, step after step.
+        flat: Whether its checks are faces between these places.
     """
 
     name: str
@@ -83,6 +84,13 @@ class Shape:
     chosen: bool = False
     around: Point | None = None
     layers: tuple[tuple[Letters, ...], ...] = ()
+    flat: bool = False
+
+    def stand(self) -> Places:
+        """Where its qubits and its checks are in a picture."""
+        if self.flat:
+            return Places(self.places)
+        return arrange(self.checks, self.n, self.places)
 
 
 def of_sheet(sheet: Any) -> Shape:
@@ -254,7 +262,7 @@ class Drawing:
             found = Places(of.places, of.around) if of.places else arrange(pairs, of.n)
             self.at = replace(found, local=True, sites=())
         else:
-            self.at = arrange(self.checks, of.n, of.places)
+            self.at = of.stand()
         self.local = self.at.local
         xs, ys = (
             [p[i] for p in (*self.at.at, *(() if self.local else self.at.sites))] for i in (0, 1)
@@ -375,7 +383,7 @@ class Drawing:
             return ""
         points = dict(zip(left, self.at.near(left), strict=True))
         parts, now = list[str](), left.pop(0)
-        joined = [now]
+        joined, least = [now], 0.0
         while left:
             a, b = min(
                 ((a, b) for a in joined for b in left),
@@ -386,7 +394,9 @@ class Drawing:
             )
             left.remove(b)
             joined.append(b)
-            if letters[a] == letters[b] and (self.local or math.dist(points[a], points[b]) < 1.5):
+            far = math.dist(points[a], points[b])
+            least = least or far
+            if letters[a] == letters[b] and far < (2.5 * least if self.local else 1.5):
                 parts += self._link(points[a], points[b], letters[a])
         if (
             self.at.around and len({*letters.values()}) == 1
@@ -481,7 +491,10 @@ class Drawing:
         for line in of.says:
             high += 17
             lines.append(f'<text class="cap" x="0" y="{high:.1f}">{_esc(line)}</text>')
-        wide = max(self.across, width(of.title), *(0.88 * width(x, 11) for x in of.says or ("",)))
+        arrows = 48 * (self.of.k > 1 and of.name[:2] in ("X̄", "Z̄"))  # a page has them behind it
+        wide = max(
+            self.across, width(of.title) + arrows, *(0.88 * width(x, 11) for x in of.says or ("",))
+        )
         side = (
             ""
             if of.good is None

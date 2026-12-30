@@ -29,6 +29,8 @@ MANY = 200
 """If a circuit has more detectors, its graph has only two of its rounds."""
 QUICK = 300
 """A notebook draws only programs and codes with at most so many qubits without being asked."""
+MOST = 6
+"""So many different codes of a program are drawn, and so many joined ones."""
 SHOWN = 6
 """The diagram of a decoder with more variables opens with a click on its box."""
 
@@ -178,7 +180,8 @@ def drawn(
     layout, noise = Layout(of, name, scope, outside or {}), [*noise]
     if of.language:
         color = _listing.python if of.language == "python" else _listing.clifford
-        lines = color("\n".join(line for _, line in of.text), layout.results)
+        names = [w.name for w in of.wires if w.kind in ("bit", "block")]
+        lines = color("\n".join(line for _, line in of.text), names)
     else:
         lines = [linked(line, layout.results, scope, "span") for _, line in of.text]
     rules = {x.rule for x in noise if x.rule}
@@ -437,8 +440,12 @@ def _main(
     about: Mapping[str, Sequence[str]] | None = None,
     board: Any = None,
     matrices: Mapping[str, Any] | None = None,
+    where: Mapping[str, tuple[float, float]] | None = None,
 ) -> tuple[Part, tuple[Any, ...]]:
-    """The lines of a circuit as a picture, and its steps: with a wire for each qubit, or with a picture for each time step if there are many qubits."""
+    """The lines of a circuit as a picture, and its steps: with a wire for each qubit, or with a picture for each time step if there are many qubits.
+
+    Of some qubits one can know `where` they stand.
+    """
     from . import _steps
     from ._text import Drawer
 
@@ -453,7 +460,8 @@ def _main(
     qubits = [f"{q}" for q in sorted(d.shown)]
     items = d.items(lines)
     if board is None:
-        at = _steps.places(items, qubits, _steps.coordinates(lines))
+        known = {**_steps.coordinates(lines), **(where or {})}
+        at = _steps.places(items, qubits, known, where is not None)
     else:
         qubits, at = [*names], board.at
     svg, left = _steps.svg(items, at, qubits, title, names=names)
@@ -574,7 +582,13 @@ def of_experiment(of: Any) -> Diagram:
     return of_text(of.text, title, of.options["transitions"], of.decoder)
 
 
-def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any = None) -> Diagram:
+def of_stim(
+    of: Any,
+    title: str = "a circuit",
+    decoder: Any = None,
+    board: Any = None,
+    where: Mapping[str, tuple[float, float]] | None = None,
+) -> Diagram:
     """A circuit, and the graph of its detectors. A click on a star shows what this error flips, and what the decoder says."""
     from . import _errors
     from ._fold import folded
@@ -583,7 +597,7 @@ def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any =
     of = folded(of)
     less = _shortened(of)
     rows = [*enumerate(str(of).splitlines(), 1)]
-    main, items = _main(lines_of(of), title, rows, (), _errors.places(less[0]), board)
+    main, items = _main(lines_of(of), title, rows, (), _errors.places(less[0]), board, where=where)
     return _seen(main, items, of, less, title, decoder)
 
 
@@ -696,24 +710,100 @@ def of_dynamic(
     return Diagram(of.__name__, tuple(parts))
 
 
-def of_blocks(of: Any) -> Diagram:
-    """A `scalerqec.Program`: its circuit, and the code of its blocks."""
-    circuit = of.circuit()
-    main = of_stim(circuit, "a program on blocks of a code")
-    known, parts, codes = dict[str, str](), [*main.parts], dict[str, Any]()
-    for block in of.blocks:
-        shape = _code.of_matrices(block.code)
-        if (what := repr(shape)) in known or len(codes) > 2:
-            continue
-        known[what] = block.name
-        same = [b.name for b in of.blocks if repr(_code.of_matrices(b.code)) == what]
-        drawing = _code.Drawing(
-            shape, f"{', '.join(same)} : ⟦{shape.n}, {shape.k}⟧", block=block.name
-        )
+def of_blocks(of: Any, noise: Any = None, decoder: Any = None) -> Diagram:
+    """A `scalerqec.Program`: its operations on whole blocks, the codes of the blocks, what a surgery and a scheme are, and its circuit."""
+    from . import _blocks
+
+    circuit, title = of.circuit(), "a program on blocks of a code"
+    if noise is None:
+        below = of_stim(circuit, "its circuit", decoder, where=_blocks.places(of))
+    else:
+        below = diagram(circuit, noise=noise, decoder=decoder)
+    if not of.steps:
+        return below
+    found, steps = _blocks.picture(of.steps, title, of.scheme, notes=_blocks.observables(of))
+    parts, codes, same = [drawn(found, "blocks", title)], dict[str, Any](), dict[str, str]()
+    kinds = dict[str, list[tuple[str, Any]]]()
+    shapes = dict[int, str]()
+    since = dict[str, int]()
+    for line, step in enumerate(of.steps, 1):
+        for name, held in step.after.items():
+            if id(code := held.code) not in shapes:
+                shapes[id(code)] = repr(_code.of_matrices(code))
+            some = kinds.setdefault(shapes[id(code)], [])
+            since.setdefault(shapes[id(code)], line)
+            if all(name != n for n, _ in some):
+                some.append((name, held))
+    for some in [*kinds.values()][:MOST]:
+        name, held = some[0]
+        shape = _code.of_matrices(held.code)
+        while name in codes:  # the same block with another code
+            name += "′"
+        names = ", ".join(n for n, _ in some)
+        new = f", new in line {since[shapes[id(held.code)]]}" * (name != some[0][0])
+        drawing = _code.Drawing(shape, f"{names} : ⟦{shape.n}, {shape.k}⟧{new}", block=name)
         svg = _code.svg(drawing, drawing.panels(), "", False)
-        parts.append(Part(f"code {block.name}", f"the code of {', '.join(same)}", svg, kind="code"))
-        codes[block.name] = drawing.data()
-    return replace(main, parts=tuple(parts), codes=codes)
+        parts.append(Part(f"code {name}", f"the code of {names}", svg, kind="code"))
+        codes[name] = drawing.data()
+        same |= {str(q): f"{name}[{i}]" for i, q in enumerate(held.qubits.tolist())}
+    for name, joined in [*steps.joined.items()][:MOST]:
+        block = "joined" + "′" * sum(x.startswith("joined") for x in codes)
+        drawing, panels = _blocks.joining(joined, block)
+        svg = _code.svg(drawing, panels, "", False)
+        codes[block] = drawing.data()
+        parts.append(Part(name, drawing.title, svg, kind="code", folded=True))
+    parts += _opened(steps)
+    return Diagram(
+        title, (*parts, *below.parts), "", {**below.codes, **codes}, below.play, (), same
+    )
+
+
+def _opened(steps: Any) -> list[Part]:
+    """What the boxes for rounds and for checks open: the circuit for one check, or a round on whole blocks with all that it opens itself."""
+    from . import _blocks
+
+    parts = dict[str, Part]()
+    for name, (step, inside) in steps.rounds.items():
+        scheme = _blocks.used(step, steps.scheme)
+        title = f"a round of the scheme {scheme.name}"
+        found, more = _blocks.picture(inside, title, scheme.gadgets, step.before)
+        parts[name] = drawn(found, name, title, f"{name}:", folded=True)
+        parts |= {p.name: p for p in _opened(more)}
+    for name, (scheme, kind, weight) in steps.gadgets.items():
+        parts[name] = _gadget(scheme, kind, weight, name)
+    return [*parts.values()]
+
+
+def _gadget(scheme: Any, kind: str, weight: int, name: str = "") -> Part:
+    """How a scheme measures a check of this kind and weight."""
+    from . import _blocks
+    from ._text import Drawer, lines_of
+
+    text, names, notes = _blocks.gadget(scheme, kind, weight)
+    d = Drawer(lines_of(text))
+    d.names = names
+    title = f"how the scheme {scheme.name} measures {' and '.join('·'.join([letter] * weight) for letter in kind)}"
+    main = d.picture(title, "circuit", [*enumerate(str(text).splitlines(), 1)], notes)
+    return drawn(main, name or "main", title, f"{name}:" * bool(name), folded=bool(name))
+
+
+def of_scheme(of: Any) -> Diagram:
+    """How a scheme measures checks: the circuit for one of weight four, or a round on a block of the seven-qubit code."""
+    from ..codes import color_code
+    from ..logical import Program
+    from ..schemes import OnBlocks
+
+    title = f"the scheme {of.name}"
+    if not isinstance(of, OnBlocks):
+        kinds = ["XZ"] if of.x is None and of.both is not None else ["X", "Z"]
+        parts = [_gadget(of, k, 4, f"{of.name} {k}4") for k in kinds]
+        return Diagram(title, tuple(replace(p, folded=False) for p in parts))
+    p = Program(scheme=of)
+    p.idle(1, p.block(color_code(3), name="q"))
+    made = of_blocks(p)
+    first = next(x for x in made.parts if x.name.startswith("round "))
+    others = (x for x in made.parts if x not in (first, made.parts[0]))
+    return replace(made, title=title, parts=(replace(first, folded=False), *others))
 
 
 def of_model(of: Any, title: str = "The graph that a decoder sees", decoder: Any = None) -> Diagram:
@@ -757,10 +847,13 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
     from ..logicalq._trial import Trial
+    from ..proved import Entry
     from ..QEC.floquet import MeasurementCode
+    from ..QEC.gadgets import Gadgets
     from ..QEC.ldpc import CheckMatrices
     from ..QEC.qeccircuit import StabCode
     from ..rare.experiment import Experiment
+    from ..schemes import OnBlocks
     from ..specified import Specified
 
     if isinstance(of, Dynamic):
@@ -769,6 +862,8 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         raise TypeError("only a dynamic program has arguments")
     if noise is not None and isinstance(of, Trial):
         return of_trial(of, noise, decoder)
+    if isinstance(of, Blocks):
+        return of_blocks(of, noise, decoder)
     if noise is not None:
         if not isinstance(of, (str, stim.Circuit)):
             raise TypeError(
@@ -791,7 +886,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         of = decoding.Decoder(of, decoder)
     from ._forms import of_form
 
-    kinds: list[tuple[type, Callable[[Any], Diagram]]] = [
+    kinds: list[tuple[type | tuple[type, ...], Callable[[Any], Diagram]]] = [
         (Theorem, of_theorem),
         (FoundRate, lambda x: of_form(x.by, str(x.proof.status), code=x.code)),
         (Form, of_form),
@@ -805,11 +900,12 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
         (MeasurementCode, of_layers),
         (StabCode, of_old),
-        (Blocks, of_blocks),
+        ((Gadgets, OnBlocks), of_scheme),
         (stim.DetectorErrorModel, of_model),
         (stim.Circuit, of_stim),
         (Noise, of_noise),
         (clifford.Program, of_text),
+        (Entry, lambda x: diagram(x.load())),
         (str, of_text),
     ]
     for kind, make in kinds:

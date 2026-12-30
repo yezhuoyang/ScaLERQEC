@@ -102,6 +102,13 @@ NOISES = {
     "SD6": "SD6: every step fails with the same probability",
     "SI1000": "SI1000: superconducting qubits",
 }
+SCHEMES = {
+    "flag": "Flag qubits",
+    "shor": "Shor: a cat state",
+    "superdense": "Superdense: X and Z together",
+    "steane": "Steane: encoded ancillas",
+    "knill": "Knill: teleportation",
+}
 DECODERS = {
     "UnionFind": "Union-find",
     "Blossom": "Blossom: minimum-weight matching",
@@ -150,9 +157,62 @@ def _same(x: Any) -> Any:
     return x
 
 
+def surgery() -> Any:
+    """The product Z̄·Z̄ of two logical qubits is measured by a strip of new qubits between them: they become a Bell pair."""
+    from scalerqec import Program
+    from scalerqec.codes import surface_code
+
+    p = Program()
+    a, b = p.block(surface_code(3), "+", "a"), p.block(surface_code(3), "+", "b")
+    p.idle(1)
+    p.surgery("ZZ", a, b, rounds=3)
+    p.idle(1)
+    return p
+
+
+def transversal() -> Any:
+    """A CNOT gate between all pairs of qubits, with rounds of checks before and after it."""
+    from scalerqec import Program
+    from scalerqec.codes import color_code
+
+    p = Program(scheme="flag")
+    a, b = p.block(color_code(3), None, "a"), p.block(color_code(3), None, "b")
+    p.idle(1)
+    p.cx(a, b)
+    p.idle(1)
+    p.h(a)
+    return p
+
+
+def bicycle_surgery() -> Any:
+    """Two of 24 logical qubits in two bicycle codes."""
+    from scalerqec import Program
+    from scalerqec.codes import bicycle_code
+
+    p = Program()
+    a, b = (p.block(bicycle_code("[[72,12,6]]"), None, name) for name in "ab")
+    p.idle(1)
+    p.surgery("ZZ", a[0], b[3], rounds=2)
+    p.idle(1)
+    return p
+
+
+def factory(protocol: str, magic: bool = False) -> Any:
+    """A magic state factory: 15-to-1 distillation, or cultivation with post-selection."""
+    from scalerqec import Program, cultivate, distill
+    from scalerqec.codes import surface_code
+
+    p = Program()
+    if magic:
+        cultivate(p, (3, 5))
+    else:
+        distill(p, protocol, surface_code(3), rounds=1)
+    return p
+
+
 def examples() -> dict[tuple[str, str], tuple[str, Callable[[], Any]]]:
     """The name of each page, by its group and its title, and what it shows: the object, or (object, noise model)."""
-    from scalerqec import codes, decoders, dynamic
+    from scalerqec import codes, decoders, dynamic, schemes
     from scalerqec.claims import memory_curve
     from scalerqec.inputs import experiment
     from scalerqec.leakage import repump
@@ -198,6 +258,24 @@ def examples() -> dict[tuple[str, str], tuple[str, Callable[[], Any]]]:
         ),
         ("Programs", "One round of the surface code"): ("round", lambda: at["SurfaceRound"]),
         ("Programs", "One round of the color code"): ("color_round", lambda: at["ColorRound"]),
+        ("Logical operations", "Lattice surgery"): ("surgery", surgery),
+        ("Logical operations", "A transversal CNOT, with flags"): ("transversal", transversal),
+        ("Logical operations", "Surgery between two bicycle codes"): (
+            "bicycle_surgery",
+            bicycle_surgery,
+        ),
+        ("Logical operations", "Distillation of magic states: 15 to 1"): (
+            "distillation",
+            partial(factory, "15-to-1"),
+        ),
+        ("Logical operations", "Cultivation of a magic state"): (
+            "cultivation",
+            partial(factory, "", True),
+        ),
+        **{
+            ("How checks are measured", title): (f"scheme_{name}", getattr(schemes, name))
+            for name, title in SCHEMES.items()
+        },
         ("Experiments with noise", "Surface code, three rounds, SI1000"): (
             "experiment",
             lambda: (at["SurfaceRound"](3).memory(3), noises.SI1000(p=0.001)),
@@ -237,11 +315,13 @@ def made(name: str) -> Any:
 
 def pictures(folder: Path) -> None:
     """The drawings in the README, for a light and a dark page."""
-    for name in "surface", "repair", "leakage", "bicycle":
+    for name in "surface", "repair", "leakage", "bicycle", "surgery", "experiment":
         for theme in "light", "dark":
             path = folder / f"diagram_{name}-{theme}.svg"
             of = made(name)
-            of = replace(of, parts=of.parts[:1])  # without the graph of a circuit
+            shown = {"surgery": ("blocks", "joined ZZ a, b"), "experiment": ("graph",)}
+            some = [x for x in of.parts if x.name in shown.get(name, (of.parts[0].name,))]
+            of = replace(of, parts=tuple(replace(x, folded=False) for x in some))
             path.write_text(of.to_svg(theme), encoding="utf-8", newline="\n")
 
 
