@@ -88,6 +88,7 @@ class Op:
         noise: The noise that acts during this step, such as ``Flip(p)``.
         of: What else it touches: names that are in other pictures of the page, see `scalerqec.diagrams._links`.
         name: The name of this place for errors, if its wires are not enough: ``5.2:0`` for a place in a circuit.
+        ends: Whether its wires end here, because a measurement leaves nothing of them.
     """
 
     kind: str
@@ -99,6 +100,7 @@ class Op:
     noise: str = ""
     of: tuple[str, ...] = ()
     name: str = ""
+    ends: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,7 @@ class Cut:
 
     Attributes:
         text: What holds here, in lines.
-        kind: ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, ``"circuits"`` for what holds in every
+        kind: ``"starts"`` and ``"ends"`` for what operators are at the beginning and what they become, ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, ``"circuits"`` for what holds in every
             circuit, or ``"here"``.
             ``"tick"`` is no assertion, but the end of a time step.
         state: ``"given"``, or what `state` says, or ``""``.

@@ -28,6 +28,8 @@ A green check mark stands only at what Lean has proved.
 | A program in LogicalQ | `diagram(SurfaceRound)`: with buttons for some distances. `diagram(SurfaceRound(3))`: one of them |
 | An experiment with its noise | [below](#experiments): the circuit, the code, and the graph that the decoder sees |
 | Any code | [below](#codes) |
+| Logical operations: lattice surgery, transversal gates, factories, cultivation | [below](#logical-operations): each block as one wire, and the way of X̄ and Z̄ through the program |
+| A way to measure checks | `diagram(schemes.flag())`: the circuit for one check. `diagram(schemes.knill())`: a round on whole blocks |
 | A noise model | `diagram(SI1000)`: each star knows its rule. Also for correlated errors, erasure and leakage |
 | A circuit with [leakage](leakage.md) | `diagram(experiment(text, transitions=…))`: also how likely each jump between the levels is, and the graph that the decoder gets. A click on a leak shows what the decoder takes it for |
 | A decoder | `diagram(UnionFind)`: its program with its loops, and what it promises |
@@ -49,6 +51,27 @@ diagram(["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"])                 # your own checks,
 [![The bicycle code with 72 qubits on its torus: one X check, one Z check, and a logical operator X̄ and Z̄](images/diagram_bicycle-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/bicycle.html)
 
 The places of the qubits are found from the checks: a lattice, a torus, a product or a ring. [Every published code and circuit](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) that ScaLERQEC reproduces has its picture.
+
+## Logical operations
+
+```python
+from scalerqec import Program
+from scalerqec.codes import surface_code
+
+p = Program()
+a, b = p.block(surface_code(3), "+", "a"), p.block(surface_code(3), "+", "b")
+p.idle(1)
+p.surgery("ZZ", a, b, rounds=3)      # a and b become a Bell pair
+p.idle(1)
+diagram(p)
+```
+
+[![Above: two thick wires for the blocks a and b, a round of checks on each, and a joint measurement of Z̄(a) and Z̄(b). Below: the two patches, joined by three new qubits. The marked checks multiply to Z̄(a)·Z̄(b)](images/diagram_surgery-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/surgery.html)
+
+* The mouse on a line in the green boxes shows the way of this logical operator.
+* A click on the measurement of Z̄(a)·Z̄(b) opens the code to which the blocks are joined. The checks whose product is the outcome are marked.
+* A click on a box with rounds opens the circuit for one check.
+* Below stands the circuit on all qubits. With `noise=SI1000(p=0.001)` it has stars to click on.
 
 ## Experiments
 

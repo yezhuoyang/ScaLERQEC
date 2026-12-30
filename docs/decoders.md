@@ -96,6 +96,8 @@ detectors {D0}, with s = {D0}, it returns c = 0, and L(T) = 1 (as bits)
 
 Lean also refuses `2 * w > g.detectors`, which looks the same: numbers have 32 bits, and `2 * w` is too large for them from more than 2³¹ qubits on.
 
+`diagram(Majority)` draws a decoder with its promise and its invariants: [union-find](https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html), [all decoders](https://yezhuoyang.github.io/ScaLERQEC/diagrams/).
+
 ## A decoder of your own
 
 `g` is the graph of the errors of a circuit, with one edge for each error, and `s` is the syndrome. What the function returns is `c`, with one bit

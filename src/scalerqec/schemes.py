@@ -49,6 +49,7 @@ from functools import cache
 from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
+from ._drawn import Drawn
 from .QEC.gadgets import BARE, Gadgets
 
 if TYPE_CHECKING:
@@ -159,7 +160,7 @@ def superdense() -> Gadgets:
 
 
 @dataclass(frozen=True)
-class OnBlocks:
+class OnBlocks(Drawn):
     """A way to correct whole blocks at once, written with the operations of a `Program`.
 
     All detectors are found, as in every program.

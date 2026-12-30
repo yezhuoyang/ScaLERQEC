@@ -54,8 +54,10 @@ SEES = {"dot": "Z", "⊕": "X", "X": "X", "Y": "Y", "Z": "Z"}
 """What a check asks about a qubit, by the sign that a gate has on it."""
 
 
-def places(items: Iterable[Item], names: Sequence[str], known: Mapping[str, Point]) -> Places:
-    """A place for each of these qubits. For some of them it can be known."""
+def places(
+    items: Iterable[Item], names: Sequence[str], known: Mapping[str, Point], flat: bool = False
+) -> Places:
+    """A place for each of these qubits. For some of them it can be known. A circuit that is `flat` is not on a torus, although some gates go far."""
     pairs, checks = Counter[tuple[str, str]](), dict[str, dict[str, str]]()
     measured, first, last = Counter[str](), dict[str, int](), 0
     products = dict[tuple[tuple[str, str], ...], None]()
@@ -91,7 +93,8 @@ def places(items: Iterable[Item], names: Sequence[str], known: Mapping[str, Poin
         across, down = max(xs) - min(xs), max(ys) - min(ys)
         # a long strip is no picture of a code whose checks go far
         if not code or len(at) < 60 or max(across, down) < 4 * min(across, down):
-            return Places(at, _around(at, [(known[a], known[b]) for a, b in pairs]))
+            far = [] if flat else [(known[a], known[b]) for a, b in pairs]
+            return Places(at, _around(at, far))
     if code:
         return _with_checks([*asks], [checks[a] for a in asks], data, number)
     if products and not pairs:
@@ -109,6 +112,8 @@ def places(items: Iterable[Item], names: Sequence[str], known: Mapping[str, Poin
 def _around(at: Sequence[Point], pairs: Sequence[tuple[Point, Point]]) -> Point | None:
     """The size of the torus, if many gates go from one side of the picture to the other one."""
     size = []
+    if not pairs:
+        return None
     for i in (0, 1):
         some = sorted({p[i] for p in at})
         if len(some) < 3:

@@ -7,6 +7,8 @@
 - **Every program is a picture**: `diagram(x)`, or `x.diagram()`, draws theorems with the assertion that is proved and its two ends as curves, programs in LogicalQ, experiments with their noise, noise models with leakage, erasure and correlated errors, decoders in DecoderIR,
   circuits with `if` and `while`, circuits of Stim, detector error models and every code: surface, color, toric, bicycle, lifted-product, Floquet, or only a list of checks. A theorem alone in the last line of a cell shows it, too. Move the mouse over a part and
   see what belongs to it. Click on an error and see what it flips, what the decoder says, and whether the event of the theorem happens. `.save("x.svg")` keeps the drawing for a paper. [Every program is a picture](docs/diagrams.md)
+- **Logical operations as a picture**: `diagram(p)` for a `Program` draws each block as one wire, with lattice surgery, transversal gates, checks, factories and cultivation, and how X̄ and Z̄ go through the program. A click on a surgery opens the joined code and
+  marks the checks whose product is the outcome. `diagram(schemes.flag())` shows how a scheme measures a check. `Program.steps` has the operations as they were called. [Logical operations](docs/diagrams.md#logical-operations)
 - **A gallery on the site** with the codes and circuits of all papers that are measured again, and a link to it on the page of each paper: `python reproductions/diagrams.py 2308.08648`. [Gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/)
 
 ## 1.6.0

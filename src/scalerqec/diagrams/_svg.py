@@ -211,7 +211,7 @@ class Layout:
         self.left = 16 + self.names + 14 + (12 if of.bands else 0)
         self.free = [self.left] * len(of.wires)
         self.starts: dict[str, float] = {w.name: self.left for w in of.wires if w.there}
-        self.stops: dict[str, float] = {}
+        self.pieces: dict[str, list[list[float]]] = {}  # where wires end and begin again
         self.moments: list[tuple[float, int]] = []  # where each step begins
         # rows get their places relative to the first wire; the tags above are laid out last
         self.y0 = 0.0
@@ -265,18 +265,27 @@ class Layout:
     # Items
 
     def items(self, items: tuple[Item, ...], level: int = 0) -> None:
-        last = -1
+        last, before = -1, None
         for x in items:
             if isinstance(x, Cut):
                 self.cut(x)
+                before = None
             elif isinstance(x, Frame):
                 self.frame(x, level)
+                before = None
             else:
                 if self.of.flows and (
                     x.line != last or not x.line
                 ):  # what stands on the wires between two steps
-                    self.moments.append((self.wall(), x.line))
-                last = x.line
+                    # preparations stand below each other, and so do the measurements of what ends
+                    beside = (
+                        before is not None
+                        and before.kind == x.kind
+                        and (x.kind == "prepare" or (before.ends and x.ends))
+                    )
+                    at = self.moments[-1][0] if beside and x.line and self.moments else self.wall()
+                    self.moments.append((at, x.line))
+                last, before = x.line, x
                 self.op(x)
         self.wall()
 
@@ -288,7 +297,7 @@ class Layout:
         if x.text:
             tag = next(self._tag)
             if (
-                x.kind == "after" and self.first is not None
+                x.kind in ("after", "ends") and self.first is not None
             ):  # the first and the last assertion side by side
                 beside = self.first.x + self.first.width + tag.width - 4
                 at = max(at, beside if beside < WIDE else at)
@@ -358,6 +367,11 @@ class Layout:
         for m in x.marks:
             if m.wire not in self.starts:
                 self.starts[m.wire] = mid
+            pieces = self.pieces.get(m.wire, [])
+            if pieces and len(pieces[-1]) == 2:
+                pieces.append([mid])
+            if x.ends:
+                self.pieces.setdefault(m.wire, [[self.starts[m.wire]]])[-1].append(mid)
         if closed:
             self._closed(x, left, need, out, color)
             on = bits = []
@@ -581,13 +595,16 @@ class Layout:
     def _wires(self) -> None:
         for wire in self.of.wires:
             y, start = self.y(wire.name), self.starts.get(wire.name, self.left)
-            stop = self.stops.get(wire.name, self.end)
+            pieces = [
+                (p[0], p[-1] if len(p) > 1 else self.end)
+                for p in self.pieces.get(wire.name, [[start]])
+            ]
             note = f"<title>{_esc(wire.note)}</title>" if wire.note else ""
             if wire.kind == "bit":
-                line = f'<path class="c" d="M{start:.1f} {y - 1.7:.1f}H{stop:.1f}M{start:.1f} {y + 1.7:.1f}H{stop:.1f}"/>'
+                line = f'<path class="c" d="M{start:.1f} {y - 1.7:.1f}H{self.end:.1f}M{start:.1f} {y + 1.7:.1f}H{self.end:.1f}"/>'
             else:
                 thick = ' style="stroke-width:5"' if wire.kind == "block" else ""
-                line = f'<path class="w" d="M{start:.1f} {y:.1f}H{stop:.1f}"{thick}/>'
+                line = f'<path class="w" d="{"".join(f"M{a:.1f} {y:.1f}H{b:.1f}" for a, b in pieces)}"{thick}/>'
             x = start - 8 if wire.there else self.left - 8
             faint = "" if wire.there else ' style="opacity:.62"'
             self.draw.wires.append(
@@ -633,6 +650,7 @@ class Layout:
             "draw": _Drawing(),
             "free": [self.left] * len(self.free),
             "starts": {w.name: self.left for w in self.of.wires if w.there},
+            "pieces": {},
             "moments": [],
             "_tag": iter(self.tags),
             "first": None,
@@ -663,6 +681,8 @@ def caption(x: Cut) -> str:
         "always": "in every turn",
         "circuits": "in every circuit",
         "promise": "what the theorem uses of the decoder",
+        "starts": "the logical operators",
+        "ends": "what they become",
     }.get(x.kind, "here")
     known = {
         "proved": ", proved by Lean",
