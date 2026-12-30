@@ -389,3 +389,56 @@ def test_steps_keep_the_order_on_every_qubit(task):
     ops = [x for x in items if not isinstance(x, Cut)]
     early = [op for step in _early(ops) for op in step]
     assert Counter(map(id, early)) == Counter(map(id, ops)) and order(early) == order(ops)
+
+
+def flips(play):
+    """The errors that flip something, without their places."""
+    return Counter(
+        (e["name"], *map(tuple, (e["d"], e["v"]))) for e in play["errors"] if e["d"] or e["v"]
+    )
+
+
+def stars(of):
+    """The line of the circuit at each star, by its place."""
+    found = re.findall(r'data-is="E\(([\d.]+:\d+)\)"[^>]*><title>([^<]*)<', of.parts[0].svg)
+    return {place: text.splitlines()[1] for place, text in found}
+
+
+@pytest.mark.parametrize("rounds", [2, 9])
+@pytest.mark.parametrize("model", ["SD6", "SI1000", "SI1000M", "Uniform"])
+@pytest.mark.parametrize("task", ["repetition_code:memory", "surface_code:rotated_memory_x"])
+def test_a_star_with_the_rule_of_a_model_flips_what_stim_says(task, model, rounds):
+    """The picture has a line for each rule, and Stim joins some of them: a click still makes the error of this star."""
+    noise = getattr(noises, model)(p=0.001)
+    bare = circuit(task, rounds, after_clifford_depolarization=0)
+    of, stims = diagram(bare, noise=noise), diagram(noise.on(bare).circuit)
+    assert flips(of.play) == flips(stims.play)
+    assert of.play["edges"] == stims.play["edges"]
+    there = stars(of)
+    seen = [e for e in of.play["errors"] if e["on"] in there and "(" in e["name"]]
+    assert len(seen) > len(of.play["errors"]) / 2  # of a large circuit not all steps are drawn
+    for e in seen:
+        qubits = re.findall(r"\d+", e["name"].partition(" in turn")[0])
+        assert {*qubits} <= {*there[e["on"]].split()[1:]}, e
+
+
+def test_a_model_and_a_decoder_of_ones_own():
+    """The answers after a click are those of this decoder, and the stars keep their rules."""
+    bare = circuit("repetition_code:memory", 2, after_clifford_depolarization=0)
+    of = diagram(bare, noise=noises.SD6(p=0.001), decoder="bposd")
+    assert of.play["decoder"] == "BP+OSD" and "reset ↦ flip(p) after" in of.parts[0].svg
+
+
+def test_open_rates_have_no_graph():
+    bare = circuit("repetition_code:memory", 2, after_clifford_depolarization=0)
+    assert [x.kind for x in diagram(bare, noise=noises.SD6).parts] == ["circuit"]
+
+
+def test_a_pair_that_becomes_random_has_a_graph():
+    """Stim has other lines for it, and an error of these lines has no star of its own."""
+    text = "R 0 1\nTICK\nMXX 0 1\nTICK\nMXX 0 1\nTICK\nM 0 1\nDETECTOR rec[-3] rec[-4]"
+    noise = noise_of(
+        "noise Pairs (p : ℝ) ⊨ p ≤ 1 ≔\n  reset ↦ nothing ; measure ↦ nothing ; joint ↦ uniform(p)"
+    )(p=0.01)
+    of = diagram(stim.Circuit(text), noise=noise)
+    assert [x.kind for x in of.parts] == ["circuit", "graph"] and of.play["edges"]

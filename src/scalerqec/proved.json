@@ -404,7 +404,7 @@
   "name": "FlagRate",
   "about": "a published number of Low-depth flag-style syndrome extraction for small quantum error-correction codes, arXiv:2305.00784",
   "says": "theorem FlagRate (p : ℝ)\n0 ≤ p ≤ 0.01\n{ q : Five, r : 𝒬, X̄(q)·X(r) = 1, Z̄(q)·Z(r) = 1 }\n{ L(p) ≤ ℙ[ XXXXX(q)·X(r) ≠ (−1)^x ∨ ZZZZZ(q)·Z(r) ≠ (−1)^z ] ≤ L(p) + 51692149080·p⁸ }\n  L(p) = 67472·(p/15)²·(1 − p)⁶⁴ + 44586472·(p/15)³·(1 − p)⁶³ + 15017279308·(p/15)⁴·(1 − p)⁶² + 3425434425344·(p/15)⁵·(1 − p)⁶¹ + 593064558259780·(p/15)⁶·(1 − p)⁶⁰ + 82829969967511256·(p/15)⁷·(1 − p)⁵⁹\n(q, x, z ← CorrectTwice(q)) ∥ FlagGates(p)\n  CorrectTwice(q) : (q, x, z) ⊨ X̄(q) ↦ XXXXX(q), Z̄(q) ↦ ZZZZZ(q)",
-  "covers": "the circuit and the p in the statement; decoder: ",
+  "covers": "the circuit and the p in the statement; decoder: none: the tables that turn results into a correction are part of the program",
   "use": "reproductions/p2305_00784.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -414,7 +414,7 @@
   "name": "ShorterFlagRate",
   "about": "a published number of Low-depth flag-style syndrome extraction for small quantum error-correction codes, arXiv:2305.00784",
   "says": "theorem ShorterFlagRate (p : ℝ)\n0 ≤ p ≤ 0.01\n{ q : Five, r : 𝒬, X̄(q)·X(r) = 1, Z̄(q)·Z(r) = 1 }\n{ L(p) ≤ ℙ[ XXXXX(q)·X(r) ≠ (−1)^x ∨ ZZZZZ(q)·Z(r) ≠ (−1)^z ] ≤ L(p) + 74666437560·p⁸ }\n  L(p) = 65542·(p/15)²·(1 − p)⁶⁴ + 43333568·(p/15)³·(1 − p)⁶³ + 14613875648·(p/15)⁴·(1 − p)⁶² + 3338863039712·(p/15)⁵·(1 − p)⁶¹ + 579120891796608·(p/15)⁶·(1 − p)⁶⁰ + 81036288794482816·(p/15)⁷·(1 − p)⁵⁹\n(q, x, z ← CorrectTwice(q)) ∥ FlagGates(p)\n  CorrectTwice(q) : (q, x, z) ⊨ X̄(q) ↦ XXXXX(q), Z̄(q) ↦ ZZZZZ(q)",
-  "covers": "the circuit and the p in the statement; decoder: ",
+  "covers": "the circuit and the p in the statement; decoder: none: the tables that turn results into a correction are part of the program",
   "use": "reproductions/p2305_00784.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -424,7 +424,7 @@
   "name": "SteaneFlagRate",
   "about": "a published number of Low-depth flag-style syndrome extraction for small quantum error-correction codes, arXiv:2305.00784",
   "says": "theorem SteaneFlagRate (p : ℝ)\n0 ≤ p ≤ 0.01\n{ q : Steane, r : 𝒬, X̄(q)·X(r) = 1, Z̄(q)·Z(r) = 1 }\n{ L(p) ≤ ℙ[ XXXXXXX(q)·X(r) ≠ (−1)^x ∨ ZZZZZZZ(q)·Z(r) ≠ (−1)^z ] ≤ L(p) + 2045763844852·p⁸ }\n  L(p) = 110294·(p/15)²·(1 − p)⁹⁶ + 114389140·(p/15)³·(1 − p)⁹⁵ + 60228274156·(p/15)⁴·(1 − p)⁹⁴ + 21449934143988·(p/15)⁵·(1 − p)⁹³ + 5802758520860132·(p/15)⁶·(1 − p)⁹² + 1269009642019236340·(p/15)⁷·(1 − p)⁹¹\n(q, x, z ← CorrectTwice(q)) ∥ FlagGates(p)\n  CorrectTwice(q) : (q, x, z) ⊨ X̄(q) ↦ XXXXXXX(q), Z̄(q) ↦ ZZZZZZZ(q)",
-  "covers": "the circuit and the p in the statement; decoder: ",
+  "covers": "the circuit and the p in the statement; decoder: none: the tables that turn results into a correction are part of the program",
   "use": "reproductions/p2305_00784.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"

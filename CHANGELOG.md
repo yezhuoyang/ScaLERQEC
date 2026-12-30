@@ -12,7 +12,7 @@
   edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
 - **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 3, 5, 7 and 9. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how likely
   it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. With 90 rounds and p = 1/10000 it was 17, and now it is 2.4. [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
-- **254 published numbers have a proof now**, 56 more than in 1.6.0, and they are from thirteen papers. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
+- **254 numbers from thirteen papers have a proof now**, 56 more than in 1.6.0. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
   [2408.00758](reproductions/p2408_00758.py), such as stability experiments with 7, 9 and 11 rounds, the 7 × 7 patch of [2307.10147](reproductions/p2307_10147.py), 20 numbers of states that are injected into the surface code at distances 5 and 7 from [2604.21472](reproductions/p2604_21472.py),
   two shares of kept shots of [2302.12292](reproductions/p2302_12292.py), 18 averages of rounds at distances 7 and 9 from [2208.05601](reproductions/p2208_05601.py), and two pseudothresholds of [2305.00784](reproductions/p2305_00784.py), whose programs decide
   with `if` what they measure next. [All numbers with their ends](docs/reproductions.md)

@@ -16,6 +16,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,7 @@ DETECTOR rec[-1] rec[-4]
 """
 PULSE = """
 R 0 1 2 3 4
+M 3 4
 REPEAT 3 {
     LEAKAGE(0.002) 0 1 2
     DEPOLARIZE1(0.01) 0 1 2
@@ -88,8 +90,8 @@ REPEAT 3 {
     TICK
     LEVEL_TRANSITION[pulse] 0 1 2
     MR(0.01) 3 4
-    DETECTOR rec[-2]
-    DETECTOR rec[-1]
+    DETECTOR rec[-2] rec[-4]
+    DETECTOR rec[-1] rec[-3]
 }
 M 0 1 2
 DETECTOR rec[-3] rec[-2] rec[-5]
@@ -238,7 +240,9 @@ def pictures(folder: Path) -> None:
     for name in "surface", "repair", "leakage", "bicycle":
         for theme in "light", "dark":
             path = folder / f"diagram_{name}-{theme}.svg"
-            path.write_text(made(name).to_svg(theme), encoding="utf-8", newline="\n")
+            of = made(name)
+            of = replace(of, parts=of.parts[:1])  # without the graph of a circuit
+            path.write_text(of.to_svg(theme), encoding="utf-8", newline="\n")
 
 
 def one(name: str, folder: str) -> str:

@@ -29,10 +29,10 @@ A green check mark stands only at what Lean has proved.
 | An experiment with its noise | [below](#experiments): the circuit, the code, and the graph that the decoder sees |
 | Any code | [below](#codes) |
 | A noise model | `diagram(SI1000)`: each star knows its rule. Also for correlated errors, erasure and leakage |
-| A circuit with [leakage](leakage.md) | `diagram(experiment(text, transitions=…))`: also how likely each jump between the levels is, and the graph that the decoder gets |
+| A circuit with [leakage](leakage.md) | `diagram(experiment(text, transitions=…))`: also how likely each jump between the levels is, and the graph that the decoder gets. A click on a leak shows what the decoder takes it for |
 | A decoder | `diagram(UnionFind)`: its program with its loops, and what it promises |
 | A circuit with `if` and `while` | `diagram(program)` for a [dynamic](dynamic.md) function or text: both sides of every decision |
-| A circuit of Stim, or a detector error model | `diagram(circuit)`. With `decoder="bposd"`, this decoder answers the clicks |
+| A circuit of Stim, or a detector error model | `diagram(circuit)`, or with the rules of a noise model `diagram(circuit, noise=SI1000(p=0.001))`. With `decoder="bposd"`, this decoder answers the clicks |
 
 ## Codes
 
