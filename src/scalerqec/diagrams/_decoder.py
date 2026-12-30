@@ -351,6 +351,30 @@ def numbered(of: Any) -> tuple[Mapping[int, int], int]:
     return drawer.numbers, drawer.last
 
 
+def holds(of: Any) -> list[tuple[str, tuple[str, ...], list[int]]]:
+    """The loops of a decoder with what holds in every turn: how the loop begins, its invariants, and the numbers of its steps. A loop comes before those inside of it."""
+    numbers, found = numbered(of)[0], list[tuple[str, tuple[str, ...], list[int]]]()
+
+    def go(steps: t.Steps) -> list[int]:
+        inside = list[int]()
+        for s in steps:
+            if id(s) not in numbers:  # an array, or a step that is only for the proof
+                continue
+            inside.append(numbers[id(s)])
+            if isinstance(s, t.Choice):
+                inside += go((*s.then, *s.other))
+            elif isinstance(s, t.Repeat | t.Count):
+                at = len(found)
+                own = [numbers[id(s)], *go(s.body)]
+                if s.invariants:
+                    found.insert(at, (_head(s), tuple(map(str, s.invariants)), own))
+                inside += own[1:]
+        return inside
+
+    go(of.tree.body)
+    return found
+
+
 def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
     """The diagram of a decoder, and those that its boxes open."""
     status = str(of.proof.status)

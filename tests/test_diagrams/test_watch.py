@@ -346,3 +346,35 @@ def test_a_click_makes_the_decoder_work(name, tmp_path):
             assert ("repaired" in bar) == (flips == answer), (key, bar)
             assert said == f"The answer is {answer}", (key, said)
     assert (told["last"], told["first"], told["one"], told["now"]) == (True, 0, 1, True)
+
+
+@pytest.mark.parametrize("of", WATCHED, ids=lambda x: x.name)
+def test_what_holds_in_every_turn_stands_beside_the_numbers(of):
+    """Each loop with invariants has all of them, and comes before the loops inside of it. The page shows the last one that has the line."""
+    said, last = _decoder.holds(of), _decoder.numbered(of)[1]
+    assert sum(len(facts) for _, facts, _ in said) == len(
+        re.findall(r"\binvariant ", re.sub(r"--.*", "", str(of.program)))
+    )
+    for i, (head, facts, own) in enumerate(said):
+        assert head.startswith(("for ", "while ")) and facts and " max " not in head
+        assert own == [*range(own[0], own[-1] + 1)] and 0 < own[0] <= own[-1] < last
+        for _, _, other in said[i + 1 :]:
+            assert {*other} < {*own} or not {*other} & {*own}
+
+
+def test_the_page_says_whether_what_holds_is_proved():
+    watch = decoders.one_turn().diagram().watch
+    assert watch["state"] == "proved" and len(watch["holds"]) == 15
+    head, facts, _ = watch["holds"][-1]
+    assert "span" in head and all("⊕" in x or "=" in x or "≤" in x for x in facts)
+    mine = decoders.decoder("""
+decoder First (g : Graph, s : Syndrome) ≔ {
+  n ← 0 ;
+  for d < g.detectors
+    invariant n ≤ d
+  { n ← n + s[d] } ;
+  return n > 1
+}
+""")
+    watch = mine.diagram().watch
+    assert watch["state"] == "open" and [len(x[1]) for x in watch["holds"]] == [1]

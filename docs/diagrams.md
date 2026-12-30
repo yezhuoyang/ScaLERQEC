@@ -115,6 +115,7 @@ diagram(circuit, decoder=decoders.blossom())      # on your own circuit
 | press ▶, or move the slider | the line that runs, and every number that it changes |
 | click on a line of the program | the next time that this line runs |
 | click on an array | its numbers on the graph: here `cluster` and `grown` |
+| stop in a loop | below the numbers, what holds at the start of every turn. The green check mark says that Lean has proved it. `decoders.one_turn()` has this for every loop |
 
 This works for every decoder in [DecoderIR](decoders.md), also for your own function with `@decoder`:
 

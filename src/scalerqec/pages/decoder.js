@@ -189,10 +189,16 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
   const slider = h("input", { type: "range", min: 0, value: 0, "aria-label": "step", oninput: () => { stop(); go(Number(slider.value)); } });
   const button = (text, title, onclick) => h("button", { class: "plain", text, title, "aria-label": title, onclick });
   const start = button("▶", "run it", () => (playing ? stop() : play())), where = h("span", { class: "soft" }), said = h("div", { class: "said" }), table = h("div", { class: "values" });
-  const listing = text ? h("div", { class: "listing" }, text) : null;
+  const listing = text ? h("div", { class: "listing" }, text) : null, holds = h("div", { class: "holds", hidden: true }); let held = null;
+  const hold = (n) => { // what holds in every turn of the loop that runs, the innermost one that says something
+    const now = (WATCH.holds || []).findLast((x) => x[2].includes(n)) || null; if (now === held) return; held = now; holds.hidden = !now; if (!now) return;
+    const good = WATCH.state === "proved", line = (word, inside, ...more) => { const x = h("div", { class: word }, ...more); x.insertAdjacentHTML("beforeend", inside); return x; };
+    holds.classList.toggle("good", good);
+    holds.replaceChildren(line("head", `<span class="code">${now[0]}</span>`, good ? s("svg", { viewBox: "0 0 16 16" }, proved(8, 8, 6.8)) : "", good ? "At the start of every turn, proved by Lean: " : "At the start of every turn, as the program says, not proved: "), ...now[1].map((x) => line("code", x)));
+  };
   const panel = h("div", { class: "watch" },
     h("div", { class: "controls" }, h("b", { text: `Watch ${P.name}` }), button("⏮", "to the start", () => { stop(); go(0); }), button("‹", "one step back", () => { stop(); go(at - 1); }), start, button("›", "one step", () => { stop(); go(at + 1); }), button("⏭", "to the answer", () => { stop(); go(R.n); }), slider, where),
-    said, listing, table, h("div", { class: "soft small", text: "Click on a line: go to the next time that it runs. Click on an array: see it on the graph. The page runs the program itself. The compiled one gives the same answers, which is tested and not proved." }));
+    said, listing, table, holds, h("div", { class: "soft small", text: "Click on a line: go to the next time that it runs. Click on an array: see it on the graph. The page runs the program itself. The compiled one gives the same answers, which is tested and not proved." }));
   if (text) text.addEventListener("click", (e) => {
     const hit = [...lines].find(([, row]) => row === e.target.closest(".row-of-text")); if (!hit) return; stop();
     const from = R.trace.line.indexOf(hit[0], at), next = from >= 0 ? from : R.trace.line.indexOf(hit[0]); if (next >= 0) go(next + 1);
@@ -246,7 +252,7 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
     const k = at - 1, i = k >= 0 ? T.name[k] : -1, j = k >= 0 ? T.place[k] : -1;
     if (i >= 0) { const x = j >= 0 && j < rows[i].size && !rows[i].wide ? rows[i].cells.children[j] : rows[i].node; if (x) x.classList.add("new"); }
     said.replaceChildren(...(k < 0 ? [`The detectors that fired: ${R.fired.map((d) => PLAY.detectors[d]).join(", ") || "none"}`] : k === R.n - 1 && !R.cut ? [h("b", { text: R.answer === null ? `⊥: no answer, ${R.why}` : `The answer is ${R.answer}` })] : i >= 0 ? [h("b", { text: `${R.names[i].name}${j >= 0 ? `[${place(i, j)}]` : ""} ← ${spell(T.after[k])}` }), T.before[k] === T.after[k] ? " as before" : ` before: ${spell(T.before[k])}`] : [h("b", { text: T.after[k] ? "yes" : "no" })]));
-    slider.value = at; where.textContent = `step ${at.toLocaleString("en")} of ${R.n.toLocaleString("en")}${R.cut ? ` (all: ${R.steps.toLocaleString("en")})` : ""}`; mark(k >= 0 ? T.line[k] : 0);
+    slider.value = at; where.textContent = `step ${at.toLocaleString("en")} of ${R.n.toLocaleString("en")}${R.cut ? ` (all: ${R.steps.toLocaleString("en")})` : ""}`; mark(k >= 0 ? T.line[k] : 0); hold(k >= 0 ? T.line[k] : 0);
     follow(); if (!to || [...changed.keys()].some((x) => Object.values(put).includes(x))) paint();
   }
   const stop = () => { if (playing) cancelAnimationFrame(playing); playing = 0; start.textContent = "▶"; };

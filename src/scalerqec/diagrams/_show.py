@@ -21,7 +21,7 @@ from ..language.shown import plain
 from . import _code, _graph, _listing
 from ._channels import Channel, cards
 from ._links import esc, linked, marked
-from ._model import Picture, Wire
+from ._model import Picture, Wire, state
 from ._svg import Layout, style
 
 WIRES, PROGRAM, LARGE, ROWS = 16, 24, 2500, 400
@@ -302,7 +302,8 @@ def watched(of: Any, on: Any, fired: Iterable[str] = ()) -> dict[str, Any] | Non
     model = hasattr(on, "num_errors")
     try:
         if isinstance(getattr(of, "tree", None), DecoderProgram):
-            return _watch.data(of, of.graph(on) if model else on, *_decoder.numbered(of))
+            data = _watch.data(of, of.graph(on) if model else on, *_decoder.numbered(of))
+            return data and {**data, "holds": _holds(of), "state": state(of.proof.status)}
         if model and of.name in _in_memory.LAYOUTS:
             some = [tuple(map(int, x.split(","))) for x in fired if x]
             run = of.compile(unproved=True)(on)
@@ -310,6 +311,16 @@ def watched(of: Any, on: Any, fired: Iterable[str] = ()) -> dict[str, Any] | Non
     except ValueError:  # the decoder is for other circuits
         pass
     return None
+
+
+def _holds(of: Any) -> list[tuple[str, list[str], list[int]]]:
+    """What holds in every turn of the loops of a decoder, for the page."""
+    from . import _decoder
+
+    def text(line: str) -> str:
+        return linked(line, (), f"{of.name}:", "span")
+
+    return [(text(head), [*map(text, facts)], own) for head, facts, own in _decoder.holds(of)]
 
 
 def _family(
