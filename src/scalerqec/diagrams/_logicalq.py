@@ -34,18 +34,14 @@ class Names:
     def of(self, sums: algebra.Condition) -> list[str]:
         """The wires of the results in a condition."""
         if isinstance(sums, algebra.Sum):
-            names = [self.made.results[i] for i in range(sums.of.bit_length()) if sums.of >> i & 1]
+            names = [self.made.results[i] for i in algebra.bits(sums.of)]
             return list(dict.fromkeys(_register(x) for x in names if x))
         parts = [getattr(sums, k, None) for k in ("of", "left", "right")]
         return list(dict.fromkeys(w for x in parts if x is not None for w in self.of(x)))
 
     def letters(self, word: algebra.Word) -> dict[str, str]:
         """The letter of an operator on each wire."""
-        return {
-            self.qubits[q]: word.letter(q)
-            for q in range(word.qubits.bit_length())
-            if word.qubits >> q & 1
-        }
+        return {self.qubits[q]: word.letter(q) for q in algebra.bits(word.qubits)}
 
     def wires(self) -> tuple[Wire, ...]:
         inputs = {q for of in self.made.inputs.values() if isinstance(of, tuple) for q in of}
@@ -214,8 +210,8 @@ def lines(rows: Sequence[m.Row], number: int = 1, front: str = "") -> Iterator[t
             number += 1
 
 
-def picture(of: Program) -> Picture:
-    """The diagram of a program.
+def picture(of: Program, most: int = 10**9) -> Picture:
+    """The diagram of a program. With more qubits than ``most``, it does not have the way of each operator.
 
     Raises:
         ValueError: If a number of the program is still open, such as ``n : ℕ``.
@@ -227,7 +223,8 @@ def picture(of: Program) -> Picture:
     status = of.proof.status
     how = state(status)
     good = how == "proved"
-    ways = tuple(flows(of, names))
+    wires = names.wires()
+    ways = tuple(flows(of, names)) if sum(w.kind == "qubit" for w in wires) <= most else ()
     there = [f"{f.before} ↦ {f.after}" for f in definition.flows]
     named = tuple(x if any(w.name == x for w in ways) else "" for x in there)
     items: list[Item] = [Cut(tuple(before), "before", "given", flows=named)] if before else []
@@ -237,7 +234,7 @@ def picture(of: Program) -> Picture:
     return Picture(
         of.name,
         "program",
-        names.wires(),
+        wires,
         tuple(items),
         names.bands((*definition.parameters, *definition.results)),
         ways,

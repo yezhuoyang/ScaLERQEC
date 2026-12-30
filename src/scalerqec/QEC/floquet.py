@@ -32,6 +32,7 @@ from typing import Any, NamedTuple
 
 import stim
 
+from .._drawn import Drawn
 from ..sampling import clifford_circuit
 from .tracking import BITS, Known, Span, clash, split
 
@@ -42,7 +43,7 @@ Extraction = str | Callable[[int, list[Pauli]], str]
 LARGEST_CELL = 60  # qubits: cells that are found without help
 
 
-class MeasurementCode:
+class MeasurementCode(Drawn):
     """A code that is given by layers of measurements.
 
     Args:

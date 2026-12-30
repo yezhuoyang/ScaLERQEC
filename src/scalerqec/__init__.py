@@ -36,6 +36,8 @@ rare to simulate.
 * :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as
   interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
+* :func:`diagram`: pictures of any program, code, noise model, decoder, theorem or circuit, in which the mouse
+  shows what belongs together and a click makes an error
 * :class:`Summary`: published numbers, every method and the proved ends of some rates in one picture
 * :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and
   a published one
@@ -99,6 +101,7 @@ if TYPE_CHECKING:
     from .curves import Curves, sweep
     from .decoding import Decoder
     from .diagnosis import Diagnosis, diagnose
+    from .diagrams import Diagram, diagram
     from .equivalence import Match, Verdict, protects, same_experiment
     from .factories import cultivate, distill
     from .feedback import dynamic
@@ -143,6 +146,7 @@ _MODULES = (
     "curves",
     "decoding",
     "diagnosis",
+    "diagrams",
     "factories",
     "feedback",
     "leakage",
@@ -177,6 +181,7 @@ _HOME = {
         "curves": "Curves sweep",
         "decoding": "Decoder",
         "diagnosis": "Diagnosis diagnose",
+        "diagrams": "Diagram diagram",
         "equivalence": "Match Verdict protects same_experiment",
         "factories": "cultivate distill",
         "feedback": "dynamic",
@@ -257,6 +262,7 @@ __all__ = [
     "CustomNoiseModel",
     "Decoder",
     "Diagnosis",
+    "Diagram",
     "EM3NoiseModel",
     "FaultModel",
     "HotspotAnalyzer",
@@ -299,6 +305,7 @@ __all__ = [
     "curves",
     "decoding",
     "diagnose",
+    "diagram",
     "diagnosis",
     "distill",
     "dynamic",

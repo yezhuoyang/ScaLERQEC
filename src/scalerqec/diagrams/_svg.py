@@ -1,6 +1,6 @@
 """Draws a `Picture` as SVG. The same drawing is in notebooks, in pages and in files.
 
-Each part of the drawing says what it is and what it touches, see `scalerqec.diagram._links`. So a page can show what belongs together.
+Each part of the drawing says what it is and what it touches, see `scalerqec.diagrams._links`. So a page can show what belongs together.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""What a diagram consists of. Every layer of ScaLERQEC makes these parts from its own programs, and `scalerqec.diagram._svg` draws them.
+"""What a diagram consists of. Every layer of ScaLERQEC makes these parts from its own programs, and `scalerqec.diagrams._svg` draws them.
 
 Time goes from left to right, as in a circuit diagram. A `Wire` is something that keeps a value: a qubit, a bit, an array of a decoder. An
 `Op` is one step on some of the wires, a `Frame` is a loop or a decision with the steps inside of it, and a `Cut` is an assertion: a line
@@ -82,7 +82,7 @@ class Op:
         line: The number of this step in the text of the program, from 1. 0: it has none.
         opens: The name of another diagram, which a click opens.
         noise: The noise that acts during this step, such as ``Flip(p)``.
-        of: What else it touches: names that are in other pictures of the page, see `scalerqec.diagram._links`.
+        of: What else it touches: names that are in other pictures of the page, see `scalerqec.diagrams._links`.
         name: The name of this place for errors, if its wires are not enough: ``5.2:0`` for a place in a circuit.
     """
 

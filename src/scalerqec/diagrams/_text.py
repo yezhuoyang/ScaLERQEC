@@ -1,12 +1,13 @@
 """Diagrams of circuits: those of Stim, those with leakage and rotations, and those with ``IF`` and ``WHILE``.
 
 All of them are lines of the language in `scalerqec.language.clifford`, and `Drawer` makes the diagram of such lines. `lines_of` reads a circuit
-or a text. A program that is a Python function becomes such lines in `scalerqec.diagram._dynamic`.
+or a text. A program that is a Python function becomes such lines in `scalerqec.diagrams._dynamic`.
 """
 
 from __future__ import annotations
 
 import re
+from functools import cache
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -211,11 +212,15 @@ def _size(of: c.Operation) -> int:
 
 def results_of(of: c.Operation) -> int:
     """How many results it has."""
-    if of.name == "HERALD_LEAKAGE_EVENT":
-        return len(of.targets)
-    if of.name in stim.gate_data() and stim.gate_data(of.name).produces_measurements:
-        return sum(1 for _ in groups(of))
-    return 0
+    if not measures(of.name):
+        return 0
+    return len(of.targets) if of.name == "HERALD_LEAKAGE_EVENT" else sum(1 for _ in groups(of))
+
+
+@cache
+def measures(name: str) -> bool:
+    """Whether an instruction has results."""
+    return name == "HERALD_LEAKAGE_EVENT" or name in stim.gate_data() and stim.gate_data(name).produces_measurements
 
 
 def walk(lines: Iterable[Any], loop: bool = False) -> Iterator[tuple[Any, bool]]:
@@ -439,7 +444,7 @@ class Drawer:
         hidden = any(t.number not in self.shown for t in qubits)
         says = f"{str(replace(x, targets=(), results=()))} {' '.join(map(str, g.targets))}"
         about = tuple(self.about.get(place, ()))
-        measured = results_of(x) > 0
+        measured = measures(name)
         if measured:
             called = result or f"m[{self.sums['m']}]"
             self.sums["m"] += 1

@@ -2,6 +2,15 @@
    the text. A click on a qubit, a star or an edge makes an error. What a part is, and what it touches, is written on it:
    see scalerqec/diagram/_links.py */
 VIEWS.diagram = (DATA, root) => {
+  if (DATA.family) { // a program or a code with an open number: one member at a time
+    const stage = h("div"), buttons = DATA.family.map((one, i) => h("button", { class: "plain", text: one.label, onclick: () => choose(i) }));
+    const choose = (i) => {
+      buttons.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+      const place = h("div"); stage.replaceChildren(place); VIEWS.diagram({ ...DATA.family[i], style: DATA.style }, place);
+    };
+    root.replaceChildren(h("div", { class: "family" }, h("b", { text: DATA.title }), ...buttons), stage); choose(Math.max(0, DATA.family.findIndex((one) => one.label.endsWith("3"))));
+    return () => {};
+  }
   const page = document.documentElement, frame = (() => { try { return window.frameElement; } catch { return null; } })();
   const outer = frame && frame.ownerDocument.body, light = outer && outer.dataset.jpThemeLight;
   if (light) page.dataset.theme = light === "false" ? "dark" : "light";
@@ -237,7 +246,8 @@ VIEWS.diagram = (DATA, root) => {
   });
 
   /* In a notebook the frame is as high as the page */
-  const grow = () => { if (frame) frame.style.height = `${Math.ceil(root.getBoundingClientRect().height) + 4}px`; };
+  const all = document.getElementById("app") || root;
+  const grow = () => { if (frame && root.isConnected) frame.style.height = `${Math.ceil(all.getBoundingClientRect().height) + 4}px`; };
   new ResizeObserver(grow).observe(root); grow();
   return () => {};
 };

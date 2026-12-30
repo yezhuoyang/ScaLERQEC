@@ -1,6 +1,6 @@
 """Diagrams of noise models: a star at every place where an error can happen, with the rule that has put it there.
 
-A circuit with the noise of a model becomes lines for `scalerqec.diagram._text`, as every circuit does. A noise model alone is shown on a small
+A circuit with the noise of a model becomes lines for `scalerqec.diagrams._text`, as every circuit does. A noise model alone is shown on a small
 circuit that has one operation of each kind for which it has a rule.
 """
 
@@ -50,7 +50,7 @@ class Reader:
 
     Attributes:
         rows: Its text, with the number of each line.
-        lines: The same for `scalerqec.diagram._text.Drawer`.
+        lines: The same for `scalerqec.diagrams._text.Drawer`.
     """
 
     def __init__(self, of: NoisyCircuit) -> None:

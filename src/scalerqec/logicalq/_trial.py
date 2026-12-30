@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 import stim
 
+from .._drawn import DrawnText
 from ..language.checked import Unproved
 from ..language.shown import Shown, listed, with_comment
 from ._algebra import FALSE, Assertion, Group, Is, Word, plain
@@ -173,7 +174,7 @@ class Known:
         return _sum(self.values[w.x, w.z] for i, w in enumerate(self.group.words) if used >> i & 1)
 
 
-class Trial(Shown):
+class Trial(DrawnText, Shown):
     """A program as an experiment, for `scalerqec.logical_error_rate` and `scalerqec.Test`: `Program.trial` makes it.
 
     .. code-block:: python

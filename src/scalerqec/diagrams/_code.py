@@ -222,7 +222,9 @@ def _rank(rows: Iterable[int]) -> int:
 
 
 def letters_of(word: Any) -> dict[int, str]:
-    return {q: word.letter(q) for q in range(word.qubits.bit_length()) if word.qubits >> q & 1}
+    from ..logicalq._algebra import bits
+
+    return {q: word.letter(q) for q in bits(word.qubits)}
 
 
 def spelled(word: Letters, most: int = 5) -> str:
@@ -586,7 +588,7 @@ class Drawing:
         """The parts of a product."""
         out = []
         names = {
-            "first": self.kinds[0],
+            "first": next(iter(self.kinds), ""),
             "second": next((k for k in self.kinds if k != self.kinds[0]), ""),
         }
         for x, y, w, h, what in self.at.boxes:

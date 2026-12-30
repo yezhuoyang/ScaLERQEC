@@ -3,7 +3,7 @@
 A `Recorder` runs the function and writes down what it does. It has no qubits: each result is only a name, and when the function asks for the value
 of one, the recorder answers. It runs the function again with other answers until it has seen both sides of every decision, but not every
 combination of them. The source says which steps belong to which ``if`` and to which turn of a loop. All this becomes lines for
-`scalerqec.diagram._text`, so these programs look like those that are written as a text.
+`scalerqec.diagrams._text`, so these programs look like those that are written as a text.
 """
 
 from __future__ import annotations

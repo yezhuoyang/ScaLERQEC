@@ -25,6 +25,7 @@ from itertools import pairwise
 from math import comb
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from .._drawn import DrawnText
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..decoder_tree import runs
 from ..language.checked import Unproved
@@ -315,7 +316,7 @@ def _folded(text: str) -> list[str]:
     return [f"{front};", rest] if rest else [text]
 
 
-class Theorem(Shown):
+class Theorem(DrawnText, Shown):
     """A theorem about the final state of a program with noise and a decoder. `theorem` reads one from a text.
 
     Attributes:

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import pages
+from ..language.shown import plain
 from . import _code, _graph, _listing
 from ._channels import Channel, cards
 from ._links import esc, linked, marked
@@ -26,6 +27,8 @@ WIRES, PROGRAM, LARGE, ROWS = 16, 24, 2500, 400
 """With more qubits than the first number, or the second for a program with a specification, each time step is a picture. More than the third are not drawn, and of a longer text only so many lines."""
 MANY = 200
 """If a circuit has more detectors, its graph has only two of its rounds."""
+QUICK = 300
+"""A notebook draws only programs and codes with at most so many qubits without being asked."""
 SHOWN = 6
 """The diagram of a decoder with more variables opens with a click on its box."""
 
@@ -72,7 +75,9 @@ class Diagram(pages.Shown):
         parts: The pictures.
         status: What is proved, if there is something to prove.
         codes: For each block of a code, by its name, where its qubits and checks are.
-        play: What the errors flip and what the decoder answers, see `scalerqec.diagram._event.play`.
+        play: What the errors flip and what the decoder answers, see `scalerqec.diagrams._event.play`.
+        family: If the program or the code has an open number: the diagrams of some members, each with its name. The first ones that
+            are drawn are `parts`.
     """
 
     title: str
@@ -80,6 +85,7 @@ class Diagram(pages.Shown):
     status: str = ""
     codes: Mapping[str, Any] = field(default_factory=dict)
     play: Mapping[str, Any] | None = None
+    family: tuple[tuple[str, Diagram], ...] = ()
     _view = "diagram"
 
     @property
@@ -87,6 +93,9 @@ class Diagram(pages.Shown):
         return f"Diagram of {self.title}"
 
     def to_dict(self) -> dict[str, Any]:
+        if self.family:
+            every = [{"label": name, **x.to_dict(), "style": ""} for name, x in self.family]
+            return {"format": "scalerqec diagram 1", "title": self.title, "style": style("both"), "family": every}
         return {
             "format": "scalerqec diagram 1",
             "title": self.title,
@@ -216,10 +225,26 @@ def of_decoder(of: Any) -> Diagram:
     return Diagram(of.name, tuple(parts), main.status)
 
 
+def _family(of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any], Diagram]) -> Diagram:
+    """The diagram of something with open numbers."""
+    from . import _family as family
+
+    found = family.pictures(of, size, most, draw)
+    return replace(found[0][1], title=of.name, family=tuple(found))
+
+
+def _open(of: Any) -> bool:
+    from ._family import open_numbers
+
+    return bool(open_numbers(of))
+
+
 def of_program(of: Any) -> Diagram:
     from . import _logicalq
 
-    main, title = _logicalq.picture(of), f"program {of.name}"
+    if _open(of):
+        return _family(of, lambda x: len(x.cases[0].qubits), 60, of_program)
+    main, title = _logicalq.picture(of, PROGRAM), f"program {of.name}"
     qubits = [w.name for w in main.wires if w.kind == "qubit"]
     if len(qubits) <= PROGRAM:
         parts = [drawn(main, of.name, title)]
@@ -242,6 +267,8 @@ def of_program(of: Any) -> Diagram:
 
 
 def of_code(of: Any) -> Diagram:
+    if _open(of):
+        return _family(of, lambda x: 10**9 if x.sheet.wrong else x.sheet.n, 200, of_code)
     drawing, good = _code.of_code(of)
     return _of_drawing(drawing, good)
 
@@ -414,6 +441,24 @@ def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
     return Diagram(of.__name__, tuple(parts))
 
 
+def of_blocks(of: Any) -> Diagram:
+    """A `scalerqec.Program`: its circuit, and the code of its blocks."""
+    circuit = of.circuit()
+    main = of_stim(circuit, "a program on blocks of a code")
+    known, parts, codes = dict[str, str](), [*main.parts], dict[str, Any]()
+    for block in of.blocks:
+        shape = _code.of_matrices(block.code)
+        if (what := repr(shape)) in known or len(codes) > 2:
+            continue
+        known[what] = block.name
+        same = [b.name for b in of.blocks if repr(_code.of_matrices(b.code)) == what]
+        drawing = _code.Drawing(shape, f"{', '.join(same)} : ⟦{shape.n}, {shape.k}⟧", block=block.name)
+        svg = _code.svg(drawing, drawing.panels(), "", False)
+        parts.append(Part(f"code {block.name}", f"the code of {', '.join(same)}", svg, kind="code"))
+        codes[block.name] = drawing.data()
+    return replace(main, parts=tuple(parts), codes=codes)
+
+
 def of_model(of: Any, title: str = "The graph that a decoder sees", decoder: Any = None) -> Diagram:
     from . import _errors
 
@@ -425,12 +470,13 @@ def of_model(of: Any, title: str = "The graph that a decoder sees", decoder: Any
     return Diagram(title, (Part("graph", title, svg, kind="graph"),), "", {}, shown)
 
 
+@plain()
 def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diagram:
     """The pictures of anything that ScaLERQEC has a program for.
 
     Args:
-        of: A theorem, a program, a noise model alone or on a circuit, a decoder, a code, a pair of check matrices, the checks of a code as
-            words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, a ``stim.Circuit``, a text of a circuit, also with leakage,
+        of: A theorem, a program, a noise model alone or on a circuit, a decoder, a code or a family of codes, a pair of check matrices, the
+            checks of a code as words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, a ``stim.Circuit``, a text of a circuit, also with leakage,
             ``IF`` and ``WHILE``, or a `scalerqec.dynamic` program.
         args: The arguments of a `scalerqec.dynamic` program.
         noise: A noise model for a `scalerqec.dynamic` program or a circuit.
@@ -450,6 +496,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..logicalq._noise import Noise
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
+    from ..logical import Program as Blocks
     from ..logicalq._trial import Trial
     from ..QEC.floquet import MeasurementCode
     from ..QEC.ldpc import CheckMatrices
@@ -480,6 +527,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
         (MeasurementCode, of_layers),
         (StabCode, of_old),
+        (Blocks, of_blocks),
         (stim.DetectorErrorModel, of_model),
         (stim.Circuit, of_stim),
         (Noise, of_noise),
@@ -496,4 +544,32 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     raise TypeError(f"there is no diagram of {type(of).__name__}")
 
 
-__all__ = ["Diagram", "Part", "diagram", "esc"]
+def shown(of: Any) -> str:
+    """The diagram of something for a notebook that shows it, or "" if it is so large that it should not be drawn without being asked."""
+    from ..decoding import Decoder
+    from ..logical import Program as Blocks
+    from ..logicalq._code import Code
+    from ..logicalq._noise_on import NoisyCircuit
+    from ..logicalq._program import Program
+    from ..logicalq._trial import Trial
+    from ..QEC.floquet import MeasurementCode
+    from ..QEC.ldpc import CheckMatrices
+
+    if isinstance(of, Trial):
+        of = of.program
+    if not _open(of):
+        large = {
+            Program: lambda: len(of.cases[0].qubits) > QUICK,
+            Code: lambda: of.sheet.n > QUICK or of.sheet.wrong,
+            NoisyCircuit: lambda: of.without.num_qubits > QUICK or len(of.without) > 20 * QUICK,
+            CheckMatrices: lambda: of.n > QUICK,
+            MeasurementCode: lambda: of.n > QUICK,
+            Blocks: lambda: sum(b.code.n for b in of.blocks) > QUICK,
+            Decoder: lambda: len(str(of._source)) > 1000 * QUICK,
+        }
+        if any(isinstance(of, kind) and too() for kind, too in large.items()):
+            return ""
+    return diagram(of)._repr_html_()
+
+
+__all__ = ["Diagram", "Part", "diagram", "esc", "shown"]
