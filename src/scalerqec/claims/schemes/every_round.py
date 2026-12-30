@@ -31,6 +31,8 @@ from .found import FoundRate, Way, exact
 
 SMALL = 5
 """For a larger distance the rate is cut into parts, so that each of them needs less memory."""
+MIDDLE = 9
+"""For a larger distance each part has fewer checks and fewer time steps, so that it needs less than 5 GB."""
 PIECE = 4
 """So many checks of the code are in one computation of Lean."""
 STEPS = 5
@@ -493,9 +495,10 @@ class EveryRound(EveryP):
     def _calm(self) -> list[str]:
         """Without errors nothing is flipped."""
         many = -(-self._first // PIECE)
+        together = 1 if self.distance > MIDDLE else 2  # so many pieces in one part of the file
         end, rest, out = "(by decide +kernel)", "checks", []
         for i in range(many):
-            if i and i % 2 == 0:
+            if i and i % together == 0:
                 out.append("-- part Calm")
             out.append(
                 f"theorem calm{i} : ((({rest}).take {PIECE}).all fun x => every.stored.laps.quick x.1 x.2) = true := by decide +kernel"
@@ -545,8 +548,29 @@ class EveryRound(EveryP):
         return 2 * data - 1 if name == "last" else data - 1
 
     @property
+    def _noises(self) -> tuple[list[str], str]:
+        """The noise of each time step is the one of the model: theorems about some time steps each, and how it follows from them."""
+        if self.distance <= MIDDLE:
+            return [], "by decide +kernel"
+        rest, out = "toCheck [] (every.laps.circuit k)", list[str]()
+        many, each = 4, 3  # so many parts, with so many time steps
+        for i in range(many):
+            some = rest if i == many - 1 else f"({rest}).take {each}"
+            out += [
+                "-- part Noisy",
+                f"theorem noisy{i} : ∀ k < 3, (({some}).all (every.noise.fits every.data every.resting)) = true := by decide +kernel",
+            ]
+            rest = f"({rest}).drop {each}"
+        end = f"(noisy{many - 1} k h)"
+        for i in reversed(range(many - 1)):
+            end = f"(all_next {each} (noisy{i} k h) {end})"
+        return out, f"fun k h => {end[1:-1]}"
+
+    @property
     def _links(self) -> list[str]:
+        noisy, noise = self._noises
         return [
+            *noisy,
             "-- part Links",
             "/-- **The program with its noise is the circuit that the numbers are about.** -/",
             "theorem links : every.Links qubits results where",
@@ -558,7 +582,7 @@ class EveryRound(EveryP):
             "  same := ⟨Same.of_packed rfl (by decide +kernel), roundSame, lastSame, by decide +kernel, by decide +kernel⟩",
             "  can := by decide +kernel",
             "  tick := by decide +kernel",
-            "  noise := by decide +kernel",
+            f"  noise := {noise}",
             "  lets := rfl",
             "/-- The levels are what the text says. -/",
             "theorem levels : every.Levels Checked.Round.code1 = true := by decide +kernel",

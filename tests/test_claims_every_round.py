@@ -93,6 +93,10 @@ def test_a_large_file_is_cut_into_parts(curve):
     assert names[-1] == "" and {"Fits", "Calm", "Round", "LastRound", "Links"} <= {*names}
     more = [x.name for x in divided(str(memory_curve(9).proof.lean), "SurfaceMemory_9", fine=True)]
     assert more[-1] == "" and {"Fits4", "Calm4", "Round2", "LastRound2"} <= {*more}
+    more = [
+        x.name for x in divided(str(memory_curve(11).proof.lean), "SurfaceMemory_11", fine=True)
+    ]
+    assert {"Calm15", "Noisy4"} <= {*more}
 
 
 @pytest.mark.parametrize("d, weights", [(3, "uneven"), (3, "near")])
