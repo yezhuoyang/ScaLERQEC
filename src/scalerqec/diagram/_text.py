@@ -16,7 +16,7 @@ import stim
 
 from ..language import clifford as c
 from ..language.clifford import _names
-from ._channels import Channel, channel
+from ._channels import Channel, channel, erased
 from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, every
 
 WIRED = 8
@@ -44,10 +44,25 @@ SILENT = frozenset(("QUBIT_COORDS", "SHIFT_COORDS"))
 
 @dataclass(frozen=True)
 class Ruled(c.Operation):
-    """An operation of a noise model on a circuit: `rule` has put it there, and a result is flipped as `wrong` says."""
+    """An operation of a circuit with a noise model.
+
+    Attributes:
+        rule: The rule that has put it there.
+        wrong: What can happen to its result.
+        words: The errors of an erasure, each with its probability.
+    """
 
     rule: str = ""
     wrong: str = ""
+    words: tuple[tuple[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class Marked(c.Node):
+    """A place with a name in a circuit, such as ``round``: a noise model can have a rule for it."""
+
+    name: str
+    qubits: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -185,7 +200,7 @@ def groups(of: c.Operation) -> Iterator[Group]:
 def _size(of: c.Operation) -> int:
     from ..leakage import ROTATIONS
 
-    if of.name in ("E", "CORRELATED_ERROR", "ELSE_CORRELATED_ERROR", "DETECTOR", "OBSERVABLE_INCLUDE"):
+    if isinstance(of, Ruled) and of.name.startswith("HERALDED") or of.name in ("E", "CORRELATED_ERROR", "ELSE_CORRELATED_ERROR", "DETECTOR", "OBSERVABLE_INCLUDE"):
         return max(1, len(of.targets))
     if of.name in LEAKS:
         return LEAKS[of.name]
@@ -256,7 +271,7 @@ class Drawer:
                 some = (x.name,)
             elif isinstance(x, Flip):
                 self.qubits[x.qubit] = None
-            elif isinstance(x, Inside):
+            elif isinstance(x, Inside | Marked):
                 self.qubits |= dict.fromkeys(x.qubits)
             named |= dict.fromkeys(some)
         self.small = stars > 60
@@ -437,8 +452,7 @@ class Drawer:
         if name in NOISE or name in ("LEAKAGE", "LEAKAGE_INTERACTION", "LEVEL_TRANSITION"):
             yield self.noise(x, qubits, says, place, about, n)
         elif name.startswith("HERALDED"):
-            self.note(x)
-            yield Op("noise", (Mark(on[0], "XYZ"), *bit), above, says, n, of=about, name=place)
+            yield self.noise(x, qubits, says, place, about, n, bit, above)
         elif name == "MPAD":
             if to:
                 yield Op("set", (Mark(to[0], "box", str(g.targets[0])),), "", says, n, of=about)
@@ -449,7 +463,8 @@ class Drawer:
                 marks = [Mark(on[0], "box", "leaked?")]
             else:
                 marks = [Mark(w, PAIR.get(name) or READ[name]) for w in on]
-            wrong = self.wrong(x)
+            wrong, rule = self.wrong(x), getattr(x, "rule", "")
+            about = (*about, f"rule {rule}") if rule else about
             yield Op("measure", (*marks, *bit), above, says, n, noise=wrong, of=about, name=place if wrong else "")
             if name.startswith("MR"):
                 yield Op("prepare", (Mark(on[0], "box", KETS["R" + name[2:]]),), "", says, n)
@@ -494,19 +509,27 @@ class Drawer:
         """The table of this channel, which stands below the diagram once."""
         rule = getattr(x, "rule", "")
         name = "E" if x.name == "CORRELATED_ERROR" else x.name
-        found = channel(name, x.arguments, x.tag, rule, self.matrices.get(x.tag) if name == "LEVEL_TRANSITION" else None)
+        words = getattr(x, "words", ())
+        found = erased(name, x.arguments, words, len(x.targets), rule) if words else channel(name, x.arguments, x.tag, rule, self.matrices.get(x.tag) if name == "LEVEL_TRANSITION" else None)
         self.channels[found] = None
         return found
 
     def wrong(self, x: c.Operation) -> str:
         """That a result can be flipped."""
-        p = getattr(x, "wrong", "") or (x.arguments[0] if x.arguments and x.name != "HERALD_LEAKAGE_EVENT" else "")
+        if says := getattr(x, "wrong", ""):
+            if p := re.fullmatch("the result is flipped with probability (.*)", says):
+                self.channels[channel("flip_result", [p[1]], "", x.rule)] = None  # type: ignore[attr-defined]
+            else:
+                self.channels[Channel("uniform", says, rule=x.rule)] = None  # type: ignore[attr-defined]
+            return f"{getattr(x, 'rule', '')}\n{says}".strip()
+        p = x.arguments[0] if x.arguments and x.name != "HERALD_LEAKAGE_EVENT" else ""
         if not p:
             return ""
         self.channels[channel(x.name, [p], "", getattr(x, "rule", ""))] = None
         return f"the result is flipped with probability {p}"
 
-    def noise(self, x: c.Operation, qubits: Sequence[Any], says: str, place: str, about: tuple[str, ...], n: int) -> Op:
+    def noise(self, x: c.Operation, qubits: Sequence[Any], says: str, place: str, about: tuple[str, ...], n: int, bit: tuple[Mark, ...] = (), result: str = "") -> Op:
+        """A star. An error with a report has a result, too."""
         of, p = self.note(x), [*x.arguments]
         on = [f"{t.number}" for t in qubits]
         if x.name == "LEVEL_TRANSITION":
@@ -518,14 +541,15 @@ class Drawer:
             marks = [Mark(w, t.pauli) for w, t in zip(on, qubits, strict=True)]
         else:
             marks = [Mark(w, k) for w, k in zip(on, kinds(x.name, p, len(on)), strict=True)]
-        rate = str(c._number(p[0])) if len(p) == 1 else ""
+        rate = p[0] if len(p) == 1 and isinstance(p[0], str) else str(c._number(p[0])) if len(p) == 1 else ""
         above = "" if self.small or len(rate) > 8 else ("else " * x.name.startswith("ELSE")) + rate
+        above = result or above
         rule = getattr(x, "rule", "")
-        return Op("noise", tuple(marks), above, f"{rule}\n{says}" if rule else says, n, of=(*about, f"noise {of.name}", *([f"rule {rule}"] if rule else [])), name=place)
+        return Op("noise", (*marks, *bit), above, f"{rule}\n{says}" if rule else says, n, of=(*about, f"noise {of.name}", *([f"rule {rule}"] if rule else [])), name=place)
 
     # The whole
 
-    def picture(self, title: str, about: str, text: Sequence[tuple[int, str]] = (), notes: Iterable[str] = ()) -> Picture:
+    def picture(self, title: str, about: str, text: Sequence[tuple[int, str]] = (), notes: Iterable[str] = (), language: str = "circuit") -> Picture:
         """The diagram, with wires only for what it uses."""
         items = self.items(self.lines)
         used = {m.wire for x in every(items) if isinstance(x, Op) for m in x.marks}
@@ -539,7 +563,7 @@ class Drawer:
             more.append(f"Here are the first {self.done} steps. {self.many} more lines of the text are not drawn")
         if len(self.qubits) > QUBITS:
             more.append(f"Here are the first {QUBITS} of {len(self.qubits)} qubits")
-        return Picture(title, about, tuple(wires), items, text=tuple(text), notes=tuple(more))
+        return Picture(title, about, tuple(wires), items, text=tuple(text), notes=tuple(more), language=language)
 
 
 def kinds(name: str, p: Sequence[Any], size: int) -> list[str]:
@@ -569,4 +593,4 @@ def _what(name: str) -> str:
     return "what the decoder sees" if name == "syndrome" else "a result"
 
 
-__all__ = ["Asked", "Drawer", "Flip", "Inside", "Leave", "Ruled", "Seen", "Turns", "lines_of"]
+__all__ = ["Asked", "Drawer", "Flip", "Inside", "Leave", "Marked", "Ruled", "Seen", "Turns", "lines_of"]

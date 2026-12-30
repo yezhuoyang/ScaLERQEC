@@ -146,8 +146,8 @@ def _has(x: Any, line: int, column: int) -> bool:
 class Recorder(Machine):
     """Runs a program once, with these answers, and then with False."""
 
-    def __init__(self, answers: Sequence[bool], sources: dict[int, Source]) -> None:
-        super().__init__()
+    def __init__(self, answers: Sequence[bool], sources: dict[int, Source], noise: Any = None) -> None:
+        super().__init__(noise)
         self.answers, self.sources = answers, sources
         self.given: list[tuple[tuple[Any, ...], bool]] = []  # each decision: where, and the answer
         self.times = Counter[Any]()
@@ -188,7 +188,7 @@ class Recorder(Machine):
 
     def _run(self, text: Text) -> list[Bit]:
         bits = self._bits(text.results)
-        self._add(("text", str(self.said)), bits)
+        self._add(("text", str(text.circuit if self.noise else self.said)), bits, (), text.reports)
         return bits
 
     def _value(self, bit: Bit) -> bool:
@@ -212,6 +212,9 @@ class Recorder(Machine):
             return made
         self._add(("compute", getattr(function, "__name__", "table")), made, bits)
         return made
+
+    def _report(self, bit: Bit, where: str) -> None:
+        """The decoder sees it. It has a wire already."""
 
     def _observe(self, number: int, bit: Bit) -> None:
         self._add(("sum", f"L{number}"), (), [bit])
@@ -423,6 +426,10 @@ class Builder:
         if not runs:
             return
         for events, names in runs:
+            for e in events:
+                if e.node and e.node[0] == "text":
+                    for r in e.more or ():  # results that the noise model has added
+                        names.setdefault(e.made[r], f"report[{sum(x.startswith('report[') for x in names.values())}]")
             self.name([i for e in events for i in e.made], names, s, [e for e in events if e.made])
         yield from self._from(runs)
 
@@ -530,14 +537,14 @@ def _with_names(lines: Iterable[Any], names: Iterator[str], place: Any) -> Itera
 # The whole
 
 
-def explore(of: Dynamic, args: Sequence[Any] = ()) -> tuple[list[Recorder], dict[int, Source]]:
+def explore(of: Dynamic, args: Sequence[Any] = (), noise: Any = None) -> tuple[list[Recorder], dict[int, Source]]:
     """Runs the program until both answers of each decision have been seen, or `RUNS` times."""
     sources = dict[int, Source]()
     waiting, seen, done = deque[tuple[bool, ...]]([()]), set[Any](), list[Recorder]()
     later = deque[tuple[bool, ...]]()
     while waiting and len(done) < RUNS:
         answers = waiting.popleft()
-        machine = Recorder(answers, sources)
+        machine = Recorder(answers, sources, noise)
         try:
             machine._call(of, tuple(args), {})
         except Stop:
@@ -563,11 +570,11 @@ def explore(of: Dynamic, args: Sequence[Any] = ()) -> tuple[list[Recorder], dict
     return done, sources
 
 
-def lines_of(of: Dynamic, args: Sequence[Any] = ()) -> dict[str, tuple[Source | None, tuple[Any, ...]]]:
+def lines_of(of: Dynamic, args: Sequence[Any] = (), noise: Any = None) -> dict[str, tuple[Source | None, tuple[Any, ...]]]:
     """The lines of a program, and of all programs that it calls, by their names."""
     if of.text:
-        return {of.__name__: (None, c.parse(of.text).lines)}
-    done, sources = explore(of, args)
+        return {of.__name__: (None, c.parse(of.text.strip("\n")).lines)}
+    done, sources = explore(of, args, noise)
     source = sources[id(of)]
     out = {of.__name__: (source, Builder(source).lines([(m.events, {}) for m in done]))}
     calls = dict[str, list[Any]]()

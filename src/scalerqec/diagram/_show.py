@@ -6,16 +6,18 @@ qubit or on a star makes an error, whose way through the checks and the decoder 
 
 from __future__ import annotations
 
+import contextlib
 import html
 import os
 import re
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from .. import pages
-from . import _code, _graph
+from . import _code, _graph, _listing
+from ._channels import Channel, cards
 from ._links import esc, linked, marked
 from ._model import Picture
 from ._svg import Layout, style
@@ -36,6 +38,7 @@ class Part:
         notes: What the signs mean.
         folded: True if it opens only with a click on its box.
         kind: ``"circuit"``, ``"code"`` or ``"graph"``.
+        cards: What the noise of a circuit can do, as tables in HTML.
     """
 
     name: str
@@ -45,6 +48,7 @@ class Part:
     notes: tuple[str, ...] = ()
     folded: bool = False
     kind: str = "circuit"
+    cards: str = ""
 
     @property
     def size(self) -> tuple[float, float]:
@@ -93,6 +97,7 @@ class Diagram(pages.Shown):
                     "svg": p.svg,
                     "text": [*p.text],
                     "notes": [*p.notes],
+                    "cards": p.cards,
                 }
                 for p in self.parts
             ],
@@ -146,14 +151,21 @@ def drawn(
     scope: str = "",
     outside: Mapping[str, str] | None = None,
     folded: bool = False,
+    noise: Iterable[Channel] = (),
 ) -> Part:
     """A picture with wires as a part of a page."""
-    layout = Layout(of, name, scope, outside or {})
+    layout, noise = Layout(of, name, scope, outside or {}), [*noise]
+    if of.language:
+        color = _listing.python if of.language == "python" else _listing.clifford
+        lines = color("\n".join(line for _, line in of.text), layout.results)
+    else:
+        lines = [linked(line, layout.results, scope, "span") for _, line in of.text]
+    rules = {x.rule for x in noise if x.rule}
     rows = [
-        f'<div class="row-of-text"{marked([f"{name}:{n}"] if n else [])}>{linked(line, layout.results, scope, "span")}</div>'
-        for n, line in of.text
+        f'<div class="row-of-text"{marked([f"{name}:{n}"] if n else [], [f"rule {r}" for r in rules if r in said])}>{line}</div>'
+        for (n, said), line in zip(of.text, lines, strict=True)
     ]
-    return Part(name, title, layout.svg(""), tuple(rows), of.notes, folded)
+    return Part(name, title, layout.svg(""), tuple(rows), of.notes, folded, cards=cards(noise) if noise else "")
 
 
 def of_theorem(of: Any) -> Diagram:
@@ -232,11 +244,95 @@ def of_checks(checks: Sequence[str], title: str = "a code") -> Diagram:
     return _of_drawing(_code.Drawing(_code.of_words(checks, title)), False)
 
 
-def of_circuit(of: Any) -> Diagram:
+def of_circuit(of: Any, title: str = "") -> Diagram:
+    """A circuit with the noise of a model: each star knows its rule."""
     from . import _circuit
+    from ._text import Drawer
 
-    main = _circuit.picture(of)
-    return Diagram(main.title, (drawn(main, "main", main.title),), main.status)
+    read, status = _circuit.Reader(of), str(of.proof.status)
+    d = Drawer(read.lines)
+    title = title or f"a circuit with the noise of {of.noise.title}"
+    main = d.picture(title, "circuit", read.rows, _circuit.given(of.noise))
+    return Diagram(title, (drawn(main, "main", title, noise=d.channels),), status)
+
+
+def of_noise(of: Any) -> Diagram:
+    """A noise model on a small circuit, with its rules."""
+    from . import _circuit
+    from ._text import Drawer, lines_of
+
+    circuit = _circuit.sample(of)
+    if not hasattr(of, "on"):  # a model without a text
+        noisy = of.apply(circuit)
+        d = Drawer(lines_of(noisy))
+        title = f"{getattr(of, 'name', '') or type(of).__name__} on a small circuit"
+        main = d.picture(title, "noise", [*enumerate(str(noisy).splitlines(), 1)])
+        return Diagram(title, (drawn(main, "main", title, noise=d.channels),))
+    title, rows = f"noise {of.title}", [(0, x) for x in str(of.program).splitlines()]
+    if not len(circuit):
+        note = "There is no small circuit for all rules of this model: they name qubits, or operations at the same time"
+        empty = Drawer(()).picture(title, "noise", rows, [*_circuit.given(of), note])
+        return Diagram(of.title, (drawn(replace(empty, language=""), "main", title),), str(of.proof.status))
+    d = Drawer(_circuit.Reader(of.on(circuit)).lines)
+    main = d.picture(title, "noise", rows, ["On a small circuit with an operation of each kind", *_circuit.given(of)])
+    main = replace(main, items=(*main.items, *_circuit.promised(of)), language="")
+    part = drawn(main, "main", title, noise=d.channels)
+    return Diagram(of.title, (part,), str(of.proof.status))
+
+
+def of_text(of: Any, title: str = "a circuit") -> Diagram:
+    """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``."""
+    import stim
+
+    from ._text import Drawer, lines_of
+
+    if isinstance(of, str):
+        with contextlib.suppress(ValueError):
+            return of_stim(stim.Circuit(of), title)
+    d = Drawer(lines_of(of))
+    main = d.picture(title, "circuit", [*enumerate(str(of).splitlines(), 1)])
+    return Diagram(title, (drawn(main, "main", title, noise=d.channels),))
+
+
+def of_stim(of: Any, title: str = "a circuit") -> Diagram:
+    """A circuit, and the graph of its detectors. A click on a star shows what this error flips, and what PyMatching says."""
+    from . import _errors
+    from ._text import Drawer, lines_of
+
+    d, notes, model = Drawer(lines_of(of), _errors.places(of)), list[str](), None
+    if of.num_detectors + of.num_observables and of.without_noise() != of:
+        try:
+            model = of.detector_error_model(decompose_errors=True, ignore_decomposition_failures=True)
+        except ValueError as error:
+            notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
+    main = d.picture(title, "circuit", [*enumerate(str(of).splitlines(), 1)], notes)
+    parts = [drawn(main, "main", title, noise=d.channels)]
+    if model is None:
+        return Diagram(title, tuple(parts))
+    graph, name = _graph.of_model(model), "The graph that a decoder sees"
+    parts.append(Part("graph", name, _graph.svg(_graph.Drawing(graph), name, ""), kind="graph"))
+    errors = _errors.happen(of)
+    if not errors:
+        return Diagram(title, tuple(parts), "", {}, _graph.play(graph))
+    errors += _errors.silent(main.items, errors)
+    return Diagram(title, tuple(parts), "", {}, _errors.play(errors, graph, model))
+
+
+def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
+    """A `scalerqec.dynamic` program: its loops, both sides of each decision, and the programs that it calls behind their boxes."""
+    from . import _dynamic
+    from ._text import Drawer
+
+    found, parts = _dynamic.lines_of(of, args, noise), list[Part]()
+    for name, (source, lines) in found.items():
+        first = not parts
+        d = Drawer(lines, opens={n: n for n in found})
+        text = source.lines if source else of.text.strip("\n").splitlines()
+        about = f"program {name}"
+        main = d.picture(about, "program", [*enumerate(text, 1)], language="python" if source else "circuit")
+        scope = "" if first else f"{name}:"
+        parts.append(drawn(main, name, about, scope, folded=not first, noise=d.channels))
+    return Diagram(of.__name__, tuple(parts))
 
 
 def of_model(of: Any, title: str = "The graph that a decoder sees") -> Diagram:
@@ -245,12 +341,15 @@ def of_model(of: Any, title: str = "The graph that a decoder sees") -> Diagram:
     return Diagram(title, (Part("graph", title, svg, kind="graph"),), "", {}, _graph.play(graph))
 
 
-def diagram(of: Any) -> Diagram:
+def diagram(of: Any, *args: Any, noise: Any = None) -> Diagram:
     """The pictures of anything that ScaLERQEC has a program for.
 
     Args:
-        of: A theorem, a program, a noise model on a circuit, a decoder, a code, a pair of check matrices, the checks of a code as
-            words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, or a ``stim.Circuit`` with detectors.
+        of: A theorem, a program, a noise model alone or on a circuit, a decoder, a code, a pair of check matrices, the checks of a code as
+            words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, a ``stim.Circuit``, a text of a circuit, also with leakage,
+            ``IF`` and ``WHILE``, or a `scalerqec.dynamic` program.
+        args: The arguments of a `scalerqec.dynamic` program.
+        noise: A noise model for a `scalerqec.dynamic` program or a circuit.
 
     Raises:
         TypeError: If there is no picture for it.
@@ -258,12 +357,22 @@ def diagram(of: Any) -> Diagram:
     import stim
 
     from ..claims.theorems import Theorem
+    from ..feedback.program import Dynamic
+    from ..language import clifford
     from ..logicalq._code import Code
+    from ..logicalq._noise import Noise
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
     from ..QEC.ldpc import CheckMatrices
     from ..specified import Specified
 
+    if isinstance(of, Dynamic):
+        return of_dynamic(of, *args, noise=noise)
+    if args:
+        raise TypeError("only a dynamic program has arguments")
+    if noise is not None:
+        circuit = stim.Circuit(str(of))
+        of = noise.on(circuit) if isinstance(noise, Noise) else noise.apply(circuit)
     kinds: list[tuple[type, Callable[[Any], Diagram]]] = [
         (Theorem, of_theorem),
         (Program, of_program),
@@ -272,13 +381,18 @@ def diagram(of: Any) -> Diagram:
         (NoisyCircuit, of_circuit),
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
         (stim.DetectorErrorModel, of_model),
-        (stim.Circuit, lambda x: of_model(x.detector_error_model(decompose_errors=True))),
+        (stim.Circuit, of_stim),
+        (Noise, of_noise),
+        (clifford.Program, of_text),
+        (str, of_text),
     ]
     for kind, make in kinds:
         if isinstance(of, kind):
             return make(of)
     if isinstance(of, Sequence) and of and all(isinstance(x, str) for x in of):
         return of_checks(of)
+    if hasattr(of, "apply"):
+        return of_noise(of)
     raise TypeError(f"there is no diagram of {type(of).__name__}")
 
 

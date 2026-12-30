@@ -620,9 +620,12 @@ class Layout:
 
 
 def _caption(x: Cut) -> str:
-    said = {"before": "at the beginning", "after": "at the end", "always": "in every turn"}.get(
-        x.kind, "here"
-    )
+    said = {
+        "before": "at the beginning",
+        "after": "at the end",
+        "always": "in every turn",
+        "circuits": "in every circuit",
+    }.get(x.kind, "here")
     state = {"proved": ", proved by Lean", "open": ", not proved", "given": ""}.get(x.state, "")
     return said + state
 

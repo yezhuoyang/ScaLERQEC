@@ -165,6 +165,17 @@ body.bare main { max-width: none; padding: 4px 6px 10px; }
 :root[data-theme="dark"] .listing .X { color: #ff8a5c; } :root[data-theme="dark"] .listing .Y { color: #3ecf9f; } :root[data-theme="dark"] .listing .Z { color: #6cb2ff; }
 :root[data-theme="dark"] .listing .result { color: #e8b04a; } :root[data-theme="dark"] .listing .keyword { color: #c79bff; }
 span.n.lit { background: var(--wash); box-shadow: inset 0 -2px 0 var(--one); border-radius: 3px; }
+.listing .L { color: #a3189e; } .listing .noisy { color: #c2410c; } .listing .rule { color: #0f7c8a; } .listing .note, .listing .brace { color: var(--soft); }
+:root[data-theme="dark"] .listing .L { color: #f29bee; } :root[data-theme="dark"] .listing .noisy { color: #ff9a5c; } :root[data-theme="dark"] .listing .rule { color: #5fd0dc; }
+.channels { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 8px 4px; font-size: 12px; align-items: flex-start; }
+.channel { --tint: 194, 65, 12; box-shadow: 0 0 0 1px var(--ring); border-radius: 8px; padding: 7px 10px 8px; max-width: 270px; transition: opacity .12s; }
+.channel.lit { box-shadow: 0 0 0 2px rgb(var(--tint)); }
+.channel b { font: 600 12.5px ui-monospace, Consolas, Menlo, monospace; color: rgb(var(--tint)); } .channel p { margin: 2px 0 5px; color: var(--soft); line-height: 1.35; }
+.channel .from { font: 12px ui-monospace, Consolas, Menlo, monospace; margin-bottom: 2px; }
+.channel table { border-collapse: separate; border-spacing: 2px; font: 11.5px ui-monospace, Consolas, Menlo, monospace; } .channel th { font-weight: 600; padding: 0 4px; border: 0; }
+.channel td { border: 0; padding: 2px 6px; border-radius: 4px; text-align: center; background: rgba(var(--tint), calc(.08 + .3 * var(--share, 0))); } .channel td.no { background: none; color: var(--soft); }
+.channel .X { --tint: 196, 50, 10; } .channel .Y { --tint: 0, 121, 92; } .channel .Z { --tint: 11, 98, 196; } .channel .L { --tint: 163, 24, 158; } .channel span { color: rgb(var(--tint)); }
+:root[data-theme="dark"] .channel { --tint: 255, 154, 92; } :root[data-theme="dark"] .channel .X { --tint: 255, 138, 92; } :root[data-theme="dark"] .channel .Y { --tint: 62, 207, 159; } :root[data-theme="dark"] .channel .Z { --tint: 108, 178, 255; } :root[data-theme="dark"] .channel .L { --tint: 242, 155, 238; }
 .notes { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 4px 8px 0; color: var(--soft); font-size: 12px; }
 .happens { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-height: 34px; padding: 3px 8px; margin-bottom: 4px; font-size: 13px; background: var(--surface); border-bottom: 1px solid var(--grid); }
 .happens[hidden] { display: none; }

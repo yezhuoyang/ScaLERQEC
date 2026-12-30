@@ -1,0 +1,179 @@
+"""What each error of a circuit does: the detectors and logical values that it flips, by its place in the diagram.
+
+So a click on a star shows its line in the graph, and the mouse on a detector shows all stars that flip it. The places are found by
+``stim.Circuit.explain_detector_error_model_errors``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import combinations, islice
+from typing import Any
+
+import stim
+
+from ._graph import Graph
+from ._model import Item, Op, every
+
+ERRORS, ANSWERS = 6000, 2048
+"""More errors than this are not looked for, and a page has the answers of a decoder for so many sets of detectors."""
+Flips = tuple[tuple[int, ...], tuple[int, ...]]
+
+
+def places(circuit: stim.Circuit) -> dict[str, list[str]]:
+    """The detectors and logical values that a result belongs to, by the place of its measurement: ``{"3.2:0": ["D1", "L0"]}``."""
+    of = list[str]()  # the place of each result
+    out = dict[str, dict[str, None]]()
+    detectors = 0
+
+    def walk(some: stim.Circuit, path: str) -> None:
+        nonlocal detectors
+        for i, op in enumerate(some):
+            if isinstance(op, stim.CircuitRepeatBlock):
+                body = op.body_copy()
+                for _ in range(op.repeat_count):
+                    walk(body, f"{path}{i}.")
+            elif op.num_measurements:
+                at = 0
+                for group in op.target_groups():
+                    of.append(f"{path}{i}:{at}")
+                    at += len(group) + (len(group) - 1) * (op.name == "MPP")
+            elif op.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+                name = f"D{detectors}" if op.name == "DETECTOR" else f"L{int(op.gate_args_copy()[0])}"
+                detectors += op.name == "DETECTOR"
+                for t in op.targets_copy():
+                    if t.is_measurement_record_target:
+                        out.setdefault(of[t.value], {})[name] = None
+
+    if circuit.num_measurements <= 100_000:
+        walk(circuit, "")
+    return {k: [*v] for k, v in out.items()}
+
+
+def happen(circuit: stim.Circuit) -> list[dict[str, Any]]:
+    """Every error, with its place, or nothing if there are too many."""
+    if circuit.without_noise() == circuit or _many(circuit) > ERRORS:
+        return []
+    out = dict[tuple[str, str], dict[str, Any]]()
+    for found in circuit.explain_detector_error_model_errors(reduce_to_one_representative_error=False):
+        d = [t.dem_target.val for t in found.dem_error_terms if t.dem_target.is_relative_detector_id()]
+        v = [t.dem_target.val for t in found.dem_error_terms if t.dem_target.is_logical_observable_id()]
+        for x in found.circuit_error_locations:
+            frames, of = x.stack_frames, x.instruction_targets
+            place = f"{'.'.join(str(f.instruction_offset) for f in frames)}:{of.target_range_start}"
+            turns = [f.iteration_index + 1 for f in frames[1:]]
+            name = _name(x) + (f" in turn {', '.join(map(str, turns))}" if turns else "")
+            out[place, name] = {"name": name, "on": place, "d": d, "v": v}
+    return [*out.values()]
+
+
+def _name(x: Any) -> str:
+    """``XZ(0, 3)`` for a Pauli operator."""
+    paulis = [t.gate_target for t in x.flipped_pauli_product]
+    letters = "".join("X" if t.is_x_target else "Y" if t.is_y_target else "Z" for t in paulis)
+    said = [f"{letters}({', '.join(str(t.value) for t in paulis)})"] if paulis else []
+    if x.flipped_measurement:
+        said.append(f"result {x.flipped_measurement.measurement_record_index} flipped")
+    return " and ".join(said) or "an error"
+
+
+def _many(circuit: stim.Circuit) -> int:
+    """About how many errors there are."""
+    size = {"DEPOLARIZE1": 3, "DEPOLARIZE2": 7.5, "PAULI_CHANNEL_1": 3, "PAULI_CHANNEL_2": 7.5}
+    total = 0.0
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            total += op.repeat_count * _many(op.body_copy())
+        elif stim.gate_data(op.name).is_noisy_gate and op.gate_args_copy():
+            total += size.get(op.name, 1) * len(op.targets_copy())
+    return int(total)
+
+
+def silent(items: tuple[Item, ...], known: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The errors on one qubit that flip nothing: a star that does nothing should say so."""
+    there = {e["on"] for e in known}
+    names = {(e["on"], e["name"].partition(" in turn")[0]) for e in known}
+    out = []
+    for x in every(items):
+        if not (isinstance(x, Op) and x.kind == "noise" and x.name):
+            continue
+        marks = [m for m in x.marks if m.sign not in ("bit", "box", "leaked") and "L" not in m.sign]
+        if len(marks) > 1 and x.name in there:
+            continue
+        for m in marks:
+            for letter in m.sign:
+                if (x.name, name := f"{letter}({m.wire})") not in names:
+                    out.append({"name": name, "on": x.name, "d": [], "v": []})
+    return out
+
+
+def answers(model: Any, some: Sequence[Sequence[int]]) -> Mapping[str, Any]:
+    """What PyMatching says about these errors, and about each two of them."""
+    import numpy as np
+    import pymatching
+
+    if model.num_observables > 30 or not model.num_observables:
+        return {}
+    try:
+        matching = pymatching.Matching.from_detector_error_model(model)
+    except ValueError:
+        return {}
+    sets = {(): frozenset[int]()}
+    for d in some:
+        sets.setdefault(tuple(sorted(d)), frozenset(d))
+    for a, b in islice(combinations([*sets.values()], 2), 8 * ANSWERS):
+        if len(sets) >= ANSWERS:
+            break
+        sets.setdefault(tuple(sorted(a ^ b)), a ^ b)
+    asked = [*sets][:ANSWERS]
+    shots = np.zeros((len(asked), model.num_detectors), np.uint8)
+    for row, d in zip(shots, asked, strict=True):
+        row[[*d]] = 1
+    try:
+        found = matching.decode_batch(shots)
+    except ValueError:  # a set of detectors that no errors have
+        return {}
+    weights = 1 << np.arange(found.shape[1])
+    return {
+        "decoder": "PyMatching",
+        "answer": "L",
+        "answers": {",".join(map(str, d)): int(row @ weights) for d, row in zip(asked, found, strict=True)},
+        "happens": None,
+        "none": True,
+        "event": "a logical error",
+    }
+
+
+def play(errors: Sequence[dict[str, Any]], graph: Graph, model: Any) -> dict[str, Any]:
+    """What a page needs to show what a click on a star does. `model` has the errors in parts, as a decoder for graphs takes them."""
+    parts = dict[Flips, list[list[list[int]]]]()
+    for line in model.flattened():
+        if line.type != "error":
+            continue
+        pieces: list[tuple[set[int], set[int]]] = [(set(), set())]
+        for t in line.targets_copy():
+            if t.is_separator():
+                pieces.append((set(), set()))
+            else:
+                pieces[-1][t.is_logical_observable_id()].symmetric_difference_update({t.val})
+        if len(pieces) > 1:
+            whole = [set[int](), set[int]()]
+            for piece in pieces:
+                for total, new in zip(whole, piece, strict=True):
+                    total ^= new
+            key = tuple(sorted(whole[0])), tuple(sorted(whole[1]))
+            parts.setdefault(key, [[sorted(d), sorted(v)] for d, v in pieces])  # type: ignore[arg-type]
+    every_ = [
+        {**e, "parts": p} if (p := parts.get((tuple(sorted(e["d"])), tuple(sorted(e["v"]))))) else e for e in errors
+    ]
+    return {
+        "detectors": [*graph.names],
+        "values": [*graph.values],
+        "errors": every_,
+        "edges": [[[*e.detectors], [*e.values]] for e in graph.errors],
+        "begin": [],
+        **answers(model, [e["d"] for e in errors]),
+    }
+
+
+__all__ = ["happen", "places", "play", "silent"]

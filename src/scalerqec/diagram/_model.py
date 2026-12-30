@@ -91,7 +91,8 @@ class Cut:
 
     Attributes:
         text: What holds here, in lines.
-        kind: ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, or ``"here"``.
+        kind: ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, ``"circuits"`` for what holds in every
+            circuit, or ``"here"``.
             ``"tick"`` is no assertion, but the end of a time step.
         state: ``"given"``, ``"proved"``, ``"open"`` for one without a proof, or ``""``.
         note: More about it, such as the status of its proof.
@@ -157,6 +158,7 @@ class Picture:
         status: What is proved.
         ok: Whether Lean has checked it.
         notes: What stands below.
+        language: Whose colors the text has: ``""`` for our own, ``"circuit"`` or ``"python"``.
     """
 
     title: str
@@ -169,6 +171,7 @@ class Picture:
     status: str = ""
     ok: bool = False
     notes: tuple[str, ...] = ()
+    language: str = ""
 
 
 def every(items: tuple[Item, ...]) -> Iterator[Item]:

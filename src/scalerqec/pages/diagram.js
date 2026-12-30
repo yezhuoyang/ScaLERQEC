@@ -20,6 +20,7 @@ VIEWS.diagram = (DATA, root) => {
     const box = h("section", { class: `part ${p.kind}`, hidden: p.folded }, p.kind === "circuit" ? h("div", { class: "name" }, h("span", { text: p.title }), p.folded ? close : null) : null,
       h("div", { class: "beside" }, picture, lines ? h("details", { open: p.text.length <= 16 }, h("summary", { text: "The same as a program" }), lines) : null),
       p.notes.length ? h("div", { class: "notes" }, p.notes.map((text) => h("span", { text }))) : null);
+    if (p.cards) box.append(html(p.cards));
     return [p.name, box];
   }));
   root.className = "diagram"; root.replaceChildren(h("style", { text: DATA.style }), bar, ...boxes.values());
@@ -197,7 +198,7 @@ VIEWS.diagram = (DATA, root) => {
     }
     FIELDS.forEach((f) => f.happened());
     const d = PLAY ? xor(some.map((e) => e.d), PLAY.begin) : [], v = PLAY ? xor(some.map((e) => e.v)) : [];
-    const minus = new Set(d.map((i) => PLAY.detectors[i])), on = new Set(some.map((e) => `E(${e.on})`)), there = new Set(some.map((e) => e.d.join() + ";" + e.v.join()));
+    const minus = new Set(d.map((i) => PLAY.detectors[i])), on = new Set(some.map((e) => `E(${e.on})`)), there = new Set(some.flatMap((e) => (e.parts || [[e.d, e.v]]).map(([a, b]) => `${a.join()};${b.join()}`)));
     for (const node of root.querySelectorAll(".dg .d")) node.classList.toggle("minus", minus.has(split(node.dataset.is)[0]));
     for (const node of root.querySelectorAll(".dg .star")) node.classList.toggle("there", split(node.dataset.is).some((x) => on.has(x)));
     for (const node of root.querySelectorAll(".dg .e")) node.classList.toggle("there", there.has(`${node.dataset.flips}`));
@@ -209,7 +210,7 @@ VIEWS.diagram = (DATA, root) => {
       if (PLAY.decoder) {
         const key = d.join(), known = key in PLAY.answers, a = PLAY.answers[key], text = (x) => (x === null ? "⊥" : PLAY.values.length === 1 ? x : PLAY.values.map((_, i) => (x >> i) & 1).join(""));
         row.push(chip("decoder", known ? `${PLAY.decoder} says ${PLAY.answer} = ${text(a)}` : `${PLAY.decoder} was not run for this`));
-        if (known) { const yes = a === null ? PLAY.none : PLAY.happens[v.reduce((x, i) => x ^ (1 << i), 0) ^ a]; row.push(arrow(), chip(yes ? "bad" : "good", yes ? `${PLAY.event} happens` : `repaired: ${PLAY.event} does not happen`)); }
+        if (known) { const left = v.reduce((x, i) => x ^ (1 << i), 0) ^ (a || 0), yes = a === null ? PLAY.none : PLAY.happens ? PLAY.happens[left] : left !== 0; row.push(arrow(), chip(yes ? "bad" : "good", yes ? `${PLAY.event} happens` : `repaired: ${PLAY.event} does not happen`)); }
       } else row.push(chip(v.length ? "bad" : "good", v.length ? `${v.map((i) => PLAY.values[i]).join(", ")} flipped` : `${PLAY.values.join(", ")} not flipped`));
     } else for (const C of Object.values(CODES)) if (C.E.size) {
       const odd = [...C.odd].sort((a, b) => a - b), all = C.X.length === C.k && C.Z.length === C.k;
