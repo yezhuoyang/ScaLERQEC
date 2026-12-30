@@ -31,10 +31,8 @@ from .found import FoundRate, Way, exact
 
 SMALL = 5
 """For a larger distance the rate is cut into parts, so that each of them needs less memory."""
-MIDDLE = 9
-"""For a larger distance each part has fewer checks and fewer time steps, so that it needs less than 5 GB."""
 PIECE = 4
-"""So many checks of the code are in one computation of Lean."""
+"""So many checks of the code are in one computation of Lean, and in one part of a large file."""
 STEPS = 5
 """The time steps of a round: four with gates, and one with the measurements."""
 _X, _Z = ((1, 1), (1, -1), (-1, 1), (-1, -1)), ((1, 1), (-1, 1), (1, -1), (-1, -1))
@@ -494,51 +492,59 @@ class EveryRound(EveryP):
     @property
     def _calm(self) -> list[str]:
         """Without errors nothing is flipped."""
-        many = -(-self._first // PIECE)
-        together = 1 if self.distance > MIDDLE else 2  # so many pieces in one part of the file
-        end, rest, out = "(by decide +kernel)", "checks", []
-        for i in range(many):
-            if i and i % together == 0:
-                out.append("-- part Calm")
-            out.append(
-                f"theorem calm{i} : ((({rest}).take {PIECE}).all fun x => every.stored.laps.quick x.1 x.2) = true := by decide +kernel"
-            )
-            rest = f"({rest}).drop {PIECE}"
-        for i in reversed(range(many)):
-            end = f"(all_next {PIECE} calm{i} {end})"
+        first, many = self._first, -(-self._first // PIECE)
+        listed = ", ".join(
+            f"({first + i}, {[2 * first + q for q in range(self.distance**2) if x.z >> q & 1]})"
+            for i, x in enumerate(self.code.sheet.checks[first:])
+        )
+        pieces, end = _cut(
+            "calm",
+            "listed",
+            [PIECE] * (many - 1),
+            lambda x: f"({x}.all fun x => every.stored.laps.quick x.1 x.2) = true",
+        )
         return [
             "-- part Calm",
-            "/-- The results of each check in a round and at the end -/",
+            "/-- The results of each check in a round and at the end, written out -/",
+            f"def listed : List (ℕ × List ℕ) := [{listed}]",
             "def reading : ReadsAs := every.stored.found.reading every.stored.first every.stored.more",
-            "def checks : List (ℕ × List ℕ) := reading.cs.zip reading.ds",
-            *out,
+            "theorem listed_is : listed = reading.cs.zip reading.ds := by decide +kernel",
+            *(x for piece in pieces for x in ("-- part Calm", piece)),
+            "-- part Calm",
             "/-- **Without errors all bits of the decoder are 0**, for every number of rounds. -/",
-            f"theorem calm : every.stored.Calm every.stored.found := ⟨by decide +kernel, Laps.quick_all {end}, by decide +kernel⟩",
+            "theorem calm : every.stored.Calm every.stored.found :=",
+            f"  ⟨by decide +kernel, Laps.quick_all (listed_is ▸ {end}), by decide +kernel⟩",
             "",
         ]
 
     def _same(self, name: str, at: int) -> list[str]:
-        """This part of the program has the errors of the circuit: the gates with their noise, and the rest."""
-        ends = [i for i, x in enumerate(self._laps[at]) if x.name == "TICK"]
-        k = sum(
-            len(x.groups) for x in self._laps[at][: ends[STEPS - 2]] if x.source or x.name == "CX"
+        """This part of the program has the errors of the circuit: two steps with gates and their noise, two more, and the rest."""
+        lap = self._laps[at]
+        ends = [i for i, x in enumerate(lap) if x.name == "TICK"]
+        first, both = (
+            sum(len(x.groups) for x in lap[: ends[i]] if x.source or x.name == "CX")
+            for i in (1, STEPS - 2)
         )
-        part = "LastRound" if name == "last" else "Round"
-        size = f"every.stored.found.{'c' if name == 'last' else 'b'}.size"
+        meets = f"Same.packed qubits results {self._results(name)}"
         own, other = (
             f"every.stored.laps.{name}.asOps Every.terms 15",
             f"Surface.{name} {self.distance}",
         )
-        cut, meets = f"theorem {name}", f"Same.packed qubits results {self._results(name)}"
-        what = "The last round" if name == "last" else "A round"
+        out, rest = list[str](), [f"({own})", f"({other})"]
+        for i, size in enumerate((first, both - first, 0)):
+            now = [f"({x}.take {size})" if size else x for x in rest]
+            out += [
+                f"-- part {'LastRound' if name == 'last' else 'Round'}",
+                f"theorem {name}Steps{i} : {meets} {' '.join(now)} = true := by decide +kernel",
+            ]
+            rest = [f"({x}.drop {size})" for x in rest]
+        one, two, three = (f"(.of_packed {name}Size {name}Steps{i})" for i in range(3))
+        many = f"every.stored.found.{'c' if name == 'last' else 'b'}.size"
         return [
-            f"-- part {part}",
-            f"{cut}Gates : {meets} (({own}).take {k}) (({other}).take {k}) = true := by decide +kernel",
-            f"-- part {part}",
-            f"{cut}Rest : {meets} (({own}).drop {k}) (({other}).drop {k}) = true := by decide +kernel",
-            f"/-- **{what} of the program has the errors of the circuit.** -/",
-            f"{cut}Same : Same qubits.length {size} (Same.named qubits) (Same.named results) ({own}) ({other}) :=",
-            f"  .next {k} {k} (.of_packed {name}Size {name}Gates) (.of_packed {name}Size {name}Rest)",
+            *out,
+            f"/-- **{'The last round' if name == 'last' else 'A round'} of the program has the errors of the circuit.** -/",
+            f"theorem {name}Same : Same qubits.length {many} (Same.named qubits) (Same.named results) ({own}) ({other}) :=",
+            f"  .next {first} {first} {one} (.next {both - first} {both - first} {two} {three})",
             "",
         ]
 
@@ -548,29 +554,16 @@ class EveryRound(EveryP):
         return 2 * data - 1 if name == "last" else data - 1
 
     @property
-    def _noises(self) -> tuple[list[str], str]:
-        """The noise of each time step is the one of the model: theorems about some time steps each, and how it follows from them."""
-        if self.distance <= MIDDLE:
-            return [], "by decide +kernel"
-        rest, out = "toCheck [] (every.laps.circuit k)", list[str]()
-        many, each = 4, 3  # so many parts, with so many time steps
-        for i in range(many):
-            some = rest if i == many - 1 else f"({rest}).take {each}"
-            out += [
-                "-- part Noisy",
-                f"theorem noisy{i} : ∀ k < 3, (({some}).all (every.noise.fits every.data every.resting)) = true := by decide +kernel",
-            ]
-            rest = f"({rest}).drop {each}"
-        end = f"(noisy{many - 1} k h)"
-        for i in reversed(range(many - 1)):
-            end = f"(all_next {each} (noisy{i} k h) {end})"
-        return out, f"fun k h => {end[1:-1]}"
-
-    @property
     def _links(self) -> list[str]:
-        noisy, noise = self._noises
+        pieces, end = _cut(
+            "noisy",
+            "toCheck [] (every.laps.circuit k)",
+            [3, 3, 3],  # so many time steps, and the others
+            lambda x: f"∀ k < 3, ({x}.all (every.noise.fits every.data every.resting)) = true",
+            "k h",
+        )
         return [
-            *noisy,
+            *(x for piece in pieces for x in ("-- part Noisy", piece)),
             "-- part Links",
             "/-- **The program with its noise is the circuit that the numbers are about.** -/",
             "theorem links : every.Links qubits results where",
@@ -582,7 +575,7 @@ class EveryRound(EveryP):
             "  same := ⟨Same.of_packed rfl (by decide +kernel), roundSame, lastSame, by decide +kernel, by decide +kernel⟩",
             "  can := by decide +kernel",
             "  tick := by decide +kernel",
-            f"  noise := {noise}",
+            f"  noise := fun k h => {end}",
             "  lets := rfl",
             "/-- The levels are what the text says. -/",
             "theorem levels : every.Levels Checked.Round.code1 = true := by decide +kernel",
@@ -711,6 +704,30 @@ def _between(weights: Iterable[tuple[str, int]], range_: Callable[[str], tuple[i
     all_ = {(w, *range_(kind)) for kind, w in weights}
     least, most = max(-(-w // high) for w, _, high in all_), min(w // low for w, low, _ in all_)
     return max(least, 1) <= most
+
+
+def _cut(
+    name: str, of: str, sizes: list[int], says: Callable[[str], str], given: str = ""
+) -> tuple[list[str], str]:
+    """A list in pieces, so that Lean needs less memory: a theorem for each piece, and the proof about the whole list.
+
+    Args:
+        name: The theorems are `name0`, `name1` and so on.
+        of: The list, for Lean.
+        sizes: How long the pieces are. What is left is the last one.
+        says: What is true for each entry of a list.
+        given: What the theorems need as arguments.
+    """
+    out, rest = list[str](), f"({of})"
+    for i, size in enumerate(sizes):
+        out.append(f"theorem {name}{i} : {says(f'({rest}.take {size})')} := by decide +kernel")
+        rest = f"({rest}.drop {size})"
+    out.append(f"theorem {name}{len(sizes)} : {says(rest)} := by decide +kernel")
+    one = [f"({name}{i} {given})" if given else f"{name}{i}" for i in range(len(out))]
+    end = one[-1]
+    for size, piece in zip(reversed(sizes), reversed(one[:-1]), strict=True):
+        end = f"(all_next {size} {piece} {end})"
+    return out, end
 
 
 def _raised(n: int) -> str:
