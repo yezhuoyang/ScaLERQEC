@@ -16,7 +16,8 @@ def test_every_entry_says_what_it_is():
     for x in ALL:
         assert x.name and x.about and x.says and x.covers, x
         assert x.status.startswith("Lean 4.") or x.kind in ("rule", "form"), x
-    assert len({(x.kind, x.name, x.says) for x in ALL}) == len(ALL)
+    # two papers can use the same theorem, and `about` says which paper it is
+    assert len({(x.kind, x.name, x.says, x.about) for x in ALL}) == len(ALL)
 
 
 def test_every_decoder_and_every_rule_is_there():

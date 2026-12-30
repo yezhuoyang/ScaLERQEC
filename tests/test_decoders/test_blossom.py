@@ -117,8 +117,9 @@ def test_the_weight_is_the_one_of_pymatching(d, p, shots, equal):
     )
     g = Graph.of(circuit.detector_error_model(decompose_errors=True))
     g = Graph(g.detectors, 32, [(ends, flips, 1 if equal else w) for ends, flips, w in g.edges])
-    fired = circuit.compile_detector_sampler(seed=d).sample(shots)
-    assert fired.sum(1).max() > 15
+    # the samples of one seed are not the same on every machine: take the first ones with more than 15 detectors
+    samples = (circuit.compile_detector_sampler(seed=s).sample(shots) for s in range(d, 50))
+    fired = next(x for x in samples if x.sum(1).max() > 15)
     m = reference(g)
     assert answers(g, fired, weight=True) == [
         round(m.decode(s, return_weight=True)[1]) for s in fired

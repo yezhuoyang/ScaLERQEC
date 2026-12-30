@@ -181,21 +181,30 @@ class Pool:
             self._open.pop(min(free)[1]).close()
         return True
 
-    def _later(self, idle: float) -> None:
-        """Looks after so many seconds which of them nobody has asked since."""
+    def _later(self, idle: float, wait: float | None = None) -> None:
+        """Ends each one that nobody has asked for `idle` seconds. It looks after `wait` seconds, and again if one still has time."""
 
         def look() -> None:
             with self._change:
+                if self._timer is not timer:
+                    return
+                left = []
                 for name, x in [*self._open.items()]:
-                    if not x.busy.locked() and monotonic() - x.used >= idle - 0.1:
+                    if x.busy.locked():
+                        continue  # who asks it now looks afterwards
+                    if (more := idle - (monotonic() - x.used)) > 0.1:
+                        left.append(more)
+                    else:
                         self._open.pop(name).close()
+                if left:
+                    self._later(idle, min(left))
 
         with self._change:
             if self._timer:
                 self._timer.cancel()
-            self._timer = Timer(idle, look)
-            self._timer.daemon = True
-            self._timer.start()
+            timer = self._timer = Timer(idle if wait is None else wait, look)
+            timer.daemon = True
+            timer.start()
 
     def close(self) -> None:
         """Ends all of them."""

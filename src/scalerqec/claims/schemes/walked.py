@@ -20,6 +20,7 @@ from tempfile import TemporaryDirectory
 from typing import Any, TypeVar
 
 from ...certify import _model, _strip
+from ...logicalq import Code
 from .near import _EACH, _PROPER, Near, _derivation
 
 W = TypeVar("W", bound="Walked")
@@ -61,6 +62,11 @@ class Walked(Near):
     """
 
     ends: tuple[str, str] = ("0", "1")
+    searches = True
+
+    def record_text(self, code: Code) -> str:
+        """The same file without the tables. The search rounds, and another processor finds other tables, which are as good."""
+        return self._with(code, self.lean + self.more, {})
 
     @property
     def low(self) -> Fraction:

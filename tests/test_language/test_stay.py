@@ -73,7 +73,7 @@ def test_other_rules_have_a_run_of_their_own(fake):
 
 def test_it_ends_if_nobody_asks(fake):
     fake.ask("one", idle=0.3)
-    until(lambda: not len(fake.pool), 5)
+    until(lambda: not len(fake.pool))
     assert fake.ask("two")["said"] == "two" and fake.starts == 2
 
 
