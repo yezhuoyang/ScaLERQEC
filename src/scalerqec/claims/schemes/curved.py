@@ -362,15 +362,10 @@ class Curved(EveryP, Near):
         return f'.series "p" {len(self.rows)} [{", ".join(f"({a}, {d})" for a, d in self.series[which])}] {self.first}'
 
     @property
-    def _weight(self) -> int:
-        """The kernel gives this weight to each place, if it counts errors for these ends."""
-        return self.one
-
-    @property
     def _limits(self) -> str:
         if self.top.numerator != 1:
             raise ValueError(f"{self.name}: the largest p has to be 1/b")
-        return f"{self.one} {self._weight} 1 {self.top.denominator}"
+        return f"{self.one} {self.full} 1 {self.top.denominator}"
 
     @property
     def _value(self) -> tuple[str, str]:
@@ -461,7 +456,7 @@ class Curved(EveryP, Near):
             f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := {self._ranged}",
             f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
             "/-- What the kernel has to know about the edges and the errors. -/",
-            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {self._weight}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
+            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {self.full}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
         ]
 
     @property

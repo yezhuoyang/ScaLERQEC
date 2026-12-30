@@ -138,10 +138,6 @@ class CurvedKinds(Curved):
 
     # The proof
 
-    @property
-    def _weight(self) -> int:
-        return self.full
-
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         first, facts, proofs = super()._sum
