@@ -331,18 +331,18 @@ abbrev Item := (Nat × Nat) × (Int × List Nat)
 def items (s : List Source) : List Item := s.flatMap fun s => s.2.map fun t => (s.1, t)
 
 /-- All lists with `k` members. -/
-def power {β : Type} (l : List β) : Nat → List (List β)
+def tuples {β : Type} (l : List β) : Nat → List (List β)
   | 0 => [[]]
-  | k + 1 => l.flatMap fun a => (power l k).map (a :: ·)
+  | k + 1 => l.flatMap fun a => (tuples l k).map (a :: ·)
 
-theorem mem_power {β : Type} {l M : List β} (h : ∀ a ∈ M, a ∈ l) : M ∈ power l M.length := by
+theorem mem_tuples {β : Type} {l M : List β} (h : ∀ a ∈ M, a ∈ l) : M ∈ tuples l M.length := by
   induction M with
   | nil => exact List.mem_singleton_self _
   | cons a M ih =>
     obtain ⟨ha, h⟩ := List.forall_mem_cons.1 h
     exact List.mem_flatMap.2 ⟨a, ha, List.mem_map.2 ⟨M, ih h, rfl⟩⟩
 
-theorem power_length {β : Type} {l : List β} : ∀ {k : Nat} {A : List β}, A ∈ power l k → A.length = k := by
+theorem tuples_length {β : Type} {l : List β} : ∀ {k : Nat} {A : List β}, A ∈ tuples l k → A.length = k := by
   intro k
   induction k with
   | zero => intro A h; rw [List.mem_singleton.1 h]; rfl
@@ -431,13 +431,13 @@ theorem rows_over (q₀ : ∀ i, 0 ≤ q i) (up : Up F) {B : List Source} (rows 
   rw [rsum_items]; exact rsum_le fun s hs => row_le q₀ up (rows s hs) m
 
 /-- **Several arcs.** -/
-theorem power_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) {B : List Source} (rows : ∀ s ∈ B, Losses d y L q D s) (k : Nat) :
-    ∀ m, rsum (power (items B) k) (carry d y L q F · m) ≤ again d y L D B F k m := by
+theorem tuples_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) {B : List Source} (rows : ∀ s ∈ B, Losses d y L q D s) (k : Nat) :
+    ∀ m, rsum (tuples (items B) k) (carry d y L q F · m) ≤ again d y L D B F k m := by
   induction k with
-  | zero => intro m; rw [power, rsum_cons, rsum_nil, Rat.add_zero]; exact Rat.le_refl
+  | zero => intro m; rw [tuples, rsum_cons, rsum_nil, Rat.add_zero]; exact Rat.le_refl
   | succ k ih =>
     intro m
-    rw [power, rsum_flatMap]
+    rw [tuples, rsum_flatMap]
     refine Rat.le_trans (rsum_le fun i _ => ?_) (rows_over q₀ (again_up D₀ up B k) rows m)
     rw [rsum_map]
     simp only [carry]
@@ -456,7 +456,7 @@ theorem carry_eq {A : List Item} (fine : ∀ i ∈ A, Fine d y L i) : ∀ m, car
       show m - (i.2.1 - L) - (isum A fun i => i.2.1 - L) = m - (i.2.1 - L + isum A fun i => i.2.1 - L) by omega]
 
 /-- The arcs of a list, one, one, and `k` between them. -/
-def combos (A C B : List Item) (k : Nat) : List (List Item) := A.flatMap fun f => C.flatMap fun g => (power B k).map fun M => f :: g :: M
+def combos (A C B : List Item) (k : Nat) : List (List Item) := A.flatMap fun f => C.flatMap fun g => (tuples B k).map fun M => f :: g :: M
 
 theorem combos_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) {A C B : List Source} (rA : ∀ s ∈ A, Losses d y L q D s) (rC : ∀ s ∈ C, Losses d y L q D s)
     (rB : ∀ s ∈ B, Losses d y L q D s) (k : Nat) (m : Int) :
@@ -477,7 +477,7 @@ theorem combos_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : 
     refine Rat.mul_le_mul_of_nonneg_left ?_ (wgt_nonneg q₀ _)
     split
     · rw [rsum_congr fun M _ => Rat.mul_comm _ _, rsum_mul, Rat.mul_comm]
-      exact Rat.mul_le_mul_of_nonneg_right (power_le q₀ D₀ up rB k _) (wgt_nonneg q₀ _)
+      exact Rat.mul_le_mul_of_nonneg_right (tuples_le q₀ D₀ up rB k _) (wgt_nonneg q₀ _)
     · rw [rsum_zero]; exact Rat.le_refl
   · rw [rsum_congr fun _ _ => rsum_zero _, rsum_zero]; exact Rat.le_refl
 
@@ -741,7 +741,7 @@ theorem lonely_of_alone (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near =
       simp only [F] at a; omega
     refine no (l := allErrors (i :: j :: I₂)) ?_ (fun e => ?_) (perm.nodup_iff.2 nodup) fun e he => ?_
     · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨M.length, List.mem_range.2 (by omega), List.mem_map.2 ⟨_, List.mem_filter.2 ⟨?_, decide_eq_true ⟨?_, ?_⟩⟩, rfl⟩⟩))
-      · exact List.mem_flatMap.2 ⟨i, mem₁ i (List.mem_singleton_self _), List.mem_flatMap.2 ⟨j, mem₃ j (List.mem_singleton_self _), List.mem_map.2 ⟨I₂, len₂ ▸ mem_power mem₂, rfl⟩⟩⟩
+      · exact List.mem_flatMap.2 ⟨i, mem₁ i (List.mem_singleton_self _), List.mem_flatMap.2 ⟨j, mem₃ j (List.mem_singleton_self _), List.mem_map.2 ⟨I₂, len₂ ▸ mem_tuples mem₂, rfl⟩⟩⟩
       · exact List.forall_mem_cons.2 ⟨win₁ i (List.mem_singleton_self _), List.forall_mem_cons.2 ⟨win₃ j (List.mem_singleton_self _), win₂⟩⟩
       · have gains : gain K y ([f] ++ (M ++ [g])) = K.worth y (parity (i :: j :: I₂)) := lsum_congr fun l _ => by
           have a := par₁ l
@@ -814,7 +814,7 @@ theorem severals_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {D : Nat × Nat 
     obtain ⟨f, -, h⟩ := List.mem_flatMap.1 h
     obtain ⟨g, -, h⟩ := List.mem_flatMap.1 h
     obtain ⟨M, hM, rfl⟩ := List.mem_map.1 h
-    rw [List.length_cons, List.length_cons, power_length hM]
+    rw [List.length_cons, List.length_cons, tuples_length hM]
   have carried {M : List Item} {k : Nat} (len : M.length = k + 2) (low : K.Low y L M) {m : Int} (hm : K.worth y (parity M) - K.slack y - (k + 2 : Nat) * L ≤ m) :
       wgt q (allErrors M) = carry d y L q unspent M m := by
     rw [carry_eq low.1, unspent, if_pos, Rat.one_mul]
@@ -835,7 +835,7 @@ theorem severals_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {D : Nat × Nat 
   -- two
   have two : rsum (((combos (items A) (items C) (items B) 0).filter fun M => decide (K.Low y L M)).map allErrors) (wgt q) ≤ K.pairs G ρ y L D := by
     rw [rsum_map, rsum_filter, pairs, hB, hA, hC, combos]
-    simp only [power, List.map_cons, List.map_nil]
+    simp only [tuples, List.map_cons, List.map_nil]
     rw [rsum_flatMap, rsum_items]
     refine rsum_le fun s hs => ?_
     rw [rsum_congr fun t _ => (rsum_flatMap _ _ _).trans (rsum_items _ _), rsum_comm]
