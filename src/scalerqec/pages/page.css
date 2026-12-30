@@ -187,6 +187,7 @@ span.n.lit { background: var(--wash); box-shadow: inset 0 -2px 0 var(--one); bor
 .watch .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .watch .controls .plain { padding: 1px 9px; } .watch input[type="range"] { flex: 1 1 140px; min-width: 90px; }
 .watch .said { min-height: 22px; margin: 5px 0; font-variant-numeric: tabular-nums; } .watch .small { font-size: 12px; margin-top: 6px; } .watch .soft { color: var(--soft); }
 .watch .listing { max-height: 320px; overflow: auto; border: 1px solid var(--grid); border-radius: 7px; padding: 4px 0; } .watch .row-of-text[data-is] { cursor: pointer; }
+.watch .holds { margin-top: 8px; padding: 3px 9px; border-left: 3px solid var(--grid); max-height: 230px; overflow: auto; } .watch .holds svg { flex: none; width: 16px; height: 16px; } .watch .holds.good { border-color: var(--proved); } .watch .holds .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--soft); font-size: 12px; } .watch .holds .code { font: 12px/1.6 ui-monospace, Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
 .watch .now, .diagram .row-of-text.now { background: color-mix(in srgb, var(--two) 26%, transparent); }
 .dg .now rect, .dg .now circle { stroke: var(--two) !important; stroke-width: 3 !important; }
 .watch .values { font: 12px/1.7 ui-monospace, Consolas, "DejaVu Sans Mono", Menlo, monospace; margin-top: 6px; } .watch .numbers { display: flex; flex-wrap: wrap; gap: 0 14px; } .watch .number { padding: 0 3px; border-radius: 4px; }
