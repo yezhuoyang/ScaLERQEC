@@ -164,7 +164,7 @@ def find_walks(
         flips = independent(asked, strip, most=most, within=only)
     marks = Marks(part, flips.text, _BITS) if shared else None
     grid = Grid(part, marks.price if marks else flips.price, places, _BITS)
-    limits, ruler = Limits(grid), Ruler(grid, fine, 32 if fine <= 20 else 64)
+    limits, ruler = Limits(grid), Ruler(grid, fine)
     if mid is None:
         mid = _lanes(grid, ratio)
     route: Doors

@@ -94,7 +94,7 @@ def test_smaller_steps_give_a_larger_lower_end(memory):
     usual, closer = (replace(memory, most=0, closer=x) for x in (False, True))
     low, _ = _sum(memory)
     assert usual._found_low < closer._found_low <= low
-    assert usual.high == closer.high and usual._lowest.table.width < closer._lowest.table.width
+    assert usual.high == closer.high
 
 
 def test_the_decoder_gets_the_checks_of_the_kind_of_L(memory, near):

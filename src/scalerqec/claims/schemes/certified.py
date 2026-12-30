@@ -39,15 +39,8 @@ SCALE = 10_000
 """`Blossom` and the table of the upper end have the same weights: 10000·ln((1 − P)/P), rounded. For more than 64 detectors they are as fine as `Blossom` allows."""
 SIZES = (16, 18, MOST)
 """The search tries regions with so many detectors at most."""
-CLOSER: dict[str, Any] = {
-    "ratio": (33, 31),
-    "bits": 36,
-    "fine": 28,
-    "width": 100,
-    "cut": 0.0001,
-    "steps": 30,
-}
-"""Smaller steps and more digits for a lower end from pairs of sets of errors. The end is a little larger, and Lean has more to compute."""
+CLOSER: dict[str, Any] = {"ratio": (33, 31), "cut": 0.0001, "steps": 30}
+"""Smaller steps for a lower end from pairs of sets of errors. The end is a little larger, and Lean has more to compute."""
 BELOW = "Below"
 """The file with the regions."""
 
