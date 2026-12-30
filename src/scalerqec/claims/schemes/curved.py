@@ -49,7 +49,7 @@ class At(AtP):
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
         """Both ends for one round and one copy."""
-        return one_round(*self.ends, self.of.rounds)
+        return one_round(*self.ends, self.of.pieces)
 
     @cached_property
     def printed(self) -> tuple[Fraction, Fraction]:
@@ -100,7 +100,7 @@ class At(AtP):
         return [
             *lines,
             "/-- The same in the unit of the paper -/",
-            f"def InUnit{self.name} : Prop := PerRound {self.of.rounds} {self.of.copies} {ends}",
+            f"def InUnit{self.name} : Prop := PerRound {self.of.pieces} {self.of.copies} {ends}",
             f"theorem unit_{self.name} : InUnit{self.name} := perRound_between (less := {less}) (more := {more}) (by decide +kernel)",
         ]
 
