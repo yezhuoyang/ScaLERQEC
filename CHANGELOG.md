@@ -13,7 +13,7 @@ one call, and 198 published numbers from twelve papers have one.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p, and with `keep="rounds"` only the quiet shots count. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
-- **One theorem for every number of rounds**: `memory_curve(3)` and `memory_curve(5)` have both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
+- **One theorem for every number of rounds**: `memory_curve(d)` for d = 3, 5 and 7 has both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
   set of edges. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
   With `weights="near"` it is about all weights in some ranges, and `curve.covers(model)` calculates whether those of PyMatching are in them. [With the weights of PyMatching](docs/claims.md#with-the-weights-of-pymatching)
 - **A lower end for every decoder**, also for BP+OSD, which has no proved upper end yet: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
@@ -79,7 +79,7 @@ one call, and 198 published numbers from twelve papers have one.
   of the X checks. The program stands in the derivation with its time steps. [Noise at every operation](docs/claims_reference.md#noise-at-every-operation)
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
 - **X, Y and Z errors with a decoder of one kind of checks**: X and Y flip the same Z checks, so a derivation is about one error with probability `u = 2·p/3` on each qubit, and says so in its last line. A bicycle code
-  with 30 qubits and four logical qubits has both ends within 0.1 % at p = 0.001. [X, Y and Z](docs/claims_reference.md#given-k-errors)
+  with 30 qubits and four logical qubits has both ends within 0.1 % at p = 0.001. [X, Y and Z](docs/claims_reference.md#x-y-and-z)
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
 - **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped

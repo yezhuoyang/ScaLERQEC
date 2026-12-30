@@ -113,8 +113,9 @@ syndrome. These are the numbers of table 2 in [arXiv:2511.15177](https://arxiv.o
 | d = 4 | ℙ ≥ 24p²(1 − p)³⁰ | ℙ ≤ 24p² + 960p³ + 35960p⁴ |
 | d = 6 | ℙ ≥ 120p³(1 − p)⁶⁹ | ℙ ≤ 120p³ + 12600p⁴ + 13991544p⁵ |
 
-<a id="given-k-errors"></a>
-**Given k errors.** How often are k errors too many? `ℙ[ E | |T| = k ]` is the answer, where T is the set of places where the noise puts an error. If each place has one kind of error, with the same probability p, all sets of
+### Given k errors
+
+How often are k errors too many? `ℙ[ E | |T| = k ]` is the answer, where T is the set of places where the noise puts an error. If each place has one kind of error, with the same probability p, all sets of
 k places are equally likely. So this number is a share of these sets, the same for every p, and not an error rate of a circuit. Here it is for the code ⟦4, 2, 2⟧, where each qubit flips with probability p, and one check
 Z₀Z₁Z₂Z₃ is measured. E: one of the two logical qubits, or both, has another sign than the decoder says.
 
@@ -154,7 +155,9 @@ two of them with a place in common, 360 with 8 and 2880 with 10:
 The same numbers are the ends of the rate: 120·p³·(1 − p)⁶⁹ + 7920·p⁴·(1 − p)⁶⁸ + 257400·p⁵·(1 − p)⁶⁷ ≤ ℙ[E] ≤ 120·p³·(1 − p)⁶⁹ + 20700·p⁴·(1 − p)⁶⁸ + 1458792·p⁵·(1 − p)⁶⁷ + 156238908·p⁶. In Python, `Toric6.proof.given[4]` has
 both ends for k = 4.
 
-**X, Y and Z.** Let each qubit have X, Y or Z, with probability p/3 each. A decoder that reads only the Z checks sees no difference between X and Y, and nothing of a Z, and the same is true for Z̄. So for them each qubit has one error, with
+### X, Y and Z
+
+Let each qubit have X, Y or Z, with probability p/3 each. A decoder that reads only the Z checks sees no difference between X and Y, and nothing of a Z, and the same is true for Z̄. So for them each qubit has one error, with
 probability u = 2·p/3. The lines of the derivation are about u, and the last one, H-noise, says this about the noise.
 
 | code, 0 ≤ p ≤ 1/2 | E | proved for a decoder that takes a smallest set |
@@ -183,8 +186,9 @@ The lower ends hold for every decoder that reads d, the changes of 36 checks. A 
 | reads 36 checks | 1322.7·p³ (proved, 3968/3) |
 | reads all 72 checks | 192·p³ (counted by a search, not proved) |
 
-<a id="noise-at-every-operation"></a>
-**Noise at every operation.** Here all operations of the round have errors: 3,888 places in the first experiment, and most of them are gates on two qubits. Before the first round and after the last one there is no noise.
+### Noise at every operation
+
+Here all operations of the round have errors: 3,888 places in the first experiment, and most of them are gates on two qubits. Before the first round and after the last one there is no noise.
 E: one of the 12 logical qubits, or more of them, has another sign than the decoder says.
 
 | six rounds of [[72,12,6]], 0 ≤ p ≤ 1/100 | input | for every decoder that reads d, 252 bits | p = 1/1000 | more than 0 for |
@@ -195,6 +199,8 @@ E: one of the 12 logical qubits, or more of them, has another sign than the deco
 If two sets of three errors have the same d and another logical operator, E happens for one of them, whatever the decoder answers. The kernel checks 10,728 families of such sets, and that the errors at the places are those of the
 program, one round after the other. There is no upper end. [`least_rate`](claims.md#a-lower-end-for-every-decoder) finds the families in some seconds and writes the file for Lean:
 [2308.07915](../reproductions/p2308_07915.py), [2403.18901](../reproductions/p2403_18901.py) and [2406.18655](../reproductions/p2406_18655.py).
+
+### What a theorem says and what it needs
 
 **Every decoder.** A theorem is about its own decoder, and both ends can use what it promises. `Rep3Memory.proof.every_decoder` is another proof, of the lower end alone. It uses no promise:
 `for every decoder that reads d: ℙ[E] ≥ …`. No decoder that reads d gets below this end.

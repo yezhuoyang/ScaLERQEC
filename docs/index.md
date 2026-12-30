@@ -7,7 +7,7 @@ hide-toc: true
 **Scalable, faster, and reliable testing of quantum error correction circuits.** ✅ [Verifiably correct](how_it_works.md#what-is-proved-and-what-is-only-tested): programs with proofs, from the code to the logical error rate.
 
 How often does your circuit fail? Write the code, the circuit, the noise and the decoder as Python functions that say what they promise. Lean proves the promises, and
-from them the logical error rate. Where no proof reaches yet, ScaLERQEC measures, down to 10⁻¹⁷, and checks the number with a second method.
+from them the logical error rate. Both ends of a rate are proved even at 10⁻²⁵. Where no proof reaches yet, ScaLERQEC measures, down to 10⁻¹⁷, and checks the number with a second method.
 
 ```bash
 pip install scalerqec
@@ -28,6 +28,12 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
 ![The theorem in mathematical notation, and its derivation in seven lines, each with its rule](images/layer_theorem-light.png)
 
 [The whole example, from paper to proof](one_example.md)
+
+The surface code has a theorem, too: both ends of its logical error rate, for every p up to 1/1000 and every number of rounds up to 100000.
+
+![Logical error rate of the rotated surface code against p, for the distances 3 to 11 with d rounds: a narrow band between two proved ends, each with a green check mark, down to 10⁻¹⁹ at p = 10⁻⁵, and samples between them](images/surface_memory-light.svg)
+
+[One theorem for every p](certify.md#one-theorem-for-every-p)
 
 Any [Stim](https://github.com/quantumlib/Stim) circuit, measured:
 

@@ -215,6 +215,7 @@ scalerqec.decoder\_words
 
 .. automodule:: scalerqec.decoder_words
    :members:
+   :exclude-members: N
    :show-inheritance:
 
 scalerqec.decoders
