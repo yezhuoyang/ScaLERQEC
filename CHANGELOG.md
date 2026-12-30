@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### New
+
+- **Every program is a picture**: `diagram(x)`, or `x.diagram()`, draws theorems with the assertion that is proved and its two ends as curves, programs in LogicalQ, experiments with their noise, noise models with leakage, erasure and correlated errors, decoders in DecoderIR,
+  circuits with `if` and `while`, circuits of Stim, detector error models and every code: surface, color, toric, bicycle, lifted-product, Floquet, or only a list of checks. A theorem alone in the last line of a cell shows it, too. Move the mouse over a part and
+  see what belongs to it. Click on an error and see what it flips, what the decoder says, and whether the event of the theorem happens. `.save("x.svg")` keeps the drawing for a paper. [Every program is a picture](docs/diagrams.md)
+- **A gallery on the site** with the codes and circuits of all papers that are measured again, and a link to it on the page of each paper: `python reproductions/diagrams.py 2308.08648`. [Gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/)
 - **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
   edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
 

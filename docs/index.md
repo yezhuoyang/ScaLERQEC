@@ -67,13 +67,19 @@ Lower and upper ends for surface codes and lattice surgery, checked by Lean.
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Seventeen short notebooks with pictures, from one surface code to a magic state factory.
+Nineteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
 :link: reproductions
 :link-type: doc
 Published logical error rates: which have a proof, which are measured, and twenty notebooks that show how.
+:::
+
+:::{grid-item-card} See the program
+:link: diagrams
+:link-type: doc
+Every theorem, code, circuit, noise model and decoder as a picture that answers the mouse.
 :::
 
 :::{grid-item-card} See why it fails
@@ -138,6 +144,7 @@ reproductions
 :caption: Programs with proofs
 
 one_example
+diagrams
 language
 noise
 decoders

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import stim
 
+from .._drawn import DrawnText
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ..language.shown import Shown, Text, listed, many
 from ._lean import Proved
@@ -564,7 +565,7 @@ class _Lean(Writer):
         return f"{of}), {groups}"
 
 
-class NoisyCircuit(Shown):
+class NoisyCircuit(DrawnText, Shown):
     """A circuit with the noise of a model. Parameters without a value stay open: the proof is for all of their values.
 
     Args:

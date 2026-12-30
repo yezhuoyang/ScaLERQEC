@@ -47,6 +47,7 @@ from typing import Any
 
 import stim
 
+from .._drawn import Drawn
 from ..Clifford.clifford import CliffordCircuit
 from ..language.reader import tokens
 from ..logicalq._noise import Noise, Rate, warn
@@ -87,7 +88,7 @@ def said(noise: Any) -> str:
     return getattr(noise, "said", name)
 
 
-class _Model:
+class _Model(Drawn):
     """A name for a written noise model."""
 
     __slots__ = ("__weakref__", "_disturbed")

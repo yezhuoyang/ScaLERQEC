@@ -55,6 +55,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import stim
 
+from ._drawn import Drawn
 from .postselection import Discard, detectors_with, listed, resolved
 from .QEC.gadgets import Cycle, Gadgets, Round
 from .QEC.growth import carried, growth, halves, self_dual, undo
@@ -282,7 +283,7 @@ class _More:
         return np.array(self.qubits[:number], int)
 
 
-class Program:
+class Program(Drawn):
     """Logical operations, one after the other, as a circuit without noise.
 
     Give it to `logical_error_rate` with a noise model.

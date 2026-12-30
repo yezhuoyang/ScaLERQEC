@@ -764,6 +764,40 @@ async def make_circuit(
     )
 
 
+async def draw_diagram(
+    context: Context,
+    source: Annotated[
+        str,
+        Field(
+            description="A source as for the other tools, or the name of something that is proved, such as Blossom, SI1000, Surface(5) or SurfaceRound(3). A code without rounds and noise is drawn itself."
+        ),
+    ],
+    rounds: Rounds = None,
+    basis: Basis = None,
+    common_readout: CommonReadout = False,
+    noise: Noise = None,
+    p: Strength = None,
+    decoder: DecoderName = None,
+) -> dict[str, Any]:
+    """Draws a code with its logical operators, a circuit with its noise and its detectors, a decoder or a noise model for the user.
+
+    "page" is an HTML file: give the user its path. There a click makes an error, and the page shows what it flips and what the decoder says.
+    In a notebook, write diagram(x) from scalerqec instead.
+    """
+    return await RUNS.run(
+        context,
+        "diagram",
+        source=source,
+        rounds=rounds,
+        basis=basis,
+        common_readout=common_readout,
+        noise=noise,
+        p=p,
+        decoder=decoder,
+        page=RUNS.file("diagram", ".html"),
+    )
+
+
 async def list_codes(
     context: Context,
     code: Annotated[
@@ -889,6 +923,7 @@ def server() -> MCPServer:
             _tool(threshold, "Threshold", writes=True),
             _tool(check_circuit, "Check a circuit"),
             _tool(make_circuit, "Write a circuit", writes=True),
+            _tool(draw_diagram, "Draw it", writes=True),
             _tool(list_codes, "Codes and noise models"),
             _tool(find_proved, "What is proved"),
             _tool(wait_for, "Result of a long run"),

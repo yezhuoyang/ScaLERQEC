@@ -445,7 +445,9 @@ def test_a_notebook_shows_the_same_text():
         five.proof,
         five.program,
     ):
-        text = shown._repr_html_()
+        whole = shown._repr_html_()
+        assert ("<iframe" in whole) == (shown in (q, five))  # they have a diagram
+        text = whole.partition("<summary>As a text</summary>")[2] or whole
         text = re.sub(r"<style>.*</style>|<[^<>]+>", "", text)
         text, plain = html.unescape(text), shown.brief
         if shown in (q.proof, wrong.proof, five.proof):  # a table

@@ -9,15 +9,18 @@ well.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import os
 import re
+import zlib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
 HERE = Path(__file__).parent
+LARGE = 300_000  # characters of data that a page carries as they are
 
 __all__ = ["Shown", "opened", "page", "version", "written"]
 
@@ -26,8 +29,11 @@ def page(view: str, data: str, title: str, needs: tuple[str, ...] = ()) -> str:
     """The page with this view of the data, which are JSON.
 
     A view is a file of this folder, or the path of another one, both without ``.js``. `needs` names other views that it
-    uses.
+    uses. Large data are compressed, so that notebooks and sites stay small.
     """
+    if len(data) > LARGE:
+        packed = base64.b64encode(zlib.compress(data.encode("utf-8"), 9)).decode("ascii")
+        data = json.dumps(packed)
     parts = {
         name: (HERE / name).read_text(encoding="utf-8").strip() for name in ("page.css", "tools.js")
     }

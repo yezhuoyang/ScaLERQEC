@@ -93,6 +93,13 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 ```
 
+**The same as a picture.** `Rep3Memory.diagram()` draws the circuit, the noise, the code and the decoder, together with the assertion that is proved. Move the mouse over a part to see what belongs to it, or click on an error:
+
+<p align="center">
+  <img src="docs/images/diagram.gif" alt="A notebook: the diagram of the theorem appears. The mouse is on the logical operator, and its qubit lights up on the code. A click on the star of the first qubit makes an error: d is 10, Majority says c = 1, and the event does not happen. A second click on the next star: d is 01, Majority says c = 0, and the event happens. At last a click on the box Majority shows the program of the decoder with its invariants" width="860"/>
+</p>
+<p align="center"><sub>One flipped qubit is repaired, two are not. Recorded in JupyterLab: the cell took 2 s, and only this waiting is cut short. <a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">Try it in the browser</a></sub></p>
+
 `requires` is what holds before, the function is the program, and `ensures` is what holds after it. This is a Hoare triple, on every layer. `print(Rep3Memory.proof)` shows the derivation:
 
 <p align="center">
@@ -281,6 +288,51 @@ If plain counting is good enough in the time that you give, it is used, because 
 
 ## What you can do
 
+### Look at any program, code, noise model or decoder
+
+```python
+from scalerqec import codes, diagram
+from scalerqec.logicalq.rounds import SurfaceRound
+from scalerqec.logicalq.noises import SI1000
+
+diagram(codes.bicycle_code("[[72,12,6]]"))                   # any code, also your own, with its logical operators
+diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))    # an experiment, its code, and the graph that the decoder sees
+```
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/surface.html">A code: what X̄ and Z̄ are</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_surface-dark.svg">
+        <img src="docs/images/diagram_surface-light.svg" alt="The surface code with nine qubits: its eight checks, the logical operator X̄ on three qubits in a row, and Z̄ on three qubits in a column" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/repair.html">A circuit that decides</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_repair-dark.svg">
+        <img src="docs/images/diagram_repair-light.svg" alt="A circuit with three boxes, if, elif and else if, with an X gate on another qubit in each. The results a and b go into them" width="410">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/leakage.html">Leakage, correlated errors and erasure</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_leakage-dark.svg">
+        <img src="docs/images/diagram_leakage-light.svg" alt="A circuit with stars for its noise: leakage of single qubits, leakage that moves through a gate, one error on three qubits, and an erasure that is reported" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/bicycle.html">A large code on its torus</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_bicycle-dark.svg">
+        <img src="docs/images/diagram_bicycle-light.svg" alt="The bicycle code with 72 qubits on a torus: an X check, a Z check and logical operators" width="410">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+A click makes an error, and you see which checks report it and whether it is a logical one. [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) has theorems, decoders, noise models, and the codes and circuits of 50 papers.
+[How to draw your own](docs/diagrams.md)
+
 ### See why a circuit fails
 
 ```python
@@ -464,11 +516,12 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): eighteen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): nineteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#repeat-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | prove a logical error rate, line by line | [one example](docs/one_example.md), [theorems and claims](docs/claims.md), [proved rates of surface codes](docs/certify.md) |
 | claim a number, and have it confirmed or refuted | [claims](docs/claims.md) |
+| see a program, a code or a decoder as a picture | [diagrams](docs/diagrams.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
 | use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
 | define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md) and [how to prove what they promise](docs/noise.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |
