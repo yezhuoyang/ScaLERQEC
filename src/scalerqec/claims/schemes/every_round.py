@@ -25,6 +25,7 @@ from ...logicalq import noises as shared
 from ...logicalq._noise_lean import bare, written
 from ...logicalq._noise_on import Line, NoisyCircuit
 from ...matching import Unsupported
+from ..derived import _commas
 from .form import MEMORY, EveryP
 from .found import FoundRate, Way, exact
 
@@ -54,17 +55,6 @@ _COUNTS = {
     "lower": f"LerProof.Memory.Ways.Windowed every.ends.distance every.ends.window (LerProof.Memory.Ways.Least every.ends.distance every.ends.four every.ends.ten every.ends.first.value every.ends.second.value {_P0})",
 }
 """What Lean computes for the ends, each by itself for a large distance: see `Every.Counts` in Lean."""
-_LAPS = "every.stored.laps"
-_RUNS = {
-    "right": f"{_LAPS}.right SIZE = true",
-    **{
-        f"{x}_time": f"LogicalQ.Experiment.sameTime (n := SIZE) [⟨every.stored.found.{y}.ops.map LogicalQ.joined, none, none⟩] ((Noise.clean {_LAPS}.{x}.lines).zip {_LAPS}.{x}.does) = true"
-        for x, y in (("first", "a"), ("round", "b"), ("last", "c"))
-    },
-    "model": "((every.stored.at_ 0).complete && ((every.stored.at_ 0).allowed && !(every.stored.at_ 0).marks)) = true",
-    "resting": "every.stored.resting = List.range SIZE",
-}
-"""The parts of the circuit are those of the program, each by itself for a large distance: see `Stored.Runs` in Lean."""
 
 
 @dataclass(frozen=True)
@@ -184,6 +174,11 @@ class EveryRound(EveryP):
             return str(rounds - less) if rounds else f"n − {less}" if less else "n"
 
         those, some = f"i ∈ {{{m}..{all_ - 1}}}", f"i ∈ {{0..{all_ - m - 1}}}"
+        bits = [
+            f"s[0, i] | {those}",
+            f"s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{n(2)}}}, {those}",
+            f"e[i] | {some}",
+        ]
         return [
             f"L, s, e ← {self.memory.definition.name}({self.distance}, {n(0)})(0)",
             f"  q : {self._code_name}, one logical qubit, prepared with Z̄(q) = 1",
@@ -191,7 +186,7 @@ class EveryRound(EveryP):
             "  (−1)^L ≔ Z̄(q), measured at the end",
             f"  (−1)^e[i] ≔ (−1)^s[{n(1)}, i + {m}] · S[i + {m}](q), measured at the end | {some}",
             f"{self._model.name}(p)",
-            f"d ≔ s[0, i] | {those}, s[r, i] ⊕ s[r + 1, i] | r ∈ {{0..{n(2)}}}, {those}, e[i] | {some}",
+            *_commas("d ≔ ", bits),
         ]
 
     @property
@@ -330,7 +325,11 @@ class EveryRound(EveryP):
             *needs,
             "import LogicalQ.NoiseText",
             *(f"import LogicalQ.{x}" for x in self._needs),
-            *(["import LogicalQ.BridgeTime"] if self.distance > MIDDLE else []),
+            *(
+                f"import LogicalQ.{x}"
+                for x in ("BridgeTime", "BridgePacked")
+                if self.distance > MIDDLE
+            ),
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -436,15 +435,15 @@ class EveryRound(EveryP):
     def _computed(self) -> list[str]:
         """What the three parts do, and what the decoder gets."""
         five, six = (", ".join(["by decide +kernel"] * k) for k in (5, 6))
-        runs: list[str] = []
+        sizes: list[str] = []
         if self.distance > MIDDLE:
-            each = (f".of_time {x}_time (by decide +kernel)" for x in _KNOWN)
-            six = ", ".join(["right", *each, "model", "resting"])
-            for name, about in _RUNS.items():
-                runs += [
-                    *(self._apart("Fits") if runs else []),
-                    f"theorem {name} : {about.replace('SIZE', str(self.qubits))} := by decide +kernel",
-                ]
+            # one walk through the operations of both circuits, and not one for each qubit
+            lists = ", ".join([".of_lists (by decide +kernel)"] * 3)
+            six = f"by decide +kernel, {lists}, by decide +kernel, by decide +kernel"
+            sizes = [
+                f"theorem {name}Size : every.stored.found.{x}.size = {self._results(name)} := by decide +kernel"
+                for x, name in (("b", "round"), ("c", "last"))
+            ]
         return [
             "-- part Fits",
             "/-- **What the three parts do**, and what the decoder gets from them -/",
@@ -456,8 +455,8 @@ class EveryRound(EveryP):
             *self._apart("Fits"),
             f"theorem gets : every.stored.Gets every.stored.found := ⟨{five}⟩",
             *self._apart("Fits"),
-            *runs,
             f"theorem runs : every.stored.Runs every.stored.found := ⟨{six}⟩",
+            *sizes,
             "",
         ]
 
@@ -496,6 +495,7 @@ class EveryRound(EveryP):
                 n = 0
             elif line.source or line.name == "CX":
                 n += len(line.groups)
+        cuts, meets, of = steps[:-1], "meets", ".of_meets "
         size = f"every.stored.found.{'c' if name == 'last' else 'b'}.size"
         own, other = (
             f"every.stored.laps.{name}.asOps Every.terms 15",
@@ -504,20 +504,24 @@ class EveryRound(EveryP):
         about = (
             f"Same qubits.length {size} (Same.named qubits) (Same.named results) ({own}) ({other})"
         )
-        end, out = f"(Same.of_meets {name}{STEPS - 1})", []
-        for i, k in enumerate(steps[:-1]):
+        if self.distance > MIDDLE:
+            # two pieces: all gates with their noise, and the measurements
+            cuts, meets, of = [sum(cuts)], "packed", f".of_packed {name}Size "
+            size = str(self._results(name))
+        end, out = f"(Same{of}{name}{len(cuts)})", []
+        for i, k in enumerate(cuts):
             if i:
                 out += self._apart(part)
             out.append(
-                f"theorem {name}{i} : Same.meets qubits results {size} (({own}).take {k}) (({other}).take {k}) = true := by decide +kernel"
+                f"theorem {name}{i} : Same.{meets} qubits results {size} (({own}).take {k}) (({other}).take {k}) = true := by decide +kernel"
             )
             own, other = f"({own}).drop {k}", f"({other}).drop {k}"
         out += self._apart(part)
         out.append(
-            f"theorem {name}{STEPS - 1} : Same.meets qubits results {size} ({own}) ({other}) = true := by decide +kernel"
+            f"theorem {name}{len(cuts)} : Same.{meets} qubits results {size} ({own}) ({other}) = true := by decide +kernel"
         )
-        for i, k in reversed([*enumerate(steps[:-1])]):
-            end = f"(Same.next {k} {k} (Same.of_meets {name}{i}) {end})"
+        for i, k in reversed([*enumerate(cuts)]):
+            end = f"(Same.next {k} {k} (Same{of}{name}{i}) {end})"
         what = "The last round" if name == "last" else "A round"
         return [
             f"-- part {part}",
@@ -527,8 +531,14 @@ class EveryRound(EveryP):
             "",
         ]
 
+    def _results(self, name: str) -> int:
+        """How many results this part of the program has."""
+        data = self.distance**2
+        return 2 * data - 1 if name == "last" else data - 1
+
     @property
     def _links(self) -> list[str]:
+        first = "Same.of_packed rfl" if self.distance > MIDDLE else "Same.of_meets"
         return [
             "-- part Links",
             "/-- **The program with its noise is the circuit that the numbers are about.** -/",
@@ -538,7 +548,7 @@ class EveryRound(EveryP):
             "  runs := runs",
             "  calm := calm",
             "  turns := by decide +kernel",
-            "  same := ⟨Same.of_meets (by decide +kernel), roundSame, lastSame, by decide +kernel, by decide +kernel⟩",
+            f"  same := ⟨{first} (by decide +kernel), roundSame, lastSame, by decide +kernel, by decide +kernel⟩",
             "  can := by decide +kernel",
             "  tick := by decide +kernel",
             "  noise := by decide +kernel",

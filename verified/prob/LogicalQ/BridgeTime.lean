@@ -2,8 +2,9 @@ import LogicalQ.BridgeCalls
 /-!
 # The time steps say all about the operations
 
-`Like` compares the operations of a part of the circuit with those of the program twice: all of them together, and time step by time step.  The second one is enough
-(`Like.of_time`) if no operation is in a line `TICK`.  For large distances this saves half of the work and of the memory.
+`Like` compares the operations of a part of the circuit with those of the program twice: all of them together, and time step by time step, and each time qubit by qubit.  The
+second one is enough (`Like.of_time`) if no operation is in a line `TICK`.  And if both have their operations in the same order, one walk through the two lists is enough
+(`Like.of_lists`).  For large distances this needs much less time and memory.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ
@@ -32,6 +33,34 @@ theorem sameOps_flatten : ∀ {a b : List (List Op)}, a.length = b.length → (�
   | x :: a, y :: b, len, all => by
     rw [List.flatten_cons, List.flatten_cons]
     exact sameOps_append (all (x, y) (List.mem_cons_self ..)) (sameOps_flatten (Nat.succ.inj len) fun z hz => all z (List.mem_cons_of_mem _ hz))
+
+theorem sameOp_eq {a b : Op} (h : sameOp a b = true) : a = b ∧ sameOp a a = true := by
+  cases a <;> cases b <;> simp_all [sameOp]
+
+theorem sameList_eq : ∀ {a b : List Op}, sameList a b = true → a = b ∧ ∀ o ∈ a, sameOp o o = true
+  | [], [], _ => ⟨rfl, by simp⟩
+  | [], _ :: _, h => by simp [sameList] at h
+  | _ :: _, [], h => by simp [sameList] at h
+  | x :: a, y :: b, h => by
+    simp only [sameList, List.length_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨len, one, more⟩ := h
+    obtain ⟨rfl, own⟩ := sameOp_eq one
+    obtain ⟨rfl, all⟩ := sameList_eq (a := a) (b := b) (by simp only [sameList, Bool.and_eq_true, decide_eq_true_eq]; exact ⟨Nat.succ.inj len, more⟩)
+    exact ⟨rfl, fun o ho => by rcases List.mem_cons.1 ho with rfl | ho; exacts [own, all o ho]⟩
+
+theorem sameList_self : ∀ {a : List Op}, (∀ o ∈ a, sameOp o o = true) → sameList a a = true
+  | [], _ => rfl
+  | x :: a, h => by
+    have := sameList_self (a := a) fun o ho => h o (List.mem_cons_of_mem _ ho)
+    simp only [sameList, List.length_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
+    exact ⟨trivial, h x (List.mem_cons_self ..), this.2⟩
+
+/-- **The same list has the same operations on every qubit.** -/
+theorem sameOps_of_list {a b : List Op} (h : sameList a b = true) (inside : (a.all fun o => (qubitsOf o).all (· < n)) = true) : sameOps n a b = true := by
+  obtain ⟨rfl, own⟩ := sameList_eq h
+  have part (p : Op → Bool) : sameList (a.filter p) (a.filter p) = true := sameList_self fun o ho => own o (List.mem_filter.1 ho).1
+  simp only [sameOps, Bool.and_eq_true, decide_eq_true_eq, List.all_append, List.all_eq_true (l := List.range n)]
+  exact ⟨⟨⟨trivial, part _⟩, inside, inside⟩, fun q _ => part _⟩
 
 namespace Experiment
 
@@ -69,6 +98,21 @@ theorem Like.of_time {ops : List (List Op)} {c : List Line} {s : List Step} (tim
   simp only [sameTime, List.flatMap_cons, List.flatMap_nil, List.append_nil, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at time
   have := sameOps_symm (sameOps_flatten time.1 time.2)
   rwa [List.flatten_append, List.flatten_singleton, List.append_nil] at this
+
+/-- In each time step, both have the same list. -/
+def sameLists (n : ℕ) (ops : List (List Op)) (c : List Line) (s : List Step) : Bool :=
+  let (own, steps) := (inTime (c.zip s), ops.map joined ++ [[]])
+  (decide (own.length = steps.length) && (own.zip steps).all fun x => sameList x.1 x.2 && x.1.all fun o => (qubitsOf o).all (· < n)) &&
+    (plain c && decide (c.length = s.length) && onlyTicks (c.zip s))
+
+/-- **One walk through both lists is enough.** -/
+theorem Like.of_lists {ops : List (List Op)} {c : List Line} {s : List Step} (h : sameLists n ops c s = true) : Like n ops c s := by
+  simp only [sameLists, Bool.and_eq_true (_ && _) (_ && _)] at h
+  refine Like.of_time ?_ h.2
+  have h := h.1
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true (l := List.zip _ _)] at h
+  simp only [sameTime, List.flatMap_cons, List.flatMap_nil, List.append_nil, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true (l := List.zip _ _)]
+  exact ⟨h.1, fun x hx => sameOps_of_list (h.2 x hx).1 (h.2 x hx).2⟩
 
 end Experiment
 end LogicalQ

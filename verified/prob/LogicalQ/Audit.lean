@@ -81,6 +81,7 @@ import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
 import LogicalQ.BridgeNear
 import LogicalQ.BridgeTime
+import LogicalQ.BridgePacked
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -200,7 +201,7 @@ namespace LogicalQ
 #audit Memory.steps_parts Memory.opsOf_steps Stored.course_eq Stored.given_eq Stored.asked_eq Stored.same_eq
 #audit Noise.Laps.knows_from Noise.Laps.knows_two Stored.quiet_eq Stored.law LerProof.memory_curve_lightest LerProof.memory_curve_both Stored.holds_lightest
 #audit LerProof.memory_meets_lightest Stored.found_parts Noise.Same.of_meets Stored.law_ordered Every.holds Noise.Laps.quick_all all_next Noise.Same.next
-#audit Flips.memory_flips Noise.Matches.follows Every.edges_are Every.holds_weights Every.edges_odd Experiment.Like.of_time
+#audit Flips.memory_flips Noise.Matches.follows Every.edges_are Every.holds_weights Every.edges_odd Experiment.Like.of_time Experiment.Like.of_lists Noise.Same.of_packed
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 #audit Noise.RoundMeans.over_rounds Noise.RoundMeans.allZero_runs Noise.RoundMeans.P_table RepeatCalls.chance_rounds Runs.value_same

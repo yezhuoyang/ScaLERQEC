@@ -77,6 +77,7 @@ import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
 import LogicalQ.BridgeNear
 import LogicalQ.BridgeTime
+import LogicalQ.BridgePacked
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
@@ -243,6 +244,7 @@ import LogicalQ.SameTable
 | `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
 | `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
 | `BridgeTime` | the operations of a part are the same if they are the same in each time step |
+| `BridgePacked` | the errors of a part are compared with one large number for all qubits |
 | `LightestSure` | the second lower end of LerProof, for every decoder that answers with a lightest set of edges |
 | `BridgeFlips`, `BridgeEdges` | **the edges of the graph are what single errors flip**, in the circuit of LerProof for every odd distance, and in the program, for every number of rounds |
 | `NearWeights`, `NearCount`, `NearInside`, `NearCurve` | the counts of LerProof if the weights of the edges are only known to be between two tables: then each chain of errors from side to side may weigh a little more |
