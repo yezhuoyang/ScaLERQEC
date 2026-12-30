@@ -5,8 +5,9 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 ## In work
 
-* **Dynamic circuits.** `if` and `while` on measurement results: adaptive flag error correction, repeat until success, and a decoder in the loop that decides what the circuit does next. Pauli corrections that depend on
-  results (`CX rec[-1] 0`) work already.
+* **Closer ends for noise near the threshold.** For the surface code with 7 rounds and p = 1/1000, the two proved ends are a factor of 15 apart for d = 7, and 51 for d = 9 with 9 rounds. For p = 1/10000 it is less than 3.
+* **Closer ends for every distance.** [One theorem](certify.md#one-theorem-for-every-distance) is there for each odd distance, but from d = 13 on its ends are far apart.
+* **More published numbers with a proof.** [Here](reproductions.md) are those that have one.
 
 ## Faster and larger
 
@@ -30,10 +31,16 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 ## More to prove
 
+* **BP+OSD** with circuit noise, and with more than one turn of belief propagation: there is a lower end, and no upper one.
+* **PyMatching.** Our own matching decoders have a proof. For PyMatching we only test that it finds a lightest set.
+* Decoders that use correlated errors, and rates with them.
+* The rules for leakage and for T gates in LogicalQ.
+* That the surface code memory in Lean, a family with d and r as variables, is the circuit of our Python code. It is compared for some sizes.
 * The programs of the methods for rare events, around the formulas that are proved already.
-* The rules for leakage and for T gates.
 
 ## Planned languages: LogiQ and MagicQ
+
+The language that runs today is [LogicalQ](language.md): codes, programs, noise and decoders with specifications that Lean checks. LogiQ and MagicQ are older designs for larger programs.
 
 The two programs below show the design of languages of their own; neither runs today. What they describe can be written in Python with [`Program`](logical.md), which does run: blocks of codes,
 logical gates, surgeries, factories and post-selection. A smaller language, LogicQ, runs too: a text with logical gates on named blocks becomes such a program. And there is a compiler that turns

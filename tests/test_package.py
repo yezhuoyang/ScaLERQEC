@@ -11,6 +11,7 @@ import subprocess
 import sys
 import textwrap
 import warnings
+from fnmatch import fnmatch
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -172,3 +173,15 @@ def test_the_examples_of_the_documentation_run(document, tmp_path, monkeypatch):
         pytest.skip(f"{document} is not part of this copy")
     monkeypatch.chdir(tmp_path)
     run(examples(path.read_text(encoding="utf-8"), path.suffix), tmp_path)
+
+
+def test_an_installation_has_every_record():
+    """A record that is not in the list of the package files is only missing after `pip install`."""
+    tomllib = pytest.importorskip("tomllib")
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    listed = data["tool"]["setuptools"]["package-data"]["scalerqec"]
+    folder = ROOT / "src" / "scalerqec"
+    found = [p for p in folder.rglob("*.json") if not {".lake", "node_modules"} & {*p.parts}]
+    names = {p.relative_to(folder).as_posix() for p in found} - {"notebook/lab/package.json"}
+    missing = [name for name in names if not any(fnmatch(name, one) for one in listed)]
+    assert "certify/every.json" in names and not missing
