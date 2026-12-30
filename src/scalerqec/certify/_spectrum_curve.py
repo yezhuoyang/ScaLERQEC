@@ -28,6 +28,9 @@ NUMBERS = 7
 TOGETHER = 2
 """At most so many places are in one step: the factor of a step needs room in every entry."""
 
+POWER = 1 << 24
+"""The kernel has a quick way for 2^e up to this e."""
+
 Decimal = tuple[int, int]
 """``(n, d)`` is n/10^d."""
 
@@ -73,6 +76,16 @@ class Curve:
         """For each kind of places its rate a·p/b as (a, b), and how many there are."""
         rates = [(Fraction(rate, self.unit), many) for rate, many in self.units]
         return [(r.numerator, r.denominator, many) for r, many in rates]
+
+    @property
+    def wide(self) -> bool:
+        """Whether a half of a table that is cut has more bits than `POWER`. Lean needs `LogicalQ.SpectrumWide` then."""
+        slots = most = 0
+        for step in (step for part in self.parts for step in part):
+            slots += {"grow": 1, "drop": -1, "cut": -1}.get(step[0], 0)
+            if step[0] == "cut":
+                most = max(most, slots)
+        return self.width << most > POWER
 
     def at(self, p: Fraction, numbers: tuple[Decimal, ...]) -> Fraction:
         """One end at this p."""

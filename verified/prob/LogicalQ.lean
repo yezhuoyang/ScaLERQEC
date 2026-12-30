@@ -70,6 +70,7 @@ import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
 import LogicalQ.SpectrumEvents
+import LogicalQ.SpectrumWide
 import LogicalQ.KeptRange
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
@@ -85,6 +86,7 @@ import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
+import LogicalQ.WeighsOnce
 import LogicalQ.RepeatLines
 import LogicalQ.SameTable
 import LogicalQ.RepeatInLine
@@ -259,6 +261,7 @@ import LogicalQ.AdaptiveTables
 | `BridgeNear` | **one theorem for a distance and for many decoders**: as `BridgeEvery`, for all weights between two tables, also those that a program calculates from `p` and rounds |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
+| `SpectrumWide` | the numbers of a curve, if a half of the table has more than 2²⁴ bits |
 | `SpectrumEvents` | the first numbers of an event about the last few bits, if the others are 0: the same sum with another table at the start, with the smallest example |
 | `KeptRange` | the rate in the kept shots with a decoder for the rest, for every `p ≤ p₀`: what every decoder answers for the few bits that are left, for any `p′`, and then two sums. **To be read** from `Experiment.HoldsForKeptRange` on |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
@@ -271,6 +274,7 @@ import LogicalQ.AdaptiveTables
 | `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
+| `WeighsOnce` | the edges and their weights for a very large circuit: one table less, and each logarithm once |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
 | `RepeatInLine` | the round of a long repetition is a call, one check after the other |
 | `AnyEvent`, `AnyEventTables` | how likely any event about some outputs is while all others are 0, for every p: the sum of `SpectrumDigits` begins with a table of the event |

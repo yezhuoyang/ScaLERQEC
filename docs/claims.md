@@ -81,6 +81,7 @@ c ← D(d), for Blossom and every other decoder D with
 | `Memory(5, 5)` | 72 | 1/1000 | 2.17e-4 … 3.91e-4 | 41 s |
 | `Memory(5, 3)` | 48 | 1/100 | 1.21e-4 … 0.777: this says nothing | 5 s |
 
+- **Not a memory?** `CertifiedProgram.at("Name", Program(...), SD6(p=p), p)` from `scalerqec.claims.schemes.certified` does the same for a program that returns the bit `L` and the bits `d`. So the [stability experiments of 2408.00758](../reproductions/p2408_00758.py) have both ends: with 9 rounds and p = 1/1000 the rate is between 8.216e-7 and 5.127e-6.
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
 
 ### One theorem for every number of rounds
