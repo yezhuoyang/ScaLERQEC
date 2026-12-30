@@ -238,6 +238,11 @@ import LerProof.EveryStock
 import LerProof.EveryTiers
 import LerProof.EveryTree
 import LerProof.EveryWords
+import LerProof.EveryLegs
+import LerProof.EveryTrace
+import LerProof.EveryStops
+import LerProof.EveryTube
+import LerProof.EveryNearby
 -- the rate itself, for few detectors: a sum over all their patterns
 import LerProof.Syndromes
 import LerProof.SyndromesLaw
