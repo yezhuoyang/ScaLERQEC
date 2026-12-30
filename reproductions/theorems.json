@@ -2892,7 +2892,7 @@
  },
  "2307.10147 Memory77X": {
   "says": "theorem Memory77X (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.92909669·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1302·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "5f9ace6b46b3987e05cfeb28",
+  "text": "5fca525ec7d212c259219a37",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
