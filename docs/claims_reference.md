@@ -136,19 +136,6 @@ with the same ∂T are a family, and a decoder has one answer for a family: E ha
 | toric code, d = 6 | 12 of 6 errors | 120 with 2 sets | ℙ[ E \| \|T\| = 3 ] = 120/59640 |
 | ⟦72, 12, 6⟧ | 84 of 6 errors | 648, with 1392 sets together | ℙ[ E \| \|T\| = 3 ] = 744/59640 |
 
-<a id="both-ends-for-bposd"></a>
-**BP+OSD with one turn.** `one_turn_sweep()` does not find a smallest set for every syndrome. For up to three errors in the code ⟦72, 12, 6⟧ it does, and the reason is short: **the errors come first, because more of
-their checks have fired.** Each qubit is in three checks, and two qubits share at most one. So each of three errors is alone at a check at least once, and only a qubit that meets all three can come before one of them. The elimination takes the
-errors into its basis, all but at most one, and the sweep tries that one. The theorem has the same first term at both ends:
-
-| ⟦72, 12, 6⟧, each qubit flips with probability p, 0 ≤ p ≤ 1/2, checks without errors, `Z̄[i](q) = 1` for i ∈ {0..11} | proved |
-|---|---|
-| `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]` for `c ← OneTurnSweep(d)` | at least 744p³(1 − p)⁶⁹, for every decoder that reads d |
-| the same | at most 744p³(1 − p)⁶⁹ + 1028790p⁴ |
-
-The kernel checks two facts about the 72 qubits and 36 checks, counts the 84 sets of 6 errors, and groups their halves by ∂T. All this is about the code. It computes nothing that the decoder computes, neither its order nor an answer. `python verified/prob/bicycle72.py sweep` prints the derivation.
-With four errors the argument ends: the upper end counts all sets of four, and is 2.5 times the lower one for p = 1/1000.
-
 For more errors than the first k, the kernel lists the small sets z of errors that no check sees and that flip a logical operator. If E happens, at least half of some z is in T. So the sets T can be counted by hand, for z with 2h of the n places:
 
 | T has k errors | sets T | how many of them count |
@@ -167,6 +154,20 @@ two of them with a place in common, 360 with 8 and 2880 with 10:
 
 The same numbers are the ends of the rate: 120·p³·(1 − p)⁶⁹ + 7920·p⁴·(1 − p)⁶⁸ + 257400·p⁵·(1 − p)⁶⁷ ≤ ℙ[E] ≤ 120·p³·(1 − p)⁶⁹ + 20700·p⁴·(1 − p)⁶⁸ + 1458792·p⁵·(1 − p)⁶⁷ + 156238908·p⁶. In Python, `Toric6.proof.given[4]` has
 both ends for k = 4.
+
+### Both ends for BP+OSD
+
+This is BP+OSD with one turn. `one_turn_sweep()` does not find a smallest set for every syndrome. For up to three errors in the code ⟦72, 12, 6⟧ it does, and the reason is short: **the errors come first, because more of
+their checks have fired.** Each qubit is in three checks, and two qubits share at most one. So each of three errors is alone at a check at least once, and only a qubit that meets all three can come before one of them. The elimination takes the
+errors into its basis, all but at most one, and the sweep tries that one. The theorem has the same first term at both ends:
+
+| ⟦72, 12, 6⟧, each qubit flips with probability p, 0 ≤ p ≤ 1/2, checks without errors, `Z̄[i](q) = 1` for i ∈ {0..11} | proved |
+|---|---|
+| `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]` for `c ← OneTurnSweep(d)` | at least 744p³(1 − p)⁶⁹, for every decoder that reads d |
+| the same | at most 744p³(1 − p)⁶⁹ + 1028790p⁴ |
+
+The kernel checks two facts about the 72 qubits and 36 checks, counts the 84 sets of 6 errors, and groups their halves by ∂T. All this is about the code. It computes nothing that the decoder computes, neither its order nor an answer. `python verified/prob/bicycle72.py sweep` prints the derivation.
+With four errors the argument ends: the upper end counts all sets of four, and is 2.5 times the lower one for p = 1/1000.
 
 ### X, Y and Z
 

@@ -6,6 +6,8 @@ that count for L. So the ends are sums of c·pᵏ·(1 − p)ⁿ⁻ᵏ, and a pub
 
 Why this works for all p′ together: ln((1 − P)/P) is ln(p₀/p′) plus a number that hardly changes. So of two sets the one with fewer edges gains if p′ gets
 smaller, and what is lightest for every p′ can be read from two whole numbers for each edge.
+
+If some places have more errors than p, as the measurements of SI1000 with 5·p, the form is `CurvedKinds`.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ class At(AtP):
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
         """Both ends for one round and one copy."""
-        return one_round(*self.ends, self.of.rounds)
+        return one_round(*self.ends, self.of.pieces)
 
     @cached_property
     def printed(self) -> tuple[Fraction, Fraction]:
@@ -89,7 +91,7 @@ class At(AtP):
             f"def {name} := {of[1:-1]}",
             f"#guard {name}.textAt assertion.range = {_strings([f'p = {self.p}', '{ any state }', self._says])}",
             f"/-- **p = {self.p}**, from the curve -/",
-            f"theorem {self.name} : {name}.HoldsForRange assertion.range := {self.of.name}.point rfl rfl (by decide +kernel) (by decide +kernel)",
+            f"theorem {self.name} : {name}.HoldsForRange assertion.range := {self.of.name}{self.of._point}",
         ]
         if self.of.copies is None:
             return lines
@@ -98,7 +100,7 @@ class At(AtP):
         return [
             *lines,
             "/-- The same in the unit of the paper -/",
-            f"def InUnit{self.name} : Prop := PerRound {self.of.rounds} {self.of.copies} {ends}",
+            f"def InUnit{self.name} : Prop := PerRound {self.of.pieces} {self.of.copies} {ends}",
             f"theorem unit_{self.name} : InUnit{self.name} := perRound_between (less := {less}) (more := {more}) (by decide +kernel)",
         ]
 
@@ -160,6 +162,11 @@ class Curved(EveryP, Near):
         return int(den)
 
     @cached_property
+    def full(self) -> int:
+        """At each place there are at most full·p/one of errors. This is p, or more if a place has more."""
+        return max(self.one, *(sum(k for _, k in row) for row in self.shares))
+
+    @cached_property
     def between(self) -> list[tuple[int, int]]:
         """Of each edge, lo and hi: for all p′ ≤ top, LOG·ln((1 − P)/P) is between lo + μ and hi + μ, with one μ ≥ 0 for all edges."""
         out = []
@@ -208,12 +215,7 @@ class Curved(EveryP, Near):
             flips: dict[int, int] = {}
             for v, k in row:
                 flips[self._seen(v)] = flips.get(self._seen(v), 0) + k
-            none = self.one - sum(flips.values()) + flips.pop(0, 0)
-            if none < 0:
-                raise ValueError(
-                    "something in the circuit has an error with more than p, and a theorem about every p is for at most p at each place. "
-                    "For one p there is a theorem"
-                )
+            none = self.full - sum(flips.values()) + flips.pop(0, 0)
             if flips:
                 out.append((none, flips))
         return out
@@ -241,23 +243,33 @@ class Curved(EveryP, Near):
     @cached_property
     def counts(self) -> tuple[list[int], list[int]]:
         """For k = 0, 1, …, `terms` errors, the weight of the patterns where every decoder is sure to give another L than the errors, and of those where it
-        is not sure to give the same. One error at a place has the weight `one`.
+        is not sure to give the same. One error at a place has the weight `full`.
         """
         index = np.arange(2 << len(self.side))
+        # `tables` has each number up to a multiple of 2^64, and `nearly` has its first digits. Together they are the number.
         tables = np.zeros((self.terms + 1, len(index)), dtype=np.uint64)
-        tables[0, 0] = 1
+        nearly = np.zeros(tables.shape)
+        tables[0, 0] = nearly[0, 0] = 1
         for none, flips in self.rows:
             for k in range(self.terms, 0, -1):
-                before = tables[k - 1]
-                new = before * np.uint64(none)
-                for v, share in flips.items():
-                    new += before[index ^ v] * np.uint64(share)
-                tables[k] += new
-        n, whole = len(self.rows), [sum(map(int, row)) for row in tables]
-        if whole != [math.comb(n, k) * self.one**k for k in range(self.terms + 1)]:
+                for table in (tables, nearly):
+                    before, of = table[k - 1], table.dtype.type
+                    new = before * of(none)
+                    for v, share in flips.items():
+                        new += before[index ^ v] * of(share)
+                    table[k] += new
+
+        def total(k: int, some: Any) -> int:
+            about = int(nearly[k][some].sum())
+            off = (int(tables[k][some].sum()) - about) % (1 << 64)
+            return about + off - (off >> 63 << 64)
+
+        n, all_ = len(self.rows), np.ones(len(index), dtype=bool)
+        whole = [math.comb(n, k) * self.full**k for k in range(self.terms + 1)]
+        if whole[-1] >> 100 or whole != [total(k, all_) for k in range(self.terms + 1)]:
             raise ValueError(f"{self.name}: the counts are too large for these tables")
         low, high = (
-            [sum(map(int, row[some])) for row in tables]
+            [total(k, some) for k in range(self.terms + 1)]
             for some in (self.sure[index ^ 1], ~self.sure)
         )
         return low, high
@@ -267,6 +279,10 @@ class Curved(EveryP, Near):
     @cached_property
     def series(self) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
         """The numbers c of both ends, from the first k on: c is a/10^d for a pair (a, d)."""
+        if self.full > self.one:
+            raise ValueError(
+                "something in the circuit has an error with more than p: the form for this is CurvedKinds"
+            )
         (low, high), first, n = self.counts, self.first, len(self.rows)
         lows = [Fraction(x, self.one**k) for k, x in enumerate(low)][first:]
         highs = [Fraction(x, self.one**k) for k, x in enumerate(high)][first:]
@@ -349,7 +365,7 @@ class Curved(EveryP, Near):
     def _limits(self) -> str:
         if self.top.numerator != 1:
             raise ValueError(f"{self.name}: the largest p has to be 1/b")
-        return f"{self.one} {self.one} 1 {self.top.denominator}"
+        return f"{self.one} {self.full} 1 {self.top.denominator}"
 
     @property
     def _value(self) -> tuple[str, str]:
@@ -359,7 +375,7 @@ class Curved(EveryP, Near):
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:
         n, m = len(self.rows), self.terms
-        lanes = max(43, max(math.comb(n, k) * self.one**k for k in range(m + 1)).bit_length() + 1)
+        lanes = max(43, max(math.comb(n, k) * self.full**k for k in range(m + 1)).bit_length() + 1)
         return (
             [],
             [
@@ -370,12 +386,12 @@ class Curved(EveryP, Near):
                 f"def some : List ℕ := {self.counts[1]}",
             ],
             [
-                f"theorem counted : Digits.curves {lanes} {FEWER} {self._near} {m} {self.one} {self.graph.detectors} {n} {self.side} {self._graph} between shares every some = true := by decide +kernel"
+                f"theorem counted : Digits.curves {lanes} {FEWER} {self._near} {m} {self.full} {self.graph.detectors} {n} {self.side} {self._graph} between shares every some = true := by decide +kernel"
             ],
         )
 
     def _derived(self, flow: str, about: list[str]) -> list[str]:
-        n, ends = len(self.rows), ("a(p)", "b(p)")
+        ends = ("a(p)", "b(p)")
         lines = [
             (".flow", flow, "H_flow_known (V := V) known shared"),
             (".takes", "for one p′, ∀ s: { s = d } D { c = L(C) for a C ∈ near(s, p′) }", "H_range_class"),
@@ -394,8 +410,7 @@ class Curved(EveryP, Near):
             *self._made,
             "/-- **What the kernel has counted**, for all these p together -/",
             "theorem both (V : Values) (h : assertion.InRange V) : fact4.Holds assertion found S assertion.range V ∧ fact5.Holds assertion found S assertion.range V :=",
-            f"  S.counted {n} counted rfl rfl fitted_most ranged rfl small rfl (by decide) (by decide) (by decide) (fun _ _ => by norm_num [S, Rate.at])",
-            "    (fun V' made => ⟨here V' made.2.1, made.2.2 \"p\" (by decide)⟩) (here V h) (by decide +kernel) (by decide +kernel)",
+            *self._both,
             "",
             *(
                 x
@@ -413,6 +428,19 @@ class Curved(EveryP, Near):
             "",
         ]
 
+    @property
+    def _both(self) -> list[str]:
+        """The proof of both lines about ℙ[ L(C) ≠ L(T) … ]."""
+        return [
+            f"  S.counted {len(self.rows)} counted rfl rfl fitted_most ranged rfl small rfl (by decide) (by decide) (by decide) (fun _ _ => by norm_num [S, Rate.at])",
+            "    (fun V' made => ⟨here V' made.2.1, made.2.2 \"p\" (by decide)⟩) (here V h) (by decide +kernel) (by decide +kernel)",
+        ]
+
+    @property
+    def _point(self) -> str:
+        """How the theorem for one value of p follows from this one."""
+        return ".point rfl rfl (by decide +kernel) (by decide +kernel)"
+
     # What a curve with a decoder has, also if only some shots count
 
     _ranged: ClassVar[str] = "by decide +kernel"
@@ -428,7 +456,7 @@ class Curved(EveryP, Near):
             f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := {self._ranged}",
             f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
             "/-- What the kernel has to know about the edges and the errors. -/",
-            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {one}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
+            f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {self.full}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
         ]
 
     @property

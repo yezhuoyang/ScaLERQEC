@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
 from typing import Any
@@ -49,8 +49,8 @@ Edge = tuple[list[int], int, int]
 
 UNIT = """
 namespace LogicalQ.Paper
-/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «rounds» rounds, the rate at which any of «copies» copies fails
-in one round. The formula is increasing, so both ends of P give both ends of this number. -/
+/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «all» rounds, the rate at which «any» fails
+in «part». The formula is increasing, so both ends of P give both ends of this number. -/
 def InUnit : Prop := ∀ P : ℝ, «low» ≤ P → P ≤ «high» →
   «a» ≤ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ∧ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ≤ «b»
 theorem unit : InUnit := fun P low high => by
@@ -78,12 +78,15 @@ def _unit(of: Near) -> str:
         "b": of.printed[1],
         "less": of.round_[0],
         "more": of.round_[1],
-        "rounds": of.rounds,
+        "rounds": of.pieces,
         "copies": of.copies or 1,
+        "all": of.rounds,
     }
     for name, value in values.items():
         text = text.replace(f"«{name}»", _fraction(value))
-    return text
+    any_ = f"any of {of.copies} copies" if of.copies != 1 else "the memory"
+    part = f"{of.rounds // of.cells} of them" if of.cells else "one round"
+    return text.replace("«any»", any_).replace("«part»", part)
 
 
 def _fraction(x: Fraction | int) -> str:
@@ -104,6 +107,8 @@ class Near(Form):
         delta: How much heavier than a lightest set the edges of a decoder may be.
         copies: If the paper does not print P = ℙ[ c ≠ L ] but 1 − ((1 + (1 − 2·P)^(1/rounds))/2)^copies, the rate at which any of so many copies fails
             in one round. The formula is the paper's, and it assumes that rounds and copies are independent.
+        cells: If the paper gives the rate for some rounds together, so many of these parts has the memory: 3 for nine rounds, if the rate is for three of them.
+            It takes the place of the rounds in the formula.
         scale: The weights of `Blossom` are round(scale·ln((1 − P)/P)), and the sum has the same ones. If it is not given, Blossom has its usual
             weights, and the sum has finer ones. For more than 20 detectors the usual ones are too coarse, and to compare the two takes too long.
     """
@@ -117,6 +122,12 @@ class Near(Form):
     delta: Fraction = Fraction(1, 100)
     copies: int | None = None
     scale: int | None = None
+    cells: int = field(default=0, kw_only=True)
+
+    @property
+    def pieces(self) -> int:
+        """How many equal parts the memory has, if the unit of the paper is the rate of one of them."""
+        return self.cells or self.rounds
 
     @property
     def large(self) -> bool:
@@ -344,8 +355,10 @@ class Near(Form):
         """What both ends are about, in the unit of the paper."""
         if self.copies is None:
             return "ℙ[ c ≠ L ]"
+        if self.copies == 1:
+            return f"(1 − (1 − 2·ℙ[ c ≠ L ])^(1/{self.pieces}))/2"
         n = str(self.copies).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
-        return f"1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/{self.rounds}))/2){n}"
+        return f"1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/{self.pieces}))/2){n}"
 
     @property
     def decoders(self) -> str:
@@ -372,7 +385,7 @@ class Near(Form):
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
         """Both ends for one round and one copy."""
-        return one_round(self.low, self.high, self.rounds)
+        return one_round(self.low, self.high, self.pieces)
 
     @property
     def _close(self) -> str:

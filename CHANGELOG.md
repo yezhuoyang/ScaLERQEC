@@ -20,10 +20,12 @@
 - **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
   likely it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. For d = 11 and p = 1/2000 it was 96, and now it is 12. With 110 rounds and p = 1/10000 it was 39, and now it is 2.8.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
-- **254 numbers from thirteen papers have a proof now**, 56 more than in 1.6.0. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
+- **258 numbers from fourteen papers have a proof now**, 60 more than in 1.6.0. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
   [2408.00758](reproductions/p2408_00758.py), such as stability experiments with 7, 9 and 11 rounds, the 7 × 7 patch of [2307.10147](reproductions/p2307_10147.py), 20 numbers of states that are injected into the surface code at distances 5 and 7 from [2604.21472](reproductions/p2604_21472.py),
-  two shares of kept shots of [2302.12292](reproductions/p2302_12292.py), 18 averages of rounds at distances 7 and 9 from [2208.05601](reproductions/p2208_05601.py), and two pseudothresholds of [2305.00784](reproductions/p2305_00784.py), whose programs decide
+  two shares of kept shots of [2302.12292](reproductions/p2302_12292.py), 18 averages of rounds at distances 7 and 9 from [2208.05601](reproductions/p2208_05601.py), four rates of the surface code with SI1000 from [2108.10457](reproductions/p2108_10457.py), and two pseudothresholds of [2305.00784](reproductions/p2305_00784.py), whose programs decide
   with `if` what they measure next. [All numbers with their ends](docs/reproductions.md)
+- **One theorem for every p also for noise such as SI1000**, with 5·p before a measurement and p/10 for an idle qubit: `memory_rate(Memory(3, 3), SI1000, up_to="1/200")`, also with `keep="rounds"`. It works for every model whose
+  rates are numbers times p. For p = 1/1000 the rate is between 3.327e-3 and 3.411e-3. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
 
 ## 1.6.0
 

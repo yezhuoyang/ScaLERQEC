@@ -4,7 +4,7 @@
 has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
 and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
-## Reproduced by a proof: 254 of 1,825, and 8 statements about codes
+## Reproduced by a proof: 258 of 1,825, and 8 statements about codes
 
 A number is **reproduced** if Lean has checked a derivation for both ends of it, or for its exact value, and also everything that
 this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
@@ -14,6 +14,7 @@ Samples do not count.
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
+| [2108.10457](../reproductions/s2108_10457.py) | 4 of 82 | 4 rates of the surface code with d = 3, nine rounds and the noise SI1000 | 3.22 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2208.05601](../reproductions/s2208_05601.py) | 89 of 221; 4 proved; the published value is outside the proved ends | 89 averages of rounds at distances 3, 5, 7 and 9, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
 | [2302.12292](../reproductions/s2302_12292.py) | 9 of 22 | 9 shares of the shots that are kept | less than 1.0001 | none: the numbers are about the program and its noise |
 | [2305.00784](../reproductions/s2305_00784.py) | 2 of 3; 1 proved; the published value is outside the proved ends | 2 pseudothresholds | less than 1.0001 | none: the tables that turn results into a correction are part of the program |
@@ -27,7 +28,7 @@ Samples do not count.
 | [2511.15177](../reproductions/s2511_15177.py) | 17 of 93 | the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail | 5.67 | every one with a set of the fewest flips; that the paper's is one is not proved |
 | [2604.21472](../reproductions/s2604_21472.py) | 48 of 60 | 48 numbers of injected states at distances 3, 5 and 7, and of a memory at distance 3 | 7.52 | every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the rates at distance 5 and 7 every one whose edges weigh at most 5/4 more than a lightest set; for the shares at distance 5 and 7 none |
 
-<details><summary>The 259 numbers, each with its ends</summary>
+<details><summary>The 263 numbers, each with its ends</summary>
 
 | paper | number | published | proved | the published value is |
 |---|---|---|---|---|
@@ -58,6 +59,10 @@ Samples do not count.
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 15-to-1, error = Z | 3.501e-11 | 3.5010504e-11, rounded | the proved value, rounded |
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 15-to-1, error = X, Y, Z | 1.03724e-11 | 1.0372445e-11, rounded | the proved value, rounded |
 | [1905.06903](../reproductions/s1905_06903.py) | Perfect logical gates, p = 0.0001, protocol = 20-to-4, error = Z | 5.505e-08 | 5.5051014e-08, rounded | the proved value, rounded |
+| [2108.10457](../reproductions/s2108_10457.py) | Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = X, p = 0.0003 | 3.710e-04 | 3.0935803e-04 to 3.9297545e-04 | between the ends |
+| [2108.10457](../reproductions/s2108_10457.py) | Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = Z, p = 0.0003 | 3.665e-04 | 3.0198234e-04 to 3.8563068e-04 | between the ends |
+| [2108.10457](../reproductions/s2108_10457.py) | Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = X, p = 0.002 | 1.452e-02 | 6.6822401e-03 to 2.1505003e-02 | between the ends |
+| [2108.10457](../reproductions/s2108_10457.py) | Surface code, SD6 and SI1000, matching, noise = SI1000, d = 3, basis = Z, p = 0.002 | 1.448e-02 | 7.6807159e-03 to 2.0999621e-02 | between the ends |
 | [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = Shor | 0.0004122 | 4.2380000e-04 to 4.2390000e-04 | below the end, within one standard deviation |
 | [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = adaptive strong | 0.0003875 | 3.9180000e-04 to 3.9190000e-04 | below the end, within one standard deviation |
 | [2208.05601](../reproductions/s2208_05601.py) | Pseudothresholds, d = 3, d = 3, rule = adaptive weak | 0.001636 | 1.6025000e-03 to 1.6026000e-03 | above the end, within one standard deviation |
@@ -375,6 +380,55 @@ where
   7  ℙ[ L(T) = 1 | ∂T = 0 ] = (1 − 15·(1 − 2·p)⁷ + 15·(1 − 2·p)⁸ − (1 − 2·p)¹⁵)/(2·(1 + 15·(1 − 2·p)⁸))
        by H-minus, lines 4 and 6: without the kept shots with L(T) = 0
   ∴  the theorem, by Born's rule, lines 2, 4 and 7
+```
+
+</details>
+
+<details><summary>2108.10457: what the theorems say and a derivation</summary>
+
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the checks of the kind of L. `3.0935803e-04 ≤ (1 − (1 − 2·ℙ[ c ≠ L ])^(1/3))/2 ≤ 3.9297545e-04`
+
+The derivation of SurfaceX_0_0003, line by line:
+
+```text
+theorem SurfaceX_0_0003 (p : ℝ)
+p = 3/10000
+{ any state }
+{ 9.275·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001178 }
+L, s, e ← Memory(3, 9)(0)
+  q : Surface(3), one logical qubit, prepared with X̄(q) = 1
+  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}
+  (−1)^L ≔ X̄(q), measured at the end
+  (−1)^e[i] ≔ (−1)^s[8, i] · S[i](q), measured at the end | i ∈ {0..3}
+SI1000(p)
+d ≔ s[0, i] | i ∈ {0..3}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {0..3}, e[i] | i ∈ {0..3}
+c ← D(d), for Blossom and every other decoder D with
+  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges
+  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)
+
+where
+  E ≔ c ≠ L
+  T ≔ the errors that happen
+  ∂T ≔ the bits of d that T flips
+  L(T) ≔ 1 if T changes whether c = L, otherwise 0
+  C ≔ a set of edges; ∂C and L(C) are what its edges flip together
+  near(s) ≔ the sets C with ∂C = s that are at most 1/100 heavier than any other such set
+
+  1  { any state } L, s, e ← Memory(3, 9)(0) with errors T { d = ∂T, L(T) = L }
+       by H-flow
+  2  ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
+       by H-decoder: the theorem asks this of D
+  3  ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }
+       by H-decoder
+  4  for every decoder that reads d: ℙ[E] ≥ 9.275·10⁻⁴
+       by H-sum: the kernel adds up a lower end for each value of ∂T
+  5  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ 0.001178
+       by H-sum: the kernel adds up all values of ∂T
+  6  ℙ[E] ≥ 9.275·10⁻⁴
+       by H-weaken, line 4
+  7  ℙ[E] ≤ 0.001178
+       by H-weaken, lines 2 and 5: c = L(C) for one such C
+  ∴  the theorem, by Born's rule, lines 6 and 7
 ```
 
 </details>
@@ -965,6 +1019,7 @@ We keep the statement and its derivation, line by line, and not the long proof b
 |---|---|---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  | 15 |  |  |
 | [1905.06903](../reproductions/s1905_06903.py) | 23 | 3 |  | 20 |  |  |
+| [2108.10457](../reproductions/s2108_10457.py) | 82 | 4 |  | 78 |  |  |
 | [2208.05601](../reproductions/s2208_05601.py) | 221 | 89 | 4 | 128 |  |  |
 | [2302.12292](../reproductions/s2302_12292.py) | 22 | 9 |  | 13 |  |  |
 | [2305.00784](../reproductions/s2305_00784.py) | 3 | 2 | 1 | 0 |  |  |
@@ -979,7 +1034,7 @@ We keep the statement and its derivation, line by line, and not the long proof b
 | [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 17 |  | 76 |  |  |
 | [2604.21472](../reproductions/s2604_21472.py) | 60 | 48 |  | 12 |  |  |
-| the other 34 papers | 1,027 | 0 | | 1,027 | | |
+| the other 33 papers | 945 | 0 | | 945 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 

@@ -77,6 +77,7 @@ import LogicalQ.KeptRange
 import LogicalQ.FewTimes
 import LogicalQ.FewAnswers
 import LogicalQ.KeptFew
+import LogicalQ.RangeKinds
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
@@ -273,6 +274,7 @@ import LogicalQ.AdaptiveTables
 | `FewTimes` | the numbers of an event for one and two errors, from a table of all errors that is sorted by what the kept shots exclude |
 | `FewAnswers` | what every set of edges close to a lightest one says about `L`, for a few hundred patterns: some edges give the answer, and no set with the other one is about as light |
 | `KeptFew` | the rate in the kept shots if many bits are left for the decoder: one and two errors exactly, three or more only as shots that are kept |
+| `RangeKinds` | both ends for every p if the places have several rates, such as 5·p and p/10: the probability of no error, times a sum whose first numbers follow from the counts |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
 | `CurveRounds` | the same for rounds with the same noise: one matrix for a round, so that the work grows with the number of rounds. Its header says how to use it, and `CurveRoundsExample` is the smallest example |
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |

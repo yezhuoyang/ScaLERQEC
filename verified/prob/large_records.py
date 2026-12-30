@@ -17,7 +17,7 @@ from scalerqec.claims import memory_curve, memory_rate
 from scalerqec.claims.schemes.found import LARGE, RECORDS
 from scalerqec.claims.schemes.parts import check, divided, forget, kept, lean_of, place_of
 from scalerqec.language.lean import Installation, fingerprint, folder
-from scalerqec.logicalq.noises import SD6
+from scalerqec.logicalq.noises import SD6, SI1000
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +26,7 @@ SAID = {
     "memory_rate": memory_rate,
     "Memory": memory_program(SurfaceRound),
     "SD6": SD6,
+    "SI1000": SI1000,
 }
 THEOREMS = [
     "memory_curve(3)",
@@ -37,6 +38,7 @@ THEOREMS = [
     'memory_curve(3, weights="near")',
     'memory_curve(5, weights="near")',
     'memory_rate(Memory(3, 5), SD6, up_to="1/500", at=["1/1000", "1/10000"])',
+    'memory_rate(Memory(3, 3), SI1000, up_to="1/200", at=["1/1000", "1/10000"])',
 ]
 """What people write in Python to get them."""
 

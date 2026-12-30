@@ -1,6 +1,6 @@
 """`memory_rate`: the form of theorem for a memory is chosen, and its ends hold for what is sampled."""
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from fractions import Fraction
 
 import numpy as np
@@ -9,6 +9,8 @@ import pytest
 
 from scalerqec.claims import memory_rate
 from scalerqec.claims.schemes import memory as module
+from scalerqec.claims.schemes.curved import Curved
+from scalerqec.claims.schemes.curved_kinds import CurvedKinds
 from scalerqec.claims.schemes.few import Few
 from scalerqec.logicalq import *
 from scalerqec.logicalq import noises
@@ -66,6 +68,49 @@ def test_one_theorem_for_every_p(exact):
         memory_rate(Memory(3, 3), SD6, up_to="1/100", at=["1/50"])
 
 
+@noise
+def Uneven(p: ℝ):
+    """Three rates: the results are bad, the gates are good."""
+    requires(p <= 1 / 7)
+    ensures(independent, local, each <= 7 * p, Pauli, implies(p == 0, ideal))
+    return {
+        gate2: after(depolarize2(p)),
+        gate1: after(depolarize(p / 4)),
+        measure: before(flip(7 * p)),
+        reset: nothing,
+    }
+
+
+@pytest.mark.parametrize("model", [noises.SI1000, Uneven])
+def test_one_theorem_for_every_p_if_the_rates_are_not_the_same(model):
+    """The probability of no error is in front, with each rate in its place. Both ends are close to those of the sum for one p."""
+    curve = memory_rate(Memory(3, 2), model, up_to="1/200", at=["1/1000"], copies=2)
+    assert [way.form for way in curve.ways] == ["CurvedKinds"]
+    for p in ("1/200", "1/1000", "1/50000"):
+        one = memory_rate(Memory(3, 2), model, p=p, copies=2).at()
+        low, high = curve.at(p)
+        assert low <= one[0] <= one[1] <= high < 1.25 * low
+    lean = curve.proof.lean
+    assert "import LogicalQ.RangeKinds\n" in lean and "S.counted_kinds" in lean
+    assert "theorem unit_Memory_3_2_at_1_1000 : InUnitMemory_3_2_at_1_1000" in lean
+    # for smaller p fewer numbers are enough
+    small = memory_rate(Memory(3, 2), model, up_to="1/2000").ways[0].of
+    assert small.terms < curve.ways[0].of.terms < 7
+
+
+def test_the_two_forms_agree_about_the_same_noise():
+    """With SD6 every form is possible. One writes the ends with (1 − p)ⁿ, the other with the probability of no error."""
+    plain = memory_rate(Memory(3, 2), SD6, up_to="1/200").ways[0].of
+    kinds = CurvedKinds(**{f.name: getattr(plain, f.name) for f in fields(plain)})
+    assert type(plain) is Curved and kinds.counts == plain.counts
+    for p in (Fraction(1, 200), Fraction(1, 5000)):
+        (a, b), (c, d) = ([of.at(end, p) for end in of.series] for of in (plain, kinds))
+        assert abs(a - c) < 0.001 * a and abs(b - d) < 0.001 * b
+    with pytest.raises(ValueError, match="the form for this is CurvedKinds"):
+        some = memory_rate(Memory(3, 2), noises.SI1000, up_to="1/200").ways[0].of
+        Curved(**{f.name: getattr(some, f.name) for f in fields(some)}).series
+
+
 def test_only_the_quiet_shots_count():
     """The theorem for every p, the one for p = 1/100, and samples say the same."""
     curve = memory_rate(Memory(3, 2), SD6, up_to="1/100", at=["1/1000"], keep="rounds")
@@ -81,6 +126,16 @@ def test_only_the_quiet_shots_count():
     rate = np.mean(graph.decode_batch(d[kept]) != flips[kept])
     assert abs(kept.mean() - float(one.often()[0])) < 5 * 0.0005
     assert abs(rate - float(one.at()[0])) < 5 * (rate / kept.sum()) ** 0.5
+
+
+def test_only_the_quiet_shots_with_other_rates():
+    curve = memory_rate(Memory(3, 2), noises.SI1000, up_to="1/200", keep="rounds")
+    one = memory_rate(Memory(3, 2), noises.SI1000, p="1/200", keep="rounds")
+    assert [x.ways[0].form for x in (curve, one)] == ["KeptRange", "NearKept"]
+    for wide, narrow in ((curve.often(0.005), one.often()), (curve.at(0.005), one.at())):
+        assert wide[0] <= narrow[0] <= narrow[1] <= wide[1] < 1.001 * wide[0]
+    # the unit is p/30, and a measurement has 150 of them
+    assert "found.shared assertion names 30 150 1 200 shares" in curve.proof.lean
 
 
 def test_fewer_bits_to_keep():
@@ -182,8 +237,8 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(Memory(3, 3), SD6)
     with pytest.raises(ValueError, match="either p, or up_to"):
         memory_rate(Memory(3, 3), SD6, p=0.001, up_to=0.01)
-    with pytest.raises(ValueError, match="has an error with more than p, .* For one p there is"):
-        memory_rate(Memory(3, 3), noises.SI1000, up_to="1/200")
+    with pytest.raises(ValueError, match="CurvedKinds: up to p = 1/50 an edge of the graph has no"):
+        memory_rate(Memory(3, 2), noises.SI1000, up_to="1/50")
     with pytest.raises(ValueError, match="up to p = 1/20 .* take a smaller `up_to`"):
         memory_rate(Memory(3, 2), SD6, up_to="1/20")
     with pytest.raises(ValueError, match="no memory of one code with two rounds or more"):
@@ -199,6 +254,12 @@ def test_what_it_is_not_for(monkeypatch):
         match="Few: two errors never make every close set give another value; Certified: no numba",
     ):
         memory_rate(Memory(5, 2), SD6, p=0.001)
+
+
+def test_the_example_with_several_rates_is_recorded():
+    curve = memory_rate(Memory(3, 3), noises.SI1000, up_to="1/200", at=["1/1000", "1/10000"])
+    assert "(1 − 2·p)²¹·(1 − 5·p)²¹·(3535.05·p² + 679712·p³" in curve.spec
+    assert curve.proof.answer.good, "run verified/prob/large_records.py"
 
 
 def test_the_example_with_more_detectors_is_recorded():

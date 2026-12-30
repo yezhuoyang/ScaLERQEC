@@ -77,6 +77,7 @@ import LogicalQ.KeptRange
 import LogicalQ.FewTimes
 import LogicalQ.FewAnswers
 import LogicalQ.KeptFew
+import LogicalQ.RangeKinds
 import LerProof.SameQuick
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
@@ -196,6 +197,7 @@ namespace LogicalQ
 #audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
 #audit Digits.sure Digits.sums_sound Weighs.ranged_right Digits.seen_curve Digits.curves_sound
 #audit Digits.lowEnds_right Digits.highEnds_right Priced.counted H_range_class H_range_own H_range_every H_range_some H_range_weaken_every H_range_weaken_some
+#audit Digits.seriesOf_right Digits.chance_curve Priced.counted_kinds Experiment.HoldsForRange.point_kinds
 #audit Experiment.holds_range Experiment.HoldsForRange.at Experiment.HoldsForRange.point perRound_between perRound_one
 #audit Noise.Spectrum.shareP_right Noise.Spectrum.likely_steps Noise.Spectrum.Has.all Noise.Spectrum.zeros_at Noise.Spectrum.zeros_numbers Noise.Spectrum.zeros_series Noise.Spectrum.zeros_ends_for Noise.Spectrum.Example.curve Noise.Spectrum.Example.not_two_there Noise.Spectrum.Example.not_less
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05

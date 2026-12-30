@@ -101,6 +101,46 @@
  },
  {
   "kind": "paper",
+  "name": "SurfaceX_0_0003",
+  "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "theorem SurfaceX_0_0003 (p : ℝ)\np = 3/10000\n{ any state }\n{ 9.275·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001178 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i] · S[i](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {0..3}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-30"
+ },
+ {
+  "kind": "paper",
+  "name": "SurfaceX_0_002",
+  "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "theorem SurfaceX_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.01978 ≤ ℙ[ c ≠ L ] ≤ 0.06178 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i] · S[i](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {0..3}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-30"
+ },
+ {
+  "kind": "paper",
+  "name": "SurfaceZ_0_0003",
+  "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "theorem SurfaceZ_0_0003 (p : ℝ)\np = 3/10000\n{ any state }\n{ 9.054·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001156 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {4..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-30"
+ },
+ {
+  "kind": "paper",
+  "name": "SurfaceZ_0_002",
+  "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
+  "says": "theorem SurfaceZ_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.02269 ≤ ℙ[ c ≠ L ] ≤ 0.06039 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {4..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2108_10457.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-30"
+ },
+ {
+  "kind": "paper",
   "name": "ShorLimit5",
   "about": "a published number of Adaptive syndrome measurements for Shor-style error correction, arXiv:2208.05601",
   "says": "theorem ShorLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 8.9999 ≤ 𝔼[ rounds ] ≤ 9 }\nrounds ← Shor(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until s[r − 2] = s[r − 1] = s[r], at most 9 times\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}\n\ntheorem StrongLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 4.9999 ≤ 𝔼[ rounds ] ≤ 5 }\nrounds ← AdaptiveStrong(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 5 times\n  δ ≔ (s[0] ≠ s[1], s[1] ≠ s[2], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}\n\ntheorem WeakLimit5 (p : ℝ)\n1/10 ≤ p ≤ 1\n{ q : Color(5), any state of the code }\n{ 3.9999 ≤ 𝔼[ rounds ] ≤ 4 }\nrounds ← AdaptiveWeak(q)\n  repeat q, s[r] ← ShorRound(q) for r = 0, 1, …\n  until δ ∈ {00, 011, 100, 110}, at most 4 times\n  δ ≔ (s[0] ≠ 0, s[0] ≠ s[1], …)\n  rounds counts the calls of ShorRound\n  ShorRound(q) : (q, s) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..17}\nCatGatesTo1(p, data)\n  data ≔ {q[i] | i ∈ {0..18}}",
