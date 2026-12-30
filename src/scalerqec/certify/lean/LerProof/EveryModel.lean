@@ -110,7 +110,7 @@ theorem cost_index {e : Point × Point} (h : e ∈ steps d r) : cost N d r (inde
   have := List.idxOf_lt_length_of_mem h
   have at_index : (steps d r).getD (index d r e) default = e := by
     rw [index, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem this]
-    exact List.getElem_idxOf this
+    exact eq_of_beq (List.findIdx_getElem (p := (· == e)) (w := this))
   rw [cost, index, if_pos this, ← index, at_index]
 
 section
