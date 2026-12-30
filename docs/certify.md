@@ -41,6 +41,7 @@ You need no Lean for this: the package has a record of each theorem in the table
 | 9 | Z checks | not proved | not proved |  | 4.949e-6 |  |
 | 13 | Z checks | not proved | not proved |  | 8.368e-8 |  |
 | 17 | Z checks | not proved | not proved |  | 1.256e-9 |  |
+| 21 | Z checks | not proved | not proved |  | 1.642e-11 |  |
 <!-- end -->
 
 - **c reads** the detectors of the Z checks, which see Z̄, or those of all checks. `"blossom on one basis"` reads the first ones, and `"blossom"` all. More detectors can help a decoder, so L is smaller for all checks.
