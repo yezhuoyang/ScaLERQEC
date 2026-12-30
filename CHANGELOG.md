@@ -12,6 +12,9 @@
 - **Watch a decoder**: `diagram(decoders.union_find())` runs its program on a small surface code. Click on errors, and see step after step which line runs, how the clusters grow, and which edges it chooses. All our decoders can be watched, also BP+OSD and the
   matching decoder with its proofs, and your own function with `@decoder`. `diagram(circuit, decoder=…)` does the same for your circuit. [Watch a decoder](docs/diagrams.md#watch-a-decoder)
 - **A gallery on the site** with the codes and circuits of all papers that are measured again, and a link to it on the page of each paper: `python reproductions/diagrams.py 2308.08648`. [Gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/)
+- **Both ends for BP+OSD**, with one turn of belief propagation: `one_turn_sweep()` has a proof on its whole program that its answer needs no more errors than those that happened, if these come first in its order. For up to three
+  errors they do, in every graph with two simple properties, such as ⟦72, 12, 6⟧: 744p³(1 − p)⁶⁹ ≤ ℙ[E] ≤ 744p³(1 − p)⁶⁹ + 1028790p⁴ for bit flips and checks without errors.
+  [Both ends for BP+OSD](docs/claims_reference.md#both-ends-for-bposd)
 - **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
   edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
 - **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
@@ -40,9 +43,6 @@ one call, and 198 published numbers from twelve papers have one.
   With `weights="near"` it is about all weights in some ranges, and `curve.covers(model)` calculates whether those of PyMatching are in them. [With the weights of PyMatching](docs/claims.md#with-the-weights-of-pymatching)
 - **A lower end for every decoder**, also for BP+OSD, which has no proved upper end yet: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
   circuit. [A lower end for every decoder](docs/claims.md#a-lower-end-for-every-decoder)
-- **Both ends for BP+OSD**, with one turn of belief propagation: `one_turn_sweep()` has a proof on its whole program that its answer needs no more errors than those that happened, if these come first in its order. For up to three
-  errors they do, in every graph with two simple properties, such as ⟦72, 12, 6⟧: 744p³(1 − p)⁶⁹ ≤ ℙ[E] ≤ 744p³(1 − p)⁶⁹ + 1028790p⁴ for bit flips and checks without errors.
-  [Both ends for BP+OSD](docs/claims_reference.md#both-ends-for-bposd)
 - **Noise models that many papers share**, with proved promises: `from scalerqec.logicalq.noises import SD6, SI1000`, and eight more. [Models that many papers share](docs/noise.md#models-that-many-papers-share)
 - **A forecast before the proof**: `forecast(Memory(5, 3), SD6, p="1/1000")` measures for each number of errors how often c ≠ L, and says in seconds how many errors a proof has to count, how close both ends will be, and for which p fewer are
   enough. [Before the proof](docs/claims.md#before-the-proof-a-forecast)
