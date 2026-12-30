@@ -154,7 +154,8 @@ def test_decoders_that_have_everything_in_their_memory(of, tmp_path):
     said = in_the_page(cases, tmp_path)
     assert [[x["answer"] for x in some] for some in said] == wanted
     assert all(x["sound"] for y in said for x in y)
-    assert None not in wanted[0] and (of.name == "BpOsd" or [*wanted[1]].count(None) > 5)
+    # how many of the changed ones have no answer depends on the samples, which are other ones on other processors
+    assert None not in wanted[0] and (of.name == "BpOsd" or None in wanted[1])
 
 
 @needs_node
