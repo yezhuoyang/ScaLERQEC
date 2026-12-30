@@ -29,6 +29,7 @@ TOOLS = {
     "threshold",
     "check_circuit",
     "make_circuit",
+    "draw_diagram",
     "list_codes",
     "find_proved",
     "wait_for",

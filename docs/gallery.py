@@ -2,6 +2,7 @@
 
 python docs/gallery.py folder                 # all of them
 python docs/gallery.py folder --no-papers     # without the papers, which need some minutes
+python docs/gallery.py docs/images --pictures # only the drawings that the README shows
 """
 
 from __future__ import annotations
@@ -165,10 +166,24 @@ def examples() -> dict[tuple[str, str], tuple[str, Callable[[], Any]]]:
     }
 
 
-def one(name: str, folder: str) -> str:
-    """Writes one page and returns its name, or "" if there is nothing to draw. It runs in a process of its own."""
+def made(name: str) -> Any:
+    """The diagram of an example."""
     from scalerqec import diagram
 
+    what = dict(examples().values())[name]()
+    return diagram(what[0], noise=what[1]) if type(what) is tuple else diagram(what)
+
+
+def pictures(folder: Path) -> None:
+    """The drawings in the README, for a light and a dark page."""
+    for name in "surface", "repair", "leakage", "bicycle":
+        for theme in "light", "dark":
+            path = folder / f"diagram_{name}-{theme}.svg"
+            path.write_text(made(name).to_svg(theme), encoding="utf-8", newline="\n")
+
+
+def one(name: str, folder: str) -> str:
+    """Writes one page and returns its name, or "" if there is nothing to draw. It runs in a process of its own."""
     if name.startswith("paper "):
         from compare import name_of
         from diagrams import of_paper
@@ -176,9 +191,7 @@ def one(name: str, folder: str) -> str:
         found = of_paper(name[6:])
         file = f"{name_of(name[6:])}.html"
     else:
-        what = dict(examples().values())[name]()
-        found = diagram(what[0], noise=what[1]) if type(what) is tuple else diagram(what)
-        file = f"{name}.html"
+        found, file = made(name), f"{name}.html"
     if found is None:
         return ""
     found.save(Path(folder) / file)
@@ -219,5 +232,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("folder", type=Path)
     parser.add_argument("--no-papers", action="store_true")
+    parser.add_argument("--pictures", action="store_true")
     options = parser.parse_args()
-    sys.stdout.write(f"{gallery(options.folder, not options.no_papers)}\n")
+    if options.pictures:
+        pictures(options.folder)
+    else:
+        sys.stdout.write(f"{gallery(options.folder, not options.no_papers)}\n")

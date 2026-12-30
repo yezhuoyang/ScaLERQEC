@@ -42,7 +42,7 @@ addEventListener("error", (e) => wrong.push(e.message));
 const all = (x, y = document) => [...y.querySelectorAll(x)], says = () => document.querySelector(".happens").textContent;
 const go = (n, kind, x = 0.5, y = 0.5) => { const b = n.getBoundingClientRect(); n.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX: b.x + x * b.width, clientY: b.y + y * b.height })); };
 const clear = () => all(".happens button").forEach((x) => x.click());
-addEventListener("load", () => { try { %s } catch (error) { wrong.push(String(error.stack || error)); } send(); });
+addEventListener("load", () => ready.then(() => { try { %s } catch (error) { wrong.push(String(error.stack || error)); } send(); }));
 </script></body>"""
 VISIT = """
   const visit = () => {

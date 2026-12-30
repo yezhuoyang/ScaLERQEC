@@ -31,10 +31,13 @@ VIEWS.diagram = (DATA, root) => {
     const box = h("section", { class: `part ${p.kind}`, hidden: p.folded }, p.kind === "circuit" ? h("div", { class: "name" }, h("span", { text: p.title }), p.folded ? close : null) : null,
       h("div", { class: "beside" }, picture, lines ? h("details", { open: p.text.length <= 16 }, h("summary", { text: "The same as a program" }), lines) : null),
       p.notes.length ? h("div", { class: "notes" }, p.notes.map((text) => h("span", { text }))) : null);
-    if (p.cards) box.append(html(p.cards));
     return [p.name, box];
   }));
   root.className = "diagram"; root.replaceChildren(h("style", { text: DATA.style }), bar, ...boxes.values());
+  /* What answers a click is near the circuit: the code and the graph, and then the cards of the noise. The text waits if there is no room beside the circuit */
+  const near = DATA.parts.filter((p) => !p.folded && /^(code|graph)$/.test(p.kind)).map((p) => boxes.get(p.name));
+  for (const p of DATA.parts) if (p.cards) { const cards = h("section", { class: "part circuit" }); cards.append(html(p.cards)); (p.kind === "code" ? boxes.get(p.name) : near.at(-1) || boxes.get(p.name)).after(cards); }
+  if (near.length) for (const [i, p] of DATA.parts.entries()) { const text = boxes.get(p.name).querySelector("details"); if (!i && text && text.offsetTop > text.previousSibling.offsetTop + 20) text.open = false; }
 
   /* What belongs together */
   const things = [...root.querySelectorAll("[data-is],[data-of]")].map((node) => ({ node, is: split(node.dataset.is), of: split(node.dataset.of) }));

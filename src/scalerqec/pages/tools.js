@@ -381,3 +381,6 @@ function parts(root, makers) {
     if (at >= 0) { const now = all(part, keys), same = now.filter((x) => says(x) === says(had)); (same.includes(now[at]) ? now[at] : same[0] || now[at] || part).focus({ preventScroll: true }); }
   } hideTip(); };
 }
+
+/* A page with much data carries them compressed, as text in base64 */
+const unpacked = (text) => new Response(new Blob([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate"))).json();

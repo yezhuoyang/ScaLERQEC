@@ -1,6 +1,6 @@
 # Every program is a picture
 
-```python
+```py
 from scalerqec import diagram
 
 diagram(Rep3Memory)          # the same as Rep3Memory.diagram()
@@ -8,7 +8,7 @@ diagram(Rep3Memory)          # the same as Rep3Memory.diagram()
 
 In a notebook, `Rep3Memory` alone in the last line of a cell is enough. This is [the textbook theorem](one_example.md) about three qubits:
 
-[![The theorem as a circuit. In front of it stands what holds at the beginning, and behind it, with a green check mark, the rate that Lean has proved. A star marks each error, and the box Majority is the decoder](images/diagram_theorem-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html)
+![The theorem as a circuit. In front of it stands what holds at the beginning, and behind it, with a green check mark, the rate that Lean has proved. A star marks each error, and the box Majority is the decoder. Two clicks make two errors, and the event of the theorem happens](images/diagram.gif)
 
 [Open it and try it](https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html):
 
@@ -26,7 +26,7 @@ A green check mark stands only at what Lean has proved.
 |---|---|
 | A theorem about an error rate | `diagram(theorem)`: all layers, and the assertion that is proved |
 | A program in LogicalQ | `diagram(SurfaceRound)`: with buttons for some distances. `diagram(SurfaceRound(3))`: one of them |
-| An experiment with its noise | `diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))`: the circuit, the code, and the graph that the decoder sees |
+| An experiment with its noise | [below](#experiments): the circuit, the code, and the graph that the decoder sees |
 | Any code | [below](#codes) |
 | A noise model | `diagram(SI1000)`: each star knows its rule. Also for correlated errors, erasure and leakage |
 | A decoder | `diagram(UnionFind)`: its program with its loops, and what it promises |
@@ -41,20 +41,43 @@ The logical operators are on the picture, so you see what X̄ and Z̄ in a speci
 from scalerqec import codes, diagram
 
 diagram(codes.bicycle_code("[[72,12,6]]"))                    # on its torus
-diagram(codes.lifted_product(a, b))                           # each block of the product in its place
+diagram(codes.quasi_cyclic_code("[[544,80,12]]"))             # a lifted product: each block in its place
 diagram(["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"])                 # your own checks, as words
 ```
 
 [![The bicycle code with 72 qubits on its torus: one X check, one Z check, and a logical operator X̄ and Z̄](images/diagram_bicycle-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/bicycle.html)
 
-The places of the qubits are found from the checks: a lattice, a torus, a product or a ring. If you know better ones, give them with `coordinates`. [Every published code and circuit](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) that ScaLERQEC reproduces has its picture.
+The places of the qubits are found from the checks: a lattice, a torus, a product or a ring. [Every published code and circuit](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) that ScaLERQEC reproduces has its picture.
+
+## Experiments
+
+```python
+from scalerqec import dynamic
+from scalerqec.logicalq.noises import SI1000
+from scalerqec.logicalq.rounds import SurfaceRound
+
+picture = diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))
+
+diagram(dynamic("""
+R 0 1
+CX 0 1
+m = M 1
+IF m {
+    X 0
+}
+M 0
+"""), noise=SI1000(p=0.001))
+```
+
+A click on a star makes this error, and the code shows what is left of it at the end. A program with `IF` and `WHILE` has the noise on every side of a decision.
 
 ## Keep it
 
 ```python
-picture = diagram(Rep3Memory)
-picture.save("rep3.html")          # the page, for any browser
-picture.save("rep3.svg")           # only the drawing, for a paper or a talk
+picture.save("d3.html")          # the page, for any browser
+picture.save("d3.svg")           # only the drawing, for a paper or a talk
 ```
+
+On the command line, `scalerqec diagram "surface_code(3)" --html d3.html` does the same, and AI agents have the tool [`draw_diagram`](agents.md).
 
 A circuit with thousands of qubits is drawn step after step, each time step on the chip. What is left out is said below the picture.

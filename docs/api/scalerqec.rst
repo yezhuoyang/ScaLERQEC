@@ -18,6 +18,7 @@ Subpackages
    scalerqec.Symbolic
    scalerqec.certify
    scalerqec.claims
+   scalerqec.diagrams
    scalerqec.feedback
    scalerqec.notebook
    scalerqec.rare

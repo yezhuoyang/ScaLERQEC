@@ -287,12 +287,20 @@ def of_program(of: Any, page: str = "") -> Diagram:
     return Diagram(of.name, tuple(parts), main.status, codes)
 
 
+def _called(noise: Any) -> str:
+    """The name of a noise model with its strength, such as SI1000(p = 0.001)."""
+    if name := getattr(noise, "name", ""):
+        return name
+    name, p = type(noise).__name__, getattr(noise, "error_rate", None)
+    return f"{name.removesuffix('NoiseModel')}(p = {p:g})" if p else name
+
+
 def of_trial(of: Any, noise: Any, decoder: Any = None) -> Diagram:
     """An experiment as it is counted: the circuit with its noise, the graph of its detectors, the codes that go in, and the program itself."""
     from ..logicalq._trial import Trial
     from . import _errors, _logicalq, _steps
 
-    program, title = of.program, f"{of.name} ∥ {getattr(noise, 'name', '') or noise}"
+    program, title = of.program, f"{of.name} ∥ {_called(noise)}"
     # A picture is no result, so there is one without a proof, too. It says what is proved.
     of = Trial(program, of.repeat, of.observables, True, of.detectors)
     own = _logicalq.picture(program, PROGRAM)
@@ -442,7 +450,7 @@ def of_noise(of: Any) -> Diagram:
     if not hasattr(of, "on"):  # a model without a text
         noisy = of.apply(circuit)
         d = Drawer(lines_of(noisy))
-        title = f"{getattr(of, 'name', '') or type(of).__name__} on a small circuit"
+        title = f"{_called(of)} on a small circuit"
         main = d.picture(title, "noise", [*enumerate(str(noisy).splitlines(), 1)])
         return Diagram(title, (drawn(main, "main", title, noise=d.channels),))
     title, rows = f"noise {of.title}", [(0, x) for x in str(of.program).splitlines()]
