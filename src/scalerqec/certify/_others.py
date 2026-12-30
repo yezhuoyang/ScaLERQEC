@@ -73,6 +73,8 @@ class Digits(NamedTuple):
         middle, side: The binary digits for each number, for the arcs between two places and for those to a side.
         word: The binary digits for each number of the smaller tables, which the sum over all sets uses.
         likely, lossy: The units of the two numbers in the smaller tables.
+        parts: The sum over all sets is in so many theorems. The kernel keeps what it has calculated until a theorem ends, so
+            this makes its memory smaller. It is a power of two.
     """
 
     low: int = 32
@@ -85,12 +87,13 @@ class Digits(NamedTuple):
     word: int = 32
     likely: int = 22
     lossy: int = 28
+    parts: int = 1
 
 
 DIGITS = {
     (9, 1000): Digits(side=114, word=38),
     (9, 2000): Digits(side=114),
-    (11, 2000): Digits(low=26, size=84, middle=112, side=116, word=44),
+    (11, 2000): Digits(low=30, size=88, middle=113, side=116, word=44, parts=8),
 }
 """For a distance and 1/p. The usual ones are enough for the others."""
 
@@ -108,6 +111,8 @@ class Others:
         spoiled: ``spoiled p`` is a bound for the sets in one layer that an arc spoils, each with the probability of its errors.
         lost: The same for the sets for which the bound for the arcs is too large to be of use.
         digits: How exact the tables are.
+        pieces: If the sum over all sets is in several theorems, the two whole numbers of each one: at most so much is spoiled, and
+            lost. ``spoiled`` and ``lost`` have the sums of them.
         steps: The derivation, as Lean has printed it from the proof.
         seconds: How long Lean needed.
         memory: How much memory it needed, in GB, if this was measured.
@@ -121,6 +126,7 @@ class Others:
     spoiled: Fraction
     lost: Fraction
     digits: Digits = field(default=Digits(), repr=False)
+    pieces: tuple[tuple[int, int], ...] = field(default=(), repr=False)
     steps: tuple[Step, ...] = field(default=(), repr=False)
     seconds: float | None = None
     memory: float | None = None
@@ -320,6 +326,10 @@ class Table:
         sums = (base[:, :n] + turn(z, every)) * window + self.long
         if (sums > self.den * z[:, :n])[:, window].any() or (z[:, :n] > edge).any():
             raise ValueError("the table needs more turns, or more losses")
+        # no digit may get too large in the product of all gaps, all errors and all arcs
+        steps = 2 * len(gaps) * sum(fee for _, fee in ERRORS.values())
+        if steps * z[:, :n].sum() * 1.001 > 2.0**self.bits:
+            raise ValueError(f"the table needs more than {self.bits} binary digits")
         self.found = turn(z, first)
 
     @property

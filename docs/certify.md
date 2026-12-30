@@ -98,11 +98,11 @@ With d rounds the ends are
 <!-- uneven -->
 | d | p = 1/1000 | p = 1/10000 | p = 1/1000000 | Lean |
 |---|---|---|---|---|
-| 3 | 8.68e-4 … 2.02e-3 | 9.83e-6 … 1.83e-5 | 9.97e-10 … 1.81e-9 | 9 s, 2.3 GB |
-| 5 | 8.31e-5 … 4.52e-4 | 1.45e-7 … 3.11e-7 | 1.54e-13 … 3.00e-13 | 19 s, 2.5 GB |
-| 7 | 5.96e-6 … 9.15e-5 | 1.80e-9 … 4.30e-9 | 1.99e-17 … 4.02e-17 | 61 s, 3 GB |
-| 9 | 3.39e-7 … 1.73e-5 | 1.97e-11 … 5.23e-11 | 2.27e-21 … 4.70e-21 | 4 min, 5.3 GB |
-| 11 | 6.62e-9 … 3.09e-6 | 1.25e-13 … 5.82e-13 | 2.35e-25 … 4.99e-25 | 2 min, 5.4 GB |
+| 3 | 8.68e-4 … 2.02e-3 | 9.83e-6 … 1.83e-5 | 9.97e-10 … 1.81e-9 | 29 s, 2.3 GB |
+| 5 | 8.31e-5 … 4.52e-4 | 1.45e-7 … 3.11e-7 | 1.54e-13 … 3.00e-13 | 32 s, 2.5 GB |
+| 7 | 5.96e-6 … 9.15e-5 | 1.80e-9 … 4.30e-9 | 1.99e-17 … 4.02e-17 | 99 s, 3 GB |
+| 9 | 3.39e-7 … 1.73e-5 | 1.97e-11 … 5.23e-11 | 2.27e-21 … 4.70e-21 | 4 min, 5.2 GB |
+| 11 | 6.62e-9 … 3.09e-6 | 1.89e-13 … 5.82e-13 | 2.35e-25 … 4.99e-25 | 9 min, 5.9 GB |
 <!-- end -->
 
 with 10 d rounds
@@ -114,7 +114,7 @@ with 10 d rounds
 | 5 | 9.95e-4 … 5.23e-3 | 1.70e-4 … 5.15e-4 | 1.74e-6 … 3.44e-6 |
 | 7 | 9.11e-5 … 1.07e-3 | 1.01e-5 … 4.26e-5 | 2.29e-8 … 4.91e-8 |
 | 9 | 6.36e-6 … 1.97e-4 | 4.96e-7 … 3.13e-6 | 2.50e-10 … 6.04e-10 |
-| 11 | 5.96e-8 … 3.41e-5 | 1.68e-9 … 2.10e-7 | 1.73e-13 … 6.74e-12 |
+| 11 | 5.96e-8 … 3.41e-5 | 2.03e-8 … 2.10e-7 | 2.42e-12 … 6.74e-12 |
 <!-- end -->
 
 and with the option `weights="balanced"`, a decoder for which they are closer together for small p, with d rounds
@@ -133,11 +133,11 @@ and with the option `weights="balanced"`, a decoder for which they are closer to
   default.
 - **Why the ends are close**: Lean counts sets of h = (d + 1)/2 errors after which *every* lightest C has L(C) ≠ L(T), so the decoder cannot give L(T). With Q nothing else happens. This is good for small p and few rounds.
 - **With other errors**: F only says that no other error is *close* to the h errors. All others may happen, and Lean takes away how likely it is that they change the answer: (r + 1) · (… p + …) for arcs of errors, and … (r + 1) p for ways
-  from side to side. So the ends stay close for long memories. There is one such end for p ≤ 1/1000, and for d = 7 and 9 a better one for p ≤ 1/2000. `at` takes the largest end that is about your p.
+  from side to side. So the ends stay close for long memories. There is one such end for p ≤ 1/1000, and for d = 7 and 9 a better one for p ≤ 1/2000. For d = 11 there is only the one for p ≤ 1/2000, so its lower end has a step there. `at` takes the largest end that is about your p.
 - **The first and the last round**: (r + 1) · (…) counts a way from side to side once for each layer in which it can start. The second bracket takes away those that would leave the memory. Lean counts what stays in a memory of
   4 rounds (3 for d = 3), and each further round adds one layer.
 - **Every decoder**: `memory.least(p, rounds)` is a lower end for each decoder that reads the Z checks. It cannot be close to the rate of one of them.
-- **Lean** adds up all ways from side to side once, with p left open. So the time does not depend on p or on the number of rounds, and the package keeps 43 kB for all of these theorems instead of their proofs. `memory.check()` makes the
+- **Lean** adds up all ways from side to side once, with p left open. So the time does not depend on p or on the number of rounds, and the package keeps 45 kB for all of these theorems instead of their proofs. `memory.check()` makes the
   proof again.
 - **The samples** in the picture are no part of a proof. They have the weights of the theorem, and [the script](https://github.com/yezhuoyang/ScaLERQEC/blob/main/verified/rates/picture.py) draws nothing if one of them does not fit.
 
