@@ -160,6 +160,18 @@ class Runs:
         """The proof that a memory in the text does what stands below it. Empty if there is none."""
         return ""
 
+    needs: Sequence[str] = ()
+    """More rules for `same`."""
+    same: Sequence[str] = (
+        "-- part Circuit",
+        "/-- The circuit is the one of the text. -/",
+        "theorem is_the_text : assertion.same found.given = true := Experiment.same_of (by decide +kernel)",
+        "-- part Asked",
+        "/-- What the decoder reads, and the event -/",
+        "theorem is_asked : assertion.asked = some (found.asked, found.operators) := by decide +kernel",
+    )
+    """The theorems that compare the circuit and what the decoder reads with the text."""
+
     # What people read
 
     input = "{ any state }"
@@ -473,6 +485,28 @@ class Whole(Runs):
         """The memory: its preparation, a round and its last measurements, and that they fit together."""
         return [str(self.program.proof.lean)]
 
+    needs = ("LogicalQ.CourseOnce",)
+    same = (
+        "-- part Fits",
+        "/-- The time steps of the memory, one after the other, are its program. -/",
+        "theorem fits_ : assertion.turnsFit = true := by decide +kernel",
+        "-- part Course",
+        "/-- What the memory does: its operations, and which results each output has -/",
+        "def course := assertion.once",
+        "theorem course_ : assertion.course = some course := Experiment.course_once fits_ (by decide +kernel)",
+        "theorem right_ : assertion.rightOf course = true := by decide +kernel",
+        "-- part Operations",
+        "/-- The operations of the circuit are those of the memory. -/",
+        "theorem operations_ : Experiment.fitsInLine (n := ‹n›) assertion.marks course.done (assertion.linesOf found.given) = true := by decide +kernel",
+        "-- part Time",
+        "/-- The time steps of the circuit are those of the memory. -/",
+        "theorem time_ : (!assertion.rests || Experiment.timeInLine (n := ‹n›) course.done (assertion.linesOf found.given)) = true := by decide +kernel",
+        "-- part Asked",
+        "/-- The circuit is the one of the text. -/",
+        "theorem is_the_text : assertion.same found.given = true := Experiment.same_once course_ right_ (by decide +kernel) operations_ time_",
+        "/-- What the decoder reads, and the event -/",
+        "theorem is_asked : assertion.asked = some (found.asked, found.operators) := (Experiment.asked_once course_).trans (by decide +kernel)",
+    )
     right = "(Experiment.right_one rfl LogicalQ.Checked.begins LogicalQ.Checked.keeps LogicalQ.Checked.ends (by decide +kernel))"
 
     @property

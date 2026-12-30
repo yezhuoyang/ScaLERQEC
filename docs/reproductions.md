@@ -758,13 +758,15 @@ We keep the statement and its derivation, line by line, and not the long proof b
 | [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 4 | 146 |  |  |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 | 13 |  | 1 |  |  |
 | [2308.07915](../reproductions/s2308_07915.py) | 24 | 0 |  | 24 |  | 3 |
+| [2403.18901](../reproductions/s2403_18901.py) | 70 | 0 |  | 70 |  | 4 |
 | [2404.07482](../reproductions/s2404_07482.py) | 46 | 3 |  | 43 |  |  |
+| [2406.18655](../reproductions/s2406_18655.py) | 84 | 0 |  | 84 |  | 7 |
 | [2408.00758](../reproductions/s2408_00758.py) | 30 | 1 |  | 29 |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 17 |  | 76 |  |  |
 | [2604.21472](../reproductions/s2604_21472.py) | 60 | 20 |  | 40 |  |  |
-| the other 39 papers | 1,236 | 0 | | 1,236 | | |
+| the other 37 papers | 1,082 | 0 | | 1,082 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 
