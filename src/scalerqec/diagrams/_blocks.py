@@ -464,6 +464,7 @@ class Steps:
 
     def _check(self, step: Step, given: dict[str, Any], line: int) -> Iterator[Op]:
         scheme, times = named(given["scheme"]), given["times"]
+        assert isinstance(scheme, Gadgets)  # `Program.check` takes no others
         kind = "Z" if {*given["product"]} == {"Z"} else "X"
         opens = self.gadget(scheme, kind, step.weight)
         marks = list[Mark]()
@@ -696,8 +697,8 @@ def gadget(scheme: Gadgets, kind: str, weight: int) -> tuple[Any, dict[str, str]
     if of.flags:
         notes.append(f"{many(len(of.flags), 'flag')}: a sum of outcomes that is 0 without an error")
     if of.frames:
-        some = ", ".join(f"m[{i}]" for i, _ in of.frames)
-        notes.append(f"With the outcome 1, {some} says that a Pauli operator has hit the data")
+        which = ", ".join(f"m[{i}]" for i, _ in of.frames)
+        notes.append(f"With the outcome 1, {which} says that a Pauli operator has hit the data")
     return circuit, names, notes
 
 

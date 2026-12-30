@@ -95,6 +95,16 @@ M 0
 
 A click on a star makes this error, and the code shows what is left of it at the end. A program with `IF` and `WHILE` has the noise on every side of a decision.
 
+## What is proved already
+
+`proved.find("matching decoder")` lists the decoders, codes, programs and noise models that Lean has checked, and each has its picture:
+
+```python
+from scalerqec import proved
+
+proved.of("Matching").diagram()
+```
+
 ## Keep it
 
 ```python

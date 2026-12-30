@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from scalerqec import decoders, proved
+from scalerqec import decoders, diagram, proved
 from scalerqec.language import hoare
 from scalerqec.tasks import attempt
 
@@ -110,3 +110,18 @@ def test_the_same_for_agents():
     one = attempt("proved", {"name": "H-union"})
     assert "ℙ[A ∨ B] ≤ a + b" in one["entry"]["says"]
     assert "Perhaps Blossom" in attempt("proved", {"name": "Blosom"})["error"]
+
+
+@pytest.mark.parametrize("kind", ["decoder", "code", "program", "noise"])
+def test_what_an_entry_is_about_can_be_loaded_and_drawn(kind):
+    some = [x for x in ALL if x.kind == kind and not x.use.startswith("https:")]
+    loaded = [x.load() for x in some]
+    assert len({id(x) for x in loaded}) == len(some)
+    assert some[0].diagram().title == diagram(loaded[0]).title
+    assert some[0].name in some[0]._repr_html_()
+
+
+@pytest.mark.parametrize("name", ["H-union", "Perfect3"])
+def test_a_statement_has_nothing_to_load(name):
+    with pytest.raises(ValueError, match=f"{name} .* can't be loaded by its name. See "):
+        proved.of(name).load()

@@ -847,6 +847,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
     from ..logicalq._trial import Trial
+    from ..proved import Entry
     from ..QEC.floquet import MeasurementCode
     from ..QEC.gadgets import Gadgets
     from ..QEC.ldpc import CheckMatrices
@@ -904,6 +905,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         (stim.Circuit, of_stim),
         (Noise, of_noise),
         (clifford.Program, of_text),
+        (Entry, lambda x: diagram(x.load())),
         (str, of_text),
     ]
     for kind, make in kinds:

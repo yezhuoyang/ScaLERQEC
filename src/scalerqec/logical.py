@@ -84,7 +84,8 @@ __all__ = ["Block", "Cost", "LogicalQubit", "Program", "Step", "cost"]
 
 Layer = tuple[str, Matrix]  # the name of a gate, and a row of qubits for each time that it is used
 LETTER = {bits: letter for letter, bits in BITS.items()}
-P, R = ParamSpec("P"), TypeVar("R")
+P = ParamSpec("P")
+R = TypeVar("R")
 INVERSE = {"H": "H", "S_DAG": "S", "S_DAG[T]": "S[T]", "S[T]": "S_DAG[T]"}
 
 
