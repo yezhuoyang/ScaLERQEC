@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
+
+Every code, circuit, noise model, decoder and theorem is a colorful picture now, with the assertion that is proved on it, and it answers when you move the mouse over it. One theorem has both ends of the
+error rate of the surface code for every odd distance, for SD6, SI1000 and noise models of your own, and it says which distance is enough for the rate that you need.
 
 ### New
 
