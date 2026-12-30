@@ -14,7 +14,7 @@ VIEWS.claims = (DATA, root) => {
   const paragraph = (text) => h("p", { style: `margin-bottom:10px;max-width:110ch${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}` }, text.replace(/^- /, "• ").split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)));
 
   const header = () => [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(DATA.paper, `${DATA.paper}.json`, () => draw()),
-      h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts" }, `${by(DATA.authors)}, ${DATA.journal}. `, h("a", { href: DATA.diagrams, style: "color:var(--one)", text: "Its codes and circuits as diagrams" }))];
+      h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts" }, `${by(DATA.authors)}, ${DATA.journal}. `, h("a", { href: DATA.diagrams, style: "color:var(--one)", text: "Diagrams" }))];
 
   /* How many curves agree, how well, and what nobody may overlook */
   function measured() {

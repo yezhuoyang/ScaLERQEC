@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from fractions import Fraction
 from itertools import chain, product
-from typing import Any
+from typing import Any, NamedTuple
 
 import stim
 
@@ -18,7 +18,7 @@ from ..language.source import LanguageError, Place
 from ..logicalq._noise_on import Line, NoisyCircuit, shown
 from ._channels import Channel, channel, erased
 from ._model import Cut, Mark, Op, state
-from ._text import Marked, Ruled, kinds
+from ._text import NOISE, SILENT, Marked, Ruled, groups, kinds
 
 PREPARE = ("R 0 1 2", "RX 0 1 2", "RY 0 1 2")
 PIECES = (
@@ -35,6 +35,8 @@ PIECES = (
     "MY 0 1 2",
 )
 """Of these, a noise model alone is shown on those that it has rules for. Of some that are alike the first one is enough, if no other one has a rule of its own."""
+BELIEVED = {"LEAKAGE": "DEPOLARIZE1", "LEVEL_TRANSITION": "DEPOLARIZE1"}
+"""What the decoder of a circuit with leakage takes a leak for, see `scalerqec.leakage.folded`."""
 ALIKE = ({"R", "RX", "RY"}, {"H", "S"}, {"CX", "CZ"}, {"MXX", "MPP"}, {"M", "MX", "MY"})
 
 
@@ -156,6 +158,73 @@ def lines(text: str) -> tuple[Any, ...]:
     return c.parse(text).lines
 
 
+class Step(NamedTuple):
+    """One operation on its qubits, or a loop.
+
+    Attributes:
+        place: Where it stands: ``"3.2:4"``.
+        what: Its name for Stim and its targets.
+        leak: Whether it is a leak, which has the name that a decoder takes it for.
+        loop: What stands in it.
+    """
+
+    place: str
+    what: tuple[str, ...]
+    leak: bool = False
+    loop: Any = None
+
+    @property
+    def rare(self) -> bool:
+        """Whether the other circuit can be without it: an error with probability 0, or something that Stim has no line for."""
+        return self.what[0] in NOISE or self.what[0] not in stim.gate_data()
+
+
+def _steps(some: Iterable[Any], path: str) -> list[Step]:
+    out = list[Step]()
+    for i, x in enumerate(some):
+        if isinstance(x, c.Repeat):
+            out.append(Step(f"{path}{i}", ("REPEAT",), loop=x.body))
+        elif isinstance(x, c.Operation) and x.name not in (
+            *SILENT,
+            "DETECTOR",
+            "OBSERVABLE_INCLUDE",
+        ):
+            known = stim.gate_data().get(x.name)
+            name = BELIEVED.get(x.name) or (known.name if known else x.name)
+            leak = x.name in BELIEVED
+            out += [
+                Step(f"{path}{i}:{g.at}", (name, *map(str, g.targets)), leak) for g in groups(x)
+            ]
+            out += [Step(f"{path}{i}", (name,))] * (name == "TICK")
+    return out
+
+
+def same_places(some: Sequence[Any], circuit: stim.Circuit) -> dict[str, Step]:
+    """Where the errors and results of a circuit stand in these lines, which say the same, by the place in the circuit.
+
+    Both have the same operations in the same order. But Stim joins lines that are alike, the circuit has no errors with probability 0, and what Stim
+    has no line for, such as a leak, is something else there. What is only in the circuit has no place here.
+    """
+    out = dict[str, Step]()
+
+    def walk(ours: Sequence[Step], theirs: Sequence[Step]) -> None:
+        at = 0
+        for x in theirs:
+            for j in range(at, len(ours)):
+                if ours[j].what == x.what:
+                    out[x.place], at = ours[j], j + 1
+                    if x.loop is not None:
+                        walk(
+                            _steps(ours[j].loop, f"{ours[j].place}."), _steps(x.loop, f"{x.place}.")
+                        )
+                    break
+                if not ours[j].rare:
+                    break
+
+    walk(_steps(some, ""), _steps(lines(str(circuit)), ""))
+    return out
+
+
 def _at(x: Any, place: Place) -> Any:
     from dataclasses import replace
 
@@ -246,4 +315,4 @@ def given(noise: Any) -> tuple[str, ...]:
     return (", ".join(numbers),) if numbers else ()
 
 
-__all__ = ["Reader", "channels", "errors", "given", "promised", "sample"]
+__all__ = ["Reader", "channels", "errors", "given", "promised", "same_places", "sample"]

@@ -467,8 +467,8 @@ def _main(
     return replace(listed, svg=svg, notes=(*notes, *left), kind="steps"), items
 
 
-def of_circuit(of: Any, title: str = "") -> Diagram:
-    """A circuit with the noise of a model: each star knows its rule."""
+def of_circuit(of: Any, title: str = "", decoder: Any = None) -> Diagram:
+    """A circuit with the noise of a model: each star knows its rule. With detectors it has their graph, too, and a click on a star shows what this error flips."""
     from . import _circuit
     from ._fold import folded
 
@@ -477,9 +477,30 @@ def of_circuit(of: Any, title: str = "") -> Diagram:
         of = of.noise.on(short, of.resting or None)
     read = _circuit.Reader(of)
     title = title or f"a circuit ∥ {of.noise.name}"
-    return Diagram(
-        title, (_main(read.lines, title, read.rows, _circuit.given(of.noise))[0],), status
-    )
+    notes = _circuit.given(of.noise)
+    circuit = None if of.why or of.noise.missing else of.circuit
+    return replace(_linked(read.lines, circuit, title, read.rows, notes, decoder), status=status)
+
+
+def _linked(
+    lines: Sequence[Any],
+    circuit: Any,
+    title: str,
+    rows: Sequence[tuple[int, str]],
+    notes: Sequence[str] = (),
+    decoder: Any = None,
+    matrices: Mapping[str, Any] | None = None,
+) -> Diagram:
+    """The picture of these lines, and what the errors do in a ``stim.Circuit`` that says the same, if there is one with detectors."""
+    from . import _circuit, _errors
+
+    if circuit is None or not circuit.num_detectors:
+        return Diagram(title, (_main(lines, title, rows, notes, matrices=matrices)[0],))
+    less = _shortened(circuit) if circuit.num_detectors > MANY else (circuit, 0, 0)
+    at = _circuit.same_places(lines, less[0])
+    about = {at[k].place: v for k, v in _errors.places(less[0]).items() if k in at}
+    main, items = _main(lines, title, rows, notes, about, matrices=matrices)
+    return _seen(main, items, circuit, less, title, decoder, at)
 
 
 def of_noise(of: Any) -> Diagram:
@@ -515,18 +536,29 @@ def of_noise(of: Any) -> Diagram:
 
 
 def of_text(
-    of: Any, title: str = "a circuit", matrices: Mapping[str, Any] | None = None
+    of: Any,
+    title: str = "a circuit",
+    matrices: Mapping[str, Any] | None = None,
+    decoder: Any = None,
 ) -> Diagram:
-    """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``. The ``matrices`` are those of ``LEVEL_TRANSITION``."""
+    """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``. The ``matrices`` are those of ``LEVEL_TRANSITION``.
+
+    With leakage it has the graph for the errors that a decoder takes the leaks for, and a click on a star shows what they flip.
+    """
     import stim
 
+    from ..leakage import folded
     from ._text import lines_of
 
     if isinstance(of, str):
         with contextlib.suppress(ValueError):
             return of_stim(stim.Circuit(of), title)
-    rows = [*enumerate(str(of).splitlines(), 1)]
-    return Diagram(title, (_main(lines_of(of), title, rows, matrices=matrices)[0],))
+    rows, believed = [*enumerate(str(of).splitlines(), 1)], None
+    with contextlib.suppress(
+        ValueError
+    ):  # it has gates or lines for which there is no such circuit
+        believed = stim.Circuit(folded(f"{of}\n", matrices))
+    return _linked(lines_of(of), believed, title, rows, (), decoder, matrices)
 
 
 def of_experiment(of: Any) -> Diagram:
@@ -536,14 +568,10 @@ def of_experiment(of: Any) -> Diagram:
 
     if isinstance(of, ProgramExperiment):
         return of_dynamic(of.counting.reading.program, noise=of.counting.reading.noise)
+    title = "the circuit of an experiment"
     if not isinstance(of, LeakageExperiment):
-        return of_text(of.text, "the circuit of an experiment")
-    main = of_text(of.text, "the circuit of an experiment", of.options["transitions"])
-    model = getattr(of.decoder, "_model", None)
-    if not model or not model.num_errors:
-        return main
-    seen = of_model(model, "The graph that the decoder gets, with leaks as errors", of.decoder)
-    return replace(main, parts=(*main.parts, *seen.parts), play=seen.play)
+        return of_text(of.text, title)
+    return of_text(of.text, title, of.options["transitions"], of.decoder)
 
 
 def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any = None) -> Diagram:
@@ -552,28 +580,52 @@ def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any =
     from ._fold import folded
     from ._text import lines_of
 
-    of, notes, model = folded(of), list[str](), None
-    few, left, there = _shortened(of)
+    of = folded(of)
+    less = _shortened(of)
+    rows = [*enumerate(str(of).splitlines(), 1)]
+    main, items = _main(lines_of(of), title, rows, (), _errors.places(less[0]), board)
+    return _seen(main, items, of, less, title, decoder)
+
+
+def _seen(
+    main: Part,
+    items: tuple[Any, ...],
+    of: Any,
+    less: tuple[Any, int, int],
+    title: str,
+    decoder: Any = None,
+    at: Mapping[str, Any] | None = None,
+) -> Diagram:
+    """The picture of a circuit with the graph of its detectors, and what each error does.
+
+    Args:
+        main: The picture.
+        items: Its steps.
+        of: The circuit.
+        less: What `_shortened` makes of it.
+        title: Its name.
+        decoder: Who answers.
+        at: The step of the picture for each place of the circuit, if the picture has other lines.
+    """
+    from . import _errors
+
+    (few, left, there), model = less, None
     name = "The graph that a decoder sees" + f", with {left} of the {there} rounds" * bool(there)
+    name += ", with leaks as errors" * any(x.leak for x in (at or {}).values())
     if of.num_detectors + of.num_observables and of.without_noise() != of:
+        parts_ = {"decompose_errors": True, "ignore_decomposition_failures": True}
+        note = ""
         try:
-            model = few.detector_error_model(
-                decompose_errors=True, ignore_decomposition_failures=True
-            )
+            model = few.detector_error_model(**parts_)
         except ValueError:
             try:
-                model = few.detector_error_model(
-                    decompose_errors=True,
-                    ignore_decomposition_failures=True,
-                    approximate_disjoint_errors=True,
-                )
-                notes.append(
+                model = few.detector_error_model(**parts_, approximate_disjoint_errors=True)
+                note = (
                     "Some errors exclude each other. The graph has them as if they were independent"
                 )
             except ValueError as error:
-                notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
-    rows = [*enumerate(str(of).splitlines(), 1)]
-    main, items = _main(lines_of(of), title, rows, notes, _errors.places(few), board)
+                note = f"Stim makes no graph of it: {str(error).splitlines()[0]}"
+        main = replace(main, notes=(note, *main.notes)) if note else main
     if model is None:
         return Diagram(title, (main,))
     every = _graph.of_model(model)
@@ -581,6 +633,12 @@ def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any =
     drawing = _graph.svg(_graph.Drawing(graph), name, "")
     parts = (main, Part("graph", name, drawing, kind="graph"))
     errors = _errors.happen(few) if graph is every else []
+    if at is not None:
+        errors = [
+            {**e, "on": x.place, "name": "a leak, for the decoder " * x.leak + e["name"]}
+            for e in errors
+            if (x := at.get(e["on"]))
+        ]
     if not errors:
         shown = _graph.play(graph)
         if decoder is not None:
@@ -721,11 +779,10 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
             circuit = stim.Circuit(str(of))
         except ValueError:  # a text with IF, WHILE or names
             return of_dynamic(dynamic(str(of)), noise=noise)
-        of = (
-            noise.on(circuit)
-            if isinstance(noise, Noise) and decoder is None
-            else noise.apply(circuit)
-        )
+        on = noise.on(circuit) if isinstance(noise, Noise) else None
+        if on and decoder is not None and not on.why:
+            return of_circuit(on, decoder=decoding.Decoder(on.circuit, decoder))
+        of = on if on and decoder is None else noise.apply(circuit)
     if decoder is not None:
         if isinstance(of, str):
             of = stim.Circuit(of)
