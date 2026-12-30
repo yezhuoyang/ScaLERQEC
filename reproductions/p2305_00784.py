@@ -297,6 +297,7 @@ ABOUT = About(
     {key: of.crossing for key, of in RATES.items()},
     labels=("code", "protocol"),
     what="{n} pseudothresholds",
+    decoders="none: the tables that turn results into a correction are part of the program",
     says="The logical error rate has two proved ends for every p up to 0.01. They show that the pseudothreshold is between two neighbouring values of p. For the Steane code the paper has 0.0021927, and the proved ends are 0.0021613 and 0.0021614: 1.4 % apart. The paper gives no error for its value, so this number is not counted.",
 )
 
