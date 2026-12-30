@@ -654,7 +654,7 @@ That a machine has this noise is an assumption. No proof is about that.
 
 The proof starts from quantum mechanics. One side of Lean's statement (`Model.Sees`) has the probabilities of Born's rule, for the circuit with every error that the model allows. The other side has the table.
 
-For a rotated surface code with d = 3 and 3 rounds, the table has 344 rows, and Lean needs about 45 seconds. For d = 5 and 5 rounds it has 1584 rows, and Lean needs about 80 seconds. For d = 7 and 7 rounds, the 3.5 GB of memory that Lean may use are not enough: the table is printed, but not proved, and its status says so. The proof of `on` needs much less: about 40 seconds for d = 7.
+For a rotated surface code with d = 3 and 3 rounds, the table has 344 rows, and Lean needs about 45 seconds. For d = 5 and 5 rounds it has 1584 rows, and Lean needs about 80 seconds. For d = 7 and 7 rounds, the proof reaches the number of steps that Lean allows for one command: the table is printed, but not proved, and its status says so. The proof of `on` needs much less: about 40 seconds for d = 7.
 
 Reports of erasures are outputs, too. This is the law of the reports and of the detectors together, so it also says how likely an error is after a report:
 

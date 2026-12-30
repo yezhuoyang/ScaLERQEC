@@ -435,7 +435,7 @@ class RoundsDerivation(Derivation):
         return "\n".join(
             [
                 "/-- One round for the kernel: what errors before it and after it flip, and the table of its errors.  The kernel checks it (`checked`). -/",
-                "def turn : Turn where",
+                "def turn : Noise.Turn where",
                 f"  width := {width}",
                 f"  detectors := {detectors}",
                 f"  qubits := {e.qubits}",

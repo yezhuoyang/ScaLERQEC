@@ -153,6 +153,9 @@ one call, and 198 published numbers from twelve papers have one.
 - For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
 - `error_rate(circuit, check=True)` could fail for a large patch, because Lean refused the certificate of the lower end: a sum could need one bit more than the certificate had room for. No bound was affected.
   Now the certificate has as much room as Lean asks for.
+- `theorem.table` failed for a theorem with flipped results. Now a flipped result has a name: `flip(ZZ(q[0], q[1]))`.
+- Lean refused some derivations with a decimal in the range or in a bound, such as `p ≤ 0.01`, because their last step did not know decimals.
+- On Linux, Lean ended a few proofs of the package because of our limit of 3.5 GB. Now it is 6 GB. This is only a limit: these proofs use 2.5 GB on Windows.
 
 ## 1.5.0
 

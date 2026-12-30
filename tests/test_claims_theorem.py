@@ -57,6 +57,8 @@ RENAMED = changed(
     ("ℙ[ Z̄(q)", "ℙ[ Z̄(r)"),
 )
 """The block has another name at the end, and the number is small."""
+DECIMAL = changed(THREE, ("p ≤ 1/2", "p ≤ 0.01"), (RATE, "] ≤ 3.5·p²"))
+"""Decimals in the range and in the end."""
 
 
 def own_case(block, checks, noise, says):
@@ -564,6 +566,15 @@ def test_lean_accepts_disjoint_checks_and_no_smaller_number(monkeypatch, tmp_pat
     assert answer.ran and not answer.good
 
 
+def test_the_text_for_lean_reads_decimals():
+    """`values` in Lean knows whole numbers only: without the second step, Lean refused 3·10⁻⁸ and 0 ≤ p ≤ 0.01."""
+    step = "values; simp only [Rate.at, Nat.cast_ofNat, Nat.cast_one]"
+    small, decimal, whole = (theorem(t).proof.lean for t in (RENAMED, DECIMAL, THREE))
+    assert (small.count(step), decimal.count(step), whole.count(step)) == (1, 1, 0)
+    assert "norm_num [Rate.at] at b" in decimal
+    assert "exact fun a b => ⟨a, b⟩" in small
+
+
 @pytest.mark.skipif(LEAN is None, reason="Lean is not here")
 def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
@@ -585,14 +596,17 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
         "other places": ("errors := 1", "errors := 2"),
     }
     weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]
-    texts = [text, *map(str.__str__, [*weaker, theorem(RENAMED).proof.lean])]
+    texts = [
+        text,
+        *map(str.__str__, [*weaker, *(theorem(t).proof.lean for t in (RENAMED, DECIMAL))]),
+    ]
     for old, new in changes.values():
         assert text.count(old) >= 1, old
         texts.append(text.replace(old, new))
     answers = RULES.ask_all([(t, number_of) for t in texts], again=True)
-    for answer in answers[:4]:
+    for answer in answers[:5]:
         assert answer.good, answer.text
-    for name, answer in zip(changes, answers[4:], strict=True):
+    for name, answer in zip(changes, answers[5:], strict=True):
         assert answer.ran and not answer.good, name
 
 

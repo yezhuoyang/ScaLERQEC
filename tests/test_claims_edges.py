@@ -40,7 +40,8 @@ def test_an_edge_flips_if_an_odd_number_of_its_errors_happen():
     # X after the second H or a flipped result; X after the first H changes nothing
     assert found.chances == ((1 - Fraction(8, 10) * Fraction(6, 10)) / 2, Fraction(2, 10))
     assert found.weights(64) == (round(64 * math.log(74 / 26)), round(64 * math.log(4)))
-    assert str(found.model()).splitlines()[1] == "error(0.2) D1"
+    second = found.model()[1]  # as a text it has more digits on some machines
+    assert second.args_copy() == [0.2] and [str(x) for x in second.targets_copy()] == ["D1"]
 
 
 def test_an_error_that_no_detector_sees():

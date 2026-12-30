@@ -19,7 +19,7 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .assertion import used
-from .derived import ONE, SIGNS, Derivation, _power, _times, below
+from .derived import ONE, SIGNS, Derivation, _power, _times, below, values
 from .ends import Polynomial, ended, plus, power, times
 from .fewest import _bits, _lines, _sum, _unequal, answered, has
 from .rates import _is_result
@@ -215,10 +215,11 @@ class FirstDerivation(Derivation):
         name = next(x for x in NAMES if x not in tree.names)
         return Odd(parts, least, name, chance, _polynomial(rate, name))
 
-    _values = (
-        "values; (try simp only [let_here, let_other, ne_eq, String.reduceEq, not_false_eq_true])"
-    )
-    """What the names in a number are."""
+    @staticmethod
+    def _valued(*of: Expression) -> str:
+        """What the names in these numbers are."""
+        names = "let_here, let_other, ne_eq, String.reduceEq, not_false_eq_true"
+        return f"{values(*of)}; (try simp only [{names}])"
 
     @property
     def _short(self) -> tuple[str, list[str]]:
@@ -231,18 +232,18 @@ class FirstDerivation(Derivation):
     def _summed(self, many: Sequence[int], of: Expression, short: bool) -> str:
         """The sum over the sets is this number."""
         rate, n = self.rate(of), self.of.errors.count
-        values, more = self._short if short else ("V", [])
+        at, more = self._short if short else ("V", [])
         return (
-            f"(by\n      show poly {n} (found.rate V) (fun k => List.getD {[*many]} k 0) {n} = {rate}.at {values}\n"
-            f"      rw [rate_is]; unfold {' '.join(dict.fromkeys((rate, *more)))}; {self._values}; norm_num [poly, List.range_succ]; try ring)"
+            f"(by\n      show poly {n} (found.rate V) (fun k => List.getD {[*many]} k 0) {n} = {rate}.at {at}\n"
+            f"      rw [rate_is]; unfold {' '.join(dict.fromkeys((rate, *more)))}; {self._valued(of)}; norm_num [poly, List.range_succ]; try ring)"
         )
 
     def _same(self, a: Expression, b: Expression, short: bool = True) -> str:
         """Two numbers are the same, where `a` can use the short name."""
         x, y = self.rate(a), self.rate(b)
-        values, more = self._short if short else ("V", [])
+        at, more = self._short if short else ("V", [])
         names = " ".join(dict.fromkeys((x, y, *more)))
-        return f"(by show {x}.at {values} = {y}.at V; unfold {names}; {self._values}; try ring)"
+        return f"(by show {x}.at {at} = {y}.at V; unfold {names}; {self._valued(a, b)}; try ring)"
 
     @cached_property
     def exact(self) -> tuple[int, Expression]:
@@ -338,7 +339,7 @@ class FirstDerivation(Derivation):
         a, b = (of, wanted) if sign == 1 else (wanted, of)
         how, rule = ("≤", "above") if sign == 1 else ("≥", "below")
         names = " ".join(dict.fromkeys((self.rate(a), self.rate(b))))
-        proof = below(self.of, self.most, gap, f"unfold {names}; values")
+        proof = below(self.of, self.most, gap, f"unfold {names}; {values(a, b)}")
         if proof is None:
             raise NoRule(f"the rules give ℙ[E] = {of}, and this does not prove {how} {wanted}")
         return self.add(

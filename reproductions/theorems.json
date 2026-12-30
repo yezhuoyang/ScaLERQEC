@@ -1783,7 +1783,7 @@
  },
  "2307.10147 Memory35Z": {
   "says": "theorem Memory35Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 4.55834788·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 1.1298·10⁻⁵ }\nL, s, e ← Memory(3, 5, 2)(0)\n  q : SurfaceRectangle(3, 5), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..13}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 6] · S[i + 6](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {6..13}, s[0, i] ⊕ s[1, i] | i ∈ {0..13}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "4c3af57767ac3a7bc3b3c651",
+  "text": "7751e1abd8a901e6c946ffd9",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -1858,7 +1858,7 @@
  },
  "2307.10147 Memory37X": {
   "says": "theorem Memory37X (p : ℝ)\np = 1/1000\n{ any state }\n{ 6.48683897·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.0012943 }\nL, s, e ← Memory(3, 7, 2)(0)\n  q : SurfaceRectangle(3, 7), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "04d28db88fb7d046c26e4d65",
+  "text": "840465a234119d0c4ec9d7d6",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -1933,7 +1933,7 @@
  },
  "2307.10147 Memory37Z": {
   "says": "theorem Memory37Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 8.77537686·10⁻⁸ ≤ ℙ[ c ≠ L ] ≤ 3.1564·10⁻⁷ }\nL, s, e ← Memory(3, 7, 2)(0)\n  q : SurfaceRectangle(3, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 8] · S[i + 8](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {8..19}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "98e744af33a0f057023b8e4e",
+  "text": "45536238ac0399a96369f8c4",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2008,7 +2008,7 @@
  },
  "2307.10147 Memory53X": {
   "says": "theorem Memory53X (p : ℝ)\np = 1/1000\n{ any state }\n{ 4.66421784·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 1.1331·10⁻⁵ }\nL, s, e ← Memory(5, 3, 2)(0)\n  q : SurfaceRectangle(5, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..13}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..7}, s[0, i] ⊕ s[1, i] | i ∈ {0..13}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "3fb0aa94009147ae6a01e354",
+  "text": "862ad58f8adfee13e1636596",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2150,7 +2150,7 @@
  },
  "2307.10147 Memory55X": {
   "says": "theorem Memory55X (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.04033606·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 3.1383·10⁻⁵ }\nL, s, e ← Memory(5, 5, 2)(0)\n  q : SurfaceRectangle(5, 5), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..23}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..11}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "b265dc66699081e26f305039",
+  "text": "25110261f52cd5fa13453341",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2225,7 +2225,7 @@
  },
  "2307.10147 Memory55Z": {
   "says": "theorem Memory55Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.02713543·10⁻⁵ ≤ ℙ[ c ≠ L ] ≤ 3.1079·10⁻⁵ }\nL, s, e ← Memory(5, 5, 2)(0)\n  q : SurfaceRectangle(5, 5), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..23}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 12] · S[i + 12](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {12..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "a958abf66e1fddcd732e45ff",
+  "text": "4c17a1d4e9351c6109532234",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2300,7 +2300,7 @@
  },
  "2307.10147 Memory73X": {
   "says": "theorem Memory73X (p : ℝ)\np = 1/1000\n{ any state }\n{ 9.02144421·10⁻⁸ ≤ ℙ[ c ≠ L ] ≤ 3.2161·10⁻⁷ }\nL, s, e ← Memory(7, 3, 2)(0)\n  q : SurfaceRectangle(7, 3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i] · S[i](q), measured at the end | i ∈ {0..11}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {0..11}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..11}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "0ad7ca4e1812b017544d2535",
+  "text": "0dd49ef792a0ff6f0f9f67a5",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2375,7 +2375,7 @@
  },
  "2307.10147 Memory73Z": {
   "says": "theorem Memory73Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 6.44629617·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001274 }\nL, s, e ← Memory(7, 3, 2)(0)\n  q : SurfaceRectangle(7, 3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..19}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 12] · S[i + 12](q), measured at the end | i ∈ {0..7}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {12..19}, s[0, i] ⊕ s[1, i] | i ∈ {0..19}, e[i] | i ∈ {0..7}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "1f9695fc2e80fd0892934538",
+  "text": "3963fc7416511b1da9746cd1",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2450,7 +2450,7 @@
  },
  "2307.10147 Memory77Z": {
   "says": "theorem Memory77Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.89070422·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1169·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 24] · S[i + 24](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {24..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "68f5a1d72bbb809cd08bd8f4",
+  "text": "812feb1fae0e945f2b47a891",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2877,7 +2877,7 @@
  },
  "2407.13826 Stability4OneBiased1_0_0014": {
   "says": "theorem Stability4OneBiased1_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.002767 ≤ ℙ[ c ≠ L ] ≤ 0.005109 }\nL, d, e ← Stability(4, 4, 1)()\nBiased1(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased1(p) weighs ln((1 − P)/P)",
-  "text": "898ef149d973c9131cd13fcd",
+  "text": "4f6a6a9efd44796f9037eb8a",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2998,7 +2998,7 @@
  },
  "2408.00758 Memory5X_0_001": {
   "says": "theorem Memory5X_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 4·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.00101 }\nL, d, e ← Memory(5, 5, 1, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "aac9c7538b59abaa52b07590",
+  "text": "6c8daefb197acc5f1f6681cb",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3203,7 +3203,7 @@
  },
  "2408.00758 Stability5_0_001": {
   "says": "theorem Stability5_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.445·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.708·10⁻⁴ }\nL, d, e ← Stability(5, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "1305a671b89836f9d4c842a7",
+  "text": "680ae91813f5845c4fced3c8",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
