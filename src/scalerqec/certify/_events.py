@@ -2,7 +2,7 @@
 
 The probability is the sum over all sets of outputs of a product over the places of errors, times a sign for each way in which
 the event happens. ``_spectrum`` sums the products for the event "no output is flipped". Here the table begins with the signs of the event,
-with one slot for each output that the event is about, and the steps are the same. Lean does it in the same way (``LogicalQ.AnyEvent``).
+with one slot for each output that the event is about, and the steps are the same. Lean does it in the same way (verified/prob/LogicalQ/AnyEvent.lean).
 
 At each of ``n`` places something happens with the probability p, and its errors have the shares 1/S, 2/S, … of it. The result is
 
