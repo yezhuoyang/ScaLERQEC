@@ -28,7 +28,15 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from ..language.reader import RAISED
 from ..matching import Edge, Unsupported, matching_graph
 from . import _lean as lean
+from ._exact import FINE, numbers, rounded
+from ._exact import power as _power
+from ._exact import shown as _shown
+from ._exact import text as _text
+from ._exact import times as _times
 from ._lean import LeanError, Step, say
+from ._others import CLOSE as NEAR
+from ._others import DIGITS as TABLES
+from ._others import FEES, KEPT, Digits, Others, tables
 
 if TYPE_CHECKING:
     import stim
@@ -42,7 +50,6 @@ MOST_ROUNDS = 100_000
 """The program of the decoder keeps its numbers in 32 bits, and so many rounds fit for each distance up to 15."""
 GRAIN = 2**64 + 13
 """The numbers of `Fits` in Lean are multiples of its inverse."""
-DIGITS = 4
 SHORT = 4
 """The kernel counts the ways that stay in a memory for so many rounds at most. Each further round adds as many ways as start in one layer, and hardly
 any way with few errors goes over more layers."""
@@ -92,30 +99,12 @@ WEIGHTS = {
 """Both are for every distance."""
 
 
-def _text(x: Fraction) -> str:
-    return str(x.numerator) if x.denominator == 1 else f"{x.numerator} / {x.denominator}"
-
-
-def _shown(x: Fraction) -> str:
-    """A number with few digits as a factor and a power of ten, such as 6.571·10⁶."""
-    if 1 <= x < 10_000:
-        return f"{float(x):.{DIGITS}g}"
-    digits, power = f"{float(x):.{DIGITS - 1}e}".split("e")
-    digits = digits.rstrip("0").rstrip(".")
-    up = str(int(power)).translate(RAISED)
-    return f"{digits}·10{up}" if int(power) else digits
-
-
-def _power(base: str, n: int) -> str:
-    return "" if n == 0 else base if n == 1 else base + str(n).translate(RAISED)
-
-
 @dataclass(frozen=True)
 class RateCurve:
     """Both ends of the logical error rate of one memory, for every ``p`` up to a limit and 1 to 100000 rounds.
 
-    There are two lower ends: one for the same decoder as the upper end, and one for every decoder. `at` takes the first one, and
-    the second one where that says more. `least` is only the second one.
+    There are lower ends for the same decoder as the upper end, and one for every decoder. `at` takes the largest one. `least` is only
+    the one for every decoder.
 
     The memory is the rotated surface code of this distance in the basis Z, with the noise SD6. That is the circuit
     ``SD6NoiseModel(p).apply(codes.surface_code(d).memory(rounds, basis="Z", common_readout=True))``.
@@ -133,6 +122,7 @@ class RateCurve:
         sets: S and M of the lower end for the same program, ``Q · pʰ · (S (r + 1) − M)`` from d rounds on. They count the sets of
             h errors after which every lightest correction has another logical value, and Q is the probability that nothing else
             happens.
+        others: More lower ends for the same program, which allow other errors. Each one is for ``p`` up to its own limit.
         window: The lower end for every decoder has one window for so many rounds, and one more layer. For fewer rounds it is 0.
         four, ten: How many flips of probability 4p/15 and 10p/15 must not happen in a window.
         first, second: One window loses ``A = (1 − 4p/15)^four · (1 − 10p/15)^ten · pʰ · (first − second · p)``, for every
@@ -142,6 +132,7 @@ class RateCurve:
             Lean has printed them from the proofs.
         source: ``"record"`` if it comes with the package, or ``"checked now"``.
         seconds: How long Lean needed.
+        memory: How much memory it needed, in GB, if this was measured.
         day: The day of the proof.
         lean: The version of Lean.
     """
@@ -162,8 +153,10 @@ class RateCurve:
     upper: tuple[Step, ...] = ()
     sure: tuple[Step, ...] = ()
     lower: tuple[Step, ...] = ()
+    others: tuple[Others, ...] = ()
     source: str = "record"
     seconds: float | None = None
+    memory: float | None = None
     day: str = ""
     lean: str = ""
 
@@ -202,6 +195,8 @@ class RateCurve:
         if r >= self.distance:
             quiet = [_times(x, n, FINE, up=False) for x, n in _quiet(self.distance, r, p)]
             low = max(low, prod(quiet) * p**self.errors * (first * (r + 1) - less))
+            some = (x.at(self.distance, self.sets, p, r) for x in self.others if p <= x.limit)
+            low = max([low, *some])
         return low, min(high, Fraction(1))
 
     __call__ = at
@@ -246,6 +241,11 @@ class RateCurve:
             else f"✓ proved, checked by Lean now ({self.seconds:.0f} s)"
         )
         d = self.distance
+        more = [
+            f"      {{ ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ {x.formula(d, self.sets)} }}     for r ≥ {d} and p ≤ {x.limit}\n"
+            f"      F = {x.quiet(d)}"
+            for x in self.others
+        ]
         return "\n".join(
             [
                 f"theorem SurfaceMemory({d})   for every p ≤ {self.limit}",
@@ -253,6 +253,7 @@ class RateCurve:
                 f"      {{ ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ {of.high} }}",
                 f"      {{ ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ {of.sure} }}     for r ≥ {d}",
                 f"      Q = {of.quiet}",
+                *more,
                 f"  {{ |0̄⟩ }}  Memory({d}, r) ∥ SD6(p) ;  c ← D(s)     for every r ≥ 1 and every decoder D",
                 f"      {{ ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ {of.low} }}",
                 f"      A = {of.one}",
@@ -266,11 +267,18 @@ class RateCurve:
     __repr__ = __str__
 
     def derivation(self) -> str:
-        """The derivations of all three ends, as Lean has printed them from its proofs."""
+        """The derivations of all ends, as Lean has printed them from its proofs."""
         lines = []
         for title, steps in (
             ("The upper end, for the program matching", self.upper),
             ("The lower end, for the program matching", self.sure),
+            *(
+                (
+                    f"The lower end with other errors, for the program matching and p ≤ {x.limit}",
+                    x.steps,
+                )
+                for x in self.others
+            ),
             ("The lower end, for every decoder", self.lower),
         ):
             lines += [title]
@@ -281,6 +289,8 @@ class RateCurve:
                     lines.append(f"  {'':12}   {why}")
             if steps is self.sure:
                 lines += [f"  {x}" for x in _sets_text(self)]
+            if any(steps is x.steps for x in self.others):
+                lines += [f"  {x}" for x in OTHERS_TEXT]
         return "\n".join(lines)
 
     def decoder(self, model: stim.DetectorErrorModel) -> CertifiedOneBasis:
@@ -303,10 +313,15 @@ class RateCurve:
         """The theorem and its proof in Lean. `check` gives this to Lean."""
         return _theorem(self)
 
+    def text_of(self, other: Others) -> str:
+        """The same for one of the ends in `others`. Most of it are tables, which are made anew each time."""
+        return _theorem_others(self, other)
+
     def check(self, tell: Callable[[str], None] = say) -> RateCurve:
         """Has Lean prove it again, and gives the theorem that says so.
 
-        This needs Lean and the compiled rules: ``scalerqec lean --build rates``. It takes from some seconds to a minute.
+        This needs Lean and the compiled rules: ``scalerqec lean --build rates``. It takes from some seconds to some minutes, and
+        most of it is for the ends in `others`.
 
         Raises:
             LeanError: If Lean is not here, or if it refuses the proof.
@@ -339,9 +354,6 @@ class Formulas(NamedTuple):
     quiet: str
     low: str
     one: str
-
-
-FINE = Fraction(1, 10**30)
 
 
 def _quiet(d: int, r: int, p: Fraction) -> list[tuple[Fraction, int]]:
@@ -442,20 +454,6 @@ def _least(h: int, four: int, ten: int, first: Fraction, second: Fraction, p: Fr
     return a * b * p**h * (first - second * p)
 
 
-def _times(x: Fraction, n: int, unit: Fraction, up: bool) -> Fraction:
-    """``x ** n`` for ``x`` from 0 to 1, or a little more if ``up``, and else a little less. Every product is a multiple of ``unit``."""
-
-    def near(value: Fraction) -> Fraction:
-        return min((-(-value // unit) if up else value // unit) * unit, Fraction(1))
-
-    found, x = Fraction(1), near(x)
-    while n:
-        if n % 2:
-            found = near(found * x)
-        x, n = near(x * x), n // 2
-    return found
-
-
 def surface_memory(
     distance: int,
     *,
@@ -534,7 +532,24 @@ def read(distance: int, weights: str, one: Mapping[str, Any], version: str) -> R
         upper=tuple(map(Step.read, own["upper"])),
         sure=tuple(map(Step.read, own["lower"])),
         lower=tuple(map(Step.read, low["lower"])),
+        others=tuple(
+            Others(
+                limit=Fraction(x["limit"]),
+                near=x["near"],
+                ways=Fraction(x["ways"]),
+                spoiled=Fraction(x["spoiled"]),
+                lost=Fraction(x["lost"]),
+                digits=Digits(**x["digits"]),
+                steps=tuple(map(Step.read, x["lower"])),
+                seconds=x["seconds"],
+                memory=x["memory"],
+                day=x["day"],
+                lean=version,
+            )
+            for x in own.get("with other errors", ())
+        ),
         seconds=one["seconds"],
+        memory=one.get("memory"),
         day=one["day"],
         lean=version,
     )
@@ -552,6 +567,21 @@ def written(curve: RateCurve) -> dict[str, Any]:
             "reach": [*curve.reach],
             "upper": [s.texts() for s in curve.upper],
             "lower": [s.texts() for s in curve.sure],
+            "with other errors": [
+                {
+                    "limit": str(x.limit),
+                    "near": x.near,
+                    "ways": str(x.ways),
+                    "spoiled": str(x.spoiled),
+                    "lost": str(x.lost),
+                    "digits": x.digits._asdict(),
+                    "lower": [s.texts() for s in x.steps],
+                    "seconds": x.seconds,
+                    "memory": x.memory,
+                    "day": x.day,
+                }
+                for x in curve.others
+            ],
         },
         "every decoder": {
             "window": curve.window,
@@ -562,6 +592,7 @@ def written(curve: RateCurve) -> dict[str, Any]:
             "lower": [s.texts() for s in curve.lower],
         },
         "seconds": curve.seconds,
+        "memory": curve.memory,
         "day": curve.day,
     }
 
@@ -583,10 +614,39 @@ set_option maxRecDepth 100000
 """
 
 
+def _listed(some: Iterable[Fraction]) -> str:
+    return "[" + ", ".join(map(_text, some)) + "]"
+
+
+def _counted(c: RateCurve) -> str:
+    """The count of all ways from side to side."""
+    of, d = WEIGHTS[c.weights], c.distance
+    shrink = f"(({of.shrink.numerator} / {of.shrink.denominator}) ^ {of.load})"
+    curve = f"(Curve {c.reach[0]} {c.errors} {shrink} ({_text(c.limit)}) {_listed(c.coefficients)})"
+    return f"theorem counted : Counted {c.weights} {d} {_reach(c.reach, of)} {curve} = true := by decide +kernel\n"
+
+
+def _meets(c: RateCurve) -> str:
+    """The count of the sets that every lightest correction misses."""
+    d, spare = c.distance, WEIGHTS[c.weights].spare
+    count, less = map(_text, c.sets)
+    return f"theorem meets : Meets {c.weights} {d} {d - 1} {spare} ({count}) ({less}) = true := by decide +kernel\n"
+
+
+def _memory(d: int) -> str:
+    """The memory with its noise."""
+    return f"((memory {d} r a b).withNoise (memory_proper (by decide) (by omega) hr pos small))"
+
+
+def _matching(c: RateCurve) -> str:
+    d = c.distance
+    return f"(matching (heavy {c.weights} {d} r).graph (net {d} r).n (2 ^ 24) propose)"
+
+
 def _theorem(c: RateCurve) -> str:
     d, h, p0, of, w = c.distance, c.errors, f"({_text(c.limit)})", WEIGHTS[c.weights], c.weights
     both, few_ = (c.coefficients, c.leaving), h - 1 + len(c.leaving)
-    listed, leaving = ("[" + ", ".join(map(_text, some)) + "]" for some in both)
+    listed, leaving = map(_listed, both)
     terms, out = (
         " + ".join(
             _text(a) + ("" if i == 0 else " * p" if i == 1 else f" * p ^ {i}")
@@ -596,8 +656,7 @@ def _theorem(c: RateCurve) -> str:
     )
     given = f"(r a b : Nat) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ {_text(c.limit)})"
     most = f"(most : r ≤ {MOST_ROUNDS})"
-    noise = f"((memory {d} r a b).withNoise (memory_proper (by decide) (by omega) hr pos small))"
-    decoder = f"(matching (heavy {w} {d} r).graph (net {d} r).n (2 ^ 24) propose)"
+    noise, decoder = _memory(d), _matching(c)
     window, first, second = c.window, _text(c.first), _text(c.second)
     count, less = map(_text, c.sets)
     quiet = " * ".join(
@@ -611,12 +670,10 @@ def _theorem(c: RateCurve) -> str:
     flips = f"((1 - 4 * p / 15) ^ ({(d - 1) * (11 * d - 1)} * r) * (1 - 2 * p / 3) ^ ({d * d + 6 * d - 2} * r + {d * d}))"
     return (
         f"""{HEAD}
-theorem counted : Counted {w} {d} {_reach(c.reach, of)} (Curve {c.reach[0]} {h} (({of.shrink.numerator} / {of.shrink.denominator}) ^ {of.load}) {p0} {listed}) = true := by decide +kernel
-
+{_counted(c)}
 theorem left : Counted {w} {d} {_reach((few_, *c.reach[1:]), of)} (fun N _ _ => Fewer {w} {d} {c.short} {few_} {leaving} N) = true := by decide +kernel
 
-theorem meets : Meets {w} {d} {d - 1} {of.spare} ({count}) ({less}) = true := by decide +kernel
-
+{_meets(c)}
 theorem windowed : Windowed {d} {window} (Least {d} {c.four} {c.ten} ({first}) ({second}) {p0}) = true := by decide +kernel
 
 theorem upper_derived {given} {most} (propose : Nat → List Nat) :
@@ -662,7 +719,63 @@ ENDS = ("upper", "sure", "lower")
 """The three theorems of the file."""
 
 
-def _inside(text: str, c: RateCurve) -> str:
+def _theorem_others(c: RateCurve, x: Others) -> str:
+    """The text for one of the ends that allow other errors."""
+    d, h, w, spare = c.distance, c.errors, c.weights, WEIGHTS[c.weights].spare
+    count, less, p0 = _text(c.sets[0]), _text(c.sets[1]), _text(x.limit)
+    ways, spoiled, lost = map(_text, (x.ways, x.spoiled, x.lost))
+    # the largest whole numbers that `Fair` allows, and not those that the kernel found: the tables can differ a little from machine to machine
+    most = x.spoiled * x.limit * 2**KEPT * 15**h // 1, x.lost * 15**h // 1
+    table = f"uneven {d} {FEES} {NEAR}"
+    noise, decoder = _memory(d), _matching(c)
+    given = f"(r a b : Nat) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ {p0}) (most : r ≤ {MOST_ROUNDS}) (long : {d} ≤ r) (propose : Nat → List Nat)"
+    return f"""import LerProof.EveryOthers
+{HEAD}
+{tables(d, x.limit, x.digits)}
+{_counted(c)}
+{_meets(c)}
+theorem ready : store.Ready {table} := by decide +kernel
+
+theorem spans : store.mid.spans uneven ({d} - 2) {FEES} {NEAR} (store.mid.frame.cut + store.mid.frame.low - 13) store.n store.mids = true := by decide +kernel
+
+theorem shores : store.side.shores uneven {d} {FEES} store.bank {NEAR} (store.side.frame.cut + store.side.frame.low - 13) store.n store.shores = true := by decide +kernel
+
+theorem moved : store.moved uneven {d} = true := by decide +kernel
+
+theorem plain : uneven.Plain {d} (({d} + 1) / 2) {spare} 4 := by decide +kernel
+
+theorem near : (sd6Tube uneven {d} {NEAR}).run (fun M => Nat.ble M {x.near}) = true := by decide +kernel
+
+theorem words : store.words uneven {d} (({d} + 1) / 2) {spare} {KEPT} {most[0]} {most[1]} = true := by decide +kernel
+
+theorem fair : Fair uneven store {FEES} {d} {d - 1} {NEAR} {KEPT} {most[0]} {most[1]} ({count}) ({less}) ({p0}) ({_text(c.limit)}) {_listed(c.coefficients)} ({ways}) ({spoiled}) ({lost}) := by decide +kernel
+
+theorem others_derived {given} :
+    Derives {decoder} {noise} {noise}.noneOrOther .ge
+      (hush {d} r {h} {x.near} (a / b) * ((a / b) ^ {h} * ((1 - ({ways}) * (r + 1) * (a / b)) * (({count}) * (r + 1) - {less}) - (r + 1) * (({spoiled}) * (a / b) + {lost})))) :=
+  memory_others (W := {w}) meets counted ready ⟨spans, shores, moved⟩ plain near words fair r a b (2 ^ 24) (by decide) (by decide) (by omega) pos (quarter pos low (by decide +kernel)) low (by omega) propose
+
+/-- The rotated surface code of distance {d}, `r` rounds with {d} ≤ r, the noise SD6 with `p = a / b`, decoded by `matching`. -/
+theorem others {given} : let p : Rat := a / b
+    {noise}.risk {decoder} {noise}.noneOrOther ≥
+      (1 - (8 * p / 15) ^ 2) ^ ({4 * d * (d - 1)} * r) * (1 - 2 * p ^ 2 / 3) ^ {2 * d * d} * (1 - p / (15 - 58 * p)) ^ {x.near} * (1 - 58 * p / 15) ^ {h} *
+        (p ^ {h} * ((1 - ({ways}) * (r + 1) * p) * (({count}) * (r + 1) - {less}) - (r + 1) * (({spoiled}) * p + {lost}))) :=
+  (others_derived r a b hr pos small low most long propose).sound
+
+#print axioms others
+show_derivation others_derived "others.txt"
+"""
+
+
+OTHERS_TEXT = [
+    "𝓔: sets E of h errors, no two of them over the same level. For each one, every lightest C with ∂C = ∂E has L(C) ≠ L(E).",
+    "F: for each E ∈ 𝓔, ℙ[no other error is close to the curve of E] ≥ F.",
+    "(r + 1) · (… p + …) · pʰ ≥ Σ E ∈ 𝓔, Π e ∈ E, p(e) · ℙ[an arc of other errors is as good as its part of the curve].",
+    "… (r + 1) p ≥ ℙ[other errors are a way from side to side].",
+]
+
+
+def _inside(text: str, c: RateCurve, end: Others | None = None) -> str:
     """A formula that Lean has printed, with the names of the theorem for the graph, the events and the two ends."""
     text = re.sub(r"\s+", " ", text)
     graph = r"\(let __src := net \d+ r; \{[^{}]*\}\)\.graph"
@@ -683,6 +796,9 @@ def _inside(text: str, c: RateCurve) -> str:
     within = rf"Within {c.weights} {d} \(\({d} \+ 1\) / 2\) \d+ none 0"
     seen = rf"\(2 \^ \(net {d} r\)\.n \* {noisy}\.flips T \+ {noisy}\.seen T\)"
     like = rf"Like {d} r \(fun x => {within} x\) {seen}"
+    text = re.sub(
+        rf"Differs {c.weights} {d} r {seen}", "∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)", text
+    )
     text = re.sub(rf"\(fun T => {like}\) T|{like}", "∃ E ∈ 𝓔, ∂E = s ∧ L(E) = L(T)", text)
     text = re.sub(
         rf"still {d} r p \* overSets \(p / 15\) \(floors \(flipsFrom {d} 0 r\) 0 {d}\) fun T => "
@@ -699,6 +815,12 @@ def _inside(text: str, c: RateCurve) -> str:
         high,
     )
     count, less = map(_text, c.sets)
+    if end:
+        ways, spoiled, lost = map(_text, (end.ways, end.spoiled, end.lost))
+        text = text.replace(
+            f"hush {d} r {h} {end.near} p * (p ^ {h} * ((1 - {ways} * (r + 1) * p) * ({count} * (r + 1) - {less}) - (r + 1) * ({spoiled} * p + {lost})))",
+            end.formula(d, c.sets),
+        )
     text = text.replace(f"calm {d} r p * (p ^ {h} * ({count} * (r + 1) - {less}))", sure)
     first, second = (
         _text(x) if x.denominator == 1 else f"({_text(x)})" for x in (c.first, c.second)
@@ -707,8 +829,39 @@ def _inside(text: str, c: RateCurve) -> str:
     return text.replace(f"(1 - (1 - 2 * {one}) ^ ((r + 1) / {c.window + 1})) / 2", low)
 
 
+def _proved(
+    curve: RateCurve,
+    text: str,
+    names: Iterable[str],
+    folder: Path | None,
+    other: Others | None = None,
+) -> tuple[dict[str, tuple[Step, ...]], float]:
+    """Has Lean check a file: the derivation of each theorem in it, and how long that took."""
+    at = folder or Path(tempfile.mkdtemp(prefix="scalerqec-"))
+    try:
+        (at / "Curve.lean").write_text(text, encoding="utf-8", newline="\n")
+        said = lean.compile_file(at, "Curve", memory=16_000)
+        for name in names:
+            used = lean.axioms_of(said.messages, name)
+            if not used <= lean.AXIOMS:
+                raise LeanError(f"the proof uses other axioms: {sorted(used - lean.AXIOMS)}")
+        found = {
+            name: tuple(_steps((at / f"{name}.txt").read_text(encoding="utf-8"), curve, other))
+            for name in names
+        }
+    finally:
+        if folder is None:
+            shutil.rmtree(at, ignore_errors=True)
+    return found, round(said.seconds, 1)
+
+
+def _today() -> tuple[str, str]:
+    """The day, and Lean's version."""
+    return date.today().isoformat(), lean._version().rpartition(":v")[2]
+
+
 def prove(curve: RateCurve, folder: Path | None = None) -> RateCurve:
-    """Has Lean check the theorem.
+    """Has Lean check the theorem, and then each of the ends in `RateCurve.others`.
 
     Args:
         curve: What `search` or a record says.
@@ -718,65 +871,34 @@ def prove(curve: RateCurve, folder: Path | None = None) -> RateCurve:
     Raises:
         LeanError: If Lean refuses it, or if the proof uses other axioms than those of Lean's logic.
     """
-    at = folder or Path(tempfile.mkdtemp(prefix="scalerqec-"))
-    try:
-        (at / "Curve.lean").write_text(curve.text, encoding="utf-8", newline="\n")
-        said = lean.compile_file(at, "Curve", memory=16_000)
-        for name in ENDS:
-            used = lean.axioms_of(said.messages, name)
-            if not used <= lean.AXIOMS:
-                raise LeanError(f"the proof uses other axioms: {sorted(used - lean.AXIOMS)}")
-        ends: dict[str, Any] = {
-            name: tuple(_steps((at / f"{name}.txt").read_text(encoding="utf-8"), curve))
-            for name in ENDS
-        }
-    finally:
-        if folder is None:
-            shutil.rmtree(at, ignore_errors=True)
-    return replace(
+    ends, seconds = _proved(curve, curve.text, ENDS, folder)
+    day, version = _today()
+    found = replace(
         curve,
-        **ends,
+        **ends,  # type: ignore[arg-type]
         source="checked now",
-        seconds=round(said.seconds, 1),
-        day=date.today().isoformat(),
-        lean=lean._version().rpartition(":v")[2],
+        seconds=seconds,
+        day=day,
+        lean=version,
     )
+    return replace(found, others=tuple(prove_other(found, x, folder) for x in curve.others))
 
 
-def _steps(rows: str, curve: RateCurve) -> Iterable[Step]:
+def prove_other(curve: RateCurve, other: Others, folder: Path | None = None) -> Others:
+    """Has Lean check one of the ends that allow other errors. As `prove`."""
+    ends, seconds = _proved(curve, curve.text_of(other), ("others",), folder, other)
+    day, version = _today()
+    return replace(other, steps=ends["others"], seconds=seconds, day=day, lean=version)
+
+
+def _steps(rows: str, curve: RateCurve, other: Others | None = None) -> Iterable[Step]:
     """The lines of a derivation. A formula can have line breaks, but a row has always three tabs."""
     parts = re.findall(r"([^\t]*)\t([^\t]*)\t([^\t]*)\t([\d ]*)(?:\n|$)", rows)
     for rule, formula, because, uses in parts:
-        yield Step(rule, _inside(formula, curve), because, tuple(map(int, uses.split())))
+        yield Step(rule, _inside(formula, curve, other), because, tuple(map(int, uses.split())))
 
 
 # the search: it finds what to prove, and proves nothing
-
-
-def numbers(text: str) -> list[Any]:
-    """What the kernel finds for ``show_numbers`` of this sum, as lists of numbers."""
-    at = Path(tempfile.mkdtemp(prefix="scalerqec-"))
-    try:
-        (at / "Numbers.lean").write_text(
-            f"import LerProof.EveryCertain\nimport LerProof.EveryShort\nimport LerProof.ShowNumbers\nopen LerProof Memory Ways\n"
-            f"set_option maxRecDepth 100000\nshow_numbers {text}\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        messages = lean.compile_file(at, "Numbers", memory=16_000).messages
-        return json.loads(next(m for m in messages if m.startswith("[")))
-    finally:
-        shutil.rmtree(at, ignore_errors=True)
-
-
-def rounded(value: Fraction, up: bool, digits: int = DIGITS) -> Fraction:
-    """The nearest number with so many digits that is not on the other side."""
-    if value <= 0:
-        return Fraction(0)
-    unit = Fraction(10) ** (len(str(value.numerator)) - len(str(value.denominator)) - digits)
-    while value / unit >= 10**digits:
-        unit *= 10
-    return (-(-value // unit) if up else value // unit) * unit
 
 
 def _left(count: list[int], rate: int, start: int, more: Fraction, p: Fraction, n: int) -> Fraction:
@@ -855,4 +977,25 @@ def search(
         first=rounded(Fraction(first, 15**h), up=False),
         second=rounded(Fraction(second, 65536 ** (d - h) * 4 * 15 ** (h + 1)), up=True),
         reach=reach,
+    )
+
+
+def search_other(curve: RateCurve, limit: Fraction, digits: Digits | None = None) -> Others:
+    """Looks for a lower end that allows other errors, for every ``p`` up to ``limit``. `prove_other` can check it."""
+    d, h, spare = curve.distance, curve.errors, WEIGHTS[curve.weights].spare
+    if curve.weights != "uneven":
+        raise ValueError("this end is only for the weights 'uneven'")
+    digits = digits or TABLES.get((d, int(1 / limit)), Digits())
+    spoiled, lost = numbers(
+        f"(store.adds (α := Bool) uneven {d} {h} {spare} {KEPT})", tables(d, limit, digits)
+    )
+    (near,) = numbers(f"(sd6Tube uneven {d} {NEAR}).run")
+    more = 1 + Fraction(1, 10**6)
+    return Others(
+        limit=limit,
+        near=near,
+        ways=rounded(_upper(h, curve.coefficients, limit) / limit, up=True),
+        spoiled=rounded(Fraction(spoiled, 2**KEPT * 15**h) / limit * more, up=True),
+        lost=rounded(Fraction(lost, 15**h) * more, up=True),
+        digits=digits,
     )

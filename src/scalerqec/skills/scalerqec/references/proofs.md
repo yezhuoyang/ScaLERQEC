@@ -118,6 +118,7 @@ memory.least(1e-4, rounds=7)               # 4.15e-10, for every decoder that re
 
 * It is about the rotated surface code with d = 3, 5, 7, 9 or 11, the noise SD6, every p up to 1/1000 and 1 to 100000 rounds. Take it before you ask Lean for one circuit.
 * Both ends are about the program `matching` with the weights that `print(memory)` names, not about PyMatching. For PyMatching and all other decoders only `least` is proved.
+* With d rounds and p = 1/1000 its ends are a factor of 2.3 (d = 3), 5.4, 15, 51 and 470 (d = 11) apart, and at p = 1/10000 1.9 to 4.6. Say so when you give them.
 * `weights="balanced"` is another decoder. Its ends are closer (a factor of 1.2 to 1.3 for p ≤ 1e-5 and d rounds), and it fails up to twice as often.
 * One theorem with p as a variable costs about as much as one for a single p. So write `p: ℝ` and a formula, not a theorem for each point of a curve.
 
