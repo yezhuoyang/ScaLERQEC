@@ -134,6 +134,8 @@ def test_only_the_quiet_shots_with_other_rates():
     assert [x.ways[0].form for x in (curve, one)] == ["KeptRange", "NearKept"]
     for wide, narrow in ((curve.often(0.005), one.often()), (curve.at(0.005), one.at())):
         assert wide[0] <= narrow[0] <= narrow[1] <= wide[1] < 1.001 * wide[0]
+    # the unit is p/30, and a measurement has 150 of them
+    assert "found.shared assertion names 30 150 1 200 shares" in curve.proof.lean
 
 
 def test_fewer_bits_to_keep():
