@@ -28,7 +28,7 @@ jobs:
   python:
     name: Python ${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 210
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +51,8 @@ jobs:
       - name: Run complete test suite
         # With Python 3.10 the agent in the notebook is not tested, because it needs the package mcp.
         # Without the precision, 97.5 % would be rounded to 98.
-        run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-precision=2 --cov-fail-under=${{ matrix.python == '3.10' && 92 || 98 }}
+        # A process without work takes tests from the others: some files need much longer than others.
+        run: python -m pytest tests -n auto --dist worksteal -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-precision=2 --cov-fail-under=${{ matrix.python == '3.10' && 92 || 98 }}
       - name: Require 95 % for each of these files
         shell: bash
         run: |
@@ -87,7 +88,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient pytest pytest-xdist
-      - run: python -m pytest tests -n auto -m examples --durations=20
+      - run: python -m pytest tests -n auto --dist worksteal -m examples --durations=20
   notebook:
     name: An agent in JupyterLab (${{ matrix.os }}, ${{ matrix.jupyterlab }})
     runs-on: ${{ matrix.os }}

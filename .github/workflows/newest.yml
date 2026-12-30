@@ -22,4 +22,4 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install --pre --upgrade ".[ldpc,qiskit,search,mcp,notebook]" nbclient pytest pytest-xdist
       - run: python -m pip list
-      - run: python -m pytest tests -n auto -m "not examples" -W default
+      - run: python -m pytest tests -n auto --dist worksteal -m "not examples" -W default

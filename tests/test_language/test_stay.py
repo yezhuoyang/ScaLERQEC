@@ -27,6 +27,7 @@ for line in sys.stdin:
 def fake(tmp_path, monkeypatch):
     """A pool of such programs, and a function that asks it."""
     monkeypatch.delenv("SCALERQEC_LEAN_STAY", raising=False)
+    monkeypatch.delitem(sys.modules, "ipykernel", raising=False)  # another test can have loaded it
     monkeypatch.setattr(lean, "builds", lambda: tmp_path / "home")
     (tmp_path / "fake.py").write_text(FAKE, encoding="utf-8")
     command = [sys.executable, str(tmp_path / "fake.py"), str(tmp_path / "starts")]
