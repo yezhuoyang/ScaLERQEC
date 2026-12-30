@@ -247,7 +247,8 @@ def test_the_noise_is_that_of_the_script(monkeypatch, key):
 
 
 def test_the_published_pseudothresholds(monkeypatch):
-    """As if Lean had a record of each theorem. The paper gives no errors: `reading` is that of the crossing, from one point with its 10,000,000 trials."""
+    """As if Lean had a record of each theorem. The paper gives no errors: `reading` is that of the crossing, from one point with its 10,000,000 trials. For the Steane code, whether the distance is
+    within three standard deviations rests on this calculation of ours. So that number is not counted."""
     monkeypatch.setattr(theorems, "record", lambda of: {"says": of.says, "lean": "", "seconds": 1})
     numbers = {tuple(x.known.values()): x for x in bounds.numbers("2305.00784")}
     assert numbers.keys() == set(KEYS) == flags.ABOUT.curves.keys()
@@ -258,8 +259,14 @@ def test_the_published_pseudothresholds(monkeypatch):
         assert point["reading"] == pytest.approx(flags.error(key), rel=1e-3)
         far = abs(math.log(point["value"] / low)) / point["reading"]
         assert far < 0.5 if key[0] == "[[5,1,3]]" else 1.99 < far < 2.01
+        steane = key[0] == "Steane"
+        assert ("errors" in point) == (far > 0.5) == steane
         line = bounds.line(number, {})
-        assert line["kind"] == "both ends"
+        assert line["kind"] == (bounds.OUTSIDE if steane else "both ends")
+        if steane:
+            assert (
+                bounds.where(number, bounds.shots(line)) == "above the end, and no error is given"
+            )
         assert line["layers"]["decoder"] == [bounds.NEEDLESS, bounds.BY_ITSELF]
 
 

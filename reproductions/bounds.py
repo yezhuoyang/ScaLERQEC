@@ -527,11 +527,11 @@ ROUNDING = "the rounding to the last digit"
 
 def rounded(number: Number) -> tuple[Fraction, Fraction] | None:
     """All numbers that are printed as this one, if the paper gives no error of it. How many digits it has, its reading error says: this is the standard deviation of the
-    rounding, half of the last digit divided by √3. Without it, a table has as many digits after the point for each of its numbers."""
+    rounding, half of the last digit divided by √3. Without it, a table has as many digits after the point for each of its numbers. A single number can have "errors": "none" too."""
     if {"shots", "low"} & number.point.keys():
         return None
     table = number.study.published()[number.item.name]
-    if not table["errors"].startswith((ROUNDING, "none")):
+    if not number.point.get("errors", table["errors"]).startswith((ROUNDING, "none")):
         return None
     value, reading = number.point["value"], number.point.get("reading")
     if table["errors"].startswith(ROUNDING) and reading:
