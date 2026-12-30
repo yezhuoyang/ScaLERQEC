@@ -637,6 +637,7 @@ c ← D(d), for Blossom and every other decoder D with
             "-- This text is the one that people read.",
             f"#guard {self._text} = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
+            *self._apart,
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
             f"def shares : Shares := {_masks.shares_of(self.shares) if self._many else _table(self.shares)}",
@@ -700,6 +701,11 @@ c ← D(d), for Blossom and every other decoder D with
     @property
     def _first_of_all(self) -> list[str]:
         """Definitions that the assertion uses."""
+        return []
+
+    @property
+    def _apart(self) -> list[str]:
+        """A line where a part of its own begins, for a circuit where Lean needs too much memory for two checks in one part."""
         return []
 
     # What is different for all small p

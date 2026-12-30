@@ -41,6 +41,8 @@ SIZES = (16, 18, MOST)
 """The search tries regions with so many detectors at most."""
 CLOSER: dict[str, Any] = {"ratio": (33, 31), "cut": 0.0001, "steps": 30}
 """Smaller steps for a lower end from pairs of sets of errors. The end is a little larger, and Lean has more to compute."""
+MANY = 90
+"""With more detectors than this the text has the places of the bits of each set, because Lean is slow with many numbers above 2⁶⁴."""
 BELOW = "Below"
 """The file with the regions."""
 
@@ -185,7 +187,15 @@ class Certified(Walked):
 
     # The table of the program has its rows in the order of the circuit, so Lean compares both in one walk. To sort the errors would need 4 GB for 1500 places.
     _linked = "table"
-    _many = False
+    _compares = "LerProof.SameLaw"
+
+    @property
+    def _many(self) -> bool:
+        return self.graph.detectors > MANY
+
+    @property
+    def _apart(self) -> list[str]:
+        return ["-- part Known"] * self._many
 
     def _law(self, name: str, table: str) -> str:
         return f"theorem {name} : LerProof.sameTable {table} {self.unit} {self.graph.detectors} 1 shares = true := by decide +kernel"
