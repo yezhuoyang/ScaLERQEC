@@ -30,8 +30,8 @@ STEANE = ["IIIXXXX", "IXXIIXX", "XIXIXIX", "IIIZZZZ", "IZZIIZZ", "ZIZIZIZ"]
 SIX = ["IZZXXYY", "XIXYZYZ", "ZXYYXZI"]
 
 # What the shorter protocols measure after a flag: the same check, another one on the same qubits, and
-# one that depends on a result. This is the second result for 5 qubits (usually 1, because it is
-# -YXXYI that is a product of checks), and the first one for 7. The two last names are for 0 and for 1.
+# one that depends on a result. This is the second result for 5 qubits, and the first one for 7. The two
+# last names are for 0 and for 1.
 OTHER = {
     "XZZXI": ("YXXYI", "ZIZYY", "XIXZZ"),
     "IXZZX": ("IYXXY", "YZIZY", "ZXIXZ"),

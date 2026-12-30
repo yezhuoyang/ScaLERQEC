@@ -2892,7 +2892,7 @@
  },
  "2307.10147 Memory77Z": {
   "says": "theorem Memory77Z (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.89070422·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 2.1169·10⁻⁶ }\nL, s, e ← Memory(7, 7, 2)(0)\n  q : SurfaceRectangle(7, 7), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..1}, i ∈ {0..47}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[1, i + 24] · S[i + 24](q), measured at the end | i ∈ {0..23}\nOneTenth(p)\nd ≔ s[0, i] | i ∈ {24..47}, s[0, i] ⊕ s[1, i] | i ∈ {0..47}, e[i] | i ∈ {0..23}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under OneTenth(p) weighs ln((1 − P)/P)",
-  "text": "812feb1fae0e945f2b47a891",
+  "text": "b1dc81adb8a292661dd75e04",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -2908,7 +2908,7 @@
    "LogicalQ.NoiseLoops",
    "LogicalQ.NoiseText",
    "LogicalQ.Text",
-   "LogicalQ.WeighsFast",
+   "LogicalQ.WeighsOnce",
    "LogicalQ.library.Surface",
    "LerProof.LoadFewest",
    "LerProof.Blocks",
@@ -2918,10 +2918,10 @@
    "LerProof.ToldCircuit",
    "LerProof.LoadWays"
   ],
-  "rules": "14eebb0444e0e558",
+  "rules": "8fd5a5d696fa1d69",
   "lean": "v4.29.1",
   "day": "2026-12-29",
-  "seconds": 7731,
+  "seconds": 6398,
   "derivation": [
    "theorem Memory77Z (p : ℝ)",
    "p = 1/1000",
@@ -3319,7 +3319,7 @@
  },
  "2407.13826 Memory5OneSI_0_00095": {
   "says": "theorem Memory5OneSI_0_00095 (p : ℝ)\np = 19/20000\n{ any state }\n{ 4.843·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001257 }\nL, d, e ← Memory(5, 5, 1)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "text": "235ca9b131143471e9f509ac",
+  "text": "034b85131bc66401f253a016",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3389,7 +3389,7 @@
  },
  "2407.13826 Memory5TwoSI_0_00095": {
   "says": "theorem Memory5TwoSI_0_00095 (p : ℝ)\np = 19/20000\n{ any state }\n{ 1.313·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.0013115 }\nL, d, e ← Memory(5, 5, 2)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/28 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "text": "6905958b89793344ec63f37c",
+  "text": "4a6bb1dd252036b15a177076",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3524,7 +3524,7 @@
  },
  "2407.13826 Stability4OneBiased20_0_0014": {
   "says": "theorem Stability4OneBiased20_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.04326 ≤ ℙ[ c ≠ L ] ≤ 0.08851 }\nL, d, e ← Stability(4, 4, 1)()\nBiased20(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased20(p) weighs ln((1 − P)/P)",
-  "text": "c41f088ee428022e0763e365",
+  "text": "16be3fc63aac59bc1b868505",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3589,7 +3589,7 @@
  },
  "2407.13826 Stability4OneBiased5_0_0014": {
   "says": "theorem Stability4OneBiased5_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.007519 ≤ ℙ[ c ≠ L ] ≤ 0.01411 }\nL, d, e ← Stability(4, 4, 1)()\nBiased5(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased5(p) weighs ln((1 − P)/P)",
-  "text": "a665e3b64eb89fa9827a43e7",
+  "text": "ed93b5a660c238e09832fdfe",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3654,7 +3654,7 @@
  },
  "2407.13826 Stability4OneSI_0_0014": {
   "says": "theorem Stability4OneSI_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.005896 ≤ ℙ[ c ≠ L ] ≤ 0.009991 }\nL, d, e ← Stability(4, 4, 1)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "text": "acbba1a58be36e32a87844ea",
+  "text": "b6e9ff4ea3dc62d980c7f504",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3719,7 +3719,7 @@
  },
  "2407.13826 Stability4TwoBiased10_0_0014": {
   "says": "theorem Stability4TwoBiased10_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.00212 ≤ ℙ[ c ≠ L ] ≤ 0.008018 }\nL, d, e ← Stability(4, 4, 2)()\nBiased10(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased10(p) weighs ln((1 − P)/P)",
-  "text": "ba9ce73596f66b945fd215ea",
+  "text": "ccc4176e27d9dbd9f3d655e5",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3784,7 +3784,7 @@
  },
  "2407.13826 Stability4TwoBiased1_0_0014": {
   "says": "theorem Stability4TwoBiased1_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.001392 ≤ ℙ[ c ≠ L ] ≤ 0.004073 }\nL, d, e ← Stability(4, 4, 2)()\nBiased1(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased1(p) weighs ln((1 − P)/P)",
-  "text": "c60b7a1ee5584c3e898a5ee9",
+  "text": "e2bad334ccc49c11d6b52f7e",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3855,7 +3855,7 @@
  },
  "2407.13826 Stability4TwoBiased20_0_0014": {
   "says": "theorem Stability4TwoBiased20_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.004036 ≤ ℙ[ c ≠ L ] ≤ 0.01691 }\nL, d, e ← Stability(4, 4, 2)()\nBiased20(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased20(p) weighs ln((1 − P)/P)",
-  "text": "c5efd0fdd638461c9c9e204b",
+  "text": "7e4811b05b5855d590ccd8dd",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3920,7 +3920,7 @@
  },
  "2407.13826 Stability4TwoSI_0_0014": {
   "says": "theorem Stability4TwoSI_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 8.4·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.003681 }\nL, d, e ← Stability(4, 4, 2)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "text": "90773a0e2ee559181540dfc5",
+  "text": "d5f4931dcef22c8d8dd7b58b",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -4041,7 +4041,7 @@
  },
  "2408.00758 Memory5XNoReset_0_001259": {
   "says": "theorem Memory5XNoReset_0_001259 (p : ℝ)\np = 1259/1000000\n{ any state }\n{ 4.945·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001566 }\nL, d, e ← Memory(5, 5, 2, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "fe07bf4fc6c9586ac2ea1f1e",
+  "text": "e57bb6a68c010660912e9db6",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -4181,7 +4181,7 @@
  },
  "2408.00758 Memory5ZNoReset_0_001259": {
   "says": "theorem Memory5ZNoReset_0_001259 (p : ℝ)\np = 1259/1000000\n{ any state }\n{ 4.969·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001574 }\nL, d, e ← Memory(5, 5, 2, 0)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "e96332db8b772d54e2e57d7e",
+  "text": "4e46962e16e9972bf21d31f0",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -4321,7 +4321,7 @@
  },
  "2408.00758 Stability11NoReset_0_001": {
   "says": "theorem Stability11NoReset_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.482·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 1.078·10⁻⁵ }\nL, d, e ← Stability(11, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "edaa3b6bd350c16ebb82e3e3",
+  "text": "b722abb25c027f1447ab60c1",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -4521,7 +4521,7 @@
  },
  "2408.00758 Stability7NoReset_0_001": {
   "says": "theorem Stability7NoReset_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.935·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 5.389·10⁻⁴ }\nL, d, e ← Stability(7, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "16097435deeca2e93518907a",
+  "text": "ffdb50efbc568dc2c16a5832",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -4586,7 +4586,7 @@
  },
  "2408.00758 Stability9_0_001": {
   "says": "theorem Stability9_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 8.216·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 5.127·10⁻⁶ }\nL, d, e ← Stability(9, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "b05d5ff2793d8eeb207ffad0",
+  "text": "b6de0df36b0b43091816febe",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
