@@ -25,6 +25,12 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 ```
 
+The same as a picture, with the rate that Lean has proved:
+
+[![A circuit with three qubits. Three stars are errors with probability p, two checks ZZ are measured, and the box Majority reads the results and gives c. Behind it, with a green check mark, the proved probability 3p² − 2p³](images/diagram_theorem-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html)
+
+Every code, circuit, noise model and decoder [is a picture](diagrams.md), and you can [watch a decoder at work](diagrams.md#watch-a-decoder). The proof of this theorem:
+
 ![The theorem in mathematical notation, and its derivation in seven lines, each with its rule](images/layer_theorem-light.png)
 
 [The whole example, from paper to proof](one_example.md)

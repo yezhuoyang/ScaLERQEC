@@ -315,11 +315,17 @@ def made(name: str) -> Any:
 
 def pictures(folder: Path) -> None:
     """The drawings in the README, for a light and a dark page."""
-    for name in "surface", "repair", "leakage", "bicycle", "surgery", "experiment":
+    shown = {
+        "surgery": ("blocks", "joined ZZ a, b"),
+        "experiment": ("graph",),
+        "theorem": ("main",),
+        "decoder": ("Majority",),
+    }
+    names = "surface", "repair", "leakage", "bicycle", "surgery", "experiment", "theorem", "decoder"
+    for name in names:
         for theme in "light", "dark":
             path = folder / f"diagram_{name}-{theme}.svg"
-            of = made(name)
-            shown = {"surgery": ("blocks", "joined ZZ a, b"), "experiment": ("graph",)}
+            of = made("theorem" if name == "decoder" else name)
             some = [x for x in of.parts if x.name in shown.get(name, (of.parts[0].name,))]
             of = replace(of, parts=tuple(replace(x, folded=False) for x in some))
             path.write_text(of.to_svg(theme), encoding="utf-8", newline="\n")

@@ -13,6 +13,7 @@
 </p>
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#every-program-is-a-picture">Programs as pictures</a> ·
   <a href="#programs-with-proofs">Programs with proofs</a> ·
   <a href="#start-in-30-seconds">Start</a> ·
   <a href="#what-is-verified">What is verified</a> ·
@@ -32,9 +33,38 @@ Both ends of a rate are proved even at 10<sup>-25</sup>. Where no proof reaches 
 pip install scalerqec
 ```
 
+## Every program is a picture
+
+Codes, circuits, noise models and decoders are programs, and `diagram(x)` draws each of them. This one stores a bit in three qubits. A star is an error with probability p, two checks are measured, and a decoder decides. The green check mark is the logical error rate that Lean has proved:
+
+<p align="center"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_theorem-dark.svg">
+    <img src="docs/images/diagram_theorem-light.svg" alt="A circuit with three qubits. In front of it stands what holds at the beginning. Three stars are errors with probability p, two checks ZZ are measured, and the box Majority reads the results and gives c. Behind it, with a green check mark: at the end, proved by Lean, the probability of the event is 3p² − 2p³" width="720">
+  </picture>
+</a></p>
+
+**Inside the decoder.** `Majority` goes along the checks with a loop. You see what stays true in every turn, and what it promises at the end. Here T are the errors, s is what the checks see of them, and L(T) says whether they flip the logical value:
+
+<p align="center"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_decoder-dark.svg">
+    <img src="docs/images/diagram_decoder-light.svg" alt="The decoder Majority as a circuit of its variables s, x, w and c: a box for the loop, with an exclusive or and a sum in it, and the comparison at the end. With green check marks: what holds in every turn of the loop, and the answer c = L(T) at the end" width="640">
+  </picture>
+</a></p>
+
+**Watch a decoder at work.** Click on errors, and `diagram(decoders.union_find())` runs its program step after step: which line, which numbers, and what grows on the graph:
+
+<p align="center">
+  <img src="docs/images/watch_decoder.gif" alt="The union-find decoder at work on a surface code with distance 5. Three errors are clicked, and four detectors fire. The program runs step after step: orange edges grow around these detectors, rings show the clusters, and at the end green edges explain the errors" width="820">
+</p>
+<p align="center"><sub><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html">Try it in the browser</a></sub></p>
+
+The pictures answer when you move the mouse over them, also in a notebook. [More of them: codes, leakage, circuits with `if`, lattice surgery](#look-at-any-program-code-noise-model-or-decoder) · [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) · [How to draw your own](docs/diagrams.md)
+
 ## Programs with proofs
 
-An example that you can check on paper: three qubits store one bit as 000 or 111, each qubit flips with probability p, and a majority vote decides. The vote gives the other bit if two or three qubits have flipped, so with probability 3p²(1 − p) + p³ = 3p² − 2p³. Here is the same as a theorem:
+The example in the first picture is one that you can check on paper: three qubits store one bit as 000 or 111, each qubit flips with probability p, and a majority vote decides. The vote gives the other bit if two or three qubits have flipped, so with probability 3p²(1 − p) + p³ = 3p² − 2p³. Here is the same as a theorem:
 
 ```python
 from scalerqec.logicalq import *
@@ -93,7 +123,7 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 ```
 
-**The same as a picture.** `Rep3Memory.diagram()` draws the circuit, the noise, the code and the decoder, together with the assertion that is proved. Move the mouse over a part to see what belongs to it, or click on an error:
+**From the code to the picture.** `Rep3Memory.diagram()` in a notebook. Move the mouse over a part to see what belongs to it, or click on an error:
 
 <p align="center">
   <img src="docs/images/diagram.gif" alt="A notebook: the diagram of the theorem appears. The mouse is on the logical operator, and its qubit lights up on the code. A click on the star of the first qubit makes an error: d is 10, Majority says c = 1, and the event does not happen. A second click on the next star: d is 01, Majority says c = 0, and the event happens. At last a click on the box Majority shows the program of the decoder with its invariants" width="860"/>
@@ -350,13 +380,6 @@ diagram(decoders.union_find())                               # a decoder at work
 
 A click makes an error, and you see which checks report it and whether it is a logical one. [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) has theorems, decoders, noise models, and the codes and circuits of 50 papers.
 [How to draw your own](docs/diagrams.md)
-
-**Watch a decoder.** Click on errors, and the page runs the program of the decoder: which line, which numbers, and what grows on the graph.
-
-<p align="center">
-  <img src="docs/images/watch_decoder.gif" alt="The union-find decoder at work on a surface code with distance 5. Three errors are clicked, and four detectors fire. The program runs step after step: orange edges grow around these detectors, rings show the clusters, and at the end green edges explain the errors" width="820">
-</p>
-<p align="center"><sub><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html">Try it in the browser</a></sub></p>
 
 ### See why a circuit fails
 
