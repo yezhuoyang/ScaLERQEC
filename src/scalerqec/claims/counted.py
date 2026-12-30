@@ -16,7 +16,7 @@ from ..decoder_language import WrittenProgram
 from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
-from .derived import ONE, Derivation, _power, _times, below
+from .derived import ONE, Derivation, _power, _times, below, values
 from .ends import ended, plus
 from .fewest import _bits, _lines, _sum, _unequal, answered, has
 from .rates import Experiment
@@ -59,7 +59,7 @@ def count(columns: list[int], detectors: int, logical: int) -> Counted:
         tuple(int(x) for x in sets[:, (which & there).ravel()].sum(1))
         for which in (others < least, others <= least)
     )
-    return Counted(int(smallest[there].max()), each, one)
+    return Counted(int(np.max(smallest[there])), each, one)
 
 
 @dataclass(frozen=True)
@@ -239,7 +239,7 @@ class CountedDerivation(Derivation):
             f"ℙ[ L(C) ≠ L(T){which} ] = {of}",
             f"H_sum_all fitting low short (by decide +kernel) (by\n"
             f"      show poly {n} (found.rate V) (fun k => List.getD {many} k 0) {n} = {rate}.at V\n"
-            f"      rw [rate_is]; unfold {rate}; values; norm_num [poly, List.range_succ]; try first | (generalize 1 - V.number {quoted(self.of.parameter)} = q; ring1) | ring1)",
+            f"      rw [rate_is]; unfold {rate}; {values(of)}; norm_num [poly, List.range_succ]; try first | (generalize 1 - V.number {quoted(self.of.parameter)} = q; ring1) | ring1)",
         )
 
     def _exact(self, of: Expression) -> int:
@@ -270,7 +270,7 @@ class CountedDerivation(Derivation):
         a, b = (of, wanted) if sign == 1 else (wanted, of)
         how, fact, rule = ("≤", "le", "above") if sign == 1 else ("≥", "ge", "below")
         names = " ".join(dict.fromkeys((self.rate(a), self.rate(b))))
-        proof = below(self.of, self.most, gap, f"unfold {names}; values")
+        proof = below(self.of, self.most, gap, f"unfold {names}; {values(a, b)}")
         if proof is None:
             raise OtherEnd(
                 f"the rules give ℙ[E] {how if not self.unique else '='} {of}, and this does not prove {how} {wanted}"

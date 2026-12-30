@@ -346,8 +346,9 @@ def _rows(of: Outcomes) -> Iterator[Fault]:
                 yield Fault(sets, (1, 1), f"{line.name}[uniform] {' '.join(map(str, group))}")
             continue
         if line.wrong:
-            for group, own in zip(line.groups, wrong, strict=True):
-                shown = " ".join(map(str, group))
+            products = line.targets.split() if line.name == "MPP" else [""] * len(wrong)
+            for group, own, product in zip(line.groups, wrong, products, strict=True):
+                shown = product.replace("!", "") or " ".join(map(str, group))
                 yield Fault(
                     ((own, Share(line.wrong.rates[0])),), (1, 1), f"result of {line.name} {shown}"
                 )
