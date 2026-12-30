@@ -185,6 +185,7 @@ private theorem ones {α : Type} (l : List α) : (nsum l fun _ => 1) = l.length 
 structure Traced (W : Weights) (d r h : Nat) (c : Nat) (T : List (Point × Point)) (K : Curve (heavy W d r) (nodeLevel d r) d) : Prop where
   errors : K.errors = T.map (index d r)
   word : K.word = Word.of (spell W (0, 0, 0) none T).1 (spell W (0, 0, 0) none T).2.1 (spell W (0, 0, 0) none T).2.2
+  mask : (spell W (0, 0, 0) none T).1 < 2 ^ d
   weigh : ∀ l < d, (heavy W d r).w (K.step l) = W.ledge d l
   wins : 0 < K.slack (W.ledge d)
   count : K.count = h
@@ -225,7 +226,7 @@ theorem traced {h j c : Nat} (plain : W.Plain d h j c) (odd : d % 2 = 1) (hd : 3
   have two := t.marked_sum fun l => 2 * W.ledge d l
   have toll := Trail.curve_toll (W := W) (t := t) (few := few) (odd := odd) (hd := hd)
   rw [sum] at toll
-  refine ⟨P, S, X, t, few, ?_, ?_, fun l hl => ?_, ?_, ?_, fun l hl e => ?_⟩
+  refine ⟨P, S, X, t, few, ?_, ?_, ?_, fun l hl => ?_, ?_, ?_, fun l hl e => ?_⟩
   · rw [Trail.curve_errors, same]
   · obtain ⟨m, value, bits⟩ := t.mask_bit
     rw [same, Nat.pow_zero, Nat.one_mul] at value
@@ -243,6 +244,12 @@ theorem traced {h j c : Nat} (plain : W.Plain d h j c) (odd : d % 2 = 1) (hd : 3
       | [], _ => rfl
       | [x], _ => rfl
       | _ :: _ :: _, few => exact absurd few (by simp)
+  · obtain ⟨m, value, bits⟩ := t.mask_bit
+    rw [same, Nat.pow_zero, Nat.one_mul] at value
+    rw [spell_mask, value, Nat.zero_add]
+    refine Nat.lt_pow_two_of_testBit _ fun i hi => ?_
+    have := t.length
+    rw [bits, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
   · obtain ⟨he, zero, one⟩ := t.first_level hl
     exact (heavy_w he).trans ((weight_up odd flat he (by simp only; omega)).trans (by rw [zero]))
   · -- what `C'` weighs less than the errors

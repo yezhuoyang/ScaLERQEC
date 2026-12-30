@@ -420,5 +420,20 @@ theorem harm_le (Ut₀ : 0 < Ut) (Uh₀ : 0 < Uh) (h₀ : ∀ e, 0 ≤ h e) (ht 
       (P * P * (P * P) * (i * i * (i * i))) by grind, hz, e₁]; grind
   rw [Rat.add_mul, Rat.add_mul, t₁, t₂, t₃, Rat.add_assoc]
 
+/-- The arcs between two places alone. -/
+theorem mids_le (Uh₀ : 0 < Uh) (h₀ : ∀ e, 0 ≤ h e) (hh : ∀ e ∈ ends d, h e ≤ (H e : Rat) / Uh) : rsum (toMids d) (w.often h) ≤ (w.row d o Φ T H 3 : Rat) / Uh := by
+  have p₀ : (0 : Rat) < Uh := by exact_mod_cast Uh₀
+  rw [Rat.div_def]
+  have digits (e : Nat × Nat) := entry_digits (d := d) e (w.twice e.1 * w.twice e.2) (T e) (H e) (Φ e.2 + o - Φ e.1) (4 * o - Φ e.1 - Φ e.2) (Φ e.1 + Φ e.2) (Φ e.1 + o - Φ e.2)
+  have := all_le (w := w) (d := d) (o := o) (Φ := Φ) (T := T) (H := H) (p := 3) (u := (Uh : Rat)⁻¹) (c := 1) (by decide) h₀ (fun e he => by have := hh e he; rwa [Rat.div_def] at this)
+    (f := fun e => if 1 ≤ e.1 ∧ e.2 < d then 1 else 0) (F := fun e => if 1 ≤ e.1 ∧ e.2 < d then 1 else 0) (fun e _ => by (try dsimp only); split <;> grind) fun e _ => (digits e).2.2.2.1
+  rw [Rat.one_mul] at this
+  refine Rat.le_trans ?_ this
+  have none {l : List (Nat × Nat)} (h' : ∀ e ∈ l, ¬(1 ≤ e.1 ∧ e.2 < d)) : (rsum l fun e => (if 1 ≤ e.1 ∧ e.2 < d then (1 : Rat) else 0) * w.often h e) = 0 := by
+    rw [rsum_congr (g := fun _ => 0) fun e he => by rw [if_neg (h' e he)]; exact Rat.zero_mul _, rsum_zero]
+  unfold all ends
+  rw [rsum_append, rsum_append, none fun e he => by have := mem_nears he; omega, none fun e he => by have := mem_fars he; omega, Rat.zero_add, Rat.zero_add]
+  exact le_of_same (rsum_congr fun e he => by (try dsimp only); rw [if_pos ⟨(mem_mids he).1, (mem_mids he).2.2⟩, Rat.one_mul])
+
 end Word
 end LerProof

@@ -77,11 +77,13 @@ noncomputable def Kit.term (P s mask hop toll : Nat) (st : Stat) : Nat :=
 noncomputable def Kit.twos (N v : Nat) : Nat :=
   force (dig ((2 ^ K.B) ^ 6) N v) fun q => (dig (2 ^ K.B) q 0 * dig (2 ^ K.B) q 1 + dig (2 ^ K.B) q 2 * dig (2 ^ K.B) q 5) * 2 ^ (2 * K.o) + dig (2 ^ K.B) q 3 * dig (2 ^ K.B) q 4
 
-/-- **What can spoil a word**, in units of `1 / 2 ^ k`: the levels of its errors are the digits of `mask`. -/
+/-- **What can spoil a word**, in units of `1 / 2 ^ k`: the levels of its errors are the digits of `mask`.  It is more than `2 ^ k` if the arcs between two places are too many. -/
 noncomputable def Kit.count (sts : List Stat) (ys lv : List Nat) (k mask hop toll : Nat) : Nat :=
   force (climb ys mask K.o) fun P => force (P / 2 ^ (8 * K.d) % 2 ^ 8) fun f => force (f - K.o - toll) fun s => force (nsum sts (K.term P s mask hop toll)) fun N =>
     force (nsum lv (K.twos N)) fun Q => force (16 * 2 ^ (4 * K.o + s) * K.Uh ^ 3) fun D =>
-      (dig (2 ^ K.B) N 0 * D + Q * (32 * K.Ut * K.Uh) + 17 * K.Ut * (dig (2 ^ K.B) N 1 * dig (2 ^ K.B) N 2 * dig (2 ^ K.B) N 3) * 2 ^ (4 * K.o + f / 2)) * 2 ^ k / (K.Ut * D) + 1
+      bif Nat.ble (17 * dig (2 ^ K.B) N 3) K.Uh then
+        (dig (2 ^ K.B) N 0 * D + Q * (32 * K.Ut * K.Uh) + 17 * K.Ut * (dig (2 ^ K.B) N 1 * dig (2 ^ K.B) N 2 * dig (2 ^ K.B) N 3) * 2 ^ (4 * K.o + f / 2)) * 2 ^ k / (K.Ut * D) + 1
+      else 2 ^ k + 1
 
 /-- The word with these errors. -/
 def of (mask hop toll : Nat) : Word := ⟨mask.testBit, hop, toll⟩
@@ -361,12 +363,13 @@ theorem rounded {n D P : Nat} (D₀ : 0 < D) (P₀ : 0 < P) : (n : Rat) / (D : N
   rw [Rat.div_def]; refine Rat.le_trans ?_ this
   rw [Rat.mul_assoc, Rat.mul_comm _ (P : Rat), ← Rat.mul_assoc]; exact Rat.le_refl
 
-/-- **The answer of the program is large enough**, if the tables are: `t` is for one arc between two levels, and `h` for several. -/
+/-- **The answer of the program is large enough**, if it is at most `2 ^ k` and if the tables are: `t` is for one arc between two levels, and `h` for several. -/
 theorem count_spec (ready : K.Ready) {mask hop toll : Nat} (few : mask < 2 ^ K.d) (slack₀ : 0 ≤ (of mask hop toll).slack K.d K.y) {t h : Nat × Nat → Rat} (h₀ : ∀ e, 0 ≤ h e)
     (ht : ∀ e ∈ ends K.d, ∀ i : Nat, (i : Int) = max ((of mask hop toll).limit K.d K.y 4 e.1 e.2) (-12 - 1) + 13 → t e ≤ (K.tee e i : Rat) / K.Ut)
-    (hh : ∀ e ∈ ends K.d, ∀ i : Nat, (i : Int) = max ((of mask hop toll).limit K.d K.y 4 e.1 e.2) (-12 - 1) + 13 → h e ≤ (K.aitch e i : Rat) / K.Uh) (k : Nat) :
+    (hh : ∀ e ∈ ends K.d, ∀ i : Nat, (i : Int) = max ((of mask hop toll).limit K.d K.y 4 e.1 e.2) (-12 - 1) + 13 → h e ≤ (K.aitch e i : Rat) / K.Uh) {k : Nat}
+    (good : K.count ((ends K.d).map K.stat) ((List.range K.d).map K.y) (levels K.d) k mask hop toll ≤ 2 ^ k) :
     (of mask hop toll).harm K.d K.y h 2 (1 / 2) (17 / 16) t ≤
-      (K.count ((ends K.d).map K.stat) ((List.range K.d).map K.y) (levels K.d) k mask hop toll : Rat) / ((2 ^ k : Nat) : Rat) := by
+      (K.count ((ends K.d).map K.stat) ((List.range K.d).map K.y) (levels K.d) k mask hop toll : Rat) / ((2 ^ k : Nat) : Rat) ∧ 17 * rsum (toMids K.d) ((of mask hop toll).often h) ≤ 1 := by
   obtain ⟨sum, short, ⟨Ut₀, Uh₀⟩, wide⟩ := ready
   let w := of mask hop toll
   let Φ := height K.y K.o mask
@@ -385,6 +388,7 @@ theorem count_spec (ready : K.Ready) {mask hop toll : Nat} (few : mask < 2 ^ K.d
   have dT (e : Nat × Nat) : T e < 2 ^ K.b := Nat.mod_lt _ (Nat.two_pow_pos _)
   have dH (e : Nat × Nat) : H e < 2 ^ K.b := Nat.mod_lt _ (Nat.two_pow_pos _)
   have small := Nat.lt_of_le_of_lt (packed_small (w := w) (T := T) (H := H) (fun v hv => height_le (mask := mask) sum hv) dT dH) wide
+  have mids := mids_le (w := w) (d := K.d) (o := K.o) (Φ := Φ) (T := T) (H := H) Uh₀ h₀ fun e he => hh e he _ (index e he)
   have le := harm_le (w := w) (d := K.d) (o := K.o) (y := K.y) (Φ := Φ) (T := T) (H := H) (t := t) Ut₀ Uh₀ h₀ (fun e he => ht e he _ (index e he)) (fun e he => hh e he _ (index e he)) hΦ
     (Int.le_of_eq hs) hm
   -- the sums of the program
@@ -404,15 +408,23 @@ theorem count_spec (ready : K.Ready) {mask hop toll : Nat} (few : mask < 2 ^ K.d
     rw [force_eq]
     simp only [dig_dig _ _ (show 0 < 6 by omega), dig_dig _ _ (show 1 < 6 by omega), dig_dig _ _ (show 2 < 6 by omega), dig_dig _ _ (show 3 < 6 by omega), dig_dig _ _ (show 4 < 6 by omega),
       dig_dig _ _ (show 5 < 6 by omega), digits, Nat.add_zero]
-  unfold Kit.count
-  simp only [force_eq]
-  rw [dig₈ (Nat.le_refl _)]
-  show _ ≤ ((_ * _ / _ + 1 : Nat) : Rat) / _
-  rw [show Φ K.d - K.o - toll = s from rfl, packed]
-  rw [nsum_congr (l := levels K.d) fun v _ => pairs v]
-  simp only [digits]
-  refine Rat.le_trans le ?_
-  exact rounded (Nat.mul_pos Ut₀ (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.two_pow_pos _)) (Nat.pow_pos Uh₀))) (Nat.two_pow_pos k)
+  unfold Kit.count at good ⊢
+  simp only [force_eq] at good ⊢
+  rw [dig₈ (Nat.le_refl _), show Φ K.d - K.o - toll = s from rfl, packed, nsum_congr (l := levels K.d) fun v _ => pairs v] at good ⊢
+  simp only [digits] at good ⊢
+  cases few : Nat.ble (17 * w.row K.d K.o Φ T H 3) K.Uh with
+  | false => rw [few, cond_false] at good; exact absurd good (by omega)
+  | true =>
+    rw [cond_true]
+    refine ⟨Rat.le_trans le (rounded (Nat.mul_pos Ut₀ (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.two_pow_pos _)) (Nat.pow_pos Uh₀))) (Nat.two_pow_pos k)), ?_⟩
+    have few : ((17 * w.row K.d K.o Φ T H 3 : Nat) : Rat) ≤ K.Uh := Rat.natCast_le_natCast.2 (Nat.le_of_ble_eq_true few)
+    have u₀ : (0 : Rat) < K.Uh := by exact_mod_cast Uh₀
+    have a := Rat.mul_le_mul_of_nonneg_left mids (show (0 : Rat) ≤ 17 by decide)
+    have i₀ := Rat.inv_pos.2 u₀
+    have b := Rat.mul_le_mul_of_nonneg_right few (Rat.le_of_lt i₀)
+    rw [Rat.mul_inv_cancel _ (Rat.ne_of_gt u₀), Rat.natCast_mul, Rat.mul_assoc] at b
+    rw [Rat.div_def] at a
+    exact Rat.le_trans a b
 
 end Word
 end LerProof
