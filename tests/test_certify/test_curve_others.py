@@ -223,9 +223,10 @@ def test_the_search_finds_what_is_recorded(library, smallest):
 
 
 @pytest.mark.parametrize("name", ["near", "ways", "spoiled", "lost", "limit"])
-def test_lean_refuses_what_does_not_follow(library, tmp_path, smallest, name):
+def test_lean_refuses_what_does_not_follow(library, tmp_path, name):
     """One of the numbers is 1 % better than the one in the theorem, and the tables stay as they are."""
-    one, x = smallest
+    d, x = next((d, x) for d, x in ALL if name != "lost" or x.lost)
+    one = surface_memory(d)
     better = {"near": x.near - 1, "limit": x.limit * Fraction(101, 100)}.get(
         name, getattr(x, name) * Fraction(99, 100)
     )
