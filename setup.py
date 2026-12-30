@@ -46,9 +46,15 @@ def readme():
     page = f"https://github.com/yezhuoyang/ScaLERQEC/blob/{tag}/"
     # the site has the images too, see docs/conf.py; GitHub does not always give out raw files
     site = "https://yezhuoyang.github.io/ScaLERQEC/"
-    text = re.sub(r"\]\((?!https?:|#)", f"]({page}", text)
-    text = re.sub(r'href="(?!https?:|#)', f'href="{page}', text)
-    return re.sub(r'(src|srcset)="(?!https?:)(?:docs/(?=images/))?', rf'\1="{site}', text)
+
+    def full(part):
+        part = re.sub(r"\]\((?!https?:|#)", f"]({page}", part)
+        part = re.sub(r'href="(?!https?:|#)', f'href="{page}', part)
+        return re.sub(r'(src|srcset)="(?!https?:)(?:docs/(?=images/))?', rf'\1="{site}', part)
+
+    # code stays as it is: S[i](q) in an example is not a link
+    parts = re.split(r"(^```.*?^```|`[^`\n]+`)", text, flags=re.MULTILINE | re.DOTALL)
+    return "".join(part if k % 2 else full(part) for k, part in enumerate(parts))
 
 
 class BuildPython(build_py):
