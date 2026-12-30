@@ -364,7 +364,7 @@ class Layout:
             at = (bits or on)[-1]
             half = max(24.0, width(at.text) + 14) / 2 if at.sign == "bit" else 12
             out.append(burst(mid + half, self.y(at.wire) - 11, 8))
-        kind = " star" * (x.kind == "noise" or x.kind == "measure" and bool(x.noise))
+        kind = " star" if x.kind == "noise" else " star flips" if x.kind == "measure" and x.noise else ""
         self.draw.front.append(
             f'<g class="s{kind}"{self.touches(x)}{opens}>{says}{"".join(out)}</g>'
         )

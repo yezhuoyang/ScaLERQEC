@@ -50,11 +50,13 @@ def channel(name: str, arguments: Sequence[Any], tag: str = "", rule: str = "", 
         table = tuple(tuple(cells.get(a + b) for b in "IXYZ") for a in "IXYZ")
         said = "correlated: one of 15 pairs of errors on both qubits" + ", each equally likely" * (name == "DEPOLARIZE2")
         return Channel(head, said, tuple("IXYZ"), tuple("IXYZ"), table, rule)
+    if name == "uniform":
+        return Channel(head, "the pair and its result become random: I, X, Y and Z on both qubits, each with a flipped result and without, all equally likely", rule=rule)
     if name == "HERALDED_ERASE":
         return row("the qubit is lost and replaced by a random one, and a result says so", "IXYZ", [_part(x, 4) for x in p * 4])
     if name == "HERALDED_PAULI_CHANNEL_1":
         return row("one of I, X, Y and Z, and a result says that it has happened", "IXYZ", p)
-    if name in ("E", "CORRELATED_ERROR"):
+    if name.split(" ")[0] in ("E", "CORRELATED_ERROR"):
         return Channel(head, "correlated: all of these operators, or none", rule=rule)
     if name == "ELSE_CORRELATED_ERROR":
         return Channel(head, "correlated: all of these operators, if none of the errors before it has happened", rule=rule)

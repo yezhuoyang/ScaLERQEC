@@ -195,7 +195,7 @@ span.n.lit { background: var(--wash); box-shadow: inset 0 -2px 0 var(--one); bor
 .dg .panel.minus > text:first-of-type { fill: var(--measure); font-weight: 700; } .dg .panel.minus > text:first-of-type tspan { fill: var(--measure); }
 .dg .panel.lit > text:first-of-type { text-decoration: underline; text-decoration-color: var(--one); text-decoration-thickness: 3px; text-underline-offset: 5px; }
 .dg .star, .dg .e, .dg .hit, .dg [data-opens], .dg .turn { cursor: pointer; }
-.dg .star.there polygon { fill: var(--noise) !important; } .dg .star.there text, .dg .star.there circle { fill: #fff !important; }
+.dg .star.there polygon { fill: var(--noise) !important; } .dg .star.there:not(.flips) text, .dg .star.there:not(.flips) circle { fill: #fff !important; }
 .dg .e.there path[style*="var"] { stroke: var(--noise) !important; stroke-width: 5.5 !important; }
 .dg .d.minus circle { fill: var(--measure) !important; } .dg .d.minus text { fill: var(--on) !important; }
 .dg .turn { font-size: 19px; font-weight: 700; fill: var(--soft); user-select: none; } .dg .turn:hover { fill: var(--ink); }

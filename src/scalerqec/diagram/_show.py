@@ -172,8 +172,8 @@ def of_theorem(of: Any) -> Diagram:
     """The circuit with its noise and the assertions, the code with its logical operators and two examples of errors, the graph, and the decoder."""
     from . import _event, _theorem
 
-    main, others = _theorem.pictures(of)
-    parts = [drawn(main, "main", f"theorem {of.name}")]
+    main, others, noise = _theorem.pictures(of)
+    parts = [drawn(main, "main", f"theorem {of.name}", noise=noise)]
     codes: dict[str, Any] = {}
     shown = _event.Shown(of)
     if drawing := shown.drawing():

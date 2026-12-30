@@ -6,7 +6,7 @@ circuit that has one operation of each kind for which it has a rule.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from fractions import Fraction
 from itertools import chain
 from typing import Any
@@ -16,8 +16,9 @@ import stim
 from ..language import clifford as c
 from ..language.source import LanguageError, Place
 from ..logicalq._noise_on import Line, NoisyCircuit, shown
-from ._model import Cut
-from ._text import Marked, Ruled
+from ._channels import Channel, channel, erased
+from ._model import Cut, Mark, Op
+from ._text import Marked, Ruled, kinds
 
 PIECES = (
     "R 0 1 2",
@@ -112,6 +113,35 @@ class Reader:
             yield Ruled(s.name, on, rates, s.tag, named, place=at, rule=s.rule, words=words)
 
 
+def errors(line: Line, name: Callable[[int], str], number: int) -> Iterator[Op]:
+    """The stars of one line of the noise, for qubits with other names."""
+    s = line.source
+    assert s
+    rates = [value(p) for p in s.rates]
+    text = str(s.rates[0]) if len(rates) == 1 else ""
+    for group in line.groups:
+        if s.name == "E":
+            letters = [*s.letters]
+        elif s.reports:
+            letters = ["XYZ"] * len(group)
+        else:
+            letters = kinds(s.name, rates, len(group))
+        marks = tuple(Mark(name(q), x) for q, x in zip(group, letters, strict=True))
+        yield Op("noise", marks, text if len(text) < 9 else "", s.rule, number, of=(f"rule {s.rule}",))
+
+
+def channels(lines_: Iterable[Line]) -> list[Channel]:
+    """The table of each kind of noise in these lines, once."""
+    out = dict[Channel, None]()
+    for x in lines_:
+        for s in filter(None, (x.source, x.wrong, *(y.source for y in x.inside))):
+            rates, words = [value(p) for p in s.rates], [(w, value(p)) for w, p in s.words] if s.reports else []
+            name = f"{s.name} {s.letters}" if s.name == "E" else s.name
+            found = erased(name, rates, words, s.size, s.rule) if words else channel(name, rates, s.tag, s.rule)
+            out[found] = None
+    return [*out]
+
+
 def lines(text: str) -> tuple[Any, ...]:
     return c.parse(text).lines
 
@@ -160,4 +190,4 @@ def given(noise: Any) -> tuple[str, ...]:
     return (", ".join(numbers),) if numbers else ()
 
 
-__all__ = ["Reader", "given", "promised", "sample"]
+__all__ = ["Reader", "channels", "errors", "given", "promised", "sample"]

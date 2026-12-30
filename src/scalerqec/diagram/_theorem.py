@@ -14,9 +14,10 @@ from ..claims.assertion import Loop, Run
 from ..claims.runs import Course, Once
 from ..language.expressions import Index
 from ..logicalq import _meaning as m
-from ..logicalq._noise_on import Line, Source
+from ..logicalq._noise_on import Line
 from . import _decoder
-from ._circuit import errors, legend
+from ._channels import Channel
+from ._circuit import channels, errors
 from ._links import known, register
 from ._model import Band, Cut, Flow, Frame, Item, Mark, Op, Picture, Wire
 
@@ -73,13 +74,18 @@ class Drawer:
             x for part in self.experiment.noisy.lines for _ in range(part.times) for x in part.lines
         ]
         self.runs = divided(lines, self.course.every)
-        self.sources: list[Source] = [x.source for own in self.runs for x in own if x.source]
+        self.channels = channels(x for own in self.runs for x in own)
         size = max((m.size(o.commands) for o in self.course.every), default=0)
         self.small = len(self.course.qubits) <= QUBITS and size <= STEPS
+        seen = {register(x) for x in self.names.values()}
+        some = dict.fromkeys(register(str(a)) for a in self.tree.decoder.arguments)
+        self.computed = [x for x in some if x not in seen]
+        """What the decoder reads and a program has computed from the results."""
         self.parts: dict[str, Picture] = {}
         self.at = self.number = 0  # so many runs, and lines of the text, are drawn
         self.first = 0
         self.text: list[tuple[int, str]] = []
+        self.before = ""
 
     # Wires
 
@@ -114,7 +120,7 @@ class Drawer:
                 label = f"{name} : {kind}" if kind else name
                 wires.append(Wire(name, label, "block", True, f"{len(qubits)} qubits"))
         bits = dict.fromkeys(register(x) for x in self.names.values())
-        wires += [Wire(x, x, "bit", False) for x in bits]
+        wires += [Wire(x, x, "bit", False) for x in [*bits, *self.computed]]
         wires.append(
             Wire(self.tree.answer, self.tree.answer, "bit", False, "what the decoder says")
         )
@@ -133,16 +139,17 @@ class Drawer:
             self.number += 1
             number = self.number
             if isinstance(one, Loop):
-                self.text.append((number, f"for {', '.join(map(str, one.over))} {{"))
-                start = self.at
+                self.text.append((number, f"{self.before}for {', '.join(map(str, one.over))} {{"))
+                start, self.before = self.at, self.before + "    "
                 inside = tuple(self.items(one.body))
+                self.before = self.before[4:]
                 times = _times(one, self.of)
                 self.at = start + (self.at - start) * times
                 self.first = sum(m.size(o.commands) for o in self.course.every[: self.at])
-                self.text.append((0, "}"))
+                self.text.append((0, f"{self.before}}}"))
                 yield Frame("loop", f"for {', '.join(map(str, one.over))}", inside, (), number)
             else:
-                self.text.append((number, str(one)))
+                self.text.append((number, f"{self.before}{one}"))
                 yield self.run(one, number)
 
     def run(self, one: Run, number: int) -> Item:
@@ -153,9 +160,13 @@ class Drawer:
         if not self.small:
             return self.box(one, once, noise, number, first)
         ops, at = list[Op](), first
+        wrong = list[Any]()  # the noise on each result
         for line in lines:
             if line.source:
                 ops += errors(line, self.wire, number)
+            elif line.targets and not line.note and not line.name.startswith("at "):
+                wrong += [line.wrong] * len(line.targets.split())
+        flips = iter(wrong)
         for c in once.commands:
             if isinstance(c, m.Measure):
                 word = c.word
@@ -168,10 +179,34 @@ class Drawer:
                     marks.append(Mark(register(name), "bit", name))
                 says = f"{name or '_'} ← M({self.word(word)})"
                 of = (self.words[word.x, word.z],) if (word.x, word.z) in self.words else ()
-                ops.append(Op("measure", tuple(marks), "", says, number, of=of))
+                flip = next(flips, None)
+                if flip:
+                    of = (*of, f"rule {flip.rule}")
+                said = f"the result is flipped with probability {flip.rates[0]}" if flip else ""
+                letters = "".join(word.letter(q) for q in range(word.qubits.bit_length()) if word.qubits >> q & 1)
+                place = f"{letters}({', '.join(m.wire for m in marks if m.sign != 'bit')})" if flip else ""
+                ops.append(Op("measure", tuple(marks), "", says, number, noise=said, of=of, name=place))
                 at += 1
+        for name in self.new(one):
+            marks = [*(Mark(w, "dot") for w in self.read(one)), Mark(name, "⊕")]
+            ops.append(Op("set", tuple(marks), "", self.rule_of(one, name), number))
         label = one.call + (f"  ∥  {noise}" if noise else "")
         return Frame("program", label, tuple(ops), (), number)
+
+    def new(self, one: Run) -> list[str]:
+        """What this program computes for the decoder."""
+        return [x for x in dict.fromkeys(register(str(r)) for r in one.results) if x in self.computed]
+
+    def read(self, one: Run) -> list[str]:
+        """The wires of the results that go into this program."""
+        some = {register(x) for x in self.names.values()}
+        return [x for x in dict.fromkeys(register(str(a)) for a in one.program.arguments) if x in some]
+
+    def rule_of(self, one: Run, name: str) -> str:
+        """How the program computes it, in its own words."""
+        program = self.experiment.programs.get(str(one.program.head))
+        lines = [x.strip().rstrip(" ;") for x in str(getattr(program, "program", "")).splitlines()]
+        return "\n".join([str(one), *(x for x in lines if "←" in x and "M(" not in x)][:6])
 
     def word(self, word: Any) -> str:
         some = (q for q in range(word.qubits.bit_length()) if word.qubits >> q & 1)
@@ -190,7 +225,13 @@ class Drawer:
             b: next((s for s, r in out.items() if register(s) == b and isinstance(r, Index)), b)
             for b in bits
         }
-        marks = (*(Mark(w, "box", head) for w in on), *(Mark(b, "bit", text[b]) for b in bits))
+        new = self.new(one)
+        marks = (
+            *(Mark(w, "box", head) for w in on),
+            *(Mark(b, "dot") for b in self.read(one) if b not in bits),
+            *(Mark(b, "bit", text[b]) for b in bits),
+            *(Mark(b, "bit", b) for b in new),
+        )
         return Op("program", marks, noise, str(one), number, head, noise)
 
     def ways(self, said: str) -> Iterator[Flow]:
@@ -235,7 +276,7 @@ class Drawer:
             *self.text,
             (0, f"{{ {tree.says(tree.event)} }}"),
         )
-        notes = [*legend(self.sources), *words(" ".join((*given, str(tree.says(tree.event)))))]
+        notes = [*words(" ".join((*given, str(tree.says(tree.event)))))]
         return Picture(
             tree.name,
             "theorem",
@@ -272,8 +313,8 @@ def _times(one: Loop, of: Any) -> int:
     return found
 
 
-def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
-    """The diagram of a theorem, and those that its boxes open: the decoder, and each program."""
+def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture], list[Channel]]:
+    """The diagram of a theorem, those that its boxes open: the decoder and each program, and what its noise can do."""
     from ._logicalq import picture as program
 
     draw = Drawer(of)
@@ -285,4 +326,4 @@ def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
             parts[name] = program(found)
     decoder, inside = _decoder.pictures(of.decoder)
     parts[str(of.tree.decoder.head)] = decoder
-    return main, {**parts, **inside}
+    return main, {**parts, **inside}, draw.channels
