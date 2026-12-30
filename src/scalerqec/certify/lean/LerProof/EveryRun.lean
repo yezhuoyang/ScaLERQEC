@@ -220,7 +220,7 @@ theorem histogram_eq (b len H : Nat) (f : Nat → Nat) : histogram b len H f = n
     rw [show Nat.land (H >>> (b * i)) (2 ^ b - 1) = H >>> (b * i) &&& (2 ^ b - 1) from rfl, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, Nat.pow_mul]; rfl
 
 /-- The sum over the gaps in the first rows, from the remainder. -/
-theorem histogram_row {G n : Nat} (b : Nat) (len₀ : 0 < len) (lt : G < (2 ^ b) ^ n) (once : bulk (2 ^ b) n G + 1 < 2 ^ b) (f : Nat → Nat) :
+theorem histogram_row {len G n : Nat} (b : Nat) (len₀ : 0 < len) (lt : G < (2 ^ b) ^ n) (once : bulk (2 ^ b) n G + 1 < 2 ^ b) (f : Nat → Nat) :
     histogram b len (G % ((2 ^ b) ^ len - 1)) f = row (2 ^ b) n G fun p => f (p % len) := by
   have a := row_adds (E := 2 ^ b) (n := n) G
   rw [histogram_eq, ← a.fold len₀]
