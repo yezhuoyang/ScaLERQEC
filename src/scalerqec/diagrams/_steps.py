@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
@@ -158,6 +158,19 @@ def _with_checks(
     return Places(tuple(at), found.around, found.kind, found.local)
 
 
+@dataclass(frozen=True)
+class Board:
+    """The qubits of a circuit whose program is known: their names there, and where they stand. The circuit can have more of them.
+
+    Attributes:
+        names: The name of each qubit in the program, by its number in the circuit: ``{"3": "q[3]"}``.
+        at: Their places, in the same order.
+    """
+
+    names: Mapping[str, str]
+    at: Places
+
+
 # The steps
 
 
@@ -192,6 +205,17 @@ def _early(ops: Sequence[Op]) -> list[list[Op]]:
     return steps
 
 
+def _together(a: Op, b: Op) -> bool:
+    """Whether these are products such as X₀X₁ and X₁X₂ that one line measures: they are one step."""
+    signs = [{m.sign for m in x.marks if m.sign != "bit"} for x in (a, b)]
+    return (
+        a.kind == b.kind == "measure"
+        and a.line == b.line
+        and signs[0] == signs[1]
+        and all(sum(m.sign != "bit" for m in x.marks) > 1 for x in (a, b))
+    )
+
+
 def sections(items: Iterable[Item], title: str = "", ticks: bool = True) -> Iterator[Section]:
     """The parts of the circuit, each with its time steps. Without ``ticks``, every operation is drawn as early as it can happen."""
     now, there = Section(title), False
@@ -222,6 +246,7 @@ def sections(items: Iterable[Item], title: str = "", ticks: bool = True) -> Iter
         elif x.kind not in ("set", "answer"):
             on = [m.wire for m in x.marks if m.sign != "bit"]
             before = [busy[w] for w in on if w in busy and x.kind != "noise"]
+            before = [b for b in before if not _together(b, x)]
             # to measure and to prepare can be one step
             if any((b.kind, x.kind, b.says) != ("measure", "prepare", x.says) for b in before):
                 close()
@@ -252,8 +277,14 @@ def _merged(steps: list[list[Op]]) -> list[list[Op]]:
 class Steps:
     """The pictures of all steps."""
 
-    def __init__(self, at: Places, qubits: Sequence[str], page: str = "main") -> None:
-        self.page, self.places = page, at
+    def __init__(
+        self,
+        at: Places,
+        qubits: Sequence[str],
+        page: str = "main",
+        names: Mapping[str, str] | None = None,
+    ) -> None:
+        self.page, self.places, self.names = page, at, names or {}
         self.at = dict(zip(qubits, at.at, strict=True))
         self.number = {q: i for i, q in enumerate(qubits)}
         xs, ys = ([p[i] for p in at.at] for i in (0, 1))
@@ -293,13 +324,14 @@ class Steps:
         out = []
         for w in self.at:
             x, y = self.xy(w)
-            short = w.partition("[")[2].rstrip("]") or w
+            name = self.names.get(w, w)
+            short = name.partition("[")[2].rstrip("]") or name
             text = (
                 f'<text class="sm" x="{x:.1f}" y="{y + 3.4:.1f}" text-anchor="middle" style="fill:var(--soft);font-size:9px">{esc(short)}</text>'
                 * (r > 8.5 and len(short) < 4)
             )
             out.append(
-                f'<g class="s"{marked([w], [x for x in wider([w]) if x != w])}><title>qubit {esc(w)}</title><circle cx="{x:.1f}" cy="{y:.1f}" r="{r if r > 8.5 else 0.6 * r:.1f}" '
+                f'<g class="s"{marked([w], [x for x in wider([w]) if x != w])}><title>qubit {esc(name)}</title><circle cx="{x:.1f}" cy="{y:.1f}" r="{r if r > 8.5 else 0.6 * r:.1f}" '
                 f'style="fill:var(--paper);stroke:var(--wire);stroke-opacity:.45"/>{text}</g>'
             )
         return "".join(out)
@@ -328,9 +360,11 @@ class Steps:
     def _op(self, x: Op, marks: Sequence[Any], points: Sequence[Point]) -> str:
         color = x.kind if x.kind in ("gate", "prepare", "measure", "noise", "pauli") else "program"
         out, r, signs = [], self.r, x.kind == "noise"
+        letters = {m.sign for m in marks}
+        face = color
+        if x.kind == "measure" and len(letters) == 1:
+            face = LETTERS.get(next(iter(letters)), color)
         if len(points) > 2 and x.kind == "measure":  # a product is a face
-            letters = {m.sign for m in marks}
-            face = LETTERS.get(next(iter(letters)), color) if len(letters) == 1 else color
             px, py = (sum(p[i] for p in points) / len(points) for i in (0, 1))
             way = sorted(points, key=lambda p: math.atan2(p[1] - py, p[0] - px))
             out.append(
@@ -341,7 +375,7 @@ class Steps:
             thick = 0.8 * r if x.kind == "measure" else max(1.4, 0.24 * r)
             for a, b in pairwise(points):
                 out.append(
-                    f'<path d="M{a[0]:.1f} {a[1]:.1f}L{b[0]:.1f} {b[1]:.1f}" style="stroke:var(--{color});stroke-width:{thick:.1f};stroke-opacity:{0.45 if x.kind == "measure" else 1};stroke-linecap:round"/>'
+                    f'<path d="M{a[0]:.1f} {a[1]:.1f}L{b[0]:.1f} {b[1]:.1f}" style="stroke:var(--{face});stroke-width:{thick:.1f};stroke-opacity:{0.45 if x.kind == "measure" else 1};stroke-linecap:round"/>'
                 )
         if signs:
             px, py = (sum(p[i] for p in points) / len(points) for i in (0, 1))
@@ -416,7 +450,8 @@ class Steps:
                 f'<svg {box} viewBox="{self.pad:.1f} {self.pad:.1f} {a:.1f} {b:.1f}">{body}</svg><rect {box} rx="4" style="fill:none;stroke:var(--soft);'
                 f'stroke-dasharray:2 4"><title>the left side is joined to the right one, and the upper to the lower one</title></rect>'
             )
-        return f"{self.ground()}{body}", _words(step)
+        there = [replace(x, marks=tuple(m for m in x.marks if m.wire in self.at)) for x in step]
+        return f"{self.ground()}{body}", _words(there)
 
 
 def _nearest(at: Sequence[Point]) -> float:
@@ -477,10 +512,15 @@ def _said(x: Cut, y: float) -> tuple[str, float, float]:
 
 
 def svg(
-    items: Sequence[Item], at: Places, qubits: Sequence[str], title: str, page: str = "main"
+    items: Sequence[Item],
+    at: Places,
+    qubits: Sequence[str],
+    title: str,
+    page: str = "main",
+    names: Mapping[str, str] | None = None,
 ) -> tuple[str, list[str]]:
     """The whole circuit with what is said about it, and notes about what is left out."""
-    draw, out, notes = Steps(at, qubits, page), [], list[str]()
+    draw, out, notes = Steps(at, qubits, page, names), [], list[str]()
     y, wide, number, left = 40.0, 0.0, 0, 0
     said = [x for x in items if isinstance(x, Cut) and x.text]
     for cut in said:
@@ -491,6 +531,11 @@ def svg(
     parts = [*sections(items, "at the beginning", timed(items))]
     if len(parts) == 1:
         parts[0].title = "" if len(parts[0].steps) < 2 else "step by step"
+    elif parts[-1].title == "then":
+        parts[-1].title = "at the end"
+    clean = [not any(x.kind == "noise" or x.noise for s in part.steps for x in s) for part in parts]
+    for part, none in zip(parts, clean, strict=True):
+        part.title += ", without noise" * (none and not all(clean))
     for part in parts:
         steps = _merged(part.steps)
         shown = steps[: min(STEPS, max(0, IN_ALL - number))]
@@ -545,4 +590,4 @@ def svg(
     )
 
 
-__all__ = ["coordinates", "places", "style", "svg"]
+__all__ = ["Board", "coordinates", "places", "style", "svg"]

@@ -6,6 +6,7 @@ So a click on a star shows its line in the graph, and the mouse on a detector sh
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from itertools import combinations, islice
 from time import monotonic
@@ -102,6 +103,47 @@ def _many(circuit: stim.Circuit) -> int:
         elif stim.gate_data(op.name).is_noisy_gate and op.gate_args_copy():
             total += size.get(op.name, 1) * len(op.targets_copy())
     return int(total)
+
+
+def left(circuit: stim.Circuit, errors: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What is left of each error at the end of the circuit: ``XX(3, 7)`` for one on a qubit that measures a check and gives it to two others.
+
+    All errors run at once, each in a shot of its own, and nothing else happens in it.
+    """
+    where = dict[tuple[tuple[int, ...], tuple[int, ...]], list[tuple[int, str]]]()
+    for i, e in enumerate(errors):
+        path = tuple(map(int, e["on"].partition(":")[0].split(".")))
+        name, _, turns = e["name"].partition(" in turn ")
+        where.setdefault((path, tuple(int(t) for t in turns.split(", ") if t)), []).append(
+            (i, name)
+        )
+    sim = stim.FlipSimulator(
+        batch_size=len(errors),
+        num_qubits=circuit.num_qubits,
+        disable_stabilizer_randomization=True,
+    )
+
+    def walk(some: stim.Circuit, path: tuple[int, ...], turns: tuple[int, ...]) -> None:
+        for i, op in enumerate(some):
+            if isinstance(op, stim.CircuitRepeatBlock):
+                body = op.body_copy()
+                for t in range(op.repeat_count):
+                    walk(body, (*path, i), (*turns, t + 1))
+                continue
+            for shot, name in where.get(((*path, i), turns), ()):
+                for letters, qubits in re.findall(r"([XYZ]+)\(([\d, ]+)\)", name):
+                    for letter, q in zip(letters, qubits.split(", "), strict=True):
+                        sim.set_pauli_flip(letter, qubit_index=int(q), instance_index=shot)
+            one = stim.Circuit()
+            one.append(op)
+            sim.do(one.without_noise())
+
+    walk(circuit, (), ())
+    out = []
+    for frame in sim.peek_pauli_flips():
+        on = {q: "IXYZ"[frame[q]] for q in frame.pauli_indices()}
+        out.append(f"{''.join(on.values())}({', '.join(map(str, on))})" if on else "")
+    return out
 
 
 def silent(items: tuple[Item, ...], known: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -223,4 +265,4 @@ def play(
     }
 
 
-__all__ = ["happen", "places", "play", "silent"]
+__all__ = ["happen", "left", "places", "play", "silent"]

@@ -63,7 +63,7 @@ class Shape:
     """Any code: what a picture needs of it.
 
     Attributes:
-        name: Its name.
+        name: Its name, or its numbers.
         n, k: The numbers of qubits and of logical qubits.
         checks: The letters of each check.
         X, Z: Those of the logical operators. There can be fewer than k of them.
@@ -101,7 +101,7 @@ def of_matrices(code: Any, name: str = "") -> Shape:
     where = () if code.positions is None else tuple((float(x), float(y)) for x, y in code.positions)
     checks = rows("X", code.hx) + rows("Z", code.hz)
     return Shape(
-        name or "a code",
+        name or f"⟦{code.n}, {len(logical[0])}⟧",
         code.n,
         len(logical[0]),
         checks,
@@ -137,7 +137,7 @@ def of_words(words: Sequence[str], name: str = "") -> Shape:
     ]
     letters = [{q: "_XYZ"[p] for q, p in enumerate(w) if p} for w in made]
     return Shape(
-        name or "a code",
+        name or f"⟦{n}, {n - rank}⟧",
         n,
         n - rank,
         tuple(letters),
@@ -187,7 +187,7 @@ def of_layers(code: Any, name: str = "") -> Shape:
     )
     around = tuple(map(float, code.around)) if code.around and len(code.around) == 2 else None
     return Shape(
-        name or "a code",
+        name or f"⟦{code.n}, {code.k}⟧",
         code.n,
         code.k,
         checks,

@@ -585,6 +585,10 @@ class Dynamic:
         self.__name__ = name or getattr(function, "__name__", "program")
         self.function, self.most, self.then, self.wait = function, most, then, wait
         self.text = ""  # if it was one
+        # then its tree, which lines run together, and what cannot run with others, see `feedback.text`
+        self.tree: Any = None
+        self.pieces: tuple[Any, ...] = ()
+        self.flips: Mapping[int, Any] = {}
         self._places = Places(lambda how: Stop(how, limit=True))
         self._placed = placed(function, self._places, inner) or function
 

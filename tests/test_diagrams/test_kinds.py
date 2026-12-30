@@ -243,3 +243,18 @@ def test_what_has_no_diagram():
         diagram(Wait, 3)
     with pytest.raises(TypeError, match="a decoder is asked about"):
         diagram(Wait, decoder="bposd")
+    with pytest.raises(TypeError, match="noise goes on an experiment"):
+        diagram(Wait, noise=noises.SD6(p=0.01))
+
+
+def test_noise_goes_on_every_text():
+    noise = noises.SD6(p=0.01)
+    plain, deciding = "R 0\nTICK\nM 0\n", "R 0\nTICK\nM 0\nIF rec[-1] {\n    X 0\n}\n"
+    for text in plain, stim.Circuit(plain), deciding:
+        assert "0.01" in diagram(text, noise=noise).to_svg()
+        assert "0.01" not in diagram(text).to_svg()
+
+
+def test_a_code_without_a_name_is_called_by_its_numbers():
+    assert diagram(["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"]).title == "⟦5, 1⟧"
+    assert diagram(codes.bicycle_code("[[72,12,6]]")).parts[0].title == "⟦72, 12⟧"

@@ -115,15 +115,14 @@ def contents(part: str) -> str:
     return "\n".join(["", "```{toctree}", *lines, "```", ""])
 
 
-def papers() -> None:
-    """Build the pages of the papers that are measured again. The site has them in the folder papers/."""
-    command = [
-        sys.executable,
-        str(ROOT / "reproductions/papers.py"),
-        "--save",
-        str(HERE / "_extra/papers"),
-    ]
-    subprocess.run(command, check=True, env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+def extra() -> None:
+    """Build the pages that are not Sphinx's: papers/ for the papers that are measured again, and diagrams/ for the gallery."""
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    for command in (
+        [str(ROOT / "reproductions/papers.py"), "--save", str(HERE / "_extra/papers")],
+        [str(HERE / "gallery.py"), str(HERE / "_extra/diagrams")],
+    ):
+        subprocess.run([sys.executable, *command], check=True, env=env)
 
 
 def prepare() -> None:
@@ -156,5 +155,5 @@ def on_read(app, docname: str, content: list[str]) -> None:
 
 def setup(app) -> None:
     prepare()
-    papers()
+    extra()
     app.connect("source-read", on_read)

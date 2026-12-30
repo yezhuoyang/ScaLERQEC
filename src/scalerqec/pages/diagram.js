@@ -19,7 +19,9 @@ VIEWS.diagram = (DATA, root) => {
   document.body.classList.add("bare");
 
   /* The page */
-  const PLAY = DATA.play, CODES = DATA.codes, split = (text) => (text ? text.split(";") : []);
+  const PLAY = DATA.play, CODES = DATA.codes, SAME = DATA.same || {}, split = (text) => (text ? text.split(";").flatMap((x) => (SAME[x] ? [x, SAME[x]] : [x])) : []);
+  /* The letters of an error, and the qubits of the codes that they are on. A circuit says what is left of it at the end */
+  const letters = (e) => { const hit = /^([XYZ]+)\(([^)]*)\)/.exec(e.end === undefined ? e.name : e.end); return hit ? hit[2].split(", ").map((x, i) => [SAME[x] || x, hit[1][i]]) : []; };
   const html = (text) => { const t = document.createElement("template"); t.innerHTML = text; return t.content; };
   const bar = h("div", { class: "happens" });
   const boxes = new Map(DATA.parts.map((p) => {
@@ -191,7 +193,12 @@ VIEWS.diagram = (DATA, root) => {
   function clicked(C, q) {
     const on = `${C.name}[${q}]`;
     if (free) { if (!FREE.has(on)) FREE.set(on, [..."XYZ"].map((letter) => ({ name: `${letter}(${on})`, on, d: [], v: [] }))); return turn(on, FREE.get(on)); }
-    const some = PLAY.errors.filter((e) => e.on === on); if (some.length) turn(on, some);
+    let some = PLAY.errors.filter((e) => e.on === on);
+    if (!some.length) { // the first place in the circuit with an error on this qubit alone
+      const alone = PLAY.errors.filter((e) => { const hit = /^[XYZ]\((\d+)\)/.exec(e.name); return hit && SAME[hit[1]] === on; });
+      some = alone.filter((e) => e.on === alone[0].on && e.name.split(" in turn")[1] === alone[0].name.split(" in turn")[1]);
+    }
+    if (some.length) turn(some[0].on, some);
   }
   const xor = (lists, start = []) => { const out = new Set(start); for (const x of lists.flat()) if (!out.delete(x)) out.add(x); return [...out].sort((a, b) => a - b); };
   const chip = (kind, ...text) => h("span", { class: `step ${kind}` }, ...text), arrow = () => h("span", { class: "to", text: "→" });
@@ -201,7 +208,7 @@ VIEWS.diagram = (DATA, root) => {
     const some = [...chosen.values()], names = some.map((e) => e.name);
     for (const C of Object.values(CODES)) {
       const E = new Map();
-      for (const e of some) { const hit = /^([XYZ]+)\((.*)\)$/.exec(e.name); if (hit) hit[2].split(", ").forEach((name, i) => { const on = C.qubit.exec(name); if (on) E.set(Number(on[1]), times(E.get(Number(on[1])), hit[1][i])); }); }
+      for (const e of some) for (const [name, letter] of letters(e)) { const on = C.qubit.exec(name); if (on) E.set(Number(on[1]), times(E.get(Number(on[1])), letter)); }
       for (const [q, letter] of E) if (!letter) E.delete(q);
       C.E = E; [C.odd, C.flips] = C.flipped(E);
     }

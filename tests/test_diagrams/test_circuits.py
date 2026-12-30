@@ -9,9 +9,16 @@ import pytest
 import stim
 
 from scalerqec import diagram
+from scalerqec.diagrams import _dynamic, _noisy
 from scalerqec.diagrams._errors import places
 from scalerqec.diagrams._fold import folded, shortened
-from tests.test_feedback.texts import written
+from scalerqec.feedback.text import from_text
+from scalerqec.language import clifford
+from scalerqec.logicalq import library, noises
+from scalerqec.logicalq import noise as noise_of
+from scalerqec.QEC import NoiseModel, SI1000NoiseModel
+from tests.test_feedback.test_text import shot
+from tests.test_feedback.texts import FUNCTIONS, Interpreter, written
 
 NOISE = {
     f"{name}_flip_probability": 0.01
@@ -206,6 +213,68 @@ def test_no_error_is_missing():
     assert model == {x for x in said if x != ((), ())}
 
 
+@pytest.mark.parametrize(
+    "name, noise, rounds",
+    [
+        ("SurfaceRound", noises.SI1000(p=0.001), 3),
+        ("SurfaceRoundH", noises.SD6(p=0.001), 1),
+        ("ColorRound", noises.SD6(p=0.001), 2),
+        ("ToricRound", noises.SD6(p=0.001), 2),
+    ],
+)
+def test_what_is_left_of_an_error_is_what_the_detectors_say(name, noise, rounds):
+    """The picture of the code shows what an error has become at the end of the experiment.
+
+    All detectors of one check together compare its first value with its last one, and both of these measurements are perfect. So they are flipped
+    if and only if the check is −1 for what is left. The same for the logical operators.
+    """
+    of = diagram(library.LIBRARY[name](d=3).memory(rounds), noise=noise)
+    (block, data), play = *of.codes.items(), of.play
+    place = {qubit: int(at[len(block) + 1 : -1]) for qubit, at in of.same.items()}
+    assert sorted(place.values()) == [*range(data["n"])]
+
+    def flips(some, word):
+        """Whether this error and this operator of the code do not commute."""
+        qubits, says = word
+        there = dict(zip(qubits, says if len(says) > 1 else says * len(qubits), strict=True))
+        return sum(there.get(q, letter) != letter for q, letter in some) % 2
+
+    left, n = Counter(), len(data["checks"])
+    assert len(play["detectors"]) == n * (rounds + 1) and len(play["errors"]) > 400
+    for e in play["errors"]:
+        word, _, on = e["end"].partition("(")
+        end = (
+            [(place[q], p) for q, p in zip(on[:-1].split(", "), word, strict=True) if q in place]
+            if on
+            else []
+        )
+        assert [flips(end, w) for w in data["checks"]] == [
+            sum(d % n == i for d in e["d"]) % 2 for i in range(n)
+        ], e
+        assert {i for i, w in enumerate((*data["X"], *data["Z"])) if flips(end, w)} == {*e["v"]}, e
+        left[len(end)] += 1
+    assert len(left) > 2, left
+
+
+def test_an_experiment_has_the_names_and_the_places_of_its_program():
+    noise = noises.SD6(p=0.001)
+    small, large = (
+        diagram(library.LIBRARY[x](d=3).memory(2), noise=noise)
+        for x in ("ColorRound", "SurfaceRound")
+    )
+    assert "2 times" in small.title and "SD6(p = 0.001)" in small.title
+    for of, kind in ((small, "circuit"), (large, "steps")):
+        assert [p.kind for p in of.parts] == [kind, "code", "graph", "circuit"]
+        assert any("reference qubit" in x for x in of.parts[0].notes), of.parts[0].notes
+        assert "q[3]" in of.parts[0].svg and "x[1, " in of.parts[0].svg
+    assert "reference 13" in small.parts[0].svg
+    # the checks of one kind are measured together, and nothing of that has noise
+    assert (
+        large.parts[0].svg.count("without noise") == 2
+        and "2 × measure XX, 2 × measure XXXX" in large.parts[0].svg
+    )
+
+
 def test_a_result_knows_its_detectors():
     """Results 0 and 1, and then a product and one more in each of two rounds."""
     found = places(stim.Circuit("M 0 1\nREPEAT 2 {\n MPP X0*X1 Z2\n DETECTOR rec[-1] rec[-3]\n}"))
@@ -221,6 +290,80 @@ def test_random_programs_with_decisions(part):
         for p in d.parts:
             ElementTree.fromstring(p.svg)
         assert d.to_html()
+
+
+ERASED = """noise Erased (p s : ℝ) ≔ gate₂(a, b) ↦ {erased : s·p, others : (1 − s)·p/15} after ;
+  gate₁ ↦ {erased : s·p, others : (1 − s)·p/3} after ; reset ↦ flip(p/20) after ; measure ↦ flip(p) before"""
+
+
+class Ours(Interpreter):
+    """Runs the lines of a diagram. ``rec`` does not count the reports of errors."""
+
+    def operation(self, line):
+        before = [*self.record]
+        super().operation(line)
+        if any(x.startswith("report[") for x in line.results):
+            self.record = before
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("model", ["SD6", "SI1000", "reports", "every gate"])
+def test_the_noise_of_a_program_with_decisions(model):
+    """What is drawn is a program, too. Shot by shot it does the same as the program with the noise model."""
+    noise = {
+        "SD6": noises.SD6(p=0.1),
+        "SI1000": SI1000NoiseModel(0.02),
+        "reports": noise_of(ERASED)(p=0.2, s=0.9).compile(unproved=True),
+        "every gate": NoiseModel(0.1, p_idle=0.05, p_after_meas=0.02),
+    }[model]
+    same, other, reports, why = 0, 0, 0, Counter()
+    for seed in range(150):
+        text = written(seed)
+        try:
+            of = from_text(text, FUNCTIONS)
+            runs, _ = _dynamic.explore(of, (), noise)
+        except (
+            ValueError
+        ) as error:  # no program, or a gate or a measurement that this model does not know
+            why[str(error).splitlines()[0][-60:]] += 1
+            continue
+        noisy = _noisy.Noisy(of, runs)
+        drawn = clifford.Program(tuple(noisy.lines(of.tree.lines)))
+        reports += noisy.reports
+        if noisy.notes:  # such as a loop with other noise in its first turn
+            other += 1
+            continue
+        for s in range(6):
+
+            def run(machine, of=of):
+                machine.noise = noise
+                of(machine)
+
+            assert shot(Ours(drawn), s) == shot(run, s), (seed, s, text, str(drawn))
+        same += 1
+    assert same > 30 and (reports > 30) == (model == "reports"), (same, other, reports, why)
+
+
+@pytest.mark.parametrize(
+    "text, read",
+    [
+        ("a = M 0\nIF a { x = M 0 } ELSE { y = M 1 }\nDETECTOR rec[-1]", {"x", "y"}),
+        ("a = M 0\nIF a { x = M 0 } ELSE { y = M 1 }\nDETECTOR rec[-2]", {"a"}),
+        ("a = M 0\nIF a { x = M 0 } ELSE { x = M 1 }\nDETECTOR rec[-1] rec[-2]", {"a", "x"}),
+        ("a = M 0\nb = M 1\nIF a { X 0 }\nDETECTOR rec[-1]", {"b"}),
+        ("a = M 0\nREPEAT 3 { s = M 1 }\nDETECTOR rec[-1] rec[-4]", {"s", "a"}),
+        ("a = M 0\nREPEAT 3 { s = M 1 }\nDETECTOR rec[-1] rec[-2]", {"s"}),
+    ],
+)
+def test_what_rec_means_behind_a_decision(text, read):
+    """A result of the way that was taken, whichever it was."""
+    part = diagram(text.replace("{ ", "{\n").replace(" }", "\n}")).parts[0]
+    from scalerqec.diagrams._text import Drawer, lines_of
+
+    d = Drawer(lines_of(text.replace("{ ", "{\n").replace(" }", "\n}")))
+    (sum_,) = [x for x in d.items(d.lines) if getattr(x, "marks", ()) and x.marks[-1].wire == "D0"]
+    assert {m.wire for m in sum_.marks[:-1]} == read
+    assert "D0" in part.svg
 
 
 def order(items):

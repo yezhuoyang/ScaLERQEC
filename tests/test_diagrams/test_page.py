@@ -10,7 +10,7 @@ import re
 import pytest
 import stim
 
-from scalerqec import codes, decoders, diagram
+from scalerqec import codes, decoders, diagram, dynamic
 from scalerqec.logicalq import library, noises
 from tests.test_diagnosis.test_page import needs_a_browser, seen
 from tests.test_diagrams.example import Rep3Memory
@@ -88,11 +88,18 @@ PAGES = {
     "noise model": noises.SD6.diagram,
     "decoder": decoders.ours()[0].diagram,
     "decisions": lambda: diagram(FEEDBACK),
+    "decisions with noise": lambda: diagram(dynamic(FEEDBACK), noise=noises.SD6(p=0.01)),
     "leakage": lambda: diagram(LEAK),
     "surface code": lambda: diagram(codes.surface_code(3)),
     "toric code": lambda: diagram(codes.toric_code(4)),
     "bicycle code": lambda: diagram(codes.bicycle_code("[[72,12,6]]")),
     "honeycomb code": lambda: diagram(codes.honeycomb_code(4, 6)),
+    "experiment": lambda: diagram(
+        library.LIBRARY["SurfaceRound"](d=3).memory(3), noise=noises.SI1000(p=0.001)
+    ),
+    "small experiment": lambda: diagram(
+        library.LIBRARY["ColorRound"](d=3).memory(1), noise=noises.SD6(p=0.001)
+    ),
     "circuit": lambda: diagram(
         stim.Circuit.generated(
             "surface_code:rotated_memory_z",
@@ -195,6 +202,28 @@ def test_an_error_of_a_circuit_flips_its_detectors(tmp_path):
         names = ", ".join(f"D{d}" for d in sorted(e["d"]))
         wanted = f"{names} flipped" if names else "no detector is flipped"
         assert told[str(i)].startswith(f"✹ {e['name']}→{wanted}→"), told[str(i)]
+
+
+def test_the_code_shows_what_is_left_of_an_error(tmp_path):
+    """A click on a star of the circuit, or on a qubit of the code: the code has the checks that are −1 at the end."""
+    of = PAGES["experiment"]()
+    script = """
+      const now = () => [/^✹ (.*?)→/.exec(says()), [...DATA.codes.q.odd].sort((a, b) => a - b), all(".panel .play").length];
+      all(".star").filter((_, i) => i % 5 === 0).forEach((star, i) => { clear(); go(star, "click"); const [name, odd, shown] = now(); if (name) told[i] = [name[1], odd, shown]; });
+      const hit = document.querySelector(".hit"), at = DATA.codes.q.at;
+      at.forEach(([x, y], q) => { clear(); go(hit, "click", x / Number(hit.getAttribute("width")), y / Number(hit.getAttribute("height"))); const [name, odd, shown] = now(); told[`q[${q}]`] = [name[1], odd, shown]; });
+    """
+    told = tried(of, tmp_path, script)
+    assert len(told) > 25
+    n = len(of.codes["q"]["checks"])
+    for where, (name, odd, shown) in told.items():
+        # errors with this name at several places flip other detectors
+        some = [e for e in of.play["errors"] if e["name"] == name]
+        checks = [[i for i in range(n) if sum(d % n == i for d in e["d"]) % 2] for e in some]
+        assert odd in checks, (where, name, odd)
+        assert shown == 3 or not odd, (where, name)
+        if where.startswith("q"):
+            assert re.fullmatch(rf"[XYZ]\({where[2:-1]}\)( in turn 1)?", name), (where, name)
 
 
 def test_the_members_of_a_family_are_different_pictures(tmp_path):

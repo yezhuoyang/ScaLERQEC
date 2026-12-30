@@ -22,6 +22,8 @@ from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, every
 
 WIRED = 8
 """Not more results than this have a wire of their own if they have no name."""
+LOOK = 4000
+"""So far ``rec`` looks back into a loop."""
 APART = 8
 """An array of results with more elements is one wire."""
 QUBITS, OPS = 120, 1500
@@ -238,6 +240,29 @@ def results_of(of: c.Operation) -> int:
     return len(of.targets) if of.name == "HERALD_LEAKAGE_EVENT" else sum(1 for _ in groups(of))
 
 
+def count(lines: Iterable[Any], reports: bool = True) -> int | None:
+    """How many results some lines have, with or without the reports of errors. None if this depends on a decision."""
+    total = 0
+    for x in lines:
+        some: int | None = 0
+        if isinstance(x, c.Operation):
+            some = results_of(x)
+            some -= 0 if reports else sum(r.startswith("report[") for r in x.results)
+        elif isinstance(x, c.Repeat):
+            some = count(x.body, reports)
+            some = None if some is None else some * int(str(x.times))
+        elif isinstance(x, c.If):
+            bodies = [*(b for _, b in x.branches), x.otherwise or ()]
+            ways = {count(body, reports) for body in bodies}
+            some = ways.pop() if len(ways) == 1 else None
+        elif isinstance(x, c.While):
+            some = None
+        if some is None:
+            return None
+        total += some
+    return total
+
+
 @cache
 def measures(name: str) -> bool:
     """Whether an instruction has results."""
@@ -275,6 +300,8 @@ class Drawer:
         opens: The names of the diagrams that boxes open.
         small: Whether to leave out what stands above the stars, because there are too many of them.
         most: So many qubits and steps are drawn.
+        names: What stands at the wires of some qubits instead of their numbers.
+        counts: Whether ``rec[-k]`` counts the reports of errors, such as ``report[0]``.
     """
 
     lines: Sequence[Any]
@@ -285,10 +312,13 @@ class Drawer:
     channels: dict[Channel, None] = field(default_factory=dict)
     counters: Mapping[str, str] = field(default_factory=dict)
     most: tuple[int, int] = (QUBITS, OPS)
+    names: Mapping[str, str] = field(default_factory=dict)
+    counts: bool = True
 
     def __post_init__(self) -> None:
         self.done, self.many, self.sums = 0, 0, Counter[str]()
-        self.recent: list[str] = []  # the names of the last results
+        # the names of the last results, and all that it can be if this depends on a decision
+        self.recent: list[tuple[str, ...]] = []
         named, unnamed, loops, stars = dict[str, None](), 0, False, 0
         self.qubits = dict[int, None]()
         for x, loop in walk(self.lines):
@@ -325,15 +355,16 @@ class Drawer:
         of = name.partition("[")[0]
         return of if name.endswith("]") and self.arrays[of] > APART else name
 
-    def record(self, back: int) -> str:
-        return self.recent[-back] if back <= len(self.recent) else f"rec[-{back}]"
+    def record(self, back: int) -> tuple[str, ...]:
+        """What ``rec[-back]`` is."""
+        return self.recent[-back] if back <= len(self.recent) else (f"rec[-{back}]",)
 
     def reads(self, of: Any) -> list[str]:
         """The results in a condition."""
         if isinstance(of, Asked):
             return [*of.reads]
         if isinstance(of, c.Record):
-            return [self.record(of.back)]
+            return [*self.record(of.back)]
         if isinstance(of, c.Variable):
             return [of.name]
         if isinstance(of, c.Not):
@@ -344,7 +375,12 @@ class Drawer:
 
     def said(self, of: Any) -> str:
         """The condition, with the names of the results."""
-        return re.sub(r"rec\[-(\d+)\]", lambda m: self.record(int(m[1])), str(of))
+
+        def name(m: re.Match[str]) -> str:
+            some = self.record(int(m[1]))
+            return some[0] if len(some) == 1 else f"({' or '.join(some)})"
+
+        return re.sub(r"rec\[-(\d+)\]", name, str(of))
 
     def on(self, names: Iterable[str]) -> list[str]:
         """The wires of these results, as far as they have one."""
@@ -377,7 +413,12 @@ class Drawer:
         if isinstance(x, c.Operation):
             yield from self.operation(x, path, n)
         elif isinstance(x, c.Repeat):
+            before = len(self.recent)
             yield Frame("loop", f"{x.times} times", self.items(x.body, f"{path}."), (), n)
+            more = (
+                (int(str(x.times)) - 1) * self.recent[before:] if count((x,), self.counts) else []
+            )
+            self.recent += more[-LOOK:]
         elif isinstance(x, c.For):
             yield Frame("loop", f"for {x.name} in {x.over}", self.items(x.body, f"{path}."), (), n)
         elif isinstance(x, Turns):
@@ -390,7 +431,9 @@ class Drawer:
                 "DISCARD": ", then discard",
                 "GO ON": ", then go on",
             }.get(x.then, "")
+            self.recent = []  # nothing looks into the loop or out of it
             yield Frame("loop", head, self.items(x.body, f"{path}."), on, n)
+            self.recent = []
         elif isinstance(x, c.If):
             yield from self.decision(x, path, n)
         elif isinstance(x, c.Stop):
@@ -438,12 +481,14 @@ class Drawer:
             yield Op("answer", marks, "", f"{x}: the decoder sees these results", n)
 
     def decision(self, x: c.If, path: str, n: int) -> Iterator[Item]:
+        before, ways = self.recent, list[list[tuple[str, ...]]]()
         for i, (condition, body) in enumerate(x.branches):
-            before = [*self.recent]
+            self.recent = [*before]
             on = tuple(self.on(self.reads(condition)))
             label = f"{'else ' * bool(i)}if {self.said(condition)}"
             yield Frame("if", label, self.items(body, f"{path}.{i}."), on, self.row(condition) or n)
-            self.recent = before if len(x.branches) > 1 or x.otherwise else self.recent
+            ways.append(self.recent)
+        self.recent = [*before]
         if x.otherwise is not None:
             yield Frame(
                 "else",
@@ -452,6 +497,11 @@ class Drawer:
                 tuple(self.on(self.reads(x.branches[0][0]))),
                 n,
             )
+        ways.append(self.recent)
+        size = count((x,), self.counts)
+        last = [w[max(0, len(w) - size) :] for w in ways] if size else []
+        same = (tuple(dict.fromkeys(name for y in some for name in y)) for some in zip(*last))
+        self.recent = [] if size is None else [*before, *same]
 
     def stop(self, x: c.Stop, n: int) -> Op:
         how = "discard the shot" if x.how == "DISCARD" else "the shot fails"
@@ -540,7 +590,8 @@ class Drawer:
         if measured:
             called = result or f"m[{self.sums['m']}]"
             self.sums["m"] += 1
-            self.recent.append(called)
+            if self.counts or not called.startswith("report["):
+                self.recent.append((called,))
             about = (*about, *self.about.get(f"m {self.sums['m'] - 1}", ()))
             to = self.on([called])
             other = "¬" * (sum(t.inverted for t in qubits) % 2)
@@ -723,7 +774,7 @@ class Drawer:
         used = {m.wire for x in every(items) if isinstance(x, Op) for m in x.marks}
         used |= {w for x in every(items) if isinstance(x, Frame) for w in x.reads}
         wires = [
-            Wire(f"{q}", f"{q}", "qubit", True, f"qubit {q}")
+            Wire(f"{q}", self.names.get(f"{q}", f"{q}"), "qubit", True, f"qubit {q}")
             for q in sorted(self.shown)
             if f"{q}" in used
         ]

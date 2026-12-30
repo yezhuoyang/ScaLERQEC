@@ -548,6 +548,7 @@ class Paper(Shown):
             "format": FORMAT,
             "version": version(),
             **about,
+            "diagrams": f"https://yezhuoyang.github.io/ScaLERQEC/diagrams/{name_of(s.paper)}.html",
             "proved": self.proved,
             "measured": self.measured,
             "dates": self.dates,

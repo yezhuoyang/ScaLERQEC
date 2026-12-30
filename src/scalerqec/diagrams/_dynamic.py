@@ -38,6 +38,7 @@ class Event:
         line: The line in the source.
         asked: For a decision: the results, and the answer.
         made: The numbers of the results that it makes. They get their names later.
+        said: For a text, how the program has it, without the noise of a model.
     """
 
     node: Any
@@ -47,6 +48,7 @@ class Event:
     made: tuple[int, ...] = ()
     reads: tuple[int, ...] = ()
     more: Any = None
+    said: str = ""
 
 
 class _Seen(Places):
@@ -69,11 +71,13 @@ class Source:
     """A function, with the places of its statements."""
 
     def __init__(self, of: Dynamic) -> None:
-        self.of, self.places = of, _Seen()
+        self.of = of
+        self.places: Places = _Seen()
         self.inner = None if of.text else written(of.function)
-        self.run = (
-            placed(of.function, self.places, self.inner) if self.inner else None
-        ) or of._placed
+        run = placed(of.function, self.places, self.inner) if self.inner else None
+        if run is None:  # a text, or a function whose source Python cannot find
+            run, self.places = of._placed, of._places
+        self.run = run
         self.code = getattr(self.run, "__code__", None)
         self.loops = dict[int, int]()  # the number of each loop, by its statement
         self.tests = dict[int, ast.expr]()
@@ -223,6 +227,7 @@ class Recorder(Machine):
     def _run(self, text: Text) -> list[Bit]:
         bits = self._bits(text.results)
         self._add(("text", str(text.circuit if self.noise else self.said)), bits, (), text.reports)
+        self.events[-1].said = f"{self.said}"
         return bits
 
     def _value(self, bit: Bit) -> bool:
@@ -678,13 +683,24 @@ def explore(
     return done, sources
 
 
+def rows(of: Dynamic) -> dict[int, int]:
+    """In which row of the text a line of the program stands. A program that was given as a tree can come from another text."""
+    both = zip(walk(of.tree.lines), walk(c.parse(of.text).lines), strict=True)
+    return {a.place.line: b.place.line for (a, _), (b, _) in both}
+
+
 def lines_of(
     of: Dynamic, args: Sequence[Any] = (), noise: Any = None
-) -> dict[str, tuple[Source | None, tuple[Any, ...]]]:
-    """The lines of a program, and of all programs that it calls, by their names."""
-    if of.text:
-        return {of.__name__: (None, c.parse(of.text.strip("\n")).lines)}
+) -> tuple[dict[str, tuple[Source | None, tuple[Any, ...]]], list[str]]:
+    """The lines of a program, and of all programs that it calls, by their names, and notes about them."""
+    if of.text and noise is None:
+        return {of.__name__: (None, of.tree.lines)}, []
     done, sources = explore(of, args, noise)
+    if of.text:
+        from ._noisy import Noisy
+
+        noisy = Noisy(of, done)
+        return {of.__name__: (None, tuple(noisy.lines(of.tree.lines)))}, noisy.notes
     source = sources[id(of)]
     out: dict[str, tuple[Source | None, tuple[Any, ...]]] = {
         of.__name__: (source, Builder(source).lines([(m.events, {}) for m in done]))
@@ -697,7 +713,7 @@ def lines_of(
         own = some[0][0]
         runs = [(events, given) for source, events, given, _ in some if source is own]
         out.setdefault(name, (own, Builder(own).lines(runs)))
-    return out
+    return out, []
 
 
 __all__ = ["explore", "lines_of"]
