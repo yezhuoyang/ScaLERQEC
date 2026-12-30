@@ -850,8 +850,6 @@ _RULES = {
     "split": "turns",
     "flow_fewest": "flow",
     "flow_circuit": "flow",
-    "merged": "effects",
-    "families": "search",
     "parts": "groups",
     "for": "flow",
     "decoder_fewest": "decoder",
@@ -947,7 +945,8 @@ _RULES = {
     **dict.fromkeys(("numbers", "numbers_changed", "most"), "sum"),
     **dict.fromkeys(("often_low", "often_high", "given_low", "given_high"), "weaken"),
     **dict.fromkeys(("kept_range_class", "kept_range_own"), "decoder"),
-    **dict.fromkeys(("kept_numbers", "kept_top"), "sum"),
+    **dict.fromkeys(("digits", "top", "kept_numbers", "kept_top"), "sum"),
+    "curve": "weaken",
     **dict.fromkeys(
         (
             *("kept_often_low", "kept_often_high", "kept_given_low", "kept_given_high"),
@@ -959,6 +958,7 @@ _RULES = {
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves", "kept_range_known"),
+    *("merged", "families"),
     *(
         "one",
         "groups_search",
@@ -1068,6 +1068,9 @@ _WHY = {
     "given_high": "the upper end of ℙ[ ∂T = 0, L(T) = 1 ] and the lower end of ℙ[ ∂T = 0 ]",
     "kept_range_class": "the theorem asks this of D",
     "kept_range_known": "for each of these s the kernel compares the lightest C with L(C) = 0 and with L(C) = 1, for all p′ at once",
+    "digits": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value",
+    "top": "the same sum at the largest p",
+    "curve": "the first numbers Nₖ, and the largest p for all the others",
     "kept_numbers": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same with a sign for each value of the last bits gives Aₖ",
     "kept_top": "the kernel adds up all sets χ of bits at this p",
     "kept_often_low": "the other Nₖ are at least 0",

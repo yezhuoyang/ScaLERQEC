@@ -73,10 +73,12 @@ def test_the_proved_rates_lie_inside_the_bounds_of_the_figure():
 
 
 def test_what_the_page_counts(monkeypatch):
-    """As if Lean had a record of each theorem."""
+    """As if Lean had a record of each theorem. The averages at distance 5 to 9 are in test_reproductions_repeated.py."""
     monkeypatch.setattr(theorems, "record", lambda of: {"says": of.says, "lean": "", "seconds": 1})
-    kinds, used = Counter(), set()
+    kinds, used, about = Counter(), set(), paper.ABOUT
     for number in bounds.numbers("2208.05601"):
+        if number.item.name == "Average number of rounds, d = 5 to 9":
+            continue
         if said := theorems.said("2208.05601", number.item.name, number.known):
             line = bounds.line(number, {})
             what = number.item.name.split()[0].strip(",")
@@ -89,11 +91,11 @@ def test_what_the_page_counts(monkeypatch):
         ("Figure", "both ends"): 42,
         ("Pseudothresholds", "both ends"): 3,
     }
-    every = (theorems.theorems, theorems.on_curves)
-    assert used == {of.name for some in every for of in some("2208.05601").values()}
+    every = [*map(about.theorem, about.theorems), *map(about.on_curve, about.curves)]
+    assert used == {of.name for of in every}
     assert len(used) == 60
     # 45 of them are lines in three files
-    assert len([*theorems.curves("2208.05601"), *theorems.theorems("2208.05601")]) == 18
+    assert len(about.files) == 18
 
 
 def test_the_derivation_has_the_published_points_and_the_pseudothreshold():

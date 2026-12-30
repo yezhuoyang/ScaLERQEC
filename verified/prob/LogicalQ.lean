@@ -28,6 +28,7 @@ import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
 import LogicalQ.Least
+import LogicalQ.CourseOnce
 import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
@@ -84,6 +85,8 @@ import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.RepeatLines
 import LogicalQ.SameTable
+import LogicalQ.RepeatInLine
+import LogicalQ.AdaptiveTables
 /-!
 # LogicalQ: circuits with a specification
 
@@ -211,6 +214,8 @@ import LogicalQ.SameTable
 | `StepsSame` | a quick check that a long circuit is the one of the text, if its operations are in the order of the program |
 | `StretchExample` | an example by hand: two rounds of three qubits with flipped results |
 | `StepsWays` | the lines of a derivation with noise at every operation |
+| `Least` | the lower end for every decoder that reads the bits: for every `p`, for one `p`, and for one round |
+| `CourseOnce` | the comparison of the circuit with the text in several theorems, so that a whole memory with many qubits needs less memory in the kernel |
 | `SyndromeCounts`, `SyndromeEnds`, `StepsShares` | both ends for a code with few checks, for every decoder that takes a smallest set: for each syndrome the kernel counts the sets of `k` errors |
 | `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |
@@ -264,5 +269,8 @@ import LogicalQ.SameTable
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
+| `RepeatInLine` | the round of a long repetition is a call, one check after the other |
+| `AnyEvent`, `AnyEventTables` | how likely any event about some outputs is while all others are 0, for every p: the sum of `SpectrumDigits` begins with a table of the event |
+| `AdaptiveRate`, `AdaptiveTables` | the rate of a program that decides what it measures next and returns its own correction, for every p: each way through it is one condition about its results. **To be read** in `AdaptiveRate` |
 | `Audit` | the axioms of the theorems |
 -/

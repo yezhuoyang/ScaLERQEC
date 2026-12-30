@@ -15,7 +15,7 @@ pymatching = pytest.importorskip("pymatching")
 sys.path.insert(0, str(FOLDER))
 
 import s2408_00758 as script  # noqa: E402
-from p2408_00758 import THEOREMS, Stability, durations  # noqa: E402
+from p2408_00758 import ABOUT, THEOREMS, Memory, Stability, durations  # noqa: E402
 
 from .lightest import heavier  # noqa: E402
 
@@ -41,6 +41,23 @@ def test_the_program_has_the_errors_of_the_script(rounds, reset):
     # first the Z checks of each round, where L is, and then the X checks
     names = [(1, t, i) for t in range(1, rounds) for i in range(12)]
     names += [(0, t, i) for t in range(rounds + 1) for i in range(5)]
+    _the_same(mine, theirs, names)
+
+
+@pytest.mark.parametrize("basis", "ZX")
+@pytest.mark.parametrize("d, reset", [(3, True), (3, False), (5, True), (5, False)])
+def test_the_memory_has_the_errors_of_the_script(d, reset, basis):
+    p, kind = Fraction("0.001"), "XZ".index(basis)
+    program = Memory(d, d, 1 if reset else 2, 1 - kind).trial(observables=["L"], unproved=True)
+    checks = range((d**2 - 1) // 2)
+    names = [(kind, t, i) for t in range(d + 1) for i in checks]
+    names += [(1 - kind, t, i) for t in range(1, d) for i in checks]
+    _the_same(
+        program.circuit(noise=durations(p)), script.one_memory(basis, d, float(p), reset), names
+    )
+
+
+def _the_same(mine, theirs, names):
     at = theirs.get_detector_coordinates()
     a = _errors(mine, names)
     b = _errors(theirs, {d: (int(z), int(t), int(i)) for d, (i, t, z) in at.items()})
@@ -80,6 +97,16 @@ def test_pymatching_is_close_to_a_lightest_set_for_samples_of_patterns(labels):
     n = circuit.num_detectors
     patterns = np.concatenate([chance((10, n)) < 1 / 2, chance((100, n)) < 4 / n])
     assert -1e-6 < heavier(of, matching, patterns) <= of.delta
+
+
+def test_a_memory_needs_both_theorems():
+    """P = 1 − (1 − P_X)·(1 − P_Z), and the published 0.001371 is between both ends."""
+    said = ABOUT.said("Quantum memory", {"d": 5, "p": 0.001, "reset": True})
+    assert [said.by.of.name, said.also[0].of.name] == ["Memory5X_0_001", "Memory5Z_0_001"]
+    assert said.low == 1 - (1 - Fraction("0.0004")) * (1 - Fraction("0.0004016"))
+    assert said.low < Fraction("0.001371") < said.high < 3 * said.low
+    assert ABOUT.said("Quantum memory", {"d": 9, "p": 0.001585, "reset": True}) is None
+    assert ABOUT.said("Stability experiment", {"rounds": 5, "p": 0.001, "reset": True}) is None
 
 
 def test_the_statement():

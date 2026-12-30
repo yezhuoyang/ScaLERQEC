@@ -93,9 +93,13 @@ class Walked(Near):
     @cached_property
     def _lowest(self) -> Any:
         """The table of the lower end, as it is found."""
+        return self._pairs()
+
+    def _pairs(self, **options: Any) -> Any:
+        """The table of the lower end from pairs of sets of errors, with these options of the search."""
         from scalerqec.certify._walks import proof
 
-        return proof.find_walks(self.noised, every=True, shared=True)
+        return proof.find_walks(self.noised, every=True, shared=True, **options)
 
     @cached_property
     def _chains(self) -> Any:

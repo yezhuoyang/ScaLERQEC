@@ -39,6 +39,15 @@ SCALE = 10_000
 """`Blossom` and the table of the upper end have the same weights: 10000·ln((1 − P)/P), rounded. For more than 64 detectors they are as fine as `Blossom` allows."""
 SIZES = (16, 18, MOST)
 """The search tries regions with so many detectors at most."""
+CLOSER: dict[str, Any] = {
+    "ratio": (33, 31),
+    "bits": 36,
+    "fine": 28,
+    "width": 100,
+    "cut": 0.0001,
+    "steps": 30,
+}
+"""Smaller steps and more digits for a lower end from pairs of sets of errors. The end is a little larger, and Lean has more to compute."""
 BELOW = "Below"
 """The file with the regions."""
 
@@ -49,9 +58,11 @@ class Certified(Walked):
 
     Attributes:
         most: The largest number of detectors in a region. With 0 the lower end is from pairs of sets of errors.
+        closer: The search for these pairs takes smaller steps. Then the lower end is a little larger, and Lean has more to compute.
     """
 
     most: int = 0
+    closer: bool = False
 
     @classmethod
     def of(cls: type[C], base: Near) -> C:
@@ -158,7 +169,9 @@ class Certified(Walked):
 
     @cached_property
     def _lowest(self) -> Any:
-        return self.regions if self.most else super()._lowest
+        if self.most:
+            return self.regions
+        return self._pairs(**CLOSER) if self.closer else super()._lowest
 
     @property
     def _found_low(self) -> Fraction:
@@ -179,6 +192,7 @@ class Certified(Walked):
 
     # The table of the program has its rows in the order of the circuit, so Lean compares both in one walk. To sort the errors would need 4 GB for 1500 places.
     _linked = "table"
+    _many = False
 
     def _law(self, name: str, table: str) -> str:
         return f"theorem {name} : LerProof.sameTable {table} {self.unit} {self.graph.detectors} 1 shares = true := by decide +kernel"
@@ -243,6 +257,7 @@ class CertifiedProgram(Certified):
         delta: Fraction = Fraction(1, 100),
         ends: tuple[str, str] | None = None,
         most: int = 0,
+        closer: bool = False,
     ) -> P:
         """The theorem about this program with this noise.
 
@@ -254,8 +269,10 @@ class CertifiedProgram(Certified):
             delta: How much heavier than a lightest set the edges of a decoder may be.
             ends: Both ends, if they are known. Else the search finds them.
             most: For these ends: the largest number of detectors in a region, or 0 if the lower end is from pairs of sets of errors.
+            closer: The search for these pairs takes smaller steps.
         """
-        base = cls(name, Given(program), noise, p, 0, 1, delta, scale=SCALE, most=most)  # type: ignore[arg-type]
+        trial: Any = Given(program)
+        base = cls(name, trial, noise, p, 0, 1, delta, scale=SCALE, most=most, closer=closer)
         return base.set_up(ends)
 
     @cached_property

@@ -13,7 +13,7 @@ from fractions import Fraction
 import pytest
 
 from scalerqec import SD6NoiseModel, codes, theorem
-from scalerqec.certify import Step, error_rate
+from scalerqec.certify import error_rate
 from scalerqec.decoder_language import union_find
 from scalerqec.language.lines import KERNEL, LINES, Line, Row, wide
 from scalerqec.language.source import LanguageError
@@ -450,9 +450,10 @@ def test_the_ends_of_a_rate():
     proof = rates()
     view = proof.view()
     head, letters, lines, _ = view.text.split("\n\n")
-    assert view.open_ == ["3", "4", "7", "8", "9"]
+    # nothing is left out: a line that is not here stands in the row of the line that uses it
+    assert view.open_ == [str(k) for k in range(1, 14) if k != 4] and "and H-noise " in lines
     assert "○ both proofs recorded (Lean 4." in head and "not checked here" in head
-    assert f"c ≠ L(T) means {proof.differs}: written by Python, not by Lean" in head
+    assert all(f"{proof.differs}] {sign} " in head for sign in "≤≥") and " means " not in head
     assert all(x in head for x in (*proof.assumed, *proof.tested))
     rows = letters.split("\n")
     # each letter has one row
@@ -466,16 +467,16 @@ def test_the_ends_of_a_rate():
 
 
 def test_the_last_line_by_borns_rule():
-    """Then Lean itself says what the event is, and Python has nothing to add. With one end as before, it still does."""
-    proof, said = rates(), "c ≠ L(T) means "
+    """There Lean itself says what the event is, and Python has nothing to add. With one end without it, Python does."""
+    both, said = rates(), "c ≠ L(T) means "
 
-    def born(end):
-        last = f"ℙ[{proof.differs}] {'≤' if end is proof.upper else '≥'} {end.value}"
-        return replace(end, steps=(*end.steps, Step("H-born", last, "by Born's rule")))
+    def bare(end):
+        assert end.steps[-1].rule == "H-born"
+        return replace(end, steps=end.steps[:-1])
 
-    both = replace(proof, upper=born(proof.upper), lower=born(proof.lower))
-    view = both.view()
-    assert said not in view.text and said in replace(proof, upper=born(proof.upper)).view().text
+    view, one = both.view(), replace(both, upper=bare(both.upper)).view()
+    assert said not in view.text
+    assert f"{said}{both.differs}: written by Python, not by Lean" in one.text
     ends = [x for x in view.tree.lines if x.rows[0].by.startswith("by Born's rule")]
     assert [len(x.uses) for x in ends] == [1, 1] and ends[-1] is view.tree.lines[-1]
     x = "is compared with a run without noise, because the circuit has S. So x ⊕ c ≠ 0 means m[1] ⊕ c ≠ 1"
@@ -487,9 +488,11 @@ def test_a_bound_has_a_decimal_that_is_true_too():
     proof = rates()
     text = proof.view().text
     for end, sign in ((proof.lower, "≥"), (proof.upper, "≤")):
-        near = re.findall(rf"{sign} {end.value} \({sign} (\S+)\)", text)
-        assert len(near) == 2 and len({*near}) == 1  # in the theorem, and in the last line
-        gap = (end.value - Fraction(near[0])) / end.value
+        found = re.findall(rf"{sign} (\d+/\d+) \({sign} (\S+)\)", text)
+        # in the theorem, and in the last line, where Lean may write the fraction in another way
+        assert len(found) == 2 and {Fraction(x) for x, _ in found} == {end.value}
+        (near,) = {x for _, x in found}
+        gap = (end.value - Fraction(near)) / end.value
         assert 0 <= (gap if sign == "≥" else -gap) < Fraction(1, 1000)
 
 

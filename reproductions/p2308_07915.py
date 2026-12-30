@@ -2,7 +2,7 @@
 
     ℙ[ ∃ i ∈ {0..11}, X̄[i](q) ≠ (−1)^c[i] ] ≥ 113334·p³ − 11000000·p⁴ − 1380000000·p⁵ − 36200000000·p⁶   for 0 ≤ p ≤ 1/100
 
-for every decoder that reads the 252 bits of the X checks, where c[i] is its answer for X̄[i]. The paper has BP+OSD, and nothing is proved about this decoder. It decodes both
+for every decoder that reads the 252 bits of the X checks, where c[i] is its answer for X̄[i]. The paper has BP+OSD, and there is no promise yet that gives an upper end for it. It decodes both
 kinds of errors separately, so its answer for X̄ is such a function of these bits.
 
 A shot of the paper fails if one of the operators X̄[i] or Z̄[i] has another sign. This happens at least as often as the event of the theorem, which is about X̄ alone. The paper
@@ -45,7 +45,7 @@ ABOUT = About(
     labels=labels,
     what="{n} rates of [[72,12,6]]",
     says=(
-        "The paper decodes with BP+OSD, and nothing is proved about it. The theorem is about every decoder that reads the results of the X checks, so there is only a lower end. It "
+        "The paper decodes with BP+OSD, and there is no promise yet that gives an upper end for it. The theorem is about every decoder that reads the results of the X checks, so there is only a lower end. It "
         "counts a shot if the decoder has another sign than the state for one of X̄[0], …, X̄[11]; the paper also counts those of Z̄[i], and this can only make the rate larger."
     ),
     decoders="every decoder that reads d",

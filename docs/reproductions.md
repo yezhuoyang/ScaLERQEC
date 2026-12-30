@@ -4,7 +4,7 @@
 has one script in [reproductions/](../reproductions), which builds its circuits, noise models and decoders with the public interface,
 and **[a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**.
 
-## Reproduced by a proof: 180 of 1,825, and 8 statements about codes
+## Reproduced by a proof: 198 of 1,825, and 8 statements about codes
 
 A number is **reproduced** if Lean has checked a derivation for both ends of it, or for its exact value, and also everything that
 this rests on: the code, the program, the noise, the decoder, and that the circuit in the theorem is this program with this noise.
@@ -15,16 +15,18 @@ Samples do not count.
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
 | [2208.05601](../reproductions/s2208_05601.py) | 71 of 221; 4 proved; the published value is outside the proved ends | 71 averages of rounds at distances 3 and 5, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
+| [2302.12292](../reproductions/s2302_12292.py) | 7 of 22 | 7 shares of the shots that are kept | less than 1.0001 | none: the numbers are about the program and its noise |
 | [2307.10147](../reproductions/s2307_10147.py) | 13 of 14 | 13 rates of the patches from 3 × 3 to 7 × 7 at p = 0.001 | 5.44 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
+| [2407.13826](../reproductions/s2407_13826.py) | 1 of 30 | 1 rate of stability experiments with one or two ancillas for each check | 1.85 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
-| [2408.00758](../reproductions/s2408_00758.py) | 1 of 30 | 1 rate of the stability experiments, with and without a reset | 2.24 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
+| [2408.00758](../reproductions/s2408_00758.py) | 3 of 30 | 3 rates of stability experiments and memories, with and without a reset | 3.49 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2409.17595](../reproductions/s2409_17595.py) | 17 of 28 | 17 rates of a Clifford state at distance 3 | less than 1.0001 | none: only the shots with d = 0 count |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 of 11 | 11 rates of nine surface codes of distance 3 | 1.01 | every one at most 1/20 from a lightest set; for the paper's PyMatching this is tested, not proved |
 | [2511.15177](../reproductions/s2511_15177.py) | 17 of 93 | the counts 24 and 120, eight rates of the two tori with d = 6, and seven shares f(w) of the sets of w flips that fail | 5.67 | every one with a set of the fewest flips; that the paper's is one is not proved |
-| [2604.21472](../reproductions/s2604_21472.py) | 20 of 60 | 20 numbers of injected states and of a memory, all at distance 3 | 7.52 | every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none |
+| [2604.21472](../reproductions/s2604_21472.py) | 28 of 60 | 28 numbers of injected states at distances 3 and 5, and of a memory at distance 3 | 7.52 | every one whose edges weigh at most 1 more than a lightest set; for the paper's PyMatching this is tested, not proved; for the memory every one at most 1/100 from a lightest set; for the shares at distance 5 and 7 none |
 
-<details><summary>The 184 numbers, each with its ends</summary>
+<details><summary>The 202 numbers, each with its ends</summary>
 
 | paper | number | published | proved | the published value is |
 |---|---|---|---|---|
@@ -130,6 +132,13 @@ Samples do not count.
 | [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.003981 | 0.00604 | 6.4490000e-03 to 6.4490500e-03 | below the end, within two standard deviations |
 | [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.005012 | 0.0102 | 1.0091000e-02 to 1.0091500e-02 | above the end, within one standard deviation |
 | [2208.05601](../reproductions/s2208_05601.py) | Figure 3, adaptive weak, d = 3, d = 3, rule = adaptive weak, p = 0.00631 | 0.01623 | 1.5700400e-02 to 1.5703200e-02 | above the end, within two standard deviations |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = +, end = measured, small = 5, checked = 2, p = 0.0002, grown = False | 8.778e-01 | 8.7782010e-01 to 8.7782020e-01 | a sample of the proved rate, within one standard deviation |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = +, end = measured, small = 5, checked = 2, p = 0.0005, grown = False | 7.222e-01 | 7.2216130e-01 to 7.2216140e-01 | a sample of the proved rate, within one standard deviation |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = +, end = measured, small = 5, checked = 2, p = 0.001, grown = False | 5.220e-01 | 5.2200710e-01 to 5.2200720e-01 | a sample of the proved rate, within one standard deviation |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = +, end = measured, small = 5, checked = 2, p = 0.002, grown = False | 2.738e-01 | 2.7355000e-01 to 2.7355010e-01 | a sample of the proved rate, within one standard deviation |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = i, end = perfect, small = 3, checked = 2, p = 0.001, grown = False | 8.032e-01 | 8.0391220e-01 to 8.0391230e-01 | a sample of the proved rate, within two standard deviations |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = i, end = perfect, small = 5, checked = 2, p = 0.001, grown = False | 5.196e-01 | 5.1971790e-01 to 5.1971810e-01 | a sample of the proved rate, within one standard deviation |
+| [2302.12292](../reproductions/s2302_12292.py) | Share of the shots that are kept, state = i, end = perfect, small = 5, checked = 3, p = 0.001, grown = False | 3.581e-01 | 3.5839560e-01 to 3.5839570e-01 | a sample of the proved rate, within two standard deviations |
 | [2307.10147](../reproductions/s2307_10147.py) | Rotated surface code, basis = X, h = 3, w = 3, p = 0.001 | 3.509e-04 | 3.5212610e-04 to 3.5212630e-04 | a sample of the proved rate, within one standard deviation |
 | [2307.10147](../reproductions/s2307_10147.py) | Rotated surface code, basis = X, h = 5, w = 3, p = 0.001 | 9.510e-06 | 4.5583479e-06 to 1.1298000e-05 | between the ends |
 | [2307.10147](../reproductions/s2307_10147.py) | Rotated surface code, basis = X, h = 7, w = 3, p = 0.001 | 2.555e-07 | 8.7753769e-08 to 3.1564000e-07 | between the ends |
@@ -146,7 +155,10 @@ Samples do not count.
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 3, p = 0.08 | 0.167 | 1.6714190e-01 to 1.6714200e-01 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.02 | 0.003949 | 3.9604650e-03 to 4.0652640e-03 | below the end, within one standard deviation |
 | [2404.07482](../reproductions/s2404_07482.py) | Bit flips, d = 5, p = 0.05 | 0.04768 | 4.7739830e-02 to 4.9200660e-02 | below the end, within one standard deviation |
+| [2407.13826](../reproductions/s2407_13826.py) | Stability, noisy measurements, experiment = stability, ancillas = 1, d = 4, p = 0.0014, bias = 1 | 3.628e-03 | 2.7670000e-03 to 5.1090000e-03 | between the ends |
+| [2408.00758](../reproductions/s2408_00758.py) | Quantum memory, d = 5, p = 0.001, reset = True | 0.001371 | 8.0143936e-04 to 2.0239749e-03 | between the ends |
 | [2408.00758](../reproductions/s2408_00758.py) | Stability experiment, rounds = 5, p = 0.001, reset = True | 0.0005632 | 3.4450000e-04 to 7.7080000e-04 | between the ends |
+| [2408.00758](../reproductions/s2408_00758.py) | Stability experiment, rounds = 5, p = 0.003162, reset = False | 0.02906 | 1.6720000e-02 to 5.8290000e-02 | between the ends |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.0005 | 4.000e-08 | 4.1255934e-08 to 4.1256066e-08 | a sample of the proved rate, within one standard deviation |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.001 | 3.423e-07 | 3.4166229e-07 to 3.4166341e-07 | a sample of the proved rate, within one standard deviation |
 | [2409.17595](../reproductions/s2409_17595.py) | Cultivation at distance 3, states S and Z, state = S, p = 0.002 | 2.846e-06 | 2.9326076e-06 to 2.9326176e-06 | a sample of the proved rate, within one standard deviation |
@@ -206,12 +218,20 @@ Samples do not count.
 | [2604.21472](../reproductions/s2604_21472.py) | Injection with post-selection, place = middle, state = X, d = 3, p = 0.005 | 1.128e-02 | 1.1972453e-02 to 1.1972526e-02 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = Z, d = 3, p = 0.001 | 9.030e-01 | 9.0289666e-01 to 9.0289667e-01 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = Z, d = 3, p = 0.005 | 6.068e-01 | 6.0237993e-01 to 6.0237996e-01 | a sample of the proved rate, within two standard deviations |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = Z, d = 5, p = 0.001 | 7.214e-01 | 7.2220080e-01 to 7.2220100e-01 | a sample of the proved rate, within one standard deviation |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = Z, d = 5, p = 0.005 | 1.965e-01 | 1.9844820e-01 to 1.9844860e-01 | a sample of the proved rate, within two standard deviations |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = X, d = 3, p = 0.001 | 9.010e-01 | 9.0289660e-01 to 9.0289670e-01 | a sample of the proved rate, within three standard deviations |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = X, d = 3, p = 0.005 | 5.997e-01 | 6.0237975e-01 to 6.0238006e-01 | a sample of the proved rate, within two standard deviations |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = X, d = 5, p = 0.001 | 7.216e-01 | 7.2220080e-01 to 7.2220100e-01 | a sample of the proved rate, within one standard deviation |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = corner, state = X, d = 5, p = 0.005 | 1.976e-01 | 1.9844820e-01 to 1.9844860e-01 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = Z, d = 3, p = 0.001 | 9.027e-01 | 9.0163762e-01 to 9.0163772e-01 | a sample of the proved rate, within two standard deviations |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = Z, d = 3, p = 0.005 | 5.956e-01 | 5.9824750e-01 to 5.9824781e-01 | a sample of the proved rate, within two standard deviations |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = Z, d = 5, p = 0.001 | 7.212e-01 | 7.2177270e-01 to 7.2177290e-01 | a sample of the proved rate, within one standard deviation |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = Z, d = 5, p = 0.005 | 1.978e-01 | 1.9789030e-01 to 1.9789080e-01 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = X, d = 3, p = 0.001 | 9.023e-01 | 9.0163762e-01 to 9.0163772e-01 | a sample of the proved rate, within one standard deviation |
 | [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = X, d = 3, p = 0.005 | 6.027e-01 | 5.9824750e-01 to 5.9824781e-01 | a sample of the proved rate, within two standard deviations |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = X, d = 5, p = 0.001 | 7.207e-01 | 7.2177270e-01 to 7.2177290e-01 | a sample of the proved rate, within one standard deviation |
+| [2604.21472](../reproductions/s2604_21472.py) | Injection, share of the shots that are kept, place = middle, state = X, d = 5, p = 0.005 | 1.956e-01 | 1.9789030e-01 to 1.9789080e-01 | a sample of the proved rate, within two standard deviations |
 
 </details>
 
@@ -367,6 +387,46 @@ and so, by arithmetic,
 
 </details>
 
+<details><summary>2302.12292: what the theorems say and a derivation</summary>
+
+A shot is kept if no check of the first rounds fires. This number needs no decoder. `2.735500e-01 ≤ ℙ[ d = 0 ] ≤ 2.735501e-01 at p = 1/500`
+
+The derivation of HookX5_2, line by line:
+
+```text
+theorem HookX5_2 (p : ℝ)
+0 ≤ p ≤ 1/500
+{ any state }
+{ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0666·p + 3290.29·p² + 137374·p³ + 7135440·p⁴ + 295757000·p⁵ + 12161900000·p⁶)
+  ≤ ℙ[ d = 0 ] ≤
+  (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0667·p + 3290.29·p² + 137375·p³ + 7135450·p⁴ + 295758000·p⁵ + 12162000000·p⁶ + 501275000000·p⁷) }
+q, s ← Hook(5, 2, 0)()
+  q : Surface(5), one logical qubit
+SI1000M(p)
+d ≔ s[0, i] | i ∈ {0..2}, s[0, i] | i ∈ {4..5}, s[0, 8], s[0, 11], s[0, 18], s[0, 20],
+  s[0, i] | i ∈ {22..23}, s[0, i] ⊕ s[1, i] | i ∈ {0..23}
+no decoder
+
+where
+  T ≔ the errors that happen
+  ∂T ≔ the bits of d that T flips
+  P₀ ≔ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸
+
+  1  { any state } q, s ← Hook(5, 2, 0)() with errors T { d = ∂T }
+       by H-flow
+  2  ℙ[ ∂T = 0 ] = P₀·(N₀ + N₁·(p/30) + N₂·(p/30)² + …),  all Nₖ ≥ 0,  N₀, …, N₆ = 1, 992, 2961261, 3709113236, 5779707578427, 7186911488080992, 8866060950465481604
+       by H-sum: a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value
+  3  ℙ[ ∂T = 0 ] ≤ 0.27355006251  for p = 1/500
+       by H-sum: the same sum at the largest p
+  4  ℙ[ ∂T = 0 ] ≥ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0666·p + 3290.29·p² + 137374·p³ + 7135440·p⁴ + 295757000·p⁵ + 12161900000·p⁶)
+       by H-weaken, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
+  5  ℙ[ ∂T = 0 ] ≤ (1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³·(1 − 5·p)⁴⁸·(1 + 33.0667·p + 3290.29·p² + 137375·p³ + 7135450·p⁴ + 295758000·p⁵ + 12162000000·p⁶ + 501275000000·p⁷)
+       by H-weaken, lines 2 and 3: the first numbers Nₖ, and the largest p for all the others
+  ∴  the theorem, by Born's rule, lines 4 and 5
+```
+
+</details>
+
 <details><summary>2307.10147: what the theorems say and a derivation</summary>
 
 The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for all patterns of the 3 × 3 patches, and for samples of patterns of the others. The published numbers are samples. For the four patches 3 × 3, Z 5 × 3 and X 3 × 5 Lean adds up all patterns of detectors, so the ends are close to each other, and the samples lie a little outside: 0.3 and 0.4 % below, and 0.09 and 0.05 % above. Their own error is 14 to 17 %, if the paper took the P^−1.5 shots that it names as the least. For the other patches the ends are a factor of 2 to 5.5 apart, and the samples lie between them. The lower end holds for every decoder. In these theorems X and Z are exchanged compared with the paper: its basis X is the memory of Z̄ here, and its basis Z the memory of X̄. After this exchange every error flips the same detectors with the same probability as in the circuits of the authors. This is tested for the ten patches whose circuits we have: all but 5 × 5. `3.5212610e-04 ≤ ℙ[ c ≠ L ] ≤ 3.5212630e-04`, `4.5583479e-06 ≤ ℙ[ c ≠ L ] ≤ 1.1298000e-05`
@@ -462,6 +522,50 @@ where
 
 </details>
 
+<details><summary>2407.13826: what the theorems say and a derivation</summary>
+
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best decoder loses in regions of the detectors. The checks of the other kind are measured, too, but no error of one place flips only them and L, so matching does not use them for L. `2.7670000e-03 ≤ ℙ[ c ≠ L ] ≤ 5.1090000e-03`
+
+The derivation of Stability4OneBiased1_0_0014, line by line:
+
+```text
+theorem Stability4OneBiased1_0_0014 (p : ℝ)
+p = 7/5000
+{ any state }
+{ 0.002767 ≤ ℙ[ c ≠ L ] ≤ 0.005109 }
+L, d, e ← Stability(4, 4, 1)()
+Biased1(p)
+c ← D(d), for Blossom and every other decoder D with
+  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges
+  an edge with the probability P under Biased1(p) weighs ln((1 − P)/P)
+
+where
+  E ≔ c ≠ L
+  T ≔ the errors that happen
+  ∂T ≔ the bits of d that T flips
+  L(T) ≔ 1 if T changes whether c = L, otherwise 0
+  C ≔ a set of edges; ∂C and L(C) are what its edges flip together
+  near(s) ≔ the sets C with ∂C = s that are at most 1/100 heavier than any other such set
+
+  1  { any state } L, d, e ← Stability(4, 4, 1)() with errors T { d = ∂T, L(T) = L }
+       by H-flow
+  2  ∀ s: { s = d } D { c = L(C) for a C ∈ near(s) }
+       by H-decoder: the theorem asks this of D
+  3  ∀ s: { s = d } Blossom { c = L(C) for a C ∈ near(s) }
+       by H-decoder
+  4  for every decoder that reads d: ℙ[E] ≥ 0.002767
+       by H-sum: the kernel adds up a lower end for each value of ∂T
+  5  ℙ[ L(C) ≠ L(T) for a C ∈ near(∂T) ] ≤ 0.005109
+       by H-sum: the kernel adds up all values of ∂T
+  6  ℙ[E] ≥ 0.002767
+       by H-weaken, line 4
+  7  ℙ[E] ≤ 0.005109
+       by H-weaken, lines 2 and 5: c = L(C) for one such C
+  ∴  the theorem, by Born's rule, lines 6 and 7
+```
+
+</details>
+
 <details><summary>2407.18490: what the theorems say</summary>
 
 The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of codes: the kernel looks at the 2⁵ words of the classical code, and at no error on the 625 qubits. For the other three codes these are 2³, 2³ and 2⁴ words. `⟦117, 9, 4⟧`, `⟦225, 9, 6⟧`, `⟦400, 16, 8⟧`, `⟦625, 25, 9⟧`
@@ -470,7 +574,7 @@ The distance ≥ 9 of ⟦625, 25, 9⟧ follows from a theorem about products of 
 
 <details><summary>2408.00758: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best decoder loses in regions of the detectors. L is the product of all Z checks in the first round, which is 1 without errors. The X checks are measured, too, but the Z part of an error flips only them and never L, so matching does not use them for L. The rates of qubits that wait are those of the paper, rounded to 12 digits after the point. `3.4450000e-04 ≤ ℙ[ c ≠ L ] ≤ 7.7080000e-04`
+The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best decoder loses in regions of the detectors. In the stability experiment L is the product of all Z checks in the first round, which is 1 without errors. The checks of the other kind are measured, too, but no part of an error flips only them and L, so matching does not use them for L. A memory of the paper is two memories, for X̄ and for Z̄, with P = 1 − (1 − P_X)·(1 − P_Z), and there is a theorem about each. The rates of qubits that wait are those of the paper, rounded to 12 digits after the point. `3.4450000e-04 ≤ ℙ[ c ≠ L ] ≤ 7.7080000e-04`
 
 The derivation of Stability5_0_001, line by line:
 
@@ -677,7 +781,7 @@ where
 
 <details><summary>2604.21472: what the theorems say and a derivation</summary>
 
-Only the shots in which no check of the two rounds fires count. Each theorem is about every p ≤ 1/50, and has both numbers: how many shots these are, and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges that weighs at most 1 more than a lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of the 16 by less than one. The theorems about the memory hold for every p ≤ 1/500 and for every decoder whose set of edges is at most 1/100 heavier than a lightest one. The four published numbers are samples, and they lie between the ends. For the decoder of the paper this is tested, not proved. For distance 5 and 7 the theorems are about how often a shot counts, for every p ≤ 1/200. This number needs no decoder. `(4.06666·p + 112.746·p² + 2044.19·p³ + 37464.1·p⁴ + 555549·p⁵ + 7768140·p⁶)/(1 + 16.2·p + 370.298·p² + 6027.08·p³ + 93681.3·p⁴ + 1322980·p⁵ + 17428900·p⁶ + 278535000·p⁷) ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ (4.06667·p + 112.747·p² + 2044.2·p³ + 37464.2·p⁴ + 555550·p⁵ + 7768150·p⁶ + 278535000·p⁷)/(1 + 16.2·p + 370.297·p² + 6027.07·p³ + 93681.2·p⁴ + 1322970·p⁵ + 17428800·p⁶) for all p ≤ 1/50`, `(1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ for all p ≤ 1/500`
+Only the shots in which no check of the two rounds fires count. Each theorem is about every p ≤ 1/50, and has both numbers: how many shots these are, and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges that weighs at most 1 more than a lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published numbers are samples. They lie outside of the ends, because these are narrow: by at most 2.1 standard deviations of the paper's own counts, and 9 of the 16 by less than one. The theorems about the memory hold for every p ≤ 1/500 and for every decoder whose set of edges is at most 1/100 heavier than a lightest one. The four published numbers are samples, and they lie between the ends. For the decoder of the paper this is tested, not proved. For distance 5 and 7 the theorems are about how often a shot counts, for every p ≤ 1/200. This number needs no decoder. `(4.06666·p + 112.746·p² + 2044.19·p³ + 37464.1·p⁴ + 555549·p⁵ + 7768140·p⁶)/(1 + 16.2·p + 370.298·p² + 6027.08·p³ + 93681.3·p⁴ + 1322980·p⁵ + 17428900·p⁶ + 278535000·p⁷) ≤ ℙ[ c ≠ L | d[0..10] = 0 ] ≤ (4.06667·p + 112.747·p² + 2044.2·p³ + 37464.2·p⁴ + 555550·p⁵ + 7768150·p⁶ + 278535000·p⁷)/(1 + 16.2·p + 370.297·p² + 6027.07·p³ + 93681.2·p⁴ + 1322970·p⁵ + 17428800·p⁶) for all p ≤ 1/50`, `(1 − 174.4·p)·783.8·p² ≤ ℙ[ c ≠ L ] ≤ 1030.6·p² + 884074·p³ for all p ≤ 1/500`, `1.984482e-01 ≤ ℙ[ d = 0 ] ≤ 1.984486e-01 at p = 1/200`
 
 The derivation of CornerZ, line by line:
 
@@ -749,22 +853,26 @@ We keep the statement and its derivation, line by line, and not the long proof b
 
     python reproductions/theorems.py --again ColorFlips3    # about two minutes, with Lean 4
 
-773 of the 1,825 numbers have no program in LogicalQ yet: nothing says what the code and the circuit promise. 179 of the 1,825 numbers: the paper's decoder is not public. 116 of the 1,825 numbers: the paper does not say what its decoder does after more than t errors.
+745 of the 1,825 numbers have no program in LogicalQ yet: nothing says what the code and the circuit promise. 179 of the 1,825 numbers: the paper's decoder is not public. 116 of the 1,825 numbers: the paper does not say what its decoder does after more than t errors.
 
 | paper | numbers | reproduced | proved; the published value is outside the proved ends | open | of these: both ends for the circuit | one end for the circuit |
 |---|---|---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 39 | 24 |  | 15 |  |  |
 | [1905.06903](../reproductions/s1905_06903.py) | 23 | 3 |  | 20 |  |  |
 | [2208.05601](../reproductions/s2208_05601.py) | 221 | 71 | 4 | 146 |  |  |
+| [2302.12292](../reproductions/s2302_12292.py) | 22 | 7 |  | 15 |  |  |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 | 13 |  | 1 |  |  |
 | [2308.07915](../reproductions/s2308_07915.py) | 24 | 0 |  | 24 |  | 3 |
+| [2403.18901](../reproductions/s2403_18901.py) | 70 | 0 |  | 70 |  | 4 |
 | [2404.07482](../reproductions/s2404_07482.py) | 46 | 3 |  | 43 |  |  |
-| [2408.00758](../reproductions/s2408_00758.py) | 30 | 1 |  | 29 |  |  |
+| [2406.18655](../reproductions/s2406_18655.py) | 84 | 0 |  | 84 |  | 7 |
+| [2407.13826](../reproductions/s2407_13826.py) | 30 | 1 |  | 29 |  |  |
+| [2408.00758](../reproductions/s2408_00758.py) | 30 | 3 |  | 27 |  |  |
 | [2409.17595](../reproductions/s2409_17595.py) | 28 | 17 |  | 11 |  |  |
 | [2502.07150](../reproductions/s2502_07150.py) | 11 | 11 |  | 0 |  |  |
 | [2511.15177](../reproductions/s2511_15177.py) | 93 | 17 |  | 76 |  |  |
-| [2604.21472](../reproductions/s2604_21472.py) | 60 | 20 |  | 40 |  |  |
-| the other 39 papers | 1,236 | 0 | | 1,236 | | |
+| [2604.21472](../reproductions/s2604_21472.py) | 60 | 28 |  | 32 |  |  |
+| the other 35 papers | 1,030 | 0 | | 1,030 | | |
 
     python reproductions/bounds.py 2307.10147   # each number between its ends, and what is still open
 

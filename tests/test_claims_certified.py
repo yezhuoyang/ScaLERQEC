@@ -90,6 +90,13 @@ def test_a_memory_has_the_sum_between_its_ends(memory):
     assert memory.low <= low <= high <= memory.high < 1.2 * memory.low
 
 
+def test_smaller_steps_give_a_larger_lower_end(memory):
+    usual, closer = (replace(memory, most=0, closer=x) for x in (False, True))
+    low, _ = _sum(memory)
+    assert usual._found_low < closer._found_low <= low
+    assert usual.high == closer.high and usual._lowest.table.width < closer._lowest.table.width
+
+
 def test_the_decoder_gets_the_checks_of_the_kind_of_L(memory, near):
     assert len(memory.bits[0]) == 16 and len(near.bits[0]) == 24
     assert (

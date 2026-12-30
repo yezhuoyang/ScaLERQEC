@@ -286,11 +286,15 @@ Run = Callable[[Path, str, Path, tuple[Path, ...]], tuple[int, str]]
 code, and what Lean says."""
 
 
+STACK = "--tstack=65536"
+"""64 MB for the stack of the kernel instead of 8: it goes through the circuit of a whole memory in one line."""
+
+
 def lean_of(project: Installation, compiled: str = "") -> Run:
     """Lean with the rules of this project, or with those that are `compiled` in these folders."""
 
     def run(folder: Path, file: str, out: Path, places: tuple[Path, ...]) -> tuple[int, str]:
-        command, env = project._command("-R", ".", "-o", str(out), file)
+        command, env = project._command(STACK, "-R", ".", "-o", str(out), file)
         env["LEAN_PATH"] = os.pathsep.join([*map(str, places), compiled or env["LEAN_PATH"]])
         said = run_lean(command, folder, env)
         return said.returncode, said.stdout + said.stderr

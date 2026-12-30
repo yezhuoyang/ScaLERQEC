@@ -138,7 +138,7 @@ PyMatching calculates its weights from the noise, so they are others for each p.
 
 ```python
 curve = memory_curve(3, weights="near")
-circuit = curve.by.memory(3, 9).trial(unproved=True).circuit(noise=SD6(p="1/1000"))
+circuit = curve.by.memory(3, 9).trial(unproved=True).circuit(noise=SD6(p=0.001))
 model = circuit.detector_error_model(decompose_errors=True)
 curve.covers(model)  # True
 ```

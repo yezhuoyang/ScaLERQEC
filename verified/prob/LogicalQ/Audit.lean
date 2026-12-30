@@ -92,8 +92,12 @@ import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.SameTable
+import LogicalQ.CourseOnce
+import LogicalQ.Least
 import LerProof.Regions
 import LogicalQ.RepeatLines
+import LogicalQ.RepeatInLine
+import LogicalQ.AdaptiveTables
 /-!
 # The axioms behind LogicalQ
 
@@ -209,4 +213,7 @@ namespace LogicalQ
 #audit Noise.Model.after_signed RepeatCalls.chance_block RepeatCalls.chance_parts RepeatCalls.chance_from RepeatCalls.mean_blocks Until.singles_right OnePlace.under likely_under H_run_large
 #audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
 #audit rounded_short Weighs.sharp_short LerProof.Circuit.near_table LerProof.Circuit.none_or_other_table LerProof.Circuit.every_regions LerProof.Circuit.regions_table
+#audit AverageCalls.right_of keeps_each Noise.Spectrum.event_sum Noise.Spectrum.likely_event Noise.Signs.Coefficients.of_steps
+#audit Circuit.counted_plain Adaptive.way_right Adaptive.H_way Adaptive.H_ways Adaptive.holds Adaptive.Holds.part Adaptive.Holds.crossing
+#audit Experiment.Holds.at Experiment.InRange.point Experiment.inRange_of oneRound_least Noise.Stretch.next H_flow_circuit Experiment.course_once Experiment.asked_once Experiment.same_once
 end LogicalQ
