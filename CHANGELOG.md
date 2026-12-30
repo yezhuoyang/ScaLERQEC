@@ -13,7 +13,7 @@ one call, and 198 published numbers from twelve papers have one.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p, and with `keep="rounds"` only the quiet shots count. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
-- **One theorem for every number of rounds**: `memory_curve(3)` and `memory_curve(5)` have both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
+- **One theorem for every number of rounds**: `memory_curve(d)` for d = 3, 5 and 7 has both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
   set of edges. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
   With `weights="near"` it is about all weights in some ranges, and `curve.covers(model)` calculates whether those of PyMatching are in them. [With the weights of PyMatching](docs/claims.md#with-the-weights-of-pymatching)
 - **A lower end for every decoder**, also for BP+OSD, which has no proved upper end yet: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
