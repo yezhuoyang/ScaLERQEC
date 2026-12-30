@@ -125,7 +125,7 @@ def test_the_lines_of_the_derivation(large):
 
 
 def test_what_the_kernel_looks_at(large):
-    """Facts about the graph. There is no syndrome, no table of answers, and nothing that the decoder computes."""
+    """Facts about the graph. There is no table of answers, and nothing that the decoder computes."""
     text = str(large.proof.lean)
     assert "Board.sparse_right (by decide +kernel)" in text
     assert "Board.thin_right (by decide +kernel)" in text

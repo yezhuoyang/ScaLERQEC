@@ -4,7 +4,7 @@
 ``L(C)`` for errors ``C`` with the same syndrome, and ``|C| ≤ |T|`` if at most one error of ``T`` is outside of the basis that the
 elimination finds. For at most three errors this is so in some graphs, **because the errors come first: more of their checks fire**.
 :func:`ordered` finds out whether a graph is one of them, and the kernel of Lean looks at the same facts again. They are about the graph
-alone. No syndrome is looked at, and nothing that the decoder computes.
+alone, and nothing is computed that the decoder computes.
 
 If all smallest sets ``z`` that no check sees, but the event, have ``2·k`` errors, such a ``C`` is a smallest set for each ``T`` with at most
 `k` errors. So both ends of ``ℙ[E]`` have the same first term.

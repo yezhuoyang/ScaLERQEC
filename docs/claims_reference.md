@@ -145,7 +145,7 @@ errors into its basis, all but at most one, and the sweep tries that one. The th
 | `ℙ[ ∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i] ]` for `c ← OneTurnSweep(d)` | at least 744p³(1 − p)⁶⁹, for every decoder that reads d |
 | the same | at most 744p³(1 − p)⁶⁹ + 1028790p⁴ |
 
-The kernel checks two facts about the 72 qubits and 36 checks, and counts the 84 sets of 6 errors. It looks at no syndrome, and it computes nothing that the decoder computes. `python verified/prob/bicycle72.py sweep` prints the derivation.
+The kernel checks two facts about the 72 qubits and 36 checks, counts the 84 sets of 6 errors, and groups their halves by ∂T. All this is about the code. It computes nothing that the decoder computes, neither its order nor an answer. `python verified/prob/bicycle72.py sweep` prints the derivation.
 With four errors the argument ends: the upper end counts all sets of four, and is 2.5 times the lower one for p = 1/1000.
 
 For more errors than the first k, the kernel lists the small sets z of errors that no check sees and that flip a logical operator. If E happens, at least half of some z is in T. So the sets T can be counted by hand, for z with 2h of the n places:

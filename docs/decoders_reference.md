@@ -485,7 +485,7 @@ logical qubits had the other sign. In brackets: no answer.
 The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
 `Likeliest.lean`, `Elimination.lean`, `OneTurn.lean`, `OneTurnSweep.lean` and `Fewest.lean`.
 
-*Which decoders have no such promise.* For matching in two passes, belief-matching, BP+OSD and relay BP we know of no condition on `T` that gives
+*Which decoders have no such promise.* For matching in two passes, belief-matching, BP+OSD with more than one turn and relay BP we know of no condition on `T` that gives
 `c = L(T)` for every graph, because the weights of the last step depend on the syndrome. For one code and one noise model this can be a theorem
 of its own.
 
