@@ -18,9 +18,11 @@ from ._model import Cut, Frame, Item, Mark, Op, Picture, Wire, depth, every, tou
 
 ROW, MONO, SMALL = 44, 13, 11
 """From wire to wire, and the sizes of the letters, in pixels."""
+MANY, LOW = 26, 32
+"""With more wires than this they stand closer to each other, so many pixels apart."""
 WIDE = 1000
 """A diagram becomes at most so wide for its assertions alone."""
-LETTERS = {"X": "x", "Y": "y", "Z": "z"}
+LETTERS = {"X": "x", "Y": "y", "Z": "z", "L": "l"}
 COLORS = {
     # name: on a light page, on a dark page
     "paper": ("#ffffff", "#16181d"),
@@ -31,6 +33,7 @@ COLORS = {
     "x": ("#c4320a", "#ff8a5c"),
     "y": ("#00795c", "#3ecf9f"),
     "z": ("#0b62c4", "#6cb2ff"),
+    "l": ("#a3189e", "#f29bee"),
     "on": ("#ffffff", "#101215"),  # letters on a Pauli square
     "good": ("#1a7f37", "#56d27a"),
     "goodfill": ("#eaf7ee", "#14301d"),
@@ -61,7 +64,7 @@ _CSS = """
 .dg{font-family:ui-monospace,Consolas,"DejaVu Sans Mono",Menlo,monospace;font-size:13px;fill:var(--ink)}
 .dg text{white-space:pre;fill:inherit;font-size:inherit;font-family:inherit}.dg .sm{font-size:11px}.dg .cap{font-family:system-ui,"Segoe UI",sans-serif;font-size:11px;fill:var(--soft)}
 .dg .b{font-weight:600}.dg .w{stroke:var(--wire);stroke-width:1.6;fill:none}.dg .c{stroke:var(--wire);stroke-width:1.2;fill:none}
-.dg .X{fill:var(--x)}.dg .Y{fill:var(--y)}.dg .Z{fill:var(--z)}.dg .result{fill:var(--measure)}.dg .keyword{fill:var(--decoder)}
+.dg .X{fill:var(--x)}.dg .Y{fill:var(--y)}.dg .Z{fill:var(--z)}.dg .L{fill:var(--l)}.dg .result{fill:var(--measure)}.dg .keyword{fill:var(--decoder)}
 .dg .rule{fill:var(--gate)}.dg .brace,.dg .note{fill:var(--soft)}.dg .good{fill:var(--good)}.dg .bad{fill:var(--open)}
 .dg .cut{stroke:var(--good);stroke-width:1.6;stroke-dasharray:5 4;fill:none}.dg .cut.o{stroke:var(--open)}
 .dg .tag{fill:var(--goodfill);stroke:var(--good);stroke-width:1.2}.dg .tag.o{fill:var(--openfill);stroke:var(--open)}
@@ -169,6 +172,7 @@ class Layout:
         self.results = [w.name for w in of.wires if w.kind == "bit"]
         self.draw = _Drawing()
         self.deep = depth(of.items)
+        self.step = ROW if len(of.wires) <= MANY else LOW
         self.tags = [
             _Tag(x, 0, [(i, y) for i, z in enumerate(x.text) for y in wrapped(z)], 0)
             for x in every(of.items)
@@ -206,7 +210,7 @@ class Layout:
                 or self._band(a.name) != self._band(b.name)
                 else 0
             )
-        return self.y0 + i * ROW + extra
+        return self.y0 + i * self.step + extra
 
     def _band(self, wire: str) -> int:
         return next((i for i, b in enumerate(self.of.bands) if wire in b.wires), -1)
@@ -254,6 +258,9 @@ class Layout:
         self.wall()
 
     def cut(self, x: Cut) -> None:
+        if x.kind == "tick":
+            self.wall()
+            return
         at = self.wall() + 14
         if x.text:
             tag = next(self._tag)
@@ -302,10 +309,10 @@ class Layout:
         need = max([24.0, *(width(m.text) + 18 for m in boxes), width(x.text, SMALL) + 6])
         big = x.kind in ("program", "decoder")
         closed = any(m.sign in ("reads", "writes") for m in x.marks)
-        need += 22 * big + 20 * bool(x.noise)
+        need += 22 * big + (12 if x.kind == "measure" else 20) * bool(x.noise)
         if closed:
             rows = [self.row[m.wire] for m in x.marks]
-            lines = max(1, int(((max(rows) - min(rows)) * ROW + 24) / 17))
+            lines = max(1, int(((max(rows) - min(rows)) * self.step + 24) / 17))
             most = max(16, max(map(len, x.text.split())), -(-len(x.text) // lines) + 4)
             self.words = textwrap.wrap(x.text, most)
             need = max(width(y) for y in self.words) + 34
@@ -351,8 +358,13 @@ class Layout:
                 f'<text class="sm" x="{mid:.1f}" y="{y:.1f}" text-anchor="middle">{self.text(x.text)}</text>'
             )
         opens = f' data-opens="{_esc(x.opens)}"' if x.opens else ""
-        says = f"<title>{_esc(x.says)}</title>" if x.says else ""
-        kind = " star" * (x.kind == "noise")
+        said = "\n".join(y for y in (x.says, x.noise if x.kind == "measure" else "") if y)
+        says = f"<title>{_esc(said)}</title>" if said else ""
+        if x.noise and x.kind == "measure":  # the result can be flipped
+            at = (bits or on)[-1]
+            half = max(24.0, width(at.text) + 14) / 2 if at.sign == "bit" else 12
+            out.append(burst(mid + half, self.y(at.wire) - 11, 8))
+        kind = " star" * (x.kind == "noise" or x.kind == "measure" and bool(x.noise))
         self.draw.front.append(
             f'<g class="s{kind}"{self.touches(x)}{opens}>{says}{"".join(out)}</g>'
         )
@@ -370,7 +382,9 @@ class Layout:
         own = [f"{self.scope}{w}" for w in wider([*on, *named])]
         line = [f"{self.page}:{x.line}"] if x.line else []
         is_ = []
-        if x.kind == "noise":  # each error that can happen here
+        if x.name:
+            is_ = [f"E({x.name})"]
+        elif x.kind == "noise":  # each error that can happen here
             kinds = [m.sign for m in x.marks]
             is_ = [f"E({', '.join(on)})"]
             if len(kinds) == 1:
@@ -430,7 +444,9 @@ class Layout:
 
     def _mark(self, x: Op, m: Mark, mid: float, color: str) -> str:
         y = self.y(m.wire)
-        if x.kind == "noise" and m.sign != "bit":
+        if m.sign == "leaked":
+            return f'<circle cx="{mid:.1f}" cy="{y:.1f}" r="10" style="fill:var(--paper);stroke:var(--l);stroke-width:1.8;stroke-dasharray:3 2"/><text class="b L" x="{mid:.1f}" y="{y + 4.5:.1f}" text-anchor="middle">L</text>'
+        if x.kind == "noise" and m.sign not in ("bit", "box"):
             return burst(mid, y, 13, m.sign)
         if m.sign in LETTERS:
             return _pauli(mid, y, m.sign)
@@ -438,13 +454,18 @@ class Layout:
             return f'<circle cx="{mid:.1f}" cy="{y:.1f}" r="4.5" style="fill:var(--{"wire" if self.kind[m.wire].kind == "bit" else color})"/>'
         if m.sign == "×":
             return f'<path d="M{mid - 6:.1f} {y - 6:.1f}l12 12m0 -12l-12 12" style="stroke:var(--gate);stroke-width:2.2"/>'
+        if m.sign == "bit" and not m.text:  # the dial of a meter
+            return (
+                f'<circle cx="{mid:.1f}" cy="{y:.1f}" r="12" style="fill:var(--measurefill);stroke:var(--measure);stroke-width:1.5"/>'
+                f'<path d="M{mid - 7:.1f} {y + 4:.1f}a7 7 0 0 1 14 0M{mid:.1f} {y + 4:.1f}l4.6 -8" style="fill:none;stroke:var(--measure);stroke-width:1.4;stroke-linecap:round"/>'
+            )
         if m.sign in ("box", "bit"):
             w = max(24.0, width(m.text) + 14)
             c = "measure" if m.sign == "bit" else color
             return (
                 f'<rect x="{mid - w / 2:.1f}" y="{y - 12:.1f}" width="{w:.1f}" height="24" rx="{12 if m.sign == "bit" else 5}" '
                 f'style="fill:var(--{c}fill,var(--paper));stroke:var(--{c});stroke-width:1.5"/>'
-                f'<text x="{mid:.1f}" y="{y + 4.5:.1f}" text-anchor="middle">{self.text(m.text)}</text>'
+                f'<text x="{mid:.1f}" y="{y + 4.5:.1f}" text-anchor="middle">{_esc(m.text) if m.text.endswith("⟩") else self.text(m.text)}</text>'
             )
         return (
             f'<circle cx="{mid:.1f}" cy="{y:.1f}" r="10" style="fill:var(--paper);stroke:var(--gate);stroke-width:1.8"/>'

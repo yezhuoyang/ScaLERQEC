@@ -48,6 +48,7 @@ class Mark:
         wire: The name of the wire.
         sign: ``"X"``, ``"Y"`` or ``"Z"`` for a Pauli operator, ``"dot"`` for a wire that is only read, ``"⊕"``, ``"+"`` and other signs
             for a circle on a wire that changes, ``"box"`` for a box with `text`, ``"bit"`` for a result that is written, ``"×"`` for a swap.
+            A step of the noise has the letters of the errors that can happen: ``"XYZ"``, and ``"L"`` for a leak.
         text: What stands in the box.
     """
 
@@ -70,6 +71,7 @@ class Op:
         opens: The name of another diagram, which a click opens.
         noise: The noise that acts during this step, such as ``Flip(p)``.
         of: What else it touches: names that are in other pictures of the page, see `scalerqec.diagram._links`.
+        name: The name of this place for errors, if its wires are not enough: ``5.2:0`` for a place in a circuit.
     """
 
     kind: str
@@ -80,6 +82,7 @@ class Op:
     opens: str = ""
     noise: str = ""
     of: tuple[str, ...] = ()
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,7 @@ class Cut:
     Attributes:
         text: What holds here, in lines.
         kind: ``"before"``, ``"after"``, ``"always"`` for what holds in every turn of a loop, or ``"here"``.
+            ``"tick"`` is no assertion, but the end of a time step.
         state: ``"given"``, ``"proved"``, ``"open"`` for one without a proof, or ``""``.
         note: More about it, such as the status of its proof.
         flows: For each line of `text` the name of its operator, see `Flow`.
