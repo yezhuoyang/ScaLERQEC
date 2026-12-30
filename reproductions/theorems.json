@@ -3068,7 +3068,7 @@
  },
  "2408.00758 Memory5Z_0_001": {
   "says": "theorem Memory5Z_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 4.016·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001015 }\nL, d, e ← Memory(5, 5, 1, 0)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "6f6ab743363553199b88b3ae",
+  "text": "b27f5662fbc6a017edb70fdf",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
@@ -3138,7 +3138,7 @@
  },
  "2408.00758 Stability5NoReset_0_003162": {
   "says": "theorem Stability5NoReset_0_003162 (p : ℝ)\np = 1581/500000\n{ any state }\n{ 0.01672 ≤ ℙ[ c ≠ L ] ≤ 0.05829 }\nL, d, e ← Stability(5, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "text": "0d5f6dbccfcda37a4a0aa101",
+  "text": "e3338ae8ea66d54328bf5f60",
   "imports": [
    "DecoderProof.Blossom",
    "DecoderProof.Corrected",
