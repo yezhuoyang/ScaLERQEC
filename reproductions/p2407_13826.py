@@ -330,6 +330,7 @@ ENDS = {
     ("stability", 2, 4, 0.0014, 20): ("0.004036", "0.01691", 16, 100),
     ("stability", 1, 4, 0.0014, 0): ("0.005896", "0.009991", 18, 100),
     ("memory", 1, 5, 0.00095, 0): ("0.0004843", "0.001257", 0, 100),
+    ("memory", 2, 5, 0.00095, 0): ("0.0001313", "0.0013115", 0, 28),
 }
 """Both ends of the theorems, as the search finds them, by the labels of the published numbers: the experiment, the ancillas of each check, the size of the patch, p, and
 how much noisier the results are than the gates. This is 0 for SI1000. The third number is the largest number of detectors in a region of the lower end, or 0 if it is from
@@ -356,6 +357,7 @@ THEOREMS = {labels: _theorem(*labels) for labels in ENDS}
 
 SAYS = (
     "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one"
+    ", or 1/28 for the memory with two ancillas"
     ". Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end "
     "holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best "
     "decoder loses in regions of the detectors. The checks of the other kind are measured, too, but no error of one place flips only them and L, so matching "
@@ -370,7 +372,7 @@ ABOUT = About(
     labels=("experiment", "ancillas", "d", "p", "bias"),
     what="{n} rates of stability experiments and memories with one or two ancillas for each check",
     says=SAYS,
-    decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    decoders="every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
 )
 
 if __name__ == "__main__":
