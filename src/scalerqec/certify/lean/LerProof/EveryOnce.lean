@@ -105,7 +105,7 @@ theorem walk_part (K : Curve N lev d) {a b : Nat} (ab : a < b) (hb : b ≤ d) : 
   rw [show a + (b - a) = b by omega] at this
   unfold part leave
   split
-  · next h => exact this.append (K.walk_join h)
+  · next h => exact this.go_on (K.walk_join h)
   · next h =>
     rw [List.append_nil]
     have e : K.reach b = N.far := by rw [reach, if_neg (by omega), K.ends (b - 1) (by omega)]
