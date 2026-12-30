@@ -35,6 +35,8 @@ PIECE = 4
 """So many checks of the code are in one computation of Lean, and in one part of a large file."""
 STEPS = 5
 """The time steps of a round: four with gates, and one with the measurements."""
+_TOGETHER = [3, 2, 1, 3]
+"""So many time steps are in one computation about the noise, and the others in the last one. The step with the measurements is alone."""
 _X, _Z = ((1, 1), (1, -1), (-1, 1), (-1, -1)), ((1, 1), (-1, 1), (1, -1), (-1, -1))
 """Where the data qubit of each gate is, seen from the ancilla, for the checks X and Z in the four steps."""
 _FITS = (
@@ -518,33 +520,26 @@ class EveryRound(EveryP):
         ]
 
     def _same(self, name: str, at: int) -> list[str]:
-        """This part of the program has the errors of the circuit: two steps with gates and their noise, two more, and the rest."""
-        lap = self._laps[at]
-        ends = [i for i, x in enumerate(lap) if x.name == "TICK"]
-        first, both = (
-            sum(len(x.groups) for x in lap[: ends[i]] if x.source or x.name == "CX")
-            for i in (1, STEPS - 2)
+        """This part of the program has the errors of the circuit: the gates with their noise, and the rest."""
+        ends = [i for i, x in enumerate(self._laps[at]) if x.name == "TICK"]
+        k = sum(
+            len(x.groups) for x in self._laps[at][: ends[STEPS - 2]] if x.source or x.name == "CX"
         )
-        meets = f"Same.packed qubits results {self._results(name)}"
-        own, other = (
-            f"every.stored.laps.{name}.asOps Every.terms 15",
-            f"Surface.{name} {self.distance}",
+        what, part, size = (
+            ("The last round", "LastRound", "c") if name == "last" else ("A round", "Round", "b")
         )
-        out, rest = list[str](), [f"({own})", f"({other})"]
-        for i, size in enumerate((first, both - first, 0)):
-            now = [f"({x}.take {size})" if size else x for x in rest]
-            out += [
-                f"-- part {'LastRound' if name == 'last' else 'Round'}",
-                f"theorem {name}Steps{i} : {meets} {' '.join(now)} = true := by decide +kernel",
-            ]
-            rest = [f"({x}.drop {size})" for x in rest]
-        one, two, three = (f"(.of_packed {name}Size {name}Steps{i})" for i in range(3))
-        many = f"every.stored.found.{'c' if name == 'last' else 'b'}.size"
+        own, d = f"every.stored.laps.{name}.asOps Every.terms 15", self.distance
+        # the same circuit as `Surface.round`, and Lean finds the qubits without a gate faster
+        quick = f"Surface.quick{name.capitalize()} {d}"
+        cut, meets = f"theorem {name}", f"Same.packed qubits results {self._results(name)}"
         return [
-            *out,
-            f"/-- **{'The last round' if name == 'last' else 'A round'} of the program has the errors of the circuit.** -/",
-            f"theorem {name}Same : Same qubits.length {many} (Same.named qubits) (Same.named results) ({own}) ({other}) :=",
-            f"  .next {first} {first} {one} (.next {both - first} {both - first} {two} {three})",
+            f"-- part {part}",
+            f"{cut}Gates : {meets} (({own}).take {k}) (({quick}).take {k}) = true := by decide +kernel",
+            f"-- part {part}",
+            f"{cut}Rest : {meets} (({own}).drop {k}) (({quick}).drop {k}) = true := by decide +kernel",
+            f"/-- **{what} of the program has the errors of the circuit.** -/",
+            f"{cut}Same : Same qubits.length every.stored.found.{size}.size (Same.named qubits) (Same.named results) ({own}) (Surface.{name} {d}) :=",
+            f"  .of_{name} (.next {k} {k} (.of_packed {name}Size {name}Gates) (.of_packed {name}Size {name}Rest))",
             "",
         ]
 
@@ -558,7 +553,7 @@ class EveryRound(EveryP):
         pieces, end = _cut(
             "noisy",
             "toCheck [] (every.laps.circuit k)",
-            [3, 3, 3],  # so many time steps, and the others
+            _TOGETHER,
             lambda x: f"∀ k < 3, ({x}.all (every.noise.fits every.data every.resting)) = true",
             "k h",
         )

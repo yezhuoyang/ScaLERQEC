@@ -8,6 +8,7 @@ qubit, so a step is a few operations with numbers.  The numbers in the operation
 needs less memory than one of its time steps before.
 
 * `Same.of_packed`: the kernel's check says that both parts have the same errors, as `Same.of_meets`.
+* `Same.of_round`, `Same.of_last`: the circuit in `LerProof` may be written with a shorter search for the qubits without a gate.
 -/
 set_option linter.dupNamespace false
 namespace LogicalQ.Noise
@@ -243,4 +244,91 @@ theorem Same.of_packed {qubits results : List ℕ} {m m' : ℕ} {P Q : List Op} 
     exact (List.map_congr_left fun op hop => renamed_back (withinOp_mono (Nat.le_of_ble_eq_true le) (List.all_eq_true.1 within _ (List.mem_map_of_mem hop)))).trans (List.map_id Q)
   refine Same.of_meets ?_
   simp [Same.meets, Same.check, nodup, like, all]
+
+/-! ## The circuit without a long search
+
+`LerProof.Memory.idle` compares each qubit with each gate, which is `d⁴` comparisons.  Here each qubit is asked only about the two checks next to it. -/
+namespace Surface
+open LerProof.Memory
+variable (d : ℕ)
+
+/-- The check `X` that meets the data qubit at `q` in step `s` -/
+def fromX (s : ℕ) (q : Cell) : Cell := match s with
+  | 0 => (q.1 - 1, q.2 - 1)
+  | 1 => (q.1 - 1, q.2 + 1)
+  | 2 => (q.1 + 1, q.2 - 1)
+  | _ => (q.1 + 1, q.2 + 1)
+/-- The check `Z` that meets the data qubit at `q` in step `s` -/
+def fromZ (s : ℕ) (q : Cell) : Cell := match s with
+  | 0 => (q.1 - 1, q.2 - 1)
+  | 1 => (q.1 + 1, q.2 - 1)
+  | 2 => (q.1 - 1, q.2 + 1)
+  | _ => (q.1 + 1, q.2 + 1)
+
+/-- The qubit at `q` has no gate in step `s`. -/
+def Rests (s : ℕ) (q : Cell) : Prop :=
+  ¬(LerProof.Memory.Data d q ∧ (CheckX d (fromX s q) ∨ CheckZ d (fromZ s q))) ∧ (¬(CheckX d q ∧ LerProof.Memory.Data d (meetX s q)) ∧ ¬(CheckZ d q ∧ LerProof.Memory.Data d (meetZ s q)))
+instance (s : ℕ) (q : Cell) : Decidable (Rests d s q) := by unfold Rests; infer_instance
+
+variable {d}
+theorem mem_board {q : Cell} : q ∈ board d ↔ q.1 < 2 * d + 1 ∧ q.2 < 2 * d + 1 := by
+  obtain ⟨x, y⟩ := q
+  simp [board, and_comm]
+theorem mem_checksX {q : Cell} : q ∈ checksX d ↔ CheckX d q := by
+  simp only [checksX, List.mem_filter, mem_board, decide_eq_true_eq, and_iff_right_iff_imp]
+  intro h; unfold CheckX at h; omega
+theorem mem_checksZ {q : Cell} : q ∈ checksZ d ↔ CheckZ d q := by
+  simp only [checksZ, List.mem_filter, mem_board, decide_eq_true_eq, and_iff_right_iff_imp]
+  intro h; unfold CheckZ at h; omega
+
+theorem met_iff (s : ℕ) (q : Cell) : (∀ g ∈ LerProof.Memory.gates d s, q ≠ g.1 ∧ q ≠ g.2) ↔ Rests d s q := by
+  obtain ⟨x, y⟩ := q
+  have both : (∀ g ∈ LerProof.Memory.gates d s, (x, y) ≠ g.1 ∧ (x, y) ≠ g.2) ↔
+      (∀ c, CheckX d c → LerProof.Memory.Data d (meetX s c) → (x, y) ≠ c ∧ (x, y) ≠ meetX s c) ∧ ∀ c, CheckZ d c → LerProof.Memory.Data d (meetZ s c) → (x, y) ≠ meetZ s c ∧ (x, y) ≠ c := by
+    simp only [LerProof.Memory.gates, List.mem_append, List.mem_map, List.mem_filter, mem_checksX, mem_checksZ, decide_eq_true_eq]
+    constructor
+    · exact fun h => ⟨fun c hc hm => h _ (.inl ⟨c, ⟨hc, hm⟩, rfl⟩), fun c hc hm => h _ (.inr ⟨c, ⟨hc, hm⟩, rfl⟩)⟩
+    · rintro ⟨h, h'⟩ g (⟨c, ⟨hc, hm⟩, rfl⟩ | ⟨c, ⟨hc, hm⟩, rfl⟩)
+      · exact h c hc hm
+      · exact h' c hc hm
+  rw [both]
+  constructor
+  · rintro ⟨h, h'⟩
+    refine ⟨?_, fun ⟨a, b⟩ => (h _ a b).1 rfl, fun ⟨a, b⟩ => (h' _ a b).2 rfl⟩
+    rintro ⟨a, b | b⟩
+    · have back : meetX s (fromX s (x, y)) = (x, y) := by
+        unfold LerProof.Memory.Data at a; unfold meetX fromX; split <;> simp only [Prod.mk.injEq] at * <;> omega
+      exact (h _ b (by rw [back]; exact a)).2 back.symm
+    · have back : meetZ s (fromZ s (x, y)) = (x, y) := by
+        unfold LerProof.Memory.Data at a; unfold meetZ fromZ; split <;> simp only [Prod.mk.injEq] at * <;> omega
+      exact (h' _ b (by rw [back]; exact a)).1 back.symm
+  · rintro ⟨h, h', h''⟩
+    refine ⟨fun c hc hm => ⟨fun e => h' (e ▸ ⟨hc, hm⟩), fun e => h ⟨e ▸ hm, .inl ?_⟩⟩, fun c hc hm => ⟨fun e => h ⟨e ▸ hm, .inr ?_⟩, fun e => h'' (e ▸ ⟨hc, hm⟩)⟩⟩
+    · have back : fromX s (meetX s c) = c := by
+        obtain ⟨u, v⟩ := c
+        unfold LerProof.Memory.Data at hm; unfold CheckX at hc; unfold meetX at hm ⊢; unfold fromX; split <;> simp only [Prod.mk.injEq] at * <;> omega
+      rw [e, back]; exact hc
+    · have back : fromZ s (meetZ s c) = c := by
+        obtain ⟨u, v⟩ := c
+        unfold LerProof.Memory.Data at hm; unfold CheckZ at hc; unfold meetZ at hm ⊢; unfold fromZ; split <;> simp only [Prod.mk.injEq] at * <;> omega
+      rw [e, back]; exact hc
+
+variable (d)
+/-- Step `s` of a round, as `LerProof.Memory.step` -/
+def quickStep (s : ℕ) : List LerProof.Op :=
+  (LerProof.Memory.gates d s).map (fun g => .CX (num d g.1) (num d g.2)) ++ ((LerProof.Memory.gates d s).map (fun g => .depolarize2 1 (num d g.1) (num d g.2)) ++
+    ((datas d ++ checksX d ++ checksZ d).filter fun q => Rests d s q).map fun q => .depolarize1 5 (num d q))
+theorem step_quick (s : ℕ) : LerProof.Memory.step d 1 s = quickStep d s := by
+  unfold LerProof.Memory.step quickStep idle
+  rw [List.filter_congr fun q _ => decide_eq_decide.2 (met_iff s q)]
+def quickGates : List LerProof.Op := quickStep d 0 ++ (quickStep d 1 ++ (quickStep d 2 ++ quickStep d 3))
+def quickRound : List LerProof.Op := quickGates d ++ between d 1 0
+def quickLast : List LerProof.Op := quickGates d ++ finish d 1 0
+theorem gates_quick : gates d = quickGates d := by simp only [gates, quickGates, step_quick]
+end Surface
+
+theorem Same.of_round {d n m : ℕ} {π μ : ℕ → ℕ} {P : List LerProof.Op} (h : Same n m π μ P (Surface.quickRound d)) : Same n m π μ P (Surface.round d) := by
+  rw [Surface.round, Surface.gates_quick]; exact h
+theorem Same.of_last {d n m : ℕ} {π μ : ℕ → ℕ} {P : List LerProof.Op} (h : Same n m π μ P (Surface.quickLast d)) : Same n m π μ P (Surface.last d) := by
+  rw [Surface.last, Surface.gates_quick]; exact h
 end LogicalQ.Noise
