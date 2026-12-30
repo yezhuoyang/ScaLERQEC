@@ -170,6 +170,10 @@ class Curved(EveryP, Near):
             square = (once * self.den - 2 * twice) ** 2
             z = max(0, (2 * twice * self.den**2 * SPARE + square - 1) // square - SPARE) / SPARE
             odd = math.prod(1 - Fraction(2 * k, self.den) for k in some)
+            if (1 + odd) / (1 - odd) <= z:
+                raise ValueError(
+                    f"up to p = {self.top} an edge of the graph has no weight that is good enough: take a smaller `up_to`"
+                )
             low = LOG * math.log(float((1 + odd) / (1 - odd)) - z)
             high = LOG * math.log(self.den / once + z)
             out.append((math.floor(low - 1e-6), math.ceil(high + 1e-6)))
@@ -205,6 +209,11 @@ class Curved(EveryP, Near):
             for v, k in row:
                 flips[self._seen(v)] = flips.get(self._seen(v), 0) + k
             none = self.one - sum(flips.values()) + flips.pop(0, 0)
+            if none < 0:
+                raise ValueError(
+                    "something in the circuit has an error with more than p, and a theorem about every p is for at most p at each place. "
+                    "For one p there is a theorem"
+                )
             if flips:
                 out.append((none, flips))
         return out

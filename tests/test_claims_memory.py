@@ -159,6 +159,10 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(Memory(3, 3), SD6)
     with pytest.raises(ValueError, match="either p, or up_to"):
         memory_rate(Memory(3, 3), SD6, p=0.001, up_to=0.01)
+    with pytest.raises(ValueError, match="has an error with more than p, .* For one p there is"):
+        memory_rate(Memory(3, 3), noises.SI1000, up_to="1/200")
+    with pytest.raises(ValueError, match="up to p = 1/20 .* take a smaller `up_to`"):
+        memory_rate(Memory(3, 2), SD6, up_to="1/20")
     with pytest.raises(ValueError, match="no memory of one code with two rounds or more"):
         memory_rate(Memory(3, 1), SD6, p=0.001)
     with pytest.raises(ValueError, match="no memory of one code with two rounds or more"):
