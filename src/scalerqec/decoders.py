@@ -17,6 +17,7 @@
 ``union_find()``  a decoder from a text           clusters that grow, without search from outside
 ``elimination()`` a decoder from a text           ordered statistics decoding of order 0
 ``one_turn()``    a decoder from a text           BP+OSD with one turn
+``one_turn_sweep()`` a decoder from a text        BP+OSD with one turn, and order 1
 ``fewest()``      a decoder from a text           all sets of at most four errors, the small ones first
 ``lightest()``    a decoder from a text           the lightest set of errors, from a table
 ``likeliest()``   a decoder from a text           the most likely answer, from a table
@@ -50,6 +51,7 @@ from .decoder_language import (
     lightest,
     likeliest,
     one_turn,
+    one_turn_sweep,
     union_find,
 )
 from .decoder_text import MemoryProgram, written
@@ -461,6 +463,7 @@ def ours() -> tuple[Specified, ...]:
         union_find(),
         elimination(),
         one_turn(),
+        one_turn_sweep(),
         fewest(),
         lightest(),
         likeliest(),
@@ -480,6 +483,7 @@ __all__ = [
     "likeliest",
     "matching",
     "one_turn",
+    "one_turn_sweep",
     "ours",
     "outside",
     "search",

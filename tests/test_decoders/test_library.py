@@ -22,6 +22,7 @@ OURS = {
     "Likeliest": decoders.likeliest(),
     "Elimination": decoders.elimination(),
     "OneTurn": decoders.one_turn(),
+    "OneTurnSweep": decoders.one_turn_sweep(),
     "Fewest": decoders.fewest(),
 }
 

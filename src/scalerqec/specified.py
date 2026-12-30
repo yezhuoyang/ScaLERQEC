@@ -51,6 +51,7 @@ RULES = Library(
     files=(
         *("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected", "Blossom", "Sized"),
         *("Table", "Likeliest", "Elimination", "OneTurn", "Fewest", "TablesQuick", "Uniform"),
+        "OneTurnSweep",
     ),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
