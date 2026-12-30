@@ -105,7 +105,7 @@ def test_a_circuit_without_rounds_stays_as_it_is():
 
 def insert(circuit, place, name):
     """The circuit without noise, and with the Pauli operators or the flipped results of this error at its place."""
-    path, start = place.split(":")
+    path = place.split(":")[0]
     path = [*map(int, path.split("."))]
     turns = [*map(int, re.findall(r"\d+", name.partition(" in turn ")[2]))]
     said = name.partition(" in turn ")[0].split(" and ")

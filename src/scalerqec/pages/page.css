@@ -148,8 +148,8 @@ summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 body.bare { background: transparent; }
 body.bare main { max-width: none; padding: 4px 6px 10px; }
 .diagram { display: flex; flex-wrap: wrap; gap: 4px 30px; align-items: flex-start; }
-.diagram > .happens, .diagram > .circuit { flex: 1 1 100%; min-width: 0; }
-.diagram > .code, .diagram > .graph { flex: 0 1 auto; min-width: 0; }
+.diagram > .happens, .diagram > .part.circuit { flex: 1 1 100%; min-width: 0; }
+.diagram > .part { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 :root[data-theme="dark"] body.bare { background: var(--surface); }
 .family { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 8px 8px; }
 .family b { margin-right: 10px; }
@@ -160,7 +160,7 @@ body.bare main { max-width: none; padding: 4px 6px 10px; }
 .diagram .name { display: flex; gap: 12px; align-items: center; font-weight: 600; margin: 0 0 2px 8px; }
 .diagram .beside { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: flex-start; }
 .diagram .picture { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
-.diagram details { margin: 6px 8px 0; }
+.diagram details { margin: 6px 8px 0; min-width: 0; max-width: calc(100% - 16px); }
 .diagram summary { color: var(--soft); font-weight: 400; font-size: 12.5px; padding: 0 0 4px; }
 .listing { font: 13px/1.6 ui-monospace, Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre; overflow-x: auto; }
 .row-of-text { padding: 0 8px; border-radius: 5px; }

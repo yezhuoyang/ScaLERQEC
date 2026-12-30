@@ -1,6 +1,6 @@
 /* Pictures of programs, codes, decoders and graphs. The mouse on a part lights all that it touches, in every picture and in
    the text. A click on a qubit, a star or an edge makes an error. What a part is, and what it touches, is written on it:
-   see scalerqec/diagram/_links.py */
+   see scalerqec/diagrams/_links.py */
 VIEWS.diagram = (DATA, root) => {
   if (DATA.family) { // a program or a code with an open number: one member at a time
     const stage = h("div"), buttons = DATA.family.map((one, i) => h("button", { class: "plain", text: one.label, onclick: () => choose(i) }));
