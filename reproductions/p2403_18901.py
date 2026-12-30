@@ -30,7 +30,7 @@ LEAST = least_rate(
 ).by
 """The theorem. The search finds the same terms, and they stand here so that nothing is searched when only the statement is needed."""
 SAYS = (
-    "The paper decodes with {}, and nothing is proved about this decoder. The theorem is about every decoder that reads the results of the Z checks, so there is only a lower end. "
+    "The paper decodes with {}, and there is no promise yet that gives an upper end for it. The theorem is about every decoder that reads the results of the Z checks, so there is only a lower end. "
     "The noise is that of the program of arXiv:2403.18901: one idle error on each data qubit in a round, and none on the right block in the last round. The article{} says that all "
     "idle qubits have noise."
 )

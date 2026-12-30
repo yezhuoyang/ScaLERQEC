@@ -42,7 +42,7 @@ are right together with a probability of 0.999.
     rate.proof.check()   # Lean checks the code, the program, the noise, the decoder and the rate
 
 `kept_rate` does the same for a program that prepares a state, and for the shots that are kept. `least_rate` finds a lower end for every decoder that reads the
-results of the checks, also for one of which nothing is proved, such as BP+OSD.
+results of the checks, also for one without a promise that gives an upper end, such as BP+OSD.
 """
 
 from .forecasts import Forecast, forecast

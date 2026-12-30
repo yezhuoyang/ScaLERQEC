@@ -1,4 +1,4 @@
-"""A lower end of the error rate of a memory, for every decoder that reads d: also for BP+OSD, and for any other one of which nothing is proved.
+"""A lower end of the error rate of a memory, for every decoder that reads d: also for BP+OSD, which has no promise yet that gives an upper end.
 
 If two sets of three errors flip the same bits of d and other logical qubits, then E happens for one of them, whatever the decoder answers. `ways.py` finds all families of
 such sets in the noise of the whole circuit, and the kernel of Lean checks them. That these are the errors of the program with its noise is checked one round after the
@@ -725,7 +725,7 @@ def least_rate(
         rate.at("1/1000")                                               # the end, and 1
         rate.proof.check()                                              # Lean checks everything
 
-    So this is about BP+OSD, too, and about each other decoder of which nothing is proved. There is no upper end.
+    So this is about BP+OSD, too, and about each other decoder. There is no upper end.
 
     Args:
         memory: One round with ``.memory(n, "X", detectors="X")``, or a program of `memory_program` with its numbers. In a circuit with this noise, four
