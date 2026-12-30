@@ -28,6 +28,7 @@ import LogicalQ.StepsSame
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
 import LogicalQ.Least
+import LogicalQ.CourseOnce
 import LogicalQ.StepsGiven
 import LogicalQ.StepsHalves
 import LogicalQ.DecisionPaths
@@ -212,6 +213,8 @@ import LogicalQ.AdaptiveTables
 | `StepsSame` | a quick check that a long circuit is the one of the text, if its operations are in the order of the program |
 | `StretchExample` | an example by hand: two rounds of three qubits with flipped results |
 | `StepsWays` | the lines of a derivation with noise at every operation |
+| `Least` | the lower end for every decoder that reads the bits: for every `p`, for one `p`, and for one round |
+| `CourseOnce` | the comparison of the circuit with the text in several theorems, so that a whole memory with many qubits needs less memory in the kernel |
 | `SyndromeCounts`, `SyndromeEnds`, `StepsShares` | both ends for a code with few checks, for every decoder that takes a smallest set: for each syndrome the kernel counts the sets of `k` errors |
 | `ErrorCount` | what `ℙ[E \| \|T\| = k]` means for a noise model, and that it is a number without `p`, if there is one kind of error. **To be read** up to `Model.Share` |
 | `StepsGiven` | an assertion about this probability, for every decoder that takes a smallest set: the text, what it means, and the theorem. **To be read** up to `Experiment.HoldsGiven` |

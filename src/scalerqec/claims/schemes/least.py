@@ -306,7 +306,7 @@ class Least(EveryP):
     @property
     def needs(self) -> Sequence[str]:
         """The rules."""
-        return "LogicalQ.Least", "LogicalQ.StepsSame"
+        return "LogicalQ.Least", "LogicalQ.StepsSame", *self.runs.needs
 
     @property
     def files(self) -> Mapping[str, str]:
@@ -533,12 +533,7 @@ class Least(EveryP):
             "def state (t : ℕ) : Flat := states.getD t {}",
             "def part_ (k : ℕ) : List Noisy := (Noise.Checked.circuit.getD k ⟨0, []⟩).lines",
             "def at_ (results : ℕ) : Pos := ⟨results, 0⟩",
-            "-- part Circuit",
-            "/-- The circuit is the one of the text. -/",
-            "theorem is_the_text : assertion.same found.given = true := Experiment.same_of (by decide +kernel)",
-            "-- part Asked",
-            "/-- What the decoder reads, and the event -/",
-            "theorem is_asked : assertion.asked = some (found.asked, found.operators) := by decide +kernel",
+            *(x.replace("‹n›", str(self.qubits)) for x in runs.same),
             "-- part Quiet",
             "/-- Without errors nothing is flipped: back from the end, with one rule for each operation. -/",
             "theorem walks : found.walk assertion = true := by decide +kernel",

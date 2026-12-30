@@ -132,6 +132,14 @@ def test_the_file_for_lean(rounds):
     assert len(of.families.groups) == 10_728 and of.families.sets == 24_144
 
 
+@pytest.mark.skipif(not find_spec("numba"), reason="the search needs numba")
+def test_a_whole_memory_is_compared_in_parts(apart):
+    text = str(apart.proof.lean)
+    assert "import LogicalQ.CourseOnce\n" in text and "(n := 144)" in text and "‹n›" not in text
+    found = {x.name for x in divided(text, "Memory", fine=True)}
+    assert {"Fits", "Course", "Operations", "Time", "Asked"} <= found and "Circuit" not in found
+
+
 def test_what_it_is_not_for():
     with pytest.raises(ValueError, match='detectors="X"'):
         least_rate(ROUND.memory(6, "X", unproved=True), SD6)

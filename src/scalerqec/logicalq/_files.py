@@ -70,7 +70,7 @@ FILES = (
         "RangedLines",
         *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
         *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
-        *("WeighsShort", "SameTable", "Least"),
+        *("WeighsShort", "SameTable", "Least", "CourseOnce"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
