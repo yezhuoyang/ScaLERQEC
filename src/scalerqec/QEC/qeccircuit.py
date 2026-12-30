@@ -18,6 +18,7 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
+from scalerqec._drawn import Drawn
 from scalerqec.Clifford.clifford import CliffordCircuit
 from scalerqec.Clifford.noiselabel import NoiseLabelMap
 from scalerqec.QEC.noisemodel import NoiseModel
@@ -115,7 +116,7 @@ class KnillTeleportInstruction(IRInstruction):
         return f"Teleport[r={self.round}] encoded Bell; track logical Pauli frame"
 
 
-class StabCode:
+class StabCode(Drawn):
     """A stabilizer code and its memory experiment.
 
     The experiment prepares all data qubits in the ``basis`` state 0, measures all checks

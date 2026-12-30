@@ -29,6 +29,7 @@ import stim
 from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
 
+from .._drawn import Drawn
 from ..logicalq._walk import marked
 from .gadgets import BARE, Cycle, Gadgets, Round, placed
 from .groups import Group, Sum, cyclic
@@ -59,7 +60,7 @@ class _Fields(NamedTuple):
     positions: Matrix | None = None
 
 
-class CheckMatrices(_Fields):
+class CheckMatrices(_Fields, Drawn):
     """A CSS code: its check matrices and, if it is known, a schedule for their gates.
 
     ``code.memory(rounds)`` is a circuit without noise for a memory experiment,

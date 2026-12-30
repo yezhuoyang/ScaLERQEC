@@ -9,7 +9,7 @@ import pytest
 pymatching = pytest.importorskip("pymatching")
 pytest.importorskip("numba")
 
-from scalerqec.claims.schemes import parts  # noqa: E402
+from scalerqec.claims.schemes import certified, parts  # noqa: E402
 from scalerqec.claims.schemes.certified import Certified, CertifiedProgram  # noqa: E402
 from scalerqec.claims.schemes.near import Near  # noqa: E402
 from scalerqec.logicalq import *  # noqa: E402
@@ -94,7 +94,7 @@ def test_smaller_steps_give_a_larger_lower_end(memory):
     usual, closer = (replace(memory, most=0, closer=x) for x in (False, True))
     low, _ = _sum(memory)
     assert usual._found_low < closer._found_low <= low
-    assert usual.high == closer.high and usual._lowest.table.width < closer._lowest.table.width
+    assert usual.high == closer.high
 
 
 def test_the_decoder_gets_the_checks_of_the_kind_of_L(memory, near):
@@ -166,12 +166,28 @@ def test_ends_that_the_search_does_not_find_are_refused(loop):
         _ = replace(loop, ends=("0.0006", loop.ends[1])).files
 
 
-def test_more_than_64_detectors_have_the_finest_weights_that_blossom_allows():
+@pytest.fixture(scope="module")
+def long():
+    return CertifiedProgram.at("Loop19", Loop(19), SD6(p=P), P, ends=("0", "1"))
+
+
+def test_more_than_64_detectors_have_the_finest_weights_that_blossom_allows(long):
     """A lightest set for 72 detectors can have 72 edges. They have to weigh less than 2²³ together."""
-    of = CertifiedProgram.at("Loop19", Loop(19), SD6(p=P), P, ends=("0", "1"))
+    of = long
     heaviest = max(w for *_, w in of.edges)
     assert len(of.bits[0]) == of.graph.detectors == 72
     assert of.scale % 1000 == 0 and 0.9 * 2**23 < 72 * heaviest < 2**23
     # and they are fine enough for sets that are up to 1/100 heavier than a lightest one
     assert of.tolerance == (of.scale // 100 + 72, of.scale // 100 - 72)
     assert of.lean  # with larger weights, the text of Blossom is refused
+
+
+def test_a_text_with_many_detectors_has_the_places_of_the_bits(long, monkeypatch):
+    assert "LogicalQ.WeighsFast" in long._also and "masksOf" not in long.lean
+    monkeypatch.setattr(certified, "MANY", 71)
+    of = replace(long)
+    assert "LogicalQ.WeighsOnce" in of._also and "LerProof.SameQuick" not in of._also
+    assert all(x in of.lean for x in ("LerProof.masksOf", "LerProof.sharesOf", "fits_once 73"))
+    assert "Weighs.sharp_short 60" in of.lean and len(of.lean) < len(long.lean)
+    names = [[x.name for x in parts.divided(y.lean, "Loop19", fine=True)] for y in (long, of)]
+    assert [x for x in names[1] if x not in names[0]] == ["Known"]

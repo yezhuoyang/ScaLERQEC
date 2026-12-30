@@ -32,6 +32,7 @@ from typing import Any, NamedTuple
 
 import stim
 
+from .._drawn import Drawn
 from ..sampling import clifford_circuit
 from .tracking import BITS, Known, Span, clash, split
 
@@ -42,7 +43,7 @@ Extraction = str | Callable[[int, list[Pauli]], str]
 LARGEST_CELL = 60  # qubits: cells that are found without help
 
 
-class MeasurementCode:
+class MeasurementCode(Drawn):
     """A code that is given by layers of measurements.
 
     Args:
@@ -117,6 +118,14 @@ class MeasurementCode:
     def n(self) -> int:
         """The number of data qubits."""
         return len(self.qubits)
+
+    @property
+    def told(self) -> list[list[Pauli]]:
+        """What the measurements tell after each layer, whatever the state was: a generating set of Pauli products.
+
+        With them, the qubits are a stabilizer code until the next layer.
+        """
+        return [[self._from_bits(g) for g in span.basis()] for span in self._told]
 
     def __repr__(self) -> str:
         sizes = ", ".join(str(len(layer)) for layer in self.layers)

@@ -33,6 +33,7 @@ import numpy as np
 import stim
 
 from . import decoder_ir as ir
+from ._drawn import DrawnText
 from .corrects import Corrects
 from .decoder_tree import runs
 from .language.checked import WHERE, Checked, Unproved
@@ -188,7 +189,7 @@ def _meaning(p: Promise) -> str:
 Own = TypeVar("Own", bound="Specified")
 
 
-class Specified(Shown):
+class Specified(DrawnText, Shown):
     """A decoder with a specification. See the top of this file.
 
     Attributes:

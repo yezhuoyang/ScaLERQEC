@@ -70,7 +70,11 @@ import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
 import LogicalQ.SpectrumEvents
+import LogicalQ.SpectrumWide
 import LogicalQ.KeptRange
+import LogicalQ.FewTimes
+import LogicalQ.FewAnswers
+import LogicalQ.KeptFew
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
@@ -78,10 +82,15 @@ import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
 import LogicalQ.BridgeNear
 import LogicalQ.BridgeTime
+import LogicalQ.BridgePacked
+import LogicalQ.BridgeCounts
+import LogicalQ.BridgeNearCounts
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
+import LogicalQ.WeighsOnce
+import LogicalQ.RangedOnce
 import LogicalQ.RepeatLines
 import LogicalQ.SameTable
 import LogicalQ.RepeatInLine
@@ -248,14 +257,20 @@ import LogicalQ.AdaptiveTables
 | `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
 | `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
 | `BridgeTime` | the operations of a part are the same if they are the same in each time step |
+| `BridgePacked` | the errors of a part are compared with one large number for all qubits |
+| `BridgeCounts`, `BridgeNearCounts` | the counts for both ends come from files without mathlib |
 | `LightestSure` | the second lower end of LerProof, for every decoder that answers with a lightest set of edges |
 | `BridgeFlips`, `BridgeEdges` | **the edges of the graph are what single errors flip**, in the circuit of LerProof for every odd distance, and in the program, for every number of rounds |
 | `NearWeights`, `NearCount`, `NearInside`, `NearCurve` | the counts of LerProof if the weights of the edges are only known to be between two tables: then each chain of errors from side to side may weigh a little more |
 | `BridgeNear` | **one theorem for a distance and for many decoders**: as `BridgeEvery`, for all weights between two tables, also those that a program calculates from `p` and rounds |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
+| `SpectrumWide` | the numbers of a curve, if a half of the table has more than 2²⁴ bits |
 | `SpectrumEvents` | the first numbers of an event about the last few bits, if the others are 0: the same sum with another table at the start, with the smallest example |
 | `KeptRange` | the rate in the kept shots with a decoder for the rest, for every `p ≤ p₀`: what every decoder answers for the few bits that are left, for any `p′`, and then two sums. **To be read** from `Experiment.HoldsForKeptRange` on |
+| `FewTimes` | the numbers of an event for one and two errors, from a table of all errors that is sorted by what the kept shots exclude |
+| `FewAnswers` | what every set of edges close to a lightest one says about `L`, for a few hundred patterns: some edges give the answer, and no set with the other one is about as light |
+| `KeptFew` | the rate in the kept shots if many bits are left for the decoder: one and two errors exactly, three or more only as shots that are kept |
 | `RateCurve`, `CurveSums`, `CurveLines` | the rate of an event as `N₂·(p/S)²·(1 − p)ⁿ⁻² + …`: the kernel counts the numbers once for all `p`, from sums of signs |
 | `CurveRounds` | the same for rounds with the same noise: one matrix for a round, so that the work grows with the number of rounds. Its header says how to use it, and `CurveRoundsExample` is the smallest example |
 | `CurveCalls` | lines about all `p` for a program that decides how many rounds it needs, and each single `p` from them |
@@ -266,6 +281,8 @@ import LogicalQ.AdaptiveTables
 | `RepeatLarge` | an upper end for a run and all large `p` up to 1, from the same places with less noise |
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
+| `WeighsOnce` | the edges and their weights for a very large circuit: one table less, and each logarithm once |
+| `RangedOnce` | the two numbers of each edge for all `p ≤ p₀`, for a large circuit: each error is looked at only for its own edges |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
 | `RepeatInLine` | the round of a long repetition is a call, one check after the other |
 | `AnyEvent`, `AnyEventTables` | how likely any event about some outputs is while all others are 0, for every p: the sum of `SpectrumDigits` begins with a table of the event |

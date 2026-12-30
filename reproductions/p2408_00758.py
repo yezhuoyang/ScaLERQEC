@@ -356,9 +356,14 @@ def durations(p):
 
 ENDS = {
     (0.001, 5, True): ("0.0003445", "0.0007708", 0, 100),
+    (0.001, 7, False): ("0.0001935", "0.0005389", 18, 100),
+    (0.001, 9, True): ("8.216e-7", "5.127e-6", 0, 100),
+    (0.001, 11, False): ("1.482e-6", "1.078e-5", 20, 50),
     (0.003162, 5, False): ("0.01672", "0.05829", 16, 100),
     (0.001, 5, True, "Z"): ("0.0004016", "0.001015", 0, 100),
     (0.001, 5, True, "X"): ("0.0004", "0.00101", 0, 100),
+    (0.001259, 5, False, "Z"): ("0.0004969", "0.001574", 0, 100),
+    (0.001259, 5, False, "X"): ("0.0004945", "0.001566", 0, 100),
 }
 """Both ends of the theorems, as the search finds them, by p, the rounds, and whether the ancillas are reset, and for a memory by its basis, too. Then the largest
 number of detectors in a region of the lower end follows, or 0 if it is from pairs of sets of errors. The last number n says that the edges of a decoder may be 1/n
@@ -402,6 +407,7 @@ def _said(item, known):
 
 SAYS = (
     "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one"
+    ", or 1/50 for 11 rounds"
     ". Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower "
     "end holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best "
     "decoder loses in regions of the detectors. In the stability experiment L is the product of all Z checks in the first round, which is 1 without errors. The "
@@ -419,7 +425,7 @@ ABOUT = About(
     said=_said,
     what="{n} rates of stability experiments and memories, with and without a reset",
     says=SAYS,
-    decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    decoders="every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
 )
 
 if __name__ == "__main__":

@@ -271,6 +271,8 @@ import LerProof.ColorRate
 -- an end for a circuit is an end for each table of the same errors
 import LerProof.SameLaw
 import LerProof.SameQuick
+-- tables of sets: the places of the bits, and not the sets as numbers
+import LerProof.MaskOf
 -- shots that are kept only if no detector fires
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold

@@ -283,13 +283,13 @@ def script_of(paper: str) -> Path:
     return HERE / f"s{re.sub(r'[^0-9A-Za-z]', '_', paper)}.py"
 
 
+FOUND = ["value", "low", "high", "shots", "failures", "taken", "reading", "errors", "comment"]
+"""The keys of a point in published/<paper>.json that are no labels. With "errors": "none", `reading` is a calculation of ours that must not decide whether the number is reproduced by a proof (bounds.py)."""
+
+
 def labels(point: dict[str, Any]) -> dict[str, Any]:
     """What defines a point, without the numbers that were found."""
-    return {
-        key: x
-        for key, x in point.items()
-        if key not in ("value", "low", "high", "shots", "failures", "taken", "reading", "comment")
-    }
+    return {key: x for key, x in point.items() if key not in FOUND}
 
 
 def call(function: Callable[..., Any], *first: Any, **known: Any) -> Any:

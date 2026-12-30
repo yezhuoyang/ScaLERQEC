@@ -382,10 +382,15 @@ class Colored(Form):
         return joined(code, self.lean, self.fill(WHOLE))
 
     @cached_property
+    def written(self) -> Any:
+        """The decoder for every graph."""
+        text = Path(__file__).with_name("color_matching.decoder").read_text(encoding="utf-8")
+        return decoders.decoder(text)
+
+    @cached_property
     def decoder(self) -> str:
         """The program, its derivation, and the lightest sets for each syndrome of the two layers."""
-        text = Path(__file__).with_name("color_matching.decoder").read_text(encoding="utf-8")
-        written: Any = decoders.decoder(text).compile(unproved=True)
+        written: Any = self.written.compile(unproved=True)
         made: Any = WrittenProgram(written, cast(Any, self.graph))
         one, two = self.layers
         top = max(x for l in (one, two) for hint in l.hints for b, more in hint for x in (b, *more))

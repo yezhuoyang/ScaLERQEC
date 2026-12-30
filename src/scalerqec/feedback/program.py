@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from itertools import islice
 from pathlib import Path
 from traceback import walk_stack
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import stim
@@ -26,6 +26,9 @@ from ..language.clifford import Program
 from ..postselection import REPORT
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
 from .source import Call, Places, last_line, placed
+
+if TYPE_CHECKING:
+    from ..diagrams import Diagram
 
 LONGEST = 10_000_000  # operations in one text without its loops
 MOST_ASKED = 10_000  # decisions on one path
@@ -582,8 +585,30 @@ class Dynamic:
         self.__name__ = name or getattr(function, "__name__", "program")
         self.function, self.most, self.then, self.wait = function, most, then, wait
         self.text = ""  # if it was one
+        # then its tree, which lines run together, and what cannot run with others, see `feedback.text`
+        self.tree: Any = None
+        self.pieces: tuple[Any, ...] = ()
+        self.flips: Mapping[int, Any] = {}
         self._places = Places(lambda how: Stop(how, limit=True))
         self._placed = placed(function, self._places, inner) or function
+
+    def diagram(self, *args: Any, noise: Any = None) -> Diagram:
+        """The pictures of this program, see `scalerqec.diagram`.
+
+        Args:
+            args: Its arguments, such as the number of rounds.
+            noise: A noise model whose errors the circuit shows.
+        """
+        from ..diagrams import diagram
+
+        return diagram(self, *args, noise=noise)
+
+    def _repr_html_(self) -> str | None:
+        """What a notebook shows: the diagram, if the program needs no arguments."""
+        try:
+            return self.diagram()._repr_html_()
+        except Exception:
+            return None
 
     @property
     def source(self) -> str:

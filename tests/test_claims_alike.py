@@ -2,13 +2,14 @@
 
 import itertools
 from fractions import Fraction
+from types import SimpleNamespace
 
 import pytest
 
 from scalerqec import decoders
 from scalerqec.claims.alike import Alike, alike
 from scalerqec.claims.ends import polynomial
-from scalerqec.claims.rates import letters
+from scalerqec.claims.rates import Experiment, letters
 from scalerqec.language.lean import Answer, Library
 from scalerqec.logicalq import *
 from scalerqec.logicalq.rounds import direct_round
@@ -136,3 +137,14 @@ def test_the_reason_says_what_u_is():
         ensures(ℙ(Z̄(q) != (-1) ** c) <= p**2)
 
     assert "with u ≔ 2·p/3: " in str(Low.proof._found)
+
+
+def test_a_decoder_can_be_asked_about_more_than_64_checks():
+    class HighBits:
+        """It answers with the bits from the 65th one, and not at all if the first bit is 1."""
+
+        def attempt(self, rows):
+            return rows[:, 8:], rows[:, 0] & 1 == 1
+
+    e = SimpleNamespace(asked=[None] * 70)
+    assert Experiment.answered(e, HighBits(), [5 << 64, 1, 63 << 64 | 2]) == [5, None, 63]

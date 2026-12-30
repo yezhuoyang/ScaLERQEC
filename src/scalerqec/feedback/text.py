@@ -22,7 +22,7 @@ import linecache
 import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 import stim
@@ -85,6 +85,7 @@ def from_text(
     assert isinstance(inner, ast.FunctionDef)
     made = Dynamic(function, UNLIMITED, None, wait, inner=inner, name=name)
     made.text = str(program).rstrip()
+    made.tree, made.pieces, made.flips = tree, tuple(writer.pieces), writer.flips
     FILES[file] += 1
     weakref.finalize(made, _forget, file)
     return made
@@ -124,6 +125,21 @@ def _forget(file: str) -> None:
     if not FILES[file]:
         linecache.cache.pop(file, None)
         LAST.pop(file, None)
+
+
+@dataclass
+class Piece:
+    """Some lines of a program that are one text for the machine.
+
+    Attributes:
+        begin: The row of the first one.
+        text: What the machine gets.
+        lines: The lines, as they are in the tree.
+    """
+
+    begin: int
+    text: str
+    lines: list[layer.Line]
 
 
 class _Result:
@@ -173,6 +189,10 @@ class _Writer:
         self.fresh: dict[int, _Result] = {}  # by their numbers in it
         self.local: dict[str, list[int]] = {}  # names that are sums of its results
         self.waiting: list[Written] = []  # what comes after it
+        self.now: layer.Line | None = None  # the line of the tree that is written
+        self.own: list[layer.Line] = []  # those in the text
+        self.pieces: list[Piece] = []
+        self.flips: dict[int, list[layer.Operation]] = {}  # what has to end the text, by the line
         nodes = list(_nodes(tree))
         self.furthest = max((n.back for n in nodes if isinstance(n, layer.Record)), default=0)
         self.moves = any(isinstance(n, layer.Operation) and n.name == "SHIFT_COORDS" for n in nodes)
@@ -202,6 +222,7 @@ class _Writer:
         """The text ends."""
         if self.text:
             text, size, fresh = "\n".join(self.text), self.size, self.fresh
+            self.pieces.append(Piece(self.begin, text, self.own))
             shifted = self.moves and any("DETECTOR" in x for x in self.text)
             call = f"c(shifted({text!r}, at))" if shifted else f"c({text!r})"
 
@@ -223,11 +244,14 @@ class _Writer:
             self.lines += [(*lines, run), (*lines, pick)]
         self.lines += self.waiting
         self.text, self.size, self.fresh, self.local, self.waiting = [], 0, {}, {}, []
+        self.own = []
 
     def instruction(self, line: layer.Line) -> str:
         """Adds a line of Stim to the text as it is."""
         self.begin, self.end = self.begin if self.text else self.line, self.line
         self.text.append(str(layer.Program((line,))))
+        if self.now is not None and (not self.own or self.own[-1] is not self.now):
+            self.own.append(self.now)
         return self.text[-1]
 
     def name(self, name: str) -> str:
@@ -255,7 +279,7 @@ class _Writer:
 
     def one(self, line: layer.Line) -> int | None:
         """The same for one line."""
-        self.line = max(line.place.line, 1)
+        self.line, self.now = max(line.place.line, 1), line
         match line:
             case layer.Operation():
                 return self.operation(line)
@@ -414,6 +438,7 @@ class _Writer:
                 flip = f"c.{FEEDBACK[line.name].lower()}({qubit.number!r}, when={self.bit(bit)})"
                 self.finish()
                 self.write(flip)
+                self.flips.setdefault(id(self.now), []).append(line)
 
     # Lines with other lines in them
 

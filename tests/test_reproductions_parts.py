@@ -255,6 +255,21 @@ def test_the_files_behind_a_text_are_modules_for_the_sum():
     assert parts.imports(BEHIND) == ["LogicalQ.StepsNear", "LerProof.LoadFewest", "LerProof.Walks"]
 
 
+def test_a_file_behind_a_text_is_for_the_part_that_names_it():
+    text = BEHIND.replace(
+        "theorem «Rate»", "theorem six : Above.rows = 6 := Above.six\ntheorem «Rate»"
+    )
+    by = {x.name: x for x in parts.divided(text, "Rate", fine=True)}
+    using = {y: [x for x in by if y in by[x].needs] for y in ("Above", "WalksProof")}
+    assert using == {"Above": ["Sum"], "WalksProof": ["Sum"]}
+    text = BEHIND.replace(
+        "def above_law", "theorem six : Above.rows = 6 := Above.six\ndef above_law"
+    )
+    by = {x.name: x for x in parts.divided(text, "Rate", fine=True)}
+    using = {y: [x for x in by if y in by[x].needs] for y in ("Above", "WalksProof")}
+    assert using == {"Above": ["Shares"], "WalksProof": ["Sum"]}
+
+
 def test_the_files_behind_a_text_are_checked_first(tmp_path):
     run, asked = lean({LAST: (0, SAID)})
     assert parts.check(BEHIND, "Rate", tmp_path, run, workers=1, fine=True) == ""

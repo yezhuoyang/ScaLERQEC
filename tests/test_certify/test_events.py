@@ -70,6 +70,16 @@ def test_places_where_nothing_happens_change_only_the_powers():
     assert found.numbers == counted(rows + idle, lambda v: v == 1, 4)
 
 
+def test_the_table_gets_shorter_after_each_output():
+    """Each output has two places of its own, so its slot is empty after them. The last slot is always the first one that is empty."""
+    rows = [((0, 11), (1 << i, 4)) for i in range(5) for _ in range(2)]
+    found = _events.event(rows, 5, range(5), lambda y: y in (1, 6), 4)
+    kinds = [step[0] for part in found.parts for step in part]
+    assert kinds == ["times", "times", "drop"] * 5 or kinds == ["times", "drop"] * 5
+    assert sorted(found.about) == [0, 1, 2, 3, 4]
+    assert found.numbers == counted(rows, lambda v: v in (1, 6), 3)
+
+
 def test_too_many_outputs_at_a_time():
     rows = [((0, 14), (1 << i | 1 << j, 1)) for i in range(20) for j in range(i)]
     with pytest.raises(Unsupported, match="at most 18 are practical"):
