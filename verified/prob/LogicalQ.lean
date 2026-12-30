@@ -75,12 +75,16 @@ import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
 import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
+import LogicalQ.BridgeNear
+import LogicalQ.BridgeTime
 import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
 import LogicalQ.RepeatLines
 import LogicalQ.SameTable
+import LogicalQ.RepeatInLine
+import LogicalQ.AdaptiveTables
 /-!
 # LogicalQ: circuits with a specification
 
@@ -240,8 +244,11 @@ import LogicalQ.SameTable
 | `BridgeFound`, `BridgeOrder` | the kernel finds the numbers of the three parts itself, and a program may number its checks in another order than the graph |
 | `BridgeEvery`, `BridgeSaid` | **one theorem for a distance**: the program, the noise, the decoders and the ends as formulas of `n` and `p`, and the text that people read |
 | `BridgeQuick` | the same checks with less work, and in pieces, for larger distances |
+| `BridgeTime` | the operations of a part are the same if they are the same in each time step |
 | `LightestSure` | the second lower end of LerProof, for every decoder that answers with a lightest set of edges |
 | `BridgeFlips`, `BridgeEdges` | **the edges of the graph are what single errors flip**, in the circuit of LerProof for every odd distance, and in the program, for every number of rounds |
+| `NearWeights`, `NearCount`, `NearInside`, `NearCurve` | the counts of LerProof if the weights of the edges are only known to be between two tables: then each chain of errors from side to side may weigh a little more |
+| `BridgeNear` | **one theorem for a distance and for many decoders**: as `BridgeEvery`, for all weights between two tables, also those that a program calculates from `p` and rounds |
 | `CurveRate` | the same for the rate of an event in the kept shots: two sums give the numbers of both, and one last term is enough. Without a decoder |
 | `CurveUnits` | the same if some errors flip only the event: the numbers for `d` alone are changed, so that `P₀` is the same for both |
 | `SpectrumEvents` | the first numbers of an event about the last few bits, if the others are 0: the same sum with another table at the start, with the smallest example |
@@ -257,5 +264,8 @@ import LogicalQ.SameTable
 | `RepeatCalls`, `RepeatLines` | the assertion about this mean, its lines and the theorem, for every `p ≤ p₀` and for each single `p`. **To be read** in `RepeatCalls` |
 | `WeighsShort` | the weights of the edges from the first binary digits of each probability, for large circuits and rates with many digits |
 | `SameTable` | the errors of a circuit with gates are the rows of a table, in one walk back through the circuit |
+| `RepeatInLine` | the round of a long repetition is a call, one check after the other |
+| `AnyEvent`, `AnyEventTables` | how likely any event about some outputs is while all others are 0, for every p: the sum of `SpectrumDigits` begins with a table of the event |
+| `AdaptiveRate`, `AdaptiveTables` | the rate of a program that decides what it measures next and returns its own correction, for every p: each way through it is one condition about its results. **To be read** in `AdaptiveRate` |
 | `Audit` | the axioms of the theorems |
 -/
