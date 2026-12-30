@@ -8,6 +8,8 @@ from xml.etree import ElementTree
 
 import pytest
 
+from scalerqec import diagram
+from scalerqec.claims import memory_curve
 from scalerqec.diagrams import _ends, _statement
 from scalerqec.diagrams._ends import Formula, bounds, number
 from scalerqec.diagrams._model import Cut, Frame, Op
@@ -199,3 +201,54 @@ def test_what_has_no_numbers_has_no_picture(claims):
 
 def test_an_end_that_is_never_above_zero():
     assert _ends.svg(statement(["ℙ[ c ≠ L ] ≥ −p"], ["0 ≤ p ≤ 1/10"]), True) == ""
+
+
+# Theorems for every number of rounds
+
+
+@pytest.mark.parametrize(("distance", "weights"), [(3, "uneven"), (3, "near"), (7, "balanced")])
+def test_a_theorem_for_every_number_of_rounds(distance, weights):
+    """The curves are the best ends that the theorem has for this n: the same as `MemoryCurve.at`."""
+    curve = memory_curve(distance, weights=weights)
+    (said,) = read(str(curve.spec))
+    claims = [one for x in said.claims if (one := claim(x))]
+    assert len(claims) == 3 and [x.when[:4] for x in claims] == ["", "n ≥ ", "n ≥ "]
+    some = _ends._every_n(said, claims, True, ())
+    assert [x.rounds for x in some] == [1, 10, 100]
+    for one in some:
+        for p in Fraction(1, 1000), Fraction(1, 12345):
+            if one.range[1] >= p:
+                found, right = one.at(p), curve.at(p, one.rounds)
+                assert [*map(float, found)] == pytest.approx([*map(float, right)], rel=1e-9)
+    drawing = _ends.svg(said, True)
+    assert all(f"for n = {n}<" in drawing for n in (1, 10, 100))
+    # for one round the lower end is 0, so only the upper one has a mark
+    assert marks(drawing) == (3 + 6 + 6, 0)
+    assert "ℙ[ c ≠ L ] ≤ " in drawing
+
+
+def test_a_curve_has_the_diagram_of_its_memory():
+    of = diagram(memory_curve(3))
+    assert [p.name for p in of.parts][:4] == ["main", "ends 0", "Memory", "code q"]
+    assert "Memory(d = 3, n = 2) ∥ SD6(p = 0.001)" in of.parts[2].title and of.play["errors"]
+
+
+def test_a_condition_that_cannot_be_read_is_not_used():
+    where = [("m", "⌊(n + 1)/2⌋")]
+    said = statement(
+        ["ℙ[ c ≠ L ] ≤ m·p^m", "ℙ[ c ≠ L ] ≤ 0, if n is even", "p^(9·n) ≤ ℙ[ c ≠ L ], if n ≥ 5"],
+        ["n ≥ 3, 0 ≤ p ≤ 1/10"],
+        where,
+    )
+    said.head = "theorem T (n : ℕ) (p : ℝ)"
+    claims = [one for x in said.claims if (one := claim(x))]
+    first, second, _ = _ends._every_n(said, claims, True, ())
+    assert first.rounds == 3 and first.at(Fraction(1, 10)) == (0, Fraction(2, 100))
+    assert second.at(Fraction(1, 10)) == pytest.approx((1e-90, 5e-5))
+
+
+def test_a_long_power_is_as_good_as_exact():
+    x = Fraction(12345, 12355)
+    assert abs(_ends._power(x, Fraction(6400)) / x**6400 - 1) < Fraction(1, 10**100)
+    with pytest.raises(ValueError, match="no number of times"):
+        _ends._power(x, Fraction(1, 2))

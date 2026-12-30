@@ -7,7 +7,8 @@ from urllib.error import URLError
 
 import pytest
 
-from tests.test_diagrams.test_kinds import sound
+from scalerqec import diagram
+from tests.test_diagrams.test_kinds import names, sound
 
 FOLDER = Path(__file__).parents[1] / "reproductions"
 if not FOLDER.exists():
@@ -15,6 +16,7 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 import diagrams  # noqa: E402
+import noises  # noqa: E402
 import run  # noqa: E402
 import theorems  # noqa: E402
 
@@ -67,6 +69,18 @@ def complete(of):
     # a box that can be opened has something to open
     opened = {x for p in d.parts for x in re.findall(r'data-opens="([^"]*)"', p.svg)}
     assert opened <= {*names}
+
+
+MODELS = {s.model: s for found in noises.PAPERS.values() for s in found.values()}
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_every_noise_model_of_the_papers(name):
+    """Each has a small circuit with stars, also if its rules name qubits, marks, or operations at the same time."""
+    d = sound(diagram(MODELS[name].noise))
+    (part,) = d.parts
+    assert any(x.startswith("E(") for x in names(d, "is"))
+    assert not any("There is no small circuit" in x for x in part.notes)
 
 
 def test_there_are_many_kinds():

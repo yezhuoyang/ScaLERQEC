@@ -1,7 +1,8 @@
 """The picture of a proved number: both ends of the claim, each with a check mark if Lean has checked the theorem.
 
 For one p there is a line from the lower to the upper end. A theorem for every p has formulas as its ends, and here they are curves, with the marks
-at some values of p. The numbers are calculated with fractions from the formulas that stand in the statement.
+at some values of p. The numbers are calculated with fractions from the formulas that stand in the statement. A theorem for every number of rounds n
+has such curves for some of them, with the best of its claims that hold for this n.
 """
 
 from __future__ import annotations
@@ -20,6 +21,10 @@ WIDE, HIGH, LEFT, LOW, POINTS = 430, 210, 66, 34, 80
 """The size of a plot, the room for the numbers on its left and below it, and how many points a curve has."""
 APART = 17
 """Two marks at the same p are at least so many pixels apart."""
+ROUNDS = 10, 100
+"""A theorem for every n is drawn for its first n and for these."""
+BITS = 400
+"""Powers with an exponent such as 24·n are calculated with so many digits, in base 2."""
 _LOWER = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
 _TOKEN = re.compile(
     r"\s*(?:(\d+(?:\.\d+)?)|([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)|([^\W\d⁰¹²³⁴⁵⁶⁷⁸⁹]['′]?[₀-₉]*[a-z]*)|(.))"
@@ -33,8 +38,12 @@ class Formula:
         ValueError: If it is no such formula.
     """
 
-    def __init__(self, names: Mapping[str, str], p: Fraction | None) -> None:
+    def __init__(
+        self, names: Mapping[str, str], p: Fraction | None, rounds: int | None = None
+    ) -> None:
         self.names, self.p = {k.removesuffix("(p)"): v for k, v in names.items()}, p
+        if rounds is not None:
+            self.names["n"] = str(rounds)
         self.known, self.depends = dict[str, Fraction](), False
 
     def __call__(self, text: str) -> Fraction:
@@ -71,8 +80,8 @@ class Formula:
         found = self.part()
         if self.tokens and (raised := self.tokens[-1][1]):
             self.tokens.pop()
-            found = found ** int(raised.translate(_LOWER))
-        return found
+            return found ** int(raised.translate(_LOWER))
+        return _power(found, self.part()) if self.sign("^") else found
 
     def part(self) -> Fraction:
         if not self.tokens:
@@ -92,10 +101,14 @@ class Formula:
             found = self.sum()
             self.close()
             return found
+        if sign == "⌊":
+            found = self.sum()
+            self.close("⌋")
+            return Fraction(math.floor(found))
         raise ValueError(f"{sign} is no part of a formula")
 
-    def close(self) -> None:
-        if not self.sign(")"):
+    def close(self, sign: str = ")") -> None:
+        if not self.sign(sign):
             raise ValueError("a parenthesis is open")
 
     def value(self, name: str) -> Fraction:
@@ -107,6 +120,21 @@ class Formula:
         if name not in self.known:
             self.known[name] = self(self.names[name])
         return self.known[name]
+
+
+def _power(x: Fraction, n: Fraction) -> Fraction:
+    """X to the power n, rounded to `BITS` digits after each step."""
+    if n.denominator != 1 or n < 0:
+        raise ValueError(f"{n} is no number of times")
+    out, left = Fraction(1), int(n)
+    while left:
+        out, x, left = _rounded(out * x) if left & 1 else out, _rounded(x * x), left >> 1
+    return out
+
+
+def _rounded(x: Fraction) -> Fraction:
+    size = BITS - x.numerator.bit_length() + x.denominator.bit_length()
+    return x if x.denominator.bit_length() <= BITS else Fraction(round(x * 2**size), 2**size)
 
 
 def bounds(ranges: Iterable[str]) -> tuple[Fraction, Fraction] | None:
@@ -129,25 +157,34 @@ def number(x: float, digits: int = 4) -> str:
 
 
 class Ends:
-    """The picture of one claim."""
+    """The picture of one claim, or of the best ends of some claims for one number of rounds."""
 
     def __init__(
-        self, of: Claim, statement: Statement, good: bool, points: Sequence[Fraction] = ()
+        self,
+        of: Claim,
+        statement: Statement,
+        good: bool,
+        points: Sequence[Fraction] = (),
+        rounds: int | None = None,
+        more: Sequence[Claim] = (),
     ) -> None:
-        self.of, self.good = of, good
+        self.of, self.good, self.rounds = of, good, rounds
         self.names = {**dict(statement.where)}
         self.range = bounds(statement.range)
         self.points = points
+        self.lows = [x.low for x in (of, *more) if x.low]
+        self.highs = [x.high for x in (of, *more) if x.high]
+        self.scale: tuple[float, float] | None = None
         first, last = self.range or (None, None)
-        value = Formula(self.names, last)
-        for text in filter(None, (of.low, of.high)):
+        value = Formula(self.names, last, rounds)
+        for text in (*self.lows, *self.highs):
             value(text)
         self.at_one = first == last or not value.depends
 
     def at(self, p: Fraction | None) -> tuple[Fraction, Fraction | None]:
-        value = Formula(self.names, p)
-        low = value(self.of.low)
-        return low, low if self.of.exact else value(self.of.high) if self.of.high else None
+        value = Formula(self.names, p, self.rounds)
+        low = max(map(value, self.lows), default=Fraction(0))
+        return low, low if self.of.exact else min(map(value, self.highs), default=None)
 
     @property
     def color(self) -> str:
@@ -207,13 +244,8 @@ class Ends:
     def curves(self) -> tuple[str, float, float]:
         """Every p: both ends as curves, and the marks at some values."""
         ps = self.values()
-        pairs = [self.at(p) for p in ps]
-        lows = [float(a) for a, _ in pairs]
-        highs = [float(b) if b is not None else None for _, b in pairs]
-        shown = [x for x in (*lows, *highs) if x is not None and x > 0]
-        if not shown:
-            raise ValueError("no end is above 0")
-        smallest, largest = min(shown), max(shown)
+        lows, highs = self.numbers(ps)
+        smallest, largest = self.scale or self.reach(lows, highs)
         log = largest > (60 if largest > 0.5 else 10) * smallest
         if not log:
             smallest, largest = _around(min(lows), largest)
@@ -231,11 +263,15 @@ class Ends:
                 part = (v - smallest) / (largest - smallest)
             return foot - part * (foot - top)
 
-        out = [self.title(), *self.axes(ps, smallest, largest, log, x, y)]
+        at = f" for n = {self.rounds}" if self.rounds else ""
+        out = [self.title(at), *self.axes(ps, smallest, largest, log, x, y)]
         one = [(x(p), y(v)) for p, v in zip(ps, lows, strict=True) if v > 0 or not log]
         two = [(x(p), y(v)) for p, v in zip(ps, highs, strict=True) if v is not None]
         if two and not self.of.exact:
-            around = " ".join(f"{a:.1f},{b:.1f}" for a, b in [*one, *two[::-1]])
+            below = [
+                (x(p), y(v) if v > 0 or not log else foot) for p, v in zip(ps, lows, strict=True)
+            ]
+            around = " ".join(f"{a:.1f},{b:.1f}" for a, b in [*below, *two[::-1]])
             out.append(
                 f'<polygon points="{around}" style="fill:var(--{self.color}fill);stroke:none"/>'
             )
@@ -248,6 +284,18 @@ class Ends:
         out += self.marks(x, y)
         return "".join(out), WIDE, foot + LOW + 6
 
+    def numbers(self, ps: Sequence[Fraction]) -> tuple[list[float], list[float | None]]:
+        """Both ends at each p."""
+        pairs = [self.at(p) for p in ps]
+        return [float(a) for a, _ in pairs], [None if b is None else float(b) for _, b in pairs]
+
+    def reach(self, lows: Sequence[float], highs: Sequence[float | None]) -> tuple[float, float]:
+        """The smallest and the largest number above 0."""
+        shown = [x for x in (*lows, *highs) if x is not None and x > 0]
+        if not shown:
+            raise ValueError("no end is above 0")
+        return min(shown), max(shown)
+
     def marks(self, x: Callable[[Fraction], float], y: Callable[[float], float]) -> Iterator[str]:
         """The marks at the published values, or at the largest p and two more."""
         assert self.range
@@ -257,10 +305,11 @@ class Ends:
         before = -math.inf
         for p in some:
             at, (low, high) = x(p), self.at(p)
-            if at - before < 34 or low <= 0:
+            if at - before < 34 or low <= 0 and high is None:
                 continue
             before = at
-            ends = [float(low), *([float(high)] if high is not None and high != low else [])]
+            ends = [*([float(low)] if low > 0 else [])]
+            ends += [float(high)] if high is not None and high != low else []
             places = [y(v) for v in ends]
             if len(places) > 1 and places[0] - places[1] < APART:
                 middle = sum(places) / 2
@@ -271,7 +320,8 @@ class Ends:
                 else ([self.of.what] if self.of.exact else [])
             )
             if len(ends) == 1:
-                said = f"{self.of.what} {'=' if self.of.exact else '≥'} {number(ends[0])}"
+                sign = "=" if self.of.exact else "≥" if low > 0 else "≤"
+                said = f"{self.of.what} {sign} {number(ends[0])}"
             yield (
                 f'<g class="s"><title>{esc(f"p = {p}")}\n{esc(said)}</title>'
                 f"{''.join(self.mark(at, place) for place in places if place > 0)}</g>"
@@ -296,6 +346,35 @@ class Ends:
         for v in decades(low, high) if log else even(low, high):
             yield f'<path d="M{a:.1f} {y(v):.1f}H{b:.1f}" style="stroke:var(--line);stroke-width:.8"/>'
             yield f'<text class="sm" x="{a - 7:.1f}" y="{y(v) + 4:.1f}" text-anchor="end">{_tick(v)}</text>'
+
+
+def _every_n(
+    of: Statement, claims: Sequence[Claim], good: bool, points: Sequence[Fraction]
+) -> list[Ends]:
+    """The ends for some numbers of rounds, all on the same scale."""
+    least = next((int(hit[1]) for x in of.range if (hit := re.search(r"n ≥ (\d+)", x))), 1)
+    out = list[Ends]()
+    for n in (least, *ROUNDS):
+        some = [x for x in claims if not x.when or _holds(x.when, n)]
+        for what in dict.fromkeys(x.what for x in some):
+            first, *more = (x for x in some if x.what == what)
+            try:
+                one = Ends(first, of, good, points, n, more)
+                reach = one.reach(*one.numbers(one.values()))
+            except (ValueError, ZeroDivisionError):
+                continue
+            out.append(one)
+            one.scale = reach
+    for one in out:
+        scales = [x.scale for x in out if x.scale]
+        one.scale = min(a for a, _ in scales), max(b for _, b in scales)
+    return out
+
+
+def _holds(when: str, n: int) -> bool:
+    """Whether a condition such as ``n ≥ 3`` holds. One that cannot be read doesn't."""
+    hit = re.fullmatch(r"n ≥ (\d+)", when)
+    return hit is not None and n >= int(hit[1])
 
 
 def near(low: Fraction, high: Fraction) -> str:
@@ -338,11 +417,11 @@ def even(low: float, high: float) -> list[float]:
 def svg(of: Statement, good: bool, points: Sequence[Fraction] = ()) -> str:
     """The claims of a statement side by side, or "" if there is no number to draw."""
     out, x, down = list[str](), 0.0, 0.0
-    for said in of.claims:
-        if (one := claim(said)) is None:
-            continue
+    claims = [found for said in of.claims if (found := claim(said))]
+    for one in _every_n(of, claims, good, points) if "(n : ℕ)" in of.head else claims:
         try:
-            inside, w, h = Ends(one, of, good, points).svg()
+            ends = one if isinstance(one, Ends) else Ends(one, of, good, points)
+            inside, w, h = ends.svg()
         except (ValueError, ZeroDivisionError):  # an end that is no formula in p
             continue
         out.append(f'<g transform="translate({x:.0f} 0)">{inside}</g>')

@@ -75,7 +75,9 @@ def steps(names: Names, rows: Sequence[m.Row], first: int = 1) -> Iterator[Item]
                 )
             number += 1 + count((*row.yes, *row.no))
             continue
-        ops = [*commands(names, row.commands, row.first, number, row.text)]
+        # a line such as M(X(b)) gives its result no name. In another branch the result with this number can have one
+        named = bool(row.called) or "←" in row.text
+        ops = [*commands(names, row.commands, row.first, number, row.text, named)]
         if row.adds:
             name = row.text.partition("←")[0].strip()
             ops.append(Op("set", (Mark(name, "+"),), f"+{row.adds}", row.text, number))
@@ -99,9 +101,14 @@ def count(rows: Sequence[m.Row]) -> int:
 
 
 def commands(
-    names: Names, of: Sequence[m.Command], first: int, line: int, says: str
+    names: Names,
+    of: Sequence[m.Command],
+    first: int,
+    line: int,
+    says: str,
+    named: bool = True,
 ) -> Iterator[Op]:
-    """What each command does on its wires. `first` is the number of the first result."""
+    """What each command does on its wires. `first` is the number of the first result, and they are `named` if the line gives them names."""
     at = first
     for c in of:
         if isinstance(c, m.Gate):
@@ -119,7 +126,7 @@ def commands(
             yield Op("prepare", (Mark(names.qubits[c.qubit], "box", ket),), "", says, line)
         elif isinstance(c, m.Measure):
             letters = [Mark(w, x) for w, x in names.letters(c.word).items()]
-            result = names.made.results[at] if at < len(names.made.results) else ""
+            result = names.made.results[at] if named and at < len(names.made.results) else ""
             if result:
                 letters.append(Mark(_register(result), "bit", result))
             yield Op("measure", tuple(letters), "", says, line)
@@ -133,7 +140,8 @@ def commands(
         elif isinstance(c, m.Decide):
             for body, front in ((c.yes, ""), (c.no, "not ")):
                 for op in commands(names, body, at, line, says):
-                    dots = tuple(Mark(w, "dot") for w in names.of(c.condition))
+                    dots = {Mark(w, "dot"): None for w in names.of(c.condition)}
+                    dots = {x: None for x in dots if x not in op.marks}
                     yield Op(op.kind, (*op.marks, *dots), f"{front}{op.text}".strip(), says, line)
         elif isinstance(c, m.Again):
             yield Op(
@@ -168,6 +176,8 @@ def promises(flows: Sequence[Said]) -> tuple[list[str], list[str]]:
 def flows(of: Program, names: Names) -> Iterator[Flow]:
     """The way of each operator of the specification through the lines, as in the proof."""
     proof = of.proof
+    if not of.definition.flows:
+        return
     for said, trees in zip(proof.of.instances, proof.derivations[0], strict=False):
         found = next((d for _, d in derivations.leaves(trees)), None)
         if not isinstance(found, derivations.Derivation) or found.wrong:

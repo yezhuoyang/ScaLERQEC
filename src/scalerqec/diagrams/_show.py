@@ -436,19 +436,20 @@ def _main(
     notes: Sequence[str] = (),
     about: Mapping[str, Sequence[str]] | None = None,
     board: Any = None,
+    matrices: Mapping[str, Any] | None = None,
 ) -> tuple[Part, tuple[Any, ...]]:
     """The lines of a circuit as a picture, and its steps: with a wire for each qubit, or with a picture for each time step if there are many qubits."""
     from . import _steps
     from ._text import Drawer
 
     names = {} if board is None else board.names
-    d = Drawer(lines, about or {})
+    d = Drawer(lines, about or {}, matrices or {})
     d.names, more = _reference(d.qubits, names)
     notes = [*notes, *more]
     if len(d.qubits) <= WIRES:
         main = d.picture(title, "circuit", rows, notes)
         return drawn(main, "main", title, noise=d.channels), main.items
-    d = Drawer(lines, about or {}, most=(LARGE, 60 * LARGE))
+    d = Drawer(lines, about or {}, matrices or {}, most=(LARGE, 60 * LARGE))
     qubits = [f"{q}" for q in sorted(d.shown)]
     items = d.items(lines)
     if board is None:
@@ -486,6 +487,7 @@ def of_noise(of: Any) -> Diagram:
     from . import _circuit
     from ._text import Drawer, lines_of
 
+    of, chosen = _circuit.example(of)
     circuit = _circuit.sample(of)
     if not hasattr(of, "on"):  # a model without a text
         noisy = of.apply(circuit)
@@ -496,7 +498,7 @@ def of_noise(of: Any) -> Diagram:
     title, rows = f"noise {of.title}", [(0, x) for x in str(of.program).splitlines()]
     if not len(circuit):
         note = "There is no small circuit for all rules of this model: they name qubits, or operations at the same time"
-        empty = Drawer(()).picture(title, "noise", rows, [*_circuit.given(of), note])
+        empty = Drawer(()).picture(title, "noise", rows, [*_circuit.given(of), *chosen, note])
         return Diagram(
             of.title, (drawn(replace(empty, language=""), "main", title),), str(of.proof.status)
         )
@@ -505,15 +507,17 @@ def of_noise(of: Any) -> Diagram:
         title,
         "noise",
         rows,
-        ["On a small circuit with an operation of each kind", *_circuit.given(of)],
+        ["On a small circuit with an operation of each kind", *chosen, *_circuit.given(of)],
     )
     main = replace(main, items=(*main.items, *_circuit.promised(of)), language="")
     part = drawn(main, "main", title, noise=d.channels)
     return Diagram(of.title, (part,), str(of.proof.status))
 
 
-def of_text(of: Any, title: str = "a circuit") -> Diagram:
-    """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``."""
+def of_text(
+    of: Any, title: str = "a circuit", matrices: Mapping[str, Any] | None = None
+) -> Diagram:
+    """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``. The ``matrices`` are those of ``LEVEL_TRANSITION``."""
     import stim
 
     from ._text import lines_of
@@ -521,7 +525,25 @@ def of_text(of: Any, title: str = "a circuit") -> Diagram:
     if isinstance(of, str):
         with contextlib.suppress(ValueError):
             return of_stim(stim.Circuit(of), title)
-    return Diagram(title, (_main(lines_of(of), title, [*enumerate(str(of).splitlines(), 1)])[0],))
+    rows = [*enumerate(str(of).splitlines(), 1)]
+    return Diagram(title, (_main(lines_of(of), title, rows, matrices=matrices)[0],))
+
+
+def of_experiment(of: Any) -> Diagram:
+    """What an experiment samples: its circuit or its program with the noise, and what its decoder gets."""
+    from ..feedback.experiment import ProgramExperiment
+    from ..leakage import LeakageExperiment
+
+    if isinstance(of, ProgramExperiment):
+        return of_dynamic(of.counting.reading.program, noise=of.counting.reading.noise)
+    if not isinstance(of, LeakageExperiment):
+        return of_text(of.text, "the circuit of an experiment")
+    main = of_text(of.text, "the circuit of an experiment", of.options["transitions"])
+    model = getattr(of.decoder, "_model", None)
+    if not model or not model.num_errors:
+        return main
+    seen = of_model(model, "The graph that the decoder gets, with leaks as errors", of.decoder)
+    return replace(main, parts=(*main.parts, *seen.parts), play=seen.play)
 
 
 def of_stim(of: Any, title: str = "a circuit", decoder: Any = None, board: Any = None) -> Diagram:
@@ -654,7 +676,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     Args:
         of: A theorem, a rate of `memory_rate` and its kind, a program, a noise model alone or on a circuit, a decoder, a code or a family of codes, a pair of check matrices, the
             checks of a code as words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, a ``stim.Circuit``, a text of a circuit, also with leakage,
-            ``IF`` and ``WHILE``, or a `scalerqec.dynamic` program.
+            ``IF`` and ``WHILE``, a `scalerqec.dynamic` program, or an experiment with one of them.
         args: The arguments of a `scalerqec.dynamic` program.
         noise: A noise model for an experiment such as ``SurfaceRound(3).memory(3)``, a circuit, or a `scalerqec.dynamic` program.
         decoder: Who answers when a click on the diagram of a circuit or of its errors makes an error: whatever `scalerqec.Decoder` takes, such
@@ -680,6 +702,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..QEC.floquet import MeasurementCode
     from ..QEC.ldpc import CheckMatrices
     from ..QEC.qeccircuit import StabCode
+    from ..rare.experiment import Experiment
     from ..specified import Specified
 
     if isinstance(of, Dynamic):
@@ -720,6 +743,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         (Code, of_code),
         (Specified, of_decoder),
         (decoding.Decoder, of_wrapped),
+        (Experiment, of_experiment),
         (NoisyCircuit, of_circuit),
         (CheckMatrices, lambda x: _of_drawing(_code.Drawing(_code.of_matrices(x)), False)),
         (MeasurementCode, of_layers),

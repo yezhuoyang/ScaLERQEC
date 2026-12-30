@@ -306,7 +306,10 @@ class Layout:
                 self.starts[w] = start
         self.items(x.items, level + 1)
         label = f"{x.label}  ▸" if x.opens else x.label
-        end = max(self.wall() + 12, start + width(label, SMALL) + 22)
+        # the line of an assertion that holds in every turn goes down on the left of the label
+        aside = 20 if x.items and isinstance(x.items[0], Cut) and x.items[0].text else 0
+        wide = aside + width(label, SMALL)
+        end = max(self.wall() + 12, start + wide + 22)
         self.free = [end + 4] * len(self.free)
         up, down = self.top + 22 * level, 24 + 6 * (self.deep - level)
         low = self.y(self.of.wires[-1].name) + down
@@ -316,8 +319,8 @@ class Layout:
         self.draw.back.append(
             f'<g class="s f"{self.at(x.line)}{opens}><rect class="fr" x="{start:.1f}" y="{up:.1f}" width="{end - start:.1f}" '
             f'height="{low - up:.1f}" rx="8" style="stroke:var(--{color})"{dash}/>'
-            f'<path d="M{start:.1f} {up + 18:.1f}v-10a8 8 0 0 1 8 -8h{width(label, SMALL) + 6:.1f}l8 18z" style="fill:var(--{color});opacity:.16"/>'
-            f'<text class="sm" x="{start + 8:.1f}" y="{up + 13:.1f}">{self.text(label)}</text></g>'
+            f'<path d="M{start:.1f} {up + 18:.1f}v-10a8 8 0 0 1 8 -8h{wide + 6:.1f}l8 18z" style="fill:var(--{color});opacity:.16"/>'
+            f'<text class="sm" x="{start + 8 + aside:.1f}" y="{up + 13:.1f}">{self.text(label)}</text></g>'
         )
         for w in x.reads:
             if w in self.row:
@@ -389,7 +392,7 @@ class Layout:
         if x.noise and x.kind == "measure":  # the result can be flipped
             at = (bits or on)[-1]
             half = max(24.0, width(at.text) + 14) / 2 if at.sign == "bit" else 12
-            out.append(burst(mid + half, self.y(at.wire) - 11, 8))
+            out.append(burst(mid + half, self.y(at.wire) + (11 if x.text else -11), 8))
         kind = (
             " star"
             if x.kind == "noise"

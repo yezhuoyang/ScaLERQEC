@@ -238,7 +238,8 @@ VIEWS.diagram = (DATA, root) => {
     }
     bar.replaceChildren(...row, h("button", { class: "plain", text: "Clear", onclick: () => { chosen.clear(); happened(); } }));
   }
-  const hint = root.querySelector(".star, .e") && PLAY ? "Click on a star, a qubit or a line of the graph: an error happens there." : FIELDS.length ? "Click on a qubit: an error happens there." : "";
+  const known = new Set(PLAY ? PLAY.errors.map((x) => `E(${x.on})`) : []), stars = [...root.querySelectorAll(".star")].some((x) => split(x.dataset.is).some((name) => known.has(name)));
+  const hint = PLAY && stars ? "Click on a star, a qubit or a line of the graph: an error happens there." : PLAY && root.querySelector(".e") ? "Click on a line of the graph: an error happens there." : FIELDS.length ? "Click on a qubit: an error happens there." : "";
   if (PLAY) root.querySelectorAll(".dg .e").forEach((node) => { const e = PLAY.edges[node.dataset.error]; node.dataset.flips = `${e[0].join()};${e[1].join()}`; });
   bar.hidden = !hint; happened();
 

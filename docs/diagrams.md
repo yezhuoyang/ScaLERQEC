@@ -24,11 +24,12 @@ A green check mark stands only at what Lean has proved.
 
 | What | How |
 |---|---|
-| A theorem about an error rate | `diagram(theorem)`: all layers, and the assertion that is proved |
+| A theorem about an error rate | `diagram(theorem)`: all layers, and the assertion that is proved. `diagram(memory_curve(3))`: both ends for every p, for some numbers of rounds |
 | A program in LogicalQ | `diagram(SurfaceRound)`: with buttons for some distances. `diagram(SurfaceRound(3))`: one of them |
 | An experiment with its noise | [below](#experiments): the circuit, the code, and the graph that the decoder sees |
 | Any code | [below](#codes) |
 | A noise model | `diagram(SI1000)`: each star knows its rule. Also for correlated errors, erasure and leakage |
+| A circuit with [leakage](leakage.md) | `diagram(experiment(text, transitions=…))`: also how likely each jump between the levels is, and the graph that the decoder gets |
 | A decoder | `diagram(UnionFind)`: its program with its loops, and what it promises |
 | A circuit with `if` and `while` | `diagram(program)` for a [dynamic](dynamic.md) function or text: both sides of every decision |
 | A circuit of Stim, or a detector error model | `diagram(circuit)`. With `decoder="bposd"`, this decoder answers the clicks |

@@ -233,6 +233,11 @@ def _size(of: c.Operation) -> int:
     return 2 if of.name in TWO or stim.gate_data(of.name).is_two_qubit_gate else 1
 
 
+def _later(name: str, by: int) -> str:
+    """The name of a result without a name of its own, ``m[3]``, in a later turn of a loop."""
+    return f"m[{int(found[1]) + by}]" if (found := re.fullmatch(r"m\[(\d+)\]", name)) else name
+
+
 def results_of(of: c.Operation) -> int:
     """How many results it has."""
     if not measures(of.name):
@@ -319,6 +324,7 @@ class Drawer:
         self.done, self.many, self.sums = 0, 0, Counter[str]()
         # the names of the last results, and all that it can be if this depends on a decision
         self.recent: list[tuple[str, ...]] = []
+        self.each: list[int] = []  # how many results each open loop has in a turn
         named, unnamed, loops, stars = dict[str, None](), 0, False, 0
         self.qubits = dict[int, None]()
         for x, loop in walk(self.lines):
@@ -413,12 +419,15 @@ class Drawer:
         if isinstance(x, c.Operation):
             yield from self.operation(x, path, n)
         elif isinstance(x, c.Repeat):
-            before = len(self.recent)
+            before, sums, one = len(self.recent), self.sums.copy(), count(x.body)
+            self.each.append(one or 0)
             yield Frame("loop", f"{x.times} times", self.items(x.body, f"{path}."), (), n)
-            more = (
-                (int(str(x.times)) - 1) * self.recent[before:] if count((x,), self.counts) else []
-            )
-            self.recent += more[-LOOK:]
+            self.each.pop()
+            new, more = self.recent[before:], int(str(x.times)) - 1
+            for i in range(max(1, more - LOOK // max(1, len(new))), more + 1) if new else ():
+                self.recent += [tuple(_later(y, i * (one or 0)) for y in names) for names in new]
+            for k in ("m", "D") if one is not None else ():
+                self.sums[k] += more * (self.sums[k] - sums[k])
         elif isinstance(x, c.For):
             yield Frame("loop", f"for {x.name} in {x.over}", self.items(x.body, f"{path}."), (), n)
         elif isinstance(x, Turns):
@@ -593,6 +602,8 @@ class Drawer:
             if self.counts or not called.startswith("report["):
                 self.recent.append((called,))
             about = (*about, *self.about.get(f"m {self.sums['m'] - 1}", ()))
+            if any(self.each) and called == _later(called, 0):
+                says += f"\n{called} in the first turn of the loop, then {_later(called, self.each[-1])}"
             to = self.on([called])
             other = "¬" * (sum(t.inverted for t in qubits) % 2)
             bit = tuple(Mark(w, "bit", other + (called if w != called else "")) for w in to)

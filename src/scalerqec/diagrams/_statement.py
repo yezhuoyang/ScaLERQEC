@@ -137,22 +137,27 @@ def _divided(said: str) -> list[str]:
     """The claims between commas, each of them about one ℙ or 𝔼."""
     out, deep, now = list[str](), 0, ""
     for part in re.split(r"(, )", said):
+        if part.startswith("if ") and not now and out:  # belongs to the claim before it
+            out[-1] += f", {part}"
+            continue
         if part == ", " and not deep and re.search(r"[ℙ𝔼]\[", now):
             out.append(now)
             now = ""
             continue
         now += part
         deep += sum(map(part.count, "([{")) - sum(map(part.count, ")]}"))
-    return [*out, now]
+    return [*out, now] if now else out
 
 
 @dataclass(frozen=True)
 class Claim:
-    """``low ≤ what ≤ high``, or ``what = low``. `high` is "" if there is no upper end."""
+    """``low ≤ what ≤ high``, or ``what = low``. An end that the claim doesn't have is ""."""
 
     what: str
     low: str
     high: str
+    when: str = ""
+    """For which numbers of rounds it holds, such as ``n ≥ 3``."""
 
     @property
     def exact(self) -> bool:
@@ -164,20 +169,21 @@ def claim(said: str) -> Claim | None:
     hit = re.search(r"[ℙ𝔼]\[ .*? \]", said)
     if not hit:
         return None
+    said, _, when = said.partition(", if ")
     what, before, after = hit[0], said[: hit.start()].strip(), said[hit.end() :].strip()
     if after[:1] == "=":
-        return Claim(what, after[1:].strip(), after[1:].strip())
+        return Claim(what, after[1:].strip(), after[1:].strip(), when)
     if after[:1] == "≥":
-        return Claim(what, after[1:].strip(), "")
-    if before[-1:] == "≤" and after[:1] == "≤":
-        return Claim(what, before[:-1].strip(), after[1:].strip())
-    return None
+        return Claim(what, after[1:].strip(), "", when)
+    low = before[:-1].strip() if before[-1:] == "≤" else ""
+    high = after[1:].strip() if after[:1] == "≤" else ""
+    return Claim(what, low, high, when) if low or high else None
 
 
 def short(said: str) -> tuple[str, list[tuple[str, str]]]:
     """A claim whose long formulas have the names a(p) and b(p), and what these are."""
     ends = claim(said)
-    if ends is None or ends.exact:
+    if ends is None or ends.exact or ends.when or not ends.low:
         return said, []
     where, low, high = list[tuple[str, str]](), ends.low, ends.high
     if len(low) > LONG:

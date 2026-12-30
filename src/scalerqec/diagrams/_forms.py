@@ -82,8 +82,8 @@ def _about(of: Any, heads: Sequence[str], code: Any) -> Iterator[tuple[str, Diag
 
     name = heads[0] if heads else "circuit"
     noise = getattr(of, "noise", None)
-    if noise is not None and not isinstance(noise, Noise):  # one with an open number
-        noise = noise(p=of.p)
+    if noise is not None and (not isinstance(noise, Noise) or noise.missing):
+        noise = noise(p=of.p)  # the largest p of a theorem about every p
     memory = getattr(of, "trial", None) or getattr(of, "memory", None)
     program = getattr(memory, "program", None) or getattr(of, "program", None)
     inner: Any = getattr(of, "of", None)

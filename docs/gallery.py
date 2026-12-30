@@ -16,6 +16,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,45 @@ HERALD_LEAKAGE_EVENT 2
 M(0.01) 0 1 2
 DETECTOR rec[-1] rec[-4]
 """
+PULSE = """
+R 0 1 2 3 4
+REPEAT 3 {
+    LEAKAGE(0.002) 0 1 2
+    DEPOLARIZE1(0.01) 0 1 2
+    TICK
+    CX 0 3 1 4
+    LEAKAGE_INTERACTION(0.1, 0.1, 0.1, 0.05) 0 3 1 4
+    TICK
+    CX 1 3 2 4
+    LEAKAGE_INTERACTION(0.1, 0.1, 0.1, 0.05) 1 3 2 4
+    TICK
+    LEVEL_TRANSITION[pulse] 0 1 2
+    MR(0.01) 3 4
+    DETECTOR rec[-2]
+    DETECTOR rec[-1]
+}
+M 0 1 2
+DETECTOR rec[-3] rec[-2] rec[-5]
+DETECTOR rec[-2] rec[-1] rec[-4]
+OBSERVABLE_INCLUDE(0) rec[-1]
+"""
+NOISES = {
+    "SD6": "SD6: every step fails with the same probability",
+    "SI1000": "SI1000: superconducting qubits",
+}
+DECODERS = {
+    "UnionFind": "Union-find",
+    "Blossom": "Blossom: minimum-weight matching",
+    "Matching": "Matching with a check of every answer",
+    "TwoPass": "Matching in two passes, with a check of both",
+    "BpOsd": "BP+OSD",
+    "OneTurn": "BP+OSD with one turn of belief propagation",
+    "Elimination": "Ordered statistics decoding alone",
+    "Search": "Search for the fewest errors, with a check",
+    "Fewest": "Search for the fewest errors",
+    "Lightest": "A table for all syndromes",
+    "Likeliest": "The likeliest value of L",
+}
 HAMMING = [[1, 0, 1, 0, 1, 0, 1], [0, 1, 1, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1, 1]]
 STYLE = """
 :root{color-scheme:light dark;--paper:#fff;--ink:#191919;--soft:#666;--line:#d5dae1;--over:#eef2f8;--on:#dfeafb}
@@ -104,18 +144,29 @@ def theorem() -> Any:
         return runpy.run_path(str(file))["Rep3Memory"]
 
 
+def _same(x: Any) -> Any:
+    return x
+
+
 def examples() -> dict[tuple[str, str], tuple[str, Callable[[], Any]]]:
     """The name of each page, by its group and its title, and what it shows: the object, or (object, noise model)."""
     from scalerqec import codes, decoders, dynamic
+    from scalerqec.claims import memory_curve
+    from scalerqec.inputs import experiment
+    from scalerqec.leakage import repump
     from scalerqec.logicalq import library, noises
 
-    ours = {d.name: d for d in decoders.ours()}
     at = library.LIBRARY
     return {
         ("Theorems", "Three qubits: the code, the noise, the decoder, and the proved rate"): (
             "theorem",
             theorem,
         ),
+        ("Theorems", "Surface code of distance 3, for every p and every number of rounds"): (
+            "every_round",
+            lambda: memory_curve(3),
+        ),
+        ("Theorems", "The same for distance 7"): ("every_round_7", lambda: memory_curve(7)),
         ("Codes", "Surface code"): ("surface", lambda: at["Surface"]),
         ("Codes", "Color code"): ("color", lambda: at["Color"]),
         ("Codes", "Toric code"): ("toric", lambda: at["Toric"]),
@@ -149,11 +200,19 @@ def examples() -> dict[tuple[str, str], tuple[str, Callable[[], Any]]]:
             "experiment",
             lambda: (at["SurfaceRound"](3).memory(3), noises.SI1000(p=0.001)),
         ),
-        ("Noise", "SI1000"): ("si1000", lambda: noises.SI1000),
+        **{
+            ("Noise", NOISES.get(name, name)): (name.lower(), partial(getattr, noises, name))
+            for name in sorted(noises.__all__, key=lambda x: (x not in NOISES, x))
+        },
         ("Noise", "Correlated errors, erasure and leakage"): ("leakage", lambda: LEAK),
-        ("Decoders", "Union-find"): ("union_find", lambda: ours["UnionFind"]),
-        ("Decoders", "Blossom: minimum-weight matching"): ("blossom", lambda: ours["Blossom"]),
-        ("Decoders", "BP+OSD"): ("bposd", lambda: ours["BpOsd"]),
+        ("Noise", "Leaks that a pulse brings back"): (
+            "repump",
+            lambda: experiment(PULSE, transitions={"pulse": repump(0.78, 0.1)}),
+        ),
+        **{
+            ("Decoders", DECODERS.get(d.name, d.name)): (d.name.lower(), partial(_same, d))
+            for d in sorted(decoders.ours(), key=lambda d: [*DECODERS, d.name].index(d.name))
+        },
         ("Circuits that decide", "A cat state, prepared until its check passes"): (
             "cat",
             lambda: dynamic(CAT),

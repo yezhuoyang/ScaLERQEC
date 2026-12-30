@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from fractions import Fraction
-from itertools import chain
+from itertools import chain, product
 from typing import Any
 
 import stim
@@ -20,21 +20,22 @@ from ._channels import Channel, channel, erased
 from ._model import Cut, Mark, Op, state
 from ._text import Marked, Ruled, kinds
 
+PREPARE = ("R 0 1 2", "RX 0 1 2", "RY 0 1 2")
 PIECES = (
-    "R 0 1 2",
-    "RX 0 1 2",
     "H 0",
     "S 0",
     "CX 0 1",
+    "CX 1 2",
     "CZ 0 1",
     "MXX 0 1",
     "MPP X0*X1*X2",
     "MR 2",
     "M 0 1 2",
     "MX 0 1 2",
+    "MY 0 1 2",
 )
-"""Of these, a noise model alone is shown on those that it has rules for. Of two alike the first one is enough."""
-ALIKE = ({"R", "RX"}, {"H", "S"}, {"CX", "CZ"}, {"MXX", "MPP"}, {"M", "MX"})
+"""Of these, a noise model alone is shown on those that it has rules for. Of some that are alike the first one is enough, if no other one has a rule of its own."""
+ALIKE = ({"R", "RX", "RY"}, {"H", "S"}, {"CX", "CZ"}, {"MXX", "MPP"}, {"M", "MX", "MY"})
 
 
 def value(x: Any) -> Any:
@@ -161,32 +162,73 @@ def _at(x: Any, place: Place) -> Any:
     return replace(x, place=place)
 
 
+def example(noise: Any) -> tuple[Any, tuple[str, ...]]:
+    """The model with some of three qubits for each open set, such as ``data``, and a note that says which."""
+    sets = [x for x in getattr(noise, "missing", ()) if x in _sets(noise)]
+    values = {x: {0, 1} if len(sets) == 1 else {i % 3} for i, x in enumerate(sets)}
+    if not values:
+        return noise, ()
+    said = ", ".join(f"{k} = {{{', '.join(map(str, sorted(v)))}}}" for k, v in values.items())
+    return noise(**values), (f"Here {said}",)
+
+
+def _sets(noise: Any) -> list[str]:
+    """The parameters of a model that are sets of qubits."""
+    typed = getattr(getattr(noise, "definition", None), "parameters", ())
+    return [n for x in typed if str(x.type).startswith("Set") for n in x.names]
+
+
 def sample(noise: Any) -> stim.Circuit:
     """A small circuit with an operation of each kind that this model has a rule for, on three qubits. While one works, the others rest."""
-    out, done = stim.Circuit(), set[str]()
-    marks = [f"I_ERROR[{m}] 0 1 2" for m in getattr(noise, "marks", ())]
-    marks += [f"II_ERROR[{m}] 0 1" for m in getattr(noise, "marks", ())]
-    for piece in (*PIECES[:2], *marks, *PIECES[2:]):
-        name = piece.split("[")[0].split()[0]
-        if any(name in some and some & done for some in ALIKE):
+    marks, out = _marks(noise), stim.Circuit()
+    rules, done = set[str](), set[str]()
+    named = bool(_sets(noise))
+    for piece in (*PREPARE, "", *PIECES):
+        if not piece:
+            out += marks
+            marks = stim.Circuit()
             continue
+        name = piece.split()[0]
         new = stim.Circuit(f"{piece}\nTICK")
-        if _works(noise, out + new):
-            out += new
-            done.add(name)
+        if (found := _rules(noise, out + new + marks)) is None:
+            continue
+        again = any(name in some and some & done for some in ALIKE)
+        if again and not found - rules and not (named and piece == "CX 1 2"):
+            continue
+        out += new
+        rules |= found
+        done.add(name)
     return out
 
 
-def _works(noise: Any, circuit: stim.Circuit) -> bool:
+def _marks(noise: Any) -> stim.Circuit:
+    """All marks that the rules of a model ask for, each for one qubit or for two."""
+    names = [*dict.fromkeys(getattr(noise, "marks", ()))]
+    for some in product(("I_ERROR[{}] 0 1 2", "II_ERROR[{}] 0 1"), repeat=len(names)):
+        lines = [x.format(name) for x, name in zip(some, names, strict=True)]
+        out = stim.Circuit("\nTICK\n".join([*lines, ""]))
+        if _rules(noise, out) is not None:
+            return out
+    return stim.Circuit()
+
+
+def _rules(noise: Any, circuit: stim.Circuit) -> set[str] | None:
+    """The rules that put an error somewhere in this circuit, or None if the model is not for it."""
     try:
-        if isinstance(
-            found := noise.on(circuit) if hasattr(noise, "on") else noise.apply(circuit),
-            NoisyCircuit,
-        ):
-            return not found.why and bool(found.lines)
+        found = noise.on(circuit) if hasattr(noise, "on") else noise.apply(circuit)
     except (LanguageError, ValueError, TypeError, KeyError):
-        return False
-    return True
+        return None
+    if not isinstance(found, NoisyCircuit):
+        return set()
+    if found.why or (len(circuit) and not found.lines):
+        return None
+    every = (x for part in found.lines for x in part.lines)
+    return {
+        s.rule
+        for x in every
+        for s in (x.source, x.wrong, *(y.source for y in x.inside))
+        if s is not None
+    }
 
 
 def promised(noise: Any) -> tuple[Cut, ...]:
