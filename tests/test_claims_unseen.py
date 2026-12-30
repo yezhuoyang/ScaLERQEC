@@ -1,4 +1,4 @@
-"""All small sets of errors that no detector sees, compared with trying every set."""
+"""Searches for small sets of errors: those that no detector sees, compared with trying every set, and the lightest edges."""
 
 from itertools import combinations
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from scalerqec.claims.schemes import unseen as module
+from scalerqec.claims.schemes.few import _Lightest
 
 DETECTORS, OBSERVABLES = 70, 2  # more detectors than bits in a word
 
@@ -71,3 +72,10 @@ def test_as_by_trying_every_set(seed, monkeypatch):
 def test_at_most_64_observables():
     with pytest.raises(ValueError, match="65 observables"):
         module.unseen([1], 1, 65, 1)
+
+
+def test_the_lightest_edges_of_a_long_way():
+    """More edges than calls may stand in each other."""
+    way = [[(1, 1 << b | (1 << b >> 1))] for b in range(3000)]
+    assert _Lightest(way)(1 << 2999, 10**4) == 3000
+    assert _Lightest(way)(1 << 2999, 2998) == 2999  # it is more than the limit

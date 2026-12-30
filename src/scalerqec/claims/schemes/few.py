@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
@@ -244,15 +244,36 @@ class _Lightest:
 
     def __call__(self, flips: int, most: int) -> int:
         """This weight, or `most` + 1 if it is more than `most`."""
+        if (known := self._known(flips, most)) is not None:
+            return known
+        # a way can have a thousand edges, more than calls may stand in each other
+        waiting, answer = [self._search(flips, most)], None
+        while waiting:
+            try:
+                waiting.append(self._search(*waiting[-1].send(answer)))
+                answer = None
+            except StopIteration as end:
+                waiting.pop()
+                answer = end.value
+        assert answer is not None
+        return answer
+
+    def _known(self, flips: int, most: int) -> int | None:
         if (known := self.found.get(flips)) is not None:
             return min(known, most + 1)
-        if self.beyond.get(flips, -1) >= most:
-            return most + 1
+        return most + 1 if self.beyond.get(flips, -1) >= most else None
+
+    def _search(self, flips: int, most: int) -> Generator[tuple[int, int], int | None, int]:
+        """The answer of `__call__`. It asks for each weight that is not known yet."""
         best = most + 1
         for w, e in self.table[flips.bit_length() - 1]:
             if w >= best:
                 break
-            best = min(best, w + self(flips ^ e, best - w - 1))
+            rest = flips ^ e, best - w - 1
+            if (known := self._known(*rest)) is None:
+                known = yield rest
+                assert known is not None
+            best = min(best, w + known)
         if best <= most:
             self.found[flips] = best
         else:
