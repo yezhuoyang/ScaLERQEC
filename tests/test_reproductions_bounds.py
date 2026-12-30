@@ -420,6 +420,12 @@ def test_numbers_without_a_program_are_counted():
     study = bounds.load("2108.10457")
     assert 0 < bounds.bare(study) <= sum(1 for _ in bounds.numbers("2108.10457"))
     assert bounds.bare(bounds.load("2307.10147")) == 0
+    # those that have one in their theorem do not count: each number is on one side only
+    for paper in ("2408.00758", "2407.13826"):  # the second one has a program for each number
+        found = bounds.summary(paper)
+        assert 0 < found["reproduced"] and found["layers"]["program"] >= found["reproduced"]
+        all_ = sum(1 for _ in bounds.numbers(paper))
+        assert (paper == "2408.00758") <= found["bare"] <= all_ - found["layers"]["program"]
     assert all(
         bounds.written(bounds.load("2307.10147"), x) == "program"
         for x in bounds.load("2307.10147").items

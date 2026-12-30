@@ -90,6 +90,7 @@ class Item:
         options: More arguments for `logical_error_rate`.
         quick: The labels of the point for the test suite. By default the one with the largest
             value.
+        says: With `measure`: what the numbers are, for claims and pictures, such as "ℙ[fail | kept]". By default the name of the curve.
         agrees: False if it does not agree so far. Then `differs` of the study says what is known about
             the reason.
     """
@@ -106,6 +107,7 @@ class Item:
     why: str = ""
     options: dict[str, Any] = field(default_factory=dict)
     quick: dict[str, Any] | None = None
+    says: str = ""
     agrees: bool = True
 
     def __post_init__(self) -> None:
