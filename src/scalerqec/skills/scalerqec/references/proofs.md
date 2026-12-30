@@ -124,6 +124,7 @@ memory.least(1e-4, rounds=7)               # 4.15e-10, for every decoder that re
 
 * **"Which distance do I need?"** `distance_for(1e-12, p=1e-4)`, also with `rounds=1000`: the smallest distance that is proved to be enough, those that are proved not to be, and those that are open. No sample and no Lean. `found.decoder` is the decoder for which it is proved.
 * For other odd distances, and for p from 1/1000 to 1/580, `every_surface_memory().at(1e-4, distance=25)`. Its ends are far apart, so take it only where `surface_memory` has nothing.
+* Other noise: `every_surface_memory(SI1000NoiseModel)` for p up to 1/1200, and `distance_for(..., noise=SI1000NoiseModel)`. Also a function from p to a `NoiseModel` of your own, if each rate is a number times p; then Lean proves it now, in seconds.
 
 ## A memory with your own round or noise
 

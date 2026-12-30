@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import LerProof.EveryCircuit
+import LerProof.EveryModel
 import LerProof.Stim
 open LerProof
 
@@ -43,11 +43,20 @@ def renamed (C : Circuit) : Circuit :=
   let set (l : List Nat) := (l.map (s.m[·]!)).mergeSort
   ⟨C.den, C.ops.map s.op, C.detectors.map set, C.observables.map set⟩
 
-/-- The circuit in the file and the member of the family with `p = 1 / 1000`: do they have the same operations, the same faults,
+/-- All numerators times `k`, without the errors that never happen. -/
+def scaled (k : Nat) (C : Circuit) : List Op :=
+  C.ops.filterMap fun
+    | .noise l =>
+      let l := (l.filter (0 < ·.p)).map fun f => { f with p := f.p * k }
+      if l.isEmpty then none else some (.noise l)
+    | op => some op
+
+/-- The circuit in the file and the member of the family with the rates `N` and `p = 1 / 1000`: do they have the same operations, the same faults,
 the same observable, and does the file have all changes of the family, each once?  With the number of operations and of changes. -/
-def compare (file : String) (d r : Nat) : IO String := do
+def compare (file : String) (N : Rates) (d r : Nat) : IO String := do
   let .ok C := Stim.readStim (← IO.FS.readFile file) | return "not read"
   let A := renamed C
-  let B := renamed (memory d r 1 1000)
+  let B := renamed (memoryOf (N.times 1 1000) d r)
+  let ops := scaled A.den B
   let both := B.detectors.filter fun D => A.detectors.count D = 1 && B.detectors.count D = 1
-  return s!"{A.den == B.den && A.ops == B.ops && A.observables == B.observables && both.length == B.detectors.length} {B.ops.length} {B.detectors.length}"
+  return s!"{scaled B.den A == ops && A.observables == B.observables && both.length == B.detectors.length} {ops.length} {B.detectors.length}"

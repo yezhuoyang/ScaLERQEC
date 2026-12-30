@@ -21,6 +21,8 @@
   [Which distance is enough](docs/certify.md#which-distance-is-enough)
 - **One theorem for every distance**: `every_surface_memory()` has both ends for each odd d and each number of rounds, for p up to 1/580. So the threshold of every decoder that answers with a lightest set is at least 0.17 % for the noise SD6.
   [One theorem for every distance](docs/certify.md#one-theorem-for-every-distance)
+- **The same for other noise**: `every_surface_memory(SI1000NoiseModel)`, or a model of your own whose rates are numbers times p. The proof in Lean is made once for all of them, and for a new model Lean checks a few inequalities in 5 seconds.
+  For SI1000 the threshold is at least 0.08 %, and with `distance_for(1e-12, p=1e-4, noise=SI1000NoiseModel)` d = 17 is enough. [Other noise](docs/certify.md#other-noise)
 - **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
   likely it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. For d = 11 and p = 1/2000 it was 96, and now it is 12. With 110 rounds and p = 1/10000 it was 39, and now it is 2.8.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)

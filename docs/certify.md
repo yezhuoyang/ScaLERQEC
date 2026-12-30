@@ -187,18 +187,19 @@ low, high = every.at(1e-4, distance=25)  # with 25 rounds
 theorem SurfaceMemory   for every odd d ≥ 3 and every r ≥ 1
   { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← matching(s)     for p ≤ p₀, with one of these lines, and (r + 1) (42d² + 39d − 3) < 1056964597
       { ℙ[ c ≠ ⊥ ∧ c ≠ L(T) ] ≤ (r + 1) · h · K · (p/p₀)ʰ / μᵈ }     with h = (d + 1)/2
-      p₀ = 1/580      μ = 1.121   K = 0.1565
-      p₀ = 1/1000     μ = 2.412   K = 0.2868
-      p₀ = 1/10000    μ = 10.59   K = 0.4569
-      p₀ = 1/100000   μ = 35.77   K = 0.5015
-      p₀ = 1/1000000  μ = 115.3   K = 0.5175
-      and 17 more lines: `strengths`
+      p₀ = 1/580      μ = 1.121   K = 0.157
+      p₀ = 1/1000     μ = 2.412   K = 0.2862
+      p₀ = 1/10000    μ = 10.59   K = 0.4554
+      p₀ = 1/100000   μ = 35.77   K = 0.5024
+      p₀ = 1/1000000  μ = 115.3   K = 0.5169
+      and 21 more lines: `strengths`
   { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← D(s)     for p ≤ p₀, every size, and every D with { ∃ C, ∂C = s } c ← D(s) { ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }
       { ℙ[ c ≠ L(T) ] ≤ the same }
   { |0̄⟩ }  Memory(d, r) ∥ SD6(p) ;  c ← D(s)     for p ≤ 1/2 and every decoder D
       { ℙ[ c = ⊥ ∨ c ≠ L(T) ] ≥ ½ (1 − (1 − 2A)⁽ʳ⁺¹⁾ᵈ) }
       A = (d choose h) · (2p/3)ʰ · (1 − 2p/3)ʰ⁻¹
   ○ proof recorded (Lean 4.33.1, 2026-12-30), not checked here
+  SD6(p): gate p, idle p, wait p, measure p, reset p.
   T: the errors.  s: the checks that they flip.  L(T) = 1 if they flip Z̄, and 0 if not.
   C is lightest: no other set that flips the same checks has fewer errors. matching is the program of such a decoder.
   Every μ is larger than 1, so for p ≤ 1/580 the rate goes to 0 for large d: the threshold is at least 0.17%.
@@ -210,7 +211,34 @@ theorem SurfaceMemory   for every odd d ≥ 3 and every r ≥ 1
   7.8·10⁻³. The proof adds up all ways from side to side, so it counts many sets of errors more than once.
 - **For d ≤ 11** the ends of `surface_memory(d)` are much closer, and `distance_for` takes those.
 - **The lower end** counts only errors in one straight row of data qubits. It is far below the rate of a decoder.
-- The circuit is a family in Lean with d and r as variables. That it is the circuit of `codes.surface_code(d).memory(r, common_readout=True)` with `SD6NoiseModel` is compared for four sizes, and not proved for all.
+- The circuit is a family in Lean with d, r and the rates of the noise as variables. That it is the circuit of `codes.surface_code(d).memory(r, common_readout=True)` with its noise is compared for some sizes and four noise models, and not proved for all.
+
+### Other noise
+
+The proof in Lean is made once, for all noise models that have one rate, a number times p, for each of: gate, idle, wait, measure, reset. For your own model only the two inequalities of each line are new:
+
+```python
+from scalerqec import NoiseModel, SI1000NoiseModel
+
+every_surface_memory(SI1000NoiseModel).at(1e-4, distance=17)
+distance_for(1e-12, p=1e-4, noise=SI1000NoiseModel)  # 17 is enough, and 5 is not
+
+def mine(p):  # only what waits and what is measured has errors
+    return NoiseModel(p, p_1q=0, p_2q=0, p_reset=0, p_resonator_idle=p)
+
+every_surface_memory(mine)  # Lean proves it now, in 5 seconds
+```
+
+| Noise | The threshold is at least | Rate ≤ 10⁻¹² | Lower end |
+|---|---|---|---|
+| SD6: all rates are p | 1/580 = 0.17 % | d = 11 for p = 10⁻⁴ | every decoder |
+| SI1000: measure 5p, reset 2p, idle p/10, wait p/10 and 2p | 1/1200 = 0.08 % | d = 17 for p = 10⁻⁴ | every decoder |
+| `mine`: wait p, measure p | 1/170 = 0.58 % | d = 11 for p = 10⁻⁴ | none |
+
+- SD6 and SI1000 come with the package. For other noise Lean and the [compiled rules](certify_reference.md) have to be here: `scalerqec lean --build rates`.
+- **The lower end** needs that every data qubit can flip in each layer, also in the first and the last one. In `mine` a preparation has no errors, so the theorem has no lower end.
+- The decoder has the weight 1 for every edge, whatever the noise is. So for noise with very different rates the upper end is far above the rate.
+- `ValueError` says which rate does not fit, for example one that does not depend on p.
 
 ## How it is derived
 

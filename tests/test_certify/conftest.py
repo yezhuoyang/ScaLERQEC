@@ -19,6 +19,7 @@ from scalerqec.certify import _lean as lean
 
 WITHOUT = {
     "test_derives.py",
+    "test_distances.py",
     "test_every_distance.py",
     "test_every_lower.py",
     "test_every_memory.py",
