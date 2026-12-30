@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1
+
+### Repaired
+
+- The first example on the page of PyPI had a web link in the middle of one line, `S[i](q)`, so a copy of it did not run. This was so since 1.5.0. The README on GitHub was not affected, and the package itself is the same as 1.7.0.
+
 ## 1.7.0
 
 Every code, circuit, noise model, decoder and theorem is a colorful picture now, with the assertion that is proved on it, and it answers when you move the mouse over it. One theorem has both ends of the
