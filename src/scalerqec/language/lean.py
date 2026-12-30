@@ -123,7 +123,7 @@ class Library:
     records: Path
     project: str = "verified/prob"
     sources: Path | Callable[[], dict[str, bytes]] | None = None
-    memory: int = 3500
+    memory: int = 6000
     more: tuple[Path, ...] = ()
     others: tuple[str, ...] = ()
 
