@@ -323,6 +323,7 @@ def Memory(a: ℕ, n: ℕ, k: ℕ):
 
 ENDS = {
     ("stability", 1, 4, 0.0014, 1): ("0.002767", "0.005109", 18, 100),
+    ("stability", 2, 4, 0.0014, 1): ("0.001392", "0.004073", 0, 100),
 }
 """Both ends of the theorems, as the search finds them, by the labels of the published numbers: the experiment, the ancillas of each check, the size of the patch, p, and
 how much noisier the results are than the gates. This is 0 for SI1000. The third number is the largest number of detectors in a region of the lower end, or 0 if it is from
