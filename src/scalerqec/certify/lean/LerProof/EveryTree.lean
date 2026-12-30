@@ -124,11 +124,18 @@ variable (d) in
 def pay (i u α β : Nat) : Nat := fifteenths d ((i, u, 0), (i + 1, u + α, β))
 
 variable (d) in
-/-- The prices of all steps to column `u` of level `i + 1`, each with the number of its column. -/
-def paid (i : Nat) (F : Nat → Nat) (u : Nat) : Nat := nsum [0, 1] fun α => (pay d i (u - α) α 0 + pay d i (u - α) α 1) * F (u - α)
+/-- `F` for the columns of level `i`, and zero for all others. -/
+def onLevel (i : Nat) (F : Nat → Nat) (u : Nat) : Nat := bif Nat.ble i (2 * u) && Nat.ble (2 * u) (i + d) then F u else 0
 
-theorem tier_into (odd : d % 2 = 1) {i : Nat} (hi : i < d) (F : Nat → Nat) {O : Point → Rat} (O₀ : ∀ Q, 0 ≤ O Q) :
-    (rsum (tier d r i) fun e => (fifteenths d e : Rat) * F e.1.2.1 * O e.2) ≤ rsum (rank d r (i + 1)) fun Q => (paid d i F Q.2.1 : Rat) * O Q := by
+theorem onLevel_eq {i u : Nat} (F : Nat → Nat) (h : i ≤ 2 * u ∧ 2 * u ≤ i + d) : onLevel d i F u = F u := by
+  rw [onLevel, Nat.ble_eq_true_of_le h.1, Nat.ble_eq_true_of_le h.2]; rfl
+
+variable (d) in
+/-- The prices of all steps to column `u` of level `i + 1`, each with the number of its column. -/
+def paidAll (i : Nat) (F : Nat → Nat) (u : Nat) : Nat := nsum [0, 1] fun α => (pay d i (u - α) α 0 + pay d i (u - α) α 1) * F (u - α)
+
+private theorem tier_all (odd : d % 2 = 1) {i : Nat} (hi : i < d) (F : Nat → Nat) {O : Point → Rat} (O₀ : ∀ Q, 0 ≤ O Q) :
+    (rsum (tier d r i) fun e => (fifteenths d e : Rat) * F e.1.2.1 * O e.2) ≤ rsum (rank d r (i + 1)) fun Q => (paidAll d i F Q.2.1 : Rat) * O Q := by
   let back (Q : Point) (δ : Nat × Nat) : Point × Point := ((i, Q.2.1 - δ.1, Q.2.2 - δ.2), Q)
   have pos (e : Point × Point) : 0 ≤ (fifteenths d e : Rat) * F e.1.2.1 * O e.2 := Rat.mul_nonneg (Rat.mul_nonneg Rat.natCast_nonneg Rat.natCast_nonneg) (O₀ _)
   refine Rat.le_trans (rsum_into (tier_nodup i) (m := (rank d r (i + 1)).flatMap fun Q => [(0, 0), (0, 1), (1, 0), (1, 1)].map (back Q)) (fun e he => ?_) fun e _ => pos e) (le_of_same ?_)
@@ -150,13 +157,25 @@ theorem tier_into (odd : d % 2 = 1) {i : Nat} (hi : i < d) (F : Nat → Nat) {O 
       simp only [back, level, Nat.sub_add_cancel (show α ≤ Q.2.1 by omega)]
       have a : (Q.2.2 - β = Q.2.2) = (0 = β) := by simp only [eq_iff_iff]; omega
       simp only [a]
-    simp only [List.map_cons, List.map_nil, rsum_cons, rsum_nil, paid, nsum_cons, nsum_nil]
+    simp only [List.map_cons, List.map_nil, rsum_cons, rsum_nil, paidAll, nsum_cons, nsum_nil]
     rw [fee (by omega) (by omega), fee (by omega) (by omega), fee (by omega) (by omega), fee (by omega) (by omega)]
     simp only [back, Rat.natCast_add, Rat.natCast_mul, Nat.sub_zero]
     have z : ((0 : Nat) : Rat) = 0 := rfl
     rw [z]
     generalize (F Q.2.1 : Rat) = f, (F (Q.2.1 - 1) : Rat) = f', (pay d i Q.2.1 0 0 : Rat) = a, (pay d i Q.2.1 0 1 : Rat) = b, (pay d i (Q.2.1 - 1) 1 0 : Rat) = c, (pay d i (Q.2.1 - 1) 1 1 : Rat) = e
     grind
+
+variable (d) in
+/-- The same, only with the columns of level `i`. -/
+def paid (i : Nat) (F : Nat → Nat) : Nat → Nat := paidAll d i (onLevel d i F)
+
+theorem tier_into (odd : d % 2 = 1) {i : Nat} (hi : i < d) (F : Nat → Nat) {O : Point → Rat} (O₀ : ∀ Q, 0 ≤ O Q) :
+    (rsum (tier d r i) fun e => (fifteenths d e : Rat) * F e.1.2.1 * O e.2) ≤ rsum (rank d r (i + 1)) fun Q => (paid d i F Q.2.1 : Rat) * O Q := by
+  refine Rat.le_trans (le_of_same (rsum_congr fun e he => ?_)) (tier_all odd hi (onLevel d i F) O₀)
+  obtain ⟨step, h₁, -⟩ := mem_tier.1 he
+  obtain ⟨-, -, -, here, -⟩ := (mem_steps odd).1 step
+  unfold Here at here
+  rw [onLevel_eq F (by omega)]
 
 /-! ## Words -/
 

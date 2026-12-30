@@ -15,6 +15,33 @@ namespace Memory.Ways
 
 private theorem le_of_same {a b : Rat} (h : a = b) : a ≤ b := h ▸ Rat.le_refl
 
+/-! ## The numbers of the tables are decided -/
+
+instance (F : Frame) (W : Weights) (D : Nat) : Decidable (F.Fits W D) :=
+  decidable_of_iff (0 < F.m ∧ (2 * D + 1) * ((2 * D + 1) * (2 * F.layers + 1)) + 1 < F.E ∧ F.β * (2 * D) + F.γ * (2 * F.layers) < F.m ∧ F.cut + 1 < F.len W)
+    ⟨fun ⟨a, b, c, e⟩ => ⟨a, b, c, e⟩, fun ⟨a, b, c, e⟩ => ⟨a, b, c, e⟩⟩
+
+instance (P : Plan) (W : Weights) (D : Nat) (fees : List Nat) : Decidable (P.Small W D fees) :=
+  decidable_of_iff (25 ≤ P.frame.bits ∧ P.frame.len W * P.frame.m < 2 ^ 21 ∧ 0 < P.den ∧ P.den < 2 ^ 22 ∧ P.frame.Fits W D ∧ 2 * nsum kinds (feeOf fees) < P.frame.E)
+    ⟨fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩, fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩⟩
+
+instance (P : Plan) (W : Weights) (d D n : Nat) : Decidable (P.Coastal W d D n) :=
+  decidable_of_iff ((P.frame.α = 1 ∧ P.frame.β = 0 ∧ P.frame.γ = 0) ∧ d < P.frame.m ∧ P.frame.low ≤ P.frame.size ∧ P.frame.size - P.frame.low + W.side ≤ P.frame.cut + 1 ∧ W.side < P.frame.low + P.frame.cut ∧
+      (2 * D + 1) * ((2 * D + 1) * (2 * P.frame.layers + 1)) * ((P.frame.size - P.frame.low + W.side) * (n * 2 ^ P.fine)) + (d - 1) * ((P.frame.size - P.frame.low) * (P.den * 2 ^ P.fine)) + 1 < P.frame.E)
+    ⟨fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩, fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩⟩
+
+instance (P : Plan) (W : Weights) (D : Nat) (fees : List Nat) (ρ i n : Nat) : Decidable (P.Spanning W D fees ρ i n) := by unfold Plan.Spanning; infer_instance
+instance (P : Plan) (W : Weights) (d : Nat) (fees : List Nat) (N : Nat) (c₀ b : Rat) (ρ i n : Nat) : Decidable (P.Coasting W d fees N c₀ b ρ i n) := by unfold Plan.Coasting; infer_instance
+
+instance (K : Word.Kit) : Decidable K.Ready :=
+  decidable_of_iff ((K.o : Int) = Word.total K.y K.d ∧ 2 * K.o < 2 ^ 8 ∧ (0 < K.Ut ∧ 0 < K.Uh) ∧ (K.d + 1) * (K.d + 1) * (4 * (2 ^ K.b * (4 + 6 * K.d * 2 ^ (4 * K.o)))) < 2 ^ K.B)
+    ⟨fun ⟨a, b, c, e⟩ => ⟨a, b, c, e⟩, fun ⟨a, b, c, e⟩ => ⟨a, b, c, e⟩⟩
+
+instance (B : Store) (W : Weights) (d : Nat) (fees : List Nat) (ρ : Nat) : Decidable (B.Ready W d fees ρ) :=
+  decidable_of_iff ((13 ≤ B.mid.frame.cut + B.mid.frame.low ∧ 13 ≤ B.side.frame.cut + B.side.frame.low) ∧ (0 < B.mid.den ∧ 0 < B.side.den) ∧
+      B.mid.Spanning W (d - 2) fees ρ (B.mid.frame.cut + B.mid.frame.low - 13) B.n ∧ B.side.Coasting W d fees B.bank B.c₀ B.b ρ (B.side.frame.cut + B.side.frame.low - 13) B.n ∧ (B.kit W d).Ready ∧ d - 1 ≤ B.mids.length)
+    ⟨fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩, fun ⟨a, b, c, e, f, g⟩ => ⟨a, b, c, e, f, g⟩⟩
+
 /-! ## The sum over all words -/
 
 variable (B : Store) (W : Weights)
