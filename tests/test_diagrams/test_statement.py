@@ -252,3 +252,9 @@ def test_a_long_power_is_as_good_as_exact():
     assert abs(_ends._power(x, Fraction(6400)) / x**6400 - 1) < Fraction(1, 10**100)
     with pytest.raises(ValueError, match="no number of times"):
         _ends._power(x, Fraction(1, 2))
+
+
+def test_many_brackets_are_read_at_once():
+    """An expression with a repetition in a repetition would need years for this line."""
+    assert _statement._RUN.match("x ← A(" + ")(" * 5000 + "!") is None
+    assert _statement._RUN.match("x ← A(1)(2)(f(3))")["call"] == "A(1)(2)(f(3))"

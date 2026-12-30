@@ -27,7 +27,7 @@ LONG = 44
 """A formula with more letters gets a name in the picture, and the text has all of it."""
 _NAMES = r"[^\W\d]\w*(?:\[[^\]]*\])?"
 _RUN = re.compile(
-    r"(?:for (?P<over>[^{]+\{[^}]*\}) \{ )?\(?(?P<out>[^←()]+) ← (?P<call>[^\W\d]\w*(?:\(.*?\))*?)(?:\) ∥ (?P<noise>[^}]+?))?(?: \})?$"
+    r"(?:for (?P<over>[^{]+\{[^}]*\}) \{ )?\(?(?P<out>[^←()]+) ← (?P<call>[^\W\d]\w*(?:\(.*?\))?)(?:\) ∥ (?P<noise>[^}]+?))?(?: \})?$"
 )
 _DECODER = re.compile(
     r"(?P<answer>\w+) ← (?P<call>D\((?P<reads>.*?)\)), for (?P<who>.*?)(?: with)?$"
