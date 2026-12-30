@@ -89,7 +89,18 @@ class EveryWeight(EveryRound):
     """Both ends of ℙ[ c ≠ L ] as formulas of n and p, for all weights in some ranges."""
 
     _said, _by = "saidNear low slack", ("holds_weights", "edges_odd counts.odd")
-    _needs = ("BridgeQuick", "BridgeNear")
+    _needs = ("BridgeNearCounts",)
+    _counts_need = ("LerProof.EveryCertain", "LogicalQ.NearCurve")
+    _what = "CountsNear low slack"
+
+    @property
+    def _slack(self) -> int:
+        """How far the weights at a side are from the middle one."""
+        return (self.ranges.side[1] - self.ranges.side[0]) // 2
+
+    @property
+    def _odd(self) -> list[str]:
+        return ["by decide +kernel"] * 5
 
     @property
     def ranges(self) -> Ranges:
@@ -135,23 +146,19 @@ class EveryWeight(EveryRound):
             *lines[:at],
             "/-- The least weights, and how far the weights at a side are from the middle one -/",
             f"def low : List ℕ := {low}",
-            f"def slack : ℕ := {(of.side[1] - of.side[0]) // 2}",
+            f"def slack : ℕ := {self._slack}",
             *lines[at:],
         ]
 
     @property
-    def _counts(self) -> list[str]:
-        """The numbers in both ends."""
+    def _reached(self) -> tuple[str, int]:
         (num, den), (errors, turns, layers) = self.ranges.shrink, self.curve.reach
         reach = f"{{ num := {num}, den := {den}, errors := {errors}, turns := {turns}, layers := {layers} }}"
-        eight = ", ".join(["by decide +kernel"] * 8)
-        return [
-            "-- part Counts",
-            "/-- **The numbers in both ends** -/",
-            f"theorem counts : every.CountsNear low slack {reach} {self.ranges.spare} :=",
-            f"  ⟨{eight}⟩",
-            "",
-        ]
+        return reach, self.ranges.spare
+
+    @property
+    def _names(self) -> tuple[str, str, str]:  # type: ignore[override]
+        return "CountedNear", "FewerNear", f" {2 * self._slack}"
 
 
 __all__: Sequence[str] = ["EveryWeight", "Ranges", "near"]

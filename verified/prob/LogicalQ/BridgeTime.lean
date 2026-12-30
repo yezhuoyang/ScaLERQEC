@@ -48,17 +48,17 @@ theorem sameList_eq : ∀ {a b : List Op}, sameList a b = true → a = b ∧ ∀
     obtain ⟨rfl, all⟩ := sameList_eq (a := a) (b := b) (by simp only [sameList, Bool.and_eq_true, decide_eq_true_eq]; exact ⟨Nat.succ.inj len, more⟩)
     exact ⟨rfl, fun o ho => by rcases List.mem_cons.1 ho with rfl | ho; exacts [own, all o ho]⟩
 
-theorem sameList_self : ∀ {a : List Op}, (∀ o ∈ a, sameOp o o = true) → sameList a a = true
+theorem sameList_all : ∀ {a : List Op}, (∀ o ∈ a, sameOp o o = true) → sameList a a = true
   | [], _ => rfl
   | x :: a, h => by
-    have := sameList_self (a := a) fun o ho => h o (List.mem_cons_of_mem _ ho)
+    have := sameList_all (a := a) fun o ho => h o (List.mem_cons_of_mem _ ho)
     simp only [sameList, List.length_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
     exact ⟨trivial, h x (List.mem_cons_self ..), this.2⟩
 
 /-- **The same list has the same operations on every qubit.** -/
 theorem sameOps_of_list {a b : List Op} (h : sameList a b = true) (inside : (a.all fun o => (qubitsOf o).all (· < n)) = true) : sameOps n a b = true := by
   obtain ⟨rfl, own⟩ := sameList_eq h
-  have part (p : Op → Bool) : sameList (a.filter p) (a.filter p) = true := sameList_self fun o ho => own o (List.mem_filter.1 ho).1
+  have part (p : Op → Bool) : sameList (a.filter p) (a.filter p) = true := sameList_all fun o ho => own o (List.mem_filter.1 ho).1
   simp only [sameOps, Bool.and_eq_true, decide_eq_true_eq, List.all_append, List.all_eq_true (l := List.range n)]
   exact ⟨⟨⟨trivial, part _⟩, inside, inside⟩, fun q _ => part _⟩
 

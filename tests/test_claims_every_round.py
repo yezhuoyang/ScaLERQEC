@@ -1,5 +1,6 @@
 """`memory_curve`: one theorem for every number of rounds, and its ends hold for what is sampled."""
 
+import re
 from collections import Counter
 from fractions import Fraction
 from pathlib import Path
@@ -18,6 +19,9 @@ from scalerqec.claims.schemes.parts import divided
 from scalerqec.logicalq.noises import SD6
 from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, memory_program
 from scalerqec.matching import Edge, Unsupported
+
+ROOT = Path(__file__).parents[1]
+RULES = ("src/scalerqec/certify/lean", "src/scalerqec/written/lean", "verified/prob")
 
 
 @pytest.fixture(scope="module")
@@ -86,9 +90,28 @@ def test_what_it_is_not_about(curve):
 def test_a_large_file_is_cut_into_parts(curve):
     text = str(curve.proof.lean)
     names = [x.name for x in divided(text, curve.name, fine=True)]
-    assert names[-1] == "" and {"Counts", "Fits", "Calm", "Round", "LastRound", "Links"} <= {*names}
+    assert names[-1] == "" and {"Fits", "Calm", "Round", "LastRound", "Links"} <= {*names}
     more = [x.name for x in divided(str(memory_curve(9).proof.lean), "SurfaceMemory_9", fine=True)]
     assert more[-1] == "" and {"Fits4", "Calm4", "Round2", "LastRound2"} <= {*more}
+
+
+@pytest.mark.parametrize("d, weights", [(3, "uneven"), (3, "near")])
+def test_the_counts_need_no_mathlib(d, weights):
+    of = memory_curve(d, weights=weights)
+    parts = {x.name: x for x in divided(str(of.proof.lean), of.name, of.by.small_parts)}
+    counts = [f"{of.name}_{x}" for x in ("upper", "left", "sure", "lower")]
+    assert [x for x in parts if parts[x].beside] == counts
+    assert [x for x in parts if {*counts} & {*parts[x].needs}] == [""]
+    seen, new = set[str](), list(counts)
+    while new:  # all rules that they import, directly or not
+        name = new.pop()
+        files = (ROOT / x / f"{name.replace('.', '/')}.lean" for x in RULES)
+        own = parts[name].text if name in parts else ""
+        text = own or next((x.read_text(encoding="utf-8") for x in files if x.exists()), "")
+        assert text, f"{name} is not one of our files"
+        new += {*re.findall(r"^import (\S+)", text, re.MULTILINE)} - seen
+        seen |= {*new}
+    assert "LerProof.EveryCertain" in seen
 
 
 def test_the_decoder_has_the_graph_of_the_theorem(curve):

@@ -42,7 +42,7 @@ THEOREMS = [
 
 def answer(of: Any, project: Installation, compiled: str, place: Path) -> int:
     """Lean checks this theorem, in parts if it is large. How many seconds it took."""
-    text, name, fine = str(of.proof.lean), of.name, of.by.large
+    text, name, fine = str(of.proof.lean), of.name, of.by.small_parts
     why = check(
         text,
         name,

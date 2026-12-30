@@ -59,22 +59,22 @@ section
 variable (w : ℕ) (R : ℕ → ℕ)
 
 /-- What the errors of one operation flip, each with its share, in written-out numbers. -/
-noncomputable def rowOf (X Z : ℕ) (l : List LerProof.Fault) : (List (ℕ × ℕ) → Bool) → Bool :=
+noncomputable def errorRow (X Z : ℕ) (l : List LerProof.Fault) : (List (ℕ × ℕ) → Bool) → Bool :=
   List.rec (fun k => k []) (fun a _ ih k => ih fun c => force (LerProof.Syndromes.effect w R X Z a) fun e => force a.p fun p => k ((e, p) :: c)) l
 
-theorem rowOf_eq (X Z : ℕ) (l : List LerProof.Fault) : ∀ k, rowOf w R X Z l k = k (l.map fun a => (LerProof.Syndromes.effect w R X Z a, a.p)) := by
+theorem errorRow_eq (X Z : ℕ) (l : List LerProof.Fault) : ∀ k, errorRow w R X Z l k = k (l.map fun a => (LerProof.Syndromes.effect w R X Z a, a.p)) := by
   induction l with
   | nil => exact fun _ => rfl
   | cons a l ih =>
     intro k
-    show rowOf w R X Z l _ = _
+    show errorRow w R X Z l _ = _
     rw [ih, force_eq, force_eq]; rfl
 
 /-- All operations, from the last one to the first.  The lane `q` of `X` is what one more X on the qubit `q` flips. -/
 noncomputable def packed (X₀ Z₀ : ℕ) (ops : List Op) : (ℕ → ℕ → Shares → Bool) → Bool :=
   List.rec (fun k => k X₀ Z₀ []) (fun op _ ih k => ih fun X Z S =>
     Op.rec (motive := fun _ => Bool → Bool) (fun _ b => b) (fun _ b => b) (fun _ _ b => b) (fun _ _ b => b) (fun _ b => b) (fun _ _ b => b)
-      (fun l _ => rowOf w R X Z l fun c => k X Z (c :: S)) op
+      (fun l _ => errorRow w R X Z l fun c => k X Z (c :: S)) op
       (force (LerProof.Syndromes.bits w R X Z op) fun X' => force (LerProof.Syndromes.phases w X Z op) fun Z' => k X' Z' S)) ops
 
 theorem packed_eq {w : ℕ} {R : ℕ → ℕ} (small : ∀ i, R i < 2 ^ w) (X₀ Z₀ : ℕ) (ops : List Op) : ∃ X Z S, (∀ k, packed w R X₀ Z₀ ops k = k X Z S) ∧
@@ -89,7 +89,7 @@ theorem packed_eq {w : ℕ} {R : ℕ → ℕ} (small : ∀ i, R i < 2 ^ w) (X₀
     rw [e']
     cases op with
     | noise l =>
-      refine ⟨X, Z, _, fun k => (h _).trans (rowOf_eq w R X Z l _), ?_⟩
+      refine ⟨X, Z, _, fun k => (h _).trans (errorRow_eq w R X Z l _), ?_⟩
       unfold Below.before
       rw [← x, ← z]; rfl
     | _ =>
