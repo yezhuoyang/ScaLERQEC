@@ -11,21 +11,24 @@ import math
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
 
 from ..language import clifford as c
 from ..language.shown import many
-from ._links import esc, marked
+from ._links import esc, linked, marked, wider
 from ._model import Cut, Frame, Item, Op
 from ._places import Places, Point, arrange
-from ._svg import LETTERS, burst, style, titled, width
-from ._text import KETS, READ, groups, walk
+from ._svg import LETTERS, burst, caption, check, style, titled, width
+from ._text import KETS, walk
 
 WIDE = 1180
 STEPS, IN_ALL = 14, 40
 """So many pictures has a round at most, and the whole circuit."""
+SAID = 12
+"""Of a longer assertion only so many lines are shown."""
 APART = 900
 """With more qubits, one that no gate uses has no name on the picture."""
 
@@ -33,58 +36,69 @@ APART = 900
 # Where the qubits are
 
 
-def places(lines: Sequence[Any], qubits: Sequence[int]) -> Places:
-    """A place for each of these qubits."""
-    known = dict[int, Point]()
-    pairs, checks = Counter[tuple[int, int]](), dict[int, dict[int, str]]()
-    measured, products = Counter[int](), list[dict[int, str]]()
-    for x, loop in walk(lines):
-        if not isinstance(x, c.Operation):
-            continue
-        if x.name == "QUBIT_COORDS":
+def coordinates(lines: Iterable[Any]) -> dict[str, Point]:
+    """What a circuit says with ``QUBIT_COORDS``."""
+    known = dict[str, Point]()
+    for x, _ in walk(lines):
+        if isinstance(x, c.Operation) and x.name == "QUBIT_COORDS":
             at = [float(str(v)) for v in x.arguments]
-            for t in x.targets:
-                known[t.number] = (at[0], at[1] if len(at) > 1 else 0.0)
-            continue
-        if x.name == "MPP":
-            products += [{t.number: t.pauli for t in g.targets} for g in groups(x)]
-        elif x.name in READ:
-            measured.update({t.number: 1 + loop for t in x.targets if isinstance(t, c.Qubit)})
-        elif x.name in ("CX", "CZ", "CY", "XCZ", "YCZ", "XCX", "ZCX", "ZCZ", "CNOT"):
-            for g in groups(x):
-                if all(isinstance(t, c.Qubit) for t in g.targets):
-                    a, b = (t.number for t in g.targets)
+            known |= {f"{t.number}": (at[0], at[1] if len(at) > 1 else 0.0) for t in x.targets}
+    return known
+
+
+SEES = {"dot": "Z", "⊕": "X", "X": "X", "Y": "Y", "Z": "Z"}
+"""What a check asks about a qubit, by the sign that a gate has on it."""
+
+
+def places(items: Iterable[Item], names: Sequence[str], known: Mapping[str, Point]) -> Places:
+    """A place for each of these qubits. For some of them it can be known."""
+    pairs, checks = Counter[tuple[str, str]](), dict[str, dict[str, str]]()
+    measured, first, last = Counter[str](), dict[str, int](), 0
+    products = dict[tuple[tuple[str, str], ...], None]()
+    number = {q: i for i, q in enumerate(names)}
+
+    def go(some: Iterable[Item], loop: bool) -> None:
+        nonlocal last
+        for x in some:
+            if isinstance(x, Frame):
+                go(x.items, loop or x.kind == "loop")
+            elif isinstance(x, Op) and x.kind in ("gate", "measure"):
+                on = [(m.wire, m.sign) for m in x.marks if m.wire in number and m.sign in SEES]
+                if x.kind == "measure" and len(on) > 1:
+                    products[tuple(sorted(on))] = None
+                elif x.kind == "measure" and on:
+                    measured[on[0][0]] += 1 + loop
+                    last = x.line
+                    first.setdefault(on[0][0], x.line)
+                elif len(on) == 2:
+                    (a, u), (b, v) = on
                     pairs[a, b] += 1
-                    kind = {"CX": "XZ", "CNOT": "XZ", "ZCX": "XZ", "XCZ": "ZX"}.get(x.name, "ZZ")
-                    checks.setdefault(a, {})[b] = kind[0]
-                    checks.setdefault(b, {})[a] = kind[1]
-    number = {q: i for i, q in enumerate(qubits)}
-    asks = {q for q in checks if measured[q] > 1}
-    data = [q for q in qubits if q not in asks]
-    code = asks and all(b in number and b not in asks for a in asks for b in checks[a])
-    here = {known.get(q) for q in qubits}
-    if None not in here and len(here) == len(qubits):
-        at = tuple(known[q] for q in qubits)
+                    checks.setdefault(a, {})[b] = SEES[v]
+                    checks.setdefault(b, {})[a] = SEES[u]
+
+    go(items, False)
+    never = [q for q in checks if not measured[q]]
+    asks = {q for q in checks if measured[q] and (never or measured[q] > 1 or first[q] < last)}
+    data = [q for q in names if q not in asks]
+    code = asks and all(b not in asks for a in asks for b in checks[a])
+    if all(q in known for q in names) and len({known[q] for q in names}) == len(names):
+        at = tuple(known[q] for q in names)
         xs, ys = ([p[i] for p in at] for i in (0, 1))
         across, down = max(xs) - min(xs), max(ys) - min(ys)
         # a long strip is no picture of a code whose checks go far
         if not code or len(at) < 60 or max(across, down) < 4 * min(across, down):
-            some = [(known[a], known[b]) for a, b in pairs if {a, b} <= {*known}]
-            return Places(at, _around(at, some))
+            return Places(at, _around(at, [(known[a], known[b]) for a, b in pairs]))
     if code:
         return _with_checks([*asks], [checks[a] for a in asks], data, number)
     if products and not pairs:
-        seen = {tuple(sorted(p.items())): p for p in products if len(p) > 1}
-        some = [{number[q]: k for q, k in p.items()} for p in seen.values()]
-        return arrange(some, len(qubits)) if some else _row(len(qubits))
-    links = [(number[a], number[b]) for a, b in pairs if a in number and b in number]
-    if not links:
-        return _row(len(qubits))
+        return arrange([{number[q]: k for q, k in p} for p in products], len(names))
+    links = [(number[a], number[b]) for a, b in pairs]
+    links += [(number[a], number[b]) for p in products for (a, _), (b, _) in pairwise(p)]
+    if not links or len(names) > APART:
+        return _row(len(names))
     from ..QEC.layout import draw
 
-    if len(qubits) > APART:
-        return _row(len(qubits))
-    xy = draw(len(qubits), np.array(links, np.int64), [*range(len(qubits))])
+    xy = draw(len(names), np.array(links, np.int64), [*range(len(names))])
     return Places(tuple((float(x), float(y)) for x, y in xy), kind="graph")
 
 
@@ -106,10 +120,10 @@ def _row(n: int) -> Places:
 
 
 def _with_checks(
-    asks: Sequence[int],
-    checks: Sequence[Mapping[int, str]],
-    data: Sequence[int],
-    number: Mapping[int, int],
+    asks: Sequence[str],
+    checks: Sequence[Mapping[str, str]],
+    data: Sequence[str],
+    number: Mapping[str, int],
 ) -> Places:
     """The data qubits stand as in the picture of their code, and each other one in the middle of those that it asks."""
     small = {q: i for i, q in enumerate(data)}
@@ -153,15 +167,34 @@ class Section:
     steps: list[list[Op]] = field(default_factory=list)
 
 
-def sections(items: Iterable[Item], title: str = "") -> Iterator[Section]:
-    """The parts of the circuit, each with its time steps."""
+def timed(items: Iterable[Item]) -> bool:
+    """Whether the circuit says itself with ``TICK`` what happens at the same time."""
+    return any(x.kind == "tick" if isinstance(x, Cut) else isinstance(x, Frame) and timed(x.items) for x in items)
+
+
+def _early(ops: Sequence[Op]) -> list[list[Op]]:
+    """Each operation in the first step in which its qubits and bits are free."""
+    steps, last = list[list[Op]](), dict[str, int]()
+    for x in ops:
+        on = [m.text if m.sign == "bit" and "[" in m.text else m.wire for m in x.marks]
+        at = max((last.get(w, 0) for w in on), default=0)
+        if x.kind != "noise" or not at:  # an error is shown with the step before it
+            at += 1
+        last.update(dict.fromkeys(on, at))
+        steps += [[] for _ in range(at - len(steps))]
+        steps[at - 1].append(x)
+    return steps
+
+
+def sections(items: Iterable[Item], title: str = "", ticks: bool = True) -> Iterator[Section]:
+    """The parts of the circuit, each with its time steps. Without ``ticks``, every operation is drawn as early as it can happen."""
     now, there = Section(title), False
-    step, busy = list[Op](), dict[str, int]()
+    step, busy = list[Op](), dict[str, Op]()
 
     def close() -> None:
         nonlocal step, busy
         if any(x.kind != "set" for x in step):
-            now.steps.append(step)
+            now.steps += [step] if ticks else _early(step)
         step, busy = [], {}
 
     for x in items:
@@ -174,18 +207,21 @@ def sections(items: Iterable[Item], title: str = "") -> Iterator[Section]:
                 yield now
             there = True
             label = x.label if x.kind in ("loop", "if") else x.label or x.kind
-            for i, inner in enumerate(sections(x.items, label)):
+            for i, inner in enumerate(sections(x.items, label, ticks)):
                 inner.loop = True
                 yield inner if i == 0 else Section(f"{inner.title}, further", True, inner.steps)
             now = Section("then")
+        elif not ticks:
+            step += [x] * (x.kind not in ("set", "answer"))
         elif x.kind not in ("set", "answer"):
             on = [m.wire for m in x.marks if m.sign not in ("bit",)]
-            again = x.kind != "noise" and any(busy.get(w, x.line or -1) != (x.line or -1) for w in on)
-            if again:
+            before = [busy[w] for w in on if w in busy and x.kind != "noise"]
+            # to measure and to prepare can be one step
+            if any((b.kind, x.kind, b.says) != ("measure", "prepare", x.says) for b in before):
                 close()
             step.append(x)
             if x.kind != "noise":
-                busy.update(dict.fromkeys(on, x.line or -1))
+                busy.update(dict.fromkeys(on, x))
     close()
     if now.steps or not there:
         yield now
@@ -210,10 +246,10 @@ def _merged(steps: list[list[Op]]) -> list[list[Op]]:
 class Steps:
     """The pictures of all steps."""
 
-    def __init__(self, at: Places, qubits: Sequence[int], page: str = "main") -> None:
+    def __init__(self, at: Places, qubits: Sequence[str], page: str = "main") -> None:
         self.page, self.places = page, at
-        self.at = {f"{q}": p for q, p in zip(qubits, at.at, strict=True)}
-        self.number = {f"{q}": i for i, q in enumerate(qubits)}
+        self.at = dict(zip(qubits, at.at, strict=True))
+        self.number = {q: i for i, q in enumerate(qubits)}
         xs, ys = ([p[i] for p in at.at] for i in (0, 1))
         self.corner = min(xs), min(ys)
         size = max(xs) - min(xs), max(ys) - min(ys)
@@ -251,12 +287,13 @@ class Steps:
         out = []
         for w in self.at:
             x, y = self.xy(w)
+            short = w.partition("[")[2].rstrip("]") or w
             text = (
-                f'<text class="sm" x="{x:.1f}" y="{y + 3.4:.1f}" text-anchor="middle" style="fill:var(--soft);font-size:9px">{w}</text>'
-                * (r > 8.5)
+                f'<text class="sm" x="{x:.1f}" y="{y + 3.4:.1f}" text-anchor="middle" style="fill:var(--soft);font-size:9px">{esc(short)}</text>'
+                * (r > 8.5 and len(short) < 4)
             )
             out.append(
-                f'<g class="s"{marked([w])}><title>qubit {w}</title><circle cx="{x:.1f}" cy="{y:.1f}" r="{r if r > 8.5 else 0.6 * r:.1f}" '
+                f'<g class="s"{marked([w], [x for x in wider([w]) if x != w])}><title>qubit {esc(w)}</title><circle cx="{x:.1f}" cy="{y:.1f}" r="{r if r > 8.5 else 0.6 * r:.1f}" '
                 f'style="fill:var(--paper);stroke:var(--wire);stroke-opacity:.45"/>{text}</g>'
             )
         return "".join(out)
@@ -285,7 +322,16 @@ class Steps:
     def _op(self, x: Op, marks: Sequence[Any], points: Sequence[Point]) -> str:
         color = x.kind if x.kind in ("gate", "prepare", "measure", "noise", "pauli") else "program"
         out, r, signs = [], self.r, x.kind == "noise"
-        if len(points) > 1 and not signs:
+        if len(points) > 2 and x.kind == "measure":  # a product is a face
+            letters = {m.sign for m in marks}
+            face = LETTERS.get(next(iter(letters)), color) if len(letters) == 1 else color
+            px, py = (sum(p[i] for p in points) / len(points) for i in (0, 1))
+            way = sorted(points, key=lambda p: math.atan2(p[1] - py, p[0] - px))
+            out.append(
+                f'<path d="M{"L".join(f"{a:.1f} {b:.1f}" for a, b in way)}z" style="fill:var(--{face});fill-opacity:.2;stroke:var(--{face});'
+                f'stroke-width:{max(1.0, 0.24 * r):.1f};stroke-opacity:.6;stroke-linejoin:round"/>'
+            )
+        elif len(points) > 1 and not signs:
             thick = 0.8 * r if x.kind == "measure" else max(1.4, 0.24 * r)
             for a, b in zip(points, points[1:], strict=False):
                 out.append(
@@ -316,7 +362,8 @@ class Steps:
         star = " star" if signs else " star flips" if x.kind == "measure" and x.noise else ""
         line = [f"{self.page}:{x.line}"] if x.line else []
         is_ = [f"E({x.name})"] if x.name else []
-        touches = marked(is_, [*line, *(m.wire for m in marks), *x.of])
+        named = [m.text for m in x.marks if m.sign == "bit" and m.text.startswith(f"{m.wire}[")]
+        touches = marked(is_, [*line, *wider([*(m.wire for m in x.marks), *named]), *x.of])
         return f'<g class="s{star}"{touches}><title>{esc(said)}</title>{"".join(out)}</g>'
 
     def _mark(self, x: Op, sign: str, text: str, p: Point, color: str) -> str:
@@ -376,10 +423,13 @@ def _words(step: Sequence[Op]) -> list[str]:
     out, noise = Counter[str](), 0
     for x in step:
         name = x.says.partition(" ")[0].partition("(")[0].partition("[")[0]
+        if x.kind in ("gate", "pauli") and not name.isupper():  # the line of a program
+            signs = [m.sign for m in x.marks]
+            name = {"dot⊕": "CX", "dotdot": "CZ", "⊕dot": "CX"}.get("".join(signs), next((m.text for m in x.marks if m.text), "gate"))
         if x.kind == "noise":
             noise += 1
         elif x.kind == "prepare" and (ket := next((m.text for m in x.marks if m.sign == "box"), "")):
-            out[f"prepare {ket}"] += name in KETS
+            out[f"prepare {ket}"] += name in KETS or not name.isupper()
         elif x.kind == "measure":
             out[f"measure {''.join(m.sign for m in x.marks if m.sign in LETTERS)[:4]}".strip()] += 1
         else:
@@ -390,11 +440,41 @@ def _words(step: Sequence[Op]) -> list[str]:
     ] * bool(noise)
 
 
-def svg(items: Iterable[Item], at: Places, qubits: Sequence[int], title: str) -> tuple[str, list[str]]:
-    """The whole circuit, and notes about what is left out."""
-    draw, out, notes = Steps(at, qubits), [], list[str]()
+def _said(x: Cut, y: float) -> tuple[str, float, float]:
+    """An assertion about the whole program: its box, how wide it is, and where it ends."""
+    look = {"open": " o", "checked": " c"}.get(x.state, "")
+    lines = [*x.text[:SAID], *[f"and {len(x.text) - SAID} more"] * (len(x.text) > SAID)]
+    head = 22 * (x.state == "proved")
+    wide = max(head + width(caption(x), 11), *(width(t) for t in lines)) + 24
+    high = 25 + 17 * len(lines)
+    text = "".join(
+        f'<text class="a" x="32" y="{y + 33 + 17 * i:.1f}">{linked(t)}</text>' for i, t in enumerate(lines)
+    )
+    note = f"<title>{esc(x.note)}</title>" if x.note else ""
+    return (
+        f'<g class="t">{note}<rect class="tag{look}" x="20" y="{y:.1f}" width="{wide:.1f}" height="{high}" rx="7"/>'
+        f'{check(40, y + 12, 8) if head else ""}<text class="cap" x="{32 + head}" y="{y + 15.5:.1f}">{esc(caption(x))}</text>{text}</g>',
+        wide + 40,
+        y + high + 12,
+    )
+
+
+def svg(
+    items: Sequence[Item], at: Places, qubits: Sequence[str], title: str, page: str = "main"
+) -> tuple[str, list[str]]:
+    """The whole circuit with what is said about it, and notes about what is left out."""
+    draw, out, notes = Steps(at, qubits, page), [], list[str]()
     y, wide, number, left = 40.0, 0.0, 0, 0
-    for part in sections(items, "at the beginning"):
+    said = [x for x in items if isinstance(x, Cut) and x.text]
+    for cut in said:
+        if cut.kind == "before":
+            box, across, y = _said(cut, y)
+            out.append(box)
+            wide = max(wide, across)
+    parts = [*sections(items, "at the beginning", timed(items))]
+    if len(parts) == 1:
+        parts[0].title = "" if len(parts[0].steps) < 2 else "step by step"
+    for part in parts:
         steps = _merged(part.steps)
         shown = steps[: min(STEPS, max(0, IN_ALL - number))]
         left += len(steps) - len(shown)
@@ -430,6 +510,11 @@ def svg(items: Iterable[Item], at: Places, qubits: Sequence[int], title: str) ->
             f'<rect x="20" y="{y + 4:.1f}" width="@@" height="{end - y + 4:.1f}" rx="8" style="fill:none;stroke:var(--{color});stroke-width:{1.6 if part.loop else 1};stroke-opacity:{1 if part.loop else 0.35}"/>'
         )
         y = end + 24
+    for cut in said:
+        if cut.kind != "before":
+            box, across, y = _said(cut, y - 8)
+            out.append(box)
+            wide = max(wide, across)
     wide = max(wide, width(title, 15) + 30, 200)
     if left:
         notes.append(f"{many(left, 'more step')} of the circuit {'is' if left == 1 else 'are'} not drawn")
@@ -441,4 +526,4 @@ def svg(items: Iterable[Item], at: Places, qubits: Sequence[int], title: str) ->
     )
 
 
-__all__ = ["places", "style", "svg"]
+__all__ = ["coordinates", "places", "style", "svg"]

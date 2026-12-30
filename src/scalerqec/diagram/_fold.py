@@ -15,6 +15,8 @@ PERIODS = 24
 """So many lengths of a round are tried."""
 LARGE = 1_500_000
 """A circuit with more lines is left as it is."""
+ROUNDS = 8
+"""At most so many rounds are left in a shortened circuit."""
 Shift = tuple[float, ...]
 
 
@@ -118,16 +120,62 @@ def _moved(x: Any, far: Shift) -> Any:
     return stim.CircuitInstruction(x.name, x.targets_copy(), at, tag=x.tag)
 
 
-def shortened(circuit: stim.Circuit, times: int = 2) -> tuple[stim.Circuit, int, int]:
-    """The circuit with fewer rounds, and how many of how many rounds are left. It is the same one if it has no longer ``REPEAT``."""
-    out, left, there = stim.Circuit(), 0, 0
+def shortened(circuit: stim.Circuit) -> tuple[stim.Circuit, int, int]:
+    """The circuit with two of its rounds, and how many of how many rounds are left.
+
+    What a detector or an observable reads behind the rounds is moved with them. More rounds are left if a detector reads an early round,
+    or if a logical operator is another one after two rounds, as in a color code whose colors take turns.
+    """
+    there = max((x.repeat_count for x in circuit if isinstance(x, stim.CircuitRepeatBlock)), default=0)
+    first = None
+    for times in range(2, min(there, ROUNDS + 1)):
+        out = _with(circuit, times)
+        if out is not None and _steady(out):
+            return out, times, there
+        first = first or (out and (out, times, there))
+    return first or (circuit, 0, 0)
+
+
+def _steady(circuit: stim.Circuit) -> bool:
+    """Whether no detector and no observable flips without an error."""
+    try:
+        circuit.without_noise().detector_error_model()
+    except ValueError:
+        return False
+    return True
+
+
+def _with(circuit: stim.Circuit, times: int) -> stim.Circuit | None:
+    """The circuit with at most so many rounds, or nothing if a detector reads a round that is left out."""
+    out, was, now = stim.Circuit(), 0, 0  # the results before a line, in the circuit and in the new one
+    parts = [(0, 0, 0, 0)]  # from which result on, where it is now, the results of a round, and the rounds left out
+
+    def place(at: int) -> int | None:
+        """Where a result is now, or nothing if it is left out."""
+        start, here, size, less = next(x for x in reversed(parts) if x[0] <= at)
+        turn, rest = divmod(at - start, size) if less else (0, at - start)
+        if turn and turn <= less:
+            return None
+        return here + (turn - less if turn else 0) * size + rest
+
     for x in circuit:
-        if isinstance(x, stim.CircuitRepeatBlock) and x.repeat_count > times:
-            out.append(stim.CircuitRepeatBlock(times, x.body_copy(), tag=x.tag))
-            left, there = max(left, times), max(there, x.repeat_count)
-        else:
-            out.append(x)
-    return (out, left, there) if there else (circuit, 0, 0)
+        if isinstance(x, stim.CircuitRepeatBlock):
+            body, keep = x.body_copy(), min(times, x.repeat_count)
+            size = body.num_measurements
+            out.append(stim.CircuitRepeatBlock(keep, body, tag=x.tag))
+            parts.append((was, now, size, (x.repeat_count - keep) if size else 0))
+            was, now = was + size * x.repeat_count, now + size * keep
+            parts.append((was, now, 0, 0))
+            continue
+        if x.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+            looks = [t if not t.is_measurement_record_target else place(was + t.value) for t in x.targets_copy()]
+            if None in looks and x.name == "DETECTOR":
+                return None
+            targets = [stim.target_rec(t - now) if isinstance(t, int) else t for t in looks if t is not None]
+            x = stim.CircuitInstruction(x.name, targets, x.gate_args_copy(), tag=x.tag)
+        out.append(x)
+        was, now = was + x.num_measurements, now + x.num_measurements
+    return out
 
 
 __all__ = ["folded", "shortened"]

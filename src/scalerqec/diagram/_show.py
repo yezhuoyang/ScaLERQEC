@@ -22,8 +22,8 @@ from ._links import esc, linked, marked
 from ._model import Picture, Wire
 from ._svg import Layout, style
 
-WIRES, LARGE, ROWS = 16, 2500, 400
-"""With more qubits than the first number, each time step is a picture. More than the second are not drawn, and of a longer text only so many lines."""
+WIRES, PROGRAM, LARGE, ROWS = 16, 24, 2500, 400
+"""With more qubits than the first number, or the second for a program with a specification, each time step is a picture. More than the third are not drawn, and of a longer text only so many lines."""
 MANY = 200
 """If a circuit has more detectors, its graph has only two of its rounds."""
 SHOWN = 6
@@ -219,8 +219,17 @@ def of_decoder(of: Any) -> Diagram:
 def of_program(of: Any) -> Diagram:
     from . import _logicalq
 
-    main = _logicalq.picture(of)
-    parts, codes = [drawn(main, of.name, f"program {of.name}")], {}
+    main, title = _logicalq.picture(of), f"program {of.name}"
+    qubits = [w.name for w in main.wires if w.kind == "qubit"]
+    if len(qubits) <= PROGRAM:
+        parts = [drawn(main, of.name, title)]
+    else:
+        from . import _steps
+
+        svg, left = _steps.svg(main.items, _steps.places(main.items, qubits, {}), qubits, title, of.name)
+        text = replace(main, items=(), wires=main.wires[:1], bands=(), flows=(), notes=(*main.notes, *left))
+        parts = [replace(drawn(text, of.name, title), svg=svg, kind="steps")]
+    codes = {}
     for name, block in of.cases[0].inputs.items():
         if (sheet := getattr(block, "code", None)) is not None and len(codes) < 2:
             drawing = _code.Drawing(
@@ -276,9 +285,10 @@ def _main(
         main = d.picture(title, "circuit", rows, notes)
         return drawn(main, "main", title, noise=d.channels), main.items
     d = Drawer(lines, about or {}, most=(LARGE, 60 * LARGE))
-    qubits = sorted(d.shown)
+    qubits = [f"{q}" for q in sorted(d.shown)]
     items = d.items(lines)
-    svg, left = _steps.svg(items, _steps.places(lines, qubits), qubits, title)
+    at = _steps.places(items, qubits, _steps.coordinates(lines))
+    svg, left = _steps.svg(items, at, qubits, title)
     if len(d.qubits) > LARGE:
         left.append(f"Here are the first {LARGE} of {len(d.qubits)} qubits")
     left += [f"The text has {len(rows)} lines, and here are the first {ROWS}"] * (len(rows) > ROWS)
@@ -351,8 +361,14 @@ def of_stim(of: Any, title: str = "a circuit", decoder: Any = None) -> Diagram:
     if of.num_detectors + of.num_observables and of.without_noise() != of:
         try:
             model = few.detector_error_model(decompose_errors=True, ignore_decomposition_failures=True)
-        except ValueError as error:
-            notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
+        except ValueError:
+            try:
+                model = few.detector_error_model(
+                    decompose_errors=True, ignore_decomposition_failures=True, approximate_disjoint_errors=True
+                )
+                notes.append("Some errors exclude each other. The graph has them as if they were independent")
+            except ValueError as error:
+                notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
     rows = [*enumerate(str(of).splitlines(), 1)]
     main, items = _main(lines_of(of), title, rows, notes, _errors.places(few))
     if model is None:
@@ -434,6 +450,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..logicalq._noise import Noise
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
+    from ..logicalq._trial import Trial
     from ..QEC.floquet import MeasurementCode
     from ..QEC.ldpc import CheckMatrices
     from ..QEC.qeccircuit import StabCode
@@ -455,6 +472,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     kinds: list[tuple[type, Callable[[Any], Diagram]]] = [
         (Theorem, of_theorem),
         (Program, of_program),
+        (Trial, lambda x: of_program(x.program)),
         (Code, of_code),
         (Specified, of_decoder),
         (decoding.Decoder, of_wrapped),

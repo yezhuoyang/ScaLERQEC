@@ -76,7 +76,7 @@ def _name(x: Any) -> str:
     letters = "".join("X" if t.is_x_target else "Y" if t.is_y_target else "Z" for t in paulis)
     said = [f"{letters}({', '.join(str(t.value) for t in paulis)})"] if paulis else []
     if x.flipped_measurement:
-        said.append(f"result {x.flipped_measurement.measurement_record_index} flipped")
+        said.append(f"result {x.flipped_measurement.record_index} flipped")
     return " and ".join(said) or "an error"
 
 

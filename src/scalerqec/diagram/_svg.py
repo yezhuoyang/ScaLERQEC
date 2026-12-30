@@ -181,7 +181,7 @@ class Layout:
         for tag in self.tags:
             head = 26 if tag.cut.state == "proved" else 0
             tag.width = 20 + max(
-                head + width(_caption(tag.cut), SMALL) + 10, *(width(x) for _, x in tag.lines)
+                head + width(caption(tag.cut), SMALL) + 10, *(width(x) for _, x in tag.lines)
             )
         self.names = max((width(w.label) for w in of.wires), default=0)
         self.inset = 22 + max((width(b.label, SMALL) for b in of.bands), default=0) * 0
@@ -519,7 +519,7 @@ class Layout:
                 out.append(check(x + 8, y + 12, 8))
                 x += 22
             out.append(
-                f'<text class="cap" x="{x:.1f}" y="{y + 15.5:.1f}">{_esc(_caption(tag.cut))}</text>'
+                f'<text class="cap" x="{x:.1f}" y="{y + 15.5:.1f}">{_esc(caption(tag.cut))}</text>'
             )
             for i, (which, line) in enumerate(tag.lines):
                 flow = tag.cut.flows[which] if which < len(tag.cut.flows) else ""
@@ -619,7 +619,8 @@ class Layout:
         )
 
 
-def _caption(x: Cut) -> str:
+def caption(x: Cut) -> str:
+    """Where an assertion holds, and how this is known."""
     said = {
         "before": "at the beginning",
         "after": "at the end",
@@ -672,4 +673,4 @@ def burst(x: float, y: float, r: float, letter: str = "") -> str:
     return f'<polygon points="{points}" style="fill:var(--noisefill);stroke:var(--noise);stroke-width:1.4"/>{inside}'
 
 
-__all__ = ["Layout", "Wire", "check", "style"]
+__all__ = ["Layout", "Wire", "caption", "check", "style"]
