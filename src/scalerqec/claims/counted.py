@@ -59,7 +59,7 @@ def count(columns: list[int], detectors: int, logical: int) -> Counted:
         tuple(int(x) for x in sets[:, (which & there).ravel()].sum(1))
         for which in (others < least, others <= least)
     )
-    return Counted(int(smallest[there].max()), each, one)
+    return Counted(int(np.max(smallest[there])), each, one)
 
 
 @dataclass(frozen=True)

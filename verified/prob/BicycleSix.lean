@@ -2316,7 +2316,7 @@ def last_lines : List Noisy := (unroll assertion.circuit).drop 198
 theorem rounds : unroll assertion.circuit = (List.replicate 6 round_lines).flatten ++ last_lines := rfl
 
 /-- One round for the kernel: what errors before it and after it flip, and the table of its errors.  The kernel checks it (`checked`). -/
-def turn : Turn where
+def turn : Noise.Turn where
   width := 264
   detectors := 252
   qubits := 72
