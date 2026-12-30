@@ -89,7 +89,7 @@ RATES = tuple(
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
         *("SyndromesHalves", "ShowBorn", "SameQuick", "MaskOf"),
-        *("SameLaw", "Regions"),
+        *("SameLaw", "Regions", "Shift"),
     )
 )
 """What the text of a theorem about chains of errors can import, or about a sum in halves or in regions."""

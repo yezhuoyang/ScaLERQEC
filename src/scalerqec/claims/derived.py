@@ -959,13 +959,17 @@ _RULES = {
         (
             *("kept_often_low", "kept_often_high", "kept_given_low", "kept_given_high"),
             *("kept_range_weaken_low", "kept_range_weaken_high"),
+            *("few_often_low", "few_often_high", "few_given_low", "few_given_high"),
+            *("few_weaken_low", "few_weaken_high"),
         ),
         "weaken",
     ),
+    "few_numbers": "sum",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves", "kept_range_known"),
+    "few_known",
     *("merged", "families"),
     *(
         "one",
@@ -1086,6 +1090,14 @@ _WHY = {
     "kept_given_low": "the lower end of the event and the upper end of ℙ[ ∂T = 0 ] for these bits",
     "kept_given_high": "the upper end of the event and the lower end of ℙ[ ∂T = 0 ] for these bits",
     **dict.fromkeys(("kept_range_weaken_low", "kept_range_weaken_high"), "c = L(C) = a(d)"),
+    "few_known": "for each of these s a set C gives the answer, and the kernel finds none with the other answer that is as light, for all p′ at once",
+    "few_numbers": "the numbers Nₖ are the digits of a sum over all sets χ of bits. For Aₖ the kernel adds up all sets of at most two errors",
+    "few_often_low": "the other Nₖ are at least 0",
+    "few_often_high": "all other terms together are at most what is left at the largest p",
+    "few_given_low": "the first numbers Aₖ, and the upper end of ℙ[ ∂T = 0 ] for these bits",
+    "few_given_high": "the first numbers Aₖ, Aₖ ≤ Nₖ for all others, and the lower end of ℙ[ ∂T = 0 ] for these bits",
+    "few_weaken_low": "c = L(C) = a(d) wherever a(d) ≠ ?",
+    "few_weaken_high": "c = L(C) = a(d) wherever a(d) ≠ ?; all others count",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
     "union_cycles": "the sum over all z",

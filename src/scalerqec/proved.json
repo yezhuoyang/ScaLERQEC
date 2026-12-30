@@ -631,10 +631,100 @@
  },
  {
   "kind": "paper",
+  "name": "Memory5OneSI_0_00095",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Memory5OneSI_0_00095 (p : ℝ)\np = 19/20000\n{ any state }\n{ 4.843·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001257 }\nL, d, e ← Memory(5, 5, 1)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory5TwoSI_0_00095",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Memory5TwoSI_0_00095 (p : ℝ)\np = 19/20000\n{ any state }\n{ 1.313·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.0013115 }\nL, d, e ← Memory(5, 5, 2)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/28 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "Stability4OneBiased1_0_0014",
   "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
   "says": "theorem Stability4OneBiased1_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.002767 ≤ ℙ[ c ≠ L ] ≤ 0.005109 }\nL, d, e ← Stability(4, 4, 1)()\nBiased1(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased1(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4OneBiased20_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4OneBiased20_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.04326 ≤ ℙ[ c ≠ L ] ≤ 0.08851 }\nL, d, e ← Stability(4, 4, 1)()\nBiased20(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased20(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4OneBiased5_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4OneBiased5_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.007519 ≤ ℙ[ c ≠ L ] ≤ 0.01411 }\nL, d, e ← Stability(4, 4, 1)()\nBiased5(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased5(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4OneSI_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4OneSI_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.005896 ≤ ℙ[ c ≠ L ] ≤ 0.009991 }\nL, d, e ← Stability(4, 4, 1)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4TwoBiased10_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4TwoBiased10_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.00212 ≤ ℙ[ c ≠ L ] ≤ 0.008018 }\nL, d, e ← Stability(4, 4, 2)()\nBiased10(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased10(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4TwoBiased1_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4TwoBiased1_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.001392 ≤ ℙ[ c ≠ L ] ≤ 0.004073 }\nL, d, e ← Stability(4, 4, 2)()\nBiased1(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased1(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4TwoBiased20_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4TwoBiased20_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 0.004036 ≤ ℙ[ c ≠ L ] ≤ 0.01691 }\nL, d, e ← Stability(4, 4, 2)()\nBiased20(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Biased20(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2407_13826.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability4TwoSI_0_0014",
+  "about": "a published number of Designing fault-tolerant circuits using detector error models, arXiv:2407.13826",
+  "says": "theorem Stability4TwoSI_0_0014 (p : ℝ)\np = 7/5000\n{ any state }\n{ 8.4·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.003681 }\nL, d, e ← Stability(4, 4, 2)()\nSI1000(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2407_13826.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -681,10 +771,30 @@
  },
  {
   "kind": "paper",
+  "name": "Memory5XNoReset_0_001259",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Memory5XNoReset_0_001259 (p : ℝ)\np = 1259/1000000\n{ any state }\n{ 4.945·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001566 }\nL, d, e ← Memory(5, 5, 2, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
   "name": "Memory5X_0_001",
   "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
   "says": "theorem Memory5X_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 4·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.00101 }\nL, d, e ← Memory(5, 5, 1, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Memory5ZNoReset_0_001259",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Memory5ZNoReset_0_001259 (p : ℝ)\np = 1259/1000000\n{ any state }\n{ 4.969·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001574 }\nL, d, e ← Memory(5, 5, 2, 0)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -694,7 +804,17 @@
   "name": "Memory5Z_0_001",
   "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
   "says": "theorem Memory5Z_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 4.016·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001015 }\nL, d, e ← Memory(5, 5, 1, 0)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability11NoReset_0_001",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Stability11NoReset_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.482·10⁻⁶ ≤ ℙ[ c ≠ L ] ≤ 1.078·10⁻⁵ }\nL, d, e ← Stability(11, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/50 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -704,7 +824,7 @@
   "name": "Stability5NoReset_0_003162",
   "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
   "says": "theorem Stability5NoReset_0_003162 (p : ℝ)\np = 1581/500000\n{ any state }\n{ 0.01672 ≤ ℙ[ c ≠ L ] ≤ 0.05829 }\nL, d, e ← Stability(5, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -714,7 +834,27 @@
   "name": "Stability5_0_001",
   "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
   "says": "theorem Stability5_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 3.445·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 7.708·10⁻⁴ }\nL, d, e ← Stability(5, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability7NoReset_0_001",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Stability7NoReset_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 1.935·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 5.389·10⁻⁴ }\nL, d, e ← Stability(7, 2)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
+  "use": "reproductions/p2408_00758.py",
+  "lean": "v4.29.1",
+  "day": "2026-12-29"
+ },
+ {
+  "kind": "paper",
+  "name": "Stability9_0_001",
+  "about": "a published number of To reset, or not to reset -- that is the question, arXiv:2408.00758",
+  "says": "theorem Stability9_0_001 (p : ℝ)\np = 1/1000\n{ any state }\n{ 8.216·10⁻⁷ ≤ ℙ[ c ≠ L ] ≤ 5.127·10⁻⁶ }\nL, d, e ← Stability(9, 1)()\nDurations(p)\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under Durations(p) weighs ln((1 − P)/P)",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved",
   "use": "reproductions/p2408_00758.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"

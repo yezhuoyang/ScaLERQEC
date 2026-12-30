@@ -534,7 +534,7 @@ class Adaptive(EveryP):
     def read(self) -> Read:
         """The derivation: for each way how likely it is together with the event, and the sum over all ways."""
         *ways, last = self.lines
-        steps = [Step(x, "H-way", (), True, WHY["way"]) for x in ways]
+        steps = [Step(x, "H-sum", (), True, WHY["way"]) for x in ways]
         steps.append(Step(last, "H-ways", tuple(range(1, len(ways) + 1)), False, WHY["ways"]))
         return Read(
             tuple(self.spec.splitlines()),
