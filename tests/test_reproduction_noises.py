@@ -534,7 +534,7 @@ def test_flags_2305_00784(monkeypatch):
             return alone and f"ready_{'Z' if op.name == 'X_ERROR' else 'X'}"
 
         bare = without_noise(theirs, mark)
-        model = noise_of("2305.00784").noise(p=P).compile(unproved=True)
+        model = noise_of("2305.00784", "circuit").noise(p=P).compile(unproved=True)
         # the text wants all its marks in a circuit, so both are in front of every piece
         others = stim.Circuit(f"X_ERROR({4 * P / 15}) 99\nZ_ERROR({4 * P / 15}) 99")
         marks = stim.Circuit("I_ERROR[ready_Z] 99\nI_ERROR[ready_X] 99")
@@ -646,7 +646,8 @@ def test_every_model_is_compared_with_the_circuit_of_its_paper():
             "2208.05601",
             "d = 3, p = 1",
         ),  # the same errors: test_the_cat_gates_written_error_by_error
-        ("2305.00784", None),
+        ("2305.00784", "circuit"),
+        ("2305.00784", "program"),  # in test_reproductions_flags.py
         ("2403.18901", "circuit"),  # in test_reproductions_texts.py
         ("2404.07482", "circuit"),
         ("2406.18655", "bicycle codes"),  # in test_reproductions_texts.py

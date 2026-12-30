@@ -293,7 +293,7 @@ class Calls:
         )
         head = [
             *imports,
-            "import LogicalQ.RepeatLines",
+            "import LogicalQ.RepeatInLine" if self.long else "import LogicalQ.RepeatLines",
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -306,6 +306,21 @@ class Calls:
             "open Noise RepeatCalls",
         ]
         return "\n".join([*head, *body, "end LogicalQ.Stated", ""])
+
+    @cached_property
+    def checks(self) -> Sequence[Word]:
+        """The checks of the block."""
+        found: Sequence[Word] = self.round.cases[0].inputs[self._block].code.checks
+        return found
+
+    @property
+    def long(self) -> bool:
+        """Whether the kernel goes through the round for one check at a time, because it needs too much memory for all together. Then each large proof is a part of its own, for one run of Lean."""
+        return len(self.checks) > 30
+
+    def _part(self, name: str) -> list[str]:
+        """Here a new part of a long text begins (`scalerqec.claims.schemes.parts`)."""
+        return [f"-- part {name}"] * self.long
 
     def assertion(
         self, name: str, range_: str, ends: str, rule: Rule, text: str, lets: Sequence[str] = ()
@@ -340,8 +355,17 @@ class Calls:
 
     def found(self) -> list[str]:
         """What the kernel finds once: the errors, the beginning, and that a turn is a call that does what it promises."""
-        block = self.round.cases[0].inputs[self._block].code
-        known = [f"({x}, ⟨0, false⟩)" for x in map(_product, block.checks)]
+        known = [f"({x}, ⟨0, false⟩)" for x in map(_product, self.checks)]
+        kernel = "by decide +kernel"
+        right, gives, large = kernel, kernel, []
+        if self.long:
+            right, gives = "AverageCalls.right_of in_line", "gives"
+            large = [
+                *self._part("Same"),
+                f"theorem in_line : assertion.call.rightInLine = true := {kernel}",
+                *self._part("Reads"),
+                f"theorem gives : assertion.call.reads = some found.reads := AverageCalls.reads_of ({kernel})",
+            ]
         return [
             "/-- The checks are 1 at the beginning. -/",
             f"def known : SignSums := {_lines(known)}",
@@ -356,15 +380,25 @@ class Calls:
             f"  L := {UNIT}",
             f"  P := {self.p.denominator}",
             "",
-            "theorem once : assertion.Once found := ⟨by decide +kernel, Checked.meets, rfl, by decide +kernel, by decide +kernel⟩",
+            *large,
+            f"theorem once : assertion.Once found := ⟨{right}, Checked.meets, rfl, {kernel}, {gives}⟩",
         ]
 
     def calls(self, runs: Sequence[Run]) -> list[str]:
         """What the errors of a few calls flip: of the first ones, or of some after any others."""
         q, s, one, kernel = self._block, self._results, self.round.definition, "by decide +kernel"
+        keeps = kernel
+        if self.long:
+            n = len(self.checks)
+            keeps = f"keeps_each ({f'List.forall_mem_cons.2 ⟨{kernel}, ' * n}List.forall_mem_nil _{'⟩' * n})"
         out = [
-            f"theorem call : assertion.OneCall turn known found.reads := ⟨{kernel}, {kernel}, {kernel}, rfl, {kernel}, {kernel}⟩"
+            f"theorem call : assertion.OneCall turn known found.reads := ⟨{kernel}, {kernel}, {kernel}, rfl, {kernel}, {keeps}⟩"
         ]
+        if self.long:
+            out += [
+                *self._part("Fits"),
+                f"theorem fits : assertion.call.noise.fits assertion.call.data (List.range {self.qubits}) turn.tick.circuit = true := Model.fits_of ({kernel})",
+            ]
         for run in runs:
             first, k = run
             before = self._before if first else f"S[i]({q}) = ±1"
@@ -380,13 +414,25 @@ class Calls:
             ]
             if first:
                 proof = "edges"
-                out += [
-                    f"theorem {name}.edges : assertion.flows turn known found.reads shares found.x found.L found.L 1 found.P {k} = true := {kernel}"
-                ]
+                asked = f"(Until.asked (known.at 0 []).length found.reads {k})"
+                whole, by = f"(turn.times ({k} - 1)).tick", kernel
+                if self.long:
+                    by = "RepeatCalls.flows_of call fits quiet errors"
+                    out += [
+                        *self._part("First"),
+                        f"theorem {name}.quiet : ({asked}.walk known {whole}.does [] || {asked}.settledAll known {whole}.does []) = true := {kernel}",
+                        f"theorem {name}.errors : (({asked}.quick {self.qubits} (known.at 0 []) {whole}.given {whole}.circuit []).bind fun T =>",
+                        f"    sharesOf T ({asked}.bits.length + {asked}.parts.length) [(found.x, 1, 1, 1)] found.L found.L 1 found.P).elim false (fun W => decide (W = RoundMeans.rounds found.reads.2.length shares {k})) = true := {kernel}",
+                    ]
+                out.append(
+                    f"theorem {name}.edges : assertion.flows turn known found.reads shares found.x found.L found.L 1 found.P {k} = true := {by}"
+                )
             else:
                 proof = "⟨noise, still, errors⟩"
+                by = f"fits_times fits {k}" if self.long else kernel
                 out += [
-                    f"theorem {name}.noise : assertion.call.noise.fits assertion.call.data (List.range {self.qubits}) (turn.times {k}).tick.circuit = true := {kernel}",
+                    f"theorem {name}.noise : assertion.call.noise.fits assertion.call.data (List.range {self.qubits}) (turn.times {k}).tick.circuit = true := {by}",
+                    *self._part("Flips"),
                     f"theorem {name}.still : (Until.next {k} known.length found.reads).walk (signsOf (known.map (·.1))) (turn.times {k}).tick.does [] = true := {kernel}",
                     f"theorem {name}.errors : ((Until.next {k} known.length found.reads).quick {self.qubits} ((signsOf (known.map (·.1))).at known.length []) (turn.times {k}).tick.given (turn.times {k}).tick.circuit []).elim false (fun T =>",
                     f"    (sharesOf T (found.reads.2.length * {k}) [(found.x, 1, 1, 1)] found.L found.L 1 found.P).elim false fun W => decide (W = RoundMeans.runTable found.reads.2.length shares (false, {k}))) = true := {kernel}",
