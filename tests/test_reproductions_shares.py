@@ -243,3 +243,17 @@ def test_only_the_checks_in_the_corner_count():
     all_, some = hooked.CURVES["i", 3, 2, False], hooked.CURVES["i", 3, 2, True]
     assert (len(all_.detectors), len(some.detectors)) == (12, 16)
     assert all(b <= 2 * 224 for bits in some.detectors for b in bits)
+
+
+def test_a_very_long_table_is_cut_with_a_shift():
+    """The kernel has a quick way for 2^e up to e = 2²⁴. Above it the text has another command, and the other lines stay."""
+    usual = injected.CURVES["corner", "Z", 5]
+    assert not usual.curve.wide
+    long = replace(usual)
+    long.__dict__["curve"] = replace(usual.curve, width=_spectrum_curve.POWER)
+    assert long.curve.wide
+    lines = [x for x in usual.lean.splitlines() if "digit_tables" not in x]
+    others = [x for x in long.lean.splitlines() if "digit_tables" not in x]
+    others.remove("import LogicalQ.SpectrumWide")
+    assert others == lines
+    assert "\ndigit_tables digits" in usual.lean and "\nwide_digit_tables digits" in long.lean
