@@ -22,6 +22,7 @@ from .cycles import CyclesDerivation
 from .derived import ONE, SIGNS, Derivation, _power, _times
 from .fewest import FewestDerivation, _bits, _lines, _sum, _unequal, answered, finds, has
 from .first import FirstDerivation, finds_first
+from .no_more import NoMoreDerivation, sweeps
 from .rates import Experiment
 from .runs import NoRule, OtherEnd
 from .shares import SharesDerivation
@@ -291,6 +292,8 @@ def _derivation(of: Experiment, decoder: WrittenProgram, every: bool) -> Derivat
         try:
             return Derivation(of, decoder, every=True)
         except NoRule:
+            if sweeps(decoder):
+                return NoMoreDerivation(of, decoder)
             if not finds(decoder):
                 raise
             # the lower ends of these are for every decoder
@@ -308,7 +311,7 @@ def _derivation(of: Experiment, decoder: WrittenProgram, every: bool) -> Derivat
                 f"{decoder.name} finds the lightest errors, and there is only a rule for the fewest ones. They are the same if all errors "
                 f"weigh the same, but here they weigh {weights[0]} to {weights[-1]}"
             )
-        return Derivation(of, decoder)
+        return (NoMoreDerivation if sweeps(decoder) else Derivation)(of, decoder)
     small, first = 1 << of.errors.count <= MANY, finds_first(decoder)
     exact = CountedDerivation.decides(of, decoder)
     ways: list[type[Derivation]] = [FirstDerivation] if small and first else [ListedDerivation]

@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
 from typing import Any
@@ -21,7 +21,7 @@ import numpy as np
 import stim
 
 from ... import decoders
-from ...certify import _model, _strip, _syndromes
+from ...certify import _masks, _model, _strip, _syndromes
 from ...decoder_lean import CircuitProof
 from ...decoder_names import Graph, weight_of
 from ...language.expressions import Number
@@ -39,6 +39,8 @@ Shares = list[list[tuple[int, int]]]
 """For each place of an error: what its errors flip or which edges they are, as bits, and their shares."""
 MOST = 20
 """A theorem with more detectors than this is checked in parts."""
+MANY = 1500
+"""With more places of errors than this, the tables have the places of the bits of each set, and two lists of errors are sorted before they are compared."""
 USUAL = 64
 """So many detectors may fire in the usual program of `Blossom`. For more of them it gets a larger limit."""
 Edge = tuple[list[int], int, int]
@@ -47,8 +49,8 @@ Edge = tuple[list[int], int, int]
 
 UNIT = """
 namespace LogicalQ.Paper
-/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «rounds» rounds, the rate at which any of «copies» copies fails
-in one round. The formula is increasing, so both ends of P give both ends of this number. -/
+/-- **The unit of the paper**: it prints 1 − ((1 + (1 − 2·P)^(1/«rounds»))/2)^«copies» for the probability P of a failure in «all» rounds, the rate at which «any» fails
+in «part». The formula is increasing, so both ends of P give both ends of this number. -/
 def InUnit : Prop := ∀ P : ℝ, «low» ≤ P → P ≤ «high» →
   «a» ≤ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ∧ 1 - ((1 + (1 - 2 * P) ^ (1 / «rounds» : ℝ)) / 2) ^ «copies» ≤ «b»
 theorem unit : InUnit := fun P low high => by
@@ -76,12 +78,15 @@ def _unit(of: Near) -> str:
         "b": of.printed[1],
         "less": of.round_[0],
         "more": of.round_[1],
-        "rounds": of.rounds,
+        "rounds": of.pieces,
         "copies": of.copies or 1,
+        "all": of.rounds,
     }
     for name, value in values.items():
         text = text.replace(f"«{name}»", _fraction(value))
-    return text
+    any_ = f"any of {of.copies} copies" if of.copies != 1 else "the memory"
+    part = f"{of.rounds // of.cells} of them" if of.cells else "one round"
+    return text.replace("«any»", any_).replace("«part»", part)
 
 
 def _fraction(x: Fraction | int) -> str:
@@ -102,6 +107,8 @@ class Near(Form):
         delta: How much heavier than a lightest set the edges of a decoder may be.
         copies: If the paper does not print P = ℙ[ c ≠ L ] but 1 − ((1 + (1 − 2·P)^(1/rounds))/2)^copies, the rate at which any of so many copies fails
             in one round. The formula is the paper's, and it assumes that rounds and copies are independent.
+        cells: If the paper gives the rate for some rounds together, so many of these parts has the memory: 3 for nine rounds, if the rate is for three of them.
+            It takes the place of the rounds in the formula.
         scale: The weights of `Blossom` are round(scale·ln((1 − P)/P)), and the sum has the same ones. If it is not given, Blossom has its usual
             weights, and the sum has finer ones. For more than 20 detectors the usual ones are too coarse, and to compare the two takes too long.
     """
@@ -115,11 +122,21 @@ class Near(Form):
     delta: Fraction = Fraction(1, 100)
     copies: int | None = None
     scale: int | None = None
+    cells: int = field(default=0, kw_only=True)
+
+    @property
+    def pieces(self) -> int:
+        """How many equal parts the memory has, if the unit of the paper is the rate of one of them."""
+        return self.cells or self.rounds
 
     @property
     def large(self) -> bool:
         """Whether Lean checks the file in parts, see `parts.py`. One run would need too much memory."""
         return self.graph.detectors > MOST
+
+    @property
+    def _many(self) -> bool:
+        return self.large and len(self.shares) > MANY
 
     @property
     def title(self) -> str:
@@ -175,8 +192,9 @@ class Near(Form):
     @cached_property
     def unseen(self) -> list[Edge]:
         """The errors that flip L and no detector, together as an edge without ends. The graph of `Blossom` does not have it, because it is in no lightest set."""
+        scale = [self.scale] if self.scale else []
         return [
-            ([], flips, weight_of(float(p)))
+            ([], flips, weight_of(float(p), *scale))
             for (at, flips), p in zip(self._errors.ends, self._errors.chances, strict=True)
             if not at
         ]
@@ -337,8 +355,10 @@ class Near(Form):
         """What both ends are about, in the unit of the paper."""
         if self.copies is None:
             return "ℙ[ c ≠ L ]"
+        if self.copies == 1:
+            return f"(1 − (1 − 2·ℙ[ c ≠ L ])^(1/{self.pieces}))/2"
         n = str(self.copies).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
-        return f"1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/{self.rounds}))/2){n}"
+        return f"1 − ((1 + (1 − 2·ℙ[ c ≠ L ])^(1/{self.pieces}))/2){n}"
 
     @property
     def decoders(self) -> str:
@@ -365,13 +385,13 @@ class Near(Form):
     @cached_property
     def round_(self) -> tuple[Fraction, Fraction]:
         """Both ends for one round and one copy."""
-        return one_round(self.low, self.high, self.rounds)
+        return one_round(self.low, self.high, self.pieces)
 
     @property
     def _close(self) -> str:
         """The step that compares the two weights."""
         if self.scale:
-            even = "refined Blossom.board.graph fine = Blossom.board.graph"
+            even = f"refined {self._graph} fine = {self._graph}"
             same = "fun _ _ best => ⟨best.1, fun y is => (best.2 y is).trans (Nat.add_le_add_left (Nat.zero_le _) _)⟩"
             return f"by rw [show {even} by decide +kernel]; exact {same}"
         if len(self.halves) == 1:
@@ -528,7 +548,7 @@ c ← D(d), for Blossom and every other decoder D with
     def _also(self) -> list[str]:
         """The Lean modules that only some theorems need."""
         halves = ["LerProof.SyndromesHalves"] * (not self.scale and len(self.halves) > 1)
-        return halves + ["LogicalQ.WeighsFast"] * self.large
+        return halves + [f"LogicalQ.Weighs{'Once' if self._many else 'Fast'}"] * self.large
 
     @property
     def _checks(self) -> int:
@@ -591,7 +611,7 @@ c ← D(d), for Blossom and every other decoder D with
             "namespace LogicalQ.Stated",
             "open Noise",
             "/-- Which edges an error is. -/",
-            f"def split : List (List ℕ) := {self.split}",
+            f"def split : List (List ℕ) := {_masks.masks_of(self.split) if self._many else self.split}",
             *(
                 f"/-- With the errors on the state that goes in: they flip L and nothing of `d`. -/\ndef graph : DecoderProof.Graph := {_edge(*e)} :: Blossom.board.graph"
                 for e in self.unseen
@@ -631,9 +651,10 @@ c ← D(d), for Blossom and every other decoder D with
             "-- This text is the one that people read.",
             f"#guard {self._text} = {_strings(self.spec.splitlines())}",
             "theorem same : found.same assertion = true := by decide +kernel",
+            *self._apart,
             "theorem known : found.known assertion = true := Found.known_of (by decide +kernel)",
             f"/-- For each place of an error: what its errors flip, and their shares of 1/{self.unit}. -/",
-            f"def shares : Shares := {_table(self.shares)}",
+            f"def shares : Shares := {_masks.shares_of(self.shares) if self._many else _table(self.shares)}",
             f'def names : Terms := [("p", {most.numerator}, 1, 1)]',
             f"theorem shared : found.shared assertion names {self._limits} shares = true := by decide +kernel",
             *self._sum[0],
@@ -660,7 +681,7 @@ c ← D(d), for Blossom and every other decoder D with
             f"  exact fun a b => {self._value[1]}",
             "",
             f"theorem right : assertion.Right := {self._right}",
-            f"def within : Shares := {_table(self.within)}",
+            f"def within : Shares := {f'({weighs} : Weighs).within shares' if self._many else _table(self.within)}",
             f"theorem fitted : Weighs.fits {weighs} {self.unit} {detectors} shares within = true := {self._fits}",
             f"theorem heavy : ∀ a ∈ fine, {up} < a := by decide +kernel",
             f"theorem sharp : Weighs.sharp {self.unit} within ({self._unit[1]}) fine = true := {self._sharp}",
@@ -678,17 +699,27 @@ c ← D(d), for Blossom and every other decoder D with
     def _fits(self) -> str:
         """The proof that the errors are their edges. For many detectors the kernel looks only at the edges of each error."""
         proof = "by decide +kernel"
-        return f"Weighs.fits_of {self.graph.detectors + 1} ({proof})" if self.large else proof
+        if self.large:
+            which = "once" if self._many else "of"
+            return f"Weighs.fits_{which} {self.graph.detectors + 1} ({proof})"
+        return proof
 
     @property
     def _sharp(self) -> str:
         """The proof of the weights. For many detectors the kernel looks only at the errors of each edge."""
         proof = "by decide +kernel"
+        if self._many:
+            return f"Weighs.sharp_once {(len(self.fine) - 1).bit_length()} ({proof})"
         return f"Weighs.sharp_of 3 ({proof})" if self.large else proof
 
     @property
     def _first_of_all(self) -> list[str]:
         """Definitions that the assertion uses."""
+        return []
+
+    @property
+    def _apart(self) -> list[str]:
+        """A line where a part of its own begins, for a circuit where Lean needs too much memory for two checks in one part."""
         return []
 
     # What is different for all small p

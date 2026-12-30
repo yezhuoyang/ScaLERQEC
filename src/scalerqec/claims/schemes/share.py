@@ -141,7 +141,7 @@ class Often(EveryP):
             ),
             "-- the value at the largest p, and the digits",
             f"sum_tables most {_spectrum.WIDTH} {bits} {bits} {' '.join(parts)}",
-            f"digit_tables digits {of.width} {of.modulus} {of.digit} {' '.join(parts)}",
+            f"{'wide_' * of.wide}digit_tables digits {of.width} {of.modulus} {of.digit} {' '.join(parts)}",
             "/-- The places of the circuit are sorted for this sum: they are dealt to two lists, once for each number. -/",
             f"def deals : List ℕ := {_lines([str(x) for x in of.deals])}",
             "/-- The unit of the shares, the largest p, and how many places have each rate -/",
@@ -227,6 +227,7 @@ class Often(EveryP):
         text = [
             *imports,
             "import LogicalQ.CurveShare",
+            *["import LogicalQ.SpectrumWide"] * of.wide,
             "set_option autoImplicit false",
             "set_option Elab.async false",
             "set_option maxRecDepth 1000000",
@@ -353,9 +354,13 @@ def _rows(shares: Shares) -> list[str]:
 
 
 def _none(of: _spectrum_curve.Curve) -> str:
-    """``(1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³``"""
+    return none_text(of.kinds)
+
+
+def none_text(kinds: Sequence[tuple[int, int, int]]) -> str:
+    """``(1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³``: the probability of no error, if so many places have the rate a·p/b."""
     out = []
-    for a, b, many in of.kinds:
+    for a, b, many in kinds:
         rate = ("p" if a == 1 else f"{a}·p") + ("" if b == 1 else f"/{b}")
         out.append(f"(1 − {rate}){str(many).translate(RAISED)}")
     return "·".join(out)

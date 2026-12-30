@@ -28,6 +28,14 @@ scalerqec.claims.schemes.curved
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.curved\_kinds
+--------------------------------------
+
+.. automodule:: scalerqec.claims.schemes.curved_kinds
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.every\_round
 -------------------------------------
 
@@ -76,10 +84,26 @@ scalerqec.claims.schemes.kept
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.schemes.kept_few
+---------------------------------
+
+.. automodule:: scalerqec.claims.schemes.kept_few
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.schemes.kept\_exactly
 --------------------------------------
 
 .. automodule:: scalerqec.claims.schemes.kept_exactly
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.claims.schemes.kept\_few
+----------------------------------
+
+.. automodule:: scalerqec.claims.schemes.kept_few
    :members:
    :show-inheritance:
    :undoc-members:

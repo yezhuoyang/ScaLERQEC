@@ -405,7 +405,9 @@ def test_the_words_of_the_machine():
     assert both(odd, g, rows) == 7
 
 
-@pytest.mark.parametrize("name", ["elimination", "one_turn", "fewest", "lightest", "likeliest"])
+@pytest.mark.parametrize(
+    "name", ["elimination", "one_turn", "one_turn_sweep", "fewest", "lightest", "likeliest"]
+)
 def test_whole_programs_run_in_python_too(tmp_path, name):
     """They have rows, powers and ghosts, and a graph with chances in the place of weights."""
     text = getattr(decoders, name)()

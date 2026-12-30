@@ -8,7 +8,19 @@ finds the table of the signs of the event `test`, which is about 13 outputs, and
 part and then one for all of them, as `digit_tables` does.  The kernel computes each of these tables again.  What finds them is not trusted.
 -/
 namespace LogicalQ.Noise.Spectrum
-open Lean Elab Command Meta LerProof
+open LerProof
+
+/-- The signs of an event from those of its two halves -/
+def fromHalves (w N m A B : ℕ) : ℕ :=
+  Nat.add (cutTo w N m (Nat.add A B)) (Nat.shiftLeft (cutTo w N m (Nat.add A (Nat.add (Nat.xor B (rep w (Nat.sub (Nat.pow 2 N) 1) m)) (rep w 1 m)))) (Nat.mul w (Nat.pow 2 m)))
+theorem signs_joined {w N m lo A B C T : ℕ} (first : force T (fun E => signsB w N E.testBit m lo (Nat.beq · A)) = true) (second : force T (fun E => signsB w N E.testBit m (Nat.add lo (Nat.pow 2 m)) (Nat.beq · B)) = true)
+    (both : Nat.beq (fromHalves w N m A B) C = true) : force T (fun E => signsB w N E.testBit (Nat.succ m) lo (Nat.beq · C)) = true := by
+  rw [Syndromes.force_true, signsB_true] at first second ⊢
+  obtain rfl := Nat.eq_of_beq_eq_true first
+  obtain rfl := Nat.eq_of_beq_eq_true second
+  exact both
+
+open Lean Elab Command Meta
 
 /-- `goB` with masks that are known already -/
 private def nextOf (w N B : ℕ) (x : ℕ × ℕ) : Step → StateM Masks (ℕ × ℕ)
@@ -42,11 +54,31 @@ elab "any_event_tables " name:ident w:num N:num b:num m:num test:ident parts:ide
   -- the signs of the event
   let g ← realizeGlobalConstNoOverloadWithInfo test
   let known := truth m (← testAt g)
+  let truths := mkApp2 (mkConst ``truth) (mkNatLit m) (mkConst g)
+  let signs (n lo : ℕ) (are : Expr) : TermElabM Expr := do
+    let is ← withLocalDeclD `x nat fun a => mkLambdaFVars #[a] (mkApp2 (mkConst ``Nat.beq) a are)
+    let all ← withLocalDeclD `E nat fun E => mkLambdaFVars #[E] (mkAppN (mkConst ``signsB) #[mkNatLit w, mkNatLit N, mkApp (mkConst ``Nat.testBit) E, mkNatLit n, mkNatLit lo, is])
+    return mkApp3 (mkConst ``force) (mkConst ``Bool) truths all
   let mut x := (m, signsOf w N known.testBit m 0)
   let mut before ← table 0 x.2
-  let is ← withLocalDeclD `x nat fun a => mkLambdaFVars #[a] (mkApp2 (mkConst ``Nat.beq) a before)
-  let signs ← withLocalDeclD `E nat fun E => do mkLambdaFVars #[E] (mkAppN (mkConst ``signsB) #[mkNatLit w, mkNatLit N, mkApp (mkConst ``Nat.testBit) E, mkNatLit m, mkNatLit 0, is])
-  discard <| isTrue whole "start" (mkApp3 (mkConst ``force) (mkConst ``Bool) (mkApp2 (mkConst ``truth) (mkNatLit m) (mkConst g)) signs)
+  let rec start (n lo : ℕ) (are : Expr) (name : String) : TermElabM Lean.Name := do
+    match n with
+    | 0 => isTrue whole name (← signs n lo are)
+    | k + 1 =>
+      if n ≤ 13 then return ← isTrue whole name (← signs n lo are)
+      let halves ← [0, 1].mapM fun i => do
+        let at_ := lo + i * 2 ^ k
+        let half := signsOf w N known.testBit k at_
+        let c := whole ++ .mkSimple s!"half{k}_{at_}"
+        addDecl (.defnDecl (mkDefinitionValEx c [] nat (mkRawNatLit half) ReducibilityHints.abbrev .safe [c]))
+        return (mkConst c, ← start k at_ (mkConst c) s!"start{k}_{at_}")
+      let [(A, first), (B, second)] := halves | throwError "two halves"
+      let both ← isTrue whole s!"both{k}_{lo}" (mkApp2 (mkConst ``Nat.beq) (mkAppN (mkConst ``fromHalves) #[mkNatLit w, mkNatLit N, mkNatLit k, A, B]) are)
+      let n₁ := whole ++ .mkSimple name
+      let value := mkAppN (mkConst ``signs_joined) #[mkNatLit w, mkNatLit N, mkNatLit k, mkNatLit lo, A, B, are, truths, mkConst first, mkConst second, mkConst both]
+      addDecl (.thmDecl { name := n₁, levelParams := [], type := ← mkEq (← signs n lo are) (mkConst ``true), value })
+      return n₁
+  discard <| start m 0 before "start"
   let first := before
   let mut masks : Masks := {}
   let mut done : Array (Expr × Expr) := #[]

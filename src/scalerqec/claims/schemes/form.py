@@ -86,6 +86,11 @@ class Form:
         return False
 
     @property
+    def small_parts(self) -> bool:
+        """Whether the rate is cut into parts, too, and not only what other theorems can use."""
+        return True
+
+    @property
     def spec(self) -> str:
         """The statement as people read it. Lean compares this text with the one that it writes itself."""
         raise NotImplementedError
@@ -317,6 +322,11 @@ class AtP(Form):
     def large(self) -> bool:
         """Whether Lean checks the file in parts."""
         return bool(self.of.large)
+
+    @property
+    def small_parts(self) -> bool:
+        """Whether the rate is cut into parts, too."""
+        return self.of.small_parts
 
     @property
     def how(self) -> str:

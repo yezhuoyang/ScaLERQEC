@@ -191,7 +191,7 @@ low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: bot
 One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
 [The theorems](docs/certify.md#one-theorem-for-every-p)
 
-**All layers in one theorem**: `memory_curve(d)` for d = 3, 5 and 7 says it about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
+**All layers in one theorem**: `memory_curve(d)` says it for d = 3, 5, 7, 9 and 11 about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
 
 **Your own round and noise**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` finds both ends, 0.001517578 and 0.001517718, and writes the file for Lean. [How](docs/claims.md#the-error-rate-of-a-memory)
 
@@ -528,7 +528,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 198 numbers from twelve papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
+* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 258 numbers from fourteen papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 14,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.

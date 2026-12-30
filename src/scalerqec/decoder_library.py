@@ -176,6 +176,12 @@ LIBRARY = (
         ),
         _CORRECTION + "∀ T, ∂T = old({s}) → ∀ e ∈ #, ∃ i ∈ T, key[e] ≤ key[i]",
     ),
+    ByHand(
+        "one_turn_sweep",
+        "OneTurnSweep",
+        _of("OneTurnSweep", "", {"answers": ("answered", "Answered")}),
+        _CORRECTION + "∀ T, ∂T = old({s}) ∧ |{{e ∈ T | basis[e] = 0}}| ≤ 1 → |#| ≤ |T|",
+    ),
 )
 """The programs whose derivations are in the library."""
 

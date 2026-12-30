@@ -173,6 +173,13 @@ TEXTS = {
           measure ↦ flip_result(4·p/15) ;
           at ready_Z ↦ {X : 4·p/15} ;
           at ready_X ↦ {Z : 4·p/15}""",
+    "FlagGates": """
+        noise FlagGates (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            gate₂ = p, reset = 4·p/15 ≔
+          gate₂   ↦ depolarize₂(p) after ;
+          reset   ↦ flip(4·p/15) after ;
+          measure ↦ flip_result(4·p/15), flip(4·p/15) after ;
+          joint   ↦ nothing""",
     "MagicStates": """
         noise MagicStates (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             RY = p, gate₂, reset, measure = 0 ≔
@@ -489,6 +496,13 @@ PAPERS: dict[str, dict[str, Source]] = {
             "With probability 4p/15, measurement outcomes are flipped.",
             open="An ancilla is made ready by a flip that depends on the last result. The marks ready_X and "
             "ready_Z stand behind it.",
+        ),
+        "program": Source(
+            "FlagGates",
+            "Section IV",
+            "With probability 4p/15, measurement outcomes are flipped.",
+            open="The same errors as Flags, for the programs in LogicalQ, which have no marks: the error of an ancilla that is made ready is right after its "
+            "measurement. The program does not flip the ancilla but adds the last result. Measurements of several qubits are the checks without noise.",
         ),
     },
     "2307.10147": {

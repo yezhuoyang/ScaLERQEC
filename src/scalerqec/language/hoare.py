@@ -15,7 +15,7 @@ both programs   H-skip, H-seq, H-if
 programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
                 H-repeat, H-loop
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
-how likely      H-flow, H-decoder, H-sum, H-minus, H-groups, H-promise, H-twins,
+how likely      H-flow, H-decoder, H-order, H-sum, H-minus, H-groups, H-promise, H-twins,
                 H-union, H-both, H-noise, H-independent, H-large, H-unit, H-share
 how many        H-turns, H-calls, H-words, H-mean
 which way       H-ways
@@ -220,6 +220,16 @@ RULES = (
         ("the specification of D, proved on its program",),
         "∀ T, φ: { s = ∂T } D { c = L(T) }",
         "What the decoder promises for the errors T with φ, such as |T| ≤ 1.",
+        RATES,
+    ),
+    Rule(
+        "H-order",
+        (
+            "each error flips three checks or more, and two errors share at most one",
+            "for k = 3: no error meets three others at a check that it does not flip",
+        ),
+        "∀ T, |T| ≤ k: |T ∖ B| ≤ 1, for k = 2 or 3",
+        "B is the basis that an elimination finds, and it takes the errors with more fired checks first. After few errors T no other error has as many fired checks as they have, so they come first, and at most one of them is outside of B.",
         RATES,
     ),
     Rule(

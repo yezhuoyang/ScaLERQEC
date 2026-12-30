@@ -476,8 +476,8 @@ class Experiment:
                 count(time.perf_counter() - start)
                 yield result
             return
-        pool = self._workers()
         try:
+            pool = self._workers()
             while True:
                 while (
                     len(running) < 2 * self.workers
@@ -491,7 +491,7 @@ class Experiment:
                 count(seconds)
                 self.decoder.counts.update(counts)
                 yield result
-        except BrokenProcessPool:
+        except (BrokenProcessPool, BrokenPipeError):  # a pipe breaks if one ends while it starts
             self.close()
             raise processes.broken(self) from None
         finally:

@@ -347,6 +347,7 @@ _DECODERS = {
     "fewest": "every graph, also if an error flips many detectors; there is an answer for a few errors",
     "elimination": "every graph, also if an error flips many detectors",
     "one_turn": "every graph, also if an error flips many detectors",
+    "one_turn_sweep": "every graph, also if an error flips many detectors",
     "bp_osd": "every graph. Only that it ends is proved, not how good its answer is",
     "lightest": "every graph with few detectors: the table has 2^detectors rows",
     "likeliest": "every graph with few detectors: the table has 2^(detectors + observables) rows",

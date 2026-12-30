@@ -46,6 +46,7 @@ FILES = (
         "StepsNear",
         "StepsGiven",
         "StepsHalves",
+        "StepsNoMore",
         "Cycles",
         "StepsCycles",
         "ForFewest",
@@ -65,12 +66,14 @@ FILES = (
         "FewErrors",
         "CurveTables",
         *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
-        *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
+        *("ForRange", "RangeEnds", "RangeLines", "RangeKinds", "PerRound"),
         "CurveShare",
         "RangedLines",
-        *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
-        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
-        *("WeighsShort", "SameTable", "Least", "CourseOnce"),
+        *("CurveRate", "CurveUnits", "SpectrumEvents", "SpectrumWide", "KeptRange"),
+        *("FewTimes", "FewAnswers", "KeptFew"),
+        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime", "BridgePacked"),
+        *("BridgeCounts", "BridgeNearCounts"),
+        *("WeighsShort", "WeighsOnce", "RangedOnce", "SameTable", "Least", "CourseOnce"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
@@ -79,6 +82,7 @@ DECODERS = tuple(
     for f in (
         *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
         *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform", "ColorDerived"),
+        "OneTurnSweep",
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""
@@ -86,8 +90,8 @@ RATES = tuple(
     f"LerProof/{f}"
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
-        *("SyndromesHalves", "ShowBorn", "SameQuick"),
-        *("SameLaw", "Regions"),
+        *("SyndromesHalves", "ShowBorn", "SameQuick", "MaskOf"),
+        *("SameLaw", "Regions", "Shift"),
     )
 )
 """What the text of a theorem about chains of errors can import, or about a sum in halves or in regions."""

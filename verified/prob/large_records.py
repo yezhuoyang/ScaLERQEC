@@ -1,6 +1,6 @@
 """Asks Lean about the theorems of `scalerqec.claims` that are too large for records.py, and writes the answers into the package, for people who do not have Lean.
 
-    python verified/prob/large_records.py                 after `lake build LogicalQ`; about 20 minutes and up to 8 GB for all of them
+    python verified/prob/large_records.py                 after `lake build LogicalQ`; about 90 minutes and up to 5 GB for all of them
     python verified/prob/large_records.py --compiled ...  with rules that are compiled in these folders
 
 A theorem that has a record for the rules of today is not checked again. The proofs are not kept: this script makes them again at any time.
@@ -17,7 +17,7 @@ from scalerqec.claims import memory_curve, memory_rate
 from scalerqec.claims.schemes.found import LARGE, RECORDS
 from scalerqec.claims.schemes.parts import check, divided, forget, kept, lean_of, place_of
 from scalerqec.language.lean import Installation, fingerprint, folder
-from scalerqec.logicalq.noises import SD6
+from scalerqec.logicalq.noises import SD6, SI1000
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,22 +26,26 @@ SAID = {
     "memory_rate": memory_rate,
     "Memory": memory_program(SurfaceRound),
     "SD6": SD6,
+    "SI1000": SI1000,
 }
 THEOREMS = [
     "memory_curve(3)",
     'memory_curve(3, weights="balanced")',
     "memory_curve(5)",
     "memory_curve(7)",
+    "memory_curve(9)",
+    "memory_curve(11)",
     'memory_curve(3, weights="near")',
     'memory_curve(5, weights="near")',
     'memory_rate(Memory(3, 5), SD6, up_to="1/500", at=["1/1000", "1/10000"])',
+    'memory_rate(Memory(3, 3), SI1000, up_to="1/200", at=["1/1000", "1/10000"])',
 ]
 """What people write in Python to get them."""
 
 
 def answer(of: Any, project: Installation, compiled: str, place: Path) -> int:
     """Lean checks this theorem, in parts if it is large. How many seconds it took."""
-    text, name, fine = str(of.proof.lean), of.name, of.by.large
+    text, name, fine = str(of.proof.lean), of.name, of.by.small_parts
     why = check(
         text,
         name,

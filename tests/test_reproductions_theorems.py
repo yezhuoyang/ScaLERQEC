@@ -280,7 +280,7 @@ def test_a_second_file_about_a_paper():
     assert all(said.low <= number.point["value"] <= said.high for number, said in some)
     assert {said.by.file for _, said in some} == {"2604.21472 Planar3Z", "2604.21472 Planar3X"}
     assert "every p ≤ 1/500" in theorems.says("2604.21472")
-    assert theorems.decoders("2604.21472").count("lightest set") == 2
+    assert theorems.decoders("2604.21472").count("lightest set") == 3
 
 
 @pytest.mark.parametrize("paper", theorems.PAPERS)
@@ -477,12 +477,12 @@ def test_an_installation_has_every_file_that_a_theorem_imports():
     found = {name.removesuffix(".lean").replace("/", ".") for name in _files.gather(verified)}
     used = {name: {*one["imports"]} for name, one in theorems.read().items()}
     assert "LerProof.ToldCircuit" in set().union(*used.values())
-    for name, some in used.items():  # for this paper `lake build CatStates` in a checkout is needed
-        own = (
-            ("CatStates.", "LogicalQ.CurveCrossing", "LogicalQ.RepeatLines")
-            if name.startswith("2208.05601 ")
-            else ()
-        )
+    alone = {  # for these papers `lake build` in a checkout is needed
+        "2208.05601": ("CatStates.", "LogicalQ.CurveCrossing", "LogicalQ.Repeat"),
+        "2305.00784": ("LogicalQ.AdaptiveTables", "LogicalQ.QuickTable"),
+    }
+    for name, some in used.items():
+        own = alone.get(name.partition(" ")[0], ())
         assert not [x for x in some - found if not x.startswith(("Mathlib.", "Lean", *own))], name
 
 

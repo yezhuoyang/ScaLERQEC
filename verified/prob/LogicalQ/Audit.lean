@@ -72,7 +72,12 @@ import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
 import LogicalQ.SpectrumEvents
+import LogicalQ.SpectrumWide
 import LogicalQ.KeptRange
+import LogicalQ.FewTimes
+import LogicalQ.FewAnswers
+import LogicalQ.KeptFew
+import LogicalQ.RangeKinds
 import LerProof.SameQuick
 import LogicalQ.KeptCurve
 import LogicalQ.library.SurfaceWords
@@ -81,6 +86,9 @@ import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
 import LogicalQ.BridgeNear
 import LogicalQ.BridgeTime
+import LogicalQ.BridgePacked
+import LogicalQ.BridgeCounts
+import LogicalQ.BridgeNearCounts
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -90,6 +98,8 @@ import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
+import LogicalQ.WeighsOnce
+import LogicalQ.RangedOnce
 import LogicalQ.SameTable
 import LogicalQ.CourseOnce
 import LogicalQ.Least
@@ -187,6 +197,7 @@ namespace LogicalQ
 #audit Digits.means_seen Digits.means_perm Digits.means_groups Digits.weightOf_rows Digits.lanesOf_sound Digits.pick_sound
 #audit Digits.sure Digits.sums_sound Weighs.ranged_right Digits.seen_curve Digits.curves_sound
 #audit Digits.lowEnds_right Digits.highEnds_right Priced.counted H_range_class H_range_own H_range_every H_range_some H_range_weaken_every H_range_weaken_some
+#audit Digits.seriesOf_right Digits.chance_curve Priced.counted_kinds Experiment.HoldsForRange.point_kinds
 #audit Experiment.holds_range Experiment.HoldsForRange.at Experiment.HoldsForRange.point perRound_between perRound_one
 #audit Noise.Spectrum.shareP_right Noise.Spectrum.likely_steps Noise.Spectrum.Has.all Noise.Spectrum.zeros_at Noise.Spectrum.zeros_numbers Noise.Spectrum.zeros_series Noise.Spectrum.zeros_ends_for Noise.Spectrum.Example.curve Noise.Spectrum.Example.not_two_there Noise.Spectrum.Example.not_less
 #audit Experiment.told_errors H_digits H_top H_curve Experiment.holds_curve Experiment.holds_at Experiment.holds_point KeptCurve.holds KeptCurve.holds_0_05
@@ -204,15 +215,18 @@ namespace LogicalQ
 #audit Memory.steps_parts Memory.opsOf_steps Stored.course_eq Stored.given_eq Stored.asked_eq Stored.same_eq
 #audit Noise.Laps.knows_from Noise.Laps.knows_two Stored.quiet_eq Stored.law LerProof.memory_curve_lightest LerProof.memory_curve_both Stored.holds_lightest
 #audit LerProof.memory_meets_lightest Stored.found_parts Noise.Same.of_meets Stored.law_ordered Every.holds Noise.Laps.quick_all all_next Noise.Same.next
-#audit Flips.memory_flips Noise.Matches.follows Every.edges_are Every.holds_weights Every.edges_odd Experiment.Like.of_time
+#audit Flips.memory_flips Noise.Matches.follows Every.edges_are Every.holds_weights Every.edges_odd Experiment.Like.of_time Experiment.Like.of_lists Noise.Same.of_packed Noise.Same.of_round Noise.Same.of_last Every.Counts.of Every.CountsNear.of
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 #audit Noise.RoundMeans.over_rounds Noise.RoundMeans.allZero_runs Noise.RoundMeans.P_table RepeatCalls.chance_rounds Runs.value_same
 #audit RepeatCalls.H_words RepeatCalls.H_digits_run RepeatCalls.H_top_run RepeatCalls.H_curve_run RepeatCalls.H_large_run RepeatCalls.large_both RepeatCalls.H_least RepeatCalls.H_most RepeatCalls.Once.holds RepeatCalls.Once.says RepeatCalls.Once.limit
 #audit Noise.Model.after_signed RepeatCalls.chance_block RepeatCalls.chance_parts RepeatCalls.chance_from RepeatCalls.mean_blocks Until.singles_right OnePlace.under likely_under H_run_large
 #audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
+#audit Weighs.sharp_once Weighs.fits_once LerProof.testBit_maskOf LerProof.maskOf_lt Noise.Spectrum.runW_eq Noise.Spectrum.LeadsB.of_wide Noise.Spectrum.Example.same
+#audit FewTimes.two_right FewTimes.answers_right FewTimes.eventK_right H_few_known H_few_numbers H_few_often_low H_few_often_high H_few_given_low H_few_given_high
+#audit FewTimes.entries_node FewTimes.answers_parts H_few_weaken_low H_few_weaken_high Weighs.ranged_once
 #audit rounded_short Weighs.sharp_short LerProof.Circuit.near_table LerProof.Circuit.none_or_other_table LerProof.Circuit.every_regions LerProof.Circuit.regions_table
-#audit AverageCalls.right_of keeps_each Noise.Spectrum.event_sum Noise.Spectrum.likely_event Noise.Signs.Coefficients.of_steps
+#audit AverageCalls.right_of keeps_each Noise.Spectrum.event_sum Noise.Spectrum.likely_event Noise.Signs.Coefficients.of_steps Noise.Spectrum.signs_joined
 #audit Circuit.counted_plain Adaptive.way_right Adaptive.H_way Adaptive.H_ways Adaptive.holds Adaptive.Holds.part Adaptive.Holds.crossing
 #audit Experiment.Holds.at Experiment.InRange.point Experiment.inRange_of oneRound_least Noise.Stretch.next H_flow_circuit Experiment.course_once Experiment.asked_once Experiment.same_once
 end LogicalQ
