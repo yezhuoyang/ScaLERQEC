@@ -446,7 +446,7 @@ theorem _root_.LerProof.Net.uses_of {i a b : Nat} (h : N.joins i a b = true) (ha
   simp only [Net.joins] at h
   refine ⟨by grind, by grind, ha, hb⟩
 
-theorem _root_.LerProof.Net.Walk.append {a b c : Nat} {S T : List Dart} (h : N.Walk a S b) (h' : N.Walk b T c) : N.Walk a (S ++ T) c := by
+theorem _root_.LerProof.Net.Walk.go_on {a b c : Nat} {S T : List Dart} (h : N.Walk a S b) (h' : N.Walk b T c) : N.Walk a (S ++ T) c := by
   induction S generalizing a with
   | nil => obtain rfl : a = b := h; exact h'
   | cons s S ih => exact ⟨h.1, h.2.1, ih h.2.2⟩
@@ -486,7 +486,7 @@ theorem walk_run (a : Nat) : ∀ m, a + m ≤ d → N.Walk (K.reach a) (K.run a 
   | zero => exact fun _ => rfl
   | succ m ih =>
     intro le
-    refine ((ih (by omega)).append (K.walk_join (by omega))).append ⟨Net.uses_of (K.join _ (by omega)) ?_ ?_, rfl, ?_⟩
+    refine ((ih (by omega)).go_on (K.walk_join (by omega))).go_on ⟨Net.uses_of (K.join _ (by omega)) ?_ ?_, rfl, ?_⟩
     · have := K.lo_ok (l := a + m) (by omega); simp only [Net.near, Net.far] at *; omega
     · have := K.hi_ok (l := a + m) (by omega); simp only [Net.near, Net.far] at *; omega
     · show K.hi (a + m) = K.reach (a + (m + 1)); rw [reach, if_neg (by omega)]; rfl
