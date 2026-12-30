@@ -227,7 +227,7 @@ def by_program(rule) -> Trial:
 
 
 def cats(p):
-    return noise_of("2208.05601", "d = 3")(p=p, data=range(7))
+    return noise_of("2208.05601", "d = 3" if p <= 3 / 4 else "d = 3, p = 1")(p=p, data=range(7))
 
 
 class Twice:

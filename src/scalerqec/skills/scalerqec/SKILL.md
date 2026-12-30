@@ -18,6 +18,7 @@ It answers three questions about a quantum error-correcting circuit: how often d
 | Below which noise do larger codes help? | `scalerqec threshold` | `threshold` | `threshold` |
 | What is proved already? | `scalerqec proved` | `find_proved` | `proved.find("union find")` |
 | How do I prove something? | `scalerqec lean` | `guide`, topic `proofs` | `@code`, `@program`, `@decoder`, `@theorem` |
+| What does it look like? | `scalerqec diagram` | `draw_diagram` | `diagram(x)` |
 | What codes are there? | `scalerqec codes`, `scalerqec circuit` | `list_codes`, `make_circuit` | `scalerqec.codes` |
 
 All take the same source: a `.stim` or `.dem` file, or an expression such as `"surface_code(5)"` with `--rounds 5`. Add `--json` for output that a program reads. For the

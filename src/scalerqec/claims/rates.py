@@ -576,6 +576,16 @@ class Experiment:
         return "·".join(self._error(row, i - 1) for i, row in rows if i)
 
     def _error(self, row: Fault, i: int) -> str:
+        """Such as ``X(q[0])``, or ``flip(ZZ(q[0], q[1]))`` for the result of a measurement."""
+        if _is_result(row):
+            name, *targets = row.place.removeprefix("result of ").split()
+            if name == "MPP":
+                targets = targets[0].split("*")
+                letters = "".join(x[0] for x in targets)
+                targets = [x[1:] for x in targets]
+            else:  # M, MX, MRY or MXX
+                letters = (name[-1] if name[-1] in "XYZ" else "Z") * len(targets)
+            return f"flip({letters}({', '.join(self.qubit(int(q)) for q in targets)}))"
         qubits = [self.qubit(int(q)) for q in row.place.split()[1:]]
         return f"{row.words[i]}({', '.join(qubits)})" if row.words else f"error {i} of {row.place}"
 
@@ -693,9 +703,13 @@ class Experiment:
     def answered(self, decoder: object, of: Sequence[int] | None = None) -> list[int | None]:
         """The answers of a decoder for these syndromes, or for all."""
         many = len(self.asked)
-        rows = np.arange(1 << many, dtype="<u8") if of is None else np.array(of, dtype="<u8")
-        packed = rows.view(np.uint8).reshape(-1, 8)[:, : (many + 7) // 8]
-        found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
+        wide = (many + 7) // 8
+        if of is None:
+            rows = np.arange(1 << many, dtype="<u8").view(np.uint8).reshape(-1, 8)[:, :wide]
+        else:
+            data = b"".join(x.to_bytes(wide, "little") for x in of)
+            rows = np.frombuffer(data, dtype=np.uint8).reshape(len(of), wide)
+        found, none = decoder.attempt(rows)  # type: ignore[attr-defined]
         numbers = [int.from_bytes(bytes(row), "little") for row in found]
         return [None if no else x for x, no in zip(numbers, none, strict=True)]
 

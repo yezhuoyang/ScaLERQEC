@@ -170,6 +170,10 @@ class Curved(EveryP, Near):
             square = (once * self.den - 2 * twice) ** 2
             z = max(0, (2 * twice * self.den**2 * SPARE + square - 1) // square - SPARE) / SPARE
             odd = math.prod(1 - Fraction(2 * k, self.den) for k in some)
+            if (1 + odd) / (1 - odd) <= z:
+                raise ValueError(
+                    f"up to p = {self.top} an edge of the graph has no weight that is good enough: take a smaller `up_to`"
+                )
             low = LOG * math.log(float((1 + odd) / (1 - odd)) - z)
             high = LOG * math.log(self.den / once + z)
             out.append((math.floor(low - 1e-6), math.ceil(high + 1e-6)))
@@ -205,6 +209,11 @@ class Curved(EveryP, Near):
             for v, k in row:
                 flips[self._seen(v)] = flips.get(self._seen(v), 0) + k
             none = self.one - sum(flips.values()) + flips.pop(0, 0)
+            if none < 0:
+                raise ValueError(
+                    "something in the circuit has an error with more than p, and a theorem about every p is for at most p at each place. "
+                    "For one p there is a theorem"
+                )
             if flips:
                 out.append((none, flips))
         return out
@@ -406,6 +415,9 @@ class Curved(EveryP, Near):
 
     # What a curve with a decoder has, also if only some shots count
 
+    _ranged: ClassVar[str] = "by decide +kernel"
+    """The proof of `between`"""
+
     @property
     def _priced(self) -> list[str]:
         """What the kernel has to know about the edges and the errors."""
@@ -413,7 +425,7 @@ class Curved(EveryP, Near):
         a, b = self.top.numerator, self.top.denominator
         weighs = f"⟨{self._graph}, split, .near {delta}⟩"
         return [
-            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := by decide +kernel",
+            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := {self._ranged}",
             f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
             "/-- What the kernel has to know about the edges and the errors. -/",
             f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {one}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",

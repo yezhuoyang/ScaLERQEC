@@ -90,6 +90,7 @@ class Item:
         options: More arguments for `logical_error_rate`.
         quick: The labels of the point for the test suite. By default the one with the largest
             value.
+        says: With `measure`: what the numbers are, for claims and pictures, such as "ℙ[fail | kept]". By default the name of the curve.
         agrees: False if it does not agree so far. Then `differs` of the study says what is known about
             the reason.
     """
@@ -106,6 +107,7 @@ class Item:
     why: str = ""
     options: dict[str, Any] = field(default_factory=dict)
     quick: dict[str, Any] | None = None
+    says: str = ""
     agrees: bool = True
 
     def __post_init__(self) -> None:
@@ -281,13 +283,13 @@ def script_of(paper: str) -> Path:
     return HERE / f"s{re.sub(r'[^0-9A-Za-z]', '_', paper)}.py"
 
 
+FOUND = ["value", "low", "high", "shots", "failures", "taken", "reading", "errors", "comment"]
+"""The keys of a point in published/<paper>.json that are no labels. With "errors": "none", `reading` is a calculation of ours that must not decide whether the number is reproduced by a proof (bounds.py)."""
+
+
 def labels(point: dict[str, Any]) -> dict[str, Any]:
     """What defines a point, without the numbers that were found."""
-    return {
-        key: x
-        for key, x in point.items()
-        if key not in ("value", "low", "high", "shots", "failures", "taken", "reading", "comment")
-    }
+    return {key: x for key, x in point.items() if key not in FOUND}
 
 
 def call(function: Callable[..., Any], *first: Any, **known: Any) -> Any:

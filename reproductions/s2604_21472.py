@@ -120,12 +120,14 @@ study = Study(
         ),
         Item(
             "Injection with post-selection",
+            says="ℙ[fail | kept]",
             measure=injected,
             of=injection,
             counted=counted,
         ),
         Item(
             "Injection, share of the shots that are kept",
+            says="ℙ[kept]",
             measure=kept,
             of=injection,
             counted=counted,

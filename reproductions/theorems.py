@@ -48,7 +48,7 @@ from scalerqec.logicalq._lean import RULES  # noqa: E402
 RECORDS = HERE / "theorems.json"
 LARGE = replace(RULES, memory=8000)
 """One file has all layers. For d = 7 of 1108.5738 the kernel adds up 2³¹ sets of flips in it, and for 2307.10147 all 2¹⁶ patterns of detectors. The
-usual limit of 3500 MB ends these runs. This is only a limit: the process had at most 2.7 GB and 4.4 GB in use."""
+usual limit is not always enough for these runs. This is only a limit: the process had at most 2.7 GB and 4.4 GB in use."""
 
 
 @cache

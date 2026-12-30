@@ -67,11 +67,18 @@ def joined(
     """The codes, joined so that the product of these logical operators of the kind "X" or "Z", one
     for each code, is a product of checks.
     """
+    return placed(kind, codes, operators, width)[0]
+
+
+def placed(
+    kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Matrix], width: int | None = None
+) -> tuple[Joined, Matrix | None]:
+    """The same, and where the qubits stand, if the codes have places beside each other."""
     pieces = [grid for code in codes if (grid := _grid(code, kind)) is not None]
     if len(pieces) < len(codes):
         if width is not None:
             raise ValueError("only between surface codes there is a strip with a width")
-        return _by_graph(kind, codes, operators)
+        return _by_graph(kind, codes, operators), None
     return _by_strip(kind, codes, pieces, width)
 
 
@@ -478,7 +485,7 @@ def _grid(code: CheckMatrices, kind: str) -> tuple[Matrix, int] | None:
 
 def _by_strip(
     kind: str, codes: Sequence[CheckMatrices], pieces: list[tuple[Matrix, int]], width: int | None
-) -> Joined:
+) -> tuple[Joined, Matrix]:
     """Surface codes that are joined by a strip of new qubits, for the product of their logical
     operators of this kind.
 
@@ -574,8 +581,8 @@ def _by_strip(
         matrices.append(matrix)
     order = (0, 1) if kind == "X" else (1, 0)
     hx, hz = (matrices[i] for i in order)
-    return Joined(
-        CheckMatrices((hx > 0).astype(np.uint8), (hz > 0).astype(np.uint8), (hx, hz)),
-        len(new),
-        [origin for i in order for _, origin in kinds[i]],
+    code = CheckMatrices((hx > 0).astype(np.uint8), (hz > 0).astype(np.uint8), (hx, hz))
+    return (
+        Joined(code, len(new), [origin for i in order for _, origin in kinds[i]]),
+        np.array([(c, r) for (r, c), _ in sorted(place.items(), key=lambda x: x[1])]),
     )

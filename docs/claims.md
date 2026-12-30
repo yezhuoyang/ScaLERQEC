@@ -68,7 +68,7 @@ c ← D(d), for Blossom and every other decoder D with
 - **`rate.proof.check()`** asks the Lean of your computer. Until then `print(rate)` says that nothing is proved. The file has everything: the code, the program, the noise, the decoder and the rate. Lean needed 131 seconds for the theorem about every p below.
 - **Your own case** is another round, [another noise model](noise.md#models-that-many-papers-share), or other numbers. The steps of the round and the model are proved in the same file, so a mistake in them stops it.
 - **One theorem for every p**: `memory_rate(Memory(3, 3), SD6, up_to="1/200", at=["1/1000", "1/10000"])` has both ends as formulas, and a line for each p of `at`. With more than 18 detectors the formulas are simpler, for example `(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³` for `Memory(3, 5)` and p ≤ 1/500.
-- **Only the quiet shots**: `keep="rounds"` is post-selection. A shot counts if no detector of the rounds fires, and the decoder gets those of the last measurements. `rate.often(p)` has both ends of how often this is, and `rate.at(p)` those of the error rate of these shots. `keep=12` says how many of the detectors have to be 0, and then the decoder gets the others.
+- **Only the quiet shots**: `keep="rounds"` is post-selection. A shot counts if no detector of the rounds fires, and the decoder gets those of the last measurements. `rate.often(p)` has both ends of how often this is, and `rate.at(p)` those of the error rate of these shots. `keep=12` says how many of the detectors have to be 0, and then the decoder gets the others. With more than 18 detectors that count for L, Lean counts one and two errors exactly and the others only as shots that count: for `Memory(3, 5)` and p = 1/1000 the ends are 5.48e-5 and 6.57e-5.
 - **How it counts** stands below the theorem. With at most 18 detectors that count for L, all their patterns are added up, and the ends are nearly the same. Above that it counts all cases with two errors, or chains of errors. For chains, `d` has only the checks of the same kind as L:
 
 | | detectors for L | p | both ends | found in |
@@ -81,6 +81,7 @@ c ← D(d), for Blossom and every other decoder D with
 | `Memory(5, 5)` | 72 | 1/1000 | 2.17e-4 … 3.91e-4 | 41 s |
 | `Memory(5, 3)` | 48 | 1/100 | 1.21e-4 … 0.777: this says nothing | 5 s |
 
+- **Not a memory?** `CertifiedProgram.at("Name", Program(...), SD6(p=p), p)` from `scalerqec.claims.schemes.certified` does the same for a program that returns the bit `L` and the bits `d`. So the [stability experiments of 2408.00758](../reproductions/p2408_00758.py) have both ends: with 9 rounds and p = 1/1000 the rate is between 8.216e-7 and 5.127e-6.
 - For chains of errors, install the extra: `pip install "scalerqec[proofs]"`.
 
 ### One theorem for every number of rounds
@@ -127,8 +128,14 @@ c ← D(d), for every decoder D with
 | 3 | 100 | 1.37e-2 … 7.16e-2 | 2.66e-4 … 6.26e-4 | 4.04e-8 … 6.16e-8 |
 | 5 | 5 | 8.31e-5 … 4.52e-4 | 1.45e-7 … 3.11e-7 | 1.54e-13 … 3.00e-13 |
 | 5 | 100 | 7.72e-4 … 1.06e-2 | 1.21e-6 … 6.91e-6 | 3.87e-12 … 6.63e-12 |
+| 7 | 7 | 3.75e-6 … 9.15e-5 | 1.69e-9 … 4.30e-9 | 1.99e-17 … 4.02e-17 |
+| 7 | 100 | 3.37e-5 … 1.54e-3 | 5.18e-9 … 7.04e-8 | 3.53e-16 … 6.52e-16 |
+| 9 | 9 | 1.55e-7 … 1.73e-5 | 1.60e-11 … 5.23e-11 | 2.27e-21 … 4.70e-21 |
+| 9 | 100 | 1.55e-6 … 2.19e-4 | 3.94e-11 … 6.72e-10 | 3.05e-20 … 5.98e-20 |
+| 11 | 11 | 6.62e-9 … 3.09e-6 | 1.25e-13 … 5.82e-13 | 2.35e-25 … 4.99e-25 |
+| 11 | 100 | 5.51e-8 … 3.09e-5 | 1.60e-13 … 6.12e-12 | 2.51e-24 … 5.21e-24 |
 
-- It is there for the distances 3 and 5. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas up to distance 11. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
+- It is there for the distances 3, 5, 7, 9 and 11. **[`surface_memory`](certify.md#one-theorem-for-every-p)** has the same formulas. That theorem is about a circuit, and this one is about the program in LogicalQ with its code and its noise.
 - **`curve.decoder`** is one of these decoders. PyMatching is only tested to be one.
 - **Your own round** can take the place of `SurfaceRound`, as `memory_curve(3, memory=Memory)`, if its circuit has the same errors.
 

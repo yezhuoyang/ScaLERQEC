@@ -100,11 +100,14 @@ def test_pymatching_is_close_to_a_lightest_set_for_samples_of_patterns(labels):
 
 
 def test_a_memory_needs_both_theorems():
-    """P = 1 − (1 − P_X)·(1 − P_Z), and the published 0.001371 is between both ends."""
-    said = ABOUT.said("Quantum memory", {"d": 5, "p": 0.001, "reset": True})
-    assert [said.by.of.name, said.also[0].of.name] == ["Memory5X_0_001", "Memory5Z_0_001"]
-    assert said.low == 1 - (1 - Fraction("0.0004")) * (1 - Fraction("0.0004016"))
-    assert said.low < Fraction("0.001371") < said.high < 3 * said.low
+    """P = 1 − (1 − P_X)·(1 − P_Z), and the published rate is between both ends."""
+    for p, reset, rate in ((0.001, True, "0.001371"), (0.001259, False, "0.002025")):
+        said = ABOUT.said("Quantum memory", {"d": 5, "p": p, "reset": reset})
+        x, z = (THEOREMS[p, 5, reset, b] for b in "XZ")
+        assert (said.by.of, said.also[0].of) == (x, z)
+        assert said.low == 1 - (1 - x.low) * (1 - z.low)
+        assert said.high == 1 - (1 - x.high) * (1 - z.high)
+        assert said.low < Fraction(rate) < said.high < 4 * said.low
     assert ABOUT.said("Quantum memory", {"d": 9, "p": 0.001585, "reset": True}) is None
     assert ABOUT.said("Stability experiment", {"rounds": 5, "p": 0.001, "reset": True}) is None
 

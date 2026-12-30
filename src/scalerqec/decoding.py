@@ -21,6 +21,7 @@ from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
 from . import _engine
+from ._drawn import Drawn
 from .bp_osd import (
     ERROR,
     BpOsd,
@@ -338,7 +339,7 @@ class Guesses(RuntimeError):
     """
 
 
-class Decoder:
+class Decoder(Drawn):
     """Wraps PyMatching, BP+OSD, a sinter decoder, or anything else with a decode_batch method.
 
     decoder may be

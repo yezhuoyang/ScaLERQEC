@@ -134,9 +134,10 @@ OUTSIDE = {
         ("Shor", 1.0, 3.96),
         ("adaptive weak", 1.0, 1.99),
         ("adaptive strong", 0.01, 4.96),  # for d = 5, and the others for d = 3
-    }
+    },
+    "2305.00784": {(None, None, 0.0021927)},
 }
-"""Averages of rounds that were looked at. The paper gives no error for them, and its page says that they are outside."""
+"""Averages of rounds and a pseudothreshold that were looked at. The papers give no error for them, and their pages say that they are outside."""
 
 
 @pytest.mark.parametrize("paper", PAPERS)
@@ -279,10 +280,11 @@ def test_no_other_number_is_outside():
     """If the rule finds another one, somebody looks at it before a page says so."""
     seen = {("Average number of rounds, d = 3", *x) for x in OFF}
     seen.add(("Average number of rounds, d = 5 to 9", "adaptive strong", 0.01))
+    seen.add(("Pseudothresholds", None, None))  # of the Steane code: 1.4 % from the proved ends
     for paper in bounds.theorems.PAPERS:
         for x in bounds.read(paper)["points"]:
             if x["kind"] == bounds.OUTSIDE:
-                assert (x["item"], x["labels"].get("rule"), x["labels"]["p"]) in seen, x["labels"]
+                assert (x["item"], *map(x["labels"].get, ("rule", "p"))) in seen, x["labels"]
 
 
 def test_a_sample_of_a_rate_that_is_proved(monkeypatch):
@@ -420,10 +422,20 @@ def test_numbers_without_a_program_are_counted():
     study = bounds.load("2108.10457")
     assert 0 < bounds.bare(study) <= sum(1 for _ in bounds.numbers("2108.10457"))
     assert bounds.bare(bounds.load("2307.10147")) == 0
+    # those that have one in their theorem do not count: each number is on one side only
+    for paper in ("2408.00758", "2407.13826"):  # the second one has a program for each number
+        found = bounds.summary(paper)
+        assert 0 < found["reproduced"] and found["layers"]["program"] >= found["reproduced"]
+        all_ = sum(1 for _ in bounds.numbers(paper))
+        assert (paper == "2408.00758") <= found["bare"] <= all_ - found["layers"]["program"]
     assert all(
         bounds.written(bounds.load("2307.10147"), x) == "program"
         for x in bounds.load("2307.10147").items
     )
+    # the script is written in Python, and the three theorems have programs in LogicalQ
+    study = bounds.load("2305.00784")
+    assert [bounds.written(study, x) == "program" for x in study.items] == [False]
+    assert bounds.bare(study) == 0
     assert bounds.programless(1, 1).startswith("The number has no program in LogicalQ yet")
-    found = bounds.summary("2108.10457", study)
+    found = bounds.summary("2108.10457")
     assert bounds.programless(found["bare"], 82) in bounds.told(found, 82)

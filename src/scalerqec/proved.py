@@ -15,6 +15,7 @@ the entry names.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import math
@@ -26,10 +27,12 @@ from dataclasses import dataclass
 from difflib import get_close_matches
 from fractions import Fraction
 from functools import cache
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 from . import decoders
+from ._drawn import Drawn
 from .language import hoare
 from .language.shown import Text
 
@@ -87,8 +90,8 @@ _FIRST = {"paper": 0.8, "program": 0.9}
 
 
 @dataclass(frozen=True)
-class Entry:
-    """Something that is proved.
+class Entry(Drawn):
+    """Something that is proved. `diagram` draws a decoder, a code, a program or a noise model.
 
     Attributes:
         kind: One of `KINDS`.
@@ -122,6 +125,40 @@ class Entry:
 
     def __str__(self) -> str:
         return str(self.text)
+
+    def _repr_html_(self) -> str:
+        return self.text._repr_html_()
+
+    def load(self) -> Any:
+        """The decoder, code, program or noise model itself.
+
+        Raises:
+            ValueError: If the entry is a statement about something else, or stands in a file of the repository. `use` names it.
+        """
+        kinds = "decoder", "code", "program", "noise"
+        if self.kind not in kinds or not self.use.startswith("from "):
+            raise ValueError(
+                f"{self.name} ({self.kind}) can't be loaded by its name. See {self.use}"
+            )
+        names, of = dict[str, Any](), None
+
+        def value(node: ast.expr) -> Any:
+            match node:
+                case ast.Name(name):
+                    return names[name]
+                case ast.Attribute(inner, name):
+                    return getattr(value(inner), name)
+                case ast.Call(function, args):
+                    return value(function)(*map(ast.literal_eval, args))
+            raise ValueError(f"{self.use} is no Python that gives {self.name}")
+
+        for line in ast.parse(self.use).body:
+            if isinstance(line, ast.ImportFrom):
+                (name,) = (x.name for x in line.names)
+                names[name] = of = getattr(import_module(f"{line.module}"), name)
+            elif isinstance(line, ast.Expr):
+                of = value(line.value)
+        return of
 
     def to_dict(self) -> dict[str, str]:
         """The same for JSON."""

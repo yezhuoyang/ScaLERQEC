@@ -4,6 +4,7 @@ sentence for every wrong input.
 
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -1341,3 +1342,51 @@ def test_attempt_collects_the_warnings():
     )
     # it is there already
     assert "warnings" not in checked and any("common_readout" in x for x in checked["notes"])
+
+
+@pytest.mark.parametrize(
+    "arguments, title, parts",
+    [
+        (dict(source="surface_code(3)"), "⟦9, 1⟧", 1),
+        (dict(source="surface_code(3)", rounds=2, noise="SD6", p=0.01), "a circuit", 2),
+        (
+            dict(source="surface_code(3)", rounds=2, decoder="bposd", noise="SD6", p=0.01),
+            "What BP+OSD decodes",
+            2,
+        ),
+        (dict(source="Surface(3)"), "Surface(3)", 1),
+        (dict(source="Toric"), "Toric", 1),
+        (
+            dict(source="SurfaceRound(3)", rounds=2, noise="SI1000", p=0.001),
+            "2 times SurfaceRound",
+            4,
+        ),
+        (dict(source="SurfaceRound(3)", basis="Z", noise="SD6", p=0.001), "SurfaceRound(d = 3)", 4),
+        (dict(source="Blossom"), "Blossom", 1),
+        (dict(source="SI1000"), "SI1000", 1),
+        (dict(source="M 0\nIF rec[-1] {\n    X 0\n}\n"), "", 1),
+        (dict(source="M 0\nIF rec[-1] {\n    X 0\n}\n", noise="SD6", p=0.01), "", 1),
+    ],
+)
+def test_everything_is_drawn(arguments, title, parts, tmp_path):
+    page, drawing = str(tmp_path / "d.html"), str(tmp_path / "d.svg")
+    result = tasks.diagram(**arguments, page=page, drawing=drawing)
+    assert result["title"].startswith(title) and len(result["parts"]) == parts, result["text"]
+    assert Path(result["page"]).read_text(encoding="utf-8").startswith("<!doctype html>")
+    assert Path(result["drawing"]).read_text(encoding="utf-8").startswith("<svg")
+    assert result["text"].endswith(f"wrote {result['drawing']}")
+
+
+@pytest.mark.parametrize(
+    "arguments, said",
+    [
+        (dict(source="Blossom", rounds=3), "drawn alone"),
+        (dict(source="SurfaceRound(3)", rounds=3), "needs a noise model"),
+        (dict(source="Blossom(3)"), "unknown function"),
+        (dict(source="surface_code(3)", page="d.txt"), "must end in .html"),
+        (dict(source="nothing.stim"), "no file"),
+    ],
+)
+def test_what_is_not_drawn(arguments, said):
+    with pytest.raises((ValueError, OSError), match=said):
+        tasks.diagram(**arguments)

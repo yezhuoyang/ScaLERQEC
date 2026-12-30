@@ -1,6 +1,9 @@
 """Fixtures that several test files share, more time for slow machines, and what Python 3.10 cannot do."""
 
+import atexit
 import os
+import shutil
+import tempfile
 import time
 from fractions import Fraction
 from types import SimpleNamespace
@@ -13,6 +16,13 @@ matplotlib.use("Agg")  # figures without a window
 # The tests compare what is printed without colors. Machines that build packages often ask for them.
 for name in "FORCE_COLOR", "NO_COLOR":
     os.environ.pop(name, None)
+# In a notebook Lean stays for the next text, and a test that has loaded ipykernel looks like one to all tests after it.
+os.environ.setdefault("SCALERQEC_LEAN_STAY", "0")
+# What a decoder says about its proof depends on the proofs that this computer has accepted before. So every run has a
+# folder of its own for them, also for the workers of pytest-xdist, which get this variable. To keep them, set it.
+if "SCALERQEC_PROOFS" not in os.environ:
+    os.environ["SCALERQEC_PROOFS"] = tempfile.mkdtemp(prefix="scalerqec-proofs-")
+    atexit.register(shutil.rmtree, os.environ["SCALERQEC_PROOFS"], ignore_errors=True)
 
 
 def _without_format(self, spec):

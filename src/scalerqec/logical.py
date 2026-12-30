@@ -48,13 +48,16 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass, field
+from functools import wraps
 from itertools import accumulate, chain, count, groupby
 from numbers import Integral
-from typing import Any, NamedTuple
+from typing import Any, Concatenate, NamedTuple, ParamSpec, TypeVar
 
 import numpy as np
 import stim
 
+from ._drawn import Drawn
 from .postselection import Discard, detectors_with, listed, resolved
 from .QEC.gadgets import Cycle, Gadgets, Round
 from .QEC.growth import carried, growth, halves, self_dual, undo
@@ -72,15 +75,17 @@ from .QEC.ldpc import (
     logical_operators,
     proven_round,
 )
-from .QEC.surgery import by_region, injection, joined, lightest, quarter_turn, reflection
+from .QEC.surgery import by_region, injection, lightest, placed, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
 from .sampling import CircuitLike, circuit_text, clifford_circuit, for_stim
 from .schemes import OnBlocks, named
 
-__all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
+__all__ = ["Block", "Cost", "LogicalQubit", "Program", "Step", "cost"]
 
 Layer = tuple[str, Matrix]  # the name of a gate, and a row of qubits for each time that it is used
 LETTER = {bits: letter for letter, bits in BITS.items()}
+P = ParamSpec("P")
+R = TypeVar("R")
 INVERSE = {"H": "H", "S_DAG": "S", "S_DAG[T]": "S[T]", "S[T]": "S_DAG[T]"}
 
 
@@ -201,6 +206,102 @@ class Block:
         return f"<block {self.name}: {self.code}>"
 
 
+class Held(NamedTuple):
+    """What a block was after a step: its code, the number of its first logical qubit in
+    `Program.logical`, and its data qubits in the circuit.
+    """
+
+    code: CheckMatrices
+    first: int
+    qubits: Matrix
+
+
+class Joined(NamedTuple):
+    """The code to which a surgery joins blocks, for one product of logical operators.
+
+    Its first data qubits are those of the blocks, one block after the other.
+
+    Attributes:
+        kind: "X" or "Z".
+        factors: The logical qubits whose product is measured.
+        blocks: The names of the blocks.
+        operators: For each block, the data qubits of the operator, as a row of 0 and 1.
+        code: The joined code.
+        qubits: The numbers in the circuit of its data qubits, and then those of its ancillas.
+        places: Where its data qubits stand, if this is known.
+    """
+
+    kind: str
+    factors: tuple[LogicalQubit, ...]
+    blocks: tuple[str, ...]
+    operators: tuple[Matrix, ...]
+    code: CheckMatrices
+    qubits: Matrix
+    places: Matrix | None = None
+
+
+@dataclass(frozen=True)
+class Step:
+    """One operation of a `Program`, as it was called.
+
+    Attributes:
+        name: The method, such as ``"cx"``.
+        args, options: What it was called with.
+        inside: The operations that it has called itself. A round of a scheme on blocks has some.
+        logical: What it does to the logical qubits, as a circuit of Stim.
+        before, after: The blocks that there were, by their names.
+        joined: For a surgery: the code of each product.
+        weight: For `Program.check`: on how many data qubits the measured product acts.
+        tag: The tag of its detectors, see `Program.tagged`.
+    """
+
+    name: str
+    args: tuple[Any, ...]
+    options: dict[str, Any]
+    inside: tuple[Step, ...] = ()
+    logical: stim.Circuit = field(default_factory=stim.Circuit)
+    before: dict[str, Held] = field(default_factory=dict)
+    after: dict[str, Held] = field(default_factory=dict)
+    joined: tuple[Joined, ...] = ()
+    weight: int = 0
+    tag: str = ""
+
+
+def _step(
+    method: Callable[Concatenate[Program, P], R],
+) -> Callable[Concatenate[Program, P], R]:
+    """The method, which is written down in `Program.steps` when it has done its work."""
+
+    @wraps(method)
+    def call(self: Program, *args: P.args, **options: P.kwargs) -> R:
+        outside = self.steps, self.logical, self._joined, self._weight
+        self.steps, self.logical, self._joined, self._weight = [], stim.Circuit(), [], 0
+        before = self._held()
+        try:
+            answer = method(self, *args, **options)
+            made = Step(
+                method.__name__,
+                args,
+                options,
+                tuple(self.steps),
+                self.logical,
+                before,
+                self._held(),
+                tuple(self._joined),
+                self._weight,
+                self._tag,
+            )
+            outside[0].append(made)
+            return answer
+        finally:
+            done = self.logical
+            self.steps, self.logical, self._joined, self._weight = outside
+            for op in done:
+                self.logical.append(op)
+
+    return call
+
+
 class _Patch:
     """Checks that are measured together, on their qubits in the circuit: those of a block, or of
     several blocks during a surgery.
@@ -282,7 +383,7 @@ class _More:
         return np.array(self.qubits[:number], int)
 
 
-class Program:
+class Program(Drawn):
     """Logical operations, one after the other, as a circuit without noise.
 
     Give it to `logical_error_rate` with a noise model.
@@ -295,6 +396,7 @@ class Program:
     Attributes:
         blocks: The blocks that exist now.
         logical: The same program on perfect logical qubits, as a circuit of Stim.
+        steps: Its operations so far.
         postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors,
             observables such as "L0", and conditions.
     """
@@ -307,6 +409,9 @@ class Program:
         self.common_readout, self.scheme = common_readout, named(scheme)
         self.blocks: list[Block] = []
         self.logical = stim.Circuit()
+        self.steps: list[Step] = []
+        self._joined: list[Joined] = []  # by the step that runs now
+        self._weight = 0  # of the product that it checks
         self._known = Tracker()
         self._lines: list[str] = []
         # outcomes, qubits, logical qubits and detectors so far
@@ -324,7 +429,8 @@ class Program:
         # reference qubits, and the logical qubits that they belong to
         self._inputs: dict[int, int] = {}
         self._cycles: dict[Any, tuple[Cycle, set[int]]] = {}
-        self._regions: dict[Any, tuple[_Patch, Matrix]] = {}
+        # with the places of their data qubits, if they are known
+        self._regions: dict[Any, tuple[_Patch, Matrix, Matrix | None]] = {}
         # the qubits of every block and every surgery, where they are in a picture of this part
         # alone, and its checks
         self._parts: dict[str, tuple[Matrix, Matrix, _Patch]] = {}
@@ -336,6 +442,7 @@ class Program:
 
     # Blocks
 
+    @_step
     def block(
         self, code: CheckMatrices, state: str | None = None, name: str | None = None
     ) -> Block:
@@ -508,6 +615,9 @@ class Program:
             found[name] = mine, where - np.min(where, axis=0, initial=np.inf)
         return found
 
+    def _held(self) -> dict[str, Held]:
+        return {b.name: Held(b.code, b.first, b.qubits) for b in self.blocks}
+
     def _place(self, code: CheckMatrices, letters: str | None = None) -> tuple[_Patch, int]:
         """Data qubits and ancillas for a code, and the number of its first logical qubit: new ones,
         or those of a block that was measured in an earlier round of the same scheme. With the
@@ -611,6 +721,7 @@ class Program:
             self._add(name, targets)
         self._waiting.clear()
 
+    @_step
     def idle(self, rounds: int = 1, *blocks: Block, checks: str = "XZ", scheme: Any = None) -> None:
         """Measure checks ``rounds`` times: those of all blocks, or only of these, while nothing
         happens to the others.
@@ -780,6 +891,7 @@ class Program:
 
     # Transversal gates
 
+    @_step
     def cx(self, control: Block, target: Block, *more: Block) -> None:
         """A CNOT between all pairs of logical qubits with the same number, by one between all pairs
         of data qubits with the same number. Other pairs of blocks can follow, whose gates happen in
@@ -787,6 +899,7 @@ class Program:
         """
         self._pairs("CX", control, target, *more)
 
+    @_step
     def cz(self, a: Block, b: Block, *more: Block) -> None:
         """The same with CZ gates. It needs a code whose X checks are its Z checks, too."""
         self._pairs("CZ", a, b, *more)
@@ -807,6 +920,7 @@ class Program:
             k += 2 * a.k
         self._gate([(name, np.concatenate(rows))], list(blocks), claim)
 
+    @_step
     def swap(self, a: Block, b: Block) -> None:
         """Exchange the states of two blocks without a gate: `a` is the name of the qubits of `b`
         from here on, and `b` that of the qubits of `a`.
@@ -817,6 +931,7 @@ class Program:
         a._patch, b._patch = b._patch, a._patch
         self.logical.append("SWAP", [x for i in range(a.k) for x in (a.first + i, b.first + i)])
 
+    @_step
     def h(self, block: Block) -> None:
         """Hadamard gates on all data qubits: the logical gate on all logical qubits of the block.
 
@@ -842,6 +957,7 @@ class Program:
             }
         self._gate([("H", old.data[:, None])], [block], [("H", i) for i in range(block.k)], new)
 
+    @_step
     def s(self, block: Block, fold: Sequence[int] | None = None) -> None:
         """The logical gate S (or its inverse) on all logical qubits of a block.
 
@@ -872,6 +988,7 @@ class Program:
             [("S", i) for i in range(block.k)],
         )
 
+    @_step
     def apply(self, gates: str, *blocks: Block) -> None:
         r"""Any gates of Stim on data qubits, for example ``p.apply("H 0 1\nCZ 0 7", a, b)``.
 
@@ -909,6 +1026,7 @@ class Program:
                 layers.append((op.name, data[rows]))
         self._gate(layers, list(blocks), None)
 
+    @_step
     def turn(self, block: Block, order: Sequence[int] | None = None) -> None:
         """Give the data qubits other places in the code: number i of the code becomes the one that
         was number order[i]. Nothing happens to the qubits, so this is for machines that can move
@@ -999,6 +1117,7 @@ class Program:
         for b, p in zip(blocks, after):
             b._patch = p
 
+    @_step
     def grow(self, block: Block, code: CheckMatrices, places: Sequence[int] | None = None) -> None:
         """Go on with a larger code, whose data qubits are those of the block and new ones.
 
@@ -1061,6 +1180,7 @@ class Program:
 
     # Measurements
 
+    @_step
     def surgery(
         self,
         product: Any,
@@ -1155,6 +1275,7 @@ class Program:
                 ),
             )
 
+    @_step
     def check(
         self, product: str, *factors: Any, times: int = 1, scheme: Any = "shor", detect: bool = True
     ) -> None:
@@ -1220,6 +1341,7 @@ class Program:
                     )
                     part[block.qubits[np.flatnonzero(row)]] ^= True
         kind = "X" if x_part.any() else "Z"
+        self._weight = int((x_part | z_part).sum())
         both, only_z = np.flatnonzero(x_part & z_part), np.flatnonzero(z_part & ~x_part)
         there: list[Layer] = [("S_DAG", both[:, None])] if len(both) else []
         if product == "T":
@@ -1408,17 +1530,17 @@ class Program:
         )
         if key not in self._regions:
             codes = [b.code for b in blocks]
-            code, extra, old = (
-                joined(kind, codes, operators, width)
+            (code, extra, old), stand = (
+                placed(kind, codes, operators, width)
                 if region is None
-                else by_region(kind, codes, operators, region, places)
+                else (by_region(kind, codes, operators, region, places), None)
             )
             new = self._new(extra)
             data = np.concatenate([*(b.qubits for b in blocks), new])
             ancillas = np.array([blocks[i]._patch.ancillas[j] if i >= 0 else -1 for i, j in old])
             missing = ancillas < 0
             ancillas[missing] = more = self._new(int(missing.sum()))
-            self._regions[key] = patch, _ = (
+            self._regions[key] = patch, *_ = (
                 _Patch(
                     code,
                     data,
@@ -1426,6 +1548,7 @@ class Program:
                     _More(self._new, [q for b in blocks for q in b._patch.more.qubits]),
                 ),
                 new,
+                stand,
             )
             where = (
                 None
@@ -1440,8 +1563,21 @@ class Program:
                 patch,
                 where,
             )
-        return self._regions[key]
+        patch, extra_, stand = self._regions[key]
+        self._joined.append(
+            Joined(
+                kind,
+                tuple(some),
+                tuple(b.name for b in blocks),
+                tuple(operators),
+                patch.code,
+                np.concatenate([patch.data, patch.ancillas]),
+                stand,
+            )
+        )
+        return patch, extra_
 
+    @_step
     def measure(self, block: Block, basis: str, detect: bool = False) -> None:
         """Measure all data qubits of a block in the basis "X" or "Z", and with them its logical
         qubits. After that the block is gone.
@@ -1486,6 +1622,7 @@ class Program:
             )
         )
 
+    @_step
     def postselect(self, *what: Any) -> None:
         """Discard a shot if something in the program so far goes wrong: "detectors", if any of them
         fires, and "outcomes", if one of the logical outcomes that are certain is wrong after the

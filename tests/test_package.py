@@ -44,6 +44,7 @@ DOCUMENTS = [
     "docs/logical.md",
     "docs/diagnosis.md",
     "docs/agents.md",
+    "docs/diagrams.md",
     "docs/index.md",
     "docs/profiles.rst",
     "docs/scaler.md",

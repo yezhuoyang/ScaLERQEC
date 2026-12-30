@@ -13,6 +13,8 @@ circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6)
 print(logical_error_rate(circuit, noise=SD6NoiseModel(0.005), seconds=20))
 ```
 
+`diagram(codes.surface_code(5))` draws the checks and the logical operators of any code, also of your own: [examples](diagrams.md#codes).
+
 ## Codes
 
 Everything is in `scalerqec.codes`.

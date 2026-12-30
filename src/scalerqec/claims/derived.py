@@ -12,6 +12,7 @@ from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import chain, count, islice, product
 from math import comb
+from typing import Any
 
 from ..corrects import Corrects
 from ..decoder_language import WrittenProgram
@@ -118,6 +119,12 @@ def bernstein(a: Polynomial, most: Fraction) -> str | None:
         if b
     ]
     return " + ".join(terms) or "0"
+
+
+def values(*of: Expression) -> str:
+    """The step in Lean that writes the values of these numbers. `values` knows whole numbers, and leaves a decimal such as 3·10⁻⁸ as it is."""
+    small = any(re.search(r"\d\.\d", str(x)) for x in of)
+    return "values" + "; simp only [Rate.at, Nat.cast_ofNat, Nat.cast_one]" * small
 
 
 def below(e: Experiment, most: Fraction, a: Polynomial, unfold: str) -> str | None:
@@ -306,7 +313,7 @@ class Derivation:
             proof = "H_both " + " ".join(
                 "rfl"
                 if x == value
-                else f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)"
+                else f"(by unfold {self.rate(x)} {self.rate(value)}; {values(x, value)}; ring)"
                 for x in (a, b)
             )
             self.high = self.add(
@@ -530,7 +537,7 @@ class Derivation:
             self.lines[line - 1] = Line(
                 f"{last.fact.removesuffix(f' {a})')} {b})",
                 f"{last.text.removesuffix(f'{found}')}{wanted}",
-                f"{last.proof} |>.same (by unfold {a} {b}; values; ring)",
+                f"{last.proof} |>.same (by unfold {a} {b}; {values(found, wanted)}; ring)",
             )
         return line
 
@@ -653,7 +660,8 @@ class Derivation:
         if found == wanted or (over and not any(gap)):
             return self._as(wanted, found, line)
         a, b = (found, wanted) if sign == 1 else (wanted, found)
-        proof = below(self.of, self.most, gap, f"unfold {self.rate(a)} {self.rate(b)}; values")
+        unfold = f"unfold {self.rate(a)} {self.rate(b)}; {values(a, b)}"
+        proof = below(self.of, self.most, gap, unfold)
         if proof is None:
             raise OtherEnd(
                 f"the rules give ℙ[E] {how} {found}, and this does not prove {how} {wanted}"
@@ -953,6 +961,8 @@ _RULES = {
         (
             *("kept_often_low", "kept_often_high", "kept_given_low", "kept_given_high"),
             *("kept_range_weaken_low", "kept_range_weaken_high"),
+            *("few_often_low", "few_often_high", "few_given_low", "few_given_high"),
+            *("few_weaken_low", "few_weaken_high"),
         ),
         "weaken",
     ),
@@ -960,10 +970,12 @@ _RULES = {
     **dict.fromkeys(("no_more", "smallest", "few"), "weaken"),
     "groups_just": "groups",
     "union_just": "union",
+    "few_numbers": "sum",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
     *("opposite", "groups", "others", "places", "search", "halves", "kept_range_known"),
+    "few_known",
     *("merged", "families"),
     *(
         "one",
@@ -1085,6 +1097,14 @@ _WHY = {
     "kept_given_low": "the lower end of the event and the upper end of ℙ[ ∂T = 0 ] for these bits",
     "kept_given_high": "the upper end of the event and the lower end of ℙ[ ∂T = 0 ] for these bits",
     **dict.fromkeys(("kept_range_weaken_low", "kept_range_weaken_high"), "c = L(C) = a(d)"),
+    "few_known": "for each of these s a set C gives the answer, and the kernel finds none with the other answer that is as light, for all p′ at once",
+    "few_numbers": "the numbers Nₖ are the digits of a sum over all sets χ of bits. For Aₖ the kernel adds up all sets of at most two errors",
+    "few_often_low": "the other Nₖ are at least 0",
+    "few_often_high": "all other terms together are at most what is left at the largest p",
+    "few_given_low": "the first numbers Aₖ, and the upper end of ℙ[ ∂T = 0 ] for these bits",
+    "few_given_high": "the first numbers Aₖ, Aₖ ≤ Nₖ for all others, and the lower end of ℙ[ ∂T = 0 ] for these bits",
+    "few_weaken_low": "c = L(C) = a(d) wherever a(d) ≠ ?",
+    "few_weaken_high": "c = L(C) = a(d) wherever a(d) ≠ ?; all others count",
     "fewest_cycles": "C has at most as many errors as T",
     "ties_cycles": "half of z: of T and T ⊕ z, only one gets this answer; more than half: all count",
     "union_cycles": "the sum over all z",
@@ -1532,6 +1552,15 @@ def _last(d: Derivation, line: int) -> str:
     )
 
 
+def _read(of: Sequence[Any]) -> list[str]:
+    """The last steps for the range: ``a`` and ``b`` are its two ends as numbers of `Rate`. One of them can be a decimal, as in ``p ≤ 0.01``."""
+    if "." not in " ".join(map(str, of)):
+        return ["  revert a b", "  values", "  exact fun a b => ⟨a, b⟩"]
+    return [
+        "  refine ⟨by norm_num [Rate.at] at a ⊢; linarith, by norm_num [Rate.at] at b ⊢; linarith⟩"
+    ]
+
+
 def _alike(of: Alike, p: str, most: Fraction) -> list[str]:
     """For lines about ``u``: the errors, and what ``u`` is."""
     name, share, parts = quoted(of.parameter), of.share, of.source.places.parts
@@ -1696,9 +1725,7 @@ def lean(d: Derivation) -> str:
         "  have h := h _ (List.mem_singleton.2 rfl)",
         "  simp only [List.map_cons, List.map_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h",
         "  obtain ⟨⟨a, -⟩, b, -⟩ := h",
-        "  revert a b",
-        "  values",
-        "  exact fun a b => ⟨a, b⟩",
+        *_read(tree.range),
         "",
         f"/-- {tree.name} -/",
         f"theorem {tree.name} : assertion.Holds :=",

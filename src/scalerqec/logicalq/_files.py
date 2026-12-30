@@ -69,9 +69,11 @@ FILES = (
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
         "RangedLines",
-        *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
-        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
-        *("WeighsShort", "SameTable", "Least", "CourseOnce"),
+        *("CurveRate", "CurveUnits", "SpectrumEvents", "SpectrumWide", "KeptRange"),
+        *("FewTimes", "FewAnswers", "KeptFew"),
+        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime", "BridgePacked"),
+        *("BridgeCounts", "BridgeNearCounts"),
+        *("WeighsShort", "WeighsOnce", "RangedOnce", "SameTable", "Least", "CourseOnce"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
@@ -88,8 +90,8 @@ RATES = tuple(
     f"LerProof/{f}"
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
-        *("SyndromesHalves", "ShowBorn", "SameQuick"),
-        *("SameLaw", "Regions"),
+        *("SyndromesHalves", "ShowBorn", "SameQuick", "MaskOf"),
+        *("SameLaw", "Regions", "Shift"),
     )
 )
 """What the text of a theorem about chains of errors can import, or about a sum in halves or in regions."""

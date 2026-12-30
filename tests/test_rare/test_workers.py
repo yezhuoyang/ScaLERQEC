@@ -14,7 +14,7 @@ from concurrent.futures.process import BrokenProcessPool
 
 import pytest
 
-from scalerqec.rare import Experiment, monte_carlo
+from scalerqec.rare import Experiment, monte_carlo, workers
 
 from .small import repetition
 
@@ -133,6 +133,17 @@ rare.monte_carlo(experiment, failures=1000)
 """
     done = run(tmp_path, "import os\n" + script)
     assert said in error(done) and "True" in done.stdout
+
+
+def test_a_pipe_that_breaks_while_the_workers_start(monkeypatch):
+    """Python has a process of its own beside the workers, except on Windows. If this one ends at once, it is the pipe to it that breaks."""
+
+    def start(*_):
+        raise BrokenPipeError(32, "Broken pipe")
+
+    monkeypatch.setattr(workers, "start", start)
+    with pytest.raises(RuntimeError, match="a worker process ended before its work was done"):
+        monte_carlo(Experiment(repetition(5, 5, 0.05), workers=2), failures=1000)
 
 
 def test_every_worker_gets_a_state_that_is_larger_than_the_pipe(tmp_path):

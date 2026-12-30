@@ -2,18 +2,21 @@
 itself, and everything on it can be clicked in a real browser without an error.
 """
 
+import base64
 import html
+import json
 import math
 import re
 import shutil
 import subprocess
 import warnings
+import zlib
 from pathlib import Path
 
 import pytest
 import stim
 
-from scalerqec import Program, SD6NoiseModel, Summary, Threshold, codes, compare, diagnose
+from scalerqec import Program, SD6NoiseModel, Summary, Threshold, codes, compare, diagnose, pages
 from scalerqec.curves import Curves, Point
 from scalerqec.feedback.diagnosis import ProgramDiagnosis
 from tests.test_feedback.five import memory
@@ -201,7 +204,7 @@ def test_the_page_needs_nothing_else(reports, name, tmp_path):
     path = reports[name].save(tmp_path / "report.html")
     text = path.read_text(encoding="utf-8")
     assert re.findall(r"https?://[^\s\"']+", text) == ["http://www.w3.org/2000/svg"]
-    assert "{{" not in text.split("const DATA")[0] and text.count("</script>") == 1
+    assert "{{" not in text.split("let DATA")[0] and text.count("</script>") == 1
     assert not re.search(r"<(link|img|script)[^>]*(src|href)=", text)
 
 
@@ -378,3 +381,12 @@ def test_the_pages_are_part_of_the_package():
         "rates.js",
         "program.js",
     } <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}
+
+
+def test_large_data_are_compressed_in_the_page():
+    """A page with much data is small, and has the same data."""
+    data = json.dumps({"many": ["</script>", "ℙ[ Z̄ ]"] * 40_000}, ensure_ascii=False)
+    small, large = pages.page("diagnosis", "{}", "a"), pages.page("diagnosis", data, "a")
+    assert len(data) > pages.LARGE and len(large) - len(small) < len(data) / 50
+    packed = re.search(r'let DATA = "([^"]*)";', large)[1]
+    assert zlib.decompress(base64.b64decode(packed)).decode("utf-8") == data

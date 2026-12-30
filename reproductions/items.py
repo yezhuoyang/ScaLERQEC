@@ -215,7 +215,7 @@ def _short(where: str) -> str:
 def _quantity(item: Item, points: Sequence[dict[str, Any]]) -> Quantity:
     """What the numbers are. A mean can be larger than 1."""
     if item.build is None:
-        return Named("𝔼" if any(x["value"] > 1 for x in points) else "ℙ", item.name)
+        return Named("𝔼" if any(x["value"] > 1 for x in points) else "ℙ", item.says or item.name)
     if item.convert is None:
         return Quantity("ℙ", "fail")
     name = getattr(item.convert, "__name__", "<lambda>")

@@ -37,7 +37,7 @@ NOTEBOOKS = [
     ROOT / "tutorials/basics/17_read_a_proof.ipynb",
 ]
 SIZES = {
-    "Surface": range(1, 10),
+    "Surface": range(1, 12),
     "XZZX": range(1, 10),
     "Toric": range(1, 8),
     "Planar": range(1, 8),
@@ -49,7 +49,7 @@ SIZES = {
     "ToricRound": range(2, 8),
     "PlanarRound": range(2, 8),
     "ColorRound": (3, 5),
-    "memory_program(SurfaceRound)": (3, 5, 7, 9),  # each with every number of rounds
+    "memory_program(SurfaceRound)": (3, 5, 7, 9, 11),  # each with every number of rounds
 }
 NAMES = [
     *(f"{name}({size})" for name, sizes in SIZES.items() for size in sizes),

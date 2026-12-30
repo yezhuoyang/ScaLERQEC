@@ -2,9 +2,11 @@
 
 import pickle
 import re
+from dataclasses import replace
 from fractions import Fraction
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,6 +15,7 @@ from scalerqec import SD6NoiseModel, Summary, codes, logical_error_rate
 from scalerqec.certify import LeanError, Unsupported, surface_memory
 from scalerqec.certify import _curves as curves
 from scalerqec.certify import _lean as lean
+from scalerqec.certify._exact import DIGITS
 
 DISTANCES = [3, 5, 7, 9, 11]
 ALL = [*product(DISTANCES, curves.WEIGHTS)]
@@ -65,7 +68,8 @@ def test_the_ends(d, weights):
         assert np.isclose(float(one.least(p)), (d + 1) // (one.window + 1) * A, rtol=0.01)
         each, less = map(float, one.sets)
         own = quiet(d, d, x) * x**h * (each * (d + 1) - less)
-        assert np.isclose(low, max(float(one.least(p)), own))
+        others = [float(e.at(d, one.sets, p, d)) for e in one.others if p <= e.limit]
+        assert np.isclose(low, max([float(one.least(p)), own, *others]))
         # with less noise both ends fall like p to the power of the fewest errors, and they come closer
         if before:
             assert high / low <= before * 1.0001
@@ -75,7 +79,7 @@ def test_the_ends(d, weights):
 
 @pytest.mark.parametrize("d, weights", ALL)
 def test_the_lower_end_is_rounded_down(d, weights):
-    c, h = surface_memory(d, weights=weights), (d + 1) // 2
+    c, h = replace(surface_memory(d, weights=weights), others=()), (d + 1) // 2
     for p in SOME:
         for r in (d - 1, d, 40):
             A = (1 - 4 * p / 15) ** c.four * (1 - 10 * p / 15) ** c.ten * p**h
@@ -164,25 +168,27 @@ def test_the_numbers_of_the_text_are_those_of_the_theorem():
             assert Fraction(digits) * Fraction(10) ** up == x
 
 
-def test_the_tables_of_the_page():
+@pytest.mark.parametrize(
+    "name, weights, times",
+    [("uneven", "uneven", 1), ("balanced", "balanced", 1), ("long", "uneven", 10)],
+)
+def test_the_tables_of_the_page(name, weights, times):
     """Their lower ends are rounded down, and their upper ends up."""
     page = (Path(__file__).parents[2] / "docs" / "certify.md").read_text(encoding="utf-8")
     assert "\n".join(str(surface_memory(7)).splitlines()) in page
-    for weights in curves.WEIGHTS:
-        _, *rows = (
-            page.partition(f"<!-- {weights} -->\n")[2].partition("<!-- end -->")[0].splitlines()
-        )
-        assert len(rows) == 1 + len(DISTANCES)
-        for d, row in zip(DISTANCES, rows[1:], strict=True):
-            first, *cells, _ = row.strip("| ").split(" | ")
-            assert int(first) == d
-            for p, cell in zip(
-                (Fraction(1, 10**3), Fraction(1, 10**4), Fraction(1, 10**6)), cells, strict=True
-            ):
-                low, high = surface_memory(d, weights=weights).at(p)
-                shown = [Fraction(x) for x in cell.split(" … ")]
-                assert low * Fraction(99, 100) <= shown[0] <= low
-                assert high <= shown[1] <= high * Fraction(101, 100)
+    head, _, *rows = (
+        page.partition(f"<!-- {name} -->\n")[2].partition("<!-- end -->")[0].splitlines()
+    )
+    some = [Fraction(x) for x in re.findall(r"p = (\S+)", head)]
+    assert len(rows) == len(DISTANCES) and len(some) == 3
+    for d, row in zip(DISTANCES, rows, strict=True):
+        first, *cells = row.strip("| ").split(" | ")
+        assert int(first) == d
+        for p, cell in zip(some, cells, strict=False):
+            low, high = surface_memory(d, weights=weights).at(p, rounds=times * d)
+            shown = [Fraction(x) for x in cell.split(" … ")]
+            assert low * Fraction(99, 100) <= shown[0] <= low
+            assert high <= shown[1] <= high * Fraction(101, 100)
 
 
 def test_in_a_picture():
@@ -251,6 +257,77 @@ def test_the_decoder_in_the_usual_function():
     found = logical_error_rate(memory(3, 3, 1e-3), decoder=surface_memory(3).decoder, seed=1)
     low, high = map(float, surface_memory(3).at(1e-3))
     assert low <= found.high and found.low <= high
+
+
+# without Lean: what the search makes of the sums that Lean gives
+
+
+@pytest.mark.parametrize(
+    "value", [Fraction(1, 3), Fraction(22222, 7), Fraction(9999, 10**9), Fraction(12, 1)]
+)
+def test_rounded_to_one_side(value):
+    low, high = curves.rounded(value, up=False), curves.rounded(value, up=True)
+    assert low <= value <= high and high - low <= value / 10 ** (DIGITS - 1)
+    assert curves.rounded(low, up=True) == low and curves.rounded(high, up=False) == high
+    assert curves.rounded(-value, up=True) == 0
+
+
+def test_few_coefficients_stay_above_the_whole_sum():
+    count, rate, start, limit = (
+        [0, 700, 900_000, 80_000_000],
+        200,
+        curves.GRAIN**3,
+        Fraction(1, 1000),
+    )
+    given = count, rate, start, Fraction(2)
+    found = curves.few(2, *given, limit)
+    assert 1 < len(found) < 4 and found[0] >= Fraction(700, 15**2)
+    for k in range(1, 9):
+        p = limit * k / 8
+        whole = curves._left(*given, p, 0)
+        assert whole <= curves._upper(2, found, p) <= whole * Fraction("1.03")
+    with pytest.raises(ValueError, match="has no end"):
+        curves.few(2, count, 10**6, start, Fraction(2), limit)
+
+
+def test_the_theorem_from_the_sums(monkeypatch):
+    """`search` asks Lean for sums. Here they are made up, and each number of the theorem has to come from them."""
+    asked = []
+
+    def numbers(text):
+        asked.append(text)
+        return {
+            "Windowed": [5000, 70, 20, 30],
+            "Counted": [[0, 700, 90_000, 8_000_000], 200, curves.GRAIN**3],
+            "certain": [90_000 if " 3 3 " in text else 60_000],
+            "spins": [[0, 2000, 300_000, 20_000_000]],
+        }[text.split()[0]]
+
+    monkeypatch.setattr(curves, "numbers", numbers)
+    one = curves.search(3, tell=asked.append)
+    assert {x.split()[0] for x in asked} == {"Windowed", "Counted", "certain", "spins", "distance"}
+    each = curves.rounded(Fraction(30_000, 15**2), up=False)
+    assert one.sets == (each, curves.rounded(4 * each - Fraction(90_000, 15**2), up=True))
+    assert (one.four, one.ten) == (20, 30)
+    assert one.first == curves.rounded(Fraction(5000, 15**2), up=False)
+    assert one.coefficients[0] == curves.rounded(Fraction(700, 15**2), up=True)
+    assert one.leaving[0] == curves.rounded(Fraction((one.short + 1) * 700 - 2000, 15**2), up=False)
+    for x in (*one.coefficients, *one.leaving, one.first, one.second, *one.sets):
+        assert curves._text(x) in one.text
+
+
+def test_a_proof_that_uses_other_axioms_is_none(monkeypatch):
+    one, made = surface_memory(3), []
+
+    def compile_file(folder, name, **_):
+        made.append(folder)
+        assert (folder / f"{name}.lean").read_text(encoding="utf-8") == one.text
+        return SimpleNamespace(messages=["'upper' depends on axioms: [sorryAx]"], seconds=1)
+
+    monkeypatch.setattr(lean, "compile_file", compile_file)
+    with pytest.raises(LeanError, match="other axioms: .*sorryAx"):
+        curves.prove(one)
+    assert not made[0].exists()
 
 
 # with Lean

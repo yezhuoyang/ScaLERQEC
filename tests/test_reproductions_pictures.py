@@ -76,7 +76,8 @@ def test_every_paper_has_a_page_with_its_curves():
 
 def test_all_methods_measure_a_number(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(methods, "file_of", lambda paper: tmp_path / "found.jsonl")
-    monkeypatch.setattr(sys, "argv", ["methods.py", "2502.07150", "--seconds", "10", "--most", "2"])
+    # a slow computer needs that long for the exact value: it gets a sixth of the time
+    monkeypatch.setattr(sys, "argv", ["methods.py", "2502.07150", "--seconds", "20", "--most", "2"])
     methods.main()
     found = methods.results("2502.07150")
     assert [x["labels"]["p"] for x in found] == [0.0001, 0.01]

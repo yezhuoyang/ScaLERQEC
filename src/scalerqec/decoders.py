@@ -8,20 +8,20 @@
     print(decoders.matching().compiled)         # the machine code
     logical_error_rate(circuit, decoder=decoders.matching())
 
-================  ==============================  ================================================
-``matching()``    `CertifiedMatching`             minimum-weight matching
-``two_passes()``  `CertifiedCorrelated`           matching in two passes
-``search()``      `CertifiedHypergraph`           the fewest errors, for errors of any size
-``bp_osd()``      `CompiledBpOsd`                 belief propagation with ordered statistics
-``blossom()``     a decoder from a text           minimum-weight matching, without search from outside
-``union_find()``  a decoder from a text           clusters that grow, without search from outside
-``elimination()`` a decoder from a text           ordered statistics decoding of order 0
-``one_turn()``    a decoder from a text           BP+OSD with one turn
-``one_turn_sweep()`` a decoder from a text        BP+OSD with one turn, and order 1
-``fewest()``      a decoder from a text           all sets of at most four errors, the small ones first
-``lightest()``    a decoder from a text           the lightest set of errors, from a table
-``likeliest()``   a decoder from a text           the most likely answer, from a table
-================  ==============================  ================================================
+====================  ==============================  ================================================
+``matching()``        `CertifiedMatching`             minimum-weight matching
+``two_passes()``      `CertifiedCorrelated`           matching in two passes
+``search()``          `CertifiedHypergraph`           the fewest errors, for errors of any size
+``bp_osd()``          `CompiledBpOsd`                 belief propagation with ordered statistics
+``blossom()``         a decoder from a text           minimum-weight matching, without search from outside
+``union_find()``      a decoder from a text           clusters that grow, without search from outside
+``elimination()``     a decoder from a text           ordered statistics decoding of order 0
+``one_turn()``        a decoder from a text           BP+OSD with one turn
+``one_turn_sweep()``  a decoder from a text           BP+OSD with one turn, and order 1
+``fewest()``          a decoder from a text           all sets of at most four errors, the small ones first
+``lightest()``        a decoder from a text           the lightest set of errors, from a table
+``likeliest()``       a decoder from a text           the most likely answer, from a table
+====================  ==============================  ================================================
 
 :func:`decoder` reads what is printed, and texts of your own in the language of
 :mod:`scalerqec.decoder_language`. :func:`outside` is for a decoder that was written elsewhere.

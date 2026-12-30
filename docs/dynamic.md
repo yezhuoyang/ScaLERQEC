@@ -51,6 +51,8 @@ LER = 3.997e-05, 95 % interval [3.997e-05, 3.997e-05]
 **The function runs once for each path that shots can take, not once for each shot.** So it must do nothing but describe the circuit: no
 `print`, no random numbers, no change of a list or of anything else outside of it. What can be noticed of this is refused with a sentence.
 
+`diagram(cat)` draws the program, with a frame for each `if` and `while`: [this example](https://yezhuoyang.github.io/ScaLERQEC/diagrams/cat.html), [a repair by the results](https://yezhuoyang.github.io/ScaLERQEC/diagrams/repair.html).
+
 ## What a program can do
 
 Its first argument, here `c`, runs pieces of a circuit in Stim's language and returns their results.

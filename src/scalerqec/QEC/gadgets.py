@@ -30,6 +30,7 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
+from .._drawn import Drawn
 from ..sampling import clifford_circuit, closed
 from .tracking import BITS, Span, clash, operator_on
 
@@ -214,7 +215,7 @@ def mirrored(circuit: Any) -> str:
 
 
 @dataclass(frozen=True)
-class Gadgets:
+class Gadgets(Drawn):
     """A way to measure the checks of a code, each with a gadget of its own.
 
     A function takes the weight w of a check, and returns a circuit as text (or a stim.Circuit) that

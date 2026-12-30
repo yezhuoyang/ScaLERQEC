@@ -20,11 +20,10 @@ from tempfile import TemporaryDirectory
 from typing import Any, TypeVar
 
 from ...certify import _model, _strip
+from ...logicalq import Code
 from .near import _EACH, _PROPER, Near, _derivation
 
 W = TypeVar("W", bound="Walked")
-MANY = 1500
-"""With more places than this, Lean sorts both lists of errors before it compares them."""
 LOWER, UPPER = "WalksProof", "Above"
 """The last file of each table."""
 _ABOVE = """\
@@ -61,6 +60,11 @@ class Walked(Near):
     """
 
     ends: tuple[str, str] = ("0", "1")
+    searches = True
+
+    def record_text(self, code: Code) -> str:
+        """The same file without the tables. The search rounds, and another processor finds other tables, which are as good."""
+        return self._with(code, self.lean + self.more, {})
 
     @property
     def low(self) -> Fraction:
@@ -172,12 +176,13 @@ class Walked(Near):
         ]
 
     @property
-    def _also(self) -> list[str]:
-        return ["LerProof.SameQuick" if self._many else "LerProof.SameLaw", *super()._also]
+    def _compares(self) -> str:
+        """The Lean module that compares both lists of errors."""
+        return "LerProof.SameQuick" if self._many else "LerProof.SameLaw"
 
     @property
-    def _many(self) -> bool:
-        return len(self.shares) > MANY
+    def _also(self) -> list[str]:
+        return [self._compares, *super()._also]
 
     @cached_property
     def _sum(self) -> tuple[list[str], list[str], list[str]]:

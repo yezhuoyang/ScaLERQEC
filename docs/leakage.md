@@ -5,6 +5,8 @@ it may come back many gates later. And a circuit with T gates is no Clifford cir
 `scalerqec.leakage` simulates both, without approximation, and passes the shots on to the methods of
 [rare_events.md](rare_events.md). So it also finds logical error rates (LERs) that plain Monte Carlo cannot reach.
 
+`diagram(...)` draws where a circuit leaks and how it comes back: [an example](https://yezhuoyang.github.io/ScaLERQEC/diagrams/leakage.html).
+
 ## A first example
 
 A surface code in which both qubits of every CX leak with probability 1e-4. The partner of a leaked qubit becomes random.

@@ -2,7 +2,7 @@
 
 The probability is the sum over all sets of outputs of a product over the places of errors, times a sign for each way in which
 the event happens. ``_spectrum`` sums the products for the event "no output is flipped". Here the table begins with the signs of the event,
-with one slot for each output that the event is about, and the steps are the same. Lean does it in the same way (``LogicalQ.AnyEvent``).
+with one slot for each output that the event is about, and the steps are the same. Lean does it in the same way (verified/prob/LogicalQ/AnyEvent.lean).
 
 At each of ``n`` places something happens with the probability p, and its errors have the shares 1/S, 2/S, … of it. The result is
 
@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+
+import numpy as np
 
 from ._kept import _basis, _dual, _functionals, _odd, _order, _row
 from ._model import Unsupported
@@ -33,7 +35,7 @@ class Event:
 
     outputs: int
     about: tuple[int, ...]
-    """The outputs that the event is about, in the order of the bits that it gets."""
+    """The outputs that the event is about, in the order of the slots."""
     share: int
     """S: the shares at each place have this sum."""
     places: tuple[Row, ...]
@@ -85,10 +87,10 @@ def _cost(spans, count: int) -> float:
     return sum(2.0 ** sum(a is not None and a[0] <= k <= a[1] for a in spans) for k in range(count))
 
 
-def _steps(
+def _ordered(
     rows: Sequence[Row], bits: int, about: Sequence[int]
-) -> tuple[list[Step], int, list[int]]:
-    """The steps, the number of slots, and the order of the places, as in ``_spectrum``. In the beginning there is one slot for each output in ``about``."""
+) -> tuple[dict[tuple[int, ...], list[int]], list[int]]:
+    """The places with the same errors together, and in which order they come."""
     groups: dict[tuple[int, ...], list[int]] = {}
     for i, row in enumerate(rows):
         groups.setdefault(_reduced(row), []).append(i)
@@ -96,7 +98,23 @@ def _steps(
     count = len(first)
     ways = [_order(first, bits), list(range(count))]
     ways += [way[::-1] for way in ways]
-    order = min(ways, key=lambda way: _cost(_spans(first, way, bits, about)[1], count))
+    return groups, min(ways, key=lambda way: _cost(_spans(first, way, bits, about)[1], count))
+
+
+def _late(rows: Sequence[Row], bits: int, about: Sequence[int]) -> list[int]:
+    """The outputs in ``about`` by their numbers there, first those that the steps need longest. So the last slot is always the first one that is empty, and the table gets shorter."""
+    groups, order = _ordered(rows, bits, about)
+    _, spans = _spans([rows[some[0]] for some in groups.values()], order, bits, about)
+    ends = [span[1] for span in spans[: len(about)] if span]
+    return sorted(range(len(about)), key=lambda i: -ends[i])
+
+
+def _steps(
+    rows: Sequence[Row], bits: int, about: Sequence[int]
+) -> tuple[list[Step], int, list[int]]:
+    """The steps, the number of slots, and the order of the places, as in ``_spectrum``. In the beginning there is one slot for each output in ``about``."""
+    groups, order = _ordered(rows, bits, about)
+    first = [rows[some[0]] for some in groups.values()]
     sets, spans = _spans(first, order, bits, about)
     names = _dual(sets)
     open_ = {j: a for j, a in enumerate(spans) if a is not None}
@@ -133,7 +151,7 @@ def _steps(
 
     def close(at: int) -> None:
         nonlocal size
-        for j in [j for j in now if open_[j][1] == at]:
+        for j in sorted((j for j in now if open_[j][1] == at), key=lambda j: -slot[j]):
             now.remove(j)
             if slot[j] == size - 1:
                 out.append(("drop", odd[j]))
@@ -190,46 +208,45 @@ def _parts(steps: list[Step], width: int, size: int) -> Iterator[tuple[Step, ...
     yield tuple(now)
 
 
-def _run(steps: list[Step], table: list[int], base: int, modulus: int) -> int:
+def _run(steps: list[Step], start: Sequence[int], base: int, modulus: int) -> int:
     """The steps with x = −base, modulo 2^modulus. A mean is a sum here."""
     cut = (1 << modulus) - 1
+    table = np.array(start, dtype=object)  # the numbers are longer than 64 bits
     for step in steps:
+        half = len(table) // 2
         if step[0] == "grow":
-            table = table + table
+            table = np.concatenate([table, table])
         elif step[0] == "drop":
-            half = len(table) // 2
-            table = [a + b & cut for a, b in zip(table[:half], table[half:], strict=True)]
+            table = table[:half] + table[half:] & cut
         elif step[0] == "cut":
-            table = table[: len(table) // 2]
+            table = table[:half]
         elif step[0] == "next":
-            table = [a + table[u ^ 1 << step[1]] & cut for u, a in enumerate(table)]
+            table = table + table[np.arange(len(table)) ^ 1 << step[1]] & cut
         else:
             factor = math.prod(1 + 2 * _hits(place, 1) * base for place in step[3])
             masks = [sum(1 << b for b in g) for g in step[2]]
-            table = [
-                a * factor & cut if any((u & m).bit_count() & 1 for m in masks) else a
-                for u, a in enumerate(table)
-            ]
+            places = np.arange(len(table))
+            some = np.any([np.bitwise_count(places & m) & 1 for m in masks], axis=0)
+            table = table.copy()
+            table[some] = table[some] * factor & cut
     (last,) = table
-    return last
+    return int(last)
 
 
-def _signs(happens: Callable[[int], bool], size: int) -> list[int]:
+def _signs(happens: np.ndarray, size: int) -> list[int]:
     """`Σ_y (−1)^{u·y}` over all y with the event"""
-    table = [int(happens(y)) for y in range(1 << size)]
+    table = happens.astype(np.int64)
     for j in range(size):
-        for u in range(1 << size):
-            if not u >> j & 1:
-                a, b = table[u], table[u | 1 << j]
-                table[u], table[u | 1 << j] = a + b, a - b
-    return table
+        pairs = table.reshape(-1, 2, 1 << j)
+        table = np.stack([pairs[:, 0] + pairs[:, 1], pairs[:, 0] - pairs[:, 1]], axis=1).ravel()
+    return [int(x) for x in table]
 
 
 def event(
     rows: Sequence[Row],
     outputs: int,
     about: Sequence[int],
-    happens: Callable[[int], bool],
+    happens: Callable[[int], bool] | np.ndarray,
     count: int = 8,
 ) -> Event:
     """The first ``count`` numbers of an event, and the steps that find them.
@@ -238,17 +255,23 @@ def event(
         rows: The errors at each place, with their shares. All places have the same sum of shares: what is left for no error is in it, with flips = 0.
         outputs: So many outputs there are.
         about: The event is about these outputs, and all others are 0.
-        happens: Whether it happens, for the bits of ``about`` as a number.
+        happens: Whether it happens, for the bits of ``about`` as a number: a function, or its values as an array.
     """
     (share,) = {sum(k for _, k in row) for row in rows}
     seen = [row for row in map(_row, rows) if row]
+    size, late = len(about), _late(seen, outputs, about)
+    about = [about[i] for i in late]
+    ys = np.arange(1 << size)
+    if callable(happens):
+        happens = np.array([bool(happens(y)) for y in range(1 << size)])
+    happens = happens[sum((ys >> k & 1) << i for k, i in enumerate(late))]
     steps, slots, order = _steps(seen, outputs, about)
     n = len(rows)
     digit = max(math.comb(n, k) * share**k for k in range(count)).bit_length()
     halves = sum(step[0] in ("drop", "next") for step in steps)
     modulus = halves + digit * count
     base = 1 << digit
-    signs = _signs(happens, len(about))
+    signs = _signs(happens, size)
     left = _run(steps, [a % (1 << modulus) for a in signs], base, modulus)
     if left % (1 << halves):
         raise AssertionError("the steps do not end in one entry")
@@ -267,6 +290,11 @@ def event(
         if step[0] == "times"
     )
     width = modulus + room + 1
+    held = size
+    for step in steps:
+        held += {"grow": 1, "drop": -1, "cut": -1}.get(step[0], 0)
+        if step[0] == "cut" and width << held > 1 << 24:
+            raise Unsupported("the kernel computes no power of 2 that is so large")
     return Event(
         outputs,
         tuple(about),

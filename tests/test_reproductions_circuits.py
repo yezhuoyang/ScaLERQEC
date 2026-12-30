@@ -21,7 +21,8 @@ import run  # noqa: E402
 from circuits import circuits_of, compared, fingerprint, numbers_in, store  # noqa: E402
 from compare import Item, Ours, Study  # noqa: E402
 
-FAST = 3000  # errors: such a circuit takes less than 0.1 s
+FAST = 3000  # errors: such a circuit takes about a second, with the program that it comes from
+EACH = 2  # circuits with the same size: the job for the published results builds all of them
 
 # Their results have no fingerprint: there is no circuit, or not one for all shots
 WITHOUT = {
@@ -177,9 +178,11 @@ def rows():
 ROWS = list(rows())
 
 
-def check(paper, item, most):
+def check(paper, item, *limits):
     try:
-        found = {json.dumps(known): what for known, what in compared(run.load(paper), item, most)}
+        found = {
+            json.dumps(known): what for known, what in compared(run.load(paper), item, *limits)
+        }
     except (URLError, TimeoutError) as error:  # it may use circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
     assert not any(found.values()), {k: x for k, x in found.items() if x}
@@ -187,13 +190,13 @@ def check(paper, item, most):
 
 @pytest.mark.parametrize("paper, item", ROWS)
 def test_the_small_circuits_are_those_that_were_counted(paper, item):
-    check(paper, item, FAST)
+    check(paper, item, FAST, EACH)
 
 
 @pytest.mark.examples
 @pytest.mark.parametrize("paper, item", ROWS)
 def test_all_circuits_are_those_that_were_counted(paper, item):
-    check(paper, item, float("inf"))
+    check(paper, item)
 
 
 @pytest.mark.parametrize("paper, item", ROWS)

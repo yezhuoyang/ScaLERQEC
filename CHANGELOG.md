@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### New
+
+- **Every program is a picture**: `diagram(x)`, or `x.diagram()`, draws theorems with the assertion that is proved and its two ends as curves, programs in LogicalQ, experiments with their noise, noise models with leakage, erasure and correlated errors, decoders in DecoderIR,
+  circuits with `if` and `while`, circuits of Stim, detector error models and every code: surface, color, toric, bicycle, lifted-product, Floquet, or only a list of checks. A theorem alone in the last line of a cell shows it, too. Move the mouse over a part and
+  see what belongs to it. Click on an error and see what it flips, what the decoder says, and whether the event of the theorem happens. `.save("x.svg")` keeps the drawing for a paper. [Every program is a picture](docs/diagrams.md)
+- **Logical operations as a picture**: `diagram(p)` for a `Program` draws each block as one wire, with lattice surgery, transversal gates, checks, factories and cultivation, and how X̄ and Z̄ go through the program. A click on a surgery opens the joined code and
+  marks the checks whose product is the outcome. `diagram(schemes.flag())` shows how a scheme measures a check. `Program.steps` has the operations as they were called. [Logical operations](docs/diagrams.md#logical-operations)
+- **Watch a decoder**: `diagram(decoders.union_find())` runs its program on a small surface code. Click on errors, and see step after step which line runs, how the clusters grow, and which edges it chooses. All our decoders can be watched, also BP+OSD and the
+  matching decoder with its proofs, and your own function with `@decoder`. `diagram(circuit, decoder=…)` does the same for your circuit. [Watch a decoder](docs/diagrams.md#watch-a-decoder)
+- **A gallery on the site** with the codes and circuits of all papers that are measured again, and a link to it on the page of each paper: `python reproductions/diagrams.py 2308.08648`. [Gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/)
+- **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
+  edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
+- **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
+  likely it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. For d = 11 and p = 1/2000 it was 96, and now it is 12. With 110 rounds and p = 1/10000 it was 39, and now it is 2.8.
+  [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **254 numbers from thirteen papers have a proof now**, 56 more than in 1.6.0. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
+  [2408.00758](reproductions/p2408_00758.py), such as stability experiments with 7, 9 and 11 rounds, the 7 × 7 patch of [2307.10147](reproductions/p2307_10147.py), 20 numbers of states that are injected into the surface code at distances 5 and 7 from [2604.21472](reproductions/p2604_21472.py),
+  two shares of kept shots of [2302.12292](reproductions/p2302_12292.py), 18 averages of rounds at distances 7 and 9 from [2208.05601](reproductions/p2208_05601.py), and two pseudothresholds of [2305.00784](reproductions/p2305_00784.py), whose programs decide
+  with `if` what they measure next. [All numbers with their ends](docs/reproductions.md)
+
+## 1.6.0
+
 One theorem now gives both ends of a logical error rate for every p, and for every number of rounds, also where no sampling can reach. You get such theorems for your own memories, preparations and noise models with
 one call, and 198 published numbers from twelve papers have one.
 
@@ -13,10 +35,10 @@ one call, and 198 published numbers from twelve papers have one.
   [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
 - **The error rate of your own memory, with both ends**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` takes a round of checks and a noise model that you wrote, and gives `0.001517578 ≤ ℙ[ c ≠ L ] ≤ 0.001517718` with a file for Lean that has
   the code, the program, the noise, the decoder and the rate. With `up_to="1/200"` it is one theorem for every p, and with `keep="rounds"` only the quiet shots count. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
-- **One theorem for every number of rounds**: `memory_curve(3)` and `memory_curve(5)` have both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
+- **One theorem for every number of rounds**: `memory_curve(d)` for d = 3, 5 and 7 has both ends as formulas of p and of the number of rounds, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest
   set of edges. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
   With `weights="near"` it is about all weights in some ranges, and `curve.covers(model)` calculates whether those of PyMatching are in them. [With the weights of PyMatching](docs/claims.md#with-the-weights-of-pymatching)
-- **A lower end for every decoder**, also for BP+OSD, of which nothing is proved: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
+- **A lower end for every decoder**, also for BP+OSD, which has no proved upper end yet: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
   circuit. [A lower end for every decoder](docs/claims.md#a-lower-end-for-every-decoder)
 - **Both ends for BP+OSD**, with one turn of belief propagation: `one_turn_sweep()` has a proof on its whole program that its answer needs no more errors than those that happened, if these come first in its order. For up to three
   errors they do, in every graph with two simple properties, such as ⟦72, 12, 6⟧: 744p³(1 − p)⁶⁹ ≤ ℙ[E] ≤ 744p³(1 − p)⁶⁹ + 1028790p⁴ for bit flips and checks without errors.
@@ -82,7 +104,7 @@ one call, and 198 published numbers from twelve papers have one.
   of the X checks. The program stands in the derivation with its time steps. [Noise at every operation](docs/claims_reference.md#noise-at-every-operation)
 - **Shorter proofs of small rates.** The promise of the decoder now gives both ends: `∀ T: { s = ∂T } Majority { E ⇔ |T| > 1 }`, so `ℙ[E] = ℙ[ |T| > 1 ]`. This holds for every p, and not only up to 1/2.
 - **X, Y and Z errors with a decoder of one kind of checks**: X and Y flip the same Z checks, so a derivation is about one error with probability `u = 2·p/3` on each qubit, and says so in its last line. A bicycle code
-  with 30 qubits and four logical qubits has both ends within 0.1 % at p = 0.001. [X, Y and Z](docs/claims_reference.md#given-k-errors)
+  with 30 qubits and four logical qubits has both ends within 0.1 % at p = 0.001. [X, Y and Z](docs/claims_reference.md#x-y-and-z)
 - **Can another decoder do better?** `Rep3Memory.proof.every_decoder` proves the lower end alone, `for every decoder that reads d`. [Every decoder](docs/claims_reference.md#theorems)
 - A lower end says for which decoders it holds: `for every decoder that reads d`.
 - **Both ends for small codes with `fewest()`**, and with `blossom()` if all errors weigh the same, the same as by hand: two rounds of three qubits have `ℙ[E] = 2u(1 − u)` with `u = 3p² − 2p³`. With flipped
@@ -151,6 +173,9 @@ one call, and 198 published numbers from twelve papers have one.
 - For graphs with more than 5000 edges Lean ran out of memory when it compared the edges of the circuit with those of the program. Now it needs half a minute for 15503 edges.
 - `error_rate(circuit, check=True)` could fail for a large patch, because Lean refused the certificate of the lower end: a sum could need one bit more than the certificate had room for. No bound was affected.
   Now the certificate has as much room as Lean asks for.
+- `theorem.table` failed for a theorem with flipped results. Now a flipped result has a name: `flip(ZZ(q[0], q[1]))`.
+- Lean refused some derivations with a decimal in the range or in a bound, such as `p ≤ 0.01`, because their last step did not know decimals.
+- On Linux, Lean ended a few proofs of the package because of our limit of 3.5 GB. Now it is 6 GB. This is only a limit: these proofs use 2.5 GB on Windows.
 
 ## 1.5.0
 

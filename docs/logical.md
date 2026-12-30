@@ -19,6 +19,8 @@ print(answer.ler, p.cost().qubits)
 
 You write no detector and no observable. The package finds them, and proves that the circuit does what the program says.
 
+`diagram(p)` draws the program, one wire for each block. A click on a surgery shows the joined code. Examples: [lattice surgery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/surgery.html), [a transversal CNOT](https://yezhuoyang.github.io/ScaLERQEC/diagrams/transversal.html), [distillation](https://yezhuoyang.github.io/ScaLERQEC/diagrams/distillation.html). See [Diagrams](diagrams.md#logical-operations).
+
 ## The commands
 
 | Command | What it does |

@@ -18,6 +18,7 @@ Subpackages
    scalerqec.Symbolic
    scalerqec.certify
    scalerqec.claims
+   scalerqec.diagrams
    scalerqec.feedback
    scalerqec.notebook
    scalerqec.rare
@@ -215,6 +216,7 @@ scalerqec.decoder\_words
 
 .. automodule:: scalerqec.decoder_words
    :members:
+   :exclude-members: N
    :show-inheritance:
 
 scalerqec.decoders

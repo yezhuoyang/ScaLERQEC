@@ -27,6 +27,7 @@ for line in sys.stdin:
 def fake(tmp_path, monkeypatch):
     """A pool of such programs, and a function that asks it."""
     monkeypatch.delenv("SCALERQEC_LEAN_STAY", raising=False)
+    monkeypatch.delitem(sys.modules, "ipykernel", raising=False)  # another test can have loaded it
     monkeypatch.setattr(lean, "builds", lambda: tmp_path / "home")
     (tmp_path / "fake.py").write_text(FAKE, encoding="utf-8")
     command = [sys.executable, str(tmp_path / "fake.py"), str(tmp_path / "starts")]
@@ -73,7 +74,7 @@ def test_other_rules_have_a_run_of_their_own(fake):
 
 def test_it_ends_if_nobody_asks(fake):
     fake.ask("one", idle=0.3)
-    until(lambda: not len(fake.pool), 5)
+    until(lambda: not len(fake.pool))
     assert fake.ask("two")["said"] == "two" and fake.starts == 2
 
 
