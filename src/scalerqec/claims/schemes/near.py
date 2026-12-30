@@ -181,8 +181,9 @@ class Near(Form):
     @cached_property
     def unseen(self) -> list[Edge]:
         """The errors that flip L and no detector, together as an edge without ends. The graph of `Blossom` does not have it, because it is in no lightest set."""
+        scale = [self.scale] if self.scale else []
         return [
-            ([], flips, weight_of(float(p)))
+            ([], flips, weight_of(float(p), *scale))
             for (at, flips), p in zip(self._errors.ends, self._errors.chances, strict=True)
             if not at
         ]
@@ -377,7 +378,7 @@ class Near(Form):
     def _close(self) -> str:
         """The step that compares the two weights."""
         if self.scale:
-            even = "refined Blossom.board.graph fine = Blossom.board.graph"
+            even = f"refined {self._graph} fine = {self._graph}"
             same = "fun _ _ best => ⟨best.1, fun y is => (best.2 y is).trans (Nat.add_le_add_left (Nat.zero_le _) _)⟩"
             return f"by rw [show {even} by decide +kernel]; exact {same}"
         if len(self.halves) == 1:

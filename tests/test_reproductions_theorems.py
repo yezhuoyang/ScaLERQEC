@@ -280,7 +280,7 @@ def test_a_second_file_about_a_paper():
     assert all(said.low <= number.point["value"] <= said.high for number, said in some)
     assert {said.by.file for _, said in some} == {"2604.21472 Planar3Z", "2604.21472 Planar3X"}
     assert "every p ≤ 1/500" in theorems.says("2604.21472")
-    assert theorems.decoders("2604.21472").count("lightest set") == 2
+    assert theorems.decoders("2604.21472").count("lightest set") == 3
 
 
 @pytest.mark.parametrize("paper", theorems.PAPERS)

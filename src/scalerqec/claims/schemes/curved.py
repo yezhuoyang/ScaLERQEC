@@ -415,6 +415,9 @@ class Curved(EveryP, Near):
 
     # What a curve with a decoder has, also if only some shots count
 
+    _ranged: ClassVar[str] = "by decide +kernel"
+    """The proof of `between`"""
+
     @property
     def _priced(self) -> list[str]:
         """What the kernel has to know about the edges and the errors."""
@@ -422,7 +425,7 @@ class Curved(EveryP, Near):
         a, b = self.top.numerator, self.top.denominator
         weighs = f"⟨{self._graph}, split, .near {delta}⟩"
         return [
-            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := by decide +kernel",
+            f"theorem ranged : Weighs.ranged {self.den} within ({LOG}) between = true := {self._ranged}",
             f"theorem fitted_most : Weighs.fits {weighs} {self.den} {self.graph.detectors} shares within = true := {self._fits}",
             "/-- What the kernel has to know about the edges and the errors. -/",
             f"def S : Priced := {{ weighs := {weighs}, δ := {delta}, names := names, L := {one}, m := {one}, α := {a}, β := {b}, den := {self.den}, shares := shares }}",
