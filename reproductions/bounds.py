@@ -45,6 +45,7 @@ sys.path.insert(0, str(HERE))
 
 import programs  # noqa: E402
 import theorems  # noqa: E402
+from adaptive import Adaptive  # noqa: E402
 from cats import Mean  # noqa: E402
 from compare import Item, Study, call, decoder_of, labels, name_of, written  # noqa: E402
 from run import load, studies  # noqa: E402
@@ -101,6 +102,7 @@ NO_DECODER = "the number is about the program and its noise alone"
 NO_PROGRAM_AT_ALL = "the number is about the code alone"
 NO_ALARM = "a shot counts only if no detector fires, so there is nothing to decode"
 BEFORE = "a shot counts or not before it is decoded"
+BY_ITSELF = "the program decides by itself what it corrects, so there is nothing to decode"
 UNIT = "Lean has the rate of a shot, and Python computes the unit of the paper from it"
 TWO_EVENTS = (
     "the lower end counts a shot in which the decoder has no answer, and the upper end does not"
@@ -493,6 +495,8 @@ def by_theorem(
         on["decoder"] = [NEEDLESS, NO_DECODER if isinstance(one, Mean) else NO_ALARM]
     if share:
         on["decoder"] = [NEEDLESS, BEFORE]
+    if isinstance(getattr(one, "of", one), Adaptive):
+        on["decoder"] = [NEEDLESS, BY_ITSELF]
     if alone:
         on = {layer: [NEEDLESS, NO_PROGRAM_AT_ALL] for layer in LAYERS}
         on["code"] = [PROVED, f"{one.name}: checked by Lean {record['lean']}"]
