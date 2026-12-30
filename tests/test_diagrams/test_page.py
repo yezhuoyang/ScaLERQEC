@@ -11,9 +11,11 @@ import pytest
 import stim
 
 from scalerqec import codes, decoders, diagram, dynamic
+from scalerqec.inputs import experiment
 from scalerqec.logicalq import library, noises
 from tests.test_diagnosis.test_page import needs_a_browser, seen
 from tests.test_diagrams.example import Rep3Memory
+from tests.test_diagrams.test_channels import CIRCUIT, REPUMP
 from tests.test_diagrams.test_kinds import LEAK
 
 pytestmark = needs_a_browser
@@ -90,6 +92,11 @@ PAGES = {
     "decisions": lambda: diagram(FEEDBACK),
     "decisions with noise": lambda: diagram(dynamic(FEEDBACK), noise=noises.SD6(p=0.01)),
     "leakage": lambda: diagram(LEAK),
+    "leakage with a decoder": lambda: diagram(experiment(CIRCUIT, transitions=REPUMP)),
+    "circuit with a noise model": lambda: diagram(
+        stim.Circuit.generated("repetition_code:memory", distance=3, rounds=3),
+        noise=noises.SI1000(p=0.001),
+    ),
     "surface code": lambda: diagram(codes.surface_code(3)),
     "toric code": lambda: diagram(codes.toric_code(4)),
     "bicycle code": lambda: diagram(codes.bicycle_code("[[72,12,6]]")),

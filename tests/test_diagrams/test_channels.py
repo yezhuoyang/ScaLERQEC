@@ -128,10 +128,14 @@ def test_the_numbers_of_the_results_after_a_loop():
 
 
 def test_the_graph_with_leaks_as_errors():
-    """A leak looks to the decoder like errors of the partners. The picture has the model that it was made from."""
+    """A leak looks to the decoder like a random error. The graph is the one that the decoder was made from, and a click on a leak says so."""
     text = CIRCUIT.replace("MR(0.01) 3 4", "MR(0.01) 3 4\nDETECTOR rec[-2]\nDETECTOR rec[-1]")
     of = diagram(experiment(text, transitions=REPUMP))
     assert [x.kind for x in of.parts][1:] == ["graph"] and of.play["errors"]
-    assert len(of.play["detectors"]) == 6
-    alone = experiment(CIRCUIT, decoder=Never(), transitions=REPUMP)  # no graph
-    assert len(diagram(alone).parts) == 1
+    assert len(of.play["detectors"]) == 6 and of.play["decoder"] == "BP+OSD"
+    leak = "a leak, for the decoder X(1) in turn 2"
+    assert {e["on"] for e in of.play["errors"] if e["name"] == leak} == {
+        "1.0:1"
+    }  # not the pulse, which only brings qubits back
+    alone = diagram(experiment(CIRCUIT, decoder=Never(), transitions=REPUMP))
+    assert "answers" in alone.play and not any(alone.play["answers"].values())

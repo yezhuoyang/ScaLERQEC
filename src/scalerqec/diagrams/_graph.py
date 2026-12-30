@@ -505,9 +505,9 @@ class Drawing:
         """How large it is, in one line."""
         of = self.of
         large = sum(len(e.detectors) > 2 for e in of.errors)
-        lines = [
-            f"{many(len(of.flipped), 'detector')}, {many(len(of.errors), 'kind')} of errors. Those in red also flip {of.of(range(len(of.values)))}"
-        ]
+        lines = [f"{many(len(of.flipped), 'detector')}, {many(len(of.errors), 'kind')} of errors"]
+        if any(e.values for e in of.errors):
+            lines[0] += f". Those in red also flip {of.of(range(len(of.values)))}"
         if of.note:
             lines.append(of.note)
         if of.noise and of.never:
