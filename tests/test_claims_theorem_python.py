@@ -158,13 +158,13 @@ def a_result(p: float, x: bool, q: Rep3):
     return c  # a theorem returns nothing
 
 
-def two_programs(p: float, x: bool, q: Rep3):
+def a_program_late(p: float, x: bool, q: Rep3):
     requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
     with Flip(p):
         q, d = Wait(q)
-    with Flip(p):  # a second program
-        q, d = Wait(q)
     c = Majority(d)
+    with Flip(p):  # a program after the decoder
+        q, d = Wait(q)
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
 
 
@@ -172,12 +172,30 @@ def a_loop(p: float, x: bool, q: Rep3):
     requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
     with Flip(p):
         q, d = Wait(q)
-    for _ in range(2):  # not in the language
-        c = Majority(d)
+    for _ in range(2):
+        c = Majority(d)  # in a loop stand programs
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
 
 
+def no_range(p: float, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == 1)
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(any([Z̄(q) != (-1) ** c])) <= p)  # write any(... for i in range(12))
+
+
+def a_condition(p: float, q: Rep3):
+    requires(p <= 1 / 2, all(Z̄[i](q) == 1 for i in range(3) if i != 1))  # and no if
+    with Flip(p):
+        q, d = Wait(q)
+    c = Majority(d)
+    ensures(ℙ(Z̄(q) != (-1) ** c) <= p)
+
+
 MISTAKES = [
+    no_range,
+    a_condition,
     no_noise,
     no_decoder,
     another_thing,
@@ -186,7 +204,7 @@ MISTAKES = [
     no_type,
     a_number_late,
     a_result,
-    two_programs,
+    a_program_late,
     a_loop,
 ]
 
@@ -211,6 +229,6 @@ def test_a_program_for_another_code():
 
 def test_names_are_for_texts():
     with pytest.raises(ValueError, match="from where it stands"):
-        theorem(two_programs, Wait=Wait)
+        theorem(a_program_late, Wait=Wait)
     with pytest.raises(ValueError, match=r"ℙ\(\.\.\.\) can only stand"):
         P(1)

@@ -213,18 +213,31 @@ def split(of: int, a: Wanted, b: Wanted) -> Wanted:
     return Cases(of, a, b)
 
 
+def parity(N: int, on: Cond) -> tuple[bool, int] | None:
+    """A condition about the first N results as a constant and one sum, if it is no more than that."""
+    if isinstance(on, Sum):
+        return False, on.of
+    if isinstance(on, Back):
+        return False, 1 << (N - 1 - on.k) if on.k < N else 0
+    if isinstance(on, Negated):
+        one = parity(N, on.of)
+        return one and (not one[0], one[1])
+    if isinstance(on, Xor) and (one := parity(N, on.a)) and (two := parity(N, on.b)):
+        return one[0] ^ two[0], one[1] ^ two[1]
+    return None
+
+
 def branch(N: int, on: Cond, a: Wanted, b: Wanted) -> Wanted:
     """`a` if the condition is true for the first N results, else `b`."""
-    if isinstance(on, Sum):
-        return split(on.of, a, b)
-    if isinstance(on, Back):
-        return split(1 << (N - 1 - on.k), a, b) if on.k < N else b
+    if one := parity(N, on):
+        return split(one[1], b, a) if one[0] else split(one[1], a, b)
     if isinstance(on, Negated):
         return branch(N, on.of, b, a)
     if isinstance(on, And):
         return branch(N, on.a, branch(N, on.b, a, b), b)
     if isinstance(on, Or):
         return branch(N, on.a, a, branch(N, on.b, a, b))
+    assert isinstance(on, Xor)
     return branch(N, on.a, branch(N, on.b, b, a), branch(N, on.b, a, b))
 
 

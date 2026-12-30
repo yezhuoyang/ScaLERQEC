@@ -75,7 +75,7 @@ or `[Refactor]`. All checks must pass, and one maintainer reviews it. If you use
 | `src/scalerqec/written/` | our decoders as texts, and in `lean/` what is proved about them ([decoders.md](docs/decoders.md)) |
 | `tests/` | the tests, in folders named as the parts of the package |
 | `docs/`, `tutorials/`, `examples/` | the documentation site, the course, and short scripts |
-| `reproductions/` | published logical error rates, measured again |
+| `reproductions/` | published logical error rates: their proofs, and what is measured |
 | `benchmark/` | speed and accuracy measurements behind the numbers in the docs |
 
 ### If you change the inner loops

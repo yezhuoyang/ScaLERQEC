@@ -21,8 +21,9 @@ to this module. In Python, the functions of the package itself are the better ch
   together, in a time step in which no other qubit has a gate. Noise in which the readout takes
   long, such as SI1000, needs it.
 * noise, p: a noise model and its strength, instead of the noise in the circuit.
-* decoder: "pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz" or
-  "certified". By default the one that suits the circuit.
+* decoder: "pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified",
+  "matching", "matching on one basis", "blossom" or "blossom on one basis". By default the one that
+  suits the circuit.
 * postselect: numbers or tags of detectors that discard a shot when they fire ("detectors" means
   all), and names of observables, such as "L2", that discard it when they are wrong.
 
@@ -105,6 +106,13 @@ DECODERS = {
     "separate_xz": "BP+OSD on X checks and Z checks apart, as in many papers on quantum LDPC codes",
     "certified": "a proved program checks that every answer has minimum weight: 2 to 10 times slower "
     "than pymatching. For quantum LDPC codes an exact search, only for few qubits and little noise",
+    "matching": "only the matching of certified: error_rate has proved ends for it",
+    "matching on one basis": "the same program, which gets only the detectors that are connected with "
+    "an observable: it has the closest proved ends",
+    "blossom": "one proved program that finds the matching itself, slower than matching: error_rate has "
+    "proved ends for it, both for one event",
+    "blossom on one basis": "the same program, which gets only the detectors that are connected with an "
+    "observable: it has the closest proved ends",
 }
 PER = ("auto", "shot", "round", "observable")
 OF_CODES = ("rounds", "basis", "common_readout")  # settings that a complete circuit cannot have
@@ -2192,6 +2200,40 @@ def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
     }
 
 
+def proved(
+    what: str = "", *, kind: str | None = None, name: str | None = None, most: int = 8
+) -> dict[str, Any]:
+    """What is proved already: decoders, codes, programs, error rates, theorems about papers and rules.
+
+    Args:
+        what: Words to look for. Without them, all entries of this kind.
+        kind: One of the kinds in `scalerqec.proved`.
+        name: The name of one entry, for its whole statement.
+        most: At most so many different lines, if there are words.
+    """
+    from . import proved as catalogue
+
+    if name is not None:
+        try:
+            entry = catalogue.of(name)
+        except KeyError as error:
+            raise ValueError(error.args[0]) from None
+        return {"format": "scalerqec proved 1", "entry": entry.to_dict(), "text": str(entry)}
+    found = catalogue.find(what, kind=kind, most=most)
+    shown = str(found.text).replace(
+        "print(proved.of(name)) shows the statement.",
+        'With the name, as in name="Blossom", there is the whole statement.',
+    )
+    return {
+        "format": "scalerqec proved 1",
+        "entries": [
+            {key: value for key, value in x.to_dict().items() if key != "says"} for x in found
+        ],
+        "unknown": [*found.unknown],
+        "text": shown,
+    }
+
+
 def _about(what: Any) -> str:
     """The first sentence of a docstring."""
     first = " ".join((what.__doc__ or "").split("\n\n")[0].replace("::", "").split())
@@ -2214,6 +2256,7 @@ TASKS: dict[str, Callable[..., dict[str, Any]]] = {
     "check": check,
     "circuit": circuit,
     "codes": codes,
+    "proved": proved,
 }
 
 

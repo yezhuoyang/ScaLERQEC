@@ -10,6 +10,9 @@ from scalerqec.language.source import LanguageError
 from scalerqec.promises import FORMS
 from tests.test_decoders.small import LIGHTEST, SOME, about
 
+LOWEST = f"{SOME[:-2]} ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }}"
+LIKELIEST = "{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + 3/2³⁰ }"
+ANSWERS = about("|T| ≤ 2 ∧ weight(T) < 9").replace("c = L(T)", "c ≠ ⊥")
 TWICE = decoders.two_passes().promises[1]
 
 
@@ -30,6 +33,11 @@ def text(promises: str, syndrome: str = "s") -> str:
         ("within 3", LIGHTEST.replace("weight(T) }", "weight(T) + 3 }")),
         ("within 2 dB", LIGHTEST.replace("weight(T) }", "weight(T) + 2 dB }")),
         ("assume explains", f"assume {SOME}"),
+        ("lowest", LOWEST),
+        ("likeliest(3)", LIKELIEST),
+        ("likeliest(g.edges + 1)", LIKELIEST.replace("+ 3", "+ g.edges + 1")),
+        ("answers T | |T| ≤ 2 ∧ weight(T) < 9", ANSWERS),
+        ("corrects T | |∂T| ≤ 2 ∧ 2·|∂T| < 9", about("|∂T| ≤ 2 ∧ 2·|∂T| < 9")),
     ],
 )
 def test_a_short_word_is_its_formula(short, formula):
@@ -42,9 +50,12 @@ def test_a_short_word_is_its_formula(short, formula):
     assert a.program.startswith("-- before\ndecoder A (g : Graph, s : Syndrome)")
     assert a.program.endswith("≔ {\n  x ← s[0] ;   -- inside\n  return x & 0\n}\n")
     assert decoder(str(a)) == decoder(str(a.tree)) == a
-    assert (
-        decoders.outside(text(short).partition("≔")[0] + "≔ outside", None).promises == a.promises
-    )
+    outside = text(short).partition("≔")[0] + "≔ outside"
+    if formula != LOWEST and "ℙ" not in formula:
+        assert decoders.outside(outside, None).promises == a.promises
+    else:
+        with pytest.raises(LanguageError, match="nobody can prove or check .* write 'assume "):
+            decoders.outside(outside, None)
 
 
 def test_other_names():
@@ -70,7 +81,11 @@ def test_matching_in_two_passes():
 @pytest.mark.parametrize(
     ("formula", "at"),
     [
-        ("∀ T, |T| ≤ 1: { s = ∂T } ↦ { c ≠ ⊥ }", "≠"),
+        ("∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = ⊥ }", "⊥"),
+        (LOWEST.replace("∃ i ∈ T", "∀ i ∈ T"), "∀"),
+        (LOWEST.replace("g.weight[e] ≤", "g.weight[i] ≤"), "i"),
+        (LIKELIEST.replace("2³⁰", "2³¹"), "31"),
+        (LIKELIEST.replace("≤", "<"), "<"),
         ("∀ T, |T| ≤ 1: { s = ∂T } ↦ { c = L(U) }", "U"),
         ("∀ T, |T| ≤ 1: { any s } ↦ { c = L(T) }", "any"),
         ("{ any s } ↦ { c ≠ ⊥ }", "≠"),

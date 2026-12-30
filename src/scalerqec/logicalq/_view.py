@@ -6,11 +6,14 @@ again. So what is shown here is what is proved there, and not what the search fo
 
 from __future__ import annotations
 
+import re
 import textwrap
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
+from ..language import lines as views
 from ..language.latex import tex
+from ..language.view import Tree
 from . import _algebra as algebra
 from . import _check as rules
 from . import _compiled
@@ -493,7 +496,10 @@ def _stacked(part: Sequence[Shown], n: int) -> Iterator[str]:
     for r in part:
         yield from close(r.depth + 1)
         if ends and ends[-1][0] == r.depth and r.number:
-            ends.pop()  # the next line says the same
+            if {*ends[-1][1].split(" ∧ ")} <= {*r.before.split(" ∧ ")}:
+                ends.pop()  # the next line says the same
+            else:
+                yield from close(r.depth)
         room = f"{'':<{n + 2}}{'  ' * r.depth}"
         if r.number:
             yield from _broken(f"{r.number:<{n}}  {'  ' * r.depth}", f"{{ {r.before} }}")
@@ -510,6 +516,59 @@ def _broken(front: str, line: str) -> Iterator[str]:
     rows = textwrap.wrap(marked, wide, break_long_words=False) if len(line) > wide else [line]
     for i, row in enumerate(rows):
         yield (front if not i else " " * (len(front) + 2)) + row.replace("· ", "·")
+
+
+# For `scalerqec.language.view`
+
+_LINES = re.compile(r", lines? (?:[\d.]|else)+(?: (?:to|and) (?:[\d.]|else)+)?")
+
+
+def steps(rows: Sequence[Shown], front: str = "") -> tuple[views.Line, ...]:
+    """The rows as lines, each with those of its body. `front` stands before their numbers."""
+    out, over = list[views.Line](), min((r.depth for r in rows if r.number), default=0)
+    at = [i for i, r in enumerate(rows) if r.number and r.depth == over]
+    for i, j in zip(at, [*at[1:], len(rows)]):
+        r, other = rows[i], i > 0 and rows[i - 1].command == "} else {"
+        parts = r.before, r.command.removesuffix(" {"), r.after
+        by, under = _LINES.sub(views.LINES, r.by, count=1), steps(rows[i + 1 : j], front)
+        out.append(views.triple(f"{front}{r.number}", parts, by, under, "else" * other))
+    return tuple(out)
+
+
+def last(
+    text: str, number: str = "∴", under: tuple[views.Line, ...] = (), uses: tuple[str, ...] = ()
+) -> views.Line:
+    """``∴  { A } program { B }   by H-seq, lines 1 to 2`` as a line, with the lines of the program in its body."""
+    says, _, by = text.removeprefix("∴").strip().partition("   by ")
+    return views.Line(
+        number, (views.Row(says, f"by {_LINES.sub(views.LINES, by, count=1)}"),), uses, under
+    )
+
+
+def tree(sections: Iterable[Section], checks: Mapping[str, str]) -> Tree:
+    """All lines of the proof of a program. `checks` has the checks of the input: the operator, and the name of each."""
+    lines, names, notes = list[views.Line](), {**checks}, list[str]()
+    for s in sections:
+        under, sides = list[views.Line](), s.title.split(" ↦ ")
+        for part in s.parts:
+            number = str(len(lines) + 1)
+            if not isinstance(part, str):  # the lines of a case belong to the sentence before them
+                case = under.pop() if under else None
+                own = steps(part, f"{case.number if case else number}.")
+                under += [replace(case, under=own)] if case else own
+            elif "   by " in part:
+                lines.append(last(part, number, tuple(under)))
+                under = []
+            elif part.startswith("that is "):
+                for says, name in zip(part.removeprefix("that is ").split(" ↦ "), sides):
+                    names |= {} if says in ("1", name, *names) else {says: name}
+            elif s.title in ("The specification", *CHECKS):
+                notes.append(part)
+            else:
+                says, *by = re.split(r"[,:] (?=by H-)", part, maxsplit=1)
+                row = views.Row(says, *by)
+                under.append(views.Line(f"{number}.{len(under) + 1}", (row,)))
+    return Tree("", tuple(lines), {}, names, tuple(notes))
 
 
 def cells(part: Part, color: Callable[[str], str]) -> str:
@@ -569,9 +628,12 @@ __all__ = [
     "View",
     "cells",
     "compare",
+    "last",
     "latex",
     "plain",
     "proved",
+    "steps",
+    "tree",
     "tried",
     "written",
 ]

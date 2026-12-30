@@ -20,6 +20,7 @@ import compare  # noqa: E402
 import items  # noqa: E402
 import papers  # noqa: E402
 import run  # noqa: E402
+from bounds import told  # noqa: E402
 from claims import Paper, _sources, claimed  # noqa: E402
 from compare import WRITTEN, Choice, Item, Ours, Study, script_of  # noqa: E402
 
@@ -262,6 +263,24 @@ def test_whole_numbers_and_lists():
     )
 
 
+def test_statements_about_codes_are_counted_apart():
+    """A distance is no error rate."""
+    found = {
+        "reproduced": 0,
+        "codes": 8,
+        "both": 0,
+        "one": 0,
+        "least": 0,
+        "outside": 0,
+        "bare": 4,
+        "closed": {},
+    }
+    found |= {"what": "k and the distance of the four codes", "says": "", "waits": ""}
+    assert told(found, 12).startswith(
+        "Reproduced by a proof: 0 of 12 numbers, and 8 statements about codes: k and the distance of the four codes. 4 of the 12"
+    )
+
+
 def test_an_open_number_that_is_a_whole_table(folder):
     """The word for the table asks for less, and the page says so: else both words would seem to contradict each other."""
     found = [(0.1, 0.0985, 0.1015)]
@@ -421,7 +440,7 @@ def test_the_source_of_a_script():
     text = _sources(sys.modules["s2312_04522"].paper.tests[0])
     program, noise = text.split("\n\n\n")
     assert program.startswith("def SurfaceRoundCZ (d : ℕ, q : Surface(d))")
-    assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ wrong(5·p)" in noise
+    assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ flip_result(5·p)" in noise
 
 
 def found(p, rel_err, seconds, workers, seed):
@@ -454,7 +473,7 @@ def test_the_points_are_measured_and_kept(folder, monkeypatch, capsys):
     kept = run.results_of(study).read_text(encoding="utf-8")
     assert kept.count("\n") == 2 and '"scalerqec": ' in kept and '"circuits": ' in kept
     assert first == says(NAME, "--item", "0")  # nothing is measured twice
-    assert "not reproduced: 1 of 1 points, ours / published = 2.000" in says(NAME)
+    assert "measured, does not agree: 1 of 1 points, ours / published = 2.000" in says(NAME)
     assert run.results_of(study).read_text(encoding="utf-8").startswith(kept)
     before = len(run.results_of(study).read_text(encoding="utf-8"))
     says(NAME, "--show")
@@ -566,7 +585,7 @@ def test_the_counts_of_the_real_papers():
     numbers, count = sum(len(x.rows) for x in every.papers), len(every.papers)
     folder = Path(papers.__file__).parent.parent
     report = (folder / "docs/reproductions.md").read_text(encoding="utf-8")
-    assert f"measures {numbers} published numbers from {count} papers again" in report
+    assert f"{numbers:,} published numbers from {count} papers" in report
     readme = (folder / "README.md").read_text(encoding="utf-8")
     assert f"[{numbers:,} numbers from {count} papers]" in readme
 
@@ -621,8 +640,10 @@ def test_every_study_has_a_page(paper):
     one = Paper(study)
     assert len(one.rows) == sum(len(run.verdict(study, item)[1]) for item in study.items)
     words = [x.word for x in one.averages]
-    assert words.count(REFUTED) == sum(not item.agrees for item in study.items)
-    assert set(words) <= {CONFIRMED, REFUTED}
+    differ = [run.verdict(study, item)[0].text for item in study.items if not item.agrees]
+    assert words.count(OPEN) == differ.count(compare.WEAK)  # too few failures to say more
+    assert words.count(REFUTED) == len(differ) - differ.count(compare.WEAK)
+    assert set(words) <= {CONFIRMED, REFUTED, OPEN}
     if REFUTED in words:
         assert one.differs  # what is known about the reason
     else:
@@ -637,3 +658,15 @@ def test_every_study_has_a_page(paper):
     assert bool(one.programs) == any(row.group.written == "program" for row in whole.rows)
     assert len({x["program"] + x["spec"] for x in one.programs}) == len(one.programs)
     assert one.to_json()
+
+
+def test_the_count_is_the_same_everywhere():
+    """The README and the change log say how many numbers are reproduced by a proof, as the page does."""
+    here = Path(__file__).parents[1]
+    texts = {x: (here / x).read_text(encoding="utf-8") for x in ("README.md", "CHANGELOG.md")}
+    page = (here / "docs" / "reproductions.md").read_text(encoding="utf-8")
+    count = re.search(r"## Reproduced by a proof: (\d+) of [\d,]+, and (\d+) statements", page)
+    assert count
+    assert f"so far {count[1]} numbers from" in texts["README.md"]
+    assert f"{count[1]} numbers from" in texts["CHANGELOG.md"]
+    assert f"and {count[2]} statements about codes" in texts["CHANGELOG.md"]

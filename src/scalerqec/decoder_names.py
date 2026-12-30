@@ -28,7 +28,7 @@ SYNDROME = 0
 """The number of the syndrome among the arrays."""
 ANSWER = 0
 """The number of the variable with the answer."""
-_REGISTERS = [x for x in range(21) if x != ir.ANSWER]
+_REGISTERS = [x for x in range(20) if x != ir.ANSWER]
 
 
 # ---------------------------------------------------------------- graphs
@@ -47,11 +47,20 @@ def parts_of(error: stim.DemInstruction) -> list[tuple[tuple[int, ...], int]]:
     return out
 
 
-def weight_of(p: float) -> int:
-    """The weight of an edge with this probability: 64 times the logarithm of the odds against it,
+SCALE = 64
+"""How much an edge weighs for each unit of ``ln((1 - p)/p)``, if nothing else is said."""
+
+
+def weight_of(p: float, scale: int = SCALE) -> int:
+    """The weight of an edge with this probability: ``scale`` times the logarithm of the odds against it,
     rounded, and at least 1.
     """
-    return max(1, round(64 * math.log((1 - p) / p))) if p < 1 else 1
+    return max(1, round(scale * math.log((1 - p) / p))) if p < 1 else 1
+
+
+def chance_of(p: float) -> int:
+    """This probability in units of 2^-32, rounded, and below 2^32."""
+    return min(round(p * 2**32), 2**32 - 1)
 
 
 @dataclass(frozen=True)
@@ -62,7 +71,7 @@ class Graph:
         detectors: The number of detectors.
         observables: The number of observables.
         edges: For each edge the detectors that it flips, its observables as bits, and its weight
-            (`weight_of`).
+            (`weight_of`), or its chance (`chance_of`) if the text of the decoder has ``g.chance``.
     """
 
     detectors: int
@@ -70,9 +79,9 @@ class Graph:
     edges: list[tuple[tuple[int, ...], int, int]]
 
     @classmethod
-    def of(cls, model: stim.DetectorErrorModel) -> Graph:
+    def of(cls, model: stim.DetectorErrorModel, scale: int = SCALE) -> Graph:
         """The graph of a detector error model. Errors that flip the same become one edge. If Stim
-        has decomposed an error, each of its parts is an edge.
+        has decomposed an error, each of its parts is an edge. ``scale`` is the one of `weight_of`.
         """
         found: dict[tuple[tuple[int, ...], int], float] = {}
         for error in model.flattened():
@@ -83,22 +92,30 @@ class Graph:
                 p = found.get(key, 0.0)
                 found[key] = p * (1 - q) + q * (1 - p)
         edges = [
-            (ends, flips, weight_of(p))
+            (ends, flips, weight_of(p, scale))
             for (ends, flips), p in sorted(found.items())
             if p > 0 and ends
         ]
         return cls(model.num_detectors, model.num_observables, edges)
 
     @classmethod
-    def whole(cls, model: stim.DetectorErrorModel) -> Graph:
-        """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it."""
+    def whole(
+        cls,
+        model: stim.DetectorErrorModel,
+        weigh: Callable[[float], int] = weight_of,
+        in_order: bool = False,
+    ) -> Graph:
+        """The same, but each error is one edge, with all detectors that it flips, also if Stim has decomposed it.
+        ``weigh`` makes a number of the probability of an edge. The edges are sorted by their detectors, or they have the order
+        of the errors in the model, ``in_order``.
+        """
         edges = [
-            (ends, sum(1 << k for k in flips), weight_of(p))
+            (ends, sum(1 << k for k in flips), weigh(p))
             for ends, patterns in by_detectors(model).items()
             for flips, p in patterns.items()
             if p > 0 and ends
         ]
-        return cls(model.num_detectors, model.num_observables, sorted(edges))
+        return cls(model.num_detectors, model.num_observables, edges if in_order else sorted(edges))
 
     @cached_property
     def near(self) -> list[list[int]]:
@@ -155,7 +172,7 @@ class Size:
             for part in self.parts
         )
         if self.name == "^":
-            return a + b.translate(RAISED)
+            return a + (f"^{b}" if self.parts[1].name else b.translate(RAISED))
         return f"{a}·{b}" if self.name == "·" else f"{a} {self.name} {b}"
 
     def then(self, name: str, other: Size) -> Size:
@@ -274,17 +291,24 @@ class Fact:
     name: str
     parts: tuple[int | bool | Size | Exp | Fact | None, ...] = ()
 
+    def put(self, old: Fact, new: Fact) -> Fact:
+        """The same with another term in the place of one."""
+        inside = tuple(p.put(old, new) if isinstance(p, Fact) else p for p in self.parts)
+        return new if self == old else Fact(self.name, inside)
+
 
 @dataclass(frozen=True)
 class Loop:
     """The body again and again, as long as the condition is not zero. The invariants hold before each
-    turn and at the end.
+    turn and at the end. ``left`` is the variable that counts the turns that are left, if an invariant
+    speaks of it.
     """
 
     condition: Exp
     body: Block
     invariants: tuple[Fact, ...] = ()
     where: Place = field(default=NOWHERE, compare=False)
+    left: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -394,8 +418,8 @@ class Plan:
     """Where the data of a program is.
 
     Attributes:
-        keys: What each cell at the start of the memory is for: ``("turns",)`` and ``("total",)`` for the
-            limits of the program, ``("size", size)``, ``("variable", number)`` for a variable without a
+        keys: What each cell at the start of the memory is for: ``("turns",)`` and ``("high",)`` for the number of turns in
+            two words, ``("total",)`` for the size of the memory, ``("size", size)``, ``("variable", number)`` for a variable without a
             register, and the address of ``("syndrome",)``, ``("array", number)`` or ``("table", name)``.
         arrays: For each array whether it has bits, and how many. The first one is the syndrome.
         places: For each variable its register or its cell.
@@ -496,7 +520,7 @@ def allocate(p: Block, arrays: tuple[tuple[bool, Size], ...]) -> tuple[ir.Block,
     Two variables can share a register if one is not needed any more when the other begins. If the
     registers do not suffice, the variables that are used the least go to the memory.
     """
-    keys: list[tuple] = [("turns",), ("total",)]
+    keys: list[tuple] = [("turns",), ("high",), ("total",)]
 
     def cell(key: tuple) -> int:
         """A constant that stands for the address, before it is known which cells are used."""
@@ -577,7 +601,7 @@ def _addresses(p: ir.Block, keys: list[tuple]) -> tuple[ir.Block, list[tuple]]:
     """The program with addresses instead of the constants for the cells, and the keys of the cells that
     it uses, in the order of their addresses.
     """
-    used = keys[:2]
+    used = keys[:3]
 
     def exp(e: ir.Exp) -> ir.Exp:
         if isinstance(e, ir.Num) and e.value >= ir.SIZE:
@@ -691,13 +715,12 @@ def lean(p: Block) -> str:
     return "".join(f"(.seq {one(s)}\n" for s in p[:-1]) + one(p[-1]) + ")" * (len(p) - 1)
 
 
-def lean_board(g: Graph) -> str:
-    """The graph as a term of the type ``Named.Board``."""
-    edges = ", ".join(
+def lean_edges(g: Graph) -> list[str]:
+    """The edges as terms of the type ``Edge``."""
+    return [
         f"⟨{weight}, {list(ends)}, {[k for k in range(g.observables) if flips >> k & 1]}⟩"
         for ends, flips, weight in g.edges
-    )
-    return f"⟨[{edges}], {g.detectors}, {g.observables}⟩"
+    ]
 
 
 def lean_plan(plan: Plan) -> str:

@@ -1,8 +1,11 @@
 """The upper end for ``matching``: the search for the table of chains against exact rates, and what Lean
 accepts and refuses."""
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
+import stim
 
 from scalerqec.certify import LeanError, Unsupported
 from scalerqec.certify import _fewest as fewest
@@ -18,6 +21,7 @@ from .circuits import (
     capacity,
     correlated,
     matching_rate,
+    memory,
     strip_of,
     surface,
 )
@@ -153,6 +157,22 @@ def test_in_parts(tmp_path, monkeypatch):
 
 
 @pytest.mark.usefixtures("library")
+def test_a_table_in_the_file(tmp_path, monkeypatch):
+    """Lean computes the table, or reads it if it is large. The numbers in the file have few digits, so
+    this end is a little larger.
+    """
+    circuit = surface(3, 2e-3, 3)
+    computed = prove(tmp_path / "computed", circuit, 100)
+    monkeypatch.setattr(upper, "_LISTED", 0)
+    listed = prove(tmp_path / "listed", circuit, 100)
+    assert computed <= listed <= computed * (1 + Fraction(1, 10_000))
+    small, large = (
+        (tmp_path / x / "certificate.txt").stat().st_size for x in ("computed", "listed")
+    )
+    assert 20 * small < large
+
+
+@pytest.mark.usefixtures("library")
 def test_a_long_boundary(tmp_path):
     """The prices of all faults at one side add up to more than two. The walks from there must not
     get a price that is too low, and the sums need more room.
@@ -162,6 +182,22 @@ def test_a_long_boundary(tmp_path):
     assert np.bincount(f.links.begin, f.links.price).max() > 2.3
     assert f.load.bit_length() == f.price_bits + 2
     assert prove(tmp_path, circuit, 60) < 0.5
+
+
+def test_a_loud_far_side():
+    """Lean adds up the prices at each node in a lane, also at the far side, which no chain leaves."""
+    circuit = stim.Circuit()
+    noise = {"before_round_data_depolarization": 1e-3, "before_measure_flip_probability": 1e-3}
+    for ins in memory(3, 60, **noise).flattened():
+        if ins.name == "DEPOLARIZE1":
+            circuit.append("X_ERROR", [15, 17, 19], 0.012)
+        circuit.append(ins)
+    f = table(circuit, resolution=60, classes=1, groups=1)
+    q, _, _ = fewest._rounded(f)
+    near, far = (q[x].sum() for x in (f.links.begin == f.strip.near, f.links.end == f.strip.far))
+    assert near < 2**f.price_bits and 2 * 2**f.price_bits < far
+    *_, width = fewest._widths(f)
+    assert far * 2 ** fewest._cap(f) < 2 ** (width - 1)
 
 
 def number(line, word, by):
@@ -196,10 +232,24 @@ def link(lines):
     return rest(lines) + int(lines[rest(lines) - 1], 16) + 4
 
 
-def near(lines):
-    """The potentials of the near side: the bound is the first number."""
+def nodes(lines, blocks):
+    """The first line after so many blocks of lines for all nodes."""
     n, m = (int(x, 16) for x in lines[link(lines) - 1].split()[:2])
-    return link(lines) + m + 5 * (n + 2) - 1
+    return link(lines) + m + blocks * (n + 2)
+
+
+def near(lines):
+    """The potentials of the near side, if the file has them: the bound is the first number."""
+    assert lines[nodes(lines, 4)] == "listed"
+    return nodes(lines, 5)
+
+
+def hidden(lines):
+    """A class of the first node hides no gap, and now it hides the first one."""
+    line = nodes(lines, 2)
+    words = lines[line].split()
+    assert words[0] == "0" and lines[nodes(lines, 4)] == "least"
+    lines[line] = " ".join(["1", *words[1:]])
 
 
 OTHER = "the theorem is about another circuit"
@@ -207,26 +257,31 @@ OTHER = "the theorem is about another circuit"
 
 @pytest.mark.usefixtures("library")
 @pytest.mark.parametrize(
-    "file, change, message",
+    "file, change, message, listed",
     [
         # true theorems, but not about the circuit and the graph that were asked for
-        ("circuit.stim", noise("0.0019"), OTHER),
-        ("certificate.txt", number(rest, 0, 1), OTHER),
+        ("circuit.stim", noise("0.0019"), OTHER, False),
+        ("certificate.txt", number(rest, 0, 1), OTHER, False),
         # no theorems
-        ("circuit.stim", noise("0.0021"), "was rejected"),
-        ("certificate.txt", number(lambda lines: 4, 0, 1), "was rejected"),
-        ("certificate.txt", number(link, 3, -1), "was rejected"),
-        ("certificate.txt", number(near, 0, -16), "was rejected"),
+        ("circuit.stim", noise("0.0021"), "was rejected", False),
+        ("certificate.txt", number(lambda lines: 4, 0, 1), "was rejected", False),
+        ("certificate.txt", number(link, 3, -1), "was rejected", False),
+        ("certificate.txt", hidden, "was rejected", False),
+        ("certificate.txt", number(near, 0, -16), "was rejected", True),
     ],
-    ids=["weaker noise", "other edge", "stronger noise", "edge", "price", "bound"],
+    ids=["weaker noise", "other edge", "stronger noise", "edge", "price", "hidden gap", "bound"],
 )
-def test_a_changed_file(tmp_path, monkeypatch, file, change, message):
-    """What is written for Lean is not trusted, and neither is the circuit that Lean has read."""
+def test_a_changed_file(tmp_path, monkeypatch, file, change, message, listed):
+    """What is written for Lean is not trusted, and neither is the circuit that Lean has read, nor the
+    table that it computes from the file.
+    """
+    if listed:
+        monkeypatch.setattr(upper, "_LISTED", 0)
     compile_ = upper._compile
 
     def changed(folder, *more):
         path = folder / file
-        lines = path.read_text(encoding="utf8").split("\n")
+        lines = [x for x in path.read_text(encoding="utf8").split("\n") if not x.startswith("#")]
         change(lines)
         path.write_text("\n".join(lines), encoding="utf8", newline="\n")
         return compile_(folder, *more)

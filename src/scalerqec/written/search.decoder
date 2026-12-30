@@ -1,7 +1,7 @@
 names i = x0, w = x1, k = x2, z = x3, d = x4, e = x5, r = x6, y = x7, x = x8, j = x9, q = x10, b = x11, top = x12, go = x13, total = x14, obs = x15 ;
 words detectors = 0, edges = 1, tolerance = 2, ends = 3, near = 4, weight = 5, flips = 6, limit = 7, room = 8, fired = 9, stack = 10, proposal = 11 ;
 numbers big = 4294967295 ;
-sandbox low = 14, turns = 12, room = 13 ;
+sandbox low = 15, turns = 12, room = 14 ;
 
 -- Turn the detectors of the edge i.
 def turn ≔ {

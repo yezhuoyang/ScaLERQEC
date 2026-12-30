@@ -140,7 +140,7 @@ class NoiseWriter(Writer):
         """One channel."""
         tag = {"tag": ast.Constant(c.tag)} if c.tag else {}
         if isinstance(c, Channel):
-            word = {"wrong": "flip_result"}.get(c.kind, c.kind.translate(SUBSCRIPTS))
+            word = c.kind.translate(SUBSCRIPTS)
             made: ast.expr = self.word(word, self.expression(c.rate), **tag)
         else:
             made = self.choice(c)

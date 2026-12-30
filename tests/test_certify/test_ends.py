@@ -9,11 +9,16 @@ import stim
 
 from scalerqec.certify import LeanError
 from scalerqec.certify import _lean as lean
+from scalerqec.certify import _quantum as quantum
 from scalerqec.certify._upper import prove_upper
 from scalerqec.certify._walks import best_walks, prove_walks
 
+from .circuits import surface
+
 HERE = Path(__file__).parent
 THREE = (HERE / "derives.lean").read_text(encoding="utf-8")
+LOWER = ["program", "kernel", "H-twins", "kernel", "H-weaken", "H-noise", "H-born"]
+"""The rules of a lower end."""
 FORBIDDEN = re.compile(
     r"Sampled|Strata|Drawn|Binomial|(Obligations|Der|Derives)\.complete|ler_iff_risk"
 )
@@ -38,19 +43,42 @@ def ends(library, tmp_path_factory):
 
 def test_the_steps_are_those_of_the_proof(ends):
     _, upper, lower = ends
-    rules = {"program", "H-decoder", "H-sum", "H-weaken", "H-promise"}
+    rules = {"program", "H-decoder", "kernel", "H-union", "H-weaken", "H-promise", "H-born"}
+    results = "m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0"
     for name, found in upper.items():
         assert {s.rule for s in found.steps} == rules
         assert ("&&&" in found.steps[0].formula) == (name == "matching on one basis")
         assert found.steps[0].formula.endswith("c ← matching(s)")
-        assert found.steps[-1].formula.startswith("ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ ")
-        reasons = " ".join(s.because for s in found.steps)
-        assert all(x in reasons for x in ("union bound", "the table", "contains a chain"))
+        assert found.steps[-2].formula.startswith("ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ ")
+        assert found.steps[-1].formula.startswith(f"ℙ[c ≠ ⊥ ∧ {results}] ≤ ")
+        facts = [s.formula for s in found.steps if s.rule == "kernel"]
+        assert facts[0].endswith("→ ∃ F, F ⊆ E") and facts[1].startswith("Σ F, ∏ e ∈ F, p(e) ≤ ")
+        assert found.steps[1].formula.startswith("{ any s } matching { c = ⊥ ∨ ∃ C, ∂C = s ∧ ")
         assert "with invariants for its loops" in found.steps[1].because
-    assert [s.rule for s in lower.steps] == ["program", "H-twins", "H-weaken", "H-noise"]
+        for i, s in enumerate(found.steps):  # every line is used by a later one
+            assert all(k < i for k in s.uses)
+        assert {k for s in found.steps for k in s.uses} == {*range(1, len(found.steps) - 1)}
+    assert [s.rule for s in lower.steps] == LOWER
+    assert lower.steps[-2].formula.startswith("ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ")
+    assert lower.steps[-1].formula.startswith(f"ℙ[c = ⊥ ∨ {results}] ≥ ")
     assert "for every function D" in lower.steps[0].formula
-    assert "no E gives away more than ℙ[E]" in lower.steps[1].because
+    assert lower.steps[1].formula == "∂E = ∂E' ∧ L(E) ≠ L(E')"
     assert 0 < lower.value < upper["matching on one basis"].value == upper["matching"].value
+
+
+def test_an_end_for_a_circuit_with_other_gates(library, tmp_path):
+    """The results have no names then: Born's rule compares the observable with a run without noise."""
+    circuit = surface(1)
+    last = max(i for i, ins in enumerate(circuit) if ins.name == "M")
+    circuit.insert(last, stim.Circuit("X 1\nS 1"))
+    assert quantum.last_step(circuit).compared == "S"
+    assert circuit.reference_sample()[-9:-6].sum() % 2 == 1  # the observable without noise
+    found = prove_upper(tmp_path, circuit, tell=lambda m: None)["matching"]
+    assert found.value == Fraction(31540, 10**8)
+    assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
+    rule, formula, because = found.steps[-1].rule, found.steps[-1].formula, found.steps[-1].because
+    assert (rule, formula) == ("H-born", "ℙ[c ≠ ⊥ ∧ x ⊕ c ≠ 0] ≤ 31540/100000000")
+    assert because.endswith("x are compared with a run without noise")
 
 
 @pytest.mark.parametrize("which", ["upper", "lower"])
@@ -110,10 +138,10 @@ show_derivation raw "steps.txt"
 def test_a_bound_is_read_from_the_last_line(tmp_path):
     said = lean.Output(["'upper' depends on axioms: [propext]"], 1.0)
     file = tmp_path / "upper.txt"
-    file.write_text("program\tT ← noise\nH-sum\tℙ[A] ≤ 3/2000\tthe table", encoding="utf8")
+    file.write_text("program\tT ← noise\t\t\nH-union\tℙ[A] ≤ 3/2000\tthe table\t", encoding="utf8")
     found = lean.proved(tmp_path, "upper", said, 1.23)
     assert found.value == Fraction(3, 2000) and found.steps[1].because == "the table"
-    file.write_text("program\tT ← noise\nH-sum\tℙ[A] = the sum", encoding="utf8")
+    file.write_text("program\tT ← noise\t\t\nH-union\tℙ[A] = the sum\t\t", encoding="utf8")
     with pytest.raises(LeanError, match="has no bound"):
         lean.proved(tmp_path, "upper", said, 1.0)
     said = lean.Output(["'upper' depends on axioms: [propext, sorryAx]"], 1.0)

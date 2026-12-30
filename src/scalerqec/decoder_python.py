@@ -34,6 +34,7 @@ in Python                              in the text
 =====================================  ==============================================================
 ``x = y``, ``x += y``                  ``x ← y``, ``x ← x + y``
 ``* ^ == !=``, ``and or not``          ``· ⊕ = ≠``, ``∧ ∨ ¬``
+``2**n``                               ``2^n``
 ``range(n)``, ``range(a, b)``          ``i < n``, ``a ≤ i < b``
 ``at_most(n)``                         ``max n``, as the first line of a loop. Every ``while`` needs it
 ``array(n)``, ``bits(n)``              ``array a[n]``, ``bits b[n]``: all zero at the start
@@ -47,8 +48,12 @@ with ``ensures(answer == L(T))``
 ``ensures(answer == L(T), when=...)``  the same, if there are several promises with different conditions
 ``all any sum xor``, ``implies``       ``∀ ∃ Σ ⊕``, ``→``. ``all(b for i in r if a)`` is ``∀ i ∈ r, a → b``
 ``size(T)``, ``weight(T)``             ``|T|``, ``weight(T)``
+``a = bits(n, m)``, ``a[i, j]``        ``bits a[n × m]``, ``a[i, j]``: n rows with m entries. The same with ``array``
 ``{a, b}``, ``set()``                  ``{a, b}``, ``∅``
 ``answer is None``                     ``c = ⊥``
+``requires(s == boundary(T), φ)``      ``∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }``
+with ``ensures(answer is not None)``
+``ℙ(... for T in Errors)``             ``ℙ[…]``, in ``all(... for o in ℕ)``, which is ``∀ o, …``
 =====================================  ==============================================================
 """
 
@@ -70,6 +75,7 @@ from .decoder_words import (
     Graph,
     Graph2,
     L,
+    P,
     Syndrome,
     array,
     bits,
@@ -113,12 +119,17 @@ _INSTEAD = {
     ast.GeneratorExp: "this can only stand in a formula, in all(...), any(...), sum(...) or xor(...)",
 }
 _BIG: dict[Any, str] = {all: "∀", any: "∃", sum: "Σ", xor: "⊕"}
+_ABOUT_T = ("answer == L(", "answer != None", "assume(answer == L(", "assume(answer != None")
+"""How the promises about a set ``T`` begin, in the spelling of `Normal`."""
 _POSSIBLE = """there are no proof rules for this promise. There are rules for
   total
   steps <= 100 * g.edges
-  answer == L(T), if s == boundary(T) and more is required
+  answer == L(T), and answer is not None, if s == boundary(T) and more is required
   answer is None or any(boundary(C) == s and answer == L(C) for C in Errors)
-  the same with a third part: all(weight(C) <= weight(T) for T in Errors if boundary(T) == s)"""
+  the same with a third part: all(weight(C) <= weight(T) for T in Errors if boundary(T) == s)
+  or: all(any(g.weight[e] <= g.weight[i] for i in T) for T in Errors if boundary(T) == s for e in C)
+  answer is None or all(P(boundary(T) == s and L(T) == o for T in Errors)
+    <= P(boundary(T) == s and L(T) == answer for T in Errors) + g.edges / 2**30 for o in N)"""
 
 
 def _is_name(text: str) -> bool:
@@ -185,11 +196,9 @@ class _Reader(p.Reader[t.Value]):
         return t.Not(of, place=self.of.place(node)) if sign == "¬" else self.refuse(node)
 
     def binary(self, sign: str, left: t.Value, right: t.Value, node: ast.expr) -> t.Value:
-        if sign != "^":
-            return t.Binary(sign, left, right, place=self.of.place(node))
-        if not isinstance(right, t.Number):
-            self.of.fail("a power is a number, as in g.edges**2", node)
-        return t.Power(left, right.value, place=self.of.place(node))
+        if sign == "^" and isinstance(right, t.Number):
+            return t.Power(left, right.value, place=self.of.place(node))
+        return t.Binary(sign, left, right, place=self.of.place(node))
 
     def from_outside(self, value: Any, node: ast.expr) -> t.Value:
         if value is rest and self.formula:
@@ -225,12 +234,13 @@ class _Reader(p.Reader[t.Value]):
         place = self.of.place(node)
         if isinstance(node, ast.Attribute) and isinstance(of := self.read(node.value), t.Name):
             return t.Field(of.text, node.attr, place=place)
-        if isinstance(node, ast.Subscript) and not isinstance(node.slice, (ast.Slice, ast.Tuple)):
-            of, at = self.read(node.value), self.read(node.slice)
-            if isinstance(of, t.Name):
-                return t.Item(of.text, at, place=place)
-            if isinstance(of, t.Field) and of.at is None:
-                return t.Field(of.graph, of.what, at, place=place)
+        if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice):
+            places = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+            of, at = self.read(node.value), [*map(self.read, places)]
+            if isinstance(of, t.Name) and len(at) <= 2:
+                return t.Item(of.text, at[-1], at[0] if len(at) == 2 else None, place=place)
+            if isinstance(of, t.Field) and of.at is None and len(at) == 1:
+                return t.Field(of.graph, of.what, at[0], place=place)
         if isinstance(node, ast.Set) and self.condition:
             return t.Braces(tuple(map(self.read, node.elts)), place=place)
         self.refuse(node.slice if isinstance(node, ast.Subscript) else node)
@@ -246,12 +256,18 @@ class _Reader(p.Reader[t.Value]):
             return t.Binary("→", a, b, place=place)
         if self.formula and called is old:
             return t.Old(self.read(self.one(node)), place=place)
+        if self.formula and called is min:
+            a, b = map(self.read, self.values(node, 2, "a", "b"))
+            return t.Binary("min", a, b, place=place)
         if self.condition and called in (size, weight):
-            kind = t.Length if called is size else t.Weight
-            return kind(self.read(self.one(node)), place=place)
+            of = self.one(node)
+            fired = self.of.argument(of, boundary) if called is size else None
+            if fired is not None:
+                return t.Length(t.Flipped(self.read(fired), place=self.of.place(of)), place=place)
+            return (t.Length if called is size else t.Weight)(self.read(of), place=place)
         if self.condition and called is set and not node.args:
             return t.Braces(place=place)
-        if called in _BIG or called in (implies, old, size, weight, boundary, L):
+        if called in _BIG or called in (implies, min, old, size, weight, boundary, L, P):
             self.of.fail(f"{ast.unparse(node.func)}(...) can only stand in a formula", node)
         if spelled(called) and called in (
             array,
@@ -383,12 +399,20 @@ class _Reader(p.Reader[t.Value]):
             value = hidden
             self.ghosts.add(_base(to))
         for what in (array, bits):
-            if (length := self.of.argument(value, what)) is not None:
+            if self.of.called(value) is what:
+                assert isinstance(value, ast.Call)
+                name = what.__name__
                 if not isinstance(to, ast.Name):
-                    self.of.fail(f"write name = {what.__name__}(n)", to)
+                    self.of.fail(f"write name = {name}(n)", to)
+                if not 1 <= len(value.args) <= 2 or value.keywords:
+                    self.of.fail(
+                        f"write {name}(n), or {name}(n, m) for n rows with m entries", value
+                    )
                 self.arrays.add(to.id)
-                own = self.read(length)
-                return t.Array(what.__name__, to.id, own, hidden is not None, place=place)
+                length, *width = map(self.read, value.args)
+                if width:
+                    length = t.Binary("×", length, *width, place=length.place)
+                return t.Array(name, to.id, length, hidden is not None, place=place)
         if isinstance(value, ast.Name) and value.id in self.arrays:
             self.of.fail(f"{value.id} is an array, and an array has one name", value)
         called = self.of.called(value)
@@ -440,11 +464,11 @@ class _Reader(p.Reader[t.Value]):
                     f"ensures(answer == L(T), when={syndrome} == boundary(T) and ...) and no requires(...)",
                     node,
                 )
-            if said.name == "corrects":
+            if said.name in ("corrects", "answers"):
                 spoken = True
                 given = [*self.of.requires, *([one.when] if one.when is not None else [])]
-                about = self.sets(node, given, said.errors, syndrome)
-                said = Said("corrects", about, said.errors, syndrome, place=place)
+                errors, about = self.sets(node, given, said.errors, syndrome)
+                said = Said(said.name, about, errors, syndrome, graph, place=place)
             elif one.when is not None:
                 self.of.fail("this promise is for every syndrome, without when=", one.when)
             found.append(Promise(said, assumed, place=place))  # type: ignore[arg-type]
@@ -462,30 +486,38 @@ class _Reader(p.Reader[t.Value]):
         """One promise. The condition of ``answer == L(T)`` is not known yet."""
         whole, place = self.normal(node), self.of.place(node)
         if matches("total", whole) is not None:
-            return Said("total", None, "", syndrome, place=place)
+            return Said("total", None, "", syndrome, graph, place=place)
         if (
             isinstance(node, ast.Compare)
             and self.of.meaning(node.left) is steps
             and isinstance(node.ops[0], ast.LtE)
             and len(node.ops) == 1
         ):
-            return Said("steps", self.read(node.comparators[0]), "", syndrome, place=place)
+            return Said("steps", self.read(node.comparators[0]), "", syndrome, graph, place=place)
+        if matches("answer is not None", whole) is not None:
+            return Said("answers", None, "", syndrome, graph, place=place)
         if (known := matches("answer == L(_T)", whole)) is not None:
             of = known["_T"]
             if not isinstance(of, ast.Name) or of.id not in self.of.local:
                 self.of.fail("write a parameter such as T: Errors, and then L(T)", node)
-            return Said("corrects", None, of.id, syndrome, place=place)
+            return Said("corrects", None, of.id, syndrome, graph, place=place)
         for name, form in FORMS.items():
             known = matches(form, whole)
-            if known is not None and ast.unparse(known["_s"]) == syndrome:
+            if (
+                known is not None
+                and ast.unparse(known["_s"]) == syndrome
+                and ("_g" not in known or ast.unparse(known["_g"]) == graph)
+            ):
                 more = known.get("_k")
+                if name == "likeliest" and more is not None:
+                    return Said(name, self.read(more), "", syndrome, graph, place=place)
                 loud = None if more is None else matches("dB(_k)", more)
                 last = more if loud is None else loud["_k"]
                 number = None if last is None else ast.unparse(last)
                 if number is not None and not number.isdecimal():
                     self.of.fail("write a whole number after weight(T) +", node)
                 least = f"{number} dB" if loud else number and int(number)
-                return Said(name, least, "", syndrome, place=place)
+                return Said(name, least, "", syndrome, graph, place=place)
         self.of.fail(_POSSIBLE, node)
 
     def normal(self, node: ast.expr) -> ast.expr:
@@ -494,9 +526,21 @@ class _Reader(p.Reader[t.Value]):
 
     def sets(
         self, node: ast.expr, given: Iterable[ast.expr], errors: str, syndrome: str
-    ) -> t.Value:
-        """The condition about the sets ``T``: all but ``s == boundary(T)``, which is the first part."""
+    ) -> tuple[str, t.Value]:
+        """The name of the sets ``T`` that are meant, and the condition about them: all but ``s == boundary(T)``, which is
+        the first part. Not every promise says the name.
+        """
         each = [q for g in given for q in _ands(g)]
+        if not errors:
+            first = matches(f"{syndrome} == boundary(_T)", self.normal(each[0])) if each else None
+            errors = next(
+                (
+                    q.name
+                    for q in self.of.parameters
+                    if first and q.name == ast.unparse(first["_T"])
+                ),
+                "T",
+            )
         form = f"{syndrome} == boundary({errors})"
         if not each or matches(form, self.normal(each[0])) is None:
             self.of.fail(
@@ -507,7 +551,7 @@ class _Reader(p.Reader[t.Value]):
                 f"say for which sets this is promised, such as size({errors}) <= 1", each[0]
             )
         found = [q for e in each[1:] for q in t.parts(self.said(e, condition=True))]
-        return reduce(lambda a, b: t.Binary("∧", a, b, place=a.place), found)
+        return errors, reduce(lambda a, b: t.Binary("∧", a, b, place=a.place), found)
 
 
 def _ands(node: ast.expr) -> list[ast.expr]:
@@ -558,7 +602,7 @@ class _Normal(Normal):
             if name == "ensures":
                 assert isinstance(call, ast.Call)
                 own = [k.value for k in call.keywords]
-                about = "L(" in ast.unparse(call.args[0]) and "any(" not in ast.unparse(call)
+                about = any(ast.unparse(call.args[0]).startswith(x) for x in _ABOUT_T)
                 each = [q for g in (*first, *own) for q in _ands(g)]
                 call.keywords = [ast.keyword("when", ast.Tuple(each, ast.Load()))] * about
             body.append(node)

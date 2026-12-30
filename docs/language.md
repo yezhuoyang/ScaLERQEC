@@ -32,7 +32,7 @@ def Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s ≔
   CX(q[1], a) ;
   s ← M(Z(a)) ;
   return q, s
--- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 ```
 
 The functions are [read, not called](#write-it-in-python). `print` shows the text of the program: Lean checks what stands there, with the specification between `⊨` and `≔`. This is the proof:
@@ -42,7 +42,7 @@ print(Check.proof)
 ```
 
 ```text
-Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Check   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   1 ↦ (−1)^s
   0  { 1 }                            { ZZI(q) }         by H-weaken, S[0](q) = 1 for this input
@@ -83,7 +83,7 @@ print(Check.review)
 
 ```text
 Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
 • q is at the beginning a state of the code: all its checks are 1.
 • q is at the end a state of the code: all its checks are 1.
@@ -120,7 +120,7 @@ print(Half.proof.gap)
 ```
 
 ```text
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 measuring Z(a) destroys XXX(q)·X(a); for s = 0: the value of X̄(q) is lost in the line 's ← M(Z(a))'
 ```
 
@@ -143,6 +143,7 @@ A specification says nothing about shots that the program discards with `abort`.
 | `d = bits(2)`, then `d[0] = measure(P)` | a table of results |
 | `H(a)`, `CX(a, b)`, `X(b, when=m)` | gates, and a correction `X(b)^m` |
 | `if m:`, `for i in range(n):`, `match n:` | decisions, loops, and [recursion](#a-program-for-every-number) |
+| `while again:` with `@program(most=3)` | [a loop that ends by its results](#a-loop-that-ends-by-its-results) |
 | `q, s = Check(q)` | another program |
 | `Xbar(q)`, `S[0](q)`, `Letters("XZZXI")(a)` | the same as `X̄(q)`, a check, and many letters |
 
@@ -221,12 +222,13 @@ What commutes with P stays. Afterwards P is (−1)^m, so it can be added with th
 | H-cases, H-never | one proof for each value of some results, and results that never happen |
 | H-rec | a program that calls itself |
 | H-repeat | any number of rounds of the same program |
+| H-loop | a loop with an invariant, between a preparation and the last measurements |
 
 Decoders have rules of the same family. Each rule for programs is a theorem. The table at the top of [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean) says which one.
 
 **What is printed is what Lean checks.** `Check.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
 
-A wrong program has no proof. The message names the step that cannot be right and, if there is one, a counterexample: results for which the specification is not true. [The tutorial](../tutorials/basics/16_programs_with_proofs.ipynb) has a mistake that a table of zeros and ones does not show.
+A program that does not meet its specification has no proof. The message names the step that cannot be right and, if there is one, a counterexample: results for which the specification is not true. [The tutorial](../tutorials/basics/16_programs_with_proofs.ipynb) has a mistake that a table of zeros and ones does not show.
 
 `compile(unproved=True)` gives the circuit of a program without a proof. Then it has a mark, `SPECIFICATION NOT PROVED`, which is printed above it.
 
@@ -241,7 +243,7 @@ print(five.review)
 
 ```text
 Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
 This says
 • 4 checks are independent. All checks commute
@@ -270,7 +272,7 @@ print(five.proof)
 ```
 
 ```text
-Five   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Five   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   1  S[i]·S[j] = S[j]·S[i]                                  by C-commute
   2  4 checks are independent, n − k = 5 − 1                by C-count
@@ -300,14 +302,14 @@ For the lower end of the distance there are three ways, and Python takes one tha
 
 The upper end needs only one operator.
 
-A promise that is wrong is refused, if possible with an error that shows it:
+A promise that does not hold is refused, if possible with an error that shows it:
 
 ```python
 print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
 ```
 
 ```text
-the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit, so distance ≥ 3 is wrong
+the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit, so distance ≥ 3 does not hold
 ```
 
 For a large code, all of them can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
@@ -326,7 +328,7 @@ print(Large.proof.status)
 ```text
 Large ⊨ ⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 18
   -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python. ⚠ ASSUMED: distance ≥ 18
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python. ⚠ ASSUMED: distance ≥ 18
 ```
 
 Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`. Without a function, a code is
@@ -363,7 +365,7 @@ code Surface (d : ℕ)
           CSS ≔
   ⟨∏ i ∈ {r − 1..r}, ∏ j ∈ {c − 1..c} with 0 ≤ j ≤ d − 1, X[d·i + j] | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
    ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, ∏ j ∈ {c − 1..c}, Z[d·i + j] | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩
--- ○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+-- ○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-29), not checked here
 Surface(d = 3) ⊨ ⟦9, 1, 3⟧, X̄ = XXXIIIIII, Z̄ = ZIIZIIZII, weight ≤ 4, CSS
 ⟨XIIXIIIII, IXXIXXIII, IIIXXIXXI, IIIIIXIIX, IZZIIIIII, ZZIZZIIII, IIIIZZIZZ, IIIIIIZZI⟩
 ```
@@ -378,7 +380,7 @@ print(yoked.proof)
 ```
 
 ```text
-Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-29), not checked here
 
   1  (2·m + 2)·d² qubits with 2·m logical qubits   by arithmetic
   2  ⟦n, k⟧: the checks commute                    by C-inside, C-library (Iceberg.valid, Surface.valid)
@@ -415,7 +417,7 @@ print(levels.proof)
 ```
 
 ```text
-Three   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Three   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   1  S[i]·S[j] = S[j]·S[i]                                  by C-inside
   2  124 checks are independent, n − k = 125 − 1            by C-inside
@@ -455,7 +457,7 @@ code Mine ⊨ ⟦30, 4, 3⟧, weight ≤ 6, CSS ≔
   ⟨X: [h ⊗ 1[7] | 1[3] ⊗ gᵀ], Z: [1[3] ⊗ g | hᵀ ⊗ 1[3]]⟩
   where h = [110, 011, 101],
         g = [1010101, 0110011, 0001111]
-Mine   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Mine   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   1  the checks are the rows of the matrices              by C-rows
   2  S[i]·S[j] = S[j]·S[i]                                by C-commute
@@ -513,7 +515,7 @@ print(gross.proof)
 ```
 
 ```text
-Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line but distance ≥ 12 checked again here by Python
+Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line but distance ≥ 12 checked again here by Python
 
   1  the checks are the rows of the matrices              by C-rows
   2  S[i]·S[j] = S[j]·S[i]                                by C-commute
@@ -567,7 +569,7 @@ Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line b
 | `bicycle("[[72,12,6]]")` and the others with up to 144 qubits | `⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS` | each size | |
 | `bicycle("[[288,12,18]]")` and the larger ones | `⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS` | each size, but the distance is assumed | The search for the distance takes too long. The number is that of the paper |
 | `SurfaceRound(d)` and all other rounds | `S[i](q) ↦ (−1)^s[i]`, X̄ and Z̄ stay | each size. One proof is for every number of rounds between perfect measurements | A theorem for every size is not written yet |
-| `memory_program(round)(d, n)` | `(−1)^x ↦ (−1)^L` | each size with each number of rounds, with the preparation and the last measurements | A theorem for every number of rounds is not written yet |
+| `memory_program(round)(d, n)` | `(−1)^x ↦ (−1)^L` | each size. One proof is for every number of rounds, with the preparation and the last measurements | A theorem for every size is not written yet |
 
 ## Programs between codes
 
@@ -582,7 +584,7 @@ print(hadamard.proof.gap)
 ```
 
 ```text
-Turn   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Turn   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   X̄(a) ↦ Ȳ(a)
   that is XXXXX(a) ↦ YYYYY(a)
@@ -623,9 +625,9 @@ print(repair(q=0).compile())
 ```
 
 ```text
-○ proof for q = 0 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
-○ proof for q = 1 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
-○ proof for q = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for q = 0 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
+○ proof for q = 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
+○ proof for q = 2 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 X 0
 correct_s = MPP Z0*Z1
 correct_t = MPP Z1*Z2
@@ -670,7 +672,7 @@ print(rounds.review)
 Memory : (s t : 𝔹^2, m : 𝔹^3)
        ⊨ 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1},
          1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
 • 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1}: s[i] ⊕ t[i] is always 0.
 • 1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}: t[i] ⊕ m[i] ⊕ m[i + 1] is always 0.
@@ -699,7 +701,7 @@ print(correct.review)
 
 ```text
 Correct (q : Rep3[s], s : 𝔹^2) : (q : Rep3) ⊨ X̄(q) ↦ X̄(q)
-○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
 • The check S[i](q) is at the beginning (−1)^s[i].
 • q is at the end a state of the code: all its checks are 1.
@@ -752,7 +754,7 @@ Memory (n : ℕ, x : 𝔹) : (L : 𝔹, d : 𝔹^(n × 2), e : 𝔹^2)
        ⊨ (−1)^x ↦ (−1)^L,
          1 ↦ (−1)^d[r, i] | r ∈ {0..n − 1}, i ∈ {0..1},
          1 ↦ (−1)^e[i] | i ∈ {0..1}
-○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
 • x is a bit that goes in: every line holds for both of its values.
 • (−1)^x ↦ (−1)^L: at the end, L = x.
@@ -816,13 +818,47 @@ def Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : �
   for i ∈ {0..(d² − 1)/2 − 1} { e[i] ← s[n − 1, i + (d² − 1)/2] ⊕ Surface(d).S[i + (d² − 1)/2](m) } ;
   L ← Surface(d).Z̄(m) ;
   return L, s, e
--- each d and n has a proof of its own, such as Memory(d=3, n=3).proof
+-- each d has a proof of its own, for every n ≥ 1, such as Memory(d=3).proof
 ```
 
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
 memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart="start end"`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
 
+With `begin=Corner`, a memory begins with the injection of a state: `Corner (d : ℕ, a : 𝒬) : (q : Surface(d)[?]) ⊨ X(a) ↦ X̄(q), Z(a) ↦ Z̄(q), …` is a program that prepares the other qubits around a. In it, the step `q[0] ← a` gives the qubit a another name. It is no operation; from there on a is not a name any more.
+
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
+
+### A loop that ends by its results
+
+`ZZ` measures Z·Z of two qubits with an ancilla. This program repeats it until two results in a row are the same, but at most three times:
+
+```python
+@program
+def ZZ(q: 𝒬**2):
+    a = zero()
+    CX(q[0], a)
+    CX(q[1], a)
+    s = measure(Z(a))
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s)
+    return q, s
+
+@program(most=3)
+def Agree(q: 𝒬**2):
+    rounds, again = 0, 1
+    while again:
+        q, s = ZZ(q)
+        q, t = ZZ(q)
+        rounds = rounds + 1
+        again = s != t
+    ensures(q in 𝒬**2, Z(q[0]) * Z(q[1]) >> (-1) ** s, 1 <= rounds <= 3)
+    return q, s, rounds
+```
+
+- After the last turn the program goes on with what it has. With `@program(most=3, then="discard")`, a shot that needs more does not count. In a text this is `while again = 1 max 3 then go on { … }` or `then discard`.
+- The triple holds for every way through the loop.
+- `rounds` counts: it begins with a number, and only `rounds = rounds + 1` changes it. `1 <= rounds <= 3` is a line of the specification with a proof of its own. `logical_error_rate(Agree.trial(), noise=…)` gives its mean, in `details["program"]["counts"]`.
+
+[`@dynamic`](dynamic.md) has the same loop. There, a shot that reaches the limit is a failure, unless `then` says something else.
 
 ### A program for every number
 
@@ -911,6 +947,8 @@ With fixed Pauli errors, every line of the specification is still true in every 
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
 
+A program that decides something by its results, such as whether to measure the checks again, has a circuit for each way through it. `logical_error_rate(program, noise=…)` takes it, too, and `trial().dynamic()` is the experiment as a [dynamic circuit](dynamic.md). A line of the specification is one detector or observable on every way, and every way has a decoder of its own. The input begins with the values of the checks that its type says. A returned bit that says which way it was, such as `more` with the line `1 ↦ (−1)^more`, is counted: `𝔼[more]` in the results.
+
 A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
 
 `detectors="X"` hides the results of the Z checks from the decoder, as in articles that decode one kind of errors alone. They are measured in spite of this. `memory_program` has the same option, and there the lines are not even in the specification.
@@ -930,7 +968,7 @@ print(SurfaceRound(3).repeated)
 ```
 
 ```text
-Any number of rounds of SurfaceRound(d = 3)   ○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Any number of rounds of SurfaceRound(d = 3)   ○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   X̄(q) ↦ X̄(q)
   Z̄(q) ↦ Z̄(q)
@@ -1009,7 +1047,7 @@ print(flip.prove(by_hand))
 ```
 
 ```text
-Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python
 
   X(a) ↦ Z(b)
   1  { X(a) }          b ← |0⟩            { X(a) }          by H-init
@@ -1018,7 +1056,7 @@ Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line ch
   ∴  { X(a) } Flip { Z(b) }   by H-seq, lines 1 to 3
 ```
 
-What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. A wrong assertion gets a reason:
+What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. An assertion that does not hold gets a reason:
 
 ```python
 print(flip.prove(by_hand.replace("(−1)^m·", "")))
@@ -1107,7 +1145,7 @@ print(flip.prove("""
 ```
 
 ```text
-○ proof recorded (Lean 4.29.1, 2026-12-27), not checked here, with a proof from outside
+○ proof recorded (Lean 4.29.1, 2026-12-29), not checked here, with a proof from outside
 ```
 
 `goal` and `prove` are there for programs, codes and noise models. If the proof is right, then `flip.proof` is this one from now on. If not, everything stays as it was.
@@ -1127,16 +1165,18 @@ code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] e
 checks  ::=  family  |  type "∘" type  |  "⟨" "X:" matrix "," "Z:" matrix "⟩" ["where" name "=" matrix "," …]
 promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
 family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
-program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
+program ::=  "def" name params ":" results ["⊨" (flow | bound) "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
 type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"])
              ["^" (expr | "(" expr "×" expr ")")]
 flow    ::=  expr "↦" expr ["|" range "," …]
+bound   ::=  expr "≤" name "≤" expr  |  name ("≤" | "=") expr
 step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program
           |  "if" expr "{" steps "}" ["else" ("{" steps "}" | "if" …)]
           |  "for" range "," … "{" steps "}"
+          |  "while" expr "max" expr ["then" ("go on" | "discard")] "{" steps "}"
           |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
           |  "return" name "," …  |  "abort"  |  "skip"  |  "tick"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]
@@ -1165,9 +1205,9 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
-- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that Lean accepts. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
+- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that passes in Lean. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
 - fixed Pauli errors change the sign of a line in every course of events or in none, if every `if` asks for a parity of results and contains only Pauli operators;
-- every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
+- every promise of a code that has the status "proved", so all but those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:
 
@@ -1185,11 +1225,15 @@ To be trusted, because it is only tested:
 
 **With Lean.** Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. If the package has a record for exactly this text and for the same rules, you do not wait for Lean. Then the status begins with ○, as for people without Lean, and says `your own Lean: proof.check()`. This lets your Lean check the text now, and believes no record. For a large code it takes minutes: three for ⟦144, 12, 12⟧. After three seconds, a line says that Lean is at work, and Ctrl-C or the button that interrupts a notebook stops it.
 
+In a notebook these 20 seconds are only for the first proof. Most of them are for loading the rules, so Lean stays for five minutes and reads the next text at once. In a script, `with staying():` from `scalerqec.language.stay` does the same.
+`scalerqec lean --stay` starts one Lean that all your programs ask, until nobody has asked it for ten minutes. It keeps 1 to 3 GB of memory. Each text is still read as if it were alone.
+
 For all this, Lean has to be on the computer, and the rules have to be compiled once. The package has the files.
 
 ```bash
 scalerqec lean                     # what is here, what is missing, how large it is and how long it takes
 scalerqec lean --build logicalq    # downloads a part of mathlib, and compiles the rules
+scalerqec lean --check mine.lean   # what Lean says about a file of your own that imports them
 ```
 
 Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. On Windows, the path of your home folder can have up to 90 characters. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.
@@ -1205,19 +1249,19 @@ print(recorded())
 ```text
 These have a record of their proof in the package, so they can be used without Lean:
 
-  Surface(d)                           1 to 9
-  XZZX(d)                              1 to 9
-  Toric(d)                             1 to 7
-  Planar(d)                            1 to 7
-  Color(d)                             3, 5
-  Iceberg(m)                           1 to 5
-  SurfaceRound(d)                      2 to 9
-  SurfaceRoundCZ(d)                    2 to 9
-  SurfaceRoundH(d)                     2 to 9
-  ToricRound(d)                        2 to 7
-  PlanarRound(d)                       2 to 7
-  ColorRound(d)                        3, 5
-  memory_program(SurfaceRound)(d, n)   (3, 1), (3, 2), (3, 3), (5, 5), (7, 7)
+  Surface(d)                        1 to 9
+  XZZX(d)                           1 to 9
+  Toric(d)                          1 to 7
+  Planar(d)                         1 to 7
+  Color(d)                          3, 5
+  Iceberg(m)                        1 to 5
+  SurfaceRound(d)                   2 to 9
+  SurfaceRoundCZ(d)                 2 to 9
+  SurfaceRoundH(d)                  2 to 9
+  ToricRound(d)                     2 to 7
+  PlanarRound(d)                    2 to 7
+  ColorRound(d)                     3, 5
+  memory_program(SurfaceRound)(d)   3, 5, 7, 9
   bicycle("[[72,12,6]]")
   bicycle("[[144,12,12]]")
   bicycle_round("[[72,12,6]]")

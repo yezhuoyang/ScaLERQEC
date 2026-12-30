@@ -154,6 +154,17 @@ def test_a_long_circuit_comes_in_pieces(rows):
     assert defined[-1].startswith("def circuit : Circuit 250 :=")
 
 
+def test_the_two_ways_of_a_decision_stay_in_one_piece():
+    """A cut inside them would leave a bracket open, and Lean could not read the text."""
+    inner = " ;;\n  ".join([*(f"H {q}" for q in range(150)), ".skip"])
+    decision = f".ite (.back 0) ({inner}) (.ite (.back 1) ({inner}) ({inner}))"
+    text = " ;;\n  ".join([*(f"X {q}" for q in range(120)), decision, ".skip"])
+    defined = _many.pieces("circuit", "Circuit 250", text, ";;")
+    assert len(defined) == 3 and all(x.count("(") == x.count(")") for x in defined)
+    assert sum(decision in x for x in defined) == 1
+    assert re.findall(r"[HX] \d+", "\n".join(defined)) == re.findall(r"[HX] \d+", text)
+
+
 def test_together_or_one_by_one_is_the_same():
     rng = random.Random(1)
     for _ in range(20):

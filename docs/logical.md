@@ -46,7 +46,7 @@ You write no detector and no observable. The package finds them, and proves that
 p = Program()
 a, b = p.block(codes.surface_code(3)), p.block(codes.surface_code(3))
 p.idle(1)
-p.surgery("ZZ", a, b, rounds=3)           # a wrong outcome is a fault in every one of these rounds
+p.surgery("ZZ", a, b, rounds=3)           # only a fault in every one of these rounds flips the outcome unnoticed
 p.idle(1)
 print(p.flows())                          # Z_q0*Z_q1 -> 1 is the outcome of the surgery
 print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
@@ -54,7 +54,7 @@ print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 
 A surgery measures X operators or Z operators. For a mixed product such as XZ, turn a block before and after: `p.h(a)`, `p.surgery("ZZ", a, b, rounds=3)`, `p.h(a)`. This keeps the distance. Or measure it with `p.check("XZ", a, b)`.
 
-There is one number for the whole operation: a shot fails if any of its observables is wrong. The outcome of the surgery is one of them. This also works between different codes, and inside of one block:
+There is one number for the whole operation: a shot fails if the answer of the decoder differs from the measured value for any of its observables. The outcome of the surgery is one of them. This also works between different codes, and inside of one block:
 `p.surgery("ZZ", a[0], a[1], rounds=5)`.
 
 The package finds a small region between the blocks. If yours has another form, for example a bridge around other patches, give the joined code: `p.surgery("XX", a, b, rounds=5, region=code)`. Its first data qubits are those of
@@ -80,7 +80,7 @@ A factory out of factories is the same call, with `magic=lambda: distill(p, "15-
 
 ## What it finds
 
-Every operation has d rounds before and after it, the surgery has d rounds itself and one before and after. The number is the probability that any of the tested observables is wrong, for all input states, with SD6 noise:
+Every operation has d rounds before and after it, the surgery has d rounds itself and one before and after. The number is the probability that the answer differs from the measured value for any of the tested observables, for all input states, with SD6 noise:
 
 | Operation, surface code | p | d = 3 | d = 5 | d = 7 | d = 9 |
 |---|---|---|---|---|---|

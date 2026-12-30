@@ -1,3 +1,4 @@
+import DecoderProof.Certain
 import DecoderProof.Settled
 import DecoderProof.Meant
 /-!
@@ -321,17 +322,20 @@ theorem found {B : Board} [good : B.Good] {T : Choice} {s : Nat → Bool} (few :
 
 /-! ## From a derivation to the promise -/
 
-/-- **A derivation for the text of a decoder, once for all graphs, proves `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` for the program that runs.** -/
+/-- **A derivation for the text of a decoder, once for all graphs, proves `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` for the program that runs.**  The derivation
+is about any number of turns between `needed B` and `2^32`; the program may take more. -/
 theorem corrected {M : Plan} {P : Proof} {p : Stmt} (c : Compiles M P.cmd 0 p) (framed : P.framed (some [.var 0]) = true)
     (whole : P.whole = true) {A : Board → Choice → Prop} {needed : Board → Nat}
     (h : ∀ (B : Board) [B.Good] (x : Choice) (turns : Nat), A B x → needed B ≤ turns → turns < size →
       P.needs B true (given (B.graph.syndrome x) x turns) (fun σ => σ.var 0 = B.graph.observables x) ∧
       P.pre B true (given (B.graph.syndrome x) x turns) (fun σ => σ.var 0 = B.graph.observables x) (start (B.graph.syndrome x) turns))
-    {B : Board} [good : B.Good] {turns : Nat} (enough : needed B ≤ turns) (small : turns < size)
+    {B : Board} [good : B.Good] {turns : Nat} (enough : needed B ≤ turns) (small : needed B < size)
     (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Right B.graph (A B) :=
-  Named.corrects c good.inside sound sized fun x few => Proof.right (sure := true) (l := some [.var 0]) (fun _ e _ _ same q => by
-    cases e; exact (same.var 0 (.head _)).trans q) framed (fun _ => whole) (h B x turns few enough small).1 (h B x turns few enough small).2
+  Named.corrects c good.inside sound sized fun x few =>
+    have ⟨needs, pre⟩ := h B x (needed B) few (Nat.le_refl _) small
+    wlp_mono (p := P.cmd) (fun _ ⟨_, _, q⟩ => q) (wlp_more (σ := start (B.graph.syndrome x) turns) (Proof.right (sure := true) (l := some [.var 0])
+      (fun _ e _ _ same q => by cases e; exact (same.var 0 (.head _)).trans q) framed (fun _ => whole) needs pre) enough)
 
 /-! ## Conditions -/
 
@@ -431,6 +435,9 @@ macro "derived " P:ident B:ident T:ident few:ident fits:ident left:ident : tacti
        have table := fun e he => found (T := $T) $few (by first | exact now | exact now.1 | exact now.2 | grind) ‹_› (e := e) he
        grind)
     | grind [ones_step, ones_none, ones_first, ones_le, length_between, bit_num]
+    | (have now := kept.out
+       clear kept
+       grind [xorAll_cons, xorAll_nil, bit_num])
     | grind [ends_first, near_first, lengths_none]))
 
 end DecoderProof.IR.Named

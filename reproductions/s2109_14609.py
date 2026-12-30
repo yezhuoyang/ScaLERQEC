@@ -1,7 +1,7 @@
 """Constant-overhead quantum error correction with thin planar connectivity (Tremblay, Delfosse and
 Beverland 2021).
 
-Reproduced: the failure rate per round of hypergraph product codes [[25 s^2, s^2]] with the cardinal
+Measured again: the failure rate per round of hypergraph product codes [[25 s^2, s^2]] with the cardinal
     circuit, for ten rounds.
 
 The matrices of the authors are not published. They are the best of many random codes, chosen with

@@ -16,7 +16,7 @@
     what     ::= quantity ("≤" | "≥") number | number "≤" quantity "≤" number | quantity "=" number ["±" error]
                | quantity "=" number "at" name "=" number ["±" error]
     number   ::= also, for a paper, a number with its interval: number "(" number "to" number ")"
-    quantity ::= "ℙ[fail]" | "ℙ[accept]" | "ℙ[given up]" | "ℙ[" result "≠" input "]" | "𝔼[" counter "]"
+    quantity ::= "ℙ[fail]" | "ℙ[kept]" | "ℙ[given up]" | "ℙ[" result "≠" input "]" | "𝔼[" counter "]"
     error    ::= number ["%"]
     range    ::= name "=" number | name "∈" "{" number, … "}" | name "∈" "{" number ".." number "}" | inequality
 
@@ -48,13 +48,13 @@ from ..language.expressions import (
     Typed,
     Unary,
 )
-from ..language.reader import _COLORS, _TOKEN, COMMON, WORDS
+from ..language.reader import _COLORS, _TOKEN, ASCII, COMMON, WORDS
 from ..language.shown import listed
 from ..language.source import LanguageError, Node, Place
 from ..rare.estimate import Share
 
 WIDTH = 116
-FAIL, ACCEPT, GIVEN_UP = "ℙ[fail]", "ℙ[accept]", "ℙ[given up]"
+FAIL, KEPT, GIVEN_UP = "ℙ[fail]", "ℙ[kept]", "ℙ[given up]"
 RULES: dict[str, Callable[[Any, Any], Any]] = {
     "+": operator.add,
     "−": operator.sub,
@@ -68,8 +68,10 @@ SIGNS = COMMON._replace(
     pattern=re.compile(
         r"(?P<source>by\s+paper\s*\[[^\]\n]*\])"
         r"|(?P<float>[0-9]+(?:\.[0-9]+)?[eE][+-]?[0-9]+(?!\w))"  # 4e-05, as Python prints it
+        r"|(?P<each>[∀∃])"
         f"|{_TOKEN.pattern}"
     ),
+    ascii={**ASCII, "forall": "∀", "exists": "∃"},
     words=(*WORDS, "by", "at", "within", "to"),
 )
 
@@ -555,7 +557,7 @@ class Reader(Expressions):
         """``ℙ[given up]``, or ``𝔼[attempts]``. The name of a counter is one or more words."""
         place = self.now.place
         if not self._quantity(self.at):
-            raise self.expected("ℙ[fail], ℙ[accept], ℙ[given up], ℙ[L ≠ x] or 𝔼[a counter]")
+            raise self.expected("ℙ[fail], ℙ[kept], ℙ[given up], ℙ[L ≠ x] or 𝔼[a counter]")
         sign = {"P": "ℙ", "E": "𝔼"}.get(self.now.text, self.now.text)
         self.at += 2
         words = []
@@ -568,11 +570,13 @@ class Reader(Expressions):
             self.at += 1
         if not words:
             raise self.expected("what it is about")
+        if words == ["accept"]:  # as in ScaLERQEC 1.5
+            words = ["kept"]
         self.need("]", f"after {sign}[ and a name")
         found = Quantity(sign, " ".join(words), place=place)
-        if sign == "ℙ" and not found.compared and str(found) not in (FAIL, ACCEPT, GIVEN_UP):
+        if sign == "ℙ" and not found.compared and str(found) not in (FAIL, KEPT, GIVEN_UP):
             raise LanguageError(
-                f"{found} is not known: there are {FAIL}, {ACCEPT}, {GIVEN_UP}, and ℙ[L ≠ x] for a result L and an input x",
+                f"{found} is not known: there are {FAIL}, {KEPT}, {GIVEN_UP}, and ℙ[L ≠ x] for a result L and an input x",
                 place,
             )
         return found

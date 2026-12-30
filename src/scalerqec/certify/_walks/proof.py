@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from fractions import Fraction
@@ -18,9 +17,9 @@ from typing import Any
 import stim
 
 from .. import _lean as lean
+from .. import _quantum as quantum
 from .._model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
 from .._strip import Strip, edge_prices, find_strip
-from . import data
 from .classes import join_gaps
 from .doors import Doors, Route, Stop
 from .flips import Independent, independent
@@ -29,17 +28,18 @@ from .grid import Grid, places_of, spots
 from .limits import Limits
 from .marks import Marks
 from .numbers import long_numbers, pack
-from .parts import parts_of, shifted
+from .parts import likely_part, shifted
 from .ruler import Ruler
 from .shares import Shares
 from .table import Table
+from .ways import ways
 
 _BITS = 40  # the prices and the rates of the marks are multiples of 2^-40
 _DIGITS = 12  # the bound in the theorem is a multiple of 10^-12, or finer if it is small
 _THEOREM = 10_000  # the milliseconds for one theorem, see _costs
 _SPACE = 1500  # the megabytes for one theorem: Lean keeps all numbers that it has computed for one
 _MODULE = 120_000  # the milliseconds for one Lean process
-_FILE = 300_000_000  # the digits of large numbers for one Lean process
+_ROWS = 150_000_000  # the bytes of the rows that one Lean process computes
 _STEP, _STEPS = 0.7, 12  # the limits for the noise that best_walks tries
 
 
@@ -134,7 +134,7 @@ def find_walks(
         fine: The bits of the prices in the kernel's sums. The limits for several rivals grow by a
             factor of three for each level, and so do their errors. Therefore large distances need
             more bits here and in ``bits`` than small ones.
-        width: The bits of a lane.
+        width: The bits of a lane. They become more if the sums at a door need it.
         loss: Gaps with similar prices of single rivals share a limit for them, so that Lean has less
             to compute. This is how much of all walks one step of this may lose, see
             :func:`.classes.join_gaps`; with 0 each gap has its own prices.
@@ -155,7 +155,8 @@ def find_walks(
         strip = find_strip(matching_graph(error_model(asked)[0]))
     part, places = strip, places_of(strip, spots(circuit))
     if places is None:
-        part, places = parts_of(strip, asked, edge_prices(strip, read_circuit(asked)))
+        price = edge_prices(strip, read_circuit(asked))
+        part, places = likely_part(strip, asked, price)
     if every:
         flips = independent(asked, part, every=True, shared=shared, most=most)
     else:
@@ -163,7 +164,7 @@ def find_walks(
         flips = independent(asked, strip, most=most, within=only)
     marks = Marks(part, flips.text, _BITS) if shared else None
     grid = Grid(part, marks.price if marks else flips.price, places, _BITS)
-    limits, ruler = Limits(grid), Ruler(grid, fine)
+    limits, ruler = Limits(grid), Ruler(grid, fine, 32 if fine <= 20 else 64)
     if mid is None:
         mid = _lanes(grid, ratio)
     route: Doors
@@ -175,8 +176,15 @@ def find_walks(
     while True:
         join_gaps(route, loss)
         table = Table(route, Forms(route, limits), width)
-        if not (isinstance(route, Shares) and route.trim()):
-            return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
+        if isinstance(route, Shares) and route.trim():
+            continue
+        while table.needs > table.width:
+            table = Table(route, table.forms, table.needs)
+        # wider lanes have other weights, and small ones can be zero again
+        if table.width == width or not (isinstance(route, Shares) and route.trim()):
+            break
+        width = table.width
+    return Walks(circuit, every, strip, part, shift, flips, limits, ruler, table)
 
 
 def best_walks(circuit: stim.Circuit, *, every: bool = False, **options: Any) -> Walks:
@@ -284,13 +292,15 @@ theorem proper : run.circuit.Proper := Circuit.proper_of_all (by decide +kernel)
 /-- {program} -/
 noncomputable abbrev noisy : Experiment := {noisy}
 
-/-- The lower end for every decoder that gets this `s`: `D` is any function of it. -/
-theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :=
+/-- The lower end for every decoder that gets this `s`, about the errors `T`: `D` is any function of `s`. -/
+theorem lower_errors (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :=
   {end} proper D ({shift}{gives}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
     flips.pass.accounts, flips.pass.stretches⟩ (scatter_sound dens.1 dens.2 kinds_ok less_noise) detectors
     observables (by decide) value){done}
+
+{last}
 #print axioms lower
-show_derivation lower "lower.txt"
+show_born lower "lower.txt"
 show_statement run "statement.txt"
 """
 
@@ -472,25 +482,40 @@ def _checked(
     )
 
 
-def _rows(count: int, shared: bool) -> dict[str, str]:
-    """The Lean files that read the large numbers."""
-    library = "ToldCircuit" if shared else "AnyDecoder"
-    return {
-        f"WalksRows{i}": f"import LerProof.{library}\nimport LerProof.LoadTerms\n"
-        f'{_HEADER}\nvalues B "rows{i}.txt"\n'
-        for i in range(count)
+def _tables(table: Table) -> dict[str, str]:
+    """The Lean files that compute all numbers of the certificate. Each one goes on where the one
+    before it ends.
+    """
+    library = "ToldCircuit" if isinstance(table.route, Shares) else "AnyDecoder"
+    files = {
+        "WalksTables": f"""import LerProof.{library}
+import LerProof.LoadWays
+{_HEADER}
+strip_tables B "ways.txt"
+door_tables B "ways.txt"
+"""
     }
+    last = "WalksTables"
+    sizes = [
+        (2 * max(map(len, rows)) * table.block // 8, 0)
+        for rows in zip(table.own, table.gap, strict=True)
+    ]
+    for i, (low, after) in enumerate(_parts(sizes, _ROWS)):
+        files[f"WalksRows{i}"] = f"import {last}\n{_HEADER}\ndoor_rows B {low} {after}\n"
+        last = f"WalksRows{i}"
+    return files
 
 
-def _modules(walks: Walks, rows: Iterable[str]) -> dict[str, str]:
-    """The other Lean files in the order in which they are compiled: the data, the checks of the
-    doors, of their teams and of the forms in parts, and the rest with the theorem.
+def _modules(walks: Walks, last: str) -> dict[str, str]:
+    """The other Lean files in the order in which they are compiled: the circuit, the checks of the
+    doors, of their teams and of the forms in parts, and the rest with the theorem. All of them need
+    the last one of the files with the tables.
     """
     grid = walks.table.route.grid
     mask = sum(1 << d for d in walks.keep)
     kinds = ", ".join(f"⟨{k.rates}, {k.flips}, {k.left}, {k.scale}⟩" for k in walks.flips.kinds)
     x, y = walks.bound.numerator, walks.bound.denominator
-    first = "".join(f"import {module}\n" for module in rows)
+    first = f"import {last}\n"
     shift = ""
     if walks.shift:
         first += "import LerProof.Shift\n"
@@ -504,7 +529,7 @@ import LerProof.Task
 stim_circuit run "circuit.stim"
 matching_graph flips "edges.txt"
 circuit_symptoms flips "flips.stim" "edges.txt"
-values B "walks.txt"
+door_account B
 def spots : Nat := {pack(20, grid.detectors)}
 def mask : Nat := {mask}
 {shift}def kinds : List AsFlips := [{kinds}]
@@ -547,6 +572,10 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
     checks = _CHECKS.format(detectors=f"{kept}.detectors", circuit=asked)
     checks += _SHARED if shared else _ALONE
     out["WalksChecks"] = f"import WalksData\n{_HEADER}{checks}"
+    step = quantum.last_step(walks.circuit)
+    out["WalksResults"] = (
+        f"import WalksData\nimport LerProof.{step.module}\nimport LerProof.DerivesQuantum\n{_HEADER}\n{step.head}"
+    )
     imports = "".join(f"import {module}\n" for module in parts)
     if walks.every:
         noisy, program, end = "", "`T ← noise ; s := ∂T`: the circuit with its noise.", "_every"
@@ -557,7 +586,16 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
         gives = "shares.gives_every facts rfl free ⟨⟨_, _, splits⟩"
     else:
         gives = f"facts.gives_{'every' if walks.every else 'strip'} ⟨named, prices"
+    last = step.theorem(
+        "lower",
+        "lower_errors D",
+        "(D : Nat → Option Nat)",
+        "D" if walks.every else f"(fun d => D (d &&& {mask}))",
+        f"(Circuit.{'shows_all' if walks.every else 'shows_only'} proper{'' if walks.every else ' _'})",
+        f".ge ({x} / {y})",
+    )
     end = _END.format(
+        last=f"/-- The lower end for every such decoder: the probability of the results by Born's rule. -/\n{last}",
         facts=_POOLED if shared else _CHECKED,
         program=program,
         noisy=f"(run.circuit.withNoise proper){noisy}",
@@ -569,32 +607,13 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
         y=y,
     )
     out["WalksProof"] = f"""import WalksChecks
-import LerProof.ShowDerivation
+import WalksResults
+import LerProof.ShowBorn
 {imports}{_HEADER}
 theorem value : {x} * 2 ^ B.balance.unit ≤ {y} * B.balance.floorN := by decide +kernel
 {chr(10).join(ends)}
 {end}"""
     return out
-
-
-def _write(folder: Path, stem: str, lines: Iterable[str], most: int) -> int:
-    """Write lines to the files ``stem0.txt``, ``stem1.txt`` and so on, with about ``most``
-    characters each. Returns the number of files.
-    """
-    count, size, out = 0, most, None
-    try:
-        for line in lines:
-            if size >= most:
-                if out:
-                    out.close()
-                out = (folder / f"{stem}{count}.txt").open("w", encoding="utf8", newline="\n")
-                count, size = count + 1, 0
-            assert out
-            size += out.write(line + "\n")
-    finally:
-        if out:
-            out.close()
-    return count
 
 
 def write_walks(folder: Path, walks: Walks) -> list[list[str]]:
@@ -623,24 +642,28 @@ def write_walks(folder: Path, walks: Walks) -> list[list[str]]:
         "".join(f"1 | {' '.join(map(str, a))} | {' '.join(map(str, b))}\n" for a, b in shown),
     )
     with long_numbers():
-        put("walks.txt", "\n".join(data.lines(walks.table, walks.limits, walks.ruler)) + "\n")
-        count = _write(folder, "rows", data.large(walks.table, walks.limits), _FILE)
-        rows = _rows(count, isinstance(route, Shares))
-        modules = _modules(walks, rows)
-        for name, text in (rows | modules).items():
+        put("ways.txt", "\n".join(ways(walks.table)) + "\n")
+        tables = _tables(walks.table)
+        modules = _modules(walks, [*tables][-1])
+        for name, text in (tables | modules).items():
             put(f"{name}.lean", text)
     first, *parts, last = modules
-    return [list(rows), [first], parts, [last]]
+    return [*([module] for module in (*tables, first)), parts, [last]]
 
 
-def _marks(folder: Path, rows: list[str], modules: list[str]) -> dict[str, str]:
-    """For each module a number that changes with all that its proofs depend on."""
+def _marks(folder: Path, first: list[str], modules: list[str]) -> dict[str, str]:
+    """For each module a number that changes with all that its proofs depend on. All others need the
+    first ones.
+    """
     common = sha256(lean.fingerprint().encode())
-    texts = [f"rows{i}.txt" for i in range(len(rows))]
-    for name in ("circuit.stim", "flips.stim", "edges.txt", "walks.txt", *texts, "WalksData.lean"):
-        with (folder / name).open("rb") as file:
-            for block in iter(lambda: file.read(1 << 20), b""):
-                common.update(block)
+    for name in (
+        "circuit.stim",
+        "flips.stim",
+        "edges.txt",
+        "ways.txt",
+        *(f"{m}.lean" for m in first),
+    ):
+        common.update((folder / name).read_bytes())
     return {
         module: sha256(common.digest() + (folder / f"{module}.lean").read_bytes()).hexdigest()
         for module in modules
@@ -677,10 +700,11 @@ def prove_walks(
             Lean's logic, or if the theorem is about another circuit.
     """
     walks = walks or best_walks(circuit)
-    rows, first, parts, (last,) = write_walks(folder, walks)
+    *first, parts, (last,) = write_walks(folder, walks)
     start, bound = time.time(), walks.bound
     del walks  # at distance 9 these are 2 GB, which Lean can use
-    marks = _marks(folder, rows, [*rows, *first, *parts])
+    tables = [module for modules in first for module in modules]
+    marks = _marks(folder, tables, [*tables, *parts])
 
     def check(module: str) -> None:
         done, mark = folder / f"{module}.done", marks[module]
@@ -691,7 +715,7 @@ def prove_walks(
 
     pool, stop = ThreadPoolExecutor(max_workers=workers), Event()
     try:
-        for modules in (rows, first, parts):
+        for modules in (*first, parts):
             for work in [pool.submit(check, module) for module in modules]:
                 while not work.done():  # on Windows, Ctrl-C does not end a wait for a thread
                     time.sleep(0.01)
@@ -706,4 +730,5 @@ def prove_walks(
     if found.value != bound:
         raise lean.LeanError(f"the theorem has the bound {found.value} instead of {bound}")
     lean.compare(folder / "statement.txt", read_circuit(circuit))
+    quantum.compare(folder, circuit)
     return found

@@ -13,6 +13,7 @@ from scalerqec.logicalq import Surface, program, recorded
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
+NONE = "there is no record of memory_program(SurfaceRound)(9): run verified/prob/records.py"
 FIRST = """
 from scalerqec import SI1000NoiseModel, logical_error_rate
 from scalerqec.logicalq.rounds import SurfaceRound, bicycle_round
@@ -47,16 +48,15 @@ def no_lean(monkeypatch, tmp_path):
 
 
 def test_a_size_without_a_record_names_one_that_has_it(no_lean, monkeypatch):
+    assert "memory_program(SurfaceRound)(9)" in RULES.names, NONE
     said = Surface(12).proof.gap or Surface(12).proof.missing
     assert said.endswith(
         "no record that it was checked. The largest one with a record is Surface(9)"
     )
     assert "is not proved: " in (round_ := SurfaceRound(12).proof.missing)
     assert round_.endswith("The largest one with a record is Surface(9)")
-    experiment = memory_program(SurfaceRound)(5, 2).proof.missing
-    assert experiment.endswith(
-        "The largest one with a record is memory_program(SurfaceRound)(7, 7)"
-    )
+    code = memory_program(SurfaceRound)(11, 2).proof.missing
+    assert code.startswith("the code Surface(11) is not proved") and code.endswith(" Surface(9)")
     # how to get Lean, if nobody has switched it off
     monkeypatch.delenv("SCALERQEC_LEAN")
     monkeypatch.setattr("scalerqec.language.lean.tool", lambda name: None)
@@ -75,8 +75,9 @@ def test_the_table():
         for line in recorded().text.splitlines()[2:]
         if "   " in line.strip()
     )
+    assert "memory_program(SurfaceRound)(9)" in RULES.names, NONE
     assert rows["Surface(d)"].strip() == "1 to 9"
-    assert rows["memory_program(SurfaceRound)(d, n)"].strip().startswith("(3, 1), (3, 2)")
+    assert rows["memory_program(SurfaceRound)(d)"].strip() == "3, 5, 7, 9"
     assert '  bicycle("[[144,12,12]]")' in recorded().text.splitlines()
     assert "Surface(5)" in RULES.names
 

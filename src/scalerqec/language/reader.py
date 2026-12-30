@@ -60,7 +60,7 @@ BARS = ("X̄", "Ȳ", "Z̄")
 TYPES = ("𝒬", "𝔹", "ℕ", "ℝ")
 WORDS = (
     *("def", "return", "if", "else", "for", "match", "abort", "skip", "tick", "code", "with"),
-    *("assume", "where", "noise", "let"),
+    *("assume", "where", "noise", "let", "while"),
 )
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")

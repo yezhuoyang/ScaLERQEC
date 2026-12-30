@@ -1,3 +1,4 @@
+import LerProof.Eval
 import LerProof.Vec
 /-!
 # Sums and selections

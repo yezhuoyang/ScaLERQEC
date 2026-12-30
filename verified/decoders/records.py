@@ -3,12 +3,14 @@ and in the description of `scalerqec.decoder_language`, and writes the answers i
 have Lean.
 
     python verified/decoders/records.py    a few minutes, after `scalerqec lean --build decoders`
+    python verified/decoders/records.py --output trial.json    a trial: the package stays as it is
 
 A test tells when this has to run again.
 """
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import stim
@@ -23,6 +25,8 @@ from scalerqec.specified import RULES, AboutDecoders
 DOCS = Path(__file__).parents[2] / "docs"
 PAGE = DOCS / "decoders.md"
 REFERENCE = DOCS / "decoders_reference.md"
+SEARCHES = (1, 2, 3, 5, 6, 7, 8)
+"""For which numbers of errors `fewest` has a record, besides 4."""
 
 
 def pages() -> str:
@@ -61,7 +65,7 @@ def circuits() -> list[stim.Circuit]:
     assert look is not None
     made = r'^\w+ = stim\.Circuit\(f?"""\n(.*?)"""\)'
     found = re.findall(made, text, re.MULTILINE | re.DOTALL)
-    return [stim.Circuit(x.replace("{look}", look[1])) for x in found]
+    return [stim.Circuit(x.replace("{look}", look[1])) for x in found[:2]]
 
 
 def shown() -> list[AboutDecoders]:
@@ -74,11 +78,16 @@ def shown() -> list[AboutDecoders]:
 
 def proofs() -> list[AboutDecoders]:
     """All that have a record."""
-    return [*(x.proof for x in [*decoders.ours(), *documented(), described()]), *shown()]
+    searches = [decoders.fewest(errors) for errors in SEARCHES]
+    return [
+        *(x.proof for x in [*decoders.ours(), *searches, *documented(), described()]),
+        *shown(),
+    ]
 
 
 def main() -> None:
-    """Writes ``proofs.json``."""
+    """Writes ``proofs.json``, or the file after ``--output``."""
+    records = Path(sys.argv[2]) if sys.argv[1:2] == ["--output"] else RULES.records
     found, proved, ours = [], {}, proofs()
     check_all(ours, again=True)
     for x in ours:
@@ -90,7 +99,7 @@ def main() -> None:
         print(x.text, flush=True)
     whole = {"lean": found[0].lean, "day": max(a.day for a in found)}
     text = json.dumps({**whole, "proved": dict(sorted(proved.items()))}, indent=1)
-    RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
+    records.write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

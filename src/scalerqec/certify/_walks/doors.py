@@ -113,7 +113,7 @@ class Fan:
     norm: int = 0
     """The normalisation of the gap of the other reading."""
     slot: int = 0
-    """Which of the slots of its team the next door has."""
+    """Which of the lists of its crew the next door has, see :mod:`.shares`."""
     kin: int = 0
     """The class of the gap to the next door among those that stop there."""
     kout: int = 0
@@ -159,8 +159,6 @@ class Team:
     back: int
     hold: int
     members: list[int] = field(default_factory=list)
-    slots: list[tuple[int, int]] = field(default_factory=list)
-    """The places and turns of the next doors, in order. :attr:`Fan.slot` is an index of it."""
 
 
 class Doors:
@@ -362,13 +360,6 @@ class Route(Doors):
                 fan.lots.sort(key=lambda lot: lot.code)
             self.stops.append(stop)
         self._link()
-        for team in self.teams:
-            leads = [fan for i in team.members for fan in self.stops[i].fans]
-            ends = [(self.doors[fan.next].place, self.doors[fan.next].ahead) for fan in leads]
-            team.slots = sorted(set(ends))
-            slot_of = {end: i for i, end in enumerate(team.slots)}
-            for fan, end in zip(leads, ends):
-                fan.slot = slot_of[end]
 
     def size(self, fan: Fan, lot: Lot) -> float:
         """About what the walks through a run weigh, without what is before and behind it."""

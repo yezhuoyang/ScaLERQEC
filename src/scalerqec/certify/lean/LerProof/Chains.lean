@@ -5,7 +5,7 @@ import LerProof.Couple
 A chain is a set of edges of the matching graph.  Its price is the product of the prices of its edges, and no edge has a lower price than the
 faults that flip it have probability.  A table of chains gives an upper end for `matching` in three steps:
 
-1. `marked_le`, the union bound: how likely it is that the edges which the errors flip contain a chain is at most the sum of the prices.
+1. H-union (`chain_step`): how likely it is that the edges which the errors flip contain a chain is at most the sum of the prices.
 2. `table`: that sum is at most a number.  The kernel has checked this with one row of numbers for each place of the graph.
 3. `covers`: if two sets of edges flip the same detectors, a lightest one and one that flips other observables, then the second one contains a chain.
 
@@ -22,10 +22,12 @@ def marked (edges : Graph) (chains : List (List Nat)) (s l : Nat) : Prop :=
   ∀ E, edges.syndrome E = s → edges.observables E = l → contains chains E
 
 /-- A table of chains for the circuit `C` and corrections on the graph `G`, with the total `U`.  Only the detectors in `part` are connected with the
-observable. -/
-structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) where
+observable.  With `κ` the table is for all corrections that weigh at most `κ` more than a lightest one. -/
+structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) (κ : Nat := 0) where
   /-- The edges that flip detectors of the part. -/
   edges : Graph
+  /-- The graph has them, and others. -/
+  inside : ∃ others, G = edges ++ others
   /-- The chains, as lists of numbers of edges. -/
   chains : List (List Nat)
   /-- The size of the table: its places, and the number of edges. -/
@@ -37,18 +39,8 @@ structure Circuit.Chains (C : Circuit) (G : Graph) (part : Nat) (U : Rat) where
   price : Nat → Rat
   noise : C.Coupling Shows price
   shows : ∀ {s l E}, Shows s l E → edges.syndrome E = s &&& part ∧ edges.observables E = l
-  covers : ∀ {s x E}, G.Best s x 0 → edges.syndrome E = s &&& part → edges.observables E ≠ G.observables x → contains chains E
+  covers : ∀ {s x E}, G.Best s x κ → edges.syndrome E = s &&& part → edges.observables E ≠ G.observables x → contains chains E
   table : rsum chains (wgt price) ≤ U
-
-namespace Circuit.Chains
-variable {C : Circuit} {G : Graph} {part : Nat} {U : Rat} (t : C.Chains G part U)
-
-/-- **The union bound**: a chain of the table is flipped with at most the probability `Σ F, ∏ i ∈ F, price i`. -/
-theorem marked_le : C.expect (fun s l => ind (marked t.edges t.chains (s &&& part) l)) ≤ rsum t.chains (wgt t.price) :=
-  Rat.le_trans (t.noise.event_le (B := contains t.chains) fun _ _ E shows all => all E (t.shows shows).1 (t.shows shows).2)
-    (t.noise.cover t.chains fun _ h => h)
-
-end Circuit.Chains
 
 /-! ## The order of the edges -/
 
@@ -56,7 +48,7 @@ private theorem swap (a b c : Nat) : a ^^^ (b ^^^ c) = b ^^^ (a ^^^ c) := by
   rw [← Nat.xor_assoc, Nat.xor_comm a, Nat.xor_assoc]
 
 /-- If the edges get another order, each choice of edges has a partner that flips the same at the same weight. -/
-private theorem reorder {G G' : Graph} (h : G.Perm G') (x : Choice) : ∃ y, G'.syndrome y = G.syndrome x ∧
+theorem reorder {G G' : Graph} (h : G.Perm G') (x : Choice) : ∃ y, G'.syndrome y = G.syndrome x ∧
     G'.observables y = G.observables x ∧ G'.weight y = G.weight x := by
   induction h generalizing x with
   | nil => exact ⟨x, rfl, rfl, rfl⟩

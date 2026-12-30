@@ -1,4 +1,5 @@
-"""All papers on one page: how many of their numbers are CONFIRMED, REFUTED and OPEN. A click opens the page of a paper.
+"""All papers on one page: how many of their numbers are reproduced by a proof, and, as a cross-check by measurement, how many are
+CONFIRMED, REFUTED and OPEN. A click opens the page of a paper.
 
     python reproductions/papers.py                                # the same as a text
     python reproductions/papers.py --show                         # the pages in the browser
@@ -28,7 +29,7 @@ from report import counts as counted_all
 from rows import Average, Row, counted, wrapped
 
 from scalerqec.claims.words import REFUTED
-from scalerqec.language.shown import Text
+from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
 
 FORMAT = "scalerqec papers 1"
@@ -48,12 +49,31 @@ class Papers(Shown):
     all: bool = False
 
     _view: ClassVar[str] = str(HERE / "papers")
-    _needs: ClassVar[tuple[str, ...]] = (str(HERE / "words"),)
-    _title: ClassVar[str] = "Published results, measured again"
+    _needs: ClassVar[tuple[str, ...]] = (str(HERE / "words"), str(HERE / "proved"))
+    _title: ClassVar[str] = "Published results"
 
     @cached_property
     def _measured(self) -> list[tuple[Paper, list[Row], list[Average]]]:
         return [(x, x.rows, x.averages) for x in self.papers]
+
+    @cached_property
+    def proved(self) -> dict[str, Any]:
+        """What is proved about all of the numbers, as `Paper.proved` says it for one paper."""
+        from bounds import all_closed, told, waits
+
+        found = [x.proved for x in self.papers]
+        all_ = {
+            k: sum(x[k] for x in found)
+            for k in ("bare", "reproduced", "codes", "both", "one", "least", "outside")
+        }
+        out = {
+            **all_,
+            "what": listed([x["what"] for x in found if x["reproduced"] or x["codes"]]),
+            "says": "",
+            "closed": all_closed(x.study for x in self.papers),
+            "waits": waits([x.study.paper for x in self.papers if x.proved["rows"]]),
+        }
+        return {**out, "text": told(out, sum(len(rows) for _, rows, _ in self._measured))}
 
     @property
     def others(self) -> int:
@@ -150,11 +170,13 @@ class Papers(Shown):
     @property
     def page(self) -> Text:
         """One line for each paper, and one for each of its curves and tables."""
-        parts: list[list[str]] = [[self._title], [self.counts], *([x] for x in self.limits)]
+        parts: list[list[str]] = [[self._title], [self.proved["text"]], [self.counts]]
+        parts += [[x] for x in self.limits]
         for paper, rows, averages in self._measured:
             s, words = paper.study, Counter(row.outcome.word for row in rows)
             lines = [
                 f"{s.paper}  {s.title}. {s.authors}, {s.journal}",
+                *([paper.proved["text"]] if paper.proved["rows"] else []),
                 f"{len(rows)} numbers: {counted(words)}",
             ]
             parts.append([*lines, *(f"  {x.word:<9}  {x.ratio:<7.4g}{x.what}" for x in averages)])
@@ -169,6 +191,7 @@ class Papers(Shown):
             "format": FORMAT,
             "version": version(),
             "title": self._title,
+            "proved": self.proved,
             "counts": self.counts,
             "others": self.others,
             "further": dict(zip(("comparisons", "papers"), self.further)),
@@ -183,6 +206,9 @@ class Papers(Shown):
                     "authors": x.study.authors,
                     "journal": x.study.journal,
                     "page": f"{name_of(x.study.paper)}.html",
+                    "proved": {
+                        k: x.proved[k] for k in ("bare", "reproduced", "codes", "both", "one")
+                    },
                     "measured": x.measured,
                     "words": Counter(row.outcome.word for row in rows),
                     "marked": sum(row.marked for row in rows),

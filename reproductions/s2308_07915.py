@@ -1,7 +1,7 @@
 """Bivariate bicycle codes with circuit noise (Bravyi, Cross, Gambetta, Maslov, Rall and Yoder,
 Nature 627, 778 (2024)).
 
-Reproduced: the logical error rate per syndrome cycle of the codes [[72,12,6]], [[90,8,10]],
+Measured again: the logical error rate per syndrome cycle of the codes [[72,12,6]], [[90,8,10]],
     [[108,8,10]] and [[144,12,12]].
 
 The experiment begins in the code space. After d noisy cycles, all checks are measured once more

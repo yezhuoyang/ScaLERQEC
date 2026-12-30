@@ -91,9 +91,9 @@ and ``print`` shows the formula. ``total`` and ``steps`` are proved in Lean for 
 
 An ``invariant`` is a formula that is true before a loop and after each turn. A ``ghost`` is an array
 or a variable that only ghosts and invariants can read. ``old(x)`` is the value at the start of the
-decoder, and ``rest`` is what is left of the list of a loop. ``print(d.derived)`` shows which rule of
-Hoare logic each part of the text takes, see :mod:`scalerqec.decoder_proof`, and ``d.check()`` lets
-Lean check it, for every graph.
+decoder, and ``rest`` is what is left of the list of a loop. In the invariants of ``while c max n`` it is the
+number of turns that are left. ``print(d.derived)`` shows which rule of Hoare logic each part of the text
+takes, see :mod:`scalerqec.decoder_proof`, and ``d.check()`` lets Lean check it, for every graph.
 
 **A proof of** ``c = L(T)`` has invariants that speak of ``T[e]``, which is 1 if the edge ``e`` is one of the errors
 that have happened::
@@ -114,25 +114,29 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cache, cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import numpy as np
 import stim
 
+from . import decoder_fewest, decoder_library
 from . import decoder_ir as ir
 from . import decoder_names as names
 from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
-from .certified import CompiledDecoder
+from .certified import CompiledDecoder, connected
 from .corrects import Corrects
+from .decoder_lines import lines
 from .decoder_names import (
     ANSWER,
     BOUNDS,
     ONE,
+    SCALE,
     SYNDROME,
     ZERO,
     Check,
@@ -153,23 +157,27 @@ from .decoder_names import (
     Size,
     Stmt,
     Var,
+    chance_of,
     parts_of,
     weight_of,
 )
 from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
 from .decoder_python import Read, part
 from .decoder_python_text import in_python, part_in_python
-from .decoder_shown import certainty, derivation
+from .decoder_shown import Derivation, certainty, derivation, proved
 from .decoder_words import (
     Errors,
     Graph,
     Graph2,
     L,
+    N,
+    P,
     Syndrome,
     answer,
     array,
     bits,
     boundary,
+    comes_before,
     dB,
     ghost,
     invariant,
@@ -183,6 +191,7 @@ from .decoder_words import (
     weight,
 )
 from .language.python import quietly
+from .language.reader import RAISED
 from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
 from .language.words import assume, at_most, ensures, implies, requires, xor
@@ -193,8 +202,11 @@ if TYPE_CHECKING:
     from .decoder_lean import CircuitProof
 
 T = TypeVar("T")
-_TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
+_TURNS, _TOTAL = 0, 2  # cells for `ir.sandbox`; the number of turns has two of them
 _UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
+_BLOSSOM = Path(__file__).with_name("written") / "blossom.decoder"
+MOST = range(2, 1025, 2)
+"""How many detectors may fire for :func:`blossom`, with a boundary for an odd number of them."""
 
 
 # ---------------------------------------------------------------- from the tree to names and DecoderIR
@@ -213,6 +225,8 @@ class _Name:
     used: bool = False
     ghost: bool = False
     bound: bool = False  # it belongs to a quantifier or to a sum
+    rows: Size | None = None  # how many rows, if it is an array with rows
+    width: Size | None = None  # how many entries each row has
 
 
 @dataclass
@@ -234,15 +248,18 @@ class _Translator:
         self.definitions: dict[str, t.Part] = {}
         self.scopes: list[dict[str, _Name]] = [{}]
         self.turns = [ZERO]  # of the loops in each block that is open
+        self.loops: list[tuple[Size, str]] = []  # the limit of each loop, and its first line
         self.top = True  # not inside of a loop, a branch or a definition
         self.variables = itertools.count(ANSWER + 1)
         real = [s for s in program.body if isinstance(s, t.Array) and not s.ghost]
         self.ghosts = itertools.count(len(self.arrays) + len(real))  # the numbers of their arrays
         self.ghost = False  # whether a ghost or a formula is read
+        self.weighs = ""  # "weight" or "chance", if the text has one of them
         self.correction: int | None = None  # the last ghost with one bit for each edge
         # in a formula: what is below which number, the table of the loop, and whether this is in old(…)
         self.sure: list[tuple[Fact, Size]] = []
         self.listed, self.past = "", False
+        self.whiles = False  # in the invariants of a `while`: there `rest` is the number of turns that are left
         # the names of the sets of errors in the promises, and the one of which the invariants speak
         self.happened = {p.errors for p in program.promises if p.errors}
         self.speaks = ""
@@ -255,12 +272,12 @@ class _Translator:
         self.promises = tuple(map(self.promise, program.promises))
         self.steps: Size | None = next((p.number for p in self.promises if p.name == "steps"), None)
         self.corrects = tuple(
-            Corrects(p, program.graph)
-            for p in self.promises
-            if p.name == "corrects" and not p.assumed
+            Corrects(p, program.graph) for p in self.promises if p.errors and not p.assumed
         )
         self.noise = {T: self.fired(T, program) for T in self.happened}
         body, answer = self.whole(program)
+        if not self.speaks:  # the condition can speak of the errors, too, as in T[2] = 0
+            self.speaks = next((w.promise.errors for w in self.corrects if w.fixed), "")
         self.named = names.without_repetition((*body, *answer.before, Set(ANSWER, answer.exp)))
         self.program, self.plan = names.allocate(self.named, tuple(self.arrays))
 
@@ -282,7 +299,7 @@ class _Translator:
 
     def promise(self, p: Promise) -> Promise:
         """A promise whose number can be computed for a graph."""
-        if p.name != "steps":
+        if p.name not in ("steps", "likeliest"):
             return p
         number = self.size(p.number, "the number in a promise")
         return replace(p, of=replace(p.of, number=number))  # type: ignore[arg-type]
@@ -336,7 +353,9 @@ class _Translator:
         top, self.top = self.top, False
         self.scopes.append({})
         self.turns.append(ZERO)
+        known = len(self.sure)
         out = [s for step in steps for s in self.statement(step)]
+        del self.sure[known:]
         self.close()
         self.top = top
         return out, self.turns.pop()
@@ -351,15 +370,23 @@ class _Translator:
                 raise LanguageError(f"write '{s.kind} ...' at the start of the decoder", s.place)
             size = self.size(s.size, "a length")
             number = next(self.ghosts) if s.ghost else len(self.arrays)
-            self.declare(s.name, _Name(s.place, s.kind, number, size, ghost=s.ghost, used=s.ghost))
+            rows = width = None
+            if isinstance(s.size, t.Binary) and s.size.sign == "×":
+                rows, width = (self.size(x, "a length") for x in (s.size.left, s.size.right))
+            name = _Name(
+                s.place, s.kind, number, size, ghost=s.ghost, used=s.ghost, rows=rows, width=width
+            )
+            self.declare(s.name, name)
             if not s.ghost:
                 self.arrays.append((s.kind == "bits", size))
             elif s.kind == "bits" and size == Size(name="edges"):
                 self.correction = number
             return []
         if isinstance(s, t.Choice):
-            condition = self.value(s.condition)
+            condition, known = self.value(s.condition), len(self.sure)
+            self.learn(s.condition, names=True)
             then, turns = self.block(s.then)
+            del self.sure[known:]
             other, more = self.block(s.other)
             self.turns[-1] = self.turns[-1].then("+", turns.then("+", more))
             return [*condition.before, If(condition.exp, tuple(then), tuple(other))]
@@ -413,11 +440,12 @@ class _Translator:
                     f"{to.text!r} counts the turns of a loop, which only the loop changes", to.place
                 )
             out, value = self.given(s.value)
+            self.forget(name.number)
             return [*out, Set(name.number, value.exp)]
         if isinstance(to, t.Field):
             raise LanguageError("a decoder cannot change the graph", to.place)
         name = self.array(to)
-        place = self.index(name, to.at)
+        place = self.index(name, to.at, to.row)
         out, value = self.given(s.value)
         out = [*place.before, *out]
         if name.kind == "array":
@@ -473,11 +501,12 @@ class _Translator:
         self.scopes, self.top, self.definitions = scopes, top, definitions
         return out + body, answer
 
-    def loop(self, most: Size, turns: Size) -> None:
+    def loop(self, s: t.Repeat | t.Count, most: Size, turns: Size) -> None:
         """Count the turns of a loop, and of the loops in its body."""
+        self.loops.append((most, s.head))
         self.turns[-1] = self.turns[-1].then("+", most.then("·", turns.then("+", ONE)))
 
-    def limit(self, most: Size) -> tuple[Stmt, list[Stmt]]:
+    def limit(self, most: Size) -> tuple[Set, list[Stmt]]:
         """What refuses after so many turns: before the loop, and in each turn."""
         left = self.fresh()
         return (
@@ -487,16 +516,21 @@ class _Translator:
 
     def repeat(self, s: t.Repeat) -> list[Stmt]:
         condition = self.value(s.condition)
-        most = self.size(s.most, "a number of turns")
-        facts = tuple(map(self.formula, s.invariants))
+        most, known = self.size(s.most, "a number of turns"), len(self.sure)
+        self.whiles = True
+        facts = self.facts(s)
+        self.whiles = False
         body, turns = self.block(s.body)
-        self.loop(most, turns)
+        del self.sure[known:]
+        self.loop(s, most, turns)
         first, each = self.limit(most)
+        counted = tuple(f.put(_LEFT, Fact("var", (first.variable,))) for f in facts)
+        left = None if counted == facts else first.variable
         if not condition.before:
-            return [first, Loop(condition.exp, (*each, *body), facts, s.place)]
+            return [first, Loop(condition.exp, (*each, *body), counted, s.place, left)]
         again = self.fresh()
         ask = [*condition.before, Set(again.number, condition.exp)]
-        return [first, *ask, Loop(again, (*each, *body, *ask), facts, s.place)]
+        return [first, *ask, Loop(again, (*each, *body, *ask), counted, s.place, left)]
 
     def each(self, s: t.Count, of: t.Field) -> list[Stmt]:
         """``for d ∈ g.ends[e]``"""
@@ -510,9 +544,11 @@ class _Translator:
             at.exp = name
         variable, place, last = (self.fresh().number for _ in range(3))
         self.listed = of.what
-        facts = tuple(map(self.formula, s.invariants))
+        known = len(self.sure)
+        facts = self.facts(s)
         self.listed = ""
         body, _ = self.turned(s, variable, BOUNDS[of.what], Size(name=of.what))
+        del self.sure[known:]
         found = Each(place, last, variable, of.what, at.exp, tuple(body), facts, s.place)
         return [*at.before, found]
 
@@ -542,7 +578,9 @@ class _Translator:
                 "the turns of this loop do not follow from the graph: add 'max n'", s.place
             )
         else:
-            most = high.size.then("over", low.size)
+            most = high.size  # `Cmd.turning` in Lean counts so, too: a loop from 1 may take as many turns as one from 0
+            if low.size.name:
+                most = most.then("over", low.size)
         body, facts = self.turned(s, variable.number, high.size, most)
         step = Set(variable.number, Op("add", variable, Num(1)))
         return [*first, Loop(Op("ltu", variable, end), (*each, *body, step), facts, s.place)]
@@ -556,14 +594,16 @@ class _Translator:
         name = _Name(s.over.place, "variable", variable, below, True)
         self.scopes.append({s.over.name: name})
         listed = isinstance(s.over, t.Among)
-        facts = () if listed else tuple(map(self.formula, s.invariants))
         known = len(self.sure)
+        if below is not None:  # also after the last turn
+            self.sure.append((Fact("var", (variable,)), below.then("+", ONE)))
+        facts = () if listed else self.facts(s)
         if below is not None:  # the invariants in the body can use it
             self.sure.append((Fact("var", (variable,)), below))
         body, turns = self.block(s.body)
         del self.sure[known:]
         self.close()
-        self.loop(most, turns)
+        self.loop(s, most, turns)
         return body, facts
 
     # -------- expressions
@@ -600,9 +640,12 @@ class _Translator:
             array = self.array(e)
             self.real(array, e)
             array.used = True
-            return self.entry(array, e.at)
+            return self.entry(array, e.at, e.row)
         if isinstance(e, t.Field):
             return self.field(e)
+        if isinstance(e, t.Binary) and e.sign == "^":
+            size = self.size(e.left, "a power").then("^", self.size(e.right, "a power"))
+            return _Value(self.exp_of(size), size=size)
         if isinstance(e, t.Binary):
             return self.joined(e.sign, self.value(e.left), self.value(e.right))
         if isinstance(e, t.Not):
@@ -633,6 +676,7 @@ class _Translator:
             choice = If(found, right) if both else If(found, (), right)
             return _Value(found, [*a.before, Set(found.number, a.exp), choice], True)
         before = a.before + b.before
+        symbol = "·" if symbol == "×" else symbol
         if symbol in "+−·" and a.size is not None and b.size is not None:
             if a.size.name or b.size.name:
                 size = a.size.then(symbol, b.size)
@@ -675,14 +719,28 @@ class _Translator:
             size = Size(name=e.what)
             return _Value(self.exp_of(size), size=size)
         if e.what in t.TABLES and e.at is not None:
-            return self.entry(self.table(e.what), e.at)
+            return self.entry(self.table(self.column(e)), e.at)
         if e.what in t.LISTS and e.at is not None:
             raise LanguageError(f"write 'for x ∈ {e}' to go through this list", e.place)
         raise LanguageError(
-            "a graph has edges, detectors, observables, ends[e], near[d], weight[e] and flips[e], "
+            "a graph has edges, detectors, observables, ends[e], near[d], weight[e], chance[e] and flips[e], "
             f"but no {str(e).partition('.')[2]!r}",
             e.place,
         )
+
+    def column(self, e: t.Field) -> str:
+        """The table of the graph that is meant. A decoder gets one number for how likely each edge is: its weight, or
+        its chance.
+        """
+        if e.what not in ("weight", "chance"):
+            return e.what
+        if self.weighs not in ("", e.what):
+            raise LanguageError(
+                f"a decoder has either weight[e] or chance[e], and this one has {self.weighs}[e] already",
+                e.place,
+            )
+        self.weighs = e.what
+        return "weight"
 
     def array(self, e: t.Item) -> _Name:
         """The array of an entry."""
@@ -691,9 +749,9 @@ class _Translator:
             raise LanguageError(f"{e.of!r} is no array", e.place)
         return name
 
-    def entry(self, name: _Name, at: t.Value) -> _Value:
+    def entry(self, name: _Name, at: t.Value, row: t.Value | None = None) -> _Value:
         """The value of an entry."""
-        place = self.index(name, at)
+        place = self.index(name, at, row)
         if name.kind == "table":
             return _Value(Column(name.column, place.exp), place.before)
         bits = name.kind == "bits"
@@ -704,10 +762,16 @@ class _Translator:
         length = Size(name=(t.LISTS | t.TABLES)[name])
         return _Name(NOWHERE, "table", size=length, column=name)
 
-    def index(self, array: _Name, at: t.Value) -> _Value:
+    def index(self, array: _Name, at: t.Value, row: t.Value | None = None) -> _Value:
         """The number of an entry. It is checked, unless a loop makes clear that the entry exists."""
-        place, length = self.value(at), array.size
+        length = array.size
         assert length is not None
+        if row is None:
+            place = self.value(at)
+        else:
+            width = self.width(array, row)
+            start = self.joined("·", self.value(row), _Value(self.exp_of(width), size=width))
+            place = self.joined("+", start, self.value(at))
         known = place.below == length or (
             place.size is not None
             and not place.size.name
@@ -724,7 +788,18 @@ class _Translator:
         check = Check(
             Op("ltu", place.exp, self.exp_of(length)), ghost=at.place if self.ghost else None
         )
+        if isinstance(place.exp, Var) and not self.ghost:  # from here on, invariants can use it
+            self.sure.append((Fact("var", (place.exp.number,)), length))
         return _Value(place.exp, [*before, check])
+
+    @staticmethod
+    def width(array: _Name, row: t.Value) -> Size:
+        """How many entries each row of an array has."""
+        if array.width is None:
+            raise LanguageError(
+                "this array has no rows: only 'array a[n × m]' has entries a[r, i]", row.place
+            )
+        return array.width
 
     # -------- formulas, node by node
 
@@ -754,6 +829,19 @@ class _Translator:
             return self.big(e, self.formula)
         return Fact("not", (Fact("eq", (self.term(e), _NOTHING)),))
 
+    def facts(self, s: t.Repeat | t.Count) -> tuple[Fact, ...]:
+        """The invariants of a loop. Each one, and the body, can use what the ones before it say."""
+        for name in filter(
+            None, map(self.find, t.changed(s.body))
+        ):  # they may have other values after a turn
+            if name.kind == "variable":
+                self.forget(name.number)
+        found = []
+        for e in s.invariants:
+            found.append(self.formula(e))
+            self.learn(e, names=True)
+        return tuple(found)
+
     @staticmethod
     def is_formula(e: t.Value) -> bool:
         """Whether this says something, and is no number."""
@@ -761,19 +849,34 @@ class _Translator:
             return e.sign in t.COMPARISONS or e.sign in _JOINED
         return isinstance(e, t.Not) or (isinstance(e, t.Big) and e.sign in "∀∃")
 
-    def learn(self, e: t.Value) -> None:
-        """Remember which places exist if this formula is true."""
+    def learn(self, e: t.Value, names: bool = False) -> None:
+        """Remember which places exist if this formula is true. With ``names`` only what it says about
+        variables: they keep their values until :meth:`forget`.
+        """
         if isinstance(e, t.Binary) and e.sign == "∧":
-            self.learn(e.left)
-            self.learn(e.right)
-        if isinstance(e, t.Binary) and e.sign == "<" and (most := self.most(e.right)) is not None:
-            self.sure.append((self.term(e.left), most))
+            self.learn(e.left, names)
+            self.learn(e.right, names)
+        elif isinstance(e, t.Binary) and e.sign == "<":
+            most = self.most(e.right) if not names or isinstance(e.left, t.Name) else None
+            if most is not None:
+                self.sure.append((self.term(e.left), most))
+
+    def forget(self, variable: int) -> None:
+        """This variable gets another value."""
+        now = Fact("var", (variable,))
+        self.sure = [(_NOTHING if p == now else p, most) for p, most in self.sure]
+
+    def is_rest(self, e: t.Value) -> bool:
+        """Whether this is the number of turns that are left."""
+        return e == t.Name("rest") and self.whiles and self.find("rest") is None
 
     def most(self, e: t.Value) -> Size | None:
         """A number that depends only on the graph and that is never smaller."""
-        if isinstance(e, t.Name):
+        if isinstance(e, t.Name) and not self.is_rest(e):
             name = self.known(e.text, e.place)
-            return name.size if name.fixed else None  # also after the last turn
+            if name.fixed:
+                return name.size  # also after the last turn
+            return next(iter(self.limits(Fact("var", (name.number,)))), None)  # ∀ d < n, ∀ r < d
         try:
             return self.value(e).size
         except LanguageError:
@@ -815,18 +918,41 @@ class _Translator:
     def at(self, e: t.Value, length: Size) -> Fact:
         """The number of an entry, which has to exist."""
         place = self.term(e)
-        exists = place.name == "num" and _fits(Size(place.parts[0] + 1), length)  # type: ignore[operator]
-        if not exists and not any(p == place and _fits(most, length) for p, most in self.sure):
+        if not any(_fits(most, length) for most in self.limits(place)):
             raise LanguageError(
                 f"the formula has to say that {e} is less than {length}, such as {e} < {length} → …",
                 e.place,
             )
         return place
 
+    def limits(self, place: Fact) -> list[Size]:
+        """Sizes that a term is clearly below."""
+        found = [most for p, most in self.sure if p == place]
+        if place.name == "num":
+            found.append(Size(place.parts[0] + 1))  # type: ignore[operator]
+        if place.name == "size":
+            found.append(place.parts[0].then("+", ONE))  # type: ignore[union-attr]
+        if place.name == "add":
+            a, b = place.parts
+            assert isinstance(a, Fact) and isinstance(b, Fact)
+            if b.name == "num":
+                more = Size(b.parts[0])  # type: ignore[arg-type]
+                found += [most.then("+", more) for most in self.limits(a)]
+            if a.name == "size":
+                found += [a.parts[0].then("+", most) for most in self.limits(b)]  # type: ignore[union-attr]
+        if place.name == "xor":
+            a, b = place.parts
+            assert isinstance(a, Fact) and isinstance(b, Fact)
+            both = [most for most in self.limits(a) if most in self.limits(b)]
+            found += [most for most in both if most.name == "^" and most.parts[0] == Size(2)]
+        return found
+
     def term(self, e: t.Value) -> Fact:
         """A number in a formula."""
         if isinstance(e, t.Number):
             return Fact("num", (e.value,))
+        if self.is_rest(e):
+            return _LEFT
         if isinstance(e, t.Name):
             name = self.known(e.text, e.place)
             if name.kind != "variable":
@@ -845,15 +971,20 @@ class _Translator:
             array.used = True
             assert array.size is not None
             kind = "bit" if array.kind == "bits" else "word"
-            return Fact(kind, (array.number, self.at(e.at, array.size)))
+            if e.row is None:
+                return Fact(kind, (array.number, self.at(e.at, array.size)))
+            width = self.width(array, e.row)
+            assert array.rows is not None
+            start = Fact("mul", (self.at(e.row, array.rows), Fact("size", (width,))))
+            return Fact(kind, (array.number, Fact("add", (start, self.at(e.at, width)))))
         if isinstance(e, t.Field):
             if e.what in t.TABLES and e.at is not None:
                 self.graph(e)
-                return Fact(e.what, (self.at(e.at, Size(name="edges")),))
+                return Fact(self.column(e), (self.at(e.at, Size(name="edges")),))
             size = self.field(e).size
             assert size is not None
             return Fact("size", (size,))
-        if isinstance(e, t.Power):
+        if isinstance(e, t.Power) or (isinstance(e, t.Binary) and e.sign == "^"):
             return Fact("size", (self.size(e, "a power"),))
         if isinstance(e, t.Old):
             self.past, before = True, self.past
@@ -874,12 +1005,21 @@ class _Translator:
 
 
 _NOTHING = Fact("num", (0,))
+_LEFT = Fact("var", (-1,))
+"""The variable that counts the turns of a `while`. It gets its number after the body, as in ``Meant.lean``."""
 _RELATIONS = {"=": ("eq", False), "≠": ("eq", False), "<": ("lt", False), "≤": ("le", False)}
 _RELATIONS |= {">": ("lt", True), "≥": ("le", True)}
 """The name in Lean, and whether the two sides change their places."""
 _JOINED = {"∧": "and", "∨": "or", "→": "imp"}
 _TERMS = {"+": ("add", False), "·": ("mul", False), "⊕": ("xor", False), "&": ("and", False)}
-_TERMS |= {"<<": ("shl", False), "=": ("same", False), "<": ("less", False), ">": ("less", True)}
+_TERMS |= {
+    "min": ("min", False),
+    ">>": ("shr", False),
+    "<<": ("shl", False),
+    "=": ("same", False),
+    "<": ("less", False),
+    ">": ("less", True),
+}
 _BIG = {
     "∀": ("all", "allIn"),
     "∃": ("ex", "exIn"),
@@ -892,6 +1032,12 @@ def _fits(a: Size, b: Size) -> bool:
     """Whether clearly a ≤ b for every graph."""
     if a == b or (not a.name and not b.name and a.number <= b.number):
         return True
+    if a == ONE and b.name in ("·", "^"):  # no factor is 0
+        return all(_fits(ONE, part) for part in (b.parts[:1] if b.name == "^" else b.parts))
+    if a.name == b.name and a.name in ("+", "·") and a.parts[1] == b.parts[1]:
+        return _fits(a.parts[0], b.parts[0])
+    if b.name == "·" and _fits(a, b.parts[1]):
+        return _fits(ONE, b.parts[0])
     return b.name == "+" and any(_fits(a, part) for part in b.parts)
 
 
@@ -918,6 +1064,46 @@ def _in_python(make: Callable[..., T], *given: Any) -> T:
         raise LanguageError(reason, error.place) from None
 
 
+@cache
+def _shipped(path: Path) -> t.Program:
+    """The program in a file of the package."""
+    return t.tree(path.read_text(encoding="utf-8"))
+
+
+def longest(most: int) -> int:
+    """The length that the paths of :func:`blossom` may not reach, if ``most`` detectors may fire. It is the largest power of two for
+    which all numbers of the program are smaller than ``2^32``: twice the cost of each pair, and what is added in ``most`` rounds.
+    """
+    return 1 << ((ir.SIZE - 1) // (4 * most + 2)).bit_length() - 1
+
+
+def _blossom_text(most: int) -> str:
+    """The text of :func:`blossom` for at most so many detectors that fire."""
+    text = _BLOSSOM.read_text(encoding="utf-8")
+    if most == 64:
+        return text
+    if most not in MOST:
+        raise ValueError(f"most has to be an even number from {MOST[0]} to {MOST[-1]}, not {most}")
+    head, program = text.split("def shortest", 1)
+    about = head.rindex("-- A path is shorter than")
+    long = power(longest(most))
+    program = re.sub(
+        r"(?<!\d)6[45](?!\d)", lambda m: str(most + int(m[0]) - 64), program.replace("2²³", long)
+    )
+    return f"{head[:about]}-- A path is shorter than {long}.\ndef shortest{program}"
+
+
+def power(n: int) -> str:
+    """A power of two as one."""
+    return f"2{str(n.bit_length() - 1).translate(RAISED)}"
+
+
+@cache
+def _blossom(most: int) -> t.Program:
+    """The program of :func:`blossom` for this limit."""
+    return t.tree(_blossom_text(most))
+
+
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -939,12 +1125,17 @@ class WrittenDecoder(Specified):
         pace: How long it takes at most.
         corrects: The sets ``T`` of edges for which it promises ``c = L(T)``.
         turning: How many turns the limits of its loops allow together, for a graph.
+        loops: For each loop how many turns it may take each time, for a graph, and its first line.
         promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
         source: The function that it was read from, or "".
+        one_basis: Whether it gets only the detectors that the graph connects with an observable.
+        scale: An edge with the probability ``p`` weighs ``round(scale·ln((1 - p)/p))``, and at least 1.
     """
 
     TURNS, TOTAL = _TURNS, _TOTAL
+    one_basis = False
+    scale = SCALE
     _read: Read | None = None
 
     def __init__(self, text: str):
@@ -963,8 +1154,8 @@ class WrittenDecoder(Specified):
         self.code = ir.compile_program(self.sandbox)
         self.pace = ir.pace(self.sandbox)
         self.corrects, self.addresses = made.corrects, len(self.plan.keys)
-        self.promised, self.turning = made.steps, made.turns[0]
-        self.speaks, self.noise = made.speaks, made.noise
+        self.promised, self.turning, self.loops = made.steps, made.turns[0], tuple(made.loops)
+        self.speaks, self.noise, self.weighs = made.speaks, made.noise, made.weighs
         self._text = written_out(text, read, map(self.said, self.promises), self.where)
 
     @classmethod
@@ -1005,7 +1196,8 @@ class WrittenDecoder(Specified):
             return _in_python(make, _Translator(self._read.tree).named)
 
     def __reduce__(self) -> tuple:
-        return type(self), (self._text,), {"doubt": self.doubt}
+        others = {"doubt": self.doubt, "one_basis": self.one_basis, "scale": self.scale}
+        return type(self), (self._text,), others
 
     @property
     def program(self) -> Text:
@@ -1014,8 +1206,8 @@ class WrittenDecoder(Specified):
 
     @property
     def _what(self) -> object:
-        """The tree: parentheses that change nothing do not matter, either."""
-        return self.tree
+        """The tree: parentheses that change nothing do not matter, either. And the scale of its weights."""
+        return self.tree if self.scale == SCALE else (self.tree, self.scale)
 
     @property
     def source(self) -> Text:
@@ -1093,23 +1285,34 @@ class WrittenDecoder(Specified):
         Raises:
             LanguageError: if it is not known how many turns a loop takes.
         """
-        if self.certain is None:
+        if self.certain is None or self.by_hand is not None:
             return None
         known = (self.noise[self.speaks][1],)
         return self._proved(lambda named: surely(named, known))
 
+    @cached_property
+    def by_hand(self) -> decoder_library.ByHand | None:
+        """The program of :mod:`scalerqec.decoder_library` that this one is: for its promises people wrote a derivation in Lean."""
+        return decoder_library.of(self.tree)
+
+    def theorem(self, promise: Promise) -> decoder_library.Theorem | None:
+        """What `by_hand` proves about a promise, or None."""
+        return None if self.by_hand is None else self.by_hand.theorem(promise)
+
     @property
     def certain(self) -> Promise | None:
         """The promise about ``T`` that `right` is about: the first one with this name."""
-        found = (p for p in self.promises if p.errors and p.errors == self.speaks)
+        found = (p for p in self.promises if p.name == "corrects" and p.errors == self.speaks)
         return next((p for p in found if not p.assumed), None)
 
     def enough(self, g: Graph) -> bool:
-        """Whether the loops may take as many turns as they need, for the promise that is `certain`. Only a promise about
+        """Whether the loops may take as many turns as they need, for the promises with a derivation. Only a promise about
         the steps can forbid this.
         """
+        if self.by_hand is not None or self.matched:
+            return self.turning(g) <= self.turns(g)
         needed = None if self.right is None else turns(self.named)
-        return needed is None or number(needed, g) <= self.turns(g)
+        return needed is None or number(needed, g) <= min(self.turns(g), ir.SIZE - 1)
 
     @property
     def derived(self) -> Text:
@@ -1117,23 +1320,63 @@ class WrittenDecoder(Specified):
         text, see :mod:`scalerqec.decoder_shown`. There can be one for ``∃ C, …`` and one for ``∀ T, …``.
         Empty if there is none.
         """
-        found: list[Text] = []
+        found = self.derivations
+        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+
+    @property
+    def derivations(self) -> list[Derivation]:
+        """The same, one by one."""
+        found: list[Derivation] = []
+        if self.by_hand is not None:
+            lines = decoder_library.outline(self.named, self.correction)
+            found.append(proved(self.tree, lines, self.by_hand.goal, self._edges))
         if self.derivation is not None:
-            ghosts = [
-                s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
-            ]
-            edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
-            found.append(derivation(self.tree, self.derivation, edges[-1]))
+            found.append(derivation(self.tree, self.derivation, self._edges))
         if self.right is not None:
             which = next(w for w in self.corrects if w.promise == self.certain)
             found.append(
                 certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
             )
-        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+        if self.matched:
+            found.append(self._matching)
+        return found
+
+    @property
+    def _matching(self) -> Derivation:
+        """The derivation of :func:`blossom`, from the file with its proof."""
+        g, s = self.tree.graph, self.tree.syndrome
+        signs = {
+            "∂T": f"(∂T)[v] = ⊕ e ∈ {g}.near[v], T[e]",
+            "L(T)": f"⊕ e < {g}.edges, T[e]·{g}.flips[e]",
+            "weight(T)": f"Σ e < {g}.edges, T[e]·{g}.weight[e]",
+            "path": "a set of edges, with an odd number of them just at its two ends",
+            "c": str(self.tree.answer),
+        }
+        most, long = self.limits or (0, 0)
+        notes = (
+            "A line has what its own commands need. What they do not write stays as it is (H-frame).",
+            f"If |{s}| ≤ {most} and weight(T) < {power(long)} for some T with ∂T = {s}, each require holds and no loop reaches its limit,",
+            "so c ≠ ⊥.",
+            f"If also 2·weight(T) < {g}.distance, then c = L(T): C ⊕ T flips no detector and weighs at most 2·weight(T), so it",
+            "flips no observable.",
+        )
+        numbers = {"cap": f"{most}", "2·long": power(2 * long), "long": power(long)}
+        return lines(self.tree, "Blossom", signs, notes, numbers)
+
+    @property
+    def _edges(self) -> str:
+        """The name of the array with one bit for each edge of the correction, or "". It is a ghost if the program does not need it."""
+        bits = [s for s in self.tree.body if isinstance(s, t.Array) and s.kind == "bits"]
+        edges = [s for s in bits if str(s.size) == f"{self.graph_name}.edges"]
+        return next(
+            (s.name for ghost in (True, False) for s in edges[::-1] if s.ghost == ghost), ""
+        )
 
     @property
     def logic(self) -> str:
         """Whether something was proved about the answers."""
+        if self.matched or any(self.theorem(p) for p in self.promises):
+            return LOGIC
         if self.right is not None or self.half is not None:
             return LOGIC
         if self.derivation is not None:
@@ -1144,13 +1387,16 @@ class WrittenDecoder(Specified):
 
     def way(self, promise: Promise) -> str:
         """``total`` and ``steps`` hold for every program, because its loops have limits. ``∃ C, …`` has
-        a proof if there is a `derivation`, and ``∀ T, …`` if there is one that is `right`, or `half`.
+        a proof if there is a `derivation`, and ``∀ T, …`` if there is one that is `right`, or `half`. Others have one if `by_hand`
+        has it.
         """
         proved = (
             promise.name in ("total", "steps")
             or (promise.name == "explains" and self.derivation is not None)
             or promise == self.half
+            or self.theorem(promise) is not None
             or (promise == self.certain and self.right is not None)
+            or self.matches(promise)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
 
@@ -1159,11 +1405,46 @@ class WrittenDecoder(Specified):
         """The promise of :func:`union_find` about errors below half of the distance, if this is the same
         program with the same promises. For this program there is a proof in Lean that was written by hand.
         """
-        theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
-        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
-        if not (same and self.pairs) or not {*theirs.promises} <= {*self.tree.promises}:
+        theirs = _shipped(_UNION_FIND)
+        if not self._same(theirs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
+
+    @cached_property
+    def limits(self) -> tuple[int, int] | None:
+        """If this is the program of :func:`blossom`: how many detectors may fire, and which length its paths may not reach."""
+        sizes = [str(s.size) for s in self.tree.body if isinstance(s, t.Array) and s.name == "node"]
+        most = next((n for n in MOST if str(n) in sizes), 0) if self.pairs else 0
+        return (most, longest(most)) if most and self._same(_blossom(most)) else None
+
+    @property
+    def matched(self) -> bool:
+        """Whether this is the program of :func:`blossom`. For this program there is a proof in Lean that was written by hand:
+        each answer belongs to a lightest set of errors with this syndrome.
+        """
+        return self.limits is not None
+
+    def alike(self, g: Graph) -> tuple[int, int] | None:
+        """For the program of :func:`blossom` and a graph whose edges all weigh the same: this weight, and for how many errors an
+        answer is proved. A lightest set of edges has the fewest edges then.
+        """
+        weights = {w for _, _, w in g.edges}
+        if not self.limits or len(weights) != 1 or not self.enough(g) or not (w := min(weights)):
+            return None
+        most, long = self.limits
+        return w, min(most // 2, (long - 1) // w, len(g.edges))
+
+    def matches(self, promise: Promise) -> bool:
+        """Whether this is the program of :func:`blossom`, and the promise one of its promises, or ``explains``."""
+        if not self.limits or promise.assumed:
+            return False
+        theirs = _blossom(self.limits[0]).promises
+        return promise.name == "explains" or str(promise) in map(str, theirs)
+
+    def _same(self, theirs: t.Program) -> bool:
+        """Whether this is the same program, for the same graphs."""
+        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
+        return same and self.pairs
 
     @property
     def rules(self) -> tuple[Rule, ...]:
@@ -1176,11 +1457,22 @@ class WrittenDecoder(Specified):
             found += [rule("Corrected", "corrected")]
         if self.derivation is not None or self.right is not None:
             found += [rule("Derived", "Proof.right")]
+        by_hand = [x for x in map(self.theorem, self.promises) if x is not None]
+        if self.by_hand is not None and by_hand:
+            found += [rule("AllSets", "every_set"), rule("AllSets", "sure_set")]
+            found += [rule(self.by_hand.lean, x.name.removeprefix("Named.")) for x in by_hand]
         if self.half is not None:
             found += [
                 rule("Grown", "right"),
                 rule("UnionFind", "right"),
                 rule("UnionFind", "corrects"),
+            ]
+        if self.matched:
+            found += [
+                rule("BlossomDerived", "derivation"),
+                rule("BlossomTurns", "counted"),
+                rule("Blossom", "lightest"),
+                rule("Blossom", "answered"),
             ]
         return tuple(found)
 
@@ -1195,12 +1487,21 @@ class WrittenDecoder(Specified):
     def opens(self) -> Iterable[str]:
         """What the specification leaves open."""
         names = {p.name for p in self.promises}
-        if not names & {"explains", "lightest", "within"}:
+        if not names & {
+            *("explains", "lightest", "within"),
+            *("fewest", "first", "lowest", "likeliest"),
+        }:
             yield "whether c = L(C) for some set C of errors with ∂C = s, and how likely C is"
-        yield (
-            "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
-            "have. These shots count as logical errors, and every method says how many there are"
-        )
+        if "answers" not in names:
+            yield (
+                "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
+                "have. These shots count as logical errors, and every method says how many there are"
+            )
+        if self.limits:
+            most, long = self.limits
+            yield (
+                f"how often more than {most} detectors fire, or errors happen that weigh {power(long)} or more together"
+            )
         if "steps" in names:
             yield (
                 f"the limit in Lean is {self.pace.turn} instructions for each turn that the loops may "
@@ -1217,7 +1518,8 @@ class WrittenDecoder(Specified):
         text allow, or less if this could take more steps than promised.
 
         Raises:
-            ValueError: if the promised number of steps is too small even without any turn.
+            ValueError: if the promised number of steps is too small even without any turn, or if the limits allow ``2^64`` turns
+                or more.
         """
         turns = self.turning(g)
         if self.promised is not None:
@@ -1228,7 +1530,13 @@ class WrittenDecoder(Specified):
                     f"loops it already needs {self.pace.first}"
                 )
             turns = min(turns, (most - self.pace.first) // self.pace.turn)
-        return min(turns, ir.SIZE - 1)
+        if turns >= ir.SIZE**2:
+            most, loop = max(((most(g), loop) for most, loop in self.loops), key=lambda x: x[0])
+            raise ValueError(
+                f"the loops of {self.name} may take T = {turns} turns together for this graph, but T has to be less than 2^64. "
+                f"The largest limit is {most}, for the loop '{loop}'"
+            )
+        return turns
 
     def steps(self, g: Graph) -> int:
         """How many instructions the program takes at most for a graph, whatever the syndrome is."""
@@ -1265,7 +1573,8 @@ class WrittenDecoder(Specified):
         syndrome = len(cells) + len(rest)
         if ("syndrome",) in self.plan.keys:
             cells[self.plan.keys.index(("syndrome",))] = syndrome
-        cells[_TURNS], cells[_TOTAL] = self.turns(g), syndrome + (g.detectors + 31) // 32
+        cells[_TURNS + 1], cells[_TURNS] = divmod(self.turns(g), ir.SIZE)
+        cells[_TOTAL] = syndrome + (g.detectors + 31) // 32
         memory = cells + rest
         if max(memory) >= ir.SIZE:
             raise ValueError(f"{self.name} needs numbers with more than 32 bits for this graph")
@@ -1273,25 +1582,59 @@ class WrittenDecoder(Specified):
 
     def graph(self, model: stim.DetectorErrorModel) -> Graph:
         """The graph that the text asks for. ``Graph`` has each error of the model as one edge, also if Stim
-        has decomposed it. For ``Graph₂`` its parts are the edges.
+        has decomposed it. For ``Graph₂`` its parts are the edges. The edges are sorted by their detectors. Only for a decoder that
+        promises ``first``, the first one of several smallest sets, they have the order of the errors in the model.
 
         Raises:
-            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
+            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors, or if the weights are too large for
+                :func:`blossom`.
         """
         if not self.pairs:
-            return cast(Graph, Graph.whole(model))
-        g = cast(Graph, Graph.of(model))
+            weigh = chance_of if self.weighs == "chance" else partial(weight_of, scale=self.scale)
+            first = any(p.name == "first" for p in self.promises)
+            return cast(Graph, Graph.whole(model, weigh, in_order=first))
+        if self.weighs == "chance":
+            raise ValueError(
+                f"{self.name} has g.chance[e], and this is only possible for a Graph, not a Graph₂"
+            )
+        g = cast(Graph, Graph.of(model, self.scale))
         if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
             raise ValueError(
                 f"{self.name} takes a Graph₂, where each edge has at most two detectors, but an error of this model "
                 f"flips the detectors {listed(large)}. Write circuit.detector_error_model(decompose_errors=True), or, "
                 "if Stim cannot split this error, take a decoder for a Graph"
             )
+        self._room(model, g)
         return g
+
+    def _room(self, model: stim.DetectorErrorModel, g: Graph) -> None:
+        """For :func:`blossom`: whether ``most/2`` errors always weigh less than its paths may. More errors can flip more than
+        ``most`` detectors.
+
+        Raises:
+            ValueError: if not. The message has the largest scale for which they do.
+        """
+        if self.limits is None or not g.edges:
+            return
+        most, long = self.limits
+        errors, heavy = most // 2, max(w for _, _, w in g.edges)
+        if errors * heavy < long:
+            return
+
+        def fits(scale: int) -> bool:
+            return errors * max(w for _, _, w in Graph.of(model, scale).edges) < long
+
+        scale = (long - 1) // errors * self.scale // (heavy + 1)
+        while fits(scale + 1):
+            scale += 1
+        raise ValueError(
+            f"with scale={self.scale} one error of this circuit weighs {heavy}, and {errors} errors, which can flip {most} detectors, "
+            f"have to weigh less than {power(long)} together: take scale={scale} or less, or a smaller number for most"
+        )
 
     def __call__(self, model: stim.DetectorErrorModel) -> WrittenProgram:
         """The decoder for a circuit, with the methods of ``pymatching.Matching``."""
-        return WrittenProgram(self, self.graph(model))
+        return (OneBasisProgram if self.one_basis else WrittenProgram)(self, self.graph(model))
 
 
 _HALF = 0.5 - 1e-9  # the most that the probability of an error counts
@@ -1365,6 +1708,26 @@ class WrittenProgram(CompiledDecoder):
         return type(self), (self.written, self.graph)
 
 
+class OneBasisProgram(WrittenProgram):
+    """The same, but the program gets only the detectors that the graph connects with an observable. In a memory these are the
+    detectors of one basis.
+    """
+
+    def __init__(self, written: WrittenDecoder, graph: Graph):
+        super().__init__(written, graph)
+        self.name += " on one basis"
+        self.seen = connected(graph.detectors, ((ends, flips) for ends, flips, _ in graph.edges))
+
+    def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return super()._run(det & self.seen, threads)
+
+    def _memory(self, det: np.ndarray) -> list[int]:
+        return super()._memory(det & self.seen)
+
+    def _refused(self, det: np.ndarray, shot: int) -> Exception:
+        return super()._refused(det & self.seen, shot)
+
+
 class HeraldedProgram(WrittenProgram):
     """A decoder from a text that uses heralds: detectors that say where an error is likely, as after
     an erasure (``HERALDED_ERASE`` in Stim).
@@ -1428,7 +1791,7 @@ class HeraldedProgram(WrittenProgram):
                 edges[key] = edges.get(key, 0.0) * (1 - 2 * p) + p
             rows.append((p, mine, keys))
         number = {key: i for i, key in enumerate(sorted(edges))}
-        graph = [(*key, weight_of(edges[key])) for key in number]
+        graph = [(*key, weight_of(edges[key], written.scale)) for key in number]
         super().__init__(written, Graph(model.num_detectors, model.num_observables, graph))
         self.heralds = np.array(sorted(told))
         # log(1 - 2p) of every edge: for independent errors with this edge, these are added
@@ -1469,12 +1832,12 @@ class HeraldedProgram(WrittenProgram):
 
     def weights(self, fired: Iterable[int]) -> np.ndarray:
         """The weights of all edges in a shot in which these heralds fire, as `Graph` has them."""
-        logs = self._usual.copy()
+        logs, scale = self._usual.copy(), self.written.scale
         for h in fired:
             edges, more = self._more[h]
             logs[edges] += more
         p = np.maximum(-np.expm1(logs) / 2, _RARE)
-        weights: np.ndarray = np.maximum(1, np.round(64 * (np.log1p(-p) - np.log(p))))
+        weights: np.ndarray = np.maximum(1, np.round(scale * (np.log1p(-p) - np.log(p))))
         return weights.astype(np.uint32)
 
     def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -1519,6 +1882,35 @@ def decoder(program: str | Callable[..., Any]) -> WrittenDecoder:
     )
 
 
+def blossom(one_basis: bool = False, most: int = 64, scale: int = SCALE) -> WrittenDecoder:
+    """Minimum-weight perfect matching as one program: ``written/blossom.decoder``. It is proved for every graph that no correction is
+    lighter than the one behind its answer. There is an answer if at most 64 detectors fired and the errors ``T`` weigh less than 2²³
+    together, and it is ``L(T)`` if they also weigh less than half of the distance.
+
+    PyMatching finds the same weight with another algorithm (sparse blossom, arXiv:2303.15933) and is far faster. Both come from the
+    algorithm of Edmonds. `scalerqec.decoders.matching` is fast, too: there a program checks what a search from outside proposes.
+
+    ``decoder="blossom"`` is the same. With ``one_basis``, or ``decoder="blossom on one basis"``, the program gets only the detectors
+    that the graph connects with an observable, such as those of the Z checks for Z̄.
+
+    ``most`` is how many detectors may fire, an even number up to 1024. If more of them fire, the answer is ⊥, and every method
+    counts this as a logical error. One proof is for all these limits. The errors have to weigh less than `longest` together: 2²³ for
+    64 detectors, and 2²¹ for 256.
+
+    An error with the probability ``p`` weighs ``round(scale·ln((1 - p)/p))``. With a larger ``scale``, the correction is closer to the
+    lightest one for the logarithms themselves. The program and its proof are the same: they hold for any weights.
+
+    Raises:
+        ValueError: if ``most`` or ``scale`` is no such number. The decoder for one circuit has the same error if the weights are too
+            large for ``most`` detectors, with the largest scale that fits.
+    """
+    made = WrittenDecoder(_blossom_text(most))
+    if scale < 1:
+        raise ValueError(f"scale has to be a whole number from 1 on, not {scale}")
+    made.one_basis, made.scale = one_basis, scale
+    return made
+
+
 def union_find() -> WrittenDecoder:
     """The union-find decoder with weights: ``written/union_find.decoder``. It is proved that it returns ``L(T)`` for all
     errors ``T`` that weigh less than half of the distance (:mod:`scalerqec.corrects`). It is far slower than
@@ -1527,12 +1919,69 @@ def union_find() -> WrittenDecoder:
     return WrittenDecoder(_UNION_FIND.read_text(encoding="utf-8"))
 
 
+def lightest() -> WrittenDecoder:
+    """The decoder with a table for all syndromes: ``written/lightest.decoder``. It is proved that no set of errors with the
+    syndrome is lighter than its correction, and that it returns ``L(T)`` for all errors ``T`` that weigh less than half of the
+    distance, also if errors flip more than two detectors. The table has ``(g.edges + 1)·2^g.detectors`` numbers, so it is for
+    small codes.
+    """
+    return WrittenDecoder(decoder_library.text("lightest"))
+
+
+def likeliest() -> WrittenDecoder:
+    """The decoder that adds up the probabilities of all sets of errors: ``written/likeliest.decoder``. It is proved that no
+    answer is more likely for a syndrome than its answer by more than ``g.edges/2^30``. So its logical error rate says how good
+    any decoder can be. The table has ``(g.edges + 1)·2^(g.detectors + g.observables)`` numbers, so it is for small codes.
+    """
+    return WrittenDecoder(decoder_library.text("likeliest"))
+
+
+def elimination() -> WrittenDecoder:
+    """Ordered statistics decoding of order 0, as BP+OSD ends, with the weights of the graph as the order:
+    ``written/elimination.decoder``. It is proved that every other set of errors with the syndrome has an edge that weighs at
+    least as much as the heaviest one of its correction.
+    """
+    return WrittenDecoder(decoder_library.text("elimination"))
+
+
+def one_turn() -> WrittenDecoder:
+    """BP+OSD with one turn of belief propagation: ``written/one_turn.decoder``. It takes all errors as equally likely. It is
+    proved that it returns what the error flips if at most one has happened, for each graph where no two errors flip the same
+    detectors. With more turns belief propagation fails less often, but this is not proved: ``bp_osd()`` has them.
+    """
+    return WrittenDecoder(decoder_library.text("one_turn"))
+
+
+def fewest(errors: int = 4, near: int = 8) -> WrittenDecoder:
+    """The search for the fewest errors with the syndrome: :mod:`scalerqec.decoder_fewest`. It is proved that no other set of errors
+    with the syndrome has fewer errors than its correction, for errors that flip any number of detectors. It is also proved
+    that there is an answer if at most ``errors`` errors have happened, for each graph with at most ``near`` errors at each
+    detector. There is one proof for all numbers.
+
+    Args:
+        errors: It gives up if every set with the syndrome has more errors.
+        near: How many errors can flip one detector. It is rounded up to a power of two, from 4 on.
+
+    Raises:
+        ValueError: if a search could take more than 2^32 turns.
+    """
+    q = max(2, (near - 1).bit_length())
+    if not decoder_fewest.proved(errors, q):
+        turns = (
+            "the search could take more than 2^32 turns" if errors >= 0 else "there is no such set"
+        )
+        raise ValueError(f"fewest(errors={errors}, near={near}): {turns}")
+    return decoder(decoder_fewest.program(errors, q))
+
+
 __all__ = [
     "Errors",
     "Graph",
     "Graph2",
     "HeraldedProgram",
     "L",
+    "N",
+    "P",
     "Syndrome",
     "WrittenDecoder",
     "WrittenProgram",
@@ -1542,6 +1991,7 @@ __all__ = [
     "at_most",
     "bits",
     "boundary",
+    "comes_before",
     "dB",
     "decoder",
     "ensures",

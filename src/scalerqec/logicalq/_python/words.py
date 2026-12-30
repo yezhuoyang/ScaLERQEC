@@ -18,6 +18,7 @@ from ...decoder_words import (
     answer,
     array,
     boundary,
+    comes_before,
     dB,
     ghost,
     invariant,
@@ -29,6 +30,9 @@ from ...decoder_words import (
     steps,
 )
 from ...language.words import (
+    N,
+    P,
+    Sized,
     Thing,
     assume,
     at_most,
@@ -49,29 +53,15 @@ from .._noise import depolarize, depolarize2, erase, flip, pauli, uniform
 # ---------------------------------------------------------------- types
 
 
-class _Sized(type):
-    """``𝔹**n`` is 𝔹^n, and ``𝔹 ** (n, m)`` a table with m columns."""
-
-    def __pow__(cls, size: Any) -> Any:
-        return outside(f"{cls.__name__}**n")
-
-    def __contains__(cls, value: Any) -> bool:
-        return outside(f"x in {cls.__name__}")
-
-
-class R(float, metaclass=_Sized):
+class R(float, metaclass=Sized):
     """``p: ℝ`` is a number, as is ``p: float``. In a noise model ``R`` is also the reset of Stim: ``{R: after(flip(p))}``."""
 
 
-class B(int, metaclass=_Sized):
+class B(int, metaclass=Sized):
     """``x: 𝔹`` is a bit, as is ``x: bool``. ``requires(x in 𝔹**n)`` are n of them."""
 
 
-class N(int, metaclass=_Sized):
-    """``d: ℕ`` is 0, 1, 2, …, as is ``d: int``."""
-
-
-class Q(metaclass=_Sized):
+class Q(metaclass=Sized):
     """``a: 𝒬`` is a qubit. ``requires(q in 𝒬**n)`` are n of them, and ``g: Callable[[𝒬, 𝒬], ℝ]`` has a number for each pair."""
 
     def __getitem__(self, at: Any) -> Any:
@@ -269,20 +259,11 @@ def after(channel: Any) -> Any:
 
 @word
 def flip_result(p: Any, *, tag: str = "") -> Any:
-    """With probability p, a measurement reports the other result. The qubit stays as it is. In the text it is ``wrong(p)``."""
+    """With probability p, a measurement reports the other result. The qubit stays as it is."""
     outside("flip_result(p)")
 
 
 # ---------------------------------------------------------------- theorems
-
-
-@word
-def P(event: Any) -> Any:
-    """``ℙ(E)`` in ``ensures``: the probability of an event about the final state. Python reads ``ℙ`` and ``P`` as the same name.
-
-    Example: ``ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 3 * p**2)``
-    """
-    outside("ℙ(...)")
 
 
 # ---------------------------------------------------------------- names that are there already
@@ -405,6 +386,7 @@ __all__ = [
     "bits",
     "block",
     "boundary",
+    "comes_before",
     "cyclic",
     "dB",
     "degree",

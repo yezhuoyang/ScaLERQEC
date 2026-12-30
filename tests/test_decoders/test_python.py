@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scalerqec import decoder_tree, logical_error_rate
+from scalerqec import decoder_tree, decoders, logical_error_rate
 from scalerqec.decoder_language import (
     Errors,
     Graph,
@@ -161,10 +161,10 @@ def test_the_function_is_the_text_of_the_guide():
     assert Majority.derivation == text.derivation
 
 
-@pytest.mark.parametrize("k", range(5))
+@pytest.mark.parametrize("k", range(6))
 def test_there_and_back(tmp_path, k):
     """Every decoder of the documentation and of the package, from its text to a function, and from this to the text."""
-    d = [*records.documented(), records.described(), union_find()][k]
+    d = [*records.documented(), records.described(), union_find(), decoders.blossom()][k]
     again = getattr(loaded(tmp_path, d.python), d.name)
     assert again == d and again.lean == d.lean and again.python == d.python
     assert again.proof.recorded == d.proof.recorded
@@ -212,6 +212,14 @@ LEAST = (
     "answer is None or any(boundary(C) == s and answer == L(C)"
     " and all(weight(C) <= weight(T){} for T in Errors if boundary(T) == s) for C in Errors)"
 )
+LOWEST = (
+    "answer is None or any(boundary(C) == s and answer == L(C) and all(all(any(g.weight[e] <= g.weight[i]"
+    " for i in T) for e in C) for T in Errors if boundary(T) == s) for C in Errors)"
+)
+LIKELIEST = (
+    "answer is None or all(ℙ(boundary(T) == s and L(T) == o for T in Errors)"
+    " <= ℙ(boundary(T) == s and L(T) == answer for T in Errors) + g.edges / 2**30 for o in ℕ)"
+)
 
 
 @pytest.mark.parametrize(
@@ -241,12 +249,44 @@ LEAST = (
             f"ensures({LEAST.format(' + dB(3)')})",
             "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) + 3 dB }",
         ),
+        (
+            f"ensures({LEAST.format('').replace('weight', 'size')})",
+            "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }",
+        ),
+        (
+            "requires(s == boundary(T), size(T) <= 4, all(size(g.near[d]) <= 6 for d in range(g.detectors)))\n"
+            "    ensures(answer is not None)",
+            "∀ T, |T| ≤ 4 ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ }",
+        ),
         ("ensures(assume(total))", "assume total"),
+        (
+            "requires(s == boundary(T), size(T) <= 1)\n    ensures(answer is not None)",
+            "∀ T, |T| ≤ 1: { s = ∂T } ↦ { c ≠ ⊥ }",
+        ),
+        (
+            "requires(s == boundary(T), 2 ** g.detectors < 2**30)\n"
+            "    ensures(answer == L(T), assume(answer is not None))",
+            "∀ T, 2^g.detectors < 2³⁰: { s = ∂T } ↦ { c = L(T) }, "
+            "assume ∀ T, 2^g.detectors < 2³⁰: { s = ∂T } ↦ { c ≠ ⊥ }",
+        ),
+        (
+            f"ensures({LOWEST})",
+            "{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → "
+            "∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }",
+        ),
+        (
+            f"ensures({LIKELIEST})",
+            "{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + g.edges/2³⁰ }",
+        ),
+        (
+            f"ensures({LIKELIEST.replace('ℙ', 'P').replace('g.edges', '7')})",
+            "{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + 7/2³⁰ }",
+        ),
     ],
 )
 def test_every_promise(tmp_path, said, text):
     """Each one is the promise of the text, and the way back gives the same function."""
-    T = ", T: Errors" if "L(T)" in said else ""
+    T = ", T: Errors" if "== boundary(T)" in said else ""
     source = f"@decoder\ndef test(g: Graph, s: Syndrome{T}):\n    {said}\n    return s[0]\n"
     d = loaded(tmp_path, source).test
     assert d.tree == decoder_tree.tree(
@@ -365,6 +405,18 @@ def test_the_words_of_the_machine():
     assert both(odd, g, rows) == 7
 
 
+@pytest.mark.parametrize("name", ["elimination", "one_turn", "fewest", "lightest", "likeliest"])
+def test_whole_programs_run_in_python_too(tmp_path, name):
+    """They have rows, powers and ghosts, and a graph with chances in the place of weights."""
+    text = getattr(decoders, name)()
+    d = getattr(loaded(tmp_path, text.python), text.name)
+    r = np.random.default_rng(5)
+    ends = [(0,), (0, 1), (0, 1, 2), (1, 3), (2, 3), (3,)]
+    g = Graph(4, 2, [(e, int(r.integers(4)), int(r.integers(1, 2**30))) for e in ends])
+    rows = np.array([[n >> d & 1 for d in range(4)] for n in range(16)], np.uint8)
+    assert both(d, g, rows) == 16
+
+
 def test_a_text_runs_in_python_too(tmp_path):
     """`python` is a function that runs, also if the decoder was a text."""
     with pytest.raises(ValueError, match="put it into a file"):
@@ -409,6 +461,8 @@ class Writer:
         x, y = self.value(depth - 1), self.value(depth - 1)
         if kind < 0.35:
             return f"t[{x} & 7]"
+        if kind < 0.38:
+            return f"w[{x} & 3, {y} & 7]"
         if kind < 0.45:
             return f"u[{x} & 31]"
         if kind < 0.5:
@@ -435,6 +489,8 @@ class Writer:
         to = r.choice([*self.names, f"t[{self.value(1)} & 7]", f"u[{self.value(1)} & 31]"])
         if r.random() < 0.02:
             to = f"t[{self.value(1)}]"
+        elif r.random() < 0.1:
+            to = f"w[{self.value(1)} & {r.choice([1, 3, 7])}, {self.value(1)} & 7]"
         if kind < 0.3 or depth == 0:
             return [f"{to} = {x}"]
         if kind < 0.45:
@@ -487,7 +543,7 @@ def stir(x, t, u):
 
 
 def random_function(folder: Path, seed: int) -> WrittenDecoder:
-    """The first one from this seed on whose expressions are not too deep for the compiler."""
+    """The first one from this seed on that is not refused, because an expression is too deep or its order is not clear."""
     body = "\n".join(Writer(seed).block(3, "    "))
     sums = " ^ ".join(f"t[{i}]" for i in range(8))
     source = f"""{PART}@decoder
@@ -495,17 +551,18 @@ def test(g: Graph, s: Syndrome):
     ensures(total)
     t = array(8)
     u = bits(40)
+    w = array(4, 8)
     a = 0
     b = 0
     for i in range(g.detectors):
         a = (a << 5) ^ (a >> 3) ^ s[i] * 0x9e3779b1
 {body}
-    return a ^ b ^ u[7] ^ {sums}
+    return a ^ b ^ u[7] ^ w[3, 7] ^ {sums}
 """
     try:
         return loaded(folder, source).test
     except ValueError as error:
-        assert "an expression is too deep" in str(error)
+        assert re.search("an expression is too deep|the call can change what the place", str(error))
         return random_function(folder, seed + 1000)
 
 
@@ -514,12 +571,17 @@ def test_random_functions_have_the_same_answers(tmp_path, seed):
     d = random_function(tmp_path, seed)
     assert decoder_tree.tree(str(d.program)) == d.tree
     assert loaded(tmp_path, d.python).test == d
-    r, answers = np.random.default_rng(seed), 0
+    answers(d, seed)
+
+
+def answers(d, seed):
+    """For how many of 24 syndromes a random function has an answer. It is the same in Python and compiled."""
+    r, found = np.random.default_rng(seed), 0
     for n, m in (2, 1), (3, 4), (6, 9):
         ends = [tuple(sorted({*map(int, r.integers(0, n, 2))})) for _ in range(m)]
         g = Graph(n, 32, [(e, int(r.integers(2**32)), int(r.integers(1, 2**32))) for e in ends])
-        answers += both(d, g, r.integers(0, 2, (8, n), np.uint8))
-    COUNT.append(answers)
+        found += both(d, g, r.integers(0, 2, (8, n), np.uint8))
+    return found
 
 
 def test_lean_gives_random_functions_the_same_meaning(library, tmp_path):
@@ -532,11 +594,10 @@ def test_lean_gives_random_functions_the_same_meaning(library, tmp_path):
     compiled(library, tmp_path, "Random", head)
 
 
-COUNT: list[int] = []
-
-
-def test_most_have_an_answer():
-    assert sum(COUNT) > 12 * len(COUNT)
+def test_most_have_an_answer(tmp_path):
+    """If hardly one of them had an answer, the test before would say little."""
+    seeds = range(12)
+    assert sum(answers(random_function(tmp_path, seed), seed) for seed in seeds) > 12 * len(seeds)
 
 
 # ---------------------------------------------------------------- what the language does not have
@@ -560,7 +621,7 @@ def test_most_have_an_answer():
         ("x = (y := 1)", "write the assignment as a statement of its own"),
         ("x = a is b", "compare with <, <=, >, >=, ==, !="),
         ("x = 1 < a < 3", "write a < b and b < c"),
-        ("x = min(a, b)", "min cannot be called here"),
+        ("x = min(a, b)", "min(...) can only stand in a formula"),
         ("x = len(t)", "len cannot be called here"),
         ("x = np.sum(t)", "np.sum cannot be called here"),
         ("x = f(a) + 1", "a call stands alone"),
@@ -585,8 +646,12 @@ def test_most_have_an_answer():
         ("t[t[2]] = f(a)", "write x = f(...) first: the call can change what the place depends on"),
         ("a, b = t", "write one assignment for each name"),
         ("a, b = f(a)", "write one assignment for each name"),
-        ("x = array(n=2)", "array needs one value"),
-        ("x = array(1, 2)", "array needs one value"),
+        ("x = array(n=2)", "write array(n), or array(n, m) for n rows with m entries"),
+        ("x = array(1, 2, 3)", "write array(n), or array(n, m)"),
+        ("a = t[0, 1]", "this array has no rows"),
+        ("a = t[0, 1, 2]", "'0, 1, 2' is not in the language"),
+        ("a = g.weight[0, 1]", "'0, 1' is not in the language"),
+        ("a = 2**b", "a power can only depend on numbers and on the graph"),
         ("x = array(a)", "a length can only depend on numbers and on the graph"),
         ("while a:\n  a -= 1", "a while needs a limit: write at_most(n) as its first line"),
         ("while a:\n  a -= 1\n  at_most(2)", "a while needs a limit"),

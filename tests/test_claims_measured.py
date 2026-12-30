@@ -59,6 +59,7 @@ def test_it_shows_what_is_proved_and_then_the_cross_check():
     """A measured rate has a line of its own, with its name: it is never one of the ends of a theorem."""
     found = logical_error_rate(theorem(THREE), p=0.1, x=1)
     assert isinstance(found, Measured)
+    assert "NOT PROVED" not in str(found), str(found)
     head, first, second = str(found).splitlines()
     assert head == f"{EVENT} for p = 0.1 and x = 1"
     assert first == "  proved: 0.028 = 3·p² − 2·p³"

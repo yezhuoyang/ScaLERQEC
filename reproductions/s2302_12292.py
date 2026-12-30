@@ -218,12 +218,13 @@ study = Study(
     items=[
         Item(
             "Error rate of an injected state",
+            says="ℙ[fail | kept]",
             measure=error,
             counted=counted,
             tolerance=0.15,
             why="The correlated matching of the author is not public. That of PyMatching is another "
             "version of the same idea, and such decoders differ by about 10 %.",
         ),
-        Item("Share of the shots that are kept", measure=kept, counted=counted),
+        Item("Share of the shots that are kept", says="ℙ[kept]", measure=kept, counted=counted),
     ],
 )

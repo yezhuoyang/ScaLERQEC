@@ -52,7 +52,7 @@ the post-selection -> compare old and new -> repeat. Use logical_error_rate if o
 - Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts. With SI1000 set common_readout=true for a code.
 - sweep says how large a code must be for a target, threshold below which noise larger codes help.
 - Two numbers whose intervals overlap are not a ranking. compare does the test and says whether the difference is more than chance.
-- A rate from these tools is measured, with a 95 % interval. It is never a proof or a bound. What is proved about programs and error rates: guide(topic="proofs").
+- A rate from these tools is measured, with a 95 % interval. It is never a proof or a bound. find_proved shows what is proved, to use it again; guide(topic="proofs") says how to prove more.
 - Read warnings, notes and trust in every answer.
 - An answer with "status": "running" is not an error: call wait_for with its number.
 - guide(topic="start") is the manual; read it before the first design task."""
@@ -231,7 +231,18 @@ Strength = Annotated[
     float | None, Field(gt=0, lt=1, description="The strength p of the noise model, such as 0.001.")
 ]
 DecoderName = Annotated[
-    Literal["pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified"]
+    Literal[
+        "pymatching",
+        "correlated",
+        "correlated_by_basis",
+        "bposd",
+        "separate_xz",
+        "certified",
+        "matching",
+        "matching on one basis",
+        "blossom",
+        "blossom on one basis",
+    ]
     | None,
     Field(description="Default: matching if it suits the circuit, else BP+OSD."),
 ]
@@ -774,6 +785,34 @@ async def list_codes(
     return await RUNS.run(context, "codes", code=code, matrices=matrices)
 
 
+async def find_proved(
+    context: Context,
+    what: Annotated[
+        str,
+        Field(
+            description='Words such as "union find", "[[72,12,6]]", "toric code error rate". Empty: all entries of a kind.'
+        ),
+    ] = "",
+    kind: Annotated[
+        Literal["decoder", "code", "program", "noise", "rate", "curve", "paper", "form", "rule"]
+        | None,
+        Field(
+            description="Only these. rate: of one circuit, curve: for every p, paper: a theorem about published numbers, form: a general form of theorem for a case of your own."
+        ),
+    ] = None,
+    name: Annotated[
+        str | None,
+        Field(description='The name of one entry, such as "Blossom": its whole statement.'),
+    ] = None,
+) -> dict[str, Any]:
+    """What Lean has already checked: decoders, codes, syndrome extraction, error rates, theorems about papers, and rules.
+
+    Use it before you write a decoder, a program or a proof: each entry has the Python that gives it, and for which sizes it holds.
+    "unknown" has the words that no entry has: nothing is proved about them yet.
+    """
+    return await RUNS.run(context, "proved", what=what, kind=kind, name=name)
+
+
 async def wait_for(
     context: Context,
     run: Annotated[
@@ -851,6 +890,7 @@ def server() -> MCPServer:
             _tool(check_circuit, "Check a circuit"),
             _tool(make_circuit, "Write a circuit", writes=True),
             _tool(list_codes, "Codes and noise models"),
+            _tool(find_proved, "What is proved"),
             _tool(wait_for, "Result of a long run"),
             _tool(guide, "Manual"),
         ],

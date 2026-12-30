@@ -98,8 +98,12 @@ def test_the_text():
         "2·weight(T) ≤ g.distance",
         "g.distance < 2·weight(T)",
         "g.edges·weight(T) < g.distance",
-        "weight(T) < 7",
+        "7 < weight(T)",
+        "weight(T) + 1 < 7",
         "|T| < 2·|T|",
+        "|∂U| ≤ 3",
+        "|∂T| ≤ |T|",
+        "|∂g.ends[0]| ≤ 2",
         "g.edges < |T|",
         "0·|T| < 3",
         "|T| ≤ 2 ∨ g.edges < 3",
@@ -115,6 +119,14 @@ def test_the_text():
         "∀ e < g.edges, g.ends[e] = 3",
         "∀ e < g.edges, g.ends[e] = {T}",
         "h.edges < 3",
+        "T[0] = 2",
+        "T[0] ≤ 0",
+        "T[0] ≠ 1",
+        "U[0] = 0",
+        "s[0] = 0",
+        "T[g.edges] = 0",
+        "T[0] = g.edges",
+        "∀ e < g.edges, T[e] = 0",
     ],
 )
 def test_a_condition_without_a_meaning(condition):
@@ -139,6 +151,10 @@ CHAIN = Graph(2, 1, [((0,), 1, 5), ((0, 1), 0, 6), ((1,), 0, 5)])
         ("∀ e < g.edges, g.flips[e] = (e = 1)", False),
         ("∀ 1 ≤ e < g.edges, g.flips[e] = 0", True),
         ("g.edges = g.detectors + 1", True),
+        ("(g.detectors + 1)·(g.detectors + g.edges) < 2⁴", True),
+        ("(g.detectors + 1)·(g.detectors + g.edges) < 2³", False),
+        ("∀ e < g.edges, g.flips[e] < 2^g.observables", True),
+        ("∀ e < g.edges, g.flips[e] + 1 < 2^g.observables", False),
     ],
 )  # fmt: skip
 def test_conditions_about_the_graph(condition, true):
@@ -156,6 +172,7 @@ def test_how_many_errors_a_condition_allows():
         assert corrects(condition).most(CHAIN) == most
     assert len(corrects("2·|T| < g.edges").sets(CHAIN, 100)) == 4
     assert corrects("|T| < 0").sets(CHAIN, 100) == []
+    assert corrects("T[0] = 0 ∧ |T| ≤ 1").most(CHAIN) is None  # not all sets with so many edges
 
 
 def test_what_is_wrong_in_the_text():
@@ -204,6 +221,10 @@ def test_the_sets():
         ("2·weight(T) < g.distance", 2, 9),
         ("weight(T) < g.distance ∧ |T| ≤ 2", 1, 2),
         ("|T| ≤ 1", 0, 1),
+        ("weight(T) < 5", 0, 9),
+        ("2·weight(T) < g.distance ∧ weight(T) < 5", 2, 9),
+        ("|∂T| ≤ 1", 0, 9),
+        ("2·weight(T) < g.distance ∧ |∂T| ≤ 1", 2, 9),
     ):
         for _ in range(100):
             g = Graph(
@@ -213,13 +234,57 @@ def test_the_sets():
             right = [
                 (int(detectors[s]), int(flips[s]), s)
                 for s in range(64)
-                if s.bit_count() <= most and (not k or k * weight[s] < by_hand(g))
+                if s.bit_count() <= most
+                and (not k or k * weight[s] < by_hand(g))
+                and ("< 5" not in condition or weight[s] < 5)
+                and ("∂T" not in condition or int(detectors[s]).bit_count() <= 1)
             ]
             found = corrects(condition).sets(g, 64)
             assert found is not None and sorted(found) == sorted(right)
+            if "∂T" in condition:  # all sets are made first, also those with more detectors
+                continue
             assert corrects(condition).sets(g, len(right)) is not None
             if len(right) > 1:
                 assert corrects(condition).sets(g, len(right) - 1) is None
+
+
+@pytest.mark.parametrize(
+    ("condition", "true"),
+    [
+        ("T[2] = 0", lambda s, w, far: not s >> 2 & 1),
+        ("T[2] = 1", lambda s, w, far: s >> 2 & 1),
+        ("T[4] = 1 ∧ T[0] = 1 ∧ T[1] = 0", lambda s, w, far: s & 19 == 17),
+        ("T[4] = 1 ∧ T[0] = 1 ∧ |T| ≤ 1", lambda s, w, far: False),
+        ("|T| ≤ 3 ∧ T[1] = 1 ∧ T[3] = 0 ∧ T[3] = 0", lambda s, w, far: s & 10 == 2 and s.bit_count() <= 3),
+        ("T[1] = 1 ∧ 2·weight(T) < g.distance", lambda s, w, far: s & 2 and 2 * w < far),
+        ("T[9] = 0 ∧ |T| ≤ 1", lambda s, w, far: s.bit_count() <= 1),  # there is no edge 9
+        ("T[9] = 1", lambda s, w, far: False),
+    ],
+)  # fmt: skip
+def test_the_sets_with_and_without_an_edge(condition, true):
+    r = random.Random(4)
+    for _ in range(20):
+        g = Graph(
+            3, 1, [(r.choice(ends_of(3)), r.randint(0, 1), r.randint(0, 4)) for _ in range(6)]
+        )
+        detectors, flips, weight = all_sets(g)
+        far = by_hand(g)
+        right = [
+            (int(detectors[s]), int(flips[s]), s) for s in range(64) if true(s, int(weight[s]), far)
+        ]
+        found = corrects(condition).sets(g, 64)
+        assert found is not None and sorted(found) == sorted(right)
+
+
+def test_a_condition_about_an_edge_needs_this_edge():
+    """Otherwise it speaks of a bit that is no error, and then nothing is promised."""
+    assert corrects("T[2] = 0 ∧ T[0] = 1").false(CHAIN) == ""
+    assert corrects("T[2] = 0 ∧ T[3] = 1").false(CHAIN) == "3 < g.edges"
+
+
+def test_an_edge_cannot_be_there_and_not_there():
+    with pytest.raises(LanguageError, match=r"no set T has both 'T\[2\] = 1' and what stands"):
+        corrects("T[2] = 0 ∧ |T| ≤ 1 ∧ T[2] = 1")
 
 
 # ---------------------------------------------------------------- union-find

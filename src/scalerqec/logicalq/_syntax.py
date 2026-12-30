@@ -14,8 +14,8 @@
 
 Every sign can also be typed with a normal keyboard: ``|->`` is ↦, ``:=`` is ≔, and so on (`ASCII`).
 
-A `Def` has parameters, results, flows (the specification) and a body, which is a tuple of steps: `Bind`,
-`Do`, `If`, `For`, `Match`, `Return` and `Stop`. Expressions are `Number`, `Name`, `Index`, `Apply`,
+A `Def` has parameters, results, flows and bounds (the specification) and a body, which is a tuple of steps: `Bind`,
+`Do`, `If`, `While`, `For`, `Match`, `Return` and `Stop`. Expressions are `Number`, `Name`, `Index`, `Apply`,
 `Within`, `Unary`, `Binary` and `Product`. What an expression is, a number, a bit or a Pauli operator, does not
 follow from the text alone; `scalerqec.logicalq._meaning` knows it. ``str`` prints every part, and the
 printed text gives the same tree again.
@@ -28,7 +28,7 @@ has one letter for each qubit.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import TypeAlias
 
@@ -104,6 +104,25 @@ class If(Node):
         return text + (f" else {_block(self.no)}" if self.no else "")
 
 
+LIMITS = ("go on", "discard")
+"""What a loop can do at its limit, if its condition still holds: the program goes on with what it has, or the shot does not count."""
+
+
+@dataclass(frozen=True)
+class While(Node):
+    """``while again = 1 max 3 then go on { ... }``: the same steps again and again, as long as the condition holds, but at most three times.
+    `then` is one of `LIMITS`.
+    """
+
+    condition: Expression
+    most: Expression
+    body: tuple[Step, ...]
+    then: str = LIMITS[0]
+
+    def __str__(self) -> str:
+        return f"while {self.condition} max {self.most} then {self.then} {_block(self.body)}"
+
+
 @dataclass(frozen=True)
 class For(Node):
     """The same steps for every number in a range. If there are several ranges, then the last one goes fastest."""
@@ -146,7 +165,7 @@ class Stop(Node):
         return self.word
 
 
-Step: TypeAlias = Bind | Do | If | For | Match | Return | Stop
+Step: TypeAlias = Bind | Do | If | While | For | Match | Return | Stop
 
 
 def things(n: int) -> str:
@@ -188,6 +207,7 @@ class Def(Node):
     results: tuple[Typed, ...]
     flows: tuple[Flow, ...]
     body: tuple[Step, ...]
+    bounds: tuple[Expression, ...] = ()  # such as 2 ≤ rounds ≤ 4, for a number that it returns
 
     @property
     def signature(self) -> str:
@@ -227,17 +247,54 @@ class Def(Node):
         return body[:-1] if body and isinstance(body[-1], Return) else body
 
     @property
+    def counters(self) -> frozenset[str]:
+        """The names of the numbers that it counts with: those with a step such as ``rounds ← rounds + 1``, or that it returns."""
+        types = [(n, t.type.name) for t in self.results for n in t.names or ("",)]
+        last = self.body[-1] if self.body else None
+        given = [n.text for n in last.names] if isinstance(last, Return) else [n for n, _ in types]
+        return counters(self.body) | {n for n, (_, t) in zip(given, types) if t == "ℕ"}
+
+    @property
+    def promises(self) -> list[str]:
+        """The lines of the specification."""
+        return [*map(str, self.flows), *map(str, self.bounds)]
+
+    @property
     def specification(self) -> str:
         """In one line if it is short, and else with a line for every flow."""
-        return behind(self.name, self.signature, list(map(str, self.flows)), wide=ROW)
+        return behind(self.name, self.signature, self.promises, wide=ROW)
 
     @property
     def tall(self) -> str:
         """The same, always with a line for every flow. The text for Lean has it, and the records belong to this text."""
-        return behind(self.name, self.signature, list(map(str, self.flows)), wide=0)
+        return behind(self.name, self.signature, self.promises, wide=0)
 
     def __str__(self) -> str:
         return f"def {self.specification} ≔\n{_indented(_steps(self.body))}"
+
+
+def every(steps: Iterable[Step]) -> Iterator[Step]:
+    """These steps, and those inside of them."""
+    for step in steps:
+        yield step
+        if isinstance(step, If):
+            yield from every((*step.yes, *step.no))
+        elif isinstance(step, Match):
+            yield from every((*step.zero, *step.more))
+        elif isinstance(step, (For, While)):
+            yield from every(step.body)
+
+
+def counters(steps: Iterable[Step]) -> frozenset[str]:
+    """The names with a step such as ``rounds ← rounds + 1``."""
+    return frozenset(
+        str(step.names[0])
+        for step in every(steps)
+        if isinstance(step, Bind)
+        and isinstance(value := step.value, Binary)
+        and value.sign == "+"
+        and step.names == value.parts[:1]
+    )
 
 
 def grouped(typed: Iterable[Typed]) -> tuple[Typed, ...]:
@@ -435,6 +492,7 @@ class _Reader(Expressions):
     """Reads the parts of a program, each by its own method."""
 
     codes = True
+    behind = ("max", "then")
 
     # Definitions
 
@@ -449,12 +507,14 @@ class _Reader(Expressions):
             self.need(")", "after the results")
         else:
             results = tuple(Typed((), t, place=t.place) for t in self.many(self.type, "⊗"))
-        flows = self.many(self.flow) if self.take("⊨") else ()
+        lines = self.many(self.line) if self.take("⊨") else ()
         self.need("≔", "and the steps of the program")
         body = self.steps()
         if self.now.text not in STARTS:
             raise self.expected("';' and the next step")
-        return Def(name, parameters, results, flows, body, place=place)
+        flows = tuple(x for x in lines if isinstance(x, Flow))
+        bounds = tuple(x for x in lines if not isinstance(x, Flow))
+        return Def(name, parameters, results, flows, body, bounds, place=place)
 
     def code(self, place: Place) -> CodeDef:
         name = self.kind("word", "the name of the code")
@@ -680,6 +740,14 @@ class _Reader(Expressions):
             return Each(of, place=place)
         return Each(of, self.ranges(), place=place)
 
+    def line(self) -> Flow | Expression:
+        """``P ↦ Q``, or ``2 ≤ rounds ≤ 4``."""
+        start, first = self.at, self.expression()
+        if isinstance(first, Binary) and first.sign in "≤=" and self.now.text != "↦":
+            return first
+        self.at = start
+        return self.flow()
+
     def flow(self) -> Flow:
         place, before = self.now.place, self.expression()
         self.need("↦", "and what it becomes")
@@ -717,6 +785,18 @@ class _Reader(Expressions):
                 return If(condition, yes, place=place)
             inner = self.now.text == "if"
             return If(condition, yes, (self.step(),) if inner else self.block(), place=place)
+        if self.take("while"):
+            condition = self.expression()
+            self.need(
+                "max", "and how often the loop runs at most, as in 'while again = 1 max 3 { ... }'"
+            )
+            most, then = self.expression(), LIMITS[0]
+            if self.take("then"):
+                then = LIMITS[self.take("discard")]
+                if then == LIMITS[0]:
+                    self.need("go", "because at its limit a loop can 'go on' or 'discard'")
+                    self.need("on", "because at its limit a loop can 'go on' or 'discard'")
+            return While(condition, most, self.block(), then, place=place)
         if self.take("for"):
             return For(self.ranges(), self.block(), place=place)
         if self.take("match"):

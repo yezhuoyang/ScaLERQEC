@@ -149,7 +149,7 @@ def test_a_model_that_is_built_is_the_one_that_is_written():
     built.after("gate1", depolarize(p / 10))
     built.none("reset, measure")
     built.none("joint(a)")
-    built.wrong("joint(a, b)", p)
+    built.flip_result("joint(a, b)", p)
     built.after("joint(a, b)", depolarize2(Rate("√(p)") * p))
     built.idle(depolarize("3/4·(1 − exp(−600/T))"), where="idle during measure, reset")
     built.idle(depolarize(p**2), where="idle(q) if q ≠ 3 ∧ (q ∈ quiet ∨ p ≥ 0.001)")
@@ -161,6 +161,18 @@ def test_a_model_that_is_built_is_the_one_that_is_written():
     built.after("joint", uniform(p))
     built.rule("gate₁ ↦ depolarize(p) after")
     assert str(built.program) == "joint ↦ uniform(p) ;\ngate₁ ↦ depolarize(p) after"
+
+
+def test_the_word_of_an_earlier_version_is_read_too():
+    """1.5.0 wrote ``wrong(p)`` for what is ``flip_result(p)`` in Python."""
+    old, new = (
+        noise(f"noise A (p : ℝ) ⊨ p ≤ 1/2 ≔ measure ↦ {x}(p)") for x in ("wrong", "flip_result")
+    )
+    assert old == new and str(old.program) == "measure ↦ flip_result(p)"
+    built = Noise("A", Rate("p"))
+    built.wrong("measure", Rate("p"))
+    built.promise("p ≤ 1/2")
+    assert built == new
 
 
 def test_numbers_in_python_are_the_decimal_numbers_that_people_see():
@@ -244,7 +256,7 @@ def test_the_noise_is_the_one_of_the_reference(seed):
         ("reset ↦ flip(2·p)", "reset ↦ {Z : 2·p}"),
         ("reset ↦ flip(2·p)", "MRX ↦ nothing ; reset ↦ flip(2·p)"),
         ("measure ↦ flip(5·p) before", "measure ↦ flip(5·p) after"),
-        ("measure ↦ flip(5·p) before", "measure ↦ wrong(5·p)"),
+        ("measure ↦ flip(5·p) before", "measure ↦ flip_result(5·p)"),
         ("idle ↦ depolarize(p/10)", "idle ↦ {X : p/30, Y : p/30, Z : p/30}, {Z : p/10}"),
         ("wait ↦ depolarize(2·p)", "idle during measure, reset ↦ depolarize(2·p)"),
         ("wait ↦ depolarize(2·p)", "wait ↦ depolarize(p)"),
@@ -339,7 +351,7 @@ def test_the_first_rule_that_fits_counts():
 
 
 def test_the_number_of_qubits_belongs_to_a_rule():
-    text = "noise A ≔ joint(a) ↦ {Z(a) : 0.1} after ; joint(a, b) ↦ wrong(0.2), depolarize₂(0.3) after ; joint(a, b, c) ↦ {X(a)·Y(c) : 0.4} before"
+    text = "noise A ≔ joint(a) ↦ {Z(a) : 0.1} after ; joint(a, b) ↦ flip_result(0.2), depolarize₂(0.3) after ; joint(a, b, c) ↦ {X(a)·Y(c) : 0.4} before"
     assert shown(text, "MPP X0 X0*X1 X0*X1*X2\nMZZ 1 2") == [
         *("MPP X0", "Z_ERROR(0.1) 0", "MPP(0.2) X0*X1", "DEPOLARIZE2(0.3) 0 1"),
         *("E(0.4) X0 Y2", "MPP X0*X1*X2", "MZZ(0.2) 1 2", "DEPOLARIZE2(0.3) 1 2"),
@@ -354,9 +366,7 @@ def test_a_measure_reset_is_a_measurement_and_then_a_reset():
         *("X_ERROR(0.1) 0", "MR 0", "X_ERROR(0.3) 0", "Z_ERROR(0.1) 1", "MRX 1", "Y_ERROR(0.2) 1"),
     ]
     # noise between the two has a place only if they are two instructions
-    between = (
-        "measure ↦ wrong(0.1), depolarize(0.2) after ; reset ↦ {Y : 0.3} before, flip(0.4) after"
-    )
+    between = "measure ↦ flip_result(0.1), depolarize(0.2) after ; reset ↦ {Y : 0.3} before, flip(0.4) after"
     assert shown(f"noise A ≔ {between}", "MRX[mine] !0") == [
         *("MX[mine](0.1) !0", "DEPOLARIZE1(0.2) 0", "Y_ERROR(0.3) 0", "RX[mine] 0"),
         "Z_ERROR(0.4) 0",
@@ -508,7 +518,7 @@ def test_every_round_has_one_mark(options, rounds):
         ("noise A ≔", "line 1, column 1: A has no rule"),
         ("noise A gate₁ ↦ nothing", "line 1, column 9: expected '≔' and the rules"),
         ("noise A ≔ gate₁", "line 1, column 16: expected '↦' and what happens there"),
-        ("noise A ≔ gate₁ ↦", "expected a channel: depolarize, depolarize₂, flip, wrong, uniform, erase or {X : p, ...}"),
+        ("noise A ≔ gate₁ ↦", "expected a channel: depolarize, depolarize₂, flip, flip_result, uniform, erase or {X : p, ...}"),
         ("noise A ≔\n gate₁ ↦ nothing\n gate₂ ↦ nothing", "line 3, column 2: expected ';' and the next rule"),
         ("noise A ≔ measurement ↦ nothing", "line 1, column 11: there is no operation 'measurement'; is it measure?"),
         ("noise A ≔ TICK ↦ nothing", "there is no operation 'TICK': write gate₁, gate₂"),
@@ -528,9 +538,9 @@ def test_every_round_has_one_mark(options, rounds):
         ("noise A ≔ gate₁ ↦ {X : 0.1, Y : 0.1, Z : 0.1, others : 0.1} after", "there are no others"),
         ("noise A ≔ gate₁ ↦ flip(0.1) after", "flip is the Pauli operator that a reset or a measurement in one basis notices, and gate₁ is none"),
         ("noise A ≔ joint ↦ flip(0.1) after", "and joint is none"),
-        ("noise A ≔ reset ↦ wrong(0.1)", "reset has no result that could be wrong"),
-        ("noise A ≔ measure ↦ wrong(0.1), wrong(0.1)", "a result can be wrong for one reason only"),
-        ("noise A ≔ measure ↦ wrong(0.1) before", "wrong belongs to the result"),
+        ("noise A ≔ reset ↦ flip_result(0.1)", "reset has no result that could be flipped"),
+        ("noise A ≔ measure ↦ flip_result(0.1), flip_result(0.1)", "a result can be flipped for one reason only"),
+        ("noise A ≔ measure ↦ flip_result(0.1) before", "flip_result belongs to the result"),
         ("noise A ≔ measure ↦ uniform(0.1)", "uniform is for joint measurements"),
         ("noise A ≔ idle ↦ depolarize(0.1) after", "only the noise of an operation can be before or after it"),
         ("noise A ≔ idle ↦ flip(0.1)", "flip needs an operation"),
@@ -659,7 +669,7 @@ def test_an_operation_without_a_rule_is_refused():
     ):
         shown("noise A ≔ gate₁ ↦ nothing", "H 0\nCX 0 1")
     with pytest.raises(ValueError, match="already has a readout error"):
-        shown("noise A ≔ measure ↦ wrong(0.1)", "M(0.1) 0")
+        shown("noise A ≔ measure ↦ flip_result(0.1)", "M(0.1) 0")
     with pytest.raises(ValueError, match="needs an operation on two qubits, and MPP has 1"):
         shown("noise A ≔ joint ↦ depolarize₂(0.1) after", "MPP X0")
     with pytest.raises(TypeError, match=r"for a stim.Circuit"):

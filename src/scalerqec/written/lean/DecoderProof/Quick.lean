@@ -375,30 +375,28 @@ theorem holds_begin {l : List Nat} (h : l.all (· < size) = true) : Holds 0 (Nat
     rw [Nat.shiftRight_add, Nat.shiftLeft_shiftRight, pack_word h]
 
 /-- What the program answers, or `2^32` if it refuses. -/
-noncomputable def Quick.answer (q : Quick) (turns m : Nat) : Nat := q (Nat.succ (word m turns)) (fun v _ => word v 15) 0 m
+noncomputable def Quick.answer (q : Quick) (turns m : Nat) : Nat :=
+  q (Nat.succ (Nat.add (Nat.mul (word m (Nat.succ turns)) 4294967296) (word m turns))) (fun v _ => word v 15) 0 m
 
 /-- **The kernel can compute the answer of a program with checks.** -/
-theorem quick_answer {p : Stmt} {low turns total : Nat} (spares : (p.spares 21 && p.spares 22) = true)
+theorem quick_answer {p : Stmt} {low turns total : Nat} (spares : p.free = true)
     (fits : (p.sandbox low turns total).fits = true) {memory : List Nat} (words : memory.all (· < IR.size) = true)
-    (size : memory.getD total 0 = memory.length) (enough : low ≤ memory.length)
-    (one : turns < memory.length) (two : total < memory.length) {q : Quick} (same : (p.sandbox low turns total).quick = q) :
+    (suited : Suited low turns total memory) {q : Quick} (same : (p.sandbox low turns total).quick = q) :
     (p.sandbox low turns total).answer turns memory =
       let a := q.answer turns (Nat.shiftLeft (pack memory) 64)
       if a = IR.size then none else some a := by
   subst same
-  have few : memory.getD turns 0 < IR.size := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem one]; exact of_decide_eq_true (List.all_eq_true.1 words _ (List.getElem_mem one))
   have start := holds_begin words
   simp only [Stmt.fits, Bool.and_eq_true] at fits
-  have does := quick_follows fits.1 (f := memory.getD turns 0 + 1) start
-  have ended := sandbox_ends (low := low) spares size few enough one two
+  have does := quick_follows fits.1 (f := two memory turns + 1) start
+  have ended := sandbox_ends spares suited
   have value : Quick.answer (p.sandbox low turns total).quick turns (Nat.shiftLeft (pack memory) 64) =
-      (p.sandbox low turns total).quick (memory.getD turns 0 + 1) (fun v _ => word v 15) 0 (Nat.shiftLeft (pack memory) 64) := by
-    rw [Quick.answer, start.mem]; rfl
+      (p.sandbox low turns total).quick (two memory turns + 1) (fun v _ => word v 15) 0 (Nat.shiftLeft (pack memory) 64) := by
+    rw [Quick.answer, start.mem, start.mem]; rfl
   simp only [value]
   unfold Stmt.answer
   revert does ended
-  generalize run (memory.getD turns 0 + 1) (p.sandbox low turns total) (begin memory) = o
+  generalize run (two memory turns + 1) (p.sandbox low turns total) (begin memory) = o
   cases o with
   | failed => exact fun _ bad => absurd rfl bad
   | refused => exact fun does _ => (if_pos (does _)).symm

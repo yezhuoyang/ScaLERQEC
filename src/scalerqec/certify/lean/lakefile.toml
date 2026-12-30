@@ -2,12 +2,15 @@ name = "lerproof"
 version = "0.1.0"
 defaultTargets = ["LerProof"]
 
-[leanOptions]
-autoImplicit = false
-
 [[lean_lib]]
 name = "LerProof"
+leanOptions = { autoImplicit = false }
 
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../written/lean"
+leanOptions = { autoImplicit = false }
+
+[[lean_lib]]
+name = "ScalerCore"
+srcDir = "../../../../verified/core"

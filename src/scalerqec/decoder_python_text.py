@@ -17,8 +17,19 @@ FORMS = {
     "explains": _SOME.format(""),
     "lightest": _SOME.format(_LEAST.format("")),
     "within": _SOME.format(_LEAST.format(" + _k")),
+    "fewest": _SOME.format(" and all(size(_C) <= size(_T) for _T in Errors if boundary(_T) == _s)"),
+    "first": _SOME.format(
+        " and all(size(_C) < size(_T) or size(_C) == size(_T) and comes_before(_C, _T) "
+        "for _T in Errors if boundary(_T) == _s)"
+    ),
+    "lowest": _SOME.format(
+        " and all(any(_g.weight[_e] <= _g.weight[_i] for _i in _T) "
+        "for _T in Errors if boundary(_T) == _s for _e in _C)"
+    ),
+    "likeliest": "answer is None or all(P(boundary(_T) == _s and L(_T) == _o for _T in Errors) <= "
+    "P(boundary(_T) == _s and L(_T) == answer for _T in Errors) + _k / 2**30 for _o in N)",
 }
-"""The promises about some set of errors."""
+"""The promises for every syndrome."""
 _PLAIN = {
     "+": ast.Add,
     "−": ast.Sub,
@@ -26,6 +37,7 @@ _PLAIN = {
     "&": ast.BitAnd,
     "|": ast.BitOr,
     "⊕": ast.BitXor,
+    "^": ast.Pow,
     "<<": ast.LShift,
     ">>": ast.RShift,
 }
@@ -43,7 +55,10 @@ def expression(e: t.Value) -> ast.expr:
     if isinstance(e, (t.Number, t.Name)):
         return raw(str(e).upper().replace("X", "x") if isinstance(e, t.Number) else str(e))
     if isinstance(e, t.Item):
-        return ast.Subscript(raw(e.of), expression(e.at), ast.Load())
+        at = expression(e.at)
+        if e.row is not None:
+            at = ast.Tuple([expression(e.row), at], ast.Load())
+        return ast.Subscript(raw(e.of), at, ast.Load())
     if isinstance(e, t.Field):
         whole = ast.Attribute(raw(e.graph), e.what, ast.Load())
         return whole if e.at is None else ast.Subscript(whole, expression(e.at), ast.Load())
@@ -55,6 +70,8 @@ def expression(e: t.Value) -> ast.expr:
         return call("old", expression(e.of))
     if isinstance(e, t.Length):
         return call("size", expression(e.of))
+    if isinstance(e, t.Flipped):
+        return call("boundary", expression(e.of))
     if isinstance(e, t.Weight):
         return call("weight", expression(e.of))
     if isinstance(e, t.Braces):
@@ -68,8 +85,8 @@ def expression(e: t.Value) -> ast.expr:
         return call(_NAMES[e.sign], ast.GeneratorExp(expression(of), [over]))
     assert isinstance(e, t.Binary)
     left, right, sign = expression(e.left), expression(e.right), e.sign
-    if sign == "→":
-        return call("implies", left, right)
+    if sign in ("→", "min"):
+        return call("implies" if sign == "→" else sign, left, right)
     if sign in "∧∨":
         op = ast.And() if sign == "∧" else ast.Or()
         first = (
@@ -104,7 +121,9 @@ class _Writer:
     def step(self, s: t.Step) -> ast.stmt:
         """One statement."""
         if isinstance(s, t.Array):
-            made: ast.expr = call(s.kind, expression(s.size))
+            of = s.size
+            rows = [of.left, of.right] if isinstance(of, t.Binary) and of.sign == "×" else [of]
+            made: ast.expr = call(s.kind, *map(expression, rows))
             return ast.Assign([raw(s.name)], self.hidden(made, s.name) if s.ghost else made)
         if isinstance(s, t.Assign):
             value = _call(s.value) if isinstance(s.value, t.Call) else expression(s.value)
@@ -169,7 +188,7 @@ def in_python(of: t.Program, doc: str = "") -> str:
         body.append(ast.Expr(call("requires", *next(iter(conditions.values())))))
     together: list[ast.expr] = []
     for q in of.promises:
-        said = _promise(q, of.syndrome)
+        said = _promise(q, of)
         if q.errors and not alone:
             if together:
                 body.append(ast.Expr(call("ensures", *together)))
@@ -192,18 +211,25 @@ def in_python(of: t.Program, doc: str = "") -> str:
     return f"{helper}\n\n{whole}" if helper else whole
 
 
-def _promise(of: Promise, syndrome: str) -> ast.expr:
+def _promise(of: Promise, program: t.Program) -> ast.expr:
     """A promise in Python, without its condition."""
     if of.name == "total":
         said: ast.expr = raw("total")
     elif of.name == "steps":
         said = ast.Compare(raw("steps"), [ast.LtE()], [expression(of.number)])
+    elif of.name == "answers":
+        said = ast.Compare(raw("answer"), [ast.IsNot()], [raw("None")])
     elif of.errors:
         said = ast.Compare(raw("answer"), [ast.Eq()], [call("L", raw(of.errors))])
     else:
         number, _, loud = str(of.number).partition(" ")
-        given: dict[str, ast.expr] = {"_C": raw("C"), "_T": raw("T"), "_s": raw(syndrome)}
-        given["_k"] = call("dB", raw(number)) if loud else raw(number)
+        given = {f"_{name}": raw(name) for name in "CTeio"}
+        given |= {"_s": raw(program.syndrome), "_g": raw(program.graph)}
+        given |= {"P": raw("ℙ"), "N": raw("ℕ")}
+        if of.name == "likeliest":
+            given["_k"] = expression(of.number)
+        else:
+            given["_k"] = call("dB", raw(number)) if loud else raw(number)
         said = filled(FORMS[of.name], given)
     return call("assume", said) if of.assumed else said
 

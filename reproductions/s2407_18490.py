@@ -1,34 +1,18 @@
 """Fast and parallelizable logical computation with homological product codes (Xu et al. 2024).
 
-The paper has no simulation. Reproduced: its table of four hypergraph product codes, and the gate
+The paper has no simulation. Computed again: its table of four hypergraph product codes, and the gate
 for which they were made. The base code of each is quasi-cyclic: its check matrix consists of l x l
 circulants, and it encodes l bits. If the rows and the columns of the qubits are shifted within the
 circulants, the l x l logical qubits are shifted in the same way.
+
+The codes with proofs of k and of the distance are in p2407_18490.py.
 """
 
 import numpy as np
 from compare import Item, Ours, Study
+from p2407_18490 import BASES, checks
 
 from scalerqec import codes
-
-# The size l of the circulants, and the base matrices. The number e is the circulant x^e, and the
-# point is 0.
-BASES = {
-    "[[117,9,4]]": (3, "2 2 2 | 1 2 ."),
-    "[[225,9,6]]": (3, "2 2 2 . | 2 . 2 2 | 2 2 1 2"),
-    "[[400,16,8]]": (4, "3 3 . 3 | 3 2 3 2 | 3 3 2 ."),
-    "[[625,25,9]]": (5, "4 . 4 3 | . 3 3 4 | 3 4 . 3"),
-}
-
-
-def checks(code):
-    size, base = BASES[code]
-    x, zero = np.roll(np.eye(size, dtype=int), 1, axis=1), np.zeros((size, size), int)
-    rows = [
-        [zero if e == "." else np.linalg.matrix_power(x, int(e)) for e in row.split()]
-        for row in base.split("|")
-    ]
-    return np.block(rows)
 
 
 def product(code):

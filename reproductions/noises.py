@@ -1,4 +1,4 @@
-"""The noise models of the reproduced papers, each written as a text with a specification.
+"""The noise models of the papers, each written as a text with a specification.
 
     from noises import noise_of
     print(noise_of("2505.23567"))            # the text, and what stands behind it
@@ -15,40 +15,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from scalerqec.language import check_all
-from scalerqec.logicalq import Noise, noise
+from scalerqec.logicalq import Noise, noise, noises
 
 RECORDS = Path(__file__).with_name("proofs.json")
 
 TEXTS = {
+    # the models that many papers share, such as SD6 and SI1000, are in scalerqec.logicalq.noises
     # the three models of Gidney, Newman, Fowler and Broughton, and close relatives
-    "SD6": """
-        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset, measure = p, idle = p ≔
-          gate₁   ↦ depolarize(p) after ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip(p) before ;
-          idle    ↦ depolarize(p)""",
-    "SI1000": """
-        noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0,
-            gate₂ = p, gate₁ = p/10, reset = 2·p, measure = 5·p,
-            idle and wait = 1 − (1 − p/10)·(1 − 2·p), idle = p/10, wait = 2·p ≔
-          gate₁   ↦ depolarize(p/10) after ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ flip(2·p) after ;
-          measure ↦ flip(5·p) before ;
-          idle    ↦ depolarize(p/10) ;
-          wait    ↦ depolarize(2·p)""",
-    "SI1000M": """
-        noise SI1000M (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 6·p, Pauli, ideal if p = 0,
-            gate₂ = p, gate₁ = p/10, reset = 2·p, measure = 1 − (1 − 5·p)·(1 − p),
-            idle and wait = 1 − (1 − p/10)·(1 − 2·p), idle = p/10, wait = 2·p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p/10) after ;
-          reset   ↦ flip(2·p) after ;
-          measure ↦ wrong(5·p), depolarize(p) after ;
-          idle    ↦ depolarize(p/10) ;
-          wait    ↦ depolarize(2·p)""",
     "EM3": """
         noise EM3 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             joint(a) = 7/8·p, joint(a, b) = 31/32·p, gate₁ = p, reset, measure = p/2, idle = p ≔
@@ -56,21 +29,6 @@ TEXTS = {
           reset   ↦ flip(p/2) after ;
           measure ↦ flip(p/2) before ;
           gate₁   ↦ depolarize(p) after ;
-          idle    ↦ depolarize(p)""",
-    "WithoutIdle": """
-        noise WithoutIdle (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset, measure = p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip(p) before""",
-    "Uniform": """
-        noise Uniform (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ 2·p, Pauli, ideal if p = 0,
-            gate₁, gate₂, reset = p, measure = 1 − (1 − p)², idle = p ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          gate₁   ↦ depolarize(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ wrong(p), depolarize(p) after ;
           idle    ↦ depolarize(p)""",
     "FourRates": """
         noise FourRates (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
@@ -88,7 +46,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(u) after ;
           gate₁   ↦ depolarize(u) after ;
           reset   ↦ flip(m) after ;
-          measure ↦ wrong(m), depolarize(m) after ;
+          measure ↦ flip_result(m), depolarize(m) after ;
           idle    ↦ depolarize(u)""",
     "WrongResults": """
         noise WrongResults (p η : ℝ)
@@ -97,20 +55,13 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p) after ;
           reset   ↦ flip(p) after ;
-          measure ↦ wrong(η·p) ;
+          measure ↦ flip_result(η·p) ;
           idle    ↦ depolarize(p)""",
     "OnlyGates": """
         noise OnlyGates (p : ℝ) ⊨ p ≤ 15/16, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 0 ≔
           gate₂ ↦ depolarize₂(p) after ;
           reset, measure ↦ nothing""",
-    "Depolarizing": """
-        noise Depolarizing (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
-            SWAP, gate₁ = 0, gate₂, reset, measure = p ≔
-          SWAP, gate₁ ↦ nothing ;
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ depolarize(p) after ;
-          measure ↦ depolarize(p) before""",
     "TwoThirds": """
         noise TwoThirds (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 2·p/3, idle = p ≔
@@ -124,17 +75,17 @@ TEXTS = {
             gate₂ = p, reset, measure = 2·p/3 ≔
           gate₂   ↦ depolarize₂(p) after ;
           reset   ↦ flip(2·p/3) after ;
-          measure ↦ wrong(2·p/3) ;
+          measure ↦ flip_result(2·p/3) ;
           idle(q) if q ∈ data ↦ depolarize(p) ;
           idle    ↦ nothing""",
     "PairMeasurements": """
         noise PairMeasurements (p : ℝ)
           ⊨ p ≤ 3/4, independent, local, each ≤ 2·p, Pauli, ideal if p = 0,
             joint, measure = 1 − (1 − p)², gate₁, reset = p, idle = p ≔
-          joint(a, b) ↦ wrong(p), depolarize₂(p) after ;
+          joint(a, b) ↦ flip_result(p), depolarize₂(p) after ;
           gate₁   ↦ depolarize(p) after ;
           reset   ↦ flip(p) after ;
-          measure ↦ wrong(p), depolarize(p) after ;
+          measure ↦ flip_result(p), depolarize(p) after ;
           idle    ↦ depolarize(p)""",
     "OneTenth": """
         noise OneTenth (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ 11/10·p, Pauli, ideal if p = 0,
@@ -142,7 +93,7 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p/10) after ;
           reset   ↦ depolarize(p/10) after ;
-          measure ↦ wrong(p), depolarize(p/10) after ;
+          measure ↦ flip_result(p), depolarize(p/10) after ;
           idle    ↦ depolarize(p/10)""",
     "Durations": """
         noise Durations (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0,
@@ -150,20 +101,22 @@ TEXTS = {
           gate₂   ↦ depolarize₂(p) after ;
           gate₁   ↦ depolarize(p/10) after ;
           reset   ↦ flip(2·p) after ;
-          measure ↦ flip(4·p) before, wrong(p) ;
+          measure ↦ flip(4·p) before, flip_result(p) ;
           idle during measure ↦ depolarize(3/4·(1 − exp(−600·p/300))) ;
           idle during reset   ↦ depolarize(3/4·(1 − exp(−500·p/300))) ;
           idle during gate₂   ↦ depolarize(3/4·(1 − exp(−40·p/300))) ;
           idle                ↦ depolarize(3/4·(1 − exp(−20·p/300)))""",
     "IdleOnce": """
-        noise IdleOnce (p : ℝ) (data : Set 𝒬)
+        noise IdleOnce (p : ℝ) (left right : Set 𝒬)
           ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂, reset = p ≔
           gate₂      ↦ depolarize₂(p) after ;
           reset      ↦ flip(p) after ;
-          measure(q) if q ∉ data ↦ flip(p) before ;
-          measure    ↦ nothing ;
-          idle(q) during gate₂ if q ∈ data ↦ depolarize(p) ;
+          measure(q) if q ∈ left  ↦ nothing ;
+          measure(q) if q ∈ right ↦ nothing ;
+          measure    ↦ flip(p) before ;
+          idle(q) during gate₂ if q ∈ left  ↦ depolarize(p) ;
+          idle(q) during reset if q ∈ right ↦ depolarize(p) ;
           idle       ↦ nothing""",
     "FoldedRounds": """
         noise FoldedRounds (p : ℝ) (data : Set 𝒬)
@@ -193,14 +146,31 @@ TEXTS = {
             gate₂, measure = p, gate₁, reset = 0, at cat = p ≔
           at cat  ↦ depolarize(p) ;
           gate₂   ↦ depolarize₂(p) after ;
-          measure ↦ wrong(p) ;
+          measure ↦ flip_result(p) ;
           gate₁, reset ↦ nothing""",
+    "CatGates": """
+        noise CatGates (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0, gate₁, measure = p, reset = 0 ≔
+          gate₁   ↦ depolarize(p) after ;
+          gate₂(a, b) if b ∈ data ↦ depolarize₂(p) after ;
+          gate₂   ↦ nothing ;
+          measure ↦ flip_result(p) ;
+          reset   ↦ nothing""",
+    # the same errors, written so that p can be 1: then each place has one
+    "CatGatesTo1": """
+        noise CatGatesTo1 (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0, gate₁, measure = p, reset = 0 ≔
+          gate₁   ↦ {X : p/3, Y : p/3, Z : p/3} after ;
+          gate₂(a, b) if b ∈ data ↦ {others : p/15} after ;
+          gate₂   ↦ nothing ;
+          measure ↦ flip_result(p) ;
+          reset   ↦ nothing""",
     "Flags": """
         noise Flags (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0,
             gate₂ = p, reset, measure = 4·p/15, at ready_Z = 4·p/15, at ready_X = 4·p/15 ≔
           gate₂   ↦ depolarize₂(p) after ;
           reset   ↦ flip(4·p/15) after ;
-          measure ↦ wrong(4·p/15) ;
+          measure ↦ flip_result(4·p/15) ;
           at ready_Z ↦ {X : 4·p/15} ;
           at ready_X ↦ {Z : 4·p/15}""",
     "MagicStates": """
@@ -214,45 +184,34 @@ TEXTS = {
             at round = p, gate₁, gate₂, reset, measure, joint = 0 ≔
           at round ↦ depolarize(p) ;
           gate₁, gate₂, reset, measure, joint ↦ nothing""",
-    "BitFlips": """
-        noise BitFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {X : p} ;
-          measure, joint ↦ wrong(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
+    "SomeBitFlips": """
+        noise SomeBitFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {X : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
+    "SomePhaseFlips": """
+        noise SomePhaseFlips (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 1, independent, local, each ≤ p, Pauli, ideal if p = 0,
+            measure, joint, gate₁, gate₂, reset = 0 ≔
+          at round(q) if q ∈ data ↦ {Z : p} ;
+          at round ↦ nothing ;
+          measure, joint, gate₁, gate₂, reset ↦ nothing""",
     "Erasures": """
         noise Erasures (p R : ℝ)
           ⊨ p ≤ 1, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0,
             gate₂ = p, gate₁, reset, measure, joint = 0 ≔
           gate₂(a, b) ↦ {erased : R·p, others : (1 − R)·p/15} after ;
           gate₁, reset, measure, joint ↦ nothing""",
-    "PhaseFlips": """
-        noise PhaseFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {Z : p} ;
-          measure, joint ↦ wrong(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
-    "BitAndPhaseFlips": """
-        noise BitAndPhaseFlips (p q : ℝ)
-          ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(2·p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = 1 − (1 − p)², measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ {X : p}, {Z : p} ;
-          measure, joint ↦ wrong(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
-    "Phenomenological": """
-        noise Phenomenological (p q : ℝ)
-          ⊨ p ≤ 3/4, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0,
-            at round = p, measure, joint = q, gate₁, gate₂, reset = 0 ≔
-          at round ↦ depolarize(p) ;
-          measure, joint ↦ wrong(q) ;
-          gate₁, gate₂, reset ↦ nothing""",
 }
 
 
 def written(name: str) -> Noise:
-    """The model with this name in `TEXTS`. Its proof has a record beside this file."""
+    """The model with this name. If it is one of `TEXTS`, its proof has a record beside this file, and else in the package."""
+    if name in noises.__all__:
+        shared: Noise = getattr(noises, name)
+        return shared
     model = noise(TEXTS[name])
     model.proof.library = replace(model.proof.library, more=(RECORDS,))
     return model
@@ -263,7 +222,7 @@ class Source:
     """Where a paper defines a noise model.
 
     Args:
-        model: The name of a text in `TEXTS`.
+        model: Its name in `TEXTS` or in `scalerqec.logicalq.noises`.
         where: The section, table or figure of the paper.
         words: What decides, in the words of the paper. Empty if the paper does not say it.
         values: The numbers for the parameters, if they are not those of the published points.
@@ -295,10 +254,7 @@ class Source:
         return "\n".join(lines)
 
 
-LAST_IDLE = (
-    "This changes little: for [[72,12,6]] with 6 rounds at p = 0.005, decoded with BP+OSD, there are 1.014 ± 0.012 "
-    "times as many failures."
-)
+NOTEBOOK = "https://github.com/gongaa/SlidingWindowDecoder/blob/0e088feb22c0543ecc6e8c33faba6e28c4483147/IBM.ipynb"
 SAME_AFTER_RESET = (
     "The paper has a wrong result and then a depolarized qubit. Every measured qubit is reset or not "
     "used again, so a flip before the measurement does the same."
@@ -322,6 +278,22 @@ PAPERS: dict[str, dict[str, Source]] = {
         ),
     },
     "1308.6270": {
+        "paths": Source(
+            "SomeBitFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the holes and those at the outer border",
+        ),
+        "loops": Source(
+            "SomePhaseFlips",
+            "Section II",
+            "every qubit is subjected to independent bit-flip and phase flip-errors, each applied with "
+            "probability p (qubits on the external boundary of the lattice may be treated specially, see "
+            "Section VII for details)",
+            "data are all qubits, without those inside of the hole",
+        ),
         "circuit": Source(
             "Uniform",
             "Section VIII",
@@ -454,6 +426,24 @@ PAPERS: dict[str, dict[str, Source]] = {
             open="The paper also has errors after gates on one qubit. The H gates before the measurements have "
             "none here, because the published rates fit better so.",
         ),
+        "d = 3": Source(
+            "CatGates",
+            "Section 5.2",
+            "Ancilla qubits for a measurement of weight-w generator are initially prepared in a cat state "
+            "and each qubit is subjected to the 1-qubit symmetric depolarizing noise with error "
+            "probability p.",
+            open="The same as the other model, for the programs in LogicalQ. The last gate of the preparation of a cat "
+            "state is an H gate on each of its qubits, and it carries this noise.",
+        ),
+        "d = 3, p = 1": Source(
+            "CatGatesTo1",
+            "Section 5.2",
+            "Ancilla qubits for a measurement of weight-w generator are initially prepared in a cat state "
+            "and each qubit is subjected to the 1-qubit symmetric depolarizing noise with error "
+            "probability p.",
+            open="The same errors as CatGates for p ≤ 3/4 (tested), each written with its probability. The paper has the average number of "
+            "rounds for p = 1, too, and `depolarize(p)` ends at p = 3/4.",
+        ),
     },
     "2302.02192": {
         "uniform": Source(
@@ -582,10 +572,10 @@ PAPERS: dict[str, dict[str, Source]] = {
             "Section I",
             "Each operation in the (repeated) syndrome measurement circuit, including CNOT gates, qubit "
             "initializations, measurements, and idle qubits, is subject to noise.",
-            open="In the program of the authors a data qubit is idle only once in a round, not while the "
-            "ancillas are measured, and the data qubits are measured without errors at the end. This is so "
-            "here, too. The program leaves out the idle noise of the last step of gates in the last round. Here "
-            "it is in every round, as the article says. " + LAST_IDLE,
+            open="The article says that all idle qubits have noise. The authors' program has one idle error for each "
+            "data qubit and round, and none for the right block in the last round; their notebook says that only "
+            f"one is implemented ({NOTEBOOK}). The proved end is about this program, and so is the circuit that is "
+            "sampled here. The data qubits are measured without errors at the end.",
         ),
         "data qubits": Source("BitFlips", "Appendix A", "data qubit X-noise p_d", "q = 0"),
     },
@@ -617,9 +607,8 @@ PAPERS: dict[str, dict[str, Source]] = {
             "IdleOnce",
             "Section 4.3",
             "Idle qubits are subject to depolarizing errors with probability p.",
-            open="The circuit is that of arXiv:2403.18901, in which a data qubit is idle only once in a round. The "
-            "program of its authors leaves out the idle noise of the last step of gates in the last round. Here it "
-            "is in every round. " + LAST_IDLE,
+            open="The circuit is that of the program of arXiv:2403.18901: one idle error for each data qubit and round, "
+            "and none for the right block in the last round.",
         ),
         "surface codes": Source(
             "FourRates",

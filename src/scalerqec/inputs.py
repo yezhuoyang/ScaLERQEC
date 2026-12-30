@@ -121,7 +121,13 @@ def experiment(
         postselect = program.selected(source, postselect)
     if unproved:
         noise, decoder = _anyway(noise), _anyway(decoder)
-    if (trial := _trial(source, options, unproved)) is not None:
+    if (trial := _trial(source, options, unproved)) is not None and trial.decides:
+        model, said = _noise_of(trial, p, noise)
+        e = _decisions(trial.dynamic(), None, model, decoder, postselect, workers)
+        e.noise, e.lines = said, trial.lines
+        _not_proved(trial)
+        return e
+    if trial is not None:
         circuit, said = _specified(trial, p, noise)
         e = experiment(circuit, decoder=decoder, postselect=postselect, workers=workers)
         e.noise, e.lines = said, trial.lines
@@ -306,20 +312,30 @@ def _without_the_end(
             return
 
 
-def _specified(trial: Trial, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
-    """The circuit for a program with a specification, and what its noise is. What is around the program has no noise."""
+def _noise_of(trial: Trial, p: float | None, noise: Any) -> tuple[Any, str]:
+    """The noise for a program with a specification, and what it is."""
     if p is None and noise is None:
         raise ValueError(
             f"{trial.name} is a program without noise: give a noise model, such as "
             "noise=SI1000NoiseModel(0.001)"
         )
-    noise, said = _model(p, _anyway(noise) if trial.unproved else noise)
+    return _model(p, _anyway(noise) if trial.unproved else noise)
+
+
+def _specified(trial: Trial, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
+    """The circuit for a program with a specification, and what its noise is. What is around the program has no noise."""
+    noise, said = _noise_of(trial, p, noise)
     circuit = trial.circuit(noise)
+    _not_proved(trial)
+    return circuit, said
+
+
+def _not_proved(trial: Trial) -> None:
+    """Warns if the specification of the program has no proof."""
     if trial.unproved and (why := trial.program.proof.missing):
         warnings.warn(
-            f"THE SPECIFICATION OF {trial.program.name} IS NOT PROVED: {why}", stacklevel=3
+            f"THE SPECIFICATION OF {trial.program.name} IS NOT PROVED: {why}", stacklevel=4
         )
-    return circuit, said
 
 
 def _decisions(

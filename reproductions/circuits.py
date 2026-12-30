@@ -20,6 +20,7 @@ import math
 import re
 import sys
 import time
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date
 from functools import lru_cache, partial
@@ -240,14 +241,22 @@ def store(study: Study, item: Item, *, seconds: float = math.inf) -> int:
 
 
 def compared(
-    study: Study, item: Item, most: float = math.inf
+    study: Study, item: Item, most: float = math.inf, each: float = math.inf
 ) -> Iterator[tuple[dict[str, Any], str]]:
-    """The labels of every result with a fingerprint, and what is different today. `most` errors: no larger circuits."""
+    """The labels of every result with a fingerprint, and what is different today.
+
+    `most` errors: no larger circuits. `each`: not more circuits than that with the same size, which differ in their rates.
+    """
     from run import lines
 
+    seen = Counter[Any]()
     for line in lines(study, item):
         have = line.get("circuits")
         if have and sum(x["errors"] for x in have) <= most:
+            size = json.dumps([{**x, "hash": ""} for x in have], sort_keys=True)
+            seen[size] += 1
+            if seen[size] > each:
+                continue
             yield line["labels"], differs(line, fingerprints(item, line["labels"]))
 
 

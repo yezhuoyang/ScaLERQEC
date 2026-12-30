@@ -1,4 +1,4 @@
-import LerProof.Eval
+import LerProof.Lanes
 /-!
 # Tables over all syndromes
 
@@ -7,7 +7,6 @@ differ by a fixed mask, adding up all lanes and selecting lanes by a bit table e
 number, so the kernel can handle every syndrome of a small model at once.
 -/
 namespace LerProof
-open DecoderProof
 
 /-- `fill k c (2^n)`, computed by doubling. -/
 def rep (k c : Nat) : Nat → Nat
@@ -32,7 +31,7 @@ namespace Vec
 
 /-- All bits set in the lanes whose number has bit `b` clear, among `2^n` lanes. -/
 def evens (k n b : Nat) : Nat :=
-  rep (Nat.mul k (Nat.pow 2 (Nat.succ b))) (Nat.sub (Nat.pow 2 (Nat.mul k (Nat.pow 2 b))) 1) (Nat.sub n (Nat.succ b))
+  rep (Nat.mul k (Nat.pow 2 (Nat.succ b))) (Nat.sub (Nat.shiftLeft 1 (Nat.mul k (Nat.pow 2 b))) 1) (Nat.sub n (Nat.succ b))
 
 /-- A lane inside a lane that is `m` times as wide. -/
 theorem lane_lane {m r : Nat} (k y q : Nat) (hr : r < m) :
@@ -53,7 +52,8 @@ private theorem mod_lt_iff (x b : Nat) : x % 2 ^ (b + 1) < 2 ^ b ↔ x.testBit b
 
 theorem lane_evens {k n b : Nat} (hk : 0 < k) (hb : b < n) (x : Nat) :
     lane k (evens k n b) x = if x < 2 ^ n ∧ x.testBit b = false then 2 ^ k - 1 else 0 := by
-  have e : evens k n b = fill (k * 2 ^ (b + 1)) (2 ^ (k * 2 ^ b) - 1) (2 ^ (n - (b + 1))) := rep_eq ..
+  have e : evens k n b = fill (k * 2 ^ (b + 1)) (2 ^ (k * 2 ^ b) - 1) (2 ^ (n - (b + 1))) :=
+    (rep_eq ..).trans (by show fill _ (1 <<< (k * 2 ^ b) - 1) _ = _; rw [Nat.one_shiftLeft]; rfl)
   have lt : 2 ^ (k * 2 ^ b) - 1 < 2 ^ (k * 2 ^ (b + 1)) :=
     Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
       (Nat.pow_le_pow_right Nat.two_pos (Nat.mul_le_mul_left k (Nat.pow_le_pow_right Nat.two_pos b.le_succ)))
@@ -75,7 +75,7 @@ def flip (k n b P : Nat) : Nat :=
   Nat.lor (Nat.shiftLeft (Nat.land P M) d) (Nat.land (Nat.shiftRight P d) M)
 
 /-- Masking with `evens` clears the lanes whose number has bit `b` set and keeps the others. -/
-private theorem lane_and_evens {k n b P : Nat} (hk : 0 < k) (hb : b < n) (hP : P < 2 ^ (k * 2 ^ n)) (x : Nat) :
+theorem lane_and_evens {k n b P : Nat} (hk : 0 < k) (hb : b < n) (hP : P < 2 ^ (k * 2 ^ n)) (x : Nat) :
     lane k (P &&& evens k n b) x = if x.testBit b then 0 else lane k P x := by
   rw [lane_and, lane_evens hk hb]
   by_cases hx : x < 2 ^ n

@@ -10,8 +10,8 @@ the observables are those of the authors' files. They are the same for all dista
 import numpy as np
 import stim
 from compare import Item, Ours, Study
+from patches import on_grid
 from s2505_13599 import ObservableMatching
-from s2604_21472 import on_grid
 
 from scalerqec import CustomNoiseModel, Program, logical_error_rate
 

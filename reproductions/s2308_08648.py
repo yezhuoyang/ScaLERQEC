@@ -1,7 +1,7 @@
 """Constant-overhead fault-tolerant quantum computation with reconfigurable atom arrays (Xu et al.
 2023).
 
-Reproduced: the memories of the hypergraph product codes [[625,25,6]] and [[1225,49,8]], with errors
+Measured again: the memories of the hypergraph product codes [[625,25,6]] and [[1225,49,8]], with errors
 in two-qubit gates only.
 
 The decoder sees three cycles at a time. Belief propagation guesses the errors in the gates of these
@@ -155,7 +155,7 @@ study = Study(
     authors="Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou",
     journal="Nat. Phys. 20, 1084 (2024)",
     others=1,
-    differs="[[625,25,6]] at p = 0.004 is not reproduced: 0.047 in each cycle, published 0.029.\n"
+    differs="[[625,25,6]] at p = 0.004 does not agree: 0.047 in each cycle, published 0.029.\n"
     "We do not know why, and it may be our mistake. After we had seen this, we looked at three things. First, four other random codes of the same kind have 0.040 to "
     "0.047, so none of them explains it. Second, twice as many iterations do not explain it: they give 0.036 here, but at p = 0.00553, "
     "which agrees now, they give 0.099 and not 0.129. Third, 12 cycles in place of 42 give 0.031, the published value within the errors. "

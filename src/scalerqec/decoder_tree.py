@@ -23,8 +23,9 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
-only for the condition ``φ`` in ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
+after ``invariant``. There ``rest`` is what is left of the list of a loop, and the number of turns that are left
+of a ``while``. ``|T|``, ``|∂T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are only for the condition ``φ`` in
+``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
 """
 
 from __future__ import annotations
@@ -40,17 +41,17 @@ from .language.source import LanguageError, Node, Place
 from .promises import PROMISES, Heading, Promise, specified
 
 COMPARISONS = ("<", "≤", ">", "≥", "=", "≠", "<±", "≤±", ">±", "≥±")
-ARITHMETIC = ("+", "−", "·", "&", "|", "⊕", "<<", ">>", ">>±")
+ARITHMETIC = ("+", "−", "·", "×", "&", "|", "⊕", "<<", ">>", ">>±")
 CHAINS = ("+", "·", "&", "|", "⊕")
 """Between equal ones of these there are no parentheses."""
 LISTS = {"ends": "edges", "near": "detectors"}
 """The lists of a graph, and how many there are."""
-TABLES = {"weight": "edges", "flips": "edges"}
+TABLES = {"weight": "edges", "chance": "edges", "flips": "edges"}
 """What a graph has for each edge."""
 SIZES = ("edges", "detectors", "observables")
 
 _LEVEL = {"→": 1, "∨": 2, "∧": 3, "¬": 4}
-_LEVEL |= dict.fromkeys(COMPARISONS, 5) | dict.fromkeys(ARITHMETIC, 6)
+_LEVEL |= dict.fromkeys(COMPARISONS, 5) | dict.fromkeys(ARITHMETIC, 6) | {"^": 7}
 _ATOM = 9
 _ABOUT = "what stands after 'where' is about the graph, and not about a set of edges"
 _FORM = "a loop is 'for i < n', 'for a ≤ i < b' or 'for d ∈ g.ends[e]'"
@@ -81,13 +82,16 @@ class Name(Node):
 
 @dataclass(frozen=True)
 class Item(Node):
-    """``a[i]``: an entry of an array."""
+    """``a[i]``: an entry of an array. ``a[r, i]`` is the entry ``i`` of a ``row`` of an ``array a[n × m]``: the rows
+    stand one after the other, so that it is the entry ``r·m + i``.
+    """
 
     of: str
     at: Value
+    row: Value | None = None
 
     def __str__(self) -> str:
-        return f"{self.of}[{self.at}]"
+        return f"{self.of}[{'' if self.row is None else f'{self.row}, '}{self.at}]"
 
 
 @dataclass(frozen=True)
@@ -186,7 +190,7 @@ class Big(Node):
 
 @dataclass(frozen=True)
 class Length(Node):
-    """``|T|`` or ``|g.ends[e]|``: how many edges are in a set, or numbers in a list."""
+    """``|T|``, ``|∂T|`` or ``|g.ends[e]|``: how many edges or detectors are in a set, or numbers in a list."""
 
     of: Value
 
@@ -205,6 +209,16 @@ class Weight(Node):
 
 
 @dataclass(frozen=True)
+class Flipped(Node):
+    """``∂T``: the detectors that fire if just the edges in a set have happened."""
+
+    of: Value
+
+    def __str__(self) -> str:
+        return f"∂{self.of}"
+
+
+@dataclass(frozen=True)
 class Braces(Node):
     """``{a, b}``, or ``∅``: the numbers of a list, in the condition of a promise."""
 
@@ -216,7 +230,8 @@ class Braces(Node):
 
 Range: TypeAlias = "Below | Among"
 Value: TypeAlias = (
-    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | Braces"
+    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | "
+    "Flipped | Braces"
 )
 
 
@@ -228,10 +243,12 @@ def _text(e: Value, level: int, last: bool) -> str:
         return str(e) if last and level <= (4 if e.sign in "∀∃" else 6) else f"({e})"
     if isinstance(e, Not):
         own, text = _LEVEL["¬"], str(e)
+    elif isinstance(e, Binary) and e.sign == "min":
+        return f"min({e.left}, {e.right})"
     elif isinstance(e, Binary):
         own, inside = _LEVEL[e.sign], last or _LEVEL[e.sign] < level
         again = isinstance(e.left, Binary) and e.left.sign == e.sign in (*CHAINS, "∧", "∨")
-        space = "" if e.sign == "·" else " "
+        space = "" if e.sign in "·^" else " "
         left = _text(e.left, own + (not again), False)
         right = _text(e.right, own + (e.sign != "→"), inside)
         text = f"{left}{space}{e.sign}{space}{right}"
@@ -297,6 +314,20 @@ def _names(e: Any) -> set[str]:
     more = [x for y in inside for x in (y if isinstance(y, tuple) else [y]) if isinstance(x, Node)]
     own = {x for k in ("text", "name", "of") if isinstance(x := getattr(e, k, None), str)}
     return own.union(*map(_names, more))
+
+
+def runs(e: Any) -> Any:
+    """The same program without what only its proof reads: ghosts and invariants."""
+    if isinstance(e, tuple):
+        return tuple(runs(x) for x in e if not getattr(x, "ghost", False))
+    if isinstance(e, dict):
+        return {k: runs(x) for k, x in e.items()}
+    if not isinstance(e, Node):
+        return e
+    new: dict[str, Any] = {f.name: runs(getattr(e, f.name)) for f in fields(e) if f.name != "place"}
+    if "invariants" in new:
+        new["invariants"] = ()
+    return replace(e, **new)
 
 
 # ---------------------------------------------------------------- statements
@@ -373,8 +404,13 @@ class Repeat(Node):
     body: Steps
     invariants: tuple[Value, ...] = ()
 
+    @property
+    def head(self) -> str:
+        """The loop without its body."""
+        return f"while {self.condition} max {self.most}"
+
     def __str__(self) -> str:
-        return _loop(f"while {self.condition} max {self.most}", self)
+        return _loop(self)
 
 
 @dataclass(frozen=True)
@@ -386,21 +422,39 @@ class Count(Node):
     most: Value | None = None
     invariants: tuple[Value, ...] = ()
 
+    @property
+    def head(self) -> str:
+        """The loop without its body."""
+        return f"for {self.over}" + ("" if self.most is None else f" max {self.most}")
+
     def __str__(self) -> str:
-        return _loop(f"for {self.over}" + ("" if self.most is None else f" max {self.most}"), self)
+        return _loop(self)
 
 
 Step: TypeAlias = "Array | Assign | Require | Choice | Repeat | Count | Call"
 Steps: TypeAlias = "tuple[Step, ...]"
 
 
-def _loop(head: str, loop: Repeat | Count) -> str:
+def _loop(loop: Repeat | Count) -> str:
     """A loop with its invariants, in one line if it is short."""
-    body, facts = _braces(loop.body), [f"invariant {f}" for f in loop.invariants]
+    head, body, facts = loop.head, _braces(loop.body), [f"invariant {f}" for f in loop.invariants]
     line = " ".join([head, *facts, body])
     if not facts or ("\n" not in line and len(line) <= 90):
         return line
     return "\n    ".join([head, *facts]) + f" {body}"
+
+
+def changed(steps: Steps) -> set[str]:
+    """The variables that get a value in these statements."""
+    out: set[str] = set()
+    for s in steps:
+        if isinstance(s, Assign) and isinstance(s.to, Name):
+            out.add(s.to.text)
+        elif isinstance(s, Choice):
+            out |= changed(s.then) | changed(s.other)
+        elif isinstance(s, (Repeat, Count)):
+            out |= changed(s.body)
+    return out
 
 
 def _braces(steps: Steps, answer: Value | None = None) -> str:
@@ -769,9 +823,14 @@ class Trees(Heading):
         return Big(sign, over, of, place=place)
 
     def atom(self) -> Value:
-        """A number, a name, an entry, or something in parentheses, perhaps with a power."""
+        """A number, a name, an entry, or something in parentheses, perhaps with a power: ``x²`` or ``2^g.detectors``."""
         place, found = self.now.place, self.simple()
-        return Power(found, self.constant(), place=place) if self.take("^") else found
+        while self.take("^"):
+            if self.now.kind == "number":
+                found = Power(found, self.constant(), place=place)
+            else:
+                found = Binary("^", found, self.simple(), place=place)
+        return found
 
     def simple(self) -> Value:
         """The same without a power."""
@@ -792,9 +851,11 @@ class Trees(Heading):
         if self.errors and self.now.text == "G" and self.is_call():
             return self.told()
         if self.errors is not None and self.take("|"):
+            fired = self.take("∂")
             inner = self.named("a set of edges, or a list")
             if isinstance(inner, Name) and not self.errors:
                 self.fail(_ABOUT)
+            inner = Flipped(inner, place=place) if fired else inner
             self.need("|", "after it")
             return Length(inner, place=place)
         if self.errors is not None and self.take("∅"):
@@ -805,6 +866,13 @@ class Trees(Heading):
             return Braces(inside, place=place)
         if self.errors == "" and self.is_call() and self.now.text == "weight":
             self.fail(_ABOUT)
+        if self.formula and self.is_call() and self.take("min"):
+            self.need("(", "and two values")
+            left = self.value()
+            self.need(",", "and the other value")
+            right = self.value()
+            self.need(")", "after both")
+            return Binary("min", left, right, place=place)
         if self.errors and self.is_call() and self.take("weight"):
             self.need("(", "and a set of edges")
             inner = self.named("a set of edges")
@@ -833,11 +901,13 @@ class Trees(Heading):
         if self.take("."):
             field = self.kind("word", "a property of the graph")
             return Field(name, field, self.index() if self.now.text == "[" else None, place=place)
-        return (
-            Item(name, self.index(), place=place)
-            if self.now.text == "["
-            else Name(name, place=place)
-        )
+        if not self.take("["):
+            return Name(name, place=place)
+        row, at = None, self.value()
+        if self.take(","):
+            row, at = at, self.value()
+        self.need("]", "after the number")
+        return Item(name, at, row, place=place)
 
     def index(self) -> Value:
         """``[i]``."""
@@ -889,6 +959,8 @@ def _value(e: Value) -> str:
     if isinstance(e, Name):
         return f"(.name {_word(e.text)})"
     if isinstance(e, Item):
+        if e.row is not None:
+            return f"(.cell {_word(e.of)} {_value(e.row)} {_value(e.at)})"
         return f"(.item {_word(e.of)} {_value(e.at)})"
     if isinstance(e, Field):
         names = f"{_word(e.graph)} {_word(e.what)}"
@@ -901,8 +973,9 @@ def _value(e: Value) -> str:
         return f"(.binary {_word(e.sign)} {_value(e.left)} {_value(e.right)})"
     if isinstance(e, Braces):
         return "".join(f"(.with {_value(x)} " for x in e.of) + ".nothing" + ")" * len(e.of)
-    if isinstance(e, (Length, Weight)):
-        return f"(.{'size' if isinstance(e, Length) else 'weight'} {_value(e.of)})"
+    if isinstance(e, (Length, Weight, Flipped)):
+        sign = {Length: "size", Weight: "weight", Flipped: "flipped"}[type(e)]
+        return f"(.{sign} {_value(e.of)})"
     names = f"{_word(e.sign)} {_word(e.over.name)}"
     if isinstance(e.over, Among):
         return f"(.among {names} {_value(e.over.of)} {_value(e.of)})"
@@ -974,6 +1047,7 @@ __all__ = [
     "Choice",
     "Count",
     "Field",
+    "Flipped",
     "Item",
     "Length",
     "Name",

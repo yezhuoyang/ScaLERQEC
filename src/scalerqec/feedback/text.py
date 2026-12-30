@@ -453,9 +453,11 @@ class _Writer:
         self.last = []  # rec cannot look into it or out of it
         turns = f"turns{next(self.numbers)}"
         self.write(f"{turns} = 0")
-        self.write(f"while {self.bit(line.condition)}:")
+        go_on = line.then == "GO ON"
+        self.write(f"while {f'{turns} < {line.most} and ' * go_on}{self.bit(line.condition)}:")
         self.depth += 1
-        self.write(f"if {turns} == {line.most}: raise Stop({ENDS[line.then]!r}, True)")
+        if not go_on:
+            self.write(f"if {turns} == {line.most}: raise Stop({ENDS[line.then]!r}, True)")
         self.write(f"{turns} += 1")
         self.depth -= 1
         self.block(line.body)

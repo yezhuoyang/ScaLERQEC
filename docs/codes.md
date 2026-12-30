@@ -189,7 +189,7 @@ is not a number.
 **Files.** With `file="points.json"` a long run goes on where it was interrupted. Use a new file for every family, noise and decoder. Each point
 has a checksum of its circuit, the decoder, the post-selection and the number of rounds, and a file with points of something else is refused.
 
-**Per round.** With `rounds=lambda d: d`, all logical error rates are per round: the rate e at which an observable flips in one of r rounds, if it is wrong at the
+**Per round.** With `rounds=lambda d: d`, all logical error rates are per round: the rate e at which an observable flips in one of r rounds, if it is flipped at the
 end with probability (1 − (1 − 2e)^r) / 2. For K observables that can fail, P per shot is 1 − (1 − q)^K, and the rate per round 1 − (1 − e)^K.
 
 ## Is it the right experiment?

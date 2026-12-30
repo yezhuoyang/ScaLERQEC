@@ -7,17 +7,23 @@ every edge (SD6 and SI1000). Of the four logical operators the paper keeps one, 
 H along a pair of rows, and a failure is an error of this one. An experiment has 3 d rounds, and the
 result is the logical error rate of d rounds.
 
-In the circuits of the surface code, the data qubits are prepared and turned before the ancillas are
-reset. SD6 and SI1000 give an H gate the same noise as a qubit that waits. So this script writes CX
-gates, and time steps in which all qubits wait where the authors have H gates.
+The surface code is a program in LogicalQ. Its data qubits are prepared and turned before the ancillas
+are reset, in |0⟩ and with an H gate for the basis X. For the basis Z they wait in this time step.
 """
+
+from functools import lru_cache
 
 import stim
 from compare import Item, Study
+from noises import noise_of
 from s2202_11845 import Parts, of_a_cell
 
 from scalerqec import EM3NoiseModel, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundCZ, SurfaceRoundH, memory_program
 
+PAPER = "2108.10457"
+ROUNDS = {"SD6": SurfaceRoundH, "SI1000": SurfaceRoundCZ}
 STATE = {"H": "X", "V": "Z"}
 
 
@@ -114,36 +120,22 @@ def with_cz(code, memory, steps, basis):
     )
 
 
-def surface(noise, d, basis, p):
-    """The time steps of a round are the reset (0), four gates, and the measurement (5)."""
-    waits, model = ((0, 4), SD6NoiseModel) if noise == "SD6" else ((0, 1, 3, 4), SI1000NoiseModel)
-    start, circuit = stim.Circuit(), stim.Circuit("TICK\nTICK")
-    for t, step in enumerate(
-        str(
-            codes.surface_code(d).memory(3 * d, basis, common_readout="two steps").flattened()
-        ).split("TICK\n")
-    ):
-        if t:
-            circuit += stim.Circuit("TICK\nTICK" if (t - 1) % 6 in waits else "TICK")
-        for op in stim.Circuit(step):
-            if op.name not in ("R", "RX", "M", "MX"):
-                circuit.append(op)
-                continue
-            data, ancillas = (
-                [q for q in op.targets_copy() if (q.value < d * d) == x] for x in (True, False)
-            )
-            if ancillas:
-                circuit.append(op.name, ancillas)
-            if data and op.name[0] == "R":
-                start.append(op.name, data)
-            elif data:
-                circuit += stim.Circuit("TICK\nTICK")
-                circuit.append(op.name, data)
-    return model(p).apply(start + circuit)
+@lru_cache(maxsize=16)
+def program_of(noise, d, basis):
+    """3 d rounds. The proof is about every number of rounds."""
+    return memory_program(ROUNDS[noise], basis, turned="start end")(d, 3 * d)
+
+
+def surface(noise, d, basis) -> Trial:
+    return program_of(noise, d, basis).trial(unproved=True)
+
+
+def strength(noise, p):
+    return noise_of(PAPER, noise)(p=p)
 
 
 study = Study(
-    paper="2108.10457",
+    paper=PAPER,
     title="A fault-tolerant honeycomb memory",
     authors="C. Gidney, M. Newman, A. Fowler, M. Broughton",
     journal="Quantum 5, 605 (2021)",
@@ -170,6 +162,7 @@ study = Study(
         Item(
             "Surface code, SD6 and SI1000, matching",
             build=surface,
+            noise=strength,
             decoder="pymatching",
             convert=of_a_cell,
         ),

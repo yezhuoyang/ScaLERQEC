@@ -149,8 +149,108 @@ import LerProof.Shift
 import LerProof.Mixture
 import LerProof.Bulk
 import LerProof.LoadTerms
+import LerProof.Stored
+import LerProof.StripTables
+import LerProof.WayTables
+import LerProof.LoadWays
 -- shares of twins, tables of chains, and the two ends
 import LerProof.Twins
 import LerProof.Chains
 import LerProof.Ends
+import LerProof.OneEvent
 import LerProof.ShowDerivation
+-- the probabilities are those of quantum mechanics
+import LerProof.Born
+import LerProof.Fixed
+import LerProof.LoadQuantum
+import LerProof.GateFrames
+import LerProof.ProductFrames
+import LerProof.Source
+import LerProof.SourceFrames
+import LerProof.SourceBorn
+import LerProof.SourceCheck
+import LerProof.SourceRead
+-- the last step of a derivation: the event about the results
+import LerProof.Values
+import LerProof.DerivesQuantum
+import LerProof.ShowBorn
+import LerProof.ShowUnit
+-- every distance: one bound for a graph, and for the circuits of the surface code
+import LerProof.EveryDistance
+import LerProof.EveryErrors
+import LerProof.EveryMatching
+import LerProof.EveryTwins
+import LerProof.EveryLower
+import LerProof.EveryPieces
+import LerProof.EveryGap
+import LerProof.EverySteps
+import LerProof.EveryMemory
+import LerProof.EveryPass
+import LerProof.EveryFlips
+import LerProof.EveryResults
+import LerProof.EveryLayers
+import LerProof.EveryLoads
+import LerProof.EveryWeights
+import LerProof.EveryCircuit
+import LerProof.EveryShakes
+import LerProof.EveryDecoder
+import LerProof.EveryStrip
+import LerProof.EveryCount
+import LerProof.EveryNumbers
+import LerProof.EveryNoise
+import LerProof.EveryStraight
+import LerProof.EveryWays
+import LerProof.EveryWindow
+import LerProof.EveryLeast
+import LerProof.EveryCut
+import LerProof.EveryCalm
+import LerProof.EveryBridge
+import LerProof.EveryMeets
+import LerProof.EveryRounds
+import LerProof.EverySure
+import LerProof.EverySquare
+import LerProof.EveryTally
+import LerProof.EveryCertain
+-- the rate itself, for few detectors: a sum over all their patterns
+import LerProof.Syndromes
+import LerProof.SyndromesLaw
+import LerProof.SyndromesTables
+import LerProof.SyndromesLeast
+import LerProof.SyndromesShort
+import LerProof.SyndromesEnds
+import LerProof.SyndromesBlossom
+import LerProof.SyndromesNear
+import LerProof.SyndromesHalves
+import LerProof.SyndromesGroups
+import LerProof.SyndromesKept
+import LerProof.ShowSyndromes
+import LerProof.LoadSyndromes
+import LerProof.LoadGroups
+-- the same for a table of the answers that a promise leaves open, and for two layers of detectors: the decoder for color codes
+import LerProof.Rated
+import LerProof.TwoLayers
+import LerProof.ColorRate
+-- an end for a circuit is an end for each table of the same errors
+import LerProof.SameLaw
+import LerProof.SameQuick
+-- shots that are kept only if no detector fires
+import LerProof.Kept
+-- how likely it is that several conditions on the results hold
+import LerProof.Factors
+-- the same for larger circuits, some detectors at a time
+import LerProof.FixedWindows
+import LerProof.SourceWindows
+import LerProof.ValuesWindows
+import LerProof.NamesWindows
+import LerProof.LoadWindows
+-- one curve for each distance of a memory: every `p` and every number of rounds in one theorem
+import LerProof.EveryCurve
+-- the same without the ways that leave the memory at its first or last round
+import LerProof.EveryInside
+import LerProof.EveryCube
+import LerProof.EveryShort
+-- the same for every decoder that answers with a lightest set of edges, with both ends
+import LerProof.EveryLightest
+import LerProof.ShowNumbers
+-- a lower end for every decoder, from regions of detectors
+import LerProof.Regions

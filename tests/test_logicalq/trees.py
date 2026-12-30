@@ -18,7 +18,16 @@ from scalerqec.language.expressions import (
 from scalerqec.logicalq import _meaning as meaning
 from scalerqec.logicalq import _statement as statement
 from scalerqec.logicalq._algebra import FALSE, TRUE, Sum
-from scalerqec.logicalq._meaning import Bits, Gate, Pauli, Plus, Prepare, is_bit, part_name
+from scalerqec.logicalq._meaning import (
+    Bits,
+    Gate,
+    Pauli,
+    Plus,
+    Prepare,
+    Qubits,
+    is_bit,
+    part_name,
+)
 from scalerqec.logicalq._syntax import If, Return, Stop
 
 JOINED = {"∧": "and", "∨": "or", "⊕": "xor", "=": "eq", "≠": "ne"}
@@ -146,12 +155,16 @@ class Tree(meaning._Builder):
         before = dict(names)
         call = None if isinstance(value, str) else self.called(value)
         measured = isinstance(value, Apply) and str(value.head) == "M"
-        text = None if isinstance(value, str) or call or measured else self.expression(value, names)
+        moved = isinstance(names.get(str(value)), Qubits)  # a qubit gets another name
+        said = isinstance(value, str) or call or measured or moved
+        text = None if said else self.expression(value, names)
         row, _ = self.inside(
             lambda: super(Tree, self).bind(given, value, place, names, first, inside)
         )
         target = row.text.split(" ← ")[0]
-        if isinstance(value, str):
+        if moved:
+            pass  # in Lean the qubits are numbers
+        elif isinstance(value, str):
             self.gates(row.commands)
         elif measured:
             self.out.append(

@@ -1,7 +1,7 @@
 """Localized statistics decoding (Hillmann, Berent, Quintavalle, Eisert, Wille and Roffe, Nature
 Communications 16 (2025)).
 
-Reproduced: the logical error rates of BP+LSD and BP+OSD for bivariate bicycle codes and surface
+Measured again: the logical error rates of BP+LSD and BP+OSD for bivariate bicycle codes and surface
 codes with circuit noise, and for a generalized hypergraph product code with one layer of noise. The
 authors have published the numbers of shots and failures.
 
@@ -52,7 +52,9 @@ def bicycle_memory(code, rounds) -> Trial:
 
 def idle_once(code, p):
     """The noise of the program of Gong et al. (arXiv:2403.18901)."""
-    return noise_of("2403.18901", "circuit")(p=p, data=range(code))
+    return noise_of("2403.18901", "circuit")(
+        p=p, left=range(code // 2), right=range(code // 2, code)
+    )
 
 
 def surface_memory(d) -> Trial:

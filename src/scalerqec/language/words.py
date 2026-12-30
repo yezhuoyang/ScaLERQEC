@@ -5,7 +5,7 @@ They are only read, and never called: see :mod:`scalerqec.language.python`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, NoReturn, TypeVar
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -124,7 +124,40 @@ most so many qubits."""
 total: Any = Thing("total")
 """A promise of a decoder: for every syndrome the program ends."""
 
+
+@word
+def P(event: Any) -> Any:
+    """``ℙ(E)`` in ``ensures``: the probability of an event. Python reads ``ℙ`` and ``P`` as the same name.
+
+    In a theorem the event is about the final state. In a decoder it is about a set of errors, where each edge ``e`` is in the set with
+    probability ``g.chance[e] / 2**32``, whatever the other edges do.
+
+    Example: ``ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 3 * p**2)``
+    """
+    outside("ℙ(...)")
+
+
+class Sized(type):
+    """``𝔹**n`` is 𝔹^n, and ``𝔹 ** (n, m)`` a table with m columns. Before Python 3.14 the type of a parameter has a value, too."""
+
+    def __pow__(cls, size: Any) -> Any:
+        return Thing(f"{cls.__name__}**{size}")
+
+    def __contains__(cls, value: Any) -> bool:
+        return outside(f"x in {cls.__name__}")
+
+    def __iter__(cls) -> Iterator[Any]:
+        return outside(f"for x in {cls.__name__}")
+
+
+class N(int, metaclass=Sized):
+    """``d: ℕ`` is 0, 1, 2, …, as is ``d: int``. ``all(... for k in ℕ)`` is about all of them."""
+
+
 __all__ = [
+    "N",
+    "P",
+    "Sized",
     "Thing",
     "assume",
     "at_most",

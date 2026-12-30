@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ ROOT = Path(__file__).parents[2]
 LAKE = """
 import os, sys
 from pathlib import Path
-print("Lake compiles", sys.argv[1], "with", os.environ["ELAN_TOOLCHAIN"])
+print("Lake compiles", *sys.argv[1:], "with", os.environ["ELAN_TOOLCHAIN"])
 here = Path(".lake/build/lib/lean/Tiny")
 here.mkdir(parents=True, exist_ok=True)
 for name in os.environ.get("TINY", "One Two").split():
@@ -145,6 +146,21 @@ def test_the_command(tiny, monkeypatch, tmp_path, capsys):
     assert "tiny (Tiny, Lean 4.0.0): compiled, " in said and str(old) in said
 
 
+def test_the_rules_of_two_libraries_in_one_folder(tiny, monkeypatch, tmp_path):
+    """A text can import modules of the second library that the first one does not need."""
+    folder = tiny.sources
+    (folder / "More").mkdir()
+    (folder / "More.lean").write_text("import More.Three\n", encoding="utf-8")
+    (folder / "More/Three.lean").write_text("-- the third", encoding="utf-8")
+    both = replace(tiny, others=("More/Three",))
+    monkeypatch.setattr(build, "kinds", lambda: {"tiny": build.Kind(both, 3, 2)})
+    both.place.mkdir(parents=True)
+    (both.place / "build").write_text(LAKE)
+    build.build("tiny", (told := []).append)
+    assert any("Lake compiles Tiny More with" in line for line in told)
+    assert not both.find()  # this Lake has not compiled the third module
+
+
 def test_packages_from_elsewhere(tiny, monkeypatch, tmp_path):
     """One version of each comes, without those before it, and of mathlib only what the rules import."""
     git, other = shutil.which("git"), tmp_path / "other"
@@ -247,7 +263,8 @@ def test_the_build_compiles_every_file_that_python_names():
     )
     for kind in build.kinds().values():
         name, texts, compiled = kind.library.name, kind.library.texts, set()
-        new = [name]
+        others = {f.partition("/")[0] for f in kind.library.others}
+        new = [name, *(x for x in others if f"{x}.lean" in texts)]
         while new:
             if (file := new.pop()) not in compiled and (
                 own := texts.get(file.replace(".", "/") + ".lean")
@@ -256,4 +273,8 @@ def test_the_build_compiles_every_file_that_python_names():
                 new += lean.IMPORT.findall(own.decode())
         named = files & {*re.findall(rf"\b{name}(?:\.[A-Za-z]\w*)+", code)}
         assert named and named - compiled <= {"LogicalQ.Given"}  # a program, which is only run
+        # a decoder's text imports what it needs, in each library that has the logic of the decoders
+        for module in {*re.findall(r"import (DecoderProof\.\w+)", code)}:
+            path = module.replace(".", "/") + ".lean"
+            assert path not in texts or module in compiled, (name, module)
         assert {f.replace("/", ".") for f in kind.library._all} <= compiled

@@ -11,7 +11,7 @@ measured. A line of the specification says that two values are equal. So without
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import reduce
 from itertools import groupby
 from typing import TYPE_CHECKING, Any, TypeAlias
@@ -24,6 +24,7 @@ from ._algebra import FALSE, Assertion, Group, Is, Word, plain
 from ._built import used
 from ._compiled import results
 from ._course import holds
+from ._decided import decides, experiment
 from ._meaning import (
     Block,
     Command,
@@ -48,6 +49,7 @@ from ._syntax import Def, For
 from ._walk import steps_on_purpose
 
 if TYPE_CHECKING:
+    from ..feedback.program import Dynamic
     from ._program import Program, Proof
 
 Records: TypeAlias = frozenset[int]
@@ -330,17 +332,15 @@ class Trial(Shown):
         Raises:
             Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
                 line has no derivation.
-            ValueError: If the program decides something by its results, or cannot be repeated. Or if the noise has a rule
-                ``at round``, and nothing says where the rounds begin.
+            ValueError: If the program decides something by its results: then see `dynamic`. If it cannot be repeated. Or if
+                the noise has a rule ``at round``, and nothing says where the rounds begin.
         """
+        self._ready()
         of = self.program
-        if of.missing:
-            raise ValueError(f"a circuit needs a value for {listed(of.missing)}")
-        # The proof can be from outside, and then it says that the lines are true. How they are true is found here.
-        if why := "" if self.unproved else of.proof.missing or self.proof.missing:
-            raise Unproved(of.name if of.proof.missing else self.name, why)
-        if why := of.found._open:
-            raise Unproved(of.name, why)
+        if self.decides:
+            raise ValueError(
+                f"{of.name} does something only for some results, so it has a circuit for each way: .dynamic() has all of them"
+            )
         if self.unproved and hasattr(noise, "compile"):
             noise = noise.compile(unproved=True)
         made = of.found.cases[0]
@@ -354,6 +354,62 @@ class Trial(Shown):
         return trial(
             made, of.flows, trees, ends, noise, self.repeat, self._some, self.detectors, once
         )
+
+    def _ready(self) -> None:
+        """Whether everything has a value and a proof, or an error."""
+        of = self.program
+        if of.missing:
+            raise ValueError(f"a circuit needs a value for {listed(of.missing)}")
+        # The proof can be from outside, and then it says that the lines are true. How they are true is found here.
+        if why := "" if self.unproved else of.proof.missing or self.proof.missing:
+            raise Unproved(of.name if of.proof.missing else self.name, why)
+        if why := of.found._open:
+            raise Unproved(of.name, why)
+
+    @property
+    def decides(self) -> bool:
+        """Whether the program does something only for some results. Then `dynamic` is the experiment, and there is no `circuit`."""
+        return not self.program.missing and decides(self.program.cases[0])
+
+    def dynamic(self) -> Dynamic:
+        """The experiment for a program that decides something by its results, without noise.
+
+        `logical_error_rate` uses it, and gives it the noise. The input is entangled with qubits without noise, and its checks
+        have the values of the specification, because what the program does can depend on them. The sign of a line is a sum of
+        results on each way through the program, so that a line is one detector or observable on every way.
+
+        Raises:
+            Unproved: As `circuit`.
+            ValueError: If the program is to run more than once.
+        """
+        from ..feedback.text import from_text
+
+        self._ready()
+        of, made = self.program, self.program.cases[0]
+        if self.repeat > 1:
+            raise ValueError(
+                f"{of.name} decides something by its results, so it runs only once here"
+            )
+        lines = of._lines
+        logical, certain = _parted(made, [(a, Is(b, results(s))) for a, b, s in lines], self._some)
+        text = experiment(
+            made,
+            [lines[i] for i in logical],
+            [lines[i] for i in certain],
+            _logical(made.inputs),
+            _seen(self.detectors, made),
+            {**made.outputs, **made.counts},
+        )
+        return from_text(text, name=of.name)
+
+
+def _seen(detectors: str | Sequence[int], made: Meaning) -> Callable[[Word], bool]:
+    """Whether the decoder sees a check, for the argument `detectors` of a trial."""
+    if isinstance(detectors, str):
+        return lambda check: detectors == "XZ" or not (check.z if detectors == "X" else check.x)
+    every = [p for p, _ in promised(made.inputs)]
+    numbers = [plain(every[int(i)]) for i in detectors]
+    return lambda check: not check.qubits or plain(check) in numbers
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
@@ -483,15 +539,7 @@ def trial(
     n, before, given = len(made.qubits), checks(made.inputs), (1 << made.free) - 1
     known = Known(n, dict.fromkeys(before, NONE))
 
-    every = [p for p, _ in promised(made.inputs)]
-    numbers = [] if isinstance(detectors, str) else [plain(every[int(i)]) for i in detectors]
-
-    def seen(check: Word) -> bool:
-        """Whether the decoder sees this check."""
-        if not isinstance(detectors, str):
-            return not check.qubits or plain(check) in numbers
-        return detectors == "XZ" or not (check.z if detectors == "X" else check.x)
-
+    seen = _seen(detectors, made)
     logical, certain = (
         [lines[i] for i in some]
         for some in _parted(made, [(a, b) for a, b, _ in lines], observables)

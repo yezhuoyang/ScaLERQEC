@@ -310,7 +310,7 @@ class NoiseModel(_Model):
             not values["p_1q"] + values["p_2q"]
         ):  # else a large rotation has the noise of the gates that replace it
             rules.insert(0, "SPP, SPP_DAG ↦ nothing")
-        wrong = _put("wrong", p["p_meas"])
+        wrong = _put("flip_result", p["p_meas"])
         if "p_after_meas" in p:
             after = p["p_after_meas"]
             both = [_put("flip", p["p_meas"], "before"), _put("flip", p["p_reset"], "after")]
@@ -788,7 +788,7 @@ class CustomNoiseModel(_Model):
         if kind == PARITY and two and not qubits:
             qubits = "(a, b)"
         parts = [_text(text, size, "before") for text, size in before or ()]
-        parts += [f"wrong({_plain(wrong)})"] if wrong else []
+        parts += [f"flip_result({_plain(wrong)})"] if wrong else []
         parts += [_text(text, size, "after") for text, size in after or ()]
         return f"{where}{qubits} ↦ {', '.join(parts) or 'nothing'}"
 

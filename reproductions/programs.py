@@ -2,7 +2,7 @@
 
 An experiment that is written in LogicalQ has a specification, and ScaLERQEC finds its proof. This script asks Lean to check the
 proofs of the sizes that are in the papers, from the smallest one on, and then writes what it has accepted into programs.json, so
-that it counts also on computers without Lean. The same file has a table for the pages of the papers: for every experiment the
+that it counts also on computers without Lean. So it does with the codes and programs of the theorems in `theorems.py`. The same file has a table for the pages of the papers: for every experiment the
 smallest and the largest size, what the proof is about, and what Lean says.
 
     python reproductions/programs.py                                  # show the table
@@ -17,6 +17,7 @@ import argparse
 import inspect
 import json
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -96,8 +97,7 @@ def called(some: list[tuple[dict[str, Any], Trial]]) -> list[str]:
 
 def size(experiment: Trial) -> int:
     """How much work the proof is, roughly."""
-    of = experiment.program
-    return len(of.cases[0].qubits) * len(of.instances) * (1 + (experiment.repeat > 1))
+    return experiment.program.found.size * (1 + (experiment.repeat > 1))
 
 
 def status(experiment: Trial) -> str:
@@ -166,6 +166,19 @@ def noted() -> Iterator[tuple[dict[str, str], set[str]]]:
         yield found, versions
 
 
+def needed(papers: list[str]) -> Iterator[str]:
+    """Writes the files of the theorems about these papers, so that somebody sees which proofs they need: those of codes and programs that no item
+    has. It yields what is missing."""
+    import theorems
+
+    for of in theorems.every():
+        if of.paper in papers:
+            try:
+                assert of.text
+            except Unproved as error:
+                yield f"{of.name}: {error}"
+
+
 def check(papers: list[str], seconds: float) -> None:
     """Asks Lean about the experiments of these papers. For every item, the first proof that takes too long is the last one."""
     for paper in papers:
@@ -184,6 +197,8 @@ def check(papers: list[str], seconds: float) -> None:
                 print(f"{paper}: {one.name}: {said} [{took:.0f} s]", flush=True)
                 if took > seconds:
                     break
+    for missing in needed(papers):
+        print(missing, flush=True)
 
 
 def write(papers: list[str]) -> None:
@@ -196,6 +211,8 @@ def write(papers: list[str]) -> None:
             some = {name: r for name in names(study) if (r := rows(study, name))}
             tables.pop(paper, None)
             tables |= {paper: some} if some else {}
+        for missing in needed(papers):
+            print(missing, flush=True)
     proved = {**old.get("proved", {}), **found} if len(papers) < len(studies()) else found
     day = time.strftime("%Y-%m-%d") if proved != old.get("proved") else old["day"]
     whole = {
@@ -227,6 +244,9 @@ def main() -> None:
         check(papers, args.check)
     if args.table:
         write(papers)
+        if args.check:  # what Lean has just checked is a record now, and a new process reads it
+            subprocess.run([sys.executable, __file__, *papers, "--table"], check=True)
+            return
     if not PROGRAMS.exists():
         return
     for paper, items in json.loads(PROGRAMS.read_text(encoding="utf-8"))["papers"].items():

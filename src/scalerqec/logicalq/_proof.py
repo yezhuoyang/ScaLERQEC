@@ -55,6 +55,10 @@ MOST_CASES = 32
 """A proof with more cases is given up."""
 MOST_WORK = 2000
 """So many derivations are tried to find the cases."""
+READABLE = 20_000
+"""The lines of a derivation are written down if they have at most so many characters."""
+WIDE = 4
+"""In an XOR of more results than that, Lean adds them up first: result by result, each one would double its work."""
 
 
 @dataclass(frozen=True)
@@ -239,7 +243,9 @@ def facts(made: Meaning) -> list[Never]:
         _certain(made, sum_, value, (), 1)
         for sum_, value in certain(len(made.qubits), words, commands(made.rows), made.free)
     )
-    return [f for f in found if f]
+    # the sums that the program decides by come last: a proof has them as its first cases, and one way through the program is left
+    decided = dict.fromkeys(_sums(commands(made.rows)) if sums(made) else ())
+    return [f for f in (*found, *(_certain(made, x, False, (), 1) for x in decided)) if f]
 
 
 def _certain(made: Meaning, of: int, value: bool, when: When, most: int) -> Never | None:
@@ -604,6 +610,23 @@ def lines(made: Meaning, steps: Sequence[Step], first: int) -> str:
     return "\n".join([*out, "  .done"])
 
 
+def sums(made: Meaning) -> str:
+    """The import for a program that decides by an XOR of many results. The proof is the same."""
+
+    def widest(e: Condition) -> int:
+        if isinstance(e, Sum):
+            return e.of.bit_count()
+        return widest(e.of) if isinstance(e, Not) else max(widest(e.left), widest(e.right))
+
+    def decided(of: Iterable[Command]) -> Iterator[Condition]:
+        for c in of:
+            if isinstance(c, Decide):
+                yield from (c.condition, *decided(c.yes), *decided(c.no))
+
+    wide = any(widest(e) > WIDE for e in decided(commands(made.rows)))
+    return "import LogicalQ.CondSums\n" * wide
+
+
 def recursive(
     cases: Sequence[Meaning],
     flows: Sequence[Flow],
@@ -813,15 +836,19 @@ def lean(
         return "\n".join([*out, *_wanted(made), *many.proof(made, together, _products(made))])
 
     own, some, whole, free = "(by decide +kernel)", used(trees), "circuit", ""
+    # backwards through many cases in one step, the kernel would compute the same again and again
+    wide = bool(sums(made))
     if made.known:
         out, whole, free = [*out, *_whole(made)], "whole", f" {made.free}" * bool(made.free)
 
     def by(d: Derivation, name: str, short: bool) -> str:
-        """The proof of one case. If it needs its lines, they are written down before."""
+        """The proof of one case. If it needs its lines, or if people can read them, they are written down before."""
         start = f"(A' := {word(d.start(made), n)}) 0b{d.used:b} {own} {own}"
-        if short and not d.chosen:
+        short &= not wide
+        body = lines(made, d.steps, made.free) if d.chosen or not short else ""
+        if not d.chosen and (short or len(body) > READABLE):
             return f"H_short {start}"
-        out.extend(["", f"def {name} : Derivation {n} :=\n{lines(made, d.steps, made.free)}"])
+        out.extend(["", f"def {name} : Derivation {n} :=\n{body}"])
         return f"H_lines {name} {start}"
 
     def proof(tree: Tree, name: str, short: bool, deep: str = "  ") -> str:

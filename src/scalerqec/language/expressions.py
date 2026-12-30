@@ -1,6 +1,6 @@
 """What stands inside of a program, in every language: numbers, names, applications, sums and products.
 
-The tree is made of `Number`, `Name`, `Index`, `Apply`, `Within`, `Unary`, `Binary` and `Product`, and of `Range` for
+The tree is made of `Number`, `Name`, `Index`, `Apply`, `Within`, `Unary`, `Binary`, `Product` and `Quantified`, and of `Range` for
 ``i ∈ {0..n − 1}``. Parameters are `Typed`, and have a `Type`. ``str`` prints every part, and the printed text gives
 the same tree again. `Expressions` reads them; a language adds its own steps and promises to it.
 
@@ -134,7 +134,21 @@ class Product(Node):
         return f"∏ {self.over}, {_in(self.of, 1 if isinstance(self.of, Product) else 6)}"
 
 
-Expression: TypeAlias = Number | Name | Index | Apply | Within | Unary | Binary | Product
+@dataclass(frozen=True)
+class Quantified(Node):
+    """``∀ i ∈ {0..11}, Z̄[i](q) = 1``, or ``∃ i ∈ {0..11}, Z̄[i](q) ≠ (−1)^c[i]``."""
+
+    sign: str
+    over: Range
+    of: Expression
+
+    def __str__(self) -> str:
+        return f"{self.sign} {self.over}, {self.of}"
+
+
+Expression: TypeAlias = (
+    Number | Name | Index | Apply | Within | Unary | Binary | Product | Quantified
+)
 LEVEL = {
     "∨": 2,
     "∧": 2,
@@ -159,7 +173,7 @@ SETS = ("∈", "∉")
 
 def _in(part: Expression, level: int) -> str:
     """A part of an expression, in parentheses if it would be read in another way without them."""
-    own = {Product: 1, Unary: 7}.get(type(part), 9)
+    own = {Product: 1, Quantified: 1, Unary: 7}.get(type(part), 9)
     if isinstance(part, Binary):
         own = LEVEL[part.sign]
     return f"({part})" if own < level else str(part)
@@ -219,6 +233,8 @@ class Expressions(Reader):
     """Whether numbers can have a point, as in 0.001."""
     sets = False
     """Whether ``q ∈ S`` can be an expression."""
+    behind: tuple[str, ...] = ()
+    """Words that can stand behind a number and are no factor, as in ``again = 1 max 3``."""
     codes = False
     """Whether ``Five.S[0](m)`` can be an expression."""
 
@@ -309,6 +325,7 @@ class Expressions(Reader):
             level <= 7
             and isinstance(left, Number)
             and self.now.kind == "word"
+            and self.now.text not in self.behind
             and self.all[self.at - 1].kind == "number"
         ):
             left = Binary("·", (left, self.expression(8)), place=place)  # 2m is 2·m

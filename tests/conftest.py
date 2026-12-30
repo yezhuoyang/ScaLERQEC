@@ -13,6 +13,8 @@ matplotlib.use("Agg")  # figures without a window
 # The tests compare what is printed without colors. Machines that build packages often ask for them.
 for name in "FORCE_COLOR", "NO_COLOR":
     os.environ.pop(name, None)
+# In a notebook Lean stays for the next text, and a test that has loaded ipykernel looks like one to all tests after it.
+os.environ.setdefault("SCALERQEC_LEAN_STAY", "0")
 
 
 def _without_format(self, spec):

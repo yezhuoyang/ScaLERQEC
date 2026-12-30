@@ -170,13 +170,15 @@ def _two_qubit_faults(ps: list[Fraction], a: int, b: int) -> list[Fault]:
     return out
 
 
-def _on_product(out: Program, factors: list[tuple[str, int]], act: Callable[[int], None]) -> None:
+def _on_product(
+    out: Program, name: str, factors: list[tuple[str, int]], act: Callable[[int], None]
+) -> None:
     """Bring a product of Pauli operators to the operator Z of its last qubit, act there, and go
     back.
     """
     qubits = [q for _, q in factors]
     if len(set(qubits)) < len(qubits):
-        raise Unsupported("a product with two factors on the same qubit")
+        raise Unsupported(f"{name} with two factors on the same qubit")
     turns = [op for pauli, q in factors for op in _turn(pauli, q)]
     parity = [("CX", q, qubits[-1]) for q in qubits[:-1]]
     out.ops += turns + parity
@@ -218,7 +220,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
         k = int(p[0])
         out.observables += [[] for _ in range(k + 1 - len(out.observables))]
         if not all(t.is_measurement_record_target for t in targets):
-            raise Unsupported("observables that contain Pauli targets")
+            raise Unsupported(f"{name} with Pauli targets")
         out.observables[k] += [out.results + t.value for t in targets]
         return
     if name not in _KNOWN:
@@ -237,6 +239,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
             factors = [(t.pauli_type, t.value) for t in group]
             _on_product(
                 out,
+                name,
                 factors,
                 lambda q: _measure(out, p, q) if name == "MPP" else out.ops.append(("S", q)),
             )
@@ -257,7 +260,7 @@ def _read(ins: stim.CircuitInstruction, out: Program) -> None:
     elif name in _MEASUREMENTS:
         paulis = _MEASUREMENTS[name]
         for i in range(0, len(q), len(paulis)):
-            _on_product(out, list(zip(paulis, q[i:])), lambda last: _measure(out, p, last))
+            _on_product(out, name, list(zip(paulis, q[i:])), lambda last: _measure(out, p, last))
     elif name in _RESETTING:
         for i in q:
             turn = _turn(_RESETTING[name], i)
@@ -302,6 +305,12 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
     effect is the XOR of the names of the sets (detectors, then observables) that the fault flips.
     Sets without a name are ignored.
     """
+    for faults in noisy_operations(program, name_of):
+        yield from faults
+
+
+def noisy_operations(program: Program, name_of: dict[int, int] | list[int]):
+    """The same, with one list for each noisy operation, of whose faults at most one occurs."""
     names = list(name_of)
     record = [0] * program.results
     for d, members in enumerate(program.detectors + program.observables):
@@ -312,6 +321,7 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
     for op in reversed(program.ops):
         kind = op[0]
         if kind == "noise":
+            faults = []
             for f in op[1]:
                 e = 0
                 for q in f.x:
@@ -320,7 +330,8 @@ def effects(program: Program, name_of: dict[int, int] | list[int], mask: int | N
                     e ^= z.get(q, 0)
                 for i in f.m:
                     e ^= record[i]
-                yield f.p, e
+                faults.append((f.p, e))
+            yield faults
         elif kind == "H":
             x[op[1]], z[op[1]] = z.get(op[1], 0), x.get(op[1], 0)
         elif kind == "S":

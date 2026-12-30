@@ -12,22 +12,85 @@ from pathlib import Path
 
 FILES = (
     *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
-    *("Hoare", "Repeat", "Rounds"),
+    *("Hoare", "Repeat", "Rounds", "Memory"),
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
+    *("Counter", "CounterText", "CondSums"),
     "Complete",  # for a proof about a code that somebody else writes
-    *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
+    *(
+        "library/Parts",
+        "library/Surface",
+        "library/SurfaceWords",
+        "library/Iceberg",
+        "library/Product",
+    ),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
     *("library/ParityY", "library/Concatenated", "library/Qubits"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
     *("Risk", "Places", "FinalState", "Experiment", "Steps"),
+    *("Ties", "Closed", "Counts", "Fewest", "Leading", "StepsFast", "StepsFewest"),
+    *(
+        "StepsRounds",
+        "AllSets",
+        "StepsSets",
+        "FirstSets",
+        "StepsFirst",
+        "LongSum",
+        "Losing",
+        "StepsExact",
+        "StepsStretch",
+        "StepsSame",
+        "StepsWays",
+        "StepsSum",
+        "StepsNear",
+        "StepsGiven",
+        "StepsHalves",
+        "Cycles",
+        "StepsCycles",
+        "ForFewest",
+        "StepsFlips",
+        "NearLines",
+        "StepsGroups",
+        "StepsKept",
+        *("StepsTable", "ForColors", "ForSmallest", "StepsColors", "ColorLines"),
+        "StepsKeptNear",
+        "WeighsFast",
+        "StepsKeptExact",
+        "StepsShare",
+        "SpectrumRun",
+        "Distillation",
+        "Digits",
+        "Curve",
+        "FewErrors",
+        "CurveTables",
+        *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
+        *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
+        "CurveShare",
+        "RangedLines",
+        *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
+        *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
+        *("WeighsShort", "SameTable", "Least", "CourseOnce"),
+    ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 DECODERS = tuple(
-    f"DecoderProof/{f}" for f in ("Settled", "Meant", "LoadQuick", "UnionFind", "Corrected")
+    f"DecoderProof/{f}"
+    for f in (
+        *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
+        *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform", "ColorDerived"),
+    )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""
+RATES = tuple(
+    f"LerProof/{f}"
+    for f in (
+        *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
+        *("SyndromesHalves", "ShowBorn", "SameQuick"),
+        *("SameLaw", "Regions"),
+    )
+)
+"""What the text of a theorem about chains of errors can import, or about a sum in halves or in regions."""
 
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _OPTIONS = re.compile(r"^\[leanOptions\]\n((?:\w.*\n?)+)", re.MULTILINE)
@@ -45,15 +108,21 @@ def gather(verified: Path) -> dict[str, bytes]:
         verified: The folder ``verified`` of the repository.
     """
     prob = verified / "prob"
-    folders = (prob, verified / "core", verified.parent / "src/scalerqec/written/lean")
-    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS)]
+    folders = (
+        prob,
+        verified / "core",
+        verified.parent / "src/scalerqec/written/lean",
+        verified.parent / "src/scalerqec/certify/lean",
+    )
+    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS, *RATES)]
     texts, options, new = dict[str, bytes](), dict[str, str](), [*own, "LogicalQ.Given"]
     while new:
         name = new.pop().replace(".", "/") + ".lean"
         folder = next((f for f in folders if (f / name).exists()), None)
         if folder and name not in texts:  # the others are from mathlib or from Lean
             texts[name] = (folder / name).read_bytes().replace(b"\r\n", b"\n")
-            found = _OPTIONS.findall((folder / "lakefile.toml").read_text(encoding="utf-8"))
+            at = folder if folder == verified / "core" else prob  # this is where they are compiled
+            found = _OPTIONS.findall((at / "lakefile.toml").read_text(encoding="utf-8"))
             options[name.split("/")[0]] = ", ".join("".join(found).splitlines())
             new += _IMPORT.findall(texts[name].decode())
 

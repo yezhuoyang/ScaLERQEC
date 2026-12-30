@@ -8,9 +8,16 @@ is there at once; with ``check=True`` Lean checks others.
 
     from scalerqec.certify import error_rate
 
-    rate = error_rate("surface_d3.stim", "matching on one basis")
+    rate = error_rate("surface_d3.stim", "blossom on one basis")
     print(rate)
     print(rate.derivation())
+
+For the memory of a rotated surface code, one theorem is about every ``p`` up to 1/1000 and 1 to 100000
+rounds::
+
+    from scalerqec.certify import surface_memory
+
+    print(surface_memory(7))
 
 Each end is the last line of a derivation in one logic, from what the circuit and its noise are and from
 what is proved about the program of the decoder. No shot is sampled for it. See ``docs/certify.md``.
@@ -19,6 +26,7 @@ The names of this module are all that is public. The modules in it look for tabl
 and they can change without notice.
 """
 
+from ._curves import RateCurve, surface_memory
 from ._lean import LeanError, Step
 from ._model import Unsupported
 from ._rates import Contradiction, End, RateBounds, error_rate
@@ -28,7 +36,9 @@ __all__ = [
     "End",
     "LeanError",
     "RateBounds",
+    "RateCurve",
     "Step",
     "Unsupported",
     "error_rate",
+    "surface_memory",
 ]

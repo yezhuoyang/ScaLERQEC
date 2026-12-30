@@ -152,14 +152,42 @@ def Term.text : Term → Printed
 where
   bar (name : String) (i : Option ℕ) (p : ℕ) : Printed :=
     { text := s!"{name}{(i.map fun i => s!"[{i}]").getD ""}({(port ports p).name})" }
+
+/-! What is not there means 1 in `Term.op`, such as `Z̄[5]` of a code with one logical qubit.  The specification prints `?` for it. -/
+/-- The block has this operator: `Z̄[i](q)`, or `Z̄(q)` if there is only one. -/
+def Port.has (p : Port n) (row : (c : Rows) → List (Word c.k)) (i : Option ℕ) : Bool := match p.code, i with
+  | some c, some i => i < (row c).length
+  | some c, none => (row c).length = 1
+  | none, _ => false
+/-- There is such a qubit or bit. -/
+def Place.there : Place → Bool
+  | all p => p < ports.length
+  | part p i => i < (port ports p).qubits.length || i < (port ports p).bits.length
+def Bit.there : Bit → Bool
+  | const _ => true
+  | is p => p.there ports
+  | not e => e.there
+  | and e f | or e f | xor e f | eq e f | ne e f => e.there && f.there
+/-- **There are such operators.**  A logical qubit that a block does not have would have the operator 1. -/
+def Term.there : Term → Bool
+  | one => true
+  | on letters places => places.all (·.there ports) && (places.flatMap (·.qubits ports)).length = letters.length
+  | xbar i p => (port ports p).has Rows.X i
+  | zbar i p => (port ports p).has Rows.Z i
+  | ybar i p => (port ports p).has Rows.X i && (port ports p).has Rows.Z i
+  | check i p => (port ports p).has Rows.S (some i)
+  | neg t => t.there
+  | mul s t => s.there && t.there
+  | sign e => e.there ports
+def Term.said (t : Term) : String := if t.there ports then (t.text ports).text else "?"
 end
 
 /-- **The specification that people read**: one text for every line `A ↦ B`. -/
 def Program.says (p : Program n) (spec : List (Term × Term)) : List String :=
-  spec.map fun f => s!"{(f.1.text p.inputs).text} ↦ {(f.2.text p.outputs).text}"
+  spec.map fun f => s!"{f.1.said p.inputs} ↦ {f.2.said p.outputs}"
 
 /-- **The operators of a code that people read.** -/
-def Listed.says (c : Listed) (n : ℕ) : List (List String) := [c.S, c.X, c.Z].map (·.map fun t => (t.text (ports n)).text)
+def Listed.says (c : Listed) (n : ℕ) : List (List String) := [c.S, c.X, c.Z].map (·.map (·.said (ports n)))
 
 /-- **The promises that people read.** -/
 def Promise.text (n k : ℕ) : Promise → String

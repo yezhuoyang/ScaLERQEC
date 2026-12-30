@@ -4,8 +4,8 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** seventeen short chapters, each about one part of the package, with drawings and small examples.
-* **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
+* **[The basics](#the-basics):** eighteen short chapters, each about one part of the package, with drawings and small examples.
+* **[Repeat published results](#repeat-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
 
@@ -40,10 +40,11 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 | 14. [Ask your own agent](basics/14_ask_your_agent.ipynb) | a conversation with an AI agent that programs this notebook, and how to check what it says | `%%ask` | 2 min |
 | 15. [Circuits that decide](basics/15_dynamic_circuits.ipynb) | `if` and `while` on results: trying again, flags, a decoder in the loop, and why such a program fails | `@dynamic` | 1 min |
 | 16. [Programs with proofs](basics/16_programs_with_proofs.ipynb) | circuits that say what they have to do, and a proof that they do it | `program`, `code` | 1 min |
+| 17. [Read a proof, and change it](basics/17_read_a_proof.ipynb) | open, explain and shorten a proof, and see what is left of it after a change | `view`, `say`, `fold`, `changes` | 1 min |
 
 **In a hurry?** Read chapter 2, then the one that names your problem.
 
-## Reproduce published results
+## Repeat published results
 
 Begin with the first one: it shows which five things you have to find in a paper, and how to decide whether two numbers agree. The others can be read in any order.
 Plots that compare with a paper show the published numbers as open circles. Where a published point does not agree, the notebook says so and gives the reason, if we know it.
@@ -79,7 +80,7 @@ Plots that compare with a paper show the published numbers as open circles. Wher
 Notebooks 10, 11 and 13 need the extra `ldpc` of the package (it is in the `pip install` line above), and notebook 8 a connection to the internet.
 
 More papers are in [reproductions/](../reproductions): one short script for each of them, without explanations. The page
-[Published results, measured again](../docs/reproductions.md) has all their numbers.
+[Published results](../docs/reproductions.md) has all their numbers.
 
 ## Change a notebook
 

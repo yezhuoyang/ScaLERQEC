@@ -17,6 +17,8 @@ namespace DecoderProof.IR.Named
 inductive Key where
   /-- How many turns the loops may take together. -/
   | turns
+  /-- The high word of this number.  The low one is in the cell `turns`. -/
+  | high
   /-- How many words the memory has. -/
   | total
   /-- Where the syndrome begins. -/
@@ -222,6 +224,17 @@ def Val.vars : Val → List Nat
   | .weight i | .flips i | .word _ i | .bit _ i => i.vars
   | .op _ a b => a.vars ∪ b.vars
 
+/-- The variables that are needed before a program, if those in `V` are needed after it.  Nothing is proved about it: for the loops `Cmd.need` checks what it says. -/
+def Cmd.live : Cmd → List Nat → List Nat
+  | .skip, V | .known _, V | .ghost _, V => V
+  | .set x v, V => v.vars ∪ V.filter (· != x)
+  | .word _ i v, V | .bit _ _ _ i v, V => i.vars ∪ v.vars ∪ V
+  | .seq p q, V => p.live (q.live V)
+  | .ite c p q, V => c.vars ∪ p.live V ∪ q.live V
+  | .loop c p, V => c.vars ∪ V ∪ p.live (c.vars ∪ V)
+  | .each _ _ x _ i p, V => i.vars ∪ V ∪ (p.live V).filter (· != x)
+  | .check c, V => c.vars ∪ V
+
 /-- The variables that are needed before a program, if those in `V` are needed after it.  The places in `F` must not change. -/
 def Cmd.need (M : Plan) (F : List Exp) (V : List Nat) : Cmd → Option (List Nat)
   | .skip | .known _ => some V
@@ -232,10 +245,10 @@ def Cmd.need (M : Plan) (F : List Exp) (V : List Nat) : Cmd → Option (List Nat
     if M.free F U (M.place y) && M.free (M.place y :: F) U (M.place z) then some U else none
   | .seq p q => (q.need M F V).bind fun V => p.need M F V
   | .ite c p q => (p.need M F V).bind fun P => (q.need M F V).bind fun Q => some (c.vars ∪ P ∪ Q)
-  | .loop c p => (p.need M F (c.vars ∪ V)).bind fun P => let U := c.vars ∪ V ∪ P
+  | .loop c p => let U := c.vars ∪ V ∪ p.live (c.vars ∪ V)
     (p.need M F U).bind fun P => if P.all fun x => U.contains x then some U else none
   | .each y z x _ i p => let F' := M.place y :: M.place z :: F
-    (p.need M F' V).bind fun P => let U := V ∪ P.filter (· != x)
+    let U := V ∪ (p.live V).filter (· != x)
     (p.need M F' U).bind fun P =>
       if (P.all fun v => v == x || U.contains v) && !U.contains x && M.free F' U (M.place x) &&
         M.free F (i.vars ∪ U) (M.place y) && M.free (M.place y :: F) U (M.place z) then some (i.vars ∪ U) else none

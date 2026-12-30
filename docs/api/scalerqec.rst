@@ -114,10 +114,34 @@ scalerqec.decoder\_language
    :undoc-members:
 
 
+scalerqec.decoder\_fewest
+-------------------------
+
+.. automodule:: scalerqec.decoder_fewest
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_lean
 -----------------------
 
 .. automodule:: scalerqec.decoder_lean
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_library
+--------------------------
+
+.. automodule:: scalerqec.decoder_library
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_lines
+------------------------
+
+.. automodule:: scalerqec.decoder_lines
    :members:
    :show-inheritance:
    :undoc-members:
@@ -191,6 +215,7 @@ scalerqec.decoder\_words
 
 .. automodule:: scalerqec.decoder_words
    :members:
+   :exclude-members: N
    :show-inheritance:
 
 scalerqec.decoders
@@ -353,6 +378,14 @@ scalerqec.promises
    :show-inheritance:
    :undoc-members:
 
+scalerqec.proved
+----------------
+
+.. automodule:: scalerqec.proved
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.qepg
 --------------
 
@@ -401,6 +434,14 @@ scalerqec.specified
    :show-inheritance:
    :undoc-members:
 
+scalerqec.summary
+-----------------
+
+.. automodule:: scalerqec.summary
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.tasks
 ---------------
 
@@ -413,6 +454,14 @@ scalerqec.thresholds
 --------------------
 
 .. automodule:: scalerqec.thresholds
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.views
+---------------
+
+.. automodule:: scalerqec.views
    :members:
    :show-inheritance:
    :undoc-members:

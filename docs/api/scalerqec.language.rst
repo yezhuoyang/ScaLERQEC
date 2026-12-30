@@ -84,6 +84,14 @@ scalerqec.language.lean
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.stay
+-----------------------
+
+.. automodule:: scalerqec.language.stay
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.language.build
 ------------------------
 
@@ -135,4 +143,28 @@ scalerqec.language.latex
 
 .. automodule:: scalerqec.language.latex
    :members:
+   :show-inheritance:
+
+scalerqec.language.lines
+------------------------
+
+.. automodule:: scalerqec.language.lines
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+scalerqec.language.view
+-----------------------
+
+.. automodule:: scalerqec.language.view
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+scalerqec.language.changes
+--------------------------
+
+.. automodule:: scalerqec.language.changes
+   :members:
+   :undoc-members:
    :show-inheritance:

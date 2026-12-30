@@ -794,6 +794,8 @@ def _solve(f: Fewest, plain: Plain) -> None:
     q, wq, wl = _rounded(f)
     nodes = f.strip.n + 2
     loads = np.bincount(f.links.begin, q, nodes) + np.bincount(f.walks.begin, wq + wl, nodes)
+    # no chain leaves the far side, but Lean adds up its links as well
+    loads[far] = q[f.links.end == far].sum()
     f.load = math.ceil(np.max(loads))
     q, wq, wl = (x * 2.0**-f.price_bits for x in (q, wq, wl))
     at = f.at
@@ -956,10 +958,12 @@ def _cap(f: Fewest) -> int:
 
 
 def _widths(f: Fewest) -> tuple[int, int, int]:
-    """The bits of a lane for a distance, a price and a potential: they must not overflow."""
+    """The bits of a lane for a distance, a price and a potential: they must not overflow. ``sizesOk``
+    in Lean asks for 16 bits or more for a distance, which small weights would not need.
+    """
     farthest, degree = int(f.height.max()), max(len(a) for a in f.strip.ends())
     return (
-        (2 * (f.radius + farthest) + f.heaviest + 1).bit_length() + 1,
+        max(16, (2 * (f.radius + farthest) + f.heaviest + 1).bit_length() + 1),
         ((degree + 1) << (2 * f.price_bits + 2)).bit_length() + 1,
         _cap(f)
         + max(
@@ -970,10 +974,25 @@ def _widths(f: Fewest) -> tuple[int, int, int]:
     )
 
 
-def certificate_text(f: Fewest) -> str:
-    """The certificate as a file for ``circuit_certificate``. All numbers are hexadecimal."""
+_WORDS = """\
+# The upper end of a logical error rate for matching. All numbers are hexadecimal.
+# In this file: the graph of the decoder; the links between the nodes of a strip from side to side, with their prices; the gaps
+# from each node; and what a chain has to remember: the classes, with the gaps that they hide, and the groups.
+"""
+_LEAST = """\
+# Not in this file, because it follows: the distances, the prices of walks, and the potentials, which are the least numbers that
+# satisfy the inequalities.
+"""
+
+
+def certificate_text(f: Fewest, listed: bool = False) -> str:
+    """The certificate as a file for ``circuit_certificate``. All numbers are hexadecimal.
+
+    Lean computes the potentials, unless they are ``listed``: then the file is about a hundred times larger, and Lean reads only
+    those that it needs.
+    """
     strip, n, near = f.strip, f.strip.n, f.strip.near
-    lines: list[str] = ["chain 5"]
+    lines: list[str] = ["chain 6", *_WORDS.splitlines(), *([] if listed else _LEAST.splitlines())]
 
     def put(*values) -> None:
         lines.append(" ".join(f"{int(x):x}" for x in values))
@@ -1030,8 +1049,9 @@ def certificate_text(f: Fewest) -> str:
             for g in range(f.groups_at[a])
         ]
         put(*(sum(c << (6 * k) for k, c in enumerate(row)) for row in code))
+    lines.append("listed" if listed else "least")
     one = 2.0**s
-    for a in range(n + 2):
+    for a in range(n + 2) if listed else ():
         rows = [f.after(a, j) for j in range(f.classes_at[a])]
         if a != strip.far:
             rows += [f.before(a, g) for g in range(f.groups_at[a])]

@@ -193,8 +193,8 @@ def fits(a: Place, b: Place) -> bool:
     """Whether an edge between these places is an up edge or a sideways edge."""
     p, q = sorted((a, b))
     step = (q[1] - p[1], q[2] - p[2])
-    return q[0] - p[0] <= 1 and step in (_UP if q[0] > p[0] else _SIDEWAYS)
+    return q[0] - p[0] <= 1 and step in (UP if q[0] > p[0] else SIDEWAYS)
 
 
-_UP = ((0, 0), (0, 1), (1, 0), (1, 1))
-_SIDEWAYS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+UP = ((0, 0), (0, 1), (1, 0), (1, 1))
+SIDEWAYS = ((1, 0), (-1, 0), (0, 1), (0, -1))

@@ -331,7 +331,7 @@ theorem check_sound {c : Certificate} (h : check c = none) : c.Correct := by
     refine ⟨hcirc, _, hw.1, hw.2.1, ?_⟩
     have := herr
     rw [hc] at this
-    simpa only [hc] using no_error this
+    simpa only [hc, List.foldr_cons] using no_error this
   -- the masks of the claimed coins are the non-empty masks of the stabilizers
   have hw := walk_eq (after (circuitOf c)).dets c {}
   have hcoin := coins_eq herr

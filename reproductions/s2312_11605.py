@@ -8,16 +8,23 @@ two rounds in which every data qubit moves by one step bring it back. All in all
 rounds. Exchanging the names X and Z on the data qubits does not change any noise here. So the
 transversal gate is left out, and the first patch has the other kinds of checks from the beginning.
 
-The hardware of the paper has the gates CZ and H. An H gate is as noisy as a qubit that waits, so
-this script writes CX gates, and a time step in which all qubits wait where the H gates are: before
-and behind the first and the last of the four gates of a check.
+The hardware of the paper has the gates CZ and H, and so has the round of the memory, a program in
+LogicalQ. An H gate is as noisy as a qubit that waits. So the circuit of the logical Hadamard gate has
+CX gates, and a time step in which all qubits wait where the H gates are: before and behind the first
+and the last of the four gates of a check.
 """
+
+from functools import lru_cache
 
 import stim
 from compare import Item, Study
+from noises import noise_of
 
-from scalerqec import CustomNoiseModel, codes
+from scalerqec import CustomNoiseModel
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundCZ, memory_program
 
+PAPER = "2312.11605"
 WAITS = 0, 1, 3, 4  # behind these steps of a round: 0 is the reset, 1 to 4 are the gates
 
 
@@ -27,17 +34,18 @@ def noise(p):
     return CustomNoiseModel(after, wrong={"measurement": p}, idle=wait)
 
 
-def memory(experiment, d, rounds, p):
-    circuit, step = stim.Circuit(), 0
-    for operation in (
-        codes.surface_code(d).memory(rounds, experiment[0], common_readout="two steps").flattened()
-    ):
-        circuit.append(operation)
-        if operation.name == "TICK":
-            if step % 6 in WAITS:
-                circuit.append("TICK")
-            step += 1
-    return noise(p).apply(circuit)
+@lru_cache(maxsize=8)
+def program_of(basis, d, rounds):
+    """The proof is about every number of rounds."""
+    return memory_program(SurfaceRoundCZ, basis)(d, rounds)
+
+
+def memory(experiment, d, rounds) -> Trial:
+    return program_of(experiment[0], d, rounds).trial(unproved=True)
+
+
+def strength(p):
+    return noise_of(PAPER)(p=p)
 
 
 def hadamard(experiment, d, p):
@@ -250,12 +258,12 @@ def split(vectors, mask):
 
 
 study = Study(
-    paper="2312.11605",
+    paper=PAPER,
     title="Error-corrected Hadamard gate simulated at the circuit level",
     authors="G. P. Geher, C. McLauchlan, E. T. Campbell, A. E. Moylett, O. Crawford",
     journal="Quantum 8, 1394 (2024)",
     items=[
-        Item("Quantum memory", build=memory, decoder="pymatching", quick={"d": 5}),
+        Item("Quantum memory", build=memory, noise=strength, decoder="pymatching", quick={"d": 5}),
         Item("Logical Hadamard gate", build=hadamard, decoder="pymatching", quick={"d": 5}),
     ],
 )

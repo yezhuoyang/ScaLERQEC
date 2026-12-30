@@ -106,7 +106,7 @@ with 95 % confidence between 2.371e-03 and 2.727e-03
 ```
 
 Histories with few faults are all judged first, with at most as many calls of the decoder as the random shots take (`exact_budget`). Then the same number of shots is taken for each Pauli weight 0, 1, 2, ..., `max_weight`: at least 30, better 1,000 or more, because the standard errors from fewer shots are only guesses.
-The Pauli weight is the number of Pauli errors in a shot: XX after a two-qubit gate counts 2, and a wrongly recorded result 0. `model.weight_distribution(p)` gives the probabilities of the weights; look at it for your largest p to choose `max_weight`.
+The Pauli weight is the number of Pauli errors in a shot: XX after a two-qubit gate counts 2, and a flipped record of a result counts 0. `model.weight_distribution(p)` gives the probabilities of the weights; look at it for your largest p to choose `max_weight`.
 Without `max_weight` all weights up to 100 are sampled, and larger ones if they have a probability above 1e-12 at `reference_p`. For a p that is much larger than `reference_p` this can be too few; then the estimate says so.
 Every estimate comes with two warnings. `missing_probability_mass` is the probability of the weights above `max_weight`, which are not extrapolated. `unseen_failure_bound` says how large the failures that no shot has hit
 may be. The estimate is called `reliable` if both together are at most a tenth of it (and if it is not above 1.1, because no rate is). How accurate it is, only the standard error says. An estimate that is not reliable is often right all the same: the shots cannot tell. More shots
@@ -156,7 +156,7 @@ The counts are those of the random shots, which were drawn from a mixture of the
   With SD6 noise it is the same (3.9e-06 instead of 5.4e-07 at p = 1e-4). If you want the best decoder for every p, make one run for every p.
 * **The decoder must not guess.** It must give the same answer to the same syndrome every time. If a second look at a few failures shows that it does not, you get an error (with `exact_budget=0` a decoder that guesses is allowed). Besides
   `Decoder` you can pass any object with `decode_batch(detectors)`, or a function: they get a bool array [shots, detectors] and return 0 or 1 for [shots, observables].
-* **A failure** is a shot in which any observable is predicted wrongly.
+* **A failure** is a shot in which the answer of the decoder differs from the measured value for any observable.
 * **Supported noise:** all Pauli channels of Stim, noisy measurements of every kind, heralded errors, feedback, and `REPEAT` blocks, which are written out (up to 4 million targets in all). Refused, with an error: detectors and observables that are random without noise.
   Coherent errors and leakage are not Pauli noise ([leakage](leakage.md)).
 * **Large codes at low p** need too many shots. The [validation](general_noise_validation.md#cost) has numbers. Use the methods for [rare events](rare_events.md) there.

@@ -22,7 +22,7 @@ NOISES = {
     "Phenomenological": """
         noise Phenomenological (p q : ℝ)
           ⊨ p ≤ 3/4, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0 ≔
-          gate₁, gate₂, reset ↦ nothing ; measure, joint ↦ wrong(q) ; at round ↦ depolarize(p)""",
+          gate₁, gate₂, reset ↦ nothing ; measure, joint ↦ flip_result(q) ; at round ↦ depolarize(p)""",
     "Biased": """
         noise Biased (p η : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
           let z ≔ p·η/(1 + η) ; let o ≔ p/(1 + η) ;
@@ -33,7 +33,7 @@ NOISES = {
         noise Calibrated (g : 𝒬 × 𝒬 → ℝ) (h t m : 𝒬 → ℝ)
           ⊨ g ≤ 1/50, h ≤ 1/500, t ≤ 1/500, m ≤ 1/20, independent, local, each ≤ 1/20 ≔
           gate₂(a, b) ↦ depolarize₂(g(a, b)) after ; gate₁(a) ↦ depolarize(h(a)) after ; reset ↦ nothing ;
-          measure(a) ↦ wrong(m(a)) ; idle(a) ↦ {Z : t(a)}""",
+          measure(a) ↦ flip_result(m(a)) ; idle(a) ↦ {Z : t(a)}""",
     "Uniform": """
         noise Uniform (p : ℝ) (data : Set 𝒬)
           ⊨ p ≤ 3/4, independent, local, each ≤ 2·p, Pauli, ideal if p = 0 ≔  -- arXiv:2604.21472
@@ -44,7 +44,7 @@ NOISES = {
     "Waiting": """
         noise Waiting (p T : ℝ) ⊨ p ≤ 1/10 ≔  -- operations take different times
           gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p/10) after ; reset, measure ↦ nothing ;
-          joint(a) ↦ nothing ; joint(a, b) ↦ wrong(p), depolarize₂(√(p)·p) after ;
+          joint(a) ↦ nothing ; joint(a, b) ↦ flip_result(p), depolarize₂(√(p)·p) after ;
           idle during measure, reset ↦ depolarize(3/4·(1 − exp(−600/T))) ;
           idle(q) if q ≠ 3 ∧ (q ∈ quiet ∨ p ≥ 0.001) ↦ depolarize(p^2) ; idle ↦ depolarize[idle in_quiet_steps](0.0001)
         """.replace("(p T : ℝ)", "(p T : ℝ, quiet : Set 𝒬)"),

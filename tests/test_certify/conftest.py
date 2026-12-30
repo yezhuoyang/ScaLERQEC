@@ -19,6 +19,9 @@ from scalerqec.certify import _lean as lean
 
 WITHOUT = {
     "test_derives.py",
+    "test_every_distance.py",
+    "test_every_lower.py",
+    "test_every_memory.py",
     "test_lean.py",
     "test_model.py",
     "test_rates.py",
@@ -87,6 +90,12 @@ class StandIn:
     def asked(self) -> list[str]:
         """The modules that it had to check since the last time."""
         return [call["module"] for call in self.calls()]
+
+
+@pytest.fixture
+def only_searches(monkeypatch):
+    """Both ends come from the searches, as for a circuit with more detectors."""
+    monkeypatch.setattr("scalerqec.certify._syndromes.MOST", 0)
 
 
 @pytest.fixture

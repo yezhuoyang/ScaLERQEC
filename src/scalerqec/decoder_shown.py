@@ -25,11 +25,12 @@ from . import decoder_names as n
 from . import decoder_tree as t
 from .corrects import Corrects
 from .decoder_names import Fact
-from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, reads, writes
+from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, one_more, reads, writes
 from .language.shown import Text, listed, pieces
 from .language.source import Place
+from .language.view import Tree
 from .logicalq._view import Shown as Row
-from .logicalq._view import plain
+from .logicalq._view import last, plain, steps
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,10 @@ class Outline:
                     self.names[name] = str(text)
                     claim = Claim(name, reads(fact), _rest(fact), whole=text, own=True)
                     self._claims[_same(fact)] = claim
+                    if (its_turns := _left(part)) in claim.reads:  # in the loops of the body
+                        self._claims[_same(one_more(fact, its_turns[1]))] = claim.turn(
+                            "rest", _MORE
+                        )
             c, its = part.loop.condition if isinstance(part.loop, n.Loop) else None, around
             if isinstance(s, t.Count) and isinstance(c, n.Op) and isinstance(c.left, n.Var):
                 its |= {c.left.number}
@@ -236,6 +241,12 @@ class Outline:
                 "first": self._known(c, _side(s.condition)),
                 "end": Claim(f"¬ {_side(s.condition, 9)}"),
             }
+            turns_left = {"start": s.most, "first": _MORE}
+            if when in turns_left:
+                its = _left(turns)
+                found = tuple(
+                    c.turn("rest", turns_left[when]) if its in c.reads else c for c in found
+                )
             return (*found, more[when]) if when in more else found
         name, over = s.over.name, s.over
         if isinstance(over, t.Among):
@@ -374,7 +385,7 @@ class Outline:
             )
             rules = ["H-if"]
         elif u.kind is Keep:
-            text, rules = _short([_head(x) for x in u.steps]), ["H-frame"]
+            rules = ["H-frame"]
         else:
             rules = [
                 *dict.fromkeys(r for x, found in zip(u.steps, u.parts) for r in _rules(x, found))
@@ -407,6 +418,15 @@ class Outline:
             name = f"P{sum(k.startswith('P') for k in self.names) + 1}"
             self.names[name] = text
         return name
+
+
+_MORE = t.Binary("+", t.Name("rest"), t.Number(1))
+
+
+def _left(turns: Turns) -> Name:
+    """The name of the variable that counts the turns that are left of a ``while``."""
+    left = turns.loop.left if isinstance(turns.loop, n.Loop) else None
+    return "var", -1 if left is None else left
 
 
 def _all(claims: Claims, known: Claims) -> bool:
@@ -457,10 +477,11 @@ def _side(e: t.Value, level: int = 3) -> str:
     return t._text(e, level, False)
 
 
-def _short(texts: list[str], most: int = 48) -> str:
-    """Several commands in one line."""
-    text = " ; ".join(texts)
-    return text if len(text) <= most else f"{text[: most - 2].rstrip(' ;')} …"
+def _short(row: Row, most: int = 48) -> Row:
+    """The row, but of commands that change nothing that matters only the beginning."""
+    if len(row.command) <= most or not re.match(r"by H-frame( and H-weaken)?$", row.by):
+        return row
+    return replace(row, command=f"{row.command[: most - 2].rstrip(' ;')} …")
 
 
 _BINDS = ("all", "allIn", "ex", "exIn", "sum", "sumIn", "xorTo", "xorIn")
@@ -492,7 +513,13 @@ def colored(text: str) -> Iterator[tuple[str, str]]:
 
 
 class Derivation(Text):
-    """A derivation, with colors for the commands and the rules."""
+    """A derivation, with colors for the commands and the rules.
+
+    Attributes:
+        tree: Its lines.
+    """
+
+    tree: Tree
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
         return colored(text)
@@ -526,14 +553,17 @@ def _derivation(
     except _Long:
         return _derivation(Outline(program), p, given, goal, signs, always, notes)
     outer = [r.number for r in rows if not r.depth]
-    lines = f"line {outer[0]}" if len(outer) == 1 else f"lines {outer[0]} to {outer[-1]}"
-    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by H-seq, {lines}, and H-weaken"
+    lines = f"line{'s' * (len(outer) > 1)} {' to '.join(dict.fromkeys([*outer[:1], *outer[-1:]]))}"
+    rules = f"H-seq, {lines}, and H-weaken" if outer else "H-weaken"  # else there is only a return
+    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by {rules}"
     own = {c.name for c in outline._claims.values() if c.own and outline.whole}
     names = {**{k: v for k, v in outline.names.items() if k not in own}, **signs}
     wide = max(map(len, names))
     text = [f"  {k:<{wide}}  {v}" for k, v in _lines(names)]
-    shown = [f"  {line}" for line in plain(tuple(rows)).split("\n")]
-    return Derivation("\n".join([*text, "", *shown, *(f"  {line}" for line in (end, *notes))]))
+    shown = [f"  {line}" for line in plain(tuple(map(_short, rows))).split("\n")]
+    made = Derivation("\n".join([*text, "", *shown, *(f"  {line}" for line in (end, *notes))]))
+    made.tree = Tree("", (*steps(rows), last(end, uses=tuple(outer))), names, notes=notes)
+    return made
 
 
 def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:
@@ -554,6 +584,27 @@ def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:
     return _derivation(
         Outline(program, whole=True), p, start, f"∂{x} = old({s}) ∧ c = L({x})", signs
     )
+
+
+def proved(program: t.Program, p: Proof, goal: str, correction: str) -> Derivation:
+    """The derivation of a program of :mod:`scalerqec.decoder_library` as people read it.
+
+    Args:
+        program: The text.
+        p: The program with its invariants.
+        goal: What holds at the end, with ``#`` for the correction and ``{g}`` and ``{s}`` for the graph and the syndrome.
+        correction: The name of the ghost with the edges of the correction, or "".
+    """
+    g, s, x = program.graph, program.syndrome, correction
+    signs = {
+        f"∂{x}": f"(∂{x})[v] = ⊕ e ∈ {g}.near[v], {x}[e]",
+        f"L({x})": f"⊕ e < {g}.edges, {x}[e]·{g}.flips[e]",
+        "c": str(program.answer),
+    }
+    signs = {k: v for k, v in signs.items() if x or k == "c"}
+    start = [(f"{x} = 0", "", None)] * bool(x) + [(f"{s} = old({s})", "", None)]
+    says = goal.replace("#", x).format(g=g, s=s)
+    return _derivation(Outline(program, whole=True), p, start, says, signs)
 
 
 def certainty(
@@ -593,4 +644,4 @@ def certainty(
     return _derivation(Outline(program, whole=True), p, start, goal, signs, always, tuple(notes))
 
 
-__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation"]
+__all__ = ["Claim", "Derivation", "Outline", "certainty", "colored", "derivation", "proved"]

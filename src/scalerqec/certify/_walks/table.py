@@ -70,6 +70,34 @@ class Table:
             else:
                 self._finish(stop)
 
+    @property
+    def needs(self) -> int:
+        """The bits that a lane must have for the checks of Lean. It replaces each number in the rows
+        by the largest one there can be, so this may be more than what the sums need.
+        """
+        route, forms = self.route, self.forms
+        unit, cap = 1 << forms.fine, (1 << route.bits) - 1
+        # the prices of all edges together, because the lanes add up modulo all ones
+        rivals = route.ruler.cost % ((1 << route.ruler.wide) - 1)
+
+        def total(terms: Terms) -> int:
+            return sum(c for _, c in terms)
+
+        gaps = [
+            max(row.alone + row.weight + unit, *map(total, row.steps), unit) for row in forms.gaps
+        ]
+        runs = [max(unit + total(row.middle), *map(total, row.steps), unit) for row in forms.runs]
+        most = 0
+        for stop, numbers in zip(route.stops, forms.of, strict=True):
+            own = gap = single = 0
+            for fan, (g, r) in zip(stop.fans, numbers, strict=True):
+                share = cap * sum(lot.low + lot.high for lot in fan.lots)
+                own += share * (runs[r] + unit + rivals)
+                gap += share * (gaps[g] + unit)
+                single += share * (len(route.stops[fan.next].outs) + 1) * rivals
+            most = max(most, own, gap, single, cap * len(stop.outs) * rivals)
+        return most.bit_length()
+
     def _up(self, x: int, bits: int) -> int:
         """Each lane divided by ``2 ** bits`` and rounded up."""
         high = self._ones * ((1 << self.width - bits) - 1)
@@ -83,13 +111,16 @@ class Table:
         exponent is chosen such that the numbers fit into the lanes.
         """
         route, fine, mid = self.route, self.forms.fine, self.route.mid
-        ratio = route.ratio[0] / route.ratio[1]
         last = self.forms.gaps[self.forms.last]
         paid = [last.alone, *(sum(c for i, c in terms if i == ONE) for terms in last.steps)]
         most = max(paid) >> fine
         stop.exponent = route.bits - max(2, most.bit_length())
-        scale = 2**stop.exponent * (1 - 1e-12)
-        self.last = [int(ratio ** -abs(j - mid) * scale) for j in range(route.span)]
+        # a little less than one, times the power of the ratio
+        ratio, scale = (
+            Fraction(*route.ratio),
+            Fraction(2) ** stop.exponent * (1 - Fraction(1, 10**12)),
+        )
+        self.last = [int(scale / ratio ** abs(j - mid)) for j in range(route.span)]
         gap, own = pack(self.width, self.last), pack(self.width, reversed(self.last))
         self.own.append([own] + [0] * (1 + self.count + len(stop.ins)))
         rows = [gap, *(self._up(gap * c, fine) for c in paid), gap]
@@ -150,8 +181,7 @@ class Table:
         for _ in range(3):
             copies = weigh()
             own = self._own_rows(i, stop, lots, copies)
-            others = [self._copies(False, fan.lots) for fan in fans]
-            gap = self._gap_rows(i, stop, others)
+            gap = self._gap_rows(i, stop, [self._copies(False, fan.lots) for fan in fans])
             excess = self._bits([*own, *gap]) - route.bits
             if excess <= 0:
                 break
@@ -162,7 +192,8 @@ class Table:
         self.gap.append(gap)
         rest = sum(_spread(c, self.gap_weight[f.next]) for (f, _), c in zip(lots, copies))
         self.own_weight.append(self._down(self._moved(True, rest), route.base))
-        rest = sum(_spread(c, self.own_weight[f.next]) for f, c in zip(fans, others))
+        others = ((f, self._copies(False, f.lots)) for f in fans)
+        rest = sum(_spread(c, self.own_weight[f.next]) for f, c in others)
         self.gap_weight.append(self._down(self._moved(False, rest), route.base))
 
     def _own_rows(

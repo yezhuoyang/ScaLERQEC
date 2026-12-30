@@ -148,10 +148,10 @@ def test_the_machine_code_does_what_the_program_means():
     r = random.Random(3)
     answered = 0
     for p in [block(r, 2, 4) for _ in range(150)]:
-        safe = ir.sandbox(p, 8, 0, 1)
+        safe = ir.sandbox(p, 8, 0, 2)
         code = ir.compile_program(safe)
         for turns in (0, 40):
-            memory = [turns, 40, *(r.choice(NUMBERS) for _ in range(38))]
+            memory = [turns, 0, 40, *(r.choice(NUMBERS) for _ in range(37))]
             registers, steps = riscv.run(code, list(memory))
             expected = execute(p, memory, turns)
             assert registers[1] == (expected is not None)
@@ -160,6 +160,20 @@ def test_the_machine_code_does_what_the_program_means():
                 assert registers[24] == expected
             assert steps <= ir.pace(safe).steps(turns)
     assert answered > 60
+
+
+@pytest.mark.parametrize("turns", [0, 1, 2, 2**32 - 1, 2**32, 2**32 + 1, 7 * 2**32, 2**64 - 1])
+def test_a_turn_is_taken_from_two_words(turns):
+    """A loop with one turn, and then the two words of what is left."""
+    high, low = ir.Var(ir._HIGH), ir.Var(ir._LOW)
+    once = ir.Loop(ir.Op("ltu", ir.Var(0), ir.Num(1)), (ir.Set(0, ir.Num(1)),))
+    for word, expected in ((high, turns - 1 >> 32), (low, turns - 1 & 2**32 - 1)):
+        safe = ir.sandbox((once, ir.Set(ir.ANSWER, word)), 3, 0, 2)
+        memory = [turns & 2**32 - 1, turns >> 32, 3]
+        registers, steps = riscv.run(ir.compile_program(safe), memory)
+        assert registers[1] == (turns > 0)
+        assert not turns or registers[24] == expected
+        assert steps <= ir.pace(safe).steps(min(turns, 1))
 
 
 def test_values_have_eight_registers():
@@ -189,7 +203,7 @@ import DecoderProof.Searched
 import DecoderProof.BpOsd
 open DecoderProof DecoderProof.IR
 def put (name : String) (p : Stmt) : IO Unit := do
-  let safe := p.sandbox 40 3 4
+  let safe := p.sandbox 40 3 5
   let words (q : Stmt) := if q.fits then " ".intercalate (q.words.map toString) else "too far"
   IO.FS.writeFile name ("\\n=====\\n".intercalate [p.text, words p, safe.text, words safe])
 """
@@ -201,7 +215,7 @@ def put (name : String) (p : Stmt) : IO Unit := do
     for k in range(len(names) + len(ours)):
         parts = (tmp_path / f"{k}.txt").read_text(encoding="utf-8").split("\n=====\n")
         p = ir.parse(parts[0]) if k < len(names) else ours[k - len(names)]
-        safe = ir.sandbox(p, 40, 3, 4)
+        safe = ir.sandbox(p, 40, 3, 5)
         assert [ir.show(p), ir.show(safe)] == [parts[0], parts[2]]
         for q, words in ((p, parts[1]), (safe, parts[3])):
             theirs = None if words == "too far" else [int(w) for w in words.split()]

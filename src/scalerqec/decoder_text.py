@@ -7,7 +7,7 @@ names and parts::
     names i = x3, v = x7 ;             -- for variables
     words size = 0, table = 1 ;        -- for words in the memory: `size` is mem[0]
     numbers all = 0xffffffff ;
-    sandbox low = 8, turns = 6, room = 7 ;
+    sandbox low = 9, turns = 6, room = 8 ;
 
     def fill(value) ≔ { mem[table + v] ← value ; v ← v + 1 }
 
@@ -22,7 +22,7 @@ names and parts::
 * ``require`` ends the program without an answer if its value is zero.
 * With ``sandbox``, the program gets the checks of :func:`scalerqec.decoder_ir.sandbox`. The numbers
   say how many words the memory has at least, and where the limit for the turns and the size of the
-  memory are.
+  memory are. The limit has two words, the low one first: here ``mem[6]`` and ``mem[7]``.
 
 :func:`written` reads one of them. Its tree gives the program in DecoderIR (`MemoryProgram.program`), and
 the same tree in Lean (`MemoryProgram.lean`). There ``Memory.lean`` prints the text again, and says what it means.

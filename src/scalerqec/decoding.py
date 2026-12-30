@@ -37,14 +37,17 @@ from .certified import (
     CertifiedByBasis,
     CertifiedCorrelated,
     CertifiedMatching,
+    CertifiedOneBasis,
     CompiledBpOsd,
     CompiledDecoder,
     _OnProcessor,
 )
 from .confidence import Gap
 from .corrects import Corrects, far
-from .decoder_language import Graph, HeraldedProgram, WrittenProgram
+from .decoder_language import Graph, HeraldedProgram, WrittenDecoder, WrittenProgram
 from .decoders import OurDecoder, OutsideDecoder
+from .decoders import blossom as our_blossom
+from .decoders import matching as our_matching
 from .language.shown import Text, listed
 from .promised import Checks, Run, try_sets
 from .promises import MOST_SETS, Promise
@@ -235,7 +238,27 @@ def certified_search() -> type:
 
 FAST = (Matching, Correlated, BpOsd, CertifiedMatching, CertifiedCorrelated)
 # these always give the same answer
-STEADY = (*FAST, CorrelatedByBasis, CertifiedByBasis, CompiledDecoder, WrittenProgram)
+STEADY = (
+    *FAST,
+    CorrelatedByBasis,
+    CertifiedByBasis,
+    CertifiedOneBasis,
+    CompiledDecoder,
+    WrittenProgram,
+)
+NAMES = (
+    *("pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified"),
+    *("matching", "matching on one basis", "blossom", "blossom on one basis"),
+)
+"""The names of decoders. `scalerqec.logical_error_rate` and `scalerqec.certify.error_rate` mean the
+same by them."""
+
+
+def known(name: str) -> None:
+    """Refuse a name that is none of a decoder."""
+    if name not in NAMES:
+        *some, last = (f'"{x}"' for x in NAMES)
+        raise ValueError(f'unknown decoder "{name}": the names are {", ".join(some)} and {last}')
 
 
 class _Files:
@@ -335,6 +358,11 @@ class Decoder:
       * "certified": a proved program checks every answer. It is minimum-weight matching (see
         `CertifiedMatching`) where None would take PyMatching, and an exact search for the fewest
         errors where None would take BP+OSD (see `scalerqec.searched.CertifiedHypergraph`);
+      * "matching": only this matching, `scalerqec.decoders.matching()`. "matching on one basis": the
+        same program, but it gets only the detectors that are connected with an observable;
+      * "blossom" and "blossom on one basis": the same with `scalerqec.decoders.blossom()`, one proved
+        program without a search from outside. It is slower. These four have proved ends in
+        `scalerqec.certify.error_rate`;
       * a function that builds a decoder from a stim.DetectorErrorModel;
       * a sinter.Decoder;
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
@@ -473,7 +501,7 @@ class Decoder:
         return model
 
     def _try_few(self) -> dict[Promise, str]:
-        """Tries the promises ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` for this circuit.
+        """Tries the promises ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` and ``… ↦ { c ≠ ⊥ }`` for this circuit.
 
         Returns:
             The promises that say nothing here, and those that were not tried, each with the reason.
@@ -488,13 +516,15 @@ class Decoder:
         left = {}
         for p in self.specified.promises:
             tried = self.specified.way(p) == EACH_GRAPH or bool(self.specified.doubt)
-            if p.name != "corrects" or not (tried or self.specified.way(p) == EVERY_GRAPH):
+            if not p.errors or not (tried or self.specified.way(p) == EVERY_GRAPH):
                 continue
             which, g = Corrects(p, self.specified.graph_name), self._graph
             if no := which.false(g):
                 left[p] = f"{NOT_THIS}, because '{no}' is not true."
                 continue
-            if p == getattr(self.specified, "certain", None) and not self.specified.enough(g):  # type: ignore[attr-defined]
+            known = self.specified if isinstance(self.specified, WrittenDecoder) else None
+            derived = known and known.way(p) == EVERY_GRAPH and p != known.half
+            if known and derived and not known.enough(g):
                 left[p] = (
                     "It is not known for this circuit: with the promised number of steps, the loops cannot take all their turns."
                 )
@@ -512,7 +542,7 @@ class Decoder:
                 )
                 continue
             run: Run = lambda det: (self._run(det), self._marked("silent", det))
-            try_sets(self.name, which.shown, g, sets, run)
+            try_sets(self.name, which.shown, g, sets, run, any_answer=p.name == "answers")
             self._tried[p] = which.tried(len(sets))
         return left
 
@@ -533,7 +563,9 @@ class Decoder:
         if isinstance(self._decoder, WrittenProgram):
             return self._decoder.graph
         whole = self.specified is not None and not self.specified.pairs
-        return (Graph.whole if whole else Graph.of)(self._its_model())
+        return (Graph.whole if whole else Graph.of)(
+            self._its_model()
+        )  # only a `WrittenProgram` has another scale
 
     @cached_property
     def _far(self) -> str:
@@ -589,6 +621,12 @@ class Decoder:
 
     def _build(self, decoder: Any) -> Any:
         """A Matching, a compiled sinter decoder, or another object with decode_batch."""
+        if isinstance(decoder, str):
+            known(decoder)
+            if decoder.startswith("matching"):
+                decoder = our_matching(one_basis=decoder != "matching")
+            elif decoder.startswith("blossom"):
+                decoder = our_blossom(one_basis=decoder != "blossom")
         exactly = isinstance(decoder, OurDecoder)  # this one, or none
         if exactly:
             decoder = decoder.given
@@ -600,14 +638,9 @@ class Decoder:
             "separate_xz": SeparateXZ,
             "certified": CertifiedMatching,
         }
-        if isinstance(decoder, str) and decoder not in names:
-            raise ValueError(
-                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", '
-                '"correlated_by_basis", "bposd", "separate_xz" and "certified"'
-            )
         automatic = decoder is None
         wanted = (
-            decoder is CertifiedMatching
+            decoder in (CertifiedMatching, CertifiedOneBasis)
             if exactly
             else isinstance(decoder, str) and decoder == "pymatching"
         )
@@ -634,7 +667,7 @@ class Decoder:
                 raise ValueError(f"{problem}: {ADVICE[problem]}")
             if getattr(decoder, "by_basis", False) and not problem:
                 self._model = model = self._parts(model)
-            if decoder is CertifiedMatching and problem:
+            if decoder in (CertifiedMatching, CertifiedOneBasis) and problem:
                 if exactly:
                     raise ValueError(f"{problem}: use scalerqec.decoders.search()")
                 decoder = certified_search()

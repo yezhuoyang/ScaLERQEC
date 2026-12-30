@@ -29,6 +29,7 @@ from ._noise_syntax import (
     BOUNDS,
     CLASSES,
     PROMISES,
+    RESULTS,
     Channel,
     Choice,
     Equal,
@@ -297,10 +298,10 @@ def _rule(rule: Rule, scope: Mapping[str, str]) -> None:
         sizes = {size for _, _, size in cases(where.names, len(where.qubits))}
     results = 0
     for channel in rule.channels:
-        results += isinstance(channel, Channel) and channel.kind in ("wrong", "uniform")
+        results += isinstance(channel, Channel) and channel.kind in RESULTS
         _channel(channel, where, sizes, qubits, inner)
     if results > 1:
-        raise LanguageError("a result can be wrong for one reason only", rule.place)
+        raise LanguageError("a result can be flipped for one reason only", rule.place)
 
 
 def _channel(
@@ -317,13 +318,13 @@ def _channel(
             channel.place,
         )
     if where.kind == "operation" and not where.beside:
-        if kind in ("wrong", "uniform") and channel.side:
+        if kind in RESULTS and channel.side:
             raise LanguageError(
                 f"{kind} belongs to the result: it has no before and no after", channel.place
             )
-        if kind in ("wrong", "uniform") and channel.tag:
+        if kind in RESULTS and channel.tag:
             raise LanguageError(f"{kind} cannot have a tag", channel.place)
-        if kind not in ("wrong", "uniform") and not channel.side:
+        if kind not in RESULTS and not channel.side:
             raise LanguageError(f"'{channel}' needs 'before' or 'after'", channel.place)
         for name in where.names:
             _fits(kind, name, channel.place)
@@ -334,7 +335,7 @@ def _channel(
             else "the noise is where the mark is, not before or after it",
             channel.place,
         )
-    elif kind in ("flip", "wrong", "uniform"):
+    elif kind in ("flip", *RESULTS):
         raise LanguageError(f"{kind} needs an operation", channel.place)
     if kind == "depolarize₂" and (2 not in sizes or where.kind in ("idle", "wait")):
         raise LanguageError("depolarize₂ needs two qubits, and here is one", channel.place)
@@ -396,8 +397,8 @@ def _fits(kind: str, name: str, place: Place) -> None:
             "Name the operator, such as {Z : p}",
             place,
         )
-    if kind == "wrong" and not of <= {MEASURE, MEASURE_RESET, PARITY}:
-        raise LanguageError(f"{name} has no result that could be wrong", place)
+    if kind == "flip_result" and not of <= {MEASURE, MEASURE_RESET, PARITY}:
+        raise LanguageError(f"{name} has no result that could be flipped", place)
     if kind == "uniform" and of != {PARITY}:
         raise LanguageError("uniform is for joint measurements: write 'joint ↦ uniform(p)'", place)
 
@@ -814,7 +815,7 @@ class Rules:
                 parts.append(self._puts(rule, chosen, qubits, flip, name))
             sides.append((parts[0], parts[1]))
             for channel in rule.channels if half != "reset" else ():
-                if isinstance(channel, Channel) and channel.kind == "wrong":
+                if isinstance(channel, Channel) and channel.kind == "flip_result":
                     wrong = float(self._rate(channel.rate, rule, self._scope(rule, qubits)))
                 elif isinstance(channel, Channel) and channel.kind == "uniform":
                     p = self._rate(channel.rate, rule, self._scope(rule, qubits))

@@ -19,7 +19,9 @@ CIRCUIT = stim.Circuit.generated(
 
 def test_the_public_names():
     """Each end that these names give is the last line of a derivation."""
-    names = ["Contradiction", "End", "LeanError", "RateBounds", "Step", "Unsupported", "error_rate"]
+    names = [
+        "Contradiction", "End", "LeanError", "RateBounds", "RateCurve", "Step", "Unsupported", "error_rate", "surface_memory",
+    ]  # fmt: skip
     assert sorted(scalerqec.certify.__all__) == names
 
 
@@ -28,7 +30,8 @@ def test_a_missing_package_is_named_with_the_command_that_installs_it(tmp_path):
         "import sys\n"
         "sys.modules['numba'] = None\n"
         "import stim\n"
-        "from scalerqec.certify import error_rate, _lean as lean, _rates as rates\n"
+        "from scalerqec.certify import error_rate, _lean as lean, _rates as rates, _syndromes\n"
+        "_syndromes.MOST = 0\n"  # the sum over all syndromes does not need it
         "lean.require = lambda: None\n"
         "rates._measure = lambda circuit: None\n"
         "try:\n"

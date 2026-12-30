@@ -1,95 +1,113 @@
 {
  "lean": "v4.29.1",
- "day": "2026-12-27",
+ "day": "2026-12-29",
  "proved": {
-  "035e8d83b05d7f232ec59ded": "66a7ded286cd5b73",
-  "082ed158dbd525fa70f42aa3": "bccb6823f710a178",
-  "0b76d2144c0adbae0d34fb7a": "c4a678ef7d78c598",
-  "12705d7d59dccada6d0e0743": "09bd690483cc5b5c",
-  "147a174c0083d00922a61b35": "66a7ded286cd5b73",
-  "164882b3f439ebda9e40a815": "8960d18a743041c9",
-  "1baa063f68147e72c83652b1": "66a7ded286cd5b73",
-  "1c12100031dab439ddd85e02": "d58b5a1d1ba9a436",
-  "1e808831d2706b55a643ec83": "66a7ded286cd5b73",
+  "035e8d83b05d7f232ec59ded": "625b46ed43fcb54f",
+  "07adc210d6a4375b2019a160": "7eb20ade55c39f58",
+  "082ed158dbd525fa70f42aa3": "44600c8636504370",
+  "08a0e931d0f2c8ae48c6e2e3": "65dd9981f5b4b5aa",
+  "0b60f01dcf660f1197483e17": "4c17886c93626557",
+  "0b76d2144c0adbae0d34fb7a": "65dd9981f5b4b5aa",
+  "0e7f4852691c936e74d7c31b": "65dd9981f5b4b5aa",
+  "12705d7d59dccada6d0e0743": "a7b6e5ad7e6ccc0b",
+  "12eaebfafcad1d6344db288a": "535b780c4f6b9d36",
+  "147a174c0083d00922a61b35": "625b46ed43fcb54f",
+  "164882b3f439ebda9e40a815": "3f3b4e9a67dc6e9f",
+  "1baa063f68147e72c83652b1": "625b46ed43fcb54f",
+  "1c12100031dab439ddd85e02": "e955aaf38ec2aac5",
+  "1f408f2466d42e17542c4b07": "7eb20ade55c39f58",
   "1f40a7f4efa08981acc48711": "d58b5a1d1ba9a436",
-  "213bb8650a010a15d03aeee2": "66a7ded286cd5b73",
-  "2588cc79c7f7a2e6dd7b5eef": "c4a678ef7d78c598",
-  "2617ed346134985dfaa2bbed": "eab891761af8cbc2",
-  "28a44916c55dac6b921635e7": "dbde101b194e172e",
-  "29f1bb9e1c50a4945740222d": "0cfedbd96d48b5f8",
-  "2b55e8070829b7477bf16a60": "66a7ded286cd5b73",
-  "2c78f77200fa8bf31c88a82e": "09bd690483cc5b5c",
-  "32b7c92af16ee739103e6407": "dbde101b194e172e",
-  "34bfd793af771312c570b7d4": "d58b5a1d1ba9a436",
-  "368767e468f342d79068d0b6": "66a7ded286cd5b73",
-  "36bc2f2e9e47b4e199b10f8f": "0cfedbd96d48b5f8",
-  "3e37f2d9ce7ffbe00f093d46": "66a7ded286cd5b73",
-  "46be2010b4dc10aef7a8705d": "9643ca560a3d5155",
-  "4a3fe95b1e514354e8c08d93": "66a7ded286cd5b73",
-  "4ca22b0d981fc9143dac3356": "66a7ded286cd5b73",
+  "213bb8650a010a15d03aeee2": "625b46ed43fcb54f",
+  "2588cc79c7f7a2e6dd7b5eef": "65dd9981f5b4b5aa",
+  "2617ed346134985dfaa2bbed": "5aee8bcc0c200995",
+  "28a44916c55dac6b921635e7": "4c17886c93626557",
+  "29f1bb9e1c50a4945740222d": "8dc83c11dc780e99",
+  "2c78f77200fa8bf31c88a82e": "a7b6e5ad7e6ccc0b",
+  "2fe21ff397ab44f8b90131cd": "535b780c4f6b9d36",
+  "32b7c92af16ee739103e6407": "4c17886c93626557",
+  "34bfd793af771312c570b7d4": "e955aaf38ec2aac5",
+  "368767e468f342d79068d0b6": "625b46ed43fcb54f",
+  "36bc2f2e9e47b4e199b10f8f": "8dc83c11dc780e99",
+  "38bc5f1aa110f6c8c4f1c766": "65dd9981f5b4b5aa",
+  "3fbc609472176be17735bd5e": "7eb20ade55c39f58",
+  "41293e32feec5184eebffa31": "7eb20ade55c39f58",
+  "46af8f1843c87779c5233f4b": "625b46ed43fcb54f",
+  "46be2010b4dc10aef7a8705d": "2cace07a97dd5fcd",
+  "4a3fe95b1e514354e8c08d93": "625b46ed43fcb54f",
   "4e088a454602eba54f5e6b32": "dbde101b194e172e",
-  "502a65ac86545788a989e682": "66a7ded286cd5b73",
-  "50658bf947ecc1e603858776": "66a7ded286cd5b73",
-  "5515f4bc0f54acbfea74269c": "66a7ded286cd5b73",
-  "592ed92f053f833046c8384f": "dbde101b194e172e",
-  "5b60bba009139f5b57432666": "c4a678ef7d78c598",
-  "5cc47e608b0698c01d3a1d09": "66a7ded286cd5b73",
-  "5f86216f1365914b1e44ab2d": "9e15b442d103f19c",
-  "61e8c76b569d5c98b4f8b9da": "66a7ded286cd5b73",
-  "6982fcf9d0670ba02e65257b": "9643ca560a3d5155",
-  "6c556e2787779da1eb279d27": "66a7ded286cd5b73",
-  "6fbabba4ab01fd635b1838b5": "d58b5a1d1ba9a436",
-  "7436c6284f1b14f2ec19f2fb": "dbde101b194e172e",
-  "75a2ba656eaa10e09b2be5a1": "9643ca560a3d5155",
-  "7acae1173c90c0a88faffb56": "66a7ded286cd5b73",
-  "7bd34a19beb837690291c3bd": "bccb6823f710a178",
-  "7fa3395a3e8012415eaa0b25": "c4a678ef7d78c598",
-  "810fcd625e854b7a8f2166b1": "66a7ded286cd5b73",
-  "8117f89c263bbedef7cdce76": "c4a678ef7d78c598",
-  "8b6eb7907f3db642fce6055d": "bccb6823f710a178",
-  "8e0a4726f8c50fd59cc03226": "dbde101b194e172e",
-  "8edbd6d7a047f4ef46a8264f": "66a7ded286cd5b73",
-  "8efe82d66a1b3a7d9102327f": "66a7ded286cd5b73",
-  "8f4708185e27448410b6c490": "dbde101b194e172e",
-  "9402bae91f999ea36cdcb7ae": "c4a678ef7d78c598",
-  "952dc5908b03cc4b8632bb9b": "d58b5a1d1ba9a436",
-  "99b357f6a51e83c86a23a1db": "dbde101b194e172e",
-  "9b10bf567cd12b47beabc255": "66a7ded286cd5b73",
-  "9d07bc73d48b3c82b81347b3": "66a7ded286cd5b73",
-  "9fedb4278607516a8633c60b": "bccb6823f710a178",
-  "a201e6c4c53aee807f40c75d": "bccb6823f710a178",
-  "a92e724c49481d45245944b0": "eab891761af8cbc2",
-  "aeb4f1ca2f1e571e43810a4b": "c4a678ef7d78c598",
-  "af504b24e27b0b1c75bf7452": "66a7ded286cd5b73",
+  "4eb8cba54d9d2bf52931cbf2": "625b46ed43fcb54f",
+  "50545ecf01dcf8eaf9f8571d": "7eb20ade55c39f58",
+  "50658bf947ecc1e603858776": "625b46ed43fcb54f",
+  "581a4393e914f66d057ade46": "58f6b83c1f8d4b42",
+  "592ed92f053f833046c8384f": "4c17886c93626557",
+  "5b60bba009139f5b57432666": "65dd9981f5b4b5aa",
+  "5bf135d856dffa7a64330a91": "625b46ed43fcb54f",
+  "5cc47e608b0698c01d3a1d09": "625b46ed43fcb54f",
+  "5d2b11e17713d6114fc544d2": "6613cf2bd0200a69",
+  "5ec9935708c7a235ea1b5cd2": "6613cf2bd0200a69",
+  "5f86216f1365914b1e44ab2d": "28f7bd7328b45a9e",
+  "61e8c76b569d5c98b4f8b9da": "625b46ed43fcb54f",
+  "6982fcf9d0670ba02e65257b": "2cace07a97dd5fcd",
+  "6fbabba4ab01fd635b1838b5": "e955aaf38ec2aac5",
+  "7436c6284f1b14f2ec19f2fb": "4c17886c93626557",
+  "759373d41594347d0576f533": "4c17886c93626557",
+  "75a2ba656eaa10e09b2be5a1": "2cace07a97dd5fcd",
+  "79248ab13253eee7d32adbb8": "58f6b83c1f8d4b42",
+  "7bd34a19beb837690291c3bd": "44600c8636504370",
+  "7fa3395a3e8012415eaa0b25": "65dd9981f5b4b5aa",
+  "8117f89c263bbedef7cdce76": "65dd9981f5b4b5aa",
+  "83b63513ead23bbaa0d2587c": "7eb20ade55c39f58",
+  "899d62f4811ae3cdc7a6b444": "535b780c4f6b9d36",
+  "89fe5dc1f08cc78c4b9bcc31": "65dd9981f5b4b5aa",
+  "8b6eb7907f3db642fce6055d": "44600c8636504370",
+  "8c591dde7683d46f0c8cafdf": "625b46ed43fcb54f",
+  "8e0a4726f8c50fd59cc03226": "4c17886c93626557",
+  "8edbd6d7a047f4ef46a8264f": "625b46ed43fcb54f",
+  "8f4708185e27448410b6c490": "4c17886c93626557",
+  "9402bae91f999ea36cdcb7ae": "65dd9981f5b4b5aa",
+  "952dc5908b03cc4b8632bb9b": "e955aaf38ec2aac5",
+  "99b357f6a51e83c86a23a1db": "4c17886c93626557",
+  "9b10bf567cd12b47beabc255": "625b46ed43fcb54f",
+  "9fedb4278607516a8633c60b": "44600c8636504370",
+  "a201e6c4c53aee807f40c75d": "44600c8636504370",
+  "a92e724c49481d45245944b0": "5aee8bcc0c200995",
+  "aeb4f1ca2f1e571e43810a4b": "65dd9981f5b4b5aa",
+  "af504b24e27b0b1c75bf7452": "625b46ed43fcb54f",
   "af831aafccfc888103ac2ef7": "dbde101b194e172e",
-  "b2d3d77e69d521a5aa4ffb46": "dbde101b194e172e",
-  "b7284cd4856aabfb4070afc0": "eab891761af8cbc2",
-  "b82601a56646bfcccc991024": "c4a678ef7d78c598",
-  "bacd2d0054b4bef888be312e": "66a7ded286cd5b73",
-  "bb3bfc64ba6d43bf3b155752": "66a7ded286cd5b73",
-  "bc392803ded6803df3edeaa0": "bccb6823f710a178",
-  "bedc0485c00a9cf034e60073": "66a7ded286cd5b73",
-  "bee84a50eb7d13b98d752884": "334947021df413c7",
-  "c742d2affafe09115a0d3979": "66a7ded286cd5b73",
-  "cafaf61a1ad2bae79c0ef68d": "66a7ded286cd5b73",
-  "d2f0fa5bb5d990938f77d1b0": "9e15b442d103f19c",
-  "d597e8e427046b9a938e5815": "66a7ded286cd5b73",
-  "d945ea57bd0ce1369919da22": "bccb6823f710a178",
-  "da0ce87c4aa9f1b427faa985": "09bd690483cc5b5c",
+  "b14113ce21deec64754084f4": "6613cf2bd0200a69",
+  "b2859a0ef0811b1e90aee0c8": "65dd9981f5b4b5aa",
+  "b2d3d77e69d521a5aa4ffb46": "4c17886c93626557",
+  "b7284cd4856aabfb4070afc0": "5aee8bcc0c200995",
+  "b82601a56646bfcccc991024": "65dd9981f5b4b5aa",
+  "bc392803ded6803df3edeaa0": "44600c8636504370",
+  "bd0e859d37a79b85fa8460fa": "7eb20ade55c39f58",
+  "bee84a50eb7d13b98d752884": "3c0ffda1455f7969",
+  "bf2a556b82e68ee7c5aafb57": "7eb20ade55c39f58",
+  "c0c26c360dcc6e183e19a8e5": "65dd9981f5b4b5aa",
+  "c54c1e769557ec0f89352106": "4c17886c93626557",
+  "cafaf61a1ad2bae79c0ef68d": "625b46ed43fcb54f",
+  "d0ae329288f84a0c0f31935c": "a7b6e5ad7e6ccc0b",
+  "d2f0fa5bb5d990938f77d1b0": "28f7bd7328b45a9e",
+  "d2f14454b5ef42f0d3644ff9": "3f3b4e9a67dc6e9f",
+  "d597e8e427046b9a938e5815": "625b46ed43fcb54f",
+  "d5c14d24a78fd885a042cb8f": "4c17886c93626557",
+  "d945ea57bd0ce1369919da22": "44600c8636504370",
+  "da0ce87c4aa9f1b427faa985": "a7b6e5ad7e6ccc0b",
+  "da102e92ae4b4bec2b0e07c9": "28f7bd7328b45a9e",
   "db6a81a3bbcfa63b2afcc231": "dbde101b194e172e",
-  "dbbb68a9d65a34848013dd52": "66a7ded286cd5b73",
-  "dd341d854ffdf46da185a42d": "dbde101b194e172e",
-  "df6e16591086f39d506d2992": "0cfedbd96d48b5f8",
-  "e2a92f2931a45013212d3243": "dbde101b194e172e",
-  "e3a96cfec7be9f9026c594c2": "66a7ded286cd5b73",
-  "e7a32fc69549707b1d3a4b86": "dbde101b194e172e",
-  "ebf466766d409cfc1bb158ae": "0cfedbd96d48b5f8",
-  "f15ee4aa8bb0cb0bae0f2e01": "66a7ded286cd5b73",
-  "f187e3ffee430207ba5c5b23": "8960d18a743041c9",
-  "f71eef96a0c829df18bdae3e": "66a7ded286cd5b73",
-  "f9404509083a156abce547e3": "66a7ded286cd5b73",
-  "fd8cbd1cbc167c57e48435d2": "66a7ded286cd5b73",
-  "ff49f2ce397350541ee5b566": "66a7ded286cd5b73"
+  "dbbb68a9d65a34848013dd52": "625b46ed43fcb54f",
+  "dbbbfcb831ed0ec808f7c2c5": "7eb20ade55c39f58",
+  "dd341d854ffdf46da185a42d": "4c17886c93626557",
+  "df6e16591086f39d506d2992": "8dc83c11dc780e99",
+  "e21d79e5789f8ad01ff7119e": "4c17886c93626557",
+  "e2a92f2931a45013212d3243": "4c17886c93626557",
+  "e7a32fc69549707b1d3a4b86": "4c17886c93626557",
+  "e9f719c397619a4670a917ee": "58f6b83c1f8d4b42",
+  "eab3b16eb48ef83401554688": "625b46ed43fcb54f",
+  "ebf466766d409cfc1bb158ae": "8dc83c11dc780e99",
+  "fa4076c95aa42dec9d9406c3": "7eb20ade55c39f58",
+  "fcd74ff551f8d51559aec498": "4c17886c93626557",
+  "fd8cbd1cbc167c57e48435d2": "625b46ed43fcb54f"
  },
  "papers": {
   "1108.5738": {
@@ -98,7 +116,7 @@
      "program": "SquareOctagonChecks, d = 3",
      "spec": "SquareOctagonChecks (q : SquareOctagon(3)) : (q : SquareOctagon(3), s : 𝔹^6)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..5}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 56
     },
@@ -106,7 +124,7 @@
      "program": "SquareOctagonChecks, d = 7",
      "spec": "SquareOctagonChecks (q : SquareOctagon(7)) : (q : SquareOctagon(7), s : 𝔹^30)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..29}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 992
     }
@@ -116,7 +134,7 @@
      "program": "SquareOctagonChecks",
      "spec": "SquareOctagonChecks (q : SquareOctagon(9)) : (q : SquareOctagon(9), s : 𝔹^48)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..47}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2450
     }
@@ -126,7 +144,7 @@
      "program": "5 times SquareOctagonChecks",
      "spec": "SquareOctagonChecks (q : SquareOctagon(5)) : (q : SquareOctagon(5), s : 𝔹^16)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..15}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 612
     },
@@ -134,9 +152,47 @@
      "program": "9 times SquareOctagonChecks",
      "spec": "SquareOctagonChecks (q : SquareOctagon(9)) : (q : SquareOctagon(9), s : 𝔹^48)\n                    ⊨ X̄(q) ↦ X̄(q),\n                      Z̄(q) ↦ Z̄(q),\n                      S[i](q) ↦ (−1)^s[i] | i ∈ {0..47}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 4900
+    }
+   ]
+  },
+  "1308.6270": {
+   "Perfect syndromes, paths": [
+    {
+     "program": "LookAtTwo(r = 2)",
+     "spec": "LookAtTwo (r : ℕ, q : TwoHoles(r)) : (q : TwoHoles(r), s : 𝔹^(254·r² + r))\n          ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n            Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n            S[i](q) ↦ (−1)^s[i] | i ∈ {0..254·r² + r − 1}",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1039374
+    },
+    {
+     "program": "LookAtTwo(r = 5)",
+     "spec": "LookAtTwo (r : ℕ, q : TwoHoles(r)) : (q : TwoHoles(r), s : 𝔹^(254·r² + r))\n          ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n            Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n            S[i](q) ↦ (−1)^s[i] | i ∈ {0..254·r² + r − 1}",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 40214316
+    }
+   ],
+   "Perfect syndromes, loops": [
+    {
+     "program": "LookAtOne(r = 2)",
+     "spec": "LookAtOne (r : ℕ, q : OneHole(r)) : (q : OneHole(r), s : 𝔹^(163·r² − 56·r + 5))\n          ⊨ X̄(q) ↦ X̄(q),\n            Z̄(q) ↦ Z̄(q),\n            S[i](q) ↦ (−1)^s[i] | i ∈ {0..163·r² − 56·r + 4}",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 297568
+    },
+    {
+     "program": "LookAtOne(r = 5)",
+     "spec": "LookAtOne (r : ℕ, q : OneHole(r)) : (q : OneHole(r), s : 𝔹^(163·r² − 56·r + 5))\n          ⊨ X̄(q) ↦ X̄(q),\n            Z̄(q) ↦ Z̄(q),\n            S[i](q) ↦ (−1)^s[i] | i ∈ {0..163·r² − 56·r + 4}",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 14386768
     }
    ]
   },
@@ -146,7 +202,7 @@
      "program": "A2Checks, code A2 [[126,28,8]]",
      "spec": "A2Checks (q : A2) : (q : A2, s : 𝔹^126)\n         ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..27},\n           Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..27},\n           S[i](q) ↦ (−1)^s[i] | i ∈ {0..125}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 22932
     },
@@ -248,7 +304,7 @@
      "program": "SemiTopologicalChecks, code g=1",
      "spec": "SemiTopologicalChecks (q : SemiTopological) : (q : SemiTopological, s : 𝔹^144)\n                      ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..4},\n                        Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..4},\n                        S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 22330
     },
@@ -276,7 +332,7 @@
      "program": "SemiTopologicalChecks, code g=1",
      "spec": "SemiTopologicalChecks (q : SemiTopological) : (q : SemiTopological, s : 𝔹^144)\n                      ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..4},\n                        Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..4},\n                        S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 22330
     },
@@ -316,7 +372,7 @@
      "program": "ToricRound(d = 3)",
      "spec": "ToricRound (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n           ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n             Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n             S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
      "covers": "one run, ends perfect",
-     "status": "○ proof for d = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 792
     }
@@ -326,9 +382,37 @@
      "program": "3 times ToricRound(d = 3)",
      "spec": "ToricRound (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n           ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n             Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n             S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1584
+    }
+   ]
+  },
+  "2108.10457": {
+   "Surface code, SD6 and SI1000, matching": [
+    {
+     "program": "Memory(d = 3, n = 9)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 170
+    },
+    {
+     "program": "Memory(d = 11, n = 33)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 11 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 29402
+    },
+    {
+     "program": "Memory(d = 15, n = 45)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 101474
     }
    ]
   },
@@ -338,7 +422,7 @@
      "program": "Rounds(d = 5, n = 5)",
      "spec": "Rounds (d n : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(n × (d² − 1)))\n       ⊨ X̄(q) ↦ X̄(q),\n         Z̄(q) ↦ Z̄(q),\n         S[i](q) ↦ (−1)^s[0, i] | i ∈ {0..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2}",
      "covers": "this distance and this number of rounds, ends perfect",
-     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 5978
     },
@@ -358,43 +442,177 @@
      "program": "Memory(d = 3, n = 2)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 289
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 170
     },
     {
-     "program": "Memory(d = 7, n = 5)",
+     "program": "Memory(d = 5, n = 10)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 23377
+     "size": 1274
     },
     {
      "program": "Memory(d = 7, n = 10)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 10 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 46657
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 4850
     }
    ],
    "Different noise for measurements and gates": [
     {
+     "program": "Memory(d = 5, n = 5)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 1274
+    },
+    {
      "program": "Stability(d = 4, n = 5)",
      "spec": "Stability (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(((d − 1)² + 1)/2))\n          ⊨ 1 ↦ (−1)^L,\n            1 ↦ (−1)^s[0, i] | i ∈ {0..((d − 1)² + 1)/2 − 1},\n            1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n            1 ↦ (−1)^e[i] | i ∈ {0..((d − 1)² + 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 4 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 4 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2607
     },
     {
-     "program": "Memory(d = 7, n = 5)",
+     "program": "Stability(d = 4, n = 15)",
+     "spec": "Stability (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(((d − 1)² + 1)/2))\n          ⊨ 1 ↦ (−1)^L,\n            1 ↦ (−1)^s[0, i] | i ∈ {0..((d − 1)² + 1)/2 − 1},\n            1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n            1 ↦ (−1)^e[i] | i ∈ {0..((d − 1)² + 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 8217
+    }
+   ]
+  },
+  "2208.05601": {
+   "Pseudothresholds, d = 3": [
+    {
+     "program": "AdaptiveWeak",
+     "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 440
+    },
+    {
+     "program": "Shor",
+     "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 824
+    }
+   ],
+   "Average number of rounds, d = 3": [
+    {
+     "program": "AdaptiveWeak",
+     "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 440
+    },
+    {
+     "program": "Shor",
+     "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 824
+    }
+   ],
+   "Figure 3, Shor, d = 3": [
+    {
+     "program": "Shor",
+     "spec": "Shor (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n     ⊨ X̄(q) ↦ X̄(q),\n       Z̄(q) ↦ Z̄(q),\n       S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n       2 ≤ rounds ≤ 4",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 824
+    }
+   ],
+   "Figure 3, adaptive strong, d = 3": [
+    {
+     "program": "AdaptiveStrong",
+     "spec": "AdaptiveStrong (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n                 2 ≤ rounds ≤ 3",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 632
+    }
+   ],
+   "Figure 3, adaptive weak, d = 3": [
+    {
+     "program": "AdaptiveWeak",
+     "spec": "AdaptiveWeak (q : Color(3)) : (q : Color(3), u : 𝔹^6, rounds : ℕ)\n             ⊨ X̄(q) ↦ X̄(q),\n               Z̄(q) ↦ Z̄(q),\n               S[i](q) ↦ (−1)^u[i] | i ∈ {0..5},\n               1 ≤ rounds ≤ 2",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 440
+    }
+   ]
+  },
+  "2302.02192": {
+   "Square grid": [
+    {
+     "program": "Memory(d = 3, n = 12)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 23377
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 170
+    },
+    {
+     "program": "Memory(d = 7, n = 28)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 4850
+    }
+   ]
+  },
+  "2302.07395": {
+   "Memory of logical X and Z": [
+    {
+     "program": "Memory(d = 3, n = 3)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 170
+    },
+    {
+     "program": "Memory(d = 11, n = 11)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 29402
+    }
+   ],
+   "Three rounds between perfect measurements": [
+    {
+     "program": "3 times MirroredRoundY(d = 3)",
+     "spec": "MirroredRoundY (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ Ȳ(q) ↦ Ȳ(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 306
+    },
+    {
+     "program": "3 times MirroredRoundCZ(d = 11)",
+     "spec": "MirroredRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n                ⊨ X̄(q) ↦ X̄(q),\n                  Z̄(q) ↦ Z̄(q),\n                  S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 58804
     }
    ]
   },
@@ -404,9 +622,9 @@
      "program": "Memory(d = 3, n = 3)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 425
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 170
     }
    ]
   },
@@ -416,17 +634,17 @@
      "program": "Memory(a = 3, b = 3, n = 2)",
      "spec": "Memory (a b n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (a·b − 1)), e : 𝔹^((a + 1)·(b − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(a − 1)·(b + 1)/2..a·b − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..a·b − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(a + 1)·(b − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for a = 3, b = 3 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for a = 3, b = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 289
+     "size": 170
     },
     {
      "program": "Memory(a = 7, b = 7, n = 2)",
      "spec": "Memory (a b n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (a·b − 1)), e : 𝔹^((a − 1)·(b + 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(a − 1)·(b + 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..a·b − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(a − 1)·(b + 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for a = 7, b = 7 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for a = 7, b = 7 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 9409
+     "size": 4850
     }
    ]
   },
@@ -471,12 +689,12 @@
    ]
   },
   "2312.04522": {
-   "One patch": [
+   "Logical errors of one patch, plain matching": [
     {
      "program": "20 times SurfaceRoundCZ(d = 5)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2548
     },
@@ -484,7 +702,33 @@
      "program": "36 times SurfaceRoundCZ(d = 9)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 26404
+    },
+    {
+     "program": "52 times SurfaceRoundCZ(d = 13)",
+     "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 114580
+    }
+   ],
+   "One patch": [
+    {
+     "program": "20 times SurfaceRoundCZ(d = 5)",
+     "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 2548
+    },
+    {
+     "program": "36 times SurfaceRoundCZ(d = 9)",
+     "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 26404
     },
@@ -502,7 +746,7 @@
      "program": "20 times SurfaceRoundCZ(d = 5)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2548
     },
@@ -510,7 +754,7 @@
      "program": "36 times SurfaceRoundCZ(d = 9)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 26404
     },
@@ -528,7 +772,7 @@
      "program": "20 times SurfaceRoundCZ(d = 5)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2548
     },
@@ -536,7 +780,7 @@
      "program": "36 times SurfaceRoundCZ(d = 9)",
      "spec": "SurfaceRoundCZ (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n               ⊨ X̄(q) ↦ X̄(q),\n                 Z̄(q) ↦ Z̄(q),\n                 S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 26404
     },
@@ -556,17 +800,17 @@
      "program": "Memory(d = 3, n = 12)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 1649
+     "size": 170
     },
     {
-     "program": "Memory(d = 5, n = 20)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "program": "Memory(d = 9, n = 36)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 23569
+     "size": 13202
     },
     {
      "program": "Memory(d = 11, n = 44)",
@@ -574,7 +818,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 1272721
+     "size": 29402
     }
    ],
    "Surface code with circuit noise, matching with correlations": [
@@ -582,25 +826,25 @@
      "program": "Memory(d = 3, n = 12)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 1649
+     "size": 170
     },
     {
-     "program": "Memory(d = 5, n = 20)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "program": "Memory(d = 9, n = 36), basis = X",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 23569
+     "size": 13202
     },
     {
-     "program": "Memory(d = 9, n = 36)",
+     "program": "Memory(d = 9, n = 36), basis = Z",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 463841
+     "size": 13202
     }
    ],
    "Surface code and repetition code with noisy checks": [
@@ -608,7 +852,7 @@
      "program": "12 times RepetitionChecks, code repetition",
      "spec": "RepetitionChecks (q : Repetition(3)) : (q : Repetition(3), s : 𝔹^2)\n                 ⊨ X̄(q) ↦ X̄(q),\n                   Z̄(q) ↦ Z̄(q),\n                   S[i](q) ↦ (−1)^s[i] | i ∈ {0..1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 24
     },
@@ -616,7 +860,7 @@
      "program": "36 times SurfaceChecks, code surface",
      "spec": "SurfaceChecks (q : Surface(9)) : (q : Surface(9), s : 𝔹^80)\n              ⊨ X̄(q) ↦ X̄(q),\n                Z̄(q) ↦ Z̄(q),\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..79}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 13284
     },
@@ -634,7 +878,7 @@
      "program": "24 times Thinned(d = 6)",
      "spec": "Thinned (d : ℕ, q : ToricColor(d)) : (q : ToricColor(d), s : 𝔹^(4·d²/9))\n        ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n          Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n          S[i](q) ↦ (−1)^s[i] | i ∈ {0..4·d²/9 − 1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 6 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 6 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1152
     },
@@ -642,7 +886,7 @@
      "program": "48 times Thinned(d = 12)",
      "spec": "Thinned (d : ℕ, q : ToricColor(d)) : (q : ToricColor(d), s : 𝔹^(4·d²/9))\n        ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n          Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n          S[i](q) ↦ (−1)^s[i] | i ∈ {0..4·d²/9 − 1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 12 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 12 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 13824
     },
@@ -653,6 +897,26 @@
      "status": "✗ NOT PROVED: the code ToricColor(18) is not proved: no proof was found that the distance is at least 12, and there are too many errors to look at all of them",
      "checked": false,
      "size": 65664
+    }
+   ]
+  },
+  "2312.11605": {
+   "Quantum memory": [
+    {
+     "program": "Memory(d = 5, n = 20)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..(d² − 1)/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1274
+    },
+    {
+     "program": "Memory(d = 9, n = 32)",
+     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 13202
     }
    ]
   },
@@ -702,7 +966,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 38016
+     "size": 13824
     },
     {
      "program": "Memory(n = 12), code 144",
@@ -710,7 +974,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 273024
+     "size": 48384
     }
    ],
    "Circuit noise, sliding windows": [
@@ -720,7 +984,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 38016
+     "size": 13824
     },
     {
      "program": "Memory(n = 12), code 144",
@@ -728,7 +992,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 273024
+     "size": 48384
     }
    ],
    "Errors of data qubits": [
@@ -736,7 +1000,7 @@
      "program": "BicycleChecks, code 72",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^72)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..11},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..11},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..71}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 6912
     },
@@ -744,7 +1008,7 @@
      "program": "BicycleChecks, code 144",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^144)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..11},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..11},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..143}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 24192
     },
@@ -764,7 +1028,7 @@
      "program": "2 times ColorChecks(d = 3)",
      "spec": "ColorChecks (d : ℕ, q : Color(d)) : (q : Color(d), s : 𝔹^(3·(d² − 1)/4))\n            ⊨ X̄(q) ↦ X̄(q),\n              Z̄(q) ↦ Z̄(q),\n              S[i](q) ↦ (−1)^s[i] | i ∈ {0..3·(d² − 1)/4 − 1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 112
     },
@@ -772,7 +1036,7 @@
      "program": "2 times ColorChecks(d = 9)",
      "spec": "ColorChecks (d : ℕ, q : Color(d)) : (q : Color(d), s : 𝔹^(3·(d² − 1)/4))\n            ⊨ X̄(q) ↦ X̄(q),\n              Z̄(q) ↦ Z̄(q),\n              S[i](q) ↦ (−1)^s[i] | i ∈ {0..3·(d² − 1)/4 − 1}",
      "covers": "every number of rounds, ends perfect",
-     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 7564
     },
@@ -790,17 +1054,9 @@
      "program": "Memory(d = 3, n = 1)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 3·(d² − 1)/4), e : 𝔹^(3·(d² − 1)/8))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {3·(d² − 1)/8..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..3·(d² − 1)/8 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 1 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 91
-    },
-    {
-     "program": "Memory(d = 5, n = 16)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 3·(d² − 1)/4), e : 𝔹^(3·(d² − 1)/8))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {3·(d² − 1)/8..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..3·(d² − 1)/8 − 1}",
-     "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 16 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 10693
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 104
     },
     {
      "program": "Memory(d = 29, n = 1)",
@@ -808,7 +1064,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "✗ NOT PROVED: the code Color(29) is not proved: no proof was found that the distance is at least 29, and there are too many errors to look at all of them",
      "checked": false,
-     "size": 795691
+     "size": 796952
     }
    ],
    "Circuit noise, seven rounds": [
@@ -816,9 +1072,9 @@
      "program": "Memory(d = 7, n = 7), kind = Z",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 3·(d² − 1)/4), e : 𝔹^(3·(d² − 1)/8))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {3·(d² − 1)/8..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..3·(d² − 1)/8 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 18469
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2774
     },
     {
      "program": "Memory(d = 7, n = 7), kind = X",
@@ -826,7 +1082,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 18469
+     "size": 2774
     }
    ],
    "Circuit noise, 4 d rounds": [
@@ -834,17 +1090,9 @@
      "program": "Memory(d = 3, n = 12)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 3·(d² − 1)/4), e : 𝔹^(3·(d² − 1)/8))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {3·(d² − 1)/8..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..3·(d² − 1)/8 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 949
-    },
-    {
-     "program": "Memory(d = 5, n = 20)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 3·(d² − 1)/4), e : 𝔹^(3·(d² − 1)/8))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..3·(d² − 1)/8 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..3·(d² − 1)/4 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..3·(d² − 1)/8 − 1}",
-     "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 13357
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 104
     },
     {
      "program": "Memory(d = 21, n = 84)",
@@ -852,7 +1100,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "✗ NOT PROVED: the code Color(21) is not proved: no proof was found that the distance is at least 21, and there are too many errors to look at all of them",
      "checked": false,
-     "size": 18323581
+     "size": 219452
     }
    ]
   },
@@ -864,7 +1112,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 38016
+     "size": 13824
     },
     {
      "program": "Memory(n = 12), code 144",
@@ -872,7 +1120,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 273024
+     "size": 48384
     }
    ],
    "Bicycle codes, BP+LSD, 30 iterations": [
@@ -882,7 +1130,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 38016
+     "size": 13824
     },
     {
      "program": "Memory(n = 12), code 144",
@@ -890,7 +1138,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 273024
+     "size": 48384
     }
    ],
    "Surface code, BP+OSD": [
@@ -898,17 +1146,9 @@
      "program": "Memory(d = 5, n = 5)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 5929
-    },
-    {
-     "program": "Memory(d = 7, n = 7)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
-     "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 32689
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1274
     },
     {
      "program": "Memory(d = 13, n = 13)",
@@ -916,7 +1156,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 736345
+     "size": 57290
     }
    ],
    "Surface code, BP+LSD": [
@@ -924,17 +1164,9 @@
      "program": "Memory(d = 5, n = 5)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 5929
-    },
-    {
-     "program": "Memory(d = 7, n = 7)",
-     "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
-     "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 32689
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1274
     },
     {
      "program": "Memory(d = 13, n = 13)",
@@ -942,7 +1174,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 736345
+     "size": 57290
     }
    ]
   },
@@ -952,7 +1184,7 @@
      "program": "BicycleChecks, code [[30,4,5]] w7",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^30)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..29}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1140
     },
@@ -960,7 +1192,7 @@
      "program": "BicycleChecks, code [[112,8,5]] w4",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^112)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..7},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..7},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..111}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 14336
     },
@@ -978,7 +1210,7 @@
      "program": "BicycleChecks, code [[30,4,5]] w7",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^30)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..3},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..3},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..29}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1140
     },
@@ -986,7 +1218,7 @@
      "program": "BicycleChecks, code [[112,8,5]] w4",
      "spec": "BicycleChecks (q : Bicycle) : (q : Bicycle, s : 𝔹^112)\n              ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..7},\n                Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..7},\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..111}",
      "covers": "one run, ends perfect",
-     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 14336
     },
@@ -1006,7 +1238,7 @@
      "program": "WithOne(d = 4, n = 4)",
      "spec": "WithOne (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(d²/2 − d + 1))\n        ⊨ 1 ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {d·(d + 2)/2..d²},\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − d}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2046
     },
@@ -1014,7 +1246,7 @@
      "program": "WithTwo(d = 4, n = 4)",
      "spec": "WithTwo (d n : ℕ) : (L : 𝔹, s t : 𝔹^(n × (d² + 1)), e : 𝔹^(d²/2 − d + 1))\n        ⊨ 1 ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {d·(d + 2)/2..d²},\n          1 ↦ (−1)^(s[r, i] ⊕ t[r, i]) | r ∈ {0..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^(t[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − d}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 6630
     },
@@ -1032,7 +1264,7 @@
      "program": "WithOne(d = 4, n = 4)",
      "spec": "WithOne (d n : ℕ) : (L : 𝔹, s : 𝔹^(n × (d² + 1)), e : 𝔹^(d²/2 − d + 1))\n        ⊨ 1 ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {d·(d + 2)/2..d²},\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²},\n          1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − d}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 2046
     },
@@ -1040,7 +1272,7 @@
      "program": "WithTwo(d = 5, n = 5)",
      "spec": "WithTwo (d n : ℕ, x : 𝔹) : (L : 𝔹, s t : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n          1 ↦ (−1)^(s[r, i] ⊕ t[r, i]) | r ∈ {0..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^(t[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 17834
     },
@@ -1054,15 +1286,71 @@
     }
    ]
   },
+  "2409.17595": {
+   "Cultivation at distance 3, states S and Z": [
+    {
+     "program": "Cultivation(z = 0)",
+     "spec": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for z = 0 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 300
+    },
+    {
+     "program": "Cultivation(z = 1)",
+     "spec": "Cultivation (z : ℕ) : (q : Color(3), s c : 𝔹^7)\n            ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]) | k ∈ {0..0} with z = 0,\n              1 ↦ −(∏ i ∈ {0..6}, X(q[i])) | k ∈ {0..0} with z = 1,\n              1 ↦ (−1)^s[i] | i ∈ {0..6},\n              1 ↦ (−1)^c[i] | i ∈ {0..6}",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for z = 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 300
+    }
+   ],
+   "Bell pairs and teleportation at distance 3, state S": [
+    {
+     "program": "CultivationBell",
+     "spec": "CultivationBell : (q : Color(3)[?], m : 𝔹^5, s : 𝔹^6, c : 𝔹^7)\n                ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                  1 ↦ (−1)^m[4]·S[i](q) | i ∈ {0..1},\n                  1 ↦ S[2](q),\n                  1 ↦ (−1)^m[3]·S[i](q) | i ∈ {3..4},\n                  1 ↦ S[5](q),\n                  1 ↦ (−1)^m[i] | i ∈ {0..2},\n                  1 ↦ (−1)^s[0],\n                  1 ↦ (−1)^(m[4] ⊕ s[1]),\n                  1 ↦ (−1)^s[2],\n                  1 ↦ (−1)^(m[3] ⊕ s[i]) | i ∈ {3..4},\n                  1 ↦ (−1)^s[5],\n                  1 ↦ (−1)^c[i] | i ∈ {0..6}",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 552
+    },
+    {
+     "program": "CultivationTeleport",
+     "spec": "CultivationTeleport : (q : Color(3)[?], m : 𝔹^8, n : 𝔹^10, s : 𝔹^6, c : 𝔹^7)\n                    ⊨ 1 ↦ ∏ i ∈ {0..6}, Y(q[i]),\n                      1 ↦ (−1)^(c[0] ⊕ s[1])·S[0](q),\n                      1 ↦ (−1)^(c[0] ⊕ s[0] ⊕ s[1])·S[1](q),\n                      1 ↦ (−1)^c[0]·S[2](q),\n                      1 ↦ S[i](q) | i ∈ {3..5},\n                      1 ↦ (−1)^m[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[i] | i ∈ {0..3},\n                      1 ↦ (−1)^n[5],\n                      1 ↦ (−1)^(m[4] ⊕ n[8]),\n                      1 ↦ (−1)^(m[5] ⊕ n[7]),\n                      1 ↦ (−1)^(m[6] ⊕ n[4]),\n                      1 ↦ (−1)^(m[7] ⊕ n[9]),\n                      1 ↦ (−1)^(n[8] ⊕ s[0]),\n                      1 ↦ (−1)^(n[7] ⊕ s[1]),\n                      1 ↦ (−1)^(n[4] ⊕ s[2]),\n                      1 ↦ (−1)^s[i] | i ∈ {3..5},\n                      1 ↦ (−1)^(n[4] ⊕ n[6] ⊕ n[7] ⊕ n[8] ⊕ n[9] ⊕ c[0]),\n                      1 ↦ (−1)^(c[0] ⊕ c[3]),\n                      1 ↦ (−1)^c[i] | i ∈ {1..6} with i ≠ 3",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 957
+    }
+   ],
+   "Idling surface code": [
+    {
+     "program": "33 times SurfaceRoundY(d = 11)",
+     "spec": "SurfaceRoundY (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n              ⊨ Ȳ(q) ↦ Ȳ(q),\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 58322
+    },
+    {
+     "program": "45 times SurfaceRoundY(d = 15)",
+     "spec": "SurfaceRoundY (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))\n              ⊨ Ȳ(q) ↦ Ȳ(q),\n                S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 202050
+    }
+   ]
+  },
   "2502.07150": {
    "Nine surface codes of distance 3": [
     {
      "program": "Memory(d = 3, n = 3)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 425
+     "size": 170
     }
    ]
   },
@@ -1074,7 +1362,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 38016
+     "size": 13824
     },
     {
      "program": "Memory(n = 12), code [[144,12,12]]",
@@ -1082,7 +1370,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 273024
+     "size": 48384
     }
    ]
   },
@@ -1092,9 +1380,9 @@
      "program": "Memory(n = 3), m = 7",
      "spec": "Memory (n : ℕ, x : 𝔹^6) : (L : 𝔹^6, s : 𝔹^(n × 42), e : 𝔹^21)\n       ⊨ (−1)^x[k] ↦ (−1)^L[k] | k ∈ {0..5},\n         1 ↦ (−1)^s[0, i] | i ∈ {0..20},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..20},\n         1 ↦ (−1)^e[i] | i ∈ {0..20}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 7560
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 4536
     },
     {
      "program": "Memory(n = 3), m = 11",
@@ -1102,7 +1390,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 18216
+     "size": 10296
     }
    ]
   },
@@ -1112,7 +1400,7 @@
      "program": "RT(d = 6)",
      "spec": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
      "covers": "one run, ends perfect",
-     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1440
     },
@@ -1120,7 +1408,7 @@
      "program": "RT(d = 12)",
      "spec": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
      "covers": "one run, ends perfect",
-     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 21312
     },
@@ -1138,7 +1426,7 @@
      "program": "RT(d = 6)",
      "spec": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
      "covers": "one run, ends perfect",
-     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 1440
     },
@@ -1146,7 +1434,7 @@
      "program": "RT(d = 12)",
      "spec": "RT (d : ℕ, q : RotatedToric(d)) : (q : RotatedToric(d), s : 𝔹^(d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 1}",
      "covers": "one run, ends perfect",
-     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
      "size": 21312
     },
@@ -1164,9 +1452,9 @@
      "program": "Memory(d = 6, n = 6), code RS",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^(d²/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 9017
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2627
     },
     {
      "program": "Memory(d = 18, n = 18), code RS",
@@ -1174,7 +1462,7 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 1992113
+     "size": 210275
     }
    ],
    "Surface codes, circuit noise, f(w)": [
@@ -1182,9 +1470,9 @@
      "program": "Memory(d = 6, n = 6), code RS",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^(d²/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 9017
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2627
     },
     {
      "program": "Memory(d = 18, n = 18), code RS",
@@ -1192,25 +1480,25 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 1992113
+     "size": 210275
     }
    ],
    "Sets of d/2 faults that cannot be corrected": [
     {
-     "program": "UT(d = 4)",
-     "spec": "UT (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
-     "covers": "one run, ends perfect",
-     "status": "○ proof for d = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
-     "checked": true,
-     "size": 1152
-    },
-    {
-     "program": "Memory(d = 6, n = 6), code RS",
+     "program": "Memory(d = 4, n = 4), code RS",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^(d²/2))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d²/2 − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d²/2 − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 4 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 9017
+     "size": 527
+    },
+    {
+     "program": "UT(d = 6)",
+     "spec": "UT (d : ℕ, q : Toric(d)) : (q : Toric(d), s : 𝔹^(2·d²))\n   ⊨ X̄[k](q) ↦ X̄[k](q) | k ∈ {0..1},\n     Z̄[k](q) ↦ Z̄[k](q) | k ∈ {0..1},\n     S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d² − 1}",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 5472
     },
     {
      "program": "6 times BicycleRound, code BB",
@@ -1228,17 +1516,17 @@
      "program": "Memory(d = 3, n = 3)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 925
+     "size": 350
     },
     {
      "program": "Memory(d = 5, n = 5)",
      "spec": "Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × 2·d·(d − 1)), e : 𝔹^(d·(d − 1)))\n       ⊨ (−1)^x ↦ (−1)^L,\n         1 ↦ (−1)^s[0, i] | i ∈ {d·(d − 1)..2·d·(d − 1) − 1},\n         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..2·d·(d − 1) − 1},\n         1 ↦ (−1)^e[i] | i ∈ {0..d·(d − 1) − 1}",
      "covers": "this distance and this number of rounds, ends included",
-     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "status": "○ proof for d = 5 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
      "checked": true,
-     "size": 16281
+     "size": 3402
     },
     {
      "program": "Memory(d = 7, n = 7)",
@@ -1246,7 +1534,43 @@
      "covers": "this distance and this number of rounds, ends included",
      "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
      "checked": false,
-     "size": 99541
+     "size": 14534
+    }
+   ],
+   "Injection with post-selection": [
+    {
+     "program": "InjectZ(d = 3, n = 2)",
+     "spec": "InjectZ (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | r ∈ {1..d − 1}, c ∈ {r + 1..d} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {3..d}, c ∈ {1..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 170
+    },
+    {
+     "program": "InjectX(d = 7, n = 2)",
+     "spec": "InjectX (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {0..(d − 1)/2 − 1}, r ∈ {c + 1..d − 1 − c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {(d + 3)/2..d}, r ∈ {d + 2 − c..c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {0..(d − 1)/2 − 1}, c ∈ {r + 2..d − r − 1} with (r + c) % 2 = 0,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {(d + 3)/2..d}, c ∈ {d + 1 − r..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 4850
+    }
+   ],
+   "Injection, share of the shots that are kept": [
+    {
+     "program": "InjectZ(d = 3, n = 2)",
+     "spec": "InjectZ (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | r ∈ {1..d − 1}, c ∈ {r + 1..d} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {3..d}, c ∈ {1..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 170
+    },
+    {
+     "program": "InjectX(d = 7, n = 2)",
+     "spec": "InjectX (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))\n        ⊨ (−1)^x ↦ (−1)^L,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {0..(d − 1)/2 − 1}, r ∈ {c + 1..d − 1 − c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, ((r − 1)·(d + 1) + c − (r + 1) % 2)/2] | c ∈ {(d + 3)/2..d}, r ∈ {d + 2 − c..c − 1} with (r + c) % 2 = 1,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {0..(d − 1)/2 − 1}, c ∈ {r + 2..d − r − 1} with (r + c) % 2 = 0,\n          1 ↦ (−1)^s[0, (d² − 1 + r·(d − 1) + c − 2 + r % 2)/2] | r ∈ {(d + 3)/2..d}, c ∈ {d + 1 − r..r − 2} with (r + c) % 2 = 0,\n          1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},\n          1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1}",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and every n ≥ 1 checked by Lean 4.29.1 (recorded 2026-12-29), and every line checked again here by Python",
+     "checked": true,
+     "size": 4850
     }
    ]
   },

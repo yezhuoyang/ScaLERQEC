@@ -105,18 +105,18 @@ def test_a_name_of_a_measure_reset_has_two_lines():
         (
             "p ≤ 1/5, each ≤ 4·p",
             "measure ↦ flip(5·p) before",
-            "each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
+            "each ≤ 4·p does not hold: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
         ),
         (
             "p ≤ 1/5, each ≤ 2·p",
             "measure ↦ nothing ; idle ↦ depolarize(p/10) ; wait ↦ depolarize(2·p)",
-            "each ≤ 2·p is wrong: for p = 1/5, something happens with probability 103/250 at qubit 0 "
+            "each ≤ 2·p does not hold: for p = 1/5, something happens with probability 103/250 at qubit 0 "
             "during M 1, and 2·p is 2/5",
         ),
         (
             "p ≤ 1/2, each ≤ p",
             "gate₁, gate₂ ↦ depolarize(p) after",
-            "each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2",
+            "each ≤ p does not hold: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2",
         ),
         (
             "p ≤ 1, independent",
@@ -137,12 +137,12 @@ def test_a_name_of_a_measure_reset_has_two_lines():
         (
             "p ≤ 1/2, ideal if p = 0",
             "gate₁ ↦ {X : p + 0.001} after ; idle ↦ {Z : p}",
-            "ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at H 0, and it should be 0",
+            "ideal if p = 0 does not hold: for p = 0, something happens with probability 1/1000 at H 0, and it should be 0",
         ),
         (
             "p ≤ 1/2, each ≤ p",
             "gate₁(q) if q = 7 ↦ {X : 2·p} after ; gate₁ ↦ {X : p} after",
-            "each ≤ p is wrong: for p = 1/2, something happens with probability 1 at H 7, and p is 1/2",
+            "each ≤ p does not hold: for p = 1/2, something happens with probability 1 at H 7, and p is 1/2",
         ),
         (
             "p ≤ 0 − 1, each ≤ p",
@@ -252,10 +252,10 @@ def test_an_exponent_below_0_has_a_message(most):
 def test_examples_have_tables_and_sets():
     model = noise(
         "noise A (h : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ h ≤ 1/50, each ≤ 1/50 ≔ "
-        "M(q) if q ∈ bad ↦ wrong(2·h(q)) ; M(q) ↦ wrong(h(q))"
+        "M(q) if q ∈ bad ↦ flip_result(2·h(q)) ; M(q) ↦ flip_result(h(q))"
     )
     assert model.proof.mistake.text == (
-        "each ≤ 1/50 is wrong: for h = 1/50 everywhere and bad = all, something happens with "
+        "each ≤ 1/50 does not hold: for h = 1/50 everywhere and bad = all, something happens with "
         "probability 1/25 at M 0, and 1/50 is 1/50"
     )
     lean = model.proof.counterexample.lean
@@ -266,7 +266,7 @@ def test_examples_have_tables_and_sets():
 def test_the_table_knows_which_rules_count_together():
     model = noise(
         "noise A (p : ℝ) (q : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ local ≔ "
-        "measure, joint ↦ wrong(q'), depolarize(p) after ; reset ↦ nothing ; gate₁(a) if a ∈ bad ↦ {X : p} after ; "
+        "measure, joint ↦ flip_result(q'), depolarize(p) after ; reset ↦ nothing ; gate₁(a) if a ∈ bad ↦ {X : p} after ; "
         "gate₁ ↦ {X : p/2, Y : p, I : p} after ; gate₂(a, b) ↦ {X(a) : p, others : q(a)} after ; "
         "idle during measure ↦ {Z : p} ; idle(a) if a ∈ bad ↦ {Z : q(a)} ; "
         "wait(b) if b ∉ bad ↦ {X : q(b)} ; at round(a) ↦ {Z : p}; at round(a, b) ↦ {Z(a)·Z(b) : p}".replace(
@@ -305,19 +305,19 @@ def test_rows_with_the_same_number_are_one():
 
 SHORT = {
     "{X : p/3, Y : p/3, Z : p/3 + q}": "p + q",
-    "wrong(q + q − q/2)": "3/2·q",
+    "flip_result(q + q − q/2)": "3/2·q",
     "flip(p^2/p) before": "p",
     "{X(a) : g(a, b)/2, Z(b) : g(a, b)/2, Y(a) : g(b, a)}": "g(a, b) + g(b, a)",
-    "wrong(1/10 + 1/10 + p − p)": "1/5",
-    "wrong(p + q + p − q − q/2)": "2·p − q/2",
+    "flip_result(1/10 + 1/10 + p − p)": "1/5",
+    "flip_result(p + q + p − q − q/2)": "2·p − q/2",
     "{X : x, Y : x}": "2·x",  # x has an exp in it
     "{X : z, Y : o}": "p",
     "{X : z/2, Y : z/2 + o/2}": "z + o/2",
     # these are no sums, or they are short
-    "wrong(1 − (1 − p)·(1 − q))": None,
+    "flip_result(1 − (1 − p)·(1 − q))": None,
     "wrong(√(p) + √(p))": None,
-    "wrong(p·q/q + p·q)": None,
-    "wrong(7/8·p)": None,
+    "flip_result(p·q/q + p·q)": None,
+    "flip_result(7/8·p)": None,
     "depolarize(p) after": None,
 }
 
@@ -472,7 +472,9 @@ def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
 
 def test_a_model_with_a_wrong_promise_is_refused():
     model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 3·p"))(p=0.01)
-    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 3·p is wrong: for p = 1/5"):
+    with pytest.raises(
+        Unproved, match="Lean has not checked it: each ≤ 3·p does not hold: for p = 1/5"
+    ):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
 
@@ -635,7 +637,7 @@ def test_uniform_is_one_line_and_one_more_qubit():
 
 def test_noise_between_a_measurement_and_its_reset():
     model = noise(
-        "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ wrong(p), {Z : p} after ; reset ↦ flip(p) after"
+        "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ flip_result(p), {Z : p} after ; reset ↦ flip(p) after"
     )
     made = model.on(stim.Circuit("MRX 0 1\nMRX[ideal] 0"))
     assert made.program == ("MX(p) 0 1\nZ_ERROR(p) 0 1\nRX 0 1\nZ_ERROR(p) 0 1\nMRX[ideal] 0")

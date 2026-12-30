@@ -28,7 +28,7 @@ LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
 | a `stim.DetectorErrorModel`, or a file with one | its errors are the noise |
 | a circuit with leakage, T gates or other rotations | the options of `scalerqec.leakage.experiment` can be given, too ([leakage.md](leakage.md)) |
 | a program that decides with `if` and `while` on its results: a `@dynamic` function, or its text | the methods, checks and reports are the same ([dynamic.md](dynamic.md)) |
-| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"correlated_by_basis"`, `"bposd"`, `"separate_xz"` (BP+OSD on X and Z checks apart), `"certified"` (matching whose answers a proved program checks), a [decoder with promises](decoders.md), a decoder made for `sinter`, or any object with `decode_batch` |
+| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"correlated_by_basis"`, `"bposd"`, `"separate_xz"` (BP+OSD on X and Z checks apart), `"certified"` (matching whose answers a proved program checks), `"matching"` and `"blossom"`, or each with `" on one basis"` (two programs for matching, as in [proved error rates](certify.md)), a [decoder with promises](decoders.md), a decoder made for `sinter`, or any object with `decode_batch` |
 | `postselect` | what discards a shot: the numbers of detectors that fire (for a mask: `np.flatnonzero(mask)`); a tag of detectors, such as `"flag"`; `"detectors"` for all of them (but not for those with the tag `herald`, which only report an error, such as a lost atom); the names of observables, such as `"L2"`, that the decoder predicts wrongly: logical outcomes that are known beforehand, as in a distillation; a function of the detection events; or `gap_below(10)`, if the decoder is not sure enough ([schemes.md](schemes.md#post-selection)). The LER is that of the shots that are kept, and `answer.kept` is their share, with a 95 % interval |
 
 What cannot work is refused with one sentence: a circuit without noise or without an observable, a detector that is random even
@@ -175,7 +175,7 @@ error is split, and there are two names:
   you do not compare.
 
 Stim splits some errors into two edges to the boundary although one edge joins both detectors. With these parts the rotated surface code
-of distance 3 decodes 4 or 6 of its single errors wrongly, and at p = 0.0001 it fails five times as often as with one pass.
+of distance 3 gives an answer that differs from the measured value for 4 or 6 of its single errors, and at p = 0.0001 it fails five times as often as with one pass.
 [Others have seen this](https://github.com/oscarhiggott/PyMatching/issues/193), too. If parts of one basis correct such errors, a warning
 says how many. We compared both names on the same shots of 90 circuits:
 
@@ -200,12 +200,12 @@ Not every circuit has parts of one basis. The answer says which ones `"correlate
 | What the circuit shows | Parts | The answer says |
 |---|---|---|
 | Its detectors have two bases, as in most memories | of one basis | `the parts of errors are those of one basis` |
-| The same, but with these parts more single errors are decoded wrongly. We have seen this only at distance 3 | Stim's | `the parts of errors are Stim's: they correct more single errors here` |
+| The same, but with these parts more single errors lead to a failure. We have seen this only at distance 3 | Stim's | `the parts of errors are Stim's: they correct more single errors here` |
 | An error that is two errors at once (X and Z, for example) flips two detectors of the same basis. So there are no two bases: a twist or a folded patch, as for a logical Y | Stim's | `the parts of errors are Stim's: this circuit has none of one basis` |
 
 An error model alone does not show the third case. (A memory of logical Y at distance 5 fails 6 to 13 % more often with parts of one basis.)
 
-**For very weak noise, `"pymatching"` is the better one.** Matching in two passes decodes some pairs of errors wrongly at distance 5 that
+**For very weak noise, `"pymatching"` is the better one.** Matching in two passes fails for some pairs of errors at distance 5 that
 one pass corrects: one pair of 24,000 with `"correlated"`, and one of 49,000 with `"correlated_by_basis"`, by their probabilities.
 [This goes on for larger distances](https://arxiv.org/abs/2610.26785). The warnings only look at single errors.
 

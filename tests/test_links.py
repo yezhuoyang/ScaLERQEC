@@ -37,9 +37,13 @@ def text(path: Path) -> str:
 
 @cache
 def anchors(path: Path) -> set[str]:
-    """The names that GitHub gives to the headings."""
+    """The names that GitHub gives to the headings. On the site, which has the pages in docs/, other names do not exist."""
     names: dict[str, int] = {}
-    found = set(re.findall(r'(?:id|name)="([^"]+)"', text(path)))
+    found = (
+        set()
+        if ROOT / "docs" in path.parents
+        else set(re.findall(r'(?:id|name)="([^"]+)"', text(path)))
+    )
     for heading in re.findall(r"^#+ +(.+?) *#*$", text(path), re.MULTILINE):
         plain = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
         name = re.sub(r"[^\w\- ]", "", plain.lower()).replace(" ", "-")
@@ -90,3 +94,13 @@ def test_a_broken_link_is_found(tmp_path):
     page = tmp_path / "c.md"
     page.write_text('[x](none.md) [y](b.md#three) <img src="none.png">', encoding="utf-8")
     assert broken(page) == ["none.md", "b.md#three", "none.png"]
+
+
+def test_the_api_has_every_module():
+    """A module whose name begins with `_` is not for users, and needs no page."""
+    source = ROOT / "src"
+    paths = (p.relative_to(source).with_suffix("") for p in (source / "scalerqec").rglob("*.py"))
+    names = [p.parent if p.name == "__init__" else p for p in paths]
+    found = {".".join(p.parts) for p in names if not any(x.startswith("_") for x in p.parts)}
+    pages = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "docs/api").glob("*.rst"))
+    assert found <= {*re.findall(r"^\.\. automodule:: (\S+)", pages, re.MULTILINE)}

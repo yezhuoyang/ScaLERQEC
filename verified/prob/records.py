@@ -4,6 +4,7 @@ into the pages of the documentation.
 
     python verified/prob/records.py        after `lake build LogicalQ`; a few minutes if a file has changed that all of
                                            the texts import
+    python verified/prob/records.py --output trial.json    a trial: the package and the pages stay as they are
 
 A test tells when this has to run again.
 """
@@ -20,6 +21,9 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import bicycle72
+
+from scalerqec.claims.theorems import Theorem, theorem
 from scalerqec.language.lean import Answer, Library
 from scalerqec.language.python import run
 from scalerqec.logicalq import Program
@@ -30,6 +34,7 @@ PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/n
 NOTEBOOKS = [
     ROOT / "tutorials/basics/00_one_example.ipynb",
     ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+    ROOT / "tutorials/basics/17_read_a_proof.ipynb",
 ]
 SIZES = {
     "Surface": range(1, 10),
@@ -44,7 +49,7 @@ SIZES = {
     "ToricRound": range(2, 8),
     "PlanarRound": range(2, 8),
     "ColorRound": (3, 5),
-    "memory_program(SurfaceRound)": ("3, 1", "3, 2", "3, 3", "5, 5", "7, 7"),
+    "memory_program(SurfaceRound)": (3, 5, 7, 9),  # each with every number of rounds
 }
 NAMES = [
     *(f"{name}({size})" for name, sizes in SIZES.items() for size in sizes),
@@ -95,18 +100,29 @@ def named(name: str) -> Any:
 def visit() -> None:
     """Look at every proof that the documentation, the noise models with a name and the library need."""
     from scalerqec import EM3NoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
+    from scalerqec.logicalq import noises
     from scalerqec.logicalq.library import LIBRARY
 
     for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
         print(model(0.001).written.proof.status)
+    for name in noises.__all__:
+        print(getattr(noises, name).proof.status)
     families = [f for f in LIBRARY.values() if not getattr(f, "_each", False)]
     for c in (*families, *map(named, NAMES)):
         print(c.proof.status)
         if isinstance(c, Program) and not c.repeated.gap:
             print(c.repeated.status)
+    for ends in (bicycle72.BOTH, bicycle72.SIMPLE):
+        look(theorem(bicycle72.text(ends)))
+    look(theorem(bicycle72.small()))
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
+
+
+def look(of: Theorem) -> None:
+    """Look at the proof of a theorem and at those of its parts."""
+    print(of.proof.status, of.circuit.proof.status, of.noise.proof.status)
 
 
 def code(path: Path) -> str:
@@ -130,7 +146,11 @@ def show() -> None:
 
 
 def main() -> None:
-    RULES.write(RULES.records, answers(), {name: named(name).proof.lean for name in NAMES})
+    trial = Path(sys.argv[2]) if sys.argv[1:2] == ["--output"] else None
+    records = trial or RULES.records
+    RULES.write(records, answers(), {name: named(name).proof.lean for name in NAMES})
+    if trial:
+        return
     # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)

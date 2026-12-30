@@ -15,6 +15,7 @@ from scalerqec.language.python import run
 DOCUMENT = Path(__file__).parent.parent.parent / "docs" / "agents.md"
 FILES = [*cli.topics().values(), DOCUMENT]
 SLOW = re.compile(r"--seconds \d+")
+BLOCKS = re.compile(r"^```(python|bash)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 @pytest.mark.parametrize("file", FILES, ids=lambda file: file.stem)
@@ -23,9 +24,10 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
         pytest.skip("this copy has no docs folder")
     monkeypatch.chdir(tmp_path)
     names, commands = {}, 0
-    for language, block in re.findall(
-        r"^```(python|bash)\n(.*?)^```", file.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
-    ):
+    if file.stem == "views":  # its examples go on from the first theorem in the text about proofs
+        blocks = (block for _, block in BLOCKS.findall(cli.guide("proofs")))
+        run(next(block for block in blocks if "@theorem" in block), "proofs.md", names)
+    for language, block in BLOCKS.findall(file.read_text(encoding="utf-8")):
         if language == "python":
             run(block, file.name, names)
             continue
@@ -37,7 +39,7 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
                 assert code == 0, (line, capsys.readouterr())
             else:
                 assert not words or words[0] in ("pip", "claude", "codex"), line
-    assert commands or file.stem in ("fields", "notebook")
+    assert commands or file.stem in ("fields", "notebook", "views")
 
 
 def test_the_front_matter_is_what_agents_need():

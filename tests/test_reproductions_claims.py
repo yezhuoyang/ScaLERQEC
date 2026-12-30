@@ -95,9 +95,10 @@ def test_the_page_of_a_paper(paper):
     page = " ".join(str(paper.page).split())
     lines = str(paper.page).splitlines()
     assert lines[0] == "1234.56789  Coins"
-    # what limits the words stands at the top
+    # first what is proved, then the words, and what limits them
+    assert lines[3] == "Reproduced by a proof: 0 of 4 numbers. Nobody has looked for a proof yet."
     assert (
-        lines[4] == "4 published numbers, measured again: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
+        lines[6] == "4 published numbers, measured again: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
     )
     assert (
         "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers. The words hold for these choices. "
@@ -112,7 +113,7 @@ def test_the_page_of_a_paper(paper):
     assert ["p = 1/5", "0.3 ± 0.001", "= 0.200", "REFUTED"] in rows
     assert ["p = 1/20", "0.05 ± 0.01", "= 0.0500", "CONFIRMED"] in rows
     # all numbers of a kind together: one that is REFUTED is enough, and the page says how many are
-    assert lines[3] == "1 kind of numbers, each measured as a whole: 0 CONFIRMED, 1 REFUTED, 0 OPEN"
+    assert lines[5] == "1 kind of numbers, each measured as a whole: 0 CONFIRMED, 1 REFUTED, 0 OPEN"
     assert "ℙ[fail]: REFUTED, 1 of 3 numbers. Ours / published is 0." in page
     assert "Without what is REFUTED, it is 1.000 (0.990 to 1.010) on average" in page
     assert "The second number is wrong." in lines
@@ -235,8 +236,9 @@ def test_one_look_is_enough(paper, tmp_path):
   document.querySelectorAll("script").forEach((x) => x.remove());"""
     page = seen(paper, 1280, tmp_path, SEND % keep)
     seen_at_once = dict(re.findall(r'<section id="(\w+)" data-words="(\d+)"', page))
-    assert [*seen_at_once] == ["header", "together", "numbers", "details"]
-    assert int(seen_at_once["header"]) + int(seen_at_once["together"]) < 120
+    first = ["header", "proofs", "curves", "ends", "measured", "together"]
+    assert [*seen_at_once] == [*first, "numbers", "details"]
+    assert sum(int(seen_at_once[name]) for name in first) < 150  # with the numbers at the axes
     assert (
         seen_at_once["details"] == "1" and "It could be of glass." in page.split('id="details"')[1]
     )
@@ -257,7 +259,7 @@ def test_an_interrupted_measurement_goes_on(paper):
     paper.measure(60, seed=0, workers=1)
     lines = [json.loads(x) for x in paper.file.read_text(encoding="utf-8").splitlines()]
     assert [x["test"] for x in lines] == [*["Coin"] * 3, "Three", *["Coin"] * 3]
-    assert lines[0]["how"] == {"ℙ[fail]": "computed", "ℙ[accept]": "computed"}
+    assert lines[0]["how"] == {"ℙ[fail]": "computed", "ℙ[kept]": "computed"}
     page = str(paper.page)
     assert "\n  p where ℙ[fail] = p/2   1234.56789, Table I, within 1 %   ScaLERQEC\n" in page
     assert ["0.191 ± 0.01", "= 0.191", "CONFIRMED"] in cells(page)

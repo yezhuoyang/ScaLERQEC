@@ -63,7 +63,9 @@ def _numbers(name: str) -> list[str]:
     from .rounds import SurfaceRound, memory_program
 
     of = memory_program(SurfaceRound) if name == MEMORY else LIBRARY[name]
-    return of.missing
+    return [
+        n for n in of.missing if name != MEMORY or n != "n"
+    ]  # one proof for every number of rounds
 
 
 def _sizes(sizes: list[tuple[int, ...]]) -> str:

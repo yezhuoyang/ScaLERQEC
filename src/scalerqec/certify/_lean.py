@@ -15,17 +15,20 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from threading import Event
 
 from ..language.build import build
 from ..language.lean import AXIOMS, Library, itself, run_lean, tool
+from ..specified import RULES as DECODER_RULES
 from ._model import Edge, Program
 
 SOURCES = Path(__file__).with_name("lean")
 DECODERS = Path(__file__).parents[1] / "written" / "lean"
+CORE = Path(__file__).parents[3] / "verified" / "core"
+"""Circuits of quantum mechanics, in a checkout. A package has these files beside the rules of LogicalQ."""
 
 
 class LeanError(RuntimeError):
@@ -41,14 +44,23 @@ class Output:
 
 
 def _files() -> dict[str, bytes]:
-    """The Lean project in the package: the files of this folder, and the library for decoders,
-    which is another folder of the package.
+    """The Lean project in the package: the files of this folder, the library for decoders, which is another folder of the
+    package, and what is proved about circuits of quantum mechanics.
     """
     names = ["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
     found = {n: SOURCES / n for n in names}
     for folder, library in ((SOURCES, "LerProof"), (DECODERS, "DecoderProof")):
         for p in (folder / f"{library}.lean", *(folder / library).glob("*.lean")):
             found[p.relative_to(folder).as_posix()] = p
+    core = CORE if CORE.exists() else Path(__file__).parents[1] / "logicalq" / "lean"
+    new = ["ScalerCore.FrameSampler"]
+    while new:
+        name = new.pop().replace(".", "/") + ".lean"
+        if name not in found:
+            found[name] = core / name
+            new += re.findall(
+                r"^import (ScalerCore\.\S+)", found[name].read_text("utf-8"), re.MULTILINE
+            )
     texts = {n: p.read_bytes().replace(b"\r\n", b"\n") for n, p in sorted(found.items())}
     # here both libraries are in one folder
     lines = texts["lakefile.toml"].splitlines(keepends=True)
@@ -58,11 +70,26 @@ def _files() -> dict[str, bytes]:
 
 RULES = Library(
     "LerProof",
-    files=("LoadFewest", "Blocks", "Shift", "Task", "LoadTerms", "ShowDerivation"),
+    files=(
+        "LoadFewest",
+        "Blocks",
+        "Shift",
+        "Task",
+        "LoadWays",
+        "ShowDerivation",
+        "LoadQuantum",
+        "LoadWindows",
+        "ShowBorn",
+        "EveryCurve",
+        "EveryShort",
+        "EveryCertain",
+        "ShowNumbers",
+    ),
     records=Path(__file__).with_name("records.json"),
     project="src/scalerqec/certify/lean",
     sources=_files,
     memory=6000,
+    others=tuple(f"{DECODER_RULES.name}/{f}" for f in DECODER_RULES.files),
 )
 """The theorems about logical error rates, in Lean."""
 
@@ -215,15 +242,30 @@ class Step:
     """One line of a derivation, as Lean writes it.
 
     Attributes:
-        rule: The rule of the logic, such as ``"H-twins"``. The first line has ``"program"``.
+        rule: The rule of the logic, such as ``"H-twins"``. The first line has ``"program"``. A fact about
+            the errors or about numbers is no rule, and has ``"kernel"``: Lean's kernel has checked it.
         formula: What is derived. ``T`` are the errors, ``s`` is what the decoder sees of them,
             ``L(T)`` what they flip of the logical value, and ``c`` is the answer, or ``⊥``.
-        because: What the step rests on, besides the lines before it, or "".
+        because: What the step rests on, besides the lines that it uses, or "".
+        uses: The numbers of the lines that it uses. The first line has the number 0. It is None in records
+            that do not say it.
     """
 
     rule: str
     formula: str
     because: str = ""
+    uses: tuple[int, ...] | None = None
+
+    @classmethod
+    def read(cls, parts: Iterable[str]) -> Step:
+        """A step from its texts. The last one has the numbers."""
+        rule, formula, because, *uses = parts
+        return cls(rule, formula, because, *(tuple(map(int, x.split())) for x in uses))
+
+    def texts(self) -> list[str]:
+        """The same texts again."""
+        own = [self.rule, self.formula, self.because]
+        return own if self.uses is None else [*own, " ".join(map(str, self.uses))]
 
 
 @dataclass(frozen=True)
@@ -235,9 +277,9 @@ class Proved:
     seconds: float
 
 
-def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
+def proved(folder: Path, theorem: str, said: Output, seconds: float, decoder: str = "") -> Proved:
     """The bound of ``theorem`` and its derivation, from the file that ``show_derivation`` has written
-    in ``folder``.
+    in ``folder``. ``decoder`` is the name of `blossom` with its options: Lean prints it without them.
 
     Raises :class:`LeanError` if the proof uses other axioms than those of Lean's logic.
     """
@@ -245,11 +287,14 @@ def proved(folder: Path, theorem: str, said: Output, seconds: float) -> Proved:
     if not used <= AXIOMS:
         raise LeanError(f"the proof uses other axioms: {sorted(used - AXIOMS)}")
     lines = (folder / f"{theorem}.txt").read_text(encoding="utf8").splitlines()
-    steps = tuple(Step(*line.split("\t")) for line in lines)
-    end = re.search(r" [≤≥] (\d+)/(\d+)$", steps[-1].formula)
+    steps = tuple(Step.read(line.split("\t")) for line in lines)
+    if decoder.startswith("blossom("):
+        steps = tuple(replace(s, formula=re.sub(r"\bblossom\b", decoder, s.formula)) for s in steps)
+    end = re.search(r" [≤≥] (\d+)/(10\^)?(\d+)$", steps[-1].formula)
     if end is None:
         raise LeanError(f"the last line of the derivation has no bound: {steps[-1].formula}")
-    return Proved(Fraction(int(end[1]), int(end[2])), steps, round(seconds, 1))
+    under = 10 ** int(end[3]) if end[2] else int(end[3])
+    return Proved(Fraction(int(end[1]), under), steps, round(seconds, 1))
 
 
 def compare(statement: Path, program: Program, graph: list[Edge] | None = None) -> None:

@@ -140,10 +140,13 @@ def derivation(tmp_path, stand_in):
 
 def test_only_the_axioms_of_the_logic(derivation):
     found = lean.proved(derivation, "t", ask(derivation, "Classical"), 1.23)
-    assert (found.value, found.seconds) == (Fraction(31542, 10**8), 1.2)
-    rules = ["program", "H-decoder", "H-sum", "H-weaken", "H-weaken", "H-weaken", "H-promise"]
+    assert (found.value, found.seconds) == (Fraction(31540, 10**8), 1.2)
+    chains = ["kernel", "H-union", "kernel", "H-weaken"]
+    rules = ["program", "H-decoder", *chains, "H-promise", "H-born"]
     assert [step.rule for step in found.steps] == rules
-    assert found.steps[-1].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31542/100000000"
+    assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
+    results = "m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0"
+    assert found.steps[-1].formula == f"ℙ[c ≠ ⊥ ∧ {results}] ≤ 31540/100000000"
     with pytest.raises(LeanError, match=r"the proof uses other axioms: \['cheat'\]"):
         lean.proved(derivation, "t", ask(derivation, "Cheat"), 1)
     # a program that Lean has compiled is trusted then, and not only its kernel
@@ -154,7 +157,7 @@ def test_only_the_axioms_of_the_logic(derivation):
 @pytest.mark.parametrize("last", ["ℙ[c ≠ L(T)] ≤ q", "ℙ[c ≠ L(T)] = 1/2", "c ≤ 1/2 or more"])
 def test_a_derivation_without_a_bound(derivation, last):
     with (derivation / "t.txt").open("a", encoding="utf8") as file:
-        file.write(f"H-weaken\t{last}\n")
+        file.write(f"H-weaken\t{last}\t\t\n")
     with pytest.raises(LeanError, match="the last line of the derivation has no bound"):
         lean.proved(derivation, "t", ask(derivation, "Plain"), 1)
 

@@ -36,6 +36,7 @@ from scalerqec.logicalq.rounds import (
     bicycle_round,
     checks_round,
     direct_round,
+    memory_program,
 )
 
 from . import old_families
@@ -415,6 +416,57 @@ def test_rounds_make_the_old_memory_circuit(name, many):
     new = stim.Circuit(f"R {data}") + in_stim(own(3)) * many + stim.Circuit(f"M {data}")
     assert steps(new) == steps(old.memory(many, common_readout=True))
     assert steps(marked(new, range(n))) == steps(old.memory(many, common_readout=True, marks=True))
+
+
+BEGIN = """
+def Row (d : ℕ) (a : 𝒬) : (q : Surface(d)[?]) ⊨ X(a) ↦ X̄(q), LINE1 ↦ S[i](q) | i ∈ {(d² − 1)/2..d² − 2} ≔
+  q[0] ← a ; for j ∈ {1..d² − 1} { q[j] ← |0⟩ } ; for j ∈ {1..d − 1} { CX(q[0], q[j]) } ; return q
+"""
+
+
+def test_a_memory_begins_with_the_injection_of_a_state():
+    row = program(BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), "), Surface=Surface)
+    assert not row(3).proof._open
+    of = memory_program(SurfaceRound, begin=row)
+    assert "a ← |0⟩ ;\n  q ← Row(d, a) ;" in of.text and "L ← Surface(d).Z̄(m)" in of.text
+    assert not of(3, 2).proof._open
+    ours, old = (x(3, 2).trial(unproved=True).circuit() for x in (of, memory_program(SurfaceRound)))
+    assert (ours.num_detectors, ours.num_observables) == (old.num_detectors, old.num_observables)
+    line = "Z(a) ↦ ∏ i ∈ {0..d − 1}, Z(q[d·i]), "
+    of = memory_program(SurfaceRound, begin=program(BEGIN.replace("LINE", line), Surface=Surface))
+    assert "u[i + 1] ← u[i] ⊕ m[d·i]" in of.text and not of(3, 2).proof._open
+    with pytest.raises(ValueError, match=r"needs the line Z\(a\) ↦"):
+        memory_program(SurfaceRound, begin=program(BEGIN.replace("LINE", ""), Surface=Surface))
+
+
+@pytest.mark.parametrize("basis", "XZ")
+def test_the_injection_has_one_proof_for_every_number_of_rounds(basis):
+    """The checks that are known after the injection are those of Z. For a memory of Z̄ these are the ones that the last results give, too."""
+    row = program(BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), "), Surface=Surface)
+    of = memory_program(SurfaceRound, basis, begin=row)
+    for many in (2, 5):
+        q = of(3, many)
+        assert not q.proof._open and not q.proof.again
+        text = str(q.proof._written)
+        assert "basis := [4, 5, 6, 7]" in text if basis == "Z" else "basis := [0, 1, 2, 3]" in text
+        assert ("known := [4, 5, 6, 7]" in text) == (basis == "X")
+
+
+def test_the_injection_goes_into_a_block_with_the_same_checks():
+    text = BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), ").replace("Surface", "Color")
+    with pytest.raises(ValueError, match=r"Color\(d\) has other checks than Surface\(d\)"):
+        memory_program(SurfaceRound, begin=program(text, Color=Color))
+
+
+def test_a_program_on_other_qubits():
+    row = program(BEGIN.replace("LINE", "Z(a) ↦ Z̄(q), "), Surface=Surface)(3)
+    to, old = [8, 0, 1, 2, 3, 4, 5, 6, 7], in_stim(row)
+    (own,) = row.cases
+    row.__dict__["cases"] = (own.moved(to),)
+    moved = stim.Circuit()
+    for ins in old:
+        moved.append(ins.name, [to[t.value] for t in ins.targets_copy()], ins.gate_args_copy())
+    assert steps(in_stim(row)) == steps(moved) != steps(old)
 
 
 @pytest.mark.parametrize("schedule", [True, False])

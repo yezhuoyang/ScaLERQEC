@@ -53,8 +53,8 @@ from tests.test_decoders.small import LIGHTEST, SOME, about, surface, tried
 FINGERPRINTS = {
     "Matching": "e42b070399cd1f9f376f471fa858a85c177ff384a24ca765091e96bcfdba35b3",
     "TwoPass": "8c2c685919bfa5778e8880b940aaeb93e17129db8cb16c89383d90a622e0f0fc",
-    "Search": "fee5a512ad5d121146565c9d438a19d9c671884a224ba7df102c382421820a55",
-    "BpOsd": "57e10d9247adadc9c9d371c4b5ebfb01158992eba9545195ba2e2beb021f516a",
+    "Search": "a8efb2e4fbed147e598108e4d7d5e0b55aa37d96fcb2cd8ea81b9ba0040a4eca",
+    "BpOsd": "d75cf6e8bf47e82358433bd70fd085bce0cb3fc580d4683ce681c55193ad2b8f",
 }
 
 
@@ -104,7 +104,7 @@ def test_the_texts_give_the_proved_code(name):
 @pytest.mark.parametrize("ours", decoders.ours(), ids=lambda d: d.name)
 def test_all_have_the_same_attributes(ours):
     head = str(ours.spec).split("⊨")[0].strip()
-    graph = "Graph" if ours.name in ("Search", "BpOsd") else "Graph₂"
+    graph = "Graph₂" if ours.name in ("Matching", "TwoPass", "UnionFind", "Blossom") else "Graph"
     assert head.startswith(f"decoder {ours.name} (g : {graph}, s : Syndrome")
     assert head in ours.program and "≔" in ours.program
     assert (

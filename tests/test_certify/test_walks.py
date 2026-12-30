@@ -3,6 +3,7 @@
 import itertools
 import re
 from collections import defaultdict
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -11,6 +12,7 @@ import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.certify import _lean as lean
+from scalerqec.certify import _quantum as quantum
 from scalerqec.certify._model import (
     TooStrong,
     Unsupported,
@@ -25,7 +27,7 @@ from scalerqec.certify._walks.flips import independent
 from scalerqec.certify._walks.grid import Grid, levels, places_of, spots
 from scalerqec.certify._walks.marks import NONE, Marks
 from scalerqec.certify._walks.numbers import lane
-from scalerqec.certify._walks.parts import shifted
+from scalerqec.certify._walks.parts import drawn, shifted
 from scalerqec.certify._walks.reach import MISSING, SIDEWAYS, SPARE, UP
 from scalerqec.logical import Program
 
@@ -166,6 +168,15 @@ def test_shares():
         assert total <= (route.parts[key // 2] if key % 2 else unit)
 
 
+@pytest.mark.parametrize("width", [65, 68, 80])
+def test_no_choice_has_the_weight_zero(width):
+    """Lean refuses such a choice. With narrow lanes the table is made again with wider ones, and then the small weights are other numbers."""
+    table = find_walks(surface(3, 2), every=True, shared=True, width=width, base=16).table
+    assert table.needs <= table.width and (table.width == width) == (width > 70)
+    fans = [fan for stop in table.route.stops for fan in stop.fans]
+    assert all(pick.low + pick.high for fan in fans for lot in fan.lots for pick in lot.picks)
+
+
 def test_classes_of_gaps():
     """Each gap is in the class that the runs name, and the classes make the bound only a little
     smaller."""
@@ -202,6 +213,17 @@ def test_numbers_fit_into_their_lanes(p):
             lanes = [row >> width * j & (1 << width) - 1 for j in range(route.span)]
             assert max(lanes) < 1 << route.bits
     assert route.stops[0].exponent <= route.bits - 2
+
+
+def test_lanes_are_as_wide_as_lean_needs():
+    """Before it adds up, Lean checks that the largest numbers there can be fit into a lane."""
+    circuit = surface(3, 3)
+    walks = find_walks(circuit)
+    assert 69 < walks.table.needs <= walks.table.width == 80
+    for width in (69, walks.table.needs - 1):
+        narrow = find_walks(circuit, width=width)
+        assert width < walks.table.needs == narrow.table.needs <= narrow.table.width < 80
+        assert narrow.exact == walks.exact
 
 
 def test_lanes():
@@ -323,6 +345,39 @@ def test_several_parts_and_a_shifted_observable():
     # one answer is needed for all parts together
     best = (1 - np.prod([1 - 2 * rate for rate in rates])) / 2
     assert sum(rate > 0 for rate in rates) == 3 and 0.7 * best < walks.bound <= best
+
+
+@pytest.mark.parametrize("d, rounds", [(3, 3), (5, 2)])
+def test_places_from_the_graph_alone(d, rounds):
+    """Without coordinates the places come from the graph, and the lower end is the same."""
+    circuit = surface(d, rounds)
+    bare = stim.Circuit(re.sub(r"(QUBIT_COORDS|DETECTOR)\(.*?\)", r"\1", str(circuit)))
+    bare = stim.Circuit("\n".join(x for x in str(bare).splitlines() if "QUBIT_COORDS" not in x))
+    assert not bare.get_final_qubit_coordinates()
+    strip = strip_of(bare)
+    drawing = drawn(strip, edge_prices(strip, read_circuit(bare)))
+    assert drawing is not None
+    part, places = drawing
+    assert part is strip
+    assert len(set(places)) == strip.n
+    if d == 3:
+        assert find_walks(bare).bound == pytest.approx(find_walks(circuit).bound, rel=1e-3)
+
+
+def test_places_for_most_of_a_graph():
+    """An edge that has no place in the drawing is left out, and all others stay."""
+    circuit = surface(3, 4)
+    strip = strip_of(circuit)
+    price = edge_prices(strip, read_circuit(circuit))
+    level = levels(strip)
+    low, high = ([x for x in range(strip.n) if level[x] == up] for up in (1, 2))
+    joined = {frozenset(link[:2]) for link in strip.links}
+    a, b = next((a, b) for a in low for b in reversed(high) if {a, b} not in joined)
+    more = replace(strip, links=[*strip.links, (a, b, 1)], edges=[*strip.edges, strip.edges[0]])
+    drawing = drawn(more, [*price, min(price)])
+    assert drawing is not None
+    assert drawing[0].n == strip.n
+    assert drawing[0].links == strip.links
 
 
 def test_a_memory_counts_as_a_whole():
@@ -482,7 +537,6 @@ def test_prices_are_below_the_marks():
         ),
         stim.Circuit(str(surface(3, 2)) + "\nPAULI_CHANNEL_1(0.001, 0, 0.001) 1"),
         surface(3, 2, 0.12),
-        stim.Circuit(re.sub("QUBIT_COORDS.*", "", str(surface(3, 2)))),
     ],
 )
 def test_unsupported(circuit):
@@ -503,51 +557,72 @@ def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lean, "library", lambda: tmp_path)
     monkeypatch.setattr(lean, "compile_file", refuse)
-    monkeypatch.setattr("scalerqec.certify._walks.proof._FILE", 10_000_000)
+    monkeypatch.setattr("scalerqec.certify._walks.proof._ROWS", 3_000_000)
     with pytest.raises(lean.LeanError, match="refused"):
         prove_walks(tmp_path, surface(3, 2), workers=2)
-    rows = sorted(path.stem for path in tmp_path.glob("WalksRows*.lean"))
-    assert len(rows) > 1
-    assert sorted(seen[: len(rows)]) == rows and seen[len(rows)] == "WalksData"
-    assert "WalksProof" not in seen
-    data = (tmp_path / "WalksData.lean").read_text(encoding="utf8")
-    assert all(f"import {module}\n" in data for module in rows)
+    # the files with the tables go on from each other, also with two processes
+    rows = [f"WalksRows{i}" for i, _ in enumerate(tmp_path.glob("WalksRows*.lean"))]
+    first = ["WalksTables", *rows, "WalksData"]
+    assert len(rows) > 1 and seen[: len(first)] == first and "WalksProof" not in seen
+    for before, module in itertools.pairwise(first):
+        assert f"import {before}\n" in (tmp_path / f"{module}.lean").read_text(encoding="utf8")
     assert (tmp_path / "WalksDoors0.done").exists()
     assert not (tmp_path / "WalksTeams0.done").exists()
 
 
 def stated(folder, walks) -> bool:
-    """The end is about the circuit with its noise, and about each function of what the decoder gets."""
-    only = "" if walks.every else f".only {sum(1 << d for d in walks.keep)}"
+    """The end is about the circuit with its noise, and about each function of what the decoder gets: first
+    with the errors, and then with the results."""
+    mask = sum(1 << d for d in walks.keep)
+    only, gets = ("", "D") if walks.every else (f".only {mask}", f"(fun d => D (d &&& {mask}))")
     x, y = walks.bound.as_integer_ratio()
     text = (folder / "WalksProof.lean").read_text(encoding="utf8")
+    names = quantum.last_step(walks.circuit).flips
     return (
         f"abbrev noisy : Experiment := (run.circuit.withNoise proper){only}\n" in text
-        and f"theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :="
+        and f"theorem lower_errors (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :="
+        in text
+        and names != "x"  # each result has its name
+        and f"""theorem lower (D : Nat → Option Nat) :
+    run.source.Rate run.qubits {gets}
+      (fun r c => ∀ a, c = some a → {names} ^^^ a ≠ 0) .ge ({x} / {y}) :="""
         in text
     )
 
 
 def test_lean_accepts_and_refuses(tmp_path, library):
-    """The theorem has the bound of the search. A larger bound or another circuit is refused."""
+    """The theorem has the bound of the search. A larger bound or another circuit is refused, and so is
+    a table with a wrong number: nobody has to trust the program that computes it."""
     circuit = surface(3, 1)
     walks = find_walks(circuit)
     good = tmp_path / "good"
     assert prove_walks(good, circuit, walks, memory=4000).value == walks.bound
     assert stated(good, walks)
     x = walks.bound.numerator
-    rivals = walks.limits.reach.last[walks.table.route.grid.far]
+    lot = walks.table.route.stops[-1].fans[-1].lots[-1]
+    weight, rows = f":{lot.turn:x}.{lot.low:x}.", f"door_rows B 0 {len(walks.table.own)}"
+    refused = {
+        "bound": "WalksProof",
+        "noise": "WalksChecks",
+        "weight": "WalksDoors",
+        "row": "WalksDoors",
+    }
+    page = "".join(f"noncomputable abbrev B.{n}9 : Nat := B.{n}8\n" for n in ("page", "low"))
     for name, old, new in (
         ("bound", f" {x} * 2 ^ ", f" {x + x // 100} * 2 ^ "),
         ("noise", "DEPOLARIZE2(0.001)", "DEPOLARIZE2(0.0009)"),
-        ("rivals", f" Nat {rivals:x}\n", f" Nat {rivals - 1:x}\n"),
+        ("weight", weight, f":{lot.turn:x}.{lot.low * 9 // 8:x}."),
+        ("row", rows, f"door_rows B 0 9\n{page}{rows.replace(' 0 ', ' 10 ')}"),
     ):
         bad = tmp_path / name
         modules = write_walks(bad, walks)
-        for file in ("WalksProof.lean", "circuit.stim", "rows0.txt"):
-            text = (bad / file).read_text(encoding="utf8").replace(old, new)
-            (bad / file).write_text(text, encoding="utf8", newline="\n")
-        with pytest.raises(lean.LeanError):
+        count = 0
+        for file in ("WalksProof.lean", "circuit.stim", "ways.txt", "WalksRows0.lean"):
+            text = (bad / file).read_text(encoding="utf8")
+            count += text.count(old)
+            (bad / file).write_text(text.replace(old, new), encoding="utf8", newline="\n")
+        assert count
+        with pytest.raises(lean.LeanError, match=refused[name]):
             for module in itertools.chain(*modules):
                 lean.compile_file(bad, module, memory=4000)
 
@@ -596,7 +671,7 @@ def test_lean_accepts_the_bound_for_every_decoder(tmp_path, library, monkeypatch
     assert checked == ["WalksProof"]
     other = find_walks(circuit, every=True, loss=1e-4)
     assert prove_walks(tmp_path, circuit, other, memory=4000).value == other.bound < walks.bound
-    assert checked[1] == "WalksRows0" and checked[-1] == "WalksProof" and len(checked) > 6
+    assert checked[1] == "WalksTables" and checked[-1] == "WalksProof" and len(checked) > 6
 
 
 def test_lean_accepts_and_refuses_shares(tmp_path, library):

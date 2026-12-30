@@ -100,7 +100,55 @@ BODIES = [
     ("H(a)^b", "write 'if b { H(a) }'"),
     ("for i ∈ {0..99999999} { skip }", "turns are too many"),
     ("A(a, b)", "too many programs or decisions inside of each other"),
+    ("a ← b", "a is a qubit already"),
 ]
+
+
+PUT = "def Put (a : 𝒬) : (q : 𝒬^2) ⊨ Z(a) ↦ Z(q[0]) ≔ q[0] ← a ; q[1] ← |0⟩ ; return q\n"
+NAMES = [
+    # used afterwards
+    ("(a : 𝒬) : (q : 𝒬^2)", "q[0] ← a ; q[1] ← |0⟩ ; H(a) ; return q", "it is q[0] now"),
+    # twice, or two in one place
+    ("(a : 𝒬) : (q : 𝒬^2)", "q[0] ← a ; q[1] ← a ; return q", "it is q[0] now"),
+    ("(a : 𝒬) : (q : 𝒬^2)", "q[0] ← a ; q[0] ← a ; return q", "it is q[0] now"),
+    ("(a b : 𝒬) : (q : 𝒬^1)", "q[0] ← a ; q[0] ← b ; return q", "q[0] is a qubit already"),
+    # in one branch, or in both with other qubits
+    ("(a g : 𝒬) : (q : 𝒬^1)", "m ← M(Z(g)) ; if m { q[0] ← a } ; return q", "only one branch"),
+    ("(a g : 𝒬) : (a : 𝒬)", "m ← M(Z(g)) ; if m { q[0] ← a } ; return a", "it is q[0] now"),
+    (
+        "(a b g : 𝒬) : (q : 𝒬^2)",
+        "m ← M(Z(g)) ; if m { q[0] ← a ; q[1] ← b } else { q[0] ← b ; q[1] ← a } ; return q",
+        "it is something else in each branch",
+    ),
+    # in a loop
+    ("(a : 𝒬) : (q : 𝒬^3)", "for i ∈ {0..2} { q[i] ← a } ; return q", "it is q[0] now"),
+    # both are returned
+    ("(a : 𝒬) : (a : 𝒬, q : 𝒬^2)", "q[0] ← a ; q[1] ← |0⟩ ; return a, q", "it is q[0] now"),
+    ("(a : 𝒬) : (a : 𝒬, q : 𝒬^2)", "q[0] ← a ; q[1] ← |0⟩", "it is q[0] now"),
+    # another program has done it
+    ("(a : 𝒬) : (a : 𝒬, q : 𝒬^2)", "q ← Put(a) ; return a, q", "Put has taken it"),
+    ("(a : 𝒬) : (q : 𝒬^2)", "q ← Put(a) ; CX(a, q[0]) ; return q", "Put has taken it"),
+    ("(a : 𝒬) : (q r : 𝒬^2)", "q ← Put(a) ; r ← Put(a) ; return q, r", "Put has taken it"),
+    # a part of a register, or all of it
+    ("(b : 𝒬^2) : (b : 𝒬^2)", "c ← b[0] ; return b", "b[0] cannot get another name"),
+    ("(b : 𝒬^2) : (c : 𝒬^2)", "c ← b ; return c", "b cannot get another name"),
+]
+
+
+@pytest.mark.parametrize("head, body, message", NAMES)
+def test_a_qubit_never_has_two_names(head, body, message):
+    with pytest.raises(LanguageError) as error:
+        _ = program(PUT + f"def A {head} ≔ {body}").cases
+    assert message in str(error.value)
+
+
+def test_after_another_name_the_old_one_is_free():
+    """The new a is another qubit, and not q[0]."""
+    q = program(
+        "def A (a : 𝒬) : (a : 𝒬, q : 𝒬^2) ⊨ X(a) ↦ X(q[0]), Z(a) ↦ Z(q[0]), 1 ↦ Z(a) ≔ "
+        "q[0] ← a ; q[1] ← |0⟩ ; a ← |0⟩ ; return a, q"
+    )
+    assert not q.proof.gap and len(q.cases[0].qubits) == 3
 
 
 @pytest.mark.parametrize("body, message", BODIES)

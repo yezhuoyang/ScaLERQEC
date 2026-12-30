@@ -24,6 +24,7 @@ from ._noise_proof import NoiseProof
 from ._noise_review import review
 from ._noise_rules import Rules, check, exact
 from ._noise_syntax import (
+    RESULTS,
     Channel,
     Choice,
     Happens,
@@ -253,11 +254,7 @@ class Noise(Numbered):
         for channel in channels:
             if isinstance(channel, str):
                 channel = _read(channel, NoiseReader.happens, "the channel")
-            own = (
-                ""
-                if isinstance(channel, Channel) and channel.kind in ("wrong", "uniform")
-                else side
-            )
+            own = "" if isinstance(channel, Channel) and channel.kind in RESULTS else side
             found.append(replace(placed(channel, place), side=own))
         rules = list(self.definition.rules)
         for k, rule in enumerate(rules):
@@ -284,9 +281,12 @@ class Noise(Numbered):
         """Noise after these operations. What was said about the same operations before stays."""
         self._add(where, channels, "after")
 
-    def wrong(self, where: str, p: Any) -> None:
-        """The probability that these measurements report the wrong result."""
-        self._add(where, [Channel("wrong", _expression(p))])
+    def flip_result(self, where: str, p: Any) -> None:
+        """The probability that these measurements report the other result."""
+        self._add(where, [Channel("flip_result", _expression(p))])
+
+    wrong = flip_result
+    """The name of `flip_result` in version 1.5.0."""
 
     def none(self, where: str) -> None:
         """No noise for these operations."""
@@ -305,7 +305,7 @@ class Noise(Numbered):
         self._add(f"at {mark}", channels)
 
     def rule(self, text: str) -> None:
-        """A rule as text, such as ``"measure ↦ wrong(p), depolarize(p) after"``."""
+        """A rule as text, such as ``"measure ↦ flip_result(p), depolarize(p) after"``."""
         rule = _read(text, NoiseReader.rule, "the rule")
         self._change(rules=(*self.definition.rules, rule))
 

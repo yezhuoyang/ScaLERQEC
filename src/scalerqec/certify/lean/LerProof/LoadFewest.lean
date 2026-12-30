@@ -5,15 +5,17 @@ import LerProof.FewestCircuit
 # Certificates for the search for the fewest faults
 
 A certificate of this kind also begins with the statement and the links, as in `LerProof.LoadLocal`.  For each node it lists
-the gaps with the group in which each of them arrives, the gaps that each class hides, the class after each single fault from
-each group, and the potentials.  Everything else is computed here from the links: the distances, the prices of walks, and the
-sets of nodes that belong to classes and groups.  Nothing in this file is trusted.
+the gaps with the group in which each of them arrives, the gaps that each class hides, and the class after each single fault from
+each group.  Everything else is computed here: the distances, the prices of walks, the sets of nodes that belong to classes
+and groups, and the potentials, which are the least numbers that satisfy the inequalities (`FewestFile.least`).  A certificate
+whose potentials do not fit into the memory of one part lists them, too.  Nothing in this file is trusted: the kernel checks each
+inequality.
 -/
 namespace LerProof.Load
 open DecoderProof
 open Lean Elab Command
 
-/-- A certificate file.  `C` has the statement, the links, and one line with the potentials of each node. -/
+/-- A certificate file.  `C` has the statement, the links, and one line with the potentials of each node, if the file lists them. -/
 structure FewestFile where
   C : LocalFile
   M : Nat
@@ -27,6 +29,8 @@ structure FewestFile where
   /-- For each class of a node the gaps that it hides, as a mask. -/
   hides : Array (Array Nat)
   codes : Array (Array Nat)
+  /-- Does the file list the potentials? -/
+  listed : Bool
   /-- The bounds for chains with few faults, with one row for each node. -/
   count : Option (CountTables × Array Nat)
 
@@ -76,12 +80,16 @@ def fewestFile (edges : Bool := true) (first : Nat → Nat := fun _ => 0) (most 
   let from' := first n
   let mut text := Array.mkEmpty (n + 2)
   let mut size := 0
-  for a in [0:n + 2] do
-    let l ← next
-    let keep := a = n + 1 || a ≥ from' && most.all (size ≤ ·)
-    if keep then size := size + l.utf8ByteSize
-    text := text.push (if keep then l else "")
-  if text.back!.isEmpty then throw <| IO.userError "potentials are missing"
+  let listed ← match (← next).trimAscii.toString with
+    | "listed" => pure true
+    | "least" => pure false
+    | _ => throw <| IO.userError "the file does not say where the potentials are"
+  if listed then
+    for a in [0:n + 2] do
+      let l ← next
+      let keep := a ≥ from' && most.all (size ≤ ·)
+      if keep then size := size + l.utf8ByteSize
+      text := text.push (if keep then l else "")
   let mut count := none
   let l ← next
   unless l.isEmpty do
@@ -93,7 +101,7 @@ def fewestFile (edges : Bool := true) (first : Nat → Nat := fun _ => 0) (most 
   let shape : Shape := { n, m, δ, κ, kd := bits W + 3, kr := t + 3, k := 2 * bits (n + 2) + t + 3, t, s := 0, z := 0, B := 0, G := 0 }
   let F : File := { den, mechs, part, rest, mask, gauge, counts := counts.toArray, forest, shape, links, rows, order := none }
   return { C := { F, S := { W, ρ, kd, kr, s, k, z := 0, B := L, G := 0 }, e, f, stop := #[], text, count := none }
-           M, K, cap, L, len, gaps, hides, codes, count }
+           M, K, cap, L, len, gaps, hides, codes, listed, count }
 
 /-! ## Tables -/
 
@@ -132,7 +140,7 @@ def Spreader.unpack (S : Spreader) (packed : Nat) : Nat := Id.run do
       out := (out ^^^ move) ||| (move <<< 2 ^ i)
   return out
 
-/-- The potentials of node `a`, with all their lanes: those of its classes, and then those of its groups. -/
+/-- The potentials of node `a` that the file lists, with all their lanes: those of its classes, and then those of its groups. -/
 def FewestFile.potentials (C : FewestFile) (S : Spreader) (a : Nat) : Array Nat :=
   let k := C.C.S.k
   let top := C.top a
@@ -180,10 +188,84 @@ def FewestFile.reach (C : FewestFile) : Reach := Id.run do
 def shelf {α : Type} (f : Nat → α) : Shelf α :=
   ⟨f 0, f 1, f 2, f 3, f 4, f 5, f 6, f 7, f 8, f 9, f 10, f 11, f 12, f 13, f 14, f 15⟩
 
-/-- The tables of node `a`. -/
-def FewestFile.spot (C : FewestFile) (R : Reach) (S : Spreader) (a : Nat) : Except String Spot := do
+/-- **The least potentials that satisfy the inequalities**, for all nodes in the form of `FewestFile.potentials`: all numbers begin with
+zero, and each turn replaces them by what the inequality at their node asks for, until nothing changes.  The nodes take their turns
+from the far side to the near side, and each of them uses the newest numbers of the others.  The sums are those of
+`FewestTables.spotOk`, with one number for all lanes of a row.  The result is `none` if the numbers do not settle. -/
+def FewestFile.least (C : FewestFile) (R : Reach) : Option (Array (Array Nat)) := Id.run do
+  let S := C.C.S
+  let k := S.k
+  let e := C.C.e
+  let { n, δ, t, .. } := C.C.F.shape
+  let lane (x a : Nat) : Nat := x >>> (S.kd * a) % 2 ^ S.kd
+  -- what the gap from `a` to `c` costs, and what a run from `a` to `c` saves
+  let cost (a c : Nat) : Nat := (S.ρ - lane R.col[a]! c + e[a]! - e[c]!) / δ
+  let gain (a c : Nat) : Nat :=
+    let x := lane R.col[a]! c
+    let way := if x = 0 then e[a]! + e[c]! else min (e[a]! + e[c]!) (S.ρ - x)
+    (way + e[c]! - e[a]! + δ - 1) / δ
+  let ones := repeated k 1 C.L
+  let round := ones * (2 ^ t - 1)
+  let mask := ones * (2 ^ (k - t) - 1)
+  let low (size : Nat) : Nat := 2 ^ (k * size) - 1
+  -- the lanes above the largest slack repeat the last one
+  let whole (a x : Nat) : Nat :=
+    let top := C.top a
+    x + x >>> (k * top) * ((ones &&& low (C.len[a]! - top - 1)) <<< (k * (top + 1)))
+  let mut X := (Array.range (n + 2)).map fun a =>
+    Array.replicate C.hides[a]!.size (if a = n then ones <<< S.s &&& low C.len[a]! else 0)
+  let mut Y := C.codes.map fun l => Array.replicate l.size 0
+  let arms := (Array.range (n + 2)).map fun a => C.C.F.rows[a]!.adj.toArray.map fun i =>
+    let l := C.C.F.links[i]!
+    let c := Tables.other l a
+    (c, l.q, k * gain a c)
+  let longs := (Array.range (n + 2)).map fun a => if a = n then #[] else
+    let many := (R.walk[a]!.extract 1 C.K).foldl (· + ·) 0
+    let last := R.walk[a]![C.K - 1]!
+    ((entries S.kr (n + 2) many).filter (·.1 ≠ a)).map fun (c, m) => (c, m, last >>> (S.kr * c) % 2 ^ S.kr, k * gain a c)
+  let gaps := (Array.range (n + 2)).map fun a => C.gaps[a]!.map fun (c, g, cut) => (c, g, cut, k * cost a c)
+  let order := ((Array.range (n + 2)).filter (· ≠ n)).qsort fun a b => C.C.f[a]! < C.C.f[b]! || C.C.f[a]! = C.C.f[b]! && a < b
+  -- the nodes that use the numbers of each node
+  let mut users := Array.replicate (n + 2) (#[] : Array Nat)
+  for a in order do
+    let used := arms[a]!.map (·.1) ++ longs[a]!.map (·.1) ++ gaps[a]!.map (·.1)
+    for c in used.foldl (fun l c => if l.contains c then l else l.push c) #[] do users := users.modify c (·.push a)
+  let mut due : Array Bool := (Array.range (n + 2)).map (· != n)
+  for _ in [0:1000] do
+    unless due.contains true do return some <| (Array.range (n + 2)).map fun a => if a = n then X[a]! else X[a]! ++ Y[a]!
+    for a in order do
+      unless due[a]! do continue
+      due := due.set! a false
+      let size := C.top a + 1
+      let mut changed := false
+      let long := longs[a]!.foldl (fun sum (c, m, l, move) => sum + (m * X[c]![0]! + l * Y[c]![0]!) >>> move) 0
+      for g in [0:Y[a]!.size] do
+        let code := C.codes[a]![g]!
+        let mut sum := long
+        for h : i in [0:arms[a]!.size] do
+          let (c, q, move) := arms[a]![i]
+          let d := code >>> (6 * i) % 64
+          unless d = 0 do sum := sum + (q * X[c]![d - 1]!) >>> move
+        let row := whole a (((sum &&& low size) + (round &&& low size)) >>> t &&& mask)
+        unless row = Y[a]![g]! do
+          changed := true
+          Y := Y.modify a (·.set! g row)
+      let terms := gaps[a]!.map fun (c, g, cut, move) => (Y[c]![g]! + if cut then X[c]![0]! else 0) <<< move
+      let all := terms.foldl (· + ·) (if a = n + 1 then Y[a]![0]! else 0)
+      let close := min size ((C.C.f[a]! + e[a]! + δ - 1) / δ)
+      let done := (ones <<< S.s &&& low (size - close)) <<< (k * close)
+      for j in [0:X[a]!.size] do
+        let sum := (bitsOf C.hides[a]![j]!).foldl (fun sum i => sum - terms[i]!) all
+        let row := whole a ((sum &&& low close) + done)
+        unless row = X[a]![j]! do
+          changed := true
+          X := X.modify a (·.set! j row)
+      if changed then for b in users[a]! do due := due.set! b true
+  return none
+
+/-- The tables of node `a` with the potentials `P`. -/
+def FewestFile.spot (C : FewestFile) (R : Reach) (P : Array Nat) (a : Nat) : Except String Spot := do
   let kd := C.C.S.kd
-  let P := C.potentials S a
   let J := C.hides[a]!.size
   let G := if a = C.C.F.shape.n then 0 else C.codes[a]!.size
   unless P.size = J + G do throw s!"node {a} has {P.size} potentials instead of {J + G}"
@@ -302,11 +384,18 @@ def loadCounting (base : Name) (C : FewestFile) (O : CountTables) (rows : Array 
     repeated O.k (2 ^ (O.k - 1)) O.t, repeated O.k 1 O.t].map lit ++ #[treeOf nat (rows.map lit) 0 (C.C.F.shape.n + 2)]))
   evaluate (base ++ `scales) (mkApp2 (mkConst ``FewestTables.countSizes) (mkConst (base ++ `search)) (mkConst (base ++ `counting)))
 
-/-- The bound of the certificate, scaled by `2 ^ s`. -/
-def FewestFile.value (C : FewestFile) : Nat :=
+/-- An argument of the tables of node `b`, as an earlier step has defined them. -/
+def placeArg (base : Name) (b i : Nat) : CommandElabM Expr := do
+  let some info := (← getEnv).find? (item base "place" b) | throwError "the tables of node {b} are missing"
+  let some arg := (info.value?.map (·.getAppArgs)).bind (·[i]?) | throwError "the tables of node {b} are not as this command defines them"
+  return arg
+
+/-- The bound of the certificate, scaled by `2 ^ s`: the potential of the near side for its first class and the largest slack. -/
+def FewestFile.value (C : FewestFile) (base : Name) : CommandElabM Nat := do
   let a := C.C.F.shape.n + 1
   let k := C.C.S.k
-  (C.potentials (Spreader.of k (C.top a + 1)) a)[0]! >>> (k * C.top a) % 2 ^ k
+  let some (Expr.lit (.natVal x)) := (← placeArg base a 8).getAppArgs[1]? | throwError "the near side has no potentials"
+  return x >>> (k * C.top a) % 2 ^ k
 
 /-! ## Steps -/
 
@@ -316,12 +405,17 @@ def FewestFile.placesStep (C : FewestFile) (s : Steps) : CommandElabM Bool := do
   let mut a ← firstMissing s.base "place" 0 (n + 2)
   if a = n + 2 then return true
   -- the part has not read all potentials, and none if it began before the steps for the circuit were done: the next one goes on
-  if C.C.text[a]!.isEmpty then return false
+  if C.listed && C.C.text[a]!.isEmpty then return false
   let R ← s.meter.find "neighbourhoods" fun _ => C.reach
+  let least ← if C.listed then pure #[] else
+    match ← s.meter.find "potentials" fun _ => C.least R with
+      | some P => pure P
+      | none => throwError "the noise is too strong: the potentials do not settle"
   let S := Spreader.of C.C.S.k ((Array.range (n + 2)).foldl (fun t a => max t (C.len[a]!)) 1)
   while a < n + 2 do
-    if C.C.text[a]!.isEmpty then return false
-    let spot ← match ← s.meter.find "neighbourhoods" fun _ => C.spot R S a with
+    if C.listed && C.C.text[a]!.isEmpty then return false
+    let P ← if C.listed then s.meter.find "potentials" fun _ => C.potentials S a else pure least[a]!
+    let spot ← match ← s.meter.find "neighbourhoods" fun _ => C.spot R P a with
       | .ok spot => pure spot
       | .error e => throwError e
     unless ← s.meter.take (sizeOfSpot spot) do return false
@@ -342,9 +436,7 @@ def FewestFile.searchStep (C : FewestFile) (s : Steps) : CommandElabM Bool := do
 
 /-- The prices of the walks from node `b`, and the size of its tables, as an earlier step has defined them. -/
 def walksOf (base : Name) (b : Nat) : CommandElabM (Array Nat) := do
-  let some info := (← getEnv).find? (item base "place" b) | throwError "the tables of node {b} are missing"
-  let some walk := (info.value?.map (·.getAppArgs)).bind (·[10]?) | throwError "the tables of node {b} are not as this command defines them"
-  return natsOf walk
+  return natsOf (← placeArg base b 10)
 
 /-- An upper bound for the size of the tables of node `a`. -/
 def FewestFile.spotBytes (C : FewestFile) (a : Nat) : Nat :=
@@ -394,21 +486,23 @@ def FewestFile.countStep (C : FewestFile) (s : Steps) (O : CountTables) (rows : 
   return true
 
 /-- State the table of chains: `name.proper` and `name.chains`, for the decoder that gets the detectors of the certificate. -/
-def chainsClaim (base : Name) (value s mask : Nat) : CommandElabM Unit := do
+def chainsClaim (base : Name) (value s mask κ : Nat) : CommandElabM Unit := do
   let id (a : Name) := mkIdent (`_root_ ++ base ++ a)
   let (_, hi, _, _) ← claimTerms base value s 0
   elabCommand <| ← `(/-- The circuit is a circuit with noise. -/
     theorem $(id `proper) : Circuit.Proper $(id `circuit) := Circuit.proper_of_all (by decide +kernel))
+  let type ← if κ = 0 then `(Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi)
+    else `(Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi $(Syntax.mkNatLit κ))
   elabCommand <| ← `(/-- The table of chains, with its total. -/
-    noncomputable def $(id `chains) : Circuit.Chains $(id `circuit) $(id `graph) $(Syntax.mkNatLit mask) $hi :=
-      FewestTables.circuit_chains $(id `nodes) $(id `checked) $(id `proper) rfl (by decide +kernel))
+    noncomputable def $(id `chains) : $type :=
+      FewestTables.circuit_chains $(id `nodes) $(id `checked) $(id `proper) rfl rfl (by decide +kernel))
 
 /-- Load a certificate for a circuit, or as much of it as the limit allows. -/
 def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit) : CommandElabM Unit := inTurn do
   let base := (← getCurrNamespace) ++ name.getId
   let meter ← Meter.new limit
   let env ← getEnv
-  -- the potentials are needed where tables of nodes are missing, and at the near side for the claim
+  -- the potentials are needed where tables of nodes are missing
   let first (n : Nat) : Nat := if limit.isSome && !env.contains (base ++ `joined) then n + 2 else Id.run do
     let mut a := 0
     while a < n + 2 && env.contains (item base "place" a) do a := a + 1
@@ -432,15 +526,16 @@ def loadFewestCircuit (name : Ident) (stim path : StrLit) (limit : Option Limit)
   if limit.isSome then return ← meter.stop true
   unless ← s.has `nodes do meter.timed "claim" (loadAllSpots base C)
   let κ := C.C.F.shape.κ
-  let (top, ten) ← meter.timed "claim" (circuitClaim base ``FewestTables.circuit_bound C.value C.C.S.s κ)
-  if κ = 0 then meter.timed "claim" (chainsClaim base C.value C.C.S.s C.C.F.mask)
+  let value ← C.value base
+  let (top, ten) ← meter.timed "claim" (circuitClaim base ``FewestTables.circuit_bound value C.C.S.s κ)
+  meter.timed "claim" (chainsClaim base value C.C.S.s C.C.F.mask κ)
   if let some (O, _) := C.count then meter.timed "claim" do
     let args := #[mkConst (base ++ `search), mkConst (item base "ref" (C.C.F.shape.n + 1)), mkConst (item base "ref" C.C.F.shape.n),
       mkConst (base ++ `counting)]
     unless ← s.has `counted do
       prove (base ++ `counted) (mkAppN (mkConst ``FewestTables.Counted) args)
         (mkAppN (mkConst ``FewestTables.Counted.mk) (args ++ #[mkConst (base ++ `nodes), mkConst (base ++ `leveled)]))
-    scaledClaim base ``FewestTables.circuit_scaled C.value C.C.S.s κ O.t
+    scaledClaim base ``FewestTables.circuit_scaled value C.C.S.s κ O.t
   let faults := match C.count with
     | some (O, _) => s!"at least {O.t} faults in a failure; "
     | none => ""
@@ -459,12 +554,12 @@ def loadFewestModel (name : Ident) (path : StrLit) : CommandElabM Unit := inTurn
   discard <| C.searchStep s
   discard <| C.nodesStep s
   loadAllSpots base C
-  let (top, ten) ← meter.timed "claim" (modelClaim base ``FewestTables.ler_le C.value C.C.S.s C.C.F.shape.κ)
+  let (top, ten) ← meter.timed "claim" (modelClaim base ``FewestTables.ler_le (← C.value base) C.C.S.s C.C.F.shape.κ)
   logInfo m!"logical error rate at most {top}/{ten}; milliseconds: {← meter.report}"
 
 /-- Leave a certificate with another format to the other rules of a command. -/
 def ifFewest (path : StrLit) (load : CommandElabM Unit) : CommandElabM Unit := do
-  unless (← formatOf path) == "chain 5" do throwUnsupportedSyntax
+  unless (← formatOf path) == "chain 6" do throwUnsupportedSyntax
   withLargeProofs load
 
 /-! The commands for certificates load this format too. -/

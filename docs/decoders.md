@@ -151,9 +151,9 @@ some shots, these are counted as logical errors, and each result says how many t
 
 ### Without a proof
 
-`Majority` runs on every computer, because the package has a record that Lean has accepted just this program. If you change one line of it, there
+`Majority` runs on every computer, because the package has a record that Lean has checked just this program. If you change one line of it, there
 is no record. Then Lean is asked when the decoder is used for the first time, and the answer is kept on your computer. If Lean is not there or
-does not accept it, `logical_error_rate` and all other functions raise `Unproved`:
+finds no proof for it, `logical_error_rate` and all other functions raise `Unproved`:
 
 ```text
 Majority: NOT PROVED. Lean has not checked that the machine code is this program, nor any of its promises: the proof is written
@@ -175,11 +175,17 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 
 | Function | What it does | What it promises | Instructions |
 | --- | --- | --- | --- |
-| `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
+| `matching()` | minimum-weight matching, the same as `decoder="matching"` | `total`, and no set with this syndrome weighs less than `C` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total`, and this is so in each pass, for its weights | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | the same as `matching()` | 476 |
-| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
-| `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 763 |
+| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,792 |
+| `blossom()` | minimum-weight matching, all of it in [one program](decoders_reference.md#matching-as-one-program) | `total`, `lightest`, there is an answer if at most 64 detectors fired, or [up to 1024](decoders_reference.md#matching-as-one-program) with `most`, and `c = L(T)` for errors below half of the distance | 1,984 |
+| `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 800 |
+| `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 646 |
+| `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 713 |
+| `fewest(errors=4, near=8)` | a search for the fewest errors, up to as many as you say, for errors that flip any number of detectors | `total`, `C` is the first of the sets with this syndrome and the fewest errors, and there is an answer for up to `errors` errors, if no detector sees more than `near` | 525 |
+| `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 310 |
+| `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 345 |
 
 In `matching()`, `two_passes()` and `search()` a fast search proposes a set of errors, and the proved program checks it. It returns what the set flips, or
 nothing: [how this works, and how fast it is](decoders_reference.md#a-program-that-checks-each-answer). A decoder that was written elsewhere can have promises, too, and these are

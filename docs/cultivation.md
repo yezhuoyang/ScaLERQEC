@@ -72,8 +72,8 @@ The default takes `"shor"` for d = 3 and `"shor(3)"` from d = 5 on. The rows for
 
 This is what such a table is good for:
 
-- **One round of checks is not enough.** Its first outcomes are random after an injection or a growth, so a wrong readout stays unnoticed.
-- **One check of the state is not enough** either: a wrong outcome of it is one fault, and the injected state is wrong with a probability of the order of p.
+- **One round of checks is not enough.** Its first outcomes are random after an injection or a growth, so a flipped readout stays unnoticed.
+- **One check of the state is not enough** either: a flipped outcome of it is one fault, and the injected state differs from the intended one with a probability of the order of p.
 - **The cat state must be verified better for d = 5.** With one compared pair, two faults can spread to more errors than the code sees. Three pairs halve the error rate and cost nothing here, because the ancillas are free at this time.
 - **Checking three times** does not pay for d = 5: more shots are lost, and the last check adds faults of its own.
 - **S gates do not show everything.** With one ancilla for the logical operator, the test with S in the place of T gives 1.59e-6 for d = 3, as good as the default. The true value is 13 times as high: a fault on the ancilla spreads to half of the
@@ -171,7 +171,7 @@ For SD6 at p = 0.001, the whole way from the physical S gate through the color c
 Where no interval is given, the error is below 10 %. The way out spoils the state far more often than the stage with d = 3 does (1.6e-6 with S gates), and this is why the decoder must be so sure. Growing keeps more shots than
 surgery at the same confidence, and needs no second code: 73 qubits against 79.
 
-Two chapters of the [course](../tutorials/README.md) reproduce the published curves step by step: [Magic state cultivation](../tutorials/papers/06_magic_state_cultivation.ipynb) and
+Two chapters of the [course](../tutorials/README.md) measure the published curves again, step by step: [Magic state cultivation](../tutorials/papers/06_magic_state_cultivation.ipynb) and
 [Exact cultivation](../tutorials/papers/19_exact_cultivation.ipynb).
 
 ## How it is calculated

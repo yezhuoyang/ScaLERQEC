@@ -57,8 +57,8 @@ OBSERVABLE_INCLUDE(0) rec[-1] rec[-2]
 EVERY_CHANNEL = """
     noise Every (p q : ℝ) ⊨ p ≤ 1/10, q ≤ 1/10, independent, local, each ≤ 4·p + 2·q, Pauli ≔
       gate₂(a, b) ↦ {Z(a) : q, Y(a)·X(b) : p, others : p/20} after ; SPP ↦ depolarize(q) before ;
-      gate₁ ↦ {Y : p, Z : q} after ; reset ↦ flip(2·p) after ; joint ↦ wrong(q) ;
-      measure ↦ flip(p) before, wrong(q) ; idle ↦ {Z : q} ; wait ↦ depolarize(p)"""
+      gate₁ ↦ {Y : p, Z : q} after ; reset ↦ flip(2·p) after ; joint ↦ flip_result(q) ;
+      measure ↦ flip(p) before, flip_result(q) ; idle ↦ {Z : q} ; wait ↦ depolarize(p)"""
 """Many kinds of channels: with one Pauli operator and with several, and wrong results."""
 PAIRS = """
 R 0 1 2 3

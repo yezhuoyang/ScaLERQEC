@@ -8,18 +8,21 @@ not enough. The decoder is never run.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
 from collections.abc import Callable
+from fractions import Fraction
 from pathlib import Path
 
 import stim
 
-from ..certified import CertifiedMatching
 from . import _fewest as fewest
 from . import _lean as lean
-from ._model import circuit_text, error_model, matching_graph, read_circuit
+from . import _quantum as quantum
+from ._decoders import FEW, Ours, helps, options, proved_decoder, rare
+from ._model import Unsupported, circuit_text, error_model, read_circuit
 from ._strip import edge_prices, find_strip
 
 HEADER = "set_option Elab.async false\nset_option maxRecDepth 100000\n"
@@ -35,12 +38,15 @@ _COMMAND = 'circuit_certificate run "circuit.stim" "certificate.txt"'
 _STATEMENT = 'show_statement run "statement.txt"\n'
 
 _CLAIM = """import Proof
-import LerProof.ShowDerivation
+{imports}import LerProof.{module}
+import LerProof.ShowBorn
 open DecoderProof LerProof
 
+set_option Elab.async false
+set_option maxHeartbeats 0
 set_option maxRecDepth 100000 -- for many rounds, the mask is a long number
 
-theorem ready : Checker.ready run.graph {n} {long} = true := by decide +kernel
+{before}
 
 /-- `T ← noise ; s := ∂T`: the circuit with its noise. -/
 noncomputable abbrev noisy : Experiment := run.circuit.withNoise run.proper
@@ -48,21 +54,15 @@ noncomputable abbrev noisy : Experiment := run.circuit.withNoise run.proper
 /-- `T ← noise ; s := ∂T & mask`: the same, for a decoder that gets only the detectors in the mask. -/
 noncomputable abbrev noisy_one_basis : Experiment := noisy.only {mask}
 
-/-- The upper end for `matching`. `propose` can be any program that suggests corrections, and the
-order of the edges does not matter. -/
-theorem upper {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    Derives (matching G {n} {long} propose) noisy noisy.otherAnswer .le ({top} / {ten}) :=
-  upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl
+{theorems}
+{last}
+{ends}
+"""
 
-/-- The upper end for `matching`, if it gets only the detectors in the mask. -/
-theorem upper_one_basis {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
-    Derives (matching G {n} {long} propose) noisy_one_basis noisy_one_basis.otherAnswer .le ({top} / {ten}) :=
-  upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl
-
-#print axioms upper
-#print axioms upper_one_basis
-show_derivation upper "upper.txt"
-show_derivation upper_one_basis "upper_one_basis.txt"
+_ERRORS = """/-- {says} -/
+theorem {name}{binders} :
+    Derives ({answers}) {seen} {seen}.{event} {bound} :=
+  {rule} run.chains {shows} {given}
 """
 
 PART_MEGABYTES = int(os.environ.get("SCALERQEC_LEAN_PART", "500"))
@@ -71,6 +71,10 @@ PART_MEGABYTES = int(os.environ.get("SCALERQEC_LEAN_PART", "500"))
 and so less time.
 """
 PART_SECONDS = 300
+
+_LISTED = 400
+"""A table of so many megabytes is in the file for Lean, where each part reads what it needs. A smaller one is computed by Lean.
+"""
 
 
 def _write(folder: Path, name: str, text: str) -> None:
@@ -126,19 +130,110 @@ def _compile(folder: Path, megabytes: float) -> lean.Output:
     return lean.Output(result.messages, seconds + result.seconds)
 
 
+def _total(table: fewest.Fewest) -> Fraction:
+    """The sum of the prices of all edges, rounded up."""
+    ones = sum(math.ceil(x * 2**table.price_bits) for x in table.price)
+    return Fraction(math.ceil(Fraction(1000 * ones, 2**table.price_bits)), 1000)
+
+
+def _claim(circuit: stim.Circuit, ours: Ours, table: fewest.Fewest, end: tuple[int, int]) -> str:
+    """The theorems about the errors and about the results, for all detectors and for those in the mask. ``end`` is the bound of
+    the table.
+    """
+    mask, (top, ten) = sum(1 << d for d in table.strip.detectors), end
+    before = ours.before
+    if ours.few:
+        total, many = _total(table), ours.few + 1
+        rest = rare(total, many)
+        top += max(1, math.ceil(rest * ten))
+        before += FEW.format(total=f"({total} : Rat)", rest=f"({rest} : Rat)", many=many)
+    bound, step = f".le ({top} / {ten})", quantum.last_step(circuit)
+    within = "(fun _ => rfl)" if ours.few else "(within_mask (by decide +kernel))"
+    whole = "(Circuit.shows_all run.proper)", "(fun _ => rfl)"
+    part = "(Circuit.shows_only run.proper _)", within
+    ends = [
+        ("upper", "noisy", ours.answers, *whole),
+        ("upper_one_basis", "noisy_one_basis", f"fun d => {ours.answers} (d &&& {mask})", *part),
+    ]
+    theorems, last, checks = [], [step.head], []
+    for name, seen, answers, shows, same in ends[ours.few > 0 :]:
+        only = ", if it gets only the detectors in the mask" * (seen != "noisy")
+        errors = name.replace("upper", "upper_errors")
+        theorems.append(
+            _ERRORS.format(
+                says=f"The upper end for `{ours.name}`{only}, about the errors `T`.{ours.says}",
+                name=errors,
+                binders=ours.binders and " " + ours.binders,
+                answers=ours.answers,
+                seen=seen,
+                event="noneOrOther" if ours.silent else "otherAnswer",
+                bound=bound,
+                rule=ours.rule,
+                shows=f"{shows} {same}",
+                given=ours.given,
+            )
+        )
+        theorem = step.theorem(
+            name,
+            errors + ours.names,
+            ours.binders,
+            f"({answers})",
+            shows,
+            bound,
+            silent=ours.silent,
+        )
+        last += [
+            f"/-- The same{only}, about the results: their probability by Born's rule. -/",
+            theorem,
+        ]
+        checks += [f"#print axioms {name}", f'show_born {name} "{name}.txt"']
+    return _CLAIM.format(
+        imports="import Decoder\n" * bool(ours.decoder),
+        module=step.module,
+        before=before,
+        mask=mask,
+        theorems="\n".join(theorems),
+        last="\n".join(last),
+        ends="\n".join(checks),
+    )
+
+
+def _beyond(own: Ours, decoder: str, table: fewest.Fewest, tell: Callable[[str], None]) -> None:
+    """How much the errors after which there may be no answer add to the end, if this is more than 1 %, and which limit is enough.
+
+    Raises:
+        Unsupported: if they add more than the table.
+    """
+    total, end = _total(table), Fraction(table.bound)
+    more = rare(total, own.few + 1)
+    if more <= end / 100:
+        return
+    enough = helps(options(decoder)["most"], total, end)
+    said = (
+        f"`{decoder}` has an answer after at most {own.few} errors, and c = ⊥ after more adds up to {float(more):.2g} to the "
+        f"upper end of {table.bound:.2g}: "
+        + (f"take blossom(most={enough})" if enough else "no larger limit is enough")
+    )
+    if more > end:
+        raise Unsupported(said)
+    tell(said)
+
+
 def prove_upper(
     folder: Path,
     circuit: stim.Circuit,
+    decoder: str = "matching",
     *,
     resolution: float | None = None,
     tell: Callable[[str], None] = lean.say,
 ) -> dict[str, lean.Proved]:
-    """Have Lean check an upper end for ``matching``, and for ``matching`` that gets only the
-    detectors on the side of the observable. The two have these names in the answer.
+    """Have Lean check an upper end for ``matching`` or ``blossom``, and for the same decoder if it
+    gets only the detectors on the side of the observable: ``"matching on one basis"``.
 
     Args:
         folder: Where the files are written.
         circuit: A circuit with one observable whose faults flip at most two detectors each.
+        decoder: ``"matching"``, ``"blossom"``, or ``"blossom(most=256,scale=1024)"``.
         resolution: The number of steps for the weight of the heaviest edge. A larger one gives a
             lower bound.
         tell: Gets a message before Lean starts.
@@ -150,31 +245,37 @@ def prove_upper(
     """
     lean.require()  # before the search
     program, model = read_circuit(circuit), error_model(circuit)[0]
-    graph = matching_graph(model)
-    strip = find_strip(graph)
+    own = proved_decoder(decoder, model)
+    strip = find_strip(own.graph)
     start = time.time()
     table = fewest.search(strip, edge_prices(strip, program), resolution)
+    if own.few:
+        _beyond(own, decoder, table, tell)
     tell(
         f"an upper end of {table.bound:.4g} was found in {time.time() - start:.0f} s, and now Lean checks it"
     )
     folder.mkdir(parents=True, exist_ok=True)
     _write(folder, "circuit.stim", circuit_text(circuit))
-    _write(folder, "certificate.txt", fewest.certificate_text(table))
-    result = _compile(folder, fewest.tables_megabytes(table))
+    megabytes = fewest.tables_megabytes(table)
+    _write(folder, "certificate.txt", fewest.certificate_text(table, listed=megabytes > _LISTED))
+    result = _compile(folder, megabytes)
     for m in result.messages:
         if found := re.match(r"logical error rate at most (\d+)/(\d+)", m):
-            top, ten = found.groups()
+            end = int(found[1]), int(found[2])
             break
     else:
         raise lean.LeanError("Proof.lean does not say what it proves")
-    lean.compare(folder / "statement.txt", program, graph)
-    decoder = CertifiedMatching(model, edges=graph)
-    mask = sum(1 << d for d in strip.detectors)
-    names = {"n": decoder.num_detectors, "long": decoder.longest}
-    _write(folder, "Claim.lean", _CLAIM.format(**names, mask=mask, top=top, ten=ten))
+    lean.compare(folder / "statement.txt", program, own.graph)
+    seconds = result.seconds
+    if own.decoder:
+        _write(folder, "Decoder.lean", own.decoder)
+        seconds += lean.compile_file(folder, "Decoder").seconds
+    _write(folder, "Claim.lean", _claim(circuit, own, table, end))
     said = lean.compile_file(folder, "Claim")
-    seconds = result.seconds + said.seconds
+    quantum.compare(folder, circuit)
+    seconds += said.seconds
+    names = {"upper": decoder, "upper_one_basis": f"{decoder} on one basis"}
     return {
-        "matching": lean.proved(folder, "upper", said, seconds),
-        "matching on one basis": lean.proved(folder, "upper_one_basis", said, seconds),
+        name: lean.proved(folder, theorem, said, seconds, own.name)
+        for theorem, name in list(names.items())[own.few > 0 :]
     }

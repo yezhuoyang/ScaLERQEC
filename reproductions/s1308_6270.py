@@ -14,6 +14,9 @@ repetition. As in the paper, the circuit is not simulated itself: it gives the p
 edges of the graph, which are added up for all errors in the circuit that flip the same two checks,
 and then the edges fail independently.
 
+For perfect syndromes, the codes and the measurement of their checks are programs in LogicalQ, see
+`punctured`. The graph for noisy syndromes is written with Stim.
+
 The paper has a drawing of this graph. It shows what the text leaves open: the graph has 4 r layers,
 all of them as in the middle of a long experiment, without the edges that lead out of them; and the
 line between the holes has the direction of the first and the last gate. With the first and the last
@@ -21,8 +24,16 @@ gate across this line, paths with r = 2 would be more likely by a factor between
 and 1.5 (0.6 %).
 """
 
+from functools import lru_cache
+
 import stim
 from compare import Item, Study
+from noises import noise_of
+from punctured import LookAtOne, LookAtTwo
+
+from scalerqec.logicalq import Trial
+
+PAPER = "1308.6270"
 
 # the directions to the data qubits, in the order of the gates
 GATES = [(1, 0), (0, -1), (0, 1), (-1, 0)]
@@ -71,16 +82,30 @@ def at_a_hole(r, q, border, distance=0):
     return -distance <= x <= 12 * r - 2 + distance and -distance <= y <= 2 * r + distance
 
 
-def perfect_syndromes(r, kind, p):
-    """Every data qubit is an edge between the two checks that see it, or from one check to a hole."""
-    data, checks, logical = lattice(r, kind)
-    number = {q: k for k, q in enumerate(checks["Z" if kind == "paths" else "X"])}
-    lines = []
-    for q in data:
-        seen = [f"D{number[c]}" for c in neighbors(q, number)]
-        if len(seen) == 2 or kind == "paths" and at_a_hole(r, q, 4 * r):
-            lines.append(f"error({p}) {' '.join(seen)}{' L0' if q in logical else ''}")
-    return stim.DetectorErrorModel("\n".join(lines))
+@lru_cache(maxsize=8)
+def look(kind, r):
+    return (LookAtTwo if kind == "paths" else LookAtOne)(r)
+
+
+def perfect_syndromes(r, kind) -> Trial:
+    """All checks are measured without errors. For paths, the loop around the first hole and the Z checks
+    count, and for loops, the path from the hole to the border and the X checks.
+    """
+    logical, checks = ([2], "Z") if kind == "paths" else ([0], "X")
+    return look(kind, r).trial(observables=logical, detectors=checks, unproved=True)
+
+
+def with_errors(r, kind):
+    """The numbers of the qubits with errors: all of the code and, for paths, not those at the outer border."""
+    data, _, _ = lattice(r, kind)
+    right, low = map(max, zip(*data))
+    inside = [(x, y) for x, y in data if kind == "loops" or 0 < x < right and 0 < y < low]
+    return [(right + 1) * (y // 2) + y % 2 * (right // 2) + x // 2 for x, y in inside]
+
+
+def flips(r, kind, p):
+    """Bit flips for paths, and phase flips for loops."""
+    return noise_of(PAPER, kind)(p=p, data=with_errors(r, kind))
 
 
 def circuit(r, kind, p, rounds, border=None):
@@ -178,8 +203,16 @@ def per_repetition(rate, r):
     return rate / (4 * r)
 
 
+def perfect_paths(r) -> Trial:
+    return perfect_syndromes(r, "paths")
+
+
+def perfect_loops(r) -> Trial:
+    return perfect_syndromes(r, "loops")
+
+
 study = Study(
-    paper="1308.6270",
+    paper=PAPER,
     title="Simulation of rare events in quantum error correction",
     authors="S. Bravyi, A. Vargo",
     journal="Phys. Rev. A 88, 062308 (2013)",
@@ -190,12 +223,14 @@ study = Study(
     items=[
         Item(
             "Perfect syndromes, paths",
-            build=lambda r, p: perfect_syndromes(r, "paths", p),
+            build=perfect_paths,
+            noise=lambda r, p: flips(r, "paths", p),
             decoder="pymatching",
         ),
         Item(
             "Perfect syndromes, loops",
-            build=lambda r, p: perfect_syndromes(r, "loops", p),
+            build=perfect_loops,
+            noise=lambda r, p: flips(r, "loops", p),
             decoder="pymatching",
         ),
         Item(

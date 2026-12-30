@@ -29,7 +29,7 @@ from scalerqec.logicalq import (
     program,
 )
 from scalerqec.logicalq._check import Refused, check
-from scalerqec.logicalq.rounds import SurfaceRound
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
 from . import test_codes, test_inputs, test_lean, test_matrices, test_signs
 from .changes import changes, harmless
@@ -109,9 +109,12 @@ def test_what_the_search_finds_for_random_programs():
 def test_the_second_checker_counts(monkeypatch):
     """If it refuses, then nothing is proved, whatever Lean or a record says."""
     q = program(TELEPORT)
-    wrong = str(q.proof._written).replace("0b10) ⟨0, 0x0#2, 0x1#2⟩", "0b0) ⟨0, 0x0#2, 0x1#2⟩", 1)
-    assert wrong != q.proof._written
-    monkeypatch.setitem(q.proof.__dict__, "_written", wrong)
+    wrong = str(q.proof._circuit).replace("0b10) ⟨0, 0x0#2, 0x1#2⟩", "0b0) ⟨0, 0x0#2, 0x1#2⟩", 1)
+    assert wrong != q.proof._circuit
+    monkeypatch.setitem(q.proof.__dict__, "_circuit", wrong)
+    monkeypatch.delitem(
+        q.proof.__dict__, "_checked", raising=False
+    )  # another test can have read it
     assert q.proof.again == "this line is not right: { X(a) }  x ← M(X(a)·X(b))"
 
 
@@ -180,6 +183,7 @@ def test_the_rules_are_in_the_table():
         )
         seen |= names
     seen |= set(re.findall("H-[a-z]+", SurfaceRound(3).repeated.text))
+    seen |= set(re.findall("H-[a-z]+", memory_program(SurfaceRound)(3).proof.text))
     assert seen == {n for n, rule in TABLE.items() if "LogicalQ" in rule.kinds}
     assert "\nP·A = A·P\n─" in program(TELEPORT).proof.rules
 

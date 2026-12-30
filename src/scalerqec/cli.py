@@ -308,8 +308,8 @@ def _parser() -> argparse.ArgumentParser:
         if decoder:
             to.add_argument(
                 "--decoder",
-                help="pymatching, correlated, correlated_by_basis, bposd, separate_xz or certified "
-                "(default: what suits the circuit)",
+                help="pymatching, correlated, correlated_by_basis, bposd, separate_xz, certified, "
+                'matching or blossom, each also with " on one basis" (default: what suits the circuit)',
             )
             to.add_argument(
                 "--postselect",
@@ -514,6 +514,20 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     to = command(
+        "proved",
+        "what is proved already: decoders, codes, programs, error rates, theorems about papers, rules",
+        "Look here before you write a decoder or a proof of your own.",
+    )
+    to.add_argument("what", nargs="?", default="", help='words, such as "union find"')
+    to.add_argument(
+        "--kind",
+        choices=("decoder", "code", "program", "rate", "curve", "paper", "rule"),
+        help="only these",
+    )
+    to.add_argument("--name", help="the whole statement of this entry, such as Blossom")
+    to.add_argument("--most", type=_whole, default=8, help="at most so many lines (default 8)")
+
+    to = command(
         "serve",
         "the MCP server for AI agents, on the standard input and output",
         'It needs Python 3.11 or newer and: pip install "scalerqec[mcp]"',
@@ -547,6 +561,23 @@ def _parser() -> argparse.ArgumentParser:
         "Nothing is downloaded or compiled without --build.",
     )
     to.add_argument(
+        "--check",
+        nargs="+",
+        type=Path,
+        metavar="FILE.lean",
+        help="what Lean says about these files, with the rules that they import",
+    )
+    to.add_argument(
+        "--stay",
+        nargs="?",
+        type=_number,
+        const=10.0,
+        metavar="MINUTES",
+        help="keep a Lean with loaded rules for all programs of this user, until nobody has asked it for so many minutes (default 10). "
+        "It takes 1 to 3 GB of memory, and saves each proof 10 to 20 seconds",
+    )
+    to.add_argument("--leave", action="store_true", help="end the one that stays")
+    to.add_argument(
         "--build",
         metavar="RULES",
         help="compile these rules once, such as decoders. It says first what it downloads and how much room it takes",
@@ -579,9 +610,20 @@ def _skill(topic: str | None, install: Path | None) -> int:
     return OK
 
 
-def _lean(build: str | None) -> dict[str, Any]:
+def _lean(
+    build: str | None, check: list[Path] | None, stay: float | None, leave: bool
+) -> dict[str, Any]:
     from .language import build as rules
+    from .language import stay as common
 
+    if check:
+        return rules.check(check)
+    if leave:
+        return {"text": "it has ended" if common.leave() else "there was none"}
+    if stay is not None:
+        print("Lean stays. 'scalerqec lean --leave' ends it", file=sys.stderr)
+        common.serve(60 * stay)
+        return {"text": "nobody has asked it any more"}
     if build:
         rules.build(build, lambda line: print(line, file=sys.stderr))
     found = rules.report()

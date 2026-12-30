@@ -548,8 +548,16 @@ structure Facts (T : Forms) (B : Book) (fine top : Nat) : Prop where
   runs : ∀ i < T.runCount, RunFacts T B fine top (T.run i)
 
 private theorem at_idx {ops : List Op} {σ : Op} (h : σ ∈ ops) : ops.idxOf σ < ops.length ∧ ops[ops.idxOf σ]? = some σ := by
-  have lt := List.idxOf_lt_length_iff.2 h
-  exact ⟨lt, by rw [List.getElem?_eq_getElem lt, List.getElem_idxOf lt]⟩
+  refine ⟨List.idxOf_lt_length_iff.2 h, ?_⟩
+  induction ops with
+  | nil => cases h
+  | cons a ops ih =>
+    cases e : a == σ with
+    | true => simp [List.idxOf_cons, eq_of_beq e]
+    | false =>
+      rcases List.mem_cons.1 h with rfl | h
+      · simp at e
+      · simpa [List.idxOf_cons, e] using ih h
 
 /-- The converse of `Tree.all_get`. -/
 private theorem all_of_get {α : Type} [Inhabited α] {t : Tree α} {p : Nat → α → Bool} {lo hi : Nat} (h : t.fills lo hi = true)
