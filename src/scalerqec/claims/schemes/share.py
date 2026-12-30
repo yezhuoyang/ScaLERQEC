@@ -354,9 +354,13 @@ def _rows(shares: Shares) -> list[str]:
 
 
 def _none(of: _spectrum_curve.Curve) -> str:
-    """``(1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³``"""
+    return none_text(of.kinds)
+
+
+def none_text(kinds: Sequence[tuple[int, int, int]]) -> str:
+    """``(1 − p/10)⁵⁰⁰·(1 − p)¹⁴⁹·(1 − 2·p)¹²³``: the probability of no error, if so many places have the rate a·p/b."""
     out = []
-    for a, b, many in of.kinds:
+    for a, b, many in kinds:
         rate = ("p" if a == 1 else f"{a}·p") + ("" if b == 1 else f"/{b}")
         out.append(f"(1 − {rate}){str(many).translate(RAISED)}")
     return "·".join(out)

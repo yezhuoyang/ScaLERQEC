@@ -65,7 +65,7 @@ FILES = (
         "FewErrors",
         "CurveTables",
         *("RangeNear", "RangeWeights", "RangeTables", "RangeCurve"),
-        *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
+        *("ForRange", "RangeEnds", "RangeLines", "RangeKinds", "PerRound"),
         "CurveShare",
         "RangedLines",
         *("CurveRate", "CurveUnits", "SpectrumEvents", "SpectrumWide", "KeptRange"),

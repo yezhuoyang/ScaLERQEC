@@ -65,7 +65,7 @@ One file, `p<arXiv number>.py`. Nothing else has a list of the theorems.
 
    | the number is about | form in `scalerqec.claims.schemes` | example |
    |---|---|---|
-   | a memory with at most 18 detectors for L | `Near`, and `Curved` for every p | [p2502_07150.py](p2502_07150.py) |
+   | a memory with at most 18 detectors for L | `Near`, and `Curved` for every p, or `CurvedKinds` for rates such as 5·p and p/10 | [p2502_07150.py](p2502_07150.py) |
    | a memory with more detectors, distance 3 | `Few`, and `Ranged` for every p | [p2604_21472_memory.py](p2604_21472_memory.py) |
    | a memory of a larger patch | `Certified`, and `Walked` for a decoder that gets the checks of both kinds | [p2307_10147.py](p2307_10147.py) |
    | another program with many detectors | `CertifiedProgram` | [p2408_00758.py](p2408_00758.py) |
