@@ -244,6 +244,7 @@ class Drawer:
         rows: The number of the row of the text for a line. Without it, the numbers of the places in the text.
         opens: The names of the diagrams that boxes open.
         small: Whether to leave out what stands above the stars, because there are too many of them.
+        most: So many qubits and steps are drawn.
     """
 
     lines: Sequence[Any]
@@ -253,6 +254,7 @@ class Drawer:
     opens: Mapping[str, str] = field(default_factory=dict)
     channels: dict[Channel, None] = field(default_factory=dict)
     counters: Mapping[str, str] = field(default_factory=dict)
+    most: tuple[int, int] = (QUBITS, OPS)
 
     def __post_init__(self) -> None:
         self.done, self.many, self.sums = 0, 0, Counter[str]()
@@ -280,7 +282,7 @@ class Drawer:
         self.bits = dict.fromkeys(map(self.wire, named))
         if self.wired:
             self.bits |= dict.fromkeys(f"m[{i}]" for i in range(unnamed))
-        self.shown = {q for q in sorted(self.qubits)[:QUBITS]}
+        self.shown = {q for q in sorted(self.qubits)[: self.most[0]]}
 
     # Names
 
@@ -328,7 +330,7 @@ class Drawer:
     def items(self, lines: Iterable[Any], path: str = "") -> tuple[Item, ...]:
         out = list[Item]()
         for i, x in enumerate(lines):
-            if self.done >= OPS:
+            if self.done >= self.most[1]:
                 self.many += 1
                 continue
             new = tuple(self.item(x, f"{path}{i}"))
@@ -561,8 +563,8 @@ class Drawer:
         more = [*notes]
         if self.many:
             more.append(f"Here are the first {self.done} steps. {self.many} more lines of the text are not drawn")
-        if len(self.qubits) > QUBITS:
-            more.append(f"Here are the first {QUBITS} of {len(self.qubits)} qubits")
+        if len(self.qubits) > self.most[0]:
+            more.append(f"Here are the first {self.most[0]} of {len(self.qubits)} qubits")
         return Picture(title, about, tuple(wires), items, text=tuple(text), notes=tuple(more), language=language)
 
 

@@ -19,9 +19,13 @@ from .. import pages
 from . import _code, _graph, _listing
 from ._channels import Channel, cards
 from ._links import esc, linked, marked
-from ._model import Picture
+from ._model import Picture, Wire
 from ._svg import Layout, style
 
+WIRES, LARGE, ROWS = 16, 2500, 400
+"""With more qubits than the first number, each time step is a picture. More than the second are not drawn, and of a longer text only so many lines."""
+MANY = 200
+"""If a circuit has more detectors, its graph has only two of its rounds."""
 SHOWN = 6
 """The diagram of a decoder with more variables opens with a click on its box."""
 
@@ -37,7 +41,7 @@ class Part:
         text: The program as rows of HTML.
         notes: What the signs mean.
         folded: True if it opens only with a click on its box.
-        kind: ``"circuit"``, ``"code"`` or ``"graph"``.
+        kind: ``"circuit"``, ``"steps"``, ``"code"`` or ``"graph"``.
         cards: What the noise of a circuit can do, as tables in HTML.
     """
 
@@ -256,16 +260,44 @@ def of_old(of: Any) -> Diagram:
     return _of_drawing(_code.Drawing(shape, f"{type(of).__name__} ⟦{shape.n}, {shape.k}⟧"), False)
 
 
+def _main(
+    lines: Sequence[Any],
+    title: str,
+    rows: Sequence[tuple[int, str]],
+    notes: Sequence[str] = (),
+    about: Mapping[str, Sequence[str]] | None = None,
+) -> tuple[Part, tuple[Any, ...]]:
+    """The lines of a circuit as a picture, and its steps: with a wire for each qubit, or with a picture for each time step if there are many qubits."""
+    from . import _steps
+    from ._text import Drawer
+
+    d = Drawer(lines, about or {})
+    if len(d.qubits) <= WIRES:
+        main = d.picture(title, "circuit", rows, notes)
+        return drawn(main, "main", title, noise=d.channels), main.items
+    d = Drawer(lines, about or {}, most=(LARGE, 60 * LARGE))
+    qubits = sorted(d.shown)
+    items = d.items(lines)
+    svg, left = _steps.svg(items, _steps.places(lines, qubits), qubits, title)
+    if len(d.qubits) > LARGE:
+        left.append(f"Here are the first {LARGE} of {len(d.qubits)} qubits")
+    left += [f"The text has {len(rows)} lines, and here are the first {ROWS}"] * (len(rows) > ROWS)
+    text = Picture(title, "circuit", (Wire("q", "q"),), (), text=tuple(rows[:ROWS]), language="circuit")
+    listed = drawn(text, "main", title, noise=d.channels)
+    return replace(listed, svg=svg, notes=(*notes, *left), kind="steps"), items
+
+
 def of_circuit(of: Any, title: str = "") -> Diagram:
     """A circuit with the noise of a model: each star knows its rule."""
     from . import _circuit
-    from ._text import Drawer
+    from ._fold import folded
 
-    read, status = _circuit.Reader(of), str(of.proof.status)
-    d = Drawer(read.lines)
+    status = str(of.proof.status)
+    if len(short := folded(of.without)) < len(of.without):
+        of = of.noise.on(short, of.resting or None)
+    read = _circuit.Reader(of)
     title = title or f"a circuit with the noise of {of.noise.title}"
-    main = d.picture(title, "circuit", read.rows, _circuit.given(of.noise))
-    return Diagram(title, (drawn(main, "main", title, noise=d.channels),), status)
+    return Diagram(title, (_main(read.lines, title, read.rows, _circuit.given(of.noise))[0],), status)
 
 
 def of_noise(of: Any) -> Diagram:
@@ -296,38 +328,47 @@ def of_text(of: Any, title: str = "a circuit") -> Diagram:
     """A text in the language of Stim, also with leakage, rotations, ``IF`` and ``WHILE``."""
     import stim
 
-    from ._text import Drawer, lines_of
+    from ._text import lines_of
 
     if isinstance(of, str):
         with contextlib.suppress(ValueError):
             return of_stim(stim.Circuit(of), title)
-    d = Drawer(lines_of(of))
-    main = d.picture(title, "circuit", [*enumerate(str(of).splitlines(), 1)])
-    return Diagram(title, (drawn(main, "main", title, noise=d.channels),))
+    return Diagram(title, (_main(lines_of(of), title, [*enumerate(str(of).splitlines(), 1)])[0],))
 
 
 def of_stim(of: Any, title: str = "a circuit", decoder: Any = None) -> Diagram:
     """A circuit, and the graph of its detectors. A click on a star shows what this error flips, and what the decoder says."""
     from . import _errors
-    from ._text import Drawer, lines_of
+    from ._fold import folded, shortened
+    from ._text import lines_of
 
-    d, notes, model = Drawer(lines_of(of), _errors.places(of)), list[str](), None
+    of = folded(of)
+    few, notes, model, name = of, list[str](), None, "The graph that a decoder sees"
+    if of.num_detectors > MANY:  # two rounds have all that there is to see
+        few, left, there = shortened(of)
+        if there:
+            name += f", with {left} of the {there} rounds"
     if of.num_detectors + of.num_observables and of.without_noise() != of:
         try:
-            model = of.detector_error_model(decompose_errors=True, ignore_decomposition_failures=True)
+            model = few.detector_error_model(decompose_errors=True, ignore_decomposition_failures=True)
         except ValueError as error:
             notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
-    main = d.picture(title, "circuit", [*enumerate(str(of).splitlines(), 1)], notes)
-    parts = [drawn(main, "main", title, noise=d.channels)]
+    rows = [*enumerate(str(of).splitlines(), 1)]
+    main, items = _main(lines_of(of), title, rows, notes, _errors.places(few))
     if model is None:
-        return Diagram(title, tuple(parts))
-    graph, name = _graph.of_model(model), "The graph that a decoder sees"
-    parts.append(Part("graph", name, _graph.svg(_graph.Drawing(graph), name, ""), kind="graph"))
-    errors = _errors.happen(of)
+        return Diagram(title, (main,))
+    every = _graph.of_model(model)
+    graph = _graph.part(every)
+    drawing = _graph.svg(_graph.Drawing(graph), name, "")
+    parts = (main, Part("graph", name, drawing, kind="graph"))
+    errors = _errors.happen(few) if graph is every else []
     if not errors:
-        return Diagram(title, tuple(parts), "", {}, _graph.play(graph))
-    errors += _errors.silent(main.items, errors)
-    return Diagram(title, tuple(parts), "", {}, _errors.play(errors, graph, model, decoder))
+        shown = _graph.play(graph)
+        if decoder is not None:
+            shown.update(_errors.answers(model, [e["d"] for e in shown["errors"]], decoder))
+        return Diagram(title, parts, "", {}, shown)
+    errors += _errors.silent(items, errors)
+    return Diagram(title, parts, "", {}, _errors.play(errors, graph, model, decoder))
 
 
 def of_wrapped(of: Any) -> Diagram:
@@ -360,7 +401,7 @@ def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
 def of_model(of: Any, title: str = "The graph that a decoder sees", decoder: Any = None) -> Diagram:
     from . import _errors
 
-    graph = _graph.of_model(of)
+    graph = _graph.part(_graph.of_model(of))
     svg = _graph.svg(_graph.Drawing(graph), title, "")
     shown = _graph.play(graph)
     if decoder is not None:

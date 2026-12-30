@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
@@ -24,6 +24,8 @@ from ._svg import spans, style, titled, width
 Point = tuple[float, float]
 NAMED = 14
 """With at most so many errors, each one has its name in the picture."""
+LINES = 3000
+"""Of a larger graph, only a part is drawn."""
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class Graph:
         values: Names for the logical values.
         around: On a torus: how far it is once around, to the right and down.
         noise: What the errors are, if it is no surprise that some detectors are never flipped.
+        note: What is left out.
     """
 
     names: tuple[str, ...]
@@ -64,6 +67,7 @@ class Graph:
     values: tuple[str, ...] = ("L",)
     around: Point | None = None
     noise: str = ""
+    note: str = ""
 
     @property
     def flipped(self) -> list[int]:
@@ -147,6 +151,17 @@ def of_model(model: Any) -> Graph:
         places,
         values,
     )
+
+
+def part(of: Graph, most: int = LINES) -> Graph:
+    """The graph, or the errors on its first detectors if it has more lines than one can look at."""
+    if len(of.errors) <= most:
+        return of
+    ends = sorted(max(e.detectors) for e in of.errors if e.detectors)
+    last = ends[min(most, len(ends) - 1)]
+    some = tuple(e for e in of.errors if all(d < last for d in e.detectors))
+    note = f"Here are the first {last} of {len(of.names)} detectors"
+    return replace(of, errors=some, note=note)
 
 
 def play(of: Graph) -> dict[str, Any]:
@@ -243,6 +258,10 @@ class Drawing:
         middle = tuple(sum(p[i] for p in points) / len(points) for i in (0, 1))
         self.ends: dict[int, Point] = {}
         used: dict[tuple[int, int], int] = {}
+        beside: dict[int, list[int]] = {}
+        for e in of.errors:
+            for d in e.detectors:
+                beside.setdefault(d, []).extend(o for o in e.detectors if o != d)
         for i, e in enumerate(of.errors):
             if len(e.detectors) != 1:
                 continue
@@ -250,13 +269,7 @@ class Drawing:
             if e.towards:
                 u, v = e.towards[0] - x, e.towards[1] - y
             else:
-                near = [
-                    self.at[d]
-                    for o in of.errors
-                    if e.detectors[0] in o.detectors
-                    for d in o.detectors
-                    if d != e.detectors[0]
-                ]
+                near = [self.at[d] for d in beside.get(e.detectors[0], ())]
                 u, v = (
                     (sum(x - a for a, _ in near), sum(y - b for _, b in near))
                     if near
@@ -389,6 +402,8 @@ class Drawing:
         lines = [
             f"{many(len(of.flipped), 'detector')}, {many(len(of.errors), 'kind')} of errors. Those in red also flip {of.of(range(len(of.values)))}"
         ]
+        if of.note:
+            lines.append(of.note)
         if of.noise and of.never:
             lines.append(f"{of.noise} never flips {of.never}")
         if large:
