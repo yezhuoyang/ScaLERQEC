@@ -37,9 +37,13 @@ def text(path: Path) -> str:
 
 @cache
 def anchors(path: Path) -> set[str]:
-    """The names that GitHub gives to the headings."""
+    """The names that GitHub gives to the headings. On the site, which has the pages in docs/, other names do not exist."""
     names: dict[str, int] = {}
-    found = set(re.findall(r'(?:id|name)="([^"]+)"', text(path)))
+    found = (
+        set()
+        if ROOT / "docs" in path.parents
+        else set(re.findall(r'(?:id|name)="([^"]+)"', text(path)))
+    )
     for heading in re.findall(r"^#+ +(.+?) *#*$", text(path), re.MULTILINE):
         plain = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
         name = re.sub(r"[^\w\- ]", "", plain.lower()).replace(" ", "-")
