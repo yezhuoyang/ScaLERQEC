@@ -542,7 +542,7 @@ theorem mem_cols (odd : B.d % 2 = 1) {l u : Nat} : B.column l u = true ↔ u ∈
   rw [Bool.and_eq_true, Nat.ble_eq, Nat.ble_eq, List.mem_range'_1]; omega
 
 theorem look_cols (odd : B.d % 2 = 1) (l : Nat) (f : Nat → Nat) {u : Nat} (h : B.column l u = true) : look l ((cols B.d l).map f) u = f u :=
-  (⟨B.W, B.d, 0, fun _ _ _ => 0, 0⟩ : Bill).look_map l f u ((mem_cols odd).1 h)
+  (⟨B.W, B.d, 0, fun _ _ _ => 0, 0, 1, 0⟩ : Bill).look_map l f u ((mem_cols odd).1 h)
 
 theorem ups_congr {E E₁ E₂ E₃ : List Side} {g g' : Nat → Nat} {l : Nat} (h : ∀ u, B.column (l + 1) u = true → g u = g' u) (u : Nat) : B.ups E E₁ E₂ E₃ g l u = B.ups E E₁ E₂ E₃ g' l u := by
   have one (v : Nat) (E E' : List Side) : (bif B.column (l + 1) v then force (g v) fun G => Nat.add (larger (B.fresh E l u) (B.fresh E' l u)) G else 0) =

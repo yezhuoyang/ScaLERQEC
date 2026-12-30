@@ -46,29 +46,49 @@ instance (B : Store) (W : Weights) (d : Nat) (fees : List Nat) (ρ : Nat) : Deci
 
 variable (B : Store) (W : Weights)
 
-/-- The program for all words of `h` errors that cost at most `j`. -/
-noncomputable def Store.bill (d h k : Nat) (sts : List Word.Stat) (ys lv : List Nat) : Bill := ⟨W, d, h, fun mask hop toll => (B.kit W d).count sts ys lv k mask hop toll, k⟩
+/-- The program for part `q` of the words of `h` errors that cost at most `j`. -/
+noncomputable def Store.bill (d h k m q : Nat) (sts : List Word.Stat) (ys lv : List Nat) : Bill := ⟨W, d, h, fun mask hop toll => (B.kit W d).count sts ys lv k mask hop toll, k, m, q⟩
 
-/-- **What spoils all words together**, in units of `1 / 2 ^ k`, and the words that count as if they always failed: `c` gets both sums. -/
-noncomputable def Store.adds {α : Type} (d h j k : Nat) (c : Nat → Nat → α) : α :=
+/-- **What spoils the words of part `q` together**, in units of `1 / 2 ^ k`, and the words that count as if they always failed: `c` gets both sums. -/
+noncomputable def Store.adds {α : Type} (d h j k m q : Nat) (c : Nat → Nat → α) : α :=
   each (B.kit W d).forced (Word.ends d) fun sts => each (fun l k => force (W.ledge d l) k) (List.range d) fun ys => each (fun l k => force l k) (Word.levels d) fun lv =>
-    (B.bill W d h k sts ys lv).all d 0 j 0 0 c
+    (B.bill W d h k m q sts ys lv).all d 0 j 0 0 c
 
-/-- The two sums are at most `G` and `Z`. -/
-noncomputable def Store.words (d h j k G Z : Nat) : Bool := B.adds W d h j k fun x z => Nat.ble x G && Nat.ble z Z
+/-- The two sums of part `q` are at most `G` and `Z`. -/
+noncomputable def Store.words (d h j k m q G Z : Nat) : Bool := B.adds W d h j k m q fun x z => Nat.ble x G && Nat.ble z Z
 
 /-- The number of a word. -/
 noncomputable def Store.spoils (d k : Nat) (s : Spell) : Nat :=
   (B.kit W d).count ((Word.ends d).map (B.kit W d).stat) ((List.range d).map (W.ledge d)) (Word.levels d) k s.1 s.2.1 s.2.2
 
+/-- The two sums of the first `n` of `m` parts are at most `G` and `Z`. -/
+def Store.Upto (d h j k m n G Z : Nat) : Prop := 0 < m ∧ (nsum (List.range n) fun q => trees d W h (inPart m q (good k (B.spoils W d k))) d 0 j) ≤ G ∧
+  (nsum (List.range n) fun q => trees d W h (inPart m q (bad k (B.spoils W d k))) d 0 j) ≤ Z
+
 variable {B W}
 
-theorem Store.words_spec {d h j k G Z : Nat} (H : B.words W d h j k G Z = true) :
-    trees d W h (good k (B.spoils W d k)) d 0 j ≤ G ∧ trees d W h (bad k (B.spoils W d k)) d 0 j ≤ Z := by
+theorem Store.words_spec {d h j k m q G Z : Nat} (H : B.words W d h j k m q G Z = true) :
+    trees d W h (inPart m q (good k (B.spoils W d k))) d 0 j ≤ G ∧ trees d W h (inPart m q (bad k (B.spoils W d k))) d 0 j ≤ Z := by
   unfold Store.words Store.adds at H
   rw [each_eq (g := (B.kit W d).stat) fun e k => Word.forced_eq e k, each_eq (g := W.ledge d) fun _ _ => force_eq _ _, each_eq (f := fun l k => force l k) (g := id) fun _ _ => force_eq _ _, List.map_id, Bill.all_eq, Nat.zero_add, Nat.zero_add,
     Bool.and_eq_true] at H
   exact ⟨Nat.le_of_ble_eq_true H.1, Nat.le_of_ble_eq_true H.2⟩
+
+/-- No part yet. -/
+theorem Store.upto_zero {d h j k m : Nat} (pos : 0 < m) : B.Upto W d h j k m 0 0 0 := ⟨pos, Nat.le_refl _, Nat.le_refl _⟩
+
+/-- One part more. -/
+theorem Store.Upto.next {d h j k m n G Z G' Z' : Nat} (H : B.Upto W d h j k m n G Z) (more : B.words W d h j k m n G' Z' = true) : B.Upto W d h j k m (n + 1) (G + G') (Z + Z') := by
+  obtain ⟨a, b⟩ := Store.words_spec more
+  refine ⟨H.1, ?_, ?_⟩ <;> rw [List.range_succ, nsum_append, nsum_cons, nsum_nil, Nat.add_zero]
+  · exact Nat.add_le_add H.2.1 a
+  · exact Nat.add_le_add H.2.2 b
+
+/-- **All parts are all words.** -/
+theorem Store.Upto.all {d h j k m G Z : Nat} (H : B.Upto W d h j k m m G Z) :
+    trees d W h (good k (B.spoils W d k)) d 0 j ≤ G ∧ trees d W h (bad k (B.spoils W d k)) d 0 j ≤ Z := by
+  obtain ⟨pos, a, b⟩ := H
+  exact ⟨by rwa [trees_parts pos], by rwa [trees_parts pos]⟩
 
 /-! ## The numbers of the end -/
 
@@ -115,7 +135,7 @@ theorem Meets.sizes {s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) : gat
 /-- **How likely it is that every lightest correction has `L(C) ≠ L(T)`**, for independent errors on the edges. -/
 theorem edges_others {s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) {E : Reach} {p₀ p₁ : Rat} {as : List Rat}
     (C : Counted W d E (Curve E.errors ((d + 1) / 2) (((E.den : Rat) / E.num) ^ W.top) p₁ as) = true) {fees : List Nat} {ρ : Nat} (ready : B.Ready W d fees ρ) (checked : B.Checked W d fees ρ)
-    (plain : W.Plain d ((d + 1) / 2) j 4) {N : Nat} (near : (sd6Tube W d ρ).run (fun M => Nat.ble M N) = true) {k G Z : Nat} (words : B.words W d ((d + 1) / 2) j k G Z = true) {c e z : Rat}
+    (plain : W.Plain d ((d + 1) / 2) j 4) {N : Nat} (near : (sd6Tube W d ρ).run (fun M => Nat.ble M N) = true) {k m G Z : Nat} (words : B.Upto W d ((d + 1) / 2) j k m m G Z) {c e z : Rat}
     (fair : Fair W B fees d s ρ k G Z u v p₀ p₁ as c e z) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : s + 1 ≤ r) {p : Rat} (pos : 0 ≤ p) (low : p ≤ p₀) :
     (1 - p / (15 - 58 * p)) ^ N * (1 - 58 * p / 15) ^ ((d + 1) / 2) * (p ^ ((d + 1) / 2) * ((1 - c * (r + 1) * p) * (u * (r + 1) - v) - (r + 1) * (e * p + z))) ≤
       Pr (edges d r (p / 15)) fun y => Differs W d r (pick (signs d r) y) := by
@@ -194,7 +214,7 @@ theorem edges_others {s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) {E :
   have sets := Meets.sets (r := r) H hd hr pos
   unfold among at sets
   rw [floors_tiers (flips_forward odd r 0 (Nat.le_of_eq (Nat.zero_add r))) d (i := 0) (by omega)] at sets
-  obtain ⟨hG, hZ⟩ := Store.words_spec words
+  obtain ⟨hG, hZ⟩ := words.all
   have price : ∀ e ∈ steps d r, Memory.share d r (flipsFrom d 0 r) (index d r e) ≤ fifteenths d e := fun e he => Nat.le_trans (share_flips _) (share_le odd (by omega) hr' he)
   have good_le := trees_le (W := W) (h := (d + 1) / 2) (g := good k (B.spoils W d k)) (V := flipsFrom d 0 r) (r := r) odd x₀ price (by omega) d (i := 0) (j := j) (by omega)
   have bad_le := trees_le (W := W) (h := (d + 1) / 2) (g := bad k (B.spoils W d k)) (V := flipsFrom d 0 r) (r := r) odd x₀ price (by omega) d (i := 0) (j := j) (by omega)
@@ -256,7 +276,7 @@ open Memory Memory.Ways
 `hush(p, r) · p ^ h · ((1 - c (r + 1) p) (u (r + 1) - v) - (r + 1) (e p + z))` with `h = (d + 1) / 2`. -/
 theorem memory_others {W : Weights} {d s j : Nat} {u v : Rat} (H : Meets W d s j u v = true) {E : Reach} {p₀ p₁ : Rat} {as : List Rat}
     (C : Counted W d E (Memory.Curve E.errors ((d + 1) / 2) (((E.den : Rat) / E.num) ^ W.top) p₁ as) = true) {B : Store} {fees : List Nat} {ρ : Nat} (ready : B.Ready W d fees ρ) (checked : B.Checked W d fees ρ)
-    (plain : W.Plain d ((d + 1) / 2) j 4) {N : Nat} (near : (sd6Tube W d ρ).run (fun M => Nat.ble M N) = true) {k G Z : Nat} (words : B.words W d ((d + 1) / 2) j k G Z = true) {c e z : Rat}
+    (plain : W.Plain d ((d + 1) / 2) j 4) {N : Nat} (near : (sd6Tube W d ρ).run (fun M => Nat.ble M N) = true) {k m G Z : Nat} (words : B.Upto W d ((d + 1) / 2) j k m m G Z) {c e z : Rat}
     (fair : Fair W B fees d s ρ k G Z u v p₀ p₁ as c e z) (r a b long : Nat) (odd : d % 2 = 1) (hd : 3 ≤ d) (hr : s + 1 ≤ r) (pos : 0 < b) (small : 4 * a ≤ b) (low : (a : Rat) / b ≤ p₀)
     (fits : 39 * (r + 1) * (d * (d + 1)) + 3 * ((r + 1) * (d ^ 2 - 1)) + long + 11 < 2 ^ 30) (propose : Nat → List Nat) :
     Derives (matching (heavy W d r).graph (net d r).n long propose) ((memory d r a b).withNoise (memory_proper odd (by omega) (by omega) pos (by omega)))

@@ -1,5 +1,6 @@
 """The lower ends of `surface_memory` that allow other errors: their records, their tables, and Lean on them."""
 
+import re
 from dataclasses import replace
 from fractions import Fraction
 from types import SimpleNamespace
@@ -19,8 +20,9 @@ IDS = [f"{d}, {x.limit}" for d, x in ALL]
 
 
 def test_the_records_are_there():
-    limits = {d: [x.limit for x in surface_memory(d).others] for d in (3, 5, 7, 9)}
+    limits = {d: [x.limit for x in surface_memory(d).others] for d in (3, 5, 7, 9, 11)}
     assert limits[7] == limits[9] == [Fraction(1, 1000), Fraction(1, 2000)]
+    assert limits[11] == [Fraction(1, 2000)]
     for d, x in ALL:
         assert x.limit <= surface_memory(d).limit and x.memory and x.seconds
     # only the program with these weights has them, and no theorem about other decoders takes them
@@ -69,6 +71,10 @@ def test_both_ends_are_closer():
                 low, high = one.at(p, r)
                 assert high / low < most[i] < high / replace(one, others=()).at(p, r)[0]
                 i += 1
+    one, p = surface_memory(11), Fraction(1, 2000)
+    for r, most, before in ((11, 12.5, 95), (110, 10.5, 123)):
+        low, high = one.at(p, r)
+        assert high / low < most < before < high / replace(one, others=()).at(p, r)[0]
 
 
 @pytest.mark.parametrize("d, x", ALL, ids=IDS)
@@ -159,6 +165,8 @@ def test_no_table_for_too_much_noise():
         tables(5, Fraction(1, 1000), Digits(turns=3))
     with pytest.raises(ValueError, match="more than 8 binary digits"):
         tables(5, Fraction(1, 1000), Digits(word=8))
+    with pytest.raises(ValueError, match="more than 90 binary digits"):
+        tables(5, Fraction(1, 1000), Digits(middle=90))
 
 
 # without Lean: what the search makes of the sums that Lean gives
@@ -200,6 +208,38 @@ def test_a_proof_that_uses_other_axioms_is_none(monkeypatch):
         curves.prove_other(one, x)
 
 
+def test_the_sum_in_parts(monkeypatch):
+    """For d = 11 the sum over all sets is in eight theorems, and each large theorem has its own file."""
+    one = surface_memory(11)
+    (x,) = one.others
+    assert x.digits.parts == len(x.pieces) == 8
+    harm, lost = (sum(column) for column in zip(*x.pieces, strict=True))
+    # what the end has is a little more than what Lean has counted
+    for number, sums in ((x.spoiled * x.limit * 2**curves.KEPT, harm), (x.lost, lost)):
+        assert 0 <= number * 15**6 - sums < number * 15**6 / 1000
+    text = one.text_of(x)
+    files = curves._apart(text)
+    large = ["counted", "spans", "near", *(f"words_{q}" for q in range(8))]
+    assert [*files] == ["Tables", *(f"Check_{name}" for name in large), "Curve"]
+    names = re.findall(r"^theorem (\w+)", text, re.MULTILINE)
+    own = {m: re.findall(r"^theorem (\w+)", t, re.MULTILINE) for m, t in files.items()}
+    assert sorted(sum(own.values(), [])) == sorted(names) and own["Tables"] == []
+    assert all(own[f"Check_{name}"] == [name] for name in large)
+    assert all(f"\nimport {module}\n" in files["Curve"] for module in [*files][:-1])
+    assert "".join(files.values()).count("def store") == 1 and "def store" in files["Tables"]
+    # the search asks for one part after the other
+    asked = []
+
+    def numbers(term, before=""):
+        asked.append(term)
+        return [10**6, 0] if "adds" in term else [6337]
+
+    monkeypatch.setattr(curves, "numbers", numbers)
+    found = curves.search_other(surface_memory(5), Fraction(1, 1000), Digits(parts=4))
+    assert found.pieces == ((10**6 + 1, 0),) * 4
+    assert [f" 4 {q})" in asked[q] for q in range(4)] == [True] * 4 and len(asked) == 5
+
+
 # with Lean
 
 
@@ -220,6 +260,13 @@ def test_the_search_finds_what_is_recorded(library, smallest):
     found = curves.search_other(one, x.limit)
     for name in ("limit", "near", "ways", "spoiled", "lost", "digits"):
         assert getattr(found, name) == getattr(x, name)
+
+
+def test_lean_proves_it_in_parts(library, smallest):
+    one, x = smallest
+    found = curves.search_other(one, x.limit, x.digits._replace(parts=2))
+    assert len(found.pieces) == 2 and (found.spoiled, found.lost) == (x.spoiled, x.lost)
+    assert curves.prove_other(one, found).steps == x.steps
 
 
 @pytest.mark.parametrize("name", ["near", "ways", "spoiled", "lost", "limit"])

@@ -111,8 +111,10 @@
         "side": 112,
         "word": 32,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -145,7 +147,7 @@
          "1 3"
         ]
        ],
-       "seconds": 6.2,
+       "seconds": 12.9,
        "memory": 2.3,
        "day": "2026-12-30"
       }
@@ -184,7 +186,7 @@
       ]
      ]
     },
-    "seconds": 2.8,
+    "seconds": 16.3,
     "memory": 1.1,
     "day": "2026-12-30"
    },
@@ -298,8 +300,10 @@
         "side": 112,
         "word": 32,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -332,7 +336,7 @@
          "1 3"
         ]
        ],
-       "seconds": 13.0,
+       "seconds": 19.7,
        "memory": 2.5,
        "day": "2026-12-30"
       }
@@ -371,7 +375,7 @@
       ]
      ]
     },
-    "seconds": 6.0,
+    "seconds": 12.4,
     "memory": 1.3,
     "day": "2026-12-30"
    },
@@ -486,8 +490,10 @@
         "side": 112,
         "word": 32,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -520,7 +526,7 @@
          "1 3"
         ]
        ],
-       "seconds": 22.1,
+       "seconds": 39.1,
        "memory": 3.0,
        "day": "2026-12-30"
       },
@@ -540,8 +546,10 @@
         "side": 112,
         "word": 32,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -574,7 +582,7 @@
          "1 3"
         ]
        ],
-       "seconds": 24.3,
+       "seconds": 38.4,
        "memory": 3.0,
        "day": "2026-12-30"
       }
@@ -613,8 +621,8 @@
       ]
      ]
     },
-    "seconds": 14.3,
-    "memory": 1.8,
+    "seconds": 21.7,
+    "memory": 1.7,
     "day": "2026-12-30"
    },
    "9": {
@@ -728,8 +736,10 @@
         "side": 114,
         "word": 38,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -762,8 +772,8 @@
          "1 3"
         ]
        ],
-       "seconds": 94.3,
-       "memory": 5.3,
+       "seconds": 106.6,
+       "memory": 5.2,
        "day": "2026-12-30"
       },
       {
@@ -782,8 +792,10 @@
         "side": 114,
         "word": 32,
         "likely": 22,
-        "lossy": 28
+        "lossy": 28,
+        "parts": 1
        },
+       "pieces": [],
        "lower": [
         [
          "program",
@@ -816,7 +828,7 @@
          "1 3"
         ]
        ],
-       "seconds": 120.0,
+       "seconds": 93.2,
        "memory": 5.2,
        "day": "2026-12-30"
       }
@@ -855,7 +867,7 @@
       ]
      ]
     },
-    "seconds": 33.0,
+    "seconds": 53.3,
     "memory": 2.8,
     "day": "2026-12-30"
    },
@@ -954,7 +966,97 @@
        "4"
       ]
      ],
-     "with other errors": []
+     "with other errors": [
+      {
+       "limit": "1/2000",
+       "near": 15002,
+       "ways": "3863/1000000000",
+       "spoiled": "11310000000000",
+       "lost": "1119000000",
+       "digits": {
+        "low": 30,
+        "size": 88,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 113,
+        "side": 116,
+        "word": 44,
+        "likely": 22,
+        "lossy": 28,
+        "parts": 8
+       },
+       "pieces": [
+        [
+         1670397904037886316528,
+         1052965808283256
+        ],
+        [
+         7269896708128007208269,
+         432273717234535
+        ],
+        [
+         14295129728475081497924,
+         1910846280013120
+        ],
+        [
+         7372709218513071491236,
+         420912028349108
+        ],
+        [
+         6805651553411467790801,
+         873159034943537
+        ],
+        [
+         8557830683249865567357,
+         351895149114048
+        ],
+        [
+         12633026827436686565193,
+         2400889448488298
+        ],
+        [
+         8880959589402935326422,
+         5294900588647294
+        ]
+       ],
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p⁶ · ((1 − 3.863·10⁻⁶ (r + 1) p) · (2.726·10¹⁰ (r + 1) − 9.006·10¹⁰) − (r + 1) · (1.131·10¹³ p + 1.119·10⁹))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p⁶ · ((1 − 3.863·10⁻⁶ (r + 1) p) · (2.726·10¹⁰ (r + 1) − 9.006·10¹⁰) − (r + 1) · (1.131·10¹³ p + 1.119·10⁹))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 457.7,
+       "memory": 5.9,
+       "day": "2026-12-30"
+      }
+     ]
     },
     "every decoder": {
      "window": 3,

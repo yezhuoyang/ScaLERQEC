@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
 from functools import cache, cached_property
-from math import prod
+from math import ceil, prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -540,6 +540,7 @@ def read(distance: int, weights: str, one: Mapping[str, Any], version: str) -> R
                 spoiled=Fraction(x["spoiled"]),
                 lost=Fraction(x["lost"]),
                 digits=Digits(**x["digits"]),
+                pieces=tuple((n, m) for n, m in x.get("pieces", ())),
                 steps=tuple(map(Step.read, x["lower"])),
                 seconds=x["seconds"],
                 memory=x["memory"],
@@ -575,6 +576,7 @@ def written(curve: RateCurve) -> dict[str, Any]:
                     "spoiled": str(x.spoiled),
                     "lost": str(x.lost),
                     "digits": x.digits._asdict(),
+                    "pieces": [[*piece] for piece in x.pieces],
                     "lower": [s.texts() for s in x.steps],
                     "seconds": x.seconds,
                     "memory": x.memory,
@@ -725,7 +727,14 @@ def _theorem_others(c: RateCurve, x: Others) -> str:
     count, less, p0 = _text(c.sets[0]), _text(c.sets[1]), _text(x.limit)
     ways, spoiled, lost = map(_text, (x.ways, x.spoiled, x.lost))
     # the largest whole numbers that `Fair` allows, and not those that the kernel found: the tables can differ a little from machine to machine
-    most = x.spoiled * x.limit * 2**KEPT * 15**h // 1, x.lost * 15**h // 1
+    pieces = x.pieces or [(x.spoiled * x.limit * 2**KEPT * 15**h // 1, x.lost * 15**h // 1)]
+    most = [sum(column) for column in zip(*pieces, strict=True)]
+    parts, sets = len(pieces), f"uneven {d} (({d} + 1) / 2) {spare} {KEPT}"
+    words = "\n".join(
+        f"theorem words_{q} : store.words {sets} {parts} {q} {n} {m} = true := by decide +kernel\n"
+        for q, (n, m) in enumerate(pieces)
+    )
+    every = "".join(f" |>.next words_{q}" for q in range(parts))
     table = f"uneven {d} {FEES} {NEAR}"
     noise, decoder = _memory(d), _matching(c)
     given = f"(r a b : Nat) (hr : 1 ≤ r) (pos : 0 < b) (small : a ≤ b) (low : (a : Rat) / b ≤ {p0}) (most : r ≤ {MOST_ROUNDS}) (long : {d} ≤ r) (propose : Nat → List Nat)"
@@ -746,7 +755,9 @@ theorem plain : uneven.Plain {d} (({d} + 1) / 2) {spare} 4 := by decide +kernel
 
 theorem near : (sd6Tube uneven {d} {NEAR}).run (fun M => Nat.ble M {x.near}) = true := by decide +kernel
 
-theorem words : store.words uneven {d} (({d} + 1) / 2) {spare} {KEPT} {most[0]} {most[1]} = true := by decide +kernel
+{words}
+theorem words : store.Upto {sets} {parts} {parts} {most[0]} {most[1]} :=
+  Store.upto_zero (by decide){every}
 
 theorem fair : Fair uneven store {FEES} {d} {d - 1} {NEAR} {KEPT} {most[0]} {most[1]} ({count}) ({less}) ({p0}) ({_text(c.limit)}) {_listed(c.coefficients)} ({ways}) ({spoiled}) ({lost}) := by decide +kernel
 
@@ -838,9 +849,13 @@ def _proved(
 ) -> tuple[dict[str, tuple[Step, ...]], float]:
     """Has Lean check a file: the derivation of each theorem in it, and how long that took."""
     at = folder or Path(tempfile.mkdtemp(prefix="scalerqec-"))
+    seconds = 0.0
     try:
-        (at / "Curve.lean").write_text(text, encoding="utf-8", newline="\n")
-        said = lean.compile_file(at, "Curve", memory=16_000)
+        files = _apart(text) if other and other.digits.parts > 1 else {"Curve": text}
+        for module, own in files.items():
+            (at / f"{module}.lean").write_text(own, encoding="utf-8", newline="\n")
+            said = lean.compile_file(at, module, memory=16_000)
+            seconds += said.seconds
         for name in names:
             used = lean.axioms_of(said.messages, name)
             if not used <= lean.AXIOMS:
@@ -852,7 +867,26 @@ def _proved(
     finally:
         if folder is None:
             shutil.rmtree(at, ignore_errors=True)
-    return found, round(said.seconds, 1)
+    return found, round(seconds, 1)
+
+
+LARGE = re.compile(r"theorem (counted|spans|near|words_\d+) .*:= by decide \+kernel\n")
+"""The theorems for which the kernel has the most to calculate."""
+
+
+def _apart(text: str) -> dict[str, str]:
+    """The same theorems in several files. Lean gives the memory for one of them back before it begins with the next one."""
+    head, rest = text.split("\ntheorem ", 1)
+    rest = "theorem " + rest
+    lines = head.splitlines()
+    first = next(i for i, line in enumerate(lines) if not line.startswith("import "))
+    opened = next(i for i, line in enumerate(lines) if line.startswith("set_option ")) + 1
+    imports, opens = lines[:first], "\n".join(lines[first:opened]) + "\n"
+    files = {"Tables": head + "\n"}
+    for x in LARGE.finditer(rest):
+        files[f"Check_{x[1]}"] = f"import Tables\n{opens}{x[0]}"
+    every = "\n".join([*imports, *(f"import {module}" for module in files)]) + "\n"
+    return {**files, "Curve": every + opens + LARGE.sub("", rest)}
 
 
 def _today() -> tuple[str, str]:
@@ -986,16 +1020,19 @@ def search_other(curve: RateCurve, limit: Fraction, digits: Digits | None = None
     if curve.weights != "uneven":
         raise ValueError("this end is only for the weights 'uneven'")
     digits = digits or TABLES.get((d, int(1 / limit)), Digits())
-    spoiled, lost = numbers(
-        f"(store.adds (α := Bool) uneven {d} {h} {spare} {KEPT})", tables(d, limit, digits)
-    )
+    table, more = tables(d, limit, digits), 1 + Fraction(1, 10**6)
+    pieces = []
+    for q in range(digits.parts):
+        term = f"(store.adds (α := Bool) uneven {d} {h} {spare} {KEPT} {digits.parts} {q})"
+        pieces.append(tuple(ceil(n * more) for n in numbers(term, table)))
+    spoiled, lost = map(sum, zip(*pieces, strict=True))
     (near,) = numbers(f"(sd6Tube uneven {d} {NEAR}).run")
-    more = 1 + Fraction(1, 10**6)
     return Others(
         limit=limit,
         near=near,
         ways=rounded(_upper(h, curve.coefficients, limit) / limit, up=True),
-        spoiled=rounded(Fraction(spoiled, 2**KEPT * 15**h) / limit * more, up=True),
-        lost=rounded(Fraction(lost, 15**h) * more, up=True),
+        spoiled=rounded(Fraction(spoiled, 2**KEPT * 15**h) / limit, up=True),
+        lost=rounded(Fraction(lost, 15**h), up=True),
         digits=digits,
+        pieces=tuple(pieces) if digits.parts > 1 else (),
     )
