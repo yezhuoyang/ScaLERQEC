@@ -73,6 +73,7 @@ One file, `p<arXiv number>.py`. Nothing else has a list of the theorems.
    | shots that are kept, with a decoder for the bits that are left | `NearKept`, and `KeptRange` for every p | [p2604_21472.py](p2604_21472.py) |
    | only how often a shot is kept | `Share` | [p2302_12292.py](p2302_12292.py) |
    | flips on a color code | `Colored` | [p2404_07482.py](p2404_07482.py) |
+   | a program that decides what it measures next | `Adaptive` in [adaptive.py](adaptive.py) | [p2305_00784.py](p2305_00784.py) |
    | a code where several lightest sets differ | `Ties` | [p2511_15177.py](p2511_15177.py) |
    | another experiment | a function with `@theorem`, or a new form: one subclass of [`Form`](../src/scalerqec/claims/schemes/form.py) | [p1108_5738.py](p1108_5738.py) |
 

@@ -477,12 +477,12 @@ def test_an_installation_has_every_file_that_a_theorem_imports():
     found = {name.removesuffix(".lean").replace("/", ".") for name in _files.gather(verified)}
     used = {name: {*one["imports"]} for name, one in theorems.read().items()}
     assert "LerProof.ToldCircuit" in set().union(*used.values())
-    for name, some in used.items():  # for this paper `lake build CatStates` in a checkout is needed
-        own = (
-            ("CatStates.", "LogicalQ.CurveCrossing", "LogicalQ.RepeatLines")
-            if name.startswith("2208.05601 ")
-            else ()
-        )
+    alone = {  # for these papers `lake build` in a checkout is needed
+        "2208.05601": ("CatStates.", "LogicalQ.CurveCrossing", "LogicalQ.Repeat"),
+        "2305.00784": ("LogicalQ.AdaptiveTables", "LogicalQ.QuickTable"),
+    }
+    for name, some in used.items():
+        own = alone.get(name.partition(" ")[0], ())
         assert not [x for x in some - found if not x.startswith(("Mathlib.", "Lean", *own))], name
 
 

@@ -219,6 +219,26 @@ def test_each_run_is_a_part_of_its_own():
     assert all(f"theorem {x.partition('.')[2]} : " in of.lean for x in of.proofs)
 
 
+def test_a_long_round_has_a_part_for_each_large_check():
+    """For distance 7 and 9 the kernel compares the noise for one call, and each large check is a run of Lean of its own. For distance 5 nothing is cut."""
+    of = rounds.LIMITS[7]
+    text = of.lean + "\nnamespace LogicalQ.Paper\nend LogicalQ.Paper\n"
+    found = {x.name: x.body for x in parts.divided(text, of.name, True)}
+    first = {
+        "Same": "in_line",
+        "Reads": "gives",
+        "Fits": "fits",
+        "Flips": "calls1.still",
+        "First": "calls1first.quiet",
+    }
+    for name, theorem in first.items():
+        assert found[name].startswith(f"-- part {name}\ntheorem {theorem} : ")
+    assert of.lean.count(".noise.fits ") == 2 and "calls1.noise" in found["Fits"]
+    assert "tick.circuit = true := fits_times fits 1" in found["Fits"]
+    assert ":= RepeatCalls.flows_of call fits quiet errors" in found["First"]
+    assert "-- part " not in rounds.LIMITS[5].lean
+
+
 def test_the_derivation_is_what_lean_prints():
     """Each line stands in the file, where Lean compares it with its own text, and each one but the last is used."""
     limit, curve = rounds.LIMITS[5], rounds.CURVES["adaptive weak"]
