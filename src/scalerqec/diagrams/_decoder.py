@@ -141,15 +141,14 @@ class Drawer:
                 "program", tuple(Mark(w, "box", s.name) for w in on or ["c"]), "", str(s), number
             )
         elif isinstance(s, t.Choice):
-            on = tuple(self.reads(s.condition))
-            yield Frame("if", f"if {s.condition}", self.steps(s.then, most), on, number)
+            by = tuple(self.reads(s.condition))
+            yield Frame("if", f"if {s.condition}", self.steps(s.then, most), by, number)
             if s.other:
-                yield Frame("else", "else", self.steps(s.other, most), on)
+                yield Frame("else", "else", self.steps(s.other, most), by)
         elif sizes(s.body) > most:
             yield self.closed(s, number)
         else:
-            on = tuple(self.asks(s))
-            yield Frame("loop", _head(s), self.body(s, most), on, number)
+            yield Frame("loop", _head(s), self.body(s, most), tuple(self.asks(s)), number)
 
     def steps(self, steps: t.Steps, most: int) -> tuple[Item, ...]:
         return tuple(x for s in steps for x in self.step(s, most))
@@ -194,11 +193,7 @@ class Drawer:
         inside = self.body(s, 10**9)
         on = {w for x in every(inside) for w in touched(x)}
         writes = {
-            m.wire
-            for x in every(inside)
-            if isinstance(x, Op)
-            for m in x.marks
-            if m.sign not in ("dot",)
+            m.wire for x in every(inside) if isinstance(x, Op) for m in x.marks if m.sign != "dot"
         }
         on |= set(self.asks(s))
         name = f"{self.name}, step {number}"
@@ -216,18 +211,13 @@ class Drawer:
     def picture(self, title: str, steps: t.Steps, about: str = "", whole: bool = True) -> Picture:
         """The diagram of some steps with not more parts than people can look at."""
         limits = [10**9, 9, 6, 4, 2, 1]
-        if not whole and len(steps) == 1 and isinstance(only := steps[0], t.Repeat | t.Count):
-            build = lambda most: (  # noqa: E731
-                Frame(
-                    "loop",
-                    _head(only),
-                    self.body(only, most),
-                    tuple(self.asks(only)),
-                    self.numbers[id(only)],
-                ),
-            )
-        else:
-            build = lambda most: self.steps(steps, most)  # noqa: E731
+
+        def build(most: int) -> tuple[Item, ...]:
+            if whole or len(steps) > 1 or not isinstance(only := steps[0], t.Repeat | t.Count):
+                return self.steps(steps, most)
+            asks, number = tuple(self.asks(only)), self.numbers[id(only)]
+            return (Frame("loop", _head(only), self.body(only, most), asks, number),)
+
         items: tuple[Item, ...] = ()
         for most in limits:
             items = build(most)
@@ -252,7 +242,8 @@ class Drawer:
     def wires(self, items: tuple[Item, ...], whole: bool) -> tuple[Wire, ...]:
         """Those that something on this level touches. A variable that only one closed box uses belongs to this box.
 
-        Where there are many, so do all that only closed boxes use."""
+        Where there are many, so do all that only closed boxes use.
+        """
         used: dict[str, int] = {}
         for x in every(items):
             for w in set(touched(x)):
@@ -267,7 +258,13 @@ class Drawer:
         if len(used) > WIRES:
             seen = set[str]()
             for x in every(items):
-                seen.update(x.reads if isinstance(x, Frame) else touched(x) * (not x.opens) if isinstance(x, Op) else ())
+                seen.update(
+                    x.reads
+                    if isinstance(x, Frame)
+                    else touched(x) * (not x.opens)
+                    if isinstance(x, Op)
+                    else ()
+                )
             alone |= {w for w in used if w not in seen and w != self.program.syndrome}
             for x in every(items):  # no box may lose all its wires
                 if isinstance(x, Op) and alone.issuperset(on := set(touched(x))):
@@ -352,6 +349,8 @@ def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:
     how = state(status)
     good = how == "proved"
     before, after, others, where = promises(str(of.spec))
+    if not after:  # it promises nothing about its answer: then the box says what it does promise
+        after, others = others, []
     first: tuple[Item, ...] = (Cut(tuple(before), "before", "given"),) if before else ()
     last: tuple[Item, ...] = (Cut(tuple(after), "after", how, status),) if after else ()
     said = " ".join((*before, *after))

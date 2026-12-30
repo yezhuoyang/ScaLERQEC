@@ -7,10 +7,10 @@ or a text. A program that is a Python function becomes such lines in `scalerqec.
 from __future__ import annotations
 
 import re
-from functools import cache
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cache
 from typing import Any, NamedTuple
 
 import stim
@@ -34,9 +34,29 @@ TWO = {"CX": "ZX", "CY": "ZY", "CZ": "ZZ", **{f"{a}C{b}": a + b for a in "XY" fo
 """Controlled gates, and what they have on each side."""
 THREE = {"CCX": ("dot", "dot", "⊕"), "CCZ": ("dot", "dot", "dot")}
 PRODUCTS = {"MPP": "", "SPP": "√", "SPP_DAG": "√†", "TPP": "T", "TPP_DAG": "T†", "R_PAULI": "R"}
-NAMES = {"SQRT_X": "√X", "SQRT_Y": "√Y", "SQRT_Z": "√Z", "SQRT_X_DAG": "√X†", "SQRT_Y_DAG": "√Y†", "S_DAG": "S†", "T_DAG": "T†", "ISWAP": "iSWAP", "ISWAP_DAG": "iSWAP†"}
-LEAKS = {"LEAKAGE": 1, "LEAKAGE_INTERACTION": 2, "LEVEL_TRANSITION": 1, "HERALD_LEAKAGE_EVENT": 1, "CH": 2, "CCX": 3, "CCZ": 3}
-NOISE = frozenset(n for n, g in stim.gate_data().items() if g.is_noisy_gate and not g.produces_measurements)
+NAMES = {
+    "SQRT_X": "√X",
+    "SQRT_Y": "√Y",
+    "SQRT_Z": "√Z",
+    "SQRT_X_DAG": "√X†",
+    "SQRT_Y_DAG": "√Y†",
+    "S_DAG": "S†",
+    "T_DAG": "T†",
+    "ISWAP": "iSWAP",
+    "ISWAP_DAG": "iSWAP†",
+}
+LEAKS = {
+    "LEAKAGE": 1,
+    "LEAKAGE_INTERACTION": 2,
+    "LEVEL_TRANSITION": 1,
+    "HERALD_LEAKAGE_EVENT": 1,
+    "CH": 2,
+    "CCX": 3,
+    "CCZ": 3,
+}
+NOISE = frozenset(
+    n for n, g in stim.gate_data().items() if g.is_noisy_gate and not g.produces_measurements
+)
 SILENT = frozenset(("QUBIT_COORDS", "SHIFT_COORDS"))
 
 
@@ -67,14 +87,10 @@ class Marked(c.Node):
 
 
 @dataclass(frozen=True)
-class Asked(c.Node):
-    """A condition of a Python function: its source, and the results that it reads."""
+class Asked(c.Variable):
+    """A condition of a Python function: its source is the name, and the results that it reads."""
 
-    text: str
     reads: tuple[str, ...]
-
-    def __str__(self) -> str:
-        return self.text
 
 
 @dataclass(frozen=True)
@@ -201,7 +217,12 @@ def groups(of: c.Operation) -> Iterator[Group]:
 def _size(of: c.Operation) -> int:
     from ..leakage import ROTATIONS
 
-    if isinstance(of, Ruled) and of.name.startswith("HERALDED") or of.name in ("E", "CORRELATED_ERROR", "ELSE_CORRELATED_ERROR", "DETECTOR", "OBSERVABLE_INCLUDE"):
+    if (
+        isinstance(of, Ruled)
+        and of.name.startswith("HERALDED")
+        or of.name
+        in ("E", "CORRELATED_ERROR", "ELSE_CORRELATED_ERROR", "DETECTOR", "OBSERVABLE_INCLUDE")
+    ):
         return max(1, len(of.targets))
     if of.name in LEAKS:
         return LEAKS[of.name]
@@ -220,7 +241,11 @@ def results_of(of: c.Operation) -> int:
 @cache
 def measures(name: str) -> bool:
     """Whether an instruction has results."""
-    return name == "HERALD_LEAKAGE_EVENT" or name in stim.gate_data() and stim.gate_data(name).produces_measurements
+    return (
+        name == "HERALD_LEAKAGE_EVENT"
+        or name in stim.gate_data()
+        and stim.gate_data(name).produces_measurements
+    )
 
 
 def walk(lines: Iterable[Any], loop: bool = False) -> Iterator[tuple[Any, bool]]:
@@ -273,7 +298,11 @@ class Drawer:
                     unnamed, loops = unnamed + n, loops or loop
                 stars += len(x.targets) * (x.name in NOISE)
                 if x.name not in SILENT:
-                    self.qubits |= dict.fromkeys(t.number for t in x.targets if isinstance(t, c.Qubit))
+                    self.qubits |= dict.fromkeys(
+                        t.number
+                        for t in x.targets
+                        if isinstance(t, c.Qubit) and isinstance(t.number, int)
+                    )
             elif isinstance(x, c.Let):
                 some = (x.name,)
             elif isinstance(x, Flip):
@@ -287,7 +316,7 @@ class Drawer:
         self.bits = dict.fromkeys(map(self.wire, named))
         if self.wired:
             self.bits |= dict.fromkeys(f"m[{i}]" for i in range(unnamed))
-        self.shown = {q for q in sorted(self.qubits)[: self.most[0]]}
+        self.shown = set(sorted(self.qubits)[: self.most[0]])
 
     # Names
 
@@ -356,18 +385,36 @@ class Drawer:
             yield Frame("loop", x.head, self.items(x.body, f"{path}."), on, n)
         elif isinstance(x, c.While):
             on = tuple(self.on(self.reads(x.condition)))
-            head = f"while {self.said(x.condition)}, at most {x.most} times" + {"FAIL": "", "DISCARD": ", then discard", "GO ON": ", then go on"}.get(x.then, "")
+            head = f"while {self.said(x.condition)}, at most {x.most} times" + {
+                "FAIL": "",
+                "DISCARD": ", then discard",
+                "GO ON": ", then go on",
+            }.get(x.then, "")
             yield Frame("loop", head, self.items(x.body, f"{path}."), on, n)
         elif isinstance(x, c.If):
             yield from self.decision(x, path, n)
         elif isinstance(x, c.Stop):
             yield self.stop(x, n)
         elif isinstance(x, Leave):
-            on = self.on(x.reads) or [*self.bits][:1] or [f"{q}" for q in sorted(self.shown)[:1]]
-            yield Op("stop", (Mark(on[0], "box", x.says),), "", str(x.says), n)
+            first = (
+                self.on(x.reads)
+                or [*self.bits][:1]
+                or [f"{q}" for q in sorted(self.shown)[:1]]
+                or [self.bit("shot")]
+            )
+            yield Op("stop", (Mark(first[0], "box", x.says),), "", str(x.says), n)
         elif isinstance(x, c.Let):
-            on = [w for w in self.on(self.reads(x.value)) if w != self.wire(x.name)]
-            yield Op("set", (*(Mark(w, "dot") for w in on), Mark(self.wire(x.name), "box", self.said(x.value))), "", str(x), n)
+            others = [w for w in self.on(self.reads(x.value)) if w != self.wire(x.name)]
+            yield Op(
+                "set",
+                (
+                    *(Mark(w, "dot") for w in others),
+                    Mark(self.wire(x.name), "box", self.said(x.value)),
+                ),
+                "",
+                str(x),
+                n,
+            )
         elif isinstance(x, Flip):
             yield self.flip(x, n)
         elif isinstance(x, Seen):
@@ -375,7 +422,11 @@ class Drawer:
         elif isinstance(x, Inside):
             yield self.inside(x, n)
         elif isinstance(x, c.Decode | c.Call):
-            kind, name = ("decoder", x.decoder or "decoder") if isinstance(x, c.Decode) else ("program", x.function)
+            kind, name = (
+                ("decoder", x.decoder or "decoder")
+                if isinstance(x, c.Decode)
+                else ("program", x.function)
+            )
             read = [y for b in x.bits for y in self.reads(b)]
             extra = ["syndrome"] if isinstance(x, c.Decode) and "syndrome" in self.bits else []
             yield self.box(kind, name, [*self.on(read), *extra], self.on(x.results), str(x), n)
@@ -394,24 +445,63 @@ class Drawer:
             yield Frame("if", label, self.items(body, f"{path}.{i}."), on, self.row(condition) or n)
             self.recent = before if len(x.branches) > 1 or x.otherwise else self.recent
         if x.otherwise is not None:
-            yield Frame("else", "else", self.items(x.otherwise, f"{path}.e."), tuple(self.on(self.reads(x.branches[0][0]))), n)
+            yield Frame(
+                "else",
+                "else",
+                self.items(x.otherwise, f"{path}.e."),
+                tuple(self.on(self.reads(x.branches[0][0]))),
+                n,
+            )
 
     def stop(self, x: c.Stop, n: int) -> Op:
         how = "discard the shot" if x.how == "DISCARD" else "the shot fails"
-        on = self.on(self.reads(x.condition)) or [*self.bits][:1] or [f"{q}" for q in sorted(self.shown)[:1]]
+        on = (
+            self.on(self.reads(x.condition))
+            or [*self.bits][:1]
+            or [f"{q}" for q in sorted(self.shown)[:1]]
+            or [self.bit("shot")]
+        )
         always = isinstance(x.condition, c.Bit) or str(x.condition) in ("1", "True")
         text = how if always else f"{how} if {self.said(x.condition)}"
-        return Op("stop", (*(Mark(w, "dot") for w in on[1:]), Mark(on[0], "box", text)), "", str(x), n)
+        return Op(
+            "stop", (*(Mark(w, "dot") for w in on[1:]), Mark(on[0], "box", text)), "", str(x), n
+        )
 
     def flip(self, x: Flip, n: int) -> Op:
-        return Op("pauli", (*(Mark(w, "dot") for w in self.on(x.reads)), Mark(f"{x.qubit}", x.pauli)), "", str(x), n)
+        return Op(
+            "pauli",
+            (*(Mark(w, "dot") for w in self.on(x.reads)), Mark(f"{x.qubit}", x.pauli)),
+            "",
+            str(x),
+            n,
+        )
 
     def inside(self, x: Inside, n: int) -> Op:
         qubits = [f"{q}" for q in sorted(x.qubits) if q in self.shown]
-        return self.box("program", x.name, [*qubits, *self.on(x.reads)], self.on(x.results), str(x), n, self.opens.get(x.name, ""))
+        return self.box(
+            "program",
+            x.name,
+            [*qubits, *self.on(x.reads)],
+            self.on(x.results),
+            str(x),
+            n,
+            self.opens.get(x.name, ""),
+        )
 
-    def box(self, kind: str, name: str, reads: Sequence[str], writes: Sequence[str], says: str, n: int, opens: str = "") -> Op:
-        marks = [*(Mark(w, "reads") for w in reads if w not in writes), *(Mark(w, "writes") for w in writes)]
+    def box(
+        self,
+        kind: str,
+        name: str,
+        reads: Sequence[str],
+        writes: Sequence[str],
+        says: str,
+        n: int,
+        opens: str = "",
+    ) -> Op:
+        marks = [
+            *(Mark(w, "reads") for w in reads if w not in writes),
+            *(Mark(w, "writes") for w in writes),
+        ]
         return Op(kind, tuple(marks or [Mark(self.bit("syndrome"), "reads")]), name, says, n, opens)
 
     def sum(self, name: str, reads: Sequence[str], says: str, n: int) -> Iterator[Op]:
@@ -426,7 +516,9 @@ class Drawer:
         if x.name in SILENT or x.name == "TICK":
             return
         if x.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
-            number = f"L{int(float(str(x.arguments[0])))}" if x.name[0] == "O" else f"D{self.sums['D']}"
+            number = (
+                f"L{int(float(str(x.arguments[0])))}" if x.name[0] == "O" else f"D{self.sums['D']}"
+            )
             self.sums["D"] += x.name[0] == "D"
             read = [y for t in x.targets for y in self.reads(t)]
             if self.wired or any(y in self.bits for y in read):
@@ -442,7 +534,7 @@ class Drawer:
         qubits = [t for t in g.targets if isinstance(t, c.Qubit)]
         on = [f"{t.number}" for t in qubits]
         hidden = any(t.number not in self.shown for t in qubits)
-        says = f"{str(replace(x, targets=(), results=()))} {' '.join(map(str, g.targets))}"
+        says = f"{replace(x, targets=(), results=())!s} {' '.join(map(str, g.targets))}"
         about = tuple(self.about.get(place, ()))
         measured = measures(name)
         if measured:
@@ -472,14 +564,34 @@ class Drawer:
                 marks = [Mark(w, PAIR.get(name) or READ[name]) for w in on]
             wrong, rule = self.wrong(x), getattr(x, "rule", "")
             about = (*about, f"rule {rule}") if rule else about
-            yield Op("measure", (*marks, *bit), above, says, n, noise=wrong, of=about, name=place if wrong else "")
+            yield Op(
+                "measure",
+                (*marks, *bit),
+                above,
+                says,
+                n,
+                noise=wrong,
+                of=about,
+                name=place if wrong else "",
+            )
             if name.startswith("MR"):
                 yield Op("prepare", (Mark(on[0], "box", KETS["R" + name[2:]]),), "", says, n)
         elif len(qubits) < len(g.targets):  # a gate that a result controls
             bits = [y for t in g.targets for y in self.reads(t)]
-            kind = TWO.get(name, "ZX")[::-1] if not isinstance(g.targets[0], c.Qubit) else TWO.get(name, "XZ")
+            kind = (
+                TWO.get(name, "ZX")[::-1]
+                if not isinstance(g.targets[0], c.Qubit)
+                else TWO.get(name, "XZ")
+            )
             marks = [*(Mark(w, "dot") for w in self.on(bits)), *(Mark(w, kind[0]) for w in on)]
-            yield Op("pauli", tuple(marks), "" if self.on(bits) else "if " + " ^ ".join(bits or map(str, g.targets[:1])), says, n, of=about)
+            yield Op(
+                "pauli",
+                tuple(marks),
+                "" if self.on(bits) else "if " + " ^ ".join(bits or map(str, g.targets[:1])),
+                says,
+                n,
+                of=about,
+            )
         elif name in KETS:
             yield Op("prepare", (Mark(on[0], "box", KETS[name]),), "", says, n, of=about)
         else:
@@ -492,7 +604,9 @@ class Drawer:
         name, on = x.name, [f"{t.number}" for t in qubits]
         angle = f"({_angle(x.arguments[0])})" if x.arguments else ""
         if name in PRODUCTS:
-            return tuple(Mark(w, t.pauli) for w, t in zip(on, qubits, strict=True)), PRODUCTS[name] + angle
+            return tuple(Mark(w, t.pauli) for w, t in zip(on, qubits, strict=True)), PRODUCTS[
+                name
+            ] + angle
         if name in TWO:
             return tuple(Mark(w, SIDE[k]) for w, k in zip(on, TWO[name], strict=True)), ""
         if name in THREE:
@@ -504,12 +618,18 @@ class Drawer:
         if name in ("CXSWAP", "SWAPCX", "CZSWAP"):
             return tuple(Mark(w, "box", name) for w in on), ""
         if len(ROTATIONS.get(name, "")) == 2:
-            return tuple(Mark(w, k) for w, k in zip(on, ROTATIONS[name], strict=True)), name.replace("R_", "R") + angle
+            return tuple(
+                Mark(w, k) for w, k in zip(on, ROTATIONS[name], strict=True)
+            ), name.replace("R_", "R") + angle
         if name.startswith("SQRT_") and len(on) == 2:
             return tuple(Mark(w, name[5]) for w in on), "√" + "†" * name.endswith("DAG")
         if name in ROTATIONS and angle:
             return (Mark(on[0], "box", name.replace("R_", "R") + angle),), ""
-        word = "T" * (x.tag == "T") + "†" * (x.tag == "T" and name == "S_DAG") if name in ("S", "S_DAG") and x.tag == "T" else NAMES.get(name, name)
+        word = (
+            "T" * (x.tag == "T") + "†" * (x.tag == "T" and name == "S_DAG")
+            if name in ("S", "S_DAG") and x.tag == "T"
+            else NAMES.get(name, name)
+        )
         return tuple(Mark(w, "box", word) for w in on), ""
 
     def note(self, x: c.Operation) -> Channel:
@@ -517,15 +637,25 @@ class Drawer:
         rule = getattr(x, "rule", "")
         name = "E" if x.name == "CORRELATED_ERROR" else x.name
         words = getattr(x, "words", ())
-        found = erased(name, x.arguments, words, len(x.targets), rule) if words else channel(name, x.arguments, x.tag, rule, self.matrices.get(x.tag) if name == "LEVEL_TRANSITION" else None)
+        found = (
+            erased(name, x.arguments, words, len(x.targets), rule)
+            if words
+            else channel(
+                name,
+                x.arguments,
+                x.tag,
+                rule,
+                self.matrices.get(x.tag) if name == "LEVEL_TRANSITION" else None,
+            )
+        )
         self.channels[found] = None
         return found
 
     def wrong(self, x: c.Operation) -> str:
         """That a result can be flipped."""
         if says := getattr(x, "wrong", ""):
-            if p := re.fullmatch("the result is flipped with probability (.*)", says):
-                self.channels[channel("flip_result", [p[1]], "", x.rule)] = None  # type: ignore[attr-defined]
+            if rate := re.fullmatch("the result is flipped with probability (.*)", says):
+                self.channels[channel("flip_result", [rate[1]], "", x.rule)] = None  # type: ignore[attr-defined]
             else:
                 self.channels[Channel("uniform", says, rule=x.rule)] = None  # type: ignore[attr-defined]
             return f"{getattr(x, 'rule', '')}\n{says}".strip()
@@ -535,7 +665,17 @@ class Drawer:
         self.channels[channel(x.name, [p], "", getattr(x, "rule", ""))] = None
         return f"the result is flipped with probability {p}"
 
-    def noise(self, x: c.Operation, qubits: Sequence[Any], says: str, place: str, about: tuple[str, ...], n: int, bit: tuple[Mark, ...] = (), result: str = "") -> Op:
+    def noise(
+        self,
+        x: c.Operation,
+        qubits: Sequence[Any],
+        says: str,
+        place: str,
+        about: tuple[str, ...],
+        n: int,
+        bit: tuple[Mark, ...] = (),
+        result: str = "",
+    ) -> Op:
         """A star. An error with a report has a result, too."""
         of, p = self.note(x), [*x.arguments]
         on = [f"{t.number}" for t in qubits]
@@ -548,29 +688,78 @@ class Drawer:
             marks = [Mark(w, t.pauli) for w, t in zip(on, qubits, strict=True)]
         else:
             marks = [Mark(w, k) for w, k in zip(on, kinds(x.name, p, len(on)), strict=True)]
-        rate = p[0] if len(p) == 1 and isinstance(p[0], str) else str(c._number(p[0])) if len(p) == 1 else ""
+        rate = (
+            p[0]
+            if len(p) == 1 and isinstance(p[0], str)
+            else str(c._number(p[0]))
+            if len(p) == 1
+            else ""
+        )
         above = "" if self.small or len(rate) > 8 else ("else " * x.name.startswith("ELSE")) + rate
         above = result or above
         rule = getattr(x, "rule", "")
-        return Op("noise", (*marks, *bit), above, f"{rule}\n{says}" if rule else says, n, of=(*about, f"noise {of.name}", *([f"rule {rule}"] if rule else [])), name=place)
+        return Op(
+            "noise",
+            (*marks, *bit),
+            above,
+            f"{rule}\n{says}" if rule else says,
+            n,
+            of=(*about, f"noise {of.name}", *([f"rule {rule}"] if rule else [])),
+            name=place,
+        )
 
     # The whole
 
-    def picture(self, title: str, about: str, text: Sequence[tuple[int, str]] = (), notes: Iterable[str] = (), language: str = "circuit") -> Picture:
+    def picture(
+        self,
+        title: str,
+        about: str,
+        text: Sequence[tuple[int, str]] = (),
+        notes: Iterable[str] = (),
+        language: str = "circuit",
+    ) -> Picture:
         """The diagram, with wires only for what it uses."""
         items = self.items(self.lines)
         used = {m.wire for x in every(items) if isinstance(x, Op) for m in x.marks}
         used |= {w for x in every(items) if isinstance(x, Frame) for w in x.reads}
-        wires = [Wire(f"{q}", f"{q}", "qubit", True, f"qubit {q}") for q in sorted(self.shown) if f"{q}" in used]
+        wires = [
+            Wire(f"{q}", f"{q}", "qubit", True, f"qubit {q}")
+            for q in sorted(self.shown)
+            if f"{q}" in used
+        ]
         last = {"syndrome": 1}
-        bits = sorted((b for b in self.bits if b in used), key=lambda b: last.get(b, 2 if re.fullmatch(r"[DL]\d+", b) else 0))
-        wires += [Wire(b, b + "[ ]" * (self.arrays[b] > APART), "bit", False, self.counters.get(b, _what(b))) for b in bits]
+        bits = sorted(
+            (b for b in self.bits if b in used),
+            key=lambda b: last.get(b, 2 if re.fullmatch(r"[DL]\d+", b) else 0),
+        )
+        wires += [
+            Wire(
+                b,
+                b + "[ ]" * (self.arrays[b] > APART),
+                "bit",
+                False,
+                self.counters.get(b, _what(b)),
+            )
+            for b in bits
+        ]
+        if not wires:  # a program in which nothing happens to a qubit
+            wires = [Wire("shot", "", "bit", False, "one run of the program")]
         more = [*notes]
         if self.many:
-            more.append(f"Here are the first {self.done} steps. {self.many} more lines of the text are not drawn")
+            more.append(
+                f"Here are the first {self.done} steps. {self.many} more lines of the text are not drawn"
+            )
         if len(self.qubits) > self.most[0]:
             more.append(f"Here are the first {self.most[0]} of {len(self.qubits)} qubits")
-        return Picture(title, about, tuple(wires), items, text=tuple(text), notes=tuple(more), language=language)
+        return Picture(
+            title,
+            about,
+            tuple(wires),
+            items,
+            text=tuple(text),
+            notes=tuple(more),
+            language=language,
+        )
 
 
 def kinds(name: str, p: Sequence[Any], size: int) -> list[str]:
@@ -584,7 +773,9 @@ def kinds(name: str, p: Sequence[Any], size: int) -> list[str]:
     if name == "PAULI_CHANNEL_2":
         words = [a + b for a in "IXYZ" for b in "IXYZ"][1:]
         there = [w for w, q in zip(words, p, strict=True) if q] or words
-        return ["".join(k for k in "XYZ" if any(w[i] == k for w in there)) or "XYZ" for i in range(2)]
+        return [
+            "".join(k for k in "XYZ" if any(w[i] == k for w in there)) or "XYZ" for i in range(2)
+        ]
     return ["XYZ"] * size
 
 
@@ -600,4 +791,15 @@ def _what(name: str) -> str:
     return "what the decoder sees" if name == "syndrome" else "a result"
 
 
-__all__ = ["Asked", "Drawer", "Flip", "Inside", "Leave", "Marked", "Ruled", "Seen", "Turns", "lines_of"]
+__all__ = [
+    "Asked",
+    "Drawer",
+    "Flip",
+    "Inside",
+    "Leave",
+    "Marked",
+    "Ruled",
+    "Seen",
+    "Turns",
+    "lines_of",
+]

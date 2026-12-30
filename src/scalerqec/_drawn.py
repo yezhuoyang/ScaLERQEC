@@ -44,7 +44,9 @@ class DrawnText(Drawn):
         text: str = super(Drawn, self)._repr_html_()  # type: ignore[misc]
         try:
             made = shown(self)
-        except Exception as error:  # an unfinished program, for example: its text says what is missing
+        except (
+            Exception
+        ) as error:  # an unfinished program, for example: its text says what is missing
             return f"{text}<!-- no diagram: {html.escape(str(error))} -->"
         if not made:
             return text

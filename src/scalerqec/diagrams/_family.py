@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 from ..language.source import LanguageError
 
-
 if TYPE_CHECKING:
     from ._show import Diagram
 
@@ -19,7 +18,9 @@ MEMBERS = 5
 
 def open_numbers(of: Any) -> list[str]:
     """The numbers without a value, or nothing if it is no family."""
-    return [*of.missing] if all(hasattr(of, x) for x in ("missing", "parameters", "numbers")) else []
+    return (
+        [*of.missing] if all(hasattr(of, x) for x in ("missing", "parameters", "numbers")) else []
+    )
 
 
 def members(of: Any, size: Callable[[Any], int], most: int) -> Iterator[tuple[str, Any]]:
@@ -49,7 +50,9 @@ def chosen(some: Sequence[tuple[str, Any]]) -> list[tuple[str, Any]]:
     return [*some[:MEMBERS]]
 
 
-def pictures(of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any], Diagram]) -> list[tuple[str, Diagram]]:
+def pictures(
+    of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any], Diagram]
+) -> list[tuple[str, Diagram]]:
     """The diagrams of some members.
 
     Raises:
@@ -57,7 +60,9 @@ def pictures(of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any
     """
     found = [(name, draw(x)) for name, x in chosen([*members(of, size, most)])]
     if not found:
-        raise ValueError(f"{of.name} has open numbers: give them values, such as {of.name}({', '.join(f'{n}=3' for n in open_numbers(of))})")
+        raise ValueError(
+            f"{of.name} has open numbers: give them values, such as {of.name}({', '.join(f'{n}=3' for n in open_numbers(of))})"
+        )
     return found
 
 

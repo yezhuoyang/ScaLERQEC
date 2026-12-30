@@ -87,8 +87,8 @@ class Shape:
 
 def of_sheet(sheet: Any) -> Shape:
     """A code in LogicalQ, for given numbers."""
-    rows = (tuple(letters_of(w) for w in some) for some in (sheet.checks, sheet.X, sheet.Z))
-    return Shape(sheet.name, sheet.n, sheet.k, *rows, chosen=sheet.chosen)
+    checks, x, z = (tuple(letters_of(w) for w in some) for some in (sheet.checks, sheet.X, sheet.Z))
+    return Shape(sheet.name, sheet.n, sheet.k, checks, x, z, chosen=sheet.chosen)
 
 
 def of_matrices(code: Any, name: str = "") -> Shape:
@@ -132,7 +132,9 @@ def of_words(words: Sequence[str], name: str = "") -> Shape:
         [w / w.sign for w in made], allow_redundant=True, allow_underconstrained=True
     )
     rank = _rank([_bits(w) for w in made])
-    some = [[_fewer(w, made) for w in (table.x_output(q), table.z_output(q))] for q in range(rank, n)]
+    some = [
+        [_fewer(w, made) for w in (table.x_output(q), table.z_output(q))] for q in range(rank, n)
+    ]
     letters = [{q: "_XYZ"[p] for q, p in enumerate(w) if p} for w in made]
     return Shape(
         name or "a code",
@@ -178,7 +180,11 @@ def of_layers(code: Any, name: str = "") -> Shape:
         [_fewer(w, words) for w in (table.x_output(q), table.z_output(q))]
         for q in range(code.n - code.k, code.n)
     ]
-    where = tuple((float(p[0]), float(p[1]) if len(p) > 1 else 0.0) for p in map(code.coordinates.get, code.qubits) if p)
+    where = tuple(
+        (float(p[0]), float(p[1]) if len(p) > 1 else 0.0)
+        for p in map(code.coordinates.get, code.qubits)
+        if p
+    )
     around = tuple(map(float, code.around)) if code.around and len(code.around) == 2 else None
     return Shape(
         name or "a code",
@@ -340,7 +346,7 @@ class Drawing:
             some = [self.xy((x + dx, y + dy)) for x, y in points]
             if not self.out(some):
                 out.append(self._shape(some, look))
-        return f'<g><title>{_esc(names)}</title>{"".join(out)}</g>'
+        return f"<g><title>{_esc(names)}</title>{''.join(out)}</g>"
 
     def _shape(self, points: Sequence[tuple[float, float]], look: str) -> str:
         """A polygon with round corners. Two qubits have a half circle on the outer side, or a bar if all qubits are in one row."""
@@ -453,7 +459,7 @@ class Drawing:
             name = f"{self.block}[{q}]"
             if q in of.errors:
                 body.append(
-                    f'<g><title>an error: {of.errors[q]}({name})</title>{burst(x, y, max(1.45 * r, 6), of.errors[q] if r > 7 else "")}</g>'
+                    f"<g><title>an error: {of.errors[q]}({name})</title>{burst(x, y, max(1.45 * r, 6), of.errors[q] if r > 7 else '')}</g>"
                 )
             else:
                 text = (
@@ -467,8 +473,8 @@ class Drawing:
                     f'style="fill:var(--{letter.lower()})"/>{text}</g>'
                 )
         if of.star >= 0:
-            lines, middle = self._star(of.star)
-            body.insert(2, lines)
+            links, middle = self._star(of.star)
+            body.insert(2, links)
             body.append(middle)
         head = f'<text x="0" y="14">{spans(of.title)}</text>'
         high, lines = 24 + self.down, []
@@ -554,10 +560,7 @@ class Drawing:
         """All qubits in one path."""
         if not self.small:
             return ""
-        line = "".join(
-            f"M{x:.1f} {y:.1f}h0"
-            for x, y in map(self.xy, self.at.at)
-        )
+        line = "".join(f"M{x:.1f} {y:.1f}h0" for x, y in map(self.xy, self.at.at))
         return f'<path class="qs" d="{line}" style="stroke:var(--wire);stroke-opacity:.5;stroke-width:{max(1.1 * self.r, 1):.1f};stroke-linecap:round"/>'
 
     def _quick(self, faint: bool, lit: frozenset[int]) -> str:
@@ -622,7 +625,7 @@ class Drawing:
         """A check with a line to each of its qubits: the lines, and the check."""
         c, site = self.checks[i], self.at.sites[i]
         out = []
-        for (q, letter), p in zip(c.items(), self.at.near([*c], site), strict=True):
+        for (_q, letter), p in zip(c.items(), self.at.near([*c], site), strict=True):
             for dx, dy in self.moves:
                 (x, y), (u, v) = ends = [self.xy((a + dx, b + dy)) for a, b in (site, p)]
                 if not self.out(ends):

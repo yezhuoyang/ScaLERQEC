@@ -20,7 +20,26 @@ _NAME = re.compile(
     r"|[^\W\dℙ𝔼]\w*(?:\[[^\s\[\]][^\[\]]*\])?"  # a name, or one of its elements
 )
 _WORDS = frozenset(
-    "for if else while return theorem def decoder code noise in let not and or end true false".split()
+    [
+        "for",
+        "if",
+        "else",
+        "while",
+        "return",
+        "theorem",
+        "def",
+        "decoder",
+        "code",
+        "noise",
+        "in",
+        "let",
+        "not",
+        "and",
+        "or",
+        "end",
+        "true",
+        "false",
+    ]
 )
 
 
@@ -92,9 +111,7 @@ def linked(text: str, results: Iterable[str] = (), scope: str = "", tag: str = "
         inside, now, last = list[str](), "", None
         for kind, letter in [*kinds[at : at + len(part)], (None, "")]:
             if kind != last and now:
-                inside.append(
-                    f'<{tag} class="{last}">{esc(now)}</{tag}>' if last else esc(now)
-                )
+                inside.append(f'<{tag} class="{last}">{esc(now)}</{tag}>' if last else esc(now))
                 now = ""
             now, last = now + letter, kind
         at += len(part)

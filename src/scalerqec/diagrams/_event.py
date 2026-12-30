@@ -179,15 +179,15 @@ def play(of: Any, graph: _graph.Graph) -> dict[str, Any]:
             choice[place] = i + 1
             name = e.names(tuple(choice))
             on = name.partition("(")[2].rpartition(")")[0] or name
-            errors.append({"name": name, "on": on, "d": ones(v % (1 << wide)), "v": ones(v >> wide)})
+            errors.append(
+                {"name": name, "on": on, "d": ones(v % (1 << wide)), "v": ones(v >> wide)}
+            )
             flips.append(v % (1 << wide))
     if 1 << wide <= ANSWERS:
         asked = [*range(1 << wide)]
     else:
         near = dict.fromkeys(s ^ gets for s in (0, *flips))
-        near |= dict.fromkeys(
-            a ^ b ^ gets for a, b in islice(combinations(flips, 2), 8 * ANSWERS)
-        )
+        near |= dict.fromkeys(a ^ b ^ gets for a, b in islice(combinations(flips, 2), 8 * ANSWERS))
         asked = [*near][:ANSWERS]
     answers = zip(asked, e.answered(of.built, asked), strict=True)
     return {
@@ -200,7 +200,9 @@ def play(of: Any, graph: _graph.Graph) -> dict[str, Any]:
         "decoder": str(tree.decoder.head),
         "answer": str(tree.answer),
         "answers": {",".join(map(str, ones(s))): c for s, c in answers},
-        "happens": [e.happens(x ^ e.differ(0)[1], 0) for x in range(1 << parts)] if parts < 11 else [],
+        "happens": [e.happens(x ^ e.differ(0)[1], 0) for x in range(1 << parts)]
+        if parts < 11
+        else [],
         "none": e.happens(0, None),
         "event": str(tree.event),
     }
@@ -240,7 +242,9 @@ def graph(of: Any) -> _graph.Graph:
                     )
         if len(spots) == wide and len({*spots.values()}) == wide:
             a, b = around = drawing.at.around or (math.inf, math.inf)
-            where = {i: (x % a, y % b) if drawing.at.around else (x, y) for i, (x, y) in spots.items()}
+            where = {
+                i: (x % a, y % b) if drawing.at.around else (x, y) for i, (x, y) in spots.items()
+            }
     found: dict[int, list[str]] = {}
     for row in e.errors.flips:
         for v in row:

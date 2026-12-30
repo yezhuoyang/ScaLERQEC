@@ -178,14 +178,33 @@ class Drawer:
                 if name := self.names.get(at):
                     marks.append(Mark(register(name), "bit", name))
                 says = f"{name or '_'} ← M({self.word(word)})"
-                of = (self.words[word.x, word.z],) if (word.x, word.z) in self.words else ()
+                known_as = self.words.get((word.x, word.z))
+                of = (known_as,) if known_as else ()
+                rules: tuple[str, ...] = ()
                 flip = next(flips, None)
                 if flip:
-                    of = (*of, f"rule {flip.rule}")
+                    rules = (f"rule {flip.rule}",)
                 said = f"the result is flipped with probability {flip.rates[0]}" if flip else ""
-                letters = "".join(word.letter(q) for q in range(word.qubits.bit_length()) if word.qubits >> q & 1)
-                place = f"{letters}({', '.join(m.wire for m in marks if m.sign != 'bit')})" if flip else ""
-                ops.append(Op("measure", tuple(marks), "", says, number, noise=said, of=of, name=place))
+                letters = "".join(
+                    word.letter(q) for q in range(word.qubits.bit_length()) if word.qubits >> q & 1
+                )
+                place = (
+                    f"{letters}({', '.join(m.wire for m in marks if m.sign != 'bit')})"
+                    if flip
+                    else ""
+                )
+                ops.append(
+                    Op(
+                        "measure",
+                        tuple(marks),
+                        "",
+                        says,
+                        number,
+                        noise=said,
+                        of=(*of, *rules),
+                        name=place,
+                    )
+                )
                 at += 1
         for name in self.new(one):
             marks = [*(Mark(w, "dot") for w in self.read(one)), Mark(name, "⊕")]
@@ -195,12 +214,16 @@ class Drawer:
 
     def new(self, one: Run) -> list[str]:
         """What this program computes for the decoder."""
-        return [x for x in dict.fromkeys(register(str(r)) for r in one.results) if x in self.computed]
+        return [
+            x for x in dict.fromkeys(register(str(r)) for r in one.results) if x in self.computed
+        ]
 
     def read(self, one: Run) -> list[str]:
         """The wires of the results that go into this program."""
         some = {register(x) for x in self.names.values()}
-        return [x for x in dict.fromkeys(register(str(a)) for a in one.program.arguments) if x in some]
+        return [
+            x for x in dict.fromkeys(register(str(a)) for a in one.program.arguments) if x in some
+        ]
 
     def rule_of(self, one: Run, name: str) -> str:
         """How the program computes it, in its own words."""
@@ -241,8 +264,11 @@ class Drawer:
                 on = [q for q in range((x | z).bit_length()) if (x | z) >> q & 1]
                 letter = {q: "IXZY"[(x >> q & 1) | (z >> q & 1) << 1] for q in on}
                 if not self.small:
-                    letter = {next(n for n, own in self.blocks() if q in own): c for q, c in letter.items()}
-                    yield Flow(name, {0: ("", letter)})  # type: ignore[dict-item]
+                    blocks = {
+                        next(n for n, own in self.blocks() if q in own): c
+                        for q, c in letter.items()
+                    }
+                    yield Flow(name, {0: ("", blocks)})
                 else:
                     yield Flow(name, {0: ("", {self.wire(q): c for q, c in letter.items()})})
 
@@ -267,9 +293,7 @@ class Drawer:
         given = [str(tree.input), *map(str, tree.range)]
         said = [f"{name} ≔ {of}" for name, of in (*tree.sets, *tree.lets)]
         items.insert(0, Cut(tuple(given), "before", "given"))
-        items.append(
-            Cut((str(tree.says(tree.event)), *said), "after", how, status)
-        )
+        items.append(Cut((str(tree.says(tree.event)), *said), "after", how, status))
         head_line = f"theorem {tree.name} {' '.join(f'({t})' for t in tree.parameters)}"
         text = (
             (0, head_line),
@@ -321,7 +345,7 @@ def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture], list[Channel]]:
     draw = Drawer(of)
     main = draw.picture()
     parts: dict[str, Picture] = {}
-    for name, one in {str(r.program.head): r for r in of.tree.every}.items():
+    for name, _one in {str(r.program.head): r for r in of.tree.every}.items():
         found = draw.experiment.programs.get(name)
         if found is not None and not draw.small:
             parts[name] = program(found)

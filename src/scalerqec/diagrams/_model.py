@@ -21,7 +21,11 @@ def state(status: object) -> str:
     said = str(status)
     if not said or said[0] not in "✓○" or "NOT PROVED" in said or "ASSUMED" in said:
         return "open"
-    return "checked" if "checked in every shot" in said or "checked once for each" in said else "proved"
+    return (
+        "checked"
+        if "checked in every shot" in said or "checked once for each" in said
+        else "proved"
+    )
 
 
 @dataclass(frozen=True)

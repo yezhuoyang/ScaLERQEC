@@ -42,7 +42,8 @@ def coordinates(lines: Iterable[Any]) -> dict[str, Point]:
     for x, _ in walk(lines):
         if isinstance(x, c.Operation) and x.name == "QUBIT_COORDS":
             at = [float(str(v)) for v in x.arguments]
-            known |= {f"{t.number}": (at[0], at[1] if len(at) > 1 else 0.0) for t in x.targets}
+            place = at[0], at[1] if len(at) > 1 else 0.0
+            known |= {f"{t.number}": place for t in x.targets if isinstance(t, c.Qubit)}
     return known
 
 
@@ -109,7 +110,7 @@ def _around(at: Sequence[Point], pairs: Sequence[tuple[Point, Point]]) -> Point 
         some = sorted({p[i] for p in at})
         if len(some) < 3:
             return None
-        size.append(some[-1] - some[0] + min(b - a for a, b in zip(some, some[1:], strict=False)))
+        size.append(some[-1] - some[0] + min(b - a for a, b in pairwise(some)))
     far = [max(abs(a[i] - b[i]) / size[i] for i in (0, 1)) > 0.55 for a, b in pairs]
     return (size[0], size[1]) if sum(far) > 0.04 * len(far) else None
 
@@ -139,7 +140,9 @@ def _with_checks(
         else:
             points = found.near([*of[k]])
             x, y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
-            if len(points) == 2 and found.kind == "lattice":  # outside, like the half circle of a face
+            if (
+                len(points) == 2 and found.kind == "lattice"
+            ):  # outside, like the half circle of a face
                 (a0, b0), (a1, b1) = points
                 xs, ys = ([p[i] for p in found.at] for i in (0, 1))
                 mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
@@ -169,7 +172,10 @@ class Section:
 
 def timed(items: Iterable[Item]) -> bool:
     """Whether the circuit says itself with ``TICK`` what happens at the same time."""
-    return any(x.kind == "tick" if isinstance(x, Cut) else isinstance(x, Frame) and timed(x.items) for x in items)
+    return any(
+        x.kind == "tick" if isinstance(x, Cut) else isinstance(x, Frame) and timed(x.items)
+        for x in items
+    )
 
 
 def _early(ops: Sequence[Op]) -> list[list[Op]]:
@@ -214,7 +220,7 @@ def sections(items: Iterable[Item], title: str = "", ticks: bool = True) -> Iter
         elif not ticks:
             step += [x] * (x.kind not in ("set", "answer"))
         elif x.kind not in ("set", "answer"):
-            on = [m.wire for m in x.marks if m.sign not in ("bit",)]
+            on = [m.wire for m in x.marks if m.sign != "bit"]
             before = [busy[w] for w in on if w in busy and x.kind != "noise"]
             # to measure and to prepare can be one step
             if any((b.kind, x.kind, b.says) != ("measure", "prepare", x.says) for b in before):
@@ -333,7 +339,7 @@ class Steps:
             )
         elif len(points) > 1 and not signs:
             thick = 0.8 * r if x.kind == "measure" else max(1.4, 0.24 * r)
-            for a, b in zip(points, points[1:], strict=False):
+            for a, b in pairwise(points):
                 out.append(
                     f'<path d="M{a[0]:.1f} {a[1]:.1f}L{b[0]:.1f} {b[1]:.1f}" style="stroke:var(--{color});stroke-width:{thick:.1f};stroke-opacity:{0.45 if x.kind == "measure" else 1};stroke-linecap:round"/>'
                 )
@@ -349,21 +355,27 @@ class Steps:
             if r > 5:
                 out.append(burst(px, py, max(3.2, 0.72 * r)))
             else:
-                out.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{max(1.3, 0.42 * r):.1f}" style="fill:var(--noise)"/>')
+                out.append(
+                    f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{max(1.3, 0.42 * r):.1f}" style="fill:var(--noise)"/>'
+                )
         else:
-            out += [self._mark(x, m.sign, m.text, p, color) for m, p in zip(marks, points, strict=True)]
+            out += [
+                self._mark(x, m.sign, m.text, p, color) for m, p in zip(marks, points, strict=True)
+            ]
         if x.noise and x.kind == "measure" and r <= 5:
             (px, py), s = points[0], 0.45 * r
-            out.append(f'<circle cx="{px + r:.1f}" cy="{py - r:.1f}" r="{max(1.2, s):.1f}" style="fill:var(--noise)"/>')
+            out.append(
+                f'<circle cx="{px + r:.1f}" cy="{py - r:.1f}" r="{max(1.2, s):.1f}" style="fill:var(--noise)"/>'
+            )
         elif x.noise and x.kind == "measure":
             px, py = points[0]
             out.append(burst(px + 0.95 * r, py - 0.95 * r, max(3.0, 0.62 * r)))
         said = "\n".join(y for y in (x.says, x.noise if x.kind == "measure" else "") if y)
         star = " star" if signs else " star flips" if x.kind == "measure" and x.noise else ""
-        line = [f"{self.page}:{x.line}"] if x.line else []
+        text = [f"{self.page}:{x.line}"] if x.line else []
         is_ = [f"E({x.name})"] if x.name else []
         named = [m.text for m in x.marks if m.sign == "bit" and m.text.startswith(f"{m.wire}[")]
-        touches = marked(is_, [*line, *wider([*(m.wire for m in x.marks), *named]), *x.of])
+        touches = marked(is_, [*text, *wider([*(m.wire for m in x.marks), *named]), *x.of])
         return f'<g class="s{star}"{touches}><title>{esc(said)}</title>{"".join(out)}</g>'
 
     def _mark(self, x: Op, sign: str, text: str, p: Point, color: str) -> str:
@@ -425,10 +437,14 @@ def _words(step: Sequence[Op]) -> list[str]:
         name = x.says.partition(" ")[0].partition("(")[0].partition("[")[0]
         if x.kind in ("gate", "pauli") and not name.isupper():  # the line of a program
             signs = [m.sign for m in x.marks]
-            name = {"dot⊕": "CX", "dotdot": "CZ", "⊕dot": "CX"}.get("".join(signs), next((m.text for m in x.marks if m.text), "gate"))
+            name = {"dot⊕": "CX", "dotdot": "CZ", "⊕dot": "CX"}.get(
+                "".join(signs), next((m.text for m in x.marks if m.text), "gate")
+            )
         if x.kind == "noise":
             noise += 1
-        elif x.kind == "prepare" and (ket := next((m.text for m in x.marks if m.sign == "box"), "")):
+        elif x.kind == "prepare" and (
+            ket := next((m.text for m in x.marks if m.sign == "box"), "")
+        ):
             out[f"prepare {ket}"] += name in KETS or not name.isupper()
         elif x.kind == "measure":
             out[f"measure {''.join(m.sign for m in x.marks if m.sign in LETTERS)[:4]}".strip()] += 1
@@ -448,7 +464,8 @@ def _said(x: Cut, y: float) -> tuple[str, float, float]:
     wide = max(head + width(caption(x), 11), *(width(t) for t in lines)) + 24
     high = 25 + 17 * len(lines)
     text = "".join(
-        f'<text class="a" x="32" y="{y + 33 + 17 * i:.1f}">{linked(t)}</text>' for i, t in enumerate(lines)
+        f'<text class="a" x="32" y="{y + 33 + 17 * i:.1f}">{linked(t)}</text>'
+        for i, t in enumerate(lines)
     )
     note = f"<title>{esc(x.note)}</title>" if x.note else ""
     return (
@@ -517,7 +534,9 @@ def svg(
             wide = max(wide, across)
     wide = max(wide, width(title, 15) + 30, 200)
     if left:
-        notes.append(f"{many(left, 'more step')} of the circuit {'is' if left == 1 else 'are'} not drawn")
+        notes.append(
+            f"{many(left, 'more step')} of the circuit {'is' if left == 1 else 'are'} not drawn"
+        )
     body = "".join(out).replace('width="@@"', f'width="{wide - 30:.0f}"')
     return (
         f'<svg class="dg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {wide + 10:.0f} {y:.0f}" width="{wide + 10:.0f}" height="{y:.0f}" role="img">'

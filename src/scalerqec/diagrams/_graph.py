@@ -140,7 +140,7 @@ def of_model(model: Any) -> Graph:
     places = {}
     if n and all(len(found.get(i, ())) >= 2 for i in range(n)):
         places = _flat([found[i] for i in range(n)])
-    values = (
+    names = (
         tuple(f"L{i}" for i in range(model.num_observables))
         if model.num_observables > 1
         else ("L",)
@@ -149,7 +149,7 @@ def of_model(model: Any) -> Graph:
         tuple(f"D{i}" for i in range(n)),
         tuple(Error(d, v, p) for (d, v), p in chances.items()),
         places,
-        values,
+        names,
     )
 
 

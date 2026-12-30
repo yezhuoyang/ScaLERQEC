@@ -156,7 +156,11 @@ class Layout:
     """Where everything is. `svg` is the drawing."""
 
     def __init__(
-        self, of: Picture, page: str = "", scope: str = "", outside: Mapping[str, str] = MappingProxyType({})
+        self,
+        of: Picture,
+        page: str = "",
+        scope: str = "",
+        outside: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
         """Finds the places.
 
@@ -313,7 +317,7 @@ class Layout:
         if closed:
             rows = [self.row[m.wire] for m in x.marks]
             lines = max(1, int(((max(rows) - min(rows)) * self.step + 24) / 17))
-            most = max(16, max(map(len, x.text.split())), -(-len(x.text) // lines) + 4)
+            most = max(16, *map(len, x.text.split()), -(-len(x.text) // lines) + 4)
             self.words = textwrap.wrap(x.text, most)
             need = max(width(y) for y in self.words) + 34
         left = self.room([m.wire for m in x.marks], need)
@@ -364,7 +368,13 @@ class Layout:
             at = (bits or on)[-1]
             half = max(24.0, width(at.text) + 14) / 2 if at.sign == "bit" else 12
             out.append(burst(mid + half, self.y(at.wire) - 11, 8))
-        kind = " star" if x.kind == "noise" else " star flips" if x.kind == "measure" and x.noise else ""
+        kind = (
+            " star"
+            if x.kind == "noise"
+            else " star flips"
+            if x.kind == "measure" and x.noise
+            else ""
+        )
         self.draw.front.append(
             f'<g class="s{kind}"{self.touches(x)}{opens}>{says}{"".join(out)}</g>'
         )
@@ -376,9 +386,7 @@ class Layout:
     def touches(self, x: Op) -> str:
         """A step touches its line, its wires, and the elements that stand on them."""
         on = [m.wire for m in x.marks]
-        named = [
-            m.text for m in x.marks if m.sign == "bit" and m.text.startswith(f"{m.wire}[")
-        ]
+        named = [m.text for m in x.marks if m.sign == "bit" and m.text.startswith(f"{m.wire}[")]
         own = [f"{self.scope}{w}" for w in wider([*on, *named])]
         line = [f"{self.page}:{x.line}"] if x.line else []
         is_ = []
@@ -627,7 +635,11 @@ def caption(x: Cut) -> str:
         "always": "in every turn",
         "circuits": "in every circuit",
     }.get(x.kind, "here")
-    known = {"proved": ", proved by Lean", "open": ", not proved", "checked": ", not proved: every answer is checked"}
+    known = {
+        "proved": ", proved by Lean",
+        "open": ", not proved",
+        "checked": ", not proved: every answer is checked",
+    }
     return said + known.get(x.state, "")
 
 

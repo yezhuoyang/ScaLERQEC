@@ -127,9 +127,9 @@ def _lattices(n: int) -> Iterator[Places]:
                 ((0, 0.5), (0.5, 0)),
                 ((0, 0), (0.5, 0.5)),
             ):
-                one = [(i % b + x, i // b + y) for i in range(n // 2)]
-                two = [(i % b + u, i // b + v) for i in range(n // 2)]
-                yield Places((*one, *two), (float(b), float(a)))
+                here = [(i % b + x, i // b + y) for i in range(n // 2)]
+                there = [(i % b + u, i // b + v) for i in range(n // 2)]
+                yield Places((*here, *there), (float(b), float(a)))
 
 
 def _rows(n: int, one: int, two: int) -> tuple[Point, ...] | None:
@@ -405,15 +405,15 @@ def _quarters(
         at.append(place(row, column, i))
     sites: list[Point] = [(0.0, 0.0)] * number
     x, z = found
-    for j, (i, (k, row)) in enumerate(x.items()):
+    for j, (i, (one, two)) in enumerate(x.items()):
         block, h0 = divmod(j, g)
         sites[i] = place(
-            c1 + (block // c2 if row is None else row), block % c2 if k is None else k, h0
+            c1 + (block // c2 if two is None else two), block % c2 if one is None else one, h0
         )
-    for j, (i, (row, k)) in enumerate(z.items()):
+    for j, (i, (one, two)) in enumerate(z.items()):
         block, h0 = divmod(j, g)
         sites[i] = place(
-            block // r2 if row is None else row, c2 + (block % r2 if k is None else k), h0
+            block // r2 if one is None else one, c2 + (block % r2 if two is None else two), h0
         )
     wide, high = c2 * (w + gap) - gap, c1 * (h + gap) - gap
     right, low = r2 * (w + gap) - gap, r1 * (h + gap) - gap
@@ -459,6 +459,7 @@ def arrange(checks: Checks, n: int, known: Sequence[Point] = ()) -> Places:
     """
     some = [sorted(c) for c in checks if len(c) > 1]
     kinds = [next(iter({*c.values()})) if len({*c.values()}) == 1 else "" for c in checks]
+    of: Places | None
     if not some:
         b = math.ceil(math.sqrt(n))
         return Places(tuple((float(i % b), float(i // b)) for i in range(n)))

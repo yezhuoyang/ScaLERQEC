@@ -12,7 +12,31 @@ from collections.abc import Container, Iterator
 from ._links import esc, marked, register
 
 WORDS = frozenset(
-    "IF ELIF ELSE WHILE MAX THEN GO ON LET REPEAT FOR IN COUNT CALL DECODE SYNDROME FAIL DISCARD DETECTOR OBSERVABLE_INCLUDE TICK QUBIT_COORDS SHIFT_COORDS".split()
+    [
+        "IF",
+        "ELIF",
+        "ELSE",
+        "WHILE",
+        "MAX",
+        "THEN",
+        "GO",
+        "ON",
+        "LET",
+        "REPEAT",
+        "FOR",
+        "IN",
+        "COUNT",
+        "CALL",
+        "DECODE",
+        "SYNDROME",
+        "FAIL",
+        "DISCARD",
+        "DETECTOR",
+        "OBSERVABLE_INCLUDE",
+        "TICK",
+        "QUBIT_COORDS",
+        "SHIFT_COORDS",
+    ]
 )
 _PYTHON = re.compile(
     r"(?P<note>#[^\n]*)"
@@ -79,7 +103,11 @@ def instruction(name: str) -> str:
     from ._text import KETS, LEAKS, NOISE
 
     name = _names().get(name, name)
-    if name in NOISE or name.startswith("HERALDED") or name in ("LEAKAGE", "LEAKAGE_INTERACTION", "LEVEL_TRANSITION"):
+    if (
+        name in NOISE
+        or name.startswith("HERALDED")
+        or name in ("LEAKAGE", "LEAKAGE_INTERACTION", "LEVEL_TRANSITION")
+    ):
         return "noisy"
     if name in KETS or name in LEAKS or name in ROTATIONS:
         return "result" if name.startswith("HERALD") else "rule"

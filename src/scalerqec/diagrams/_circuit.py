@@ -106,7 +106,7 @@ class Reader:
         for group in x.groups:
             letters = s.letters if s.name == "E" else " " * len(group)
             on = tuple(c.Qubit(q, a.strip()) for q, a in zip(group, letters, strict=True))
-            named = ()
+            named: tuple[str, ...] = ()
             if s.reports:
                 named, self.reports = (f"report[{self.reports}]",), self.reports + 1
             words = tuple((w, value(p)) for w, p in s.words) if s.reports else ()
@@ -127,7 +127,9 @@ def errors(line: Line, name: Callable[[int], str], number: int) -> Iterator[Op]:
         else:
             letters = kinds(s.name, rates, len(group))
         marks = tuple(Mark(name(q), x) for q, x in zip(group, letters, strict=True))
-        yield Op("noise", marks, text if len(text) < 9 else "", s.rule, number, of=(f"rule {s.rule}",))
+        yield Op(
+            "noise", marks, text if len(text) < 9 else "", s.rule, number, of=(f"rule {s.rule}",)
+        )
 
 
 def channels(lines_: Iterable[Line]) -> list[Channel]:
@@ -135,9 +137,16 @@ def channels(lines_: Iterable[Line]) -> list[Channel]:
     out = dict[Channel, None]()
     for x in lines_:
         for s in filter(None, (x.source, x.wrong, *(y.source for y in x.inside))):
-            rates, words = [value(p) for p in s.rates], [(w, value(p)) for w, p in s.words] if s.reports else []
+            rates, words = (
+                [value(p) for p in s.rates],
+                [(w, value(p)) for w, p in s.words] if s.reports else [],
+            )
             name = f"{s.name} {s.letters}" if s.name == "E" else s.name
-            found = erased(name, rates, words, s.size, s.rule) if words else channel(name, rates, s.tag, s.rule)
+            found = (
+                erased(name, rates, words, s.size, s.rule)
+                if words
+                else channel(name, rates, s.tag, s.rule)
+            )
             out[found] = None
     return [*out]
 
@@ -170,7 +179,10 @@ def sample(noise: Any) -> stim.Circuit:
 
 def _works(noise: Any, circuit: stim.Circuit) -> bool:
     try:
-        if isinstance(found := noise.on(circuit) if hasattr(noise, "on") else noise.apply(circuit), NoisyCircuit):
+        if isinstance(
+            found := noise.on(circuit) if hasattr(noise, "on") else noise.apply(circuit),
+            NoisyCircuit,
+        ):
             return not found.why and bool(found.lines)
     except (LanguageError, ValueError, TypeError, KeyError):
         return False
@@ -186,7 +198,9 @@ def promised(noise: Any) -> tuple[Cut, ...]:
 
 def given(noise: Any) -> tuple[str, ...]:
     """The numbers that its parameters have."""
-    numbers: Sequence[str] = [f"{k} = {v:g}" for k, v in noise.numbers.items() if isinstance(v, int | float)]
+    numbers: Sequence[str] = [
+        f"{k} = {v:g}" for k, v in noise.numbers.items() if isinstance(v, int | float)
+    ]
     return (", ".join(numbers),) if numbers else ()
 
 

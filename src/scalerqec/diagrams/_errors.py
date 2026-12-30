@@ -42,7 +42,9 @@ def places(circuit: stim.Circuit) -> dict[str, list[str]]:
                     of.append(f"{path}{i}:{at}")
                     at += len(group) + (len(group) - 1) * (op.name == "MPP")
             elif op.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
-                name = f"D{detectors}" if op.name == "DETECTOR" else f"L{int(op.gate_args_copy()[0])}"
+                name = (
+                    f"D{detectors}" if op.name == "DETECTOR" else f"L{int(op.gate_args_copy()[0])}"
+                )
                 detectors += op.name == "DETECTOR"
                 for t in op.targets_copy():
                     if t.is_measurement_record_target:
@@ -58,9 +60,19 @@ def happen(circuit: stim.Circuit) -> list[dict[str, Any]]:
     if circuit.without_noise() == circuit or _many(circuit) > ERRORS:
         return []
     out = dict[tuple[str, str], dict[str, Any]]()
-    for found in circuit.explain_detector_error_model_errors(reduce_to_one_representative_error=False):
-        d = [t.dem_target.val for t in found.dem_error_terms if t.dem_target.is_relative_detector_id()]
-        v = [t.dem_target.val for t in found.dem_error_terms if t.dem_target.is_logical_observable_id()]
+    for found in circuit.explain_detector_error_model_errors(
+        reduce_to_one_representative_error=False
+    ):
+        d = [
+            t.dem_target.val
+            for t in found.dem_error_terms
+            if t.dem_target.is_relative_detector_id()
+        ]
+        v = [
+            t.dem_target.val
+            for t in found.dem_error_terms
+            if t.dem_target.is_logical_observable_id()
+        ]
         for x in found.circuit_error_locations:
             frames, of = x.stack_frames, x.instruction_targets
             place = f"{'.'.join(str(f.instruction_offset) for f in frames)}:{of.target_range_start}"
@@ -125,7 +137,7 @@ def answers(model: Any, some: Sequence[Sequence[int]], decoder: Any = None) -> M
     ask = _asked(model, decoder)
     if ask is None:
         return {}
-    sets = {(): frozenset[int]()}
+    sets: dict[tuple[int, ...], frozenset[int]] = {(): frozenset()}
     for d in some:
         sets.setdefault(tuple(sorted(d)), frozenset(d))
     for a, b in islice(combinations([*sets.values()], 2), 8 * ANSWERS):
@@ -148,7 +160,9 @@ def answers(model: Any, some: Sequence[Sequence[int]], decoder: Any = None) -> M
     return {
         "decoder": decoder.name if decoder else "PyMatching",
         "answer": "L",
-        "answers": {",".join(map(str, d)): int(row @ weights) for d, row in zip(asked, found, strict=False)},
+        "answers": {
+            ",".join(map(str, d)): int(row @ weights) for d, row in zip(asked, found, strict=False)
+        },
         "happens": None,
         "none": True,
         "event": "a logical error",
@@ -169,7 +183,7 @@ def _asked(model: Any, decoder: Any) -> Callable[[Any], Any] | None:
     import pymatching
 
     try:
-        return pymatching.Matching.from_detector_error_model(model).decode_batch  # type: ignore[no-any-return]
+        return pymatching.Matching.from_detector_error_model(model).decode_batch
     except ValueError:
         return None
 
@@ -194,9 +208,10 @@ def play(
                 for total, new in zip(whole, piece, strict=True):
                     total ^= new
             key = tuple(sorted(whole[0])), tuple(sorted(whole[1]))
-            parts.setdefault(key, [[sorted(d), sorted(v)] for d, v in pieces])  # type: ignore[arg-type]
+            parts.setdefault(key, [[sorted(d), sorted(v)] for d, v in pieces])
     every_ = [
-        {**e, "parts": p} if (p := parts.get((tuple(sorted(e["d"])), tuple(sorted(e["v"]))))) else e for e in errors
+        {**e, "parts": p} if (p := parts.get((tuple(sorted(e["d"])), tuple(sorted(e["v"]))))) else e
+        for e in errors
     ]
     return {
         "detectors": [*graph.names],

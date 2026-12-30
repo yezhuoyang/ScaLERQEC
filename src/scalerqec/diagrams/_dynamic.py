@@ -71,7 +71,9 @@ class Source:
     def __init__(self, of: Dynamic) -> None:
         self.of, self.places = of, _Seen()
         self.inner = None if of.text else written(of.function)
-        self.run = (placed(of.function, self.places, self.inner) if self.inner else None) or of._placed
+        self.run = (
+            placed(of.function, self.places, self.inner) if self.inner else None
+        ) or of._placed
         self.code = getattr(self.run, "__code__", None)
         self.loops = dict[int, int]()  # the number of each loop, by its statement
         self.tests = dict[int, ast.expr]()
@@ -110,11 +112,28 @@ class Source:
                 parts.append(("body", h.body))
             for h in getattr(s, "cases", ()):
                 parts.append(("body", h.body))
-            inside = next(((n, b) for n, b in parts if isinstance(b, list) and any(_has(x, line, column) and not _ours(x) for x in b)), None)
-            if inside is None or test is not None and _has(test, line, column) and not isinstance(s, ast.For):
+            inside = next(
+                (
+                    (n, b)
+                    for n, b in parts
+                    if isinstance(b, list)
+                    and any(_has(x, line, column) and not _ours(x) for x in b)
+                ),
+                None,
+            )
+            if (
+                inside is None
+                or test is not None
+                and _has(test, line, column)
+                and not isinstance(s, ast.For)
+            ):
                 out.append((id(s), "", 0))
                 return tuple(out)
-            turn = self.places.calls[-1].turns.get(self.loops[id(s)], 0) if id(s) in self.loops and inside[0] == "body" else 0
+            turn = (
+                self.places.calls[-1].turns.get(self.loops[id(s)], 0)
+                if id(s) in self.loops and inside[0] == "body"
+                else 0
+            )
             out.append((id(s), inside[0], turn))
             body = inside[1]
 
@@ -140,13 +159,18 @@ def _has(x: Any, line: int, column: int) -> bool:
         return False
     if column < 0:
         return True
-    return (x.lineno, x.col_offset) <= (line, column) and (line, column) < (x.end_lineno, x.end_col_offset)
+    return (x.lineno, x.col_offset) <= (line, column) and (line, column) < (
+        x.end_lineno,
+        x.end_col_offset,
+    )
 
 
 class Recorder(Machine):
     """Runs a program once, with these answers, and then with False."""
 
-    def __init__(self, answers: Sequence[bool], sources: dict[int, Source], noise: Any = None) -> None:
+    def __init__(
+        self, answers: Sequence[bool], sources: dict[int, Source], noise: Any = None
+    ) -> None:
         super().__init__(noise)
         self.answers, self.sources = answers, sources
         self.given: list[tuple[tuple[Any, ...], bool]] = []  # each decision: where, and the answer
@@ -165,10 +189,20 @@ class Recorder(Machine):
             frame = frame.f_back  # type: ignore[assignment]
         return (source.path(frame), frame.f_lineno) if frame is not None else ((), 0)
 
-    def _add(self, node: Any, made: Iterable[Bit] = (), reads: Iterable[Bit] = (), more: Any = None) -> None:
+    def _add(
+        self, node: Any, made: Iterable[Bit] = (), reads: Iterable[Bit] = (), more: Any = None
+    ) -> None:
         path, line = self._where()
         self.events.append(
-            Event(node, path, line, None, tuple(numbers(b.form)[0] for b in made), self._all(reads), more)
+            Event(
+                node,
+                path,
+                line,
+                None,
+                tuple(numbers(b.form)[0] for b in made),
+                self._all(reads),
+                more,
+            )
         )
 
     def _all(self, bits: Iterable[Bit]) -> tuple[int, ...]:
@@ -232,7 +266,15 @@ class Recorder(Machine):
 
     def _decode(self, bit: Bit, decoder: Any) -> Bit:
         (made,) = self._bits(1)
-        self._add(("decode", getattr(decoder, "name", "") or (decoder if isinstance(decoder, str) else "decoder")), [made], [bit])
+        self._add(
+            (
+                "decode",
+                getattr(decoder, "name", "")
+                or (decoder if isinstance(decoder, str) else "decoder"),
+            ),
+            [made],
+            [bit],
+        )
         return made
 
     def _count(self, name: str, amount: int) -> None:
@@ -256,12 +298,16 @@ class Recorder(Machine):
         event = Event(("call", function.__name__), path, line, None, (), self._all(given))
         outside.append(event)
         try:
-            back, source, names = self._enter(function, args, options)
-            event.made = tuple(numbers(b.form)[0] for b in _flat([back]) if isinstance(b, Bit) and b.form)
+            back, _source, _names = self._enter(function, args, options)
+            event.made = tuple(
+                numbers(b.form)[0] for b in _flat([back]) if isinstance(b, Bit) and b.form
+            )
         finally:
             inside, self.events = self.events, outside
             event.more = tuple(sorted(_qubits(inside)))
-            self.calls.setdefault(function.__name__, []).append((self._source(function), inside, _named(function, args, options), None))
+            self.calls.setdefault(function.__name__, []).append(
+                (self._source(function), inside, _named(function, args, options), None)
+            )
         return back
 
     def _source(self, function: Dynamic) -> Source:
@@ -269,7 +315,9 @@ class Recorder(Machine):
             self.sources[id(function)] = Source(function)
         return self.sources[id(function)]
 
-    def _enter(self, function: Dynamic, args: tuple, options: dict[str, Any]) -> tuple[Any, Source, Any]:
+    def _enter(
+        self, function: Dynamic, args: tuple, options: dict[str, Any]
+    ) -> tuple[Any, Source, Any]:
         from ..feedback.source import Call
 
         source, before = self._source(function), self._settings
@@ -330,7 +378,9 @@ class Builder:
     """Puts what several runs have done into the blocks of the source."""
 
     source: Source
-    free: dict[tuple[int, int], str] = field(default_factory=dict)  # names for results without one, by the statement
+    free: dict[tuple[int, int], str] = field(
+        default_factory=dict
+    )  # names for results without one, by the statement
     detectors: int = 0
 
     def lines(self, runs: Sequence[tuple[Sequence[Event], Mapping[int, str]]]) -> tuple[Any, ...]:
@@ -341,11 +391,16 @@ class Builder:
             return tuple(self.sequence([(e, n) for e, n in some], None))
         return tuple(self.block(self.source.inner.body, some, 0))
 
-    def block(self, body: Sequence[Any], runs: Any, depth: int, asked: tuple[str, ...] = ()) -> Iterator[Any]:
+    def block(
+        self, body: Sequence[Any], runs: Any, depth: int, asked: tuple[str, ...] = ()
+    ) -> Iterator[Any]:
         for s in body:
             if _ours(s):
                 continue
-            here = [([e for e in events if len(e.path) > depth and e.path[depth][0] == id(s)], names) for events, names in runs]
+            here = [
+                ([e for e in events if len(e.path) > depth and e.path[depth][0] == id(s)], names)
+                for events, names in runs
+            ]
             reached = [x for x in here if x[0]]
             if isinstance(s, ast.If):
                 yield from self.choice(s, reached, depth)
@@ -357,7 +412,11 @@ class Builder:
             elif isinstance(s, ast.Return | ast.Break | ast.Continue):
                 yield from self.sequence(reached, s)
                 if asked:
-                    says = {ast.Return: "return", ast.Break: "leave the loop", ast.Continue: "next turn"}[type(s)]
+                    says = {
+                        ast.Return: "return",
+                        ast.Break: "leave the loop",
+                        ast.Continue: "next turn",
+                    }[type(s)]
                     yield Leave(says, asked, place=_place(self.source, s.lineno))
             else:
                 yield from self.sequence(reached, s)
@@ -370,13 +429,25 @@ class Builder:
             yield "body", h.body
 
     def _in(self, runs: Any, depth: int, part: str, turn: int | None = None) -> Any:
-        found = [([e for e in events if e.path[depth][1] == part and (turn is None or e.path[depth][2] == turn)], names) for events, names in runs]
+        found = [
+            (
+                [
+                    e
+                    for e in events
+                    if e.path[depth][1] == part and (turn is None or e.path[depth][2] == turn)
+                ],
+                names,
+            )
+            for events, names in runs
+        ]
         return [x for x in found if x[0]]
 
     def choice(self, s: ast.If, runs: Any, depth: int) -> Iterator[Any]:
         test = self._in(runs, depth, "")
         bits = [(e, names) for events, names in test for e in events if e.asked]
-        yield from self.sequence([([e for e in events if not e.asked], names) for events, names in test], s)
+        yield from self.sequence(
+            [([e for e in events if not e.asked], names) for events, names in test], s
+        )
         if not bits:  # the function knows the answer
             yield from self.block(s.body, self._in(runs, depth, "body"), depth + 1)
             yield from self.block(s.orelse, self._in(runs, depth, "orelse"), depth + 1)
@@ -389,20 +460,28 @@ class Builder:
             yield c.If(((condition, then),), other or None, place=_place(self.source, s.lineno))
 
     def _reads(self, bits: Any) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(names.get(i, f"m[{i}]") for e, names in bits for i in e.asked[0]))
+        return tuple(
+            dict.fromkeys(names.get(i, f"m[{i}]") for e, names in bits for i in e.asked[0])
+        )
 
     def loop(self, s: Any, runs: Any, depth: int) -> Iterator[Any]:
         place = _place(self.source, s.lineno)
         test = self.source.tests.get(id(s), getattr(s, "test", None))
         first = self._in(runs, depth, "")
         bits = [(e, names) for events, names in first for e in events if e.asked]
-        turns = sorted({e.path[depth][2] for events, _ in runs for e in events if e.path[depth][1] == "body"})
-        bodies = [tuple(self.block(s.body, self._in(runs, depth, "body", t), depth + 1)) for t in turns]
+        turns = sorted(
+            {e.path[depth][2] for events, _ in runs for e in events if e.path[depth][1] == "body"}
+        )
+        bodies = [
+            tuple(self.block(s.body, self._in(runs, depth, "body", t), depth + 1)) for t in turns
+        ]
         bodies = [b for b in bodies if b]
         reads = self._reads(bits)  # after the body, which names them
         if isinstance(s, ast.While):
             most = self.source.of.most or 100
-            after = {"discard": ", then discard", "go on": ", then go on"}.get(self.source.of.then or "", "")
+            after = {"discard": ", then discard", "go on": ", then go on"}.get(
+                self.source.of.then or "", ""
+            )
             head = f"while {_short(test)}, at most {most} times{after}"  # type: ignore[arg-type]
             if bodies:
                 yield Turns(head, reads, max(bodies, key=_size), place=place)
@@ -412,7 +491,9 @@ class Builder:
                 yield Turns(head, (), bodies[0], place=place)
             else:
                 for i, b in enumerate(bodies[:TURNS]):
-                    yield Turns(f"{head}: turn {i + 1}" if i == 0 else f"turn {i + 1}", (), b, place=place)
+                    yield Turns(
+                        f"{head}: turn {i + 1}" if i == 0 else f"turn {i + 1}", (), b, place=place
+                    )
                 if len(bodies) > TURNS:
                     more = len(bodies) - TURNS
                     yield Turns(f"… {more} more turn{'s' * (more > 1)}", (), (), place=place)
@@ -429,33 +510,58 @@ class Builder:
             for e in events:
                 if e.node and e.node[0] == "text":
                     for r in e.more or ():  # results that the noise model has added
-                        names.setdefault(e.made[r], f"report[{sum(x.startswith('report[') for x in names.values())}]")
+                        names.setdefault(
+                            e.made[r],
+                            f"report[{sum(x.startswith('report[') for x in names.values())}]",
+                        )
             self.name([i for e in events for i in e.made], names, s, [e for e in events if e.made])
         yield from self._from(runs)
 
     def _from(self, runs: Any) -> Iterator[Any]:
-        events, names = max(runs, key=lambda x: next((i for i, e in enumerate(x[0]) if e.asked), len(x[0])))
+        events, names = max(
+            runs, key=lambda x: next((i for i, e in enumerate(x[0]) if e.asked), len(x[0]))
+        )
         for i, e in enumerate(events):
             if e.asked:
-                yes, no = ([(ev[i + 1 :], n) for ev, n in runs if len(ev) > i and ev[i].asked and ev[i].asked[1] is a] for a in (True, False))
+                yes, no = (
+                    [
+                        (ev[i + 1 :], n)
+                        for ev, n in runs
+                        if len(ev) > i and ev[i].asked and ev[i].asked[1] is a
+                    ]
+                    for a in (True, False)
+                )
                 reads = self._reads([(e, names)])
-                then, other = (tuple(self._from([x for x in some if x[0]])) if any(x[0] for x in some) else () for some in (yes, no))
+                then, other = (
+                    tuple(self._from([x for x in some if x[0]])) if any(x[0] for x in some) else ()
+                    for some in (yes, no)
+                )
                 if then or other:
                     place = _place(self.source, e.line)
-                    yield c.If(((Asked(" ^ ".join(reads), reads), then),), other or None, place=place)
+                    yield c.If(
+                        ((Asked(" ^ ".join(reads), reads), then),), other or None, place=place
+                    )
                 return
             yield from self.line(e, names)
 
-    def name(self, made: Sequence[int], names: dict[int, str], s: Any, events: Sequence[Event]) -> None:
+    def name(
+        self, made: Sequence[int], names: dict[int, str], s: Any, events: Sequence[Event]
+    ) -> None:
         """Gives names to the results of a statement, from what they are assigned to."""
         new = [i for i in made if i not in names]
-        targets = [t for t in getattr(s, "targets", [getattr(s, "target", None)]) if t is not None] if isinstance(s, ast.Assign | ast.AnnAssign | ast.AugAssign) else []
+        targets = (
+            [t for t in getattr(s, "targets", [getattr(s, "target", None)]) if t is not None]
+            if isinstance(s, ast.Assign | ast.AnnAssign | ast.AugAssign)
+            else []
+        )
         found = _targets(targets[0], len(new)) if targets and new else []
         if len(found) != len(new):
             base = targets[0].id if targets and isinstance(targets[0], ast.Name) and new else ""
             found = [f"{base}[{k}]" for k in range(len(new))] if base else []
         for k, i in enumerate(new):
-            names[i] = found[k] if found else self.free.setdefault((id(s), k), f"m[{len(self.free)}]")
+            names[i] = (
+                found[k] if found else self.free.setdefault((id(s), k), f"m[{len(self.free)}]")
+            )
 
     def line(self, e: Event, names: Mapping[int, str]) -> Iterator[Any]:
         kind, *more = e.node
@@ -537,7 +643,9 @@ def _with_names(lines: Iterable[Any], names: Iterator[str], place: Any) -> Itera
 # The whole
 
 
-def explore(of: Dynamic, args: Sequence[Any] = (), noise: Any = None) -> tuple[list[Recorder], dict[int, Source]]:
+def explore(
+    of: Dynamic, args: Sequence[Any] = (), noise: Any = None
+) -> tuple[list[Recorder], dict[int, Source]]:
     """Runs the program until both answers of each decision have been seen, or `RUNS` times."""
     sources = dict[int, Source]()
     waiting, seen, done = deque[tuple[bool, ...]]([()]), set[Any](), list[Recorder]()
@@ -570,13 +678,17 @@ def explore(of: Dynamic, args: Sequence[Any] = (), noise: Any = None) -> tuple[l
     return done, sources
 
 
-def lines_of(of: Dynamic, args: Sequence[Any] = (), noise: Any = None) -> dict[str, tuple[Source | None, tuple[Any, ...]]]:
+def lines_of(
+    of: Dynamic, args: Sequence[Any] = (), noise: Any = None
+) -> dict[str, tuple[Source | None, tuple[Any, ...]]]:
     """The lines of a program, and of all programs that it calls, by their names."""
     if of.text:
         return {of.__name__: (None, c.parse(of.text.strip("\n")).lines)}
     done, sources = explore(of, args, noise)
     source = sources[id(of)]
-    out = {of.__name__: (source, Builder(source).lines([(m.events, {}) for m in done]))}
+    out: dict[str, tuple[Source | None, tuple[Any, ...]]] = {
+        of.__name__: (source, Builder(source).lines([(m.events, {}) for m in done]))
+    }
     calls = dict[str, list[Any]]()
     for m in done:
         for name, some in m.calls.items():

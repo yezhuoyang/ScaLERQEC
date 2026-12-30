@@ -19,7 +19,7 @@ _CALLED = 12
 
 
 def _register(name: str) -> str:
-    return name.split("[")[0]
+    return name.split("[", maxsplit=1)[0]
 
 
 class Names:
@@ -172,19 +172,18 @@ def flows(of: Program, names: Names) -> Iterator[Flow]:
         found = next((d for _, d in derivations.leaves(trees)), None)
         if not isinstance(found, derivations.Derivation) or found.wrong:
             continue
-        at: dict[int, tuple[str, Mapping[str, str]]] = {}
-
-        def go(rows: Sequence[derivations.Step], number: int) -> int:
-            for step in rows:
-                at[number] = held(names, step.before)
-                number += 1
-                if isinstance(step.row, m.Fork):
-                    number = go(step.no, go(step.yes, number))
-            return number
-
-        go(found.steps, 1)
+        at = {n: held(names, step.before) for n, step in enumerate(in_order(found.steps), 1)}
         at[0] = held(names, found.after)
         yield Flow(f"{said.before} ↦ {said.after}", at)
+
+
+def in_order(rows: Sequence[derivations.Step]) -> Iterator[derivations.Step]:
+    """The steps of a derivation, also those inside an ``if``, in the order of their lines."""
+    for step in rows:
+        yield step
+        if isinstance(step.row, m.Fork):
+            yield from in_order(step.yes)
+            yield from in_order(step.no)
 
 
 def held(names: Names, a: algebra.Assertion) -> tuple[str, Mapping[str, str]]:

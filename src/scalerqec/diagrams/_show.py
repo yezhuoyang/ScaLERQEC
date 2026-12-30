@@ -95,7 +95,12 @@ class Diagram(pages.Shown):
     def to_dict(self) -> dict[str, Any]:
         if self.family:
             every = [{"label": name, **x.to_dict(), "style": ""} for name, x in self.family]
-            return {"format": "scalerqec diagram 1", "title": self.title, "style": style("both"), "family": every}
+            return {
+                "format": "scalerqec diagram 1",
+                "title": self.title,
+                "style": style("both"),
+                "family": every,
+            }
         return {
             "format": "scalerqec diagram 1",
             "title": self.title,
@@ -178,7 +183,15 @@ def drawn(
         f'<div class="row-of-text"{marked([f"{name}:{n}"] if n else [], [f"rule {r}" for r in rules if r in said])}>{line}</div>'
         for (n, said), line in zip(of.text, lines, strict=True)
     ]
-    return Part(name, title, layout.svg(""), tuple(rows), of.notes, folded, cards=cards(noise) if noise else "")
+    return Part(
+        name,
+        title,
+        layout.svg(""),
+        tuple(rows),
+        of.notes,
+        folded,
+        cards=cards(noise) if noise else "",
+    )
 
 
 def of_theorem(of: Any) -> Diagram:
@@ -196,9 +209,7 @@ def of_theorem(of: Any) -> Diagram:
     decoder = str(of.tree.decoder.head)
     graph = _event.graph(of)
     title = f"The graph that {decoder} gets"
-    parts.append(
-        Part("graph", title, _graph.svg(_graph.Drawing(graph), title, ""), kind="graph")
-    )
+    parts.append(Part("graph", title, _graph.svg(_graph.Drawing(graph), title, ""), kind="graph"))
     actual = {
         formal: str(a)
         for formal, a in zip(_formal(of.decoder), of.tree.decoder.arguments, strict=False)
@@ -225,7 +236,9 @@ def of_decoder(of: Any) -> Diagram:
     return Diagram(of.name, tuple(parts), main.status)
 
 
-def _family(of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any], Diagram]) -> Diagram:
+def _family(
+    of: Any, size: Callable[[Any], int], most: int, draw: Callable[[Any], Diagram]
+) -> Diagram:
     """The diagram of something with open numbers."""
     from . import _family as family
 
@@ -251,10 +264,14 @@ def of_program(of: Any) -> Diagram:
     else:
         from . import _steps
 
-        svg, left = _steps.svg(main.items, _steps.places(main.items, qubits, {}), qubits, title, of.name)
-        text = replace(main, items=(), wires=main.wires[:1], bands=(), flows=(), notes=(*main.notes, *left))
+        svg, left = _steps.svg(
+            main.items, _steps.places(main.items, qubits, {}), qubits, title, of.name
+        )
+        text = replace(
+            main, items=(), wires=main.wires[:1], bands=(), flows=(), notes=(*main.notes, *left)
+        )
         parts = [replace(drawn(text, of.name, title), svg=svg, kind="steps")]
-    codes = {}
+    codes = dict[str, Any]()
     for name, block in of.cases[0].inputs.items():
         if (sheet := getattr(block, "code", None)) is not None and len(codes) < 2:
             drawing = _code.Drawing(
@@ -319,7 +336,9 @@ def _main(
     if len(d.qubits) > LARGE:
         left.append(f"Here are the first {LARGE} of {len(d.qubits)} qubits")
     left += [f"The text has {len(rows)} lines, and here are the first {ROWS}"] * (len(rows) > ROWS)
-    text = Picture(title, "circuit", (Wire("q", "q"),), (), text=tuple(rows[:ROWS]), language="circuit")
+    text = Picture(
+        title, "circuit", (Wire("q", "q"),), (), text=tuple(rows[:ROWS]), language="circuit"
+    )
     listed = drawn(text, "main", title, noise=d.channels)
     return replace(listed, svg=svg, notes=(*notes, *left), kind="steps"), items
 
@@ -334,7 +353,9 @@ def of_circuit(of: Any, title: str = "") -> Diagram:
         of = of.noise.on(short, of.resting or None)
     read = _circuit.Reader(of)
     title = title or f"a circuit with the noise of {of.noise.title}"
-    return Diagram(title, (_main(read.lines, title, read.rows, _circuit.given(of.noise))[0],), status)
+    return Diagram(
+        title, (_main(read.lines, title, read.rows, _circuit.given(of.noise))[0],), status
+    )
 
 
 def of_noise(of: Any) -> Diagram:
@@ -353,9 +374,16 @@ def of_noise(of: Any) -> Diagram:
     if not len(circuit):
         note = "There is no small circuit for all rules of this model: they name qubits, or operations at the same time"
         empty = Drawer(()).picture(title, "noise", rows, [*_circuit.given(of), note])
-        return Diagram(of.title, (drawn(replace(empty, language=""), "main", title),), str(of.proof.status))
+        return Diagram(
+            of.title, (drawn(replace(empty, language=""), "main", title),), str(of.proof.status)
+        )
     d = Drawer(_circuit.Reader(of.on(circuit)).lines)
-    main = d.picture(title, "noise", rows, ["On a small circuit with an operation of each kind", *_circuit.given(of)])
+    main = d.picture(
+        title,
+        "noise",
+        rows,
+        ["On a small circuit with an operation of each kind", *_circuit.given(of)],
+    )
     main = replace(main, items=(*main.items, *_circuit.promised(of)), language="")
     part = drawn(main, "main", title, noise=d.channels)
     return Diagram(of.title, (part,), str(of.proof.status))
@@ -387,13 +415,19 @@ def of_stim(of: Any, title: str = "a circuit", decoder: Any = None) -> Diagram:
             name += f", with {left} of the {there} rounds"
     if of.num_detectors + of.num_observables and of.without_noise() != of:
         try:
-            model = few.detector_error_model(decompose_errors=True, ignore_decomposition_failures=True)
+            model = few.detector_error_model(
+                decompose_errors=True, ignore_decomposition_failures=True
+            )
         except ValueError:
             try:
                 model = few.detector_error_model(
-                    decompose_errors=True, ignore_decomposition_failures=True, approximate_disjoint_errors=True
+                    decompose_errors=True,
+                    ignore_decomposition_failures=True,
+                    approximate_disjoint_errors=True,
                 )
-                notes.append("Some errors exclude each other. The graph has them as if they were independent")
+                notes.append(
+                    "Some errors exclude each other. The graph has them as if they were independent"
+                )
             except ValueError as error:
                 notes.append(f"Stim makes no graph of it: {str(error).splitlines()[0]}")
     rows = [*enumerate(str(of).splitlines(), 1)]
@@ -418,7 +452,9 @@ def of_wrapped(of: Any) -> Diagram:
     """A `scalerqec.Decoder`: what it promises if it has a specification, and its circuit or its graph with its answers."""
     source = of._source
     title = f"What {of.name} decodes"
-    made = of_model(source, title, of) if hasattr(source, "num_errors") else of_stim(source, title, of)
+    made = (
+        of_model(source, title, of) if hasattr(source, "num_errors") else of_stim(source, title, of)
+    )
     if of.specified is None:
         return made
     return replace(made, parts=(*made.parts, *of_decoder(of.specified).parts))
@@ -435,7 +471,9 @@ def of_dynamic(of: Any, *args: Any, noise: Any = None) -> Diagram:
         d = Drawer(lines, opens={n: n for n in found})
         text = source.lines if source else of.text.strip("\n").splitlines()
         about = f"program {name}"
-        main = d.picture(about, "program", [*enumerate(text, 1)], language="python" if source else "circuit")
+        main = d.picture(
+            about, "program", [*enumerate(text, 1)], language="python" if source else "circuit"
+        )
         scope = "" if first else f"{name}:"
         parts.append(drawn(main, name, about, scope, folded=not first, noise=d.channels))
     return Diagram(of.__name__, tuple(parts))
@@ -452,7 +490,9 @@ def of_blocks(of: Any) -> Diagram:
             continue
         known[what] = block.name
         same = [b.name for b in of.blocks if repr(_code.of_matrices(b.code)) == what]
-        drawing = _code.Drawing(shape, f"{', '.join(same)} : ⟦{shape.n}, {shape.k}⟧", block=block.name)
+        drawing = _code.Drawing(
+            shape, f"{', '.join(same)} : ⟦{shape.n}, {shape.k}⟧", block=block.name
+        )
         svg = _code.svg(drawing, drawing.panels(), "", False)
         parts.append(Part(f"code {block.name}", f"the code of {', '.join(same)}", svg, kind="code"))
         codes[block.name] = drawing.data()
@@ -492,11 +532,11 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     from ..claims.theorems import Theorem
     from ..feedback.program import Dynamic
     from ..language import clifford
+    from ..logical import Program as Blocks
     from ..logicalq._code import Code
     from ..logicalq._noise import Noise
     from ..logicalq._noise_on import NoisyCircuit
     from ..logicalq._program import Program
-    from ..logical import Program as Blocks
     from ..logicalq._trial import Trial
     from ..QEC.floquet import MeasurementCode
     from ..QEC.ldpc import CheckMatrices
@@ -509,7 +549,11 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         raise TypeError("only a dynamic program has arguments")
     if noise is not None:
         circuit = stim.Circuit(str(of))
-        of = noise.on(circuit) if isinstance(noise, Noise) and decoder is None else noise.apply(circuit)
+        of = (
+            noise.on(circuit)
+            if isinstance(noise, Noise) and decoder is None
+            else noise.apply(circuit)
+        )
     if decoder is not None:
         if isinstance(of, str):
             of = stim.Circuit(of)

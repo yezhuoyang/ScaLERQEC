@@ -50,10 +50,16 @@ def _blocks(lines: Sequence[Any]) -> list[tuple[int, int, int]]:
     known = dict[str, int]()
     names = np.array([known.setdefault(_key(x), len(known)) for x in lines], np.int64)
     tick = {i for i, x in enumerate(lines) if x.name == "TICK"}
+    at = [(i, x.gate_args_copy()) for i, x in enumerate(lines) if x.name == "DETECTOR"]
+    far = np.zeros((len(lines), max((len(x) for _, x in at), default=0)))
+    for i, x in at:
+        far[i, : len(x)] = x
+    seen = np.array([i for i, x in at if x], np.int64)
     out, rest = list[tuple[int, int, int]](), [(0, len(lines))]
     while rest:
         a, b = rest.pop()
-        best = _best(names[a:b], {i - a for i in tick if a <= i < b})
+        here = seen[(seen >= a) & (seen < b)] - a
+        best = _best(names[a:b], {i - a for i in tick if a <= i < b}, far[a:b], here)
         if best is None:
             out += [(a, b - a, 1)] * (b > a)
             continue
@@ -64,13 +70,21 @@ def _blocks(lines: Sequence[Any]) -> list[tuple[int, int, int]]:
 
 
 def _key(x: Any) -> str:
-    """A line, but for a detector without its coordinates."""
+    """A line, but for a detector only how many coordinates it has."""
     text = str(x)
-    return "DETECTOR" + text.partition(")")[2] if x.name == "DETECTOR" and ")" in text else text
+    if x.name != "DETECTOR" or ")" not in text:
+        return text
+    first, _, rest = text.partition(")")
+    return f"DETECTOR{',' * first.count(',')}){rest}"
 
 
-def _best(names: np.ndarray, tick: set[int]) -> tuple[int, int, int] | None:
-    """The part that saves the most lines if it is written once: where it begins, how many lines it has, and how often it comes."""
+def _best(
+    names: np.ndarray, tick: set[int], far: np.ndarray, seen: np.ndarray
+) -> tuple[int, int, int] | None:
+    """The part that saves the most lines if it is written once: where it begins, how many lines it has, and how often it comes.
+
+    `far` has the coordinates of the detectors, which are the lines `seen`.
+    """
     if len(names) < 12:
         return None
     order = np.argsort(names, kind="stable")
@@ -85,8 +99,18 @@ def _best(names: np.ndarray, tick: set[int]) -> tuple[int, int, int] | None:
         start, stop = ends[::2], ends[1::2]
         if not len(start):
             continue
-        k = int(np.argmax(stop - start))
-        a, run = int(start[k]), int(stop[k] - start[k])
+        # all detectors of a loop move by the same step
+        pairs = seen[seen < len(names) - size]
+        pairs = pairs[same[pairs + 1]]
+        moves = far[pairs + size] - far[pairs]
+        run = np.searchsorted(start, pairs, "right")
+        other = np.flatnonzero((moves[1:] != moves[:-1]).any(axis=1) & (run[1:] == run[:-1]))
+        if len(other):
+            start = np.sort(np.concatenate([start, pairs[other] + 1]))
+            stop = np.sort(np.concatenate([stop, pairs[other + 1]]))
+        lengths = (stop - start).tolist()
+        run = max(lengths)
+        a = int(start[lengths.index(run)])
         # a round begins behind a TICK if it can
         begins = [i for i in range(a, a + min(size, run) + 1) if i == 0 or i - 1 in tick]
         ways = [(i, (run - (i - a)) // size + 1) for i in (*begins, a)]
@@ -99,11 +123,12 @@ def _best(names: np.ndarray, tick: set[int]) -> tuple[int, int, int] | None:
 
 def _step(lines: Sequence[Any], start: int, size: int) -> Shift:
     """How far the coordinates move from one round to the next one."""
+    found: Shift = ()
     for i in range(start, start + size):
-        if lines[i].name == "DETECTOR" and (first := lines[i].gate_args_copy()):
+        if lines[i].name == "DETECTOR" and len(first := lines[i].gate_args_copy()) > len(found):
             then = lines[i + size].gate_args_copy()
-            return tuple(b - a for a, b in zip(first, then, strict=True))
-    return ()
+            found = tuple(b - a for a, b in zip(first, then, strict=True))
+    return found
 
 
 def _sum(far: Shift, step: Shift, times: int) -> Shift:
@@ -126,7 +151,9 @@ def shortened(circuit: stim.Circuit) -> tuple[stim.Circuit, int, int]:
     What a detector or an observable reads behind the rounds is moved with them. More rounds are left if a detector reads an early round,
     or if a logical operator is another one after two rounds, as in a color code whose colors take turns.
     """
-    there = max((x.repeat_count for x in circuit if isinstance(x, stim.CircuitRepeatBlock)), default=0)
+    there = max(
+        (x.repeat_count for x in circuit if isinstance(x, stim.CircuitRepeatBlock)), default=0
+    )
     first = None
     for times in range(2, min(there, ROUNDS + 1)):
         out = _with(circuit, times)
@@ -147,8 +174,14 @@ def _steady(circuit: stim.Circuit) -> bool:
 
 def _with(circuit: stim.Circuit, times: int) -> stim.Circuit | None:
     """The circuit with at most so many rounds, or nothing if a detector reads a round that is left out."""
-    out, was, now = stim.Circuit(), 0, 0  # the results before a line, in the circuit and in the new one
-    parts = [(0, 0, 0, 0)]  # from which result on, where it is now, the results of a round, and the rounds left out
+    out, was, now = (
+        stim.Circuit(),
+        0,
+        0,
+    )  # the results before a line, in the circuit and in the new one
+    parts = [
+        (0, 0, 0, 0)
+    ]  # from which result on, where it is now, the results of a round, and the rounds left out
 
     def place(at: int) -> int | None:
         """Where a result is now, or nothing if it is left out."""
@@ -168,10 +201,17 @@ def _with(circuit: stim.Circuit, times: int) -> stim.Circuit | None:
             parts.append((was, now, 0, 0))
             continue
         if x.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
-            looks = [t if not t.is_measurement_record_target else place(was + t.value) for t in x.targets_copy()]
+            looks = [
+                t if not t.is_measurement_record_target else place(was + t.value)
+                for t in x.targets_copy()
+            ]
             if None in looks and x.name == "DETECTOR":
                 return None
-            targets = [stim.target_rec(t - now) if isinstance(t, int) else t for t in looks if t is not None]
+            targets = [
+                stim.target_rec(t - now) if isinstance(t, int) else t
+                for t in looks
+                if t is not None
+            ]
             x = stim.CircuitInstruction(x.name, targets, x.gate_args_copy(), tag=x.tag)
         out.append(x)
         was, now = was + x.num_measurements, now + x.num_measurements
