@@ -131,7 +131,7 @@ def Before (N : Net) (p q : Piece) : Prop := p.b ≠ N.far ∧ q.a ≠ N.near
 end Piece
 
 /-- An arc: a piece with errors, between two places in `V`. -/
-structure Arc (N : Net) (V : Nat → Prop) (F : Nat → Bool) (p : Piece) : Prop where
+structure Piece.Arc (N : Net) (V : Nat → Prop) (F : Nat → Bool) (p : Piece) : Prop where
   walk : N.Walk p.a p.T p.b
   start : V p.a
   stop : V p.b
@@ -172,14 +172,14 @@ theorem cover_walk {F : Nat → Bool} {T : List Dart} : ∀ {a b : Nat}, N.Walk 
 /-- **A chain in pieces.**  The steps of `C` cut the chain: some of its pieces have errors (`S`), the others (`E`) weigh at least what their levels weigh. -/
 theorem cut_pieces {V : Nat → Prop} {C F : Nat → Bool} (apart : ∀ i, F i = true → C i = false) (Vfar : V N.far) {W : List Dart} :
     ∀ {a₀ a : Nat} {T : List Dart}, N.Walk a₀ T a → V a₀ → N.Walk a W N.far → (∀ t ∈ W, C t.i = true → V t.a ∧ V t.b) →
-    ∃ (S : List Piece) (E : List (Nat × Nat)), (∀ p ∈ S, Arc N V F p) ∧ S.Pairwise (Piece.Before N) ∧ (a₀ ≠ N.near → ∀ p ∈ S, p.a ≠ N.near) ∧
+    ∃ (S : List Piece) (E : List (Nat × Nat)), (∀ p ∈ S, Piece.Arc N V F p) ∧ S.Pairwise (Piece.Before N) ∧ (a₀ ≠ N.near → ∀ p ∈ S, p.a ≠ N.near) ∧
       ((∃ t ∈ W, C t.i = true) → ∀ p ∈ S, p.a = N.near → p.b ≠ N.far) ∧
       S.flatMap (Piece.errors F) = (edges (T ++ W)).filter F ∧
       isum S (fun p => cost N F p.T) + isum E (fun e => cover lev d y e.1 e.2) ≤ cost N F T + cost N F (W.filter fun t => !C t.i) ∧
       ∀ l, (flips lev Piece.ends S l ^^ (flips lev id E l ^^ flips lev dartEnds (W.filter fun t => C t.i) l)) = between lev l a₀ N.far := by
   -- one piece
   have close {a₀ a : Nat} {T : List Dart} (h : N.Walk a₀ T a) (v₀ : V a₀) (v : V a) :
-      ∃ (S : List Piece) (E : List (Nat × Nat)), (∀ p ∈ S, Arc N V F p ∧ p.a = a₀ ∧ p.b = a) ∧ S.length ≤ 1 ∧ S.flatMap (Piece.errors F) = (edges T).filter F ∧
+      ∃ (S : List Piece) (E : List (Nat × Nat)), (∀ p ∈ S, Piece.Arc N V F p ∧ p.a = a₀ ∧ p.b = a) ∧ S.length ≤ 1 ∧ S.flatMap (Piece.errors F) = (edges T).filter F ∧
         isum S (fun p => cost N F p.T) + isum E (fun e => cover lev d y e.1 e.2) ≤ cost N F T ∧
         ∀ l, (flips lev Piece.ends S l ^^ flips lev id E l) = between lev l a₀ a := by
     by_cases none : (edges T).filter F = []
@@ -622,8 +622,8 @@ from side to side and lose nothing, or there are arcs that lose together at most
 theorem arcs_exist (ok : N.Ok) (rise : ∀ i a b, N.joins i a b = true → cover lev d y a b ≤ N.w i) (light : ∀ l < d, K.err l = false → N.w (K.step l) ≤ y l)
     (top : lev N.far = d) (bottom : lev N.near = 0) (pos : 1 ≤ d) (wins : 0 < K.slack y) {z x : Choice} (least : N.Light 0 x) (same : ∀ a < N.n, N.odd x a = N.odd z a)
     (near : N.odd x N.near = N.odd z N.near) (on : ∀ i ∈ K.errors, z i = true) (off : ∀ i, K.Other i → z i = false) :
-    (∃ p, Arc N K.Place (besides z K.errors) p ∧ p.a = N.near ∧ p.b = N.far ∧ (edges p.T).Nodup ∧ cost N (besides z K.errors) p.T ≤ 0) ∨
-    ∃ S : List Piece, S ≠ [] ∧ (∀ p ∈ S, Arc N K.Place (besides z K.errors) p) ∧ S.Pairwise (Piece.Before N) ∧ (∀ p ∈ S, p.a = N.near → p.b ≠ N.far) ∧
+    (∃ p, Piece.Arc N K.Place (besides z K.errors) p ∧ p.a = N.near ∧ p.b = N.far ∧ (edges p.T).Nodup ∧ cost N (besides z K.errors) p.T ≤ 0) ∨
+    ∃ S : List Piece, S ≠ [] ∧ (∀ p ∈ S, Piece.Arc N K.Place (besides z K.errors) p) ∧ S.Pairwise (Piece.Before N) ∧ (∀ p ∈ S, p.a = N.near → p.b ≠ N.far) ∧
       (S.flatMap (Piece.errors (besides z K.errors))).Nodup ∧ losses N (besides z K.errors) S + K.slack y ≤ gain K y S := by
   classical
   let F := besides z K.errors

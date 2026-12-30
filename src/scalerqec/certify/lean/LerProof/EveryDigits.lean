@@ -182,9 +182,9 @@ theorem dig_le {b n : Nat} (hb : 0 < b) {A C H : Nat} (small : ∀ i, dig (2 ^ b
   omega
 
 /-- The same digit `n` times. -/
-def rep (E n c : Nat) : Nat := (E ^ n - 1) / (E - 1) * c
+def repeated (E n c : Nat) : Nat := (E ^ n - 1) / (E - 1) * c
 
-theorem rep_eq {E : Nat} (large : 1 < E) (n c : Nat) : rep E n c = nsum (List.range n) fun i => c * E ^ i := by
+theorem repeated_sum {E : Nat} (large : 1 < E) (n c : Nat) : repeated E n c = nsum (List.range n) fun i => c * E ^ i := by
   have sum : ∀ n, (nsum (List.range n) fun i => E ^ i) * (E - 1) + 1 = E ^ n := by
     intro n
     induction n with
@@ -194,11 +194,11 @@ theorem rep_eq {E : Nat} (large : 1 < E) (n c : Nat) : rep E n c = nsum (List.ra
       rw [List.range_succ, nsum_append, nsum_cons, nsum_nil, Nat.add_zero, Nat.add_mul, Nat.pow_succ, ← this]
       generalize E ^ n * (E - 1) = z at *
       omega
-  rw [rep, ← sum n, Nat.add_sub_cancel, Nat.mul_div_cancel _ (by omega), Nat.mul_comm, ← nsum_mul]
+  rw [repeated, ← sum n, Nat.add_sub_cancel, Nat.mul_div_cancel _ (by omega), Nat.mul_comm, ← nsum_mul]
 
-theorem rep_dig {E n c : Nat} (hc : c < E) {i : Nat} (hi : i < n) : dig E (rep E n c) i = c := by
+theorem repeated_dig {E n c : Nat} (hc : c < E) {i : Nat} (hi : i < n) : dig E (repeated E n c) i = c := by
   by_cases large : 1 < E
-  · rw [rep_eq large]
+  · rw [repeated_sum large]
     have : ∀ n i, i < n → dig E (nsum (List.range n) fun i => c * E ^ i) i = c := by
       intro n
       induction n with
@@ -216,5 +216,5 @@ theorem rep_dig {E n c : Nat} (hc : c < E) {i : Nat} (hi : i < n) : dig E (rep E
           exact ih i (by omega)
     exact this n i hi
   · obtain rfl : c = 0 := by omega
-    rw [rep, Nat.mul_zero, dig, Nat.zero_div, Nat.zero_mod]
+    rw [repeated, Nat.mul_zero, dig, Nat.zero_div, Nat.zero_mod]
 end LerProof

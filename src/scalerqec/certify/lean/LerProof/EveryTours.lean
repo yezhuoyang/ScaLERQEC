@@ -88,9 +88,11 @@ theorem walk_turn {a b : Nat} {T : List Dart} (h : N.Walk a T b) (ok : N.Ok) (ne
 
 /-! ## The lists -/
 
-/-- Where the arcs lead: what a gap to the goal weighs at least, and, if the goal is a side, the errors that end there, each with the place where it begins. -/
+/-- Where the arcs lead: what a gap to the goal weighs at least, from which places an arc may go there without a further error, and, if the goal is a side, the errors that end
+there, each with the place where it begins. -/
 structure Goal (α : Type) where
   reach : α → Nat
+  free : α → Bool
   last : List (Nat × α)
 
 section
@@ -110,7 +112,7 @@ def onwards (ρ : Nat) (next : α → List (Int × List Nat)) (P : α) : List (I
 /-- **All lists of errors from `P` to the goal**, each with what it loses. -/
 def tours : Nat → α → List (Int × List Nat)
   | 0, _ => []
-  | n + 1, P => ((G.reach P : Int), []) :: onwards S G 0 (tours n) P
+  | n + 1, P => (if G.free P then [((G.reach P : Int), [])] else []) ++ onwards S G 0 (tours n) P
 
 /-- Those with an error whose first one is not closer than `ρ`. -/
 def arcs (ρ n : Nat) : α → List (Int × List Nat) := onwards S G ρ (tours S G n)
@@ -141,20 +143,21 @@ theorem Path.first {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {ρ : Nat} {
 
 /-- **Every path is one of the lists.** -/
 theorem path_tours {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {T : List Dart} : ∀ {n a : Nat} {P : α} {j : Nat}, Path N a T g → ((edges T).filter F).length < n →
-    (a < N.n ∧ S.gap P (S.spot a) ≤ j ∨ a = g ∧ ¬g < N.n ∧ G.reach P ≤ j) →
+    G.free P = true → (∀ t ∈ T, F t.i = true → t.b < N.n → G.free (S.spot t.b) = true) → (a < N.n ∧ S.gap P (S.spot a) ≤ j ∨ a = g ∧ ¬g < N.n ∧ G.reach P ≤ j) →
     ∃ s ∈ tours S G n P, s.2 = (edges T).filter F ∧ s.1 ≤ j + cost N F T := by
   induction T with
   | nil =>
-    intro n a P j h hn hj
+    intro n a P j h hn free _ hj
     obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     obtain rfl : a = g := h
-    refine ⟨_, List.mem_cons_self, rfl, ?_⟩
+    refine ⟨((G.reach P : Int), []), List.mem_append_left _ (by rw [if_pos free]; exact List.mem_cons_self), rfl, ?_⟩
     have : cost N F [] = 0 := rfl
     rcases hj with ⟨ha, le⟩ | ⟨-, -, le⟩
     · have := fits.inside ha P; simp only; omega
     · simp only; omega
   | cons t T ih =>
-    intro n a P j h hn hj
+    intro n a P j h hn free all hj
+    obtain ⟨free₁, all⟩ := List.forall_mem_cons.1 all
     obtain ⟨rfl, join, ha, h⟩ := h
     obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     obtain ⟨-, le⟩ := hj.resolve_right fun h' => h'.2.1 (h'.1 ▸ ha)
@@ -162,15 +165,15 @@ theorem path_tours {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {T : List Da
     | true =>
       have hn : ((edges T).filter F).length + 1 < n + 1 := by rwa [show (edges (t :: T)).filter F = t.i :: (edges T).filter F by simp [c]] at hn
       obtain ⟨s, hs, e, le'⟩ := Path.first fits (ρ := 0) (P := P) join ha h c (Nat.zero_le _) (next := tours S G n) fun hb => by
-        obtain ⟨s, hs, e, le⟩ := ih (n := n) (P := S.spot t.b) (j := 0) h (by omega) (.inl ⟨hb, Nat.le_of_eq (S.gap_self _)⟩)
+        obtain ⟨s, hs, e, le⟩ := ih (n := n) (P := S.spot t.b) (j := 0) h (by omega) (free₁ c hb) all (.inl ⟨hb, Nat.le_of_eq (S.gap_self _)⟩)
         exact ⟨s, hs, e, by simpa using le⟩
-      exact ⟨s, List.mem_cons_of_mem _ hs, e, by omega⟩
+      exact ⟨s, List.mem_append_right _ hs, e, by omega⟩
     | false =>
       have weigh : cost N F (t :: T) = (N.w t.i : Int) + cost N F T := by rw [cost, isum_cons, if_neg (by simp [c])]; rfl
       have errs : (edges (t :: T)).filter F = (edges T).filter F := by simp [c]
       rw [errs] at hn
       rw [weigh, errs]
-      obtain ⟨s, hs, e, le'⟩ := ih (n := n + 1) (P := P) (j := j + N.w t.i) h (by omega) (by
+      obtain ⟨s, hs, e, le'⟩ := ih (n := n + 1) (P := P) (j := j + N.w t.i) h (by omega) free all (by
         by_cases hb : t.b < N.n
         · have := S.gap_step P t.i t.a ha t.b hb join; exact .inl ⟨hb, by omega⟩
         · have : t.b = g := by
@@ -184,12 +187,13 @@ theorem path_tours {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {T : List Da
 
 /-- **Every path with an error that is not close to `P`.** -/
 theorem path_arcs {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {ρ : Nat} {T : List Dart} : ∀ {n a : Nat} {P : α} {j : Nat}, Path N a T g → ((edges T).filter F).length ≤ n →
-    (edges T).filter F ≠ [] → (∀ t ∈ T, F t.i = true → ρ ≤ S.gap P (S.spot t.a)) → (a < N.n → S.gap P (S.spot a) ≤ j) →
+    (edges T).filter F ≠ [] → (∀ t ∈ T, F t.i = true → ρ ≤ S.gap P (S.spot t.a)) → (∀ t ∈ T, F t.i = true → t.b < N.n → G.free (S.spot t.b) = true) → (a < N.n → S.gap P (S.spot a) ≤ j) →
     ∃ s ∈ arcs S G ρ n P, s.2 = (edges T).filter F ∧ s.1 ≤ j + cost N F T := by
   induction T with
   | nil => intro n a P j _ _ h; exact absurd rfl h
   | cons t T ih =>
-    intro n a P j h hn some far hj
+    intro n a P j h hn some far all hj
+    obtain ⟨free₁, all⟩ := List.forall_mem_cons.1 all
     obtain ⟨rfl, join, ha, h⟩ := h
     have le := hj ha
     obtain ⟨far₁, far⟩ := List.forall_mem_cons.1 far
@@ -197,7 +201,7 @@ theorem path_arcs {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {ρ : Nat} {T
     | true =>
       have hn : ((edges T).filter F).length + 1 ≤ n := by rwa [show (edges (t :: T)).filter F = t.i :: (edges T).filter F by simp [c]] at hn
       obtain ⟨s, hs, e, le'⟩ := Path.first fits (ρ := ρ) (P := P) join ha h c (far₁ c) (next := tours S G n) fun hb => by
-        obtain ⟨s, hs, e, le⟩ := path_tours (F := F) fits (n := n) (P := S.spot t.b) (j := 0) h (by omega) (.inl ⟨hb, Nat.le_of_eq (S.gap_self _)⟩)
+        obtain ⟨s, hs, e, le⟩ := path_tours (F := F) fits (n := n) (P := S.spot t.b) (j := 0) h (by omega) (free₁ c hb) all (.inl ⟨hb, Nat.le_of_eq (S.gap_self _)⟩)
         exact ⟨s, hs, e, by simpa using le⟩
       exact ⟨s, hs, e, by omega⟩
     | false =>
@@ -205,7 +209,7 @@ theorem path_arcs {F : Nat → Bool} {g : Nat} (fits : G.Fits S g) {ρ : Nat} {T
       have errs : (edges (t :: T)).filter F = (edges T).filter F := by simp [c]
       rw [weigh, errs]
       rw [errs] at some hn
-      obtain ⟨s, hs, e, le'⟩ := ih (n := n) (P := P) (j := j + N.w t.i) h (by omega) some far fun hb => by
+      obtain ⟨s, hs, e, le'⟩ := ih (n := n) (P := P) (j := j + N.w t.i) h (by omega) some far all fun hb => by
         have := S.gap_step P t.i t.a ha t.b hb join; omega
       exact ⟨s, hs, e, by push_cast at le'; omega⟩
 
@@ -242,19 +246,21 @@ theorem onwards_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {H : α → Int �
 
 /-- **If `H` is enough for one more error, it is enough for all.** -/
 theorem tours_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {H : α → Int → Rat} (H₀ : ∀ P m, 0 ≤ H P m) (𝓟 : α → Prop) (closed : ∀ Q ∈ S.board, ∀ s ∈ S.steps Q, ∀ R, s.2 = some R → 𝓟 R)
-    (enough : ∀ P, 𝓟 P → ∀ m : Int, (if (G.reach P : Int) ≤ m then 1 else 0) + further S G q H 0 P m ≤ H P m) (n : Nat) :
+    (enough : ∀ P, 𝓟 P → ∀ m : Int, (if G.free P = true ∧ (G.reach P : Int) ≤ m then 1 else 0) + further S G q H 0 P m ≤ H P m) (n : Nat) :
     ∀ P, 𝓟 P → ∀ m, upTo q (tours S G n P) m ≤ H P m := by
   induction n with
   | zero => exact fun P _ m => H₀ P m
   | succ n ih =>
     intro P hP m
     refine Rat.le_trans ?_ (enough P hP m)
-    rw [tours, upTo, rsum_cons]
+    rw [tours, upTo, rsum_append]
     refine add_le ?_ (onwards_le q₀ (fun Q hQ s hs R e => ih R (closed Q hQ s hs R e)) m)
-    simp only [wgt]; exact Rat.le_refl
+    cases G.free P with
+    | false => rw [if_neg (by decide), if_neg (by simp)]; exact Rat.le_refl
+    | true => simp only [if_true, true_and, rsum_cons, rsum_nil, wgt, Rat.add_zero]; exact Rat.le_refl
 
 theorem arcs_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {H : α → Int → Rat} (H₀ : ∀ P m, 0 ≤ H P m) (𝓟 : α → Prop) (closed : ∀ Q ∈ S.board, ∀ s ∈ S.steps Q, ∀ R, s.2 = some R → 𝓟 R)
-    (enough : ∀ P, 𝓟 P → ∀ m : Int, (if (G.reach P : Int) ≤ m then 1 else 0) + further S G q H 0 P m ≤ H P m) (ρ n : Nat) (P : α) (m : Int) :
+    (enough : ∀ P, 𝓟 P → ∀ m : Int, (if G.free P = true ∧ (G.reach P : Int) ≤ m then 1 else 0) + further S G q H 0 P m ≤ H P m) (ρ n : Nat) (P : α) (m : Int) :
     upTo q (arcs S G ρ n P) m ≤ further S G q H ρ P m :=
   onwards_le q₀ (fun Q hQ s hs R e => tours_le q₀ H₀ 𝓟 closed enough n R (closed Q hQ s hs R e)) m
 end

@@ -100,20 +100,20 @@ theorem dig_segment (large : 1 < E) {lo hi : Nat} (h : lo ≤ hi) (i : Nat) : di
   · rw [if_neg fun h => a h.2]; exact dig_none small (by omega)
 
 /-- **A mask**: the same digits in each row. -/
-def comb (E len m lo hi : Nat) : Nat := rep (E ^ len) m (E ^ hi - E ^ lo)
+def comb (E len m lo hi : Nat) : Nat := repeated (E ^ len) m (E ^ hi - E ^ lo)
 
 theorem comb_dig (large : 1 < E) {lo hi : Nat} (h : lo ≤ hi) (le : hi ≤ len) (pos : 0 < len) {p : Nat} (hp : p < len * m) :
     dig E (comb E len m lo hi) p = if lo ≤ p % len ∧ p % len < hi then E - 1 else 0 := by
   have hE : 0 < E := by omega
   have hc : p / len < m := Nat.div_lt_of_lt_mul hp
   conv => lhs; rw [← Nat.div_add_mod p len]
-  rw [← dig_dig _ _ (Nat.mod_lt _ pos), comb, rep_dig _ hc, dig_segment large h]
+  rw [← dig_dig _ _ (Nat.mod_lt _ pos), comb, repeated_dig _ hc, dig_segment large h]
   refine Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.pow_pos hE) (Nat.pow_pos hE)) (Nat.pow_le_pow_right hE le)
 
 /-- A row that is the same everywhere. -/
-theorem rep_row {B : Nat} (hB : B < E ^ len) (pos : 0 < len) {p : Nat} (hp : p < len * m) : dig E (rep (E ^ len) m B) p = dig E B (p % len) := by
+theorem repeated_row {B : Nat} (hB : B < E ^ len) (pos : 0 < len) {p : Nat} (hp : p < len * m) : dig E (repeated (E ^ len) m B) p = dig E B (p % len) := by
   conv => lhs; rw [← Nat.div_add_mod p len]
-  rw [← dig_dig _ _ (Nat.mod_lt _ pos), rep_dig hB (Nat.div_lt_of_lt_mul hp)]
+  rw [← dig_dig _ _ (Nat.mod_lt _ pos), repeated_dig hB (Nat.div_lt_of_lt_mul hp)]
 end
 
 section

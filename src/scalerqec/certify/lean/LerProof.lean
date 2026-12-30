@@ -217,12 +217,20 @@ import LerProof.EveryEdges
 import LerProof.EveryArcs
 import LerProof.EveryTours
 import LerProof.EveryOnce
+import LerProof.EveryRaise
 import LerProof.EveryUnion
 import LerProof.EveryDigits
 import LerProof.EveryRows
 import LerProof.EveryMask
 import LerProof.EveryTurn
 import LerProof.EveryRing
+import LerProof.EveryPlane
+import LerProof.EveryClosed
+import LerProof.EveryTable
+import LerProof.EveryRun
+import LerProof.EveryGoals
+import LerProof.EveryLand
+import LerProof.EveryShore
 -- the rate itself, for few detectors: a sum over all their patterns
 import LerProof.Syndromes
 import LerProof.SyndromesLaw

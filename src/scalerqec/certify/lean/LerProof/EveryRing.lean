@@ -1,10 +1,11 @@
 import LerProof.EveryTurn
 import LerProof.EveryMask
 import LerProof.EveryUnion
+import LerProof.EveryRaise
 /-!
 # All arcs at once: one product of two numbers
 
-`look X k m` is a bound for all arcs that lose at most `m`, from a place whose number is `k` modulo `m`: a digit of `X`, if `m` is in a window, and `Λ · σ ^ m` outside of it.
+`heed X k m` is a bound for all arcs that lose at most `m`, from a place whose number is `k` modulo `m`: a digit of `X`, if `m` is in a window, and some `g m` outside of it that is at most a power `Λ · σ ^ m`.
 One more error in all possible ways is one product `G · S · X` on the circle (`ring_digits`): `G` has the gaps up to `cut`, `S` the six kinds of steps.  Longer gaps are bounded by a
 sum of powers (`turns_window`), and outside the window the powers alone are enough (`turns_all`).
 -/
@@ -14,42 +15,6 @@ open DecoderProof
 variable {W : Weights} {d r : Nat}
 
 private theorem le_of_same {a b : Rat} (h : a = b) : a ≤ b := h ▸ Rat.le_refl
-
-/-! ## Powers with a sign -/
-
-/-- `σ ^ m`, with `τ = 1 / σ`. -/
-def raise (σ τ : Rat) (m : Int) : Rat := if 0 ≤ m then σ ^ m.toNat else τ ^ (-m).toNat
-
-section
-variable {σ τ : Rat} (inv : σ * τ = 1)
-include inv
-
-theorem raise_succ (m : Int) : raise σ τ (m + 1) = raise σ τ m * σ := by
-  unfold raise
-  by_cases h : 0 ≤ m
-  · rw [if_pos (by omega), if_pos h, show (m + 1).toNat = m.toNat + 1 by omega, Rat.pow_succ]
-  · rw [if_neg h, show (-m).toNat = (-(m + 1)).toNat + 1 by omega, Rat.pow_succ, Rat.mul_assoc, Rat.mul_comm τ, inv, Rat.mul_one]
-    by_cases h' : 0 ≤ m + 1
-    · rw [if_pos h', show (m + 1).toNat = 0 by omega, show (-(m + 1)).toNat = 0 by omega, Rat.pow_zero, Rat.pow_zero]
-    · rw [if_neg h']
-
-theorem raise_add (m : Int) (n : Nat) : raise σ τ (m + n) = raise σ τ m * σ ^ n := by
-  induction n with
-  | zero => rw [Rat.pow_zero, Rat.mul_one]; congr 1; omega
-  | succ n ih => rw [show m + ((n + 1 : Nat) : Int) = m + n + 1 by omega, raise_succ inv, ih, Rat.pow_succ, Rat.mul_assoc]
-
-theorem raise_sub (m : Int) (n : Nat) : raise σ τ (m - n) = raise σ τ m * τ ^ n := by
-  have := raise_add inv (m - n) n
-  rw [show m - n + (n : Int) = m by omega] at this
-  have one : σ ^ n * τ ^ n = 1 := by rw [← mul_pow, inv, one_pow']
-  rw [this, Rat.mul_assoc, one, Rat.mul_one]
-
-/-- After a gap and an error. -/
-theorem raise_step (m : Int) (g w : Nat) : raise σ τ (m - g + w) = raise σ τ m * τ ^ g * σ ^ w := by rw [raise_add inv, raise_sub inv]
-end
-
-theorem raise_nonneg {σ τ : Rat} (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (m : Int) : 0 ≤ raise σ τ m := by
-  unfold raise; split; exact Rat.pow_nonneg σ₀; exact Rat.pow_nonneg τ₀
 
 /-! ## Displacements -/
 
@@ -70,27 +35,6 @@ theorem mem_offsets {D Z : Nat} {x y z : Int} (hx : x.natAbs ≤ D) (hy : y.natA
 
 /-- What a displacement weighs. -/
 def Weights.gapOf (W : Weights) (v : Int × Int × Int) : Nat := W.gap v.1 v.2.1 v.2.2
-
-theorem pow_down {τ : Rat} (τ₀ : 0 ≤ τ) (τ₁ : τ ≤ 1) {m n : Nat} (h : m ≤ n) : τ ^ n ≤ τ ^ m := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = m + k := ⟨n - m, by omega⟩
-  clear h
-  induction k with
-  | zero => exact Rat.le_refl
-  | succ k ih =>
-    have := Rat.mul_le_mul_of_nonneg_left τ₁ (Rat.pow_nonneg (n := m + k) τ₀)
-    rw [← Nat.add_assoc, Rat.pow_succ]; grind
-
-/-- A geometric sum. -/
-theorem geometric {t u ω : Rat} (t₀ : 0 ≤ t) (h : u ≤ ω * (1 - t)) (ω₀ : 0 ≤ ω) (n : Nat) : rsum (List.range n) (fun j => u * t ^ j) ≤ ω := by
-  have : rsum (List.range n) (fun j => u * t ^ j) + ω * t ^ n ≤ ω := by
-    induction n with
-    | zero => rw [List.range_zero, rsum_nil, Rat.pow_zero]; grind
-    | succ n ih =>
-      rw [List.range_succ, rsum_append, rsum_cons, rsum_nil, Rat.add_zero, Rat.pow_succ]
-      have := Rat.mul_le_mul_of_nonneg_right h (Rat.pow_nonneg (n := n) t₀)
-      grind
-  have := Rat.mul_nonneg ω₀ (Rat.pow_nonneg (n := n) t₀)
-  grind
 
 /-- **Layers far away** count little. -/
 theorem offsets_far {D Z J : Nat} (hZ : Z ≤ J) {f : Int × Int × Int → Rat} {τ ω : Rat} (τ₀ : 0 ≤ τ) (τ₁ : τ ≤ 1) (ω₀ : 0 ≤ ω) (hω : τ ^ (W.time * (Z + 1)) ≤ ω * (1 - τ ^ W.time))
@@ -208,9 +152,9 @@ theorem ring_digits {F : Frame} {fees : List Nat} {D ρ G S X : Nat} (hm : 0 < F
 
 /-! ## The bound for all arcs -/
 
-/-- **The bound for the arcs from a place with the number `k` that lose at most `m`**: a digit of `X`, in units of `1 / u`, or a power. -/
-def look (W : Weights) (F : Frame) (X : Nat) (u Λ σ τ : Rat) (k : Int) (m : Int) : Rat :=
-  if -(F.low : Int) ≤ m ∧ m < F.size - F.low then (dig F.E X (pos (F.len W) F.m k (m + F.low + F.cut).toNat) : Rat) / u else Λ * raise σ τ m
+/-- **The bound for the arcs from a place with the number `k` that lose at most `m`**: a digit of `X`, in units of `1 / u`, or `g m`. -/
+def heed (W : Weights) (F : Frame) (X : Nat) (u : Rat) (g : Int → Rat) (k : Int) (m : Int) : Rat :=
+  if -(F.low : Int) ≤ m ∧ m < F.size - F.low then (dig F.E X (pos (F.len W) F.m k (m + F.low + F.cut).toNat) : Rat) / u else g m
 
 /-- One more error after the displacement `v`. -/
 def turn (W : Weights) (F : Frame) (fees : List Nat) (x : Rat) (ψ : Int → Int → Rat) (k m : Int) (v : Int × Int × Int) : Rat :=
@@ -251,16 +195,16 @@ theorem offsets_cut {D Z J : Nat} (hZ : Z ≤ J) {f : Int × Int × Int → Rat}
   rw [layers_split hZ (h := fun z => f ((i : Int) - D, (j : Int) - D, z)), rsum_congr (l := List.range (J - Z)) (g := fun _ => 0) fun l _ => ?_, rsum_zero, Rat.add_zero]
   rw [none _ _ _ (by omega), none _ _ _ (by omega)]; exact Rat.add_zero _
 
-theorem look_nonneg {F : Frame} {X : Nat} {u Λ σ τ : Rat} (u₀ : 0 < u) (Λ₀ : 0 ≤ Λ) (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (k m : Int) : 0 ≤ look W F X u Λ σ τ k m := by
-  unfold look; split
+theorem heed_nonneg {F : Frame} {X : Nat} {u : Rat} {g : Int → Rat} (u₀ : 0 < u) (g₀ : ∀ m, 0 ≤ g m) (k m : Int) : 0 ≤ heed W F X u g k m := by
+  unfold heed; split
   · rw [Rat.div_def]; exact Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (Rat.inv_pos.2 u₀))
-  · exact Rat.mul_nonneg Λ₀ (raise_nonneg σ₀ τ₀ m)
+  · exact g₀ m
 
 /-- Also next to the window a digit is large enough. -/
-theorem look_le {F : Frame} {X : Nat} {u Λ σ τ : Rat} (u₀ : 0 < u)
-    (band : ∀ (k : Int) (i : Nat), i < F.len W → i < F.cut ∨ F.cut + F.size ≤ i → Λ * raise σ τ ((i : Int) - F.cut - F.low) * u ≤ dig F.E X (pos (F.len W) F.m k i))
-    {k m : Int} {i : Nat} (hi : i < F.len W) (hm : (i : Int) = m + F.low + F.cut) : look W F X u Λ σ τ k m ≤ dig F.E X (pos (F.len W) F.m k i) / u := by
-  unfold look
+theorem heed_le {F : Frame} {X : Nat} {u : Rat} {g : Int → Rat} (u₀ : 0 < u)
+    (band : ∀ (k : Int) (i : Nat), i < F.len W → i < F.cut ∨ F.cut + F.size ≤ i → g ((i : Int) - F.cut - F.low) * u ≤ dig F.E X (pos (F.len W) F.m k i))
+    {k m : Int} {i : Nat} (hi : i < F.len W) (hm : (i : Int) = m + F.low + F.cut) : heed W F X u g k m ≤ dig F.E X (pos (F.len W) F.m k i) / u := by
+  unfold heed
   split
   · rw [show (m + F.low + F.cut).toNat = i by omega]; exact Rat.le_refl
   · have := band k i hi (by omega)
@@ -270,23 +214,23 @@ theorem look_le {F : Frame} {X : Nat} {u Λ σ τ : Rat} (u₀ : 0 < u)
     rwa [Rat.mul_assoc, Rat.mul_inv_cancel _ (Rat.ne_of_gt u₀), Rat.mul_one] at this
 
 /-- **All ways with one more error, for a loss in the window**: one digit of the product, and little for the long gaps. -/
-theorem turns_window {F : Frame} {fees : List Nat} {x : Rat} (x₀ : 0 ≤ x) {X Y ρ D J : Nat} {u Λ Λ' σ τ ε : Rat} (u₀ : 0 < u) (Λ₀ : 0 ≤ Λ) (Λ₁ : 0 ≤ Λ') (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (inv : σ * τ = 1)
-    (le : ∀ k m, look W F X u Λ σ τ k m ≤ Λ' * raise σ τ m)
-    (band : ∀ (k : Int) (i : Nat), i < F.len W → i < F.cut ∨ F.cut + F.size ≤ i → Λ * raise σ τ ((i : Int) - F.cut - F.low) * u ≤ dig F.E X (pos (F.len W) F.m k i))
+theorem turns_window {F : Frame} {fees : List Nat} {x : Rat} (x₀ : 0 ≤ x) {X Y ρ D J : Nat} {u Λ σ τ ε : Rat} {g : Int → Rat} (u₀ : 0 < u) (g₀ : ∀ m, 0 ≤ g m) (Λ₀ : 0 ≤ Λ) (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (inv : σ * τ = 1)
+    (le : ∀ k m, heed W F X u g k m ≤ Λ * raise σ τ m)
+    (band : ∀ (k : Int) (i : Nat), i < F.len W → i < F.cut ∨ F.cut + F.size ≤ i → g ((i : Int) - F.cut - F.low) * u ≤ dig F.E X (pos (F.len W) F.m k i))
     (tops : ∀ δ ∈ kinds, W.kind δ ≤ W.top) (hZ : F.layers ≤ J) (wide : F.cut < W.time * (F.layers + 1)) (hε : rsum (offsets D J) (fun v => if F.cut < W.gapOf v then τ ^ W.gapOf v else 0) ≤ ε)
     (digits : ∀ (k : Int) {i : Nat}, F.cut ≤ i → i + W.top + 1 < F.len W →
       (nsum (offsets D F.layers) fun v => if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then nsum kinds fun δ => feeOf fees δ *
         (dig F.E X (pos (F.len W) F.m (k - F.num v + F.spot δ) (i - W.gapOf v + W.kind δ)) + dig F.E X (pos (F.len W) F.m (k - F.num v - F.spot δ) (i - W.gapOf v + W.kind δ))) else 0) ≤
       dig F.E Y (pos (F.len W) F.m k (i + W.top + 1)))
     (k : Int) {m : Int} {i : Nat} (hi : (i : Int) = m + F.low + F.cut) (low : F.cut ≤ i) (high : i < F.cut + F.size) :
-    rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v then turn W F fees x (look W F X u Λ σ τ) k m v else 0) ≤
-      x * (dig F.E Y (pos (F.len W) F.m k (i + W.top + 1)) / u) + x * allSteps W fees σ * (Λ' * raise σ τ m) * ε := by
-  have look₀ := look_nonneg (W := W) (F := F) (X := X) u₀ Λ₀ σ₀ τ₀
+    rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v then turn W F fees x (heed W F X u g) k m v else 0) ≤
+      x * (dig F.E Y (pos (F.len W) F.m k (i + W.top + 1)) / u) + x * allSteps W fees σ * (Λ * raise σ τ m) * ε := by
+  have look₀ := heed_nonneg (W := W) (F := F) (X := X) u₀ g₀
   have turn₀ := turn_nonneg (W := W) (F := F) (fees := fees) x₀ look₀ k m
   have hlen : F.len W = F.cut + F.size + W.top + 1 := rfl
-  have parts : rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v then turn W F fees x (look W F X u Λ σ τ) k m v else 0) ≤
-      rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then turn W F fees x (look W F X u Λ σ τ) k m v else 0) +
-        rsum (offsets D J) fun v => x * allSteps W fees σ * (Λ' * raise σ τ m) * if F.cut < W.gapOf v then τ ^ W.gapOf v else 0 := by
+  have parts : rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v then turn W F fees x (heed W F X u g) k m v else 0) ≤
+      rsum (offsets D J) (fun v => if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then turn W F fees x (heed W F X u g) k m v else 0) +
+        rsum (offsets D J) fun v => x * allSteps W fees σ * (Λ * raise σ τ m) * if F.cut < W.gapOf v then τ ^ W.gapOf v else 0 := by
     rw [← rsum_add]
     refine rsum_le fun v _ => ?_
     have big := turn_power (W := W) (F := F) (fees := fees) x₀ inv le k m v
@@ -305,7 +249,7 @@ theorem turns_window {F : Frame} {fees : List Nat} {x : Rat} (x₀ : 0 ≤ x) {X
       have := Nat.mul_le_mul_left W.time (show F.layers + 1 ≤ z.natAbs by omega)
       have : W.gapOf (a, b, z) = W.gap a b z := rfl
       omega]
-    have : rsum (offsets D F.layers) (fun v => if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then turn W F fees x (look W F X u Λ σ τ) k m v else 0) ≤
+    have : rsum (offsets D F.layers) (fun v => if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then turn W F fees x (heed W F X u g) k m v else 0) ≤
         rsum (offsets D F.layers) fun v => x / u * ((if ρ ≤ W.gapOf v ∧ W.gapOf v ≤ F.cut then nsum kinds fun δ => feeOf fees δ *
           (dig F.E X (pos (F.len W) F.m (k - F.num v + F.spot δ) (i - W.gapOf v + W.kind δ)) + dig F.E X (pos (F.len W) F.m (k - F.num v - F.spot δ) (i - W.gapOf v + W.kind δ))) else 0 : Nat) : Rat) := by
       refine rsum_le fun v _ => ?_
@@ -316,8 +260,8 @@ theorem turns_window {F : Frame} {fees : List Nat} {x : Rat} (x₀ : 0 ≤ x) {X
         rw [← rsum_mul]
         refine rsum_le fun δ hδ => ?_
         have := tops δ hδ
-        have a := look_le u₀ band (k := k - F.num v + F.spot δ) (m := m - W.gapOf v + W.kind δ) (i := i - W.gapOf v + W.kind δ) (by omega) (by omega)
-        have b := look_le u₀ band (k := k - F.num v - F.spot δ) (m := m - W.gapOf v + W.kind δ) (i := i - W.gapOf v + W.kind δ) (by omega) (by omega)
+        have a := heed_le u₀ band (k := k - F.num v + F.spot δ) (m := m - W.gapOf v + W.kind δ) (i := i - W.gapOf v + W.kind δ) (by omega) (by omega)
+        have b := heed_le u₀ band (k := k - F.num v - F.spot δ) (m := m - W.gapOf v + W.kind δ) (i := i - W.gapOf v + W.kind δ) (by omega) (by omega)
         have := Rat.mul_le_mul_of_nonneg_left (add_le a b) (Rat.natCast_nonneg (a := feeOf fees δ))
         rw [Rat.natCast_mul, Rat.natCast_add]
         refine Rat.le_trans this (le_of_same ?_)
@@ -329,6 +273,6 @@ theorem turns_window {F : Frame} {fees : List Nat} {x : Rat} (x₀ : 0 ≤ x) {X
     refine Rat.le_trans (Rat.mul_le_mul_of_nonneg_left (Rat.natCast_le_natCast.2 (digits k low (by omega))) xu) (le_of_same ?_)
     simp only [Rat.div_def]; grind
   · rw [rsum_mul]
-    refine Rat.mul_le_mul_of_nonneg_left hε (Rat.mul_nonneg (Rat.mul_nonneg x₀ ?_) (Rat.mul_nonneg Λ₁ (raise_nonneg σ₀ τ₀ m)))
+    refine Rat.mul_le_mul_of_nonneg_left hε (Rat.mul_nonneg (Rat.mul_nonneg x₀ ?_) (Rat.mul_nonneg Λ₀ (raise_nonneg σ₀ τ₀ m)))
     exact rsum_nonneg fun δ _ => Rat.mul_nonneg Rat.natCast_nonneg (Rat.add_nonneg (Rat.pow_nonneg σ₀) (Rat.pow_nonneg σ₀))
 end LerProof.Memory

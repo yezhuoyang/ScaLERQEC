@@ -1,5 +1,6 @@
 import LerProof.EveryApart
 import LerProof.EveryOnce
+import LerProof.EveryRaise
 /-!
 # How likely it is that a curve is alone
 
@@ -8,14 +9,13 @@ Each list has a probability, and what an arc may lose depends only on the levels
 
     ℙ[ `K` is alone ]  ≥  ℙ[T] · ℙ[ nothing close to the curve ] · (1 - Σ one arc - Σ several arcs - Σ chains)
 
-Several arcs may lose together what the levels between them weigh, less the slack.  How likely each loss is gives a row `D` for each pair of levels (`Losses`).  Two arcs and
-three arcs are counted with these rows exactly (`pairs`, `triples`).  For more arcs each one between the first and the last costs a factor `θ` that is small, so all of them
-together are at most `α · β · θ² / (1 - θ)` times a power of `σ` (`severals_le`).
+Several arcs may lose together what the levels between them weigh, less the slack, and none of them is enough alone.  Each unit that an arc loses costs a factor `1 / σ`, and each unit
+that they may lose together gives a factor `σ` back (`product_le`).  So the sum over several arcs is a product of sums over one arc each (`severals_le`).
 -/
 namespace LerProof
 open DecoderProof
 open Net (edges)
-open Memory (add_le)
+open Memory (add_le raise raise_nonneg raise_sum raise_zero geometric)
 
 variable {N : Net} {α : Type} {S : Ways N α} {lev : Nat → Nat} {d : Nat}
 
@@ -152,13 +152,13 @@ theorem between_levels (l a b : Nat) : between lev l a b = decide (min (lev a) (
 /-! ## The arcs of a curve -/
 
 /-- All arcs between two levels. -/
-abbrev Source := (Nat × Nat) × List (Int × List Nat)
+abbrev Origin := (Nat × Nat) × List (Int × List Nat)
 
 variable (S) in
 /-- The way to a place. -/
-def toPlace (b : Nat) : Goal α := ⟨fun P => S.gap P (S.spot b), []⟩
+def toPlace (ρ b : Nat) : Goal α := ⟨fun P => S.gap P (S.spot b), fun P => decide (ρ ≤ S.gap (S.spot b) P), []⟩
 
-theorem toPlace_fits {b : Nat} (hb : b < N.n) : (toPlace S b).Fits S b := ⟨fun _ _ => Nat.le_refl _, fun h => absurd hb h⟩
+theorem toPlace_fits {ρ b : Nat} (hb : b < N.n) : (toPlace S ρ b).Fits S b := ⟨fun _ _ => Nat.le_refl _, fun h => absurd hb h⟩
 
 variable (S) in
 /-- Two sides as goals. -/
@@ -167,16 +167,18 @@ structure Sides where
   far : Goal α
   near_fits : near.Fits S N.near
   far_fits : far.Fits S N.far
+  near_free P : near.free P = true
+  far_free P : far.free P = true
 
 namespace Curve
 variable (K : Curve N lev d) (G : Sides S) (ρ n : Nat)
 
 /-- The arcs from the near side to a place of the curve. -/
-def nears : List Source := K.places.map fun b => ((0, lev b), arcs S G.near ρ n (S.spot b))
+def nears : List Origin := K.places.map fun b => ((0, lev b), arcs S G.near ρ n (S.spot b))
 /-- The arcs from a place of the curve to the far side. -/
-def fars : List Source := K.places.map fun a => ((lev a, d), arcs S G.far ρ n (S.spot a))
+def fars : List Origin := K.places.map fun a => ((lev a, d), arcs S G.far ρ n (S.spot a))
 /-- The arcs between two places of the curve. -/
-def mids : List Source := (pairsOf K.places).map fun e => ((lev e.1, lev e.2), arcs S (toPlace S e.2) ρ n (S.spot e.1))
+def mids : List Origin := (pairsOf K.places).map fun e => ((lev e.1, lev e.2), arcs S (toPlace S ρ e.2) ρ n (S.spot e.1))
 
 variable {K G ρ n}
 
@@ -186,7 +188,7 @@ theorem _root_.LerProof.Path.all {a b : Nat} {T : List Dart} (h : Path N a T b) 
   | cons t T ih => exact List.forall_mem_cons.2 ⟨⟨h.2.1, h.2.2.1⟩, ih h.2.2.2⟩
 
 /-- **Every arc is one of these.** -/
-theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {F : Nat → Bool} (away : ∀ i, F i = true → ¬K.Close S ρ i) {p : Piece} (arc : Arc N K.Place F p)
+theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {F : Nat → Bool} (away : ∀ i, F i = true → ¬K.Close S ρ i) {p : Piece} (arc : Piece.Arc N K.Place F p)
     (part : p.a = N.near → p.b ≠ N.far) (few : (p.errors F).length ≤ n) :
     ∃ s, (s ∈ K.nears G ρ n ∧ p.a = N.near ∨ s ∈ K.fars G ρ n ∧ p.b = N.far ∨ s ∈ K.mids (S := S) ρ n) ∧
       s.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧ ∃ t ∈ s.2, (t.2 = p.errors F ∨ t.2 = (p.errors F).reverse) ∧ t.1 ≤ cost N F p.T := by
@@ -203,6 +205,9 @@ theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {
     obtain ⟨join, lt⟩ := path.all t ht
     exact Nat.not_lt.1 fun c => away _ on ⟨a, h, ha, t.a, t.b, join, lt, c⟩
   have here (a : Nat) : a < N.n → S.gap (S.spot a) (S.spot a) ≤ 0 := fun _ => Nat.le_of_eq (S.gap_self _)
+  have free {a b g : Nat} {T : List Dart} (h : K.Place b) (hb : b < N.n) (path : Path N a T g) : ∀ t ∈ T, F t.i = true → t.b < N.n → (toPlace S ρ b).free (S.spot t.b) = true := fun t ht on lt => by
+    obtain ⟨join, -⟩ := path.all t ht
+    exact decide_eq_true (Nat.not_lt.1 fun c => away _ on ⟨b, h, hb, t.b, t.a, Net.joins_symm ▸ join, lt, c⟩)
   have near_le : N.near ≤ N.near := Nat.le_refl _
   by_cases ha : p.a = N.near
   · -- from the near side
@@ -210,7 +215,7 @@ theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {
     · have path := walk_turn walk ok (part ha)
       rw [ha] at path
       obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) G.near_fits (ρ := ρ) (n := n) path (by rw [turn_edges, List.length_reverse]; exact few)
-        (by rw [turn_edges, ne_eq, List.reverse_eq_nil_iff]; exact some) (far stop hb path) (here _)
+        (by rw [turn_edges, ne_eq, List.reverse_eq_nil_iff]; exact some) (far stop hb path) (fun _ _ _ _ => G.near_free _) (here _)
       rw [turn_edges] at e
       rw [turn_cost] at le
       refine ⟨_, .inl ⟨List.mem_map.2 ⟨p.b, K.place_mem stop hb, rfl⟩, ha⟩, ?_, t, ht, .inr e, by simpa using le⟩
@@ -234,7 +239,7 @@ theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {
         rw [Piece.errors, (walk_far walk).1] at some; exact some rfl
       have path := walk_path walk le_near ok ha
       rw [hb] at path
-      obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) G.far_fits (ρ := ρ) (n := n) path few some (far start h path) (here _)
+      obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) G.far_fits (ρ := ρ) (n := n) path few some (far start h path) (fun _ _ _ _ => G.far_free _) (here _)
       refine ⟨_, .inr (.inl ⟨List.mem_map.2 ⟨p.a, K.place_mem start h, rfl⟩, hb⟩), ?_, t, ht, .inl e, by simpa using le⟩
       have := (places_inner (K.place_mem start h)).2.2.1
       rw [hb, top, Nat.min_eq_left (by omega), Nat.max_eq_right (by omega)]
@@ -252,13 +257,13 @@ theorem arc_source (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {
         rw [Piece.errors, this walk] at some; exact some rfl) hb
       rcases mem_pairsOf (K.place_mem start h) (K.place_mem stop h') with m | m
       · have path := walk_path walk (by simp only [Net.near]; omega) ok ha
-        obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) (toPlace_fits h') (ρ := ρ) (n := n) path few some (far start h path) (here _)
+        obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) (toPlace_fits (ρ := ρ) h') (ρ := ρ) (n := n) path few some (far start h path) (free stop h' path) (here _)
         refine ⟨_, .inr (.inr (List.mem_map.2 ⟨_, m, rfl⟩)), ?_, t, ht, .inl e, by simpa using le⟩
         have := places_rise _ m
         simp only at this ⊢; rw [Nat.min_eq_left this, Nat.max_eq_right this]
       · have path := walk_turn walk ok hb
-        obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) (toPlace_fits h) (ρ := ρ) (n := n) path (by rw [turn_edges, List.length_reverse]; exact few)
-          (by rw [turn_edges, ne_eq, List.reverse_eq_nil_iff]; exact some) (far stop h' path) (here _)
+        obtain ⟨t, ht, e, le⟩ := path_arcs (F := F) (toPlace_fits (ρ := ρ) h) (ρ := ρ) (n := n) path (by rw [turn_edges, List.length_reverse]; exact few)
+          (by rw [turn_edges, ne_eq, List.reverse_eq_nil_iff]; exact some) (far stop h' path) (free start h path) (here _)
         rw [turn_edges] at e
         rw [turn_cost] at le
         refine ⟨_, .inr (.inr (List.mem_map.2 ⟨_, m, rfl⟩)), ?_, t, ht, .inr e, by simpa using le⟩
@@ -328,7 +333,7 @@ end Curve
 abbrev Item := (Nat × Nat) × (Int × List Nat)
 
 /-- All arcs of these sources. -/
-def items (s : List Source) : List Item := s.flatMap fun s => s.2.map fun t => (s.1, t)
+def items (s : List Origin) : List Item := s.flatMap fun s => s.2.map fun t => (s.1, t)
 
 /-- All lists with `k` members. -/
 def tuples {β : Type} (l : List β) : Nat → List (List β)
@@ -358,193 +363,80 @@ def parity (A : List Item) (l : Nat) : Bool := A.foldr (fun i b => inside l i.1 
 /-- All errors of these arcs. -/
 def allErrors (A : List Item) : List Nat := A.flatMap fun i => i.2.2
 
-theorem rsum_items (l : List Source) (f : Item → Rat) : rsum (items l) f = rsum l fun s => rsum s.2 fun t => f (s.1, t) := by
+theorem rsum_items (l : List Origin) (f : Item → Rat) : rsum (items l) f = rsum l fun s => rsum s.2 fun t => f (s.1, t) := by
   rw [items, rsum_flatMap]; exact rsum_congr fun s _ => rsum_map _ _ _
 
 section
-variable (d : Nat) (y : Nat → Nat) (L : Int)
+variable (d : Nat) (y : Nat → Nat) (low : Nat × Nat → Int)
 
-/-- The arc loses at least `L` and less than its levels weigh. -/
-def Fine (i : Item) : Prop := L ≤ i.2.1 ∧ i.2.1 < width d y i.1
+/-- The arc loses more than `low` says, and less than its levels weigh. -/
+def Fine (i : Item) : Prop := low i.1 < i.2.1 ∧ i.2.1 < width d y i.1
 
-instance (i : Item) : Decidable (Fine d y L i) := by unfold Fine; infer_instance
+instance (i : Item) : Decidable (Fine d y low i) := by unfold Fine; infer_instance
 
-/-- So many different losses an arc between these levels may have. -/
-def span (e : Nat × Nat) : Nat := (width d y e - L).toNat
+/-- An arc with the factor `1 / σ` for each unit that it loses. -/
+def tilted (σ τ : Rat) (q : Nat → Rat) (i : Item) : Rat := if Fine d y low i then wgt q i.2.2 * raise σ τ (-i.2.1) else 0
 
-/-- `D e j` says how likely an arc between the levels `e` is to lose `L + j`: it loses at most `L + j` with probability at most `D e 0 + … + D e j`. -/
-def Losses (q : Nat → Rat) (D : Nat × Nat → Nat → Rat) (s : Source) : Prop := ∀ j < span d y L s.1, upTo q s.2 (L + j) ≤ rsum (List.range (j + 1)) (D s.1)
+/-- **How likely an arc of this source is**, with the factor `1 / σ` for each unit that it loses. -/
+def tilt (σ τ : Rat) (q : Nat → Rat) (s : Origin) : Rat := rsum s.2 fun t => tilted d y low σ τ q (s.1, t)
 
-/-- One arc between the levels `e`, and then `F` of what is left. -/
-def onto (D : Nat × Nat → Nat → Rat) (e : Nat × Nat) (F : Int → Rat) (m : Int) : Rat := rsum (List.range (span d y L e)) fun j => F (m - j) * D e j
+/-- All arcs of a list. -/
+def product (σ τ : Rat) (q : Nat → Rat) (A : List Item) : Rat := A.foldr (fun i z => tilted d y low σ τ q i * z) 1
 
-/-- One arc of these sources. -/
-def over (D : Nat × Nat → Nat → Rat) (B : List Source) (F : Int → Rat) (m : Int) : Rat := rsum B fun s => onto d y L D s.1 F m
+variable {d y low} {q : Nat → Rat} {σ τ : Rat}
 
-/-- `k` arcs of these sources. -/
-def again (D : Nat × Nat → Nat → Rat) (B : List Source) (F : Int → Rat) : Nat → Int → Rat
-  | 0 => F
-  | k + 1 => over d y L D B (again D B F k)
+theorem tilted_nonneg (q₀ : ∀ i, 0 ≤ q i) (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (i : Item) : 0 ≤ tilted d y low σ τ q i := by
+  unfold tilted; split
+  · exact Rat.mul_nonneg (wgt_nonneg q₀ _) (raise_nonneg σ₀ τ₀ _)
+  · exact Rat.le_refl
 
-/-- The arcs of a list one after the other, each with its probability, and then `F` of what is left. -/
-def carry (q : Nat → Rat) (F : Int → Rat) : List Item → Int → Rat
-  | [], m => F m
-  | i :: A, m => if Fine d y L i then carry q F A (m - (i.2.1 - L)) * wgt q i.2.2 else 0
+theorem tilt_nonneg (q₀ : ∀ i, 0 ≤ q i) (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (s : Origin) : 0 ≤ tilt d y low σ τ q s := rsum_nonneg fun _ _ => tilted_nonneg q₀ σ₀ τ₀ _
 
-/-- More is left, and `F` is not smaller. -/
-def Up (F : Int → Rat) : Prop := ∀ m, 0 ≤ F m ∧ F m ≤ F (m + 1)
-
-/-- Something is left, or nothing. -/
-def unspent (m : Int) : Rat := if 0 ≤ m then 1 else 0
-
-variable {d y L} {q : Nat → Rat} {D : Nat × Nat → Nat → Rat} {F : Int → Rat}
-
-theorem unspent_up : Up unspent := fun m => by unfold unspent; constructor <;> split <;> (try split) <;> first | omega | exact Rat.le_refl | exact (by decide : (0 : Rat) ≤ 1)
-
-theorem onto_up (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) (e : Nat × Nat) : Up (onto d y L D e F) := fun m =>
-  ⟨rsum_nonneg fun _ _ => Rat.mul_nonneg (up _).1 (D₀ _ _), rsum_le fun j _ => Rat.mul_le_mul_of_nonneg_right (by rw [show m + 1 - (j : Int) = m - j + 1 by omega]; exact (up _).2) (D₀ _ _)⟩
-
-theorem over_up (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) (B : List Source) : Up (over d y L D B F) := fun _ =>
-  ⟨rsum_nonneg fun _ _ => (onto_up D₀ up _ _).1, rsum_le fun _ _ => (onto_up D₀ up _ _).2⟩
-
-theorem again_up (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) (B : List Source) (k : Nat) : Up (again d y L D B F k) := by
-  induction k with
-  | zero => exact up
-  | succ k ih => exact over_up D₀ ih B
-
-/-- **One arc.** -/
-theorem row_le (q₀ : ∀ i, 0 ≤ q i) (up : Up F) {s : Source} (row : Losses d y L q D s) (m : Int) :
-    (rsum s.2 fun t => if Fine d y L (s.1, t) then F (m - (t.1 - L)) * wgt q t.2 else 0) ≤ onto d y L D s.1 F m := by
-  have := rows_le q₀ (φ := fun j : Nat => F (m - j)) (fun j => (up _).1) (fun j => by have := (up (m - (j + 1 : Nat))).2; rwa [show m - ((j + 1 : Nat) : Int) + 1 = m - j by omega] at this)
-    (span d y L s.1) row
-  refine Rat.le_trans (le_of_same (rsum_congr fun t _ => ?_)) this
-  by_cases h : Fine d y L (s.1, t)
-  · have h' : L ≤ t.1 ∧ t.1 < width d y s.1 := h
-    rw [if_pos h, if_pos (by rw [span]; omega)]
-    show _ = F (m - ((t.1 - L).toNat : Int)) * _
-    rw [show ((t.1 - L).toNat : Int) = t.1 - L by omega]
-  · have h' : ¬(L ≤ t.1 ∧ t.1 < width d y s.1) := h
-    rw [if_neg h, if_neg (by rw [span]; omega)]
-
-theorem rows_over (q₀ : ∀ i, 0 ≤ q i) (up : Up F) {B : List Source} (rows : ∀ s ∈ B, Losses d y L q D s) (m : Int) :
-    (rsum (items B) fun i => if Fine d y L i then F (m - (i.2.1 - L)) * wgt q i.2.2 else 0) ≤ over d y L D B F m := by
-  rw [rsum_items]; exact rsum_le fun s hs => row_le q₀ up (rows s hs) m
-
-/-- **Several arcs.** -/
-theorem tuples_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) {B : List Source} (rows : ∀ s ∈ B, Losses d y L q D s) (k : Nat) :
-    ∀ m, rsum (tuples (items B) k) (carry d y L q F · m) ≤ again d y L D B F k m := by
-  induction k with
-  | zero => intro m; rw [tuples, rsum_cons, rsum_nil, Rat.add_zero]; exact Rat.le_refl
-  | succ k ih =>
-    intro m
-    rw [tuples, rsum_flatMap]
-    refine Rat.le_trans (rsum_le fun i _ => ?_) (rows_over q₀ (again_up D₀ up B k) rows m)
-    rw [rsum_map]
-    simp only [carry]
-    split
-    · rw [rsum_congr fun A _ => Rat.mul_comm _ _, rsum_mul, Rat.mul_comm]
-      exact Rat.mul_le_mul_of_nonneg_right (ih _) (wgt_nonneg q₀ _)
-    · rw [rsum_zero]; exact Rat.le_refl
-
-theorem carry_eq {A : List Item} (fine : ∀ i ∈ A, Fine d y L i) : ∀ m, carry d y L q F A m = F (m - isum A fun i => i.2.1 - L) * wgt q (allErrors A) := by
+theorem product_nonneg (q₀ : ∀ i, 0 ≤ q i) (σ₀ : 0 ≤ σ) (τ₀ : 0 ≤ τ) (A : List Item) : 0 ≤ product d y low σ τ q A := by
   induction A with
-  | nil => intro m; show F m = F (m - 0) * 1; rw [Rat.mul_one, Int.sub_zero]
+  | nil => exact (by decide : (0 : Rat) ≤ 1)
+  | cons i A ih => exact Rat.mul_nonneg (tilted_nonneg q₀ σ₀ τ₀ i) ih
+
+theorem product_eq (inv : σ * τ = 1) {A : List Item} (fine : ∀ i ∈ A, Fine d y low i) : product d y low σ τ q A = wgt q (allErrors A) * raise σ τ (-isum A fun i => i.2.1) := by
+  induction A with
+  | nil => show (1 : Rat) = 1 * raise σ τ 0; rw [raise_zero, Rat.mul_one]
   | cons i A ih =>
-    intro m
     obtain ⟨hi, fine⟩ := List.forall_mem_cons.1 fine
-    rw [carry, if_pos hi, ih fine, isum_cons, show allErrors (i :: A) = i.2.2 ++ allErrors A from List.flatMap_cons, wgt_append, Rat.mul_assoc, Rat.mul_comm (wgt q (allErrors A)),
-      show m - (i.2.1 - L) - (isum A fun i => i.2.1 - L) = m - (i.2.1 - L + isum A fun i => i.2.1 - L) by omega]
+    show tilted d y low σ τ q i * product d y low σ τ q A = _
+    rw [tilted, if_pos hi, ih fine, isum_cons, show allErrors (i :: A) = i.2.2 ++ allErrors A from List.flatMap_cons, wgt_append, Int.neg_add, raise_sum inv]
+    grind
+
+/-- **Arcs that lose at most `m` together.** -/
+theorem product_le (q₀ : ∀ i, 0 ≤ q i) (σ₁ : 1 ≤ σ) (inv : σ * τ = 1) {A : List Item} (fine : ∀ i ∈ A, Fine d y low i) {m : Int} (le : (isum A fun i => i.2.1) ≤ m) :
+    wgt q (allErrors A) ≤ raise σ τ m * product d y low σ τ q A := by
+  have one : 1 ≤ raise σ τ (m + -isum A fun i => i.2.1) := by
+    unfold raise; rw [if_pos (by omega)]
+    have := pow_ge σ₁ (Nat.zero_le (m + -isum A fun i => i.2.1).toNat); rwa [Rat.pow_zero] at this
+  have := Rat.mul_le_mul_of_nonneg_left one (wgt_nonneg q₀ (allErrors A))
+  rw [raise_sum inv] at this
+  rw [product_eq inv fine]; grind
+
+theorem tuples_product (l : List Item) (k : Nat) : rsum (tuples l k) (product d y low σ τ q) = (rsum l (tilted d y low σ τ q)) ^ k := by
+  induction k with
+  | zero => rw [tuples, rsum_cons, rsum_nil, Rat.add_zero, Rat.pow_zero]; rfl
+  | succ k ih =>
+    rw [tuples, rsum_flatMap, Rat.pow_succ, Rat.mul_comm, ← ih, Rat.mul_comm, ← rsum_mul]
+    refine rsum_congr fun i _ => ?_
+    rw [rsum_map, Rat.mul_comm, ← rsum_mul]; rfl
 
 /-- The arcs of a list, one, one, and `k` between them. -/
 def combos (A C B : List Item) (k : Nat) : List (List Item) := A.flatMap fun f => C.flatMap fun g => (tuples B k).map fun M => f :: g :: M
 
-theorem combos_le (q₀ : ∀ i, 0 ≤ q i) (D₀ : ∀ e j, 0 ≤ D e j) (up : Up F) {A C B : List Source} (rA : ∀ s ∈ A, Losses d y L q D s) (rC : ∀ s ∈ C, Losses d y L q D s)
-    (rB : ∀ s ∈ B, Losses d y L q D s) (k : Nat) (m : Int) :
-    rsum (combos (items A) (items C) (items B) k) (carry d y L q F · m) ≤ over d y L D A (over d y L D C (again d y L D B F k)) m := by
-  have ub := again_up (d := d) (y := y) (L := L) D₀ up B k
-  rw [combos, rsum_flatMap]
-  refine Rat.le_trans (rsum_le fun f _ => ?_) (rows_over q₀ (over_up D₀ ub C) rA m)
-  rw [rsum_flatMap]
-  simp only [rsum_map, carry]
-  split
-  · have := rows_over q₀ ub rC (m - (f.2.1 - L))
-    have := Rat.mul_le_mul_of_nonneg_left this (wgt_nonneg q₀ f.2.2)
-    rw [Rat.mul_comm (over ..)] 
-    refine Rat.le_trans ?_ this
-    rw [← rsum_mul]
-    refine rsum_le fun g _ => ?_
-    rw [rsum_congr fun M _ => Rat.mul_comm _ _, rsum_mul]
-    refine Rat.mul_le_mul_of_nonneg_left ?_ (wgt_nonneg q₀ _)
-    split
-    · rw [rsum_congr fun M _ => Rat.mul_comm _ _, rsum_mul, Rat.mul_comm]
-      exact Rat.mul_le_mul_of_nonneg_right (tuples_le q₀ D₀ up rB k _) (wgt_nonneg q₀ _)
-    · rw [rsum_zero]; exact Rat.le_refl
-  · rw [rsum_congr fun _ _ => rsum_zero _, rsum_zero]; exact Rat.le_refl
+theorem combos_product (A C B : List Item) (k : Nat) : rsum (combos A C B k) (product d y low σ τ q) =
+    rsum A (tilted d y low σ τ q) * rsum C (tilted d y low σ τ q) * (rsum B (tilted d y low σ τ q)) ^ k := by
+  rw [combos, rsum_flatMap, ← tuples_product, Rat.mul_assoc, Rat.mul_comm, ← rsum_mul]
+  refine rsum_congr fun f _ => ?_
+  rw [rsum_flatMap, Rat.mul_comm (rsum C _), Rat.mul_comm (_ * _), ← rsum_mul, ← rsum_mul]
+  refine rsum_congr fun g _ => ?_
+  rw [rsum_map, Rat.mul_comm (rsum (tuples B k) _), ← Rat.mul_assoc, ← rsum_mul]
+  exact rsum_congr fun M _ => by rw [Rat.mul_assoc]; rfl
 
-/-! ### Many arcs -/
-
-/-- How likely an arc of these sources is, each with the factor `τ` for each unit that it loses more than `L`. -/
-def tilts (d : Nat) (y : Nat → Nat) (L : Int) (τ : Rat) (D : Nat × Nat → Nat → Rat) (B : List Source) : Rat := rsum B fun s => rsum (List.range (span d y L s.1)) fun j => τ ^ j * D s.1 j
-
-/-- Powers of `σ`, and nothing below zero. -/
-def grow (σ : Rat) (m : Int) : Rat := if 0 ≤ m then σ ^ m.toNat else 0
-
-variable {τ σ : Rat}
-
-theorem pow_ge {σ : Rat} (h : 1 ≤ σ) {m n : Nat} (le : m ≤ n) : σ ^ m ≤ σ ^ n := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le le
-  rw [pow_add]
-  have a : 0 ≤ σ ^ m := Rat.pow_nonneg (by grind)
-  have b : 1 ≤ σ ^ k := by
-    clear a le
-    induction k with
-    | zero => rw [Rat.pow_zero]; exact Rat.le_refl
-    | succ k ih => rw [Rat.pow_succ]; have := Rat.mul_nonneg (show 0 ≤ σ ^ k - 1 by grind) (show 0 ≤ σ - 1 by grind); grind
-  have := Rat.mul_le_mul_of_nonneg_left b a
-  grind
-
-theorem pow_inv (inv : τ * σ = 1) (n : Nat) : τ ^ n * σ ^ n = 1 := by
-  induction n with
-  | zero => rw [Rat.pow_zero, Rat.pow_zero, Rat.one_mul]
-  | succ n ih => rw [Rat.pow_succ, Rat.pow_succ]; grind
-
-theorem over_tilts (D₀ : ∀ e j, 0 ≤ D e j) (τ₀ : 0 ≤ τ) (inv : τ * σ = 1) (σ₀ : 0 ≤ σ) {g : Rat} (le : ∀ m, F m ≤ g * grow σ m) (g₀ : 0 ≤ g) (B : List Source) (m : Int) :
-    over d y L D B F m ≤ tilts d y L τ D B * g * grow σ m := by
-  rw [over, tilts, Rat.mul_assoc, Rat.mul_comm (rsum B _), ← rsum_mul]
-  refine rsum_le fun s _ => ?_
-  rw [onto, ← rsum_mul]
-  refine rsum_le fun j _ => ?_
-  refine Rat.le_trans (Rat.mul_le_mul_of_nonneg_right (le _) (D₀ _ _)) ?_
-  have : grow σ (m - j) ≤ τ ^ j * grow σ m := by
-    unfold grow
-    by_cases h : 0 ≤ m - (j : Int)
-    · rw [if_pos h, if_pos (by omega), show m.toNat = j + (m - j).toNat by omega, pow_add, ← Rat.mul_assoc, pow_inv inv, Rat.one_mul]; exact Rat.le_refl
-    · rw [if_neg h]
-      refine Rat.mul_nonneg (Rat.pow_nonneg τ₀) ?_
-      split
-      · exact Rat.pow_nonneg σ₀
-      · exact Rat.le_refl
-  have := Rat.mul_le_mul_of_nonneg_right (Rat.mul_le_mul_of_nonneg_left this g₀) (D₀ s.1 j)
-  grind
-
-theorem tilts_nonneg (D₀ : ∀ e j, 0 ≤ D e j) (τ₀ : 0 ≤ τ) (B : List Source) : 0 ≤ tilts d y L τ D B :=
-  rsum_nonneg fun _ _ => rsum_nonneg fun _ _ => Rat.mul_nonneg (Rat.pow_nonneg τ₀) (D₀ _ _)
-
-theorem again_tilts (D₀ : ∀ e j, 0 ≤ D e j) (τ₀ : 0 ≤ τ) (inv : τ * σ = 1) (σ₁ : 1 ≤ σ) (B : List Source) (k : Nat) :
-    ∀ m, again d y L D B unspent k m ≤ tilts d y L τ D B ^ k * grow σ m := by
-  induction k with
-  | zero =>
-    intro m
-    rw [Rat.pow_zero, Rat.one_mul]
-    show unspent m ≤ _
-    unfold unspent grow
-    split
-    · have := pow_ge σ₁ (Nat.zero_le m.toNat); rwa [Rat.pow_zero] at this
-    · exact Rat.le_refl
-  | succ k ih =>
-    intro m
-    have := over_tilts (d := d) (y := y) (L := L) D₀ τ₀ inv (show 0 ≤ σ by grind) ih (Rat.pow_nonneg (tilts_nonneg D₀ τ₀ B)) B m
-    rw [Rat.pow_succ, Rat.mul_comm (_ ^ k)]; exact this
+theorem items_tilt (B : List Origin) : rsum (items B) (tilted d y low σ τ q) = rsum B (tilt d y low σ τ q) := rsum_items _ _
 end
 
 /-! ## All lists that spoil it -/
@@ -556,7 +448,7 @@ variable (K : Curve N lev d) (G : Sides S) (ρ : Nat) (y : Nat → Nat) (c L : I
 def wholes (S : Ways N α) : List (List Nat) := ((S.starts N.m).filter fun w => decide (w.2 ≤ N.len w.1)).map (·.1)
 
 /-- The arcs from the near side, to the far side, and between two places. -/
-def sources : List Source := K.nears G ρ N.m ++ (K.fars G ρ N.m ++ K.mids (S := S) ρ N.m)
+def sources : List Origin := K.nears G ρ N.m ++ (K.fars G ρ N.m ++ K.mids (S := S) ρ N.m)
 
 /-- What an arc may lose, and never less than `L - 1`. -/
 def most (e : Nat × Nat) : Int := max (K.limit y c e) (L - 1)
@@ -564,16 +456,16 @@ def most (e : Nat × Nat) : Int := max (K.limit y c e) (L - 1)
 /-- One arc that loses at most what it may lose. -/
 def singles : List (List Nat) := (K.sources G ρ).flatMap fun s => (s.2.filter fun t => decide (t.1 ≤ K.most y c L s.1)).map (·.2)
 
-/-- Several arcs lose too little together. -/
-def Low (A : List Item) : Prop := (∀ i ∈ A, Fine d y L i) ∧ (isum A fun i => i.2.1) + K.slack y ≤ K.worth y (parity A)
+/-- Several arcs lose too little together, and none of them alone. -/
+def Low (A : List Item) : Prop := (∀ i ∈ A, Fine d y (K.most y c L) i) ∧ (isum A fun i => i.2.1) + K.slack y ≤ K.worth y (parity A)
 
 open Classical in
 /-- Several arcs that lose too little together. -/
 noncomputable def severals : List (List Nat) := (List.range (N.m + 2)).flatMap fun k =>
-  ((combos (items (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m)) (items (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m)) (items (K.mids (S := S) ρ N.m)) k).filter fun A => decide (K.Low y L A)).map allErrors
+  ((combos (items (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m)) (items (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m)) (items (K.mids (S := S) ρ N.m)) k).filter fun A => decide (K.Low y c L A)).map allErrors
 
 /-- All of them, and each has an error in it. -/
-noncomputable def spoils : List (List Nat) := (wholes S ++ (K.singles G ρ y c L ++ K.severals G ρ y L)).filter fun l => !l.isEmpty
+noncomputable def spoils : List (List Nat) := (wholes S ++ (K.singles G ρ y c L ++ K.severals G ρ y c L)).filter fun l => !l.isEmpty
 
 variable {K G ρ y c L}
 
@@ -581,10 +473,10 @@ theorem cover_width {a b : Nat} : cover lev d y a b = width d y (min (lev a) (le
   lsum_congr fun l _ => by rw [between_levels]; rfl
 
 /-- The pieces of a list as items of the sources. -/
-theorem pieces_items {F : Nat → Bool} {R : Piece → Prop} {B : List Item} (h : ∀ p, R p → ∃ i ∈ B, i.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧
-      i.2.2.Perm (p.errors F) ∧ i.2.1 ≤ cost N F p.T ∧ L ≤ i.2.1) :
+theorem pieces_items {low : Nat × Nat → Int} {F : Nat → Bool} {R : Piece → Prop} {B : List Item} (h : ∀ p, R p → ∃ i ∈ B, i.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧
+      i.2.2.Perm (p.errors F) ∧ i.2.1 ≤ cost N F p.T ∧ low i.1 < i.2.1) :
     ∀ {A : List Piece}, (∀ p ∈ A, R p ∧ cost N F p.T < cover lev d y p.a p.b) → ∃ I : List Item, I.length = A.length ∧ (∀ i ∈ I, i ∈ B) ∧ (allErrors I).Perm (A.flatMap (Piece.errors F)) ∧
-      (isum I fun i => i.2.1) ≤ losses N F A ∧ (∀ l, parity I l = flips lev Piece.ends A l) ∧ ∀ i ∈ I, Fine d y L i := by
+      (isum I fun i => i.2.1) ≤ losses N F A ∧ (∀ l, parity I l = flips lev Piece.ends A l) ∧ ∀ i ∈ I, Fine d y low i := by
   intro A
   induction A with
   | nil => exact fun _ => ⟨[], rfl, nofun, .refl _, Int.le_refl _, fun _ => rfl, nofun⟩
@@ -633,13 +525,13 @@ theorem lonely_of_alone (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near =
   have away (i : Nat) (h : F i = true) : ¬K.Close S ρ i := fun c => by
     have := off i c (F_on h).2; rw [(F_on h).1] at this; cases this
   -- no list has only errors
-  have no {l : List Nat} (hl : l ∈ wholes S ++ (K.singles G ρ y c L ++ K.severals G ρ y L)) (ne : l ≠ []) (nodup : l.Nodup) (all : ∀ i ∈ l, F i = true) : False :=
+  have no {l : List Nat} (hl : l ∈ wholes S ++ (K.singles G ρ y c L ++ K.severals G ρ y c L)) (ne : l ≠ []) (nodup : l.Nodup) (all : ∀ i ∈ l, F i = true) : False :=
     none l (List.mem_filter.2 ⟨hl, by cases l; exact absurd rfl ne; rfl⟩) nodup (fun i hi => ⟨(F_on (all i hi)).2, fun m => away i (all i hi) (of_decide_eq_true (List.mem_filter.1 m).2).1⟩) fun i hi => (F_on (all i hi)).1
   have errs (p : Piece) : ∀ i ∈ p.errors F, F i = true := fun i hi => (List.mem_filter.1 hi).2
-  have small {p : Piece} (arc : Arc N K.Place F p) (nodup : (p.errors F).Nodup) : (p.errors F).length ≤ N.m :=
+  have small {p : Piece} (arc : Piece.Arc N K.Place F p) (nodup : (p.errors F).Nodup) : (p.errors F).length ≤ N.m :=
     length_le nodup fun i hi => arc.walk.lt i (List.mem_filter.1 hi).1
   -- one arc
-  have single {p : Piece} (arc : Arc N K.Place F p) (nodup : (p.errors F).Nodup) (part : p.a = N.near → p.b ≠ N.far) :
+  have single {p : Piece} (arc : Piece.Arc N K.Place F p) (nodup : (p.errors F).Nodup) (part : p.a = N.near → p.b ≠ N.far) :
       ∃ s, (s ∈ K.nears G ρ N.m ∧ p.a = N.near ∨ s ∈ K.fars G ρ N.m ∧ p.b = N.far ∨ s ∈ K.mids (S := S) ρ N.m) ∧ s.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧
         ∃ t ∈ s.2, t.2.Perm (p.errors F) ∧ t.1 ≤ cost N F p.T ∧ K.most y c L s.1 < t.1 := by
     obtain ⟨s, hs, levels, t, ht, e, le⟩ := arc_source (G := G) ok top bottom away arc part (small arc nodup)
@@ -688,29 +580,28 @@ theorem lonely_of_alone (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near =
       · obtain rfl := List.mem_singleton.1 h
         exact (cross p (List.mem_singleton_self _) g (List.mem_append_right _ (List.mem_singleton_self _))).1
       · exact ((List.pairwise_append.1 right).2.2 p h g (List.mem_singleton_self _)).1
-    have item {R : Piece → Prop} {B : List Source} (h : ∀ p, R p → p ∈ [f] ++ (M ++ [g]) ∧ ∀ s, (s ∈ K.nears G ρ N.m ∧ p.a = N.near ∨ s ∈ K.fars G ρ N.m ∧ p.b = N.far ∨ s ∈ K.mids (S := S) ρ N.m) → s ∈ B) :
-        ∀ p, R p → ∃ i ∈ items B, i.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧ i.2.2.Perm (p.errors F) ∧ i.2.1 ≤ cost N F p.T ∧ L ≤ i.2.1 := fun p hp => by
+    have item {R : Piece → Prop} {B : List Origin} (h : ∀ p, R p → p ∈ [f] ++ (M ++ [g]) ∧ ∀ s, (s ∈ K.nears G ρ N.m ∧ p.a = N.near ∨ s ∈ K.fars G ρ N.m ∧ p.b = N.far ∨ s ∈ K.mids (S := S) ρ N.m) → s ∈ B) :
+        ∀ p, R p → ∃ i ∈ items B, i.1 = (min (lev p.a) (lev p.b), max (lev p.a) (lev p.b)) ∧ i.2.2.Perm (p.errors F) ∧ i.2.1 ≤ cost N F p.T ∧ K.most y c L i.1 < i.2.1 := fun p hp => by
       obtain ⟨hp, sub⟩ := h p hp
       obtain ⟨s, hs, levels, t, ht, perm, le, more⟩ := single (arcs p hp) (one p hp) (whole p hp)
-      rw [most] at more
-      exact ⟨(s.1, t), List.mem_flatMap.2 ⟨s, sub s hs, List.mem_map.2 ⟨t, ht, rfl⟩⟩, levels, perm, le, by simp only; omega⟩
+      exact ⟨(s.1, t), List.mem_flatMap.2 ⟨s, sub s hs, List.mem_map.2 ⟨t, ht, rfl⟩⟩, levels, perm, le, more⟩
     have less (p : Piece) (hp : p ∈ [f] ++ (M ++ [g])) : cost N F p.T < cover lev d y p.a p.b := (each p hp).2
     have in_f : f ∈ [f] ++ (M ++ [g]) := List.mem_append_left _ (List.mem_singleton_self _)
     have in_M {p : Piece} (h : p ∈ M) : p ∈ [f] ++ (M ++ [g]) := List.mem_append_right _ (List.mem_append_left _ h)
     have in_g : g ∈ [f] ++ (M ++ [g]) := List.mem_append_right _ (List.mem_append_right _ (List.mem_singleton_self _))
-    obtain ⟨I₁, len₁, mem₁, perm₁, le₁, par₁, win₁⟩ := pieces_items (y := y) (L := L) (R := fun p => p = f) (B := items (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m))
+    obtain ⟨I₁, len₁, mem₁, perm₁, le₁, par₁, win₁⟩ := pieces_items (y := y) (low := K.most y c L) (R := fun p => p = f) (B := items (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m))
       (item fun p hp => ⟨hp ▸ in_f, fun s hs => by
         rcases hs with ⟨h, -⟩ | ⟨-, h⟩ | h
         · exact List.mem_append_left _ h
         · exact absurd h (ends.2 p (by rw [hp]; exact List.mem_append_left _ (List.mem_singleton_self _)))
         · exact List.mem_append_right _ h⟩) (A := [f]) fun p hp => by obtain rfl := List.mem_singleton.1 hp; exact ⟨rfl, less p in_f⟩
-    obtain ⟨I₂, len₂, mem₂, perm₂, le₂, par₂, win₂⟩ := pieces_items (y := y) (L := L) (R := fun p => p ∈ M) (B := items (K.mids (S := S) ρ N.m))
+    obtain ⟨I₂, len₂, mem₂, perm₂, le₂, par₂, win₂⟩ := pieces_items (y := y) (low := K.most y c L) (R := fun p => p ∈ M) (B := items (K.mids (S := S) ρ N.m))
       (item fun p hp => ⟨in_M hp, fun s hs => by
         rcases hs with ⟨-, h⟩ | ⟨-, h⟩ | h
         · exact absurd h (ends.1 p (List.mem_append_left _ hp))
         · exact absurd h (ends.2 p (List.mem_append_right _ hp))
         · exact h⟩) (A := M) fun p hp => ⟨hp, less p (in_M hp)⟩
-    obtain ⟨I₃, len₃, mem₃, perm₃, le₃, par₃, win₃⟩ := pieces_items (y := y) (L := L) (R := fun p => p = g) (B := items (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m))
+    obtain ⟨I₃, len₃, mem₃, perm₃, le₃, par₃, win₃⟩ := pieces_items (y := y) (low := K.most y c L) (R := fun p => p = g) (B := items (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m))
       (item fun p hp => ⟨hp ▸ in_g, fun s hs => by
         rcases hs with ⟨-, h⟩ | ⟨h, -⟩ | h
         · exact absurd h (ends.1 p (by rw [hp]; exact List.mem_append_right _ (List.mem_singleton_self _)))
@@ -761,181 +652,109 @@ theorem lonely_of_alone (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near =
       exact (List.append_eq_nil_iff.1 this.symm).1
     · obtain ⟨p, -, hp⟩ := List.mem_flatMap.1 (perm.mem_iff.1 he)
       exact errs p e hp
-private theorem rsum_filter {β : Type} (l : List β) (p : β → Bool) (f : β → Rat) : rsum (l.filter p) f = rsum l fun a => if p a then f a else 0 := by
+theorem rsum_kept {β : Type} (l : List β) (p : β → Bool) (f : β → Rat) : rsum (l.filter p) f = rsum l fun a => if p a then f a else 0 := by
   induction l with
   | nil => rfl
   | cons a l ih => rw [List.filter_cons, rsum_cons, ← ih]; split <;> simp [Rat.zero_add]
 
-private theorem shuffle (a b c s t u : Rat) : a * (c * b) * (t * (s * s * u)) = a * s * (c * s) * t * (b * u) := by grind
-
-private theorem lengths (k l : Nat) : ((l + l + l * k : Nat) : Int) = ((k + 2 : Nat) : Int) * l := by push_cast; grind
-
 theorem worth_le (o : Nat → Bool) : K.worth y o ≤ K.worth y K.err := lsum_le fun l _ => by
   rw [side]; cases o l <;> cases K.err l <;> simp <;> omega
 
-variable (K) (G) (ρ) (y) (L) in
-/-- **Two arcs** of the curve, that lose at most what the levels say on which only one of them is. -/
-def pairs (D : Nat × Nat → Nat → Rat) : Rat := rsum (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) fun s => rsum (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m) fun s' =>
-  onto d y L D s.1 (onto d y L D s'.1 unspent) (K.worth y (fun l => inside l s.1 ^^ inside l s'.1) - K.slack y - 2 * L)
+variable (K) (y) (G) (ρ) in
+/-- **Two arcs**, that lose at most what the levels say on which only one of them is, and **more arcs**, that lose at most as much as `C'` weighs: each arc after the second one costs
+a factor `θ` that is small, so all together are at most `θ κ` with `κ = 1 / (1 - θ)`. -/
+def several (σ τ κ : Rat) (h : Nat × Nat → Rat) : Rat :=
+  rsum (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) (fun s => rsum (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m) fun s' =>
+    raise σ τ (K.worth y (fun l => inside l s.1 ^^ inside l s'.1) - K.slack y) * (h s.1 * h s'.1)) +
+  raise σ τ (K.worth y K.err - K.slack y) * (rsum (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) (fun s => h s.1) * rsum (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m) (fun s => h s.1) *
+    (rsum (K.mids (S := S) ρ N.m) (fun s => h s.1) * κ))
 
-variable (K) (G) (ρ) (y) (L) in
-/-- **Three arcs**, that lose at most as much as `C'` weighs. -/
-def triples (D : Nat × Nat → Nat → Rat) : Rat := over d y L D (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) (over d y L D (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m)
-  (over d y L D (K.mids (S := S) ρ N.m) unspent)) (K.worth y K.err - K.slack y - 3 * L)
-
-/-- **Several arcs that lose too little together**: two, three, and a factor `θ` for each more. -/
-theorem severals_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {D : Nat × Nat → Nat → Rat} (D₀ : ∀ e j, 0 ≤ D e j) (rows : ∀ s ∈ K.sources G ρ, Losses d y L q D s)
-    {τ σ α β θ κ : Rat} (τ₀ : 0 ≤ τ) (σ₁ : 1 ≤ σ) (inv : τ * σ = 1) (hα : tilts d y L τ D (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) * σ ^ (-L).toNat ≤ α)
-    (hβ : tilts d y L τ D (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m) * σ ^ (-L).toNat ≤ β) (hθ : tilts d y L τ D (K.mids (S := S) ρ N.m) * σ ^ (-L).toNat ≤ θ)
-    (κ₀ : 0 ≤ κ) (hκ : 1 ≤ κ * (1 - θ)) :
-    rsum (K.severals G ρ y L) (wgt q) ≤ K.pairs G ρ y L D + (K.triples G ρ y L D + α * β * σ ^ (K.worth y K.err - K.slack y).toNat * (θ ^ 2 * κ)) := by
+/-- **Several arcs that lose too little together.** -/
+theorem severals_le {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {h : Nat × Nat → Rat} {σ τ κ : Rat} (τ₀ : 0 ≤ τ) (σ₁ : 1 ≤ σ) (inv : σ * τ = 1)
+    (rows : ∀ s ∈ K.sources G ρ, tilt d y (K.most y c L) σ τ q s ≤ h s.1) (κ₀ : 0 ≤ κ) (hκ : 1 ≤ κ * (1 - rsum (K.mids (S := S) ρ N.m) fun s => h s.1)) :
+    rsum (K.severals G ρ y c L) (wgt q) ≤ K.several G ρ y σ τ κ h := by
   classical
   have σ₀ : 0 ≤ σ := by grind
-  have inA : ∀ s ∈ K.nears G ρ N.m ++ K.mids (S := S) ρ N.m, Losses d y L q D s := fun s h => rows s (by
+  have inA : ∀ s ∈ K.nears G ρ N.m ++ K.mids (S := S) ρ N.m, tilt d y (K.most y c L) σ τ q s ≤ h s.1 := fun s h => rows s (by
     rcases List.mem_append.1 h with h | h
     · exact List.mem_append_left _ h
     · exact List.mem_append_right _ (List.mem_append_right _ h))
-  have inC : ∀ s ∈ K.mids (S := S) ρ N.m ++ K.fars G ρ N.m, Losses d y L q D s := fun s h => rows s (by
+  have inC : ∀ s ∈ K.mids (S := S) ρ N.m ++ K.fars G ρ N.m, tilt d y (K.most y c L) σ τ q s ≤ h s.1 := fun s h => rows s (by
     rcases List.mem_append.1 h with h | h
     · exact List.mem_append_right _ (List.mem_append_right _ h)
     · exact List.mem_append_right _ (List.mem_append_left _ h))
-  have inB : ∀ s ∈ K.mids (S := S) ρ N.m, Losses d y L q D s := fun s h => inA s (List.mem_append_right _ h)
-  generalize hA : K.nears G ρ N.m ++ K.mids (S := S) ρ N.m = A at *
-  generalize hC : K.mids (S := S) ρ N.m ++ K.fars G ρ N.m = C at *
-  generalize hB : K.mids (S := S) ρ N.m = B at *
-  -- what is left for `k + 2` arcs
-  let R (k : Nat) : Int := K.worth y K.err - K.slack y - (k + 2 : Nat) * L
-  have shift : ∀ A : List Item, (isum A fun i => i.2.1 - L) = (isum A fun i => i.2.1) - A.length * L := by
-    intro A
-    induction A with
-    | nil => simp
-    | cons i A ih => rw [isum_cons, isum_cons, ih, List.length_cons, Int.natCast_add, Int.add_mul]; simp only [Int.natCast_one, Int.one_mul]; omega
-  have count {A' C' B' : List Item} {k : Nat} {M : List Item} (h : M ∈ combos A' C' B' k) : M.length = k + 2 := by
-    obtain ⟨f, -, h⟩ := List.mem_flatMap.1 h
-    obtain ⟨g, -, h⟩ := List.mem_flatMap.1 h
-    obtain ⟨M, hM, rfl⟩ := List.mem_map.1 h
-    rw [List.length_cons, List.length_cons, tuples_length hM]
-  have carried {M : List Item} {k : Nat} (len : M.length = k + 2) (low : K.Low y L M) {m : Int} (hm : K.worth y (parity M) - K.slack y - (k + 2 : Nat) * L ≤ m) :
-      wgt q (allErrors M) = carry d y L q unspent M m := by
-    rw [carry_eq low.1, unspent, if_pos, Rat.one_mul]
-    have := low.2
-    rw [shift, len]; omega
-  have carry₀ (M : List Item) : ∀ m, 0 ≤ carry d y L q unspent M m := by
-    induction M with
-    | nil => exact fun m => (unspent_up m).1
-    | cons i M ih => intro m; rw [carry]; split; exact Rat.mul_nonneg (ih _) (wgt_nonneg q₀ _); exact Rat.le_refl
-  -- as many as `k + 2`
-  have each (k : Nat) : rsum (((combos (items A) (items C) (items B) k).filter fun M => decide (K.Low y L M)).map allErrors) (wgt q) ≤
-      over d y L D A (over d y L D C (again d y L D B unspent k)) (R k) := by
-    rw [rsum_map, rsum_filter]
-    refine Rat.le_trans (rsum_le fun M hM => ?_) (combos_le q₀ D₀ unspent_up inA inC inB k (R k))
+  have inB : ∀ s ∈ K.mids (S := S) ρ N.m, tilt d y (K.most y c L) σ τ q s ≤ h s.1 := fun s h => inA s (List.mem_append_right _ h)
+  unfold several severals
+  generalize K.nears G ρ N.m ++ K.mids (S := S) ρ N.m = A at *
+  generalize K.mids (S := S) ρ N.m ++ K.fars G ρ N.m = C at *
+  generalize K.mids (S := S) ρ N.m = B at *
+  have r₀ (m : Int) : 0 ≤ raise σ τ m := raise_nonneg σ₀ τ₀ m
+  have p₀ (i : Item) := tilted_nonneg (d := d) (y := y) (low := K.most y c L) q₀ σ₀ τ₀ i
+  have t₀ (s : Origin) := tilt_nonneg (d := d) (y := y) (low := K.most y c L) q₀ σ₀ τ₀ s
+  have sum₀ (l : List Origin) : 0 ≤ rsum l (tilt d y (K.most y c L) σ τ q) := rsum_nonneg fun s _ => t₀ s
+  have mul_le {a b a' b' : Rat} (a₀ : 0 ≤ a) (b₀ : 0 ≤ b) (h : a ≤ a') (h' : b ≤ b') : a * b ≤ a' * b' :=
+    Rat.le_trans (Rat.mul_le_mul_of_nonneg_left h' a₀) (Rat.mul_le_mul_of_nonneg_right h (Rat.le_trans b₀ h'))
+  rw [rsum_flatMap, List.range_succ_eq_map, rsum_cons, rsum_map Nat.succ]
+  refine add_le ?_ ?_
+  · -- two arcs
+    rw [rsum_map, rsum_kept, combos, rsum_flatMap]
+    have : rsum (items A) (fun f => rsum (items C) fun g => raise σ τ (K.worth y (fun l => inside l f.1 ^^ inside l g.1) - K.slack y) * (tilted d y (K.most y c L) σ τ q f * tilted d y (K.most y c L) σ τ q g)) ≤
+        rsum A fun s => rsum C fun s' => raise σ τ (K.worth y (fun l => inside l s.1 ^^ inside l s'.1) - K.slack y) * (h s.1 * h s'.1) := by
+      rw [rsum_items]
+      refine rsum_le fun s hs => ?_
+      rw [rsum_congr fun t _ => rsum_items _ _, rsum_comm]
+      refine rsum_le fun s' hs' => ?_
+      refine Rat.le_trans (le_of_same ?_) (Rat.mul_le_mul_of_nonneg_left (mul_le (t₀ s) (t₀ s') (inA s hs) (inC s' hs')) (r₀ _))
+      dsimp only
+      generalize raise σ τ _ = u
+      have inner (t : Int × List Nat) : rsum s'.2 (fun t' => u * (tilted d y (K.most y c L) σ τ q (s.1, t) * tilted d y (K.most y c L) σ τ q (s'.1, t'))) =
+          u * tilt d y (K.most y c L) σ τ q s' * tilted d y (K.most y c L) σ τ q (s.1, t) := by
+        rw [rsum_mul, rsum_mul, tilt]; grind
+      rw [rsum_congr fun t _ => inner t, rsum_mul, ← tilt]; grind
+    refine Rat.le_trans (rsum_le fun f _ => ?_) this
+    rw [rsum_flatMap]
+    refine rsum_le fun g _ => ?_
+    rw [rsum_map, tuples, rsum_cons, rsum_nil, Rat.add_zero]
     split
-    · next h => exact le_of_same (carried (count hM) (of_decide_eq_true h) (by have := worth_le (K := K) (y := y) (parity M); simp only [R]; omega))
-    · exact carry₀ _ _
-  -- two
-  have two : rsum (((combos (items A) (items C) (items B) 0).filter fun M => decide (K.Low y L M)).map allErrors) (wgt q) ≤ K.pairs G ρ y L D := by
-    rw [rsum_map, rsum_filter, pairs, hB, hA, hC, combos]
-    simp only [tuples, List.map_cons, List.map_nil]
-    rw [rsum_flatMap, rsum_items]
-    refine rsum_le fun s hs => ?_
-    rw [rsum_congr fun t _ => (rsum_flatMap _ _ _).trans (rsum_items _ _), rsum_comm]
-    refine rsum_le fun s' hs' => ?_
-    refine Rat.le_trans ?_ (row_le q₀ (onto_up D₀ unspent_up _) (inA s hs) _)
-    refine rsum_le fun t _ => ?_
-    split
-    · next fine =>
-      refine Rat.le_trans ?_ (Rat.mul_le_mul_of_nonneg_right (row_le q₀ unspent_up (inC s' hs') _) (wgt_nonneg q₀ _))
-      rw [Rat.mul_comm, ← rsum_mul]
-      refine rsum_le fun t' _ => ?_
-      rw [rsum_cons, rsum_nil, Rat.add_zero]
+    · next h =>
+      obtain ⟨fine, le⟩ := of_decide_eq_true h
+      have par : parity [f, g] = fun l => inside l f.1 ^^ inside l g.1 := funext fun l => by simp [parity]
+      rw [par] at le
+      refine Rat.le_trans (product_le (low := K.most y c L) (y := y) (d := d) q₀ σ₁ inv fine (m := K.worth y (fun l => inside l f.1 ^^ inside l g.1) - K.slack y) (by omega)) (le_of_same ?_)
+      show _ * (_ * (_ * 1)) = _
+      rw [Rat.mul_one]
+    · exact Rat.mul_nonneg (r₀ _) (Rat.mul_nonneg (p₀ _) (p₀ _))
+  · -- more arcs
+    have each (k : Nat) : rsum (((combos (items A) (items C) (items B) (k + 1)).filter fun A => decide (K.Low y c L A)).map allErrors) (wgt q) ≤
+        raise σ τ (K.worth y K.err - K.slack y) * (rsum A (tilt d y (K.most y c L) σ τ q) * rsum C (tilt d y (K.most y c L) σ τ q)) * (rsum B (tilt d y (K.most y c L) σ τ q)) ^ (k + 1) := by
+      rw [rsum_map, rsum_kept]
+      have : rsum (combos (items A) (items C) (items B) (k + 1)) (fun A => raise σ τ (K.worth y K.err - K.slack y) * product d y (K.most y c L) σ τ q A) = _ := rsum_mul _ _ _
+      rw [combos_product, items_tilt, items_tilt, items_tilt, ← Rat.mul_assoc] at this
+      rw [← this]
+      refine rsum_le fun M _ => ?_
       split
-      · next low =>
-        have low := of_decide_eq_true low
-        have is := carried (k := 0) (m := K.worth y (fun l => inside l s.1 ^^ inside l s'.1) - K.slack y - 2 * L) rfl low (by
-          rw [show parity [(s.1, t), (s'.1, t')] = fun l => inside l s.1 ^^ inside l s'.1 from funext fun l => by simp only [parity, List.foldr_cons, List.foldr_nil, Bool.xor_false]]
-          exact Int.le_refl _)
-        rw [is]
-        simp only [carry, if_pos (low.1 _ (List.mem_cons_self)), if_pos (low.1 _ (List.mem_cons_of_mem _ List.mem_cons_self))]
-        rw [Rat.mul_comm]; exact Rat.le_refl
-      · refine Rat.mul_nonneg (wgt_nonneg q₀ _) ?_
-        split
-        · exact Rat.mul_nonneg (unspent_up _).1 (wgt_nonneg q₀ _)
-        · exact Rat.le_refl
-    · next no =>
-      refine le_of_same ((rsum_congr fun t' _ => ?_).trans (rsum_zero _))
-      rw [rsum_cons, rsum_nil, Rat.add_zero, if_neg]
-      exact fun h => no ((of_decide_eq_true h).1 _ List.mem_cons_self)
-  -- many
-  have θ₀ : 0 ≤ θ := Rat.le_trans (Rat.mul_nonneg (tilts_nonneg D₀ τ₀ B) (Rat.pow_nonneg σ₀)) hθ
-  have α₀ : 0 ≤ α := Rat.le_trans (Rat.mul_nonneg (tilts_nonneg D₀ τ₀ A) (Rat.pow_nonneg σ₀)) hα
-  have β₀ : 0 ≤ β := Rat.le_trans (Rat.mul_nonneg (tilts_nonneg D₀ τ₀ C) (Rat.pow_nonneg σ₀)) hβ
-  generalize hT : (K.worth y K.err - K.slack y).toNat = T at *
-  have T₀ : 0 ≤ σ ^ T := Rat.pow_nonneg σ₀
-  have many (k : Nat) : over d y L D A (over d y L D C (again d y L D B unspent k)) (R k) ≤ α * β * σ ^ T * θ ^ k := by
-    have b₀ := Rat.pow_nonneg (n := k) (tilts_nonneg (d := d) (y := y) (L := L) D₀ τ₀ B)
-    have c₀ := tilts_nonneg (d := d) (y := y) (L := L) D₀ τ₀ C
-    have a₀ := tilts_nonneg (d := d) (y := y) (L := L) D₀ τ₀ A
-    refine Rat.le_trans (over_tilts D₀ τ₀ inv σ₀ (over_tilts D₀ τ₀ inv σ₀ (again_tilts D₀ τ₀ inv σ₁ B k) b₀ C) (Rat.mul_nonneg c₀ b₀) A (R k)) ?_
-    have top : grow σ (R k) ≤ σ ^ T * (σ ^ (-L).toNat * σ ^ (-L).toNat * (σ ^ (-L).toNat) ^ k) := by
-      have pw : (σ ^ (-L).toNat) ^ k = σ ^ ((-L).toNat * k) := by
-        induction k with
-        | zero => rw [Rat.pow_zero, Nat.mul_zero, Rat.pow_zero]
-        | succ k ih => rw [Rat.pow_succ, ih (Rat.pow_nonneg (tilts_nonneg D₀ τ₀ B)), ← pow_add, Nat.mul_succ]
-      rw [pw, ← pow_add, ← pow_add, ← pow_add]
-      unfold grow
-      split
-      · refine pow_ge σ₁ ?_
-        have h₁ : ((k + 2 : Nat) : Int) * L ≥ -(((k + 2 : Nat) : Int) * (-L).toNat) := by
-          have := Int.mul_le_mul_of_nonneg_left (show -((-L).toNat : Int) ≤ L by omega) (show (0 : Int) ≤ (k + 2 : Nat) by omega)
-          rwa [Int.mul_neg] at this
-        have h₂ := lengths k (-L).toNat
-        simp only [R]; omega
-      · exact Rat.pow_nonneg σ₀
-    have step₁ := Rat.mul_le_mul_of_nonneg_left top (Rat.mul_nonneg a₀ (Rat.mul_nonneg c₀ b₀))
-    refine Rat.le_trans step₁ ?_
-    have s₀ : 0 ≤ σ ^ (-L).toNat := Rat.pow_nonneg σ₀
-    have powers : (tilts d y L τ D B * σ ^ (-L).toNat) ^ k ≤ θ ^ k := by
-      have t₀ := Rat.mul_nonneg (tilts_nonneg (d := d) (y := y) (L := L) D₀ τ₀ B) s₀
-      clear step₁ top b₀
-      induction k with
-      | zero => rw [Rat.pow_zero, Rat.pow_zero]; exact Rat.le_refl
-      | succ k ih =>
-        rw [Rat.pow_succ, Rat.pow_succ]
-        exact Rat.le_trans (Rat.mul_le_mul_of_nonneg_right ih t₀) (Rat.mul_le_mul_of_nonneg_left hθ (Rat.pow_nonneg θ₀))
-    have e₁ := Rat.mul_le_mul_of_nonneg_right hα (Rat.mul_nonneg c₀ s₀)
-    have e₂ := Rat.mul_le_mul_of_nonneg_left hβ α₀
-    have e₃ := Rat.mul_le_mul_of_nonneg_right (Rat.le_trans e₁ e₂) T₀
-    have e₄ := Rat.mul_le_mul_of_nonneg_left powers (Rat.mul_nonneg (Rat.mul_nonneg α₀ β₀) T₀)
-    have e₅ := Rat.mul_le_mul_of_nonneg_right e₃ (Rat.pow_nonneg (n := k) (Rat.mul_nonneg (tilts_nonneg (d := d) (y := y) (L := L) D₀ τ₀ B) s₀))
-    rw [mul_pow] at e₄ e₅
-    exact Rat.le_trans (le_of_same (shuffle ..)) (Rat.le_trans e₅ e₄)
-  have geometric (n : Nat) : (rsum (List.range n) fun k => θ ^ (k + 2)) ≤ θ ^ 2 * κ := by
-    have sum : ∀ n : Nat, (rsum (List.range n) fun k => θ ^ k) * (1 - θ) + θ ^ n = 1 := by
-      intro n
-      induction n with
-      | zero => rw [List.range_zero, rsum_nil, Rat.pow_zero]; grind
-      | succ n ih => rw [List.range_succ, rsum_append, rsum_cons, rsum_nil, Rat.pow_succ]; grind
-    have s₀ : 0 ≤ rsum (List.range n) fun k => θ ^ k := rsum_nonneg fun _ _ => Rat.pow_nonneg θ₀
-    have a := Rat.mul_le_mul_of_nonneg_left hκ s₀
-    have last := Rat.pow_nonneg (n := n) θ₀
-    have whole := sum n
-    rw [rsum_congr fun k _ => (pow_add θ k 2).trans (Rat.mul_comm _ _), rsum_mul]
-    refine Rat.mul_le_mul_of_nonneg_left ?_ (Rat.pow_nonneg θ₀)
-    generalize (rsum (List.range n) fun k => θ ^ k) = g at *
-    generalize θ ^ n = z at *
-    clear many each two carried carry₀ count shift hα hβ hθ T₀ sum
-    have b := Rat.mul_le_mul_of_nonneg_left (show g * (1 - θ) ≤ 1 by grind) κ₀
-    grind
-  have range : List.range (N.m + 2) = 0 :: 1 :: (List.range N.m).map (· + 2) := by
-    rw [List.range_succ_eq_map, List.range_succ_eq_map, List.map_cons, List.map_map]; rfl
-  rw [severals, hB, hA, hC, rsum_flatMap, range, rsum_cons, rsum_cons]
-  refine add_le two (add_le ?_ ?_)
-  · have := each 1
-    rw [triples, hB, hA, hC]; exact this
-  · rw [rsum_map]
-    refine Rat.le_trans (rsum_le fun k _ => Rat.le_trans (each (k + 2)) (many (k + 2))) ?_
-    rw [rsum_mul]
-    exact Rat.mul_le_mul_of_nonneg_left (geometric _) (Rat.mul_nonneg (Rat.mul_nonneg α₀ β₀) T₀)
+      · next h =>
+        obtain ⟨fine, le⟩ := of_decide_eq_true h
+        have := K.worth_le (y := y) (parity M)
+        exact product_le q₀ σ₁ inv fine (by omega)
+      · exact Rat.mul_nonneg (r₀ _) (product_nonneg q₀ σ₀ τ₀ _)
+    refine Rat.le_trans (rsum_le fun k _ => each k) ?_
+    have θ₀ := sum₀ B
+    have θ_le : rsum B (tilt d y (K.most y c L) σ τ q) ≤ rsum B fun s => h s.1 := rsum_le inB
+    have small : rsum B (tilt d y (K.most y c L) σ τ q) ≤ (rsum B fun s => h s.1) * κ * (1 - rsum B (tilt d y (K.most y c L) σ τ q)) := by
+      generalize rsum B (tilt d y (K.most y c L) σ τ q) = t at *
+      generalize (rsum B fun s => h s.1) = u at *
+      have u₀ := Rat.le_trans θ₀ θ_le
+      have a := Rat.mul_le_mul_of_nonneg_left hκ u₀
+      have b := Rat.mul_le_mul_of_nonneg_left (show 1 - u ≤ 1 - t by grind) (Rat.mul_nonneg u₀ κ₀)
+      grind
+    have sum := geometric θ₀ small (Rat.mul_nonneg (Rat.le_trans θ₀ θ_le) κ₀) (N.m + 1)
+    have XY : rsum A (tilt d y (K.most y c L) σ τ q) * rsum C (tilt d y (K.most y c L) σ τ q) ≤ (rsum A fun s => h s.1) * rsum C fun s => h s.1 :=
+      mul_le (sum₀ A) (sum₀ C) (rsum_le inA) (rsum_le inC)
+    have XY₀ := Rat.mul_nonneg (sum₀ A) (sum₀ C)
+    rw [rsum_mul, Rat.mul_assoc]
+    refine Rat.mul_le_mul_of_nonneg_left (mul_le XY₀ (rsum_nonneg fun k _ => Rat.pow_nonneg θ₀) XY ?_) (r₀ _)
+    exact Rat.le_trans (le_of_same (rsum_congr fun k _ => by rw [Rat.pow_succ, Rat.mul_comm])) sum
 
 private theorem wgt_scaled {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {μ : Rat} (μ₀ : 0 ≤ μ) (μ₁ : μ ≤ 1) : ∀ {l : List Nat}, l ≠ [] → wgt (fun i => μ * q i) l ≤ μ * wgt q l := by
   have less : ∀ l : List Nat, wgt (fun i => μ * q i) l ≤ wgt q l := fun l => wgt_mono (fun i => Rat.mul_nonneg μ₀ (q₀ i)) (fun i => by
@@ -948,19 +767,16 @@ private theorem wgt_scaled {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {μ : Rat
     have := Rat.mul_le_mul_of_nonneg_left (less l) (Rat.mul_nonneg μ₀ (q₀ i))
     grind
 
-variable (K) (G) (ρ) (y) (L) in
-/-- **What can spoil it**: a chain from side to side (`ω`), one arc (`t`), two, three, and more. -/
-def spoiled (D : Nat × Nat → Nat → Rat) (t : Nat × Nat → Rat) (σ ω α β θ κ : Rat) : Rat :=
-  ω + ((rsum (K.sources G ρ) fun s => t s.1) + (K.pairs G ρ y L D + (K.triples G ρ y L D + α * β * σ ^ (K.worth y K.err - K.slack y).toNat * (θ ^ 2 * κ))))
+variable (K) (G) (ρ) (y) in
+/-- **What can spoil it**: a chain from side to side (`ω`), one arc (`t`), and several. -/
+def spoiled (ω : Rat) (t : Nat × Nat → Rat) (σ τ κ : Rat) (h : Nat × Nat → Rat) : Rat := ω + (rsum (K.sources G ρ) (fun s => t s.1) + K.several G ρ y σ τ κ h)
 
 /-- **How likely it is that a curve is alone**, if an error on the edge `i` is at most as likely as `μ · q i`, with `μ ≤ 1`. -/
 theorem lonely_le {ps : List Rat} (law : Law ps) {q : Nat → Rat} (q₀ : ∀ i, 0 ≤ q i) {μ : Rat} (μ₀ : 0 ≤ μ) (μ₁ : μ ≤ 1) (hq : ∀ i, ps.getD i 0 ≤ μ * q i)
-    (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {D : Nat × Nat → Nat → Rat} (D₀ : ∀ e j, 0 ≤ D e j) (rows : ∀ s ∈ K.sources G ρ, Losses d y L q D s)
-    {ω : Rat} (chains : rsum (wholes S) (wgt q) ≤ ω) {t : Nat × Nat → Rat} (one : ∀ s ∈ K.sources G ρ, upTo q s.2 (K.most y c L s.1) ≤ t s.1)
-    {τ σ α β θ κ : Rat} (τ₀ : 0 ≤ τ) (σ₁ : 1 ≤ σ) (inv : τ * σ = 1) (hα : tilts d y L τ D (K.nears G ρ N.m ++ K.mids (S := S) ρ N.m) * σ ^ (-L).toNat ≤ α)
-    (hβ : tilts d y L τ D (K.mids (S := S) ρ N.m ++ K.fars G ρ N.m) * σ ^ (-L).toNat ≤ β) (hθ : tilts d y L τ D (K.mids (S := S) ρ N.m) * σ ^ (-L).toNat ≤ θ)
-    (κ₀ : 0 ≤ κ) (hκ : 1 ≤ κ * (1 - θ)) :
-    wgt (fun i => ps.getD i 0) K.errors * calmly (fun i => ps.getD i 0) (K.around S ρ) * (1 - μ * K.spoiled G ρ y L D t σ ω α β θ κ) ≤ Pr ps (K.Lonely S ρ c y) := by
+    (ok : N.Ok) (top : lev N.far = d) (bottom : lev N.near = 0) {ω : Rat} (chains : rsum (wholes S) (wgt q) ≤ ω) {t h : Nat × Nat → Rat} (one : ∀ s ∈ K.sources G ρ, upTo q s.2 (K.most y c L s.1) ≤ t s.1)
+    {σ τ κ : Rat} (τ₀ : 0 ≤ τ) (σ₁ : 1 ≤ σ) (inv : σ * τ = 1) (rows : ∀ s ∈ K.sources G ρ, tilt d y (K.most y c L) σ τ q s ≤ h s.1)
+    (κ₀ : 0 ≤ κ) (hκ : 1 ≤ κ * (1 - rsum (K.mids (S := S) ρ N.m) fun s => h s.1)) :
+    wgt (fun i => ps.getD i 0) K.errors * calmly (fun i => ps.getD i 0) (K.around S ρ) * (1 - μ * K.spoiled G ρ y ω t σ τ κ h) ≤ Pr ps (K.Lonely S ρ c y) := by
   classical
   have nodup : (K.errors ++ K.around S ρ).Nodup := List.nodup_append.2 ⟨errors_nodup, List.nodup_range.filter _, fun a ha b hb e =>
     (of_decide_eq_true (List.mem_filter.1 hb).2).2 (e ▸ ha)⟩
@@ -969,11 +785,11 @@ theorem lonely_le {ps : List Rat} (law : Law ps) {q : Nat → Rat} (q₀ : ∀ i
   have two : rsum (K.singles G ρ y c L) (wgt q) ≤ rsum (K.sources G ρ) fun s => t s.1 := by
     rw [singles, rsum_flatMap]
     refine rsum_le fun s hs => Rat.le_trans (le_of_same ?_) (one s hs)
-    rw [rsum_map, rsum_filter, upTo]
+    rw [rsum_map, rsum_kept, upTo]
     exact rsum_congr fun a _ => by simp only [decide_eq_true_eq]
-  have three := severals_le (K := K) (G := G) (ρ := ρ) q₀ D₀ rows τ₀ σ₁ inv hα hβ hθ κ₀ hκ
-  have all : rsum (K.spoils G ρ y c L) (wgt fun i => μ * q i) ≤ μ * (rsum (wholes S) (wgt q) + (rsum (K.singles G ρ y c L) (wgt q) + rsum (K.severals G ρ y L) (wgt q))) := by
-    rw [← rsum_append, ← rsum_append, ← rsum_mul, spoils, rsum_filter]
+  have three := severals_le (K := K) (G := G) (ρ := ρ) q₀ τ₀ σ₁ inv rows κ₀ hκ
+  have all : rsum (K.spoils G ρ y c L) (wgt fun i => μ * q i) ≤ μ * (rsum (wholes S) (wgt q) + (rsum (K.singles G ρ y c L) (wgt q) + rsum (K.severals G ρ y c L) (wgt q))) := by
+    rw [← rsum_append, ← rsum_append, ← rsum_mul, spoils, rsum_kept]
     refine rsum_le fun l _ => ?_
     split
     · next h => exact wgt_scaled q₀ μ₀ μ₁ (by rintro rfl; cases h)

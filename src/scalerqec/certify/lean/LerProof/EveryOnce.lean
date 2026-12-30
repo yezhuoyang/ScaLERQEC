@@ -32,14 +32,14 @@ def tie (c : Int) (K : Curve N lev d) (y : Nat → Nat) (a b : Nat) : Int :=
 
 /-- An arc that loses too little. -/
 def Bad (c : Int) (y : Nat → Nat) (K : Curve N lev d) (z : Choice) (p : Piece) : Prop :=
-  Arc N K.Place (besides z K.errors) p ∧ (p.errors (besides z K.errors)).Nodup ∧
+  Piece.Arc N K.Place (besides z K.errors) p ∧ (p.errors (besides z K.errors)).Nodup ∧
     ((p.a = N.near ∧ p.b = N.far ∧ (edges p.T).Nodup ∧ cost N (besides z K.errors) p.T ≤ 0) ∨
      ((p.a = N.near → p.b ≠ N.far) ∧ (cost N (besides z K.errors) p.T + K.slack y ≤ gain K y [p] ∨
       ∃ a b, a < b ∧ b ≤ d ∧ (a = 0 ∨ K.err (a - 1) = true) ∧ (b = d ∨ K.err b = true) ∧ (b = d → ∃ l < d, a ≤ l ∧ K.err l = true) ∧ p.a = K.reach a ∧ p.b = K.leave b ∧ cost N (besides z K.errors) p.T ≤ K.tie c y a b)))
 
 /-- Several arcs that lose too little together, and none of them alone. -/
 def Many (y : Nat → Nat) (K : Curve N lev d) (z : Choice) (A : List Piece) : Prop :=
-  2 ≤ A.length ∧ (∀ p ∈ A, Arc N K.Place (besides z K.errors) p) ∧ A.Pairwise (Piece.Before N) ∧ (∀ p ∈ A, p.a = N.near → p.b ≠ N.far) ∧
+  2 ≤ A.length ∧ (∀ p ∈ A, Piece.Arc N K.Place (besides z K.errors) p) ∧ A.Pairwise (Piece.Before N) ∧ (∀ p ∈ A, p.a = N.near → p.b ≠ N.far) ∧
     (A.flatMap (Piece.errors (besides z K.errors))).Nodup ∧ losses N (besides z K.errors) A + K.slack y ≤ gain K y A ∧
     ∀ p ∈ A, gain K y [p] < cost N (besides z K.errors) p.T + K.slack y ∧ cost N (besides z K.errors) p.T < cover lev d y p.a p.b
 
@@ -257,7 +257,7 @@ theorem Lonely.loses {ρ : Nat} {c : Int} {y : Nat → Nat} {K K' : Curve N lev 
   have price := cost_part weigh ab hb same free
   obtain ⟨l, h₁, h₂, e⟩ := some
   -- the part of the other curve is an arc
-  have arc : Arc N K.Place (besides z K.errors) ⟨K'.reach a, K'.leave b, K'.part a b⟩ := by
+  have arc : Piece.Arc N K.Place (besides z K.errors) ⟨K'.reach a, K'.leave b, K'.part a b⟩ := by
     refine ⟨walk_part K' ab hb, ?_, ?_, fun none => ?_⟩
     · show K.Place (K'.reach a)
       rw [start, reach]
