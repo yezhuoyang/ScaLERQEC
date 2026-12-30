@@ -15,7 +15,7 @@ pymatching = pytest.importorskip("pymatching")
 sys.path.insert(0, str(FOLDER))
 
 import s2408_00758 as script  # noqa: E402
-from p2408_00758 import THEOREMS, Memory, Stability, durations  # noqa: E402
+from p2408_00758 import ABOUT, THEOREMS, Memory, Stability, durations  # noqa: E402
 
 from .lightest import heavier  # noqa: E402
 
@@ -97,6 +97,16 @@ def test_pymatching_is_close_to_a_lightest_set_for_samples_of_patterns(labels):
     n = circuit.num_detectors
     patterns = np.concatenate([chance((10, n)) < 1 / 2, chance((100, n)) < 4 / n])
     assert -1e-6 < heavier(of, matching, patterns) <= of.delta
+
+
+def test_a_memory_needs_both_theorems():
+    """P = 1 − (1 − P_X)·(1 − P_Z), and the published 0.001371 is between both ends."""
+    said = ABOUT.said("Quantum memory", {"d": 5, "p": 0.001, "reset": True})
+    assert [said.by.of.name, said.also[0].of.name] == ["Memory5X_0_001", "Memory5Z_0_001"]
+    assert said.low == 1 - (1 - Fraction("0.0004")) * (1 - Fraction("0.0004016"))
+    assert said.low < Fraction("0.001371") < said.high < 3 * said.low
+    assert ABOUT.said("Quantum memory", {"d": 9, "p": 0.001585, "reset": True}) is None
+    assert ABOUT.said("Stability experiment", {"rounds": 5, "p": 0.001, "reset": True}) is None
 
 
 def test_the_statement():

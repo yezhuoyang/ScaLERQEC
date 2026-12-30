@@ -322,34 +322,37 @@ def Memory(a: ℕ, n: ℕ, k: ℕ):
 
 
 ENDS = {
-    ("stability", 1, 4, 0.0014, 1): ("0.002767", "0.005109", 18),
+    ("stability", 1, 4, 0.0014, 1): ("0.002767", "0.005109", 18, 100),
 }
 """Both ends of the theorems, as the search finds them, by the labels of the published numbers: the experiment, the ancillas of each check, the size of the patch, p, and
-how much noisier the results are than the gates. This is 0 for SI1000. The last number is the largest number of detectors in a region of the lower end, or 0 if it is from
-pairs of sets of errors."""
+how much noisier the results are than the gates. This is 0 for SI1000. The third number is the largest number of detectors in a region of the lower end, or 0 if it is from
+pairs of sets of errors. The last number n says that the edges of a decoder may be 1/n heavier than a lightest set. For many detectors n has to be smaller, because Lean has
+whole numbers as weights. There the search for the lower end takes smaller steps."""
 
 
 def _theorem(experiment, ancillas, a, p, bias):
-    low, high, most = ENDS[experiment, ancillas, a, p, bias]
+    low, high, most, within = ENDS[experiment, ancillas, a, p, bias]
     of, rate = Stability if experiment == "stability" else Memory, Fraction(str(p))
     return CertifiedProgram.at(
         f"{of.name}{a}{'One' if ancillas == 1 else 'Two'}{f'Biased{bias}' if bias else 'SI'}_{str(p).replace('.', '_')}",
         of(a, a, ancillas),
         biased(rate, bias) if bias else SI1000(p=rate),
         rate,
+        delta=Fraction(1, within),
         ends=(low, high),
         most=most,
+        closer=within < 100,
     )
 
 
 THEOREMS = {labels: _theorem(*labels) for labels in ENDS}
 
 SAYS = (
-    "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved "
-    "to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every "
-    "decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best decoder loses in "
-    "regions of the detectors. The checks of the other kind are measured, too, but no error of one place flips only them and L, so matching does not use them "
-    "for L."
+    "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one"
+    ". Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end "
+    "holds for every decoder that gets the same results: it is from pairs of sets of errors that look the same and differ in L, or it adds up what the best "
+    "decoder loses in regions of the detectors. The checks of the other kind are measured, too, but no error of one place flips only them and L, so matching "
+    "does not use them for L."
 )
 """What a page says below the theorems."""
 
