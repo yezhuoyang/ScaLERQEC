@@ -3,13 +3,14 @@
 import re
 from contextlib import nullcontext
 from html import unescape
+from itertools import product
 
 import pytest
 import stim
 
 from scalerqec import diagram, dynamic
 from scalerqec.inputs import experiment
-from scalerqec.logicalq import noises
+from scalerqec.logicalq import noise, noises
 from tests.test_diagrams.test_kinds import names, sound
 from tests.test_feedback import decoded, five, programs, texts
 
@@ -123,6 +124,19 @@ def test_turns_that_differ():
 @pytest.mark.parametrize("of", [cat, repaired, zero, odd_turns], ids=lambda x: x.__name__)
 def test_with_noise(of):
     d, _ = drawn(of, noise=noises.SD6(p=0.001))
+    assert any(x.startswith("E(") for x in names(d, "is"))
+
+
+def test_probabilities_that_are_one_together():
+    """Stim writes 1/15 with six digits, and does not read fifteen of them again."""
+    own = [["", *(f"{x}({q})" for x in "XYZ")] for q in "ab"]
+    pairs = ["·".join(filter(None, x)) for x in product(*own)][1:]
+    text = "\n".join(["R 0 1", "CX 0 1", "s = M 1", "IF s {", "  X 0", "}", "M 0"])
+    rule = "{" + ", ".join(f"{x} : 1/15" for x in pairs) + "}"
+    strong = noise(
+        f"noise Strong ≔ gate₂(a, b) ↦ {rule} after ; measure ↦ nothing ; reset ↦ nothing"
+    )
+    d, _ = drawn(dynamic(text), noise=strong())
     assert any(x.startswith("E(") for x in names(d, "is"))
 
 

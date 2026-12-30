@@ -91,6 +91,7 @@ class MemoryDrawer(Drawer):
         )
         super().__init__(whole, program.text, name, state)  # type: ignore[arg-type]
         self.rows_of = {n: tuple(self._listing(body)) for n, body in self.bodies.items()}
+        self.last = len(self.numbers) + 1  # the line with the answer
 
     def _variables(self, program: Any) -> dict[str, str]:
         found = dict[str, str]()

@@ -83,7 +83,8 @@ def test_every_decoder(of):
     """What is proved has the green sign, and what is only checked while it runs does not."""
     d = sound(of.diagram())
     good = state(str(of.proof.status.text)) == "proved"
-    assert ("proved by Lean" in d.parts[0].svg) == good
+    (own,) = (p for p in d.parts if p.name == of.name)
+    assert ("proved by Lean" in own.svg) == good
 
 
 def words():

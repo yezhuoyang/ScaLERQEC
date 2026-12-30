@@ -32,7 +32,7 @@ A green check mark stands only at what Lean has proved.
 | A way to measure checks | `diagram(schemes.flag())`: the circuit for one check. `diagram(schemes.knill())`: a round on whole blocks |
 | A noise model | `diagram(SI1000)`: each star knows its rule. Also for correlated errors, erasure and leakage |
 | A circuit with [leakage](leakage.md) | `diagram(experiment(text, transitions=…))`: also how likely each jump between the levels is, and the graph that the decoder gets. A click on a leak shows what the decoder takes it for |
-| A decoder | `diagram(UnionFind)`: its program with its loops, and what it promises |
+| A decoder | `diagram(decoders.union_find())`: its program with its loops, what it promises, and [how it works](#watch-a-decoder) |
 | A circuit with `if` and `while` | `diagram(program)` for a [dynamic](dynamic.md) function or text: both sides of every decision |
 | A circuit of Stim, or a detector error model | `diagram(circuit)`, or with the rules of a noise model `diagram(circuit, noise=SI1000(p=0.001))`. With `decoder="bposd"`, this decoder answers the clicks |
 
@@ -94,6 +94,34 @@ M 0
 ```
 
 A click on a star makes this error, and the code shows what is left of it at the end. A program with `IF` and `WHILE` has the noise on every side of a decision.
+
+## Watch a decoder
+
+```python
+import stim
+from scalerqec import decoders, diagram
+
+circuit = stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=2, after_clifford_depolarization=0.001)
+
+diagram(decoders.union_find())                    # on a small surface code
+diagram(circuit, decoder=decoders.blossom())      # on your own circuit
+```
+
+[![The union-find decoder at work on a surface code with distance 5. Three lines of the graph are clicked: three errors. Then the program runs, step after step: the line that runs is marked, orange edges grow around the four detectors that fired, and rings show which detectors belong to one cluster. At the end the green edges explain the errors](images/watch_decoder.gif)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html)
+
+| You | You see |
+|---|---|
+| click on lines of the graph | these errors happen, and the decoder runs |
+| press ▶, or move the slider | the line that runs, and every number that it changes |
+| click on a line of the program | the next time that this line runs |
+| click on an array | its numbers on the graph: here `cluster` and `grown` |
+
+This works for every decoder in [DecoderIR](decoders.md), also for your own function with `@decoder`:
+
+* `decoders.matching()` checks a proof that no lighter correction exists. The heights of its hills stand at the detectors, and an orange edge shows how much of its weight they use.
+* `decoders.bp_osd()` shows how the beliefs change. An edge is orange when the decoder believes that this error has happened.
+
+The page runs the program itself. That it gives the answers of the compiled decoder is tested, not proved. If a run is too long for the page, it has only the answer.
 
 ## What is proved already
 

@@ -89,6 +89,7 @@ PAGES = {
     ).diagram(),
     "noise model": noises.SD6.diagram,
     "decoder": decoders.ours()[0].diagram,
+    "decoder at work": decoders.union_find().diagram,
     "decisions": lambda: diagram(FEEDBACK),
     "decisions with noise": lambda: diagram(dynamic(FEEDBACK), noise=noises.SD6(p=0.01)),
     "leakage": lambda: diagram(LEAK),
@@ -106,6 +107,12 @@ PAGES = {
     ),
     "small experiment": lambda: diagram(
         library.LIBRARY["ColorRound"](d=3).memory(1), noise=noises.SD6(p=0.001)
+    ),
+    "circuit with a decoder at work": lambda: diagram(
+        stim.Circuit.generated(
+            "repetition_code:memory", distance=3, rounds=2, before_round_data_depolarization=0.01
+        ),
+        decoder=decoders.blossom(),
     ),
     "circuit": lambda: diagram(
         stim.Circuit.generated(
@@ -125,7 +132,7 @@ def test_everything_can_be_touched(name, tmp_path):
     assert tried(of, tmp_path, VISIT)["members"] == len(of.family)
 
 
-@pytest.mark.parametrize("name", ["theorem", "circuit", "decisions"])
+@pytest.mark.parametrize("name", ["theorem", "circuit", "decisions", "decoder at work"])
 def test_a_narrow_window(name, tmp_path):
     tried(PAGES[name](), tmp_path, VISIT, 420)
 
