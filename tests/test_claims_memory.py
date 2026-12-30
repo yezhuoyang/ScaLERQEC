@@ -254,6 +254,12 @@ def test_what_it_is_not_for(monkeypatch):
         memory_rate(Memory(5, 2), SD6, p=0.001)
 
 
+def test_the_example_with_several_rates_is_recorded():
+    curve = memory_rate(Memory(3, 3), noises.SI1000, up_to="1/200", at=["1/1000", "1/10000"])
+    assert "(1 − 2·p)²¹·(1 − 5·p)²¹·(3535.05·p² + 679712·p³" in curve.spec
+    assert curve.proof.answer.good, "run verified/prob/large_records.py"
+
+
 def test_the_example_with_more_detectors_is_recorded():
     curve = memory_rate(Memory(3, 5), noises.SD6, up_to="1/500", at=["1/1000", "1/10000"])
     assert "(1 − 244.7·p)·2840.4·p² ≤ ℙ[ c ≠ L ] ≤ 2897.1·p² + 2441031·p³" in curve.spec
