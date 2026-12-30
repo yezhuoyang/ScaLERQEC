@@ -15,6 +15,7 @@ from itertools import pairwise
 from typing import Any
 
 import numpy as np
+import stim
 
 from ..language import clifford as c
 from ..language.shown import many
@@ -31,6 +32,8 @@ SAID = 12
 """Of a longer assertion only so many lines are shown."""
 APART = 900
 """With more qubits, one that no gate uses has no name on the picture."""
+COVERED = 4.0
+"""If the products that a step measures cover the picture more often than this, each one is shown only under the mouse."""
 
 
 # Where the qubits are
@@ -120,6 +123,81 @@ def _row(n: int) -> Places:
     return Places(tuple((float(i % side), float(i // side)) for i in range(n)), kind="grid")
 
 
+def _middle(found: Places, points: Sequence[Point]) -> Point:
+    """The middle of a check. One with two qubits on a lattice stands outside, like the half circle of its face."""
+    x, y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
+    if len(points) == 2 and found.kind == "lattice":
+        (a0, b0), (a1, b1) = points
+        xs, ys = ([p[i] for p in found.at] for i in (0, 1))
+        mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        nx, ny = b0 - b1, a1 - a0
+        if min(ys) < max(ys) and nx * (x - mx) + ny * (y - my) < 0:
+            nx, ny = -nx, -ny
+        if min(ys) < max(ys):
+            x, y = x + 0.5 * nx, y + 0.5 * ny
+    return x, y
+
+
+def beside(
+    circuit: Any,
+    qubits: Sequence[int],
+    own: Mapping[int, int],
+    found: Places,
+    checks: Sequence[Iterable[int]],
+) -> Places:
+    """The places of the qubits of a circuit around one block of a code.
+
+    The block stands as in the picture of its code. Each other qubit stands in the middle of the check that it asks, or of those that it has a gate with.
+    A qubit with only one such partner, as in a cat state, stands between it and the others of its check.
+
+    Args:
+        circuit: The ``stim.Circuit``.
+        qubits: The qubits that get a place.
+        own: Which qubit of the code each qubit of the block is.
+        found: The picture of the code.
+        checks: The qubits of each check of the code.
+    """
+    with_ = dict[int, dict[int, None]]()
+    for op in circuit.flattened():
+        if stim.gate_data(op.name).is_two_qubit_gate and stim.gate_data(op.name).is_unitary:
+            for a, b in op.target_groups():
+                if a.is_qubit_target and b.is_qubit_target:
+                    with_.setdefault(a.value, {})[b.value] = None
+                    with_.setdefault(b.value, {})[a.value] = None
+    sites = {frozenset(c): i for i, c in enumerate(checks)} if found.sites else {}
+    at, taken = dict[int, Point](), {(round(x, 2), round(y, 2)) for x, y in found.at}
+    data = {q: [own[r] for r in with_.get(q, ()) if r in own] for q in qubits if q not in own}
+
+    def put(q: int, place: Point) -> None:
+        x, y = place
+        while (round(x, 2), round(y, 2)) in taken:
+            x, y = x + 0.28, y + 0.28
+        taken.add((round(x, 2), round(y, 2)))
+        at[q] = x, y
+
+    for q, asks in data.items():
+        if (i := sites.get(frozenset(asks))) is not None:
+            put(q, found.sites[i])
+        elif len(asks) > 1:
+            put(q, _middle(found, found.near(asks)))
+        elif asks:
+            others = [i for r in with_[q] for i in data.get(r, ()) if i != asks[0]]
+            here = found.at[asks[0]]
+            some = [here, *found.near(others, here)] if others else [here]
+            x, y = (sum(p[i] for p in some) / len(some) for i in (0, 1))
+            put(q, (0.6 * here[0] + 0.4 * x, 0.6 * here[1] + 0.4 * y))
+    waits = [q for q in data if q not in at]
+    for q in waits:  # it meets only qubits that are not in the block
+        if near := [at[r] for r in with_.get(q, ()) if r in at]:
+            put(q, (sum(x for x, _ in near) / len(near), sum(y for _, y in near) / len(near)))
+    below = max(y for _, y in (*found.at, *at.values())) + 1
+    first = min(x for x, _ in found.at)
+    for i, q in enumerate(q for q in waits if q not in at):
+        put(q, (first + i, below))
+    places = tuple(found.at[own[q]] if q in own else at[q] for q in qubits)
+    return Places(places, found.around, found.kind, found.local)
+
+
 def _with_checks(
     asks: Sequence[str],
     checks: Sequence[Mapping[str, str]],
@@ -138,19 +216,7 @@ def _with_checks(
         if found.sites:
             x, y = found.sites[k]
         else:
-            points = found.near([*of[k]])
-            x, y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
-            if (
-                len(points) == 2 and found.kind == "lattice"
-            ):  # outside, like the half circle of a face
-                (a0, b0), (a1, b1) = points
-                xs, ys = ([p[i] for p in found.at] for i in (0, 1))
-                mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-                nx, ny = b0 - b1, a1 - a0
-                if min(ys) < max(ys) and nx * (x - mx) + ny * (y - my) < 0:
-                    nx, ny = -nx, -ny
-                if min(ys) < max(ys):
-                    x, y = x + 0.5 * nx, y + 0.5 * ny
+            x, y = _middle(found, found.near([*of[k]]))
         while (round(x, 2), round(y, 2)) in taken:
             x, y = x + 0.28, y + 0.28
         taken.add((round(x, 2), round(y, 2)))
@@ -300,6 +366,7 @@ class Steps:
         self.pad = 1.5 * self.r + 6
         self.wide = size[0] * self.scale + 2 * self.pad
         self.high = size[1] * self.scale + 2 * self.pad
+        self.crowded = False
         self.around = at.around
         if at.around:  # half a step on each side belongs to the torus, and nothing else is shown
             half = 0.5 * near
@@ -357,6 +424,17 @@ class Steps:
                 if max(xs) > a and min(xs) < a + u and max(ys) > b and min(ys) < b + v:
                     yield some
 
+    def _covered(self, step: Sequence[Op]) -> float:
+        """How many times the products that a step measures cover the picture."""
+        area = 0.0
+        for x in step:
+            marks = [m for m in x.marks if m.wire in self.at]
+            if x.kind == "measure" and len(marks) > 2:
+                near = self.places.near([self.number[m.wire] for m in marks])
+                xs, ys = zip(*near, strict=True)
+                area += (max(xs) - min(xs)) * (max(ys) - min(ys)) * self.scale**2
+        return area / (self.wide * self.high)
+
     def _op(self, x: Op, marks: Sequence[Any], points: Sequence[Point]) -> str:
         color = x.kind if x.kind in ("gate", "prepare", "measure", "noise", "pauli") else "program"
         out, r, signs = [], self.r, x.kind == "noise"
@@ -367,8 +445,9 @@ class Steps:
         if len(points) > 2 and x.kind == "measure":  # a product is a face
             px, py = (sum(p[i] for p in points) / len(points) for i in (0, 1))
             way = sorted(points, key=lambda p: math.atan2(p[1] - py, p[0] - px))
+            far = ' class="far"' * self.crowded
             out.append(
-                f'<path d="M{"L".join(f"{a:.1f} {b:.1f}" for a, b in way)}z" style="fill:var(--{face});fill-opacity:.2;stroke:var(--{face});'
+                f'<path{far} d="M{"L".join(f"{a:.1f} {b:.1f}" for a, b in way)}z" style="fill:var(--{face});fill-opacity:.2;stroke:var(--{face});'
                 f'stroke-width:{max(1.0, 0.24 * r):.1f};stroke-opacity:.6;stroke-linejoin:round"/>'
             )
         elif len(points) > 1 and not signs:
@@ -442,6 +521,7 @@ class Steps:
     def panel(self, step: Sequence[Op]) -> tuple[str, list[str]]:
         """A step, and what happens in it in a few words."""
         order = {"noise": 2, "measure": 1}
+        self.crowded = self._covered(step) > COVERED
         body = "".join(map(self.op, sorted(step, key=lambda x: order.get(x.kind, 0))))
         if self.around:  # what crosses the border of a torus is cut off there
             a, b = (v * self.scale for v in self.around)
@@ -482,7 +562,10 @@ def _words(step: Sequence[Op]) -> list[str]:
         ):
             out[f"prepare {ket}"] += name in KETS or not name.isupper()
         elif x.kind == "measure":
-            out[f"measure {''.join(m.sign for m in x.marks if m.sign in LETTERS)[:4]}".strip()] += 1
+            letters = "".join(m.sign for m in x.marks if m.sign in LETTERS)
+            if len(letters) > 6:
+                letters = f"{letters[0]}…{letters[-1]}" if len({*letters}) == 1 else "a product"
+            out[f"measure {letters}".strip()] += 1
         else:
             out[name] += 1
     lines = [f"{k} × {name}" for name, k in out.items() if k]

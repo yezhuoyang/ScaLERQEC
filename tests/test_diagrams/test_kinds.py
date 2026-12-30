@@ -11,11 +11,13 @@ import stim
 
 import scalerqec
 from scalerqec import Decoder, Program, codes, decoders, diagram, dynamic
+from scalerqec.claims import memory_rate
 from scalerqec.diagrams import shown
 from scalerqec.diagrams._model import state
 from scalerqec.language.shown import plain
 from scalerqec.logicalq import library, noises, program
 from scalerqec.logicalq._noise import Noise
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 from scalerqec.QEC import SD6NoiseModel, SI1000NoiseModel, StabCode, SurfaceCode
 from tests.test_diagrams.example import Flip, Majority, Rep3, Rep3Memory, Wait
 
@@ -128,9 +130,27 @@ def test_codes_from_everywhere(name):
     assert d.codes and all(p.kind == "code" for p in d.parts)
 
 
+@pytest.mark.parametrize("how", [{"p": "1/1000"}, {"up_to": "1/200", "at": ["1/1000"]}])
+def test_a_rate_that_was_found(how):
+    """`memory_rate` finds a theorem. Its diagram has the statement, both ends, the circuit with its noise, the code, the graph, and the decoder."""
+    memory = memory_program(SurfaceRound)(3, 2)
+    rate = memory_rate(memory, noises.SD6, **how)
+    d = sound(diagram(rate))
+    kinds = [p.kind for p in d.parts]
+    assert kinds[:2] == ["circuit", "ends"] and {"steps", "code", "graph", "decoder"} & {*kinds}
+    assert {"main", "Memory", "code q", "graph", "Blossom"} <= {p.name for p in d.parts}
+    assert {*d.same.values()} == {f"q[{i}]" for i in range(9)}
+    # Lean has not checked this one, so there is no check mark
+    text = d.parts[0].svg + d.parts[1].svg
+    assert d.status.startswith("✗ NOT PROVED") and "proved by Lean" not in text
+    assert 'r="7.5"' not in text and "What Memory_3_2 says" in text
+    # a click on a star asks the decoder
+    assert d.play["errors"] and set(d.play["answers"].values()) <= {0, 1}
+
+
 def test_a_theorem_has_all_layers_and_they_know_each_other():
     d = sound(Rep3Memory.diagram())
-    assert [p.kind for p in d.parts][:3] == ["circuit", "code", "graph"]
+    assert [p.kind for p in d.parts][:4] == ["circuit", "ends", "code", "graph"]
     assert {"q[0]", "d[1]", "Z̄(q)", "c"} <= names(d, "is")
     # what a part touches is somewhere, or it is the line of a program
     assert not {

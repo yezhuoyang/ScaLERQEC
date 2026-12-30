@@ -3,7 +3,8 @@
     python reproductions/diagrams.py 2308.08648                  # the page in the browser
     python reproductions/diagrams.py --save folder               # the pages of all papers
 
-A button for each curve or table shows its smallest experiment. In Python, `drawn` gives any of them.
+The buttons with ✓ are the proved statements about its numbers. The others show the smallest experiment of each curve or table. In Python, `proved` and
+`drawn` give any of them.
 """
 
 from __future__ import annotations
@@ -21,9 +22,13 @@ from urllib.error import URLError
 import stim
 from compare import Item, call, labels, name_of
 from run import load, studies
+from theorems import Whole, groups, record
 
+from scalerqec.claims.schemes.form import AtP, Form
 from scalerqec.diagrams import Diagram, diagram
-from scalerqec.logicalq import Trial
+from scalerqec.diagrams._forms import of_form
+from scalerqec.diagrams._show import of_code, of_theorem
+from scalerqec.logicalq import Code, Trial
 
 
 def made(item: Item, point: dict[str, Any]) -> Iterator[Diagram]:
@@ -50,6 +55,26 @@ def drawn(item: Item, point: dict[str, Any]) -> list[Diagram]:
     return [*made(item, point)]
 
 
+def proved(of: Whole) -> Diagram:
+    """A statement about a paper with all its layers. The check mark needs a record that Lean has checked it with the rules of today."""
+    found = record(of)
+    status = (
+        f"✓ All layers checked by Lean {found['lean']}"
+        if found
+        else "NOT PROVED: there is no record of Lean for the rules of today"
+    )
+    if isinstance(of.of, Form):
+        form = of.of.of if isinstance(of.of, AtP) else of.of
+        return of_form(form, status, found["says"] if found else "", of.code)
+    return of_code(of.of, status) if isinstance(of.of, Code) else of_theorem(of.of, status)
+
+
+def statements(paper: str) -> list[tuple[str, Diagram]]:
+    """The proved statements about a paper, each with its name."""
+    every = [of for about in groups(paper) for of in about.files if record(of)]
+    return [(f"✓ {of.file.partition(' ')[2]}", proved(of)) for of in every]
+
+
 def smallest(item: Item, points: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """The point with the smallest distance, size or number of rounds, which are its labels that are whole numbers."""
 
@@ -61,8 +86,8 @@ def smallest(item: Item, points: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def of_paper(paper: str) -> Diagram | None:
-    """All items of a paper that have a circuit or a program, as one page."""
-    study, found, seen = load(paper), [], set[str]()
+    """The proved statements of a paper, and all its items that have a circuit or a program, as one page."""
+    study, found, seen = load(paper), statements(paper), set[str]()
     for item in study.items:
         try:
             some = drawn(item, smallest(item, study.published()[item.name]["points"]))

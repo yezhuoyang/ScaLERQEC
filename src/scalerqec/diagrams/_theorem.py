@@ -64,8 +64,8 @@ def divided(lines: list[Line], every: tuple[Once, ...]) -> list[list[Line]]:
 class Drawer:
     """Makes the diagram of one theorem."""
 
-    def __init__(self, of: Any) -> None:
-        self.of, self.tree = of, of.tree
+    def __init__(self, of: Any, status: str = "") -> None:
+        self.of, self.tree, self.known = of, of.tree, status
         self.experiment = of.experiment
         self.course: Course = self.experiment.course
         self.names = results_of(self.course)
@@ -287,7 +287,7 @@ class Drawer:
         line = f"{tree.answer} ← {tree.decoder}"
         items.append(Op("decoder", marks, head, line, self.number, head))
         self.text.append((self.number, line))
-        status = str(self.of.proof.status)
+        status = self.known or str(self.of.proof.status)
         how = state(status)
         good = how == "proved"
         given = [str(tree.input), *map(str, tree.range)]
@@ -338,11 +338,11 @@ def _times(one: Loop, of: Any) -> int:
     return found
 
 
-def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture], list[Channel]]:
-    """The diagram of a theorem, those that its boxes open: the decoder and each program, and what its noise can do."""
+def pictures(of: Any, status: str = "") -> tuple[Picture, Mapping[str, Picture], list[Channel]]:
+    """The diagram of a theorem, those that its boxes open: the decoder and each program, and what its noise can do. ``status`` is for a proof with a record elsewhere."""
     from ._logicalq import picture as program
 
-    draw = Drawer(of)
+    draw = Drawer(of, status)
     main = draw.picture()
     parts: dict[str, Picture] = {}
     for name, _one in {str(r.program.head): r for r in of.tree.every}.items():

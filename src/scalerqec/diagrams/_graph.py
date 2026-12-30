@@ -22,6 +22,9 @@ from ._links import marked, wider
 from ._svg import spans, style, titled, width
 
 Point = tuple[float, float]
+Box = tuple[float, float, float, float]
+BEND = 26
+"""How far the second line between the same two detectors is bent."""
 NAMED = 14
 """With at most so many errors, each one has its name in the picture."""
 LINES = 3000
@@ -246,6 +249,18 @@ def _parts(n: int, links: Iterable[tuple[int, int]]) -> list[list[int]]:
     return [*out.values()]
 
 
+@dataclass(frozen=True)
+class Label:
+    """The name of an error in the picture, and a line that says what it flips: left, top, right and bottom of its box."""
+
+    words: tuple[str, ...]
+    box: Box
+
+
+def _mean(points: Sequence[Point]) -> Point:
+    return sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)
+
+
 class Drawing:
     """The picture of a graph."""
 
@@ -291,11 +306,115 @@ class Drawing:
         self.wide = across * self.step + 2 * self.pad
         self.high = down * self.step + 2 * self.pad
         self.r = min(17.0 if named else 12.0, 0.3 * self.step)
+        self.moved = (0.0, 0.0)
+        self.labels = self._labels() if named else {}
+        boxes = [x.box for x in self.labels.values()]
+        if boxes:  # room for the names at the border
+            left = max(0.0, 6 - min(x[0] for x in boxes))
+            top = max(0.0, 6 - min(x[1] for x in boxes))
+            self.wide = max(self.wide, max(x[2] for x in boxes) + 6) + left
+            self.high = max(self.high, max(x[3] for x in boxes) + 6) + top
+            self.moved = left, top
 
     def xy(self, p: Point) -> Point:
-        return (p[0] - self.corner[0]) * self.step + self.pad, (
-            p[1] - self.corner[1]
-        ) * self.step + self.pad
+        return (
+            (p[0] - self.corner[0]) * self.step + self.pad + self.moved[0],
+            (p[1] - self.corner[1]) * self.step + self.pad + self.moved[1],
+        )
+
+    def way(self, i: int, side: int = 0) -> list[Point]:
+        """The line of an error with one or two detectors as points, a little bent if `side` says so."""
+        e = self.of.errors[i]
+        ends = [self.xy(self.at[d]) for d in e.detectors]
+        if len(ends) == 1:
+            ends.append(self.xy(self.ends[i]))
+        (a, b), (c, d) = ends
+        size = math.hypot(c - a, d - b) or 1.0
+        x = (a + c) / 2 + BEND * side * (b - d) / size
+        y = (b + d) / 2 + BEND * side * (c - a) / size
+        return [
+            (
+                (1 - t) ** 2 * a + 2 * t * (1 - t) * x + t * t * c,
+                (1 - t) ** 2 * b + 2 * t * (1 - t) * y + t * t * d,
+            )
+            for t in (k / 10 for k in range(11))
+        ]
+
+    def _labels(self) -> dict[int, Label]:
+        """A place for the name of each error, beside its line and away from the circles, the other lines and the other names."""
+        out, sides, seen = dict[int, Label](), dict[int, int](), dict[tuple[int, ...], int]()
+        lines = dict[int, list[list[Point]]]()
+        for i, e in enumerate(self.of.errors):
+            sides[i] = seen.get(e.detectors, 0)
+            seen[e.detectors] = sides[i] + 1
+            if len(e.detectors) in (1, 2) and not self.other(e):
+                lines[i] = [self.way(i, sides[i])]
+            elif len(e.detectors) > 2:
+                points = [self.xy(self.at[d]) for d in e.detectors]
+                middle = _mean(points)
+                lines[i] = [
+                    [
+                        (middle[0] + t * (x - middle[0]), middle[1] + t * (y - middle[1]))
+                        for t in (k / 6 for k in range(7))
+                    ]
+                    for x, y in points
+                ]
+        nodes = [self.xy(p) for p in self.at.values()]
+        dots = [(i, p) for i, some in lines.items() for way in some for p in way]
+        for i, some in lines.items():
+            if not (e := self.of.errors[i]).names:
+                continue
+            words = [e.names[0] + ", …" * (len(e.names) > 1)]
+            words += [f"flips {self.of.of(e.values)}"] * bool(e.values)
+            w, h = max(width(x, 11) for x in words) + 4, 15.0 * len(words)
+            places = list[tuple[float, Point]]()
+            if len(some) > 1:
+                x, y = some[0][0]
+                for k in range(16):
+                    u, v = math.cos(math.pi * k / 8), math.sin(math.pi * k / 8)
+                    far = 8 + abs(u) * w / 2 + abs(v) * h / 2
+                    places.append((0.0, (x + far * u, y + far * v)))
+            else:
+                for k in range(1, 10):
+                    (a, b), (x, y), (c, d) = some[0][k - 1 : k + 2]
+                    size = math.hypot(c - a, d - b) or 1.0
+                    u, v = (b - d) / size, (c - a) / size
+                    far = 5 + abs(u) * w / 2 + abs(v) * h / 2
+                    places += [
+                        (abs(k - 5) / 4, (x + s * far * u, y + s * far * v)) for s in (1, -1)
+                    ]
+            best = min(
+                (
+                    self._cost(i, (x - w / 2, y - h / 2, x + w / 2, y + h / 2), nodes, dots, out)
+                    + c,
+                    k,
+                )
+                for k, (c, (x, y)) in enumerate(places)
+            )
+            x, y = places[best[1]][1]
+            out[i] = Label(tuple(words), (x - w / 2, y - h / 2, x + w / 2, y + h / 2))
+        return out
+
+    def _cost(
+        self,
+        i: int,
+        box: Box,
+        nodes: Sequence[Point],
+        dots: Sequence[tuple[int, Point]],
+        there: Mapping[int, Label],
+    ) -> float:
+        """How much a name in this box would hide."""
+        a, b, c, d = box
+        out = 0.0
+        for x, y in nodes:
+            near = math.hypot(x - min(max(x, a), c), y - min(max(y, b), d))
+            out += 20 * (near < self.r + 1)
+        for j, (x, y) in dots:
+            out += (3 if i == j else 4) * (a - 2 < x < c + 2 and b < y < d)
+        for other in there.values():
+            u, v, w, z = other.box
+            out += 12 * (a < w and u < c and b < z and v < d)
+        return out
 
     def line(self, i: int, e: Error, side: int) -> str:
         """An error as a line. `side` moves one of two lines between the same detectors."""
@@ -322,39 +441,26 @@ class Drawing:
                 )
         elif len(points) == 2:
             (a, b), (c, d) = points
-            x, y = (a + c) / 2, (b + d) / 2
             size = math.hypot(c - a, d - b) or 1.0
-            nx, ny = (b - d) / size, (c - a) / size
-            bend = 26 * side
-            out.append(
-                f'<path d="M{a:.1f} {b:.1f}Q{x + bend * nx:.1f} {y + bend * ny:.1f} {c:.1f} {d:.1f}" {look}/>'
-            )
+            x = (a + c) / 2 + BEND * side * (b - d) / size
+            y = (b + d) / 2 + BEND * side * (c - a) / size
+            out.append(f'<path d="M{a:.1f} {b:.1f}Q{x:.1f} {y:.1f} {c:.1f} {d:.1f}" {look}/>')
             out.append(
                 f'<path d="M{a:.1f} {b:.1f}L{c:.1f} {d:.1f}" style="stroke:transparent;stroke-width:14"/>'
             )
-            if self.named and e.names:
-                x, y = x + bend * nx / 2, y + bend * ny / 2
-                if ny < 0 or abs(ny) < 1e-9 and nx < 0:
-                    nx, ny = -nx, -ny
-                word = e.names[0] + ", …" * (len(e.names) > 1)
-                if abs(ny) > 0.5:
-                    out.append(
-                        f'<text class="sm" x="{x:.1f}" y="{y - 9:.1f}" text-anchor="middle">{spans(word)}</text>'
-                    )
-                    if e.values:
-                        out.append(
-                            f'<text class="b sm bad" x="{x:.1f}" y="{y + 17:.1f}" text-anchor="middle">flips {_esc(self.of.of(e.values))}</text>'
-                        )
-                else:
-                    out.append(
-                        f'<text class="sm" x="{x + 8:.1f}" y="{y + 4:.1f}">{spans(word)}</text>'
-                    )
         elif len(points) > 2:
             x, y = (sum(p[i] for p in points) / len(points) for i in (0, 1))
             out += [f'<path d="M{x:.1f} {y:.1f}L{a:.1f} {b:.1f}" {look}/>' for a, b in points]
             out.append(
                 f'<rect x="{x - 5:.1f}" y="{y - 5:.1f}" width="10" height="10" rx="2" style="fill:var(--{color})"/>'
             )
+        if label := self.labels.get(i):
+            left, top, right, _ = label.box
+            for k, word in enumerate(label.words):
+                out.append(
+                    f'<text class="{"b sm bad" if k else "sm"}" x="{(left + right) / 2 + self.moved[0]:.1f}" y="{top + self.moved[1] + 11 + 15 * k:.1f}" '
+                    f'text-anchor="middle">{_esc(word) if k else spans(word)}</text>'
+                )
         touches = [self.of.names[d] for d in e.detectors] + [self.of.values[v] for v in e.values]
         for name in e.names:  # the qubits of X(q[0])
             touches += wider(name.partition("(")[2].rstrip(")").split(", "))

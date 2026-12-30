@@ -3,12 +3,12 @@
    see scalerqec/diagrams/_links.py */
 VIEWS.diagram = (DATA, root) => {
   if (DATA.family) { // a program or a code with an open number: one member at a time
-    const stage = h("div"), buttons = DATA.family.map((one, i) => h("button", { class: "plain", text: one.label, onclick: () => choose(i) }));
+    const stage = h("div"), buttons = DATA.family.map((one, i) => h("button", { class: one.label.startsWith("✓") ? "plain good" : "plain", text: one.label, onclick: () => choose(i) }));
     const choose = (i) => {
       buttons.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
       const place = h("div"); stage.replaceChildren(place); VIEWS.diagram({ ...DATA.family[i], style: DATA.style }, place);
     };
-    root.replaceChildren(h("div", { class: "family" }, h("b", { text: DATA.title }), ...buttons), stage); choose(Math.max(0, DATA.family.findIndex((one) => one.label.endsWith("3"))));
+    root.replaceChildren(h("div", { class: "family" }, h("b", { text: DATA.title }), ...buttons), stage); choose(Math.max(0, DATA.family.findIndex((one) => one.label.endsWith("= 3"))));
     return () => {};
   }
   const page = document.documentElement, frame = (() => { try { return window.frameElement; } catch { return null; } })();

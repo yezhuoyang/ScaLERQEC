@@ -796,9 +796,9 @@ def svg(drawing: Drawing, panels: Sequence[Panel], theme: str = "both", good: bo
     )
 
 
-def of_code(code: Any) -> tuple[Drawing, bool]:
-    """The pictures of a `Code` with a number for each of its parameters."""
-    sheet, status = code.sheet, str(code.proof.status)
+def of_code(code: Any, status: str = "") -> tuple[Drawing, bool]:
+    """The pictures of a `Code` with a number for each of its parameters. ``status`` is for a proof with a record elsewhere."""
+    sheet, status = code.sheet, status or str(code.proof.status)
     text = " ".join(str(code.spec).partition("--")[0].split())
     title = text.partition(", X̄")[0]
     return Drawing(of_sheet(sheet), title, status), state(status) == "proved"

@@ -62,12 +62,12 @@ COLORS = {
 }
 _CSS = """
 .dg{font-family:ui-monospace,Consolas,"DejaVu Sans Mono",Menlo,monospace;font-size:13px;fill:var(--ink)}
-.dg text{white-space:pre;fill:inherit;font-size:inherit;font-family:inherit}.dg .sm{font-size:11px}.dg .cap{font-family:system-ui,"Segoe UI",sans-serif;font-size:11px;fill:var(--soft)}
+.dg text{white-space:pre;fill:inherit;font-size:inherit;font-family:inherit}.dg .far{opacity:0}.dg .s:hover>.far,.dg .s.lit>.far{opacity:1}.dg .sm{font-size:11px}.dg .cap{font-family:system-ui,"Segoe UI",sans-serif;font-size:11px;fill:var(--soft)}
 .dg .b{font-weight:600}.dg .w{stroke:var(--wire);stroke-width:1.6;fill:none}.dg .c{stroke:var(--wire);stroke-width:1.2;fill:none}
 .dg .X{fill:var(--x)}.dg .Y{fill:var(--y)}.dg .Z{fill:var(--z)}.dg .L{fill:var(--l)}.dg .result{fill:var(--measure)}.dg .keyword{fill:var(--decoder)}
 .dg .rule{fill:var(--gate)}.dg .brace,.dg .note{fill:var(--soft)}.dg .good{fill:var(--good)}.dg .bad{fill:var(--open)}
 .dg .cut{stroke:var(--good);stroke-width:1.6;stroke-dasharray:5 4;fill:none}.dg .cut.o{stroke:var(--open)}.dg .cut.c{stroke:var(--measure)}
-.dg .tag{fill:var(--goodfill);stroke:var(--good);stroke-width:1.2}.dg .tag.o{fill:var(--openfill);stroke:var(--open)}.dg .tag.c{fill:var(--measurefill);stroke:var(--measure)}
+.dg .cut.p{stroke:var(--decoder)}.dg .tag{fill:var(--goodfill);stroke:var(--good);stroke-width:1.2}.dg .tag.o{fill:var(--openfill);stroke:var(--open)}.dg .tag.c{fill:var(--measurefill);stroke:var(--measure)}.dg .tag.p{fill:var(--decoderfill);stroke:var(--decoder)}
 .dg .fr{fill:none;stroke-width:1.4}.dg .web{stroke-width:9;stroke-linecap:round;opacity:.34;fill:none}
 """.strip()
 
@@ -122,7 +122,22 @@ def wrapped(text: str, most: int = 58) -> list[str]:
         else:
             now = f"{now}{space}{part}" if now else part
     found = [x for x in (*lines, now) if x]
-    return [y for x in found for y in (textwrap.wrap(x, most + 14) if wide(x) > most + 14 else [x])]
+    return [y for x in found for y in _broken(x, most + 14)]
+
+
+def _broken(line: str, most: int) -> list[str]:
+    """A long formula in lines, broken before a sign that stands in as few parentheses as possible."""
+    if wide(line) <= most:
+        return [line]
+    deep, places = 0, list[tuple[int, int]]()
+    for i, letter in enumerate(line):
+        deep += (letter in "([{") - (letter in ")]}")
+        if letter == " " and line[i + 1 : i + 2] in ("+", "−", "≤", "=") and 12 < i <= most:
+            places.append((deep, -i))
+    if not places:
+        return textwrap.wrap(line, most)
+    at = -min(places)[1]
+    return [line[:at], *_broken(line[at + 1 :], most)]
 
 
 @dataclass
@@ -176,6 +191,10 @@ class Layout:
         self.results = [w.name for w in of.wires if w.kind == "bit"]
         self.draw = _Drawing()
         self.deep = depth(of.items)
+        named = any(isinstance(x, Op) and x.noise and x.kind == "program" for x in every(of.items))
+        self.over = 13 * bool(
+            self.deep and named
+        )  # for the name of the noise above a box in a frame
         self.step = ROW if len(of.wires) <= MANY else LOW
         self.tags = [
             _Tag(x, 0, [(i, y) for i, z in enumerate(x.text) for y in wrapped(z)], 0)
@@ -222,7 +241,7 @@ class Layout:
     @property
     def top(self) -> float:
         """The upper edge of the outermost frame."""
-        return self.y0 - 24 - 22 * self.deep
+        return self.y0 - 24 - self.over - 22 * self.deep
 
     @property
     def bottom(self) -> float:
@@ -314,6 +333,8 @@ class Layout:
         big = x.kind in ("program", "decoder")
         closed = any(m.sign in ("reads", "writes") for m in x.marks)
         need += 22 * big + (12 if x.kind == "measure" else 20) * bool(x.noise)
+        if big and x.noise:
+            need = max(need, width(x.noise, SMALL) + 24)
         if closed:
             rows = [self.row[m.wire] for m in x.marks]
             lines = max(1, int(((max(rows) - min(rows)) * self.step + 24) / 17))
@@ -349,6 +370,7 @@ class Layout:
             )
         if bits and on:
             low, high = max(self.y(m.wire) for m in on), max(self.y(m.wire) for m in bits)
+            low += 17 * big  # from the edge of a box
             out.append(_double(mid, low, high))
         elif len(bits) > 1:
             a, b = (f(self.y(m.wire) for m in bits) for f in (min, max))
@@ -414,6 +436,9 @@ class Layout:
             f'<text class="b" x="{left + need / 2:.1f}" y="{y:.1f}" text-anchor="middle">{_esc(text)}{arrow}</text>'
         )
         if x.noise:
+            out.append(
+                f'<text class="sm" x="{left + 2:.1f}" y="{a - 5:.1f}" style="fill:var(--noise)">{_esc(x.noise)}</text>'
+            )
             out.append(burst(left + need - 4, a + 2, 13))
 
     def _closed(self, x: Op, left: float, need: float, out: list[str], color: str) -> None:
@@ -514,7 +539,7 @@ class Layout:
     def _tags(self) -> None:
         for tag in self.tags:
             y = self.top - 14 - sum(self.heights[: tag.level]) - 12 * tag.level - tag.height
-            bad = {"open": " o", "checked": " c"}.get(tag.cut.state, "")
+            bad = {"open": " o", "checked": " c", "promise": " p"}.get(tag.cut.state, "")
             low = self.bottom - 4
             self.draw.cuts.append(
                 f'<path class="cut{bad}" d="M{tag.x:.1f} {y + tag.height:.1f}V{low:.1f}"/>'
@@ -596,7 +621,7 @@ class Layout:
 
     def svg(self, theme: str = "both", flow: str = "") -> str:
         """The drawing. `flow` is the name of an operator whose way is colored."""
-        height = self.above + 24 + 22 * self.deep + 14 + 14
+        height = self.above + 24 + self.over + 22 * self.deep + 14 + 14
         self.y0 = height
         self.draw = _Drawing()
         again = Layout.__new__(Layout)
@@ -634,6 +659,7 @@ def caption(x: Cut) -> str:
         "after": "at the end",
         "always": "in every turn",
         "circuits": "in every circuit",
+        "promise": "what the theorem uses of the decoder",
     }.get(x.kind, "here")
     known = {
         "proved": ", proved by Lean",

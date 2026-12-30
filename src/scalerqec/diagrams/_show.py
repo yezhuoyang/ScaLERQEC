@@ -44,7 +44,7 @@ class Part:
         text: The program as rows of HTML.
         notes: What the signs mean.
         folded: True if it opens only with a click on its box.
-        kind: ``"circuit"``, ``"steps"``, ``"code"`` or ``"graph"``.
+        kind: ``"circuit"``, ``"steps"``, ``"code"``, ``"graph"``, or ``"ends"`` for the two ends of a rate.
         cards: What the noise of a circuit can do, as tables in HTML.
     """
 
@@ -197,12 +197,16 @@ def drawn(
     )
 
 
-def of_theorem(of: Any) -> Diagram:
-    """The circuit with its noise and the assertions, the code with its logical operators and two examples of errors, the graph, and the decoder."""
-    from . import _event, _theorem
+def of_theorem(of: Any, status: str = "") -> Diagram:
+    """The circuit with its noise and the assertions, the code with its logical operators and two examples of errors, the graph, and the decoder.
 
-    main, others, noise = _theorem.pictures(of)
+    ``status`` is for a proof with a record elsewhere.
+    """
+    from . import _event, _forms, _theorem
+
+    main, others, noise = _theorem.pictures(of, status)
     parts = [drawn(main, "main", f"theorem {of.name}", noise=noise)]
+    parts += _forms.ends_of(of.tree, main.ok)
     codes: dict[str, Any] = {}
     shown = _event.Shown(of)
     if drawing := shown.drawing():
@@ -222,7 +226,8 @@ def of_theorem(of: Any) -> Diagram:
         outside = actual if name == decoder else None
         folded = name != decoder or len(picture.wires) > SHOWN
         parts.append(drawn(picture, name, title, scope, outside, folded))
-    return Diagram(of.name, tuple(parts), str(of.proof.status), codes, _event.play(of, graph))
+    status = status or str(of.proof.status)
+    return Diagram(of.name, tuple(parts), status, codes, _event.play(of, graph))
 
 
 def _formal(decoder: Any) -> list[str]:
@@ -276,15 +281,37 @@ def of_program(of: Any, page: str = "") -> Diagram:
         )
         parts = [replace(drawn(text, page, title), svg=svg, kind="steps")]
     codes = dict[str, Any]()
-    for name, block in of.cases[0].inputs.items():
-        if (sheet := getattr(block, "code", None)) is not None and len(codes) < 2:
-            drawing = _code.Drawing(
-                _code.of_sheet(sheet), f"{name} : {sheet.name} ⟦{sheet.n}, {sheet.k}⟧", block=name
-            )
-            svg = _code.svg(drawing, drawing.panels(), "", False)
-            parts.append(Part(f"code {name}", f"the code of {name}", svg, kind="code"))
-            codes[name] = drawing.data()
+    for name, sheet, _ in _blocks(of.cases[0]):
+        part, codes[name] = _of_block(name, sheet)
+        parts.append(part)
     return Diagram(of.name, tuple(parts), main.status, codes)
+
+
+def _blocks(case: Any, code: Any = None) -> list[tuple[str, Any, dict[int, int]]]:
+    """At most two blocks of a program: the name, the code, and which qubit of the program is which one of the code.
+
+    They go into the program. If none does, they come out of it, or it makes a block ``q`` of ``code`` and measures it.
+    """
+    for some in (case.inputs, case.outputs):
+        found = [(n, b) for n, b in some.items() if getattr(b, "code", None) is not None]
+        if found:
+            return [(n, b.code, {q: i for i, q in enumerate(b)}) for n, b in found[:2]]
+    if code is None:
+        return []
+    own = {f"q[{i}]": i for i in range(code.sheet.n)}
+    left = [i for q, i in own.items() if q not in case.qubits]
+    alone = [q for q in case.qubits if "[" not in q and "." not in q]
+    if len(left) == len(alone) == 1:  # an injection prepares one qubit of the block by itself
+        own[alone[0]] = left[0]
+    return [("q", code.sheet, {n: own[q] for n, q in enumerate(case.qubits) if q in own})]
+
+
+def _of_block(name: str, sheet: Any) -> tuple[Part, dict[str, Any]]:
+    """The picture of the code of a block, and the data for the page."""
+    title = f"{name} : {sheet.name} ⟦{sheet.n}, {sheet.k}⟧"
+    drawing = _code.Drawing(_code.of_sheet(sheet), title, block=name)
+    svg = _code.svg(drawing, drawing.panels(), "", False)
+    return Part(f"code {name}", f"the code of {name}", svg, kind="code"), drawing.data()
 
 
 def _called(noise: Any) -> str:
@@ -295,8 +322,11 @@ def _called(noise: Any) -> str:
     return f"{name.removesuffix('NoiseModel')}(p = {p:g})" if p else name
 
 
-def of_trial(of: Any, noise: Any, decoder: Any = None) -> Diagram:
-    """An experiment as it is counted: the circuit with its noise, the graph of its detectors, the codes that go in, and the program itself."""
+def of_trial(of: Any, noise: Any, decoder: Any = None, code: Any = None) -> Diagram:
+    """An experiment as it is counted: the circuit with its noise, the graph of its detectors, the codes that go in, and the program itself.
+
+    ``code`` is the one of a block ``q`` that the program makes and measures again.
+    """
     from ..logicalq._trial import Trial
     from . import _errors, _logicalq, _steps
 
@@ -306,24 +336,21 @@ def of_trial(of: Any, noise: Any, decoder: Any = None) -> Diagram:
     own = _logicalq.picture(program, PROGRAM)
     qubits = [w.name for w in own.wires if w.kind == "qubit"]
     names = {f"{i}": q for i, q in enumerate(program.cases[0].qubits) if q in qubits}
+    blocks = _blocks(program.cases[0], code)
     if of.decides:
         circuit = None
         main = replace(of_dynamic(of.dynamic(), noise=noise, title=title, names=names), title=title)
     else:
-        circuit, at = of.circuit(noise), _steps.places(own.items, [*names.values()], {})
+        circuit = of.circuit(noise)
+        at = _beside(circuit, [*map(int, names)], blocks) or _steps.places(
+            own.items, [*names.values()], {}
+        )
         main = of_stim(circuit, title, decoder, _steps.Board(names, at))
     parts, codes, same = [*main.parts], dict[str, Any](), dict[str, str]()
-    for name, block in program.cases[0].inputs.items():
-        sheet = getattr(block, "code", None)
-        if sheet is None or len(codes) > 1:
-            continue
-        drawing = _code.Drawing(
-            _code.of_sheet(sheet), f"{name} : {sheet.name} ⟦{sheet.n}, {sheet.k}⟧", block=name
-        )
-        svg = _code.svg(drawing, drawing.panels(), "", False)
-        parts.insert(1 + len(codes), Part(f"code {name}", f"the code of {name}", svg, kind="code"))
-        codes[name] = drawing.data()
-        same.update({f"{q}": f"{name}[{i}]" for i, q in enumerate(block)})
+    for name, sheet, places in blocks:
+        part, codes[name] = _of_block(name, sheet)
+        parts.insert(len(codes), part)
+        same.update({f"{q}": f"{name}[{i}]" for q, i in places.items()})
     play = main.play
     if codes and play and circuit is not None and any(":" in f"{e['on']}" for e in play["errors"]):
         few = _shortened(circuit)[0]
@@ -336,6 +363,19 @@ def of_trial(of: Any, noise: Any, decoder: Any = None) -> Diagram:
     return replace(main, parts=tuple(parts), status=status, codes=codes, play=play, same=same)
 
 
+def _beside(circuit: Any, qubits: Sequence[int], blocks: Sequence[Any]) -> Any:
+    """Where the qubits stand if the program has one block of a code. Blocks whose checks have one qubit each, such as zeros, do not count."""
+    from . import _steps
+
+    shapes = [(_code.of_sheet(sheet), places) for _, sheet, places in blocks]
+    shapes = [x for x in shapes if any(len(c) > 1 for c in x[0].checks)]
+    if len(shapes) != 1 or len(shapes[0][1]) < shapes[0][0].n - 1:
+        return None
+    (shape, places) = shapes[0]
+    found = _code.Drawing(shape).at
+    return _steps.beside(circuit, qubits, places, found, shape.checks)
+
+
 def _shortened(of: Any) -> tuple[Any, int, int]:
     """The circuit with its rounds in loops, and with only two of them if it has many detectors: these have all that there is to see."""
     from ._fold import folded, shortened
@@ -345,10 +385,10 @@ def _shortened(of: Any) -> tuple[Any, int, int]:
     return few, left, there
 
 
-def of_code(of: Any) -> Diagram:
+def of_code(of: Any, status: str = "") -> Diagram:
     if _open(of):
         return _family(of, lambda x: 10**9 if x.sheet.wrong else x.sheet.n, 200, of_code)
-    drawing, good = _code.of_code(of)
+    drawing, good = _code.of_code(of, status)
     return _of_drawing(drawing, good)
 
 
@@ -612,7 +652,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     """The pictures of anything that ScaLERQEC has a program for.
 
     Args:
-        of: A theorem, a program, a noise model alone or on a circuit, a decoder, a code or a family of codes, a pair of check matrices, the
+        of: A theorem, a rate of `memory_rate` and its kind, a program, a noise model alone or on a circuit, a decoder, a code or a family of codes, a pair of check matrices, the
             checks of a code as words such as ``["XXXX", "ZZZZ"]``, a ``stim.DetectorErrorModel``, a ``stim.Circuit``, a text of a circuit, also with leakage,
             ``IF`` and ``WHILE``, or a `scalerqec.dynamic` program.
         args: The arguments of a `scalerqec.dynamic` program.
@@ -626,6 +666,8 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
     import stim
 
     from .. import decoding
+    from ..claims.schemes.form import Form
+    from ..claims.schemes.found import FoundRate
     from ..claims.theorems import Theorem
     from ..feedback.program import Dynamic, dynamic
     from ..language import clifford
@@ -667,8 +709,12 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         if not isinstance(of, (stim.Circuit, stim.DetectorErrorModel)):
             raise TypeError("a decoder is asked about a circuit or a stim.DetectorErrorModel")
         of = decoding.Decoder(of, decoder)
+    from ._forms import of_form
+
     kinds: list[tuple[type, Callable[[Any], Diagram]]] = [
         (Theorem, of_theorem),
+        (FoundRate, lambda x: of_form(x.by, str(x.proof.status), code=x.code)),
+        (Form, of_form),
         (Program, of_program),
         (Trial, lambda x: of_program(x.program)),
         (Code, of_code),
