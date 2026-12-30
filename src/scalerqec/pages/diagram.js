@@ -39,6 +39,10 @@ VIEWS.diagram = (DATA, root) => {
   for (const p of DATA.parts) if (p.cards) { const cards = h("section", { class: "part circuit" }); cards.append(html(p.cards)); (p.kind === "code" ? boxes.get(p.name) : near.at(-1) || boxes.get(p.name)).after(cards); }
   if (near.length) for (const [i, p] of DATA.parts.entries()) { const text = boxes.get(p.name).querySelector("details"); if (!i && text && text.offsetTop > text.previousSibling.offsetTop + 20) text.open = false; }
 
+  /* A decoder that the page can run stands beside the graph, with its own text */
+  const WATCH = DATA.watch, graph = WATCH && boxes.get(DATA.parts.find((p) => p.kind === "graph").name), program = WATCH && boxes.get(WATCH.part), its = program && program.querySelector(".listing");
+  const text = its && its.cloneNode(true); if (text) { text.className = "rows"; graph.querySelector(".beside").append(text); }
+
   /* What belongs together */
   const things = [...root.querySelectorAll("[data-is],[data-of]")].map((node) => ({ node, is: split(node.dataset.is), of: split(node.dataset.of) }));
   const made = new Map(things.map((t) => [t.node, t])), byIs = new Map(), byOf = new Map();
@@ -49,6 +53,9 @@ VIEWS.diagram = (DATA, root) => {
   }
   for (const t of things) { t.is.forEach((x) => put(byIs, x, t)); t.of.forEach((x) => put(byOf, x, t)); }
   for (const node of root.querySelectorAll(".dg title")) { const at = node.parentNode; if (at.tagName !== "svg") at.dataset.tip = node.textContent; node.remove(); }
+
+  const watch = WATCH ? watchDecoder(WATCH, PLAY, root, graph.querySelector(".picture"), text) : null;
+  if (watch) { graph.classList.add("wide"); graph.querySelector(".beside").append(watch.panel); }
 
   let lit = [];
   const dim = (on, svgs) => svgs.forEach((x) => x.classList.toggle("on", on));
@@ -190,7 +197,7 @@ VIEWS.diagram = (DATA, root) => {
   const FIELDS = [...root.querySelectorAll(".panel")].map((node) => new Field(node));
 
   /* Errors: one of the theorem's, or any on the qubits of a code */
-  const chosen = new Map(), free = !PLAY; // where it is ↦ the error
+  let watched = null; const chosen = new Map(), free = !PLAY; // where it is ↦ the error
   const turn = (key, some) => { const now = chosen.get(key), i = now ? some.indexOf(now) : -1; if (i + 1 < some.length) chosen.set(key, some[i + 1]); else chosen.delete(key); happened(); };
   const FREE = new Map();
   function clicked(C, q) {
@@ -221,13 +228,14 @@ VIEWS.diagram = (DATA, root) => {
     for (const node of root.querySelectorAll(".dg .d")) node.classList.toggle("minus", minus.has(split(node.dataset.is)[0]));
     for (const node of root.querySelectorAll(".dg .star")) node.classList.toggle("there", split(node.dataset.is).some((x) => on.has(x)));
     for (const node of root.querySelectorAll(".dg .e")) node.classList.toggle("there", there.has(`${node.dataset.flips}`));
+    if (watch && `${d}` !== watched) { watched = `${d}`; watch.set(d); }
     if (!some.length) return bar.replaceChildren(h("span", { class: "soft", text: hint }));
     const row = [chip("error", `✹ ${names.length < 6 ? names.join(" · ") : plural(names.length, "error")}`), arrow()];
     if (PLAY) {
       const bits = PLAY.detectors.length <= 24 && PLAY.reads ? `${PLAY.reads} = ${PLAY.detectors.map((_, i) => (d.includes(i) ? 1 : 0)).join("")}` : d.length ? `${count(d.map((i) => PLAY.detectors[i]), "detectors")} flipped` : "no detector is flipped";
       row.push(chip("result", bits), arrow());
       if (PLAY.decoder) {
-        const key = d.join(), known = key in PLAY.answers, a = PLAY.answers[key], text = (x) => (x === null ? "⊥" : PLAY.values.length === 1 ? x : PLAY.values.map((_, i) => (x >> i) & 1).join(""));
+        const key = d.join(), known = watch || key in PLAY.answers, a = watch ? watch.answer(d) : PLAY.answers[key], text = (x) => (x === null ? "⊥" : PLAY.values.length === 1 ? x : PLAY.values.map((_, i) => (x >> i) & 1).join(""));
         row.push(chip("decoder", known ? `${PLAY.decoder} says ${PLAY.answer} = ${text(a)}` : `${PLAY.decoder} was not run for this`));
         if (known) { const left = v.reduce((x, i) => x ^ (1 << i), 0) ^ (a || 0), yes = a === null ? PLAY.none : PLAY.happens ? PLAY.happens[left] : left !== 0; row.push(arrow(), chip(yes ? "bad" : "good", yes ? `${PLAY.event} happens` : `repaired: ${PLAY.event} does not happen`)); }
       } else row.push(chip(v.length ? "bad" : "good", v.length ? `${v.map((i) => PLAY.values[i]).join(", ")} flipped` : `${PLAY.values.join(", ")} not flipped`));
@@ -241,7 +249,8 @@ VIEWS.diagram = (DATA, root) => {
   const known = new Set(PLAY ? PLAY.errors.map((x) => `E(${x.on})`) : []), stars = [...root.querySelectorAll(".star")].some((x) => split(x.dataset.is).some((name) => known.has(name)));
   const hint = PLAY && stars ? "Click on a star, a qubit or a line of the graph: an error happens there." : PLAY && root.querySelector(".e") ? "Click on a line of the graph: an error happens there." : FIELDS.length ? "Click on a qubit: an error happens there." : "";
   if (PLAY) root.querySelectorAll(".dg .e").forEach((node) => { const e = PLAY.edges[node.dataset.error]; node.dataset.flips = `${e[0].join()};${e[1].join()}`; });
-  bar.hidden = !hint; happened();
+  bar.hidden = !hint; if (PLAY) for (const i of PLAY.start || []) chosen.set(PLAY.errors[i].on, PLAY.errors[i]);
+  happened();
 
   /* The mouse */
   const part = (e) => e.target.closest && !e.target.closest(".hit") && e.target.closest("[data-is],[data-of]");

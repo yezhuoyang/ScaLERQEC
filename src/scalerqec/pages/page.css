@@ -182,6 +182,16 @@ span.n.lit { background: var(--wash); box-shadow: inset 0 -2px 0 var(--one); bor
 .channel .X { --tint: 196, 50, 10; } .channel .Y { --tint: 0, 121, 92; } .channel .Z { --tint: 11, 98, 196; } .channel .L { --tint: 163, 24, 158; } .channel span { color: rgb(var(--tint)); }
 :root[data-theme="dark"] .channel { --tint: 255, 154, 92; } :root[data-theme="dark"] .channel .X { --tint: 255, 138, 92; } :root[data-theme="dark"] .channel .Y { --tint: 62, 207, 159; } :root[data-theme="dark"] .channel .Z { --tint: 108, 178, 255; } :root[data-theme="dark"] .channel .L { --tint: 242, 155, 238; }
 .notes { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 4px 8px 0; color: var(--soft); font-size: 12px; }
+.diagram > .part.wide { flex: 1 1 100%; }
+.watch { flex: 1 1 420px; min-width: 0; max-width: 760px; margin: 0 8px; font-size: 13px; }
+.watch .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .watch .controls .plain { padding: 1px 9px; } .watch input[type="range"] { flex: 1 1 140px; min-width: 90px; }
+.watch .said { min-height: 22px; margin: 5px 0; font-variant-numeric: tabular-nums; } .watch .small { font-size: 12px; margin-top: 6px; } .watch .soft { color: var(--soft); }
+.watch .listing { max-height: 320px; overflow: auto; border: 1px solid var(--grid); border-radius: 7px; padding: 4px 0; } .watch .row-of-text[data-is] { cursor: pointer; }
+.watch .now, .diagram .row-of-text.now { background: color-mix(in srgb, var(--two) 26%, transparent); }
+.dg .now rect, .dg .now circle { stroke: var(--two) !important; stroke-width: 3 !important; }
+.watch .values { font: 12px/1.7 ui-monospace, Consolas, "DejaVu Sans Mono", Menlo, monospace; margin-top: 6px; } .watch .numbers { display: flex; flex-wrap: wrap; gap: 0 14px; } .watch .number { padding: 0 3px; border-radius: 4px; }
+.watch .array { display: flex; gap: 8px; border-radius: 5px; padding: 0 3px; } .watch .array b { flex: 0 0 74px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; } .watch .array.can { cursor: pointer; } .watch .array.can:hover { background: var(--wash); } .watch .array.shown b { color: var(--one); } .watch .array.shown b::after { content: " ●"; }
+.watch .cells { display: flex; flex-wrap: wrap; gap: 0 3px; } .watch .cell { min-width: 14px; text-align: center; border-radius: 3px; padding: 0 1px; } .watch .zero { color: var(--axis); } .watch .new { background: var(--two); color: #191919; }
 .happens { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-height: 34px; padding: 3px 8px; margin-bottom: 4px; font-size: 13px; background: var(--surface); border-bottom: 1px solid var(--grid); }
 .happens[hidden] { display: none; }
 .happens .to { color: var(--soft); }

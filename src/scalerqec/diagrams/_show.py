@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import pages
+from ..decoder_tree import Program as DecoderProgram
 from ..language.shown import plain
 from . import _code, _graph, _listing
 from ._channels import Channel, cards
@@ -81,6 +82,7 @@ class Diagram(pages.Shown):
         family: If the program or the code has an open number: the diagrams of some members, each with its name. The first ones that
             are drawn are `parts`.
         same: What the qubits of the circuit are in the pictures of the codes: ``{"3": "q[3]"}``.
+        watch: A decoder that the page can run step by step, and its graph, see `scalerqec.diagrams._watch.data`.
     """
 
     title: str
@@ -90,7 +92,12 @@ class Diagram(pages.Shown):
     play: Mapping[str, Any] | None = None
     family: tuple[tuple[str, Diagram], ...] = ()
     same: Mapping[str, str] = field(default_factory=dict)
+    watch: Mapping[str, Any] | None = None
     _view = "diagram"
+
+    @property
+    def _needs(self) -> tuple[str, ...]:  # type: ignore[override]
+        return ("decoder",) if self.watch or any(x.watch for _, x in self.family) else ()
 
     @property
     def _title(self) -> str:  # type: ignore[override]
@@ -126,6 +133,7 @@ class Diagram(pages.Shown):
             "codes": dict(self.codes),
             "play": self.play,
             "same": dict(self.same),
+            "watch": self.watch,
         }
 
     def to_svg(self, theme: str = "light") -> str:
@@ -230,7 +238,8 @@ def of_theorem(of: Any, status: str = "") -> Diagram:
         folded = name != decoder or len(picture.wires) > SHOWN
         parts.append(drawn(picture, name, title, scope, outside, folded))
     status = status or str(of.proof.status)
-    return Diagram(of.name, tuple(parts), status, codes, _event.play(of, graph))
+    watch = watched(of.decoder, of.built.graph) if hasattr(of.built, "graph") else None
+    return Diagram(of.name, tuple(parts), status, codes, _event.play(of, graph), watch=watch)
 
 
 def _formal(decoder: Any) -> list[str]:
@@ -245,6 +254,55 @@ def of_decoder(of: Any) -> Diagram:
     parts = [drawn(main, of.name, f"decoder {of.name}")]
     parts += [drawn(p, name, p.title, folded=True) for name, p in others.items()]
     return Diagram(of.name, tuple(parts), main.status)
+
+
+def of_ours(of: Any) -> Diagram:
+    """A decoder alone, at work on an example. The page runs it step by step if it can, and has the answers of its machine code otherwise."""
+    from . import _watch
+
+    made = of_decoder(of)
+    can = isinstance(getattr(of, "tree", None), DecoderProgram)
+    best = (0, False)
+    for kind in _watch.EXAMPLES:
+        example = _watch.example(*kind)
+        said = _watch.asked(of, example, 1 if can else 3)
+        steps = watched(of, example.model) if said else None
+        rank = (_watch.solves(said, example), steps is not None)
+        if rank[0] and rank > best:
+            best, on, answers, watch = rank, example, said, steps
+        if best == (2, can):
+            break
+    if not best[0]:
+        return made
+    part = Part("graph", on.name, _graph.svg(_graph.Drawing(on.graph), on.name, ""), kind="graph")
+    play = {
+        **_graph.play(on.graph),
+        "decoder": of.name,
+        "answer": "c",
+        "answers": {} if watch else {",".join(map(str, k)): a for k, a in answers.items()},
+        "event": "c ≠ L(T)",
+        "none": False,
+        "start": [*on.start],
+    }
+    return replace(made, parts=(part, *made.parts), play=play, watch=watch)
+
+
+def watched(of: Any, on: Any) -> dict[str, Any] | None:
+    """What a page needs to run this decoder step by step, if it can.
+
+    Args:
+        of: The decoder.
+        on: The errors, or the graph that it gets.
+    """
+    from . import _decoder, _watch
+
+    if not isinstance(getattr(of, "tree", None), DecoderProgram):
+        return None
+    try:
+        g = of.graph(on) if hasattr(on, "num_errors") else on
+    except ValueError:  # the decoder is for other circuits
+        return None
+    return _watch.data(of, g, *_decoder.numbered(of))
 
 
 def _family(
@@ -623,23 +681,15 @@ def _seen(
     """
     from . import _errors
 
-    (few, left, there), model = less, None
+    few, left, there = less
     name = "The graph that a decoder sees" + f", with {left} of the {there} rounds" * bool(there)
     name += ", with leaks as errors" * any(x.leak for x in (at or {}).values())
-    if of.num_detectors + of.num_observables and of.without_noise() != of:
-        parts_ = {"decompose_errors": True, "ignore_decomposition_failures": True}
-        note = ""
-        try:
-            model = few.detector_error_model(**parts_)
-        except ValueError:
-            try:
-                model = few.detector_error_model(**parts_, approximate_disjoint_errors=True)
-                note = (
-                    "Some errors exclude each other. The graph has them as if they were independent"
-                )
-            except ValueError as error:
-                note = f"Stim makes no graph of it: {str(error).splitlines()[0]}"
-        main = replace(main, notes=(note, *main.notes)) if note else main
+    model, note = (
+        _model(few)
+        if of.num_detectors + of.num_observables and of.without_noise() != of
+        else (None, "")
+    )
+    main = replace(main, notes=(note, *main.notes)) if note else main
     if model is None:
         return Diagram(title, (main,))
     every = _graph.of_model(model)
@@ -662,6 +712,20 @@ def _seen(
     return Diagram(title, parts, "", {}, _errors.play(errors, graph, model, decoder))
 
 
+def _model(of: Any) -> tuple[Any, str]:
+    """The errors of a circuit in parts, and what there is to say about them. None if Stim makes no graph of it."""
+    parts = {"decompose_errors": True, "ignore_decomposition_failures": True}
+    try:
+        return of.detector_error_model(**parts), ""
+    except ValueError:
+        try:
+            model = of.detector_error_model(**parts, approximate_disjoint_errors=True)
+        except ValueError as error:
+            return None, f"Stim makes no graph of it: {str(error).splitlines()[0]}"
+    note = "Some errors exclude each other. The graph has them as if they were independent"
+    return model, note
+
+
 def of_wrapped(of: Any) -> Diagram:
     """A `scalerqec.Decoder`: what it promises if it has a specification, and its circuit or its graph with its answers."""
     source = of._source
@@ -671,7 +735,11 @@ def of_wrapped(of: Any) -> Diagram:
     )
     if of.specified is None:
         return made
-    return replace(made, parts=(*made.parts, *of_decoder(of.specified).parts))
+    if not hasattr(source, "num_errors"):
+        source = _model(_shortened(source)[0])[0]
+    graph = made.play and any(p.name == "graph" for p in made.parts)
+    watch = watched(of.specified, source) if graph and source is not None else None
+    return replace(made, parts=(*made.parts, *of_decoder(of.specified).parts), watch=watch)
 
 
 def of_dynamic(
@@ -893,7 +961,7 @@ def diagram(of: Any, *args: Any, noise: Any = None, decoder: Any = None) -> Diag
         (Program, of_program),
         (Trial, lambda x: of_program(x.program)),
         (Code, of_code),
-        (Specified, of_decoder),
+        (Specified, of_ours),
         (decoding.Decoder, of_wrapped),
         (Experiment, of_experiment),
         (NoisyCircuit, of_circuit),

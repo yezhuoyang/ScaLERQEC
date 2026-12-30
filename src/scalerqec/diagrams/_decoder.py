@@ -84,6 +84,8 @@ class Drawer:
                 yield 0, f"{front}{s}"
                 continue
             number = self.numbers[id(s)] = len(self.numbers) + 1
+            if isinstance(s, t.Repeat | t.Count) and (about := self.comment(s)):
+                yield 0, f"{front}-- {about}"
             if isinstance(s, t.Choice):
                 yield number, f"{front}if {s.condition} {{"
                 yield from self._listing(s.then, front + "  ")
@@ -341,6 +343,12 @@ def promises(spec: str) -> tuple[list[str], list[str], list[str], list[str]]:
         if x.strip()
     ]
     return before, after, others, where
+
+
+def numbered(of: Any) -> tuple[Mapping[int, int], int]:
+    """The number of each step in the diagram of a decoder, by its id, and that of the line with the answer."""
+    drawer = Drawer(of.tree, "", of.name, "")
+    return drawer.numbers, drawer.last
 
 
 def pictures(of: Any) -> tuple[Picture, Mapping[str, Picture]]:

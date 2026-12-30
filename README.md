@@ -291,13 +291,14 @@ If plain counting is good enough in the time that you give, it is used, because 
 ### Look at any program, code, noise model or decoder
 
 ```python
-from scalerqec import codes, diagram, schemes
+from scalerqec import codes, decoders, diagram, schemes
 from scalerqec.logicalq.rounds import SurfaceRound
 from scalerqec.logicalq.noises import SI1000
 
 diagram(codes.bicycle_code("[[72,12,6]]"))                   # any code, also your own, with its logical operators
 diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))    # an experiment, its code, and the graph that the decoder sees
 diagram(schemes.knill())                                     # a way to measure checks, or your Program with logical operations
+diagram(decoders.union_find())                               # a decoder at work, also your own
 ```
 
 <table>
@@ -347,6 +348,13 @@ diagram(schemes.knill())                                     # a way to measure 
 
 A click makes an error, and you see which checks report it and whether it is a logical one. [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) has theorems, decoders, noise models, and the codes and circuits of 50 papers.
 [How to draw your own](docs/diagrams.md)
+
+**Watch a decoder.** Click on errors, and the page runs the program of the decoder: which line, which numbers, and what grows on the graph.
+
+<p align="center">
+  <img src="docs/images/watch_decoder.gif" alt="The union-find decoder at work on a surface code with distance 5. Three errors are clicked, and four detectors fire. The program runs step after step: orange edges grow around these detectors, rings show the clusters, and at the end green edges explain the errors" width="820">
+</p>
+<p align="center"><sub><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html">Try it in the browser</a></sub></p>
 
 ### See why a circuit fails
 

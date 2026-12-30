@@ -12,8 +12,6 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from typing import Any
 
-import stim
-
 from ..feedback.program import Dynamic
 from ..language import clifford as c
 from ._text import groups, measures, results_of
@@ -100,7 +98,7 @@ class Noisy:
         gates = [x for x in there if not measures(x.name)]
         names = [(x, name) for x in there for name in x.results or [""] * results_of(x)]
         at, ours = own[0].place, list[bool]()
-        for x in (y for op in stim.Circuit(text) for y in c.parse(str(op)).lines):
+        for x in c.parse(text).lines:  # Stim itself refuses fifteen times 0.0666667
             assert isinstance(x, c.Operation)
             before = sum(ours)
             if results_of(x):
