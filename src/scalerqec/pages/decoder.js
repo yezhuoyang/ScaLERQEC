@@ -1,23 +1,37 @@
 /* Runs a decoder in DecoderIR in the page, with words of 32 bits and the limits of its loops, and writes down every step.
    The program is a tree of lists, see scalerqec/diagrams/_watch.py. Tests compare the answers with those of the machine code. */
+const OPS = {
+  "+": (a, b) => a + b, "−": (a, b) => a - b, "·": Math.imul, "×": Math.imul, "&": (a, b) => a & b, "|": (a, b) => a | b, "⊕": (a, b) => a ^ b,
+  "<<": (a, b) => a << (b & 31), ">>": (a, b) => a >>> (b & 31), ">>±": (a, b) => a >> (b & 31), "^": (a, b) => a ** b,
+  "=": (a, b) => a === b, "≠": (a, b) => a !== b, "<": (a, b) => a < b, "≤": (a, b) => a <= b, ">": (a, b) => a > b, "≥": (a, b) => a >= b,
+  "<±": (a, b) => (a | 0) < (b | 0), "≤±": (a, b) => (a | 0) <= (b | 0), ">±": (a, b) => (a | 0) > (b | 0), "≥±": (a, b) => (a | 0) >= (b | 0),
+};
+/* The steps that it writes down: the line, the name that gets a value, its place in an array, and the value before and after */
+const recorder = (most) => {
+  const STOP = {}, trace = { line: [], name: [], place: [], before: [], after: [] }, R = { names: [], steps: 0, line: 0, trace };
+  R.stop = (why) => { STOP.why = why; throw STOP; };
+  R.named = (about) => R.names.push(about) - 1;
+  R.note = (name, place, before, after) => {
+    R.steps += 1; if (R.steps > 5e6) R.stop(""); if (trace.line.length >= most) return;
+    trace.line.push(R.line); trace.name.push(name); trace.place.push(place); trace.before.push(before); trace.after.push(after);
+  };
+  R.asked = (yes) => { R.note(-1, -1, 0, yes ? 1 : 0); return yes; };
+  R.done = (all) => { // the answer, or null and the reason, or neither if this page has stopped after 5 million steps
+    let answer = null, why = "";
+    try { answer = all() >>> 0; R.note(-1, -1, 0, answer); } catch (error) { if (error !== STOP) throw error; why = STOP.why; if (why) R.note(-1, -1, 0, 0); else answer = undefined; }
+    return { answer, why, steps: R.steps, names: R.names, trace };
+  };
+  return R;
+};
+const someOf = (x, observables) => (observables < 32 ? x & (2 ** observables - 1) : x);
+
 const runDecoder = (P, G, fired, most = 200000) => {
-  const STOP = { why: "" }, stop = (why) => { STOP.why = why; throw STOP; };
-  const names = [], trace = { line: [], name: [], place: [], before: [], after: [] };
-  const OPS = {
-    "+": (a, b) => a + b, "−": (a, b) => a - b, "·": Math.imul, "×": Math.imul, "&": (a, b) => a & b, "|": (a, b) => a | b, "⊕": (a, b) => a ^ b,
-    "<<": (a, b) => a << (b & 31), ">>": (a, b) => a >>> (b & 31), ">>±": (a, b) => a >> (b & 31), "^": (a, b) => a ** b,
-    "=": (a, b) => a === b, "≠": (a, b) => a !== b, "<": (a, b) => a < b, "≤": (a, b) => a <= b, ">": (a, b) => a > b, "≥": (a, b) => a >= b,
-    "<±": (a, b) => (a | 0) < (b | 0), "≤±": (a, b) => (a | 0) <= (b | 0), ">±": (a, b) => (a | 0) > (b | 0), "≥±": (a, b) => (a | 0) >= (b | 0),
-  };
+  const R = recorder(most), { stop, note, asked } = R;
   const shown = []; // the last value of each name, also after its loop
-  let line = 0, steps = 0, scope = "";
-  const note = (name, place, before, after) => {
-    steps += 1; if (steps > 2e7) stop("this page stops after 20 million steps"); if (trace.line.length >= most) return;
-    trace.line.push(line); trace.name.push(name); trace.place.push(place); trace.before.push(before); trace.after.push(after);
-  };
+  let scope = "";
   const ids = new Map(), named = (about) => { // the same name in the same definition is the same row on the page
     const key = `${scope}${about.name} ${about.kind}`;
-    if (!ids.has(key)) ids.set(key, names.push({ ...about, name: scope + about.name }) - 1);
+    if (!ids.has(key)) ids.set(key, R.named({ ...about, name: scope + about.name }));
     return ids.get(key);
   };
   const TABLES = { weight: G.weight, chance: G.weight, flips: G.flips }, SIZES = { edges: G.ends.length, detectors: G.near.length, observables: G.observables };
@@ -43,10 +57,10 @@ const runDecoder = (P, G, fired, most = 200000) => {
     const to = env.get(name); note(to.id, -1, shown[to.id] || 0, x); shown[to.id] = to.value = x;
   };
   const called = (env, name, given) => { // a definition has names of its own, and the arrays that it gets
-    const [parameters, body, answer] = P.parts[name], own = new Map(), at = line, outer = scope;
+    const [parameters, body, answer] = P.parts[name], own = new Map(), at = R.line, outer = scope;
     const some = given.map((x) => (typeof x === "string" && (x === P.graph || env.get(x).values) ? env.get(x) : value(env, x)));
     scope = `${name}.`; parameters.forEach((p, i) => (typeof some[i] === "number" ? set(own, p, some[i], false) : own.set(p, some[i])));
-    run(own, body, true); const out = value(own, answer); line = at; scope = outer; return out;
+    run(own, body, true); const out = value(own, answer); R.line = at; scope = outer; return out;
   };
   const given = (env, x) => (Array.isArray(x) && x[0] === "call" ? called(env, x[1], x[2]) : value(env, x));
   const turns = (env, limit) => { let left = limit === null ? Infinity : value(env, limit); return () => { if (left === 0) stop("the loop takes more turns than its limit"); left -= 1; }; };
@@ -54,25 +68,25 @@ const runDecoder = (P, G, fired, most = 200000) => {
     const own = []; // names that end with this block
     const keep = (name) => { if (!env.has(name)) own.push(name); };
     for (const s of body) {
-      const [kind, n] = s; if (n) line = n;
+      const [kind, n] = s; if (n) R.line = n;
       if (kind === "array") { const [, , what, name, size, width, ghost, per] = s; keep(name); array(env, name, what, value(env, size), width === null ? 0 : value(env, width), ghost, per); }
       else if (kind === "set") { keep(s[2]); set(env, s[2], given(env, s[3]), s[4]); }
       else if (kind === "put") {
         const [, , name, at, row, from, ghost] = s, to = env.get(name), i = placed(env, to, at, row), x = given(env, from);
         if (i < to.values.length) { const now = to.bits ? x & 1 : x; note(to.id, i, to.values[i], now); to.values[i] = now; } else if (!ghost) stop(`${name}[${i}] does not exist`);
       } else if (kind === "call") called(env, s[2], s[3]);
-      else if (kind === "require") { const yes = value(env, s[2]) !== 0; note(-1, -1, 0, yes ? 1 : 0); if (!yes) stop("what it requires does not hold"); }
-      else if (kind === "if") { const yes = value(env, s[2]) !== 0; note(-1, -1, 0, yes ? 1 : 0); run(env, yes ? s[3] : s[4]); }
+      else if (kind === "require") { if (!asked(value(env, s[2]) !== 0)) stop("what it requires does not hold"); }
+      else if (kind === "if") run(env, asked(value(env, s[2]) !== 0) ? s[3] : s[4]);
       else if (kind === "while") {
         const turn = turns(env, s[3]);
-        for (;;) { line = n; const yes = value(env, s[2]) !== 0; note(-1, -1, 0, yes ? 1 : 0); if (!yes) break; turn(); run(env, s[4]); }
+        for (;;) { R.line = n; if (!asked(value(env, s[2]) !== 0)) break; turn(); run(env, s[4]); }
       } else if (kind === "for") {
         const [, , name, first, last, limit, inside] = s, end = value(env, last), turn = turns(env, limit); let i = value(env, first);
-        for (; i < end; i += 1) { turn(); line = n; set(env, name, i, false); run(env, inside); }
+        for (; i < end; i += 1) { turn(); R.line = n; set(env, name, i, false); run(env, inside); }
         env.delete(name);
       } else if (kind === "each") {
         const [, , name, what, of, inside] = s, list = G[what][value(env, of)] || stop(`g.${what} has no such list`);
-        for (const x of list) { line = n; set(env, name, x, false); run(env, inside); }
+        for (const x of list) { R.line = n; set(env, name, x, false); run(env, inside); }
         env.delete(name);
       }
     }
@@ -80,23 +94,65 @@ const runDecoder = (P, G, fired, most = 200000) => {
   };
 
   const env = new Map([[P.graph, {}]]);
-  array(env, P.syndrome, "bits", SIZES.detectors, 0, false, "detectors"); fired.forEach((d) => { env.get(P.syndrome).values[d] = 1; });
-  let answer = null, why = "";
-  try {
-    run(env, P.body, true); line = P.last; answer = value(env, P.answer) & (G.observables < 32 ? 2 ** G.observables - 1 : -1); answer >>>= 0;
-    note(-1, -1, 0, answer);
-  } catch (error) { if (error !== STOP) throw error; why = STOP.why; note(-1, -1, 0, 0); }
-  return { answer, why, steps, names, trace };
+  array(env, P.syndrome, "bits", SIZES.detectors, 0, false, "detectors"); fired.forEach((d) => { env.get(P.syndrome).values[d] = 1; }); R.names[0].first = env.get(P.syndrome).values.slice();
+  return R.done(() => { run(env, P.body, true); R.line = P.last; return someOf(value(env, P.answer), G.observables); });
 };
+
+/* The same for a decoder that finds everything in its memory, see scalerqec/diagrams/_in_memory.py. A word is shown as a place of the table around it */
+const runMemory = (P, G, memory, most = 200000) => {
+  const R = recorder(most), { stop, note, asked } = R, mem = memory.slice(), reg = [], shown = [], ids = new Map();
+  const tables = P.tables.map(([name, begin, per, kind, width, seen], i) => {
+    const end = i + 1 < P.tables.length ? P.tables[i + 1][1] : mem.length; return { begin, id: R.named({ name, kind, size: end - begin, width, per, seen, first: mem.slice(begin, end) }) };
+  });
+  const number = (name) => { if (!ids.has(name)) ids.set(name, R.named({ name, kind: "number" })); return ids.get(name); };
+  const bind = (parameters, some, given) => Object.fromEntries(parameters.map((p, i) => [p, [some[i], given]])); // a part gets its values as they are written
+  const value = (e, given) => {
+    if (typeof e === "number") return e;
+    const [sign, a, b] = e;
+    if (sign === "x") return reg[a] || 0;
+    if (sign === "mem") { const at = value(a, given); return at < mem.length ? mem[at] : stop(`mem[${at}] does not exist`); }
+    if (sign === "given") return value(...given[a]);
+    if (sign === "call") { const [parameters, body] = P.parts[a]; return value(body, bind(parameters, b, given)); }
+    return Number(OPS[sign](value(a, given), value(b, given))) >>> 0;
+  };
+  const put = (place, x, given) => {
+    if (place[0] === "given") return put(given[place[1]][0], x, given[place[1]][1]);
+    const at = place[0] === "x" ? -1 : value(place[1], given), name = at < 0 ? place[2] : P.cells[at];
+    if (at >= mem.length) stop(`mem[${at}] does not exist`);
+    if (name) { const id = number(name); note(id, -1, shown[id] || 0, x); shown[id] = x; }
+    else { let i = tables.length - 1; while (tables[i].begin > at) i -= 1; note(tables[i].id, at - tables[i].begin, mem[at], x); }
+    if (at < 0) reg[place[1]] = x; else mem[at] = x;
+  };
+  const run = (body, given) => {
+    for (const s of body) {
+      const [kind, n] = s; if (n) R.line = n;
+      if (kind === "put") put(s[2], value(s[3], given), given);
+      else if (kind === "call") { const [parameters, inside] = P.parts[s[2]]; run(inside, bind(parameters, s[3], given)); }
+      else if (kind === "given") run(...given[s[2]]);
+      else if (kind === "require") { if (!asked(value(s[2], given) !== 0)) stop("what it requires does not hold"); }
+      else if (kind === "if") run(asked(value(s[2], given) !== 0) ? s[3] : s[4], given);
+      else if (kind === "while") for (;;) { if (n) R.line = n; if (!asked(value(s[2], given) !== 0)) break; run(s[3], given); }
+      else if (kind === "down") { put(s[2], value(s[3], given), given); while (value(s[2], given)) { run(s[4], given); if (n) R.line = n; put(s[2], (value(s[2], given) - 1) >>> 0, given); } }
+    }
+  };
+  return R.done(() => { run(P.body, {}); R.line = P.last; return someOf(value(P.answer, {}), G.observables); });
+};
+const memoryOf = (W, fired) => { // what is different in the memory for these detectors
+  if (W.syndrome) { const mem = W.memory.slice(); fired.forEach((d) => { const at = W.syndrome + (d >> 5); mem[at] = (mem[at] | (1 << (d & 31))) >>> 0; }); return mem; }
+  const shot = W.shots[fired.join()]; if (!shot) return null;
+  const mem = W.memory.slice(0, shot[0]); for (let i = 1; i < shot.length; i += 2) mem[shot[i]] = shot[i + 1]; return mem;
+};
+const runWatched = (W, fired, most) => { if (!W.memory) return runDecoder(W.program, W.graph, fired, most); const mem = memoryOf(W, fired); return mem && runMemory(W.program, W.graph, mem, most); };
 
 /* The same in the page: a slider over all steps, the line that runs, all values, and the values on the graph */
 const watchDecoder = (WATCH, PLAY, root, picture, text) => {
-  const P = WATCH.program, G = WATCH.graph, drawing = picture.querySelector("svg"), spell = (x) => (x < 1 << 24 ? `${x}` : `0x${x.toString(16)}`);
+  const P = WATCH.program, G = WATCH.graph, drawing = picture.querySelector("svg"), spell = (x) => (P.signed && x >>> 31 ? `−${2 ** 32 - x}` : x < 1e8 ? `${x}` : `0x${x.toString(16)}`);
   const lines = new Map((text ? [...text.children] : []).flatMap((row) => { const hit = /:(\d+)$/.exec(row.dataset.is || ""); return hit ? [[Number(hit[1]), row]] : []; }));
   const marks = new Map(); // the same steps in the drawing of the program
-  for (const node of root.querySelectorAll(".dg [data-is]")) for (const name of node.dataset.is.split(";")) if (name.startsWith(`${WATCH.part}:`)) { const n = Number(name.slice(WATCH.part.length + 1)); marks.set(n, [...(marks.get(n) || []), node]); }
+  for (const node of root.querySelectorAll(".dg [data-is]")) for (const name of node.dataset.is.split(";")) if (name.startsWith(`${WATCH.part}:`)) { const n = Number(name.split(":").at(-1)); marks.set(n, [...(marks.get(n) || []), node]); }
   let R = null, at = 0, values = [], rows = [], playing = 0, last = [];
   const put = { detectors: null, edges: null, bits: null }; // the arrays that are on the graph
+  const several = {}; // of several arrays, one sees the one that was the last to change
 
   const HUES = [0, 6, 4, 3, 5, 7].map((i) => SERIES[i]); // the two others are for the edges
 
@@ -110,7 +166,9 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
   const paint = () => {
     const number = put.edges, bit = put.bits, label = put.detectors, out = [], top = [];
     if (number !== null) {
-      const most = rows[number].most; values[number].forEach((x, e) => { if (x) out.push(...line(e, `stroke:var(--two);stroke-opacity:.75;stroke-width:${3 + 9 * Math.min(1, x / most)}`)); });
+      const { kind, first } = R.names[number], { most, low } = rows[number]; // of what is left of a number, one sees what is gone, and of numbers with a sign those below zero
+      const part = (x, e) => (kind === "rest" ? 1 - x / first[e] : P.signed ? (x >>> 31 ? (2 ** 32 - x) / low : 0) : x / most);
+      values[number].forEach((x, e) => { const much = part(x, e); if (much > 0) out.push(...line(e, `stroke:var(--two);stroke-opacity:.75;stroke-width:${3 + 9 * Math.min(1, much)}`)); });
     }
     if (bit !== null) values[bit].forEach((x, e) => { if (x) out.push(...line(e, "stroke:var(--three);stroke-width:5")); });
     if (label !== null) {
@@ -142,19 +200,21 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
 
   const place = (i, k) => (R.names[i].width ? `${Math.floor(k / R.names[i].width)}, ${k % R.names[i].width}` : `${k}`);
   const cell = (i, k) => { const x = values[i][k]; return h("span", { class: `cell${x ? "" : " zero"}`, title: `${R.names[i].name}[${place(i, k)}] = ${x}`, text: spell(x) }); };
-  const choose = (i) => { const slot = rows[i].slot; if (!slot) return; put[slot] = put[slot] === i ? null : i; rows.forEach(look); paint(); };
+  const choose = (i) => { const slot = rows[i].slot; if (!slot) return; delete several[slot]; put[slot] = put[slot] === i ? null : i; rows.forEach(look); paint(); };
+  const follow = () => { for (const [slot, some] of Object.entries(several)) { let k = at - 1; while (k > 0 && !some.includes(R.trace.name[k])) k -= 1; const i = k > 0 ? R.trace.name[k] : some[0]; if (put[slot] !== i) { put[slot] = i; rows.forEach(look); } } };
   const look = (row, i) => row.node && row.node.classList.toggle("shown", Object.values(put).includes(i));
   function setup() { // a row for each name, in the order in which they appear
-    values = R.names.map((x) => (x.kind === "number" ? 0 : new Array(x.size).fill(0))); R.fired.forEach((d) => { values[0][d] = 1; });
-    const { name, place, after } = R.trace, writes = new Array(R.names.length).fill(0), most = new Array(R.names.length).fill(0), far = new Array(R.names.length).fill(-1);
-    for (let k = 0; k < R.n; k += 1) { const i = name[k]; if (i < 0) continue; writes[i] += 1; far[i] = Math.max(far[i], R.trace.place[k]); if (after[k] < 0xffffffff && after[k] > most[i]) most[i] = after[k]; }
+    values = R.names.map((x) => (x.kind === "number" ? 0 : x.first ? x.first.slice() : new Array(x.size).fill(0)));
+    const { name, place, after } = R.trace, writes = new Array(R.names.length).fill(0), most = new Array(R.names.length).fill(0), far = new Array(R.names.length).fill(-1), low = new Array(R.names.length).fill(1);
+    for (let k = 0; k < R.n; k += 1) { const i = name[k]; if (i < 0) continue; writes[i] += 1; far[i] = Math.max(far[i], R.trace.place[k]); const x = after[k]; if (P.signed && x >>> 31) low[i] = Math.max(low[i], 2 ** 32 - x); else if (x < 0xffffffff && x > most[i]) most[i] = x; }
     rows = R.names.map((x, i) => {
       const on = x.per && x.size - (x.per === "edges" ? G.ends.length : G.near.length) < 2 && !x.width, slot = !on ? "" : x.per === "detectors" ? "detectors" : x.kind === "bits" ? "bits" : "edges";
-      const size = x.kind === "number" || x.per ? x.size : far[i] + 1; // the places that the run uses
-      return { slot, size, writes: writes[i], most: most[i] || 1, groups: WATCH.groups.includes(x.name), wide: x.kind !== "number" && size > 64 };
+      const size = x.kind === "number" || x.per || x.seen ? x.size : far[i] + 1; // the places that the run uses
+      return { slot, size, writes: writes[i], most: most[i] || 1, low: low[i], groups: WATCH.groups.includes(x.name), wide: x.kind !== "number" && size > 64 };
     });
     for (const slot of ["detectors", "edges", "bits"]) { // the program says which ones, or those that change most often
       if (WATCH.show[slot] === null) { put[slot] = null; continue; }
+      const all = Array.isArray(WATCH.show[slot]) ? WATCH.show[slot].map((name) => R.names.findIndex((x) => x.name === name)) : []; delete several[slot]; if (all.length) { several[slot] = all; put[slot] = all[0]; continue; }
       const some = rows.flatMap((row, i) => (row.slot === slot && R.names[i].name !== P.syndrome && row.writes && !WATCH.ends.includes(R.names[i].name) ? [i] : [])), named = some.find((i) => R.names[i].name === WATCH.show[slot]);
       put[slot] = named !== undefined ? named : some.sort((a, b) => rows[b].groups - rows[a].groups || rows[b].writes - rows[a].writes)[0] ?? null;
     }
@@ -162,7 +222,7 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
     rows.forEach((row, i) => {
       const x = R.names[i];
       if (x.kind === "number") { row.node = h("span", { class: "number", hidden: true }); numbers.append(row.node); return; }
-      row.cells = h("span", { class: "cells" }); row.node = h("div", { class: `array${row.slot ? " can" : ""}`, onclick: () => choose(i) }, h("b", { text: x.name }), row.cells); arrays.push(row.node); write(i);
+      row.cells = h("span", { class: "cells" }); row.node = h("div", { class: `array${row.slot ? " can" : ""}`, onclick: () => choose(i) }, h("b", { text: x.name }), row.cells); if (row.writes || !x.first || x.seen || x.name === P.syndrome) arrays.push(row.node); write(i);
     });
     table.replaceChildren(numbers, ...arrays); rows.forEach(look);
   }
@@ -187,7 +247,7 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
     if (i >= 0) { const x = j >= 0 && j < rows[i].size && !rows[i].wide ? rows[i].cells.children[j] : rows[i].node; if (x) x.classList.add("new"); }
     said.replaceChildren(...(k < 0 ? [`The detectors that fired: ${R.fired.map((d) => PLAY.detectors[d]).join(", ") || "none"}`] : k === R.n - 1 && !R.cut ? [h("b", { text: R.answer === null ? `⊥: no answer, ${R.why}` : `The answer is ${R.answer}` })] : i >= 0 ? [h("b", { text: `${R.names[i].name}${j >= 0 ? `[${place(i, j)}]` : ""} ← ${spell(T.after[k])}` }), T.before[k] === T.after[k] ? " as before" : ` before: ${spell(T.before[k])}`] : [h("b", { text: T.after[k] ? "yes" : "no" })]));
     slider.value = at; where.textContent = `step ${at.toLocaleString("en")} of ${R.n.toLocaleString("en")}${R.cut ? ` (all: ${R.steps.toLocaleString("en")})` : ""}`; mark(k >= 0 ? T.line[k] : 0);
-    if (!to || [...changed.keys()].some((x) => Object.values(put).includes(x))) paint();
+    follow(); if (!to || [...changed.keys()].some((x) => Object.values(put).includes(x))) paint();
   }
   const stop = () => { if (playing) cancelAnimationFrame(playing); playing = 0; start.textContent = "▶"; };
   function play() { // all of it in half a minute, and never faster than one can see for a short run
@@ -197,8 +257,11 @@ const watchDecoder = (WATCH, PLAY, root, picture, text) => {
   }
   return {
     panel,
-    answer: (fired) => runDecoder(P, G, fired, 0).answer,
-    set(fired) { stop(); R = runDecoder(P, G, fired); R.fired = fired; R.n = R.trace.line.length; R.cut = R.steps > R.n; at = 0; slider.max = R.n; setup(); go(0); go(R.n); },
+    answer: () => (panel.hidden ? undefined : R.answer), // undefined if the page can't run it
+    set(fired) {
+      stop(); const now = runWatched(WATCH, fired); panel.hidden = !now || now.answer === undefined; if (panel.hidden) { mark(0); under.replaceChildren(); over.replaceChildren(); return; }
+      R = now; R.fired = fired; R.n = R.trace.line.length; R.cut = R.steps > R.n; at = 0; slider.max = R.n; setup(); go(0); go(R.n);
+    },
   };
 };
-if (typeof module !== "undefined") module.exports = { runDecoder };
+if (typeof module !== "undefined") module.exports = { runDecoder, runWatched };

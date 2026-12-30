@@ -41,7 +41,7 @@ VIEWS.diagram = (DATA, root) => {
 
   /* A decoder that the page can run stands beside the graph, with its own text */
   const WATCH = DATA.watch, graph = WATCH && boxes.get(DATA.parts.find((p) => p.kind === "graph").name), program = WATCH && boxes.get(WATCH.part), its = program && program.querySelector(".listing");
-  const text = its && its.cloneNode(true); if (text) { text.className = "rows"; graph.querySelector(".beside").append(text); }
+  const text = WATCH && WATCH.text ? h("div") : its && its.cloneNode(true); if (WATCH && WATCH.text) text.append(html(WATCH.text.join(""))); if (text) { text.className = "rows"; graph.querySelector(".beside").append(text); }
 
   /* What belongs together */
   const things = [...root.querySelectorAll("[data-is],[data-of]")].map((node) => ({ node, is: split(node.dataset.is), of: split(node.dataset.of) }));
@@ -235,7 +235,7 @@ VIEWS.diagram = (DATA, root) => {
       const bits = PLAY.detectors.length <= 24 && PLAY.reads ? `${PLAY.reads} = ${PLAY.detectors.map((_, i) => (d.includes(i) ? 1 : 0)).join("")}` : d.length ? `${count(d.map((i) => PLAY.detectors[i]), "detectors")} flipped` : "no detector is flipped";
       row.push(chip("result", bits), arrow());
       if (PLAY.decoder) {
-        const key = d.join(), known = watch || key in PLAY.answers, a = watch ? watch.answer(d) : PLAY.answers[key], text = (x) => (x === null ? "⊥" : PLAY.values.length === 1 ? x : PLAY.values.map((_, i) => (x >> i) & 1).join(""));
+        const key = d.join(), ran = watch ? watch.answer() : undefined, a = ran === undefined ? PLAY.answers[key] : ran, known = a !== undefined, text = (x) => (x === null ? "⊥" : PLAY.values.length === 1 ? x : PLAY.values.map((_, i) => (x >> i) & 1).join(""));
         row.push(chip("decoder", known ? `${PLAY.decoder} says ${PLAY.answer} = ${text(a)}` : `${PLAY.decoder} was not run for this`));
         if (known) { const left = v.reduce((x, i) => x ^ (1 << i), 0) ^ (a || 0), yes = a === null ? PLAY.none : PLAY.happens ? PLAY.happens[left] : left !== 0; row.push(arrow(), chip(yes ? "bad" : "good", yes ? `${PLAY.event} happens` : `repaired: ${PLAY.event} does not happen`)); }
       } else row.push(chip(v.length ? "bad" : "good", v.length ? `${v.map((i) => PLAY.values[i]).join(", ")} flipped` : `${PLAY.values.join(", ")} not flipped`));

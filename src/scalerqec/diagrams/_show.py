@@ -257,29 +257,31 @@ def of_decoder(of: Any) -> Diagram:
 
 
 def of_ours(of: Any) -> Diagram:
-    """A decoder alone, at work on an example. The page runs it step by step if it can, and has the answers of its machine code otherwise."""
-    from . import _watch
+    """A decoder alone, at work on an example."""
+    from . import _in_memory, _watch
 
     made = of_decoder(of)
-    can = isinstance(getattr(of, "tree", None), DecoderProgram)
-    best = (0, False)
+    tree = isinstance(getattr(of, "tree", None), DecoderProgram)
+    best, watch = (0, False), None
     for kind in _watch.EXAMPLES:
         example = _watch.example(*kind)
-        said = _watch.asked(of, example, 1 if can else 3)
-        steps = watched(of, example.model) if said else None
+        run, said = _watch.asked(of, example, 1 if tree else 3)
+        steps = None
+        if said:
+            steps = watched(of, example.model) if tree else _in_memory.data(of, run, said)
         rank = (_watch.solves(said, example), steps is not None)
         if rank[0] and rank > best:
-            best, on, answers, watch = rank, example, said, steps
-        if best == (2, can):
+            best, on, watch = rank, example, steps
+        if best == (2, True):
             break
-    if not best[0]:
+    if watch is None:
         return made
     part = Part("graph", on.name, _graph.svg(_graph.Drawing(on.graph), on.name, ""), kind="graph")
     play = {
         **_graph.play(on.graph),
         "decoder": of.name,
         "answer": "c",
-        "answers": {} if watch else {",".join(map(str, k)): a for k, a in answers.items()},
+        "answers": {},
         "event": "c ≠ L(T)",
         "none": False,
         "start": [*on.start],
@@ -287,22 +289,27 @@ def of_ours(of: Any) -> Diagram:
     return replace(made, parts=(part, *made.parts), play=play, watch=watch)
 
 
-def watched(of: Any, on: Any) -> dict[str, Any] | None:
+def watched(of: Any, on: Any, fired: Iterable[str] = ()) -> dict[str, Any] | None:
     """What a page needs to run this decoder step by step, if it can.
 
     Args:
         of: The decoder.
         on: The errors, or the graph that it gets.
+        fired: For a decoder that gets a proof for each shot: the detectors of the shots, as ``"1,4"``. The page has the first ones.
     """
-    from . import _decoder, _watch
+    from . import _decoder, _in_memory, _watch
 
-    if not isinstance(getattr(of, "tree", None), DecoderProgram):
-        return None
+    model = hasattr(on, "num_errors")
     try:
-        g = of.graph(on) if hasattr(on, "num_errors") else on
+        if isinstance(getattr(of, "tree", None), DecoderProgram):
+            return _watch.data(of, of.graph(on) if model else on, *_decoder.numbered(of))
+        if model and of.name in _in_memory.LAYOUTS:
+            some = [tuple(map(int, x.split(","))) for x in fired if x]
+            run = of.compile(unproved=True)(on)
+            return _in_memory.data(of, run, [(), *some[: _in_memory.SHOTS]])
     except ValueError:  # the decoder is for other circuits
-        return None
-    return _watch.data(of, g, *_decoder.numbered(of))
+        pass
+    return None
 
 
 def _family(
@@ -737,8 +744,9 @@ def of_wrapped(of: Any) -> Diagram:
         return made
     if not hasattr(source, "num_errors"):
         source = _model(_shortened(source)[0])[0]
-    graph = made.play and any(p.name == "graph" for p in made.parts)
-    watch = watched(of.specified, source) if graph and source is not None else None
+    watch = None
+    if made.play and source is not None and any(p.name == "graph" for p in made.parts):
+        watch = watched(of.specified, source, made.play.get("answers", ()))
     return replace(made, parts=(*made.parts, *of_decoder(of.specified).parts), watch=watch)
 
 

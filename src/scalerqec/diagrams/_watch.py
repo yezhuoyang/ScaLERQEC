@@ -236,15 +236,15 @@ EXAMPLES = (5, True), (3, True), (5, False), (3, False)
 """The first one that a decoder solves is shown, or the first one for which it has answers."""
 
 
-def asked(of: Any, on: Example, most: int = 3) -> dict[tuple[int, ...], int | None]:
-    """What the machine code of a decoder answers when up to ``most`` errors of an example happen, by the detectors that they flip.
+def asked(of: Any, on: Example, most: int = 3) -> tuple[Any, dict[tuple[int, ...], int | None]]:
+    """The machine code of a decoder, and what it answers when up to ``most`` errors of an example happen, by the detectors that they flip.
 
     None is no answer. The table is empty if the decoder is not for this graph.
     """
     try:
         run = of.compile(unproved=True)(on.model)
     except ValueError:
-        return {}
+        return None, {}
     sets: set[tuple[int, ...]] = {()}
     for _ in range(most):
         sets |= {
@@ -256,7 +256,7 @@ def asked(of: Any, on: Example, most: int = 3) -> dict[tuple[int, ...], int | No
         row[[*fired]] = 1
     answers, verdicts, _ = run._run(run._packed(shots, False), 1)
     said = zip(answers[:, 0].tolist(), verdicts.tolist(), strict=True)
-    return dict(zip(some, (None if none else a & 1 for a, none in said), strict=True))
+    return run, dict(zip(some, (None if none else a & 1 for a, none in said), strict=True))
 
 
 def solves(answers: Mapping[tuple[int, ...], int | None], on: Example) -> int:

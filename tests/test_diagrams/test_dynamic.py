@@ -133,7 +133,9 @@ def test_probabilities_that_are_one_together():
     pairs = ["·".join(filter(None, x)) for x in product(*own)][1:]
     text = "\n".join(["R 0 1", "CX 0 1", "s = M 1", "IF s {", "  X 0", "}", "M 0"])
     rule = "{" + ", ".join(f"{x} : 1/15" for x in pairs) + "}"
-    strong = noise(f"noise Strong ≔ gate₂(a, b) ↦ {rule} after ; measure ↦ nothing ; reset ↦ nothing")
+    strong = noise(
+        f"noise Strong ≔ gate₂(a, b) ↦ {rule} after ; measure ↦ nothing ; reset ↦ nothing"
+    )
     d, _ = drawn(dynamic(text), noise=strong())
     assert any(x.startswith("E(") for x in names(d, "is"))
 

@@ -116,8 +116,12 @@ diagram(circuit, decoder=decoders.blossom())      # on your own circuit
 | click on a line of the program | the next time that this line runs |
 | click on an array | its numbers on the graph: here `cluster` and `grown` |
 
-This works for every decoder in [DecoderIR](decoders.md) that has arrays, also for your own function with `@decoder`. The page runs the program itself. That it gives the answers of the compiled decoder is tested, not proved.
-`Matching`, `TwoPass`, `Search` and `BpOsd` work on raw memory: for them the page has the answers, and not yet the steps.
+This works for every decoder in [DecoderIR](decoders.md), also for your own function with `@decoder`:
+
+* `decoders.matching()` checks a proof that no lighter correction exists. The heights of its hills stand at the detectors, and an orange edge shows how much of its weight they use.
+* `decoders.bp_osd()` shows how the beliefs change. An edge is orange when the decoder believes that this error has happened.
+
+The page runs the program itself. That it gives the answers of the compiled decoder is tested, not proved. If a run is too long for the page, it has only the answer.
 
 ## What is proved already
 
