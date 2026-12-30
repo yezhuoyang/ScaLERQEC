@@ -241,7 +241,7 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. Each answer of `decoders.matching()` is a lightest correction. |
 
 **Tested, not proved:** PyMatching and all other decoders from outside; the logical error rates of all other circuits; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
-T gates. For these there are more than 12,000 tests and 1,825 published results. [All theorems, and what each of them assumes](verified/README.md)
+T gates. For these there are more than 14,000 tests and 1,825 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
 
@@ -455,7 +455,7 @@ Do not take our word for it:
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
 * **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 198 numbers from twelve papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
-* **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 12,000 tests cover 98 % of the lines, on three systems.
+* **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 14,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
 
 If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC/issues/new/choose). Wrong numbers come first.

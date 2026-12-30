@@ -148,6 +148,10 @@ environment = { MPLBACKEND = "Agg", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 before-build = "pip install delvewheel==1.13.4"
 repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
 
+[tool.coverage.report]
+# These bodies are programs of our languages: they are read and translated, and nobody runs them
+exclude_also = ['^@noise$', '^def program\(K: int, q: int\)']
+
 [tool.mypy]
 files = ["src/scalerqec"]
 python_version = "3.10"
