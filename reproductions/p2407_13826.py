@@ -1,4 +1,4 @@
-"""Two ancillas for each check (Derks et al. 2025): stability experiments, proved."""
+"""Two ancillas for each check (Derks et al. 2025): stability experiments and memories, proved."""
 
 from dataclasses import replace
 from fractions import Fraction
@@ -324,6 +324,7 @@ def Memory(a: ℕ, n: ℕ, k: ℕ):
 ENDS = {
     ("stability", 1, 4, 0.0014, 1): ("0.002767", "0.005109", 18, 100),
     ("stability", 2, 4, 0.0014, 1): ("0.001392", "0.004073", 0, 100),
+    ("memory", 1, 5, 0.00095, 0): ("0.0004843", "0.001257", 0, 100),
 }
 """Both ends of the theorems, as the search finds them, by the labels of the published numbers: the experiment, the ancillas of each check, the size of the patch, p, and
 how much noisier the results are than the gates. This is 0 for SI1000. The third number is the largest number of detectors in a region of the lower end, or 0 if it is from
@@ -362,7 +363,7 @@ ABOUT = About(
     lambda labels: Patch(labels[2]) if labels[0] == "stability" else Surface(labels[2]),
     THEOREMS,
     labels=("experiment", "ancillas", "d", "p", "bias"),
-    what="{n} rates of stability experiments with one or two ancillas for each check",
+    what="{n} rates of stability experiments and memories with one or two ancillas for each check",
     says=SAYS,
     decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
 )
