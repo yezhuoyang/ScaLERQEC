@@ -101,11 +101,13 @@ def test_import_is_light_and_silent():
 def test_every_module_is_in_the_reference():
     if not (ROOT / "docs/api").exists():
         pytest.skip("the documentation is not part of this copy")
-    there = {
+    found = [
         name
         for page in (ROOT / "docs/api").glob("*.rst")
         for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))
-    }
+    ]
+    there = set(found)
+    assert len(found) == len(there), sorted({n for n in there if found.count(n) > 1})
     folder = ROOT / "src/scalerqec"
     modules = {
         ".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts])

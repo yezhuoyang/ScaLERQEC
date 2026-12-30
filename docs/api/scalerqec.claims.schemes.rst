@@ -84,14 +84,6 @@ scalerqec.claims.schemes.kept
    :show-inheritance:
    :undoc-members:
 
-scalerqec.claims.schemes.kept_few
----------------------------------
-
-.. automodule:: scalerqec.claims.schemes.kept_few
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 scalerqec.claims.schemes.kept\_exactly
 --------------------------------------
 
