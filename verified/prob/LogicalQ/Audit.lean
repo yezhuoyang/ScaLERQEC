@@ -72,6 +72,7 @@ import LogicalQ.PerRound
 import LogicalQ.CurveRate
 import LogicalQ.CurveUnits
 import LogicalQ.SpectrumEvents
+import LogicalQ.SpectrumWide
 import LogicalQ.KeptRange
 import LerProof.SameQuick
 import LogicalQ.KeptCurve
@@ -90,6 +91,7 @@ import LogicalQ.QuickTable
 import LogicalQ.CurveCrossing
 import LogicalQ.CurveRoundsExample
 import LogicalQ.WeighsShort
+import LogicalQ.WeighsOnce
 import LogicalQ.SameTable
 import LerProof.Regions
 import LogicalQ.RepeatLines
@@ -209,6 +211,7 @@ namespace LogicalQ
 #audit RepeatCalls.H_words RepeatCalls.H_digits_run RepeatCalls.H_top_run RepeatCalls.H_curve_run RepeatCalls.H_large_run RepeatCalls.large_both RepeatCalls.H_least RepeatCalls.H_most RepeatCalls.Once.holds RepeatCalls.Once.says RepeatCalls.Once.limit
 #audit Noise.Model.after_signed RepeatCalls.chance_block RepeatCalls.chance_parts RepeatCalls.chance_from RepeatCalls.mean_blocks Until.singles_right OnePlace.under likely_under H_run_large
 #audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
+#audit Weighs.sharp_once Weighs.fits_once LerProof.testBit_maskOf LerProof.maskOf_lt Noise.Spectrum.runW_eq Noise.Spectrum.LeadsB.of_wide Noise.Spectrum.Example.same
 #audit rounded_short Weighs.sharp_short LerProof.Circuit.near_table LerProof.Circuit.none_or_other_table LerProof.Circuit.every_regions LerProof.Circuit.regions_table
 #audit AverageCalls.right_of keeps_each Noise.Spectrum.event_sum Noise.Spectrum.likely_event Noise.Signs.Coefficients.of_steps
 #audit Circuit.counted_plain Adaptive.way_right Adaptive.H_way Adaptive.H_ways Adaptive.holds Adaptive.Holds.part Adaptive.Holds.crossing

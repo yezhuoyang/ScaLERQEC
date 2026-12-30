@@ -68,9 +68,9 @@ FILES = (
         *("ForRange", "RangeEnds", "RangeLines", "PerRound"),
         "CurveShare",
         "RangedLines",
-        *("CurveRate", "CurveUnits", "SpectrumEvents", "KeptRange"),
+        *("CurveRate", "CurveUnits", "SpectrumEvents", "SpectrumWide", "KeptRange"),
         *("BridgeQuick", "BridgeEdges", "BridgeNear", "BridgeTime"),
-        *("WeighsShort", "SameTable", "Least"),
+        *("WeighsShort", "WeighsOnce", "SameTable", "Least"),
     ),
 )
 """What a text can import, in the folder ``LogicalQ``."""
@@ -86,7 +86,7 @@ RATES = tuple(
     f"LerProof/{f}"
     for f in (
         *("Task", "Blocks", "LoadSymptoms", "LoadWays", "LoadFewest", "ToldCircuit"),
-        *("SyndromesHalves", "ShowBorn", "SameQuick"),
+        *("SyndromesHalves", "ShowBorn", "SameQuick", "MaskOf"),
         *("SameLaw", "Regions"),
     )
 )
