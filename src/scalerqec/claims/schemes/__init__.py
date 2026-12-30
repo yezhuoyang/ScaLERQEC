@@ -10,7 +10,7 @@ FORMS = {
     "memory_curve": (
         "both ends of the error rate of a memory of the rotated surface code, as one theorem for every number of rounds n and every p ≤ 1/1000",
         "{ any state } L, s, e ← Memory(d, n)(0) ∥ SD6(p) ∥ c ← D(d) { low(n, p) ≤ ℙ[ c ≠ L ] ≤ high(n, p) }",
-        'distance 3 and 5. The decoder D is every one that answers with a lightest set of edges, for whole numbers as weights, or for all weights in some ranges with weights="near"',
+        'distance 3, 5, 7 and 9. The decoder D is every one that answers with a lightest set of edges, for whole numbers as weights, or for all weights in some ranges with weights="near"',
         "from scalerqec.claims import memory_curve; memory_curve(3)",
     ),
     "least_rate": (

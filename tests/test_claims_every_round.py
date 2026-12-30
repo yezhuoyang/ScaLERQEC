@@ -38,7 +38,12 @@ def test_the_theorem_has_formulas_for_every_n(curve):
 
 
 @pytest.mark.parametrize(
-    "said", [(3, "uneven"), (3, "balanced"), (5, "uneven"), (3, "near"), (5, "near")]
+    "said",
+    [
+        *((3, "uneven"), (5, "uneven"), (7, "uneven"), (9, "uneven")),
+        *((3, "balanced"), (3, "near"), (5, "near")),
+    ],
+
 )
 def test_lean_has_checked_all_layers(said):
     curve = memory_curve(said[0], weights=said[1])
@@ -84,7 +89,7 @@ def test_a_large_file_is_cut_into_parts(curve):
     names = [x.name for x in divided(text, curve.name, fine=True)]
     assert names[-1] == "" and {"Counts", "Fits", "Calm", "Round", "LastRound", "Links"} <= {*names}
     more = [x.name for x in divided(str(memory_curve(9).proof.lean), "SurfaceMemory_9", fine=True)]
-    assert more[-1] == "" and {"Fits4", "Calm4", "Round5", "LastRound5"} <= {*more}
+    assert more[-1] == "" and {"Fits4", "Calm4", "Round2", "LastRound2"} <= {*more}
 
 
 def test_the_decoder_has_the_graph_of_the_theorem(curve):
@@ -104,7 +109,7 @@ def test_the_decoder_has_the_graph_of_the_theorem(curve):
 def test_the_page_shows_it(curve):
     page = (Path(__file__).parents[1] / "docs/claims.md").read_text(encoding="utf-8")
     assert f"```text\n{curve.spec}\n```" in page
-    for d, rounds in ((3, 3), (3, 100), (5, 5), (5, 100)):
+    for d, rounds in ((d, n) for d in (3, 5, 7, 9) for n in (d, 100)):
         ends = [memory_curve(d).at(p, rounds) for p in ("1/1000", "1/10000", "1/1000000")]
         row = [f"{digits(low, '≥', 3)} … {digits(high, '≤', 3)}" for low, high in ends]
         assert f"\n| {d} | {rounds} | {' | '.join(row)} |\n" in page
