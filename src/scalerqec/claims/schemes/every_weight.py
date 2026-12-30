@@ -82,7 +82,7 @@ def near(distance: int) -> RateCurve:
     if distance not in _KNOWN:
         known = " and ".join(map(str, _KNOWN))
         raise KeyError(f"there are no such numbers for distance {distance}, only for {known}")
-    return replace(surface_memory(distance), weights="near", **_KNOWN[distance][1])  # type: ignore[arg-type]
+    return replace(surface_memory(distance), weights="near", others=(), **_KNOWN[distance][1])  # type: ignore[arg-type]
 
 
 class EveryWeight(EveryRound):

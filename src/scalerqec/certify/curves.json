@@ -93,6 +93,62 @@
        "",
        "4"
       ]
+     ],
+     "with other errors": [
+      {
+       "limit": "1/1000",
+       "near": 2593,
+       "ways": "3583/5000",
+       "spoiled": "18070",
+       "lost": "0",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 112,
+        "word": 32,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p² · ((1 − 0.7166 (r + 1) p) · (408 (r + 1) − 634.8) − (r + 1) · (1.807·10⁴ p + 0))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p² · ((1 − 0.7166 (r + 1) p) · (408 (r + 1) − 634.8) − (r + 1) · (1.807·10⁴ p + 0))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 6.2,
+       "memory": 2.3,
+       "day": "2026-12-30"
+      }
      ]
     },
     "every decoder": {
@@ -128,8 +184,9 @@
       ]
      ]
     },
-    "seconds": 7.3,
-    "day": "2026-12-29"
+    "seconds": 2.8,
+    "memory": 1.1,
+    "day": "2026-12-30"
    },
    "5": {
     "limit": "1/1000",
@@ -223,6 +280,62 @@
        "",
        "4"
       ]
+     ],
+     "with other errors": [
+      {
+       "limit": "1/1000",
+       "near": 6337,
+       "ways": "1061/10000",
+       "spoiled": "5998000",
+       "lost": "1623",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 112,
+        "word": 32,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p³ · ((1 − 0.1061 (r + 1) p) · (3.969·10⁴ (r + 1) − 8.341·10⁴) − (r + 1) · (5.998·10⁶ p + 1623))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p³ · ((1 − 0.1061 (r + 1) p) · (3.969·10⁴ (r + 1) − 8.341·10⁴) − (r + 1) · (5.998·10⁶ p + 1623))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 13.0,
+       "memory": 2.5,
+       "day": "2026-12-30"
+      }
      ]
     },
     "every decoder": {
@@ -258,8 +371,9 @@
       ]
      ]
     },
-    "seconds": 9.9,
-    "day": "2026-12-29"
+    "seconds": 6.0,
+    "memory": 1.3,
+    "day": "2026-12-30"
    },
    "7": {
     "limit": "1/1000",
@@ -354,6 +468,116 @@
        "",
        "4"
       ]
+     ],
+     "with other errors": [
+      {
+       "limit": "1/1000",
+       "near": 9455,
+       "ways": "1549/100000",
+       "spoiled": "831500000",
+       "lost": "246700",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 112,
+        "word": 32,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p⁴ · ((1 − 0.01549 (r + 1) p) · (3.678·10⁶ (r + 1) − 9.391·10⁶) − (r + 1) · (8.315·10⁸ p + 2.467·10⁵))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p⁴ · ((1 − 0.01549 (r + 1) p) · (3.678·10⁶ (r + 1) − 9.391·10⁶) − (r + 1) · (8.315·10⁸ p + 2.467·10⁵))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 22.1,
+       "memory": 3.0,
+       "day": "2026-12-30"
+      },
+      {
+       "limit": "1/2000",
+       "near": 9455,
+       "ways": "617/500000",
+       "spoiled": "728200000",
+       "lost": "19340",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 112,
+        "word": 32,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p⁴ · ((1 − 0.001234 (r + 1) p) · (3.678·10⁶ (r + 1) − 9.391·10⁶) − (r + 1) · (7.282·10⁸ p + 1.934·10⁴))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p⁴ · ((1 − 0.001234 (r + 1) p) · (3.678·10⁶ (r + 1) − 9.391·10⁶) − (r + 1) · (7.282·10⁸ p + 1.934·10⁴))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 24.3,
+       "memory": 3.0,
+       "day": "2026-12-30"
+      }
      ]
     },
     "every decoder": {
@@ -389,8 +613,9 @@
       ]
      ]
     },
-    "seconds": 22.4,
-    "day": "2026-12-29"
+    "seconds": 14.3,
+    "memory": 1.8,
+    "day": "2026-12-30"
    },
    "9": {
     "limit": "1/1000",
@@ -485,6 +710,116 @@
        "",
        "4"
       ]
+     ],
+     "with other errors": [
+      {
+       "limit": "1/1000",
+       "near": 12270,
+       "ways": "2217/1000000",
+       "spoiled": "100800000000",
+       "lost": "48560000",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 114,
+        "word": 38,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p⁵ · ((1 − 0.002217 (r + 1) p) · (3.233·10⁸ (r + 1) − 9.527·10⁸) − (r + 1) · (1.008·10¹¹ p + 4.856·10⁷))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p⁵ · ((1 − 0.002217 (r + 1) p) · (3.233·10⁸ (r + 1) − 9.527·10⁸) − (r + 1) · (1.008·10¹¹ p + 4.856·10⁷))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 94.3,
+       "memory": 5.3,
+       "day": "2026-12-30"
+      },
+      {
+       "limit": "1/2000",
+       "near": 12270,
+       "ways": "353/5000000",
+       "spoiled": "82740000000",
+       "lost": "5414000",
+       "digits": {
+        "low": 32,
+        "size": 80,
+        "unit": 40,
+        "turns": 24,
+        "slack": 7,
+        "middle": 110,
+        "side": 114,
+        "word": 32,
+        "likely": 22,
+        "lossy": 28
+       },
+       "lower": [
+        [
+         "program",
+         "T ← noise ; s := ∂T ; c ← matching(s)",
+         "",
+         ""
+        ],
+        [
+         "H-decoder",
+         "{ any s } c ← matching(s) { c = ⊥ ∨ ∃ C, ∂C = s ∧ C is lightest ∧ c = L(C) }",
+         "one derivation about its program, for all s at once, with invariants for its loops",
+         ""
+        ],
+        [
+         "H-sum",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] = Σ T, ℙ[T] for these T",
+         "",
+         ""
+        ],
+        [
+         "H-weaken",
+         "ℙ[∀ C, ∂C = s ∧ C is lightest → L(C) ≠ L(T)] ≥ F · p⁵ · ((1 − 7.06·10⁻⁵ (r + 1) p) · (3.233·10⁸ (r + 1) − 9.527·10⁸) − (r + 1) · (8.274·10¹⁰ p + 5.414·10⁶))",
+         "only the law of (s, L(T)) matters",
+         "2"
+        ],
+        [
+         "H-differ",
+         "ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ F · p⁵ · ((1 − 7.06·10⁻⁵ (r + 1) p) · (3.233·10⁸ (r + 1) − 9.527·10⁸) − (r + 1) · (8.274·10¹⁰ p + 5.414·10⁶))",
+         "",
+         "1 3"
+        ]
+       ],
+       "seconds": 120.0,
+       "memory": 5.2,
+       "day": "2026-12-30"
+      }
      ]
     },
     "every decoder": {
@@ -520,8 +855,9 @@
       ]
      ]
     },
-    "seconds": 49.2,
-    "day": "2026-12-29"
+    "seconds": 33.0,
+    "memory": 2.8,
+    "day": "2026-12-30"
    },
    "11": {
     "limit": "1/1000",
@@ -617,7 +953,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 3,
@@ -652,8 +989,9 @@
       ]
      ]
     },
-    "seconds": 127.7,
-    "day": "2026-12-29"
+    "seconds": 107.9,
+    "memory": 5.4,
+    "day": "2026-12-30"
    }
   },
   "balanced": {
@@ -748,7 +1086,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 3,
@@ -783,8 +1122,9 @@
       ]
      ]
     },
-    "seconds": 6.0,
-    "day": "2026-12-29"
+    "seconds": 2.8,
+    "memory": 1.1,
+    "day": "2026-12-30"
    },
    "5": {
     "limit": "1/1000",
@@ -878,7 +1218,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 5,
@@ -913,8 +1254,9 @@
       ]
      ]
     },
-    "seconds": 10.6,
-    "day": "2026-12-29"
+    "seconds": 7.3,
+    "memory": 1.3,
+    "day": "2026-12-30"
    },
    "7": {
     "limit": "1/1000",
@@ -1009,7 +1351,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 3,
@@ -1044,8 +1387,9 @@
       ]
      ]
     },
-    "seconds": 21.6,
-    "day": "2026-12-29"
+    "seconds": 12.6,
+    "memory": 1.7,
+    "day": "2026-12-30"
    },
    "9": {
     "limit": "1/1000",
@@ -1141,7 +1485,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 4,
@@ -1176,8 +1521,9 @@
       ]
      ]
     },
-    "seconds": 45.4,
-    "day": "2026-12-29"
+    "seconds": 45.8,
+    "memory": 2.6,
+    "day": "2026-12-30"
    },
    "11": {
     "limit": "1/1000",
@@ -1275,7 +1621,8 @@
        "",
        "4"
       ]
-     ]
+     ],
+     "with other errors": []
     },
     "every decoder": {
      "window": 3,
@@ -1310,8 +1657,9 @@
       ]
      ]
     },
-    "seconds": 101.5,
-    "day": "2026-12-29"
+    "seconds": 80.6,
+    "memory": 4.4,
+    "day": "2026-12-30"
    }
   }
  }

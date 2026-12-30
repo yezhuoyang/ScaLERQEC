@@ -49,10 +49,13 @@ variable (B : Store) (W : Weights)
 /-- The program for all words of `h` errors that cost at most `j`. -/
 noncomputable def Store.bill (d h k : Nat) (sts : List Word.Stat) (ys lv : List Nat) : Bill := ⟨W, d, h, fun mask hop toll => (B.kit W d).count sts ys lv k mask hop toll, k⟩
 
-/-- **What spoils all words together** is at most `G / 2 ^ k`, and the words that count as if they always failed are at most `Z`. -/
-noncomputable def Store.words (d h j k G Z : Nat) : Bool :=
+/-- **What spoils all words together**, in units of `1 / 2 ^ k`, and the words that count as if they always failed: `c` gets both sums. -/
+noncomputable def Store.adds {α : Type} (d h j k : Nat) (c : Nat → Nat → α) : α :=
   each (B.kit W d).forced (Word.ends d) fun sts => each (fun l k => force (W.ledge d l) k) (List.range d) fun ys => each (fun l k => force l k) (Word.levels d) fun lv =>
-    (B.bill W d h k sts ys lv).all d 0 j 0 0 fun x z => Nat.ble x G && Nat.ble z Z
+    (B.bill W d h k sts ys lv).all d 0 j 0 0 c
+
+/-- The two sums are at most `G` and `Z`. -/
+noncomputable def Store.words (d h j k G Z : Nat) : Bool := B.adds W d h j k fun x z => Nat.ble x G && Nat.ble z Z
 
 /-- The number of a word. -/
 noncomputable def Store.spoils (d k : Nat) (s : Spell) : Nat :=
@@ -62,7 +65,7 @@ variable {B W}
 
 theorem Store.words_spec {d h j k G Z : Nat} (H : B.words W d h j k G Z = true) :
     trees d W h (good k (B.spoils W d k)) d 0 j ≤ G ∧ trees d W h (bad k (B.spoils W d k)) d 0 j ≤ Z := by
-  unfold Store.words at H
+  unfold Store.words Store.adds at H
   rw [each_eq (g := (B.kit W d).stat) fun e k => Word.forced_eq e k, each_eq (g := W.ledge d) fun _ _ => force_eq _ _, each_eq (f := fun l k => force l k) (g := id) fun _ _ => force_eq _ _, List.map_id, Bill.all_eq, Nat.zero_add, Nat.zero_add,
     Bool.and_eq_true] at H
   exact ⟨Nat.le_of_ble_eq_true H.1, Nat.le_of_ble_eq_true H.2⟩

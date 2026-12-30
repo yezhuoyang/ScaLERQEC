@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from functools import cached_property
 from typing import Any, ClassVar
@@ -681,7 +681,8 @@ def memory_curve(
     form, curve = (
         (EveryWeight, near(distance))
         if weights == "near"
-        else (EveryRound, surface_memory(distance, weights=weights))
+        # its ends with other errors are about the circuit only
+        else (EveryRound, replace(surface_memory(distance, weights=weights), others=()))
     )
     of = form(
         name or f"SurfaceMemory_{distance}" + "_near" * (weights == "near"),
