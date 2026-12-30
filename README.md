@@ -13,6 +13,7 @@
 </p>
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#every-program-is-a-picture">Programs as pictures</a> ·
   <a href="#programs-with-proofs">Programs with proofs</a> ·
   <a href="#start-in-30-seconds">Start</a> ·
   <a href="#what-is-verified">What is verified</a> ·
@@ -32,9 +33,38 @@ Both ends of a rate are proved even at 10<sup>-25</sup>. Where no proof reaches 
 pip install scalerqec
 ```
 
+## Every program is a picture
+
+Codes, circuits, noise models and decoders are programs, and `diagram(x)` draws each of them. This one stores a bit in three qubits. A star is an error with probability p, two checks are measured, and a decoder decides. The green check mark is the logical error rate that Lean has proved:
+
+<p align="center"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_theorem-dark.svg">
+    <img src="docs/images/diagram_theorem-light.svg" alt="A circuit with three qubits. In front of it stands what holds at the beginning. Three stars are errors with probability p, two checks ZZ are measured, and the box Majority reads the results and gives c. Behind it, with a green check mark: at the end, proved by Lean, the probability of the event is 3p² − 2p³" width="720">
+  </picture>
+</a></p>
+
+**Inside the decoder.** `Majority` goes along the checks with a loop. You see what stays true in every turn, and what it promises at the end. Here T are the errors, s is what the checks see of them, and L(T) says whether they flip the logical value:
+
+<p align="center"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_decoder-dark.svg">
+    <img src="docs/images/diagram_decoder-light.svg" alt="The decoder Majority as a circuit of its variables s, x, w and c: a box for the loop, with an exclusive or and a sum in it, and the comparison at the end. With green check marks: what holds in every turn of the loop, and the answer c = L(T) at the end" width="640">
+  </picture>
+</a></p>
+
+**Watch a decoder at work.** Click on errors, and `diagram(decoders.union_find())` runs its program step after step: which line, which numbers, and what grows on the graph:
+
+<p align="center">
+  <img src="docs/images/watch_decoder.gif" alt="The union-find decoder at work on a surface code with distance 5. Three errors are clicked, and four detectors fire. The program runs step after step: orange edges grow around these detectors, rings show the clusters, and at the end green edges explain the errors" width="820">
+</p>
+<p align="center"><sub><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html">Try it in the browser</a></sub></p>
+
+The pictures answer when you move the mouse over them, also in a notebook. [More of them: codes, leakage, circuits with `if`, lattice surgery](#look-at-any-program-code-noise-model-or-decoder) · [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) · [How to draw your own](docs/diagrams.md)
+
 ## Programs with proofs
 
-An example that you can check on paper: three qubits store one bit as 000 or 111, each qubit flips with probability p, and a majority vote decides. The vote gives the other bit if two or three qubits have flipped, so with probability 3p²(1 − p) + p³ = 3p² − 2p³. Here is the same as a theorem:
+The example in the first picture is one that you can check on paper: three qubits store one bit as 000 or 111, each qubit flips with probability p, and a majority vote decides. The vote gives the other bit if two or three qubits have flipped, so with probability 3p²(1 − p) + p³ = 3p² − 2p³. Here is the same as a theorem:
 
 ```python
 from scalerqec.logicalq import *
@@ -92,6 +122,13 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     c = Majority(d)
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 ```
+
+**From the code to the picture.** `Rep3Memory.diagram()` in a notebook. Move the mouse over a part to see what belongs to it, or click on an error:
+
+<p align="center">
+  <img src="docs/images/diagram.gif" alt="A notebook: the diagram of the theorem appears. The mouse is on the logical operator, and its qubit lights up on the code. A click on the star of the first qubit makes an error: d is 10, Majority says c = 1, and the event does not happen. A second click on the next star: d is 01, Majority says c = 0, and the event happens. At last a click on the box Majority shows the program of the decoder with its invariants" width="860"/>
+</p>
+<p align="center"><sub>One flipped qubit is repaired, two are not. Recorded in JupyterLab: the cell took 2 s, and only this waiting is cut short. <a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html">Try it in the browser</a></sub></p>
 
 `requires` is what holds before, the function is the program, and `ensures` is what holds after it. This is a Hoare triple, on every layer. `print(Rep3Memory.proof)` shows the derivation:
 
@@ -181,10 +218,12 @@ low, high = surface_memory(11).at(1e-6, rounds=11)  # 2.35e-25 and 4.99e-25: bot
   </picture>
 </p>
 
+**Which distance do I need?** `distance_for(1e-12, p=1e-4)` says that d = 11 is enough, and that 9 is not. Both are proved. With `noise=SI1000NoiseModel` it is 17. [How](docs/certify.md#which-distance-is-enough)
+
 One theorem for each distance, about every p up to 1/1000 and 1 to 100000 rounds. Both ends are about the same decoder, a program with a proof. The samples are not a part of it: they are there to compare.
 [The theorems](docs/certify.md#one-theorem-for-every-p)
 
-**All layers in one theorem**: `memory_curve(d)` for d = 3, 5 and 7 says it about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
+**All layers in one theorem**: `memory_curve(d)` says it for d = 3, 5, 7, 9 and 11 about the program in LogicalQ, with its code, its noise and its decoder, for every number of rounds. [What it says](docs/claims.md#the-error-rate-of-a-memory)
 
 **Your own round and noise**: `memory_rate(Memory(3, 3), SD6, p="1/1000")` finds both ends, 0.001517578 and 0.001517718, and writes the file for Lean. [How](docs/claims.md#the-error-rate-of-a-memory)
 
@@ -280,6 +319,67 @@ If plain counting is good enough in the time that you give, it is used, because 
 [How the choice works, and how it was tested](docs/automatic.md)
 
 ## What you can do
+
+### Look at any program, code, noise model or decoder
+
+```python
+from scalerqec import codes, decoders, diagram, schemes
+from scalerqec.logicalq.rounds import SurfaceRound
+from scalerqec.logicalq.noises import SI1000
+
+diagram(codes.bicycle_code("[[72,12,6]]"))                   # any code, also your own, with its logical operators
+diagram(SurfaceRound(3).memory(3), noise=SI1000(p=0.001))    # an experiment, its code, and the graph that the decoder sees
+diagram(schemes.knill())                                     # a way to measure checks, or your Program with logical operations
+diagram(decoders.union_find())                               # a decoder at work, also your own
+```
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/surface.html">A code: what X̄ and Z̄ are</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_surface-dark.svg">
+        <img src="docs/images/diagram_surface-light.svg" alt="The surface code with nine qubits: its eight checks, the logical operator X̄ on three qubits in a row, and Z̄ on three qubits in a column" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/repair.html">A circuit that decides</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_repair-dark.svg">
+        <img src="docs/images/diagram_repair-light.svg" alt="A circuit with three boxes, if, elif and else if, with an X gate on another qubit in each. The results a and b go into them" width="410">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/leakage.html">Leakage, correlated errors and erasure</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_leakage-dark.svg">
+        <img src="docs/images/diagram_leakage-light.svg" alt="A circuit with stars for its noise: leakage of single qubits, leakage that moves through a gate, one error on three qubits, and an erasure that is reported" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/bicycle.html">A large code on its torus</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_bicycle-dark.svg">
+        <img src="docs/images/diagram_bicycle-light.svg" alt="The bicycle code with 72 qubits on a torus: an X check, a Z check and logical operators" width="410">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/surgery.html">Lattice surgery: which checks give the outcome</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_surgery-dark.svg">
+        <img src="docs/images/diagram_surgery-light.svg" alt="Two blocks as thick wires with a joint measurement of Z̄(a) and Z̄(b), and below the two patches, joined by three new qubits. Eight marked checks multiply to Z̄(a)·Z̄(b)" width="410">
+      </picture>
+    </td>
+    <td width="50%" valign="top"><a href="https://yezhuoyang.github.io/ScaLERQEC/diagrams/experiment.html">The graph that a decoder sees</a><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagram_experiment-dark.svg">
+        <img src="docs/images/diagram_experiment-light.svg" alt="The detectors of three rounds of the surface code as points, and an edge for each error. The red ones also flip the logical value" width="410">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+A click makes an error, and you see which checks report it and whether it is a logical one. [The gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/) has theorems, decoders, noise models, and the codes and circuits of 50 papers.
+[How to draw your own](docs/diagrams.md)
 
 ### See why a circuit fails
 
@@ -453,7 +553,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 198 numbers from twelve papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
+* **Published results are a cross-check.** ScaLERQEC measures [1,825 numbers from 50 papers](docs/reproductions.md) again, with the ratio and its error for each curve. A number is **reproduced** only if Lean has checked a proof of both of its ends, and of the code, the program, the noise and the decoder that they are about: so far 258 numbers from fourteen papers. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** They compare with exact sums, closed forms, Stim and Clifft. More than 14,000 tests cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
@@ -464,11 +564,12 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): eighteen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): nineteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#repeat-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | prove a logical error rate, line by line | [one example](docs/one_example.md), [theorems and claims](docs/claims.md), [proved rates of surface codes](docs/certify.md) |
 | claim a number, and have it confirmed or refuted | [claims](docs/claims.md) |
+| see a program, a code or a decoder as a picture | [diagrams](docs/diagrams.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
 | use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
 | define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md) and [how to prove what they promise](docs/noise.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |

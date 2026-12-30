@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from scalerqec import decoders, proved
+from scalerqec import decoders, diagram, proved
 from scalerqec.language import hoare
 from scalerqec.tasks import attempt
 
@@ -65,6 +65,8 @@ def test_the_python_of_an_entry_runs(entry):
         ("lattice surgery error rate", "rate", "surgery-ZZ-d3"),
         ("SI1000 distance 5", "rate", "SI1000-d5"),
         ("surface memory for all p", "curve", "surface_memory(3)"),
+        ("one theorem for every distance", "curve", "every_surface_memory()"),
+        ("SI1000 every distance", "curve", "every_surface_memory(SI1000NoiseModel)"),
         ("15-to-1 distillation", "paper", "Fifteen_to_one"),
         ("error rate of my own circuit", "form", "memory_rate"),
         ("SI1000 noise model", "noise", "SI1000"),
@@ -89,7 +91,13 @@ def test_words_that_nothing_is_proved_about_are_named():
 
 def test_a_kind_alone_gives_all_of_it():
     assert [x.name for x in proved.find(kind="curve")] == [
-        f"surface_memory({d}{of})" for of in ("", ", weights='balanced'") for d in (3, 5, 7, 9, 11)
+        *(
+            f"surface_memory({d}{of})"
+            for of in ("", ", weights='balanced'")
+            for d in (3, 5, 7, 9, 11)
+        ),
+        "every_surface_memory()",
+        "every_surface_memory(SI1000NoiseModel)",
     ]
     with pytest.raises(ValueError, match="kind must be one of"):
         proved.find(kind="lemma")
@@ -110,3 +118,18 @@ def test_the_same_for_agents():
     one = attempt("proved", {"name": "H-union"})
     assert "ℙ[A ∨ B] ≤ a + b" in one["entry"]["says"]
     assert "Perhaps Blossom" in attempt("proved", {"name": "Blosom"})["error"]
+
+
+@pytest.mark.parametrize("kind", ["decoder", "code", "program", "noise"])
+def test_what_an_entry_is_about_can_be_loaded_and_drawn(kind):
+    some = [x for x in ALL if x.kind == kind and not x.use.startswith("https:")]
+    loaded = [x.load() for x in some]
+    assert len({id(x) for x in loaded}) == len(some)
+    assert some[0].diagram().title == diagram(loaded[0]).title
+    assert some[0].name in some[0]._repr_html_()
+
+
+@pytest.mark.parametrize("name", ["H-union", "Perfect3"])
+def test_a_statement_has_nothing_to_load(name):
+    with pytest.raises(ValueError, match=f"{name} .* can't be loaded by its name. See "):
+        proved.of(name).load()

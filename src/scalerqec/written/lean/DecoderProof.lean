@@ -74,6 +74,12 @@ import DecoderProof.Elimination
 -- one turn of belief propagation, which gives another order
 import DecoderProof.OneTurnText
 import DecoderProof.OneTurn
+-- elimination to the last edge and a sweep after it: no more errors than those that happened, if these come first in the order
+import DecoderProof.OneOutside
+import DecoderProof.NoMore
+import DecoderProof.Sweep
+import DecoderProof.OneTurnSweepText
+import DecoderProof.OneTurnSweep
 -- the fewest edges, by a search with a stack, for every number of edges
 import DecoderProof.Fewer
 import DecoderProof.First

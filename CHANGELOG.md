@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.7.0
+
+Every code, circuit, noise model, decoder and theorem is a colorful picture now, with the assertion that is proved on it, and it answers when you move the mouse over it. One theorem has both ends of the
+error rate of the surface code for every odd distance, for SD6, SI1000 and noise models of your own, and it says which distance is enough for the rate that you need.
+
+### New
+
+- **Every program is a picture**: `diagram(x)`, or `x.diagram()`, draws theorems with the assertion that is proved and its two ends as curves, programs in LogicalQ, experiments with their noise, noise models with leakage, erasure and correlated errors, decoders in DecoderIR,
+  circuits with `if` and `while`, circuits of Stim, detector error models and every code: surface, color, toric, bicycle, lifted-product, Floquet, or only a list of checks. A theorem alone in the last line of a cell shows it, too. Move the mouse over a part and
+  see what belongs to it. Click on an error and see what it flips, what the decoder says, and whether the event of the theorem happens. `.save("x.svg")` keeps the drawing for a paper. [Every program is a picture](docs/diagrams.md)
+- **Logical operations as a picture**: `diagram(p)` for a `Program` draws each block as one wire, with lattice surgery, transversal gates, checks, factories and cultivation, and how X̄ and Z̄ go through the program. A click on a surgery opens the joined code and
+  marks the checks whose product is the outcome. `diagram(schemes.flag())` shows how a scheme measures a check. `Program.steps` has the operations as they were called. [Logical operations](docs/diagrams.md#logical-operations)
+- **Watch a decoder**: `diagram(decoders.union_find())` runs its program on a small surface code. Click on errors, and see step after step which line runs, how the clusters grow, which edges it chooses, and what is proved for the loop that runs. All our decoders can be watched, also BP+OSD and the
+  matching decoder with its proofs, and your own function with `@decoder`. `diagram(circuit, decoder=…)` does the same for your circuit. [Watch a decoder](docs/diagrams.md#watch-a-decoder)
+- **A gallery on the site** with the codes and circuits of all papers that are measured again, and a link to it on the page of each paper: `python reproductions/diagrams.py 2308.08648`. [Gallery](https://yezhuoyang.github.io/ScaLERQEC/diagrams/)
+- **Both ends for BP+OSD**, with one turn of belief propagation: `one_turn_sweep()` has a proof on its whole program that its answer needs no more errors than those that happened, if these come first in its order. For up to three
+  errors they do, in every graph with two simple properties, such as ⟦72, 12, 6⟧: 744p³(1 − p)⁶⁹ ≤ ℙ[E] ≤ 744p³(1 − p)⁶⁹ + 1028790p⁴ for bit flips and checks without errors.
+  [Both ends for BP+OSD](docs/claims_reference.md#both-ends-for-bposd)
+- **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
+  edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
+- **Which distance is enough?** `distance_for(1e-12, p=1e-4)` from `scalerqec.certify` answers at once: d = 11 is enough, and 9 is not, whatever the decoder. Both are proved, and the answer has the decoder with it.
+  [Which distance is enough](docs/certify.md#which-distance-is-enough)
+- **One theorem for every distance**: `every_surface_memory()` has both ends for each odd d and each number of rounds, for p up to 1/580. So the threshold of every decoder that answers with a lightest set is at least 0.17 % for the noise SD6.
+  [One theorem for every distance](docs/certify.md#one-theorem-for-every-distance)
+- **The same for other noise**: `every_surface_memory(SI1000NoiseModel)`, or a model of your own whose rates are numbers times p. The proof in Lean is made once for all of them, and for a new model Lean checks a few inequalities in 5 seconds.
+  For SI1000 the threshold is at least 0.08 %, and with `distance_for(1e-12, p=1e-4, noise=SI1000NoiseModel)` d = 17 is enough. [Other noise](docs/certify.md#other-noise)
+- **The ends of `surface_memory(d)` are closer for p near 1/1000 and for long memories**, for d = 11 from p = 1/2000 on. A new lower end lets other errors happen, as long as they are not close to those that make the decoder fail, and Lean checks how
+  likely it is that they change the answer. For d = 9 and p = 1/1000 the ends were a factor of 111 apart, and now it is 51. For d = 11 and p = 1/2000 it was 96, and now it is 12. With 110 rounds and p = 1/10000 it was 39, and now it is 2.8.
+  [One theorem for every p](docs/certify.md#one-theorem-for-every-p)
+- **258 numbers from fourteen papers have a proof now**, 60 more than in 1.6.0. New are nine rates of [2407.13826](reproductions/p2407_13826.py), such as memories with one or two ancillas for each check, four of
+  [2408.00758](reproductions/p2408_00758.py), such as stability experiments with 7, 9 and 11 rounds, the 7 × 7 patch of [2307.10147](reproductions/p2307_10147.py), 20 numbers of states that are injected into the surface code at distances 5 and 7 from [2604.21472](reproductions/p2604_21472.py),
+  two shares of kept shots of [2302.12292](reproductions/p2302_12292.py), 18 averages of rounds at distances 7 and 9 from [2208.05601](reproductions/p2208_05601.py), four rates of the surface code with SI1000 from [2108.10457](reproductions/p2108_10457.py), and two pseudothresholds of [2305.00784](reproductions/p2305_00784.py), whose programs decide
+  with `if` what they measure next. [All numbers with their ends](docs/reproductions.md)
+- **One theorem for every p also for noise such as SI1000**, with 5·p before a measurement and p/10 for an idle qubit: `memory_rate(Memory(3, 3), SI1000, up_to="1/200")`, also with `keep="rounds"`. It works for every model whose
+  rates are numbers times p. For p = 1/1000 the rate is between 3.327e-3 and 3.411e-3. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
+
 ## 1.6.0
 
 One theorem now gives both ends of a logical error rate for every p, and for every number of rounds, also where no sampling can reach. You get such theorems for your own memories, preparations and noise models with
@@ -102,7 +138,7 @@ one call, and 198 published numbers from twelve papers have one.
 - The loops of a decoder can take up to 2⁶⁴ turns together, instead of 2³². A graph that could need more is refused, and the message names the loop with the largest limit.
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
-  [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
+  [Decoders with a proof on the whole program](docs/decoders_reference.md#six-decoders-with-a-proof-on-the-whole-program)
 - Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
 - Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `first`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
 - **A proved error rate is about the results of your circuit.** Each theorem of `error_rate` now begins with the state vector and has the matrix of each gate and the sign of each measurement. It ends with a probability by Born's

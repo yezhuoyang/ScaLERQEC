@@ -1952,6 +1952,16 @@ def one_turn() -> WrittenDecoder:
     return WrittenDecoder(decoder_library.text("one_turn"))
 
 
+def one_turn_sweep() -> WrittenDecoder:
+    """BP+OSD with one turn of belief propagation, and ordered statistics of order 1: ``written/one_turn_sweep.decoder``. It takes all
+    errors as equally likely. It is proved for every graph that its correction has no more errors than those that happened, if at most
+    one of them is outside of the basis that the elimination finds. For at most three errors this is so for the bicycle codes, because
+    the errors come first in the order: more of their checks have fired. :func:`scalerqec.claims.no_more.ordered` finds out for how many
+    errors the proof is, for a graph.
+    """
+    return WrittenDecoder(decoder_library.text("one_turn_sweep"))
+
+
 def fewest(errors: int = 4, near: int = 8) -> WrittenDecoder:
     """The search for the fewest errors with the syndrome: :mod:`scalerqec.decoder_fewest`. It is proved that no other set of errors
     with the syndrome has fewer errors than its correction, for errors that flip any number of detectors. It is also proved

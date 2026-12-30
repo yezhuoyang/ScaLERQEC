@@ -19,6 +19,12 @@ rounds::
 
     print(surface_memory(7))
 
+`every_surface_memory` is one theorem for every distance, and `distance_for` says which distance is enough for a rate::
+
+    from scalerqec.certify import distance_for
+
+    print(distance_for(1e-12, p=1e-4))
+
 Each end is the last line of a derivation in one logic, from what the circuit and its noise are and from
 what is proved about the program of the decoder. No shot is sampled for it. See ``docs/certify.md``.
 
@@ -27,18 +33,23 @@ and they can change without notice.
 """
 
 from ._curves import RateCurve, surface_memory
+from ._every import Distances, EveryDistance, distance_for, every_surface_memory
 from ._lean import LeanError, Step
 from ._model import Unsupported
 from ._rates import Contradiction, End, RateBounds, error_rate
 
 __all__ = [
     "Contradiction",
+    "Distances",
     "End",
+    "EveryDistance",
     "LeanError",
     "RateBounds",
     "RateCurve",
     "Step",
     "Unsupported",
+    "distance_for",
     "error_rate",
+    "every_surface_memory",
     "surface_memory",
 ]

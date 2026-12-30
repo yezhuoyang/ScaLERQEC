@@ -371,7 +371,7 @@ class FewestDerivation(GivenDerivation):
 
     facts, about = "FewestFact", "assertion found unseen"
     flow, of_flow, whole = "(.fact .flow)", "H_flow_fewest", "(.fact {})"
-    own = ("fewest", "lightest", "answers")
+    own: tuple[str, ...] = ("fewest", "lightest", "answers")
     checked = "Found.checked_of (by decide +kernel) (by decide +kernel) (by decide +kernel)"
 
     shown = "unseen.text assertion found"

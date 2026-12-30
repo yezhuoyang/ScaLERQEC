@@ -2072,6 +2072,101 @@ def circuit(
     }
 
 
+def _proved(source: str) -> Any:
+    """A decoder, noise model, code or program of the library by its name, such as Blossom, SI1000 or SurfaceRound(3), or None."""
+    from . import decoders
+    from .logicalq import library, noises, rounds  # noqa: F401  rounds adds the rounds to the library
+
+    if (hit := re.fullmatch(r"\s*(\w+)\s*(?:\(([\d\s,]*)\))?\s*", source)) is None:
+        return None
+    name, numbers = hit[1], [int(x) for x in (hit[2] or "").split(",") if x.strip()]
+    if name in library.LIBRARY:
+        what = library.LIBRARY[name]
+        return what(*numbers) if numbers else what
+    if numbers:
+        return None
+    if name in noises.__all__:
+        return getattr(noises, name)
+    return next((d for d in decoders.ours() if d.name == name), None)
+
+
+def diagram(
+    source: str,
+    *,
+    rounds: int | None = None,
+    basis: str | None = None,
+    common_readout: bool = False,
+    noise: str | None = None,
+    p: float | None = None,
+    decoder: str | None = None,
+    page: str | None = None,
+    drawing: str | None = None,
+) -> dict[str, Any]:
+    """The picture of a code, a circuit, or something that is proved, for the people you work with.
+
+    Args:
+        source: What the other tasks take, or the name of a decoder, noise model, code or program that is proved, such as Blossom, SI1000, Surface(5) or
+            SurfaceRound(3). A code without rounds and noise is drawn itself, with its logical operators.
+        rounds: The rounds of an experiment with a code or a program.
+        noise: The noise model, such as SD6, with the strength `p`.
+        decoder: Who answers when a click makes an error, such as bposd. Otherwise it is PyMatching.
+        page: An .html file for the page, where parts answer the mouse and a click makes an error.
+        drawing: An .svg file for the drawing alone.
+    """
+    from .diagrams import diagram as drawn
+    from .logicalq._program import Program as Proved
+
+    for name, kind in (page, ".html"), (drawing, ".svg"):
+        if name is not None:
+            _writable(name, kind)
+    of = _proved(source) if isinstance(source, str) else None
+    plain = rounds is None and basis is None and noise is None and not common_readout
+    if isinstance(of, Proved) and not plain:
+        if noise is None or p is None:
+            raise ValueError("an experiment with a program needs a noise model and its strength p")
+        kinds = () if basis is None else (basis,)
+        picture = drawn(of.memory(rounds or 1, *kinds), noise=read_noise(noise, p))
+    elif of is not None:
+        if not plain:
+            raise ValueError(f"{source} is drawn alone, without rounds and noise")
+        picture = drawn(of)
+    elif plain and is_expression(source) and not isinstance(what := read(source), Program):
+        picture = drawn(what)
+    else:
+        case = _load(
+            source,
+            rounds,
+            basis,
+            noise,
+            p,
+            decoder,
+            common_readout=common_readout,
+            needs_noise=False,
+            programs=True,
+        )
+        if case.decides:
+            picture = drawn(case.circuit, noise=case.options["noise"])
+        else:
+            picture = drawn(case.noisy(), decoder=case.options["decoder"])
+    files = {}
+    for key, name in ("page", page), ("drawing", drawing):
+        if name is not None:
+            files[key] = str(picture.save(name).absolute())
+    parts = [{"title": x.title, "notes": [*x.notes]} for x in picture.parts if not x.folded]
+    lines = [f"{picture.title}" + f": {picture.status}" * bool(picture.status)]
+    for x in parts:
+        lines += [f"  {x['title']}", *(f"    {note}" for note in x["notes"])]
+    lines += [f"wrote {name}" for name in files.values()]
+    return {
+        "format": "scalerqec diagram 1",
+        "title": picture.title,
+        "status": picture.status,
+        "parts": parts,
+        **files,
+        "text": "\n".join(lines),
+    }
+
+
 def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
     """What a source can be: all functions with their arguments, the noise models and the decoders.
 
@@ -2255,6 +2350,7 @@ TASKS: dict[str, Callable[..., dict[str, Any]]] = {
     "threshold": threshold,
     "check": check,
     "circuit": circuit,
+    "diagram": diagram,
     "codes": codes,
     "proved": proved,
 }

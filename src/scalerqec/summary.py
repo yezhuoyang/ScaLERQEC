@@ -100,6 +100,8 @@ class Summary(Shown):
         says: For each name the theorem behind the ends, as text.
         x: What the horizontal axis is.
         rate: What the vertical axis is.
+        even: Whether equal steps of x have the same length in the picture, as for distances. Otherwise equal factors have it.
+        goal: A rate that is drawn as a line, such as the one that a computer needs.
     """
 
     title: str
@@ -108,6 +110,8 @@ class Summary(Shown):
     says: dict[str, str] = field(default_factory=dict)
     x: str = "physical error rate p"
     rate: str = "logical error rate"
+    even: bool = False
+    goal: float | None = None
 
     _view: ClassVar[str] = "summary"
     _needs: ClassVar[tuple[str, ...]] = ("rates",)
@@ -272,6 +276,8 @@ class Summary(Shown):
             "title": self.title,
             "x": self.x,
             "rate": self.rate,
+            "even": self.even,
+            "goal": self.goal,
             "names": self.names,
             "methods": METHODS,
             "values": [{**asdict(v), "between": self.between(v)} for v in self.values],
@@ -363,7 +369,10 @@ class Summary(Shown):
                 ha="right",
                 va="center",
             )
-        axes.set(xscale="log", yscale="log", xlabel=self.x, ylabel=self.rate)
+        if self.goal is not None:
+            axes.axhline(self.goal, color="#191919", lw=1.2, ls=(0, (4, 3)), zorder=1)
+        scale = "linear" if self.even else "log"
+        axes.set(xscale=scale, yscale="log", xlabel=self.x, ylabel=self.rate)
         for e in pairs:
             _both(axes, e)
         axes.set_title(self.title, loc="left")

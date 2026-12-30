@@ -1,12 +1,13 @@
-"""One bound for every distance for a memory with the noise SD6: the family of circuits in Lean is the one of ScaLERQEC."""
+"""One bound for every distance for a memory of the surface code: the family of circuits in Lean is the one of ScaLERQEC, for each noise."""
 
 from pathlib import Path
 
 import pytest
 
-from scalerqec import SD6NoiseModel, codes
+from scalerqec import NoiseModel, SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.certify import LeanError
 from scalerqec.certify import _lean as lean
+from scalerqec.certify._noise import rates_of
 
 TEXT = Path(__file__).with_name("memory.lean").read_text(encoding="utf-8")
 FAMILY = TEXT.index("/-! ## The family")
@@ -17,13 +18,13 @@ def compiled(folder: Path, text: str) -> list[str]:
     return lean.compile_file(folder, "Memory").messages
 
 
-def operations(d: int, r: int) -> int:
+def operations(d: int, r: int, waits: int = 1) -> int:
     """Gates, preparations, measurements and noise; a preparation or measurement of X has a gate H before or after it."""
     data, checks = d * d, (d * d - 1) // 2
     # in each of four steps a qubit has its own noise, or it has one half of a gate and of the noise of the gate
     steps = 4 * (data + 2 * checks)
     start = 2 * data + 3 * checks + 2 * checks
-    between = (1 + 4 + 1) * checks + (1 + 2 + 1) * checks + data
+    between = (1 + 4 + 1) * checks + (1 + 2 + 1) * checks + waits * data
     finish = (1 + 3) * checks + 2 * checks + 2 * data
     return start + r * steps + (r - 1) * between + finish
 
@@ -34,17 +35,35 @@ def test_every_memory(library, tmp_path):
         assert lean.axioms_of(said, name) <= lean.AXIOMS
 
 
+def own(p):
+    return NoiseModel(p, p_1q=0, p_2q=p / 2, p_meas=3 * p, p_idle=p / 8, p_resonator_idle=p)
+
+
+def waiting(p):
+    """No noise at the gates: only what waits and what is measured."""
+    return NoiseModel(p, p_1q=0, p_2q=0, p_reset=0, p_resonator_idle=p)
+
+
 def test_the_family_is_the_circuit(library, tmp_path):
-    sizes = [(3, 1), (3, 2), (5, 3), (9, 2)]
-    asked = []
-    for d, r in sizes:
+    asked = [(SD6NoiseModel, d, r) for d, r in ((3, 1), (3, 2), (5, 3), (9, 2))]
+    asked += [(SI1000NoiseModel, d, r) for d, r in ((3, 1), (5, 3), (7, 2))]
+    asked += [(noise, d, r) for noise in (own, waiting) for d, r in ((3, 2), (5, 3))]
+    lines, expected = [], []
+    for noise, d, r in asked:
         memory = codes.surface_code(d).memory(r, basis="Z", common_readout=True)
-        file = tmp_path / f"{d}_{r}.stim"
-        file.write_text(str(SD6NoiseModel(0.001).apply(memory)), encoding="utf-8", newline="\n")
-        asked.append(f'#eval compare "{file.as_posix()}" {d} {r}\n')
+        rates = rates_of(noise)
+        file = tmp_path / f"{noise.__name__}_{d}_{r}.stim"
+        file.write_text(str(noise(0.001).apply(memory)), encoding="utf-8", newline="\n")
+        lines.append(f'#eval compare "{file.as_posix()}" {rates.lean} {d} {r}\n')
+        count = operations(d, r, len(rates.waits))
+        if noise is waiting:  # the operations of the family that never have an error are left out
+            data, checks = d * d, (d * d - 1) // 2
+            count = data + 3 * checks + r * 4 * (data - d)  # the preparations and the gates
+            count += (r - 1) * (5 * checks + 3 * checks + data) + 4 * checks + 2 * checks + 2 * data
+        expected.append(f"true {count} {(d * d - 1) // 2 * (r + 1)}")
     head = TEXT[: TEXT.index("/-- For the program")]
-    said = [m.strip('"') for m in compiled(tmp_path, head + TEXT[FAMILY:] + "".join(asked))]
-    assert said == [f"true {operations(d, r)} {(d * d - 1) // 2 * (r + 1)}" for d, r in sizes]
+    said = [m.strip('"') for m in compiled(tmp_path, head + TEXT[FAMILY:] + "".join(lines))]
+    assert said == expected
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
    page of a paper. */
 const ratesOf = (DATA) => {
   const names = DATA.names, colour = (name) => ordered(names.indexOf(name), names.length), called = (by) => DATA.methods[by] || by, order = Object.keys(DATA.methods), rank = (v) => (order.includes(v.by) ? order.indexOf(v.by) : order.length);
-  const near = (a, b) => Math.abs(a / b - 1) < 1e-6, sources = [...new Set([...DATA.values].sort((a, b) => rank(a) - rank(b)).map((v) => v.by))];
+  const near = (a, b) => Math.abs(a / b - 1) < 1e-6, of = (name) => (name ? `${name}: ` : ""), sources = [...new Set([...DATA.values].sort((a, b) => rank(a) - rank(b)).map((v) => v.by))];
 
   /* A diamond is published, a square is plain Monte Carlo, a ring is a rare-event method */
   function shape(by, x, y, r = 4) {
@@ -16,13 +16,14 @@ const ratesOf = (DATA) => {
   function chart(height = 560) {
     const all = [...DATA.values.filter((v) => v.value > 0).flatMap((v) => [[v.x, v.value]]), ...DATA.ends.flatMap((e) => [e.low, e.high].filter((y) => y > 0).map((y) => [e.x, y]))];
     if (!all.length) return null;
-    const inside = Math.max(...names.map(wide)) <= 96, xs = all.map((p) => p[0]), ys = all.map((p) => p[1]), far = 1.16 * (Math.max(...xs) / Math.min(...xs)) ** 0.03, xa = Math.min(...xs) / far, xb = Math.max(...xs) * far, ya = Math.min(...ys) / 2.5, yb = Math.max(...ys) * 2.5;
+    const inside = Math.max(...names.map(wide)) <= 96, even = DATA.even, xs = all.map((p) => p[0]), ys = [...all.map((p) => p[1]), ...(DATA.goal ? [DATA.goal] : [])], far = 1.16 * (Math.max(...xs) / Math.min(...xs)) ** 0.03, beside = 0.6 + 0.04 * (Math.max(...xs) - Math.min(...xs)), xa = even ? Math.min(...xs) - beside : Math.min(...xs) / far, xb = even ? Math.max(...xs) + beside : Math.max(...xs) * far, ya = Math.min(...ys) / 2.5, yb = Math.max(...ys) * 2.5;
     const picture = fit((width) => {
       const tall = Math.min(height, Math.max(0.58 * height, 0.62 * width)), T = 26, B = tall - 40, up = ticks(ya, yb, true, Math.floor((B - T) / 42)).map((y) => [y, power(exactly(y))]), L = 12 + Math.max(...up.map(([, text]) => wide(text))), R = width - (inside && names.some(Boolean) ? 24 + Math.max(...names.map(wide)) : 10);
-      const X = (x) => L + (Math.log(x / xa) / Math.log(xb / xa)) * (R - L), Y = (y) => B - (Math.log(y / ya) / Math.log(yb / ya)) * (B - T), svg = s("svg", { viewBox: `0 0 ${width} ${tall}`, role: "img", "aria-label": `${DATA.title}: ${DATA.rate}` });
+      const X = (x) => L + (even ? (x - xa) / (xb - xa) : Math.log(x / xa) / Math.log(xb / xa)) * (R - L), Y = (y) => B - (Math.log(y / ya) / Math.log(yb / ya)) * (B - T), svg = s("svg", { viewBox: `0 0 ${width} ${tall}`, role: "img", "aria-label": `${DATA.title}: ${DATA.rate}` });
       svg.append(s("text", { x: 0, y: 11, text: DATA.rate }), s("text", { x: (L + R) / 2, y: tall - 3, "text-anchor": "middle", text: DATA.x }));
       for (const [y, text] of up) svg.append(s("line", { x1: L, x2: R, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text }));
-      for (const x of places(xs, X, ticks(xa, xb, true, Math.floor((R - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: power(exactly(x)) }));
+      for (const x of places(xs, X, ticks(xa, xb, !even, Math.floor((R - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: power(exactly(x)) }));
+      if (DATA.goal) svg.append(s("line", { x1: L, x2: R, y1: Y(DATA.goal), y2: Y(DATA.goal), stroke: "var(--ink)", "stroke-width": 1.3, "stroke-dasharray": "5 4" }), s("text", { x: L + 4, y: Y(DATA.goal) + 15, class: "strong", text: `goal: ${power(exactly(DATA.goal))}` }));
       const over = [], tails = [];
       for (const name of names) {
         const mine = DATA.ends.filter((e) => e.name === name), band = mine.filter((e) => e.every && e.low > 0 && e.high > 0).sort((a, b) => a.x - b.x), c = colour(name);
@@ -50,7 +51,7 @@ const ratesOf = (DATA) => {
       svg.append(...over);
       if (inside) tails.sort((a, b) => a.y - b.y).forEach((t, i) => { if (i) t.y = Math.max(t.y, tails[i - 1].y + 14); if (t.name) svg.append(s("circle", { cx: R + 11, cy: t.y, r: 3.5, fill: colour(t.name) }), s("text", { x: R + 19, y: t.y + 4, class: "strong", text: t.name })); });
       const stops = [...new Set([...DATA.values.map((v) => v.x), ...DATA.ends.filter((e) => !e.every).map((e) => e.x)])], cross = s("line", { y1: T, y2: B, stroke: "var(--soft)", opacity: 0 });
-      const reads = (x) => [`${DATA.x.split(" ").at(-1)} = ${plain(x)}`, ...names.flatMap((name) => { const e = DATA.ends.find((e) => e.name === name && near(e.x, x)), some = DATA.values.filter((v) => v.name === name && near(v.x, x)).sort((a, b) => rank(a) - rank(b)); return [e ? `${name}: proved, ${bounds(e)}` : null, some.length ? `${name}: ${number(some[0].value)}, ${called(some[0].by)}${some.length > 1 ? ` and ${some.length - 1} more` : ""}` : null]; })];
+      const reads = (x) => [`${DATA.x.split(" ").at(-1)} = ${plain(x)}`, ...names.flatMap((name) => { const e = DATA.ends.find((e) => e.name === name && near(e.x, x)), some = DATA.values.filter((v) => v.name === name && near(v.x, x)).sort((a, b) => rank(a) - rank(b)); return [e ? `${of(name)}proved, ${bounds(e)}` : null, some.length ? `${of(name)}${number(some[0].value)}, ${called(some[0].by)}${some.length > 1 ? ` and ${some.length - 1} more` : ""}` : null]; })];
       if (stops.length) svg.append(cross, s("rect", { class: "mark", x: L, y: T, width: R - L, height: B - T, fill: "transparent", style: "cursor:crosshair", onpointerleave: () => { hideTip(); cross.setAttribute("opacity", 0); }, onpointermove: (e) => {
         const box = svg.getBoundingClientRect(), u = ((e.clientX - box.left) / box.width) * width, x = stops.reduce((a, b) => (Math.abs(X(b) - u) < Math.abs(X(a) - u) ? b : a));
         cross.setAttribute("x1", X(x)); cross.setAttribute("x2", X(x)); cross.setAttribute("opacity", 1); showTip(e, reads(x)); } }));

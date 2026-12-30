@@ -211,6 +211,44 @@ import LerProof.EverySure
 import LerProof.EverySquare
 import LerProof.EveryTally
 import LerProof.EveryCertain
+import LerProof.EveryHarris
+import LerProof.EveryApart
+import LerProof.EveryEdges
+import LerProof.EveryArcs
+import LerProof.EveryTours
+import LerProof.EveryOnce
+import LerProof.EveryRaise
+import LerProof.EveryUnion
+import LerProof.EveryDigits
+import LerProof.EveryRows
+import LerProof.EveryMask
+import LerProof.EveryTurn
+import LerProof.EveryRing
+import LerProof.EveryPlane
+import LerProof.EveryClosed
+import LerProof.EveryTable
+import LerProof.EveryRun
+import LerProof.EveryGoals
+import LerProof.EveryLand
+import LerProof.EveryShore
+import LerProof.EveryWord
+import LerProof.EveryHarm
+import LerProof.EveryScore
+import LerProof.EveryStock
+import LerProof.EveryTiers
+import LerProof.EveryTree
+import LerProof.EveryWords
+import LerProof.EveryLegs
+import LerProof.EveryTrace
+import LerProof.EveryStops
+import LerProof.EveryTube
+import LerProof.EveryNearby
+import LerProof.EveryChains
+import LerProof.EverySpoiled
+import LerProof.EveryAnswer
+import LerProof.EveryAlone
+import LerProof.EveryFees
+import LerProof.EveryOthers
 -- the rate itself, for few detectors: a sum over all their patterns
 import LerProof.Syndromes
 import LerProof.SyndromesLaw
@@ -233,6 +271,8 @@ import LerProof.ColorRate
 -- an end for a circuit is an end for each table of the same errors
 import LerProof.SameLaw
 import LerProof.SameQuick
+-- tables of sets: the places of the bits, and not the sets as numbers
+import LerProof.MaskOf
 -- shots that are kept only if no detector fires
 import LerProof.Kept
 -- how likely it is that several conditions on the results hold
@@ -251,6 +291,10 @@ import LerProof.EveryCube
 import LerProof.EveryShort
 -- the same for every decoder that answers with a lightest set of edges, with both ends
 import LerProof.EveryLightest
+-- the same for every distance, with its constants for each strength of the noise
+import LerProof.EveryStrength
+import LerProof.EveryModel
+import LerProof.EveryModelLeast
 import LerProof.ShowNumbers
 -- a lower end for every decoder, from regions of detectors
 import LerProof.Regions

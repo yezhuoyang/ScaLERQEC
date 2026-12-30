@@ -17,6 +17,8 @@ print(answer.kept)                        # and their share
 print(p.cost())                           # qubits and time steps
 ```
 
+`diagram(p)` draws the protocol and the code at each stage: [an example](https://yezhuoyang.github.io/ScaLERQEC/diagrams/cultivation.html).
+
 ## Your own protocol
 
 `cultivate` consists of four commands of `Program`. This is the same by hand, and every line can be changed:

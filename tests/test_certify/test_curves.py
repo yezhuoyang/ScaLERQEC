@@ -2,6 +2,7 @@
 
 import pickle
 import re
+from dataclasses import replace
 from fractions import Fraction
 from itertools import product
 from pathlib import Path
@@ -14,6 +15,7 @@ from scalerqec import SD6NoiseModel, Summary, codes, logical_error_rate
 from scalerqec.certify import LeanError, Unsupported, surface_memory
 from scalerqec.certify import _curves as curves
 from scalerqec.certify import _lean as lean
+from scalerqec.certify._exact import DIGITS
 
 DISTANCES = [3, 5, 7, 9, 11]
 ALL = [*product(DISTANCES, curves.WEIGHTS)]
@@ -66,7 +68,8 @@ def test_the_ends(d, weights):
         assert np.isclose(float(one.least(p)), (d + 1) // (one.window + 1) * A, rtol=0.01)
         each, less = map(float, one.sets)
         own = quiet(d, d, x) * x**h * (each * (d + 1) - less)
-        assert np.isclose(low, max(float(one.least(p)), own))
+        others = [float(e.at(d, one.sets, p, d)) for e in one.others if p <= e.limit]
+        assert np.isclose(low, max([float(one.least(p)), own, *others]))
         # with less noise both ends fall like p to the power of the fewest errors, and they come closer
         if before:
             assert high / low <= before * 1.0001
@@ -76,7 +79,7 @@ def test_the_ends(d, weights):
 
 @pytest.mark.parametrize("d, weights", ALL)
 def test_the_lower_end_is_rounded_down(d, weights):
-    c, h = surface_memory(d, weights=weights), (d + 1) // 2
+    c, h = replace(surface_memory(d, weights=weights), others=()), (d + 1) // 2
     for p in SOME:
         for r in (d - 1, d, 40):
             A = (1 - 4 * p / 15) ** c.four * (1 - 10 * p / 15) ** c.ten * p**h
@@ -165,25 +168,27 @@ def test_the_numbers_of_the_text_are_those_of_the_theorem():
             assert Fraction(digits) * Fraction(10) ** up == x
 
 
-def test_the_tables_of_the_page():
+@pytest.mark.parametrize(
+    "name, weights, times",
+    [("uneven", "uneven", 1), ("balanced", "balanced", 1), ("long", "uneven", 10)],
+)
+def test_the_tables_of_the_page(name, weights, times):
     """Their lower ends are rounded down, and their upper ends up."""
     page = (Path(__file__).parents[2] / "docs" / "certify.md").read_text(encoding="utf-8")
     assert "\n".join(str(surface_memory(7)).splitlines()) in page
-    for weights in curves.WEIGHTS:
-        _, *rows = (
-            page.partition(f"<!-- {weights} -->\n")[2].partition("<!-- end -->")[0].splitlines()
-        )
-        assert len(rows) == 1 + len(DISTANCES)
-        for d, row in zip(DISTANCES, rows[1:], strict=True):
-            first, *cells, _ = row.strip("| ").split(" | ")
-            assert int(first) == d
-            for p, cell in zip(
-                (Fraction(1, 10**3), Fraction(1, 10**4), Fraction(1, 10**6)), cells, strict=True
-            ):
-                low, high = surface_memory(d, weights=weights).at(p)
-                shown = [Fraction(x) for x in cell.split(" … ")]
-                assert low * Fraction(99, 100) <= shown[0] <= low
-                assert high <= shown[1] <= high * Fraction(101, 100)
+    head, _, *rows = (
+        page.partition(f"<!-- {name} -->\n")[2].partition("<!-- end -->")[0].splitlines()
+    )
+    some = [Fraction(x) for x in re.findall(r"p = (\S+)", head)]
+    assert len(rows) == len(DISTANCES) and len(some) == 3
+    for d, row in zip(DISTANCES, rows, strict=True):
+        first, *cells = row.strip("| ").split(" | ")
+        assert int(first) == d
+        for p, cell in zip(some, cells, strict=False):
+            low, high = surface_memory(d, weights=weights).at(p, rounds=times * d)
+            shown = [Fraction(x) for x in cell.split(" … ")]
+            assert low * Fraction(99, 100) <= shown[0] <= low
+            assert high <= shown[1] <= high * Fraction(101, 100)
 
 
 def test_in_a_picture():
@@ -262,7 +267,7 @@ def test_the_decoder_in_the_usual_function():
 )
 def test_rounded_to_one_side(value):
     low, high = curves.rounded(value, up=False), curves.rounded(value, up=True)
-    assert low <= value <= high and high - low <= value / 10 ** (curves.DIGITS - 1)
+    assert low <= value <= high and high - low <= value / 10 ** (DIGITS - 1)
     assert curves.rounded(low, up=True) == low and curves.rounded(high, up=False) == high
     assert curves.rounded(-value, up=True) == 0
 

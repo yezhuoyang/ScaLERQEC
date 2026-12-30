@@ -25,6 +25,12 @@ def Rep3Memory(p: ℝ, x: 𝔹, q: Rep3):
     ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 ```
 
+The same as a picture, with the rate that Lean has proved:
+
+[![A circuit with three qubits. Three stars are errors with probability p, two checks ZZ are measured, and the box Majority reads the results and gives c. Behind it, with a green check mark, the proved probability 3p² − 2p³](images/diagram_theorem-light.svg)](https://yezhuoyang.github.io/ScaLERQEC/diagrams/theorem.html)
+
+Every code, circuit, noise model and decoder [is a picture](diagrams.md), and you can [watch a decoder at work](diagrams.md#watch-a-decoder). The proof of this theorem:
+
 ![The theorem in mathematical notation, and its derivation in seven lines, each with its rule](images/layer_theorem-light.png)
 
 [The whole example, from paper to proof](one_example.md)
@@ -67,13 +73,19 @@ Lower and upper ends for surface codes and lattice surgery, checked by Lean.
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Seventeen short notebooks with pictures, from one surface code to a magic state factory.
+Nineteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
 :link: reproductions
 :link-type: doc
 Published logical error rates: which have a proof, which are measured, and twenty notebooks that show how.
+:::
+
+:::{grid-item-card} See the program
+:link: diagrams
+:link-type: doc
+Every theorem, code, circuit, noise model and decoder as a picture that answers the mouse.
 :::
 
 :::{grid-item-card} See why it fails
@@ -138,6 +150,7 @@ reproductions
 :caption: Programs with proofs
 
 one_example
+diagrams
 language
 noise
 decoders

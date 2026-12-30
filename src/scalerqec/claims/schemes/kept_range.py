@@ -334,12 +334,18 @@ class KeptRange(Formulas, Curved):
             "theorem inside (V : Values) (h : assertion.InRange V) : 0 ≤ V.number curve.x ∧ V.number curve.x ≤ 1 / curve.P := (Experiment.inside rfl V).1 h",
             "",
             *proved,
+            *self._last(first, at + 1, at + 5),
+        ]
+
+    def _last(self, first: int, often: int, bound: int) -> list[str]:
+        """The theorem, from the two lines that begin at each of these numbers."""
+        return [
             f"/-- **{self.name}**, for every p, from these lines, by Born's rule -/",
             f"theorem {self.name} : {self.claim.replace('Stated.', '')} :=",
             f"  assertion.holds_kept_range found S curve assertion.range {first} rfl rfl (by decide) (by simp) same known rfl ⟨rfl, rfl⟩ shared Noise.Checked.fits fitted_most",
             "    (fun V h => by simpa [S, curve] using inside V h) (fun _ _ => rfl) (fun V fits _ => line3 V fits)",
-            f"    (fun V h => {_each(f'line{at + 1} V h', f'line{at + 2} V h')})",
-            f"    (fun V h => {_each(f'line{at + 5} V h', f'line{at + 6} V h')}) right",
+            f"    (fun V h => {_each(f'line{often} V h', f'line{often + 1} V h')})",
+            f"    (fun V h => {_each(f'line{bound} V h', f'line{bound + 1} V h')}) right",
             "",
         ]
 

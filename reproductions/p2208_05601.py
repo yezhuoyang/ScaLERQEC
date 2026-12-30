@@ -296,7 +296,7 @@ ABOUT = About(
     THEOREMS,
     ON_CURVES,
     labels=_labels,
-    what="{n} averages of rounds at distances 3 and 5, error rates and pseudothresholds at distance 3",
+    what="{n} averages of rounds at distances 3, 5, 7 and 9, error rates and pseudothresholds at distance 3",
     says="The paper gives no error and no number of shots for its averages. Its error rates are samples, and the proved ends lie inside the bounds that the "
     "paper draws. A pseudothreshold is where the error rate is 2/3·p. Up to the first of two values of p it is at most this, and from the second one to "
     "p = 0.01 at least this. A search has found the two.",

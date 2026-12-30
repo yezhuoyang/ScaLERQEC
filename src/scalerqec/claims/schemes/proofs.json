@@ -1,31 +1,40 @@
 {
  "lean": "v4.29.1",
- "day": "2026-12-29",
+ "day": "2026-12-30",
  "proved": {
   "0ba2cda3989d960eb93a4c1d": "606b281932ccc1c6",
-  "188c6870f253ca1125e2c988": "e9bb26edbb42324d",
-  "469afbe07e1383460899b1a0": "0841784977d8ba23",
-  "c1e5d927f5cca8a04e0d43e0": "53ea6778ac636129",
-  "d6a0c919f4f8662fdfcbbd6b": "0841784977d8ba23",
-  "e2f339eb41495ad7706455dc": "783f3c8b7183e88d",
-  "eb242dc9cfaef1d3fc562726": "e9bb26edbb42324d"
+  "0cf1c5d1e391e5925661a863": "1f5d1117cd5e5015",
+  "1fb2a745c2985e61b8a275e5": "6852432002cd4b26",
+  "2152b7638da6dacf2021c7de": "a9848f0889678bce",
+  "4611c9dc8af4256d51a6eca0": "694b7253e2dc40d6",
+  "7e44339b8736d7482c4504f8": "694b7253e2dc40d6",
+  "966f22929a1a1b4305f869c4": "309d5094cccb2988",
+  "cd9bf664ec7e2c7355ce5fdd": "694b7253e2dc40d6",
+  "d9d6e5e132b75b148c0ea1ec": "a9848f0889678bce",
+  "e4b951aca41748a940d91bb0": "af803e57d743f44c"
  },
  "seconds": {
   "0ba2cda3989d960eb93a4c1d": 748,
-  "188c6870f253ca1125e2c988": 117,
-  "469afbe07e1383460899b1a0": 685,
-  "c1e5d927f5cca8a04e0d43e0": 124,
-  "d6a0c919f4f8662fdfcbbd6b": 221,
-  "e2f339eb41495ad7706455dc": 199,
-  "eb242dc9cfaef1d3fc562726": 120
+  "0cf1c5d1e391e5925661a863": 160,
+  "1fb2a745c2985e61b8a275e5": 464,
+  "2152b7638da6dacf2021c7de": 97,
+  "4611c9dc8af4256d51a6eca0": 161,
+  "7e44339b8736d7482c4504f8": 640,
+  "966f22929a1a1b4305f869c4": 94,
+  "cd9bf664ec7e2c7355ce5fdd": 1134,
+  "d9d6e5e132b75b148c0ea1ec": 106,
+  "e4b951aca41748a940d91bb0": 2151
  },
  "names": {
-  "memory_curve(3)": "188c6870f253ca1125e2c988",
-  "memory_curve(3, weights=\"balanced\")": "eb242dc9cfaef1d3fc562726",
-  "memory_curve(5)": "d6a0c919f4f8662fdfcbbd6b",
-  "memory_curve(7)": "469afbe07e1383460899b1a0",
-  "memory_curve(3, weights=\"near\")": "c1e5d927f5cca8a04e0d43e0",
-  "memory_curve(5, weights=\"near\")": "e2f339eb41495ad7706455dc",
-  "memory_rate(Memory(3, 5), SD6, up_to=\"1/500\", at=[\"1/1000\", \"1/10000\"])": "0ba2cda3989d960eb93a4c1d"
+  "memory_curve(3)": "d9d6e5e132b75b148c0ea1ec",
+  "memory_curve(3, weights=\"balanced\")": "2152b7638da6dacf2021c7de",
+  "memory_curve(5)": "4611c9dc8af4256d51a6eca0",
+  "memory_curve(7)": "7e44339b8736d7482c4504f8",
+  "memory_curve(9)": "cd9bf664ec7e2c7355ce5fdd",
+  "memory_curve(11)": "e4b951aca41748a940d91bb0",
+  "memory_curve(3, weights=\"near\")": "966f22929a1a1b4305f869c4",
+  "memory_curve(5, weights=\"near\")": "0cf1c5d1e391e5925661a863",
+  "memory_rate(Memory(3, 5), SD6, up_to=\"1/500\", at=[\"1/1000\", \"1/10000\"])": "0ba2cda3989d960eb93a4c1d",
+  "memory_rate(Memory(3, 3), SI1000, up_to=\"1/200\", at=[\"1/1000\", \"1/10000\"])": "1fb2a745c2985e61b8a275e5"
  }
 }

@@ -25,6 +25,7 @@ from itertools import pairwise
 from math import comb
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from .._drawn import DrawnText
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..decoder_tree import runs
 from ..language.checked import Unproved
@@ -315,7 +316,7 @@ def _folded(text: str) -> list[str]:
     return [f"{front};", rest] if rest else [text]
 
 
-class Theorem(Shown):
+class Theorem(DrawnText, Shown):
     """A theorem about the final state of a program with noise and a decoder. `theorem` reads one from a text.
 
     Attributes:
@@ -427,13 +428,14 @@ class Theorem(Shown):
     def used(self) -> list[str]:
         """One line for each part: whether its own specification is proved, and what of it the derivation uses."""
         found = self.proof._found
-        own, promises = found.own if isinstance(found, Derivation) else (), self.decoder.promises
+        own, also = (found.own, found.also) if isinstance(found, Derivation) else ((), ())
+        promises = self.decoder.promises
         certain = None if self.proof.every else self.decoder.certain
         if "fewest" in own and "fewest" not in {p.name for p in promises}:
             own = (*own, "first")  # the first of the smallest sets is a smallest set
         uses = [p for p in promises if p == certain or p.name in own]
         rest = [p for p in promises if p not in uses]
-        said = [f"used: {' and '.join(map(self.decoder.said, uses))}"] * bool(uses)
+        said = [f"used: {' and '.join([*also, *map(self.decoder.said, uses)])}"] * bool(uses)
         said += [f"not used: {', '.join(map(self.decoder.said, rest))}"] * bool(rest)
         what = "; ".join([*said, *filter(None, [self.weighs])])
         if self.weighs and "lightest" in own and self.decoder.matched:

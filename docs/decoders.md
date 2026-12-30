@@ -96,6 +96,8 @@ detectors {D0}, with s = {D0}, it returns c = 0, and L(T) = 1 (as bits)
 
 Lean also refuses `2 * w > g.detectors`, which looks the same: numbers have 32 bits, and `2 * w` is too large for them from more than 2³¹ qubits on.
 
+`diagram(Majority)` draws a decoder with its promise and its invariants: [union-find](https://yezhuoyang.github.io/ScaLERQEC/diagrams/unionfind.html), [all decoders](https://yezhuoyang.github.io/ScaLERQEC/diagrams/).
+
 ## A decoder of your own
 
 `g` is the graph of the errors of a circuit, with one edge for each error, and `s` is the syndrome. What the function returns is `c`, with one bit
@@ -183,6 +185,7 @@ This is the same decoder, and Lean is not asked. Each result says that nobody ha
 | `union_find()` | clusters that grow, with weights | `total`, `steps ≤ 300·(g.edges + g.detectors + 10)²`, there is a set `C`, and [`c = L(T)` for all errors below half of the distance](decoders_reference.md#errors-below-half-of-the-distance) | 800 |
 | `elimination()` | ordered statistics decoding of order 0, the last part of BP+OSD, with the edges in the order of their weights | `total`, `lowest`, and there is an answer | 646 |
 | `one_turn()` | BP+OSD with one turn of belief propagation, for errors that are equally likely | `total`, there is an answer, and `c = L(T)` for every single error, if no two errors flip the same detectors | 713 |
+| `one_turn_sweep()` | the same, and a sweep: ordered statistics decoding of order 1 | `total`, there is an answer, and `\|C\| ≤ \|T\|` if at most one error of `T` is outside of the basis. For up to three errors this is so in many LDPC codes: [they come first](decoders_reference.md#six-decoders-with-a-proof-on-the-whole-program) | 966 |
 | `fewest(errors=4, near=8)` | a search for the fewest errors, up to as many as you say, for errors that flip any number of detectors | `total`, `C` is the first of the sets with this syndrome and the fewest errors, and there is an answer for up to `errors` errors, if no detector sees more than `near` | 525 |
 | `lightest()` | the lightest set of errors, from a table for all syndromes. For small codes | `total`, `lightest`, there is an answer, and `c = L(T)` for all errors below half of the distance | 310 |
 | `likeliest()` | the most likely answer, from a table of probabilities. For small codes | `total`, `likeliest(g.edges)`, and there is an answer | 345 |

@@ -11,12 +11,14 @@ import subprocess
 import sys
 import textwrap
 import warnings
+from fnmatch import fnmatch
 from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
 
 import scalerqec
+from scalerqec.certify import LeanError
 from scalerqec.rare.strata import TooLittleTime
 
 ROOT = Path(__file__).parent.parent
@@ -44,6 +46,7 @@ DOCUMENTS = [
     "docs/logical.md",
     "docs/diagnosis.md",
     "docs/agents.md",
+    "docs/diagrams.md",
     "docs/index.md",
     "docs/profiles.rst",
     "docs/scaler.md",
@@ -99,11 +102,13 @@ def test_import_is_light_and_silent():
 def test_every_module_is_in_the_reference():
     if not (ROOT / "docs/api").exists():
         pytest.skip("the documentation is not part of this copy")
-    there = {
+    found = [
         name
         for page in (ROOT / "docs/api").glob("*.rst")
         for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))
-    }
+    ]
+    there = set(found)
+    assert len(found) == len(there), sorted({n for n in there if found.count(n) > 1})
     folder = ROOT / "src/scalerqec"
     modules = {
         ".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts])
@@ -155,6 +160,10 @@ def run(blocks: list[str], folder: Path) -> None:
                     if "needs the package numba" in str(error) and find_spec("numba") is None:
                         pytest.skip(str(error))
                     raise
+                except LeanError as error:
+                    if "scalerqec lean --build" not in str(error):
+                        raise
+                    break  # this block needs compiled rules, and they are not here
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
@@ -171,3 +180,15 @@ def test_the_examples_of_the_documentation_run(document, tmp_path, monkeypatch):
         pytest.skip(f"{document} is not part of this copy")
     monkeypatch.chdir(tmp_path)
     run(examples(path.read_text(encoding="utf-8"), path.suffix), tmp_path)
+
+
+def test_an_installation_has_every_record():
+    """A record that is not in the list of the package files is only missing after `pip install`."""
+    tomllib = pytest.importorskip("tomllib")
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    listed = data["tool"]["setuptools"]["package-data"]["scalerqec"]
+    folder = ROOT / "src" / "scalerqec"
+    found = [p for p in folder.rglob("*.json") if not {".lake", "node_modules"} & {*p.parts}]
+    names = {p.relative_to(folder).as_posix() for p in found} - {"notebook/lab/package.json"}
+    missing = [name for name in names if not any(fnmatch(name, one) for one in listed)]
+    assert "certify/every.json" in names and not missing

@@ -1249,7 +1249,7 @@ print(recorded())
 ```text
 These have a record of their proof in the package, so they can be used without Lean:
 
-  Surface(d)                        1 to 9
+  Surface(d)                        1 to 11
   XZZX(d)                           1 to 9
   Toric(d)                          1 to 7
   Planar(d)                         1 to 7
@@ -1261,7 +1261,7 @@ These have a record of their proof in the package, so they can be used without L
   ToricRound(d)                     2 to 7
   PlanarRound(d)                    2 to 7
   ColorRound(d)                     3, 5
-  memory_program(SurfaceRound)(d)   3, 5, 7, 9
+  memory_program(SurfaceRound)(d)   3, 5, 7, 9, 11
   bicycle("[[72,12,6]]")
   bicycle("[[144,12,12]]")
   bicycle_round("[[72,12,6]]")

@@ -502,6 +502,18 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--save", metavar="FILE.stim", help="write it into this file")
 
     to = command(
+        "diagram",
+        "draw a code, a circuit with its noise, or something that is proved, such as Blossom or SurfaceRound(3)",
+        "On the page, parts answer the mouse, and a click makes an error.",
+    )
+    experiment(to, decoder=False)
+    to.add_argument("--decoder", help="who answers after a click, as for ler")
+    to.add_argument("--html", dest="page", metavar="FILE.html", help="write the page there")
+    to.add_argument(
+        "--svg", dest="drawing", metavar="FILE.svg", help="write the drawing alone there"
+    )
+
+    to = command(
         "codes",
         "all codes, logical operations, noise models and decoders, or the numbers of one code",
     )

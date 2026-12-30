@@ -20,6 +20,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from typing import Any, Protocol, TypeVar
 
+from .._drawn import DrawnText
 from .expressions import Typed
 from .lean import ABSENT, FROM_OUTSIDE, Answer, Library
 from .shown import Shown, Text, listed, with_comment
@@ -85,7 +86,7 @@ def brief(x: Written) -> str:
     return with_comment(f"{x.spec}\n{x.proof.status}", WHERE)
 
 
-class Numbered(Shown, ABC):
+class Numbered(DrawnText, Shown, ABC):
     """Something with parameters that are numbers. ``it(n=5)`` or ``it(5)`` gives them their values."""
 
     title: str

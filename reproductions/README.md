@@ -65,14 +65,16 @@ One file, `p<arXiv number>.py`. Nothing else has a list of the theorems.
 
    | the number is about | form in `scalerqec.claims.schemes` | example |
    |---|---|---|
-   | a memory with at most 18 detectors for L | `Near`, and `Curved` for every p | [p2502_07150.py](p2502_07150.py) |
+   | a memory with at most 18 detectors for L | `Near`, and `Curved` for every p, or `CurvedKinds` for rates such as 5·p and p/10 | [p2502_07150.py](p2502_07150.py) |
    | a memory with more detectors, distance 3 | `Few`, and `Ranged` for every p | [p2604_21472_memory.py](p2604_21472_memory.py) |
    | a memory of a larger patch | `Certified`, and `Walked` for a decoder that gets the checks of both kinds | [p2307_10147.py](p2307_10147.py) |
    | another program with many detectors | `CertifiedProgram` | [p2408_00758.py](p2408_00758.py) |
    | shots that are kept if no check fires | `Kept`, and `Rated` for every p | [p2409_17595.py](p2409_17595.py) |
    | shots that are kept, with a decoder for the bits that are left | `NearKept`, and `KeptRange` for every p | [p2604_21472.py](p2604_21472.py) |
+   | the same with more than about ten bits left | `KeptFew`, for every p | [p2604_21472_rates.py](p2604_21472_rates.py) |
    | only how often a shot is kept | `Share` | [p2302_12292.py](p2302_12292.py) |
    | flips on a color code | `Colored` | [p2404_07482.py](p2404_07482.py) |
+   | a program that decides what it measures next | `Adaptive` in [adaptive.py](adaptive.py) | [p2305_00784.py](p2305_00784.py) |
    | a code where several lightest sets differ | `Ties` | [p2511_15177.py](p2511_15177.py) |
    | another experiment | a function with `@theorem`, or a new form: one subclass of [`Form`](../src/scalerqec/claims/schemes/form.py) | [p1108_5738.py](p1108_5738.py) |
 

@@ -17,6 +17,8 @@ import os
 import re
 import sys
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 DARK = ('[data-jp-theme-light="false"]', '[data-theme="dark"]', "html[theme=dark]", ".vscode-dark")
 """How a dark page is found: JupyterLab, the documentation, Colab, VS Code."""
@@ -157,8 +159,23 @@ def page(inside: str) -> str:
     )
 
 
+_plain = ContextVar("_plain", default=False)
+
+
+@contextmanager
+def plain() -> Iterator[None]:
+    """In this block a text has no colors: for a program that reads it."""
+    before = _plain.set(True)
+    try:
+        yield
+    finally:
+        _plain.reset(before)
+
+
 def colorful() -> bool:
     """Whether what is printed now goes to people who see colors."""
+    if _plain.get():
+        return False
     if os.environ.get("NO_COLOR"):
         return False
     if os.environ.get("FORCE_COLOR"):

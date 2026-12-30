@@ -419,9 +419,26 @@ def test_the_programs_have_the_average_number_of_rounds_of_2208_05601(rule):
     """The programs count their `rounds`. The study counts them with its own circuits."""
     study, p = import_module("s2208_05601"), 0.01
     each = dict(noise=study.cats(p), decoder=study.Twice, unproved=True, workers=2)
-    ours = experiment(study.by_program(rule), **each).means(2, 0)["𝔼[rounds]"]
-    theirs = study.rounds(3, rule, p, 2, 2, 1)
-    assert float(ours) == pytest.approx(theirs.value, rel=0.004)
+    program = experiment(study.by_program(rule), **each)
+
+    def precise(count):
+        """With so much time that the interval is narrow, also on a slow computer."""
+        for seconds in (2, 8, 32, 128):
+            value, low, high = count(seconds)
+            if high - low < 0.008 * value:
+                break
+        return value
+
+    def counted(seconds):
+        found = program.means(seconds, 0)["𝔼[rounds]"]
+        return float(found), found.low, found.high
+
+    def by_study(seconds):
+        found = study.rounds(3, rule, p, seconds, 2, 1)
+        return found.value, found.low, found.high
+
+    # each standard error is at most 0.2 %, so this is more than four of them for the difference
+    assert precise(counted) == pytest.approx(precise(by_study), rel=0.013)
 
 
 def test_the_table_of_2208_05601():

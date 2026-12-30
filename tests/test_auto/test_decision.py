@@ -2073,10 +2073,11 @@ def test_what_other_methods_found_does_not_count_if_the_decoder_guesses(monkeypa
 
 
 def test_two_workers(no_exact_answers):
-    with auto.experiment(repetition(7, 2, 1e-3), workers=2) as e:
+    # 5e-11: at p = 1e-3 (7e-9) a fast machine needs 15 s with Monte Carlo, and then no other method
+    with auto.experiment(repetition(7, 2, 3e-4), workers=2) as e:
         answer = logical_error_rate(e, seconds=None, rel_err=0.2)
     assert (
-        agrees(answer, REFEREE.ler())
+        agrees(answer, REFEREE.ler(0.3))
         and len(answer.checks) > 1
         and all(abs(c.z) < 5 for c in answer.checks)
     )

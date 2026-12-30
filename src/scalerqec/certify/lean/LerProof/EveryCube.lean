@@ -46,7 +46,7 @@ private theorem window {h : Nat → Nat} {k N : Nat} (fits : k + (s + 1) ≤ N) 
 
 theorem within_out {t : Int} {m : Move} (h : ¬ ((0 ≤ t ∧ t ≤ s) ∧ 0 ≤ t + m.up - 1 ∧ t + m.up - 1 ≤ s)) : within s t m = 0 := if_neg h
 
-theorem nsum_const {α : Type} (l : List α) (c : Nat) : nsum l (fun _ => c) = l.length * c := by
+private theorem nsum_const {α : Type} (l : List α) (c : Nat) : nsum l (fun _ => c) = l.length * c := by
   induction l with
   | nil => exact (Nat.zero_mul c).symm
   | cons a l ih => rw [nsum_cons, ih, List.length_cons, Nat.succ_mul, Nat.add_comm]

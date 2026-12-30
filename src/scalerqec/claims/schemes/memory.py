@@ -4,13 +4,14 @@ A memory is a program, its noise a model, and its decoder one that stays close t
 the same and count in different ways, so each one is good for other sizes. `memory_rate` tries them, and takes the one whose ends are closest:
 
 * `Near` adds up all patterns of the detectors. Both ends are nearly the same, for any p, and it is for small codes.
-* `Curved` is one theorem for every p up to a limit, for the same sizes.
+* `Curved` is one theorem for every p up to a limit, for the same sizes. `CurvedKinds` is for noise with several rates, such as 5·p and 2·p in SI1000.
 * `Ranged` is one, too, for more detectors: it adds up all cases with two errors at most, so it is good for distance 3.
 * `Few` adds up all cases with two errors at most. It has no limit for the detectors, and is good for little noise and distance 3.
 * `Certified` adds up chains of errors, for larger patches. The decoder gets only the checks of the kind of L. The ends are a factor of about 2 apart if there is
   little noise, and the search needs the extra "proofs".
 
-If only some shots count, `NearKept` has both numbers for one p, and `KeptRange` for every p up to a limit.
+If only some shots count, `NearKept` has both numbers for one p, and `KeptRange` for every p up to a limit. `KeptFew` is for more detectors: it counts one and two errors
+exactly, and three or more only as shots that count.
 """
 
 from __future__ import annotations
@@ -24,9 +25,11 @@ from typing import Any, Literal
 from ...logicalq import Code, Noise, Program, Trial
 from .certified import Certified
 from .curved import Curved
+from .curved_kinds import CurvedKinds
 from .few import Few
 from .form import EveryP
 from .found import FoundRate, Way, exact
+from .kept_few import KeptFew
 from .kept_range import KeptRange
 from .near import Near, NearKept
 from .ranged import Ranged
@@ -66,10 +69,10 @@ def memory_rate(
         rate = memory_rate(memory, SI1000, p="1/1000")
         rate.at()                                         # both ends
         rate.proof.check()                                # Lean checks everything, in a few minutes
-        memory_rate(memory, SD6, up_to="1/200", at=["1/1000", "1/500"])       # one theorem for every p
+        memory_rate(memory, SI1000, up_to="1/200", at=["1/1000", "1/500"])    # one theorem for every p
         memory_rate(memory, SD6, up_to="1/200", keep="rounds")                # only the shots with no detector in the rounds
 
-    One theorem for every p needs a noise model with at most p errors at each place. The measurements of SI1000 have 5·p, so it has a theorem for each p.
+    One theorem for every p works for noise whose rates are numbers times p, such as SI1000 with 5·p before a measurement and p/10 for an idle qubit.
 
     The theorem is about every decoder that answers with a set of edges at most `within` heavier than a lightest one. `Blossom` is proved to be one of them.
 
@@ -182,13 +185,22 @@ def _selected(base: Near, top: Fraction | None, at: list[Fraction], keep: int | 
         raise ValueError(f"keep={keep}: there are {every} detectors")
     if base.copies is not None:
         raise ValueError("copies and keep together: the rate in a round has no meaning then")
-    if (side := _side(base)) > ALL:
-        raise ValueError(f"keep: {side} detectors count for L, and {ALL} are the most")
+    many = (side := _side(base)) > ALL
+    if many and top is None:
+        raise ValueError(
+            f"keep: {side} detectors count for L, and {ALL} are the most for one p. A theorem for every p `up_to` a limit can have more"
+        )
     shared: dict[str, Any] = {f: getattr(base, f) for f in base.__dataclass_fields__}
     says = f"the shots in which the first {count} of {every} detectors are 0"
     if top is None:
         return _tried("NearKept", says, lambda: NearKept(**shared, first=count))
     names, says = _names(base, top, at), f"for every p up to {top}, from {says}"
+    if many:
+        shared["scale"] = SCALE
+        says += ", and one and two errors exactly"
+        return _tried(
+            "KeptFew", says, lambda: KeptFew(**shared, top=top, published=names, selected=count)
+        )
     return _tried(
         "KeptRange", says, lambda: KeptRange(**shared, top=top, published=names, selected=count)
     )
@@ -210,4 +222,8 @@ def _curve(
         shared |= {"noise": noise(p=top), "p": top, "unit": parts * top.denominator}
         yield _tried("Ranged", says, lambda: Ranged(**shared, published=names, parts=parts))
         return
-    yield _tried("Curved", says, lambda: Curved(**shared, top=top, published=names, terms=7))
+    shared |= {"top": top, "published": names, "terms": 7}
+    if any(sum(x for _, x in row) > base.p for row in base._errors.shares):
+        yield _tried("CurvedKinds", says, lambda: CurvedKinds(**shared).shorter())
+        return
+    yield _tried("Curved", says, lambda: Curved(**shared))

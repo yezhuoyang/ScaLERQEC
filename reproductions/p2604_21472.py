@@ -8,7 +8,7 @@ and the detectors of the last measurements go into the decoder.
 
 Each theorem has both numbers for d = 3 and every p ≤ 1/50: how often a shot counts, and the rate of a wrong logical qubit among those that do. The paper decodes with
 PyMatching. So they are about every decoder whose set of edges weighs at most 1 more than a lightest one. For d = 5 and d = 7 see
-p2604_21472_shares.py.
+p2604_21472_shares.py and p2604_21472_rates.py.
 
     python reproductions/p2604_21472.py          # both ends of each number
     python reproductions/p2604_21472.py folder   # writes a file with all layers for each of them
@@ -224,7 +224,7 @@ ABOUT = About(
     {},
     ON_CURVES,
     labels=("place", "state", "d", "p"),
-    what="{n} numbers of injected states at distances 3 and 5, and of a memory at distance 3",
+    what="{n} numbers of injected states at distances 3, 5 and 7, and of a memory at distance 3",
     says="Only the shots in which no check of the two rounds fires count. Each theorem is about every p ≤ 1/50, and has both numbers: how many shots these are, "
     "and their error rate. The paper decodes with PyMatching. The theorems are about every decoder that finds, for these shots, a set of edges that weighs at most 1 more than a "
     "lightest one. Blossom is proved to be one. For PyMatching this is tested for each of the 16 patterns that are left, not proved. The 16 published "
