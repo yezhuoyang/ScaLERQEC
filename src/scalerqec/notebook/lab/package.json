@@ -1,6 +1,6 @@
 {
   "name": "@scalerqec/notebook",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Ask your own AI agent about quantum error correction: it works in your notebook",
   "license": "MIT",
   "homepage": "https://yezhuoyang.github.io/ScaLERQEC/notebook_agent.html",
