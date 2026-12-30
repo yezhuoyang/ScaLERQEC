@@ -362,6 +362,8 @@ ENDS = {
     (0.003162, 5, False): ("0.01672", "0.05829", 16, 100),
     (0.001, 5, True, "Z"): ("0.0004016", "0.001015", 0, 100),
     (0.001, 5, True, "X"): ("0.0004", "0.00101", 0, 100),
+    (0.001259, 5, False, "Z"): ("0.0004969", "0.001574", 0, 100),
+    (0.001259, 5, False, "X"): ("0.0004945", "0.001566", 0, 100),
 }
 """Both ends of the theorems, as the search finds them, by p, the rounds, and whether the ancillas are reset, and for a memory by its basis, too. Then the largest
 number of detectors in a region of the lower end follows, or 0 if it is from pairs of sets of errors. The last number n says that the edges of a decoder may be 1/n
