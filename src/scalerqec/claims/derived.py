@@ -201,6 +201,8 @@ class Derivation:
     flow, of_flow, checked = ".flow", "H_flow", "by decide +kernel"
     own: tuple[str, ...] = ()
     """The promises of the decoder that it uses, besides the one about ``c = L(T)``."""
+    also: tuple[str, ...] = ()
+    """What it uses of the proof of the decoder that is no promise in the text of the decoder."""
     whole = "{}"
     """How a line about ``ℙ[E]`` is written as one of these `facts`."""
 
@@ -954,6 +956,10 @@ _RULES = {
         ),
         "weaken",
     ),
+    "decoder_sweeps": "decoder",
+    **dict.fromkeys(("no_more", "smallest", "few"), "weaken"),
+    "groups_just": "groups",
+    "union_just": "union",
 }
 """Theorems of the files `Steps*.lean` that are the same rule for people."""
 _FACTS = (
@@ -973,6 +979,7 @@ _FACTS = (
         "counted",
         "search_cycles",
         "search_apart",
+        "search_first",
         "words",
         "decided",
     ),
@@ -1099,6 +1106,12 @@ _WHY = {
     "ways_lines": "each run takes one of these ways",
     "ways_curve": "each run takes one of these ways",
     "noise": "the probabilities of outcomes with the same effect, added",
+    "order": "each error has three checks or more, two errors share at most one, and no error meets three others at a check of theirs",
+    "no_more": "the errors that happen are such a T",
+    "smallest": "with a smaller M, C ⊕ M would have fewer errors than each z",
+    "few": "half of a z has to be there, or c = L(T)",
+    "groups_just": "the answer is L(T) for one T ∈ F",
+    "union_just": "few errors, or more",
 }
 
 

@@ -144,6 +144,14 @@ scalerqec.claims.measured
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.no\_more
+-------------------------
+
+.. automodule:: scalerqec.claims.no_more
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.parts
 ----------------------
 

@@ -115,6 +115,7 @@ def visit() -> None:
     for ends in (bicycle72.BOTH, bicycle72.SIMPLE):
         look(theorem(bicycle72.text(ends)))
     look(theorem(bicycle72.small()))
+    look(theorem(bicycle72.sweep()))
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass

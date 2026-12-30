@@ -46,6 +46,7 @@ FILES = (
         "StepsNear",
         "StepsGiven",
         "StepsHalves",
+        "StepsNoMore",
         "Cycles",
         "StepsCycles",
         "ForFewest",
@@ -79,6 +80,7 @@ DECODERS = tuple(
     for f in (
         *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
         *("Fewest", "OneTurn", "Likeliest", "Elimination", "Uniform", "ColorDerived"),
+        "OneTurnSweep",
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""

@@ -6,6 +6,7 @@ import DecoderProof.Corrected -- the text of a theorem about an error rate has t
 import DecoderProof.UnionFind
 import DecoderProof.Fewest
 import DecoderProof.OneTurn
+import DecoderProof.OneTurnSweep
 import DecoderProof.Likeliest
 import DecoderProof.TablesQuick
 import LogicalQ.StepsRounds
@@ -25,6 +26,7 @@ import LogicalQ.WeighsFast
 import LogicalQ.PieceSame
 import LogicalQ.StepsStretch
 import LogicalQ.StepsSame
+import LogicalQ.StepsNoMore
 import LogicalQ.StretchExample
 import LogicalQ.StepsWays
 import LogicalQ.Least

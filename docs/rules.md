@@ -18,6 +18,7 @@ T are the errors that happen, ∂T is what the decoder gets of them, L(T) is wha
 |---|---|---|---|
 | H-flow | `{ Z̄(q) = (−1)^x } q, d ← c(q) with errors T { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) }` | What the program does, and what the errors change of it: ∂T are the results that T flips, and L(T) says whether T changes the sign. | the program and the noise. The kernel computes it |
 | H-decoder | `∀ T, φ: { s = ∂T } D { c = L(T) }` | What the decoder promises for the errors T with φ, such as \|T\| ≤ 1. | the proof of the decoder |
+| H-order | `∀ T, \|T\| ≤ k: \|T ∖ B\| ≤ 1, for k = 2 or 3` | B is the basis that an elimination finds, and it takes the errors with more fired checks first. After few errors T no other error has as many fired checks as they have, so they come first, and at most one of them is outside of B. | how many checks the errors flip and share, which the kernel looks at |
 | H-sum | `ℙ[φ] = the sum of ℙ[T] over all T with φ` | φ is about the errors only, such as \|T\| > 1. | **basic** |
 | H-promise | `ℙ[E] ≤ v` | After errors with φ the promise of the decoder says whether E happens. If it does not, E needs other errors. If it does, then ℙ[E] ≥ ℙ[φ]. | H-sum, H-minus, H-groups |
 | H-twins | `ℙ[E] ≥ the smaller one of ℙ[T] and ℙ[T'], and the sum of these over many pairs` | The decoder gets the same bits for both, so it gives both the same answer. This holds for every decoder. | H-groups, with two errors in a family |

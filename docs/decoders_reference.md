@@ -450,9 +450,9 @@ and a proposal can be refused. Here the whole search is in the program.
 Jack Edmonds found the algorithm in 1965 (*Paths, trees, and flowers*). PyMatching has a fast form of it, the
 [sparse blossom](https://arxiv.org/abs/2303.15933) of Higgott and Gidney. The form here keeps no trees and no nested blossoms.
 
-## Five decoders with a proof on the whole program
+## Six decoders with a proof on the whole program
 
-`elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()` have their invariants in the text, and `.derived` shows the derivation line by line:
+`elimination()`, `one_turn()`, `one_turn_sweep()`, `fewest()`, `lightest()` and `likeliest()` have their invariants in the text, and `.derived` shows the derivation line by line:
 
 ```python
 ours = decoders.lightest()
@@ -467,6 +467,10 @@ print(ours.derived)       # { before } command { after } by H-rule, for each lin
 - **`one_turn()`** does so, too, with one turn: an edge comes earlier if more of its checks have fired. If just the error `e` has happened, an
   edge that does not come later than `e` has all the checks of `e` and no others. So if no two errors flip the same detectors, it is `e`. This is
   the whole reason, for the five-qubit code as for a bicycle code. `bp_osd()` has more turns.
+- **`one_turn_sweep()`** goes on: it also tries each error outside of the basis, and keeps the smallest set that it has seen. So its answer needs no more errors than `T`
+  if at most one error of `T` is outside of the basis. **For up to three errors this is so, because they come first: more of their checks have fired.** It is a theorem for each graph
+  where every error flips three checks or more, two errors share at most one, and no error meets three others at a check of theirs, such as the graphs of the bicycle codes from ⟦72, 12, 6⟧ to
+  ⟦756, 16, 34⟧. Without the last one it is for two errors. [Both ends for BP+OSD](claims_reference.md#both-ends-for-bposd) uses it.
 - **`fewest(8)`** searches for up to eight errors that explain the syndrome. It allows no error first, and then one more each time. At the first check that is still lit it tries the
   errors there, one after the other, and goes back if none fits. So if several smallest sets fit, it is known which one it returns: `first`. If more errors are needed, it has no answer, and says so. One proof holds for every number of errors.
 
@@ -479,7 +483,7 @@ logical qubits had the other sign. In brackets: no answer.
 | 1 % | 324 (175) | 194 (0) | 406 | 194 |
 
 The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
-`Likeliest.lean`, `Elimination.lean`, `OneTurn.lean` and `Fewest.lean`.
+`Likeliest.lean`, `Elimination.lean`, `OneTurn.lean`, `OneTurnSweep.lean` and `Fewest.lean`.
 
 *Which decoders have no such promise.* For matching in two passes, belief-matching, BP+OSD and relay BP we know of no condition on `T` that gives
 `c = L(T)` for every graph, because the weights of the last step depend on the syndrome. For one code and one noise model this can be a theorem

@@ -18,6 +18,9 @@ one call, and 198 published numbers from twelve papers have one.
   With `weights="near"` it is about all weights in some ranges, and `curve.covers(model)` calculates whether those of PyMatching are in them. [With the weights of PyMatching](docs/claims.md#with-the-weights-of-pymatching)
 - **A lower end for every decoder**, also for BP+OSD, of which nothing is proved: `least_rate(cycle.memory(6, "X", detectors="X"), SD6, at=["1/1000"])` finds sets of errors that no decoder can tell apart, and Lean checks them in all rounds of the
   circuit. [A lower end for every decoder](docs/claims.md#a-lower-end-for-every-decoder)
+- **Both ends for BP+OSD**, with one turn of belief propagation: `one_turn_sweep()` has a proof on its whole program that its answer needs no more errors than those that happened, if these come first in its order. For up to three
+  errors they do, in every graph with two simple properties, such as ⟦72, 12, 6⟧: 744p³(1 − p)⁶⁹ ≤ ℙ[E] ≤ 744p³(1 − p)⁶⁹ + 1028790p⁴ for bit flips and checks without errors.
+  [Both ends for BP+OSD](docs/claims_reference.md#both-ends-for-bposd)
 - **Noise models that many papers share**, with proved promises: `from scalerqec.logicalq.noises import SD6, SI1000`, and eight more. [Models that many papers share](docs/noise.md#models-that-many-papers-share)
 - **A forecast before the proof**: `forecast(Memory(5, 3), SD6, p="1/1000")` measures for each number of errors how often c ≠ L, and says in seconds how many errors a proof has to count, how close both ends will be, and for which p fewer are
   enough. [Before the proof](docs/claims.md#before-the-proof-a-forecast)
@@ -102,7 +105,7 @@ one call, and 198 published numbers from twelve papers have one.
 - The loops of a decoder can take up to 2⁶⁴ turns together, instead of 2³². A graph that could need more is refused, and the message names the loop with the largest limit.
 - `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
   whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
-  [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
+  [Decoders with a proof on the whole program](docs/decoders_reference.md#six-decoders-with-a-proof-on-the-whole-program)
 - Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
 - Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `first`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
 - **A proved error rate is about the results of your circuit.** Each theorem of `error_rate` now begins with the state vector and has the matrix of each gate and the sign of each measurement. It ends with a probability by Born's
