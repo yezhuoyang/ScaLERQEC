@@ -4,6 +4,8 @@
 
 - **`memory_curve(d)` is there for d = 3, 5, 7, 9 and 11**, each as one theorem for every number of rounds and every p up to 1/1000, about the program in LogicalQ with its code, its noise and every decoder that answers with a lightest set of
   edges. For d = 11, 11 rounds and p = 10⁻⁶ the rate is between 2.35e-25 and 4.99e-25. [One theorem for every number of rounds](docs/claims.md#one-theorem-for-every-number-of-rounds)
+- **One theorem for every p also for noise such as SI1000**, with 5·p before a measurement and p/10 for an idle qubit: `memory_rate(Memory(3, 3), SI1000, up_to="1/200")`, also with `keep="rounds"`. It works for every model whose
+  rates are numbers times p. For p = 1/1000 the rate is between 3.327e-3 and 3.411e-3. [The error rate of a memory](docs/claims.md#the-error-rate-of-a-memory)
 
 ## 1.6.0
 
