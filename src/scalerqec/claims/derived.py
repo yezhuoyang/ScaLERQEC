@@ -932,8 +932,6 @@ _RULES = {
     ),
     **dict.fromkeys(("sum_least", "sum_most"), "sum"),
     **dict.fromkeys(("weaken_every", "weaken_some", "weaken_any"), "weaken"),
-    **dict.fromkeys(("digits", "top"), "sum"),
-    **dict.fromkeys(("curve_low", "curve_high"), "weaken"),
     "kept_class": "decoder",
     **dict.fromkeys(("kept_often", "kept_every", "kept_some"), "sum"),
     **dict.fromkeys(("kept_weaken_every", "kept_weaken_some"), "weaken"),
@@ -1063,17 +1061,16 @@ _WHY = {
     "flipped": "the event is this comparison",
     "decided": "the event is this comparison",
     "numbers": "a sum over all sets χ of results. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same for these results and L(T) gives Nₖ − Aₖ",
-    **dict.fromkeys(("most", "top"), "the kernel adds up all sets χ of results at this p"),
-    "digits": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value",
-    **dict.fromkeys(("often_low", "curve_low"), "the other Nₖ are at least 0"),
-    **dict.fromkeys(
-        ("often_high", "curve_high"),
-        "all other terms together are at most what is left at the largest p",
-    ),
+    "most": "the kernel adds up all sets χ of results at this p",
+    "often_low": "the other Nₖ are at least 0",
+    "often_high": "all other terms together are at most what is left at the largest p",
     "given_low": "the lower end of ℙ[ ∂T = 0, L(T) = 1 ] and the upper end of ℙ[ ∂T = 0 ]",
     "given_high": "the upper end of ℙ[ ∂T = 0, L(T) = 1 ] and the lower end of ℙ[ ∂T = 0 ]",
     "kept_range_class": "the theorem asks this of D",
     "kept_range_known": "for each of these s the kernel compares the lightest C with L(C) = 0 and with L(C) = 1, for all p′ at once",
+    "digits": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value",
+    "top": "the same sum at the largest p",
+    "curve": "the first numbers Nₖ, and the largest p for all the others",
     "kept_numbers": "a sum over all sets χ of bits. With −2ᵇ for p/L, the numbers Nₖ are the digits of its value. The same with a sign for each value of the last bits gives Aₖ",
     "kept_top": "the kernel adds up all sets χ of bits at this p",
     "kept_often_low": "the other Nₖ are at least 0",
@@ -1156,21 +1153,15 @@ def read_back(text: str) -> Read:
     proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
     lines = []
     for x, proof in zip(says, proofs, strict=True):
-        side = re.fullmatch(r"\s*\(ends V h\)\.([12])", proof)
-        if side:  # both ends are one theorem
-            (proof,) = re.findall(
-                r"^theorem ends \(V : Values\) .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL
-            )
         rule = re.match(r"\s*(?:(?:AverageCalls|RateCalls)\.)?H_(\w+)", proof)
         assert rule
-        name = rule[1] + {"1": "_low", "2": "_high"}[side[1]] if side else rule[1]
         uses = tuple(map(int, re.findall(r"\(line(\d+) V(?: h| h0 h1)?\)", proof)))
-        why = _WHY.get(name, "")
-        if name == "weaken_opposite":  # the promise is the second line that it uses
+        why = _WHY.get(rule[1], "")
+        if rule[1] == "weaken_opposite":  # the promise is the second line that it uses
             few, many = (re.search(r"\|T\| [≤>] (\d+)", y) for y in (says[uses[1] - 1], x))
             assert few and many
             why = why.format(few=few[1], many=many[1])
-        lines.append(Step(x, rule_of(name), uses, name in _COMPUTED, why))
+        lines.append(Step(x, rule_of(rule[1]), uses, rule[1] in _COMPUTED, why))
     last = text[start:]
     ends = tuple(int(a or b) for a, b in re.findall(r"line(\d+) (?:V b|U c)|⟨line(\d+) V", last))
     if not ends:  # one line has both ends

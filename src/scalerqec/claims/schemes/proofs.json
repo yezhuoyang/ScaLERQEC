@@ -4,19 +4,28 @@
  "proved": {
   "0ba2cda3989d960eb93a4c1d": "606b281932ccc1c6",
   "188c6870f253ca1125e2c988": "e9bb26edbb42324d",
+  "469afbe07e1383460899b1a0": "0841784977d8ba23",
+  "c1e5d927f5cca8a04e0d43e0": "53ea6778ac636129",
   "d6a0c919f4f8662fdfcbbd6b": "0841784977d8ba23",
+  "e2f339eb41495ad7706455dc": "783f3c8b7183e88d",
   "eb242dc9cfaef1d3fc562726": "e9bb26edbb42324d"
  },
  "seconds": {
   "0ba2cda3989d960eb93a4c1d": 748,
   "188c6870f253ca1125e2c988": 117,
+  "469afbe07e1383460899b1a0": 685,
+  "c1e5d927f5cca8a04e0d43e0": 124,
   "d6a0c919f4f8662fdfcbbd6b": 221,
+  "e2f339eb41495ad7706455dc": 199,
   "eb242dc9cfaef1d3fc562726": 120
  },
  "names": {
   "memory_curve(3)": "188c6870f253ca1125e2c988",
   "memory_curve(3, weights=\"balanced\")": "eb242dc9cfaef1d3fc562726",
   "memory_curve(5)": "d6a0c919f4f8662fdfcbbd6b",
+  "memory_curve(7)": "469afbe07e1383460899b1a0",
+  "memory_curve(3, weights=\"near\")": "c1e5d927f5cca8a04e0d43e0",
+  "memory_curve(5, weights=\"near\")": "e2f339eb41495ad7706455dc",
   "memory_rate(Memory(3, 5), SD6, up_to=\"1/500\", at=[\"1/1000\", \"1/10000\"])": "0ba2cda3989d960eb93a4c1d"
  }
 }

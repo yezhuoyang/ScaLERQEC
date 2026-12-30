@@ -80,6 +80,8 @@ import LogicalQ.library.SurfaceWords
 import LogicalQ.RangedLines
 import LogicalQ.BridgeQuick
 import LogicalQ.BridgeEdges
+import LogicalQ.BridgeNear
+import LogicalQ.BridgeTime
 import ScalerCore.Audit
 import LogicalQ.CondSums
 import LogicalQ.AverageCallsExample
@@ -93,6 +95,8 @@ import LogicalQ.WeighsOnce
 import LogicalQ.SameTable
 import LerProof.Regions
 import LogicalQ.RepeatLines
+import LogicalQ.RepeatInLine
+import LogicalQ.AdaptiveTables
 /-!
 # The axioms behind LogicalQ
 
@@ -200,7 +204,7 @@ namespace LogicalQ
 #audit Memory.steps_parts Memory.opsOf_steps Stored.course_eq Stored.given_eq Stored.asked_eq Stored.same_eq
 #audit Noise.Laps.knows_from Noise.Laps.knows_two Stored.quiet_eq Stored.law LerProof.memory_curve_lightest LerProof.memory_curve_both Stored.holds_lightest
 #audit LerProof.memory_meets_lightest Stored.found_parts Noise.Same.of_meets Stored.law_ordered Every.holds Noise.Laps.quick_all all_next Noise.Same.next
-#audit Flips.memory_flips Noise.Matches.follows Every.edges_are
+#audit Flips.memory_flips Noise.Matches.follows Every.edges_are Every.holds_weights Every.edges_odd Experiment.Like.of_time
 #audit Noise.Signs.Coefficients.of_counts Noise.Signs.Coefficients.ends Noise.Signs.Coefficients.minus Noise.Signs.Coefficients.neither Noise.Signs.Coefficients.of_rounds Noise.Signs.Example.numbers
 #audit Noise.Asked.quickAs_right RateCalls.H_way_curve RateCalls.H_ways_curve RateCalls.Holds.points RateCalls.Holds.crossing
 #audit Noise.RoundMeans.over_rounds Noise.RoundMeans.allZero_runs Noise.RoundMeans.P_table RepeatCalls.chance_rounds Runs.value_same
@@ -209,4 +213,6 @@ namespace LogicalQ
 #audit Runs.rate_at Runs.at_point RepeatCalls.point_right RepeatCalls.pointTop_right
 #audit Weighs.sharp_once Weighs.fits_once LerProof.testBit_maskOf LerProof.maskOf_lt Noise.Spectrum.runW_eq Noise.Spectrum.LeadsB.of_wide Noise.Spectrum.Example.same
 #audit rounded_short Weighs.sharp_short LerProof.Circuit.near_table LerProof.Circuit.none_or_other_table LerProof.Circuit.every_regions LerProof.Circuit.regions_table
+#audit AverageCalls.right_of keeps_each Noise.Spectrum.event_sum Noise.Spectrum.likely_event Noise.Signs.Coefficients.of_steps
+#audit Circuit.counted_plain Adaptive.way_right Adaptive.H_way Adaptive.H_ways Adaptive.holds Adaptive.Holds.part Adaptive.Holds.crossing
 end LogicalQ

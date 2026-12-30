@@ -117,11 +117,23 @@ def _discards(row: Fork) -> bool:
     return commands(row.yes) == (Abort(),) and not row.no
 
 
+def _rows(text: str, between: str) -> list[str]:
+    """The lines of a circuit. What stands in brackets is a part of its line, such as the two ways of a decision."""
+    rows, depth = list[str](), 0
+    for row in text.split(between):
+        if depth:
+            rows[-1] += between + row
+        else:
+            rows.append(row)
+        depth += row.count("(") - row.count(")")
+    return rows
+
+
 def pieces(name: str, kind: str, text: str, sign: str) -> list[str]:
     """The definition of a circuit. A long one comes in pieces, and each piece is a function of what follows, because Lean
     has a limit for how deep a text may be.
     """
-    rows = text.split(f" {sign}\n  ")
+    rows = _rows(text, f" {sign}\n  ")
     if len(rows) <= MOST_ROWS:
         return [f"def {name} : {kind} :=\n  {text}"]
     *rows, end = rows

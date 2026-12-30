@@ -28,6 +28,7 @@ import stim
 from ...certify import _kept, _spectrum, _spectrum_curve
 from ...logicalq import Noise, Program
 from ...logicalq._noise_on import NoisyCircuit
+from ..derived import Read, read_back
 from ..edges import shares_of
 from . import outputs
 from .form import AtP, EveryP
@@ -147,6 +148,15 @@ class Often(EveryP):
             f'def curve : Curved := ⟨"p", {of.unit}, {of.largest}, kinds, {[*of.units]}, shares⟩',
             f"theorem places : Noise.Spectrum.matched shares ({steps}) deals = true := by decide +kernel",
         ]
+
+    @property
+    def read(self) -> Read:
+        """The derivation line by line. Both ends come from one theorem, so its proof is read in the place of its name."""
+        found = re.search(r"^  H_curve .*$", self.derived, re.MULTILINE)
+        assert found
+        return read_back(
+            re.sub(r"^  \(ends V h\)\.[12]$", found[0], self.derived, flags=re.MULTILINE)
+        )
 
     def _lines_of(self, flow: str) -> list[tuple[str, str, str]]:
         """The lines: the fact, its text, and the proof."""
