@@ -9,7 +9,7 @@ import pytest
 import stim
 
 from scalerqec.language.source import LanguageError
-from scalerqec.logicalq import Noise, Rate, erase, library, noise, pauli
+from scalerqec.logicalq import Noise, Rate, code, erase, library, noise, pauli, program
 from scalerqec.logicalq._noise_places import mistake
 from scalerqec.logicalq._noise_records import ADDED, counted
 from scalerqec.logicalq._noise_syntax import report_of
@@ -362,3 +362,37 @@ def test_reports_in_a_trial():
     found = [(len(x - alone), bool(flips)) for x, flips in seen.items() if len(x) > 1]
     assert [x for x, _ in sorted(found)] == [x for x, _ in want]
     assert sum(flips for _, flips in found) == 3
+
+
+ROUND = """
+def TwoGates (q : Pair) : (q : Pair, s : 𝔹)
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[0](q) ↦ (−1)^s·S[0](q) ≔
+  a ← |0⟩ ; tick ;
+  CX(q[0], a) ; tick ;
+  CX(q[1], a) ; tick ;
+  s ← M(Z(a)) ;
+  return q, s"""
+
+
+@pytest.mark.parametrize("rounds", [1, 5])
+def test_an_erased_gate_in_a_trial_with_both_logical_operators(rounds):
+    """An error of two qubits with a report needs one more qubit. It is not one of the reference qubits, so all results of the trial are determined, and the noise adds
+    only errors."""
+    pair = code("code Pair ⊨ ⟦2, 1, 1⟧, X̄ = X[0]·X[1], Z̄ = Z[0] ≔ ⟨Z[0]·Z[1]⟩")
+    trial = program(ROUND, Pair=pair)().memory(rounds, unproved=True)
+    erased = noise(
+        "noise E (p : ℝ) ≔ gate₂ ↦ erase(p) after ; gate₁, reset, measure, joint ↦ nothing"
+    )
+    quiet, noisy = trial.circuit(), trial.circuit(erased(p=0.1).compile(unproved=True))
+    assert not quiet.detector_error_model().num_errors
+    reports = noisy.num_detectors - quiet.num_detectors
+    assert (reports, noisy.num_observables) == (2 * rounds, quiet.num_observables)
+    model = noisy.detector_error_model(approximate_disjoint_errors=True)
+    flipped = {
+        t.val
+        for error in model.flattened()
+        if error.type == "error"
+        for t in error.targets_copy()
+        if t.is_logical_observable_id()
+    }
+    assert flipped == set(range(noisy.num_observables)) and len(flipped) == 2
