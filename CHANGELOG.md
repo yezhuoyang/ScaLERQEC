@@ -8,6 +8,7 @@
   checks were compared with other results than their own. Most often this ended with an error: `rec[-16] is before the beginning of this circuit`, or `observable L0 is random even without noise`. In a small program that only looks at Z̄ it gave another error rate without an error: 1.0e-2 in place of 2.0e-4 for a code with two qubits.
   If you have such a number, count it again. This was so since 1.5.0. Not affected: noise without reports, whole memories of `memory_program`, circuits of Stim with `noise.on` and `noise.apply`, `logical_error_rate`, and the reproductions and theorems of this repository.
 - **A report of an error on two qubits, in a trial with a reference qubit** (both X̄ and Z̄, or a program that takes a block): the extra qubit that the report needs had the number of the first reference qubit, so the logical results were random. This was so since 1.5.0, too.
+- `scalerqec lean --stay` announces itself only when it can be asked. A program that asked in the same moment as it started used a Lean of its own.
 
 ## 1.7.1
 

@@ -314,8 +314,11 @@ def serve(idle: float = 600.0, most: int = MOST) -> None:
 
     with Listener(None, authkey=key) as to:
         place.parent.mkdir(parents=True, exist_ok=True)
-        place.touch(mode=0o600)
-        place.write_text(json.dumps({"address": to.address, "key": key.hex()}), encoding="utf-8")
+        # nobody finds it before all is written
+        new = place.with_name(f"{place.name}.{os.getpid()}")
+        new.touch(mode=0o600)
+        new.write_text(json.dumps({"address": to.address, "key": key.hex()}), encoding="utf-8")
+        new.replace(place)
         try:
             Thread(target=listen, args=(to,), daemon=True).start()
             while not over[0] and (busy or monotonic() - last[0] < idle):
