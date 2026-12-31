@@ -44,6 +44,7 @@ from ._meaning import (
     placed,
     signed,
 )
+from ._noise_records import ADDED, counted, in_parts
 from ._proof import Derivation, Tree, derive_all
 from ._repeat import Repeated, checks
 from ._syntax import Def, For
@@ -500,6 +501,30 @@ def _times(some: Sequence[Records], steps: Mapping[int, int]) -> list[int]:
     return times
 
 
+def _behind(circuit: stim.Circuit, first: int, more: int) -> stim.Circuit:
+    """The same circuit, where each qubit from this one on has a number that is larger by ``more``."""
+    out = stim.Circuit()
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            out.append(
+                stim.CircuitRepeatBlock(
+                    op.repeat_count, _behind(op.body_copy(), first, more), tag=op.tag
+                )
+            )
+            continue
+        targets = list[Any]()
+        for t in op.targets_copy():
+            if t.qubit_value is None or t.qubit_value < first:
+                targets.append(t)
+                continue
+            q = t.qubit_value + more
+            of = {"X": stim.target_x, "Y": stim.target_y, "Z": stim.target_z}.get(t.pauli_type)
+            put = of(q) if of else q
+            targets.append(stim.target_inv(put) if t.is_inverted_result_target else put)
+        out.append(stim.CircuitInstruction(op.name, targets, op.gate_args_copy(), tag=op.tag))
+    return out
+
+
 def trial(
     made: Meaning,
     flows: Sequence[tuple[Word, Assertion]],
@@ -648,6 +673,14 @@ def trial(
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
     if noise is not None:
         ancillas = "round" in getattr(noise, "marks", ()) and not marks
-        with steps_on_purpose():
-            body = noise.apply(body, data=data) if ancillas else noise.apply(body)
-    return head.circuit + body + tail.circuit
+        with steps_on_purpose(), in_parts():
+            noisy = noise.apply(body, data=data) if ancillas else noise.apply(body)
+        # an error of two qubits with a report needs one more qubit, and the numbers behind the last one are those of the references
+        first = body.num_qubits
+        body = (
+            _behind(noisy, first, n + len(_logical(made.inputs)) - first)
+            if noisy.num_qubits > first
+            else noisy
+        )
+    whole = head.circuit + body + tail.circuit
+    return counted(whole) if ADDED in str(body) else whole

@@ -134,6 +134,21 @@ def test_a_common_one_for_several_programs(fake):
     assert not server.is_alive() and not stay._place().exists() and not stay.on()
 
 
+def test_the_common_one_is_announced_with_all_that_it_needs(fake, monkeypatch):
+    """A program that asks at once must not find half a file."""
+    seen, write = [], Path.write_text
+
+    def slowly(file, *args, **kwargs):
+        seen.append(stay._place().exists())
+        return write(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", slowly)
+    server = Thread(target=stay.serve, args=(0.5,))
+    server.start()
+    server.join(10)
+    assert seen == [False] and [*stay._place().parent.iterdir()] == []
+
+
 def test_the_common_one_ends_by_itself(fake):
     server = Thread(target=stay.serve, args=(0.5,))
     server.start()

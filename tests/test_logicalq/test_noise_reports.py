@@ -9,10 +9,11 @@ import pytest
 import stim
 
 from scalerqec.language.source import LanguageError
-from scalerqec.logicalq import Noise, Rate, erase, noise, pauli
+from scalerqec.logicalq import Noise, Rate, code, erase, library, noise, pauli, program
 from scalerqec.logicalq._noise_places import mistake
 from scalerqec.logicalq._noise_records import ADDED, counted
 from scalerqec.logicalq._noise_syntax import report_of
+from scalerqec.logicalq.rounds import direct_round
 
 from .noise_reference import random_circuit
 from .noises import NOISES
@@ -337,3 +338,61 @@ def test_the_review_says_what_a_report_is():
     silent = NOISES["Lossy"].replace("unreported ≤ (1 − R)·p, ", "")
     assert "Nothing is promised about errors without a report." in str(noise(silent).review)
     assert "report" not in str(noise(NOISES["SI1000"]).review)
+
+
+def test_reports_in_a_trial():
+    """The checks look back at results before the noise, and there is a report for each qubit between them. Each report is alone, or with the checks and the
+    logical operator that X at its qubit flips."""
+    erasure = noise("noise E (e : ℝ) ⊨ e ≤ 1, independent ≔ at round ↦ erase(e) ; joint ↦ nothing")
+    code = library.product([[1, 1, 0], [0, 1, 1]], [[1, 1, 0], [0, 1, 1]], "Small")
+    trial = direct_round(code)().trial(observables="Z", detectors="Z", unproved=True)
+    circuit = trial.circuit(erasure(e=0.1).compile(unproved=True))
+    assert circuit.num_detectors == 2 * 6 + 13
+    errors = circuit.detector_error_model(approximate_disjoint_errors=True)
+    seen = {}
+    for error in errors:
+        if error.type == "error":
+            targets = error.targets_copy()
+            found = {t.val for t in targets if t.is_relative_detector_id()}
+            seen[frozenset(found)] = sum(t.is_logical_observable_id() for t in targets)
+    alone = {min(x) for x in seen if len(x) == 1}
+    assert len(alone) == 13 and len(seen) == 26
+    checks = [w.z for w in code.sheet.checks if w.z]
+    want = sorted((sum(c >> q & 1 for c in checks), q % 3 == 0 and q < 9) for q in range(13))
+    found = [(len(x - alone), bool(flips)) for x, flips in seen.items() if len(x) > 1]
+    assert [x for x, _ in sorted(found)] == [x for x, _ in want]
+    assert sum(flips for _, flips in found) == 3
+
+
+ROUND = """
+def TwoGates (q : Pair) : (q : Pair, s : 𝔹)
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[0](q) ↦ (−1)^s·S[0](q) ≔
+  a ← |0⟩ ; tick ;
+  CX(q[0], a) ; tick ;
+  CX(q[1], a) ; tick ;
+  s ← M(Z(a)) ;
+  return q, s"""
+
+
+@pytest.mark.parametrize("rounds", [1, 5])
+def test_an_erased_gate_in_a_trial_with_both_logical_operators(rounds):
+    """An error of two qubits with a report needs one more qubit. It is not one of the reference qubits, so all results of the trial are determined, and the noise adds
+    only errors."""
+    pair = code("code Pair ⊨ ⟦2, 1, 1⟧, X̄ = X[0]·X[1], Z̄ = Z[0] ≔ ⟨Z[0]·Z[1]⟩")
+    trial = program(ROUND, Pair=pair)().memory(rounds, unproved=True)
+    erased = noise(
+        "noise E (p : ℝ) ≔ gate₂ ↦ erase(p) after ; gate₁, reset, measure, joint ↦ nothing"
+    )
+    quiet, noisy = trial.circuit(), trial.circuit(erased(p=0.1).compile(unproved=True))
+    assert not quiet.detector_error_model().num_errors
+    reports = noisy.num_detectors - quiet.num_detectors
+    assert (reports, noisy.num_observables) == (2 * rounds, quiet.num_observables)
+    model = noisy.detector_error_model(approximate_disjoint_errors=True)
+    flipped = {
+        t.val
+        for error in model.flattened()
+        if error.type == "error"
+        for t in error.targets_copy()
+        if t.is_logical_observable_id()
+    }
+    assert flipped == set(range(noisy.num_observables)) and len(flipped) == 2

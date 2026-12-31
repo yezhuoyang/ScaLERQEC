@@ -46,7 +46,7 @@ ABOUT = About(
     items=("Bit flips",),
     what="{n} rates of the color codes with d = 3 and 5 under bit flips",
     says=SAYS,
-    decoders="every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+    decoders="every one that answers by smallest sets on each lattice; for the paper's decoder, which runs PyMatching on each lattice, this is tested, not proved",
     each=True,
 )
 

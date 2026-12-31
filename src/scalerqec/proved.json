@@ -104,7 +104,7 @@
   "name": "SurfaceX_0_0003",
   "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
   "says": "theorem SurfaceX_0_0003 (p : ℝ)\np = 3/10000\n{ any state }\n{ 9.275·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001178 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i] · S[i](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {0..3}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved",
   "use": "reproductions/p2108_10457.py",
   "lean": "v4.29.1",
   "day": "2026-12-30"
@@ -114,7 +114,7 @@
   "name": "SurfaceX_0_002",
   "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
   "says": "theorem SurfaceX_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.01978 ≤ ℙ[ c ≠ L ] ≤ 0.06178 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with X̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ X̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i] · S[i](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {0..3}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {0..3}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved",
   "use": "reproductions/p2108_10457.py",
   "lean": "v4.29.1",
   "day": "2026-12-30"
@@ -124,7 +124,7 @@
   "name": "SurfaceZ_0_0003",
   "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
   "says": "theorem SurfaceZ_0_0003 (p : ℝ)\np = 3/10000\n{ any state }\n{ 9.054·10⁻⁴ ≤ ℙ[ c ≠ L ] ≤ 0.001156 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {4..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved",
   "use": "reproductions/p2108_10457.py",
   "lean": "v4.29.1",
   "day": "2026-12-30"
@@ -134,7 +134,7 @@
   "name": "SurfaceZ_0_002",
   "about": "a published number of A fault-tolerant honeycomb memory, arXiv:2108.10457",
   "says": "theorem SurfaceZ_0_002 (p : ℝ)\np = 1/500\n{ any state }\n{ 0.02269 ≤ ℙ[ c ≠ L ] ≤ 0.06039 }\nL, s, e ← Memory(3, 9)(0)\n  q : Surface(3), one logical qubit, prepared with Z̄(q) = 1\n  (−1)^s[r, i] ≔ S[i](q), measured in round r | r ∈ {0..8}, i ∈ {0..7}\n  (−1)^L ≔ Z̄(q), measured at the end\n  (−1)^e[i] ≔ (−1)^s[8, i + 4] · S[i + 4](q), measured at the end | i ∈ {0..3}\nSI1000(p)\nd ≔ s[0, i] | i ∈ {4..7}, s[r, i] ⊕ s[r + 1, i] | r ∈ {0..7}, i ∈ {4..7}, e[i] | i ∈ {0..3}\nc ← D(d), for Blossom and every other decoder D with\n  c = L(C), where ∂C = d, and C is at most 1/100 heavier than a lightest such set of edges\n  an edge with the probability P under SI1000(p) weighs ln((1 − P)/P)",
-  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved",
   "use": "reproductions/p2108_10457.py",
   "lean": "v4.29.1",
   "day": "2026-12-30"
@@ -634,7 +634,7 @@
   "name": "ColorFlips3",
   "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
   "says": "theorem ColorFlips3 (p : ℝ)\np = 2/25\n{ q : Color(3), Z̄(q) = 1 }\n{ 0.1671419 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.167142 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
-  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's decoder, which runs PyMatching on each lattice, this is tested, not proved",
   "use": "reproductions/p2404_07482.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -644,7 +644,7 @@
   "name": "ColorFlips5High",
   "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
   "says": "theorem ColorFlips5High (p : ℝ)\np = 1/20\n{ q : Color(5), Z̄(q) = 1 }\n{ 0.04773983 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.04920066 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
-  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's decoder, which runs PyMatching on each lattice, this is tested, not proved",
   "use": "reproductions/p2404_07482.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"
@@ -654,7 +654,7 @@
   "name": "ColorFlips5Low",
   "about": "a published number of Color code decoder with improved scaling for correcting circuit-level noise, arXiv:2404.07482",
   "says": "theorem ColorFlips5Low (p : ℝ)\np = 1/50\n{ q : Color(5), Z̄(q) = 1 }\n{ 0.003960465 ≤ ℙ[ Z̄(q) ≠ (−1)^c ] ≤ 0.004065264 }\n(q, s ← Checks(q)) ∥ Flip(p)\n(q, d ← Changes(q, s)) ∥ Flip(p)\nc ← D(d), for ColorMatching and every other decoder D with\n  c = L(V[a]) for a color a with the least |V[a]| of the three colors\n  V[a] ≔ a smallest set of errors with ∂V[a] = d and V[a] without a = E[a]\n  E[a] ≔ a smallest set of parts e without a of errors e, with ∂E[a] = d without a\n  V without a ≔ ⊕ {e without a | e ∈ V}: equal parts cancel in pairs, and empty ones do not count\n  d without a, e without a ≔ the bits of d, or those that the error e flips, but not those of the color a; d[i] has the color i mod 3",
-  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved",
+  "covers": "the circuit and the p in the statement; decoder: every one that answers by smallest sets on each lattice; for the paper's decoder, which runs PyMatching on each lattice, this is tested, not proved",
   "use": "reproductions/p2404_07482.py",
   "lean": "v4.29.1",
   "day": "2026-12-29"

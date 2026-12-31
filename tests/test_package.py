@@ -159,7 +159,10 @@ def run(blocks: list[str], folder: Path) -> None:
                 except ValueError as error:
                     if "needs the package numba" in str(error) and find_spec("numba") is None:
                         pytest.skip(str(error))
-                    raise
+                    # a profile says in one sentence that each of its methods had too little time
+                    slow = "no profile was measured" in str(error) and "more time" in str(error)
+                    if not slow or seconds == 20:
+                        raise
                 except LeanError as error:
                     if "scalerqec lean --build" not in str(error):
                         raise

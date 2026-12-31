@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.2
+
+### Repaired
+
+- **Noise with reports in a round that you repeat, or in a program that takes a block.** `Round.memory(n).circuit(noise)` and `program.trial().circuit(noise)` have perfect checks before and after the noise. If the noise model had `erase(p)` or `{erased : p, …}`, at a gate, at a waiting qubit or in a round, these
+  checks were compared with other results than their own. Most often this ended with an error: `rec[-16] is before the beginning of this circuit`, or `observable L0 is random even without noise`. In a small program that only looks at Z̄ it gave another error rate without an error: 1.0e-2 in place of 2.0e-4 for a code with two qubits.
+  If you have such a number, count it again. This was so since 1.5.0. Not affected: noise without reports, whole memories of `memory_program`, circuits of Stim with `noise.on` and `noise.apply`, `logical_error_rate`, and the reproductions and theorems of this repository.
+- **A report of an error on two qubits, in a trial with a reference qubit** (both X̄ and Z̄, or a program that takes a block): the extra qubit that the report needs had the number of the first reference qubit, so the logical results were random. This was so since 1.5.0, too.
+- The pages of two papers named their decoder too briefly. 2108.10457 decodes with its own minimum-weight matching program, which is not public, and not with PyMatching; PyMatching is tested in its place. 2404.07482 decodes with its own matching decoder, which runs PyMatching on each lattice. The theorems and their numbers are the same.
+- `scalerqec lean --stay` announces itself only when it can be asked. A program that asked in the same moment as it started used a Lean of its own.
+
 ## 1.7.1
 
 ### Repaired
