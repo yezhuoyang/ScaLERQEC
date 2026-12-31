@@ -14,12 +14,12 @@ Samples do not count.
 |---|---|---|---|---|
 | [1108.5738](../reproductions/s1108_5738.py) | 24 of 39 | 24 numbers of 3 polynomials | exact | `Fewest`: a smallest set of errors |
 | [1905.06903](../reproductions/s1905_06903.py) | 3 of 23 | all 3 output errors with perfect logical gates | exact | none: only the shots with d = 0 count |
-| [2108.10457](../reproductions/s2108_10457.py) | 4 of 82 | 4 rates of the surface code with d = 3, nine rounds and the noise SI1000 | 3.22 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
+| [2108.10457](../reproductions/s2108_10457.py) | 4 of 82 | 4 rates of the surface code with d = 3, nine rounds and the noise SI1000 | 3.22 | every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved |
 | [2208.05601](../reproductions/s2208_05601.py) | 89 of 221; 4 proved; the published value is outside the proved ends | 89 averages of rounds at distances 3, 5, 7 and 9, error rates and pseudothresholds at distance 3 | 1.1 | `Lookup`: a table with one error for each syndrome; the averages need none |
 | [2302.12292](../reproductions/s2302_12292.py) | 9 of 22 | 9 shares of the shots that are kept | less than 1.0001 | none: the numbers are about the program and its noise |
 | [2305.00784](../reproductions/s2305_00784.py) | 2 of 3; 1 proved; the published value is outside the proved ends | 2 pseudothresholds | less than 1.0001 | none: the tables that turn results into a correction are part of the program |
 | [2307.10147](../reproductions/s2307_10147.py) | 14 of 14 | 14 rates of the patches from 3 × 3 to 7 × 7 at p = 0.001 | 5.44 | every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved |
-| [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's PyMatching this is tested, not proved |
+| [2404.07482](../reproductions/s2404_07482.py) | 3 of 46 | 3 rates of the color codes with d = 3 and 5 under bit flips | 1.03 | every one that answers by smallest sets on each lattice; for the paper's decoder, which runs PyMatching on each lattice, this is tested, not proved |
 | [2407.13826](../reproductions/s2407_13826.py) | 10 of 30 | 10 rates of stability experiments and memories with one or two ancillas for each check | 9.99 | every one at most 1/100 from a lightest set, or 1/28 for the memory with two ancillas; for the paper's PyMatching this is tested, not proved |
 | [2407.18490](../reproductions/s2407_18490.py) | 8 statements about codes | k and the distance of the four codes |  |  |
 | [2408.00758](../reproductions/s2408_00758.py) | 7 of 30 | 7 rates of stability experiments and memories, with and without a reset | 7.27 | every one at most 1/100 from a lightest set, or 1/50 for 11 rounds; for the paper's PyMatching this is tested, not proved |
@@ -386,7 +386,7 @@ where
 
 <details><summary>2108.10457: what the theorems say and a derivation</summary>
 
-The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the checks of the kind of L. `3.0935803e-04 ≤ (1 − (1 − 2·ℙ[ c ≠ L ])^(1/3))/2 ≤ 3.9297545e-04`
+The paper decodes with its own minimum-weight matching program, without correlations, which is not public. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching, in place of the paper's program, this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the checks of the kind of L. `3.0935803e-04 ≤ (1 − (1 − 2·ℙ[ c ≠ L ])^(1/3))/2 ≤ 3.9297545e-04`
 
 The derivation of SurfaceX_0_0003, line by line:
 

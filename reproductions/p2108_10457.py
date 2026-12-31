@@ -1,7 +1,7 @@
 """Both ends of ℙ[ c ≠ L ] for the surface code of "A fault-tolerant honeycomb memory", arXiv:2108.10457, with d = 3, nine rounds and the noise SI1000.
 
-SI1000 has an error with 5·p before a measurement, 2·p after a reset and p/10 at an idle qubit. The paper decodes with PyMatching. So the theorems are about every decoder whose set of
-edges is at most 1/100 heavier than a lightest one, and PyMatching is tested to be one of them.
+SI1000 has an error with 5·p before a measurement, 2·p after a reset and p/10 at an idle qubit. The paper decodes with its own minimum-weight matching program, without correlations
+(in its data 'internal'), which is not public. So the theorems are about every decoder whose set of edges is at most 1/100 heavier than a lightest one, and PyMatching is tested in its place.
 
 40 detectors count for L. These are too many for a sum over all patterns, so both ends are from chains of errors, see `certified.py`. The paper gives the rate for three of the nine
 rounds, (1 − (1 − 2·ℙ[ c ≠ L ])^(1/3))/2, and each theorem has both ends of this number, too.
@@ -49,8 +49,8 @@ THEOREMS = {(NOISE, 3, *labels): _theorem(*labels) for labels in ENDS}
 """The theorems by the labels of the published numbers: the noise, the distance, the basis and p."""
 
 SAYS = (
-    "The paper decodes with PyMatching. Each theorem is about every decoder whose set of edges is at most 1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching "
-    "this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the checks of the kind of L."
+    "The paper decodes with its own minimum-weight matching program, without correlations, which is not public. Each theorem is about every decoder whose set of edges is at most "
+    "1/100 heavier than a lightest one. Blossom is proved to be one. For PyMatching, in place of the paper's program, this is tested, not proved: for samples of patterns. The upper end adds up chains of errors. The lower end holds for every decoder that gets the checks of the kind of L."
 )
 """What a page says below the theorems."""
 
@@ -62,7 +62,7 @@ ABOUT = About(
     items=("Surface code, SD6 and SI1000, matching",),
     what="{n} rates of the surface code with d = 3, nine rounds and the noise SI1000",
     says=SAYS,
-    decoders="every one at most 1/100 from a lightest set; for the paper's PyMatching this is tested, not proved",
+    decoders="every one at most 1/100 from a lightest set; the paper's own matching program is not public, and for PyMatching in its place this is tested, not proved",
 )
 
 if __name__ == "__main__":
