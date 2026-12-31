@@ -44,6 +44,7 @@ from ._meaning import (
     placed,
     signed,
 )
+from ._noise_records import ADDED, counted, in_parts
 from ._proof import Derivation, Tree, derive_all
 from ._repeat import Repeated, checks
 from ._syntax import Def, For
@@ -648,6 +649,7 @@ def trial(
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
     if noise is not None:
         ancillas = "round" in getattr(noise, "marks", ()) and not marks
-        with steps_on_purpose():
+        with steps_on_purpose(), in_parts():
             body = noise.apply(body, data=data) if ancillas else noise.apply(body)
-    return head.circuit + body + tail.circuit
+    whole = head.circuit + body + tail.circuit
+    return counted(whole) if ADDED in str(body) else whole

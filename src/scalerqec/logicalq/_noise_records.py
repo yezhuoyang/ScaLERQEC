@@ -7,7 +7,9 @@ because they look back at what is before the loop. Then they are written out.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Generic, TypeAlias, TypeVar
 
@@ -18,6 +20,7 @@ ADDED = "added by the noise model: "
 HERALD = "herald"
 """The tag of a detector that is only a report."""
 
+_IN_PARTS: ContextVar[bool] = ContextVar("_IN_PARTS", default=False)
 T = TypeVar("T")
 Runs: TypeAlias = list[tuple[list[bool], int]]
 """Results, and how often they are there, one after the other. True is one that the noise adds."""
@@ -110,8 +113,20 @@ def _back(runs: Runs, k: int) -> tuple[int, int]:
     return found, k
 
 
+@contextmanager
+def in_parts() -> Iterator[None]:
+    """In here `counted` changes nothing, because this is only a part of a circuit, and lines of it point to results before. Call `counted` for the whole."""
+    token = _IN_PARTS.set(True)
+    try:
+        yield
+    finally:
+        _IN_PARTS.reset(token)
+
+
 def counted(circuit: stim.Circuit) -> stim.Circuit:
     """A circuit in which the results with the tag `ADDED` are new: all other lines point to the same results as before."""
+    if _IN_PARTS.get():
+        return circuit
 
     def results(op: stim.CircuitInstruction) -> tuple[int, bool]:
         return op.num_measurements, op.tag.startswith(ADDED)
@@ -152,4 +167,4 @@ def _circuit(
     return out
 
 
-__all__ = ["ADDED", "HERALD", "Loop", "counted", "recounted"]
+__all__ = ["ADDED", "HERALD", "Loop", "counted", "in_parts", "recounted"]
