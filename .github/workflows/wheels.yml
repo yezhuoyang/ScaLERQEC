@@ -21,12 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
       - run: pipx run build --sdist
       - run: pipx run twine check --strict dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-sdist
           path: dist/*.tar.gz
@@ -46,15 +46,15 @@ jobs:
           - {name: macos-x86_64, os: macos-15-intel}
           - {name: windows-amd64, os: windows-latest}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - run: python -m pip install cibuildwheel==4.4.0
       - run: python -m cibuildwheel --output-dir wheelhouse   # the settings are in pyproject.toml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.name }}
           path: wheelhouse/*.whl
@@ -74,16 +74,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           sparse-checkout: tests/smoke.py
           sparse-checkout-cone-mode: false
           path: repository
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: package-*
           path: packages
@@ -111,11 +111,11 @@ jobs:
           - {image: 'rockylinux:9', prepare: 'dnf install -y -q python3.12 python3.12-pip && ln -sf /usr/bin/python3.12 /usr/local/bin/python'}
           - {image: 'fedora:latest', prepare: 'dnf install -y -q python3.13 && ln -sf /usr/bin/python3.13 /usr/local/bin/python'}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           path: repository
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package-linux-x86_64
           path: packages
@@ -136,14 +136,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           path: repository
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package-sdist
           path: packages
