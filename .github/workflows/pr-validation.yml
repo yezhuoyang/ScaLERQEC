@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - run: python -m pip install pre-commit
@@ -39,8 +39,8 @@ jobs:
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient lark pytest pytest-cov pytest-xdist
@@ -68,8 +68,8 @@ jobs:
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - run: python -m pip install . pytest pytest-xdist
@@ -83,8 +83,8 @@ jobs:
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient pytest pytest-xdist
@@ -103,8 +103,8 @@ jobs:
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install ".[notebook]" "${{ matrix.jupyterlab }}" nbclient playwright pytest
@@ -119,7 +119,7 @@ jobs:
       matrix:
         sanitizers: ['address,undefined', thread]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCALERQEC_SANITIZE=${{ matrix.sanitizers }}
       - run: cmake --build build/native --parallel
       - run: ctest --test-dir build/native --output-on-failure
@@ -131,8 +131,8 @@ jobs:
       run:
         shell: bash  # with pipefail
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install Lean
@@ -182,7 +182,7 @@ jobs:
         shell: bash  # with pipefail
         working-directory: verified/prob
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Lean
         working-directory: .
         run: |
@@ -202,8 +202,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install Lean
@@ -225,8 +225,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install Lean
